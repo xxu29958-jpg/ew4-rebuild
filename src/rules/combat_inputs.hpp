@@ -69,6 +69,8 @@ struct CombatUnitSnapshot {
     std::int32_t base_morale = 0;
     std::int32_t morale_duration = 0;
     std::int32_t morale_situation = 0; // 0 none, 1 opposed enemies, 2 surrounded.
+    std::int32_t fire = 0; // Unit +0x4c / saved army byte31; intensity, not a timer.
+    bool transported = false; // Unit +0x59 / saved army byte22.
 };
 
 struct CombatCountrySnapshot {
@@ -90,6 +92,7 @@ struct CombatTileSnapshot {
     std::optional<std::int32_t> installation;
     std::optional<CombatUnitSnapshot> unit;
     std::int32_t movement_cost = 0;
+    std::int32_t fire = 0; // Tile +0x50 / eight-byte tile-state record +4.
 };
 
 // Value representation of the authoritative position. Query functions receive
@@ -103,6 +106,8 @@ struct CombatSnapshot {
 
 bool commander_has_skill(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
                           std::int32_t skill);
+bool commander_has_item_function(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
+                                 std::int32_t function);
 
 float tile_defense_reduction(const CombatSnapshot& position, const CombatDefinitions& definitions,
                              std::int32_t target, ArmyCategory source_category,

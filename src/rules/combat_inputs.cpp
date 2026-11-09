@@ -39,15 +39,6 @@ const ArmyDefinition& army(const CombatDefinitions& definitions, const CombatUni
     }
     return value;
 }
-
-bool has_item_function(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit, int function) {
-    if (!unit.commander) return false;
-    for (const auto id : unit.commander->items) {
-        if (id >= 0 && definition(definitions.items, id, "item").function == function) return true;
-    }
-    return false;
-}
-
 std::int32_t checked_sum(std::int64_t value) {
     if (value < std::numeric_limits<std::int32_t>::min() || value > std::numeric_limits<std::int32_t>::max()) {
         throw std::overflow_error("Combat modifier exceeds 32-bit range");
@@ -116,7 +107,7 @@ DamageDirectionInput direction(const CombatSnapshot& position, const CombatDefin
     result.multiplier = weapon_factors[static_cast<std::size_t>(source_definition.weapon)]
                                       [static_cast<std::size_t>(target_definition.category)];
     if (source_tile.terrain_id == 1 && source_definition.category != ArmyCategory::navy
-        && !commander_has_skill(definitions, source, 17) && !has_item_function(definitions, source, 12)) {
+        && !commander_has_skill(definitions, source, 17) && !commander_has_item_function(definitions, source, 12)) {
         result.multiplier *= 0.8f;
     }
     if (target_definition.category == ArmyCategory::navy && commander_has_skill(definitions, target, 16)) {
@@ -151,6 +142,14 @@ DamageDirectionInput direction(const CombatSnapshot& position, const CombatDefin
 }
 
 } // namespace
+
+bool commander_has_item_function(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit, std::int32_t function) {
+    if (!unit.commander) return false;
+    for (const auto id : unit.commander->items) {
+        if (id >= 0 && definition(definitions.items, id, "item").function == function) return true;
+    }
+    return false;
+}
 
 bool commander_has_skill(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit, std::int32_t skill) {
     if (!unit.commander) return false;
@@ -221,7 +220,7 @@ DamageUnitInput resolve_damage_unit(const CombatSnapshot& position, const Combat
     result.adjacent_attack = adjacent_bonus(position, definitions, tile, 14);
     result.adjacent_defense = adjacent_bonus(position, definitions, tile, 15);
     result.use_full_strength_rolls = (type.category == ArmyCategory::infantry && commander_has_skill(definitions, unit, 15))
-                                    || has_item_function(definitions, unit, 4);
+                                    || commander_has_item_function(definitions, unit, 4);
     result.has_skill_31 = commander_has_skill(definitions, unit, 31);
     result.has_skill_32 = commander_has_skill(definitions, unit, 32);
     return result;

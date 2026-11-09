@@ -74,6 +74,20 @@ void embedded() {
     data.battle.armies[0].raw[23] = std::byte{2};
     rejects(data, "Invalid saved attack flag");
     data.battle.armies[0].raw[23] = std::byte{0};
+    data.battle.armies[0].raw[31] = std::byte{3};
+    data.battle.armies[0].raw[22] = std::byte{1};
+    data.battle.tile_states.resize(1);
+    put(data.battle.tile_states[0].raw,0,1);
+    put(data.battle.tile_states[0].raw,4,2);
+    position = data.load();
+    require(position.tiles[0].unit->fire == 3 && position.tiles[0].unit->transported
+            && position.tiles[0].fire == 0 && position.tiles[1].fire == 2,
+            "Unit/ground fire or transport persisted fields were conflated");
+    data.battle.armies[0].raw[31] = std::byte{255};
+    require(data.unit().fire == -1,"Signed stored fire was normalized");
+    data.battle.armies[0].raw[31] = std::byte{0};
+    data.battle.armies[0].raw[22] = std::byte{0};
+    data.battle.tile_states.clear();
     data.catalog.commander_profiles[900].rank = 3;
     require(data.unit().strength == 118 && data.unit().maximum_strength == 120, "Nonmonotonic rank bonus was normalized");
     data.battle.armies[0].raw[13] = std::byte{0};

@@ -67,6 +67,8 @@ CombatUnitSnapshot initialize_unit(const reference::ArmyRecord& record, const re
     unit.damage_experience = record.damage_experience();
     unit.base_morale = binary::i8(record.raw[14]);
     unit.morale_duration = binary::i8(record.raw[15]);
+    unit.transported = byte(record.raw[22]) != 0;
+    unit.fire = binary::i8(record.raw[31]);
     rescale_strength(unit, profile->base_strength);
     if (record.commander_id() >= 0) {
         if (byte(record.raw[18]) != 0) throw std::invalid_argument("HQ commander source is not implemented");
@@ -172,6 +174,9 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
         catch (const std::exception& error) {
             throw std::invalid_argument("Army tile " + std::to_string(record.tile_id()) + ": " + error.what());
         }
+    }
+    for (const auto& record : battle.tile_states) {
+        result.tiles.at(static_cast<std::size_t>(record.tile_id())).fire = binary::i32(record.raw, 4);
     }
     return result;
 }

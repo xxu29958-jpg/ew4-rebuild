@@ -32,6 +32,8 @@
 
 - 新增基础/有效士气、持续计数和邻格类别的统一写入，加载、攻击目标、反击和伤害共用状态。原版隔离实验7,680次计算、880次操作、17,652种唯一邻格组合、9次写入及33支自然单位查询全部对上；自然回合3→6的98次士气更新和98次嵌套重算、两次加成到期逐次重放一致。完整回合仍由原版执行，C++只还原其中已核实的士气部分。见[MORALE.md](MORALE.md)。
 
+- 新增武器触发、单位/地块火焰扣兵与衰减、对应保存字段读取及单位结束行动标记。原版隔离进程中的18,560次触发、24,000次单位结束、240次扣兵、600次空地块结束、6次保存字段对照通过。自然回合6→7的5次武器调用、31次单位结束及初始441格/32支单位状态与C++一致，含一次触发后阵亡和一艘存活舰船109→95后熄灭。建筑降级目前是双ABI静态加自研回归；视觉和完整回合仍待接通。见[FIRE.md](FIRE.md)。
+
 私有源码仓库已经建立并推送首个实现提交 `f05e9c6`。当前唯一工作账本：
 
 - [#1 BTL 与存档负载](https://github.com/xxu29958-jpg/ew4-rebuild/issues/1)
@@ -41,13 +43,13 @@
 - [#5 模拟器 Google 服务环境调查](https://github.com/xxu29958-jpg/ew4-rebuild/issues/5)
 - [#6 原版读档将领舍入掉兵](https://github.com/xxu29958-jpg/ew4-rebuild/issues/6)
 
-当前验证：Windows二十二项CTest通过；x86_64模拟器完成士气矩阵、自然加载查询和自然回合对照，手机ARM64执行内嵌士气测试。故意改错有效值或到期后的基础值时比较器失败；缺失调用/停止、改变RNG、错误APK、探针报错及不一致重复结果均被拒绝。两ABI的自研测试ELF仅依赖libm/libdl/libc。见 `morale-validation.json`。此前各回执保留为相应源树的历史记录，不将命令行工具资格当游戏发行验收。
+当前验证：Windows Debug二十五项CTest通过；x86_64模拟器完成火焰原版矩阵、自然调用和保存状态对照，手机ARM64执行内嵌火焰及加载断言。故意改错触发、扣兵、RNG和保存火焰时比较器失败；错误基线、截断、缺失/未闭合调用和观察错误均被拒绝。两ABI自研测试ELF仅依赖libm/libdl/libc。见 `fire-validation.json`。此前士气等回执保留为相应源树的历史记录，不将命令行工具资格当游戏发行验收。
 
 ## 当前验证边界
 
 没有独立可玩 APK。C++结构读取、随机算术和显式输入的伤害数值计算不等于完整游戏内核、存档兼容或迁移能力。未分类记录语义、原始游戏全功能清点、完整伤害公式与例外、AI决策、长局、完整征服、全部事件/成长/技能、性能P95与M0风险闭环均未完成。
 
-手机原安装及私有存档保持原状；仅在独立 `/data/local/tmp/ew4-header-probe-20261110`、`ew4-combat-probe-20261110`、`ew4-content-probe-20261110`、`ew4-position-probe-20261110`、`ew4-target-probe-20261110`、`ew4-progression-probe-20261110` 和 `ew4-morale-probe-20261110` 放置并执行不读取玩家数据的C++测试程序。原包非debuggable，不能用run-as取得手机私有存档。不能宣称已备份。原版动态观察只在隔离模拟器进行。
+手机原安装及私有存档保持原状；仅在独立 `/data/local/tmp/ew4-header-probe-20261110`、`ew4-combat-probe-20261110`、`ew4-content-probe-20261110`、`ew4-position-probe-20261110`、`ew4-target-probe-20261110`、`ew4-progression-probe-20261110`、`ew4-morale-probe-20261110` 和 `ew4-fire-probe-20261110` 放置并执行不读取玩家数据的C++测试程序。原包非debuggable，不能用run-as取得手机私有存档。不能宣称已备份。原版动态观察只在隔离模拟器进行。
 
 现有研究版桥接是既存成果，当前合同下尚未补齐所有商品发放及重启读回验收。不会把既存 APK 或以前的启动成功提升为全项目完成。
 
@@ -55,7 +57,7 @@
 
 1. 继续定位已分段负载中116/108/44字节记录、国家扩展、地图覆盖及兵种定义的消费者；已有国家资源、兵力和位置读取。用已建立的“先保存运行态基准”实验方法调查攻击、撤销、招募，避免把读档换算混入行动差异。
 2. 核对六个征服入口及 `def_battlelist.xml` 消费者；调查 `def_conquestlist.xml` 12条缺失文件引用是否为遗留死数据，不能据此删减功能或制造12个剧本。
-3. 已有数值核心、内容目录、文件初始化局面、攻击查询、单位经验/扣兵与士气更新；下一步沿COMBAT-SETTLEMENT核对总部将领成长、国家败亡、死亡事件、武器状态、国家士气压力生产者和剩余行动标记，组合完整执行。火箭侧邻格先算/40%伤害已补ARM64静态，仍缺自然样本；攻城炮反击建筑格不对称仍须实测。新AI自然攻击在instrumented-08可继续复用。追踪随机播种/保存及海岸炮台byte25；随后组合自研行动链并取证AI使用。
+3. 已有数值核心、内容目录、文件初始化局面、攻击查询、单位经验/扣兵、士气和火焰组件；下一步沿COMBAT-SETTLEMENT核对回合恢复、总部将领成长、国家败亡、死亡事件、国家士气压力生产者和剩余行动标记，组合完整执行。火箭侧邻格先算/40%伤害已补ARM64静态，仍缺自然样本；攻城炮反击建筑格不对称仍须实测。新AI自然攻击在instrumented-08/09可复用。追踪随机播种/保存及海岸炮台byte25；随后组合自研行动链并取证AI使用。
 4. 在真实结构与规则可验证后构建 M1 自研地图操作、回合、攻击、技能、AI、胜负及恢复完整链。
 
 ## 已知环境观察
@@ -64,8 +66,8 @@
 
 ## 接续现场
 
-专用模拟器 `emulator-5582` / `EW4M0_20261110` 当前停在原始版回合6暂停面板，资源694/173/384，无选中单位。槽3已保存回合6并冻结到instrumented-08/round6.sav，SHA-256 ce07afed648e3ff8b1fd3b6d7f084f4dfe6000bf41051020480648890a8e8da1；尚未退出重读此档。覆盖前的三次攻击后回合3档完整保留在instrumented-07/after-three-attacks.sav，更早槽3档仍在instrumented-07/pre-save。槽6仍为此前三次攻击前的AI回合后源档；槽5为此前移动后/攻击前源档，槽4为未移动控制，槽1/2保留。槽5/6哈希保持不变。全部Frida附加会话已退出，分析服务和端口转发仍在专用AVD；继续前复核进程与设备。root adbd仅属于该隔离AVD，手机未改root状态。
+专用模拟器 `emulator-5582` / `EW4M0_20261110` 当前停在原始版回合7暂停面板，资源785/187/412。槽3已保存回合7并冻结到instrumented-09/round7.sav，SHA-256 43076507269fce18eb786c5d618f57844f58062ece85080805c69c616f145df1；尚未退出重读此档。覆盖前已核对槽3与instrumented-08/round6.sav的ce07afed…哈希完全一致，旧档原样保留。回合3三次攻击后档在instrumented-07/after-three-attacks.sav，更早槽3档仍在instrumented-07/pre-save。槽6为此前三次攻击前的AI回合后源档；槽5为此前移动后/攻击前源档，槽4为未移动控制，槽1/2保留。槽5/6哈希保持不变。全部Frida附加会话已退出，原版隔离函数进程已结束，分析服务和端口转发仍在专用AVD；继续前复核进程与设备。root adbd仅属于该隔离AVD，手机未改root状态。
 
-原始包：`../../work/ew4-reference/archive-20261024/ew4-base.apk`及两个分包；手机冻结：`../../work/ew4-reference/phone-20261110-01/`。运行证据：`../../work/ew4-runtime/original-01/`、`original-02/`、`original-03/`、`instrumented-01/`至`instrumented-08/`。静态证据：`../../work/ew4-analysis/phone-20261110-01/`。攻击观察器入口：`tools/observe_reference.py`；读档观察器见POSITION-LOADING；目标查询观察器为`../../work/ew4-tools/attack_target_query.py/.js`；新版结算/回合观察器为同目录`observe_settlement_v2.py/.js`；士气查询见MORALE。失败Stalker、旧地图地址和早期目标观察日志保留但不计成功证据。继续使用已有基线，不重建环境。
+原始包：`../../work/ew4-reference/archive-20261024/ew4-base.apk`及两个分包；手机冻结：`../../work/ew4-reference/phone-20261110-01/`。运行证据：`../../work/ew4-runtime/original-01/`、`original-02/`、`original-03/`、`instrumented-01/`至`instrumented-09/`。静态证据：`../../work/ew4-analysis/phone-20261110-01/`。攻击观察器入口：`tools/observe_reference.py`；读档观察器见POSITION-LOADING；目标查询观察器为`../../work/ew4-tools/attack_target_query.py/.js`；新版结算/回合观察器为同目录`observe_settlement_v2.py/.js`，火焰跟踪扩展为`observe_fire.py/.js`；士气查询见MORALE。失败Stalker、旧地图地址和早期目标观察日志保留但不计成功证据。继续使用已有基线，不重建环境。
 
 不启用自动发行。最终验收依 CONTRACT-v0.1.md，由 Owner 明确签收。

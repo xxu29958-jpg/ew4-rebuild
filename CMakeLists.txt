@@ -9,6 +9,7 @@ add_library(ew4_rules STATIC
     src/rules/attack_targets.cpp
     src/rules/unit_progression.cpp
     src/rules/morale.cpp
+    src/rules/fire.cpp
 )
 target_include_directories(ew4_rules PUBLIC src)
 target_compile_features(ew4_rules PUBLIC cxx_std_20)
@@ -47,6 +48,23 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(fire-test tests/fire_test.cpp)
+    target_include_directories(fire-test PRIVATE tools)
+    target_link_libraries(fire-test PRIVATE ew4_content)
+    add_test(NAME fire-state-and-turn-effects COMMAND fire-test)
+    set(EW4_FIRE_OBSERVATION "" CACHE FILEPATH "Private isolated original fire function observations")
+    set(EW4_FIRE_NATURAL "" CACHE FILEPATH "Private natural original fire observations")
+    set(EW4_FIRE_SAVE "" CACHE FILEPATH "Private initial save for natural fire observations")
+    if(EW4_FIRE_NATURAL)
+        if(NOT EW4_COMBAT_CATALOG OR NOT EW4_POSITION_WORLD OR NOT EW4_FIRE_SAVE)
+            message(FATAL_ERROR "Natural fire replay requires catalog, world and initial save")
+        endif()
+        add_test(NAME original-natural-fire COMMAND fire-test "${EW4_FIRE_NATURAL}" "${EW4_COMBAT_CATALOG}"
+                 "${EW4_POSITION_WORLD}" "${EW4_FIRE_SAVE}")
+    endif()
+    if(EW4_FIRE_OBSERVATION)
+        add_test(NAME original-fire-matrix COMMAND fire-test "${EW4_FIRE_OBSERVATION}")
+    endif()
     add_executable(unit-progression-test tests/unit_progression_test.cpp)
     target_include_directories(unit-progression-test PRIVATE tools)
     target_link_libraries(unit-progression-test PRIVATE ew4_content)

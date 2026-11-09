@@ -1,6 +1,6 @@
 # 构建与取证工具
 
-当前可构建内容是 C++ 原版结构取证器、战斗内容目录与局面初始化、攻击目标查询、战斗随机数、伤害计算、单位战斗经验和士气组件，不是独立游戏发行版。只依赖 C++20 标准库，没有链接原厂库。
+当前可构建内容是 C++ 原版结构取证器、战斗内容目录与局面初始化、攻击目标查询、战斗随机数、伤害计算、单位战斗经验、士气和火焰组件，不是独立游戏发行版。只依赖 C++20 标准库，没有链接原厂库。
 
 ## Windows
 
@@ -68,10 +68,12 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 
 `combat-inputs-test`默认验证五组从定义/局面到伤害的真实案例及合成例外；配置 `EW4_REFERENCE_COMBAT_INPUTS=<绝对夹具路径>` 后增加原版输入查询测试。该查询验证独立于局面加载对照。私有夹具生成、证据级别和未接通的运行链见 [COMBAT-INPUTS.md](COMBAT-INPUTS.md)。此生成器仅为测试适配，不是发行内容流水线。
 
-最新夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；目录当前为v2，新增地形variant n，旧v1需重新导出。再配置EW4_POSITION_WORLD、EW4_POSITION_SAVE、EW4_POSITION_OBSERVATION及EW4_ATTACK_OBSERVATION后，连同下述经验、士气矩阵、两份自然回合夹具与既有私有语料当前Windows共22项CTest。无任何私有输入时运行10项内嵌测试。局面初始化及原版完整地图对照见 [POSITION-LOADING.md](POSITION-LOADING.md)。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
+最新夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；目录当前为v2，新增地形variant n，旧v1需重新导出。再配置EW4_POSITION_WORLD、EW4_POSITION_SAVE、EW4_POSITION_OBSERVATION及EW4_ATTACK_OBSERVATION后，连同下述经验、士气、火焰矩阵、自然回合夹具与既有私有语料当前Windows共25项CTest。无任何私有输入时配置11项内嵌测试。局面初始化及原版完整地图对照见 [POSITION-LOADING.md](POSITION-LOADING.md)。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
 
 攻击目标夹具用`python tools/export_attack_observation.py <原版查询.jsonl> <全新输出.txt>`导出；`attack-targets-test <目录> <世界地图> <冻结存档> <夹具>`执行完整比较。只运行无参数测试不证明原版列表一致。攻击标记、UI/AI消费者、异常与未接通的命令结算见[ATTACK-TARGETS.md](ATTACK-TARGETS.md)。
 
 单位战斗经验夹具用`python tools/export_progression_observation.py <自然结算.jsonl> <全新输出.txt>`导出。配置`EW4_PROGRESSION_OBSERVATION`和`EW4_PROGRESSION_SAVE`后增加原版调用/保存比较，复用既有目录、世界地图和EW4_POSITION_SAVE初始源档。直接运行`unit-progression-test <目录> <世界地图> <初始档> <攻击后档> <夹具>`；无参数运行内嵌案例。必须先确认构建进程成功完成再运行CTest。边界与原版重新读取证据见[UNIT-PROGRESSION.md](UNIT-PROGRESSION.md)。
 
 士气矩阵夹具用`python tools/export_morale_observation.py <原版查询.jsonl> <全新输出.txt>`导出；配置`EW4_MORALE_OBSERVATION`及`EW4_MORALE_SAVE`，复用目录和世界地图。直接执行`morale-test <夹具> <目录> <世界地图> <源档>`。自然回合日志使用同一导出器追加`--turns`，执行`morale-test --turns <自然回合夹具>`；CMake的`EW4_MORALE_TURN_OBSERVATIONS`接受用分号分隔的夹具路径列表，每份增加一个测试。本轮为回合3→4及4→6两份。没有私有输入时`morale-test`仅执行内嵌案例。证据分层、原版缓存行为、隔离查询与自然到期边界见[MORALE.md](MORALE.md)。
+
+火焰内嵌测试为`fire-test`；原版隔离矩阵为`fire-test <矩阵>`，配置`EW4_FIRE_OBSERVATION`加入CTest。自然记录用`python tools/export_fire_observation.py <自然跟踪.jsonl> <全新夹具>`导出格式2；执行`fire-test <自然夹具> <目录> <世界地图> <初始存档>`。CMake配置`EW4_FIRE_NATURAL`和`EW4_FIRE_SAVE`，复用目录及世界地图；本轮分别为instrumented-09/natural-fire-v3.txt和instrumented-08/round6.sav。原厂SO只在独立的私有取证进程中生成预期结果，C++测试程序不加载它。最新Windows资格为Debug构建，使用`--config Debug`和`ctest -C Debug`；旧Release文件不是本次资格对象。详细证据见[FIRE.md](FIRE.md)。
