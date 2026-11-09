@@ -83,8 +83,10 @@ CombatUnitSnapshot initialize_unit(const reference::ArmyRecord& record, const re
 
 void initialize_terrain(CombatTileSnapshot& tile, const std::array<std::byte, 12>& cell, const CombatCatalog& catalog) {
     tile.terrain_id = byte(cell[0]);
+    tile.river_edges = static_cast<std::uint8_t>(byte(cell[8]));
+    tile.sea_blocked_edges = static_cast<std::uint8_t>(byte(cell[9]));
     const int first_type = catalog.definitions.terrain_type_by_id.at(tile.terrain_id);
-    tile.movement_cost = catalog.terrain_movement.at(first_type);
+    tile.movement_cost = catalog.definitions.terrain_movement.at(first_type);
     const int second_id = byte(cell[4]);
     if (second_id == 11) return; // Original no-secondary-layer branch leaves vegetation zero.
     const int second_type = catalog.definitions.terrain_type_by_id.at(second_id);
@@ -94,9 +96,9 @@ void initialize_terrain(CombatTileSnapshot& tile, const std::array<std::byte, 12
     if (first_type == 3 && second_type == 3) {
         const auto count = std::int64_t{variant_count(tile.terrain_id, cell[1])} + variant_count(second_id, cell[5]);
         tile.vegetation = count > 2 ? 2 : 1;
-        tile.movement_cost = catalog.terrain_movement.at(count > 2 ? 3 : 2);
+        tile.movement_cost = catalog.definitions.terrain_movement.at(count > 2 ? 3 : 2);
     } else {
-        tile.movement_cost = std::max(tile.movement_cost, catalog.terrain_movement.at(second_type));
+        tile.movement_cost = std::max(tile.movement_cost, catalog.definitions.terrain_movement.at(second_type));
         int count = 0;
         if (first_type == 3) count = variant_count(tile.terrain_id, cell[1]);
         else if (second_type == 3) count = variant_count(second_id, cell[5]);
@@ -137,6 +139,9 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
     }
     for (const auto& overlay : battle.tile_overlays) {
         auto& tile = result.tiles.at(static_cast<std::size_t>(overlay.tile_id()));
+        for (std::size_t index = 0; index < tile.bridge_edges.size(); ++index) {
+            tile.bridge_edges[index] = static_cast<std::uint8_t>(byte(overlay.raw[12 + index]));
+        }
         const int construction = byte(overlay.raw[4]);
         const int level = byte(overlay.raw[5]);
         if (construction != 255) {

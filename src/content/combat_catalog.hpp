@@ -30,7 +30,6 @@ struct CombatCatalog {
     std::map<std::string, ArmySet, std::less<>> army_sets;
     std::map<std::string, std::string, std::less<>> army_aliases;
     std::map<std::int32_t, CommanderProfile> commander_profiles;
-    std::map<std::int32_t, std::int32_t> terrain_movement;
     // Map terrain ID -> tile variant -> original XML n (default 1).
     std::map<std::int32_t, std::vector<std::int32_t>> terrain_variant_counts;
 

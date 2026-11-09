@@ -11,6 +11,7 @@ add_library(ew4_rules STATIC
     src/rules/morale.cpp
     src/rules/fire.cpp
     src/rules/unit_turn.cpp
+    src/rules/movement.cpp
 )
 target_include_directories(ew4_rules PUBLIC src)
 target_compile_features(ew4_rules PUBLIC cxx_std_20)
@@ -49,6 +50,23 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(movement-test tests/movement_test.cpp)
+    target_include_directories(movement-test PRIVATE tools)
+    target_link_libraries(movement-test PRIVATE ew4_content)
+    add_test(NAME movement-path-and-cost COMMAND movement-test)
+    set(EW4_MOVEMENT_MATRIX "" CACHE FILEPATH "Private original movement function observations")
+    if(EW4_MOVEMENT_MATRIX)
+        add_test(NAME original-movement-matrix COMMAND movement-test "${EW4_MOVEMENT_MATRIX}")
+    endif()
+    set(EW4_MOVEMENT_NATURAL "" CACHE FILEPATH "Private natural original movement query observations")
+    set(EW4_MOVEMENT_SAVE "" CACHE FILEPATH "Save matching natural movement observations")
+    if(EW4_MOVEMENT_NATURAL)
+        if(NOT EW4_MOVEMENT_SAVE OR NOT EW4_COMBAT_CATALOG OR NOT EW4_POSITION_WORLD)
+            message(FATAL_ERROR "Natural movement replay requires save, catalog and world")
+        endif()
+        add_test(NAME original-natural-movement COMMAND movement-test --natural "${EW4_MOVEMENT_NATURAL}"
+                 "${EW4_COMBAT_CATALOG}" "${EW4_POSITION_WORLD}" "${EW4_MOVEMENT_SAVE}")
+    endif()
     add_executable(unit-turn-test tests/unit_turn_test.cpp)
     target_include_directories(unit-turn-test PRIVATE tools)
     target_link_libraries(unit-turn-test PRIVATE ew4_content)

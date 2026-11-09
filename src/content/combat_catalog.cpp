@@ -135,7 +135,7 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
         const auto movement = read<int>(stream);
         require(id >= 0 && id <= 6 && movement >= 0, "Invalid terrain type or movement cost");
         require(definitions.terrain_penalties.emplace(id, read_penalties(stream)).second, "Duplicate terrain type");
-        result.terrain_movement.emplace(id, movement);
+        result.definitions.terrain_movement.emplace(id, movement);
     }
     for (int remaining = section(stream, "TERRAIN_IDS"); remaining > 0; --remaining) {
         const auto id = read<int>(stream);

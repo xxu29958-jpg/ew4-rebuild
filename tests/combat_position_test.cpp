@@ -29,7 +29,7 @@ struct Synthetic {
         catalog.commander_profiles[900] = {2, 1, 0, {0, 0, 0, 0, 0, 0, 3}, {-1, -1}};
         catalog.definitions.commanders[900] = {{-1, -1, -1, -1}};
         catalog.definitions.terrain_type_by_id = {{0, 0}, {2, 3}, {8, 5}};
-        catalog.terrain_movement = {{0, 3}, {2, 4}, {3, 5}, {5, 7}};
+        catalog.definitions.terrain_movement = {{0, 3}, {2, 4}, {3, 5}, {5, 7}};
         catalog.terrain_variant_counts = {{0, {1}}, {2, {1, 3}}, {8, {1}}};
         for (auto& cell : world.cells) cell[4] = std::byte{11};
         battle.kind = reference::PayloadKind::scenario;
@@ -145,6 +145,15 @@ void embedded() {
     }
     data.catalog.terrain_variant_counts[2][0] = 0;
     require(data.load().tiles[1].vegetation == 1, "Dual zero-count forests lost original plant branch");
+    data.world.cells[2][8] = std::byte{17}; data.world.cells[2][9] = std::byte{34};
+    data.battle.tile_overlays.resize(1);
+    auto& overlay = data.battle.tile_overlays[0].raw;
+    put(overlay,0,2,2);
+    overlay[4] = std::byte{255}; overlay[9] = std::byte{255};
+    overlay[12] = std::byte{1}; overlay[13] = std::byte{8}; overlay[14] = std::byte{32};
+    const auto movement_tile = data.load().tiles[2];
+    require(movement_tile.river_edges == 17 && movement_tile.sea_blocked_edges == 34
+            && movement_tile.bridge_edges == std::array<std::uint8_t,3>{1,8,32}, "World and overlay movement edges were conflated");
     data.battle.armies[0].raw[18] = std::byte{1};
     rejects(data, "HQ commander");
     data.battle.armies[0].raw[18] = std::byte{0};

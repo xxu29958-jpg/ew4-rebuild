@@ -40,6 +40,7 @@ struct CombatDefinitions {
     std::map<std::int32_t, ItemDefinition> items;
     std::map<std::int32_t, std::int32_t> terrain_type_by_id;
     std::map<std::int32_t, DefensePenalties> terrain_penalties;
+    std::map<std::int32_t, std::int32_t> terrain_movement;
     std::map<std::int32_t, std::vector<std::int32_t>> construction_avoid;
     std::map<std::int32_t, std::vector<std::int32_t>> construction_supply;
     std::map<std::int32_t, DefensePenalties> installation_penalties;
@@ -104,6 +105,10 @@ struct CombatTileSnapshot {
     std::optional<CombatUnitSnapshot> unit;
     std::int32_t movement_cost = 0;
     std::int32_t fire = 0; // Tile +0x50 / eight-byte tile-state record +4.
+    std::uint8_t river_edges = 0; // World cell byte8 / tile +0x24.
+    std::uint8_t sea_blocked_edges = 0; // World cell byte9 / tile +0x25.
+    // Three original bridge-mask banks; their aggregate is derived, not stored.
+    std::array<std::uint8_t, 3> bridge_edges{}; // Overlay bytes12..14.
 };
 
 // Value representation of the authoritative position. Query functions receive

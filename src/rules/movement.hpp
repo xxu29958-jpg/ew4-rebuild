@@ -1,0 +1,46 @@
+#pragma once
+
+#include "rules/combat_inputs.hpp"
+
+namespace ew4::rules {
+
+struct MovementQuery {
+    // Original cost lookup uses the currently scheduled country, not the
+    // source unit's country. Callers must supply that scheduler fact.
+    std::optional<std::int32_t> active_country;
+    bool check_units = true;
+    std::int32_t budget_override = -1; // Only a positive value overrides.
+};
+
+struct MovementNode {
+    std::int32_t tile;
+    std::int32_t from;
+    std::int32_t parent;
+    std::int32_t remaining;
+    bool operator==(const MovementNode&) const = default;
+};
+
+struct MovementSearch {
+    // Original discovery order, including source. Processed nodes are not
+    // reopened; this deliberately does not promise an optimal shortest path.
+    std::vector<MovementNode> nodes;
+    std::vector<std::int32_t> destinations;
+    // Explicit diagnostic for the original 4,000-node capacity.
+    bool capacity_reached = false;
+    std::vector<std::int32_t> path_to(std::int32_t destination) const;
+};
+
+// Raw original planning query. Does not authorize a player's command or test
+// morale, positive movement, country ownership, or UI/animation busy state.
+// Friendly units may be crossed; check_units excludes occupied destinations.
+MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                              std::int32_t source, const MovementQuery& query);
+
+// Original tile entry cost; -1 means blocked. entry_direction is the edge on
+// the destination, opposite the direction travelled from its predecessor.
+std::int32_t movement_entry_cost(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                 std::int32_t destination, std::int32_t entry_direction,
+                                 ArmyCategory category, bool transported, bool geography,
+                                 const MovementQuery& query);
+
+} // namespace ew4::rules
