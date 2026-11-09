@@ -1,0 +1,335 @@
+{
+  "captured_utc": "2026-11-09T18:55:09.336697+00:00",
+  "baseline": {
+    "package": "com.easytech.ew4",
+    "version": "1.4.50 (27)",
+    "avd": "EW4M0_20261110",
+    "original_base_sha256": "d8e57c5723dc008cdc94ab63e70630edf5b61566b9c4fd8727ba2e85f5e94288",
+    "x86_64_native": {
+      "bytes": 2266024,
+      "sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b"
+    },
+    "arm64_native": {
+      "bytes": 2134456,
+      "sha256": "61216a08c65f52ffee1b38f60a414cac745a253b4ae73efbc82daa187df19b41"
+    }
+  },
+  "source_manifest": {
+    "detail_expanded_js_sha256": "724cb4c93185ce58c388dfbecb7f8b015a8e2a088c95e51016e6f797140a5cd0",
+    "count_only_expanded_js_sha256": "31e13e8c643c3003aa85d4463aa982590616a21e7c19977563b648b8fe227405",
+    "detail_script_matches_committed_source": true,
+    "frida_version": "17.15.3",
+    "game_state_writes_by_probe": false
+  },
+  "artifacts_local_only": {
+    "work/ew4-runtime/original-03/before-attack.sav": {
+      "bytes": 5197,
+      "sha256": "878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6"
+    },
+    "work/ew4-runtime/original-03/after-attack.sav": {
+      "bytes": 5165,
+      "sha256": "ffba9e916d29d6cfb2ae78aba3790975fcb17bea5021071fc05a5565877ec00f"
+    },
+    "work/ew4-runtime/original-03/attack.mp4": {
+      "bytes": 10552219,
+      "sha256": "3ca5426b7c3ab9f532ccb1f1db0afe96b4771f09c87b47ad5a2cde5dfe95191f"
+    },
+    "work/ew4-runtime/original-03/02-damage-75-and-21.png": {
+      "bytes": 267242,
+      "sha256": "db733860aa401f1663736999fad0ca734cc697a23cc601134603a98e9d992b4c"
+    },
+    "work/ew4-runtime/original-03/attack-comparison.json": {
+      "bytes": 1343,
+      "sha256": "a153c9b225aec7fbaac298118fdc29620865303f305c9e190afa16223490a811"
+    },
+    "work/ew4-runtime/instrumented-01/before-attack.sav": {
+      "bytes": 5197,
+      "sha256": "48da5fa915afbd50a1b0bba97d567ad78d519a46a4aa7804cc98ca937f076122"
+    },
+    "work/ew4-runtime/instrumented-01/after-attack.sav": {
+      "bytes": 5165,
+      "sha256": "1558b0247d0e545809348b8ca714511ed13a0bca7c6751001899bf1fd837591f"
+    },
+    "work/ew4-runtime/instrumented-01/after-detailed-attack.sav": {
+      "bytes": 5165,
+      "sha256": "a42c01d1dc2b06968dc803a1a1bf59eaf6404b25f9d97b8e3a7bc07cd9da5c0d"
+    },
+    "work/ew4-runtime/instrumented-01/entry-observer-calls.jsonl": {
+      "bytes": 9712,
+      "sha256": "3a427657bb6d8d87cfb6bd766a11efd6c5088b2fc67e05346a30e91774c75883"
+    },
+    "work/ew4-runtime/instrumented-01/combat-detail-calls.jsonl": {
+      "bytes": 20157,
+      "sha256": "b6ea918f3e8c6b622d671eec0911092bd6486f2492f6b4ca19d06ca2d7a911d1"
+    },
+    "work/ew4-runtime/instrumented-01/qualified-observer-check.jsonl": {
+      "bytes": 1506,
+      "sha256": "99e131604152fbc4f962392fad7a56f612351c75f504f5b5d1a6541704b70d58"
+    },
+    "work/ew4-runtime/instrumented-01/observer-active-cleanup-check-fixed.jsonl": {
+      "bytes": 1042,
+      "sha256": "36911556ea2f43f079c40dfb613d34aa717a756ebad4c2dde822cb197c423df8"
+    },
+    "work/ew4-runtime/instrumented-01/stalker-crash.log": {
+      "bytes": 2417,
+      "sha256": "8aef91de1bb1138957328cd47b3fb1d8039a93c9254469cad4e823a0fa32e3d3"
+    },
+    "work/ew4-runtime/instrumented-01/jni-entry-calls.jsonl": {
+      "bytes": 676,
+      "sha256": "8b958dbdc96fb9385cb43b88168a027ce4effaa7c60a49b905fcdf769369386c"
+    },
+    "work/ew4-runtime/instrumented-01/calls.jsonl": {
+      "bytes": 848,
+      "sha256": "3be6ba5529ecefe36977fa2cf4c91a894652f7ca750ef7cda434a1d79a7ae7d8"
+    },
+    "work/ew4-runtime/instrumented-01/entry-observer-expanded.js": {
+      "bytes": 6068,
+      "sha256": "31e13e8c643c3003aa85d4463aa982590616a21e7c19977563b648b8fe227405"
+    },
+    "work/ew4-runtime/instrumented-01/detail-observer-expanded.js": {
+      "bytes": 9088,
+      "sha256": "724cb4c93185ce58c388dfbecb7f8b015a8e2a088c95e51016e6f797140a5cd0"
+    },
+    "work/ew4-runtime/instrumented-01/stalker-failed.js": {
+      "bytes": 4786,
+      "sha256": "dbeb822def0a18e6c8ea99a48cb3b72e004b2146cddab4ada9033906cb51b3c1"
+    },
+    "work/ew4-analysis/phone-20261110-01/x86-combat-rng.txt": {
+      "bytes": 6356,
+      "sha256": "33011fc57201ab27da417c9e7fc190fa5370a4bec923d99c3ad9f1227baac71d"
+    },
+    "work/ew4-analysis/phone-20261110-01/arm64-combat-rng.txt": {
+      "bytes": 8300,
+      "sha256": "5d1026e6487be34e655d523d7fcaf892013a69b7a2c4f17f6d84f194f4b8eab7"
+    },
+    "work/ew4-analysis/phone-20261110-01/arm64-combat-rng-xrefs.txt": {
+      "bytes": 1447,
+      "sha256": "5f526d405df5511d1e38f5df8e07c7b4f3761871b0987d15a0ab7bd96f20d9ba"
+    },
+    "work/ew4-analysis/phone-20261110-01/x86-damage-calculation.txt": {
+      "bytes": 45670,
+      "sha256": "04fe889639f490ab25581e3d5966913a1459283de3c0dc4e5c7bce509d47185a"
+    },
+    "work/ew4-analysis/phone-20261110-01/x86-damage-apply.txt": {
+      "bytes": 16904,
+      "sha256": "1c34c2054fef480ced5395178fae68ebe99d8e57e25438213fec39e94a02a32b"
+    },
+    "work/ew4-analysis/phone-20261110-01/x86-unit-apply.txt": {
+      "bytes": 2817,
+      "sha256": "f23a7bbcbd417a637cf8783db843236f008ab60fcb5f562c991f816f170a1ad8"
+    },
+    "work/ew4-analysis/phone-20261110-01/x86-tile-damage-consumer.txt": {
+      "bytes": 8493,
+      "sha256": "d5a9bedd8784e30fd1ce46e3413ad00e27cef36007c5a1f563302d06574e43f6"
+    },
+    "work/ew4-analysis/phone-20261110-01/arm64-damage-and-seed-owner.txt": {
+      "bytes": 77095,
+      "sha256": "3dc9a416814272ae14035552d43437761d1f5994ca19b7456813223cf8b9fd00"
+    }
+  },
+  "controlled_runs": [
+    {
+      "id": "clean",
+      "action": "Continue same in-memory state after saving slot5; select Treville2702, attack privateer2623; save slot6",
+      "instrumentation": "none",
+      "before": "original-03/before-attack.sav",
+      "after": "original-03/after-attack.sav",
+      "attacker_strength": [
+        182,
+        161
+      ],
+      "target_strength_before": 47,
+      "target_removed": true,
+      "video_damage_labels": [
+        75,
+        21
+      ]
+    },
+    {
+      "id": "entry-observer",
+      "action": "Restart original after failed Stalker session; load slot5, immediately save slot3; select and attack same target; save slot6",
+      "instrumentation": "function entry counts and libc random observers",
+      "before": "instrumented-01/before-attack.sav",
+      "after": "instrumented-01/after-attack.sav",
+      "attacker_strength": [
+        181,
+        160
+      ],
+      "target_removed": true,
+      "raw_army_word8": [
+        73,
+        148
+      ]
+    },
+    {
+      "id": "detail-observer",
+      "action": "Reload slot5 in the same process; select and attack same target; save slot6",
+      "instrumentation": "entry/return observers and read-only runtime fields",
+      "before_limitation": "No new immediate-save baseline; live unit reads confirm181/216 and47/125; saved comparison uses prior slot5 load control",
+      "after": "instrumented-01/after-detailed-attack.sav",
+      "calculated_damage_to_attacker": 24,
+      "calculated_damage_to_target": 61,
+      "application_order": [
+        {
+          "tile": 2702,
+          "strength": [
+            181,
+            157
+          ],
+          "damage": 24
+        },
+        {
+          "tile": 2623,
+          "strength": [
+            47,
+            0
+          ],
+          "damage": 61
+        }
+      ],
+      "target_removed": true,
+      "raw_army_word8": [
+        73,
+        134
+      ]
+    }
+  ],
+  "common_saved_observations": {
+    "army_count": [
+      36,
+      35
+    ],
+    "round": 2,
+    "resources": [
+      306,
+      117,
+      239
+    ],
+    "ownership_change": {
+      "region_index": 66,
+      "world_tile": 2623,
+      "before": 1,
+      "after": -1
+    },
+    "coastal_fort_byte25": {
+      "tile": 2625,
+      "before": 1,
+      "after": 0,
+      "meaning": "unresolved"
+    }
+  },
+  "random_trace": {
+    "initial_state_hex": "92a1a29cc1bbb05f",
+    "steps": [
+      {
+        "divisor": 12,
+        "result": 1,
+        "state_before_hex": "92a1a29cc1bbb05f",
+        "state_after_hex": "1f2300d2a6e9c9a6",
+        "caller": "libeuropean-war-4.so+0x8119c"
+      },
+      {
+        "divisor": 12,
+        "result": 11,
+        "state_before_hex": "1f2300d2a6e9c9a6",
+        "state_after_hex": "f146e69b81eb59d1",
+        "caller": "libeuropean-war-4.so+0x8119c"
+      },
+      {
+        "divisor": 12,
+        "result": 7,
+        "state_before_hex": "f146e69b81eb59d1",
+        "state_after_hex": "b53f20720bb31550",
+        "caller": "libeuropean-war-4.so+0x8119c"
+      },
+      {
+        "divisor": 12,
+        "result": 2,
+        "state_before_hex": "b53f20720bb31550",
+        "state_after_hex": "6370cdeaea69ed3",
+        "caller": "libeuropean-war-4.so+0x8119c"
+      },
+      {
+        "divisor": 12,
+        "result": 3,
+        "state_before_hex": "6370cdeaea69ed3",
+        "state_after_hex": "b3620bbc12dbce4a",
+        "caller": "libeuropean-war-4.so+0x8119c"
+      },
+      {
+        "divisor": 11,
+        "result": 2,
+        "state_before_hex": "b3620bbc12dbce4a",
+        "state_after_hex": "142c0a61953cdbe5",
+        "caller": "libeuropean-war-4.so+0x81349"
+      },
+      {
+        "divisor": 11,
+        "result": 7,
+        "state_before_hex": "142c0a61953cdbe5",
+        "state_after_hex": "95628c35fe87df14",
+        "caller": "libeuropean-war-4.so+0x81349"
+      },
+      {
+        "divisor": 11,
+        "result": 7,
+        "state_before_hex": "95628c35fe87df14",
+        "state_after_hex": "11b8ae91b90c5187",
+        "caller": "libeuropean-war-4.so+0x81349"
+      },
+      {
+        "divisor": 11,
+        "result": 8,
+        "state_before_hex": "11b8ae91b90c5187",
+        "state_after_hex": "e4e9d4970f3e862e",
+        "caller": "libeuropean-war-4.so+0x81349"
+      },
+      {
+        "divisor": 100,
+        "result": 53,
+        "state_before_hex": "e4e9d4970f3e862e",
+        "state_after_hex": "eb7fd00300994439",
+        "caller": "libeuropean-war-4.so+0x4d531"
+      },
+      {
+        "divisor": 100,
+        "result": 92,
+        "state_before_hex": "eb7fd00300994439",
+        "state_after_hex": "a0ca5deb8124f618",
+        "caller": "libeuropean-war-4.so+0x4d531"
+      },
+      {
+        "divisor": 100,
+        "result": 82,
+        "state_before_hex": "a0ca5deb8124f618",
+        "state_after_hex": "f855f7fa305e1c7b",
+        "caller": "libeuropean-war-4.so+0x4df12"
+      },
+      {
+        "divisor": 100,
+        "result": 21,
+        "state_before_hex": "f855f7fa305e1c7b",
+        "state_after_hex": "d4cb1e04c40df552",
+        "caller": "libeuropean-war-4.so+0x8249a"
+      },
+      {
+        "divisor": 100,
+        "result": 16,
+        "state_before_hex": "d4cb1e04c40df552",
+        "state_after_hex": "cfa6362f491c86cd",
+        "caller": "libeuropean-war-4.so+0x824b8"
+      }
+    ],
+    "scope": "Actual x86_64 attack. Raw full states, outputs and call order reproduced in C++; not full battle-formula qualification."
+  },
+  "failures_retained": [
+    "Stalker produced no call data, then JNI-scoped Stalker crashed in frida-agent; replaced by entry observers",
+    "First attack test assumed unchanged ownership; actual bytes disproved it at2623; corrected explicit expectation"
+  ],
+  "limitations": [
+    "No independently playable APK",
+    "General damage/skills/terrain/AI/state persistence not implemented",
+    "Instrumentation changes timing; not performance evidence",
+    "Only synthetic independent test binaries executed on the phone"
+  ]
+}

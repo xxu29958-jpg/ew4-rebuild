@@ -1,0 +1,102 @@
+{
+  "captured_utc": "2026-11-09T18:48:40.188420+00:00",
+  "base_commit": "8f91fc389c64ca94baa28d0f0e2423a23e5bcf0e",
+  "source_sha256": {
+    "CMakeLists.txt": "f31b6c1ea07fc7890d13283b4d4039d93cb5d4ffe594782f6e2833b62eb93e9f",
+    "src/reference/battle_data.hpp": "01dfb8ff2f2a59c4c1453d6ff28996d264007f5432dd078a893f2655616d7920",
+    "src/reference/binary.hpp": "6270ca7462929fbf2f8ba909c7dd46fd61c90a4dcd880dac7f9201a726b6f373",
+    "src/reference/save_header.hpp": "cdf3dbc2cdb396e2706fe46165b2fbd1fe22f8fcce5853e8d94bcb59bc8bb900",
+    "src/rules/battle_random.hpp": "2a49f612c7d318ecc3711a405fc5969ea6f0ecaa8bc7603bf49d46464eee7426",
+    "src/reference/battle_data.cpp": "f8448bbaaa94fe252969e7503b47564c3ef1174c28d0dfb999277b9f93a8b0a6",
+    "src/reference/save_header.cpp": "0cf49f51addef66cb7a5231f067226b33cf925d073d8c851e9a6859794e1d639",
+    "src/rules/battle_random.cpp": "4b763260338dd9745373199aa3056fc1448ee628b8d274732a8e14ae9e4ffa7b",
+    "tests/attack_samples_test.cpp": "896f7a267dc4fe21dddbc84fcf9e0f21cba76e82544691b3ac622b768fa6be3b",
+    "tests/battle_data_test.cpp": "36224e4951cd736f1f2518590e56e2c1481a7c890dace2dcbcdff081b301750a",
+    "tests/battle_random_test.cpp": "cfdbe1177a65703cf90dcf79fbe61234c4e817154e2fd832d86bef9a36121eee",
+    "tests/controlled_samples_test.cpp": "15e271cfd1cd020acd67afbfcdc9734a143a07d987f4f916e33aeffd1551f53e",
+    "tests/reference_corpus_test.cpp": "fa8729876a3fe58687bf7d5fdf60e61c59328a6008bb86d69236583035822b8f",
+    "tests/save_header_test.cpp": "6ca180d9ce8379fc4297cac8a995b65a7e202118d0b69a22ca2dfda3dfa3ef84",
+    "tools/file_bytes.hpp": "d5e1db655b014787dd6905779509e66faf2e6cf45c1de02a765f2031b35cb825",
+    "tools/observe_reference.py": "f9e7cd44741b70ed4abc1400c1d0d0439408f9130df31a0c908b23c94623c261",
+    "tools/observe_reference.js": "ae762343b78cf9d207b3a593fcf95c1d5724b1c9dffcb62918905dff0c119cc2",
+    "tools/observe_reference_offsets.json": "8431449455c80e14a5e02dc6e485caa43f1b09ed1239a5a7e70a6d6282d39d0f"
+  },
+  "binary_and_input_files": {
+    "work/ew4-build/android-x86_64/battle-random-test": {
+      "bytes": 680904,
+      "sha256": "679b42cb213ffbdf3bdd0faac75b7a657a8f83b8d2d4ae9058168e844eb9c387"
+    },
+    "work/ew4-build/android-arm64/battle-random-test": {
+      "bytes": 762688,
+      "sha256": "7e20f514a82ed9ac96a4d3a01f755a51176f04d4d7fd089c902dd3e3e334d524"
+    },
+    "work/ew4-build/android-x86_64/attack-samples-test": {
+      "bytes": 1711824,
+      "sha256": "57fb0114b824f97dec2bd4b1d74a3f6c6861098ae28a30fd491159420cb310ff"
+    },
+    "work/ew4-runtime/original-03/before-attack.sav": {
+      "bytes": 5197,
+      "sha256": "878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6"
+    },
+    "work/ew4-runtime/original-03/after-attack.sav": {
+      "bytes": 5165,
+      "sha256": "ffba9e916d29d6cfb2ae78aba3790975fcb17bea5021071fc05a5565877ec00f"
+    },
+    "work/ew4-runtime/instrumented-01/before-attack.sav": {
+      "bytes": 5197,
+      "sha256": "48da5fa915afbd50a1b0bba97d567ad78d519a46a4aa7804cc98ca937f076122"
+    },
+    "work/ew4-runtime/instrumented-01/after-attack.sav": {
+      "bytes": 5165,
+      "sha256": "1558b0247d0e545809348b8ca714511ed13a0bca7c6751001899bf1fd837591f"
+    },
+    "work/ew4-runtime/instrumented-01/after-detailed-attack.sav": {
+      "bytes": 5165,
+      "sha256": "a42c01d1dc2b06968dc803a1a1bf59eaf6404b25f9d97b8e3a7bc07cd9da5c0d"
+    },
+    "work/ew4-build/host/Release/battle-random-test.exe": {
+      "bytes": 17408,
+      "sha256": "c2dbec6d476dff0ef15fedd8bb9abfb1edabbb067c9aba3444108c9bcbba8b1a"
+    },
+    "work/ew4-build/host/Release/attack-samples-test.exe": {
+      "bytes": 73216,
+      "sha256": "0e853d3db11b94bbd88da895f9f48e3350455acec64d6b65eece77b6b5ba0a70"
+    }
+  },
+  "command_log_local_only": {
+    "path": "work/ew4-build/combat-validation.json",
+    "bytes": 25917,
+    "sha256": "b29d7a0bb0ac5ded09630c1bd13384713df2c200f1839218d8801b9827978740"
+  },
+  "first_failure_local_only": {
+    "path": "work/ew4-build/combat-validation-first-failure.json",
+    "bytes": 8207,
+    "sha256": "0e45ba061f69cbdb899b1dfd91d7a5eb58f8b520600a6b8040a802841e56e12e"
+  },
+  "results": [
+    {
+      "target": "Windows x64",
+      "tests": "Six CTest tests, including frozen corpus, load/move controls, three attack outputs and RNG replay",
+      "result": "passed"
+    },
+    {
+      "target": "Android x86_64 dedicated AVD",
+      "tests": "14-step RNG output/state replay, boundaries, divergence rejection, three attack output samples",
+      "result": "passed"
+    },
+    {
+      "target": "Phone ARM64 independent native binary",
+      "tests": "14-step RNG output/state replay and boundaries; no original app interaction",
+      "result": "passed"
+    }
+  ],
+  "binary_dependencies": [
+    "libm.so",
+    "libdl.so",
+    "libc.so"
+  ],
+  "qualification_boundary": "Native test tools and random arithmetic only; no APK or complete battle qualification",
+  "git_line_ending_normalization": {
+    "tests/battle_data_test.cpp": "4cab3cd9c17bbdd9ec80265900dfbd482cb40039655d82248300af42cd3aca4f"
+  }
+}

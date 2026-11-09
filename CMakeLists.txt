@@ -1,6 +1,15 @@
 cmake_minimum_required(VERSION 3.22)
 project(ew4_rebuild LANGUAGES CXX)
 
+add_library(ew4_rules STATIC src/rules/battle_random.cpp)
+target_include_directories(ew4_rules PUBLIC src)
+target_compile_features(ew4_rules PUBLIC cxx_std_20)
+if(MSVC)
+    target_compile_options(ew4_rules PRIVATE /W4 /WX)
+else()
+    target_compile_options(ew4_rules PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
 add_library(ew4_reference STATIC
     src/reference/save_header.cpp
     src/reference/battle_data.cpp
@@ -20,6 +29,23 @@ target_link_libraries(ew4-data PRIVATE ew4_reference)
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(battle-random-test tests/battle_random_test.cpp)
+    target_link_libraries(battle-random-test PRIVATE ew4_rules)
+    add_test(NAME battle-random-replay COMMAND battle-random-test)
+    add_executable(attack-samples-test tests/attack_samples_test.cpp)
+    target_include_directories(attack-samples-test PRIVATE tools)
+    target_link_libraries(attack-samples-test PRIVATE ew4_reference)
+    set(EW4_REFERENCE_ATTACKS "" CACHE PATH "Private original-03 attack experiment directory")
+    set(EW4_REFERENCE_TRACE "" CACHE PATH "Private instrumented-01 attack experiment directory")
+    if(EW4_REFERENCE_ATTACKS OR EW4_REFERENCE_TRACE)
+        if(NOT EW4_REFERENCE_ATTACKS OR NOT EW4_REFERENCE_TRACE)
+            message(FATAL_ERROR "Attack validation requires both EW4_REFERENCE_ATTACKS and EW4_REFERENCE_TRACE")
+        endif()
+        add_test(NAME original-attack-samples COMMAND attack-samples-test
+                 "${EW4_REFERENCE_ATTACKS}" "${EW4_REFERENCE_TRACE}")
+    else()
+        message(STATUS "Private attack samples not configured: stored attack outcomes are not tested")
+    endif()
     add_executable(save-header-test tests/save_header_test.cpp)
     target_link_libraries(save-header-test PRIVATE ew4_reference)
     add_test(NAME save-header-contract COMMAND save-header-test)

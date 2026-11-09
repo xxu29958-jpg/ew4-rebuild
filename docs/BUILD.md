@@ -1,6 +1,6 @@
 # 构建与取证工具
 
-当前可构建内容是 C++ 原版头部、局面负载和世界地图取证器，不是独立游戏发行版。只依赖 C++20 标准库，没有链接原厂库。
+当前可构建内容是 C++ 原版头部、局面负载、世界地图取证器及战斗随机数组件，不是独立游戏发行版。只依赖 C++20 标准库，没有链接原厂库。
 
 ## Windows
 
@@ -16,13 +16,15 @@ ctest --test-dir ../../work/ew4-build/host -C Release --output-on-failure
 ../../work/ew4-build/host/Release/ew4-data.exe map <europe.bin或america.bin>
 ```
 
-默认仅运行内嵌头部和边界输入测试，不能作为完整语料资格。指定私有语料目录后，CTest增加全部101份BTL、两份初始存档、两张地图，以及加载/移动控制样本验证；目录不全或文件缺失会失败，不静默跳过：
+默认运行内嵌头部、结构边界输入和14步原版随机重放测试，不能作为完整语料资格。指定私有语料目录后，CTest增加全部101份BTL、两份初始存档、两张地图，以及加载/移动和攻击样本验证；配置不全或文件缺失会失败，不静默跳过：
 
 ```powershell
 cmake -S . -B ../../work/ew4-build/host `
   -DEW4_REFERENCE_ASSETS=../../work/ew4-analysis/phone-20261110-01/assets `
   -DEW4_REFERENCE_RUNTIME=../../work/ew4-runtime/original-01 `
-  -DEW4_REFERENCE_EXPERIMENTS=../../work/ew4-runtime/original-02
+  -DEW4_REFERENCE_EXPERIMENTS=../../work/ew4-runtime/original-02 `
+  -DEW4_REFERENCE_ATTACKS=../../work/ew4-runtime/original-03 `
+  -DEW4_REFERENCE_TRACE=../../work/ew4-runtime/instrumented-01
 cmake --build ../../work/ew4-build/host --config Release
 ctest --test-dir ../../work/ew4-build/host -C Release --output-on-failure
 ```
@@ -57,3 +59,5 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 ```
 
 工具保留失败并拒绝覆盖已有目标。内容清点只表示包内数据，不替代运行时可访问性核验。
+
+可选原版动态观察器及其精确目标、依赖和失败限制见 [COMBAT-EVIDENCE.md](COMBAT-EVIDENCE.md)。Frida不参与C++构建或独立发行。攻击存档测试可单独运行 `attack-samples-test <original-03> <instrumented-01>`；纯随机重放运行 `battle-random-test`。
