@@ -1,0 +1,843 @@
+{
+  "captured_utc": "2026-11-09T19:21:48.311082+00:00",
+  "scope": "Original-signed 1.4.50 (27), isolated x86_64 emulator; function-boundary observation only. Not full battle/game qualification.",
+  "observer_provenance": {
+    "kind": "provenance",
+    "pid": 11399,
+    "fridaVersion": "17.15.3",
+    "baseSha256": "d8e57c5723dc008cdc94ab63e70630edf5b61566b9c4fd8727ba2e85f5e94288",
+    "harnessSha256": "f9e7cd44741b70ed4abc1400c1d0d0439408f9130df31a0c908b23c94623c261",
+    "scriptSha256": "0d72ca5520017eca5c10b1565886fdd73e3a895024d2927870752b6fe5bc8dbf",
+    "scope": "Instrumented original in isolated AVD; entry/return/memory observations; no argument/result/state replacement"
+  },
+  "cases": [
+    {
+      "number": 1,
+      "phase": "player-formula-entry-only",
+      "attacker_tile": 2702,
+      "defender_tile": 2623,
+      "rng_before": "cea4cf9f2d128b23",
+      "units": [
+        {
+          "tile": {
+            "tile": 2702,
+            "terrainByte": 1,
+            "overlayWord": 0,
+            "hasConstruction": false,
+            "hasOverlayObject": false,
+            "owner": 1,
+            "countryAiFlag": 0,
+            "countryDefenseFloat": 0
+          },
+          "unit": {
+            "type": 15,
+            "category": 3,
+            "grade": 0,
+            "commander": 2401,
+            "strength": 181,
+            "maximum": 216,
+            "definitionWordsFrom8": [
+              15,
+              3,
+              0,
+              180,
+              3,
+              0,
+              1,
+              11,
+              3,
+              1,
+              2,
+              10
+            ],
+            "moraleWord": 0,
+            "veteranWord": 1,
+            "cooldownWord": 0,
+            "commanderAbilities": [
+              0,
+              0,
+              2,
+              5,
+              2,
+              2,
+              3
+            ],
+            "commanderSkillCount": 4,
+            "items": [
+              5,
+              -1
+            ]
+          }
+        },
+        {
+          "tile": {
+            "tile": 2623,
+            "terrainByte": 1,
+            "overlayWord": 0,
+            "hasConstruction": false,
+            "hasOverlayObject": false,
+            "owner": 2,
+            "countryAiFlag": 1,
+            "countryDefenseFloat": 0
+          },
+          "unit": {
+            "type": 14,
+            "category": 3,
+            "grade": 0,
+            "commander": -1,
+            "strength": 47,
+            "maximum": 125,
+            "definitionWordsFrom8": [
+              14,
+              3,
+              0,
+              125,
+              3,
+              0,
+              2,
+              10,
+              3,
+              1,
+              1,
+              8
+            ],
+            "moraleWord": 0,
+            "veteranWord": 0,
+            "cooldownWord": 0
+          }
+        }
+      ],
+      "draws": [
+        {
+          "before": "cea4cf9f2d128b23",
+          "after": "ca156053074d495a",
+          "result": 9,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "ca156053074d495a",
+          "after": "704f02df4dc8aab5",
+          "result": 4,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "704f02df4dc8aab5",
+          "after": "b47431656443b2a4",
+          "result": 11,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "b47431656443b2a4",
+          "after": "53f2873ce6bb16d7",
+          "result": 7,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "53f2873ce6bb16d7",
+          "after": "5cb4bc4428b763e",
+          "result": 7,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "5cb4bc4428b763e",
+          "after": "d20b0602a6a6b409",
+          "result": 5,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 11
+        },
+        {
+          "before": "d20b0602a6a6b409",
+          "after": "897f9630701fe6a8",
+          "result": 4,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 11
+        },
+        {
+          "before": "897f9630701fe6a8",
+          "after": "9f76b96dd038acb",
+          "result": 7,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 11
+        },
+        {
+          "before": "9f76b96dd038acb",
+          "after": "dd7266fafa5aea62",
+          "result": 5,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 11
+        }
+      ],
+      "roll_counts": [
+        5,
+        4
+      ],
+      "observed_damage_to_attacker": 21,
+      "observed_damage_to_defender": 78,
+      "observed_counter_eligible": true,
+      "rng_after": "dd7266fafa5aea62"
+    },
+    {
+      "number": 2,
+      "phase": "ai-formula-entry-only",
+      "attacker_tile": 3185,
+      "defender_tile": 3104,
+      "rng_before": "8fcd60ac9e1f7971",
+      "units": [
+        {
+          "tile": {
+            "tile": 3185,
+            "terrainByte": 1,
+            "overlayWord": 0,
+            "hasConstruction": false,
+            "hasOverlayObject": false,
+            "owner": 2,
+            "countryAiFlag": 1,
+            "countryDefenseFloat": 0
+          },
+          "unit": {
+            "type": 15,
+            "category": 3,
+            "grade": 0,
+            "commander": 7201,
+            "strength": 222,
+            "maximum": 244,
+            "definitionWordsFrom8": [
+              15,
+              3,
+              0,
+              180,
+              3,
+              0,
+              1,
+              11,
+              3,
+              1,
+              2,
+              10
+            ],
+            "moraleWord": 0,
+            "veteranWord": 1,
+            "cooldownWord": 0,
+            "commanderAbilities": [
+              0,
+              0,
+              3,
+              4,
+              0,
+              1,
+              2
+            ],
+            "commanderSkillCount": 2,
+            "items": [
+              44,
+              -1
+            ]
+          }
+        },
+        {
+          "tile": {
+            "tile": 3104,
+            "terrainByte": 0,
+            "overlayWord": 0,
+            "hasConstruction": false,
+            "hasOverlayObject": false,
+            "owner": 1,
+            "countryAiFlag": 0,
+            "countryDefenseFloat": 0
+          },
+          "unit": {
+            "type": 21,
+            "category": 4,
+            "grade": 0,
+            "commander": -1,
+            "strength": 41,
+            "maximum": 90,
+            "definitionWordsFrom8": [
+              21,
+              4,
+              0,
+              90,
+              0,
+              0,
+              1,
+              11,
+              3,
+              1,
+              2,
+              0
+            ],
+            "moraleWord": 0,
+            "veteranWord": 1,
+            "cooldownWord": 0
+          }
+        }
+      ],
+      "draws": [
+        {
+          "before": "8fcd60ac9e1f7971",
+          "after": "4b9258ee5d3670",
+          "result": 5,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "4b9258ee5d3670",
+          "after": "c907b35d9ad4bb73",
+          "result": 4,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "c907b35d9ad4bb73",
+          "after": "caa69385e3cbf86a",
+          "result": 11,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "caa69385e3cbf86a",
+          "after": "99cd81546bfcdd85",
+          "result": 8,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "99cd81546bfcdd85",
+          "after": "4cef2ca87f965a34",
+          "result": 10,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "4cef2ca87f965a34",
+          "after": "2708baad7ff56027",
+          "result": 9,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 12
+        },
+        {
+          "before": "2708baad7ff56027",
+          "after": "c8465d4ce45da4e",
+          "result": 9,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 12
+        },
+        {
+          "before": "c8465d4ce45da4e",
+          "after": "36fdc01db23bc7d9",
+          "result": 7,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 12
+        },
+        {
+          "before": "36fdc01db23bc7d9",
+          "after": "267b9b22213eb38",
+          "result": 11,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 12
+        }
+      ],
+      "roll_counts": [
+        5,
+        4
+      ],
+      "observed_damage_to_attacker": 76,
+      "observed_damage_to_defender": 69,
+      "observed_counter_eligible": true,
+      "rng_after": "267b9b22213eb38"
+    },
+    {
+      "number": 3,
+      "phase": "ai-formula-entry-only",
+      "attacker_tile": 2703,
+      "defender_tile": 2783,
+      "rng_before": "a7da42ae8bdb664f",
+      "units": [
+        {
+          "tile": {
+            "tile": 2703,
+            "terrainByte": 1,
+            "overlayWord": 0,
+            "hasConstruction": true,
+            "hasOverlayObject": false,
+            "owner": 2,
+            "countryAiFlag": 1,
+            "countryDefenseFloat": 0
+          },
+          "unit": {
+            "type": 15,
+            "category": 3,
+            "grade": 0,
+            "commander": 13302,
+            "strength": 216,
+            "maximum": 216,
+            "definitionWordsFrom8": [
+              15,
+              3,
+              0,
+              180,
+              3,
+              0,
+              2,
+              11,
+              3,
+              1,
+              2,
+              10
+            ],
+            "moraleWord": 0,
+            "veteranWord": 1,
+            "cooldownWord": 0,
+            "commanderAbilities": [
+              0,
+              0,
+              1,
+              3,
+              2,
+              0,
+              2
+            ],
+            "commanderSkillCount": 1,
+            "items": [
+              44,
+              -1
+            ]
+          }
+        },
+        {
+          "tile": {
+            "tile": 2783,
+            "terrainByte": 4,
+            "overlayWord": 2,
+            "hasConstruction": true,
+            "hasOverlayObject": false,
+            "owner": 1,
+            "countryAiFlag": 0,
+            "countryDefenseFloat": 0
+          },
+          "unit": {
+            "type": 3,
+            "category": 0,
+            "grade": 1,
+            "commander": 9401,
+            "strength": 151,
+            "maximum": 179,
+            "definitionWordsFrom8": [
+              3,
+              0,
+              1,
+              115,
+              6,
+              0,
+              3,
+              8,
+              1,
+              1,
+              1,
+              10
+            ],
+            "moraleWord": 0,
+            "veteranWord": 2,
+            "cooldownWord": 0,
+            "commanderAbilities": [
+              2,
+              0,
+              1,
+              0,
+              2,
+              3,
+              3
+            ],
+            "commanderSkillCount": 1,
+            "items": [
+              45,
+              -1
+            ]
+          }
+        }
+      ],
+      "draws": [
+        {
+          "before": "a7da42ae8bdb664f",
+          "after": "ca3338acd6ae67d6",
+          "result": 2,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "ca3338acd6ae67d6",
+          "after": "e67ac30b07323f41",
+          "result": 6,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "e67ac30b07323f41",
+          "after": "317fba5f01202500",
+          "result": 0,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "317fba5f01202500",
+          "after": "881f108ff59a2fc3",
+          "result": 10,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        },
+        {
+          "before": "881f108ff59a2fc3",
+          "after": "d9b8ec5ba350db7a",
+          "result": 4,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 12
+        }
+      ],
+      "roll_counts": [
+        5,
+        6
+      ],
+      "observed_damage_to_attacker": 0,
+      "observed_damage_to_defender": 27,
+      "observed_counter_eligible": false,
+      "rng_after": "d9b8ec5ba350db7a"
+    },
+    {
+      "number": 4,
+      "phase": "ai-formula-entry-only",
+      "attacker_tile": 3180,
+      "defender_tile": 3101,
+      "rng_before": "56b07c4122ee7455",
+      "units": [
+        {
+          "tile": {
+            "tile": 3180,
+            "terrainByte": 9,
+            "overlayWord": 0,
+            "hasConstruction": false,
+            "hasOverlayObject": false,
+            "owner": 2,
+            "countryAiFlag": 1,
+            "countryDefenseFloat": 0
+          },
+          "unit": {
+            "type": 0,
+            "category": 0,
+            "grade": 0,
+            "commander": -1,
+            "strength": 30,
+            "maximum": 60,
+            "definitionWordsFrom8": [
+              0,
+              0,
+              0,
+              60,
+              6,
+              0,
+              3,
+              6,
+              0,
+              1,
+              1,
+              4
+            ],
+            "moraleWord": 0,
+            "veteranWord": 0,
+            "cooldownWord": 0
+          }
+        },
+        {
+          "tile": {
+            "tile": 3101,
+            "terrainByte": 0,
+            "overlayWord": 0,
+            "hasConstruction": false,
+            "hasOverlayObject": false,
+            "owner": 1,
+            "countryAiFlag": 0,
+            "countryDefenseFloat": 0
+          },
+          "unit": {
+            "type": 2,
+            "category": 0,
+            "grade": 0,
+            "commander": -1,
+            "strength": 70,
+            "maximum": 70,
+            "definitionWordsFrom8": [
+              2,
+              0,
+              0,
+              70,
+              8,
+              0,
+              4,
+              6,
+              0,
+              1,
+              1,
+              4
+            ],
+            "moraleWord": 0,
+            "veteranWord": 0,
+            "cooldownWord": 0
+          }
+        }
+      ],
+      "draws": [
+        {
+          "before": "56b07c4122ee7455",
+          "after": "51b3414f4b40d5c4",
+          "result": 0,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 7
+        },
+        {
+          "before": "51b3414f4b40d5c4",
+          "after": "6c2d2dd1d8782d77",
+          "result": 3,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 7
+        },
+        {
+          "before": "6c2d2dd1d8782d77",
+          "after": "4519bd72eb36b25e",
+          "result": 6,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 7
+        },
+        {
+          "before": "4519bd72eb36b25e",
+          "after": "3f5e0fc5dcfd7fa9",
+          "result": 5,
+          "caller": "libeuropean-war-4.so+0x8119c",
+          "divisor": 7
+        },
+        {
+          "before": "3f5e0fc5dcfd7fa9",
+          "after": "6d67f65a3e1203c8",
+          "result": 0,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 7
+        },
+        {
+          "before": "6d67f65a3e1203c8",
+          "after": "3846cfa41a49b36b",
+          "result": 2,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 7
+        },
+        {
+          "before": "3846cfa41a49b36b",
+          "after": "953f76ec5f32f082",
+          "result": 3,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 7
+        },
+        {
+          "before": "953f76ec5f32f082",
+          "after": "809d821d3bf6553d",
+          "result": 6,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 7
+        },
+        {
+          "before": "809d821d3bf6553d",
+          "after": "db0ef178ba9ed30c",
+          "result": 5,
+          "caller": "libeuropean-war-4.so+0x81349",
+          "divisor": 7
+        }
+      ],
+      "roll_counts": [
+        4,
+        5
+      ],
+      "observed_damage_to_attacker": 16,
+      "observed_damage_to_defender": 14,
+      "observed_counter_eligible": true,
+      "rng_after": "db0ef178ba9ed30c"
+    }
+  ],
+  "applications": [
+    {
+      "phase": "player-formula-entry-only",
+      "tile": 2702,
+      "damage": 21,
+      "strength_before": 181,
+      "strength_after": 160
+    },
+    {
+      "phase": "player-formula-entry-only",
+      "tile": 2623,
+      "damage": 78,
+      "strength_before": 47,
+      "strength_after": 0
+    },
+    {
+      "phase": "ai-formula-entry-only",
+      "tile": 3185,
+      "damage": 76,
+      "strength_before": 222,
+      "strength_after": 146
+    },
+    {
+      "phase": "ai-formula-entry-only",
+      "tile": 3104,
+      "damage": 69,
+      "strength_before": 41,
+      "strength_after": 0
+    },
+    {
+      "phase": "ai-formula-entry-only",
+      "tile": 2703,
+      "damage": 0,
+      "strength_before": 216,
+      "strength_after": 216
+    },
+    {
+      "phase": "ai-formula-entry-only",
+      "tile": 2783,
+      "damage": 27,
+      "strength_before": 151,
+      "strength_after": 124
+    },
+    {
+      "phase": "ai-formula-entry-only",
+      "tile": 3180,
+      "damage": 16,
+      "strength_before": 30,
+      "strength_after": 14
+    },
+    {
+      "phase": "ai-formula-entry-only",
+      "tile": 3101,
+      "damage": 14,
+      "strength_before": 70,
+      "strength_after": 56
+    }
+  ],
+  "saved_results": {
+    "after-player-attack.sav": {
+      "round": 2,
+      "first_country_resources": [
+        306,
+        117,
+        239
+      ],
+      "army_count": 35,
+      "selected_strengths": {
+        "2702": 160,
+        "2623": null,
+        "3185": 222,
+        "3104": 39,
+        "2703": null,
+        "2783": 135,
+        "3180": null,
+        "3101": 70
+      }
+    },
+    "after-ai-turn.sav": {
+      "round": 3,
+      "first_country_resources": [
+        403,
+        131,
+        278
+      ],
+      "army_count": 34,
+      "selected_strengths": {
+        "2702": 162,
+        "2623": null,
+        "3185": 149,
+        "3104": null,
+        "2703": 216,
+        "2783": 124,
+        "3180": 14,
+        "3101": 56
+      }
+    }
+  },
+  "previous_case": "combat-trace.json: detailed attack 61/24 from initial state 92a1a29cc1bbb05f",
+  "excluded_experiment": {
+    "log": "formula-calls.jsonl",
+    "reason": "Interior instruction callbacks produced an inconsistent missing attacker-draw trace and 31/15 damage. Not accepted as reference behavior. Root cause not fully proven. Fixed source save was reloaded before the qualified run; its RNG starting state was recorded explicitly."
+  },
+  "local_artifacts": [
+    {
+      "path": "work/ew4-runtime/instrumented-02/entry-formula-calls.jsonl",
+      "bytes": 118342,
+      "sha256": "680217f524354bc42b568bd8c8e290d0f6703893692a0d1580fb21a23a2e0665"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-02/formula-calls.jsonl",
+      "bytes": 19850,
+      "sha256": "9cd45ca925d9edd2dc67967ac42f5b9c9537ea56bf6e9a74b51b960c8a01794f"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-02/after-player-attack.sav",
+      "bytes": 5165,
+      "sha256": "40862ffc79079f67f2d480f093cbc077390d38dbd95c7af5b2157eb45c4bc849"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-02/after-ai-turn.sav",
+      "bytes": 5133,
+      "sha256": "316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d"
+    },
+    {
+      "path": "work/ew4-tools/formula_probe.js",
+      "bytes": 9483,
+      "sha256": "0f17371f9b139016e45d6271ea73f55c42bf2d3cb674abb9ec5227ed69abbfc1"
+    },
+    {
+      "path": "work/ew4-tools/formula_probe.py",
+      "bytes": 4889,
+      "sha256": "f9e7cd44741b70ed4abc1400c1d0d0439408f9130df31a0c908b23c94623c261"
+    },
+    {
+      "path": "work/ew4-tools/formula_probe-unqualified-instruction-hooks.js",
+      "bytes": 10019,
+      "sha256": "ac4e5b8cae0309738f92499a91c832acc8ad74a87fd0c6b0d21b31e5be0bab9a"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-damage-calculation.txt",
+      "bytes": 45670,
+      "sha256": "04fe889639f490ab25581e3d5966913a1459283de3c0dc4e5c7bce509d47185a"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-damage-inputs.txt",
+      "bytes": 19544,
+      "sha256": "c1e34d6f6911c46c3d8f99f83ccc4bfec77c138a9e1649520e5aaf3cf1ceda77"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-damage-equipment-and-terrain.txt",
+      "bytes": 21217,
+      "sha256": "fda20bf17e2a552a3e570d5be9b5a7c18a18b79974b1ab8f8419faf271902af1"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-construction-defense.txt",
+      "bytes": 7594,
+      "sha256": "92a8cdd7b093b437e909a04779faa0418970c97087d2de94b1f5ccd4bab7245a"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-damage-health-and-building-lookup.txt",
+      "bytes": 6373,
+      "sha256": "191182f555cbc289a2dd9e54975fdf44eeb005d6a177b2af8b488a4f40a3f622"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/combat-static-tables.json",
+      "bytes": 1133,
+      "sha256": "9f837a793dfc229969eb3d6c9e36f80f2a59170f24969fda9a972833532a2888"
+    }
+  ],
+  "limits": [
+    "No damage-to-save provider or complete independent game yet.",
+    "Unit definition, skill, item, neighbor and terrain input resolution remains partly static; resolved inputs are explicit in the numerical API.",
+    "Turn-end recovery changed some health separately from attack damage. Final saved health is not simply pre-turn health minus attack damage.",
+    "The uninstrumented runs did not capture these richer inputs. Timing/P95 qualification is excluded."
+  ]
+}

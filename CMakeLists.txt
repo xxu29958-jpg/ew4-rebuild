@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(ew4_rebuild LANGUAGES CXX)
 
-add_library(ew4_rules STATIC src/rules/battle_random.cpp)
+add_library(ew4_rules STATIC src/rules/battle_random.cpp src/rules/damage.cpp)
 target_include_directories(ew4_rules PUBLIC src)
 target_compile_features(ew4_rules PUBLIC cxx_std_20)
 if(MSVC)
@@ -29,6 +29,9 @@ target_link_libraries(ew4-data PRIVATE ew4_reference)
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(damage-test tests/damage_test.cpp)
+    target_link_libraries(damage-test PRIVATE ew4_rules)
+    add_test(NAME original-damage-calculation COMMAND damage-test)
     add_executable(battle-random-test tests/battle_random_test.cpp)
     target_link_libraries(battle-random-test PRIVATE ew4_rules)
     add_test(NAME battle-random-replay COMMAND battle-random-test)

@@ -25,6 +25,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adb", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--damage-inputs", action="store_true",
+                        help="Observe damage inputs at function boundaries; omit broad entry counts")
     args = parser.parse_args()
 
     def adb(*arguments):
@@ -48,7 +50,12 @@ def main():
     script_path = Path(__file__).with_suffix(".js")
     offsets_path = script_path.with_name("observe_reference_offsets.json")
     offsets = json.loads(offsets_path.read_text(encoding="utf-8"))
+    if args.damage_inputs:
+        offsets = []
     script_text = "const OBSERVER_OFFSETS = " + json.dumps(offsets) + ";\n" + script_path.read_text(encoding="utf-8")
+    if args.damage_inputs:
+        # Preserve the exact expanded JS bytes used by the qualified recording.
+        script_text += script_path.with_name("observe_damage_inputs.js").read_text(encoding="utf-8") + "\n"
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("x", encoding="utf-8", newline="\n") as output:
         output_lock = threading.Lock()

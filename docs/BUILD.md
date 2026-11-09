@@ -1,6 +1,6 @@
 # 构建与取证工具
 
-当前可构建内容是 C++ 原版头部、局面负载、世界地图取证器及战斗随机数组件，不是独立游戏发行版。只依赖 C++20 标准库，没有链接原厂库。
+当前可构建内容是 C++ 原版头部、局面负载、世界地图取证器、战斗随机数及显式输入的伤害数值组件，不是独立游戏发行版。只依赖 C++20 标准库，没有链接原厂库。
 
 ## Windows
 
@@ -16,7 +16,7 @@ ctest --test-dir ../../work/ew4-build/host -C Release --output-on-failure
 ../../work/ew4-build/host/Release/ew4-data.exe map <europe.bin或america.bin>
 ```
 
-默认运行内嵌头部、结构边界输入和14步原版随机重放测试，不能作为完整语料资格。指定私有语料目录后，CTest增加全部101份BTL、两份初始存档、两张地图，以及加载/移动和攻击样本验证；配置不全或文件缺失会失败，不静默跳过：
+默认运行内嵌头部、结构边界、14步随机重放和五组原版伤害数值对照测试，不能作为完整语料资格。指定私有语料目录后，CTest增加全部101份BTL、两份初始存档、两张地图，以及加载/移动和攻击样本验证；配置不全或文件缺失会失败，不静默跳过：
 
 ```powershell
 cmake -S . -B ../../work/ew4-build/host `
@@ -61,3 +61,5 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 工具保留失败并拒绝覆盖已有目标。内容清点只表示包内数据，不替代运行时可访问性核验。
 
 可选原版动态观察器及其精确目标、依赖和失败限制见 [COMBAT-EVIDENCE.md](COMBAT-EVIDENCE.md)。Frida不参与C++构建或独立发行。攻击存档测试可单独运行 `attack-samples-test <original-03> <instrumented-01>`；纯随机重放运行 `battle-random-test`。
+
+伤害计算单独执行 `damage-test`；函数边界输入观察加 `--damage-inputs`。运行证据与当前输入提供者边界见 [DAMAGE-FORMULA.md](DAMAGE-FORMULA.md)。

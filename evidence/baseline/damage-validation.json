@@ -1,0 +1,69 @@
+{
+  "captured_utc": "2026-11-09T19:21:48.311082+00:00",
+  "base_commit": "a43c8656ead25edf325003b6da3ff763975942f3",
+  "source_sha256": {
+    "CMakeLists.txt": "b22da8f3df9e4d895e2ebda71d00e0aad3b7ae9cc840b3d42e1aefdd9e5054e5",
+    "src/rules/battle_random.cpp": "4b763260338dd9745373199aa3056fc1448ee628b8d274732a8e14ae9e4ffa7b",
+    "src/rules/battle_random.hpp": "2a49f612c7d318ecc3711a405fc5969ea6f0ecaa8bc7603bf49d46464eee7426",
+    "src/rules/damage.cpp": "87c773b4f2b9e794f4639b947ec28801fa4f5cb9ea84fa82d9082047508422ac",
+    "src/rules/damage.hpp": "d70b016f847b4affd7a694af8f0301384ae832b15e99c08a1cb782c5cce449c3",
+    "tests/damage_test.cpp": "94ecc6ed17a4a9ddb2ffb241202941a750bdda9e1a8bd3595c2cdd59ef7a616a",
+    "tools/observe_reference.py": "9a7178f48955286cdad2de610b37885a9d0eea419551e8e3b21b55c415b0fdc6",
+    "tools/observe_reference.js": "ae762343b78cf9d207b3a593fcf95c1d5724b1c9dffcb62918905dff0c119cc2",
+    "tools/observe_damage_inputs.js": "b382788331f1086f8164847015ae51d8a8646a306e29e865ba899dcaf7ce4b6f"
+  },
+  "binaries_and_logs": [
+    {
+      "path": "work/ew4-build/host/Release/damage-test.exe",
+      "bytes": 23552,
+      "sha256": "a486bb7ce77db641536ae7a108d16ab8bdc965cdeab0e4afcd4baaec409582d2"
+    },
+    {
+      "path": "work/ew4-build/android-x86_64/damage-test",
+      "bytes": 718840,
+      "sha256": "9fb7b4d32a102c86014fff0c67d66457493728db0716e0eb9d6b612f35b3afc2"
+    },
+    {
+      "path": "work/ew4-build/android-arm64/damage-test",
+      "bytes": 801256,
+      "sha256": "78781648d797cd13bdea6cdcea88493ceaa4ad60a94fb6fa1b196e688b066b7b"
+    },
+    {
+      "path": "work/ew4-build/damage-emulator-dependencies.log",
+      "bytes": 203,
+      "sha256": "7971eeb2122d27cc41ef5a30e63fcdfbe38d96b0afe68fc4cc6ce2f5c46d436a"
+    },
+    {
+      "path": "work/ew4-build/damage-emulator-test.log",
+      "bytes": 84,
+      "sha256": "7b8947b19f4beba0a6d5beba7f927e9d1ab49a73dd18e08da6fbb78ebbab8130"
+    },
+    {
+      "path": "work/ew4-build/damage-host-test.log",
+      "bytes": 1063,
+      "sha256": "45ac2ba3d6c093077edc41a5f0daca2630b46ca36d8972fbf991bca89a49ae30"
+    },
+    {
+      "path": "work/ew4-build/damage-phone-dependencies.log",
+      "bytes": 203,
+      "sha256": "7971eeb2122d27cc41ef5a30e63fcdfbe38d96b0afe68fc4cc6ce2f5c46d436a"
+    },
+    {
+      "path": "work/ew4-build/damage-phone-test.log",
+      "bytes": 84,
+      "sha256": "7b8947b19f4beba0a6d5beba7f927e9d1ab49a73dd18e08da6fbb78ebbab8130"
+    }
+  ],
+  "results": {
+    "windows_ctest": "7/7 passed",
+    "emulator_x86_64": "damage-test passed; original saves stay in isolated emulator",
+    "phone_arm64": "damage-test passed; standalone process, no original game data accessed"
+  },
+  "dependencies": [
+    "libm.so",
+    "libdl.so",
+    "libc.so"
+  ],
+  "input_scope": "Five observed exchanges embedded in own test source, plus statically derived boundary assertions. No original executable or data file loaded by damage-test.",
+  "observer_script_sha256": "0d72ca5520017eca5c10b1565886fdd73e3a895024d2927870752b6fe5bc8dbf"
+}
