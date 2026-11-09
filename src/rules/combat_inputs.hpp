@@ -61,6 +61,9 @@ struct CombatUnitSnapshot {
     // Original +0x5a / saved army byte 23. Set for spent/disabled attacks;
     // resetting this flag belongs to the (not yet implemented) turn executor.
     bool attack_blocked = false;
+    // Unspent damage toward the next veteran level (+0x38, saved army +8).
+    // Calculated damage is credited, including damage beyond the target's HP.
+    std::int32_t damage_experience = 0;
 };
 
 struct CombatCountrySnapshot {
@@ -82,8 +85,9 @@ struct CombatTileSnapshot {
     std::int32_t movement_cost = 0;
 };
 
-// Immutable view supplied by a single authoritative position. This resolver
-// owns no UI/AI/save copy of the game and cannot apply an action or change HP.
+// Value representation of the authoritative position. Query functions receive
+// a const view; unit progression changes the owned unit directly. There is no
+// separate UI/AI/save copy and no complete attack/turn executor yet.
 struct CombatSnapshot {
     HexGrid grid;
     std::vector<CombatTileSnapshot> tiles;

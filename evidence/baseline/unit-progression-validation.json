@@ -1,0 +1,315 @@
+{
+  "captured_utc": "2026-11-09T21:06:34.572309+00:00",
+  "base_commit": "4d1b022ad3f98f69a70d3d49e8514f0e83160c23",
+  "status": "M0 ongoing; unit progression only, no complete attack executor or independent APK",
+  "source_sha256": {
+    "CMakeLists.txt": "1fab8a813d5559a600ab2704cf5aae7e77adaa1edb7086de6beaf7e7c727ec74",
+    "src/content/combat_catalog.cpp": "d7e0c7a80b3d9214338e7bbae1e162e7e9162e495d1f6570f7148cab440da912",
+    "src/content/combat_catalog.hpp": "2aa9060ebabdc9ff0f6c98a3864d38b875dd75f387a6037a9371ab6acd60e3e6",
+    "src/content/combat_position.cpp": "3b042e5ed380fe6e605c80ffae0f6d2af20baec532914aa3ba2fcc4b06350d39",
+    "src/content/combat_position.hpp": "3e40a5904dfc8b3287096d019415447ef0feb8b882fade180df76dc2a3761e78",
+    "src/reference/battle_data.cpp": "82e2e7f0923419877886e829602b9f95cc969280ad9ab55db059c3b020cacd6a",
+    "src/reference/battle_data.hpp": "bf49a1bfc5a2b5cf1ae4776c3327085c3f36c6b214a18ec05ec9b8f843a26eff",
+    "src/reference/binary.hpp": "6270ca7462929fbf2f8ba909c7dd46fd61c90a4dcd880dac7f9201a726b6f373",
+    "src/reference/save_header.cpp": "0cf49f51addef66cb7a5231f067226b33cf925d073d8c851e9a6859794e1d639",
+    "src/reference/save_header.hpp": "cdf3dbc2cdb396e2706fe46165b2fbd1fe22f8fcce5853e8d94bcb59bc8bb900",
+    "src/rules/attack_targets.cpp": "a13796c08400446ec35ccb948bf8d241cf203c18474a5924468f00fa8c7f237e",
+    "src/rules/attack_targets.hpp": "0996e2be48f5b3dea530468eb81df1d4b80621cf289940fc87a3171b41a09401",
+    "src/rules/battle_random.cpp": "4b763260338dd9745373199aa3056fc1448ee628b8d274732a8e14ae9e4ffa7b",
+    "src/rules/battle_random.hpp": "2a49f612c7d318ecc3711a405fc5969ea6f0ecaa8bc7603bf49d46464eee7426",
+    "src/rules/combat_inputs.cpp": "70b0ee069a4336a5a08be4485108aaa601e843123f9353da106bbe90e112eb0b",
+    "src/rules/combat_inputs.hpp": "0a65563e5b38f23b65f3d956ac43adacc172b07bb34aee4716a7132071b38f9d",
+    "src/rules/damage.cpp": "87c773b4f2b9e794f4639b947ec28801fa4f5cb9ea84fa82d9082047508422ac",
+    "src/rules/damage.hpp": "d70b016f847b4affd7a694af8f0301384ae832b15e99c08a1cb782c5cce449c3",
+    "src/rules/hex_grid.cpp": "03ec98ef80cbf767caa1defd606eb02c76bb47b0db69c051512750fc8871dc2b",
+    "src/rules/hex_grid.hpp": "2d628059db6cc0b7c7a0769371b8a4e776ccbe37f5df7bca92e4981118746296",
+    "src/rules/unit_progression.cpp": "e3162d6a9d99094bce7829abbcd8e516a0b3dfbff39c875a10126a369c69f5f7",
+    "src/rules/unit_progression.hpp": "f8064b132dccd66a695d6870354fb48d03cc1e27b742b56c54bf5aa9063bfdf0",
+    "tests/attack_samples_test.cpp": "896f7a267dc4fe21dddbc84fcf9e0f21cba76e82544691b3ac622b768fa6be3b",
+    "tests/attack_targets_test.cpp": "ef9120ad536c81a9c1ea82894b74e2bb4d9212eabf4a139c4c2232841c6439ed",
+    "tests/battle_data_test.cpp": "36224e4951cd736f1f2518590e56e2c1481a7c890dace2dcbcdff081b301750a",
+    "tests/battle_random_test.cpp": "cfdbe1177a65703cf90dcf79fbe61234c4e817154e2fd832d86bef9a36121eee",
+    "tests/combat_catalog_test.cpp": "b8953ab3a9a2d1f4b1f6c27ac40cba63a87d28492593e9906b48ddd650c88917",
+    "tests/combat_inputs_test.cpp": "f946f9d649829c1985f338c595406cd12d62f4b335cc3ad007f32062573c577f",
+    "tests/combat_position_test.cpp": "8e791e1e630c7946985d4c8923454bd87959f80cfc98342ef188449d45d02c52",
+    "tests/combat_query_fixture.cpp": "b53f9eaf20500c43124cf710720c7209391a7b123b9be69ffa2225dc555a9fc8",
+    "tests/controlled_samples_test.cpp": "15e271cfd1cd020acd67afbfcdc9734a143a07d987f4f916e33aeffd1551f53e",
+    "tests/damage_test.cpp": "94ecc6ed17a4a9ddb2ffb241202941a750bdda9e1a8bd3595c2cdd59ef7a616a",
+    "tests/reference_corpus_test.cpp": "fa8729876a3fe58687bf7d5fdf60e61c59328a6008bb86d69236583035822b8f",
+    "tests/save_header_test.cpp": "6ca180d9ce8379fc4297cac8a995b65a7e202118d0b69a22ca2dfda3dfa3ef84",
+    "tests/unit_progression_test.cpp": "e34c93bd33844b2ad5f3ea7c9937aa72d2dfffe4aba26508494e71f9e716e886",
+    "tools/compile_combat_catalog.py": "bd2e93a85f457da39874659970514f914a4fcd7635a03bff197c838e3e13a267",
+    "tools/export_position_observation.py": "a55fac2f28de9a8e01058ca11aa686fb9d731cb61d477ab225d203cc34d11a80",
+    "tools/export_progression_observation.py": "8aaa9b0b516ae0230e0dfdbe4dcde75fcd01a2604669bdeb2d8fbe6227150a00",
+    "tools/file_bytes.hpp": "d5e1db655b014787dd6905779509e66faf2e6cf45c1de02a765f2031b35cb825"
+  },
+  "private_artifact_sha256": {
+    "work/ew4-analysis/phone-20261110-01/arm64-morale-recalculation.txt": "77636c22e44fa53a0eb73b1bda5d781a83656218c9b2cfb0cc9d9733d5bdcf22",
+    "work/ew4-analysis/phone-20261110-01/arm64-prepare-exchange.txt": "611301716e63b026bc6c388a55d55269dd2cc8d1726325de75c1f5656bea6bd7",
+    "work/ew4-analysis/phone-20261110-01/arm64-veteran-morale.txt": "c4e5ac11cc3329532595b19822b30c71fe053114bb4eba8b77be9297efd56955",
+    "work/ew4-analysis/phone-20261110-01/arm64-veteran-table.txt": "d7f8674cfdfee784daedd9ed4072541bfce4b7e060dc1df102668d73afc805a2",
+    "work/ew4-analysis/phone-20261110-01/assets/europe.bin": "cbab47e29b6eeda038a9c529e68298550ed7a7d652b61482eed63181e97c8efa",
+    "work/ew4-analysis/phone-20261110-01/x86-complete-damage-application.txt": "3e2bf34a047eb9f4df70596601c8afdc975cdace05fa89bbce295e2c7f23a224",
+    "work/ew4-analysis/phone-20261110-01/x86-country-defeat-and-neighbors.txt": "23a2e4062cf0986d745027e1fd85ae2960c415d9de382c47fb7dd7a7ee75fd38",
+    "work/ew4-analysis/phone-20261110-01/x86-death-neighbor-effects.txt": "2d3be53e3019a87198ecb5a03d7c074eff1e52d002bc37d7cc5547911a76726b",
+    "work/ew4-analysis/phone-20261110-01/x86-settlement-effects.txt": "838437d9c044af69b378401a6336267270ff79047ee415d303f413dbd58c1427",
+    "work/ew4-analysis/phone-20261110-01/x86-settlement-state-writers.txt": "d20cd61357b60ca3e404f757e5929ebc39629986ee6846c980fb54cddd6a0594",
+    "work/ew4-build/android-arm64/unit-progression-test": "a0497a3060037820d8dca8bafe946278eb94917ad50f79207ef18b6eb378e7c4",
+    "work/ew4-build/android-x86_64/unit-progression-test": "61d2a6d9960ee2b3c1bc53c5c471be52ace10efa563c3831a026f075442f4ac9",
+    "work/ew4-build/host/Release/unit-progression-test.exe": "9c1d39242276df85426e2a8fc0469f370c2234543d135392606c52b21ebd37be",
+    "work/ew4-runtime/instrumented-02/after-ai-turn.sav": "316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d",
+    "work/ew4-runtime/instrumented-05/combat-catalog-v2.txt": "22e971f8d2c17c484887e9be5584bdc255be785742944d5604a3d0e947f9edb1",
+    "work/ew4-runtime/instrumented-07/after-three-attacks.sav": "04b3368a3e805d25eddbaffb44e79eb629d3b23076164ba8e12720125ee60847",
+    "work/ew4-runtime/instrumented-07/android-arm64-binary-hash.log": "c27f731a2b7e52508d26537cae32646c63aa44b9fbdd27b5ef9a7c5e12fda7a7",
+    "work/ew4-runtime/instrumented-07/android-arm64-chmod.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "work/ew4-runtime/instrumented-07/android-arm64-embedded.log": "40b2e607844d47bb97a0ac7a2965c9224da8ebc69c38a5e8739432bd51924ef6",
+    "work/ew4-runtime/instrumented-07/android-arm64-mkdir.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "work/ew4-runtime/instrumented-07/android-arm64-push.log": "99dd9e1a6c757b2cbb4c36f55de403606488840799f53e9d21e1b7419ebabd32",
+    "work/ew4-runtime/instrumented-07/android-x86_64-binary-hash.log": "48ca7471d1d05786f0693524191f22c2bb3b25a2237f2001de8904f9c23ac947",
+    "work/ew4-runtime/instrumented-07/android-x86_64-chmod.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "work/ew4-runtime/instrumented-07/android-x86_64-embedded.log": "40b2e607844d47bb97a0ac7a2965c9224da8ebc69c38a5e8739432bd51924ef6",
+    "work/ew4-runtime/instrumented-07/android-x86_64-mkdir.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "work/ew4-runtime/instrumented-07/android-x86_64-original.log": "d6b744ada0eb3bb5d283b6bd677fda9e9cd33fe5176f2262abc5aedc61991fc2",
+    "work/ew4-runtime/instrumented-07/android-x86_64-push-catalog.txt.log": "36bdf0ba7270235ae4bfabc92fc35685c0732094fbe024b64a7c4dd36eae45de",
+    "work/ew4-runtime/instrumented-07/android-x86_64-push-europe.bin.log": "febae0ca61204eaa681ee343f484352ec361f6329f1e618361407e83a740aa14",
+    "work/ew4-runtime/instrumented-07/android-x86_64-push-final.sav.log": "fed0abe25e68631a554a77f05bd17488a78a0101abf326f5baffd786418da12a",
+    "work/ew4-runtime/instrumented-07/android-x86_64-push-initial.sav.log": "8c130b73be5387300520a38f9695e3c1b6bbc948010c6a7bf4dcd4b0f46f4b00",
+    "work/ew4-runtime/instrumented-07/android-x86_64-push-observed.txt.log": "c063bae12107de2b4201f298c497e2d7f425a41d2a657227192aeb1d7fcacac2",
+    "work/ew4-runtime/instrumented-07/android-x86_64-push.log": "1afb99e01885f9c0aa18ea8aa6604c82fe34307f889065ba572e994367866e68",
+    "work/ew4-runtime/instrumented-07/arm64-needed.txt": "0e692356d81cfb1c13f038ea4beb11ab6979acafe8d97f29b394cad53b37865b",
+    "work/ew4-runtime/instrumented-07/exporter-final-validation.json": "0e8a95816c2a1fc0b7e84af5529f58889ec0b24503e7badf4cbd2e3c92d3ff15",
+    "work/ew4-runtime/instrumented-07/host-ctest.log": "d395b849edfb178e68fff58e93ab1d6c91589480eacc3f9621131fa5bedfee34",
+    "work/ew4-runtime/instrumented-07/host-progression.log": "d6b744ada0eb3bb5d283b6bd677fda9e9cd33fe5176f2262abc5aedc61991fc2",
+    "work/ew4-runtime/instrumented-07/missing-event.jsonl": "329ab034fcb63930e22d10059ec41244182344a808aba904300df3d5c06d07cc",
+    "work/ew4-runtime/instrumented-07/missing-return.jsonl": "4366b534a875a20f20e63a0586ad28ff57bab431ebf0d75e9e75c98a8a03426e",
+    "work/ew4-runtime/instrumented-07/natural-settlement.jsonl": "b9180ee070c9ddf2d820c042d4faa75e4a73a14e142c871ba54dfe8a15887fb6",
+    "work/ew4-runtime/instrumented-07/observer-error.jsonl": "675caf5eb4bfd04ee41abb6a63bfef65c8623fbbe9cea7cfa17367aacd9395ce",
+    "work/ew4-runtime/instrumented-07/original-reload-check.json": "62ed2c9bb01391007c4ba4d43e50091c5f1f6e87a0fb9528f5489e2b9b128aaa",
+    "work/ew4-runtime/instrumented-07/pre-save/game3.sav": "48da5fa915afbd50a1b0bba97d567ad78d519a46a4aa7804cc98ca937f076122",
+    "work/ew4-runtime/instrumented-07/premature-ctest.log": "b318cb1692bf049c327b39bfef21893956922c1378ad5161efc82beb0ec5fc77",
+    "work/ew4-runtime/instrumented-07/qualification-results.json": "bf2a831635ffd73b140421c9df34f1988b7619e9c11a595389737d79f7ef7665",
+    "work/ew4-runtime/instrumented-07/reject-wrong-progression.log": "2959163378091a00a41ef513eba02d7c1b695ed742bf5d432fa7c82035fceb39",
+    "work/ew4-runtime/instrumented-07/reloaded-after-attacks.jsonl": "7eb49d9a4a90669f0e747d8655dae13bf97d89b26193d797d396077d49eafcea",
+    "work/ew4-runtime/instrumented-07/reloaded-position-v1.txt": "ba4b2d48c1242125b897ea1fe3770582a15c1fce60a546da9cf4dea6009aa2ee",
+    "work/ew4-runtime/instrumented-07/unit-progression-v1.txt": "6d05e90798db634afb41820072ad2976bebbded2303740bc90033445a49b73d8",
+    "work/ew4-runtime/instrumented-07/verify-avd.log": "e04b8ae6112aff90be858678e5cafd7a49cf0938f04f40540b5eef892732958f",
+    "work/ew4-runtime/instrumented-07/wrong-apk.jsonl": "49ede3ccd733aa31dd057c68da9198b3797cba65fd1142947f0f2e64d2b6a2e8",
+    "work/ew4-runtime/instrumented-07/wrong-unit-progression.txt": "14652296ef609db62a413b922dcf6ee5f34013ced9432cd0608c207c1f211f9e",
+    "work/ew4-runtime/instrumented-07/x86_64-needed.txt": "2512e97936a555d4bdb38addb48fdfe009991ba8d55723a256ed8540fc056934",
+    "work/ew4-tools/loaded_position_query.js": "9028ce4503d52c443ab62564950932d3b0e24ed8d6320e6997e420c13fbb1f50",
+    "work/ew4-tools/loaded_position_query.py": "a8eaa7272d39abceb8c4c981e3f11fb8f20f88884b0e87bbd81eec931e48773a",
+    "work/ew4-tools/observe_settlement.js": "5ae13ffe8e522656afb2abfe79780abb9e8a4d3203ea872e514f77d8fb82ece3",
+    "work/ew4-tools/observe_settlement.py": "a8eaa7272d39abceb8c4c981e3f11fb8f20f88884b0e87bbd81eec931e48773a",
+    "work/ew4-tools/qualify_progression.py": "17a537dc5a94376d7594806e77b5743f32d1d9a4d35f7ed2e8c7fd6cd245a035"
+  },
+  "coverage": {
+    "windows_ctest": {
+      "passed": 18,
+      "failed": 0
+    },
+    "natural_attacks": 3,
+    "initial_units": 34,
+    "observed_unit_calls": 11,
+    "saved_and_original_reloaded_units": 33,
+    "post_attack_loaded_position": {
+      "world_tiles": 5372,
+      "active_tiles": 441,
+      "defense_queries": 53720,
+      "units": 33,
+      "countries": 5,
+      "result": "passed via combat-position-test"
+    },
+    "android_x86_64": "Embedded and complete original unit effect/save comparison passed",
+    "android_arm64": "Embedded independent tests only; no player data accessed"
+  },
+  "negative_validation": {
+    "validExportUnchanged": true,
+    "rejected": {
+      "observer-error": "Observer reported an error",
+      "missing-event": "Noncontiguous observation sequence",
+      "missing-return": "Missing effect exit for call 20",
+      "wrong-apk": "Wrong original APK"
+    }
+  },
+  "original_reload": {
+    "units": 33,
+    "allVeteranAndExperienceRestored": true,
+    "lightInfantryMorale": [
+      1,
+      3,
+      1
+    ],
+    "rngStableDuringQuery": "6a6561c2139d9a06",
+    "hpChanges": {
+      "2702": [
+        110,
+        109
+      ],
+      "2703": [
+        62,
+        61
+      ],
+      "2783": [
+        122,
+        121
+      ],
+      "3185": [
+        147,
+        146
+      ]
+    }
+  },
+  "execution_results": [
+    {
+      "label": "host-progression",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\host-progression.log"
+    },
+    {
+      "label": "reject-wrong-progression",
+      "returncode": 1,
+      "expectedSuccess": false,
+      "log": "work\\ew4-runtime\\instrumented-07\\reject-wrong-progression.log"
+    },
+    {
+      "label": "reject-observer-error",
+      "error": "ValueError",
+      "message": "Observer reported an error"
+    },
+    {
+      "label": "reject-missing-event",
+      "error": "ValueError",
+      "message": "Noncontiguous observation sequence"
+    },
+    {
+      "label": "reject-missing-return",
+      "error": "KeyError",
+      "message": "20"
+    },
+    {
+      "label": "reject-wrong-apk",
+      "error": "ValueError",
+      "message": "Wrong original APK"
+    },
+    {
+      "label": "verify-avd",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\verify-avd.log"
+    },
+    {
+      "label": "android-x86_64-mkdir",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-x86_64-mkdir.log"
+    },
+    {
+      "label": "android-x86_64-push",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-x86_64-push.log"
+    },
+    {
+      "label": "android-x86_64-chmod",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-x86_64-chmod.log"
+    },
+    {
+      "label": "android-x86_64-embedded",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-x86_64-embedded.log"
+    },
+    {
+      "label": "android-x86_64-push-catalog.txt",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-x86_64-push-catalog.txt.log"
+    },
+    {
+      "label": "android-x86_64-push-europe.bin",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-x86_64-push-europe.bin.log"
+    },
+    {
+      "label": "android-x86_64-push-initial.sav",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-x86_64-push-initial.sav.log"
+    },
+    {
+      "label": "android-x86_64-push-final.sav",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-x86_64-push-final.sav.log"
+    },
+    {
+      "label": "android-x86_64-push-observed.txt",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-x86_64-push-observed.txt.log"
+    },
+    {
+      "label": "android-x86_64-original",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-x86_64-original.log"
+    },
+    {
+      "label": "android-x86_64-binary-hash",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-x86_64-binary-hash.log"
+    },
+    {
+      "label": "android-arm64-mkdir",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-arm64-mkdir.log"
+    },
+    {
+      "label": "android-arm64-push",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-arm64-push.log"
+    },
+    {
+      "label": "android-arm64-chmod",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-arm64-chmod.log"
+    },
+    {
+      "label": "android-arm64-embedded",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-arm64-embedded.log"
+    },
+    {
+      "label": "android-arm64-binary-hash",
+      "returncode": 0,
+      "expectedSuccess": true,
+      "log": "work\\ew4-runtime\\instrumented-07\\android-arm64-binary-hash.log"
+    }
+  ],
+  "preserved_failures": [
+    "premature-ctest.log: new test executable not yet built, two tests Not Run; successful final CTest kept separately"
+  ],
+  "limits": [
+    "No complete attack/death/country/event/HQ/morale executor",
+    "No standalone APK or M1 acceptance",
+    "No forced process restart in this reload experiment",
+    "Probe installationType is mislabeled building type and excluded",
+    "Probe unclassified words and void return values are excluded",
+    "Recorded timing is not performance evidence"
+  ],
+  "preserved_slots": {
+    "game3_current": "04b3368a3e805d25eddbaffb44e79eb629d3b23076164ba8e12720125ee60847",
+    "game3_previous": "48da5fa915afbd50a1b0bba97d567ad78d519a46a4aa7804cc98ca937f076122",
+    "game5": "878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6",
+    "game6": "316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d"
+  }
+}

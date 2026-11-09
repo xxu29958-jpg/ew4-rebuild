@@ -7,6 +7,7 @@ add_library(ew4_rules STATIC
     src/rules/hex_grid.cpp
     src/rules/combat_inputs.cpp
     src/rules/attack_targets.cpp
+    src/rules/unit_progression.cpp
 )
 target_include_directories(ew4_rules PUBLIC src)
 target_compile_features(ew4_rules PUBLIC cxx_std_20)
@@ -45,6 +46,23 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(unit-progression-test tests/unit_progression_test.cpp)
+    target_include_directories(unit-progression-test PRIVATE tools)
+    target_link_libraries(unit-progression-test PRIVATE ew4_content)
+    add_test(NAME unit-damage-progression COMMAND unit-progression-test)
+    set(EW4_PROGRESSION_OBSERVATION "" CACHE FILEPATH "Private natural damage/progression observations")
+    set(EW4_PROGRESSION_SAVE "" CACHE FILEPATH "Private save after the observed attacks")
+    if(EW4_PROGRESSION_OBSERVATION OR EW4_PROGRESSION_SAVE)
+        if(NOT EW4_PROGRESSION_OBSERVATION OR NOT EW4_PROGRESSION_SAVE OR NOT EW4_COMBAT_CATALOG
+           OR NOT EW4_POSITION_WORLD OR NOT EW4_POSITION_SAVE)
+            message(FATAL_ERROR "Progression comparison requires observations, both saves, world and catalog")
+        endif()
+        add_test(NAME original-unit-progression COMMAND unit-progression-test "${EW4_COMBAT_CATALOG}"
+                 "${EW4_POSITION_WORLD}" "${EW4_POSITION_SAVE}" "${EW4_PROGRESSION_SAVE}"
+                 "${EW4_PROGRESSION_OBSERVATION}")
+    else()
+        message(STATUS "Original progression not configured: only embedded unit effects are tested")
+    endif()
     add_executable(combat-inputs-test tests/combat_inputs_test.cpp tests/combat_query_fixture.cpp)
     target_link_libraries(combat-inputs-test PRIVATE ew4_content)
     add_test(NAME combat-input-resolution COMMAND combat-inputs-test)

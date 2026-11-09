@@ -93,6 +93,7 @@ std::int8_t ArmyRecord::type_index() const { return binary::i8(raw[2]); }
 std::int8_t ArmyRecord::grade() const { return binary::i8(raw[3]); }
 std::int16_t ArmyRecord::stored_strength() const { return binary::i16(raw, 4); }
 std::int16_t ArmyRecord::stored_max_strength() const { return binary::i16(raw, 6); }
+std::int32_t ArmyRecord::damage_experience() const { return binary::i32(raw, 8); }
 std::int16_t ArmyRecord::commander_id() const { return binary::i16(raw, 16); }
 std::int32_t TileStateRecord::tile_id() const { return binary::i32(raw, 0); }
 

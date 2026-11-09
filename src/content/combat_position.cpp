@@ -73,6 +73,7 @@ CombatUnitSnapshot initialize_unit(const reference::ArmyRecord& record, const re
     unit.movement = binary::i8(record.raw[13]);
     if (byte(record.raw[23]) > 1) throw std::invalid_argument("Invalid saved attack flag");
     unit.attack_blocked = byte(record.raw[23]) != 0;
+    unit.damage_experience = record.damage_experience();
     rescale_strength(unit, profile->base_strength);
     if (record.commander_id() >= 0) {
         if (byte(record.raw[18]) != 0) throw std::invalid_argument("HQ commander source is not implemented");

@@ -50,6 +50,7 @@ struct ArmyRecord {
     std::int8_t grade() const;
     std::int16_t stored_strength() const;
     std::int16_t stored_max_strength() const;
+    std::int32_t damage_experience() const;
     std::int16_t commander_id() const;
     // The original loader can rescale strength using definitions and commander
     // attributes. Stored values must not be presented as the final runtime values.
