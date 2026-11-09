@@ -1,0 +1,85 @@
+{
+  "owner_date": "2026-11-10",
+  "package": "com.easytech.ew4",
+  "version_name": "1.4.50",
+  "version_code": 27,
+  "device_model": "24129PN74C",
+  "android_version": "16",
+  "phone_apks": [
+    {
+      "file": "apks/base.apk",
+      "size": 96764972,
+      "sha256": "60771f4f3bcee33c200b5e23c481a81204b3e921a7e701b4e8374d48f2cb3ff1",
+      "remote_hash_before_and_after_match": true,
+      "zip_crc_pass": true
+    },
+    {
+      "file": "apks/split_config.xxhdpi.apk",
+      "size": 67585,
+      "sha256": "1f15042927568ace5d8d75d1e653942a60c743ddd6007f2f8db1f317d0cde4bd",
+      "remote_hash_before_and_after_match": true,
+      "zip_crc_pass": true
+    },
+    {
+      "file": "apks/split_config.zh.apk",
+      "size": 24916,
+      "sha256": "2b605f536e60f2f885da851d52ba69561bec9f539dd8c45dad26ebbec15ed8d2",
+      "remote_hash_before_and_after_match": true,
+      "zip_crc_pass": true
+    }
+  ],
+  "archived_apks": [
+    {
+      "file": "ew4-base.apk",
+      "size": 94819441,
+      "sha256": "d8e57c5723dc008cdc94ab63e70630edf5b61566b9c4fd8727ba2e85f5e94288"
+    },
+    {
+      "file": "ew4-split-xxhdpi.apk",
+      "size": 71750,
+      "sha256": "bb5b9a99f27828c8cd832c784c593006357065fe0ae4a08651910e18e93014e2"
+    },
+    {
+      "file": "ew4-split-zh.apk",
+      "size": 29081,
+      "sha256": "873f6b1b86b05b769df1c54c90d50ff9f4e18b3793b4cec0d871ef3e74e3fa39"
+    },
+    {
+      "file": "ew4-research-base.apk",
+      "size": 96764972,
+      "sha256": "60771f4f3bcee33c200b5e23c481a81204b3e921a7e701b4e8374d48f2cb3ff1"
+    },
+    {
+      "file": "ew4-research-xxhdpi.apk",
+      "size": 67585,
+      "sha256": "1f15042927568ace5d8d75d1e653942a60c743ddd6007f2f8db1f317d0cde4bd"
+    },
+    {
+      "file": "ew4-research-zh.apk",
+      "size": 24916,
+      "sha256": "2b605f536e60f2f885da851d52ba69561bec9f539dd8c45dad26ebbec15ed8d2"
+    }
+  ],
+  "comparison": {
+    "added": [
+      "META-INF/TRIAL.RSA",
+      "META-INF/TRIAL.SF"
+    ],
+    "removed": [
+      "META-INF/BNDLTOOL.RSA",
+      "META-INF/BNDLTOOL.SF",
+      "stamp-cert-sha256"
+    ],
+    "changed": [
+      "META-INF/MANIFEST.MF",
+      "classes.dex",
+      "classes2.dex",
+      "classes3.dex",
+      "classes4.dex"
+    ],
+    "unchanged_count": 1427,
+    "native_and_assets_unchanged": true
+  },
+  "player_save_backup": "NOT_ACQUIRED",
+  "raw_evidence": "../../work/ew4-reference"
+}

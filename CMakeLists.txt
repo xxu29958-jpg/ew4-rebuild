@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.22)
+project(ew4_rebuild LANGUAGES CXX)
+
+add_library(ew4_reference STATIC src/reference/save_header.cpp)
+target_include_directories(ew4_reference PUBLIC src)
+target_compile_features(ew4_reference PUBLIC cxx_std_20)
+if(MSVC)
+    target_compile_options(ew4_reference PRIVATE /W4 /WX)
+else()
+    target_compile_options(ew4_reference PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+add_executable(ew4-inspect tools/inspect_save.cpp)
+target_link_libraries(ew4-inspect PRIVATE ew4_reference)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(save-header-test tests/save_header_test.cpp)
+    target_link_libraries(save-header-test PRIVATE ew4_reference)
+    add_test(NAME save-header-contract COMMAND save-header-test)
+endif()

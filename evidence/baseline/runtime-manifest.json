@@ -1,0 +1,70 @@
+{
+  "path": "../../work/ew4-runtime/original-01",
+  "files": [
+    {
+      "file": "01-campaign-intro.png",
+      "bytes": 236383,
+      "sha256": "98b49f7f47e24d86d6e0bb10091a59e0373a8b634733498992cb744320080d8e"
+    },
+    {
+      "file": "02-initial-map.png",
+      "bytes": 234607,
+      "sha256": "ff2f018564a6f7580e51404375e3ab7d1d68fa57617f7a6a365049cd1672580f"
+    },
+    {
+      "file": "03-saved-slot.png",
+      "bytes": 134235,
+      "sha256": "2872c9fcef6870d8a9a073608b4e3e2895a988d3b7af7d2559993c73d5880b5f"
+    },
+    {
+      "file": "04-round2-saved.png",
+      "bytes": 130329,
+      "sha256": "c85829073af1ff0dbc629b930f92276225df098e7bbb3173e8e5f3ec37389698"
+    },
+    {
+      "file": "05-restored-round2.png",
+      "bytes": 184125,
+      "sha256": "88456add77750231e666c2009616883634b8f005c69da2f5c8574b50783e6cd9"
+    },
+    {
+      "file": "06-restored-round2-pause.png",
+      "bytes": 150252,
+      "sha256": "d6953c80de2780d3451960d44888970a442a2d93dff3f0b0ba7f1591ce77ce3c"
+    },
+    {
+      "file": "first-run.mp4",
+      "bytes": 15508475,
+      "sha256": "0c1566ad855387007547881a3f7bdad963fe77c20b3a218128eca52b2f1bbb22"
+    },
+    {
+      "file": "game1-initial.sav",
+      "bytes": 5197,
+      "sha256": "175ee2dd90a8b685176a20b68a373a2bc675edc0b75a7e2c596bc3620c887e4d"
+    },
+    {
+      "file": "game2-round2.sav",
+      "bytes": 5197,
+      "sha256": "96ec841905862cc086b00a2c21c352e72d5cc23127eaca0c47be380496201f63"
+    },
+    {
+      "file": "headquarter-round2.sav",
+      "bytes": 4976,
+      "sha256": "5d453da7d956da9649e43d1f79f94125c4e100dc92fd66a1ca94e997855d43f2"
+    },
+    {
+      "file": "recovery.json",
+      "bytes": 834,
+      "sha256": "b3ff3f602594005e4c9e6a423ee0121704139e58334fd691fb7619d9d868e2bd"
+    },
+    {
+      "file": "restart-app.log",
+      "bytes": 87821,
+      "sha256": "518c7d9248092535c1ab599a4612ac21122d93547491b7c128d386cac562689c"
+    },
+    {
+      "file": "round-advance.mp4",
+      "bytes": 27941936,
+      "sha256": "e89f18dd3a15b5398255e222a06126b7e89dea90d4e966076042894f55067efa"
+    }
+  ]
+}

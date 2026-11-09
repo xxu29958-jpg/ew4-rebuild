@@ -1,0 +1,53 @@
+{
+  "tested_sources": {
+    "CMakeLists.txt": "bf0aebc887faeeabad4c021b22a9025b617cdc55be89063dbb05b414d3cbf9fa",
+    "src/reference/save_header.cpp": "0cf49f51addef66cb7a5231f067226b33cf925d073d8c851e9a6859794e1d639",
+    "src/reference/save_header.hpp": "cdf3dbc2cdb396e2706fe46165b2fbd1fe22f8fcce5853e8d94bcb59bc8bb900",
+    "tools/inspect_save.cpp": "9a7bc6d62c67a9c93c06743530071864501f227007621294e48a7afc1b858217",
+    "tests/save_header_test.cpp": "6ca180d9ce8379fc4297cac8a995b65a7e202118d0b69a22ca2dfda3dfa3ef84"
+  },
+  "checks": [
+    {
+      "platform": "Windows x64",
+      "compiler": "MSVC 19.44.35227.0",
+      "test": "CTest save-header-contract",
+      "result": "passed",
+      "log": "../../work/ew4-build/host/Testing/Temporary/LastTest.log"
+    },
+    {
+      "platform": "Android API36 x86_64 emulator",
+      "compiler": "NDK 26.3.11579264 Clang 17.0.2",
+      "test": "native save-header-test and actual game1.sav readback",
+      "result": "passed"
+    },
+    {
+      "platform": "Android16 arm64-v8a physical device 24129PN74C",
+      "compiler": "NDK 26.3.11579264 Clang 17.0.2",
+      "test": "native save-header-test only; no player data access",
+      "result": "passed",
+      "log": "../../work/ew4-build/arm64-device-test.txt"
+    }
+  ],
+  "excluded_claims": [
+    "independent game",
+    "complete save decoding",
+    "player save migration",
+    "M1 acceptance",
+    "release qualification"
+  ],
+  "builds": [
+    {
+      "build": "host/Release",
+      "sha256": "65974b87b97125002f5c8ea4453e8301c21341d56e2e887efb54c546a6e25f15"
+    },
+    {
+      "build": "android-x86_64",
+      "sha256": "beb5c7834637a0e43b41e90c55387578fd222bbf780f9e7739ef9ffec9d1ec7e"
+    },
+    {
+      "build": "android-arm64",
+      "sha256": "ba8a825bf8fb45375519a3e35cd7f661c1b558f3da35eb4f2d76e7100c4f58fe"
+    }
+  ],
+  "post_test_change": "inspect_save.cpp now explicitly includes string instead of unused vector; all three targets rebuilt; parsing and test logic unchanged"
+}

@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+build/
+.venv/
+*.apk
+*.apks
+*.so
+*.dex
+*.jks
+*.keystore
+local.properties
+/reference/
+/evidence/raw/

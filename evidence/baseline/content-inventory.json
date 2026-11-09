@@ -1,0 +1,1493 @@
+{
+  "apk_sha256": "d8e57c5723dc008cdc94ab63e70630edf5b61566b9c4fd8727ba2e85f5e94288",
+  "evidence_kind": "static_package_data",
+  "runtime_reachability": "not_established",
+  "definition_tables": [
+    {
+      "file": "assets/def_areaname.xml",
+      "sha256": "b741a3087c65eb1b842684b9f3c0ece749762c45fa3643cbaf9c61de5641fdbf",
+      "elements": {
+        "areanamelist": 1,
+        "areaname": 191
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_army.xml",
+      "sha256": "3052ed92a42248d9c87c94f52679bd98a94257abdc80129581b36afa14caf585",
+      "elements": {
+        "armies": 1,
+        "country": 33,
+        "army": 369
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_battleline.xml",
+      "sha256": "a0471b77f21063712df267339410536667ff3c13c6bffcefe2eea9b2b6c0bff5",
+      "elements": {
+        "battleline": 1,
+        "line": 6
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_battlelist.xml",
+      "sha256": "38bd85989c9806dbc1b5ce78da06a4e4cb9d06d9cd8436fb72bad404201a578f",
+      "elements": {
+        "battlelist": 1,
+        "battle": 96
+      },
+      "file_references": [
+        {
+          "record": "1 zone 1",
+          "file": "campaign1_01.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 2",
+          "file": "campaign1_02.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 3",
+          "file": "campaign1_03.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 4",
+          "file": "campaign1_04.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 5",
+          "file": "campaign1_05.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 6",
+          "file": "campaign1_06.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 7",
+          "file": "campaign1_07.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 8",
+          "file": "campaign1_08.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 9",
+          "file": "campaign1_09.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 10",
+          "file": "campaign1_10.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 11",
+          "file": "campaign1_11.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 12",
+          "file": "campaign1_12.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 13",
+          "file": "campaign1_13.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 14",
+          "file": "campaign1_14.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 15",
+          "file": "campaign1_15.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 16",
+          "file": "campaign1_16.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 17",
+          "file": "campaign1_17.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "1 zone 18",
+          "file": "campaign1_18.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 1",
+          "file": "campaign2_01.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 2",
+          "file": "campaign2_02.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 3",
+          "file": "campaign2_03.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 4",
+          "file": "campaign2_04.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 5",
+          "file": "campaign2_05.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 6",
+          "file": "campaign2_06.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 7",
+          "file": "campaign2_07.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 8",
+          "file": "campaign2_08.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 9",
+          "file": "campaign2_09.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 10",
+          "file": "campaign2_10.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 11",
+          "file": "campaign2_11.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 12",
+          "file": "campaign2_12.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 13",
+          "file": "campaign2_13.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 14",
+          "file": "campaign2_14.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 15",
+          "file": "campaign2_15.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 16",
+          "file": "campaign2_16.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "2 zone 17",
+          "file": "campaign2_17.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 1",
+          "file": "campaign3_01.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 2",
+          "file": "campaign3_02.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 3",
+          "file": "campaign3_03.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 4",
+          "file": "campaign3_04.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 5",
+          "file": "campaign3_05.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 6",
+          "file": "campaign3_06.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 7",
+          "file": "campaign3_07.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 8",
+          "file": "campaign3_08.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 9",
+          "file": "campaign3_09.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 10",
+          "file": "campaign3_10.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 11",
+          "file": "campaign3_11.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 12",
+          "file": "campaign3_12.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 13",
+          "file": "campaign3_13.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 14",
+          "file": "campaign3_14.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "3 zone 15",
+          "file": "campaign3_15.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 1",
+          "file": "campaign4_01.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 2",
+          "file": "campaign4_02.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 3",
+          "file": "campaign4_03.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 4",
+          "file": "campaign4_04.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 5",
+          "file": "campaign4_05.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 6",
+          "file": "campaign4_06.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 7",
+          "file": "campaign4_07.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 8",
+          "file": "campaign4_08.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 9",
+          "file": "campaign4_09.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 10",
+          "file": "campaign4_10.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 11",
+          "file": "campaign4_11.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 12",
+          "file": "campaign4_12.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "4 zone 13",
+          "file": "campaign4_13.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "5 zone 1",
+          "file": "campaign5_01.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "5 zone 2",
+          "file": "campaign5_02.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "5 zone 3",
+          "file": "campaign5_03.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "5 zone 4",
+          "file": "campaign5_04.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "5 zone 5",
+          "file": "campaign5_05.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "5 zone 6",
+          "file": "campaign5_06.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "5 zone 7",
+          "file": "campaign5_07.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "5 zone 8",
+          "file": "campaign5_08.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "5 zone 9",
+          "file": "campaign5_09.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "5 zone 10",
+          "file": "campaign5_10.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "5 zone 11",
+          "file": "campaign5_11.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "6 zone 1",
+          "file": "campaign6_01.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "6 zone 2",
+          "file": "campaign6_02.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "6 zone 3",
+          "file": "campaign6_03.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "6 zone 4",
+          "file": "campaign6_04.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "6 zone 5",
+          "file": "campaign6_05.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "6 zone 6",
+          "file": "campaign6_06.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "6 zone 7",
+          "file": "campaign6_07.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "6 zone 8",
+          "file": "campaign6_08.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "6 zone 9",
+          "file": "campaign6_09.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "6 zone 10",
+          "file": "campaign6_10.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "conquest 1",
+          "file": "conquest1.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "conquest 2",
+          "file": "conquest2.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "conquest 3",
+          "file": "conquest3.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "conquest 4",
+          "file": "conquest4.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "conquest 5",
+          "file": "conquest5.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "conquest 6",
+          "file": "conquest6.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "multiplay 1",
+          "file": "multiplay1.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "multiplay 2",
+          "file": "multiplay2.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "multiplay 3",
+          "file": "multiplay3.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "multiplay 4",
+          "file": "multiplay4.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "multiplay 5",
+          "file": "multiplay5.btl",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "multiplay 6",
+          "file": "multiplay6.btl",
+          "exists_at_assets_root": true
+        }
+      ]
+    },
+    {
+      "file": "assets/def_capital.xml",
+      "sha256": "ef3622da9def7ba8d6fff982f86e14874260483f18ef0cf5541a957af839b009",
+      "elements": {
+        "capitals": 1,
+        "capital": 12
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_card.xml",
+      "sha256": "f701f755cd04830fb3cc48f7dfd30535715ff71ac573d32f1634bd9119999a52",
+      "elements": {
+        "cards": 1,
+        "card": 47
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_commander.xml",
+      "sha256": "e4093ca1f38e4a443110a994cd7b6504c99087624bd83c44c173403595841308",
+      "elements": {
+        "commanders": 1,
+        "commander": 588
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_conquestlist.xml",
+      "sha256": "871dddd992cc64f584d49fe3b147fec971708b0d99c6fef8c4a3852de092591a",
+      "elements": {
+        "battlelist": 1,
+        "battle": 12
+      },
+      "file_references": [
+        {
+          "record": "1 zone conquest 1",
+          "file": "conquest_western_1.btl",
+          "exists_at_assets_root": false
+        },
+        {
+          "record": "1 zone conquest 2",
+          "file": "conquest_western_2.btl",
+          "exists_at_assets_root": false
+        },
+        {
+          "record": "1 zone conquest 3",
+          "file": "conquest_western_3.btl",
+          "exists_at_assets_root": false
+        },
+        {
+          "record": "1 zone conquest 4",
+          "file": "conquest_western_4.btl",
+          "exists_at_assets_root": false
+        },
+        {
+          "record": "1 zone conquest 5",
+          "file": "conquest_western_5.btl",
+          "exists_at_assets_root": false
+        },
+        {
+          "record": "1 zone conquest 6",
+          "file": "conquest_western_europe_1.btl",
+          "exists_at_assets_root": false
+        },
+        {
+          "record": "1 zone conquest 7",
+          "file": "conquest_western_7.btl",
+          "exists_at_assets_root": false
+        },
+        {
+          "record": "1 zone conquest 8",
+          "file": "conquest_western_8.btl",
+          "exists_at_assets_root": false
+        },
+        {
+          "record": "1 zone conquest 9",
+          "file": "conquest_western_9.btl",
+          "exists_at_assets_root": false
+        },
+        {
+          "record": "2 zone conquest 1",
+          "file": "conquest_axis_1.btl",
+          "exists_at_assets_root": false
+        },
+        {
+          "record": "2 zone conquest 2",
+          "file": "conquest_axis_2.btl",
+          "exists_at_assets_root": false
+        },
+        {
+          "record": "2 zone conquest 3",
+          "file": "conquest_axis_3.btl",
+          "exists_at_assets_root": false
+        }
+      ]
+    },
+    {
+      "file": "assets/def_construction.xml",
+      "sha256": "3363881729dcbe39e134c1261d317e8b0d307ab86f78380d8b6cbc0295253793",
+      "elements": {
+        "constructions": 1,
+        "construction": 5,
+        "level": 20,
+        "recruit": 58
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_dialogues.xml",
+      "sha256": "d64d390ac6023a5456d48510967deb52a339e6a02104ca86cee820811fc99676",
+      "elements": {
+        "dialogues": 1,
+        "dialogue": 336
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_effectsanim.xml",
+      "sha256": "93c9ac938d7c1ed489c4d5b401a332fb80844ec4f4aa74efda50cd6c6576f055",
+      "elements": {
+        "EffectsAnimations": 1,
+        "EffectsAnimation": 143,
+        "List": 146,
+        "Effect": 471,
+        "Image": 3,
+        "animation": 6
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_elementanim.xml",
+      "sha256": "f8fd9a2ef97cd870157d13d619e03951eb74ffad4808092e778b53a063ceb208",
+      "elements": {
+        "Animations": 1,
+        "Animation": 13,
+        "Element": 31
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_installation.xml",
+      "sha256": "10a3f3cde9b81414582ea150119fdcc3b908f94888a6b09862d9604821caa731",
+      "elements": {
+        "installations": 1,
+        "installation": 3
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_item.xml",
+      "sha256": "ded737008eef2b8fefd1347d65d0e3fc9f051e82eb88f71bf2200247e9b80adc",
+      "elements": {
+        "items": 1,
+        "item": 228
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_map.xml",
+      "sha256": "b32c3475a0f8096c3e689fcdd16692e09ebc29fdc935319f25ad338c3b899dd2",
+      "elements": {
+        "maps": 1,
+        "map": 2
+      },
+      "file_references": [
+        {
+          "record": "europe",
+          "file": "europe.bin",
+          "exists_at_assets_root": true
+        },
+        {
+          "record": "america",
+          "file": "america.bin",
+          "exists_at_assets_root": true
+        }
+      ]
+    },
+    {
+      "file": "assets/def_mapterrain.xml",
+      "sha256": "f7af626674c92dca0309cad7cadabf5e93bc13a425c9a71893d543918f653fa1",
+      "elements": {
+        "terrains": 1,
+        "terrain": 10,
+        "tile": 59
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_motion.xml",
+      "sha256": "159573a0dc88692b3affb9c9446bbc1770d1dd053070df486d04e477aeccfbdb",
+      "elements": {
+        "Units": 1,
+        "Unit": 877,
+        "Motion": 3519
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_princess.xml",
+      "sha256": "c5370ab606575441a3b373f2cfaa91eed8b8329fcff0192b9541838dfcd6131c",
+      "elements": {
+        "Princesses": 1,
+        "Princess": 8
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_terraintype.xml",
+      "sha256": "456b04d7cc998511b764666cb94d8122e3f71fbaa3f14d9eacdd02c1105c48a5",
+      "elements": {
+        "terraintypes": 1,
+        "terraintype": 7
+      },
+      "file_references": []
+    },
+    {
+      "file": "assets/def_warzonetech.xml",
+      "sha256": "35320e99f2c39ac998c92340cb221653ae3f2c9fe8bb24b9ee3bfb321efe64db",
+      "elements": {
+        "warzones": 1,
+        "warzone": 6,
+        "tech": 156
+      },
+      "file_references": []
+    }
+  ],
+  "battle_files": [
+    {
+      "file": "assets/campaign1_01.btl",
+      "category": "campaign",
+      "bytes": 3853,
+      "sha256": "83b048a7c0856dc2a0fa2c86bc740e4829f62ddea600b16e1bc38858052d883d",
+      "prefix_16_hex": "02000000010000000d0000001e000000"
+    },
+    {
+      "file": "assets/campaign1_02.btl",
+      "category": "campaign",
+      "bytes": 4168,
+      "sha256": "856cb34e7a06d5a5970324d24a91a422396d3d4b311062f77e86df1ee61eafaf",
+      "prefix_16_hex": "0200000001000000150000001d000000"
+    },
+    {
+      "file": "assets/campaign1_02b.btl",
+      "category": "campaign",
+      "bytes": 4532,
+      "sha256": "9413a2d9d95b3976a783760a37775072f1b97a7ef7f29fa00c8f2e144cd1a820",
+      "prefix_16_hex": "02000000010000000400000004000000"
+    },
+    {
+      "file": "assets/campaign1_03.btl",
+      "category": "campaign",
+      "bytes": 4377,
+      "sha256": "a8eddb5f2d4367a8cd12f359642b7331b07e6029bc879fae04f9245d2cc29f95",
+      "prefix_16_hex": "02000000010000001800000016000000"
+    },
+    {
+      "file": "assets/campaign1_04.btl",
+      "category": "campaign",
+      "bytes": 4256,
+      "sha256": "0b203573e5c144a5ac5accf9f67f991d8ba92854fea8555aa032571ce70787ca",
+      "prefix_16_hex": "02000000010000002f0000002f000000"
+    },
+    {
+      "file": "assets/campaign1_05.btl",
+      "category": "campaign",
+      "bytes": 3848,
+      "sha256": "96c530221d5ee18dd5626249bd9d70e91731e3f5f610f41c53f2db7baf05ab2b",
+      "prefix_16_hex": "02000000010000000f00000033000000"
+    },
+    {
+      "file": "assets/campaign1_06.btl",
+      "category": "campaign",
+      "bytes": 4990,
+      "sha256": "eb7621138ce1f51a711b5e927eb10e4f24ddea32b7a0d4f4a060940feccf6379",
+      "prefix_16_hex": "02000000010000001a00000011000000"
+    },
+    {
+      "file": "assets/campaign1_07.btl",
+      "category": "campaign",
+      "bytes": 5152,
+      "sha256": "cad3bf148bd187593ffdd49b166b73b39660a12bda98895737fe5cf1e4498657",
+      "prefix_16_hex": "02000000010000001f00000011000000"
+    },
+    {
+      "file": "assets/campaign1_08.btl",
+      "category": "campaign",
+      "bytes": 5463,
+      "sha256": "6e297b1058a79247e7fc2efdd694b6ec937a10af2c522625e82e8491e6569544",
+      "prefix_16_hex": "02000000010000001c00000009000000"
+    },
+    {
+      "file": "assets/campaign1_09.btl",
+      "category": "campaign",
+      "bytes": 5056,
+      "sha256": "9f618c0552cc376ae25cc567b16fe7ae05f97a5fccb16655f1d5b301b1f11c10",
+      "prefix_16_hex": "02000000010000002600000009000000"
+    },
+    {
+      "file": "assets/campaign1_10.btl",
+      "category": "campaign",
+      "bytes": 4523,
+      "sha256": "38c2a42455d037e5f512e34b03dd6505a4e11dfafc44949d40389363fe03fe35",
+      "prefix_16_hex": "02000000010000000100000020000000"
+    },
+    {
+      "file": "assets/campaign1_11.btl",
+      "category": "campaign",
+      "bytes": 5324,
+      "sha256": "9108c1be2e5bb5b634c47f21f8b7f4626698fba9fe49e40581b270fda85ac7ac",
+      "prefix_16_hex": "02000000010000001f00000010000000"
+    },
+    {
+      "file": "assets/campaign1_12.btl",
+      "category": "campaign",
+      "bytes": 8138,
+      "sha256": "bda79508c6829188ba23d36ca0f5ae11562c9c275c8865c1baef85069ec133a9",
+      "prefix_16_hex": "02000000010000002600000005000000"
+    },
+    {
+      "file": "assets/campaign1_13.btl",
+      "category": "campaign",
+      "bytes": 6348,
+      "sha256": "310da30d50382dbcfe6aa0c6a56109ec41f0779c47969ab0776098aa76fc4a4e",
+      "prefix_16_hex": "02000000010000002e00000003000000"
+    },
+    {
+      "file": "assets/campaign1_14.btl",
+      "category": "campaign",
+      "bytes": 7899,
+      "sha256": "3763d7f56c2c4ca08db20141fdaa685dfb5696e001120c8a19cb85457e158d09",
+      "prefix_16_hex": "02000000010000001d00000009000000"
+    },
+    {
+      "file": "assets/campaign1_15.btl",
+      "category": "campaign",
+      "bytes": 6519,
+      "sha256": "0e2a46da654b1a69a3da17a391967ff83a60789eac4b5ad7b0d44f9711a7f228",
+      "prefix_16_hex": "02000000010000001400000011000000"
+    },
+    {
+      "file": "assets/campaign1_16.btl",
+      "category": "campaign",
+      "bytes": 5496,
+      "sha256": "4ce3e5b9c6652f93bd8cfedf9600230caa08bc1561a7f1ce11b14dfe3b626af3",
+      "prefix_16_hex": "02000000010000000500000009000000"
+    },
+    {
+      "file": "assets/campaign1_17.btl",
+      "category": "campaign",
+      "bytes": 6110,
+      "sha256": "3b84a91e748821498532c188db6b2086d0edd737ae8f89cbfdf6b5fd0f52b947",
+      "prefix_16_hex": "02000000020000001a0000000c000000"
+    },
+    {
+      "file": "assets/campaign1_18.btl",
+      "category": "campaign",
+      "bytes": 6224,
+      "sha256": "8f755dc3e139349574dd0fa52fbffbaac9b9628733ec1adfd971fd4ab6e0211e",
+      "prefix_16_hex": "0200000002000000160000001a000000"
+    },
+    {
+      "file": "assets/campaign2_01.btl",
+      "category": "campaign",
+      "bytes": 4756,
+      "sha256": "2aaf1537d474517cb1acb8f16fbef484327de92511ba9f3e05370508bafb1d5e",
+      "prefix_16_hex": "02000000010000000d00000011000000"
+    },
+    {
+      "file": "assets/campaign2_02.btl",
+      "category": "campaign",
+      "bytes": 3870,
+      "sha256": "3802be69c33692b75187672ee6ddcf31296cfc178993cd082974a839932062bd",
+      "prefix_16_hex": "0200000001000000090000001e000000"
+    },
+    {
+      "file": "assets/campaign2_03.btl",
+      "category": "campaign",
+      "bytes": 5248,
+      "sha256": "f8353a1338d82728486500c16b9e0eeb69638edfe02167b71e7221acb143c7b3",
+      "prefix_16_hex": "0200000001000000300000002a000000"
+    },
+    {
+      "file": "assets/campaign2_04.btl",
+      "category": "campaign",
+      "bytes": 5663,
+      "sha256": "0fa8bf3b1f144c09e2b23d4fb52850ee84d2d59d2f09a10fe3fde2e95627a505",
+      "prefix_16_hex": "02000000010000001a00000011000000"
+    },
+    {
+      "file": "assets/campaign2_05.btl",
+      "category": "campaign",
+      "bytes": 6862,
+      "sha256": "951320eb1b6e53e408171002291e51931db8c94527eefedeeef566ef03662501",
+      "prefix_16_hex": "02000000010000001b00000019000000"
+    },
+    {
+      "file": "assets/campaign2_06.btl",
+      "category": "campaign",
+      "bytes": 6036,
+      "sha256": "4ca27a582dca7c83b644c700d31383a14e78ef429089c0b2b4f73c5e69e16b36",
+      "prefix_16_hex": "02000000010000001a00000002000000"
+    },
+    {
+      "file": "assets/campaign2_07.btl",
+      "category": "campaign",
+      "bytes": 2847,
+      "sha256": "b7aa3ef0b9926d83764a19ada0837fbf395e04b8260ffb7b03e88e3a8d71220e",
+      "prefix_16_hex": "02000000020000001e00000034000000"
+    },
+    {
+      "file": "assets/campaign2_08.btl",
+      "category": "campaign",
+      "bytes": 5537,
+      "sha256": "9e1594d3a71c25e99770bf95d8eb981d815d9e8c1aadbf6c0796a3c3edaac787",
+      "prefix_16_hex": "02000000010000002000000011000000"
+    },
+    {
+      "file": "assets/campaign2_09.btl",
+      "category": "campaign",
+      "bytes": 6524,
+      "sha256": "572f236b71469322d7c50a08e90da74979bc1364a1606cf79463fe5c4849c61e",
+      "prefix_16_hex": "02000000010000001b00000010000000"
+    },
+    {
+      "file": "assets/campaign2_10.btl",
+      "category": "campaign",
+      "bytes": 5234,
+      "sha256": "0247042c86999fcc1bbbb71e9afb174e9591f55a2f7d553503a808987ff2e374",
+      "prefix_16_hex": "0200000001000000260000000b000000"
+    },
+    {
+      "file": "assets/campaign2_11.btl",
+      "category": "campaign",
+      "bytes": 4364,
+      "sha256": "88f999a8f4cb1291bc5c255c6b3b82d7d47ef2c83d42392322d983b59d7fbbbb",
+      "prefix_16_hex": "02000000010000001500000002000000"
+    },
+    {
+      "file": "assets/campaign2_12.btl",
+      "category": "campaign",
+      "bytes": 4552,
+      "sha256": "7bb46653f1011c5143765a8b9469c507926ec72c0eab2342e40603356da4b260",
+      "prefix_16_hex": "02000000010000000200000021000000"
+    },
+    {
+      "file": "assets/campaign2_13.btl",
+      "category": "campaign",
+      "bytes": 6328,
+      "sha256": "f3fb28c640a71530091da26168823f92ad03fb2f72d00560cdb4f1179225c893",
+      "prefix_16_hex": "02000000010000001b00000010000000"
+    },
+    {
+      "file": "assets/campaign2_14.btl",
+      "category": "campaign",
+      "bytes": 5245,
+      "sha256": "415f83ca7b23489150b6655382fc13e8947f9157c560055658e89623e17e3fd6",
+      "prefix_16_hex": "0200000001000000240000000f000000"
+    },
+    {
+      "file": "assets/campaign2_15.btl",
+      "category": "campaign",
+      "bytes": 6124,
+      "sha256": "2550b5845a5f00e2a85a424cd38f5948f163b5a05e360e9061a59f7cb19be5b3",
+      "prefix_16_hex": "02000000010000001800000011000000"
+    },
+    {
+      "file": "assets/campaign2_16.btl",
+      "category": "campaign",
+      "bytes": 6478,
+      "sha256": "e6e997266b5170f179852f04a14d6bb36b060de8cf8c43ee6431acd1ff8db759",
+      "prefix_16_hex": "02000000010000000d0000000e000000"
+    },
+    {
+      "file": "assets/campaign2_17.btl",
+      "category": "campaign",
+      "bytes": 6402,
+      "sha256": "923f742cd76f6293e6e53f3a06e0d518124ce355c94475478f1ac3365ad94186",
+      "prefix_16_hex": "02000000010000000d00000015000000"
+    },
+    {
+      "file": "assets/campaign3_01.btl",
+      "category": "campaign",
+      "bytes": 6440,
+      "sha256": "7005d5e3fb314617d2a885eaaaca8997a6ade52ef27a355f29533673dfaa1575",
+      "prefix_16_hex": "02000000010000001b0000000f000000"
+    },
+    {
+      "file": "assets/campaign3_02.btl",
+      "category": "campaign",
+      "bytes": 7024,
+      "sha256": "fdcd9cf53c9a3c8e2f055506714e27afdecebe070627d051e9b9450d07c22497",
+      "prefix_16_hex": "0200000001000000230000001a000000"
+    },
+    {
+      "file": "assets/campaign3_03.btl",
+      "category": "campaign",
+      "bytes": 6407,
+      "sha256": "102af03cf52e3f042abf301afd85d684c3c3ca9a9a17e7085a8364171ec2c73e",
+      "prefix_16_hex": "0200000001000000220000001d000000"
+    },
+    {
+      "file": "assets/campaign3_04.btl",
+      "category": "campaign",
+      "bytes": 6384,
+      "sha256": "728edf3f3bfec0bbaf5d82afcfba1686b92be35097fa02ac32ab1449fbdc74d9",
+      "prefix_16_hex": "02000000010000001800000011000000"
+    },
+    {
+      "file": "assets/campaign3_05.btl",
+      "category": "campaign",
+      "bytes": 5423,
+      "sha256": "5ad9a29aeff995d06df0834fe698ce4b645b214ecd0588530c81165129f544b6",
+      "prefix_16_hex": "02000000010000001900000020000000"
+    },
+    {
+      "file": "assets/campaign3_06.btl",
+      "category": "campaign",
+      "bytes": 8167,
+      "sha256": "8f81d527392a5805d415c74a064c6908bf3871bc6b2d6b5a1ebd4a7ebaa3edb8",
+      "prefix_16_hex": "02000000010000001000000011000000"
+    },
+    {
+      "file": "assets/campaign3_07.btl",
+      "category": "campaign",
+      "bytes": 8438,
+      "sha256": "38388ad3b8a93768371c4a29f087a1c25c53b0cc56de77ee735417af707642da",
+      "prefix_16_hex": "02000000010000001e00000008000000"
+    },
+    {
+      "file": "assets/campaign3_08.btl",
+      "category": "campaign",
+      "bytes": 6690,
+      "sha256": "8779b832fbeb808aaa1403166169a07e863ec036f7258d7a8da785735a360139",
+      "prefix_16_hex": "02000000010000001e00000011000000"
+    },
+    {
+      "file": "assets/campaign3_08b.btl",
+      "category": "campaign",
+      "bytes": 7318,
+      "sha256": "9a6e53c4d1308528430568c0214b9d767e9e8995afac35036c9cdd1c71dec696",
+      "prefix_16_hex": "02000000010000001e00000011000000"
+    },
+    {
+      "file": "assets/campaign3_09.btl",
+      "category": "campaign",
+      "bytes": 5156,
+      "sha256": "c0d0e5f57e561b1a2b9f2b5fe6584a81b4d768824186e4c9147a46e443f77859",
+      "prefix_16_hex": "02000000010000001200000012000000"
+    },
+    {
+      "file": "assets/campaign3_10.btl",
+      "category": "campaign",
+      "bytes": 5203,
+      "sha256": "e5119f4754171284486aef2701739a7d57ff0f54227a7284e398f3bc632e9e8c",
+      "prefix_16_hex": "0200000001000000020000001c000000"
+    },
+    {
+      "file": "assets/campaign3_11.btl",
+      "category": "campaign",
+      "bytes": 4690,
+      "sha256": "73957128a8c7a18c7a31ce17729e0c492b8002b1b6491a557a94936a39797778",
+      "prefix_16_hex": "02000000010000001000000009000000"
+    },
+    {
+      "file": "assets/campaign3_12.btl",
+      "category": "campaign",
+      "bytes": 5594,
+      "sha256": "1c1dd39299441b9ca6493427976a4c3b6ee801f7a4829fefce76f04897f6c9b5",
+      "prefix_16_hex": "02000000010000000a00000005000000"
+    },
+    {
+      "file": "assets/campaign3_13.btl",
+      "category": "campaign",
+      "bytes": 5673,
+      "sha256": "b94898e8c347866c2f1df04583fbc3a4aeda9cfd901fa6b10bcbba07ad05a113",
+      "prefix_16_hex": "02000000010000002d00000020000000"
+    },
+    {
+      "file": "assets/campaign3_14.btl",
+      "category": "campaign",
+      "bytes": 5229,
+      "sha256": "d54bd28569acce17fd7f362b4122cb84b96a95c85446e66b94fe942cc6b4ecf6",
+      "prefix_16_hex": "0200000001000000310000002d000000"
+    },
+    {
+      "file": "assets/campaign3_15.btl",
+      "category": "campaign",
+      "bytes": 5856,
+      "sha256": "ca259fd0b7accf3edc68784c8aa20fa67e4eae59600738e28c5809bcc0337c8a",
+      "prefix_16_hex": "0200000002000000170000001c000000"
+    },
+    {
+      "file": "assets/campaign4_01.btl",
+      "category": "campaign",
+      "bytes": 3638,
+      "sha256": "dd4d42e399786ab625c43c0285d92a05f88d868cb3d5b266f8aab18a6a7f5b1d",
+      "prefix_16_hex": "02000000010000003900000031000000"
+    },
+    {
+      "file": "assets/campaign4_02.btl",
+      "category": "campaign",
+      "bytes": 4929,
+      "sha256": "4983b76be285a7e71d50daef519dfcec57138a973af017a0c546d65ef12e6bfe",
+      "prefix_16_hex": "02000000010000003900000019000000"
+    },
+    {
+      "file": "assets/campaign4_03.btl",
+      "category": "campaign",
+      "bytes": 6454,
+      "sha256": "c568307143c2f50f56400552213cdbb1904bdf5cadecee97605dccaaced70690",
+      "prefix_16_hex": "0200000001000000090000002a000000"
+    },
+    {
+      "file": "assets/campaign4_04.btl",
+      "category": "campaign",
+      "bytes": 4449,
+      "sha256": "85e98313a66107873fe9481cb678fdf134b0aa737a851a532630b6992b07ca09",
+      "prefix_16_hex": "02000000010000002300000002000000"
+    },
+    {
+      "file": "assets/campaign4_05.btl",
+      "category": "campaign",
+      "bytes": 3940,
+      "sha256": "1d08145c40e680b2c68e9b78b8ad5b09c43e7063b49cee63b02596cb9dfa2872",
+      "prefix_16_hex": "02000000010000003200000026000000"
+    },
+    {
+      "file": "assets/campaign4_06.btl",
+      "category": "campaign",
+      "bytes": 5332,
+      "sha256": "2a72dd60f6d5b05224c6c119b1808ffaf622ce6f550c4d0f8d5f41565b75ea78",
+      "prefix_16_hex": "02000000010000002e0000001c000000"
+    },
+    {
+      "file": "assets/campaign4_07.btl",
+      "category": "campaign",
+      "bytes": 3756,
+      "sha256": "21a0707c92d32de13433c25bff3779d923b17896236a3febdbfc6859c08f70da",
+      "prefix_16_hex": "02000000010000002d00000008000000"
+    },
+    {
+      "file": "assets/campaign4_08.btl",
+      "category": "campaign",
+      "bytes": 3922,
+      "sha256": "fae7c63eab80c1ed89e66d4fd0c2e96fac11bfd4697af7995817ab62a06aa534",
+      "prefix_16_hex": "02000000010000003b00000002000000"
+    },
+    {
+      "file": "assets/campaign4_09.btl",
+      "category": "campaign",
+      "bytes": 4150,
+      "sha256": "2a9c03da4eb631a53b74522f74a3085e5d18910c6941024f01ca51a3fa8bc9b3",
+      "prefix_16_hex": "02000000010000002a00000009000000"
+    },
+    {
+      "file": "assets/campaign4_10.btl",
+      "category": "campaign",
+      "bytes": 5087,
+      "sha256": "ddccfb61b2da2f5b291084802742227887ee0fb2f86a2f7a32fe2d103c7e66fc",
+      "prefix_16_hex": "02000000010000003500000019000000"
+    },
+    {
+      "file": "assets/campaign4_10b.btl",
+      "category": "campaign",
+      "bytes": 5295,
+      "sha256": "40a18581aea5241db99c90d250f3c55e227c43e528b3c8a38b1a824fa1accb8d",
+      "prefix_16_hex": "0200000001000000320000001a000000"
+    },
+    {
+      "file": "assets/campaign4_11.btl",
+      "category": "campaign",
+      "bytes": 3676,
+      "sha256": "719b6668355a8c0979858ece58639624615431421bdc1c0f88f341998a92fcb9",
+      "prefix_16_hex": "02000000010000003800000003000000"
+    },
+    {
+      "file": "assets/campaign4_12.btl",
+      "category": "campaign",
+      "bytes": 3412,
+      "sha256": "9001bc63f48262e50d57031e8fa4c811731e54a99e0de979a360ea47b8e21b22",
+      "prefix_16_hex": "02000000010000003300000026000000"
+    },
+    {
+      "file": "assets/campaign4_13.btl",
+      "category": "campaign",
+      "bytes": 4988,
+      "sha256": "9e5f5d5efd1cef3fd976bb8237087f2bb1a637b6a15a20269cb80a7bafaded05",
+      "prefix_16_hex": "02000000010000002500000011000000"
+    },
+    {
+      "file": "assets/campaign5_01.btl",
+      "category": "campaign",
+      "bytes": 3896,
+      "sha256": "7739cab43df6d478c1feb1bd581b767fd339a4aca408aaf6019a9ecc14177ace",
+      "prefix_16_hex": "0200000002000000210000000a000000"
+    },
+    {
+      "file": "assets/campaign5_02.btl",
+      "category": "campaign",
+      "bytes": 4328,
+      "sha256": "78671509ef171bffe8e3877660885cbb9e32fd4b1b81807d674bc28aacc35893",
+      "prefix_16_hex": "02000000020000001300000028000000"
+    },
+    {
+      "file": "assets/campaign5_03.btl",
+      "category": "campaign",
+      "bytes": 3698,
+      "sha256": "4e8167e16795d437cff0570d4d33909f411d42623f24e3b974901dcb8d93d45c",
+      "prefix_16_hex": "02000000020000001800000020000000"
+    },
+    {
+      "file": "assets/campaign5_04.btl",
+      "category": "campaign",
+      "bytes": 2800,
+      "sha256": "d3ee99b331dcb19480c598f6f1b1d59c23b7947af4b97a58e6b89d037ab1cb9a",
+      "prefix_16_hex": "02000000020000001800000030000000"
+    },
+    {
+      "file": "assets/campaign5_05.btl",
+      "category": "campaign",
+      "bytes": 4378,
+      "sha256": "7d07e0f5501bc7ee05e2dadf1907e47d11b7233f923d551ccf8650b4e2b7e398",
+      "prefix_16_hex": "02000000020000000300000020000000"
+    },
+    {
+      "file": "assets/campaign5_06.btl",
+      "category": "campaign",
+      "bytes": 3498,
+      "sha256": "3347113c19def1d5d4e733b93116d4db4d0b7fcadf706e766086389c2347cc3a",
+      "prefix_16_hex": "0200000002000000160000000c000000"
+    },
+    {
+      "file": "assets/campaign5_07.btl",
+      "category": "campaign",
+      "bytes": 2945,
+      "sha256": "39925df4ad33a75b0e982b1d91a7165b38ad77162728808bdc9b6e6502bf68c9",
+      "prefix_16_hex": "02000000020000001c0000001f000000"
+    },
+    {
+      "file": "assets/campaign5_08.btl",
+      "category": "campaign",
+      "bytes": 4376,
+      "sha256": "be461b9cf4b083a1205d9028444ed1255d62baf7e09a529715d7e1cea9db73b5",
+      "prefix_16_hex": "02000000020000001a00000002000000"
+    },
+    {
+      "file": "assets/campaign5_09.btl",
+      "category": "campaign",
+      "bytes": 3256,
+      "sha256": "44d30e6cce5739d45bcce791ede923063cf274d54bc4680ad1b043fc70eeb326",
+      "prefix_16_hex": "02000000010000000500000005000000"
+    },
+    {
+      "file": "assets/campaign5_10.btl",
+      "category": "campaign",
+      "bytes": 4160,
+      "sha256": "acf5b1e6f38a805bfba64a51702359af496849f077ed346b594efeb1864ba036",
+      "prefix_16_hex": "0200000001000000030000001c000000"
+    },
+    {
+      "file": "assets/campaign5_11.btl",
+      "category": "campaign",
+      "bytes": 4400,
+      "sha256": "51945a95779ef9e14f3e7e10cec4ee79e09c2995d004fb5fef17d87c8b4dd593",
+      "prefix_16_hex": "02000000010000001100000018000000"
+    },
+    {
+      "file": "assets/campaign6_01.btl",
+      "category": "campaign",
+      "bytes": 4096,
+      "sha256": "6e5dcfd41a67143bc0d69131dad050138ef37643f41331723f70c9956ea3cdae",
+      "prefix_16_hex": "02000000020000002100000010000000"
+    },
+    {
+      "file": "assets/campaign6_02.btl",
+      "category": "campaign",
+      "bytes": 4273,
+      "sha256": "ad938a593a75cfdac3f8b0ff2f774d8e5660d243e81622d634009c23fe0a6993",
+      "prefix_16_hex": "02000000020000000300000030000000"
+    },
+    {
+      "file": "assets/campaign6_03.btl",
+      "category": "campaign",
+      "bytes": 3991,
+      "sha256": "458c10f4f2509b550cf540e9537d3e3f78727d3948972343f2cbeea6f8135429",
+      "prefix_16_hex": "0200000001000000130000001a000000"
+    },
+    {
+      "file": "assets/campaign6_04.btl",
+      "category": "campaign",
+      "bytes": 3654,
+      "sha256": "1c869dd8f36e7ccfbdd56a8163f64c37f0681ed3d1850b0c05a1b6f0261ee882",
+      "prefix_16_hex": "0200000001000000350000002f000000"
+    },
+    {
+      "file": "assets/campaign6_05.btl",
+      "category": "campaign",
+      "bytes": 2804,
+      "sha256": "ee2116f57945dc6d21833282109048a36356e9030cc54e6b16af2a959c237300",
+      "prefix_16_hex": "02000000010000000100000018000000"
+    },
+    {
+      "file": "assets/campaign6_06.btl",
+      "category": "campaign",
+      "bytes": 3157,
+      "sha256": "a174ab4e4aacb3fbb4223208f5037ea3275a6d689541eb5fe921072bc6ce90a8",
+      "prefix_16_hex": "02000000010000002600000002000000"
+    },
+    {
+      "file": "assets/campaign6_07.btl",
+      "category": "campaign",
+      "bytes": 4388,
+      "sha256": "8737e222aacb2ab1edfb55f37c9dc510f470572d1af7cb3145ad160c03326c4a",
+      "prefix_16_hex": "02000000010000000100000021000000"
+    },
+    {
+      "file": "assets/campaign6_08.btl",
+      "category": "campaign",
+      "bytes": 4817,
+      "sha256": "0b207af6f3c0f5122d36d8261400e7b983af9ea26688dd300acd51091e781657",
+      "prefix_16_hex": "0200000001000000200000002a000000"
+    },
+    {
+      "file": "assets/campaign6_09.btl",
+      "category": "campaign",
+      "bytes": 3107,
+      "sha256": "e92235e086953890ba9e7a07c4252e1f1402998527098826deaecdbd31185177",
+      "prefix_16_hex": "02000000010000003b0000001d000000"
+    },
+    {
+      "file": "assets/campaign6_10.btl",
+      "category": "campaign",
+      "bytes": 4386,
+      "sha256": "d7ea723485668964d2709ae618a2ab8705c5e32fc71371d7b97ed4a5e3e904e2",
+      "prefix_16_hex": "02000000010000000d00000017000000"
+    },
+    {
+      "file": "assets/conquest1.btl",
+      "category": "conquest",
+      "bytes": 21592,
+      "sha256": "9aaa544126e6217b3a273fe5f20a309dbea19be53692693ad0cfec24f8469941",
+      "prefix_16_hex": "02000000010000000200000003000000"
+    },
+    {
+      "file": "assets/conquest2.btl",
+      "category": "conquest",
+      "bytes": 16420,
+      "sha256": "c9517fb6c272ff4d97616fe180c1cf8fbd8f044e04f372f993aaa9dbb0326506",
+      "prefix_16_hex": "0200000002000000060000000e000000"
+    },
+    {
+      "file": "assets/conquest3.btl",
+      "category": "conquest",
+      "bytes": 21908,
+      "sha256": "8ead2909e4d236ed05bae0c5d2e070b671f3971285a57b7388591df3d83b9e70",
+      "prefix_16_hex": "02000000010000000200000008000000"
+    },
+    {
+      "file": "assets/conquest4.btl",
+      "category": "conquest",
+      "bytes": 25110,
+      "sha256": "195e2b30d408902a919917a15a026e1d7ab5710906b6b580a54b052391bbfeab",
+      "prefix_16_hex": "02000000010000000200000002000000"
+    },
+    {
+      "file": "assets/conquest5.btl",
+      "category": "conquest",
+      "bytes": 10984,
+      "sha256": "b3760fc0f6df7e159e116c9b3d93d96e8d3297250bce665e35851d7fcfe6facc",
+      "prefix_16_hex": "02000000020000000200000003000000"
+    },
+    {
+      "file": "assets/conquest6.btl",
+      "category": "conquest",
+      "bytes": 22088,
+      "sha256": "2e944556e5590dbd84988a3a42f23063f23a6005b1540aed704b1675e5e5c675",
+      "prefix_16_hex": "02000000010000000f00000006000000"
+    },
+    {
+      "file": "assets/multiplay1.btl",
+      "category": "multiplay",
+      "bytes": 1424,
+      "sha256": "0d78e0e268ac580103aa1190daff674937980fd0e11a424c14a5451256d80c46",
+      "prefix_16_hex": "02000000010000003300000035000000"
+    },
+    {
+      "file": "assets/multiplay2.btl",
+      "category": "multiplay",
+      "bytes": 1504,
+      "sha256": "657d5d35c61f86b1efadab873f31155a308c0db8d496a1b7da651eedfaf46de6",
+      "prefix_16_hex": "02000000010000001e00000012000000"
+    },
+    {
+      "file": "assets/multiplay3.btl",
+      "category": "multiplay",
+      "bytes": 1712,
+      "sha256": "9d61c06ca89274234bee509dc45cf2e669f823df03baa4421d8be76f59816d6b",
+      "prefix_16_hex": "02000000010000003e00000004000000"
+    },
+    {
+      "file": "assets/multiplay4.btl",
+      "category": "multiplay",
+      "bytes": 1871,
+      "sha256": "49192ed155edaa28227894fbb1db194dd9c3cb1a75746c0bceef0be5eed3c9b4",
+      "prefix_16_hex": "0200000001000000100000000f000000"
+    },
+    {
+      "file": "assets/multiplay5.btl",
+      "category": "multiplay",
+      "bytes": 1711,
+      "sha256": "2f4c79a9212f20a66466118640e7e4fbfb693d1b66c5373f0bca6de0b27f790b",
+      "prefix_16_hex": "02000000020000001c0000001f000000"
+    },
+    {
+      "file": "assets/multiplay6.btl",
+      "category": "multiplay",
+      "bytes": 1840,
+      "sha256": "b54f35d3aa3e39ae22c68e66ebc54968e0c08aafaee99e50e709725c5b03f1b4",
+      "prefix_16_hex": "02000000010000002e0000001f000000"
+    },
+    {
+      "file": "assets/tutorials1.btl",
+      "category": "tutorials",
+      "bytes": 3477,
+      "sha256": "b8f433161bc21d03898f717f4c568d34f86478b30e9b03e4eda259589cdacfd1",
+      "prefix_16_hex": "02000000010000000d0000001e000000"
+    },
+    {
+      "file": "assets/tutorials2.btl",
+      "category": "tutorials",
+      "bytes": 4208,
+      "sha256": "d03adc042b41e188c7efdf7a0817c698886339c5767cd091b379123fd5336f2d",
+      "prefix_16_hex": "0200000001000000150000001d000000"
+    }
+  ],
+  "battle_file_counts": {
+    "campaign": 87,
+    "conquest": 6,
+    "multiplay": 6,
+    "tutorials": 2
+  },
+  "native_libraries": [
+    {
+      "file": "lib/arm64-v8a/libeuropean-war-4.so",
+      "bytes": 2134456,
+      "sha256": "61216a08c65f52ffee1b38f60a414cac745a253b4ae73efbc82daa187df19b41"
+    },
+    {
+      "file": "lib/armeabi-v7a/libeuropean-war-4.so",
+      "bytes": 1232460,
+      "sha256": "c3a82f0a261c667d8803a67778e8a2575f72469bcb8f79da1620be7f0a89ce76"
+    },
+    {
+      "file": "lib/armeabi/libeuropean-war-4.so",
+      "bytes": 1248788,
+      "sha256": "b5571203aee344c2f1b9879b70613cf98d21ca9eeadb70a9b57db6659b0d7e87"
+    },
+    {
+      "file": "lib/x86/libeuropean-war-4.so",
+      "bytes": 2346428,
+      "sha256": "c4aa8098ee9cb75ba16735b1a129e528a6b4487e35e6ebe694d9d059dc2c171a"
+    },
+    {
+      "file": "lib/x86_64/libeuropean-war-4.so",
+      "bytes": 2266024,
+      "sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b"
+    }
+  ]
+}

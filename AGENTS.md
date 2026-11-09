@@ -1,0 +1,15 @@
+# EW4 独立重建执行入口
+
+合同：`docs/CONTRACT-v0.1.md`；授权与裁决：`docs/DECISIONS.md`；当前状态和下一步：`docs/STATUS.md`。用户本次任务及全局 AGENTS 继续有效。
+
+工作目录为本文件所在的 ew4-rebuild。仅本项目文件可改；旧 EW4 研究材料在 `E:/ShuHanPcTools/research/ew4-re-20261024`，只读取证，不往蜀汉项目写入。
+
+原始包及分析工作区在本目录上两级的 `work/ew4-reference` 与 `work/ew4-analysis`。它们不进入 Git、发行 APK 或公开附件。用户手机上的 `com.easytech.ew4` 不得卸载、覆盖或清空数据。独立应用使用独立包名及存档空间。
+
+取证工具：`python tools/capture_baseline.py --help`。目标序列号必须显式传入，不能凭默认 adb 设备操作。模拟器专用序列号为 emulator-5582 / AVD EW4M0_20261110；每次启动、安装前核实，不复用其他项目 AVD。
+
+机制证据须区分原始数据、反编译、运行实测、推断、已实现及未验证。不能从 XML 数量认定可访问功能数，也不能把研究版发放或既有报告直接当原版行为。
+
+仓库建立后 GitHub Issues 是唯一缺陷账本。STATUS 只记录里程碑、证据、下一步及 issue 链接，不建立第二套缺陷状态。当前尚无独立游戏可运行，不虚构测试或 CI 已接通。
+
+不启用周期扫描、自动合并、自动公开发布或子代理。M4 完成及 Owner 签收前不得宣布项目完成。
