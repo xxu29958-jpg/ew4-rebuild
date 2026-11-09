@@ -1,6 +1,6 @@
 # 构建与取证工具
 
-当前可构建内容是 C++ 原版存档头部取证器，不是独立游戏发行版。只依赖 C++20 标准库，没有链接原厂库。
+当前可构建内容是 C++ 原版头部、局面负载和世界地图取证器，不是独立游戏发行版。只依赖 C++20 标准库，没有链接原厂库。
 
 ## Windows
 
@@ -11,7 +11,23 @@ cmake -S . -B ../../work/ew4-build/host -G "Visual Studio 17 2022" -A x64
 cmake --build ../../work/ew4-build/host --config Release
 ctest --test-dir ../../work/ew4-build/host -C Release --output-on-failure
 ../../work/ew4-build/host/Release/ew4-inspect.exe <保存的原版.sav>
+../../work/ew4-build/host/Release/ew4-data.exe btl <保存的原版.btl>
+../../work/ew4-build/host/Release/ew4-data.exe save <保存的局面.sav>
+../../work/ew4-build/host/Release/ew4-data.exe map <europe.bin或america.bin>
 ```
+
+默认仅运行内嵌头部和边界输入测试，不能作为完整语料资格。指定私有语料目录后，CTest增加全部101份BTL、两份初始存档、两张地图，以及加载/移动控制样本验证；目录不全或文件缺失会失败，不静默跳过：
+
+```powershell
+cmake -S . -B ../../work/ew4-build/host `
+  -DEW4_REFERENCE_ASSETS=../../work/ew4-analysis/phone-20261110-01/assets `
+  -DEW4_REFERENCE_RUNTIME=../../work/ew4-runtime/original-01 `
+  -DEW4_REFERENCE_EXPERIMENTS=../../work/ew4-runtime/original-02
+cmake --build ../../work/ew4-build/host --config Release
+ctest --test-dir ../../work/ew4-build/host -C Release --output-on-failure
+```
+
+独立执行语料测试：`reference-corpus-test <assets> <original-01>`；控制实验测试：`controlled-samples-test <assets> <original-01> <original-02>`。测试需使用冻结样本，不能用随意另一关存档代替。`ew4-data`的工具文件读取上限为64 MiB，只是取证输入防护，不是原版格式或未来游戏限制。
 
 本机 CMake 不在 PATH，实际可执行文件为 `C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe`，ctest 同目录。
 
@@ -29,7 +45,7 @@ cmake --build ../../work/ew4-build/android-x86_64
 
 本机 Ninja 为 `C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe`，不在 PATH 时传 `-DCMAKE_MAKE_PROGRAM=...`。将 ABI 改为 `arm64-v8a` 并使用另一 build 目录可编译物理手机测试。
 
-`ew4-inspect` 和 `save-header-test` 是命令行 ELF，显式选定 adb 序列号后可推到专用 `/data/local/tmp` 目录运行。物理手机只执行内嵌合成/头部样本测试，不访问原游戏私有目录。不要借此 root 手机或替换原版。
+`ew4-inspect`、`ew4-data`及测试程序都是命令行 ELF，显式选定 adb 序列号后可推到专用 `/data/local/tmp` 目录运行。模拟器上已经执行内嵌边界测试及完整私有语料测试；物理手机只执行内嵌合成/头部样本测试，不访问原游戏私有目录。不要借此 root 手机或替换原版。
 
 ## Python 取证
 

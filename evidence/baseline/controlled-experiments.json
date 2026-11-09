@@ -1,0 +1,71 @@
+{
+  "source": "original signed app in isolated AVD, test progress only",
+  "sample_files": {
+    "01-treville-information.png": {
+      "bytes": 200275,
+      "sha256": "16f1be979300c9ea95491e211126438747f072e278d179415ac579517a160dbd"
+    },
+    "02-move-saved-slot.png": {
+      "bytes": 135815,
+      "sha256": "c8899d6dcb2cd913f97d10c9148ac9e7d3c68763b91745b616097f49a4e6a1cc"
+    },
+    "03-no-action-saved-slot.png": {
+      "bytes": 139708,
+      "sha256": "071587ce76fcd95b3e96dc911a9861e916888fdea7d694d172c685b9223119d8"
+    },
+    "04-controlled-move-map.png": {
+      "bytes": 249292,
+      "sha256": "c184e27626ad25bf75ed1000bc26545e80fd4e2a825211d14dc983438e5f7e8c"
+    },
+    "05-controlled-move-saved-slot.png": {
+      "bytes": 144960,
+      "sha256": "b865f51f7ecdc22ed46f7547de3a620a183fcdd634096dd7ea8b74f639c73fa3"
+    },
+    "controlled-move.mp4": {
+      "bytes": 12770474,
+      "sha256": "bd489093874ea8e78d990a97896310e391de3ab12ac7872ae22444088685d47f"
+    },
+    "game3-one-move.sav": {
+      "bytes": 5197,
+      "sha256": "483a55c47e2fc969e2dad2b85afcd6f994b1a171d86723f17f58436630174036"
+    },
+    "game4-load-only.sav": {
+      "bytes": 5197,
+      "sha256": "29f27d8bacaffea426bd93fece03a974913a4a501faca5860c7d4a41f079c02d"
+    },
+    "game5-controlled-move.sav": {
+      "bytes": 5197,
+      "sha256": "878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6"
+    }
+  },
+  "experiments": [
+    {
+      "id": "load-only",
+      "source": "original-01/game2-round2.sav",
+      "result": "game4-load-only.sav",
+      "action": "Load slot 2; close scenario briefing; save slot 4 without unit actions or end turn.",
+      "observation": "Four commander army strengths changed 183->182,137->136,312->310,225->223; limits unchanged."
+    },
+    {
+      "id": "move-control",
+      "source": "game4-load-only.sav",
+      "result": "game5-controlled-move.sav",
+      "action": "Continue same in-memory state after saving slot 4; select Treville; click adjacent left circle; save slot 5. No intervening load, attack or end turn.",
+      "observation": "Tile 2703->2702; record byte13 4->0; ownership index87 -1->0; no strength loss. Names retain nondeterministic post-NUL padding."
+    }
+  ],
+  "initial_exploration": "game3-one-move.sav included loading before the move; not used alone to attribute strength loss to movement",
+  "video_scope": "120-second recording started before the first exploratory move. Exact coverage remains in the recording; load/move assertions also bind separate screenshots and raw before/after saves.",
+  "limits": [
+    "No phone save access",
+    "No new independent playable runtime",
+    "Only one scenario and one controlled move",
+    "No whole-game or migration qualification"
+  ],
+  "video_finalization": {
+    "file": "controlled-move.mp4",
+    "final_remote_copy_same_sha256": true,
+    "container_complete": true,
+    "detail": "Final pull verified matching remote SHA256 before and after; complete MP4 atom sizes and moov present. controlled-move-final.mp4 is a duplicate verification copy."
+  }
+}
