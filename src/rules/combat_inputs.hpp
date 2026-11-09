@@ -53,7 +53,7 @@ struct CombatUnitSnapshot {
     std::size_t definition_index;
     std::int32_t strength;
     std::int32_t maximum_strength;
-    std::int32_t morale;
+    std::int32_t morale; // Effective value last published by a morale writer.
     std::int32_t veteran_level;
     std::int32_t fort_cooldown;
     std::optional<CommanderSnapshot> commander;
@@ -64,6 +64,11 @@ struct CombatUnitSnapshot {
     // Unspent damage toward the next veteran level (+0x38, saved army +8).
     // Calculated damage is credited, including damage beyond the target's HP.
     std::int32_t damage_experience = 0;
+    // Original +0x3c/+0x40/+0x48. Effective morale is intentionally cached:
+    // setting an unchanged neighborhood does not refresh it in the original.
+    std::int32_t base_morale = 0;
+    std::int32_t morale_duration = 0;
+    std::int32_t morale_situation = 0; // 0 none, 1 opposed enemies, 2 surrounded.
 };
 
 struct CombatCountrySnapshot {
@@ -72,6 +77,8 @@ struct CombatCountrySnapshot {
     std::int32_t relationship_group;
     bool ai_controlled;
     float defense_bonus;
+    // Original country +0x2c, serialized +176. Producer still under study.
+    std::int32_t morale_pressure = 0;
 };
 struct ConstructionSnapshot { std::int32_t type; std::int32_t level; };
 struct CombatTileSnapshot {
@@ -93,6 +100,9 @@ struct CombatSnapshot {
     std::vector<CombatTileSnapshot> tiles;
     std::map<std::int32_t, CombatCountrySnapshot> countries;
 };
+
+bool commander_has_skill(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
+                          std::int32_t skill);
 
 float tile_defense_reduction(const CombatSnapshot& position, const CombatDefinitions& definitions,
                              std::int32_t target, ArmyCategory source_category,

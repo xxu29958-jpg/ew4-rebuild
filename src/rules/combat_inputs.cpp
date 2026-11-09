@@ -40,17 +40,6 @@ const ArmyDefinition& army(const CombatDefinitions& definitions, const CombatUni
     return value;
 }
 
-bool has_skill(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit, std::int32_t skill) {
-    if (!unit.commander) return false;
-    const auto& general = *unit.commander;
-    if (general.active_skill_count < 0 || general.active_skill_count > 4) {
-        throw std::invalid_argument("Invalid active skill count");
-    }
-    const auto& skills = definition(definitions.commanders, general.definition_id, "commander").skills;
-    return std::find(skills.begin(), skills.begin() + general.active_skill_count, skill)
-           != skills.begin() + general.active_skill_count;
-}
-
 bool has_item_function(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit, int function) {
     if (!unit.commander) return false;
     for (const auto id : unit.commander->items) {
@@ -101,9 +90,9 @@ std::int32_t adjacent_bonus(const CombatSnapshot& position, const CombatDefiniti
 
 bool ignores_terrain(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
                      ArmyCategory category) {
-    if (category == ArmyCategory::infantry) return has_skill(definitions, unit, 14);
-    if (category == ArmyCategory::cavalry) return has_skill(definitions, unit, 9);
-    if (category == ArmyCategory::artillery) return has_skill(definitions, unit, 5);
+    if (category == ArmyCategory::infantry) return commander_has_skill(definitions, unit, 14);
+    if (category == ArmyCategory::cavalry) return commander_has_skill(definitions, unit, 9);
+    if (category == ArmyCategory::artillery) return commander_has_skill(definitions, unit, 5);
     return false;
 }
 
@@ -127,13 +116,13 @@ DamageDirectionInput direction(const CombatSnapshot& position, const CombatDefin
     result.multiplier = weapon_factors[static_cast<std::size_t>(source_definition.weapon)]
                                       [static_cast<std::size_t>(target_definition.category)];
     if (source_tile.terrain_id == 1 && source_definition.category != ArmyCategory::navy
-        && !has_skill(definitions, source, 17) && !has_item_function(definitions, source, 12)) {
+        && !commander_has_skill(definitions, source, 17) && !has_item_function(definitions, source, 12)) {
         result.multiplier *= 0.8f;
     }
-    if (target_definition.category == ArmyCategory::navy && has_skill(definitions, target, 16)) {
+    if (target_definition.category == ArmyCategory::navy && commander_has_skill(definitions, target, 16)) {
         result.multiplier *= 0.9f;
     }
-    if (target_definition.category == ArmyCategory::fort && has_skill(definitions, source, 4)) {
+    if (target_definition.category == ArmyCategory::fort && commander_has_skill(definitions, source, 4)) {
         result.multiplier *= 1.5f;
     }
     if (source_definition.type == 12) {
@@ -156,12 +145,23 @@ DamageDirectionInput direction(const CombatSnapshot& position, const CombatDefin
     }
     if (!ignores_terrain(definitions, source, source_definition.category)) {
         result.target_defense_reduction = tile_defense_reduction(position, definitions, to,
-            source_definition.category, has_skill(definitions, source, 29));
+            source_definition.category, commander_has_skill(definitions, source, 29));
     }
     return result;
 }
 
 } // namespace
+
+bool commander_has_skill(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit, std::int32_t skill) {
+    if (!unit.commander) return false;
+    const auto& general = *unit.commander;
+    if (general.active_skill_count < 0 || general.active_skill_count > 4) {
+        throw std::invalid_argument("Invalid active skill count");
+    }
+    const auto& skills = definition(definitions.commanders, general.definition_id, "commander").skills;
+    return std::find(skills.begin(), skills.begin() + general.active_skill_count, skill)
+           != skills.begin() + general.active_skill_count;
+}
 
 float tile_defense_reduction(const CombatSnapshot& position, const CombatDefinitions& definitions,
                              std::int32_t target, ArmyCategory source_category, bool ignore_construction) {
@@ -210,8 +210,8 @@ DamageUnitInput resolve_damage_unit(const CombatSnapshot& position, const Combat
     if (category < 3) {
         constexpr std::array<int, 3> minimum_skills{13, 11, 7};
         constexpr std::array<int, 3> maximum_skills{12, 10, 8};
-        if (has_skill(definitions, unit, minimum_skills[category])) result.minimum_attack = checked_sum(std::int64_t{result.minimum_attack} + 1);
-        if (has_skill(definitions, unit, maximum_skills[category])) result.maximum_attack = checked_sum(std::int64_t{result.maximum_attack} + 1);
+        if (commander_has_skill(definitions, unit, minimum_skills[category])) result.minimum_attack = checked_sum(std::int64_t{result.minimum_attack} + 1);
+        if (commander_has_skill(definitions, unit, maximum_skills[category])) result.maximum_attack = checked_sum(std::int64_t{result.maximum_attack} + 1);
     }
     result.morale = unit.morale;
     result.veteran_level = unit.veteran_level;
@@ -220,10 +220,10 @@ DamageUnitInput resolve_damage_unit(const CombatSnapshot& position, const Combat
     result.equipment_defense = equipment_bonus(definitions, unit, 10, type.category);
     result.adjacent_attack = adjacent_bonus(position, definitions, tile, 14);
     result.adjacent_defense = adjacent_bonus(position, definitions, tile, 15);
-    result.use_full_strength_rolls = (type.category == ArmyCategory::infantry && has_skill(definitions, unit, 15))
+    result.use_full_strength_rolls = (type.category == ArmyCategory::infantry && commander_has_skill(definitions, unit, 15))
                                     || has_item_function(definitions, unit, 4);
-    result.has_skill_31 = has_skill(definitions, unit, 31);
-    result.has_skill_32 = has_skill(definitions, unit, 32);
+    result.has_skill_31 = commander_has_skill(definitions, unit, 31);
+    result.has_skill_32 = commander_has_skill(definitions, unit, 32);
     return result;
 }
 

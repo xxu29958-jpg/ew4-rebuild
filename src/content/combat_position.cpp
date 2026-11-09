@@ -1,5 +1,6 @@
 #include "content/combat_position.hpp"
 #include "reference/binary.hpp"
+#include "rules/morale.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -13,16 +14,6 @@ using namespace rules;
 namespace binary = reference::binary;
 
 int byte(std::byte value) { return std::to_integer<int>(value); }
-
-bool has_skill(const CombatUnitSnapshot& unit, const CombatCatalog& catalog, int skill) {
-    if (!unit.commander) return false;
-    const auto& commander = *unit.commander;
-    const auto& skills = catalog.definitions.commanders.at(commander.definition_id).skills;
-    for (int index = 0; index < commander.active_skill_count; ++index) {
-        if (skills.at(static_cast<std::size_t>(index)) == skill) return true;
-    }
-    return false;
-}
 
 int checked_int(std::int64_t value, const char* field) {
     if (value < std::numeric_limits<std::int32_t>::min() || value > std::numeric_limits<std::int32_t>::max()) {
@@ -49,8 +40,8 @@ int commander_movement(const CombatUnitSnapshot& unit, const CombatCatalog& cata
     const auto& general = *unit.commander;
     std::int64_t bonus = general.abilities[6];
     if (category == ArmyCategory::navy) {
-        bonus = has_skill(unit, catalog, 18) ? 1 : 0;
-    } else if (category == ArmyCategory::artillery && has_skill(unit, catalog, 6)) {
+        bonus = commander_has_skill(catalog.definitions, unit, 18) ? 1 : 0;
+    } else if (category == ArmyCategory::artillery && commander_has_skill(catalog.definitions, unit, 6)) {
         bonus += 2;
     }
     for (const auto id : general.items) {
@@ -74,6 +65,8 @@ CombatUnitSnapshot initialize_unit(const reference::ArmyRecord& record, const re
     if (byte(record.raw[23]) > 1) throw std::invalid_argument("Invalid saved attack flag");
     unit.attack_blocked = byte(record.raw[23]) != 0;
     unit.damage_experience = record.damage_experience();
+    unit.base_morale = binary::i8(record.raw[14]);
+    unit.morale_duration = binary::i8(record.raw[15]);
     rescale_strength(unit, profile->base_strength);
     if (record.commander_id() >= 0) {
         if (byte(record.raw[18]) != 0) throw std::invalid_argument("HQ commander source is not implemented");
@@ -95,16 +88,11 @@ CombatUnitSnapshot initialize_unit(const reference::ArmyRecord& record, const re
         }
     }
     unit.movement = std::max(unit.movement, 0);
-    // The separate runtime modifier at +0x48 starts at zero on load. Its later
-    // action consumers are not implemented here. Country +176 is used without
-    // inventing an economic meaning for that serialized field.
-    if (binary::i8(record.raw[15]) <= 2) {
-        const int country_modifier = binary::i32(country.base, 176);
-        int penalty = 0;
-        if (country_modifier > 1 && !has_skill(unit, catalog, 22)) penalty = std::max(1 - country_modifier, -3);
-        unit.morale = std::max(unit.morale + penalty, -3);
-    }
-    if (unit.morale < 0 && has_skill(unit, catalog, 3)) unit.morale = 0;
+    // Neighborhood situation starts at zero on original load. Reuse the same
+    // writer as live morale changes, including duration and skill exemptions.
+    CombatCountrySnapshot morale_country{};
+    morale_country.morale_pressure = binary::i32(country.base, 176);
+    recalculate_morale(unit, catalog.definitions, morale_country);
     return unit;
 }
 
@@ -149,7 +137,7 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
         const float defense = std::bit_cast<float>(binary::u32(record.base, 60));
         if (!std::isfinite(defense)) throw std::invalid_argument("Nonfinite country defense bonus");
         result.countries.emplace(checked_int(static_cast<std::int64_t>(id), "country key"),
-                                 CombatCountrySnapshot{binary::i32(record.base, 16), record.control_word() != 0, defense});
+                                 CombatCountrySnapshot{binary::i32(record.base, 16), record.control_word() != 0, defense, binary::i32(record.base, 176)});
     }
     const auto& header = battle.header;
     for (int y = 0; y < header.height(); ++y) {
