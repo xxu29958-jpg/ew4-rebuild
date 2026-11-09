@@ -28,7 +28,7 @@ PENALTIES = ["penalty_infantry", "penalty_cavalry", "penalty_artillery"]
 
 
 def compile_catalog(assets, output):
-    lines = ["EW4-COMBAT-CATALOG 1"]
+    lines = ["EW4-COMBAT-CATALOG 2"]
 
     def row(*values):
         tokens = [str(value) for value in values]
@@ -75,6 +75,12 @@ def compile_catalog(assets, output):
     row("TERRAIN_IDS", len(terrains))
     for index, terrain in enumerate(terrains):
         row(index, TERRAINS[terrain.attrib["type"]])
+    row("TERRAIN_VARIANTS", len(terrains))
+    for index, terrain in enumerate(terrains):
+        variants = list(terrain)
+        if [int(tile.attrib["idx"]) for tile in variants] != list(range(len(variants))):
+            raise ValueError("Terrain variants must be contiguous and ordered")
+        row(index, len(variants), *(int(tile.attrib.get("n", "1")) for tile in variants))
     constructions = xml("def_construction.xml")
     row("CONSTRUCTIONS", len(constructions))
     for construction in constructions:

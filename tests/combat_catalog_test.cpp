@@ -11,7 +11,7 @@ void require(bool condition, const char* message) {
 }
 
 const std::string synthetic =
-    "EW4-COMBAT-CATALOG 1\n"
+    "EW4-COMBAT-CATALOG 2\n"
     "ARMY_SETS 2\n"
     "others 1\n0 0 0 50 4 2 8 0 1 1 3\n"
     "test 1\n0 0 0 60 6 3 9 0 1 1 4\n"
@@ -20,6 +20,7 @@ const std::string synthetic =
     "ITEMS 1\n999 11 2 -1\n"
     "TERRAIN_TYPES 1\n0 3 0 0 0\n"
     "TERRAIN_IDS 1\n0 0\n"
+    "TERRAIN_VARIANTS 1\n0 2 1 3\n"
     "CONSTRUCTIONS 1\n0 1 3\n"
     "INSTALLATIONS 1\n0 20 0 0\nEND\n";
 
@@ -42,6 +43,7 @@ void embedded() {
     catch (const std::invalid_argument&) { rejected = true; }
     require(rejected, "Out-of-bounds army lookup accepted");
     const auto commander = catalog.make_scenario_commander(900);
+    require(catalog.terrain_variant_counts.at(0) == std::vector<std::int32_t>{1, 3}, "Terrain variants lost");
     require(commander.active_skill_count == 2 && catalog.definitions.commanders.at(900).skills[1] == -1
             && commander.abilities[6] == 7 && commander.items[0] == 999,
             "Scenario general initializer compacted skill slots or lost definition data");
@@ -58,6 +60,9 @@ void embedded() {
     rejects(bad);
     bad = synthetic;
     bad.replace(bad.find("test 1"), 6, "others 1");
+    rejects(bad);
+    bad = synthetic;
+    bad.replace(bad.find("TERRAIN_VARIANTS 1\n0 2 1 3"), 26, "TERRAIN_VARIANTS 0\n");
     rejects(bad);
 }
 

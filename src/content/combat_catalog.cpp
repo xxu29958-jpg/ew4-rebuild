@@ -63,7 +63,7 @@ rules::CommanderSnapshot CombatCatalog::make_scenario_commander(std::int32_t id)
 
 CombatCatalog read_combat_catalog(std::istream& stream) {
     expect(stream, "EW4-COMBAT-CATALOG");
-    require(read<int>(stream) == 1, "Unsupported combat catalog version");
+    require(read<int>(stream) == 2, "Combat catalog version 2 required (terrain variants)");
     CombatCatalog result;
     auto& definitions = result.definitions;
     for (int sets = section(stream, "ARMY_SETS"); sets > 0; --sets) {
@@ -143,6 +143,14 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
         require(id >= 0 && definitions.terrain_penalties.contains(type), "Missing terrain type");
         require(definitions.terrain_type_by_id.emplace(id, type).second, "Duplicate terrain ID");
     }
+    for (int remaining = section(stream, "TERRAIN_VARIANTS"); remaining > 0; --remaining) {
+        const auto id = read<int>(stream);
+        std::vector<std::int32_t> variants;
+        for (int left = count(stream); left > 0; --left) variants.push_back(read<int>(stream));
+        require(definitions.terrain_type_by_id.contains(id) && !variants.empty(), "Invalid terrain variants");
+        require(result.terrain_variant_counts.emplace(id, std::move(variants)).second, "Duplicate terrain variants");
+    }
+    require(result.terrain_variant_counts.size() == definitions.terrain_type_by_id.size(), "Missing terrain variants");
     for (int remaining = section(stream, "CONSTRUCTIONS"); remaining > 0; --remaining) {
         const auto id = read<int>(stream);
         std::vector<std::int32_t> levels;

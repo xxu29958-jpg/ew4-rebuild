@@ -57,6 +57,7 @@ struct CombatUnitSnapshot {
     std::int32_t veteran_level;
     std::int32_t fort_cooldown;
     std::optional<CommanderSnapshot> commander;
+    std::int32_t movement = 0;
 };
 
 struct CombatCountrySnapshot {
@@ -75,6 +76,7 @@ struct CombatTileSnapshot {
     std::optional<ConstructionSnapshot> construction;
     std::optional<std::int32_t> installation;
     std::optional<CombatUnitSnapshot> unit;
+    std::int32_t movement_cost = 0;
 };
 
 // Immutable view supplied by a single authoritative position. This resolver

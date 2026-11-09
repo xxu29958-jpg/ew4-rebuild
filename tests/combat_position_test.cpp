@@ -1,0 +1,252 @@
+#include "content/combat_position.hpp"
+#include "file_bytes.hpp"
+
+#include <bit>
+#include <fstream>
+#include <iostream>
+#include <set>
+#include <stdexcept>
+
+namespace {
+using namespace ew4;
+
+void require(bool condition, const std::string& label) {
+    if (!condition) throw std::runtime_error(label);
+}
+
+void put(std::span<std::byte> bytes, std::size_t offset, int value, std::size_t count = 4) {
+    const auto bits = static_cast<std::uint32_t>(value);
+    for (std::size_t index = 0; index < count; ++index) bytes[offset + index] = std::byte((bits >> (8 * index)) & 255);
+}
+
+struct Synthetic {
+    content::CombatCatalog catalog;
+    reference::WorldMap world{3, 2, std::vector<std::array<std::byte, 12>>(6)};
+    reference::BattleData battle{};
+    Synthetic() {
+        catalog.definitions.armies.push_back({0, rules::ArmyCategory::infantry, 0, 1, 5, 0, 1, 1});
+        catalog.army_sets["others"][{0, 0}] = {0, 100, 6, 1};
+        catalog.commander_profiles[900] = {2, 1, 0, {0, 0, 0, 0, 0, 0, 3}, {-1, -1}};
+        catalog.definitions.commanders[900] = {{-1, -1, -1, -1}};
+        catalog.definitions.terrain_type_by_id = {{0, 0}, {2, 3}, {8, 5}};
+        catalog.terrain_movement = {{0, 3}, {2, 4}, {3, 5}, {5, 7}};
+        catalog.terrain_variant_counts = {{0, {1}}, {2, {1, 3}}, {8, {1}}};
+        for (auto& cell : world.cells) cell[4] = std::byte{11};
+        battle.kind = reference::PayloadKind::scenario;
+        battle.header.words = {2, 0, 0, 0, 3, 2};
+        battle.countries.resize(2);
+        for (auto& country : battle.countries) put(country.base, 16, 7);
+        put(battle.countries[1].base, 12, -1);
+        battle.ownership = {0, 1, -1, -1, -1, -1};
+        battle.armies.resize(1);
+        auto& unit = battle.armies[0].raw;
+        put(unit, 4, 124, 2);
+        put(unit, 6, 125, 2);
+        unit[13] = std::byte{1};
+        put(unit, 16, 900, 2);
+    }
+    rules::CombatSnapshot load() const { return content::initialize_combat_snapshot(battle, world, catalog); }
+    rules::CombatUnitSnapshot unit() const { return *load().tiles[0].unit; }
+};
+
+void rejects(const Synthetic& data, const std::string& expected) {
+    try { (void)data.load(); }
+    catch (const std::invalid_argument& error) {
+        require(std::string(error.what()).find(expected) != std::string::npos, "Rejected for wrong reason: " + std::string(error.what()));
+        return;
+    }
+    throw std::runtime_error("Expected rejection: " + expected);
+}
+
+void embedded() {
+    Synthetic data;
+    const auto raw = data.battle.armies[0].raw;
+    auto position = data.load();
+    require(position.countries.size() == 2 && !position.countries.at(0).ai_controlled && position.countries.at(1).ai_controlled,
+            "Same-group countries lost independent control state");
+    require(position.tiles[0].country == 0 && position.tiles[1].country == 1 && !position.tiles[2].country,
+            "Ownership used relationship groups or assigned neutral tile");
+    require(data.unit().strength == 123 && data.unit().maximum_strength == 125 && data.unit().movement == 9,
+            "Two truncations, rank-2 bonus or positive movement reset differ");
+    require(data.battle.armies[0].raw == raw, "Initialization modified forensic source");
+    data.catalog.commander_profiles[900].rank = 3;
+    require(data.unit().strength == 118 && data.unit().maximum_strength == 120, "Nonmonotonic rank bonus was normalized");
+    data.battle.armies[0].raw[13] = std::byte{0};
+    require(data.unit().movement == 0, "Spent movement refilled");
+    data.battle.armies[0].raw[13] = std::byte{255};
+    require(data.unit().movement == 0, "Negative movement not clamped");
+    data.battle.armies[0].raw[13] = std::byte{1};
+    data.catalog.definitions.armies[0].category = rules::ArmyCategory::navy;
+    require(data.unit().movement == 6, "Naval movement incorrectly uses general movement ability");
+    data.catalog.definitions.commanders[900].skills = {18, -1, -1, -1};
+    require(data.unit().movement == 7, "Naval skill 18 missing");
+    data.catalog.definitions.armies[0].category = rules::ArmyCategory::artillery;
+    data.catalog.definitions.commanders[900].skills = {6, -1, -1, -1};
+    data.catalog.commander_profiles[900].items = {50, 51};
+    data.catalog.definitions.items[50] = {9, 4, 2};
+    data.catalog.definitions.items[51] = {9, 50, 3};
+    require(data.unit().movement == 15, "Artillery skill/item movement or target filter differ");
+    data.catalog.definitions.commanders[900].skills = {-1, 6, -1, -1};
+    require(data.unit().movement == 13, "Skill prefix incorrectly compacted");
+    put(data.battle.countries[0].base, 176, 5);
+    data.battle.armies[0].raw[14] = std::byte{1};
+    require(data.unit().morale == -2, "Country modifier or penalty floor differ");
+    data.battle.armies[0].raw[14] = std::byte{254};
+    require(data.unit().morale == -3, "Morale floor differs");
+    data.catalog.definitions.commanders[900].skills = {22, -1, -1, -1};
+    require(data.unit().morale == -2, "Skill 22 did not exempt country modifier");
+    data.catalog.definitions.commanders[900].skills = {3, -1, -1, -1};
+    require(data.unit().morale == 0, "Skill 3 did not remove negative morale");
+    data.catalog.definitions.commanders[900].skills = {-1, -1, -1, -1};
+    data.battle.armies[0].raw[15] = std::byte{3};
+    require(data.unit().morale == -2, "Duration-gated morale penalty applied");
+    // Single forest without a second layer is deliberately vegetation zero.
+    data.world.cells[0][0] = std::byte{2};
+    data.world.cells[1][0] = std::byte{2}; data.world.cells[1][4] = std::byte{2};
+    data.world.cells[2][0] = std::byte{2}; data.world.cells[2][4] = std::byte{2}; data.world.cells[2][5] = std::byte{1};
+    data.world.cells[3][0] = std::byte{8}; data.world.cells[3][4] = std::byte{2};
+    data.world.cells[4][0] = std::byte{2}; data.world.cells[4][1] = std::byte{1}; data.world.cells[4][4] = std::byte{8};
+    position = data.load();
+    const std::array<int, 6> vegetation{0, 1, 2, 1, 2, 0};
+    const std::array<int, 6> movement{5, 4, 5, 7, 7, 3};
+    for (std::size_t id = 0; id < 6; ++id) {
+        require(position.tiles[id].vegetation == vegetation[id] && position.tiles[id].movement_cost == movement[id], "Layered terrain mismatch");
+    }
+    data.catalog.terrain_variant_counts[2][0] = 0;
+    require(data.load().tiles[1].vegetation == 1, "Dual zero-count forests lost original plant branch");
+    data.battle.armies[0].raw[18] = std::byte{1};
+    rejects(data, "HQ commander");
+    data.battle.armies[0].raw[18] = std::byte{0};
+    put(data.battle.armies[0].raw, 6, 0, 2);
+    rejects(data, "Invalid strength");
+    put(data.battle.armies[0].raw, 6, 125, 2);
+    data.catalog.commander_profiles[900].rank = 15;
+    rejects(data, "rank outside");
+    data.catalog.commander_profiles[900].rank = 2;
+    data.world.cells[1][5] = std::byte{99};
+    rejects(data, "World tile 1");
+    std::cout << "PASS: load rounding, movement, morale, layered terrain, identity and unsupported sources\n";
+}
+
+template<class T> T read(std::istream& stream) {
+    T value;
+    if (!(stream >> value)) throw std::runtime_error("Truncated/malformed position expectations");
+    return value;
+}
+void expect(std::istream& stream, const char* value) { require(read<std::string>(stream) == value, std::string("Expected ") + value); }
+
+void original(char** argv) {
+    std::ifstream catalog_stream(argv[1]);
+    const auto catalog = content::read_combat_catalog(catalog_stream);
+    const auto world = reference::read_world_map(tools::read_file(argv[2]));
+    const auto saved = reference::read_saved_battle(tools::read_file(argv[3]));
+    const auto position = content::initialize_combat_snapshot(saved.battle, world, catalog);
+    std::ifstream expected(argv[4]);
+    expect(expected, "EW4-LOADED-POSITION");
+    require(read<int>(expected) == 1, "Wrong position expectation version");
+    expect(expected, "GRID");
+    require(read<int>(expected) == world.width && read<int>(expected) == world.height, "World dimensions differ");
+    expect(expected, "COUNTRIES");
+    const int country_count = read<int>(expected);
+    require(country_count == static_cast<int>(saved.battle.countries.size()), "Country coverage differs");
+    std::map<int, int> country_keys;
+    std::set<int> saved_keys;
+    for (int i = 0; i < country_count; ++i) {
+        const int key = read<int>(expected);
+        const auto name = read<std::string>(expected);
+        const auto army_name = read<std::string>(expected);
+        int saved_key = -1;
+        for (std::size_t index = 0; index < saved.battle.countries.size(); ++index) {
+            if (saved.battle.countries[index].country_name() == name) {
+                require(saved_key == -1, "Ambiguous country name in expectations");
+                saved_key = static_cast<int>(index);
+                require(saved.battle.countries[index].army_country_name() == army_name, "Army country differs");
+            }
+        }
+        require(saved_key >= 0 && saved_keys.insert(saved_key).second && country_keys.emplace(key, saved_key).second, "Country identity mapping failed");
+        const auto& country = position.countries.at(saved_key);
+        require(country.relationship_group == read<int>(expected), "Relationship group differs");
+        require(country.ai_controlled == read<bool>(expected), "AI control differs");
+        require(std::bit_cast<std::uint32_t>(country.defense_bonus) == read<std::uint32_t>(expected), "Country defense differs");
+    }
+    expect(expected, "TILES");
+    const int count = read<int>(expected);
+    require(count == position.grid.tile_count(), "Incomplete world coverage");
+    int active = 0;
+    for (int id = 0; id < count; ++id) {
+        require(read<int>(expected) == id, "World expectation order differs");
+        const auto& tile = position.tiles.at(static_cast<std::size_t>(id));
+        const auto equal = [&](bool value, const char* field) { require(value, std::string(field) + " differs at tile " + std::to_string(id)); };
+        equal(tile.active == read<bool>(expected), "Active region");
+        active += tile.active ? 1 : 0;
+        equal(tile.terrain_id == read<int>(expected), "Terrain ID");
+        equal(tile.vegetation == read<int>(expected), "Vegetation");
+        equal(tile.movement_cost == read<int>(expected), "Movement cost");
+        const int owner = read<int>(expected);
+        equal(tile.country.value_or(-1) == (owner < 0 ? -1 : country_keys.at(owner)), "Ownership");
+        const int building = read<int>(expected);
+        const int level = read<int>(expected);
+        equal((tile.construction ? tile.construction->type : -1) == building, "Construction");
+        equal((tile.construction ? tile.construction->level : 0) == level, "Construction level");
+        equal(tile.installation.has_value() == read<bool>(expected), "Installation");
+        const auto penalties = tile.installation ? catalog.definitions.installation_penalties.at(*tile.installation) : rules::DefensePenalties{};
+        for (const auto penalty : penalties) equal(penalty == read<int>(expected), "Installation penalty");
+        for (int category = 0; category < 5; ++category) {
+            for (int ignore = 0; ignore < 2; ++ignore) {
+                const auto reduction = rules::tile_defense_reduction(position, catalog.definitions, id, static_cast<rules::ArmyCategory>(category), ignore != 0);
+                equal(std::bit_cast<std::uint32_t>(reduction) == read<std::uint32_t>(expected), "Defense reduction bits");
+            }
+        }
+    }
+    expect(expected, "UNITS");
+    const int units = read<int>(expected);
+    int actual_units = 0;
+    for (const auto& tile : position.tiles) actual_units += tile.unit ? 1 : 0;
+    require(units == actual_units && units > 0, "Unit coverage differs");
+    std::set<int> seen;
+    for (int i = 0; i < units; ++i) {
+        const int id = read<int>(expected);
+        require(seen.insert(id).second, "Duplicate observed unit");
+        const auto& unit = position.tiles.at(static_cast<std::size_t>(id)).unit.value();
+        const auto equal = [&](bool value, const char* field) { require(value, std::string(field) + " differs at unit " + std::to_string(id)); };
+        const auto& army = catalog.definitions.armies.at(unit.definition_index);
+        const auto owner = position.tiles.at(static_cast<std::size_t>(id)).country.value();
+        const auto* profile = catalog.find_army(saved.battle.countries.at(static_cast<std::size_t>(owner)).army_country_name(), army.type, army.grade);
+        const std::array<int, 17> fields{army.type, static_cast<int>(army.category), army.grade, profile->base_strength, profile->movement,
+            army.minimum_attack, army.maximum_attack, army.weapon, army.minimum_range, army.maximum_range, profile->consumption,
+            unit.strength, unit.maximum_strength, unit.morale, unit.veteran_level, unit.fort_cooldown, unit.movement};
+        for (const auto value : fields) equal(value == read<int>(expected), "Definition/loaded field");
+        const int general = read<int>(expected);
+        equal((unit.commander ? unit.commander->definition_id : -1) == general, "Commander identity");
+        if (general >= 0) {
+            const auto& commander = *unit.commander;
+            equal(catalog.commander_profiles.at(general).rank == read<int>(expected), "Commander rank");
+            equal(catalog.commander_profiles.at(general).nobility_rank == read<int>(expected), "Commander nobility");
+            equal(commander.active_skill_count == read<int>(expected), "Commander active slots");
+            for (const auto value : commander.abilities) equal(value == read<int>(expected), "Commander ability");
+            for (const auto value : commander.items) equal(value == read<int>(expected), "Commander equipment");
+        }
+        const auto input = rules::resolve_damage_unit(position, catalog.definitions, id);
+        const std::array<int, 7> queries{input.minimum_attack, input.maximum_attack, rules::damage_roll_count(input),
+            input.equipment_attack, input.equipment_defense, input.adjacent_attack, input.adjacent_defense};
+        for (const auto value : queries) equal(value == read<int>(expected), "Damage input query");
+    }
+    expect(expected, "END");
+    std::string extra;
+    require(!(expected >> extra), "Trailing position observations");
+    std::cout << "PASS: original load matched " << count << " world tiles (" << active << " active), " << units
+              << " units, " << country_count << " countries and " << count * 10 << " defense queries\n";
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    try {
+        require(argc == 1 || argc == 5, "Usage: combat-position-test [catalog world save original-observation]");
+        embedded();
+        if (argc == 5) original(argv);
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "FAIL: " << error.what() << '\n';
+        return 1;
+    }
+}

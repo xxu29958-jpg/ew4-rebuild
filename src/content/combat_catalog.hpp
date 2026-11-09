@@ -33,6 +33,8 @@ struct CombatCatalog {
     std::map<std::string, std::string, std::less<>> army_aliases;
     std::map<std::int32_t, CommanderProfile> commander_profiles;
     std::map<std::int32_t, std::int32_t> terrain_movement;
+    // Map terrain ID -> tile variant -> original XML n (default 1).
+    std::map<std::int32_t, std::vector<std::int32_t>> terrain_variant_counts;
 
     // An absent country uses "others", as in the original. A valid but absent
     // type/grade is null; it never falls back to another type or grade.
