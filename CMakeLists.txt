@@ -1,7 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 project(ew4_rebuild LANGUAGES CXX)
 
-add_library(ew4_rules STATIC src/rules/battle_random.cpp src/rules/damage.cpp)
+add_library(ew4_rules STATIC
+    src/rules/battle_random.cpp
+    src/rules/damage.cpp
+    src/rules/hex_grid.cpp
+    src/rules/combat_inputs.cpp
+)
 target_include_directories(ew4_rules PUBLIC src)
 target_compile_features(ew4_rules PUBLIC cxx_std_20)
 if(MSVC)
@@ -29,6 +34,15 @@ target_link_libraries(ew4-data PRIVATE ew4_reference)
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(combat-inputs-test tests/combat_inputs_test.cpp tests/combat_query_fixture.cpp)
+    target_link_libraries(combat-inputs-test PRIVATE ew4_rules)
+    add_test(NAME combat-input-resolution COMMAND combat-inputs-test)
+    set(EW4_REFERENCE_COMBAT_INPUTS "" CACHE FILEPATH "Private original getter-query fixture")
+    if(EW4_REFERENCE_COMBAT_INPUTS)
+        add_test(NAME original-combat-input-queries COMMAND combat-inputs-test "${EW4_REFERENCE_COMBAT_INPUTS}")
+    else()
+        message(STATUS "Original combat input queries not configured: only embedded provider cases are tested")
+    endif()
     add_executable(damage-test tests/damage_test.cpp)
     target_link_libraries(damage-test PRIVATE ew4_rules)
     add_test(NAME original-damage-calculation COMMAND damage-test)

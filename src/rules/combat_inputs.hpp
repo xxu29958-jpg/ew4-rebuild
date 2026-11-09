@@ -1,0 +1,93 @@
+#pragma once
+
+#include "rules/damage.hpp"
+#include "rules/hex_grid.hpp"
+
+#include <map>
+#include <optional>
+#include <vector>
+
+namespace ew4::rules {
+
+enum class ArmyCategory : std::int32_t { infantry, cavalry, artillery, navy, fort };
+using DefensePenalties = std::array<std::int32_t, 3>;
+
+struct ArmyDefinition {
+    std::int32_t type;
+    ArmyCategory category;
+    std::int32_t grade;
+    std::int32_t minimum_attack;
+    std::int32_t maximum_attack;
+    std::int32_t weapon;
+    std::int32_t minimum_range;
+    std::int32_t maximum_range;
+};
+
+struct CommanderDefinition { std::array<std::int32_t, 4> skills; };
+struct ItemDefinition {
+    std::int32_t function;
+    std::int32_t value;
+    std::int32_t target_category; // -1 = all. Only applicable consumers filter it.
+};
+
+// Content data only. IDs are retained; missing referenced definitions fail
+// visibly instead of silently turning an unparsed effect into zero.
+struct CombatDefinitions {
+    std::vector<ArmyDefinition> armies;
+    std::map<std::int32_t, CommanderDefinition> commanders;
+    std::map<std::int32_t, ItemDefinition> items;
+    std::map<std::int32_t, std::int32_t> terrain_type_by_id;
+    std::map<std::int32_t, DefensePenalties> terrain_penalties;
+    std::map<std::int32_t, std::vector<std::int32_t>> construction_avoid;
+    std::map<std::int32_t, DefensePenalties> installation_penalties;
+};
+
+struct CommanderSnapshot {
+    std::int32_t definition_id;
+    std::array<std::int32_t, 7> abilities;
+    std::int32_t active_skill_count;
+    std::array<std::int32_t, 2> items;
+};
+
+struct CombatUnitSnapshot {
+    std::size_t definition_index;
+    std::int32_t strength;
+    std::int32_t maximum_strength;
+    std::int32_t morale;
+    std::int32_t veteran_level;
+    std::int32_t fort_cooldown;
+    std::optional<CommanderSnapshot> commander;
+};
+
+struct CombatCountrySnapshot { bool ai_controlled; float defense_bonus; };
+struct ConstructionSnapshot { std::int32_t type; std::int32_t level; };
+struct CombatTileSnapshot {
+    bool active = false;
+    std::int32_t terrain_id = 0;
+    std::int32_t vegetation = 0;
+    std::optional<std::int32_t> country;
+    std::optional<ConstructionSnapshot> construction;
+    std::optional<std::int32_t> installation;
+    std::optional<CombatUnitSnapshot> unit;
+};
+
+// Immutable view supplied by a single authoritative position. This resolver
+// owns no UI/AI/save copy of the game and cannot apply an action or change HP.
+struct CombatSnapshot {
+    HexGrid grid;
+    std::vector<CombatTileSnapshot> tiles;
+    std::map<std::int32_t, CombatCountrySnapshot> countries;
+};
+
+float tile_defense_reduction(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                             std::int32_t target, ArmyCategory source_category,
+                             bool ignore_construction);
+DamageUnitInput resolve_damage_unit(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                    std::int32_t tile);
+DamageExchangeInput resolve_damage_exchange(const CombatSnapshot& position,
+                                            const CombatDefinitions& definitions,
+                                            std::int32_t attacker, std::int32_t defender);
+DamageResult calculate_combat(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                              std::int32_t attacker, std::int32_t defender, BattleRandom& random);
+
+} // namespace ew4::rules

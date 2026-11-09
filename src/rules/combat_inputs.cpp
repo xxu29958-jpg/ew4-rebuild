@@ -1,0 +1,253 @@
+#include "rules/combat_inputs.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+#include <string>
+
+namespace ew4::rules {
+namespace {
+
+template<class Map>
+const typename Map::mapped_type& definition(const Map& map, std::int32_t id, const char* kind) {
+    const auto found = map.find(id);
+    if (found == map.end()) throw std::invalid_argument(std::string("Missing ") + kind + ": " + std::to_string(id));
+    return found->second;
+}
+
+const CombatTileSnapshot& tile_at(const CombatSnapshot& position, std::int32_t id) {
+    position.grid.require_tile(id);
+    if (position.tiles.size() != static_cast<std::size_t>(position.grid.tile_count())) {
+        throw std::invalid_argument("Combat snapshot does not cover its map");
+    }
+    return position.tiles[static_cast<std::size_t>(id)];
+}
+
+const CombatUnitSnapshot& unit_at(const CombatSnapshot& position, std::int32_t id) {
+    const auto& tile = tile_at(position, id);
+    if (!tile.active || !tile.unit) throw std::invalid_argument("Combat requires an active occupied tile");
+    return *tile.unit;
+}
+
+const ArmyDefinition& army(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit) {
+    const auto& value = definitions.armies.at(unit.definition_index);
+    const auto category = static_cast<std::int32_t>(value.category);
+    if (category < 0 || category > 4 || value.weapon < 0 || value.weapon > 5
+        || value.minimum_range < 0 || value.maximum_range < value.minimum_range) {
+        throw std::invalid_argument("Invalid army category, weapon or attack range");
+    }
+    return value;
+}
+
+bool has_skill(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit, std::int32_t skill) {
+    if (!unit.commander) return false;
+    const auto& general = *unit.commander;
+    if (general.active_skill_count < 0 || general.active_skill_count > 4) {
+        throw std::invalid_argument("Invalid active skill count");
+    }
+    const auto& skills = definition(definitions.commanders, general.definition_id, "commander").skills;
+    return std::find(skills.begin(), skills.begin() + general.active_skill_count, skill)
+           != skills.begin() + general.active_skill_count;
+}
+
+bool has_item_function(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit, int function) {
+    if (!unit.commander) return false;
+    for (const auto id : unit.commander->items) {
+        if (id >= 0 && definition(definitions.items, id, "item").function == function) return true;
+    }
+    return false;
+}
+
+std::int32_t checked_sum(std::int64_t value) {
+    if (value < std::numeric_limits<std::int32_t>::min() || value > std::numeric_limits<std::int32_t>::max()) {
+        throw std::overflow_error("Combat modifier exceeds 32-bit range");
+    }
+    return static_cast<std::int32_t>(value);
+}
+
+std::int32_t equipment_bonus(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
+                             int function, std::optional<ArmyCategory> target) {
+    if (!unit.commander) return 0;
+    std::int64_t sum = 0;
+    for (const auto id : unit.commander->items) {
+        if (id < 0) continue;
+        const auto& item = definition(definitions.items, id, "item");
+        if (item.function != function) continue;
+        if (target && item.target_category != -1 && item.target_category != static_cast<int>(*target)) continue;
+        sum += item.value;
+    }
+    return checked_sum(sum);
+}
+
+std::int32_t adjacent_bonus(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                            std::int32_t tile_id, int function) {
+    const auto& tile = tile_at(position, tile_id);
+    if (!tile.country || !tile.unit) return 0;
+    std::int64_t sum = 0;
+    for (const auto neighbor : position.grid.neighbors(tile_id)) {
+        if (neighbor < 0) continue;
+        const auto& candidate = tile_at(position, neighbor);
+        if (candidate.active && candidate.country == tile.country && candidate.unit) {
+            // The original aura consumers do not filter the item's target category.
+            sum += equipment_bonus(definitions, *candidate.unit, function, std::nullopt);
+        }
+    }
+    return checked_sum(sum);
+}
+
+bool ignores_terrain(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
+                     ArmyCategory category) {
+    if (category == ArmyCategory::infantry) return has_skill(definitions, unit, 14);
+    if (category == ArmyCategory::cavalry) return has_skill(definitions, unit, 9);
+    if (category == ArmyCategory::artillery) return has_skill(definitions, unit, 5);
+    return false;
+}
+
+DamageDirectionInput direction(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                std::int32_t from, std::int32_t to, bool counterattack) {
+    const auto& source_tile = tile_at(position, from);
+    const auto& target_tile = tile_at(position, to);
+    const auto& source = unit_at(position, from);
+    const auto& target = unit_at(position, to);
+    const auto& source_definition = army(definitions, source);
+    const auto& target_definition = army(definitions, target);
+    constexpr std::array<std::array<float, 5>, 6> weapon_factors{{
+        {1.0f, 1.0f, 1.0f, 0.9f, 0.8f},
+        {1.0f, 1.0f, 1.0f, 1.25f, 1.2f},
+        {1.3f, 1.45f, 1.0f, 0.9f, 0.8f},
+        {0.95f, 0.85f, 0.95f, 1.25f, 1.2f},
+        {1.1f, 1.2f, 1.0f, 1.5f, 1.5f},
+        {1.0f, 1.0f, 1.0f, 0.9f, 0.8f}
+    }};
+    DamageDirectionInput result;
+    result.multiplier = weapon_factors[static_cast<std::size_t>(source_definition.weapon)]
+                                      [static_cast<std::size_t>(target_definition.category)];
+    if (source_tile.terrain_id == 1 && source_definition.category != ArmyCategory::navy
+        && !has_skill(definitions, source, 17) && !has_item_function(definitions, source, 12)) {
+        result.multiplier *= 0.8f;
+    }
+    if (target_definition.category == ArmyCategory::navy && has_skill(definitions, target, 16)) {
+        result.multiplier *= 0.9f;
+    }
+    if (target_definition.category == ArmyCategory::fort && has_skill(definitions, source, 4)) {
+        result.multiplier *= 1.5f;
+    }
+    if (source_definition.type == 12) {
+        if (target_definition.category == ArmyCategory::fort) {
+            result.multiplier *= 1.8f;
+        } else if (target_tile.construction) {
+            // Preserve the x86_64 asymmetry at 0x8176f: on a counterattack the
+            // building-type query uses the source tile, despite the target check.
+            const auto& checked_tile = counterattack ? source_tile : target_tile;
+            const auto type = checked_tile.construction ? checked_tile.construction->type : -1;
+            if (type != 4) result.multiplier *= 1.4f;
+        }
+    }
+    if (source_definition.type == 21) {
+        if (target_definition.category == ArmyCategory::navy) {
+            result.multiplier += result.multiplier;
+        } else if (target_tile.terrain_id != 1) {
+            result.multiplier *= 0.5f;
+        }
+    }
+    if (!ignores_terrain(definitions, source, source_definition.category)) {
+        result.target_defense_reduction = tile_defense_reduction(position, definitions, to,
+            source_definition.category, has_skill(definitions, source, 29));
+    }
+    return result;
+}
+
+} // namespace
+
+float tile_defense_reduction(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                             std::int32_t target, ArmyCategory source_category, bool ignore_construction) {
+    const auto category = static_cast<int>(source_category);
+    if (category < 0 || category > 4) throw std::invalid_argument("Invalid source category");
+    const auto group = static_cast<std::size_t>(std::min(category, 2));
+    const auto& tile = tile_at(position, target);
+    float reduction = 0.0f;
+    if (tile.construction) {
+        if (!ignore_construction) {
+            const auto& levels = definition(definitions.construction_avoid, tile.construction->type, "construction");
+            if (tile.construction->level <= 0 || static_cast<std::size_t>(tile.construction->level) > levels.size()) {
+                throw std::invalid_argument("Construction level outside its definition");
+            }
+            reduction = static_cast<float>(levels[static_cast<std::size_t>(tile.construction->level - 1)]) / 100.0f;
+        }
+    } else {
+        int type = definition(definitions.terrain_type_by_id, tile.terrain_id, "terrain");
+        if (tile.vegetation > 1) type = 3;
+        else if (tile.vegetation == 1) type = 2;
+        reduction = static_cast<float>(definition(definitions.terrain_penalties, type, "terrain type")[group]) / 100.0f;
+        if (tile.installation) {
+            const auto penalty = definition(definitions.installation_penalties, *tile.installation, "installation")[group];
+            reduction = std::max(reduction, static_cast<float>(penalty) / 100.0f);
+        }
+    }
+    if (tile.country) {
+        const auto& country = definition(position.countries, *tile.country, "country");
+        if (!std::isfinite(country.defense_bonus)) throw std::invalid_argument("Nonfinite country defense");
+        if (country.ai_controlled) reduction += country.defense_bonus;
+    }
+    return reduction;
+}
+
+DamageUnitInput resolve_damage_unit(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                    std::int32_t tile) {
+    const auto& unit = unit_at(position, tile);
+    const auto& type = army(definitions, unit);
+    const auto category = static_cast<std::size_t>(type.category);
+    DamageUnitInput result;
+    result.strength = unit.strength;
+    result.maximum_strength = unit.maximum_strength;
+    result.grade = type.grade;
+    result.minimum_attack = type.minimum_attack;
+    result.maximum_attack = type.maximum_attack;
+    if (category < 3) {
+        constexpr std::array<int, 3> minimum_skills{13, 11, 7};
+        constexpr std::array<int, 3> maximum_skills{12, 10, 8};
+        if (has_skill(definitions, unit, minimum_skills[category])) result.minimum_attack = checked_sum(std::int64_t{result.minimum_attack} + 1);
+        if (has_skill(definitions, unit, maximum_skills[category])) result.maximum_attack = checked_sum(std::int64_t{result.maximum_attack} + 1);
+    }
+    result.morale = unit.morale;
+    result.veteran_level = unit.veteran_level;
+    if (unit.commander) result.commander_category_ability = unit.commander->abilities[category];
+    result.equipment_attack = equipment_bonus(definitions, unit, 11, type.category);
+    result.equipment_defense = equipment_bonus(definitions, unit, 10, type.category);
+    result.adjacent_attack = adjacent_bonus(position, definitions, tile, 14);
+    result.adjacent_defense = adjacent_bonus(position, definitions, tile, 15);
+    result.use_full_strength_rolls = (type.category == ArmyCategory::infantry && has_skill(definitions, unit, 15))
+                                    || has_item_function(definitions, unit, 4);
+    result.has_skill_31 = has_skill(definitions, unit, 31);
+    result.has_skill_32 = has_skill(definitions, unit, 32);
+    return result;
+}
+
+DamageExchangeInput resolve_damage_exchange(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                            std::int32_t attacker, std::int32_t defender) {
+    if (attacker == defender) throw std::invalid_argument("An exchange requires distinct tiles");
+    const auto& attacking_unit = unit_at(position, attacker);
+    const auto& defending_unit = unit_at(position, defender);
+    const auto& attacking_type = army(definitions, attacking_unit);
+    const auto& defending_type = army(definitions, defending_unit);
+    const auto distance = position.grid.distance(attacker, defender);
+    DamageExchangeInput input;
+    input.attacker = resolve_damage_unit(position, definitions, attacker);
+    input.defender = resolve_damage_unit(position, definitions, defender);
+    input.counterattack_eligible = distance >= defending_type.minimum_range && distance <= defending_type.maximum_range;
+    if (attacking_type.type == 13 || defending_type.type == 13 || defending_unit.morale == -3
+        || (defending_type.category == ArmyCategory::fort && defending_unit.fort_cooldown > 0)) {
+        input.counterattack_eligible = false;
+    }
+    input.attack = direction(position, definitions, attacker, defender, false);
+    if (input.counterattack_eligible) input.counterattack = direction(position, definitions, defender, attacker, true);
+    return input;
+}
+
+DamageResult calculate_combat(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                              std::int32_t attacker, std::int32_t defender, BattleRandom& random) {
+    return calculate_damage(resolve_damage_exchange(position, definitions, attacker, defender), random);
+}
+
+} // namespace ew4::rules

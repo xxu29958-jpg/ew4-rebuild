@@ -63,3 +63,7 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 可选原版动态观察器及其精确目标、依赖和失败限制见 [COMBAT-EVIDENCE.md](COMBAT-EVIDENCE.md)。Frida不参与C++构建或独立发行。攻击存档测试可单独运行 `attack-samples-test <original-03> <instrumented-01>`；纯随机重放运行 `battle-random-test`。
 
 伤害计算单独执行 `damage-test`；函数边界输入观察加 `--damage-inputs`。运行证据与当前输入提供者边界见 [DAMAGE-FORMULA.md](DAMAGE-FORMULA.md)。
+
+## 战斗输入与地图查询对照
+
+`combat-inputs-test`默认验证五组从定义/局面到伤害的真实案例及合成例外；配置 `EW4_REFERENCE_COMBAT_INPUTS=<绝对夹具路径>` 后增加原版输入查询测试。本轮已配置时共九项CTest。私有夹具生成、证据级别和未接通的运行链见 [COMBAT-INPUTS.md](COMBAT-INPUTS.md)。此生成器仅为测试适配，不是发行内容流水线。

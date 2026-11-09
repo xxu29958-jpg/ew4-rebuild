@@ -1,0 +1,207 @@
+{
+  "captured_utc": "2026-11-09T19:41:07.680574+00:00",
+  "base_commit": "9972b9fe5e1893f15705e6d91bb0ca6c78363ef1",
+  "goal_turn": "progress: implemented definition/state input providers and hex geometry; no milestone claimed complete",
+  "source_sha256": {
+    "CMakeLists.txt": "db72d012f4da5589da661e7c3aedd25f99505702ee1a64575824b68adf5a8320",
+    "src/rules/battle_random.hpp": "2a49f612c7d318ecc3711a405fc5969ea6f0ecaa8bc7603bf49d46464eee7426",
+    "src/rules/combat_inputs.hpp": "d8214de7cde74b11addcb06c7e7377891637f774d0f4ffc7bf64216082b96145",
+    "src/rules/damage.hpp": "d70b016f847b4affd7a694af8f0301384ae832b15e99c08a1cb782c5cce449c3",
+    "src/rules/hex_grid.hpp": "2d628059db6cc0b7c7a0769371b8a4e776ccbe37f5df7bca92e4981118746296",
+    "src/rules/battle_random.cpp": "4b763260338dd9745373199aa3056fc1448ee628b8d274732a8e14ae9e4ffa7b",
+    "src/rules/combat_inputs.cpp": "cc8ff5ef7dc9245b24c2aed25469b0f6b713998ac934cf6b8f610eaaa7044d1e",
+    "src/rules/damage.cpp": "87c773b4f2b9e794f4639b947ec28801fa4f5cb9ea84fa82d9082047508422ac",
+    "src/rules/hex_grid.cpp": "03ec98ef80cbf767caa1defd606eb02c76bb47b0db69c051512750fc8871dc2b",
+    "tests/combat_inputs_test.cpp": "7cc2454d01c82c7cbde58962c0d7b31a00a3a22e64112230e720d6581327f234",
+    "tests/combat_query_fixture.cpp": "7dae8d95546bf72c7d3328beb84c20cf2ba54e3bef66521ca8e6371a1970d444",
+    "tools/compile_combat_fixture.py": "09fc34ccd4f34e5bf289bbfe6c968dcaa74ce94ce2e4d2bd369e9128291e3120"
+  },
+  "query": {
+    "reference": "Original-signed 1.4.50 (27), dedicated EW4M0_20261110 x86_64",
+    "kind": "Direct invocation of statically inspected read-only getters; not an unmodified natural action trace",
+    "legacy_harness_scope_note": "Capture provenance inherited entry-observation wording. query-snapshot event and this receipt describe the actual direct getter method.",
+    "raw_provenance": {
+      "kind": "provenance",
+      "pid": 11399,
+      "fridaVersion": "17.15.3",
+      "baseSha256": "d8e57c5723dc008cdc94ab63e70630edf5b61566b9c4fd8727ba2e85f5e94288",
+      "harnessSha256": "0e2b46b2f850cee254c0d6746d35c3295894214db8ec205c9fffcdfefa211f7c",
+      "scriptSha256": "f70671e54ec95fce5847cd2095822739dbc002966054a5d8c586581b59cb72d7"
+    },
+    "rng_before": "db0ef178ba9ed30c",
+    "rng_after": "db0ef178ba9ed30c",
+    "region_tiles": 441,
+    "units": 34,
+    "defense_values": 4410,
+    "neighbor_sets": 459,
+    "distance_pairs": 324,
+    "installation_cells": 15,
+    "nonzero_adjacent_bonus_cases": 0,
+    "nonzero_ai_country_defense_cases": 0
+  },
+  "validation": {
+    "windows_ctest": "9/9 passed after full rebuild",
+    "x86_64_emulator": "Full private getter fixture plus embedded cases passed",
+    "arm64_phone": "Embedded five exchanges and synthetic effects/boundaries passed; no private game access",
+    "negative_control": "Only one recorded expected reduction changed to 0.99; checker failed at tile 2383, exit 1",
+    "android_dynamic_dependencies": [
+      "libm.so",
+      "libdl.so",
+      "libc.so"
+    ],
+    "original_saves_preserved": {
+      "game5": "878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6",
+      "game6": "316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d"
+    }
+  },
+  "corrections": [
+    {
+      "fact": "Adjacent defense equipment uses function 15, not the previously documented 13",
+      "evidence": "x86_64 0x55e60 compares function to 0x0f; actual current aura outputs are all zero; nonzero synthetic discrimination added"
+    },
+    {
+      "fact": "Sea penalty exemption also accepts equipment function 12",
+      "evidence": "x86_64 0x56060 checks skill 17, then 0x55600 with argument 12; synthetic coverage added"
+    }
+  ],
+  "limits": [
+    "CombatSnapshot is an immutable calculation view, not a complete authoritative game runtime.",
+    "Fixture adapter is a test data pipeline; original content and save initialization are not yet connected to the game.",
+    "Counter eligibility is calculated; complete outgoing action legality is not.",
+    "Nonzero aura, nonzero AI defense and several skill/type special branches remain static plus synthetic evidence.",
+    "x86_64 siege counter source-building asymmetry needs runtime and original ARM64 verification.",
+    "No independent playable APK, AI strategy, action application/event chain, UI or persistent game runtime yet."
+  ],
+  "local_artifacts": [
+    {
+      "path": "work/ew4-runtime/instrumented-03/provider-query-fixed.jsonl",
+      "bytes": 206282,
+      "sha256": "a7b526ade51cc37f4d57281c8ff6c195f1e3be465ea2a85f70d83a45165f24d1"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-03/provider-query.jsonl",
+      "bytes": 679,
+      "sha256": "11594b8726425c51ae7b5249f7ed79fee3d9a011730d215529014676b8aa0598"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-03/provider-fixture.txt",
+      "bytes": 103765,
+      "sha256": "e2b0f8afa2caddb39e679480de767fd7dfe6e627ea2775fe9a40c78e9e9c3525"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-03/provider-fixture-corrupt-defense.txt",
+      "bytes": 109564,
+      "sha256": "1a05ba9b3d104cc00abad74de61c004f9c1650c3d0f195e32feb65adcc63079b"
+    },
+    {
+      "path": "work/ew4-tools/combat_query.py",
+      "bytes": 5429,
+      "sha256": "0e2b46b2f850cee254c0d6746d35c3295894214db8ec205c9fffcdfefa211f7c"
+    },
+    {
+      "path": "work/ew4-tools/combat_query.js",
+      "bytes": 4685,
+      "sha256": "dbe3a429a2e483a292ef97655409d045f6254e34293154025b4cf318475be6b3"
+    },
+    {
+      "path": "work/ew4-tools/combat_query-bool-argument-failed.js",
+      "bytes": 4703,
+      "sha256": "09c204b92c978b68177c18826bf84539cd00a20ff61a4008b5692f280d6f2b00"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-map-queries.txt",
+      "bytes": 13858,
+      "sha256": "48f9761dec7f03f8bc32cb1f2c407fcd94d79d4cfe6f9acfcac2dbe233a65608"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-provider-queries.txt",
+      "bytes": 18745,
+      "sha256": "c8ed73d1f6190581c715fadcec512eb1c0402d5d8cb5bcd960e52d243fb5607b"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-construction-type-query.txt",
+      "bytes": 510,
+      "sha256": "30ae38acdf5c0964ad5abc48787c51569facd87a6e6a36b0dc91a5d372cf673e"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-damage-calculation.txt",
+      "bytes": 45670,
+      "sha256": "04fe889639f490ab25581e3d5966913a1459283de3c0dc4e5c7bce509d47185a"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/def_commander.xml",
+      "bytes": 169069,
+      "sha256": "e4093ca1f38e4a443110a994cd7b6504c99087624bd83c44c173403595841308"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/def_item.xml",
+      "bytes": 21002,
+      "sha256": "ded737008eef2b8fefd1347d65d0e3fc9f051e82eb88f71bf2200247e9b80adc"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/def_terraintype.xml",
+      "bytes": 811,
+      "sha256": "456b04d7cc998511b764666cb94d8122e3f71fbaa3f14d9eacdd02c1105c48a5"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/def_construction.xml",
+      "bytes": 4920,
+      "sha256": "3363881729dcbe39e134c1261d317e8b0d307ab86f78380d8b6cbc0295253793"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/def_installation.xml",
+      "bytes": 406,
+      "sha256": "10a3f3cde9b81414582ea150119fdcc3b908f94888a6b09862d9604821caa731"
+    },
+    {
+      "path": "work/ew4-build/host/Release/combat-inputs-test.exe",
+      "bytes": 98304,
+      "sha256": "ec928b0e2d0a32b1620aa55f3d60435186aec2a857ce5b9540444d62183d7349"
+    },
+    {
+      "path": "work/ew4-build/android-x86_64/combat-inputs-test",
+      "bytes": 1842816,
+      "sha256": "efdf162804b50f98e8eb815b51fe86754375001313a466f1100e6b7b59c2aa5d"
+    },
+    {
+      "path": "work/ew4-build/android-arm64/combat-inputs-test",
+      "bytes": 1960512,
+      "sha256": "a5d4365cacec798b0b379990444dedf6bc6d16a7635a775001326d1292e42b10"
+    },
+    {
+      "path": "work/ew4-build/providers-corrupt-fixture.log",
+      "bytes": 59,
+      "sha256": "6e6912d81338282a55502c762c9078fa4f5648f84ff528fa1d020ba452a36073"
+    },
+    {
+      "path": "work/ew4-build/providers-emulator-dependencies.log",
+      "bytes": 203,
+      "sha256": "7971eeb2122d27cc41ef5a30e63fcdfbe38d96b0afe68fc4cc6ce2f5c46d436a"
+    },
+    {
+      "path": "work/ew4-build/providers-emulator-test.log",
+      "bytes": 189,
+      "sha256": "3b52a61e4ebddf4206243cda64d5b2361aa0c62d8a8898d2dea9f5b87da09de0"
+    },
+    {
+      "path": "work/ew4-build/providers-host-test.log",
+      "bytes": 1285,
+      "sha256": "d77f8decf6b1938b3104e3cb167a2dcf0cc25c1449088093a29844ec35b909b2"
+    },
+    {
+      "path": "work/ew4-build/providers-phone-dependencies.log",
+      "bytes": 203,
+      "sha256": "7971eeb2122d27cc41ef5a30e63fcdfbe38d96b0afe68fc4cc6ce2f5c46d436a"
+    },
+    {
+      "path": "work/ew4-build/providers-phone-test.log",
+      "bytes": 98,
+      "sha256": "fcb349b6634db460a060e6f2fa01660a6192fec2e8662f8e7fa236ffbb44b2ff"
+    },
+    {
+      "path": "work/ew4-build/providers-preserved-saves.log",
+      "bytes": 214,
+      "sha256": "e07d0c948bb1bb8e7bb7c7d592987052eed3ae6157501e3e666f13e2f52649e9"
+    }
+  ]
+}
