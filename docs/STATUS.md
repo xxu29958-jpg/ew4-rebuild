@@ -14,6 +14,14 @@
 
 证据说明见 [SAVE-FORMAT.md](SAVE-FORMAT.md) 与 `evidence/baseline/`。
 
+私有源码仓库已经建立并推送首个实现提交 `f05e9c6`。当前唯一工作账本：
+
+- [#1 BTL 与存档负载](https://github.com/xxu29958-jpg/ew4-rebuild/issues/1)
+- [#2 实际模式与征服加载链](https://github.com/xxu29958-jpg/ew4-rebuild/issues/2)
+- [#3 战斗、回合与 AI 证据](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)
+- [#4 既有桥接完整验收](https://github.com/xxu29958-jpg/ew4-rebuild/issues/4)
+- [#5 模拟器 Google 服务环境调查](https://github.com/xxu29958-jpg/ew4-rebuild/issues/5)
+
 ## 当前验证边界
 
 没有独立可玩 APK。C++ 头部读取工具不等于游戏内核、完整存档兼容或迁移能力。尚未完成原始游戏全功能清点、伤害公式、AI 决策、长局、完整征服、所有事件/成长/技能、性能 P95 与 M0 风险闭环。
@@ -32,5 +40,11 @@
 ## 已知环境观察
 
 模拟器 Google Play Services 在重新启动期间出现 Binder buffer/DeadObjectException 日志；尚不能归因为游戏实现缺陷，也不能将此环境上的测时当正式性能数据。日志在隔离证据目录保留。源码 CI 尚未配置，不能声称已接通。
+
+## 接续现场
+
+专用模拟器 `emulator-5582` / `EW4M0_20261110` 当前停在原始版回合2暂停菜单。原始参考仍安装于该模拟器，root adbd 仅用于此隔离 AVD。物理手机的 adb 不具备 root，本工程没有改动该状态。
+
+原始包：`../../work/ew4-reference/archive-20261024/ew4-base.apk` 及两个分包；当前手机冻结：`../../work/ew4-reference/phone-20261110-01/`。实际运行证据：`../../work/ew4-runtime/original-01/`。原生静态证据：`../../work/ew4-analysis/phone-20261110-01/`。下一步从已有样本与函数 `0x7ce60` 继续，不重新拉包或从头建环境。
 
 不启用自动发行。最终验收依 CONTRACT-v0.1.md，由 Owner 明确签收。
