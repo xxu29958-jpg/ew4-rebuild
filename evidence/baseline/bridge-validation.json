@@ -1,0 +1,1334 @@
+{
+  "schema": "ew4-bridge-evidence/v1",
+  "scope": "Frozen bridge grants and sampled persistence; no independent game qualification",
+  "apk_sha256": [
+    "1f15042927568ace5d8d75d1e653942a60c743ddd6007f2f8db1f317d0cde4bd",
+    "2b605f536e60f2f885da851d52ba69561bec9f539dd8c45dad26ebbec15ed8d2",
+    "60771f4f3bcee33c200b5e23c481a81204b3e921a7e701b4e8374d48f2cb3ff1"
+  ],
+  "captured_steps": 26,
+  "verified_hq_states": {
+    "01-medals-385": {
+      "medals": 735,
+      "badges": 1,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "02-medals-1200": {
+      "medals": 1935,
+      "badges": 1,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "03-medals-3600": {
+      "medals": 5535,
+      "badges": 1,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "04-medals-10000": {
+      "medals": 15535,
+      "badges": 1,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "05-badges-5": {
+      "medals": 15535,
+      "badges": 6,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "06-badges-10": {
+      "medals": 15535,
+      "badges": 16,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "07-badges-30": {
+      "medals": 15535,
+      "badges": 46,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "08-general-slot": {
+      "medals": 15535,
+      "badges": 46,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "09-restarted-hq": {
+      "medals": 15535,
+      "badges": 46,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "10-restarted-shop": {
+      "medals": 15535,
+      "badges": 46,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "16-campaign-round2": {
+      "medals": 13540,
+      "badges": 38,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        118,
+        8,
+        183,
+        123,
+        130,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "17-campaign-saved": {
+      "medals": 13540,
+      "badges": 38,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        118,
+        8,
+        183,
+        123,
+        130,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "18-conquest-round2": {
+      "medals": 13540,
+      "badges": 38,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        118,
+        8,
+        183,
+        123,
+        130,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "19-conquest-saved": {
+      "medals": 13540,
+      "badges": 38,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        118,
+        8,
+        183,
+        123,
+        130,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "20-restarted-five-generals": {
+      "medals": 13540,
+      "badges": 38,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        118,
+        8,
+        183,
+        123,
+        130,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "21-restarted-consumed-balances": {
+      "medals": 13540,
+      "badges": 38,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        118,
+        8,
+        183,
+        123,
+        130,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "22-campaign-reloaded": {
+      "medals": 13540,
+      "badges": 38,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        118,
+        8,
+        183,
+        123,
+        130,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "23-campaign-continued": {
+      "medals": 13540,
+      "badges": 38,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        118,
+        8,
+        183,
+        123,
+        130,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "24-conquest-reloaded": {
+      "medals": 13540,
+      "badges": 38,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        118,
+        8,
+        183,
+        123,
+        130,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    },
+    "25-conquest-continued": {
+      "medals": 13540,
+      "badges": 38,
+      "unlocked_slots": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "general_ids": [
+        118,
+        8,
+        183,
+        123,
+        130,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ]
+    }
+  },
+  "verified_restarts": 2,
+  "verified_saved_modes": [
+    "campaign",
+    "conquest"
+  ],
+  "files": [
+    {
+      "path": "00-hq-initial/capture.json",
+      "bytes": 178,
+      "sha256": "d262056e87b840e733b68a19f0ab5da8af86dc824598c4780a81b5ec4a5f0f09"
+    },
+    {
+      "path": "00-hq-initial/screen.png",
+      "bytes": 24040,
+      "sha256": "28628d9c89ca392ef28e472c9a35bbfd5f309d0741331eac55a983880c1a5b8a"
+    },
+    {
+      "path": "00-hq-initial/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "01-medals-385/capture.json",
+      "bytes": 400,
+      "sha256": "27308b878e961011746269a7875ad0c37a439663db98afd944d6484286d822d1"
+    },
+    {
+      "path": "01-medals-385/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "bccd5ad6f3bfee91b3f025bb43669de1eef9c92bae2e6de79dfdd4dbfca101df"
+    },
+    {
+      "path": "01-medals-385/screen.png",
+      "bytes": 220411,
+      "sha256": "ba2e34e7b50a629e9cd55d3d44f1c40392ba432094bdf91f36417b5c6d0d01db"
+    },
+    {
+      "path": "01-medals-385/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "02-medals-1200/capture.json",
+      "bytes": 400,
+      "sha256": "8e567f6486acb477216dc1c06ee320cd27090b3fd93b17a21ef72bdb7d81f0dd"
+    },
+    {
+      "path": "02-medals-1200/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "e02008ce77fa82749bafd609ba303e0e1d7dc1763aed4a5be3b494cadf3e35ab"
+    },
+    {
+      "path": "02-medals-1200/screen.png",
+      "bytes": 220655,
+      "sha256": "cd13691807d8facb61f211e9f7b1ba3be8e85021bdcef749760aaba8eeffe49e"
+    },
+    {
+      "path": "02-medals-1200/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "03-medals-3600/capture.json",
+      "bytes": 400,
+      "sha256": "c50ad7c27d0d36892da3d9b26762c391dced0d1ddfc0b7823a7f987b392f4c9f"
+    },
+    {
+      "path": "03-medals-3600/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "82d06251906379c0479903e537a7074d300a460de26fc80669070896f10f4a8a"
+    },
+    {
+      "path": "03-medals-3600/screen.png",
+      "bytes": 220759,
+      "sha256": "b647ad138a2306064b261e3afe8fc084a5be17f787bfa0be5182d7d30eabd476"
+    },
+    {
+      "path": "03-medals-3600/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "04-medals-10000/capture.json",
+      "bytes": 400,
+      "sha256": "52b2dc9e44f834c2fd3a92cbbdbde500f21e6bf135478ec6b2f339a1d414386f"
+    },
+    {
+      "path": "04-medals-10000/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "08b6e2d97545d513b964d700f61342f8c21e056559f9e3d8f929d6c9fb468b80"
+    },
+    {
+      "path": "04-medals-10000/screen.png",
+      "bytes": 220773,
+      "sha256": "00d108c2b9899dcf6b6ca852e10955ed603c8901b41b89b1ec3f4ce4d75084d4"
+    },
+    {
+      "path": "04-medals-10000/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "05-badges-5/capture.json",
+      "bytes": 400,
+      "sha256": "f948b05c4dab645cce4e1e70cc71e75b6f7556ff072dec671325355010703160"
+    },
+    {
+      "path": "05-badges-5/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "127e699c75ea50e466893a97917715e53f1ef0262fb606b4ff33f78a731cfd5a"
+    },
+    {
+      "path": "05-badges-5/screen.png",
+      "bytes": 221239,
+      "sha256": "493420cf1725747d359aa45b6ce48ee7ece2dadcbe82a17077197324357e05c4"
+    },
+    {
+      "path": "05-badges-5/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "06-badges-10/capture.json",
+      "bytes": 400,
+      "sha256": "40f9dfa3bc6b067f7c79a34c3b8452926a913e66eb7f8515abceab5495d1c475"
+    },
+    {
+      "path": "06-badges-10/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "b6ff17ca51e6a18471a12f1ab910fe3464752c9d3c6ccc32351b5ddf66658f67"
+    },
+    {
+      "path": "06-badges-10/screen.png",
+      "bytes": 228028,
+      "sha256": "7a01c133db96fc8205630265856b7c06dfebc0a41de7d09832a40dfa664bac27"
+    },
+    {
+      "path": "06-badges-10/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "07-badges-30/capture.json",
+      "bytes": 400,
+      "sha256": "51dd07513f616d8d684bce50a5a45e4b62ec4096d2e84b4152ce52c7916475fc"
+    },
+    {
+      "path": "07-badges-30/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "ac8328a5f77b359589b114ae1bfde895b257262f645323beeb3d3e2e02afa6b0"
+    },
+    {
+      "path": "07-badges-30/screen.png",
+      "bytes": 228297,
+      "sha256": "108b121af5e65b3c9422ed0ee45d3e5bcaba70e1e8e5796d2416507596019797"
+    },
+    {
+      "path": "07-badges-30/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "08-general-slot/capture.json",
+      "bytes": 400,
+      "sha256": "39e62e61a6cdd2ee4904197e1c53ee5cb2ba18b3e1a8207594512e33fbb30716"
+    },
+    {
+      "path": "08-general-slot/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "48e1401ca0bbca63f9f09f937997670d2f81cbb21e6bdb4ce0a7debce2fd17fa"
+    },
+    {
+      "path": "08-general-slot/screen.png",
+      "bytes": 22324,
+      "sha256": "f4db951068293f06aff11e3cd7a058a71006280837eb6d9d6eafa7263fcc9b49"
+    },
+    {
+      "path": "08-general-slot/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "09-restarted-hq/capture.json",
+      "bytes": 400,
+      "sha256": "247584f557114ad263823306461c59596e23aedbd82f307fdeeae73035f63ed4"
+    },
+    {
+      "path": "09-restarted-hq/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "48e1401ca0bbca63f9f09f937997670d2f81cbb21e6bdb4ce0a7debce2fd17fa"
+    },
+    {
+      "path": "09-restarted-hq/screen.png",
+      "bytes": 22331,
+      "sha256": "939d656fec6fd1974ff0f04ae26183b4f8dcfb2e540939990be35ca8269b6147"
+    },
+    {
+      "path": "09-restarted-hq/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "10-restarted-shop/capture.json",
+      "bytes": 400,
+      "sha256": "d2418a2763630cb280ffd076b8a65e19a16e623f7914c53028a988563e8c778c"
+    },
+    {
+      "path": "10-restarted-shop/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "48e1401ca0bbca63f9f09f937997670d2f81cbb21e6bdb4ce0a7debce2fd17fa"
+    },
+    {
+      "path": "10-restarted-shop/screen.png",
+      "bytes": 221533,
+      "sha256": "4c91134b42316517bb3c515af93bdcb4a713a67e9ecb96e58cf551eebc818b20"
+    },
+    {
+      "path": "10-restarted-shop/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "11-recruit-hull/capture.json",
+      "bytes": 400,
+      "sha256": "7f4719c5eeece4f59d230f96498560e8f8d9cd9554cad8b9d039deb6f3707962"
+    },
+    {
+      "path": "11-recruit-hull/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "48e1401ca0bbca63f9f09f937997670d2f81cbb21e6bdb4ce0a7debce2fd17fa"
+    },
+    {
+      "path": "11-recruit-hull/screen.png",
+      "bytes": 55542,
+      "sha256": "8398f01ab61fc6fa50ee4b44355124da6fc1e26180c0d64df5029cc729cf9176"
+    },
+    {
+      "path": "11-recruit-hull/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "12-recruit-blucher/capture.json",
+      "bytes": 400,
+      "sha256": "b674b47ecd7d57ca4a0f2917f0bd3c7c14666b0986926008d8b3458e5f0b2351"
+    },
+    {
+      "path": "12-recruit-blucher/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "48e1401ca0bbca63f9f09f937997670d2f81cbb21e6bdb4ce0a7debce2fd17fa"
+    },
+    {
+      "path": "12-recruit-blucher/screen.png",
+      "bytes": 134543,
+      "sha256": "f528485d51177f3ce861dccfe759b8b27406ca56c8db8e2e817e2011fba38cd7"
+    },
+    {
+      "path": "12-recruit-blucher/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "13-five-generals/capture.json",
+      "bytes": 400,
+      "sha256": "3e32cd46c667200486f065ec684ddb1aa18101e87e85d07e11051153bc2baba1"
+    },
+    {
+      "path": "13-five-generals/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "48e1401ca0bbca63f9f09f937997670d2f81cbb21e6bdb4ce0a7debce2fd17fa"
+    },
+    {
+      "path": "13-five-generals/screen.png",
+      "bytes": 90547,
+      "sha256": "117890099670a743e7e0026cf16e5ca35f959c3b9509c26bc583b6b0827cce93"
+    },
+    {
+      "path": "13-five-generals/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "14-hq-exited/capture.json",
+      "bytes": 400,
+      "sha256": "f6242e2b00728ed74b07b9302ddf54a2cf6525f81b8ebcf18d61f7fb473a7c42"
+    },
+    {
+      "path": "14-hq-exited/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "48e1401ca0bbca63f9f09f937997670d2f81cbb21e6bdb4ce0a7debce2fd17fa"
+    },
+    {
+      "path": "14-hq-exited/screen.png",
+      "bytes": 300163,
+      "sha256": "d0acc4ab9627947a25ce63524e74a505ec0b0683d28b09558361bcf41048891d"
+    },
+    {
+      "path": "14-hq-exited/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "15-campaign-attack/capture.json",
+      "bytes": 400,
+      "sha256": "3f433e29750a64da0a0480e052768fdeaae51f962dcbc7e29dfdac7100d969c9"
+    },
+    {
+      "path": "15-campaign-attack/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "48e1401ca0bbca63f9f09f937997670d2f81cbb21e6bdb4ce0a7debce2fd17fa"
+    },
+    {
+      "path": "15-campaign-attack/screen.png",
+      "bytes": 239892,
+      "sha256": "a6e66dfd8352cd1bf1c9023b6175a11bd66abe177686e58df9150efb76131a0b"
+    },
+    {
+      "path": "15-campaign-attack/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "16-campaign-round2/capture.json",
+      "bytes": 400,
+      "sha256": "229ca8257ca9ae32a6d74e6a0d8c644e11937e0b9281e8841beb3ef2ea637ea7"
+    },
+    {
+      "path": "16-campaign-round2/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "6a8fedfc9c2abe9d34d7935df76b8165a01fa3bc3ca96b973b17296b21205973"
+    },
+    {
+      "path": "16-campaign-round2/screen.png",
+      "bytes": 184074,
+      "sha256": "b04989c5e5ac1748c658d5c4668ff923cfd53d3476d3f6287580f24185a667a5"
+    },
+    {
+      "path": "16-campaign-round2/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "17-campaign-saved/capture.json",
+      "bytes": 607,
+      "sha256": "6fd195bea77f8eff3cc56f7869d2b593ccf680e9fa2717b85bb0d9d88608ca0a"
+    },
+    {
+      "path": "17-campaign-saved/game1.sav",
+      "bytes": 5205,
+      "sha256": "85632794428b5115ec245e74a06183bb8c2c76fe1761293f9d8e4d9c7ecaf7d5"
+    },
+    {
+      "path": "17-campaign-saved/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "6a8fedfc9c2abe9d34d7935df76b8165a01fa3bc3ca96b973b17296b21205973"
+    },
+    {
+      "path": "17-campaign-saved/screen.png",
+      "bytes": 151624,
+      "sha256": "4094d66e16d24d39388714d8247d46532202dfebd144c36fe7f18f05d2ebff42"
+    },
+    {
+      "path": "17-campaign-saved/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "18-conquest-round2/capture.json",
+      "bytes": 814,
+      "sha256": "6e72652547df4533c4581e83821ed4163e689d5393334c857e333823bba228ac"
+    },
+    {
+      "path": "18-conquest-round2/game0.sav",
+      "bytes": 5205,
+      "sha256": "d894a812fe7e550958fa7bc3b03edcfaa61b6a316b42063d2bbb7b052a10a3f6"
+    },
+    {
+      "path": "18-conquest-round2/game1.sav",
+      "bytes": 5205,
+      "sha256": "85632794428b5115ec245e74a06183bb8c2c76fe1761293f9d8e4d9c7ecaf7d5"
+    },
+    {
+      "path": "18-conquest-round2/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "826e51dbfc5bd63e27309457832ba64a1d7d697c3e826b77371cc275f21a3995"
+    },
+    {
+      "path": "18-conquest-round2/screen.png",
+      "bytes": 201933,
+      "sha256": "44d5945553949c99acb4a685457b6240b2cb47b141f0b939cb2a6a7c7c2844d9"
+    },
+    {
+      "path": "18-conquest-round2/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "19-conquest-saved/capture.json",
+      "bytes": 1030,
+      "sha256": "629c82904d144506667ebf197554c24c9c871b79c367f491203f2e2ecf203d65"
+    },
+    {
+      "path": "19-conquest-saved/conquest1.sav",
+      "bytes": 26520,
+      "sha256": "9d5581d42ee4517fc5a1e184b594d0e92d7d930f6cca7bcdcb70275d61706e4f"
+    },
+    {
+      "path": "19-conquest-saved/game0.sav",
+      "bytes": 5205,
+      "sha256": "d894a812fe7e550958fa7bc3b03edcfaa61b6a316b42063d2bbb7b052a10a3f6"
+    },
+    {
+      "path": "19-conquest-saved/game1.sav",
+      "bytes": 5205,
+      "sha256": "85632794428b5115ec245e74a06183bb8c2c76fe1761293f9d8e4d9c7ecaf7d5"
+    },
+    {
+      "path": "19-conquest-saved/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "826e51dbfc5bd63e27309457832ba64a1d7d697c3e826b77371cc275f21a3995"
+    },
+    {
+      "path": "19-conquest-saved/screen.png",
+      "bytes": 174331,
+      "sha256": "10d068b4d2a804da5f40d33ffc7d3806974487e5cef9c01ed3ce8629ec303298"
+    },
+    {
+      "path": "19-conquest-saved/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "20-restarted-five-generals/capture.json",
+      "bytes": 1030,
+      "sha256": "268a78cfed1d14f487ae01fa63069cce11e61fa4b8410b3986e544f300b9944c"
+    },
+    {
+      "path": "20-restarted-five-generals/conquest1.sav",
+      "bytes": 26520,
+      "sha256": "9d5581d42ee4517fc5a1e184b594d0e92d7d930f6cca7bcdcb70275d61706e4f"
+    },
+    {
+      "path": "20-restarted-five-generals/game0.sav",
+      "bytes": 5205,
+      "sha256": "d894a812fe7e550958fa7bc3b03edcfaa61b6a316b42063d2bbb7b052a10a3f6"
+    },
+    {
+      "path": "20-restarted-five-generals/game1.sav",
+      "bytes": 5205,
+      "sha256": "85632794428b5115ec245e74a06183bb8c2c76fe1761293f9d8e4d9c7ecaf7d5"
+    },
+    {
+      "path": "20-restarted-five-generals/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "826e51dbfc5bd63e27309457832ba64a1d7d697c3e826b77371cc275f21a3995"
+    },
+    {
+      "path": "20-restarted-five-generals/screen.png",
+      "bytes": 90547,
+      "sha256": "117890099670a743e7e0026cf16e5ca35f959c3b9509c26bc583b6b0827cce93"
+    },
+    {
+      "path": "20-restarted-five-generals/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "21-restarted-consumed-balances/capture.json",
+      "bytes": 1030,
+      "sha256": "22f43cfad47a601e1a6622c9763e910a71d85a9a8a0101363f3c284bc589e191"
+    },
+    {
+      "path": "21-restarted-consumed-balances/conquest1.sav",
+      "bytes": 26520,
+      "sha256": "9d5581d42ee4517fc5a1e184b594d0e92d7d930f6cca7bcdcb70275d61706e4f"
+    },
+    {
+      "path": "21-restarted-consumed-balances/game0.sav",
+      "bytes": 5205,
+      "sha256": "d894a812fe7e550958fa7bc3b03edcfaa61b6a316b42063d2bbb7b052a10a3f6"
+    },
+    {
+      "path": "21-restarted-consumed-balances/game1.sav",
+      "bytes": 5205,
+      "sha256": "85632794428b5115ec245e74a06183bb8c2c76fe1761293f9d8e4d9c7ecaf7d5"
+    },
+    {
+      "path": "21-restarted-consumed-balances/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "826e51dbfc5bd63e27309457832ba64a1d7d697c3e826b77371cc275f21a3995"
+    },
+    {
+      "path": "21-restarted-consumed-balances/screen.png",
+      "bytes": 221777,
+      "sha256": "0150f147888b5f76ac0f7121107e16249562215fe8c797844452f6b41676a39e"
+    },
+    {
+      "path": "21-restarted-consumed-balances/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "22-campaign-reloaded/capture.json",
+      "bytes": 1030,
+      "sha256": "17c0228387b8975d1c1ba40b523e38ab83f568c4170a4439639da91682409fc5"
+    },
+    {
+      "path": "22-campaign-reloaded/conquest1.sav",
+      "bytes": 26520,
+      "sha256": "9d5581d42ee4517fc5a1e184b594d0e92d7d930f6cca7bcdcb70275d61706e4f"
+    },
+    {
+      "path": "22-campaign-reloaded/game0.sav",
+      "bytes": 5205,
+      "sha256": "d894a812fe7e550958fa7bc3b03edcfaa61b6a316b42063d2bbb7b052a10a3f6"
+    },
+    {
+      "path": "22-campaign-reloaded/game1.sav",
+      "bytes": 5205,
+      "sha256": "85632794428b5115ec245e74a06183bb8c2c76fe1761293f9d8e4d9c7ecaf7d5"
+    },
+    {
+      "path": "22-campaign-reloaded/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "826e51dbfc5bd63e27309457832ba64a1d7d697c3e826b77371cc275f21a3995"
+    },
+    {
+      "path": "22-campaign-reloaded/screen.png",
+      "bytes": 216806,
+      "sha256": "24337ec35a14a4e0609d9646c1b2a10affcd9807175011a86601cd7303c941ac"
+    },
+    {
+      "path": "22-campaign-reloaded/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "23-campaign-continued/capture.json",
+      "bytes": 1030,
+      "sha256": "3bb77b277c71c78998d63f40cf8db56459d6e1b3c2ac764042f9718c802edf4d"
+    },
+    {
+      "path": "23-campaign-continued/conquest1.sav",
+      "bytes": 26520,
+      "sha256": "9d5581d42ee4517fc5a1e184b594d0e92d7d930f6cca7bcdcb70275d61706e4f"
+    },
+    {
+      "path": "23-campaign-continued/game0.sav",
+      "bytes": 5205,
+      "sha256": "d894a812fe7e550958fa7bc3b03edcfaa61b6a316b42063d2bbb7b052a10a3f6"
+    },
+    {
+      "path": "23-campaign-continued/game1.sav",
+      "bytes": 5205,
+      "sha256": "85632794428b5115ec245e74a06183bb8c2c76fe1761293f9d8e4d9c7ecaf7d5"
+    },
+    {
+      "path": "23-campaign-continued/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "826e51dbfc5bd63e27309457832ba64a1d7d697c3e826b77371cc275f21a3995"
+    },
+    {
+      "path": "23-campaign-continued/screen.png",
+      "bytes": 274152,
+      "sha256": "42e093bf83ea793c14243056242f34d35d6c6351ac0e06ac64b2e1b98ea976aa"
+    },
+    {
+      "path": "23-campaign-continued/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "24-conquest-reloaded/capture.json",
+      "bytes": 1030,
+      "sha256": "2cfbc66bc972391ac50557d1001c5b527302f223d35c65b0ba14dfee07ae5570"
+    },
+    {
+      "path": "24-conquest-reloaded/conquest1.sav",
+      "bytes": 26520,
+      "sha256": "9d5581d42ee4517fc5a1e184b594d0e92d7d930f6cca7bcdcb70275d61706e4f"
+    },
+    {
+      "path": "24-conquest-reloaded/game0.sav",
+      "bytes": 5205,
+      "sha256": "239d8f85b77d023a0c8c7b5fcf1edd90d5ff92727a583e17d46f2c7965fed80a"
+    },
+    {
+      "path": "24-conquest-reloaded/game1.sav",
+      "bytes": 5205,
+      "sha256": "85632794428b5115ec245e74a06183bb8c2c76fe1761293f9d8e4d9c7ecaf7d5"
+    },
+    {
+      "path": "24-conquest-reloaded/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "826e51dbfc5bd63e27309457832ba64a1d7d697c3e826b77371cc275f21a3995"
+    },
+    {
+      "path": "24-conquest-reloaded/screen.png",
+      "bytes": 310173,
+      "sha256": "e7b97b89a24c3b5b7c910881a35aab4bbfe15b2a2b919c27a275409f32a4fe2b"
+    },
+    {
+      "path": "24-conquest-reloaded/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "25-conquest-continued/capture.json",
+      "bytes": 1030,
+      "sha256": "c98ad08b78ab91931e63986c0f9ee3708b254416ae9897f6a63d93d77bf86094"
+    },
+    {
+      "path": "25-conquest-continued/conquest1.sav",
+      "bytes": 26520,
+      "sha256": "9d5581d42ee4517fc5a1e184b594d0e92d7d930f6cca7bcdcb70275d61706e4f"
+    },
+    {
+      "path": "25-conquest-continued/game0.sav",
+      "bytes": 5205,
+      "sha256": "239d8f85b77d023a0c8c7b5fcf1edd90d5ff92727a583e17d46f2c7965fed80a"
+    },
+    {
+      "path": "25-conquest-continued/game1.sav",
+      "bytes": 5205,
+      "sha256": "85632794428b5115ec245e74a06183bb8c2c76fe1761293f9d8e4d9c7ecaf7d5"
+    },
+    {
+      "path": "25-conquest-continued/headquarter.sav",
+      "bytes": 4976,
+      "sha256": "826e51dbfc5bd63e27309457832ba64a1d7d697c3e826b77371cc275f21a3995"
+    },
+    {
+      "path": "25-conquest-continued/screen.png",
+      "bytes": 310427,
+      "sha256": "2d9c8567ef01c6c4583446a4a2722ab790edffa356baa397d86e132611f74441"
+    },
+    {
+      "path": "25-conquest-continued/ui.xml",
+      "bytes": 1924,
+      "sha256": "8f4b65e960ca7728238e6be82a447fd388ce134346ecbe9e8ae868adeaeb0899"
+    },
+    {
+      "path": "crash-buffer.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "install.log",
+      "bytes": 9,
+      "sha256": "df5f678c3e897e8db27b8c5de5ae1938a25aa084aeee89a1a44958f104316b3d"
+    },
+    {
+      "path": "installation.json",
+      "bytes": 822,
+      "sha256": "aa7419f6178806d2f1833dc598ad9a942ba06f9442179b0b71d7746ea2f913e9"
+    },
+    {
+      "path": "phone-readback.json",
+      "bytes": 658,
+      "sha256": "3ada8867131e5c0442d2a8a1918b66884d29e753c69373aba7e8faab481d1b71"
+    },
+    {
+      "path": "restart-01.json",
+      "bytes": 197,
+      "sha256": "b916aaa9090e3261158c51167e857533480b94f8e7f53cba51352b8e8c1e5023"
+    },
+    {
+      "path": "restart-02.json",
+      "bytes": 195,
+      "sha256": "1e9464ef9af87a9bb3a0e53a21f334c45c561b8fea0ff516a7ce4727e9ab63c2"
+    },
+    {
+      "path": "restarted-game.log",
+      "bytes": 116332,
+      "sha256": "c9e1dbf594fc8309ef481e95a82ced67d2f8913ebae090083c3b13fff88b757f"
+    },
+    {
+      "path": "validator-negative-cases.json",
+      "bytes": 642,
+      "sha256": "e53b2520efa8d9ab389babd6772ff899b8ec754b69ea095196fba2e2ccb5c1be"
+    }
+  ]
+}

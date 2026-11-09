@@ -6,7 +6,7 @@
 
 原始包及分析工作区在本目录上两级的 `work/ew4-reference` 与 `work/ew4-analysis`。它们不进入 Git、发行 APK 或公开附件。用户手机上的 `com.easytech.ew4` 不得卸载、覆盖或清空数据。独立应用使用独立包名及存档空间。
 
-取证工具：`python tools/capture_baseline.py --help`。目标序列号必须显式传入，不能凭默认 adb 设备操作。模拟器专用序列号为 emulator-5582 / AVD EW4M0_20261110；每次启动、安装前核实，不复用其他项目 AVD。
+取证工具：`python tools/capture_baseline.py --help`。目标序列号必须显式传入，不能凭默认 adb 设备操作。原始取证模拟器为 emulator-5582 / AVD EW4M0_20261110；桥接资格模拟器为 emulator-5584 / AVD EW4BridgeQA_20261110。每次启动、安装前核实，不复用其他项目 AVD。
 
 机制证据须区分原始数据、反编译、运行实测、推断、已实现及未验证。不能从 XML 数量认定可访问功能数，也不能把研究版发放或既有报告直接当原版行为。
 

@@ -4,6 +4,8 @@
 
 当前是 M0 取证工程，尚未交付自研可玩游戏。手机安装及存档保持原状。
 
+既存桥接包已完成八类本地发放、消费和代表性战役/征服保存恢复验证；本地包位于相邻 `ew4-bridge-verified-20261110/`，详见[桥接资格报告](docs/BRIDGE-QUALIFICATION.md)。它仍使用原厂核心，不计入独立版完成。
+
 私有源码仓库：[xxu29958-jpg/ew4-rebuild](https://github.com/xxu29958-jpg/ew4-rebuild)。[GitHub Issues](https://github.com/xxu29958-jpg/ew4-rebuild/issues) 是唯一缺陷与调查工作账本。
 
 - [合同](docs/CONTRACT-v0.1.md)
