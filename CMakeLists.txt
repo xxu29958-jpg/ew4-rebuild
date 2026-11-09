@@ -6,6 +6,7 @@ add_library(ew4_rules STATIC
     src/rules/damage.cpp
     src/rules/hex_grid.cpp
     src/rules/combat_inputs.cpp
+    src/rules/attack_targets.cpp
 )
 target_include_directories(ew4_rules PUBLIC src)
 target_compile_features(ew4_rules PUBLIC cxx_std_20)
@@ -60,11 +61,25 @@ if(BUILD_TESTING)
     target_include_directories(combat-position-test PRIVATE tools)
     target_link_libraries(combat-position-test PRIVATE ew4_content)
     add_test(NAME combat-position-initialization COMMAND combat-position-test)
+    add_executable(attack-targets-test tests/attack_targets_test.cpp)
+    target_include_directories(attack-targets-test PRIVATE tools)
+    target_link_libraries(attack-targets-test PRIVATE ew4_content)
+    add_test(NAME attack-target-generation COMMAND attack-targets-test)
+    set(EW4_ATTACK_OBSERVATION "" CACHE FILEPATH "Private original attack target observations")
     set(EW4_POSITION_WORLD "" CACHE FILEPATH "Private world map for loaded position comparison")
     set(EW4_POSITION_SAVE "" CACHE FILEPATH "Private frozen save for loaded position comparison")
     set(EW4_POSITION_OBSERVATION "" CACHE FILEPATH "Private original post-load numerical observations")
     set(EW4_COMBAT_CATALOG "" CACHE FILEPATH "Private generated combat content catalog")
     set(EW4_ARMY_LOOKUPS "" CACHE FILEPATH "Private original army lookup expectations")
+    if(EW4_ATTACK_OBSERVATION)
+        if(NOT EW4_POSITION_WORLD OR NOT EW4_POSITION_SAVE OR NOT EW4_COMBAT_CATALOG)
+            message(FATAL_ERROR "Attack target comparison requires world, save and catalog")
+        endif()
+        add_test(NAME original-attack-targets COMMAND attack-targets-test "${EW4_COMBAT_CATALOG}"
+                 "${EW4_POSITION_WORLD}" "${EW4_POSITION_SAVE}" "${EW4_ATTACK_OBSERVATION}")
+    else()
+        message(STATUS "Original attack targets not configured: only synthetic target cases are tested")
+    endif()
     if(EW4_POSITION_WORLD OR EW4_POSITION_SAVE OR EW4_POSITION_OBSERVATION)
         if(NOT EW4_POSITION_WORLD OR NOT EW4_POSITION_SAVE OR NOT EW4_POSITION_OBSERVATION OR NOT EW4_COMBAT_CATALOG)
             message(FATAL_ERROR "Position comparison requires world, save, original observation and catalog")

@@ -69,6 +69,11 @@ void embedded() {
     require(data.unit().strength == 123 && data.unit().maximum_strength == 125 && data.unit().movement == 9,
             "Two truncations, rank-2 bonus or positive movement reset differ");
     require(data.battle.armies[0].raw == raw, "Initialization modified forensic source");
+    data.battle.armies[0].raw[23] = std::byte{1};
+    require(data.unit().attack_blocked, "Saved attack flag was not loaded");
+    data.battle.armies[0].raw[23] = std::byte{2};
+    rejects(data, "Invalid saved attack flag");
+    data.battle.armies[0].raw[23] = std::byte{0};
     data.catalog.commander_profiles[900].rank = 3;
     require(data.unit().strength == 118 && data.unit().maximum_strength == 120, "Nonmonotonic rank bonus was normalized");
     data.battle.armies[0].raw[13] = std::byte{0};

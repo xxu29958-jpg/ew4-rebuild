@@ -1,0 +1,327 @@
+{
+  "captured_utc": "2026-11-09T20:41:51.677252+00:00",
+  "base_commit": "934731aee73d20d09c8abe4e267f10230f20edec",
+  "status": "M0 progress only; no independent game APK; M1-M4 unqualified",
+  "source_sha256": {
+    "CMakeLists.txt": "351dd21399fe45ad13fc3f6760c08a908d4f3850bef6473902e1645f4b02cfd6",
+    "src/content/combat_catalog.cpp": "d7e0c7a80b3d9214338e7bbae1e162e7e9162e495d1f6570f7148cab440da912",
+    "src/content/combat_catalog.hpp": "2aa9060ebabdc9ff0f6c98a3864d38b875dd75f387a6037a9371ab6acd60e3e6",
+    "src/content/combat_position.cpp": "5a78ac619171dc829810bb25389994fa8334978a39471cecc63bb357219e6c91",
+    "src/content/combat_position.hpp": "3e40a5904dfc8b3287096d019415447ef0feb8b882fade180df76dc2a3761e78",
+    "src/reference/battle_data.cpp": "f8448bbaaa94fe252969e7503b47564c3ef1174c28d0dfb999277b9f93a8b0a6",
+    "src/reference/battle_data.hpp": "01dfb8ff2f2a59c4c1453d6ff28996d264007f5432dd078a893f2655616d7920",
+    "src/reference/binary.hpp": "6270ca7462929fbf2f8ba909c7dd46fd61c90a4dcd880dac7f9201a726b6f373",
+    "src/reference/save_header.cpp": "0cf49f51addef66cb7a5231f067226b33cf925d073d8c851e9a6859794e1d639",
+    "src/reference/save_header.hpp": "cdf3dbc2cdb396e2706fe46165b2fbd1fe22f8fcce5853e8d94bcb59bc8bb900",
+    "src/rules/attack_targets.cpp": "a13796c08400446ec35ccb948bf8d241cf203c18474a5924468f00fa8c7f237e",
+    "src/rules/attack_targets.hpp": "0996e2be48f5b3dea530468eb81df1d4b80621cf289940fc87a3171b41a09401",
+    "src/rules/battle_random.cpp": "4b763260338dd9745373199aa3056fc1448ee628b8d274732a8e14ae9e4ffa7b",
+    "src/rules/battle_random.hpp": "2a49f612c7d318ecc3711a405fc5969ea6f0ecaa8bc7603bf49d46464eee7426",
+    "src/rules/combat_inputs.cpp": "70b0ee069a4336a5a08be4485108aaa601e843123f9353da106bbe90e112eb0b",
+    "src/rules/combat_inputs.hpp": "819ae8144bb2fa390fabd2421c015d3dc05579628e99de1693cac3918c2127c9",
+    "src/rules/damage.cpp": "87c773b4f2b9e794f4639b947ec28801fa4f5cb9ea84fa82d9082047508422ac",
+    "src/rules/damage.hpp": "d70b016f847b4affd7a694af8f0301384ae832b15e99c08a1cb782c5cce449c3",
+    "src/rules/hex_grid.cpp": "03ec98ef80cbf767caa1defd606eb02c76bb47b0db69c051512750fc8871dc2b",
+    "src/rules/hex_grid.hpp": "2d628059db6cc0b7c7a0769371b8a4e776ccbe37f5df7bca92e4981118746296",
+    "tests/attack_samples_test.cpp": "896f7a267dc4fe21dddbc84fcf9e0f21cba76e82544691b3ac622b768fa6be3b",
+    "tests/attack_targets_test.cpp": "ef9120ad536c81a9c1ea82894b74e2bb4d9212eabf4a139c4c2232841c6439ed",
+    "tests/battle_data_test.cpp": "36224e4951cd736f1f2518590e56e2c1481a7c890dace2dcbcdff081b301750a",
+    "tests/battle_random_test.cpp": "cfdbe1177a65703cf90dcf79fbe61234c4e817154e2fd832d86bef9a36121eee",
+    "tests/combat_catalog_test.cpp": "b8953ab3a9a2d1f4b1f6c27ac40cba63a87d28492593e9906b48ddd650c88917",
+    "tests/combat_inputs_test.cpp": "f946f9d649829c1985f338c595406cd12d62f4b335cc3ad007f32062573c577f",
+    "tests/combat_position_test.cpp": "8e791e1e630c7946985d4c8923454bd87959f80cfc98342ef188449d45d02c52",
+    "tests/combat_query_fixture.cpp": "b53f9eaf20500c43124cf710720c7209391a7b123b9be69ffa2225dc555a9fc8",
+    "tests/controlled_samples_test.cpp": "15e271cfd1cd020acd67afbfcdc9734a143a07d987f4f916e33aeffd1551f53e",
+    "tests/damage_test.cpp": "94ecc6ed17a4a9ddb2ffb241202941a750bdda9e1a8bd3595c2cdd59ef7a616a",
+    "tests/reference_corpus_test.cpp": "fa8729876a3fe58687bf7d5fdf60e61c59328a6008bb86d69236583035822b8f",
+    "tests/save_header_test.cpp": "6ca180d9ce8379fc4297cac8a995b65a7e202118d0b69a22ca2dfda3dfa3ef84",
+    "tools/file_bytes.hpp": "d5e1db655b014787dd6905779509e66faf2e6cf45c1de02a765f2031b35cb825",
+    "tools/export_attack_observation.py": "2deb7aa54cad122cc24945630afaff0d8a015553de23614bb461f00109919cac",
+    "tools/compile_combat_catalog.py": "bd2e93a85f457da39874659970514f914a4fcd7635a03bff197c838e3e13a267"
+  },
+  "original_observation": {
+    "reference": "Original-signed 1.4.50 (27), dedicated EW4M0_20261110 x86_64",
+    "method": "Natural UI selection captured the map; source-state getters and target generation into observer-owned scratch vector; no source state replacement",
+    "provenance": {
+      "kind": "provenance",
+      "pid": 11399,
+      "fridaVersion": "17.15.3",
+      "baseSha256": "d8e57c5723dc008cdc94ab63e70630edf5b61566b9c4fd8727ba2e85f5e94288",
+      "harnessSha256": "a8eaa7272d39abceb8c4c981e3f11fb8f20f88884b0e87bbd81eec931e48773a",
+      "scriptSha256": "210225186a8a661d866a926848c4291cb8f399bd8683b77b5c78e941f11dce3b",
+      "scope": "Read-only getters and country identities on paused original; no state/argument/result replacement"
+    },
+    "natural_selected_source": 2625,
+    "natural_target_cache": [
+      2703
+    ],
+    "rng_before": "db0ef178ba9ed30c",
+    "rng_after": "db0ef178ba9ed30c",
+    "units": 34,
+    "target_vectors": 34,
+    "range_queries": 1156,
+    "nonempty_vectors": 4,
+    "state_before_after_equal": true
+  },
+  "validation": {
+    "windows": "16/16 CTests passed on the recorded source tree",
+    "android_x86_64": "Complete 34-unit states/target vectors and 1156 range queries plus full previous position comparison",
+    "phone_arm64": "Independent embedded attack-target and initialization cases only; no player data accessed",
+    "negative_target": "Expected target 2703 changed to allied 2702; comparator rejected source 2625, exit 1",
+    "negative_observer": "Earlier malformed fixed-width country labels were rejected by exporter before file creation",
+    "determinism": "Two independent exports were byte-identical",
+    "android_dependencies": [
+      "libm.so",
+      "libdl.so",
+      "libc.so"
+    ],
+    "preserved_saves": {
+      "game5": "878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6",
+      "game6": "316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d"
+    }
+  },
+  "static_crosscheck": {
+    "target_generator": {
+      "x86_64": "0x86340",
+      "arm64": "0x85e9c"
+    },
+    "range_gate": {
+      "x86_64": "0x86000",
+      "arm64": "0x85ae4"
+    },
+    "action_indicator": {
+      "x86_64": "0x4e2e0",
+      "arm64": "0x4f4f0"
+    }
+  },
+  "excluded": [
+    "targets-query.jsonl: stdin EOF, no sample",
+    "targets-query-v2.jsonl: fixed-width readCString retained country-name padding; exporter rejects",
+    "targets-query-v3.jsonl: no natural new selection observed; query refused"
+  ],
+  "limits": [
+    "One loaded round-3 scenario; no whole-game or AI policy qualification.",
+    "Original dynamic queries are x86_64; ARM64 originals checked statically only.",
+    "Separate hypothetical origin, morale -3, inactive targets and some range branches have static/synthetic evidence only.",
+    "Pure target list is not active-country/UI/command authorization.",
+    "Attack flag initialization is implemented; turn resets, movement, damage application, death/capture/events and persistence writes remain unimplemented.",
+    "Phone original save backup is still unavailable; original installation and saves were not modified."
+  ],
+  "local_artifacts": [
+    {
+      "path": "work/ew4-runtime/instrumented-06/attack-targets-reproduced.txt",
+      "bytes": 9816,
+      "sha256": "9909e65b91c56bc896deeb527e46cfa521d542c41626d64e8b0faa0d7142dfd4"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/attack-targets-v1.txt",
+      "bytes": 9816,
+      "sha256": "9909e65b91c56bc896deeb527e46cfa521d542c41626d64e8b0faa0d7142dfd4"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/build-arm64.log",
+      "bytes": 1465,
+      "sha256": "2eb117529226c94f4bd52c8579437368f7c121e96a31c22a24378572522652c0"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/build-x86_64.log",
+      "bytes": 1466,
+      "sha256": "ffc58b04fdda7771cecb609dd77a6e1b7fac8ad004fd43e6dc21b7f8a0e516ff"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/dependencies-arm64.log",
+      "bytes": 3607,
+      "sha256": "2f287b1d1ed1e19e001dfa3c03db1ec95091da4a8f3a8b1da292291a85f8fbe5"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/dependencies-x86_64.log",
+      "bytes": 3609,
+      "sha256": "774ccb62cdb475dd5c4995d996ac3fb2b5b43a68f498e328f1b1efdc27189b44"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/fixture-validation.log",
+      "bytes": 1348,
+      "sha256": "f735e0ac056245bf5fad79805162a4429cc3f1cf489e8a2dc15133e4b156537c"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/host-ctest.log",
+      "bytes": 16399,
+      "sha256": "3214d66275d3c5588bd4833bb38fe32bc2388e95170cded1ef123d1e4dd321bb"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/negative-target.log",
+      "bytes": 735,
+      "sha256": "8f976fb0e2f28f333521c0d1fee67ecc5749bc474c2b9681c556085f6c4057f8"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/negative-wrong-target.txt",
+      "bytes": 9922,
+      "sha256": "b7e9eddd544b747c861b0cec839bdb6537eb4452a790f37117b622fe789dbd5a"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/preserved-saves.log",
+      "bytes": 406,
+      "sha256": "a655487b39e838e7a48d9bbe27d59dcd1e6ddcbf6882ab91c987ee7ce3bc43ed"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/targets-query-v2.jsonl",
+      "bytes": 24293,
+      "sha256": "aa33db5a4e34da97ffc023e7bc408b270e8a4b34a1ebac9ea22aa4a64151b545"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/targets-query-v3.jsonl",
+      "bytes": 680,
+      "sha256": "bfdf32a468f96122372ad46e0c68db80ea31006f9b203279b0eabf896b90bdc0"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/targets-query-v4.jsonl",
+      "bytes": 22024,
+      "sha256": "ad920f43b9e0514217ff1fd3ae880a1cb933e16147714fd74daede03e011d7e3"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/targets-query.jsonl",
+      "bytes": 679,
+      "sha256": "090fd55bdc68134dbd666529f444f252fa35ffaff85f04c07785d51d3969f2f3"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/validation-arm64.log",
+      "bytes": 2006,
+      "sha256": "4c17ed9982b45670a50e702ba5bd2d9941e3089f35aa6879d9234136e045622d"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-06/validation-x86_64.log",
+      "bytes": 5153,
+      "sha256": "98358999259e9bef50aa79d0169aab40e8b8dd1bb3225e645e2d23aaf0ede4dd"
+    },
+    {
+      "path": "work/ew4-tools/attack_target_query.py",
+      "bytes": 5422,
+      "sha256": "a8eaa7272d39abceb8c4c981e3f11fb8f20f88884b0e87bbd81eec931e48773a"
+    },
+    {
+      "path": "work/ew4-tools/attack_target_query.js",
+      "bytes": 4707,
+      "sha256": "6e1f1d33f3fde7b7ff9e107966873778160cbee38ce03c7878446f9d1359c88d"
+    },
+    {
+      "path": "work/ew4-tools/observe_reference_offsets.json",
+      "bytes": 4,
+      "sha256": "a5338d955b09046ec0b16f3a9625b7955c763aae07dc722e474e6078745f932f"
+    },
+    {
+      "path": "work/ew4-tools/validate_attack_targets.py",
+      "bytes": 4762,
+      "sha256": "df666e569f87e8e1307ee4344580d671d9b2df1df869317bba2c4872e987e290"
+    },
+    {
+      "path": "work/ew4-tools/build_attack_target_evidence.py",
+      "bytes": 6871,
+      "sha256": "d0bee54f9012f49aedd2d831fb40a650257fea1d5839c7e80bcf3334b0ce7bb1"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-action-dispatch-and-effects.txt",
+      "bytes": 71151,
+      "sha256": "4a8e152e7070150c05260fc48510956aaaf269144c6e704f10d1503abfda1b16"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-player-ai-command-callers.txt",
+      "bytes": 38168,
+      "sha256": "f132a1768e9b6dd3017f8f34368f1e7744497e9924c62a6e1dede5dcd7d7253b"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-action-validation-search.txt",
+      "bytes": 31938,
+      "sha256": "cf4840009037df98bd1fc354e3dd05c6f73f3c289800e26f87f75aa054a8001f"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-player-attack-ui.txt",
+      "bytes": 28880,
+      "sha256": "6e46de62d6fde87022bcebea80f3b59b854940514d57b453ea15fdf04a478810"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-legal-target-caches.txt",
+      "bytes": 25893,
+      "sha256": "2e54b86c6747ea9853fee4d412a5a91182f3a6ab563f202de74fdbf62703a080"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-attack-eligibility.txt",
+      "bytes": 25904,
+      "sha256": "38cc5c51eb2c0dac33c1768890e04f5551eb12df0d852c0d54979e06a6f42255"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-attack-target-generation.txt",
+      "bytes": 12249,
+      "sha256": "c737e9cf82b2e19547eb8c3b8a76379a16faacdb34c923c538e3c23142cae0df"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-attack-target-entry.txt",
+      "bytes": 14169,
+      "sha256": "974476f967cdd46baa273eb279502d4bcb126182c259d2d69e52cc5ac5833896"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-attack-target-consumers.txt",
+      "bytes": 2759,
+      "sha256": "d3dd014c481e9d5345d3f7a9f5fa2bb69480fa0073cec8e2de4e89fc8bee02ed"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-ai-target-query-use.txt",
+      "bytes": 11776,
+      "sha256": "dc713f44f4d8462e05235cb29440742d7b4528de5f4b5a40cf596d8cd226a5b2"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/arm64-map-actions-survey.txt",
+      "bytes": 84164,
+      "sha256": "668df08d847f54ab51cf209681cc460fe260b10a57562faabf1dc151b2048585"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/arm64-attack-gates.txt",
+      "bytes": 11674,
+      "sha256": "8e70c48d5d5124d378b945e85b43beba44e8faef3e70c9553ec710d2e7786f6e"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/europe.bin",
+      "bytes": 64480,
+      "sha256": "cbab47e29b6eeda038a9c529e68298550ed7a7d652b61482eed63181e97c8efa"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-02/after-ai-turn.sav",
+      "bytes": 5133,
+      "sha256": "316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-05/combat-catalog-v2.txt",
+      "bytes": 37703,
+      "sha256": "22e971f8d2c17c484887e9be5584bdc255be785742944d5604a3d0e947f9edb1"
+    },
+    {
+      "path": "work/ew4-build/host/Release/attack-targets-test.exe",
+      "bytes": 139776,
+      "sha256": "07dcbcb7e8950f13be2f5ae494fa9e017417be1339d59e2d162cabfffdf3f8a5"
+    },
+    {
+      "path": "work/ew4-build/host/Release/combat-position-test.exe",
+      "bytes": 153600,
+      "sha256": "e47a77342f166200bd23bf1b1626bb1000d4fefed973c2e82b70eb5217ac1b70"
+    },
+    {
+      "path": "work/ew4-build/android-x86_64/attack-targets-test",
+      "bytes": 3147864,
+      "sha256": "ad3b69fa01d4e21f30f379c9fec866a2ed2ce7547eaca79548b6cb1b8e3f95a4"
+    },
+    {
+      "path": "work/ew4-build/android-x86_64/combat-position-test",
+      "bytes": 3478880,
+      "sha256": "59562e17e7e9e891bcbdb8b505841f95a09f3da9b417c3c0464dd8f363c5c905"
+    },
+    {
+      "path": "work/ew4-build/android-arm64/attack-targets-test",
+      "bytes": 3338048,
+      "sha256": "e9a1528e904f08cec0ca8f070bbcc42129fe1184e726f45aab9b047d10ccea0c"
+    },
+    {
+      "path": "work/ew4-build/android-arm64/combat-position-test",
+      "bytes": 3674944,
+      "sha256": "be8053d29b843b66e336bb5c661e3c074ba3d6a42f4eed4c5c75022a89093d2b"
+    }
+  ]
+}

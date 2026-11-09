@@ -58,6 +58,9 @@ struct CombatUnitSnapshot {
     std::int32_t fort_cooldown;
     std::optional<CommanderSnapshot> commander;
     std::int32_t movement = 0;
+    // Original +0x5a / saved army byte 23. Set for spent/disabled attacks;
+    // resetting this flag belongs to the (not yet implemented) turn executor.
+    bool attack_blocked = false;
 };
 
 struct CombatCountrySnapshot {
