@@ -1,0 +1,414 @@
+{
+  "captured_utc": "2026-11-09T20:02:08.805287+00:00",
+  "base_commit": "de8511c585c80b0e8f5080d1d09b3328de080a14",
+  "status": "Progress only; M0 ongoing, no independent playable APK and no milestone completion claim",
+  "source_sha256": {
+    "CMakeLists.txt": "7261c8678d66d9bf0bc6476196206625ed341023bca463fe865e2b45dc139d30",
+    "src/content/combat_catalog.cpp": "633a06d832737ad6c8fa1f51347b5e2b7af9226723a07126874af69285e154d4",
+    "src/reference/battle_data.cpp": "f8448bbaaa94fe252969e7503b47564c3ef1174c28d0dfb999277b9f93a8b0a6",
+    "src/reference/save_header.cpp": "0cf49f51addef66cb7a5231f067226b33cf925d073d8c851e9a6859794e1d639",
+    "src/rules/battle_random.cpp": "4b763260338dd9745373199aa3056fc1448ee628b8d274732a8e14ae9e4ffa7b",
+    "src/rules/combat_inputs.cpp": "70b0ee069a4336a5a08be4485108aaa601e843123f9353da106bbe90e112eb0b",
+    "src/rules/damage.cpp": "87c773b4f2b9e794f4639b947ec28801fa4f5cb9ea84fa82d9082047508422ac",
+    "src/rules/hex_grid.cpp": "03ec98ef80cbf767caa1defd606eb02c76bb47b0db69c051512750fc8871dc2b",
+    "src/content/combat_catalog.hpp": "b22d02f327372c77223efd69baa55e74475e503dcc6cdc5f10d672f2224f5432",
+    "src/reference/battle_data.hpp": "01dfb8ff2f2a59c4c1453d6ff28996d264007f5432dd078a893f2655616d7920",
+    "src/reference/binary.hpp": "6270ca7462929fbf2f8ba909c7dd46fd61c90a4dcd880dac7f9201a726b6f373",
+    "src/reference/save_header.hpp": "cdf3dbc2cdb396e2706fe46165b2fbd1fe22f8fcce5853e8d94bcb59bc8bb900",
+    "src/rules/battle_random.hpp": "2a49f612c7d318ecc3711a405fc5969ea6f0ecaa8bc7603bf49d46464eee7426",
+    "src/rules/combat_inputs.hpp": "1ec04c1d0cd4eae66735c454bbd44c1b4c409ef1a98c6dfd4a7a6d256622b0da",
+    "src/rules/damage.hpp": "d70b016f847b4affd7a694af8f0301384ae832b15e99c08a1cb782c5cce449c3",
+    "src/rules/hex_grid.hpp": "2d628059db6cc0b7c7a0769371b8a4e776ccbe37f5df7bca92e4981118746296",
+    "tests/attack_samples_test.cpp": "896f7a267dc4fe21dddbc84fcf9e0f21cba76e82544691b3ac622b768fa6be3b",
+    "tests/battle_data_test.cpp": "36224e4951cd736f1f2518590e56e2c1481a7c890dace2dcbcdff081b301750a",
+    "tests/battle_random_test.cpp": "cfdbe1177a65703cf90dcf79fbe61234c4e817154e2fd832d86bef9a36121eee",
+    "tests/combat_catalog_test.cpp": "84bf53b2718badfcd39aecbc7035990d7de103753d285abe542d940cad6e27d3",
+    "tests/combat_inputs_test.cpp": "f946f9d649829c1985f338c595406cd12d62f4b335cc3ad007f32062573c577f",
+    "tests/combat_query_fixture.cpp": "b53f9eaf20500c43124cf710720c7209391a7b123b9be69ffa2225dc555a9fc8",
+    "tests/controlled_samples_test.cpp": "15e271cfd1cd020acd67afbfcdc9734a143a07d987f4f916e33aeffd1551f53e",
+    "tests/damage_test.cpp": "94ecc6ed17a4a9ddb2ffb241202941a750bdda9e1a8bd3595c2cdd59ef7a616a",
+    "tests/reference_corpus_test.cpp": "fa8729876a3fe58687bf7d5fdf60e61c59328a6008bb86d69236583035822b8f",
+    "tests/save_header_test.cpp": "6ca180d9ce8379fc4297cac8a995b65a7e202118d0b69a22ca2dfda3dfa3ef84",
+    "tools/compile_army_lookup_fixture.py": "c225aafdf900e43dccfd7d5df4f66b65573a83956034928db8c0f844ec07112b",
+    "tools/compile_combat_fixture.py": "54b15b13946fba25d8c71f2eaf3319479b40009bf3277b35f08b66630a703733",
+    "tools/compile_combat_catalog.py": "5b7249795e22426f1d667231ba801b1e6e9e362785fb6651f2abe92fb65defbf"
+  },
+  "original_query": {
+    "reference": "Original-signed 1.4.50 (27), dedicated EW4M0_20261110 x86_64",
+    "method": "Direct statically inspected getters on paused original, not a natural gameplay trace",
+    "provenance": {
+      "kind": "provenance",
+      "pid": 11399,
+      "fridaVersion": "17.15.3",
+      "baseSha256": "d8e57c5723dc008cdc94ab63e70630edf5b61566b9c4fd8727ba2e85f5e94288",
+      "harnessSha256": "795ff5f6bd0538427abfa36cd51e37be6a277f5e0354c81ed3507e2b2c61bf95",
+      "scriptSha256": "7643335ab8e796167420a19c7289a94fe2b173f2d3b82e6e0a6c8897bae2927c",
+      "scope": "Read-only getters and country identities on paused original; no state/argument/result replacement"
+    },
+    "rng_before": "db0ef178ba9ed30c",
+    "rng_after": "db0ef178ba9ed30c",
+    "distinct_countries": [
+      {
+        "id": 0,
+        "relationshipGroup": 1,
+        "name": "fra",
+        "armyName": "fra",
+        "ai": 0,
+        "defense": 0
+      },
+      {
+        "id": 1,
+        "relationshipGroup": 4,
+        "name": "che",
+        "armyName": "che",
+        "ai": 1,
+        "defense": 0
+      },
+      {
+        "id": 2,
+        "relationshipGroup": 2,
+        "name": "spa",
+        "armyName": "spa",
+        "ai": 1,
+        "defense": 0
+      },
+      {
+        "id": 3,
+        "relationshipGroup": 2,
+        "name": "pie",
+        "armyName": "pie",
+        "ai": 1,
+        "defense": 0
+      },
+      {
+        "id": 4,
+        "relationshipGroup": 2,
+        "name": "gbr",
+        "armyName": "gbr",
+        "ai": 1,
+        "defense": 0
+      }
+    ],
+    "country_saved_fields_matched": 5,
+    "saved_tile_owners_matched": 441,
+    "army_lookups": 2244,
+    "present_army_lookups": 1394,
+    "terrain_mappings": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        4,
+        3
+      ],
+      [
+        5,
+        3
+      ],
+      [
+        6,
+        3
+      ],
+      [
+        7,
+        4
+      ],
+      [
+        8,
+        5
+      ],
+      [
+        9,
+        6
+      ]
+    ],
+    "units": 34,
+    "scenario_generals": 10,
+    "defense_values": 4410,
+    "neighbor_sets": 459,
+    "distance_pairs": 324
+  },
+  "content": {
+    "schema": "EW4-COMBAT-CATALOG 1",
+    "army_sets": 9,
+    "aliases": 24,
+    "armies": 369,
+    "commanders": 588,
+    "items": 228,
+    "terrain_types": 7,
+    "terrain_ids": 10,
+    "construction_types": 5,
+    "construction_levels": 20,
+    "installations": 3
+  },
+  "validation": {
+    "windows": "12/12 CTests passed after full build",
+    "emulator_x86_64": "Full catalog and original lookup fixture, then complete provider queries using loaded XML definitions passed",
+    "phone_arm64": "Embedded parser/error cases, country identity/aura boundaries, five prior battle calculations passed; no original data accessed",
+    "negative_control": "Changed France type 5 grade 0 weapon from 2 to 5; comparison rejected fra/5/0 with exit 1",
+    "determinism": "Two independent Python exports are byte-identical",
+    "android_dynamic_dependencies": [
+      "libm.so",
+      "libdl.so",
+      "libc.so"
+    ],
+    "preserved_saves": {
+      "game5": "878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6",
+      "game6": "316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d"
+    }
+  },
+  "correction": "Original country+0 is a relationship group shared by distinct countries, not a unique country ID. Runtime country state is now separately keyed; aura compares groups.",
+  "excluded": "country-query.jsonl fixed-length labels include padding; provider-fixture-v2.txt and army-lookups.txt are superseded intermediate fixture schemas. Use combat-query-v2.txt and army-lookups-v2.txt.",
+  "limits": [
+    "Only verified combat fields are imported; counts do not establish complete gameplay semantics.",
+    "Scenario commander base abilities/items/active count validated for ten observed commanders; HQ progression and attachment HP/movement not integrated.",
+    "Nonzero cross-country aura and per-country extra defense remain static/synthetic, not naturally observed effects.",
+    "Authoritative world/battle initialization, player action chain, AI strategy, UI, persistence and playable APK remain outstanding.",
+    "Read-only query object addresses are valid only for recorded PID lifetime; do not reuse after restart."
+  ],
+  "local_artifacts": [
+    {
+      "path": "work/ew4-runtime/instrumented-04/army-lookups-v2.txt",
+      "bytes": 58597,
+      "sha256": "c81afec33d97e1d3b169f3890b96fba026b57709643c2ba069bea6cfab41b82e"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-04/army-lookups.txt",
+      "bytes": 58542,
+      "sha256": "5a4d9ab43ae9a8f582e459c7e599cdb8e84a8852cd958e3d70a4f93150f83616"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-04/catalog-query.jsonl",
+      "bytes": 413440,
+      "sha256": "01370f603c48a3d92bfa70972da0ab28b758da4def6bdbf5f1588f6d347893ac"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-04/catalog-terrain-query.jsonl",
+      "bytes": 413551,
+      "sha256": "c2de586aa42e849a7e1f21546e40e6f20848ed3ddc12a5314907dda3b6f561a6"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-04/combat-catalog-corrupt-weapon.txt",
+      "bytes": 37525,
+      "sha256": "fbd521226b0963f805d5a217f306dda7df9656d70994ff0bdbbb622eea683fdc"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-04/combat-catalog-reproduced.txt",
+      "bytes": 37525,
+      "sha256": "04cf80927a8e65f7af98480521cad3870ad1a7ae8d770408e7005596a355b064"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-04/combat-catalog-v1.txt",
+      "bytes": 37525,
+      "sha256": "04cf80927a8e65f7af98480521cad3870ad1a7ae8d770408e7005596a355b064"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-04/combat-query-v2.txt",
+      "bytes": 103807,
+      "sha256": "d8a435f5e04db43fe65ba04e93baced974fb54f1cf3f81d3d227062cbfe9c640"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-04/country-query-bounded.jsonl",
+      "bytes": 221940,
+      "sha256": "7aae0bc2cb66fbaee74c420fdc008eed8b4d24212f7ba40f639cb760a158f437"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-04/country-query.jsonl",
+      "bytes": 260314,
+      "sha256": "8df8d4d0e08881cebbcc443d4793ee7a9716a1eb067fa74669a1f675103222f3"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-04/provider-fixture-v2.txt",
+      "bytes": 103787,
+      "sha256": "f8f3ab6978d46f6464106afe46212069126171f7d4ca256e6d2328816eb1d748"
+    },
+    {
+      "path": "work/ew4-tools/country_query.py",
+      "bytes": 5535,
+      "sha256": "795ff5f6bd0538427abfa36cd51e37be6a277f5e0354c81ed3507e2b2c61bf95"
+    },
+    {
+      "path": "work/ew4-tools/country_query.js",
+      "bytes": 5344,
+      "sha256": "61148c000178c77287dea4ef8e1d832b4147677771655dbdb610f20f0e27d358"
+    },
+    {
+      "path": "work/ew4-tools/country_query-fixed-length-label-failed.js",
+      "bytes": 5016,
+      "sha256": "83a6c30b3cf92a3c47451e63d4b14f51d55f828d252172c4a3d12c980bf677bf"
+    },
+    {
+      "path": "work/ew4-tools/catalog_query.py",
+      "bytes": 5535,
+      "sha256": "795ff5f6bd0538427abfa36cd51e37be6a277f5e0354c81ed3507e2b2c61bf95"
+    },
+    {
+      "path": "work/ew4-tools/catalog_query.js",
+      "bytes": 6051,
+      "sha256": "f89729dc7aba57f3b10fb3c075b2a11d2bfca425d96007f3625b426a81c7c8d2"
+    },
+    {
+      "path": "work/ew4-tools/catalog_terrain_query.py",
+      "bytes": 5535,
+      "sha256": "795ff5f6bd0538427abfa36cd51e37be6a277f5e0354c81ed3507e2b2c61bf95"
+    },
+    {
+      "path": "work/ew4-tools/catalog_terrain_query.js",
+      "bytes": 6175,
+      "sha256": "7edf62f0a912b057ee58d93f5da4e70ee63c3b85cb29846d858110005290e928"
+    },
+    {
+      "path": "work/ew4-tools/validate_catalog.py",
+      "bytes": 4286,
+      "sha256": "55188c3cc8458642313e2dd53c65e3e287dc789134f9ce869c97b6627b607841"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/map-country-army-readers.txt",
+      "bytes": 24907,
+      "sha256": "c5346a72997bc84a31a0a02ee7f8509d5f47d4ad35d4982b497873b95cc09f8a"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-army-loader-xrefs.txt",
+      "bytes": 213,
+      "sha256": "ecea6e94161f8d88dde19a3a840903c1cd6522dfdd99dc68455d8d260c7d4d18"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/x86-army-definition-loading.txt",
+      "bytes": 93415,
+      "sha256": "8dd2c19e974b69b8c9bca6ce254ac826a0abed7741ea944cb5ebf6a1adae90d0"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/arm64-general-initialization.txt",
+      "bytes": 21800,
+      "sha256": "7b0d0d256385b21ccb3b22481077e7249565c3a9213bc2430879d30ddd36d203"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/def_army.xml",
+      "bytes": 63731,
+      "sha256": "3052ed92a42248d9c87c94f52679bd98a94257abdc80129581b36afa14caf585"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/def_commander.xml",
+      "bytes": 169069,
+      "sha256": "e4093ca1f38e4a443110a994cd7b6504c99087624bd83c44c173403595841308"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/def_item.xml",
+      "bytes": 21002,
+      "sha256": "ded737008eef2b8fefd1347d65d0e3fc9f051e82eb88f71bf2200247e9b80adc"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/def_mapterrain.xml",
+      "bytes": 3046,
+      "sha256": "f7af626674c92dca0309cad7cadabf5e93bc13a425c9a71893d543918f653fa1"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/def_terraintype.xml",
+      "bytes": 811,
+      "sha256": "456b04d7cc998511b764666cb94d8122e3f71fbaa3f14d9eacdd02c1105c48a5"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/def_construction.xml",
+      "bytes": 4920,
+      "sha256": "3363881729dcbe39e134c1261d317e8b0d307ab86f78380d8b6cbc0295253793"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/def_installation.xml",
+      "bytes": 406,
+      "sha256": "10a3f3cde9b81414582ea150119fdcc3b908f94888a6b09862d9604821caa731"
+    },
+    {
+      "path": "work/ew4-build/host/Release/combat-catalog-test.exe",
+      "bytes": 80384,
+      "sha256": "95c023fd86cfe4fc5676e9641dd9a09b548acc64228f4ec130b1ae8a4ecf8f8c"
+    },
+    {
+      "path": "work/ew4-build/host/Release/combat-inputs-test.exe",
+      "bytes": 119296,
+      "sha256": "c9206f68765102ea5fbcda77be4c042dacf2af79facaa9712905ab3e7a18803f"
+    },
+    {
+      "path": "work/ew4-build/android-x86_64/combat-catalog-test",
+      "bytes": 1711616,
+      "sha256": "19edda9e89d393d8db6bc0b5b8778e28b8f84350fc0d54e84e60a9bd033651fc"
+    },
+    {
+      "path": "work/ew4-build/android-x86_64/combat-inputs-test",
+      "bytes": 2614824,
+      "sha256": "92895df3ad3cf0d6eee376dbab6a66360c80001c685c6daee0312ad40cd72461"
+    },
+    {
+      "path": "work/ew4-build/android-arm64/combat-catalog-test",
+      "bytes": 1800144,
+      "sha256": "792fa3466754a040f0b09cce0b28a261502d3f3d5f074c6da74ea12eaeda9bf8"
+    },
+    {
+      "path": "work/ew4-build/android-arm64/combat-inputs-test",
+      "bytes": 2743344,
+      "sha256": "30cb78a4cc178ac6db17025d78078cf32ed287dc17110bfd903db23390112564"
+    },
+    {
+      "path": "work/ew4-build/catalog-android-arm64-build.log",
+      "bytes": 235,
+      "sha256": "af924f9d4f55bab45a10067c9c8ee6a37d7f62c1190f5501e36c16e6f5c489b2"
+    },
+    {
+      "path": "work/ew4-build/catalog-android-x86_64-build.log",
+      "bytes": 235,
+      "sha256": "af924f9d4f55bab45a10067c9c8ee6a37d7f62c1190f5501e36c16e6f5c489b2"
+    },
+    {
+      "path": "work/ew4-build/catalog-arm64-test.log",
+      "bytes": 2003,
+      "sha256": "2961a331b665c185a3ec49035db8d3af990c82c26ad3c30c90ddad87e130fbdc"
+    },
+    {
+      "path": "work/ew4-build/catalog-dependencies.log",
+      "bytes": 7212,
+      "sha256": "adbb8e39ab7060703b00b1a50e335b9f6ec246c94b640578aab22572aeea7d6a"
+    },
+    {
+      "path": "work/ew4-build/catalog-determinism.log",
+      "bytes": 416,
+      "sha256": "f2f78cabd5f93348c811d45babd11d1873bc2538180efbc02161a3cd34dd1b1e"
+    },
+    {
+      "path": "work/ew4-build/catalog-host-build.log",
+      "bytes": 2083,
+      "sha256": "65272575e5a09400e0f8008e096e55a3dfe1a5b1b983447231312d16a237c50e"
+    },
+    {
+      "path": "work/ew4-build/catalog-host-test.log",
+      "bytes": 1945,
+      "sha256": "b4e58f30ec92f46418294d275537feb11224d98def17a1ffb0d36a5f884c98e8"
+    },
+    {
+      "path": "work/ew4-build/catalog-negative-control.log",
+      "bytes": 427,
+      "sha256": "bd4522175a5bf5bc0f45854828f3ea547a1b9afad49b6c4d43f8b07daa53b0b5"
+    },
+    {
+      "path": "work/ew4-build/catalog-preserved-saves.log",
+      "bytes": 406,
+      "sha256": "a655487b39e838e7a48d9bbe27d59dcd1e6ddcbf6882ab91c987ee7ce3bc43ed"
+    },
+    {
+      "path": "work/ew4-build/catalog-x86_64-test.log",
+      "bytes": 4059,
+      "sha256": "33dd8b264be4966dc904aab18d27ab046a979ca522767f685e1a1ad3b3ca5f5a"
+    }
+  ]
+}

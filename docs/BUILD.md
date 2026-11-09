@@ -67,3 +67,5 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 ## 战斗输入与地图查询对照
 
 `combat-inputs-test`默认验证五组从定义/局面到伤害的真实案例及合成例外；配置 `EW4_REFERENCE_COMBAT_INPUTS=<绝对夹具路径>` 后增加原版输入查询测试。本轮已配置时共九项CTest。私有夹具生成、证据级别和未接通的运行链见 [COMBAT-INPUTS.md](COMBAT-INPUTS.md)。此生成器仅为测试适配，不是发行内容流水线。
+
+最新夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；连同既有私有语料，当前Windows共12项CTest。无任何私有输入时运行6项内嵌测试。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。

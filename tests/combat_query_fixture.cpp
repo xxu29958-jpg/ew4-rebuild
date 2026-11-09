@@ -1,4 +1,5 @@
 #include "rules/combat_inputs.hpp"
+#include "content/combat_catalog.hpp"
 
 #include <bit>
 #include <fstream>
@@ -37,17 +38,18 @@ void equal(bool condition, const std::string& label, int tile) {
 }
 } // namespace
 
-void verify_query_fixture(const char* path) {
+void verify_query_fixture(const char* path, const char* catalog_path) {
     std::ifstream stream(path);
     if (!stream) throw std::runtime_error("Private original query fixture not found");
     expect(stream, "EW4-COMBAT-QUERY");
-    if (read<int>(stream) != 1) throw std::runtime_error("Unsupported query fixture version");
+    if (read<int>(stream) != 2) throw std::runtime_error("Query fixture version 2 requires distinct country identities");
     expect(stream, "GRID");
     const int width = read<int>(stream);
     const int height = read<int>(stream);
     CombatSnapshot state{{width, height}, {}, {}};
     state.tiles.resize(static_cast<std::size_t>(state.grid.tile_count()));
     CombatDefinitions data;
+    std::map<int, std::string> army_countries;
     for (int count = section(stream, "TERRAIN_TYPES"); count > 0; --count) {
         const int id = read<int>(stream);
         data.terrain_penalties.emplace(id, penalties(stream));
@@ -96,8 +98,12 @@ void verify_query_fixture(const char* path) {
     }
     for (int count = section(stream, "COUNTRIES"); count > 0; --count) {
         const int id = read<int>(stream);
+        const int relationship_group = read<int>(stream);
         const bool ai = read<bool>(stream);
-        state.countries.emplace(id, CombatCountrySnapshot{ai, read<float>(stream)});
+        if (!state.countries.emplace(id, CombatCountrySnapshot{relationship_group, ai, read<float>(stream)}).second) {
+            throw std::runtime_error("Duplicate country identity in query fixture");
+        }
+        army_countries.emplace(id, read<std::string>(stream));
     }
     for (int count = section(stream, "TILES"); count > 0; --count) {
         const int id = read<int>(stream);
@@ -132,6 +138,30 @@ void verify_query_fixture(const char* path) {
             unit.commander = general;
         }
         state.tiles.at(static_cast<std::size_t>(id)).unit = unit;
+    }
+    if (catalog_path) {
+        std::ifstream catalog_stream(catalog_path);
+        if (!catalog_stream) throw std::runtime_error("Private combat catalog not found");
+        const auto catalog = ew4::content::read_combat_catalog(catalog_stream);
+        for (auto& tile : state.tiles) {
+            if (!tile.unit) continue;
+            if (!tile.country) throw std::runtime_error("Observed unit has no country");
+            auto& unit = *tile.unit;
+            const auto& observed = data.armies.at(unit.definition_index);
+            const auto* loaded = catalog.find_army(army_countries.at(*tile.country), observed.type, observed.grade);
+            if (!loaded) throw std::runtime_error("Observed army missing from loaded catalog");
+            unit.definition_index = loaded->definition_index;
+            if (unit.commander) {
+                const auto initial = catalog.make_scenario_commander(unit.commander->definition_id);
+                if (initial.abilities != unit.commander->abilities || initial.items != unit.commander->items
+                    || initial.active_skill_count != unit.commander->active_skill_count) {
+                    throw std::runtime_error("Scenario commander initialization differs from original query");
+                }
+            }
+        }
+        // All subsequent damage-input queries consume independently loaded XML
+        // definitions; none use the captured definition values as implementation.
+        data = catalog.definitions;
     }
     const auto units = section(stream, "UNIT_CHECKS");
     for (int count = 0; count < units; ++count) {

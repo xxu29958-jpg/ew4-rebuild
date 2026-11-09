@@ -22,6 +22,8 @@
 
 证据说明见 [SAVE-FORMAT.md](SAVE-FORMAT.md)、[BATTLE-FORMAT.md](BATTLE-FORMAT.md)、[COMBAT-EVIDENCE.md](COMBAT-EVIDENCE.md) 与 `evidence/baseline/`。
 
+- 已建立独立XML战斗目录→C++加载→伤害输入的链路，导入369兵种、588将领、228物品及战斗地形定义。2244次国家/类型/等级查找、10项地形映射与原版匹配；完整目录替换捕获定义后，34支部队和4410项减免等查询仍一致。修正关系分组被误当国家ID的问题，五国现在分别保存状态。见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
+
 私有源码仓库已经建立并推送首个实现提交 `f05e9c6`。当前唯一工作账本：
 
 - [#1 BTL 与存档负载](https://github.com/xxu29958-jpg/ew4-rebuild/issues/1)
@@ -31,13 +33,13 @@
 - [#5 模拟器 Google 服务环境调查](https://github.com/xxu29958-jpg/ew4-rebuild/issues/5)
 - [#6 原版读档将领舍入掉兵](https://github.com/xxu29958-jpg/ew4-rebuild/issues/6)
 
-当前验证：Windows九项CTest通过；完整输入查询夹具在x86_64模拟器通过，内嵌输入解析/五组战斗在手机ARM64通过，见 `combat-input-validation.json`。此前新增伤害数值测试在Android x86_64和手机ARM64通过，哈希见 `evidence/baseline/damage-validation.json`。此前Android x86_64随机重放与三组攻击样本通过；手机ARM64独立随机重放通过。源文件、二进制、输入和日志哈希见 `evidence/baseline/combat-validation.json`，观察过程见 `combat-trace.json`。此前Android完整语料/加载移动和手机合成结构测试见 `payload-validation.json`，仍作为相应源树的历史记录。
+当前验证：Windows十二项CTest通过；完整战斗目录/2244次原版查找/加载内容后的输入查询在x86_64模拟器通过，内嵌解析/国家关系反例/五组战斗在手机ARM64通过，见 `content-validation.json`。此前输入解析验证见 `combat-input-validation.json`，伤害数值验证见 `damage-validation.json`，随机/攻击与结构读取验证见 `combat-validation.json`、`payload-validation.json`；这些保留为相应源树的历史记录。
 
 ## 当前验证边界
 
 没有独立可玩 APK。C++结构读取、随机算术和显式输入的伤害数值计算不等于完整游戏内核、存档兼容或迁移能力。未分类记录语义、原始游戏全功能清点、完整伤害公式与例外、AI决策、长局、完整征服、全部事件/成长/技能、性能P95与M0风险闭环均未完成。
 
-手机原安装及私有存档保持原状；仅在独立 `/data/local/tmp/ew4-header-probe-20261110` 和 `ew4-combat-probe-20261110` 放置并执行不读取玩家数据的C++测试程序。原包非debuggable，不能用run-as取得手机私有存档。不能宣称已备份。原版动态观察只在隔离模拟器进行。
+手机原安装及私有存档保持原状；仅在独立 `/data/local/tmp/ew4-header-probe-20261110`、`ew4-combat-probe-20261110` 和 `ew4-content-probe-20261110` 放置并执行不读取玩家数据的C++测试程序。原包非debuggable，不能用run-as取得手机私有存档。不能宣称已备份。原版动态观察只在隔离模拟器进行。
 
 现有研究版桥接是既存成果，当前合同下尚未补齐所有商品发放及重启读回验收。不会把既存 APK 或以前的启动成功提升为全项目完成。
 
@@ -45,7 +47,7 @@
 
 1. 继续定位已分段负载中116/108/44字节记录、国家扩展、地图覆盖及兵种定义的消费者；已有国家资源、兵力和位置读取。用已建立的“先保存运行态基准”实验方法调查攻击、撤销、招募，避免把读档换算混入行动差异。
 2. 核对六个征服入口及 `def_battlelist.xml` 消费者；调查 `def_conquestlist.xml` 12条缺失文件引用是否为遗留死数据，不能据此删减功能或制造12个剧本。
-3. 已有数值核心和输入解析，下一步把原版内容/保存数据接入独立运行态，核对进攻资格、行动提交、回合内恢复及扣兵/死亡/占领结算。静态发现的攻城炮反击建筑格不对称须实测。原版函数从已定位的ARM64 0x81108 / x86_64 0x80e80继续核对伤害的兵种、地形、科技、将领/技能消费者，以及反击资格与结算事件；追踪内部随机状态的播种、命令重放和保存策略。海岸炮台byte25变化尚未解释。随后接通自研行动链并取证AI使用。
+3. 已有数值核心、输入解析与战斗内容目录，下一步把BTL/保存数据接入独立权威局面，核对国家身份映射、地图覆盖、场景/HQ将领初始化和兵力换算，再接通进攻资格、行动提交、回合内恢复及扣兵/死亡/占领结算。静态发现的攻城炮反击建筑格不对称须实测；追踪内部随机状态的播种、命令重放和保存策略。海岸炮台byte25变化尚未解释。随后接通自研行动链并取证AI使用。
 4. 在真实结构与规则可验证后构建 M1 自研地图操作、回合、攻击、技能、AI、胜负及恢复完整链。
 
 ## 已知环境观察
@@ -56,6 +58,6 @@
 
 专用模拟器 `emulator-5582` / `EW4M0_20261110` 当前停在原始版回合3保存面板，槽6为本轮AI回合后（Treville162、2623敌舰与3104岸防炮死亡），此前槽6均有冻结副本。槽5仍是移动后/攻击前源档，槽4为未移动控制；槽3为新加载槽5后、攻击前控制。槽1/2保留；被复用的研究槽均先有本地冻结副本。全部Frida附加会话已退出，分析服务和端口转发仍在专用AVD；继续前复核进程与设备。root adbd仅属于该隔离AVD，手机未改root状态。
 
-原始包：`../../work/ew4-reference/archive-20261024/ew4-base.apk`及两个分包；手机冻结：`../../work/ew4-reference/phone-20261110-01/`。运行证据：`../../work/ew4-runtime/original-01/`、`original-02/`、`original-03/`、`instrumented-01/`、`instrumented-02/`、`instrumented-03/`。静态证据：`../../work/ew4-analysis/phone-20261110-01/`。观察器入口：`tools/observe_reference.py`；失败Stalker日志保留但不计成功证据。继续使用已有基线，不重建环境。
+原始包：`../../work/ew4-reference/archive-20261024/ew4-base.apk`及两个分包；手机冻结：`../../work/ew4-reference/phone-20261110-01/`。运行证据：`../../work/ew4-runtime/original-01/`、`original-02/`、`original-03/`、`instrumented-01/`、`instrumented-02/`、`instrumented-03/`、`instrumented-04/`。静态证据：`../../work/ew4-analysis/phone-20261110-01/`。观察器入口：`tools/observe_reference.py`；失败Stalker日志保留但不计成功证据。继续使用已有基线，不重建环境。
 
 不启用自动发行。最终验收依 CONTRACT-v0.1.md，由 Owner 明确签收。

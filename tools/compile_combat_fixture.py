@@ -21,7 +21,7 @@ def compile_fixture(assets, capture, output):
     if snapshot["rngBefore"] != snapshot["rngAfter"]:
         raise ValueError("Query unexpectedly changed the original RNG")
     tiles = snapshot["tiles"]
-    lines = ["EW4-COMBAT-QUERY 1", f"GRID {snapshot['width']} {snapshot['height']}"]
+    lines = ["EW4-COMBAT-QUERY 2", f"GRID {snapshot['width']} {snapshot['height']}"]
 
     def row(*values):
         lines.append(" ".join(str(value) for value in values))
@@ -81,12 +81,17 @@ def compile_fixture(assets, capture, output):
     for tile in tiles:
         country = tile["country"]
         if country:
+            if "relationshipGroup" not in country or "name" not in country:
+                raise ValueError("Capture lacks distinct country identity and relationship group; obtain a new query")
             if country["id"] in countries and countries[country["id"]] != country:
                 raise ValueError("Country has conflicting authoritative values")
             countries[country["id"]] = country
     row("COUNTRIES", len(countries))
     for index, country in sorted(countries.items()):
-        row(index, country["ai"], country["defense"])
+        name = country["armyName"]
+        if not name.isascii() or not name.isalpha():
+            raise ValueError("Country army name is not a bounded ASCII label")
+        row(index, country["relationshipGroup"], country["ai"], country["defense"], name)
 
     row("TILES", len(tiles))
     for tile in tiles:

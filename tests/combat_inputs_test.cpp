@@ -4,7 +4,7 @@
 #include <iostream>
 #include <stdexcept>
 
-void verify_query_fixture(const char* path);
+void verify_query_fixture(const char* path, const char* catalog);
 
 namespace {
 using namespace ew4::rules;
@@ -36,7 +36,8 @@ CombatDefinitions definitions() {
 }
 
 CombatSnapshot position() {
-    return {{79, 68}, std::vector<CombatTileSnapshot>(79 * 68), {{1, {false, 0}}, {2, {true, 0}}}};
+    return {{79, 68}, std::vector<CombatTileSnapshot>(79 * 68),
+            {{1, {1, false, 0}}, {2, {2, true, 0}}, {3, {1, true, 0.2f}}}};
 }
 
 void place(CombatSnapshot& state, int tile_id, int owner, int terrain, CombatUnitSnapshot unit) {
@@ -123,6 +124,13 @@ void effects_and_boundaries() {
     input = resolve_damage_unit(state, data, 2702);
     require(input.adjacent_attack == 3 && input.adjacent_defense == 8,
             "Aura function, stacking or target filtering changed");
+    state.tiles[2623].country = 3;
+    input = resolve_damage_unit(state, data, 2702);
+    require(input.adjacent_attack == 3 && input.adjacent_defense == 8,
+            "A distinct country in the same relationship group lost its aura");
+    require(tile_defense_reduction(state, data, 2623, ArmyCategory::infantry, false) == 0.2f
+            && tile_defense_reduction(state, data, 2702, ArmyCategory::infantry, false) == 0.0f,
+            "Allied countries shared authoritative AI defense state");
     state.tiles[2623].country = 2;
     state.tiles[2781].active = false;
     input = resolve_damage_unit(state, data, 2702);
@@ -203,11 +211,11 @@ void geometry() {
 
 int main(int argc, char** argv) {
     try {
-        if (argc > 2) throw std::invalid_argument("Usage: combat-inputs-test [private-query-fixture]");
+        if (argc > 3) throw std::invalid_argument("Usage: combat-inputs-test [private-query-fixture [combat-catalog]]");
         original_cases();
         effects_and_boundaries();
         geometry();
-        if (argc == 2) verify_query_fixture(argv[1]);
+        if (argc >= 2) verify_query_fixture(argv[1], argc == 3 ? argv[2] : nullptr);
         std::cout << "PASS: definition-to-damage exchanges, active effects, defenses, counter eligibility and geometry\n";
         return 0;
     } catch (const std::exception& error) {

@@ -84,11 +84,14 @@ std::int32_t adjacent_bonus(const CombatSnapshot& position, const CombatDefiniti
                             std::int32_t tile_id, int function) {
     const auto& tile = tile_at(position, tile_id);
     if (!tile.country || !tile.unit) return 0;
+    const auto& owner = definition(position.countries, *tile.country, "country");
     std::int64_t sum = 0;
     for (const auto neighbor : position.grid.neighbors(tile_id)) {
         if (neighbor < 0) continue;
         const auto& candidate = tile_at(position, neighbor);
-        if (candidate.active && candidate.country == tile.country && candidate.unit) {
+        if (candidate.active && candidate.country && candidate.unit) {
+            const auto& neighbor_owner = definition(position.countries, *candidate.country, "country");
+            if (neighbor_owner.relationship_group != owner.relationship_group) continue;
             // The original aura consumers do not filter the item's target category.
             sum += equipment_bonus(definitions, *candidate.unit, function, std::nullopt);
         }

@@ -59,7 +59,13 @@ struct CombatUnitSnapshot {
     std::optional<CommanderSnapshot> commander;
 };
 
-struct CombatCountrySnapshot { bool ai_controlled; float defense_bonus; };
+struct CombatCountrySnapshot {
+    // Original country +0 / serialized country +16. Several distinct countries
+    // can share this group; it must never be the key for authoritative state.
+    std::int32_t relationship_group;
+    bool ai_controlled;
+    float defense_bonus;
+};
 struct ConstructionSnapshot { std::int32_t type; std::int32_t level; };
 struct CombatTileSnapshot {
     bool active = false;
