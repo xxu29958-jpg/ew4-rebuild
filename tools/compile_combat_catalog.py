@@ -28,7 +28,7 @@ PENALTIES = ["penalty_infantry", "penalty_cavalry", "penalty_artillery"]
 
 
 def compile_catalog(assets, output):
-    lines = ["EW4-COMBAT-CATALOG 2"]
+    lines = ["EW4-COMBAT-CATALOG 3"]
 
     def row(*values):
         tokens = [str(value) for value in values]
@@ -89,6 +89,11 @@ def compile_catalog(assets, output):
             raise ValueError("Construction levels must be contiguous and ordered")
         row(CONSTRUCTIONS[construction.attrib["type"]], len(levels),
             *(int(level.attrib["avoid"]) for level in levels))
+    row("CONSTRUCTION_SUPPLY", len(constructions))
+    for construction in constructions:
+        levels = list(construction)
+        row(CONSTRUCTIONS[construction.attrib["type"]], len(levels),
+            *(int(level.attrib["supply"]) for level in levels))
     installations = xml("def_installation.xml")
     row("INSTALLATIONS", len(installations))
     for installation in installations:

@@ -1,0 +1,28 @@
+#pragma once
+
+#include "rules/battle_random.hpp"
+#include "rules/combat_inputs.hpp"
+
+namespace ew4::rules {
+
+std::int32_t commander_strength_bonus(const CombatUnitSnapshot& unit);
+std::int32_t commander_movement_bonus(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions);
+void restore_unit_strength(CombatUnitSnapshot& unit, std::int32_t amount);
+
+struct UnitTurnRefresh {
+    bool cooldown_expired;
+    bool scheduled_behavior_applied;
+};
+
+// Full authoritative unit reset. Cooldown expiry also asks the future renderer
+// to reset its pose; rendering is not allowed to own the timer or action state.
+UnitTurnRefresh begin_unit_turn(CombatUnitSnapshot& unit, const CombatDefinitions& definitions,
+                               const CombatCountrySnapshot& country, std::int32_t round);
+
+// One tile's original end sequence: recovery, unit fire/actions, own morale
+// neighborhood, building degradation and ground fire. Country scheduling,
+// income, events and victory processing remain outside this operation.
+void finish_tile_turn(CombatSnapshot& position, const CombatDefinitions& definitions,
+                      std::int32_t tile, BattleRandom& random);
+
+} // namespace ew4::rules

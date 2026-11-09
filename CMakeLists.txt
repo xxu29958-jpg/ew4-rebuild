@@ -10,6 +10,7 @@ add_library(ew4_rules STATIC
     src/rules/unit_progression.cpp
     src/rules/morale.cpp
     src/rules/fire.cpp
+    src/rules/unit_turn.cpp
 )
 target_include_directories(ew4_rules PUBLIC src)
 target_compile_features(ew4_rules PUBLIC cxx_std_20)
@@ -48,6 +49,22 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(unit-turn-test tests/unit_turn_test.cpp)
+    target_include_directories(unit-turn-test PRIVATE tools)
+    target_link_libraries(unit-turn-test PRIVATE ew4_content)
+    add_test(NAME unit-turn-recovery-and-reset COMMAND unit-turn-test)
+    set(EW4_TURN_MATRIX "" CACHE FILEPATH "Private isolated original turn observations")
+    set(EW4_TURN_NATURAL "" CACHE FILEPATH "Private natural original turn observations")
+    if(EW4_TURN_MATRIX)
+        add_test(NAME original-unit-turn-matrix COMMAND unit-turn-test "${EW4_TURN_MATRIX}")
+    endif()
+    if(EW4_TURN_NATURAL)
+        if(NOT EW4_COMBAT_CATALOG OR NOT EW4_POSITION_WORLD)
+            message(FATAL_ERROR "Natural turn replay requires catalog and world")
+        endif()
+        add_test(NAME original-natural-unit-turn COMMAND unit-turn-test "${EW4_TURN_NATURAL}"
+                 "${EW4_COMBAT_CATALOG}" "${EW4_POSITION_WORLD}")
+    endif()
     add_executable(fire-test tests/fire_test.cpp)
     target_include_directories(fire-test PRIVATE tools)
     target_link_libraries(fire-test PRIVATE ew4_content)

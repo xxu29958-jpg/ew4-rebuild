@@ -38,7 +38,7 @@
 
 ## 自研数据与真实消费者
 
-`tools/compile_combat_catalog.py`导出`EW4-COMBAT-CATALOG 2`；`src/content/combat_catalog.*`以C++20读取。覆盖369条兵种、588名将领、228件物品、7种地形类型、10个地形ID及59个variant的n、5种建筑的20个等级及3种工事。只导入已分类战斗字段；数量代表加载覆盖，不代表全部功能语义验收。
+`tools/compile_combat_catalog.py`当前导出`EW4-COMBAT-CATALOG 3`；`src/content/combat_catalog.*`以C++20读取。覆盖369条兵种、588名将领、228件物品、7种地形类型、10个地形ID及59个variant的n、5种建筑的20个等级及3种工事。v3增加建筑supply，并把兵种基础兵力/移动的权威定义供加载和回合共用；动态将领保留军衔、爵位。详见[UNIT-TURN.md](UNIT-TURN.md)。只导入已分类字段；数量代表加载覆盖，不代表全部功能语义验收。
 
 别名共享同一份不可变兵种定义。缺失国家按已证实规则回退others；缺失等级返回空；越界类型/等级、重复ID、别名断链、将领引用缺失物品、截断及尾随数据明确失败。格式中军衔、爵位、训练和地形移动费用已保存，尚未接入完整成长/移动消费者。
 
@@ -46,7 +46,7 @@
 
 ## 验证及复现
 
-内容加载首轮（catalog v1）Windows完整12项CTest通过；该段及content-validation.json为历史资格，当前14项及catalog v2资格见POSITION-LOADING。Android x86_64模拟器通过完整目录、2244次查找、10地形映射及加载内容后的全查询对照；手机ARM64通过内嵌内容解析/错误输入、五组既有伤害和国家关系反例。手机仅运行独立测试ELF，没有读取玩家数据或放入原版资源。两个ABI测试只依赖libc/libm/libdl。
+内容加载首轮（catalog v1）Windows完整12项CTest通过；该段及content-validation.json为历史资格，后续14项及catalog v2历史资格见POSITION-LOADING。Android x86_64模拟器通过完整目录、2244次查找、10地形映射及加载内容后的全查询对照；手机ARM64通过内嵌内容解析/错误输入、五组既有伤害和国家关系反例。手机仅运行独立测试ELF，没有读取玩家数据或放入原版资源。两个ABI测试只依赖libc/libm/libdl。
 
 重复导出得到字节相同目录；将法国机枪weapon由2故意改成5，原版对照在`fra/5/0`报错并退出1。没有放宽断言或跳过失败。精确源文件、二进制、输入与日志哈希见`evidence/baseline/content-validation.json`。
 

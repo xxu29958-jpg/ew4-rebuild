@@ -58,12 +58,12 @@ rules::CommanderSnapshot CombatCatalog::make_scenario_commander(std::int32_t id)
     const auto active = static_cast<std::int32_t>(std::count_if(skills.begin(), skills.end(), [](int skill) { return skill >= 0; }));
     // Original initializer counts nonnegative slots. Skill consumers then inspect
     // a prefix of that length; do not compact or reorder noncontiguous slots.
-    return {id, profile.abilities, active, profile.items};
+    return {id, profile.abilities, active, profile.items, profile.rank, profile.nobility_rank};
 }
 
 CombatCatalog read_combat_catalog(std::istream& stream) {
     expect(stream, "EW4-COMBAT-CATALOG");
-    require(read<int>(stream) == 2, "Combat catalog version 2 required (terrain variants)");
+    require(read<int>(stream) == 3, "Combat catalog version 3 required (construction supply)");
     CombatCatalog result;
     auto& definitions = result.definitions;
     for (int sets = section(stream, "ARMY_SETS"); sets > 0; --sets) {
@@ -77,8 +77,8 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
             army.grade = read<int>(stream);
             ArmyProfile profile;
             profile.definition_index = definitions.armies.size();
-            profile.base_strength = read<int>(stream);
-            profile.movement = read<int>(stream);
+            army.base_strength = read<int>(stream);
+            army.movement = read<int>(stream);
             army.minimum_attack = read<int>(stream);
             army.maximum_attack = read<int>(stream);
             army.weapon = read<int>(stream);
@@ -89,7 +89,7 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
                     "Invalid army type or grade in catalog");
             require(category >= 0 && category <= 4 && army.weapon >= 0 && army.weapon <= 5,
                     "Invalid army category or weapon in catalog");
-            require(profile.base_strength > 0 && profile.movement >= 0 && profile.consumption >= 0,
+            require(army.base_strength > 0 && army.movement >= 0 && profile.consumption >= 0,
                     "Invalid army strength, movement or consumption in catalog");
             require(army.minimum_attack >= 0 && army.maximum_attack >= 0 && army.minimum_range >= 0
                     && army.maximum_range >= army.minimum_range, "Invalid army attack or range in catalog");
@@ -158,6 +158,15 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
         require(id >= 0 && id <= 4 && !levels.empty(), "Invalid construction type or empty levels");
         require(definitions.construction_avoid.emplace(id, std::move(levels)).second, "Duplicate construction type");
     }
+    for (int remaining = section(stream, "CONSTRUCTION_SUPPLY"); remaining > 0; --remaining) {
+        const auto id = read<int>(stream);
+        std::vector<std::int32_t> levels;
+        for (int level = count(stream); level > 0; --level) levels.push_back(read<int>(stream));
+        require(definitions.construction_avoid.contains(id)
+                && levels.size() == definitions.construction_avoid.at(id).size(), "Supply levels differ from construction definition");
+        require(definitions.construction_supply.emplace(id,std::move(levels)).second, "Duplicate construction supply type");
+    }
+    require(definitions.construction_supply.size() == definitions.construction_avoid.size(), "Missing construction supply");
     for (int remaining = section(stream, "INSTALLATIONS"); remaining > 0; --remaining) {
         const auto id = read<int>(stream);
         require(id >= 0 && id <= 2, "Invalid installation ID");

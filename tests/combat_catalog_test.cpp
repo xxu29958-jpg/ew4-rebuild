@@ -11,7 +11,7 @@ void require(bool condition, const char* message) {
 }
 
 const std::string synthetic =
-    "EW4-COMBAT-CATALOG 2\n"
+    "EW4-COMBAT-CATALOG 3\n"
     "ARMY_SETS 2\n"
     "others 1\n0 0 0 50 4 2 8 0 1 1 3\n"
     "test 1\n0 0 0 60 6 3 9 0 1 1 4\n"
@@ -22,6 +22,7 @@ const std::string synthetic =
     "TERRAIN_IDS 1\n0 0\n"
     "TERRAIN_VARIANTS 1\n0 2 1 3\n"
     "CONSTRUCTIONS 1\n0 1 3\n"
+    "CONSTRUCTION_SUPPLY 1\n0 1 2\n"
     "INSTALLATIONS 1\n0 20 0 0\nEND\n";
 
 void rejects(std::string input) {
@@ -36,7 +37,9 @@ void embedded() {
     std::istringstream stream(synthetic);
     const auto catalog = ew4::content::read_combat_catalog(stream);
     require(catalog.find_army("ally", 0, 0) == catalog.find_army("test", 0, 0), "Alias did not share its definition");
-    require(catalog.find_army("unlisted", 0, 0)->base_strength == 50, "Unknown country did not use others");
+    require(catalog.definitions.armies.at(catalog.find_army("unlisted", 0, 0)->definition_index).base_strength == 50,
+            "Unknown country did not use others");
+    require(catalog.definitions.construction_supply.at(0) == std::vector<std::int32_t>{2}, "Construction supply lost");
     require(catalog.find_army("test", 0, 1) == nullptr, "Absent grade acquired a fallback unit");
     bool rejected = false;
     try { (void)catalog.find_army("test", 22, 0); }
@@ -50,6 +53,15 @@ void embedded() {
     rejects(synthetic.substr(0, synthetic.find("INSTALLATIONS")));
     rejects(synthetic + "unconsumed\n");
     auto bad = synthetic;
+    bad.replace(bad.find("CATALOG 3"), 9, "CATALOG 2");
+    rejects(bad);
+    bad = synthetic;
+    bad.replace(bad.find("CONSTRUCTION_SUPPLY 1\n0 1 2"), 27, "CONSTRUCTION_SUPPLY 0\n");
+    rejects(bad);
+    bad = synthetic;
+    bad.replace(bad.find("CONSTRUCTION_SUPPLY 1\n0 1 2"), 27, "CONSTRUCTION_SUPPLY 2\n0 1 2\n0 1 2\n");
+    rejects(bad);
+    bad = synthetic;
     bad.replace(bad.find("ally test"), 9, "ally absent");
     rejects(bad);
     bad = synthetic;
@@ -92,7 +104,7 @@ void original(const char* catalog_path, const char* expected_path) {
         ++present;
         const auto& army = catalog.definitions.armies.at(profile->definition_index);
         const std::array<int, 11> actual{
-            army.type, static_cast<int>(army.category), army.grade, profile->base_strength, profile->movement,
+            army.type, static_cast<int>(army.category), army.grade, army.base_strength, army.movement,
             army.minimum_attack, army.maximum_attack, army.weapon, army.minimum_range, army.maximum_range, profile->consumption};
         for (const auto value : actual) {
             if (value != read<int>(expected)) {

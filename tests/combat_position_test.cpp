@@ -24,8 +24,8 @@ struct Synthetic {
     reference::WorldMap world{3, 2, std::vector<std::array<std::byte, 12>>(6)};
     reference::BattleData battle{};
     Synthetic() {
-        catalog.definitions.armies.push_back({0, rules::ArmyCategory::infantry, 0, 1, 5, 0, 1, 1});
-        catalog.army_sets["others"][{0, 0}] = {0, 100, 6, 1};
+        catalog.definitions.armies.push_back({0, rules::ArmyCategory::infantry, 0, 1, 5, 0, 1, 1, 100, 6});
+        catalog.army_sets["others"][{0, 0}] = {0, 1};
         catalog.commander_profiles[900] = {2, 1, 0, {0, 0, 0, 0, 0, 0, 3}, {-1, -1}};
         catalog.definitions.commanders[900] = {{-1, -1, -1, -1}};
         catalog.definitions.terrain_type_by_id = {{0, 0}, {2, 3}, {8, 5}};
@@ -74,6 +74,18 @@ void embedded() {
     data.battle.armies[0].raw[23] = std::byte{2};
     rejects(data, "Invalid saved attack flag");
     data.battle.armies[0].raw[23] = std::byte{0};
+    data.battle.armies[0].raw[24] = std::byte{1};
+    data.battle.armies[0].raw[20] = std::byte{200};
+    data.battle.armies[0].raw[30] = std::byte{255};
+    put(data.battle.armies[0].raw,28,-7,2);
+    const auto turn_state = data.unit();
+    require(turn_state.recovery_requested && turn_state.behavior == 200 && turn_state.pending_behavior == 255
+            && turn_state.behavior_round == -7 && turn_state.commander->rank == 2 && turn_state.commander->nobility_rank == 1,
+            "Saved recovery, behavior signedness or general ranks lost");
+    data.battle.armies[0].raw[24] = std::byte{0};
+    data.battle.armies[0].raw[20] = std::byte{0};
+    data.battle.armies[0].raw[30] = std::byte{0};
+    put(data.battle.armies[0].raw,28,0,2);
     data.battle.armies[0].raw[31] = std::byte{3};
     data.battle.armies[0].raw[22] = std::byte{1};
     data.battle.tile_states.resize(1);
@@ -231,7 +243,7 @@ void original(char** argv) {
         const auto& army = catalog.definitions.armies.at(unit.definition_index);
         const auto owner = position.tiles.at(static_cast<std::size_t>(id)).country.value();
         const auto* profile = catalog.find_army(saved.battle.countries.at(static_cast<std::size_t>(owner)).army_country_name(), army.type, army.grade);
-        const std::array<int, 17> fields{army.type, static_cast<int>(army.category), army.grade, profile->base_strength, profile->movement,
+        const std::array<int, 17> fields{army.type, static_cast<int>(army.category), army.grade, army.base_strength, army.movement,
             army.minimum_attack, army.maximum_attack, army.weapon, army.minimum_range, army.maximum_range, profile->consumption,
             unit.strength, unit.maximum_strength, unit.morale, unit.veteran_level, unit.fort_cooldown, unit.movement};
         for (const auto value : fields) equal(value == read<int>(expected), "Definition/loaded field");

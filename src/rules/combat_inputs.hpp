@@ -21,6 +21,8 @@ struct ArmyDefinition {
     std::int32_t weapon;
     std::int32_t minimum_range;
     std::int32_t maximum_range;
+    std::int32_t base_strength = 0;
+    std::int32_t movement = 0;
 };
 
 struct CommanderDefinition { std::array<std::int32_t, 4> skills; };
@@ -39,6 +41,7 @@ struct CombatDefinitions {
     std::map<std::int32_t, std::int32_t> terrain_type_by_id;
     std::map<std::int32_t, DefensePenalties> terrain_penalties;
     std::map<std::int32_t, std::vector<std::int32_t>> construction_avoid;
+    std::map<std::int32_t, std::vector<std::int32_t>> construction_supply;
     std::map<std::int32_t, DefensePenalties> installation_penalties;
 };
 
@@ -47,6 +50,8 @@ struct CommanderSnapshot {
     std::array<std::int32_t, 7> abilities;
     std::int32_t active_skill_count;
     std::array<std::int32_t, 2> items;
+    std::int32_t rank = 0;
+    std::int32_t nobility_rank = 0;
 };
 
 struct CombatUnitSnapshot {
@@ -59,7 +64,7 @@ struct CombatUnitSnapshot {
     std::optional<CommanderSnapshot> commander;
     std::int32_t movement = 0;
     // Original +0x5a / saved army byte 23. Set for spent/disabled attacks;
-    // resetting this flag belongs to the (not yet implemented) turn executor.
+    // begin_unit_turn resets it; country/round scheduling remains separate.
     bool attack_blocked = false;
     // Unspent damage toward the next veteran level (+0x38, saved army +8).
     // Calculated damage is credited, including damage beyond the target's HP.
@@ -71,6 +76,12 @@ struct CombatUnitSnapshot {
     std::int32_t morale_situation = 0; // 0 none, 1 opposed enemies, 2 surrounded.
     std::int32_t fire = 0; // Unit +0x4c / saved army byte31; intensity, not a timer.
     bool transported = false; // Unit +0x59 / saved army byte22.
+    bool recovery_requested = false; // Unit +0x5b / saved army byte24.
+    // Preserved codes, not yet a complete AI behavior model. Original reset
+    // publishes pending_behavior on exactly behavior_round, then clears it.
+    std::int32_t behavior = 0; // +0x64 / saved byte20, unsigned.
+    std::int32_t pending_behavior = 0; // +0x68 / saved byte30, unsigned.
+    std::int32_t behavior_round = 0; // +0x6c / saved signed word28.
 };
 
 struct CombatCountrySnapshot {

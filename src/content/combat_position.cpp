@@ -1,6 +1,7 @@
 #include "content/combat_position.hpp"
 #include "reference/binary.hpp"
 #include "rules/morale.hpp"
+#include "rules/unit_turn.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -36,24 +37,6 @@ void rescale_strength(CombatUnitSnapshot& unit, int maximum) {
     unit.strength = std::min(unit.strength, maximum);
 }
 
-int commander_movement(const CombatUnitSnapshot& unit, const CombatCatalog& catalog, ArmyCategory category) {
-    const auto& general = *unit.commander;
-    std::int64_t bonus = general.abilities[6];
-    if (category == ArmyCategory::navy) {
-        bonus = commander_has_skill(catalog.definitions, unit, 18) ? 1 : 0;
-    } else if (category == ArmyCategory::artillery && commander_has_skill(catalog.definitions, unit, 6)) {
-        bonus += 2;
-    }
-    for (const auto id : general.items) {
-        if (id < 0) continue;
-        const auto& item = catalog.definitions.items.at(id);
-        if (item.function == 9 && (item.target_category == -1 || item.target_category == static_cast<int>(category))) {
-            bonus += item.value;
-        }
-    }
-    return checked_int(bonus, "commander movement");
-}
-
 CombatUnitSnapshot initialize_unit(const reference::ArmyRecord& record, const reference::CountryRecord& country,
                                    const CombatCatalog& catalog) {
     const auto* profile = catalog.find_army(country.army_country_name(), record.type_index(), record.grade());
@@ -69,24 +52,24 @@ CombatUnitSnapshot initialize_unit(const reference::ArmyRecord& record, const re
     unit.morale_duration = binary::i8(record.raw[15]);
     unit.transported = byte(record.raw[22]) != 0;
     unit.fire = binary::i8(record.raw[31]);
-    rescale_strength(unit, profile->base_strength);
+    unit.recovery_requested = byte(record.raw[24]) != 0;
+    unit.behavior = byte(record.raw[20]);
+    unit.pending_behavior = byte(record.raw[30]);
+    unit.behavior_round = binary::i16(record.raw,28);
+    rescale_strength(unit, definition.base_strength);
     if (record.commander_id() >= 0) {
         if (byte(record.raw[18]) != 0) throw std::invalid_argument("HQ commander source is not implemented");
         const int id = record.commander_id();
         unit.commander = catalog.make_scenario_commander(id);
-        // Frozen ARM64 0x18f220. Rank 2 really gives 25, rank 3 gives 20.
-        constexpr std::array<int, 15> rank_strength{5, 10, 25, 20, 28, 36, 44, 54, 64, 74, 86, 98, 110, 125, 150};
-        const int rank = catalog.commander_profiles.at(id).rank;
-        if (rank < 0 || rank >= static_cast<int>(rank_strength.size())) throw std::invalid_argument("Commander rank outside HP table");
-        const int maximum = checked_int(std::int64_t{profile->base_strength} + rank_strength.at(static_cast<std::size_t>(rank)), "commander HP");
+        const int maximum = checked_int(std::int64_t{definition.base_strength} + commander_strength_bonus(unit), "commander HP");
         rescale_strength(unit, maximum);
     }
     // Attachment resets any positive movement to the full definition value,
     // even with no commander. Spent or negative saved movement is not refilled.
     if (unit.movement > 0) {
-        unit.movement = profile->movement;
+        unit.movement = definition.movement;
         if (unit.movement > 0 && unit.commander) {
-            unit.movement = checked_int(std::int64_t{unit.movement} + commander_movement(unit, catalog, definition.category), "unit movement");
+            unit.movement = checked_int(std::int64_t{unit.movement} + commander_movement_bonus(unit, catalog.definitions), "unit movement");
         }
     }
     unit.movement = std::max(unit.movement, 0);
