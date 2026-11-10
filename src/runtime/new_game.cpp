@@ -5,9 +5,12 @@
 #include <stdexcept>
 
 namespace ew4::runtime {
+std::string select_battle_music(GameState &game) {
+    return "battle" + std::to_string(game.platform_random.draw(4) + 1) + ".mp3";
+}
 GameState new_game(const reference::BattleData &battle, const reference::WorldMap &world,
                    const content::CombatCatalog &catalog, std::string content_id, int mode, int chosen_country,
-                   std::uint32_t seed, const CampaignTechnologyLevels* technology) {
+                   std::uint32_t seed, const CampaignTechnologyLevels *technology) {
     if (mode != 1 && mode != 2 && mode != 4)
         throw std::invalid_argument("Only offline scenario modes are supported");
     GameState next;

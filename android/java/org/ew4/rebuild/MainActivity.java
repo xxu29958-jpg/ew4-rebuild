@@ -426,7 +426,8 @@ public final class MainActivity extends Activity {
                        next.getInt("food") + (next.getBoolean("ai") ? "　敌军行动中" : "　玩家回合"));
         map.update(next, !previous.equals(next.optString("session", lastSlot)));
         if (audio != null && !starting && homeMenu == null)
-            audio.scene(next.optString("session", lastSlot), next.optInt("ended", -1));
+            audio.scene(next.optString("session", lastSlot), next.optInt("ended", -1),
+                        next.optString("music"), next.optLong("musicSequence"));
         int selected = next.getInt("selected");
         int[] tile = map.tiles.get(selected);
         if (hud != null)
@@ -542,7 +543,7 @@ public final class MainActivity extends Activity {
         if (hud != null)
             hud.setPaused(true);
         if (audio != null)
-            audio.scene("", -1);
+            audio.scene("", -1, "", 0);
         homeMenu = new ScenarioMenu(this, map.art, snapshot, labels, new ScenarioMenu.Actions() {
             public void start(String file, int country) { MainActivity.this.start(file, country); }
             public void countries(String file, ScenarioMenu target) { chooseCountry(file, target); }

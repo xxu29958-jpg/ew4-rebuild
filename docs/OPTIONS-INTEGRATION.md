@@ -2,6 +2,8 @@
 
 2026-11-11，phase47，父提交 `cd1c7b1b2c36014660848f01f05e3426951a7e5a`。现场材料在 `work/ew4-runtime/instrumented-47`，收据为 `evidence/baseline/options-validation.json`，剩余缺口沿用 [Issue #3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)。本增量完成设置消费者，不代表原版全部显示及随机时序已经等价。
 
+后续状态：phase47记录的音乐共享随机消费者及进入时点已由 [phase48](MUSIC-ENTRY.md) 接入和验证；下文保留phase47当时的实现边界，最新构建见该增量。
+
 ## 原证据与独立实现
 
 冻结 `layout-640h.xml/form_option` 的360×218布局包含音乐、音效、五档速度和地图网格。`global_data.xml/SettingDatas` 默认50/50/2/关闭；音量原消费者 `0xca1d0/0xca1f0` 除以100。设置入口 `0x3b410` 读当前值，`0x3b110` 确认保存，`0x3afe0` 取消时恢复音量与网格。当前独立窗复用原面板、滑块、速度格及复选素材，C++位图字体继续复用。

@@ -139,8 +139,8 @@ final class BattleAudio {
         }
     }
 
-    void scene(String session, int ended) {
-        String key = session + (ended == 0 ? ":defeat" : "");
+    void scene(String session, int ended, String selectedMusic, long sequence) {
+        String key = session + ":" + sequence + (ended == 0 ? ":defeat" : "");
         if (key.equals(musicSession))
             return;
         musicSession = key;
@@ -149,13 +149,15 @@ final class BattleAudio {
             music = null;
         }
         prepared = false;
-        if (session.isEmpty() || session.startsWith("tutorial")) {
+        if (session.isEmpty() || selectedMusic.isEmpty()) {
             musicFile = "";
             stop();
             return;
         }
-        // Audio selection never consumes the authoritative game random stream.
-        musicFile = ended == 0 ? "defeat_music.mp3" : "battle" + (new Random().nextInt(4) + 1) + ".mp3";
+        // C++ chooses once and commits its random-state change before publishing this event.
+        if (!selectedMusic.matches("battle[1-4]\\.mp3"))
+            throw new IllegalArgumentException("Invalid battle music event");
+        musicFile = ended == 0 ? "defeat_music.mp3" : selectedMusic;
         MediaPlayer next = new MediaPlayer();
         music = next;
         try (AssetFileDescriptor asset = context.getAssets().openFd("visual/" + musicFile)) {

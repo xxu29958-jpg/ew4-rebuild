@@ -21,6 +21,8 @@ content::CombatCatalog catalog;
 std::map<std::string, std::string> strings;
 std::set<std::string> scenarios;
 std::string pack_id, profile_id, current_slot;
+std::string battle_music;
+std::uint64_t music_sequence = 0;
 runtime::AcademyCatalog academy;
 runtime::CampaignCatalog campaigns;
 runtime::CampaignTechnologyCatalog technology;
@@ -302,6 +304,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         notice = loaded.recovered_from_corruption   ? "已从上一份有效总部记录恢复"
                  : loaded.interrupted_write_present ? "已恢复总部；上次写入未完成"
                                                     : "总部进度已加载";
+        battle_music.clear();
+        music_sequence = 0;
         std::istringstream index(asset_text("scenario-files.txt"));
         for (std::string line; std::getline(index, line);) {
             if (!line.empty() && line.back() == '\r')
@@ -362,8 +366,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             if (game || career)
                 persist();
             fs::create_directories(saves / slot);
+            const auto music = runtime::select_battle_music(next);
             const auto written = persistence::save_game(saves / slot, next, catalog.definitions, 0);
             game = std::move(next);
+            battle_music = music;
+            ++music_sequence;
             current_slot = slot;
             generation = written;
             selected = -1;
@@ -382,6 +389,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             runtime::start_conquest_battle(candidate, std::move(next), slot, conquests, name);
         else
             runtime::start_career_battle(candidate, std::move(next), slot);
+        const auto music = runtime::select_battle_music(*candidate.battle);
         // Preserve the outgoing battle as an explicitly isolated historical session.
         // A failed archive or profile commit leaves the previous career authoritative.
         if (career->battle) {
@@ -403,6 +411,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
         current_slot = "@career";
         selected = -1;
         presentation = "null";
+        battle_music = music;
+        ++music_sequence;
         notice = "新开局已保存";
         log_position("new-game");
     });
@@ -417,24 +427,22 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             auto loaded = persistence::load_career(career_directory, pack_id, profile_id, catalog.definitions);
             if (!loaded.saved)
                 throw std::runtime_error("没有可恢复的总部进度");
-            career = std::move(loaded.saved->state);
-            career_generation = loaded.saved->generation;
+            auto candidate = loaded.saved->state;
+            runtime::initialize_campaign_progress(candidate, campaigns);
+            runtime::initialize_conquest_progress(candidate, conquests);
+            runtime::initialize_campaign_technology(candidate, technology);
+            runtime::synchronize_campaign_technology(candidate, campaigns);
+            runtime::settle_campaign_battle(candidate, campaigns);
+            runtime::settle_conquest_battle(candidate, conquests);
+            const auto music = candidate.battle ? runtime::select_battle_music(*candidate.battle) : "";
+            auto written = loaded.saved->generation;
+            if (candidate != loaded.saved->state)
+                written = persistence::save_career(career_directory, candidate, catalog.definitions, written);
+            career = std::move(candidate);
+            career_generation = written;
             game.reset();
-            runtime::initialize_campaign_progress(*career, campaigns);
-            const bool changed = runtime::initialize_conquest_progress(*career, conquests);
-            auto synchronized = *career;
-            runtime::initialize_campaign_technology(synchronized, technology);
-            runtime::synchronize_campaign_technology(synchronized, campaigns);
-            if (synchronized != *career) {
-                const auto written = persistence::save_career(career_directory, synchronized,
-                                                              catalog.definitions, career_generation);
-                career = std::move(synchronized);
-                career_generation = written;
-            }
-            if (changed || (career->battle && career->battle->battle.player_won &&
-                            ((!career->active_campaign_file.empty() && !career->campaign_result) ||
-                             (!career->active_conquest_file.empty() && !career->conquest_result))))
-                persist();
+            battle_music = music;
+            ++music_sequence;
             current_slot = name;
             selected = -1;
             presentation = "null";
@@ -454,8 +462,14 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
         if (!loaded.saved)
             throw std::runtime_error(loaded.interrupted_write_present ? "上次写入未完成，没有已提交进度"
                                                                       : "没有可恢复进度");
-        game = std::move(loaded.saved->state);
-        generation = loaded.saved->generation;
+        auto candidate = std::move(loaded.saved->state);
+        const auto music = runtime::select_battle_music(candidate);
+        const auto written = persistence::save_game(saves / name, candidate, catalog.definitions,
+                                                    loaded.saved->generation);
+        game = std::move(candidate);
+        generation = written;
+        battle_music = music;
+        ++music_sequence;
         current_slot = name;
         selected = -1;
         presentation = "null";
@@ -934,7 +948,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
         const auto &s = state();
         const auto &country = s.position.countries.at(s.turn.current_country);
         std::ostringstream out;
-        out << "{\"headquarters\":" << headquarters << ",\"campaigns\":" << campaigns_json()
+        out << "{\"music\":" << json_quote(battle_music) << ",\"musicSequence\":" << music_sequence
+            << ",\"headquarters\":" << headquarters << ",\"campaigns\":" << campaigns_json()
             << ",\"conquest\":" << conquest_json()
             << ",\"session\":" << json_quote(game ? current_slot : career->battle_slot)
             << ",\"slot\":" << json_quote(current_slot) << ",\"round\":" << s.battle.round
