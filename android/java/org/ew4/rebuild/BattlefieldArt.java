@@ -56,8 +56,19 @@ final class BattlefieldArt {
     private Bitmap bitmap(String name) throws IOException {
         Bitmap result = bitmaps.get(name);
         if (result == null) {
-            try (InputStream input = assets.open("visual/" + name + ".png")) {
-                result = BitmapFactory.decodeStream(input);
+            String file = catalog.optJSONObject("textures").optString(name, name + ".png");
+            try (InputStream input = assets.open("visual/" + file)) {
+                if (file.endsWith(".pkm")) {
+                    ETC1Util.ETC1Texture texture = ETC1Util.createTexture(input);
+                    int width = texture.getWidth(), height = texture.getHeight();
+                    ByteBuffer pixels =
+                        ByteBuffer.allocateDirect(width * height * 2).order(ByteOrder.nativeOrder());
+                    ETC1.decodeImage(texture.getData(), pixels, width, height, 2, width * 2);
+                    result = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565);
+                    pixels.position(0);
+                    result.copyPixelsFromBuffer(pixels);
+                } else
+                    result = BitmapFactory.decodeStream(input);
             }
             if (result == null)
                 throw new IOException("Cannot decode original texture " + name);
@@ -68,6 +79,136 @@ final class BattlefieldArt {
 
     static float worldX(int id, int width) { return (id % width) * 64 - ((id / width) % 2 == 0 ? 32 : 0); }
     static float worldY(int id, int width) { return (id / width - 1) * 54; }
+
+    private String scenario(String session) {
+        int end = session.indexOf(".btl");
+        return end < 0 ? "" : session.substring(0, end + 4);
+    }
+
+    int countryColor(String session, int country) throws JSONException {
+        JSONArray colors = catalog.getJSONObject("countryColors").optJSONArray(scenario(session));
+        if (country < 0 || colors == null || country >= colors.length())
+            return Color.TRANSPARENT;
+        JSONArray rgba = colors.getJSONArray(country);
+        return Color.argb(rgba.getInt(3), rgba.getInt(0), rgba.getInt(1), rgba.getInt(2));
+    }
+
+    String countryFlag(String session, int country, String fallback) throws JSONException {
+        JSONArray flags = catalog.getJSONObject("countryFlags").optJSONArray(scenario(session));
+        return flags == null ? fallback : flags.optString(country, fallback);
+    }
+
+    void commanderMark(Canvas canvas, int id, float x, float y) throws JSONException, IOException {
+        String name = catalog.getJSONObject("commanders").getString(Integer.toString(id));
+        sprite(canvas, "commandermark", "board_smallgenerals.png", x, y);
+        sprite(canvas, "commandermark", name, x, y - 25);
+    }
+
+    void portrait(Canvas canvas, int id, RectF bounds) throws JSONException, IOException {
+        String name = catalog.getJSONObject("commanders").getString(Integer.toString(id));
+        for (String atlas : new String[] {"commanders1", "commanders2", "princesses"}) {
+            JSONArray rect = catalog.getJSONObject("atlases").getJSONObject(atlas).optJSONArray(name);
+            if (rect != null) {
+                drawRegion(canvas, atlas, rect, bounds);
+                return;
+            }
+        }
+        throw new IOException("Missing commander portrait " + name);
+    }
+
+    JSONObject hudElement(String id) throws JSONException {
+        return catalog.getJSONObject("battleHud").getJSONObject(id);
+    }
+
+    private String uiAtlas(String name) throws JSONException {
+        for (String atlas : new String[] {"image_ui", "image_recruit", "image_recruit2", "image_recruit3"})
+            if (catalog.getJSONObject("atlases").getJSONObject(atlas).has(name))
+                return atlas;
+        throw new JSONException("Missing original UI image " + name);
+    }
+
+    private void drawRegion(Canvas canvas, String atlas, JSONArray rect, RectF bounds)
+        throws JSONException, IOException {
+        int x = rect.getInt(0), y = rect.getInt(1);
+        source.set(x, y, x + rect.getInt(2), y + rect.getInt(3));
+        paint.setAlpha(255);
+        canvas.drawBitmap(bitmap(atlas), source, bounds, paint);
+    }
+
+    void uiImage(Canvas canvas, String name, RectF bounds) throws JSONException, IOException {
+        String atlas = uiAtlas(name);
+        drawRegion(canvas, atlas, catalog.getJSONObject("atlases").getJSONObject(atlas).getJSONArray(name),
+                   bounds);
+    }
+
+    void uiBox(Canvas canvas, String name, RectF bounds, int border) throws JSONException, IOException {
+        String atlas = uiAtlas(name);
+        JSONArray rect = catalog.getJSONObject("atlases").getJSONObject(atlas).getJSONArray(name);
+        int x = rect.getInt(0), y = rect.getInt(1), w = rect.getInt(2), h = rect.getInt(3);
+        int edge = Math.min(border, Math.min(w, h) / 2);
+        int[] xs = {x, x + edge, x + w - edge, x + w};
+        int[] ys = {y, y + edge, y + h - edge, y + h};
+        float[] dx = {bounds.left, bounds.left + edge, bounds.right - edge, bounds.right};
+        float[] dy = {bounds.top, bounds.top + edge, bounds.bottom - edge, bounds.bottom};
+        paint.setAlpha(255);
+        for (int row = 0; row < 3; row++)
+            for (int col = 0; col < 3; col++) {
+                source.set(xs[col], ys[row], xs[col + 1], ys[row + 1]);
+                destination.set(dx[col], dy[row], dx[col + 1], dy[row + 1]);
+                canvas.drawBitmap(bitmap(atlas), source, destination, paint);
+            }
+    }
+
+    private String glyphFont(String requested, char code) throws JSONException {
+        JSONObject fonts = catalog.getJSONObject("fonts");
+        String key = Integer.toString(code);
+        for (String name : new String[] {requested, "font_text_1", "font_text_2"})
+            if (fonts.getJSONObject(name).getJSONObject("glyphs").has(key))
+                return name;
+        return requested;
+    }
+
+    float textWidth(String font, String text) throws JSONException {
+        float width = 0;
+        for (int i = 0; i < text.length(); i++) {
+            JSONObject glyphs = catalog.getJSONObject("fonts")
+                                    .getJSONObject(glyphFont(font, text.charAt(i)))
+                                    .getJSONObject("glyphs");
+            JSONArray glyph = glyphs.optJSONArray(Integer.toString(text.charAt(i)));
+            width += glyph == null ? 14 : glyph.getInt(6);
+        }
+        return width;
+    }
+
+    void text(Canvas canvas, String font, String text, float x, float y, int color)
+        throws JSONException, IOException {
+        paint.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
+        paint.setColor(color);
+        paint.setAlpha(255);
+        try {
+            for (int i = 0; i < text.length(); i++) {
+                char code = text.charAt(i);
+                String resolved = glyphFont(font, code);
+                JSONObject glyphs = catalog.getJSONObject("fonts").getJSONObject(resolved).getJSONObject("glyphs");
+                JSONArray glyph = glyphs.optJSONArray(Integer.toString(code));
+                if (glyph == null) {
+                    missing("font:" + font + ":" + code);
+                    paint.setTextSize(14);
+                    canvas.drawText(Character.toString(code), x, y + 14, paint);
+                    x += 14;
+                    continue;
+                }
+                int gx = glyph.getInt(0), gy = glyph.getInt(1), w = glyph.getInt(2), h = glyph.getInt(3);
+                source.set(gx, gy, gx + w, gy + h);
+                float px = x + glyph.getInt(4), py = y - glyph.getInt(5);
+                destination.set(px, py, px + w, py + h);
+                canvas.drawBitmap(bitmap(resolved), source, destination, paint);
+                x += glyph.getInt(6);
+            }
+        } finally {
+            paint.setColorFilter(null);
+        }
+    }
 
     void coast(Canvas canvas, int width) throws JSONException, IOException {
         paint.setAntiAlias(false);

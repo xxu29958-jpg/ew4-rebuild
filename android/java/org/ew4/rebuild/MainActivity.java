@@ -31,6 +31,7 @@ public final class MainActivity extends Activity {
     private JSONObject labels = new JSONObject();
     private TextView status, detail;
     private MapView map;
+    private BattleHud hud;
     private boolean busy, visible, dialogShowing, aiPaused;
     private String lastSlot = "";
     private String shownResult = "";
@@ -47,38 +48,26 @@ public final class MainActivity extends Activity {
     public void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(29, 38, 41));
-        if (Build.VERSION.SDK_INT >= 30)
-            root.setOnApplyWindowInsetsListener((v, insets) -> {
-                Insets edge = insets.getInsets(WindowInsets.Type.systemBars());
-                v.setPadding(edge.left, edge.top, edge.right, edge.bottom);
-                return insets;
-            });
-        LinearLayout bar = new LinearLayout(this);
-        for (String title : new String[] {"关卡", "总部", "继续", "结束回合", "保存", "行动", "定位", "−", "＋"}) {
-            Button button = new Button(this);
-            button.setText(title);
-            button.setTextSize(12);
-            button.setMinWidth(0);
-            button.setOnClickListener(v -> toolbar(title));
-            bar.addView(button, new LinearLayout.LayoutParams(0, dp(42), 1));
-        }
-        root.addView(bar);
-        status = text(14, Color.rgb(237, 219, 168));
-        root.addView(status);
-        map = new MapView(this);
-        root.addView(map, new LinearLayout.LayoutParams(-1, 0, 1));
+        status = text(14, Color.WHITE);
         detail = text(12, Color.WHITE);
-        root.addView(detail);
+        // Status strings remain available to menus and accessibility; the battle uses original HUD artwork.
+        map = new MapView(this);
+        root.addView(map, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
-        detail.setText("独立重建 · 开发中　点选部队，蓝格移动，红格攻击；拖动地图，双指缩放");
+        hideSystemBars();
+        if (Build.VERSION.SDK_INT >= 33)
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::showBattleMenu);
         lastSlot = getPreferences(0).getString("lastSlot", "");
         try {
             scenarios = new JSONArray(readTextAsset("scenarios.json"));
             labels = new JSONObject(readTextAsset("ui-labels.json"));
             map.art = new BattlefieldArt(getAssets());
+            hud = new BattleHud(this, map.art, this::hudAction);
+            root.addView(hud, new FrameLayout.LayoutParams(-1, -1));
+            hud.update(snapshot, null, false);
         } catch (Exception e) {
             error(e.getMessage());
         }
@@ -100,6 +89,169 @@ public final class MainActivity extends Activity {
         return values == null ? fallback : values.optString(key, fallback);
     }
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private void hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30 && getWindow().getInsetsController() != null) {
+            getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
+            getWindow().getInsetsController().setSystemBarsBehavior(
+                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
+    }
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus)
+            hideSystemBars();
+    }
+    @Override
+    public void onBackPressed() {
+        showBattleMenu();
+    }
+
+    private void hudAction(String action) {
+        if (busy)
+            return;
+        if (action.equals("pause"))
+            showBattleMenu();
+        else if (action.equals("info"))
+            showUnitInfo();
+        else if (action.equals("general"))
+            showHeadquarters();
+        else if (action.equals("结束回合")) {
+            aiPaused = false;
+            if (hud != null)
+                hud.setPaused(false);
+            toolbar(action);
+        } else if (action.equals("关卡") || action.equals("总部"))
+            toolbar(action);
+        else
+            showActions(action);
+    }
+
+    private void showUnitInfo() {
+        int[] tile = map.tiles.get(snapshot.optInt("selected", -1));
+        if (tile == null)
+            return;
+        String title = tile[11] >= 0 ? label("commanders", Integer.toString(tile[11]), "将领") : "部队信息";
+        LinearLayout content = new LinearLayout(this);
+        content.setPadding(dp(20), dp(12), dp(20), dp(12));
+        if (tile[11] >= 0) {
+            View portrait = new View(this) {
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    try {
+                        map.art.portrait(canvas, tile[11], new RectF(0, 0, getWidth(), getHeight()));
+                    } catch (Exception failure) {
+                        android.util.Log.e("EW4Hud", "Portrait failed", failure);
+                    }
+                }
+            };
+            portrait.setContentDescription(title + "肖像");
+            content.addView(portrait, new LinearLayout.LayoutParams(dp(78), dp(78)));
+        }
+        TextView description = text(14, Color.DKGRAY);
+        description.setText(map.describe(tile) + "\n" + snapshot.optString("commanderInfo"));
+        content.addView(description, new LinearLayout.LayoutParams(0, -2, 1));
+        new AlertDialog.Builder(this).setTitle(title).setView(content).setPositiveButton("返回", null).show();
+    }
+
+    private void showBattleMenu() {
+        if (busy || dialogShowing || map.art == null)
+            return;
+        boolean previousPause = aiPaused;
+        aiPaused = true;
+        handler.removeCallbacks(aiStep);
+        if (hud != null)
+            hud.setPaused(true);
+        dialogShowing = true;
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        float scale = Math.min(map.getWidth() / 480f, map.getHeight() / 320f);
+        FrameLayout panel = new FrameLayout(this);
+        View background = new View(this) {
+            @Override
+            protected void onDraw(Canvas canvas) {
+                int saved = canvas.save();
+                canvas.scale(scale, scale);
+                try {
+                    map.art.uiBox(canvas, "form_back.png", new RectF(0, 0, 186, 286), 18);
+                    map.art.uiBox(canvas, "form_title.png", new RectF(0, 0, 186, 31), 12);
+                    map.art.text(canvas, "font_text_3", "暂 停", 75, 8, Color.WHITE);
+                    map.art.text(canvas, "font_text_2", "第 " + snapshot.optInt("round") + " 回合", 64, 37,
+                                 Color.DKGRAY);
+                } catch (Exception failure) {
+                    android.util.Log.e("EW4Hud", "Menu failed", failure);
+                } finally {
+                    canvas.restoreToCount(saved);
+                }
+            }
+        };
+        panel.addView(background, new FrameLayout.LayoutParams(-1, -1));
+        boolean[] resumeOnClose = {true};
+        String[] labels = {"保存", "总部", "关卡", "视野", "继续"};
+        for (int i = 0; i < labels.length; i++) {
+            String label = labels[i];
+            BattleHud.Icon button = new BattleHud.Icon(this, map.art, "btn_common_blue.png", label, label);
+            FrameLayout.LayoutParams layout =
+                new FrameLayout.LayoutParams(Math.round(100 * scale), Math.round(35 * scale));
+            layout.leftMargin = Math.round(43 * scale);
+            layout.topMargin = Math.round((59 + i * 43) * scale);
+            button.setEnabled(!label.equals("保存") || snapshot.has("slot"));
+            button.setOnClickListener(v -> {
+                resumeOnClose[0] = false;
+                dialog.dismiss();
+                if (label.equals("继续")) {
+                    aiPaused = false;
+                    if (hud != null)
+                        hud.setPaused(false);
+                    scheduleAI();
+                } else if (label.equals("保存")) {
+                    submit(() -> nativeAction(0, 0), false, () -> {
+                        Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
+                        showBattleMenu();
+                    });
+                } else if (label.equals("视野")) {
+                    new AlertDialog.Builder(this)
+                        .setTitle("视野")
+                        .setItems(new String[] {"定位己方部队", "缩小", "放大"},
+                                  (d, index) -> {
+                                      if (index == 0)
+                                          map.focusUnit();
+                                      else
+                                          map.zoomBy(index == 1 ? .8f : 1.25f);
+                                  })
+                        .setNegativeButton("返回", null)
+                        .show();
+                } else
+                    toolbar(label);
+            });
+            panel.addView(button, layout);
+        }
+        BattleHud.Icon close = new BattleHud.Icon(this, map.art, "button_close.png", "关闭暂停菜单", "");
+        FrameLayout.LayoutParams closeLayout =
+            new FrameLayout.LayoutParams(Math.round(23 * scale), Math.round(23 * scale));
+        closeLayout.leftMargin = closeLayout.topMargin = Math.round(4 * scale);
+        close.setOnClickListener(v -> dialog.dismiss());
+        panel.addView(close, closeLayout);
+        dialog.setContentView(panel);
+        dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        dialog.getWindow().setLayout(Math.round(186 * scale), Math.round(286 * scale));
+        dialog.setOnDismissListener(d -> {
+            dialogShowing = false;
+            if (resumeOnClose[0])
+                aiPaused = previousPause;
+            if (hud != null)
+                hud.setPaused(aiPaused);
+            hideSystemBars();
+            scheduleAI();
+        });
+        dialog.show();
+        dialog.getWindow().setLayout(Math.round(186 * scale), Math.round(286 * scale));
+    }
     private TextView text(int size, int color) {
         TextView view = new TextView(this);
         view.setTextSize(size);
@@ -150,6 +302,8 @@ public final class MainActivity extends Activity {
         if (busy)
             return;
         busy = true;
+        if (hud != null)
+            hud.update(snapshot, map.tiles.get(snapshot.optInt("selected", -1)), true);
         worker.execute(() -> {
             String failure, data;
             try {
@@ -177,6 +331,8 @@ public final class MainActivity extends Activity {
                         detail.setText(next.optString("notice"));
                         map.tiles.clear();
                         map.invalidate();
+                        if (hud != null)
+                            hud.update(next, null, false);
                     }
                 } catch (Exception e) {
                     error("读取显示状态失败：" + e.getMessage());
@@ -225,6 +381,8 @@ public final class MainActivity extends Activity {
         map.update(next, !previous.equals(next.optString("session", lastSlot)));
         int selected = next.getInt("selected");
         int[] tile = map.tiles.get(selected);
+        if (hud != null)
+            hud.update(next, tile, false);
         String info = next.optString("notice");
         if (tile != null)
             info = "地块 " + selected + "　" + map.describe(tile) + "　" + info;
@@ -519,10 +677,14 @@ public final class MainActivity extends Activity {
     }
     private void chooseCountry(String file) {
         busy = true;
+        if (hud != null)
+            hud.update(snapshot, map.tiles.get(snapshot.optInt("selected", -1)), true);
         worker.execute(() -> {
             String data = nativeCountries(file);
             runOnUiThread(() -> {
                 busy = false;
+                if (hud != null)
+                    hud.update(snapshot, map.tiles.get(snapshot.optInt("selected", -1)), false);
                 try {
                     JSONArray countries = new JSONArray(data);
                     String[] names = new String[countries.length()];
@@ -713,7 +875,8 @@ public final class MainActivity extends Activity {
             .setNegativeButton("返回", null)
             .show();
     }
-    private void showActions() {
+    private void showActions() { showActions(""); }
+    private void showActions(String group) {
         if (!snapshot.has("slot"))
             return;
         if (snapshot.optBoolean("ai")) {
@@ -728,12 +891,14 @@ public final class MainActivity extends Activity {
         if (cards != null)
             for (int i = 0; i < cards.length(); i++) {
                 JSONArray card = cards.optJSONArray(i);
+                if (!group.isEmpty() && !BattleHud.cardGroup(card).equals(group))
+                    continue;
                 int id = card.optInt(0);
                 String name = label("cards", Integer.toString(id), "行动 " + id);
                 names.add(name + "　金币 " + card.optInt(3) + " / 工业 " + card.optInt(4));
                 actions.add(new int[] {4, id});
             }
-        if (tavern != null)
+        if (tavern != null && (group.isEmpty() || group.equals("bar")))
             for (int i = 0; i < tavern.length(); i++) {
                 JSONArray offer = tavern.optJSONArray(i);
                 names.add(label("commanders", Integer.toString(offer.optInt(1)), "将领 " + offer.optInt(1)) +
@@ -742,7 +907,8 @@ public final class MainActivity extends Activity {
                 actions.add(new int[] {6, offer.optInt(0)});
             }
         JSONArray consumables = snapshot.optJSONArray("consumables");
-        for (int i = 0; consumables != null && i < consumables.length(); ++i) {
+        for (int i = 0;
+             consumables != null && (group.isEmpty() || group.equals("item")) && i < consumables.length(); ++i) {
             JSONArray item = consumables.optJSONArray(i);
             String effect = item.optInt(2) == 8   ? "恢复 " + item.optInt(3) + " 兵力"
                             : item.optInt(2) == 6 ? "提升士气"
@@ -777,6 +943,8 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
+        hideSystemBars();
+        map.invalidate();
         if (snapshot.has("slot"))
             submit(() -> {
                 String failure = lifecycleSaveError;
@@ -941,11 +1109,13 @@ public final class MainActivity extends Activity {
                 if (px < clip.left - 40 || px > clip.right + 40 || py < clip.top - 40 || py > clip.bottom + 40)
                     continue;
                 tileShape(px, py);
-                // Country tint remains a presentation approximation pending original palette binding.
-                int tint =
-                    t[2] < 0 ? 0xffc1b59e : Color.HSVToColor(new float[] {(t[2] * 71 + 165) % 360, .16f, .86f});
-                paint.setColorFilter(new PorterDuffColorFilter(tint, PorterDuff.Mode.MULTIPLY));
+                paint.setColorFilter(null);
+                paint.setColor(Color.WHITE);
                 canvas.drawPath(hex, paint);
+                paint.setShader(null);
+                paint.setColor(art.countryColor(snapshot.optString("session"), t[2]));
+                canvas.drawPath(hex, paint);
+                paint.setShader(art.ground);
             }
             paint.setShader(null);
             paint.setColorFilter(null);
@@ -959,7 +1129,8 @@ public final class MainActivity extends Activity {
                 canvas.translate(px, py);
                 art.terrain(canvas, t[0], width);
                 art.building(canvas, t, snapshot.optString("session"));
-                String nation = visualCountries.optString(Integer.toString(t[2]), "");
+                String nation = art.countryFlag(snapshot.optString("session"), t[2],
+                                                visualCountries.optString(Integer.toString(t[2]), ""));
                 if (t[9] >= 0 && !nation.isEmpty()) {
                     art.sprite(canvas, "buildings", "flagpole.png", -15, -27);
                     art.sprite(canvas, "buildings", nation + "1.png", -15, -27);
@@ -1008,8 +1179,7 @@ public final class MainActivity extends Activity {
                         canvas.drawText(Integer.toString(t[5]), 0, 25, paint);
                         paint.clearShadowLayer();
                         if (t[11] >= 0) {
-                            paint.setColor(0xffffd55a);
-                            canvas.drawCircle(17, -28, 4, paint);
+                            art.commanderMark(canvas, t[11], 16, -16);
                         }
                     }
                     canvas.restoreToCount(tileSave);

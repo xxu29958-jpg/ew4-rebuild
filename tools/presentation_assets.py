@@ -52,7 +52,8 @@ def write_png(path, image):
 
 def atlas(source, name):
     root = ET.fromstring('<root>' + (source / (name + '.xml')).read_text(encoding='utf-8-sig') + '</root>')
-    return {e.attrib['name']: [int(e.attrib.get(k, 0)) for k in ('x', 'y', 'w', 'h', 'refx', 'refy')]
+    return {e.attrib['name']: [float(e.attrib.get(k, 0)) if k.startswith('ref') else int(e.attrib.get(k, 0))
+                              for k in ('x', 'y', 'w', 'h', 'refx', 'refy')]
             for e in root.find('Images')}
 
 
@@ -113,7 +114,8 @@ def stage_presentation(source, target):
         record(source / name)
         shutil.copyfile(source / name, target / name)
 
-    metadata = {'armyNames': ARMY_NAMES, 'atlases': {}, 'motions': {}, 'maps': {}, 'buildingStyles': {}}
+    metadata = {'armyNames': ARMY_NAMES, 'atlases': {}, 'motions': {}, 'maps': {}, 'buildingStyles': {},
+                'countryColors': {}, 'countryFlags': {}, 'fonts': {}, 'textures': {}}
     # Preserve 64-pixel source cells and their 1-pixel filtering gutter.
     # The displayed interior is 62 pixels; IDs select a 4x4 atlas, row-major.
     for map_id, world in ((1, 'europe'), (2, 'america')):
@@ -147,6 +149,9 @@ def stage_presentation(source, target):
         metadata['buildingStyles'][path.name] = {
             str(struct.unpack_from('<h', data, start + i*16)[0]): data[start + i*16+7]
             for i in range(header[7]) if data[start + i*16+4] != 255}
+        metadata['countryColors'][path.name] = [list(data[72+i*180+64:72+i*180+68]) for i in range(header[6])]
+        metadata['countryFlags'][path.name] = [data[72+i*180+24:72+i*180+40].split(b'\0')[0].decode('ascii')
+                                               for i in range(header[6])]
     record(source / 'def_motion.xml')
     for unit in ET.parse(source / 'def_motion.xml').getroot():
         a = unit.attrib
@@ -166,11 +171,42 @@ def stage_presentation(source, target):
         metadata['atlases'][name] = sprites
         record(source / (name + '.xml'))
         copy(name + '.png')
-    for name in ('buildings', 'tiles'):
+    for name in ('buildings', 'tiles', 'commandermark', 'image_ui', 'image_recruit', 'image_recruit2', 'image_recruit3'):
         record(source / (name + '.xml'))
         metadata['atlases'][name] = atlas(source, name)
         copy(name + '.png')
     copy('map_pt.pkm')
+    record(source / 'def_commander.xml')
+    metadata['commanders'] = {e.attrib['id']: e.attrib['name'] + '.png'
+                              for e in ET.parse(source / 'def_commander.xml').getroot()}
+    portrait_atlases = ('commanders1', 'commanders2', 'princesses')
+    for name in portrait_atlases:
+        record(source / (name + '.xml'))
+        metadata['atlases'][name] = atlas(source, name)
+        metadata['textures'][name] = name + '.pkm'
+        copy(name + '.pkm')
+    for name in metadata['commanders'].values():
+        if name not in metadata['atlases']['commandermark'] or not any(
+                name in metadata['atlases'][atlas] for atlas in portrait_atlases):
+            raise ValueError(f'Commander image missing from original portrait atlases: {name}')
+    for name, relative in [('font_char_3', 'font_char_3'), ('font_text_3', 'zh_CN.lproj/font_text_3_cn'),
+                           ('font_text_2', 'zh_CN.lproj/font_text_2_cn'),
+                           ('font_text_1', 'zh_CN.lproj/font_text_1_cn')]:
+        record(source / (relative + '.fnt'))
+        data = (source / (relative + '.fnt')).read_bytes()
+        count, height = struct.unpack_from('<2I', data)
+        if len(data) != 8 + count * 12:
+            raise ValueError('Invalid original font record count')
+        glyphs = {str(row[0]): list(row[1:]) for row in struct.iter_unpack('<3H2B2bH', data[8:])}
+        metadata['fonts'][name] = {'height': height, 'glyphs': glyphs}
+        record(source / (relative + '.png'))
+        shutil.copyfile(source / (relative + '.png'), target / (name + '.png'))
+    # Retain the original form_game positions/names for the corresponding UI consumers.
+    record(source / 'layout-640h.xml')
+    form = next(e for e in ET.parse(source / 'layout-640h.xml').getroot() if e.attrib.get('id') == 'form_game')
+    resources = next(e for e in form if e.attrib.get('id') == 'group_res')
+    # IDs such as image_money also occur in the purchase preview. Keep the resource-bar scope.
+    metadata['battleHud'] = {e.attrib['id']: e.attrib for e in resources.iter('Element')}
     for filename, key, build in (
         ('def_construction.xml', 'buildings', lambda root: [[e.attrib['image'] for e in group if 'image' in e.attrib] for group in root]),
         ('def_capital.xml', 'capitals', lambda root: {e.attrib['id']: e.attrib['image'] for e in root}),

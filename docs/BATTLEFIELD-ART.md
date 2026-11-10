@@ -2,6 +2,8 @@
 
 2026-11-10，执行 Owner 的 D009。当前结果是独立运行时中的原版地图、地形、建筑和部队待机绘制；不是整套原版视觉验收。唯一缺陷账本仍为 [Issue #3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)。
 
+后续资源栏、字体、肖像与场景配色接入见 [原版战场界面](BATTLE-HUD.md)。以下资格与未完成项保留本阶段构建身份。
+
 最终开发 APK：`work/ew4-runtime/instrumented-33/build-v6/ew4-independent-dev.apk`，SHA-256 `222122bc847c67377bcb3ddcc7d0c7065114f1b7ff0f26d55362c35795530eb1`。x86_64 在 EW4M0_20261110 / emulator-5582 实际安装运行；ARM64 只有构建资格。未公开发布。
 
 ## 已接入的数据与消费者

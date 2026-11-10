@@ -2,7 +2,7 @@
 
 2026-11-10，现场 `work/ew4-runtime/integrated-01`。执行 Owner“先让完整游戏跑起来，再针对实际差异补充逆向”的最新要求，复用已有规则与保存资格。本阶段没有扩展原函数矩阵。缺陷仍记录于 [Issue #2](https://github.com/xxu29958-jpg/ew4-rebuild/issues/2) 和 [Issue #3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)。
 
-后续总部战斗与格式升级已接入，当前构建及边界见 [HEADQUARTERS-INTEGRATION](HEADQUARTERS-INTEGRATION.md)。原版战场素材的当前接入见 [BATTLEFIELD-ART](BATTLEFIELD-ART.md)。以下操作记录保留其原构建身份。
+后续总部战斗与格式升级已接入，当前构建及边界见 [HEADQUARTERS-INTEGRATION](HEADQUARTERS-INTEGRATION.md)。原版战场素材见 [BATTLEFIELD-ART](BATTLEFIELD-ART.md)，资源栏、操作按钮与肖像见 [BATTLE-HUD](BATTLE-HUD.md)。以下操作记录保留其原构建身份。
 
 ## 可操作结果
 
