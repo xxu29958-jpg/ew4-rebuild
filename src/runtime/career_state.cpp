@@ -25,6 +25,7 @@ CareerState new_career(std::string content_id, std::string profile_content_id) {
     state.content_id = std::move(content_id);
     state.profile_content_id = std::move(profile_content_id);
     state.idle_headquarters.medals = 350;
+    state.idle_headquarters.refresh_progress = 300;
     return state;
 }
 rules::HeadquartersState &headquarters(CareerState &career) {

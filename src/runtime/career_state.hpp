@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rules/commander_progression.hpp"
+#include "runtime/academy.hpp"
 #include "runtime/campaign_progress.hpp"
 #include "runtime/conquest_progress.hpp"
 #include "runtime/game_state.hpp"
@@ -25,6 +26,7 @@ struct CareerState {
     std::optional<ConquestProgress> conquest;
     std::string active_conquest_file;
     std::optional<ConquestResult> conquest_result;
+    std::optional<AcademyState> academy;
     bool operator==(const CareerState &) const = default;
 };
 

@@ -21,7 +21,7 @@ content::CombatCatalog catalog;
 std::map<std::string, std::string> strings;
 std::set<std::string> scenarios;
 std::string pack_id, profile_id, current_slot;
-runtime::RecruitmentCatalog recruitment;
+runtime::AcademyCatalog academy;
 runtime::CampaignCatalog campaigns;
 runtime::ConquestCatalog conquests;
 runtime::ItemCatalog items;
@@ -252,8 +252,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         catalog = content::read_combat_catalog(definitions);
         pack_id = asset_text("content-id.txt");
         profile_id = asset_text("profile-content-id.txt");
-        std::istringstream recruit_data(asset_text("recruitment.txt"));
-        recruitment = runtime::read_recruitment_catalog(recruit_data);
+        std::istringstream academy_data(asset_text("academy.txt"));
+        academy = runtime::read_academy_catalog(academy_data, asset_text("academy-content-id.txt"));
         std::istringstream campaign_data(asset_text("campaigns.txt"));
         campaigns = runtime::read_campaign_catalog(campaign_data, asset_text("campaign-content-id.txt"));
         std::istringstream conquest_data(asset_text("conquests.txt"));
@@ -271,6 +271,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
             runtime::initialize_campaign_progress(fresh, campaigns);
             runtime::initialize_item_inventory(fresh, items);
             runtime::initialize_conquest_progress(fresh, conquests);
+            runtime::initialize_academy(fresh, academy);
             career_generation = persistence::save_career(career_directory, fresh, catalog.definitions, 0);
             career = std::move(fresh);
         }
@@ -278,7 +279,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         const bool new_campaign = runtime::initialize_campaign_progress(*career, campaigns);
         const bool new_inventory = runtime::initialize_item_inventory(*career, items);
         const bool new_conquest = runtime::initialize_conquest_progress(*career, conquests);
-        if (new_campaign || new_inventory || new_conquest)
+        const bool new_academy = runtime::initialize_academy(*career, academy);
+        if (new_campaign || new_inventory || new_conquest || new_academy)
             persist(); // Preserve every old-format generation before rotating live slots.
         if (career->battle && career->battle->battle.player_won &&
             ((!career->active_campaign_file.empty() && !career->campaign_result) ||
@@ -557,19 +559,23 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             throw std::runtime_error("Unknown action");
     });
 }
-extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRecruit(JNIEnv *env, jclass,
-                                                                                     jint id) {
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAcademy(JNIEnv *env, jclass,
+                          jint group, jint slot, jint id, jint currency) {
     return guarded(env, [&] {
         if (!career || game)
             throw std::runtime_error("请先返回当前总部进度");
         auto candidate = *career;
-        if (!runtime::recruit_commander(candidate, catalog.definitions, recruitment, id))
-            throw std::runtime_error("无法招募：请检查勋章、空余栏位以及是否已拥有该将领");
+        const bool changed = currency == -1
+            ? runtime::refresh_academy(candidate, academy, group)
+            : runtime::buy_academy_commander(candidate, catalog.definitions, academy, group, slot, id,
+                                             static_cast<runtime::AcademyCurrency>(currency));
+        if (!changed)
+            throw std::runtime_error("军校操作未完成：请检查候选、货币、空余栏位和刷新次数");
         const auto written =
             persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
         career = std::move(candidate);
         career_generation = written;
-        notice = "招募完成，总部已保存";
+        notice = currency == -1 ? "军校已刷新，进度已保存" : "招募完成，总部已保存";
     });
 }
 extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativePromotion(JNIEnv *env, jclass,
@@ -736,14 +742,21 @@ std::string headquarters_json() {
             << commander_nobility_recovery(commander->nobility_rank) << ','
             << commander_nobility_recovery(std::min(9, commander->nobility_rank + 1)) << ']';
     }
-    out << "],\"offers\":[";
-    first = true;
-    for (const auto &[id, price] : recruitment.medal_prices)
-        if (!owns_commander(hq, id)) {
-            if (!first)
-                out << ',';
-            first = false;
-            out << '[' << id << ',' << price << ']';
+    out << "],\"refreshPoints\":" << hq.refresh_progress << ",\"academy\":[";
+    if (career->academy)
+        for (int group = 0; group < 3; ++group) {
+            if (group) out << ',';
+            out << '[';
+            for (int slot = 0; slot < 6 - 2 * group; ++slot) {
+                if (slot) out << ',';
+                const auto &offer = career->academy->groups[group][slot];
+                out << '[' << offer.commander << ',' << offer.medals << ',' << offer.badges << ','
+                    << runtime::academy_purchase_available(*career, academy, group, slot, offer.commander,
+                                                           runtime::AcademyCurrency::medals) << ','
+                    << runtime::academy_purchase_available(*career, academy, group, slot, offer.commander,
+                                                           runtime::AcademyCurrency::badges) << ']';
+            }
+            out << ']';
         }
     out << "],\"inventory\":[";
     first = true;

@@ -93,7 +93,7 @@ class Reader {
     explicit Reader(std::span<const std::byte> bytes, std::uint32_t schema = format_version)
         : version(schema), bytes_(bytes) {}
     std::uint32_t version;
-    std::uint32_t career_version = 4;
+    std::uint32_t career_version = 5;
     std::int32_t legacy_stars = 0;
     template <class... T> void operator()(T &...values) { (read(values), ...); }
     bool ended() const { return offset_ == bytes_.size(); }
@@ -276,10 +276,14 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         a(s.content_id, s.best_scores, s.completed_countries, s.princess_unlocked, s.princess_claimed);
     else if constexpr (std::is_same_v<V, runtime::ConquestResult>)
         a(s.round, s.source_continent, s.normal_score, s.asia_score, s.selected_continent, s.unlocked_princess);
+    else if constexpr (std::is_same_v<V, runtime::AcademyOffer>)
+        a(s.commander, s.medals, s.badges);
+    else if constexpr (std::is_same_v<V, runtime::AcademyState>)
+        a(s.content_id, s.groups);
     else if constexpr (std::is_same_v<V, runtime::CareerState>)
         a(s.content_id, s.profile_content_id, s.badges, s.unlocked_commander_slots, s.idle_headquarters, s.battle,
           s.battle_slot, s.campaign, s.active_campaign_file, s.campaign_result, s.inventory, s.conquest,
-          s.active_conquest_file, s.conquest_result);
+          s.active_conquest_file, s.conquest_result, s.academy);
     else
         static_assert(sizeof(V) == 0, "Unregistered independent save field type");
 }
@@ -433,6 +437,7 @@ void validate_career_state(const runtime::CareerState &s, const CombatDefinition
     require(s.battle.has_value() == !s.battle_slot.empty(), "Career battle identity mismatch");
     try {
         runtime::validate_item_inventory(s, definitions);
+        runtime::validate_academy(s, definitions);
     } catch (const std::exception &e) {
         throw SaveError(SaveErrorKind::invalid_state, e.what());
     }
@@ -518,7 +523,7 @@ std::vector<std::byte> encode_career_save(const runtime::CareerState &state, std
     require(generation > 0, "Career generation must be positive");
     Writer w;
     w.bytes.insert(w.bytes.end(), career_magic.begin(), career_magic.end());
-    w(std::uint32_t{4}, generation, state);
+    w(std::uint32_t{5}, generation, state);
     w(checksum(w.bytes));
     require(w.bytes.size() <= maximum_save_bytes, "Career save exceeds size limit");
     return std::move(w.bytes);
@@ -532,7 +537,7 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     std::uint32_t version;
     Reader header(bytes.subspan(8, 4));
     header(version);
-    if (version < 1 || version > 4)
+    if (version < 1 || version > 5)
         throw SaveError(SaveErrorKind::incompatible, "Unsupported independent career version");
     std::uint32_t expected_crc;
     Reader trailer(bytes.last(4));
@@ -559,6 +564,8 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
             saved.state.inventory.slots[0].quantity = r.legacy_stars;
         if (version >= 4)
             r(saved.state.conquest, saved.state.active_conquest_file, saved.state.conquest_result);
+        if (version >= 5)
+            r(saved.state.academy);
         if (!r.ended() || !saved.generation)
             corrupt("Invalid career save framing");
         validate_career_state(saved.state, definitions);

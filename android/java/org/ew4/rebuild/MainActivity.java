@@ -20,7 +20,7 @@ public final class MainActivity extends Activity {
     private static native String nativeStart(String file, int player, boolean development);
     private static native String nativeResume(String slot);
     private static native String nativeAction(int action, int value);
-    private static native String nativeRecruit(int id);
+    private static native String nativeAcademy(int group, int slot, int id, int currency);
     private static native String nativePromotion(int id, int kind);
     private static native String nativeSnapshot();
     private static native String nativeItem(int action, int a, int b);
@@ -36,6 +36,7 @@ public final class MainActivity extends Activity {
     private BattleAudio audio;
     private ScenarioMenu homeMenu;
     private PromotionMenu promotionMenu;
+    private AcademyMenu academyMenu;
     private boolean starting = true;
     private boolean busy, visible, dialogShowing, aiPaused;
     private String lastSlot = "";
@@ -896,35 +897,22 @@ public final class MainActivity extends Activity {
             .setNegativeButton("返回", (d, w) -> showInventory())
             .show();
     }
-    private void showRecruitment() {
+    private void showRecruitment() { showAcademy(0); }
+    private void showAcademy(int group) {
         JSONObject hq = snapshot.optJSONObject("headquarters");
-        if (hq == null)
+        if (busy || hq == null || hq.optBoolean("legacy") || map.art == null)
             return;
-        JSONArray offers = hq.optJSONArray("offers");
-        ArrayList<JSONArray> ordered = new ArrayList<>();
-        for (int i = 0; offers != null && i < offers.length(); i++)
-            ordered.add(offers.optJSONArray(i));
-        Collections.sort(ordered, (a, b) -> Integer.compare(a.optInt(1), b.optInt(1)));
-        String[] names = new String[ordered.size()];
-        for (int i = 0; i < names.length; i++) {
-            JSONArray offer = ordered.get(i);
-            names[i] = label("commanders", Integer.toString(offer.optInt(0)), "将领 " + offer.optInt(0)) + "　" +
-                       offer.optInt(1) + " 勋章";
-        }
-        new AlertDialog.Builder(this)
-            .setTitle("招募目录 · 开发入口")
-            .setItems(names,
-                      (d, i)
-                          -> new AlertDialog.Builder(this)
-                                 .setTitle("招募将领")
-                                 .setMessage(names[i] + "\n当前勋章 " + hq.optInt("medals") + "，招募后立即保存。")
-                                 .setPositiveButton(
-                                     "招募并保存",
-                                     (x, w) -> submit(() -> nativeRecruit(ordered.get(i).optInt(0)), false))
-                                 .setNegativeButton("返回", null)
-                                 .show())
-            .setNegativeButton("返回", null)
-            .show();
+        if (academyMenu != null)
+            academyMenu.dismiss();
+        academyMenu = new AcademyMenu(this, map.art, hq, group,
+            Math.min(map.getWidth() / 640f, map.getHeight() / 320f),
+            id -> label("commanders", Integer.toString(id), "将领 " + id),
+            this::showAcademy, (slot, id, currency) -> {
+                academyMenu.dismiss();
+                submit(() -> nativeAcademy(group, slot, id, currency), false, () -> showAcademy(group));
+            });
+        academyMenu.setOnDismissListener(d -> hideSystemBars());
+        academyMenu.show();
     }
     private void showActions() { showActions(""); }
     private void showActions(String group) {

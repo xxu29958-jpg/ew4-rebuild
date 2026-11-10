@@ -66,6 +66,23 @@ recruitment = 'EW4-RECRUITMENT 1 '+str(len(recruits))+'\n'+''.join(f'{i} {p}\n' 
 profile_id = hashlib.sha256(recruitment.encode('ascii')).hexdigest()
 (assets/'profile-content-id.txt').write_text(profile_id, encoding='ascii')
 
+# The original academy also draws unpriced high-star commanders, sold for badges.
+# Preserve the old recruitment identity for existing profiles.
+badge_prices = [0, 0, 0, 3, 3, 4, 6, 8]
+academy_rows = []
+for e in ET.parse(args.assets/'def_commander.xml').getroot():
+    if e.get('drawlots') != '1':
+        continue
+    star = int(e.get('star'))
+    if not 1 <= star <= len(badge_prices):
+        raise ValueError('Unverified academy star price: '+str(star))
+    academy_rows.append((int(e.get('id')), star, int(e.get('price', '0')), badge_prices[star-1]))
+academy_rows.sort()
+academy = 'EW4-ACADEMY 1 '+str(len(academy_rows))+'\n'+''.join(' '.join(map(str,row))+'\n' for row in academy_rows)
+(assets/'academy.txt').write_text(academy, encoding='ascii')
+academy_id = hashlib.sha256(academy.encode('ascii')).hexdigest()
+(assets/'academy-content-id.txt').write_text(academy_id, encoding='ascii')
+
 # Campaign progress has its own immutable data identity. Battle assets and the
 # already deployed recruitment identity remain byte-for-byte compatible.
 campaign_rows = []
@@ -170,7 +187,7 @@ with zipfile.ZipFile(apk) as archive:
     assert all(not n.startswith('assets/') or not n.endswith(('.so','.dex','.jar')) for n in names)
     assert archive.testzip() is None
 source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',*sorted((repo/'android').glob('*.cpp')),*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__),repo/'tools/presentation_assets.py']
-receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id,'campaigns.txt':campaign_id,'items.txt':item_id,'conquests.txt':conquest_id},'assets':copied,'presentation':presentation,
+receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id,'campaigns.txt':campaign_id,'items.txt':item_id,'conquests.txt':conquest_id,'academy.txt':academy_id},'assets':copied,'presentation':presentation,
          'sources':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files},
          'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},
          'original_executable_content':'Excluded by data allowlist and final ZIP/dependency inspection',
