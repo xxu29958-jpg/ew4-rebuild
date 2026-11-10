@@ -251,6 +251,7 @@ def stage_presentation(source, target):
                 name in metadata['atlases'][atlas] for atlas in portrait_atlases):
             raise ValueError(f'Commander image missing from original portrait atlases: {name}')
     for name, relative in [('font_char_2', 'font_char_2'), ('font_char_3', 'font_char_3'), ('font_text_3', 'zh_CN.lproj/font_text_3_cn'),
+                           ('font_text_4', 'zh_CN.lproj/font_text_4_cn'),
                            ('font_text_2', 'zh_CN.lproj/font_text_2_cn'),
                            ('font_text_1', 'zh_CN.lproj/font_text_1_cn')]:
         record(source / (relative + '.fnt'))
@@ -285,19 +286,28 @@ def stage_presentation(source, target):
     metadata['selectionForms'] = {
         name: form_data(next(e for e in forms if e.attrib.get('id') == name))
         for name in ('form_selcampaign', 'form_selconquest', 'form_campaigninfo',
-                     'form_compaignlist', 'form_conquestlist')}
+                     'form_compaignlist', 'form_conquestlist', 'form_mainmenu', 'form_playnotice')}
     textures = ['tex_campaign_back.pkm'] + [
         group['children'][f'btn_selconq_{i}']['attributes']['tex1']
         for i, group in enumerate(metadata['selectionForms']['form_selconquest']['children'].values(), 1)]
     for filename in textures:
         metadata['textures'][filename] = filename
         copy(filename)
+    copy('tex_mainmenu_back_mix2.pkm')
+    metadata['textures']['tex_mainmenu_back_mix2.pkm'] = 'tex_mainmenu_back_mix2.pkm'
+    record(source / 'zh_CN.lproj/title_hd.xml')
+    metadata['mainTitle'] = atlas(source / 'zh_CN.lproj', 'title_hd')['title.png']
+    record(source / 'zh_CN.lproj/title_hd.png')
+    shutil.copyfile(source / 'zh_CN.lproj/title_hd.png', target / 'main-title.png')
+    metadata['textures']['main-title.png'] = 'main-title.png'
     record(source / 'image_flag_hd.xml')
     metadata['atlases']['image_flag_hd'] = atlas(source, 'image_flag_hd')
     copy('image_flag_hd.png')
     record(source / 'zh_CN.lproj/stringtable_cn.ini')
     strings = dict(line.split('=', 1) for line in (source / 'zh_CN.lproj/stringtable_cn.ini').read_text(
         encoding='utf-8-sig').splitlines() if '=' in line)
+    metadata['homeText'] = {key: strings[key] for key in ('btn2_campaign', 'btn2_conquest', 'btn2_tutorials',
+                                                        'btn2_hq', 'btn2_options', 'html_notice')}
     metadata['selectionCountryFlags'] = {}
     for i in range(1, 7):
         file = f'conquest{i}.btl'
@@ -325,7 +335,9 @@ def stage_presentation(source, target):
     def check_form(node):
         # Commercial reward-ad control has no consumer in this independent
         # selection UI. Preserve its layout evidence; do not fake a reward.
-        if node['attributes'].get('id') == 'btn_ad':
+        if node['attributes'].get('id') in ('btn_ad', 'image_new_game', 'btn_home', 'btn_achi', 'btn_email', 'lbox_forms'):
+            # External homepage/email/achievement services and the reference
+            # debug form list have no current home-screen consumer.
             return
         for key in ('frm1', 'name', 'back'):
             value = node['attributes'].get(key, '')

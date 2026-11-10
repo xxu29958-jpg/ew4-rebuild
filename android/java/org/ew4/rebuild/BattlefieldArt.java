@@ -144,6 +144,15 @@ final class BattlefieldArt {
         canvas.drawBitmap(bitmap(name), crop, bounds, paint);
     }
 
+    JSONObject homeText() throws JSONException { return catalog.getJSONObject("homeText"); }
+
+    void mainTitle(Canvas canvas, float x, float y, float scale) throws JSONException, IOException {
+        JSONArray r = catalog.getJSONArray("mainTitle");
+        texture(canvas, "main-title.png",
+                new Rect(r.getInt(0), r.getInt(1), r.getInt(0) + r.getInt(2), r.getInt(1) + r.getInt(3)),
+                new RectF(x, y, x + r.getInt(2) * scale, y + r.getInt(3) * scale));
+    }
+
     void flag(Canvas canvas, String name, RectF bounds) throws JSONException, IOException {
         drawRegion(canvas, "image_flag_hd",
                    catalog.getJSONObject("atlases").getJSONObject("image_flag_hd").getJSONArray(name + "1.png"),

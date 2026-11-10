@@ -33,6 +33,8 @@ public final class MainActivity extends Activity {
     private MapView map;
     private BattleHud hud;
     private BattleAudio audio;
+    private ScenarioMenu homeMenu;
+    private boolean starting = true;
     private boolean busy, visible, dialogShowing, aiPaused;
     private String lastSlot = "";
     private String shownResult = "";
@@ -75,7 +77,11 @@ public final class MainActivity extends Activity {
         } catch (Exception e) {
             error(e.getMessage());
         }
-        submit(() -> nativeInitialize(getAssets(), getFilesDir().getAbsolutePath()), false);
+        aiPaused = true;
+        submit(() -> nativeInitialize(getAssets(), getFilesDir().getAbsolutePath()), false, () -> {
+            starting = false;
+            showMainMenu();
+        });
     }
     private String readTextAsset(String name) throws java.io.IOException {
         try (java.io.InputStream input = getAssets().open(name);
@@ -166,6 +172,10 @@ public final class MainActivity extends Activity {
     private void showBattleMenu() {
         if (busy || dialogShowing || map.art == null)
             return;
+        if (!snapshot.has("slot")) {
+            showMainMenu();
+            return;
+        }
         boolean previousPause = aiPaused;
         aiPaused = true;
         handler.removeCallbacks(aiStep);
@@ -272,7 +282,7 @@ public final class MainActivity extends Activity {
             showHeadquarters();
             break;
         case "关卡":
-            showScenarios();
+            showMainMenu();
             break;
         case "继续":
             if (lastSlot.isEmpty()) {
@@ -339,6 +349,8 @@ public final class MainActivity extends Activity {
                         if (hud != null)
                             hud.update(next, null, false);
                     }
+                    if (homeMenu != null)
+                        homeMenu.updateState(snapshot);
                 } catch (Exception e) {
                     error("读取显示状态失败：" + e.getMessage());
                 }
@@ -394,7 +406,7 @@ public final class MainActivity extends Activity {
         if (!next.optString("commanderInfo").isEmpty())
             info += "　" + next.optString("commanderInfo");
         detail.setText(info);
-        if (map.presenting())
+        if (map.presenting() || starting || homeMenu != null)
             return;
         if (next.getInt("ended") >= 0) {
             status.append(next.getInt("ended") == 1 ? "　胜利" : "　战败");
@@ -478,7 +490,9 @@ public final class MainActivity extends Activity {
                 .show();
         }
     }
-    private void showScenarios() {
+    private void showMainMenu() {
+        if (busy || homeMenu != null || map.art == null)
+            return;
         JSONObject pending = snapshot.optJSONObject("conquestResult");
         if (pending != null && pending.optInt("selected", -1) < 0) {
             // A failed write keeps the pending choice; the mode entry lets the
@@ -491,53 +505,85 @@ public final class MainActivity extends Activity {
             }
             return;
         }
-        String[] categories = {"战役",         "征服",          "教程与其他", "历史战斗", "返回当前总部进度",
-                               "全部内容试玩", "征服记录与公主"};
-        new AlertDialog.Builder(this)
-            .setTitle("选择模式")
-            .setItems(categories,
-                      (dialog, which) -> {
-                          if (which == 6) {
-                              showConquestRecords();
-                              return;
-                          }
-                          if (which == 4) {
-                              submit(() -> nativeResume("@career"), true);
-                              return;
-                          }
-                          if (which == 3) {
-                              showSavedGames();
-                              return;
-                          }
-                          if (which == 0) {
-                              showCampaignLines();
-                              return;
-                          }
-                          if (which == 1) {
-                              showScenarioMenu(false);
-                              return;
-                          }
-                          ArrayList<JSONObject> items = new ArrayList<>();
-                          ArrayList<String> labels = new ArrayList<>();
-                          for (int i = 0; i < scenarios.length(); i++) {
-                              JSONObject item = scenarios.optJSONObject(i);
-                              String file = item.optString("file");
-                              int category = file.startsWith("campaign") ? 0 : file.startsWith("conquest") ? 1 : 2;
-                              if (category == which || (which == 5 && category == 0)) {
-                                  items.add(item);
-                                  labels.add(label("scenarios", file, item.optString("title", file)));
-                              }
-                          }
-                          new AlertDialog.Builder(this)
-                              .setTitle(categories[which])
-                              .setItems(labels.toArray(new String[0]),
-                                        (d, index) -> {
-                                            String file = items.get(index).optString("file");
-                                            start(file, -1, which == 5);
-                                        })
-                              .show();
-                      })
-            .show();
+        aiPaused = true;
+        handler.removeCallbacks(aiStep);
+        map.discardPresentation();
+        if (hud != null)
+            hud.setPaused(true);
+        homeMenu = new ScenarioMenu(this, map.art, snapshot, labels, new ScenarioMenu.Actions() {
+            public void start(String file, int country) { MainActivity.this.start(file, country); }
+            public void countries(String file, ScenarioMenu target) { chooseCountry(file, target); }
+            public void load() { showSavedGames(); }
+            public void error(String message) { MainActivity.this.error(message); }
+            public void home(String action) { homeAction(action); }
+        });
+        dialogShowing = true;
+        homeMenu.setOnDismissListener(d -> {
+            homeMenu = null;
+            dialogShowing = false;
+            hideSystemBars();
+        });
+        homeMenu.home(!getPreferences(0).getBoolean("instructionsRead", false));
+        homeMenu.show();
+    }
+
+    private void homeAction(String action) {
+        if (busy)
+            return;
+        switch (action) {
+        case "notice-read":
+            getPreferences(0).edit().putBoolean("instructionsRead", true).apply();
+            break;
+        case "continue":
+            aiPaused = false;
+            if (hud != null)
+                hud.setPaused(false);
+            submit(() -> nativeResume("@career"), true);
+            break;
+        case "hq":
+            showHeadquarters();
+            break;
+        case "tutorials": {
+            ArrayList<String> files = new ArrayList<>(), names = new ArrayList<>();
+            for (int i = 0; i < scenarios.length(); i++) {
+                JSONObject s = scenarios.optJSONObject(i);
+                String file = s.optString("file");
+                if (file.startsWith("tutorial")) {
+                    files.add(file);
+                    names.add(label("scenarios", file, s.optString("title", file)));
+                }
+            }
+            new AlertDialog.Builder(this)
+                .setTitle("教程")
+                .setItems(names.toArray(new String[0]),
+                          (d, i) -> {
+                              if (homeMenu != null)
+                                  homeMenu.dismiss();
+                              start(files.get(i), -1);
+                          })
+                .setNegativeButton("返回", null)
+                .show();
+            break;
+        }
+        case "options":
+            new AlertDialog.Builder(this)
+                .setTitle("选项")
+                .setItems(new String[] {"玩法说明", "历史战斗", "征服记录与公主"},
+                          (d, i) -> {
+                              if (i == 0 && homeMenu != null)
+                                  homeMenu.instructions(() -> homeMenu.home(false));
+                              else if (i == 1)
+                                  showSavedGames();
+                              else if (i == 2)
+                                  showConquestRecords();
+                          })
+                .setNegativeButton("返回", null)
+                .show();
+            break;
+        case "exit":
+            finish();
+            break;
+        }
     }
     private String continentName(int continent) {
         return continent == 0 ? "欧洲" : continent == 1 ? "美洲" : "亚洲";
@@ -606,6 +652,7 @@ public final class MainActivity extends Activity {
             public void countries(String file, ScenarioMenu target) { chooseCountry(file, target); }
             public void load() { showSavedGames(); }
             public void error(String message) { MainActivity.this.error(message); }
+            public void home(String action) { homeAction(action); }
         });
         dialogShowing = true;
         menu.setOnDismissListener(d -> {
@@ -652,6 +699,8 @@ public final class MainActivity extends Activity {
             .setTitle("历史战斗 · 与当前总部进度独立")
             .setItems(names,
                       (dialog, index) -> {
+                          if (homeMenu != null)
+                              homeMenu.dismiss();
                           aiPaused = false;
                           submit(() -> nativeResume(slots[index].getName()), true);
                       })
@@ -949,6 +998,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (homeMenu != null)
+            homeMenu.dismiss();
         map.discardPresentation();
         if (audio != null)
             audio.release();

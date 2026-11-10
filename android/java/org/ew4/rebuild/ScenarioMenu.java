@@ -15,17 +15,21 @@ final class ScenarioMenu extends Dialog {
         void countries(String file, ScenarioMenu menu);
         void load();
         void error(String message);
+        void home(String action);
     }
     private interface Drawing {
         void draw(Canvas canvas) throws Exception;
     }
     private final BattlefieldArt art;
-    private final JSONObject state, labels;
+    private JSONObject state;
+    private final JSONObject labels;
     private final Actions actions;
     private Page page;
     private Runnable back;
     private boolean loading;
+    private boolean homeEntry;
     private final String[] themes = {"france", "coalition", "holyroman", "east", "usa", "uk"};
+    void updateState(JSONObject next) { state = next; }
 
     ScenarioMenu(Context context, BattlefieldArt art, JSONObject state, JSONObject labels, Actions actions) {
         super(context, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
@@ -92,7 +96,8 @@ final class ScenarioMenu extends Dialog {
                    centered(c, "font_text_3", "读取", 23, 5, 59, Color.WHITE);
                },
                () -> {
-                   dismiss();
+                   if (!homeEntry)
+                       dismiss();
                    actions.load();
                });
     }
@@ -102,6 +107,100 @@ final class ScenarioMenu extends Dialog {
         int x = a.getInt("tx"), y = a.getInt("ty");
         art.texture(canvas, a.getString("back"), new Rect(x, y, x + a.getInt("tw"), y + a.getInt("th")),
                     new RectF(0, 0, 640, 320));
+    }
+
+    private void mainBackground(Canvas c) throws Exception {
+        JSONObject form = art.selectionForm("form_mainmenu");
+        for (String id : new String[] {"bg1", "bg2"}) {
+            JSONObject a = child(form, id);
+            int saved = c.save();
+            c.translate((float)a.optDouble("x"), (float)a.optDouble("y"));
+            c.rotate((float)a.optDouble("rot", 0));
+            c.scale((float)a.optDouble("hscale", 1), (float)a.optDouble("vscale", 1));
+            int x = a.getInt("tx"), y = a.getInt("ty");
+            art.texture(c, a.getString("texture"), new Rect(x, y, x + a.getInt("tw"), y + a.getInt("th")),
+                        new RectF(0, 0, a.getInt("w"), a.getInt("h")));
+            c.restoreToCount(saved);
+        }
+        JSONObject title = child(form, "image_title");
+        art.mainTitle(c, (float)title.getDouble("x"), (float)title.getDouble("y"),
+                      (float)title.getDouble("scale"));
+    }
+
+    void home(boolean instructions) {
+        homeEntry = true;
+        setCanceledOnTouchOutside(false);
+        if (instructions) {
+            instructions(() -> {
+                actions.home("notice-read");
+                home(false);
+            });
+            return;
+        }
+        try {
+            loading = false;
+            back = () -> actions.home("exit");
+            page = new Page(getContext(), this::mainBackground);
+            page.setContentDescription("欧陆战争4 主菜单");
+            setContentView(page);
+            JSONObject menu = art.selectionForm("form_mainmenu").getJSONObject("children").getJSONObject("menu");
+            JSONObject origin = menu.getJSONObject("attributes"), text = art.homeText();
+            String[] ids = {"btn_battle", "btn_conquest", "btn_tutorials", "btn_hq", "btn_options"};
+            for (int i = 0; i < ids.length; i++) {
+                JSONObject a = child(menu, ids[i]);
+                String name = text.getString(new String[] {"btn2_campaign", "btn2_conquest", "btn2_tutorials",
+                                                           "btn2_hq", "btn2_options"}[i]);
+                RectF rect = bounds(a);
+                rect.offset((float)origin.getDouble("x"), (float)origin.getDouble("y"));
+                final int action = i;
+                button(name, rect,
+                       c
+                       -> {
+                           art.uiImage(c, a.getString("frm1"), new RectF(0, 0, rect.width(), rect.height()));
+                           centered(c, "font_text_4", name, 0, 7, rect.width(), Color.WHITE);
+                       },
+                       () -> {
+                           if (action == 0)
+                               campaigns();
+                           else if (action == 1)
+                               conquests();
+                           else
+                               actions.home(new String[] {"", "", "tutorials", "hq", "options"}[action]);
+                       });
+            }
+            if (state.has("slot"))
+                button("继续游戏", new RectF(524, 8, 632, 35),
+                       c
+                       -> {
+                           art.uiBox(c, "btn_common_blue.png", new RectF(0, 0, 108, 27), 8);
+                           centered(c, "font_text_3", "继续游戏", 0, 6, 108, Color.WHITE);
+                       },
+                       () -> {
+                           dismiss();
+                           actions.home("continue");
+                       });
+        } catch (Exception failure) {
+            actions.error(failure.getMessage());
+        }
+    }
+
+    void instructions(Runnable closed) {
+        try {
+            begin("玩法说明", this::mainBackground, closed);
+            page.put(new Surface(400, 250, c -> { art.uiBox(c, "form_back.png", new RectF(0, 0, 400, 250), 18); }),
+                     new RectF(120, 35, 520, 285));
+            ArrayList<Surface> rows = new ArrayList<>();
+            for (String line : art.homeText().getString("html_notice").split("<br>"))
+                if (!line.isEmpty())
+                    rows.add(paragraph(line, 370));
+            page.list(rows, new RectF(135, 45, 505, 239));
+            button("进入主菜单", new RectF(265, 247, 375, 278), c -> {
+                art.uiBox(c, "btn_common_blue.png", new RectF(0, 0, 110, 31), 8);
+                centered(c, "font_text_3", "进入主菜单", 0, 7, 110, Color.WHITE);
+            }, closed);
+        } catch (Exception failure) {
+            actions.error(failure.getMessage());
+        }
     }
 
     void campaigns() {
@@ -118,7 +217,7 @@ final class ScenarioMenu extends Dialog {
                 if (counted.add(line + ":" + item.getInt("mission")))
                     stars[line] += item.getInt("stars");
             }
-            begin("剧   本", c -> background(c, form), this::dismiss);
+            begin("剧   本", c -> background(c, form), homeEntry ? () -> home(false) : this::dismiss);
             loadButton();
             for (int i = 0; i < 6; ++i) {
                 final int line = i;
@@ -143,7 +242,7 @@ final class ScenarioMenu extends Dialog {
     void conquests() {
         try {
             JSONObject form = art.selectionForm("form_selconquest");
-            begin("征   服", c -> background(c, form), this::dismiss);
+            begin("征   服", c -> background(c, form), homeEntry ? () -> home(false) : this::dismiss);
             loadButton();
             for (int i = 1; i <= 6; ++i) {
                 String file = "conquest" + i + ".btl";
