@@ -1,0 +1,183 @@
+"""Compile frozen presentation data, separately from authoritative rule identities.
+
+PVR maps use uncompressed RGBA4444. BILE's serialized pointers are discarded;
+only bounded indices, transforms and animation keyframes reach the renderer.
+No original executable code is loaded by this compiler or the application.
+"""
+from pathlib import Path
+import hashlib
+import json
+import shutil
+import struct
+import xml.etree.ElementTree as ET
+import zlib
+
+ARMY_NAMES = [
+    "Militia", "Line Infantry", "Light Infantry", "Grenadier", "Guards", "Machine Gun",
+    "Light Cavalry", "Heavy Cavalry", "Guards Cavalry", "Armored Car", "Light Artillery",
+    "Heavy Artillery", "Siege Artillery", "Rocket", "Privateer", "Frigate", "Battleship",
+    "Ironclad", "Small Fortress", "Fortress", "Large Fortress", "Coastal Fort",
+]
+
+
+def pvr_image(path):
+    data = path.read_bytes()
+    header = struct.unpack_from('<13I', data)
+    if (header[0], header[4], header[6:12]) != (52, 32784, (16, 61440, 3840, 240, 15, 559044176)):
+        raise ValueError(f'Unsupported PVR encoding: {path.name}')
+    height, width = header[1:3]
+    if len(data) != 52 + width * height * 2:
+        raise ValueError(f'Invalid PVR length: {path.name}')
+    pixels = bytearray(width * height * 4)
+    for i, (value,) in enumerate(struct.iter_unpack('<H', data[52:])):
+        pixels[i*4:i*4+4] = bytes(((value >> 12) * 17, ((value >> 8) & 15) * 17,
+                                  ((value >> 4) & 15) * 17, (value & 15) * 17))
+    return width, height, bytes(pixels)
+
+
+def write_png(path, image):
+    """Lossless RGBA export using only the standard library; no build dependency."""
+    width, height, pixels = image
+    stride = width * 4
+    rows = b''.join(b'\0' + pixels[y*stride:(y+1)*stride] for y in range(height))
+
+    def chunk(kind, payload):
+        return (struct.pack('>I', len(payload)) + kind + payload +
+                struct.pack('>I', zlib.crc32(kind + payload)))
+
+    path.write_bytes(b'\x89PNG\r\n\x1a\n' +
+                     chunk(b'IHDR', struct.pack('>2I5B', width, height, 8, 6, 0, 0, 0)) +
+                     chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+
+
+def atlas(source, name):
+    root = ET.fromstring('<root>' + (source / (name + '.xml')).read_text(encoding='utf-8-sig') + '</root>')
+    return {e.attrib['name']: [int(e.attrib.get(k, 0)) for k in ('x', 'y', 'w', 'h', 'refx', 'refy')]
+            for e in root.find('Images')}
+
+
+def animation(path):
+    data = path.read_bytes()
+    if data[:4] != b'BILE' or struct.unpack_from('<I', data, 4)[0] != 3:
+        raise ValueError(f'Unsupported animation: {path.name}')
+    start, count, fps = struct.unpack_from('<HHf', data, 12)
+    blocks = {}
+    for _ in range(count):
+        tag, size, records = struct.unpack_from('<4sII', data, start)
+        header_size = 12 if tag == b'BRTS' else 16
+        blocks[tag] = (records, data[start+header_size:start+size])
+        start += size
+    if start != len(data):
+        raise ValueError(f'Animation trailing data: {path.name}')
+    formats = {b'BELE': '<7f2i8x', b'BXDI': '<2i', b'BMRF': '<HH4x', b'BYAL': '<i4x', b'BMTI': '<14I'}
+    decoded = {}
+    for tag, fmt in formats.items():
+        count, raw = blocks[tag]
+        decoded[tag] = list(struct.iter_unpack(fmt, raw))
+        if len(decoded[tag]) != count:
+            raise ValueError(f'Animation block count: {path.name} {tag!r}')
+    strings = blocks[b'BRTS'][1]
+    items = []
+    layer_index = frame_index = index_index = 0
+    for row in decoded[b'BMTI']:
+        name = strings[row[1]:strings.index(b'\0', row[1])].decode('utf-8')
+        anchor = struct.unpack('<2f', struct.pack('<2I', *row[2:4]))
+        layers = []
+        for _ in range(row[8]):
+            frames = []
+            for _ in range(decoded[b'BYAL'][layer_index][0]):
+                key, size = decoded[b'BMRF'][frame_index]
+                indices = decoded[b'BXDI'][index_index:index_index+size]
+                if len(indices) != size or any(e < 0 or e >= len(decoded[b'BELE']) or
+                                              i < -1 or i >= len(decoded[b'BMTI']) for e, i in indices):
+                    raise ValueError(f'Invalid animation index: {path.name} {name}')
+                frames.append([key, indices])
+                index_index += size
+                frame_index += 1
+            layers.append(frames)
+            layer_index += 1
+        items.append([name, *anchor, row[6], row[7], layers])
+    if (layer_index, frame_index, index_index) != tuple(len(decoded[tag]) for tag in (b'BYAL', b'BMRF', b'BXDI')):
+        raise ValueError(f'Animation streams not consumed: {path.name}')
+    return {'fps': fps, 'elements': decoded[b'BELE'], 'items': items}
+
+
+def stage_presentation(source, target):
+    target.mkdir(exist_ok=False)
+    inputs = {}
+
+    def record(path):
+        inputs[str(path.relative_to(source)).replace('\\', '/')] = hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def copy(name):
+        record(source / name)
+        shutil.copyfile(source / name, target / name)
+
+    metadata = {'armyNames': ARMY_NAMES, 'atlases': {}, 'motions': {}, 'maps': {}, 'buildingStyles': {}}
+    # Preserve 64-pixel source cells and their 1-pixel filtering gutter.
+    # The displayed interior is 62 pixels; IDs select a 4x4 atlas, row-major.
+    for map_id, world in ((1, 'europe'), (2, 'america')):
+        map_path = source / f'map{map_id}.bin'
+        record(map_path)
+        data = map_path.read_bytes()
+        width, height = struct.unpack_from('<2i', data)
+        columns, rows = (width+61)//62, (height+61)//62
+        indices = [v[0] for v in struct.iter_unpack('<i', data[8:])]
+        if len(indices) != columns * rows:
+            raise ValueError('Map cell count does not match dimensions')
+        for number in sorted({i//16+1 for i in indices if i >= 0}):
+            name = f'map{map_id}_{number}'
+            path = source / 'map' / (name + '.pvr')
+            record(path)
+            write_png(target / (name + '.png'), pvr_image(path))
+        world_path = source / (world + '.bin')
+        record(world_path)
+        world_data = world_path.read_bytes()
+        _, _, grid_width, grid_height = struct.unpack_from('<4i', world_data)
+        cells = [list(world_data[i:i+8]) for i in range(16, len(world_data), 12)]
+        if len(cells) != grid_width * grid_height:
+            raise ValueError('World visual cell count mismatch')
+        metadata['maps'][str(grid_width)] = {'id': map_id, 'width': width, 'height': height,
+                                           'columns': columns, 'indices': indices, 'cells': cells}
+    for path in sorted(source.glob('*.btl')):
+        record(path)
+        data = path.read_bytes()
+        header = struct.unpack_from('<18i', data)
+        start = 72 + header[6] * 180 + header[4] * header[5]
+        metadata['buildingStyles'][path.name] = {
+            str(struct.unpack_from('<h', data, start + i*16)[0]): data[start + i*16+7]
+            for i in range(header[7]) if data[start + i*16+4] != 255}
+    record(source / 'def_motion.xml')
+    for unit in ET.parse(source / 'def_motion.xml').getroot():
+        a = unit.attrib
+        metadata['motions'][a['name']] = {
+            'resource': a['res'], 'x': float(a.get('x', 0)), 'y': float(a.get('y', 0)),
+            'direction': int(a.get('dir', 1)), 'motions': [motion.attrib for motion in unit]}
+    resources = sorted({m['resource'] for m in metadata['motions'].values()})
+    missing_leaves = {}
+    for name in resources:
+        record(source / (name + '.bin'))
+        compiled = animation(source / (name + '.bin'))
+        sprites = atlas(source, name)
+        missing = [item[0] for item in compiled['items'] if item[3] and item[0]+'.png' not in sprites]
+        if missing:
+            missing_leaves[name] = missing
+        (target / (name + '.json')).write_text(json.dumps(compiled, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+        metadata['atlases'][name] = sprites
+        record(source / (name + '.xml'))
+        copy(name + '.png')
+    for name in ('buildings', 'tiles'):
+        record(source / (name + '.xml'))
+        metadata['atlases'][name] = atlas(source, name)
+        copy(name + '.png')
+    copy('map_pt.pkm')
+    for filename, key, build in (
+        ('def_construction.xml', 'buildings', lambda root: [[e.attrib['image'] for e in group if 'image' in e.attrib] for group in root]),
+        ('def_capital.xml', 'capitals', lambda root: {e.attrib['id']: e.attrib['image'] for e in root}),
+        ('def_mapterrain.xml', 'terrain', lambda root: [[e.attrib['image'] for e in group] for group in root]),
+    ):
+        record(source / filename)
+        metadata[key] = build(ET.parse(source / filename).getroot())
+    (target / 'catalog.json').write_text(json.dumps(metadata, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    return {'inputs': inputs, 'missing_animation_leaves': missing_leaves,
+            'outputs': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(target.iterdir())}}

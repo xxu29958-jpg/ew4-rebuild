@@ -729,7 +729,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
             const auto &d = catalog.definitions.dialogues.at(*s.turn.dialogue);
             prompt = label("desc_dialogue " + std::to_string(d.text_id));
         }
-        out << ",\"promptText\":" << json_quote(prompt) << ",\"tiles\":[";
+        out << ",\"visualCountries\":{";
+        bool first_country = true;
+        for (const auto &[id, visual_country] : s.position.countries) {
+            if (!first_country)
+                out << ',';
+            first_country = false;
+            out << json_quote(std::to_string(id)) << ':' << json_quote(visual_country.army_country_name);
+        }
+        out << "},\"promptText\":" << json_quote(prompt) << ",\"tiles\":[";
         bool first = true;
         for (std::size_t id = 0; id < s.position.tiles.size(); ++id) {
             const auto &t = s.position.tiles[id];
@@ -748,7 +756,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
                 << (t.construction ? t.construction->level : 0) << ','
                 << (unit && unit->commander ? unit->commander->definition_id : -1) << ',' << t.objective << ','
                 << t.vegetation << ',' << t.fire << ',' << (unit ? unit->morale : 0) << ','
-                << (unit ? unit->morale_duration : 0) << ']';
+                << (unit ? unit->morale_duration : 0) << ','
+                << (unit ? catalog.definitions.armies.at(unit->definition_index).type : -1) << ','
+                << (unit ? catalog.definitions.armies.at(unit->definition_index).grade : 0) << ','
+                << (unit && unit->facing_positive ? 1 : 0) << ',' << (unit && unit->transported ? 1 : 0) << ','
+                << (t.construction ? t.construction->capital_id : -1) << ']';
         }
         auto list = [&](const char *name, const std::vector<int> &ids) {
             out << "],\"" << name << "\":[";

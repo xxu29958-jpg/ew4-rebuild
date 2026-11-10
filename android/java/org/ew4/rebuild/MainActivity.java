@@ -78,6 +78,7 @@ public final class MainActivity extends Activity {
         try {
             scenarios = new JSONArray(readTextAsset("scenarios.json"));
             labels = new JSONObject(readTextAsset("ui-labels.json"));
+            map.art = new BattlefieldArt(getAssets());
         } catch (Exception e) {
             error(e.getMessage());
         }
@@ -805,6 +806,13 @@ public final class MainActivity extends Activity {
         final HashSet<Integer> moves = new HashSet<>(), targets = new HashSet<>();
         final Paint paint = new Paint(3);
         final Path hex = new Path();
+        BattlefieldArt art;
+        JSONObject visualCountries = new JSONObject();
+        String artFailure = "";
+        Bitmap background;
+        boolean backgroundDirty = true;
+        float backgroundX, backgroundY, backgroundRadius;
+        final long animationStart = SystemClock.uptimeMillis();
         float radius = 20, offsetX, offsetY, downX, downY, lastX, lastY;
         int width = 1, selected = -1, country = 0;
         boolean moved, needsFit = true;
@@ -825,6 +833,8 @@ public final class MainActivity extends Activity {
         }
         void update(JSONObject data, boolean newMap) throws JSONException {
             width = data.getInt("width");
+            visualCountries = data.getJSONObject("visualCountries");
+            backgroundDirty = true;
             selected = data.getInt("selected");
             country = data.getInt("countryId");
             JSONArray b = data.getJSONArray("bounds");
@@ -849,15 +859,13 @@ public final class MainActivity extends Activity {
             invalidate();
             sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
         }
-        float x(int id) {
-            return offsetX + (float)Math.sqrt(3) * radius * (id % width + ((id / width) & 1) * 0.5f);
-        }
-        float y(int id) { return offsetY + 1.5f * radius * (id / width); }
+        float x(int id) { return offsetX + BattlefieldArt.worldX(id, width) * radius / 36; }
+        float y(int id) { return offsetY + BattlefieldArt.worldY(id, width) * radius / 36; }
         void fit() {
-            radius = Math.max(4, Math.min(getWidth() / ((bounds[2] - bounds[0] + 1) * 1.733f),
-                                          getHeight() / ((bounds[3] - bounds[1] + 1) * 1.5f)));
-            offsetX = getWidth() / 2f - (bounds[0] + bounds[2] - 1) * 0.5f * 1.733f * radius;
-            offsetY = getHeight() / 2f - (bounds[1] + bounds[3] - 1) * 0.75f * radius;
+            radius = Math.max(4, Math.min(getWidth() * 36f / ((bounds[2] - bounds[0] + 1) * 64),
+                                          getHeight() * 36f / ((bounds[3] - bounds[1] + 1) * 54)));
+            offsetX = getWidth() / 2f - ((bounds[0] + bounds[2] - 1) * 32 - 16) * radius / 36;
+            offsetY = getHeight() / 2f - ((bounds[1] + bounds[3] - 1) * 27 - 54) * radius / 36;
             needsFit = false;
         }
         void focusUnit() {
@@ -870,8 +878,8 @@ public final class MainActivity extends Activity {
                     }
             if (id >= 0) {
                 radius = dp(26);
-                offsetX = getWidth() / 2f - (id % width + ((id / width) & 1) * .5f) * 1.733f * radius;
-                offsetY = getHeight() / 2f - (id / width) * 1.5f * radius;
+                offsetX = getWidth() / 2f - BattlefieldArt.worldX(id, width) * radius / 36;
+                offsetY = getHeight() / 2f - BattlefieldArt.worldY(id, width) * radius / 36;
                 invalidate();
                 sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
             }
@@ -902,77 +910,137 @@ public final class MainActivity extends Activity {
                 " 国家 " + t[2] + (moves.contains(t[0]) ? " 可移动" : "") +
                 (targets.contains(t[0]) ? " 可攻击" : "");
         }
+        private void tileShape(float px, float py) {
+            hex.reset();
+            hex.moveTo(px, py - 36);
+            hex.lineTo(px + 32, py - 18);
+            hex.lineTo(px + 32, py + 18);
+            hex.lineTo(px, py + 36);
+            hex.lineTo(px - 32, py + 18);
+            hex.lineTo(px - 32, py - 18);
+            hex.close();
+        }
+        private void ensureBackground() throws Exception {
+            if (background == null || background.getWidth() != getWidth() ||
+                background.getHeight() != getHeight()) {
+                background = Bitmap.createBitmap(getWidth(), getHeight(), Bitmap.Config.ARGB_8888);
+                backgroundDirty = true;
+            }
+            if (!backgroundDirty && backgroundX == offsetX && backgroundY == offsetY && backgroundRadius == radius)
+                return;
+            Canvas canvas = new Canvas(background);
+            canvas.drawColor(0xff446889);
+            canvas.translate(offsetX, offsetY);
+            canvas.scale(radius / 36, radius / 36);
+            Rect clip = canvas.getClipBounds();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setAntiAlias(false);
+            paint.setShader(art.ground);
+            for (int[] t : tiles.values()) {
+                float px = BattlefieldArt.worldX(t[0], width), py = BattlefieldArt.worldY(t[0], width);
+                if (px < clip.left - 40 || px > clip.right + 40 || py < clip.top - 40 || py > clip.bottom + 40)
+                    continue;
+                tileShape(px, py);
+                // Country tint remains a presentation approximation pending original palette binding.
+                int tint =
+                    t[2] < 0 ? 0xffc1b59e : Color.HSVToColor(new float[] {(t[2] * 71 + 165) % 360, .16f, .86f});
+                paint.setColorFilter(new PorterDuffColorFilter(tint, PorterDuff.Mode.MULTIPLY));
+                canvas.drawPath(hex, paint);
+            }
+            paint.setShader(null);
+            paint.setColorFilter(null);
+            paint.setAntiAlias(true);
+            art.coast(canvas, width);
+            for (int[] t : tiles.values()) {
+                float px = BattlefieldArt.worldX(t[0], width), py = BattlefieldArt.worldY(t[0], width);
+                if (px < clip.left - 150 || px > clip.right + 150 || py < clip.top - 150 || py > clip.bottom + 150)
+                    continue;
+                int tileSave = canvas.save();
+                canvas.translate(px, py);
+                art.terrain(canvas, t[0], width);
+                art.building(canvas, t, snapshot.optString("session"));
+                String nation = visualCountries.optString(Integer.toString(t[2]), "");
+                if (t[9] >= 0 && !nation.isEmpty()) {
+                    art.sprite(canvas, "buildings", "flagpole.png", -15, -27);
+                    art.sprite(canvas, "buildings", nation + "1.png", -15, -27);
+                }
+                canvas.restoreToCount(tileSave);
+            }
+            backgroundX = offsetX;
+            backgroundY = offsetY;
+            backgroundRadius = radius;
+            backgroundDirty = false;
+        }
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            canvas.drawColor(Color.rgb(23, 43, 51));
-            if (tiles.isEmpty())
+            canvas.drawColor(0xff446889);
+            if (tiles.isEmpty() || art == null)
                 return;
             if (needsFit)
                 fit();
-            for (int[] t : tiles.values()) {
-                float px = x(t[0]), py = y(t[0]);
-                if (px < -radius || py < -radius || px > getWidth() + radius || py > getHeight() + radius)
-                    continue;
-                hex.reset();
-                for (int i = 0; i < 6; i++) {
-                    double angle = Math.PI / 3 * i - Math.PI / 2;
-                    float hx = px + (float)Math.cos(angle) * radius, hy = py + (float)Math.sin(angle) * radius;
-                    if (i == 0)
-                        hex.moveTo(hx, hy);
-                    else
-                        hex.lineTo(hx, hy);
-                }
-                hex.close();
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(t[1] == 1   ? Color.rgb(49, 91, 111)
-                               : t[13] > 0 ? Color.rgb(78, 103, 73)
-                                           : Color.rgb(149, 143, 105));
-                canvas.drawPath(hex, paint);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(Math.max(1, radius * .07f));
-                paint.setColor(t[2] < 0 ? 0x33555555
-                                        : Color.HSVToColor(new float[] {(t[2] * 71 + 25) % 360, .55f, .85f}));
-                canvas.drawPath(hex, paint);
-                if (moves.contains(t[0]) || targets.contains(t[0]) || t[0] == selected) {
-                    paint.setStrokeWidth(Math.max(2, radius * .14f));
-                    paint.setColor(t[0] == selected         ? 0xffffdd64
-                                   : targets.contains(t[0]) ? 0xffff6860
-                                                            : 0xff71d7ff);
-                    canvas.drawPath(hex, paint);
-                }
-                paint.setStyle(Paint.Style.FILL);
-                paint.setTextAlign(Paint.Align.CENTER);
-                paint.setTypeface(Typeface.DEFAULT_BOLD);
-                if (t[9] >= 0) {
-                    paint.setColor(0xffeddeb8);
-                    canvas.drawRect(px - radius * .38f, py - radius * .5f, px + radius * .38f, py + radius * .12f,
-                                    paint);
-                    paint.setColor(0xff3a3930);
-                    paint.setTextSize(radius * .38f);
-                    canvas.drawText(new String[] {"城", "工", "马", "港", "农"}[Math.min(4, t[9])], px,
-                                    py - radius * .1f, paint);
-                }
-                if (t[4] >= 0) {
-                    paint.setColor(t[2] == country ? 0xff245f91 : 0xff842e2a);
-                    canvas.drawCircle(px, py, radius * .46f, paint);
-                    paint.setColor(Color.WHITE);
-                    paint.setTextSize(radius * .48f);
-                    canvas.drawText(new String[] {"步", "骑", "炮", "舰", "垒"}[t[4]], px, py + radius * .17f,
-                                    paint);
-                    paint.setTextSize(radius * .38f);
-                    paint.setColor(0xfffaf2d9);
-                    canvas.drawText(Integer.toString(t[5]), px, py + radius * .72f, paint);
-                    if (t[11] >= 0) {
+            int saved = canvas.save();
+            try {
+                ensureBackground();
+                canvas.drawBitmap(background, 0, 0, null);
+                canvas.translate(offsetX, offsetY);
+                canvas.scale(radius / 36, radius / 36);
+                Rect clip = canvas.getClipBounds();
+                long elapsed = SystemClock.uptimeMillis() - animationStart;
+                for (int[] t : tiles.values()) {
+                    float px = BattlefieldArt.worldX(t[0], width), py = BattlefieldArt.worldY(t[0], width);
+                    if (px < clip.left - 150 || px > clip.right + 150 || py < clip.top - 150 ||
+                        py > clip.bottom + 150)
+                        continue;
+                    int tileSave = canvas.save();
+                    canvas.translate(px, py);
+                    String nation = visualCountries.optString(Integer.toString(t[2]), "");
+                    if (t[4] >= 0) {
+                        if (!art.unit(canvas, t, nation, elapsed)) {
+                            paint.setColor(Color.MAGENTA);
+                            paint.setTextSize(20);
+                            canvas.drawText("?", 0, 0, paint);
+                        }
+                        paint.setTextAlign(Paint.Align.CENTER);
+                        paint.setTextSize(12);
+                        paint.setColor(0xfffaf2d9);
+                        paint.setShadowLayer(2, 0, 1, Color.BLACK);
+                        canvas.drawText(Integer.toString(t[5]), 0, 25, paint);
+                        paint.clearShadowLayer();
+                        if (t[11] >= 0) {
+                            paint.setColor(0xffffd55a);
+                            canvas.drawCircle(17, -28, 4, paint);
+                        }
+                    }
+                    canvas.restoreToCount(tileSave);
+                    if (moves.contains(t[0]) || targets.contains(t[0]) || t[0] == selected) {
+                        tileShape(px, py);
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(2);
+                        paint.setColor(t[0] == selected         ? 0xffffdd64
+                                       : targets.contains(t[0]) ? 0xffff6860
+                                                                : 0xff71d7ff);
+                        canvas.drawPath(hex, paint);
+                        paint.setStyle(Paint.Style.FILL);
+                    }
+                    if (t[12] == 1) {
                         paint.setColor(0xffffd55a);
-                        canvas.drawCircle(px + radius * .42f, py - radius * .42f, radius * .13f, paint);
+                        canvas.drawCircle(px - 18, py - 14, 4, paint);
                     }
                 }
-                if (t[12] == 1) {
-                    paint.setColor(0xffffd55a);
-                    canvas.drawCircle(px - radius * .5f, py - radius * .4f, radius * .12f, paint);
+            } catch (Exception failure) {
+                if (artFailure.isEmpty()) {
+                    artFailure = failure.toString();
+                    android.util.Log.e("EW4Art", "Battlefield rendering failed", failure);
+                    handler.post(() -> error("原版素材绘制失败：" + artFailure));
                 }
+            } finally {
+                paint.setShader(null);
+                paint.setColorFilter(null);
+                canvas.restoreToCount(saved);
             }
+            if (visible && artFailure.isEmpty())
+                postInvalidateDelayed(1000 / 24);
         }
         int hit(float px, float py) {
             float best = radius * radius;

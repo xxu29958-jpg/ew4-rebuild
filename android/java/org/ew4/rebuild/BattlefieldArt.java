@@ -1,0 +1,271 @@
+package org.ew4.rebuild;
+
+import android.content.res.AssetManager;
+import android.graphics.*;
+import android.opengl.ETC1;
+import android.opengl.ETC1Util;
+import android.util.Log;
+import android.util.LruCache;
+import java.io.*;
+import java.nio.*;
+import java.util.*;
+import org.json.*;
+
+/** Presentation only: no rule changes, random draws or writes to the game state. */
+final class BattlefieldArt {
+    private final AssetManager assets;
+    private final JSONObject catalog;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Rect source = new Rect();
+    private final RectF destination = new RectF();
+    private final HashMap<String, Animation> animations = new HashMap<>();
+    private final HashSet<String> reported = new HashSet<>();
+    private final LruCache<String, Bitmap> bitmaps = new LruCache<String, Bitmap>(48 * 1024 * 1024) {
+        @Override
+        protected int sizeOf(String key, Bitmap bitmap) {
+            return bitmap.getAllocationByteCount();
+        }
+    };
+    final BitmapShader ground;
+
+    BattlefieldArt(AssetManager assets) throws IOException, JSONException {
+        this.assets = assets;
+        catalog = json("catalog.json");
+        try (InputStream input = assets.open("visual/map_pt.pkm")) {
+            ETC1Util.ETC1Texture texture = ETC1Util.createTexture(input);
+            int width = texture.getWidth(), height = texture.getHeight();
+            ByteBuffer pixels = ByteBuffer.allocateDirect(width * height * 2).order(ByteOrder.nativeOrder());
+            ETC1.decodeImage(texture.getData(), pixels, width, height, 2, width * 2);
+            Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565);
+            pixels.position(0);
+            bitmap.copyPixelsFromBuffer(pixels);
+            ground = new BitmapShader(bitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        }
+    }
+
+    private JSONObject json(String name) throws IOException, JSONException {
+        try (InputStream input = assets.open("visual/" + name);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] bytes = new byte[8192];
+            for (int count; (count = input.read(bytes)) != -1;)
+                output.write(bytes, 0, count);
+            return new JSONObject(new String(output.toByteArray(), "UTF-8"));
+        }
+    }
+
+    private Bitmap bitmap(String name) throws IOException {
+        Bitmap result = bitmaps.get(name);
+        if (result == null) {
+            try (InputStream input = assets.open("visual/" + name + ".png")) {
+                result = BitmapFactory.decodeStream(input);
+            }
+            if (result == null)
+                throw new IOException("Cannot decode original texture " + name);
+            bitmaps.put(name, result);
+        }
+        return result;
+    }
+
+    static float worldX(int id, int width) { return (id % width) * 64 - ((id / width) % 2 == 0 ? 32 : 0); }
+    static float worldY(int id, int width) { return (id / width - 1) * 54; }
+
+    void coast(Canvas canvas, int width) throws JSONException, IOException {
+        paint.setAntiAlias(false);
+        JSONObject map = catalog.getJSONObject("maps").getJSONObject(Integer.toString(width));
+        int columns = map.getInt("columns"), rows = (map.getInt("height") + 61) / 62;
+        JSONArray indices = map.getJSONArray("indices");
+        Rect clip = canvas.getClipBounds();
+        for (int row = Math.max(0, clip.top / 62); row < Math.min(rows, clip.bottom / 62 + 1); row++) {
+            for (int col = Math.max(0, clip.left / 62); col < Math.min(columns, clip.right / 62 + 1); col++) {
+                int id = indices.getInt(row * columns + col);
+                if (id < 0)
+                    continue;
+                int x = (id % 4) * 64 + 1, y = ((id % 16) / 4) * 64 + 1;
+                source.set(x, y, x + 62, y + 62);
+                destination.set(col * 62, row * 62, (col + 1) * 62, (row + 1) * 62);
+                paint.setAlpha(255);
+                canvas.drawBitmap(bitmap("map" + map.getInt("id") + "_" + (id / 16 + 1)), source, destination,
+                                  paint);
+            }
+        }
+        paint.setAntiAlias(true);
+    }
+
+    boolean sprite(Canvas canvas, String atlas, String name, float x, float y) throws JSONException, IOException {
+        JSONArray rect = catalog.getJSONObject("atlases").getJSONObject(atlas).optJSONArray(name);
+        if (rect == null) {
+            missing(atlas + ":" + name);
+            return false;
+        }
+        return sprite(canvas, atlas, rect, x - (float)rect.getDouble(4), y - (float)rect.getDouble(5), 1);
+    }
+
+    private boolean sprite(Canvas canvas, String atlas, JSONArray rect, float x, float y, float alpha)
+        throws JSONException, IOException {
+        int left = rect.getInt(0), top = rect.getInt(1), width = rect.getInt(2), height = rect.getInt(3);
+        source.set(left, top, left + width, top + height);
+        destination.set(x, y, x + width, y + height);
+        paint.setAlpha(Math.max(0, Math.min(255, (int)(alpha * 255))));
+        canvas.drawBitmap(bitmap(atlas), source, destination, paint);
+        return true;
+    }
+
+    private void missing(String key) {
+        if (reported.add(key))
+            Log.w("EW4Art", "Unresolved original presentation: " + key);
+    }
+
+    void terrain(Canvas canvas, int id, int width) throws JSONException, IOException {
+        JSONArray cell = catalog.getJSONObject("maps")
+                             .getJSONObject(Integer.toString(width))
+                             .getJSONArray("cells")
+                             .getJSONArray(id);
+        JSONArray types = catalog.getJSONArray("terrain");
+        for (int offset : new int[] {0, 4}) {
+            int type = cell.getInt(offset), variant = cell.getInt(offset + 1);
+            if (type <= 1 || type == 11)
+                continue;
+            // Visual offsets are signed bytes in the frozen twelve-byte world cell.
+            float x = (byte)cell.getInt(offset + 2), y = (byte)cell.getInt(offset + 3);
+            sprite(canvas, "tiles", types.getJSONArray(type).getString(variant), x, y);
+        }
+    }
+
+    void building(Canvas canvas, int[] tile, String session) throws JSONException, IOException {
+        if (tile[9] < 0)
+            return;
+        int end = session.indexOf(".btl");
+        JSONObject styles =
+            end < 0 ? null : catalog.getJSONObject("buildingStyles").optJSONObject(session.substring(0, end + 4));
+        int style = styles == null ? 1 : styles.optInt(Integer.toString(tile[0]), 1);
+        String name;
+        if (tile[21] >= 0)
+            name = catalog.getJSONObject("capitals").getString(Integer.toString(tile[21]));
+        else if (tile[9] == 3)
+            name = "port_" + style + ".png";
+        else if (tile[9] == 4)
+            name = "farm_" + style + "_lv" + tile[10] + ".png";
+        else
+            name = new String[] {"city", "factory", "stable"}[tile[9]] + (style == 1 ? "_west_lv" : "_east_lv") +
+                   tile[10] + ".png";
+        sprite(canvas, "buildings", name, 0, 0);
+    }
+
+    boolean unit(Canvas canvas, int[] tile, String country, long elapsed) throws JSONException, IOException {
+        if (tile[20] != 0)
+            return sprite(canvas, "buildings", "transportship" + (tile[19] != 0 ? "1" : "2") + ".png", 0, 0);
+        String type = catalog.getJSONArray("armyNames").getString(tile[17]);
+        JSONObject all = catalog.getJSONObject("motions");
+        JSONObject unit = null;
+        for (String key :
+             new String[] {type + " " + country + " " + (tile[18] + 1), type + " " + (tile[18] + 1), type}) {
+            unit = all.optJSONObject(key);
+            if (unit != null)
+                break;
+        }
+        if (unit == null) {
+            missing("motion:" + type + ":" + country);
+            return false;
+        }
+        boolean right = tile[19] != 0;
+        JSONArray motions = unit.getJSONArray("motions");
+        JSONObject ready = null;
+        for (int i = 0; i < motions.length(); i++) {
+            JSONObject candidate = motions.getJSONObject(i);
+            String direction = candidate.optString("dir", "all");
+            if (candidate.getString("type").equals("ready") &&
+                (direction.equals("all") || direction.equals(right ? "right" : "left"))) {
+                ready = candidate;
+                break;
+            }
+        }
+        if (ready == null) {
+            missing("ready:" + type);
+            return false;
+        }
+        String resource = unit.getString("resource");
+        Animation animation = animations.get(resource);
+        if (animation == null) {
+            animation = new Animation(resource, json(resource + ".json"));
+            animations.put(resource, animation);
+        }
+        int saved = canvas.save();
+        // Frozen army atlases use double-size animation coordinates relative to map cells.
+        canvas.scale(.5f, .5f);
+        if (ready.optString("dir").equals("all") && !right)
+            canvas.scale(-1, 1);
+        canvas.translate((float)unit.getDouble("x"), (float)unit.getDouble("y"));
+        Integer index = animation.names.get(ready.getString("name"));
+        if (index == null)
+            throw new JSONException("Missing ready animation " + ready.getString("name"));
+        animation.draw(canvas, index, elapsed * animation.fps / 1000f, 1, 0);
+        canvas.restoreToCount(saved);
+        return true;
+    }
+
+    private final class Animation {
+        final String resource;
+        final JSONArray elements, items;
+        final float fps;
+        final HashMap<String, Integer> names = new HashMap<>();
+        Animation(String resource, JSONObject data) throws JSONException {
+            this.resource = resource;
+            elements = data.getJSONArray("elements");
+            items = data.getJSONArray("items");
+            fps = (float)data.getDouble("fps");
+            for (int i = 0; i < items.length(); i++)
+                names.put(items.getJSONArray(i).getString(0), i);
+        }
+
+        void draw(Canvas canvas, int index, float time, float alpha, int depth) throws JSONException, IOException {
+            if (depth > 32)
+                throw new IOException("Animation recursion: " + resource);
+            JSONArray item = items.getJSONArray(index);
+            int length = Math.max(1, item.getInt(4));
+            int frame = Math.max(0, (int)time % length);
+            JSONArray layers = item.getJSONArray(5);
+            for (int l = layers.length() - 1; l >= 0; l--) {
+                JSONArray keys = layers.getJSONArray(l), chosen = null;
+                for (int k = 0; k < keys.length(); k++) {
+                    JSONArray key = keys.getJSONArray(k);
+                    if (key.getInt(0) <= frame)
+                        chosen = key;
+                    else
+                        break;
+                }
+                if (chosen == null)
+                    continue;
+                JSONArray references = chosen.getJSONArray(1);
+                for (int r = 0; r < references.length(); r++) {
+                    JSONArray reference = references.getJSONArray(r);
+                    JSONArray element = elements.getJSONArray(reference.getInt(0));
+                    int child = reference.getInt(1), saved = canvas.save();
+                    Matrix matrix = new Matrix();
+                    matrix.setValues(new float[] {(float)element.getDouble(0), (float)element.getDouble(2),
+                                                  (float)element.getDouble(4), (float)element.getDouble(1),
+                                                  (float)element.getDouble(3), (float)element.getDouble(5), 0, 0,
+                                                  1});
+                    canvas.concat(matrix);
+                    float childAlpha = alpha * (float)element.getDouble(6);
+                    if (child == -1) {
+                        String name = item.getString(0) + ".png";
+                        JSONArray rect =
+                            catalog.getJSONObject("atlases").getJSONObject(resource).optJSONArray(name);
+                        if (rect != null)
+                            sprite(canvas, resource, rect, -(float)item.getDouble(1), -(float)item.getDouble(2),
+                                   childAlpha);
+                        else
+                            missing(resource + ":" + name);
+                    } else {
+                        int mode = element.getInt(8), start = element.getInt(7);
+                        float childTime = mode == 2 ? start : frame - chosen.getInt(0) + start;
+                        if (mode == 1)
+                            childTime = Math.min(childTime, items.getJSONArray(child).getInt(4) - 1);
+                        draw(canvas, child, childTime, childAlpha, depth + 1);
+                    }
+                    canvas.restoreToCount(saved);
+                }
+            }
+        }
+    }
+}

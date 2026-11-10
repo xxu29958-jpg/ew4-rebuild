@@ -6,6 +6,7 @@ original SO/DEX/JAR files are never traversed into the application package.
 from pathlib import Path
 import struct
 import argparse, hashlib, json, os, shutil, subprocess, xml.etree.ElementTree as ET, zipfile
+from presentation_assets import stage_presentation
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--assets', type=Path, required=True)
@@ -134,6 +135,9 @@ for item in scenarios:
         labels['scenarios'][file] = strings['text_conquest_age_'+Path(file).stem.removeprefix('conquest')]
 (assets/'ui-labels.json').write_text(json.dumps(labels,ensure_ascii=False),encoding='utf-8')
 presentation = {'ui-labels.json': hashlib.sha256((assets/'ui-labels.json').read_bytes()).hexdigest()}
+visual_receipt = stage_presentation(args.assets, assets/'visual')
+presentation.update({'visual/'+name: digest for name,digest in visual_receipt['outputs'].items()})
+(out/'presentation-manifest.json').write_text(json.dumps(visual_receipt,ensure_ascii=False,indent=2),encoding='utf-8')
 
 libraries=[]
 for abi,target in [('x86_64','android-x86_64'),('arm64-v8a','android-arm64')]:
@@ -165,7 +169,7 @@ with zipfile.ZipFile(apk) as archive:
     assert [n for n in names if n.endswith('.so')]==[name for _,name in libraries]
     assert all(not n.startswith('assets/') or not n.endswith(('.so','.dex','.jar')) for n in names)
     assert archive.testzip() is None
-source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',repo/'android/native_game.cpp',*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__)]
+source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',repo/'android/native_game.cpp',*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__),repo/'tools/presentation_assets.py']
 receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id,'campaigns.txt':campaign_id,'items.txt':item_id,'conquests.txt':conquest_id},'assets':copied,'presentation':presentation,
          'sources':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files},
          'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},
