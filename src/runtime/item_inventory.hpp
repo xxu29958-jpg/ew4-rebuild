@@ -36,6 +36,7 @@ bool initialize_item_inventory(CareerState &, const ItemCatalog &);
 void validate_item_inventory(const CareerState &, const rules::CombatDefinitions &);
 bool refresh_item_shop(CareerState &, const ItemCatalog &, int local_day);
 bool shop_item_available(const CareerState &, const ItemCatalog &, int offer);
+bool can_buy_item(const CareerState &, const ItemCatalog &, int offer);
 bool buy_item(CareerState &, const ItemCatalog &, int offer);
 bool sell_item(CareerState &, const ItemCatalog &, int item);
 // Eligibility and execution share the same rules; queries do not change state.

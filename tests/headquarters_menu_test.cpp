@@ -16,9 +16,78 @@ std::string text(const fs::path &p) {
     out << in.rdbuf();
     return out.str();
 }
+void qualify_store(const fs::path &assets, runtime::CareerState c, const fs::path &output, int day,
+                   const rules::CombatDefinitions &defs, const runtime::ItemCatalog &items) {
+    std::ifstream input(assets / "conquests.txt");
+    const auto conquests = runtime::read_conquest_catalog(input, text(assets / "conquest-content-id.txt"));
+    check(c.conquest && runtime::headquarters(c).commander_roster.size() == 3,
+          "Expected three-commander QA career");
+    runtime::headquarters(c).medals = 4000;
+    for (int i = 6; i < 28; ++i)
+        c.inventory.slots[i] = {};
+    c.inventory.shop = {};
+    c.inventory.shop[0] = {11, 1};
+    c.inventory.shop[7] = {23, 1};
+    c.inventory.shop[8] = {0, 1};
+    c.inventory.shop_day = day;
+    check(runtime::record_conquest_score(*c.conquest, conquests, 0, 450) == 0, "Controlled princess unlock");
+    const auto initial = c;
+    for (int slot = -1; slot <= 14; ++slot)
+        (void)runtime::can_buy_item(c, items, slot);
+    for (int id = -1; id <= 8; ++id)
+        (void)runtime::can_claim_princess(c, conquests, id);
+    check(c == initial && runtime::can_buy_item(c, items, 7) && runtime::can_claim_princess(c, conquests, 0),
+          "Store/claim queries changed state or rejected valid input");
+    auto full = c;
+    full.unlocked_commander_slots = 3;
+    const auto full_before = full;
+    check(!runtime::can_claim_princess(full, conquests, 0) && !runtime::claim_princess(full, defs, conquests, 0) &&
+              full == full_before,
+          "Full headquarters accepted claim");
+    auto write = [&](const char *name) {
+        const auto path = output / name;
+        check(!fs::exists(path), "Output exists");
+        fs::create_directories(path);
+        persistence::save_career(path, c, defs, 0);
+        const auto loaded = persistence::load_career(path, c.content_id, c.profile_content_id, defs);
+        check(loaded.saved && loaded.saved->state == c, "Store/claim roundtrip differs");
+    };
+    write("fixture");
+    check(!runtime::refresh_item_shop(c, items, day) && c == initial, "Same-day opening changed stock/RNG");
+    check(runtime::buy_item(c, items, 7) && runtime::headquarters(c).medals == 3930, "Buy bayonet debit");
+    write("after-buy");
+    const auto bought = c;
+    check(!runtime::can_buy_item(c, items, 7) && !runtime::buy_item(c, items, 7) && c == bought,
+          "Duplicate equipment purchase");
+    check(runtime::sell_item(c, items, 23) && runtime::headquarters(c).medals == 3972 &&
+              runtime::can_buy_item(c, items, 7),
+          "Sell/reavailability differs");
+    write("after-sell");
+    check(runtime::buy_item(c, items, 0) &&
+              c.inventory.slots[1].quantity == initial.inventory.slots[1].quantity + 1,
+          "Consumable quantity differs");
+    write("after-consumable");
+    const auto consumed = c;
+    check(!runtime::can_buy_item(c, items, 0) && !runtime::buy_item(c, items, 0) && c == consumed,
+          "Sold consumable purchased again");
+    check(runtime::claim_princess(c, defs, conquests, 0) &&
+              runtime::headquarters(c).commander_roster.size() == 4 &&
+              runtime::headquarters(c).medals == runtime::headquarters(consumed).medals,
+          "Princess claim/charge differs");
+    write("after-claim");
+    const auto claimed = c;
+    check(!runtime::can_claim_princess(c, conquests, 0) && !runtime::claim_princess(c, defs, conquests, 0) &&
+              c == claimed,
+          "Princess duplicate claim");
+    std::cout << "Store/princess queries are read-only; equipment buy/sell, consumable stock, capacity, claim and "
+                 "restart state passed. "
+              << runtime::headquarters(c).medals << " medals, princess " << conquests.princesses[0].commander
+              << '\n';
+}
 int main(int argc, char **argv) {
     try {
-        check(argc == 5, "headquarters-menu-test assets career new-output target-tile");
+        check(argc == 5 || argc == 6, "headquarters-menu-test assets career new-output target-tile | assets "
+                                      "career new-output shop-day --store");
         const fs::path assets(argv[1]), output(argv[3]);
         const int tile = std::stoi(argv[4]);
         std::ifstream input(assets / "combat-catalog.txt"), items_input(assets / "items.txt");
@@ -28,6 +97,30 @@ int main(int argc, char **argv) {
         auto c = persistence::decode_career_save(tools::read_file(argv[2]), text(assets / "content-id.txt"),
                                                  text(assets / "profile-content-id.txt"), defs)
                      .state;
+        if (argc == 6) {
+            if (std::string(argv[5]) == "--shop-open") {
+                const auto before = c;
+                const bool changed = runtime::refresh_item_shop(c, items, tile);
+                auto normalized = c;
+                normalized.inventory.shop = before.inventory.shop;
+                normalized.inventory.shop_day = before.inventory.shop_day;
+                normalized.inventory.idle_random = before.inventory.idle_random;
+                if (normalized.battle)
+                    normalized.battle->platform_random = before.battle->platform_random;
+                check(normalized == before, "Shop opening changed unrelated career state");
+                check(!fs::exists(output), "Output exists");
+                fs::create_directories(output);
+                persistence::save_career(output, c, defs, 0);
+                check(persistence::load_career(output, c.content_id, c.profile_content_id, defs).saved->state == c,
+                      "Refreshed shop roundtrip differs");
+                std::cout << "Shop open changed " << changed << ", day " << before.inventory.shop_day << " -> "
+                          << c.inventory.shop_day << "; only offers, date and shared random stream may differ\n";
+                return 0;
+            }
+            check(std::string(argv[5]) == "--store", "Unknown qualification mode");
+            qualify_store(assets, c, output, tile, defs, items);
+            return 0;
+        }
         check(c.battle && c.academy && runtime::headquarters(c).commander_roster.size() == 3,
               "Expected protected academy QA sample");
         auto &hq = runtime::headquarters(c);

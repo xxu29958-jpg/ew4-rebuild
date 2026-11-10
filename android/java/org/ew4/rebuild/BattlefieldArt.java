@@ -111,6 +111,10 @@ final class BattlefieldArt {
 
     void portrait(Canvas canvas, int id, RectF bounds) throws JSONException, IOException {
         String name = catalog.getJSONObject("commanders").getString(Integer.toString(id));
+        namedPortrait(canvas, name, bounds);
+    }
+
+    void namedPortrait(Canvas canvas, String name, RectF bounds) throws JSONException, IOException {
         for (String atlas : new String[] {"commanders1", "commanders2", "princesses"}) {
             JSONArray rect = catalog.getJSONObject("atlases").getJSONObject(atlas).optJSONArray(name);
             if (rect != null) {
@@ -119,6 +123,13 @@ final class BattlefieldArt {
             }
         }
         throw new IOException("Missing commander portrait " + name);
+    }
+
+    void princessSketch(Canvas canvas, int id, RectF bounds) throws JSONException, IOException {
+        String name = catalog.getJSONObject("commanders").getString(Integer.toString(id));
+        name = name.substring(0, name.length() - 4) + "_sketch.png";
+        drawRegion(canvas, "princesses_sketch",
+                   catalog.getJSONObject("atlases").getJSONObject("princesses_sketch").getJSONArray(name), bounds);
     }
 
     JSONObject hudElement(String id) throws JSONException {

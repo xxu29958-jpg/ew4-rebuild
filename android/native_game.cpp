@@ -680,7 +680,8 @@ std::string conquest_json() {
             out << ',';
         const auto &d = conquests.princesses[i];
         out << '[' << i << ',' << d.commander << ',' << d.continent << ',' << d.threshold << ','
-            << p.princess_unlocked[i] << ',' << p.princess_claimed[i] << ']';
+            << p.princess_unlocked[i] << ',' << p.princess_claimed[i] << ','
+            << (!game && runtime::can_claim_princess(*career, conquests, i)) << ']';
     }
     out << "],\"countries\":[";
     bool first = true;
@@ -794,7 +795,8 @@ std::string headquarters_json() {
     for (const auto &slot : career->inventory.slots) {
         if (!first) out << ',';
         first = false;
-        out << '[' << slot.item << ',' << slot.quantity << ']';
+        out << '[' << slot.item << ',' << slot.quantity << ','
+            << (slot.item < 0 ? 0 : items.items.at(slot.item).price * 60 / 100) << ']';
     }
     out << "],\"shop\":[";
     first = true;
@@ -806,7 +808,8 @@ std::string headquarters_json() {
             out << ',';
         first = false;
         out << '[' << i << ',' << offer.item << ',' << items.items.at(offer.item).price << ','
-            << runtime::shop_item_available(*career, items, i) << ']';
+            << runtime::shop_item_available(*career, items, i) << ','
+            << (!game && runtime::can_buy_item(*career, items, i)) << ']';
     }
     out << "]}";
     return out.str();

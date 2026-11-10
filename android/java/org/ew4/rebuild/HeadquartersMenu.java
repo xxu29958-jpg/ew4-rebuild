@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.*;
 import android.view.*;
 import android.widget.*;
+import java.util.function.Function;
 import java.util.function.IntFunction;
 import org.json.*;
 
@@ -18,6 +19,9 @@ final class HeadquartersMenu extends Dialog {
         void deploy(int commander);
         void equip(int commander, int item);
         void unequip(int commander, int slot);
+        void buy(int slot, int item);
+        void sell(int item);
+        void claimPrincess(int id);
     }
     private interface Drawing {
         void draw(Canvas canvas) throws Exception;
@@ -25,23 +29,28 @@ final class HeadquartersMenu extends Dialog {
     private final BattlefieldArt art;
     private final float scale;
     private final IntFunction<String> name;
+    private final Function<String, String> scenarioName;
     private final Actions actions;
-    private JSONObject hq;
+    private JSONObject hq, conquest;
     private FrameLayout panel;
     private ScrollView inventoryScroll;
     private int page, commanderId = -1, selectedItem = -1, equippedSlot = -1;
     private int pageWidth = 640, pageHeight = 320;
     private boolean busy;
+    private boolean buying;
+    private int storeSlot = -1, messageReturnPage = 1;
     private String messageTitle = "", messageText = "";
 
     HeadquartersMenu(Context context, BattlefieldArt art, JSONObject snapshot, float scale,
-                     IntFunction<String> name, Actions actions) {
+                     IntFunction<String> name, Function<String, String> scenarioName, Actions actions) {
         super(context);
         this.art = art;
         this.scale = scale;
         this.name = name;
+        this.scenarioName = scenarioName;
         this.actions = actions;
         this.hq = snapshot.optJSONObject("headquarters");
+        this.conquest = snapshot.optJSONObject("conquest");
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         setOnKeyListener((d, key, event) -> {
             if (key != KeyEvent.KEYCODE_BACK)
@@ -56,11 +65,21 @@ final class HeadquartersMenu extends Dialog {
 
     void update(JSONObject snapshot) {
         hq = snapshot.optJSONObject("headquarters");
+        conquest = snapshot.optJSONObject("conquest");
         busy = false;
         render();
     }
     void setBusy(boolean next) {
         busy = next;
+        render();
+    }
+    void openInventory() {
+        page = 4;
+        storeSlot = -1;
+        render();
+    }
+    void openPrincesses() {
+        page = 5;
         render();
     }
     private JSONArray commander() {
@@ -74,7 +93,7 @@ final class HeadquartersMenu extends Dialog {
         if (page == 0)
             dismiss();
         else {
-            page = page == 3 ? 1 : page == 2 ? 1 : 0;
+            page = page == 3 ? messageReturnPage : page == 2 ? 1 : page == 6 ? 5 : 0;
             render();
         }
     }
@@ -137,9 +156,13 @@ final class HeadquartersMenu extends Dialog {
         parent.addView(view, bounds);
     }
     private void button(String label, String image, int x, int y, int w, int h, boolean enabled, Runnable action) {
+        button(label, label, image, x, y, w, h, enabled, action);
+    }
+    private void button(String label, String text, String image, int x, int y, int w, int h, boolean enabled,
+                        Runnable action) {
         surface(panel, label, x, y, w, h, enabled, c -> {
             art.uiBox(c, image, new RectF(0, 0, w, h), 7);
-            centered(c, "font_text_3", label, 0, (h - 15) / 2f, w, Color.WHITE);
+            centered(c, "font_text_3", text, 0, (h - 15) / 2f, w, Color.WHITE);
         }, action);
     }
     private void card(Canvas c, JSONArray row) throws Exception {
@@ -158,32 +181,53 @@ final class HeadquartersMenu extends Dialog {
     private void render() {
         int scrollY = inventoryScroll == null ? 0 : inventoryScroll.getScrollY();
         inventoryScroll = null;
-        if (page != 0 && commander() == null)
+        if ((page == 1 || page == 2 || (page == 3 && messageReturnPage == 1)) && commander() == null)
             page = 0;
-        pageWidth = page == 0 ? 640 : page == 2 ? 353 : page == 3 ? 300 : 440;
-        pageHeight = page == 0 ? 320 : page == 2 ? 261 : page == 3 ? 170 : 217;
+        pageWidth = page == 0 ? 640 : page == 2 ? 353 : page == 3 ? 300 : page == 4 ? 425 : page >= 5 ? 468 : 440;
+        pageHeight = page == 0   ? 320
+                     : page == 2 ? 261
+                     : page == 3 ? 170
+                     : page == 4 ? 259
+                     : page == 5 ? 300
+                     : page == 6 ? 260
+                                 : 217;
         panel = new FrameLayout(getContext());
         String title = page == 0   ? "指挥部"
                        : page == 2 ? "物  品"
                        : page == 3 ? messageTitle
+                       : page == 4 ? "商  店"
+                       : page == 5 ? "公  主"
+                       : page == 6 ? "征服记录"
                                    : name.apply(commanderId);
         panel.setContentDescription(page == 0 ? "总部 勋章 " + hq.optInt("medals") + " 徽章 " +
                                                     hq.optInt("badges") + " 将领 " +
                                                     hq.optJSONArray("roster").length() + "/" + hq.optInt("slots")
-                                              : title + " " + description(commander()));
+                                    : page == 4              ? "物品库与商店 勋章 " + hq.optInt("medals")
+                                    : page >= 5 || page == 3 ? title
+                                                             : title + " " + description(commander()));
         surface(panel, null, 0, 0, pageWidth, pageHeight, true, c -> {
             art.uiBox(c, "form_back.png", new RectF(0, 0, pageWidth, pageHeight), 18);
             art.uiBox(c, "form_title.png", new RectF(0, 0, pageWidth, 28), 12);
             centered(c, "font_text_3", title, 0, 7, pageWidth, Color.WHITE);
         }, null);
-        surface(panel, page == 0 ? "关闭总部" : "返回将领", 4, 3, 23, 23, true,
-                c -> art.uiNatural(c, "button_back.png", 0, 0), this::back);
+        surface(panel,
+                page == 0                                            ? "关闭总部"
+                : page == 6 || (page == 3 && messageReturnPage == 5) ? "返回公主"
+                : page >= 4                                          ? "返回总部"
+                                                                     : "返回将领",
+                4, 3, 23, 23, true, c -> art.uiNatural(c, "button_back.png", 0, 0), this::back);
         if (page == 0)
             roster();
         else if (page == 1)
             details();
         else if (page == 2)
             equipment(scrollY);
+        else if (page == 4)
+            store(scrollY);
+        else if (page == 5)
+            princesses();
+        else if (page == 6)
+            conquestRecords();
         else
             surface(panel, messageText, 12, 38, 276, 120, true,
                     c -> art.text(c, art.textLayout("font_text_1", messageText, 276), 0, 0, Color.DKGRAY), null);
@@ -277,6 +321,7 @@ final class HeadquartersMenu extends Dialog {
                             JSONObject data = art.skillInfo(skill);
                             messageTitle = data.getString("name");
                             messageText = data.getString("description");
+                            messageReturnPage = 1;
                             page = 3;
                             render();
                         } catch (JSONException error) {
@@ -307,6 +352,169 @@ final class HeadquartersMenu extends Dialog {
                     art.uiImage(c, "star_middle.png", new RectF(45 + n * 14, 7, 58 + n * 14, 20));
             }, null);
         }
+    }
+    private JSONArray offer(int slot) {
+        JSONArray offers = hq.optJSONArray("shop");
+        for (int i = 0; i < offers.length(); ++i)
+            if (offers.optJSONArray(i).optInt(0) == slot)
+                return offers.optJSONArray(i);
+        return null;
+    }
+    private void itemCell(FrameLayout parent, String label, int x, int y, int item, int quantity, boolean selected,
+                          boolean available, Runnable action) {
+        surface(parent, label, x, y, 45, 45, true, c -> {
+            frame(c, 0, 0, 45, 45);
+            if (item >= 0) {
+                art.uiImage(c, art.itemInfo(item).getString("image"), new RectF(0, 0, 45, 45));
+                if (quantity > 0)
+                    art.text(c, "font_char_2", Integer.toString(quantity), 29, 32, Color.WHITE);
+                if (!available) {
+                    Paint shade = new Paint();
+                    shade.setColor(0x88000000);
+                    c.drawRect(0, 0, 45, 45, shade);
+                }
+                if (selected)
+                    art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 45, 45), 4);
+            }
+        }, action);
+    }
+    private void store(int scrollY) {
+        surface(panel, null, 290, 3, 130, 23, true, c -> {
+            art.uiNatural(c, "medals.png", 2, 3);
+            art.text(c, "font_char_2", Integer.toString(hq.optInt("medals")), 23, 9, Color.WHITE);
+        }, null);
+        surface(panel, "商人", 0, 30, 78, 98, true, c -> {
+            art.namedPortrait(c, "Merchant.png", new RectF(0, 0, 78, 78));
+            art.uiNatural(c, "general_nameboard.png", 0, 78);
+            centered(c, "font_text_2", "商人", 0, 80, 78, Color.DKGRAY);
+        }, null);
+        for (int i = 0; i < 14; ++i) {
+            final int slot = i;
+            JSONArray offer = offer(i);
+            int item = offer == null ? -1 : offer.optInt(1);
+            boolean available = offer != null && offer.optInt(3) != 0;
+            itemCell(panel, item < 0 ? "空货架 " + (i + 1) : "选择商品 " + item + " 价格 " + offer.optInt(2),
+                     82 + i % 7 * 49, 32 + i / 7 * 49, item, 0, buying && storeSlot == i, available,
+                     item < 0 ? null : () -> {
+                         buying = true;
+                         storeSlot = slot;
+                         render();
+                     });
+        }
+        JSONArray slots = hq.optJSONArray("inventorySlots");
+        inventoryScroll = new ScrollView(getContext());
+        FrameLayout grid = new FrameLayout(getContext());
+        inventoryScroll.addView(grid,
+                                new ScrollView.LayoutParams(Math.round(345 * scale), Math.round(196 * scale)));
+        for (int i = 0; i < slots.length(); ++i) {
+            final int index = i;
+            JSONArray row = slots.optJSONArray(i);
+            int quantity = row.optInt(1), item = quantity > 0 ? row.optInt(0) : -1;
+            itemCell(grid, item < 0 ? "空库存 " + (i + 1) : "选择库存 " + item + " 数量 " + quantity,
+                     2 + i % 7 * 49, 2 + i / 7 * 49, item, quantity, !buying && storeSlot == i, true,
+                     item < 0 ? null : () -> {
+                         buying = false;
+                         storeSlot = index;
+                         render();
+                     });
+        }
+        put(panel, inventoryScroll, 0, 161, 345, 98);
+        ScrollView scroll = inventoryScroll;
+        scroll.post(() -> scroll.scrollTo(0, scrollY));
+        JSONArray selected = storeSlot < 0 ? null : buying ? offer(storeSlot) : slots.optJSONArray(storeSlot);
+        final int item = selected == null ? -1 : selected.optInt(buying ? 1 : 0);
+        final int price = selected == null ? 0 : selected.optInt(2);
+        surface(panel, item < 0 ? "选择商品或库存" : (buying ? "购买价格 " : "出售所得 ") + price + " 勋章", 0,
+                129, 425, 31, true, c -> {
+                    art.uiImage(c, "gray_board.png", new RectF(0, 0, 425, 31));
+                    art.uiImage(c, "general_nameboard.png", new RectF(100, 0, 325, 31));
+                    if (item >= 0) {
+                        JSONObject info = art.itemInfo(item);
+                        centered(c, "font_text_2", info.getString("name"), 0, 0, 100, Color.DKGRAY);
+                        art.uiImage(c, "medals.png", new RectF(20, 17, 31, 29));
+                        art.text(c, "font_char_2", Integer.toString(price), 40, 20, Color.DKGRAY);
+                        art.text(c, art.textLayout("font_text_1", info.getString("description"), 223), 101, 0,
+                                 Color.DKGRAY);
+                    }
+                }, null);
+        surface(panel, "物品库", 347, 161, 78, 98, true, c -> {
+            JSONArray buyer = commander();
+            if (buyer == null && hq.optJSONArray("roster").length() > 0)
+                buyer = hq.optJSONArray("roster").optJSONArray(0);
+            if (buyer != null)
+                art.portrait(c, buyer.optInt(0), new RectF(0, 0, 78, 78));
+            art.uiNatural(c, "general_nameboard.png", 0, 78);
+            centered(c, "font_text_2", "物品库", 0, 80, 78, Color.DKGRAY);
+        }, null);
+        boolean allowed = item >= 0 && (buying ? selected.optInt(4) != 0 : selected.optInt(1) > 0);
+        button(buying ? "购买商品 " + item : "出售物品 " + item, buying ? "购买" : "出售",
+               "button_confirm_blue.png", 348, 131, 70, 26, allowed, () -> {
+                   if (buying)
+                       actions.buy(storeSlot, item);
+                   else
+                       actions.sell(item);
+               });
+    }
+    private String continent(int id) { return id == 0 ? "欧洲" : id == 1 ? "美洲" : "亚洲"; }
+    private void princesses() {
+        button("征服记录", "btn_common_blue.png", 378, 3, 84, 23, true, () -> {
+            page = 6;
+            render();
+        });
+        JSONArray princesses = conquest.optJSONArray("princesses");
+        for (int i = 0; i < princesses.length(); ++i) {
+            JSONArray row = princesses.optJSONArray(i);
+            final int id = row.optInt(0), commander = row.optInt(1);
+            boolean unlocked = row.optInt(4) != 0, claimed = row.optInt(5) != 0;
+            int x = 50 + i % 4 * 98, y = 35 + i / 4 * 129;
+            String condition = continent(row.optInt(2)) + "统治值超过 " + row.optInt(3);
+            String state = claimed ? "已领取" : unlocked ? "已解锁" : condition;
+            surface(panel, "公主 " + name.apply(commander) + " " + state, x, y, 78, 98, true,
+                    c
+                    -> {
+                        if (unlocked)
+                            art.portrait(c, commander, new RectF(0, 0, 78, 78));
+                        else
+                            art.princessSketch(c, commander, new RectF(0, 0, 78, 78));
+                        art.uiNatural(c, "general_nameboard.png", 0, 78);
+                        centered(c, "font_text_2", name.apply(commander), 0, 80, 78, Color.DKGRAY);
+                    },
+                    () -> {
+                        messageTitle = name.apply(commander);
+                        messageText = state + "\n" + condition + "\n最高统治值 " +
+                                      Math.min(999, conquest.optJSONArray("scores").optInt(row.optInt(2))) +
+                    (unlocked && !claimed && row.optInt(6) == 0 ? "\n当前无法领取，请检查总部空位及是否已拥有" : "");
+                        messageReturnPage = 5;
+                        page = 3;
+                        render();
+                    });
+            button("领取公主 " + name.apply(commander), claimed ? "已领取" : "领取", "button_confirm_blue.png",
+                   x + 10, y + 100, 55, 22, row.optInt(6) != 0, () -> actions.claimPrincess(id));
+        }
+    }
+    private void conquestRecords() {
+        JSONArray scores = conquest.optJSONArray("scores"), countries = conquest.optJSONArray("countries");
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 3; ++i)
+            text.append(continent(i)).append("最高统治值 ").append(Math.min(999, scores.optInt(i))).append('\n');
+        for (int i = 0; i < countries.length(); ++i) {
+            JSONObject row = countries.optJSONObject(i);
+            JSONArray names = row.optJSONArray("names");
+            text.append('\n').append(scenarioName.apply(row.optString("file"))).append("：");
+            if (names.length() == 0)
+                text.append("暂无通关国家");
+            for (int j = 0; j < names.length(); ++j)
+                text.append(j == 0 ? "" : "、").append(names.optString(j));
+            text.append('\n');
+        }
+        String value = text.toString();
+        float[] layout = art.textLayout("font_text_1", value, 440);
+        int height = (int)Math.ceil(layout[1] * 15 + 6);
+        ScrollView scroll = new ScrollView(getContext());
+        FrameLayout contents = new FrameLayout(getContext());
+        scroll.addView(contents, new ScrollView.LayoutParams(Math.round(444 * scale), Math.round(height * scale)));
+        surface(contents, value, 2, 0, 440, height, true, c -> art.text(c, layout, 0, 2, Color.DKGRAY), null);
+        put(panel, scroll, 12, 34, 444, 214);
     }
     private void equipment(int scrollY) {
         JSONArray row = commander(), roster = hq.optJSONArray("roster");

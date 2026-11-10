@@ -110,6 +110,8 @@ void compare_reference(const Inputs &data, const fs::path &matrix) {
                 continue;
             }
             const auto before = c;
+            check(runtime::can_buy_item(c, data.items, 0) == bool(ok) && c == before,
+                  "Purchase eligibility differs or changes state");
             check(runtime::buy_item(c, data.items, 0) == bool(ok) && c.idle_headquarters.medals == medals,
                   "Original purchase differs");
             if (!ok)

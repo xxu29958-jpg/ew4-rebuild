@@ -50,5 +50,6 @@ int record_conquest_score(ConquestProgress &, const ConquestCatalog &, int conti
 void record_conquest_country(ConquestProgress &, int scenario, const std::string &country);
 bool settle_conquest_battle(CareerState &, const ConquestCatalog &);
 bool choose_conquest_result(CareerState &, const ConquestCatalog &, bool asia);
+bool can_claim_princess(const CareerState &, const ConquestCatalog &, int id);
 bool claim_princess(CareerState &, const rules::CombatDefinitions &, const ConquestCatalog &, int id);
 } // namespace ew4::runtime

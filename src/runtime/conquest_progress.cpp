@@ -209,16 +209,21 @@ bool choose_conquest_result(CareerState &career, const ConquestCatalog &catalog,
                                                      asia ? result.asia_score : result.normal_score);
     return true;
 }
-bool claim_princess(CareerState &career, const rules::CombatDefinitions &definitions,
-                    const ConquestCatalog &catalog, int id) {
+bool can_claim_princess(const CareerState &career, const ConquestCatalog &catalog, int id) {
     require_catalog(career, catalog);
     if (id < 0 || id >= 8 || !career.conquest->princess_unlocked[id] || career.conquest->princess_claimed[id])
         return false;
+    const auto &hq = headquarters(career);
+    const int commander_id = catalog.princesses[id].commander;
+    return hq.commander_roster.size() < static_cast<std::size_t>(career.unlocked_commander_slots) &&
+           !rules::owns_commander(hq, commander_id);
+}
+bool claim_princess(CareerState &career, const rules::CombatDefinitions &definitions,
+                    const ConquestCatalog &catalog, int id) {
+    if (!can_claim_princess(career, catalog, id))
+        return false;
     auto &hq = headquarters(career);
     const int commander_id = catalog.princesses[id].commander;
-    if (hq.commander_roster.size() >= static_cast<std::size_t>(career.unlocked_commander_slots) ||
-        rules::owns_commander(hq, commander_id))
-        return false;
     auto next = hq;
     next.reserve_commanders.emplace(commander_id, rules::make_headquarters_commander(definitions, commander_id));
     next.commander_roster.push_back(commander_id);

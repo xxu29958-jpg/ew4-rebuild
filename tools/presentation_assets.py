@@ -232,7 +232,7 @@ def stage_presentation(source, target):
         metadata['atlases'][name] = sprites
         record(source / (name + '.xml'))
         copy(name + '.png')
-    for name in ('buildings', 'tiles', 'commandermark', 'image_ui', 'image_recruit', 'image_recruit2', 'image_recruit3'):
+    for name in ('buildings', 'tiles', 'commandermark', 'image_ui', 'image_recruit', 'image_recruit2', 'image_recruit3', 'princesses_sketch'):
         record(source / (name + '.xml'))
         metadata['atlases'][name] = atlas(source, name)
         copy(name + '.png')

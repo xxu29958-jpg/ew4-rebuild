@@ -597,53 +597,16 @@ public final class MainActivity extends Activity {
         return continent == 0 ? "欧洲" : continent == 1 ? "美洲" : "亚洲";
     }
     private void showConquestRecords() {
-        JSONObject conquest = snapshot.optJSONObject("conquest");
-        if (conquest == null) {
+        if (busy)
+            return;
+        if (snapshot.optJSONObject("conquest") == null) {
             error("征服记录尚未加载");
             return;
         }
-        JSONArray scores = conquest.optJSONArray("scores"), princesses = conquest.optJSONArray("princesses");
-        ArrayList<String> rows = new ArrayList<>();
-        for (int i = 0; i < princesses.length(); ++i) {
-            JSONArray p = princesses.optJSONArray(i);
-            rows.add(label("commanders", Integer.toString(p.optInt(1)), "公主") + " · " +
-                     (p.optInt(5) != 0   ? "已领取"
-                      : p.optInt(4) != 0 ? "点击领取"
-                                         : continentName(p.optInt(2)) + "统治值超过 " + p.optInt(3)));
-        }
-        JSONArray countries = conquest.optJSONArray("countries");
-        for (int i = 0; i < countries.length(); ++i) {
-            JSONObject c = countries.optJSONObject(i);
-            JSONArray names = c.optJSONArray("names");
-            StringBuilder line =
-                new StringBuilder(label("scenarios", c.optString("file"), c.optString("file")) + " · 通关：");
-            if (names.length() == 0)
-                line.append("暂无");
-            for (int j = 0; j < names.length(); ++j) {
-                if (j != 0)
-                    line.append("、");
-                line.append(names.optString(j));
-            }
-            rows.add(line.toString());
-        }
-        new AlertDialog.Builder(this)
-            .setTitle("最高统治值　欧洲 " + Math.min(999, scores.optInt(0)) + " / 美洲 " +
-                      Math.min(999, scores.optInt(1)) + " / 亚洲 " + Math.min(999, scores.optInt(2)))
-            .setItems(rows.toArray(new String[0]),
-                      (d, index) -> {
-                          if (index >= princesses.length()) {
-                              showConquestRecords();
-                              return;
-                          }
-                          JSONArray p = princesses.optJSONArray(index);
-                          if (p.optInt(4) == 0 || p.optInt(5) != 0) {
-                              showConquestRecords();
-                              return;
-                          }
-                          submit(() -> nativeConquest(1, p.optInt(0)), false, this::showHeadquarters);
-                      })
-            .setNegativeButton("返回", null)
-            .show();
+        if (headquartersMenu == null || !headquartersMenu.isShowing())
+            showHeadquarters();
+        if (headquartersMenu != null && headquartersMenu.isShowing())
+            headquartersMenu.openPrincesses();
     }
     private void showCampaignLines() { showScenarioMenu(true); }
     private void showScenarioMenu(boolean campaigns) {
@@ -758,7 +721,8 @@ public final class MainActivity extends Activity {
             headquartersMenu.dismiss();
         headquartersMenu = new HeadquartersMenu(this, map.art, snapshot,
             Math.min(map.getWidth() / 640f, map.getHeight() / 320f),
-            id -> label("commanders", Integer.toString(id), "将领 " + id), new HeadquartersMenu.Actions() {
+            id -> label("commanders", Integer.toString(id), "将领 " + id),
+            file -> label("scenarios", file, file), new HeadquartersMenu.Actions() {
                 public void academy() { showRecruitment(); }
                 public void inventory() { submit(() -> nativeItem(0, 0, 0), false, MainActivity.this::showInventory); }
                 public void princesses() { showConquestRecords(); }
@@ -768,6 +732,9 @@ public final class MainActivity extends Activity {
                 }
                 public void equip(int commander, int item) { submit(() -> nativeItem(3, commander, item), false); }
                 public void unequip(int commander, int slot) { submit(() -> nativeItem(4, commander, slot), false); }
+                public void buy(int slot, int item) { submit(() -> nativeItem(1, slot, item), false); }
+                public void sell(int item) { submit(() -> nativeItem(2, item, 0), false); }
+                public void claimPrincess(int id) { submit(() -> nativeConquest(1, id), false); }
             });
         headquartersMenu.setOnDismissListener(d -> hideSystemBars());
         headquartersMenu.show();
@@ -797,65 +764,12 @@ public final class MainActivity extends Activity {
         promotionMenu.show();
     }
     private void showInventory() {
-        JSONObject hq = snapshot.optJSONObject("headquarters");
-        JSONArray bank = hq.optJSONArray("inventory");
-        String[] names = new String[bank.length()];
-        for (int i = 0; i < names.length; ++i) {
-            JSONArray row = bank.optJSONArray(i);
-            names[i] = itemName(row.optInt(0)) + " ×" + row.optInt(1);
-        }
-        new AlertDialog.Builder(this)
-            .setTitle("物品库 · 勋章 " + hq.optInt("medals"))
-            .setItems(
-                names,
-                (d, i) -> {
-                    JSONArray row = bank.optJSONArray(i);
-                    new AlertDialog.Builder(this)
-                        .setTitle(names[i])
-                        .setMessage("出售一件获得 " + row.optInt(2) +
-                                    " 勋章。装备从总部将领页面选择；消耗品在战场选中部队后从行动菜单使用。")
-                        .setPositiveButton(
-                            "出售并保存",
-                            (x, w) -> submit(() -> nativeItem(2, row.optInt(0), 0), false, this::showInventory))
-                        .setNegativeButton("返回", null)
-                        .show();
-                })
-            .setPositiveButton("商店", (d, w) -> showItemShop())
-            .setNegativeButton("返回", null)
-            .show();
-    }
-    private void showItemShop() {
-        JSONObject hq = snapshot.optJSONObject("headquarters");
-        JSONArray stock = hq.optJSONArray("shop");
-        String[] names = new String[stock.length()];
-        for (int i = 0; i < names.length; ++i) {
-            JSONArray row = stock.optJSONArray(i);
-            names[i] = itemName(row.optInt(1)) + "　" + row.optInt(2) + " 勋章" +
-                       (row.optInt(3) == 0 ? "　已售出或已拥有" : "");
-        }
-        new AlertDialog.Builder(this)
-            .setTitle("每日商店 · 勋章 " + hq.optInt("medals"))
-            .setItems(
-                names,
-                (d, i) -> {
-                    JSONArray row = stock.optJSONArray(i);
-                    if (row.optInt(3) == 0) {
-                        showItemShop();
-                        return;
-                    }
-                    new AlertDialog.Builder(this)
-                        .setTitle("购买 " + itemName(row.optInt(1)))
-                        .setMessage("消耗 " + row.optInt(2) + " 勋章，获得一件并保存。")
-                        .setPositiveButton(
-                            "购买并保存",
-                            (x, w)
-                                -> submit(
-                                    () -> nativeItem(1, row.optInt(0), row.optInt(1)), false, this::showItemShop))
-                        .setNegativeButton("返回", null)
-                        .show();
-                })
-            .setNegativeButton("返回", (d, w) -> showInventory())
-            .show();
+        if (busy)
+            return;
+        if (headquartersMenu == null || !headquartersMenu.isShowing())
+            showHeadquarters();
+        if (headquartersMenu != null && headquartersMenu.isShowing())
+            headquartersMenu.openInventory();
     }
     private void showRecruitment() { showAcademy(0); }
     private void showAcademy(int group) {

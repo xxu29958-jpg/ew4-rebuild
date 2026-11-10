@@ -189,15 +189,21 @@ bool shop_item_available(const CareerState &c, const ItemCatalog &data, int offe
     return data.items.at(s.item).consumable ? s.quantity > 0
                                             : bank_slot(c.inventory, s.item) < 0 && !equipped(c, s.item);
 }
-bool buy_item(CareerState &c, const ItemCatalog &data, int offer) {
+bool can_buy_item(const CareerState &c, const ItemCatalog &data, int offer) {
     if (!shop_item_available(c, data, offer))
+        return false;
+    const auto &stock = c.inventory.shop[offer];
+    const auto &item = data.items.at(stock.item);
+    const int slot = receiving_slot(c.inventory, data, stock.item);
+    return stock.quantity && slot >= 0 && headquarters(c).medals >= item.price;
+}
+bool buy_item(CareerState &c, const ItemCatalog &data, int offer) {
+    if (!can_buy_item(c, data, offer))
         return false;
     auto &stock = c.inventory.shop[offer];
     const auto &item = data.items.at(stock.item);
     const int slot = receiving_slot(c.inventory, data, stock.item);
     auto &hq = headquarters(c);
-    if (!stock.quantity || slot < 0 || hq.medals < item.price)
-        return false;
     c.inventory.slots[slot].item = stock.item;
     ++c.inventory.slots[slot].quantity;
     hq.medals -= item.price;
