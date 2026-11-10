@@ -22,6 +22,7 @@ public final class MainActivity extends Activity {
     private static native String nativeAction(int action, int value);
     private static native String nativeRecruit(int id);
     private static native String nativeSnapshot();
+    private static native String nativeItem(int action, int a, int b);
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private JSONObject snapshot = new JSONObject();
@@ -142,7 +143,8 @@ public final class MainActivity extends Activity {
             break;
         }
     }
-    private void submit(NativeCall call, boolean runAI) {
+    private void submit(NativeCall call, boolean runAI) { submit(call, runAI, null); }
+    private void submit(NativeCall call, boolean runAI, Runnable after) {
         if (busy)
             return;
         busy = true;
@@ -183,8 +185,12 @@ public final class MainActivity extends Activity {
                     error(message);
                     if (!runAI)
                         scheduleAI();
-                } else if (runAI || snapshot.optBoolean("ai"))
-                    scheduleAI();
+                } else {
+                    if (runAI || snapshot.optBoolean("ai"))
+                        scheduleAI();
+                    if (after != null)
+                        after.run();
+                }
             });
         });
     }
@@ -445,24 +451,119 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
             .setTitle("总部　勋章 " + hq.optInt("medals") + " / 徽章 " + hq.optInt("badges") + "　将领 " +
                       names.size() + "/" + hq.optInt("slots"))
-            .setItems(names.toArray(new String[0]),
-                      (d, i) -> {
-                          JSONArray c = roster.optJSONArray(i);
-                          if (c.optInt(5) >= 0) {
-                              detail.setText("该将领已上阵：地块 " + c.optInt(5));
-                              return;
-                          }
-                          new AlertDialog.Builder(this)
-                              .setTitle("将领上阵")
-                              .setMessage("将此将领派至当前选中的己方部队（地块 " +
-                                          snapshot.optInt("selected", -1) + "）？")
-                              .setPositiveButton("上阵",
-                                                 (x, w) -> submit(() -> nativeAction(7, c.optInt(0)), false))
-                              .setNegativeButton("返回", null)
-                              .show();
-                      })
+            .setItems(names.toArray(new String[0]), (d, i) -> showCommander(roster.optJSONArray(i)))
+            .setNeutralButton("物品", (d, w) -> submit(() -> nativeItem(0, 0, 0), false, this::showInventory))
             .setPositiveButton("招募", (d, w) -> showRecruitment())
             .setNegativeButton("返回", null)
+            .show();
+    }
+    private String itemName(int id) {
+        return id < 0 ? "空位" : label("items", Integer.toString(id), "物品 " + id);
+    }
+    private void showCommander(JSONArray c) {
+        String[] names = {"装备一：" + itemName(c.optInt(6, -1)), "装备二：" + itemName(c.optInt(7, -1)),
+                          c.optInt(5) < 0 ? "派至选中的己方部队" : "已上阵：地块 " + c.optInt(5)};
+        new AlertDialog.Builder(this)
+            .setTitle(label("commanders", Integer.toString(c.optInt(0)), "将领"))
+            .setItems(names,
+                      (d, i) -> {
+                          if (i == 2) {
+                              if (c.optInt(5) < 0)
+                                  submit(() -> nativeAction(7, c.optInt(0)), false);
+                          } else if (c.optInt(6 + i, -1) >= 0) {
+                              new AlertDialog.Builder(this)
+                                  .setTitle("卸下 " + itemName(c.optInt(6 + i)))
+                                  .setMessage("放回物品库，需要一个空位。")
+                                  .setPositiveButton("卸下并保存",
+                                                     (x, w) -> submit(() -> nativeItem(4, c.optInt(0), i), false))
+                                  .setNegativeButton("返回", null)
+                                  .show();
+                          } else
+                              showEquipment(c.optInt(0));
+                      })
+            .setNegativeButton("返回", null)
+            .show();
+    }
+    private void showEquipment(int commander) {
+        JSONArray bank = snapshot.optJSONObject("headquarters").optJSONArray("inventory");
+        ArrayList<Integer> ids = new ArrayList<>();
+        ArrayList<String> names = new ArrayList<>();
+        for (int i = 0; i < bank.length(); ++i) {
+            JSONArray row = bank.optJSONArray(i);
+            if (row.optInt(3) == 0) {
+                ids.add(row.optInt(0));
+                names.add(itemName(row.optInt(0)));
+            }
+        }
+        if (ids.isEmpty()) {
+            detail.setText("物品库没有可装备的物品");
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("选择装备（旗帜需要旗手技能）")
+            .setItems(names.toArray(new String[0]),
+                      (d, i) -> submit(() -> nativeItem(3, commander, ids.get(i)), false))
+            .setNegativeButton("返回", null)
+            .show();
+    }
+    private void showInventory() {
+        JSONObject hq = snapshot.optJSONObject("headquarters");
+        JSONArray bank = hq.optJSONArray("inventory");
+        String[] names = new String[bank.length()];
+        for (int i = 0; i < names.length; ++i) {
+            JSONArray row = bank.optJSONArray(i);
+            names[i] = itemName(row.optInt(0)) + " ×" + row.optInt(1);
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("物品库 · 勋章 " + hq.optInt("medals"))
+            .setItems(
+                names,
+                (d, i) -> {
+                    JSONArray row = bank.optJSONArray(i);
+                    new AlertDialog.Builder(this)
+                        .setTitle(names[i])
+                        .setMessage("出售一件获得 " + row.optInt(2) + " 勋章。装备请从总部将领页面选择。")
+                        .setPositiveButton(
+                            "出售并保存",
+                            (x, w) -> submit(() -> nativeItem(2, row.optInt(0), 0), false, this::showInventory))
+                        .setNegativeButton("返回", null)
+                        .show();
+                })
+            .setPositiveButton("商店", (d, w) -> showItemShop())
+            .setNegativeButton("返回", null)
+            .show();
+    }
+    private void showItemShop() {
+        JSONObject hq = snapshot.optJSONObject("headquarters");
+        JSONArray stock = hq.optJSONArray("shop");
+        String[] names = new String[stock.length()];
+        for (int i = 0; i < names.length; ++i) {
+            JSONArray row = stock.optJSONArray(i);
+            names[i] = itemName(row.optInt(1)) + "　" + row.optInt(2) + " 勋章" +
+                       (row.optInt(3) == 0 ? "　已售出或已拥有" : "");
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("每日商店 · 勋章 " + hq.optInt("medals"))
+            .setItems(
+                names,
+                (d, i) -> {
+                    JSONArray row = stock.optJSONArray(i);
+                    if (row.optInt(3) == 0) {
+                        showItemShop();
+                        return;
+                    }
+                    new AlertDialog.Builder(this)
+                        .setTitle("购买 " + itemName(row.optInt(1)))
+                        .setMessage("消耗 " + row.optInt(2) + " 勋章，获得一件并保存。")
+                        .setPositiveButton(
+                            "购买并保存",
+                            (x, w)
+                                -> submit(
+                                    () -> nativeItem(1, row.optInt(0), row.optInt(1)), false, this::showItemShop))
+                        .setNegativeButton("返回", null)
+                        .show();
+                })
+            .setNegativeButton("返回", (d, w) -> showInventory())
             .show();
     }
     private void showRecruitment() {

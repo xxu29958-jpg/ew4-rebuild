@@ -93,6 +93,8 @@ class Reader {
     explicit Reader(std::span<const std::byte> bytes, std::uint32_t schema = format_version)
         : version(schema), bytes_(bytes) {}
     std::uint32_t version;
+    std::uint32_t career_version = 3;
+    std::int32_t legacy_stars = 0;
     template <class... T> void operator()(T &...values) { (read(values), ...); }
     bool ended() const { return offset_ == bytes_.size(); }
 
@@ -259,13 +261,20 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         }
     } else if constexpr (std::is_same_v<V, runtime::CampaignMissionProgress>)
         a(s.unlocked, s.hidden, s.best_stars);
-    else if constexpr (std::is_same_v<V, runtime::CampaignProgress>)
-        a(s.content_id, s.lines, s.earned_stars);
-    else if constexpr (std::is_same_v<V, runtime::CampaignResult>)
+    else if constexpr (std::is_same_v<V, runtime::CampaignProgress>) {
+        a(s.content_id, s.lines);
+        if constexpr (!std::is_const_v<T>)
+            if (a.career_version == 2)
+                a(a.legacy_stars);
+    } else if constexpr (std::is_same_v<V, runtime::CampaignResult>)
         a(s.round, s.stars, s.previous_best, s.awarded_medals);
+    else if constexpr (std::is_same_v<V, runtime::InventorySlot>)
+        a(s.item, s.quantity);
+    else if constexpr (std::is_same_v<V, runtime::ItemInventory>)
+        a(s.content_id, s.slots, s.shop, s.shop_day, s.idle_random.words, s.idle_random.rear);
     else if constexpr (std::is_same_v<V, runtime::CareerState>)
         a(s.content_id, s.profile_content_id, s.badges, s.unlocked_commander_slots, s.idle_headquarters, s.battle,
-          s.battle_slot, s.campaign, s.active_campaign_file, s.campaign_result);
+          s.battle_slot, s.campaign, s.active_campaign_file, s.campaign_result, s.inventory);
     else
         static_assert(sizeof(V) == 0, "Unregistered independent save field type");
 }
@@ -417,10 +426,13 @@ void validate_career_state(const runtime::CareerState &s, const CombatDefinition
     require(s.badges >= 0 && s.unlocked_commander_slots >= 0 && s.unlocked_commander_slots <= 12,
             "Invalid career balance or commander slots");
     require(s.battle.has_value() == !s.battle_slot.empty(), "Career battle identity mismatch");
+    try {
+        runtime::validate_item_inventory(s, definitions);
+    } catch (const std::exception &e) {
+        throw SaveError(SaveErrorKind::invalid_state, e.what());
+    }
     if (s.campaign) {
-        require(!s.campaign->content_id.empty() && s.campaign->earned_stars >= 0 &&
-                    s.campaign->earned_stars <= 999,
-                "Invalid campaign identity or earned stars");
+        require(!s.campaign->content_id.empty(), "Invalid campaign identity");
         for (const auto &line : s.campaign->lines)
             for (const auto &mission : line)
                 require(mission.best_stars >= 0 && mission.best_stars <= 5, "Invalid campaign best stars");
@@ -463,7 +475,7 @@ std::vector<std::byte> encode_career_save(const runtime::CareerState &state, std
     require(generation > 0, "Career generation must be positive");
     Writer w;
     w.bytes.insert(w.bytes.end(), career_magic.begin(), career_magic.end());
-    w(std::uint32_t{2}, generation, state);
+    w(std::uint32_t{3}, generation, state);
     w(checksum(w.bytes));
     require(w.bytes.size() <= maximum_save_bytes, "Career save exceeds size limit");
     return std::move(w.bytes);
@@ -477,15 +489,16 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     std::uint32_t version;
     Reader header(bytes.subspan(8, 4));
     header(version);
-    if (version != 1 && version != 2)
+    if (version < 1 || version > 3)
         throw SaveError(SaveErrorKind::incompatible, "Unsupported independent career version");
     std::uint32_t expected_crc;
     Reader trailer(bytes.last(4));
     trailer(expected_crc);
     if (checksum(bytes.first(bytes.size() - 4)) != expected_crc)
         corrupt("Career save checksum mismatch");
-    // Both career versions embed the unchanged battle schema v2.
+    // Career versions embed the unchanged battle schema v2.
     Reader r(bytes.subspan(12, bytes.size() - 16), 2);
+    r.career_version = version;
     SavedCareer saved{};
     saved.format_version = version;
     r(saved.generation, saved.state.content_id, saved.state.profile_content_id);
@@ -497,6 +510,10 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
           saved.state.battle, saved.state.battle_slot);
         if (version >= 2)
             r(saved.state.campaign, saved.state.active_campaign_file, saved.state.campaign_result);
+        if (version >= 3)
+            r(saved.state.inventory);
+        else
+            saved.state.inventory.slots[0].quantity = r.legacy_stars;
         if (!r.ended() || !saved.generation)
             corrupt("Invalid career save framing");
         validate_career_state(saved.state, definitions);

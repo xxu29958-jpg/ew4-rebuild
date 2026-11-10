@@ -1,0 +1,43 @@
+#pragma once
+#include "rules/combat_inputs.hpp"
+#include "rules/platform_random.hpp"
+#include <istream>
+
+namespace ew4::runtime {
+struct CareerState;
+struct InventorySlot {
+    std::int32_t item = -1, quantity = 0;
+    bool operator==(const InventorySlot &) const = default;
+};
+struct ItemInventory {
+    std::string content_id;
+    std::array<InventorySlot, 28> slots = [] {
+        std::array<InventorySlot, 28> result{};
+        for (int i = 0; i < 6; ++i)
+            result[i].item = i == 0 ? 53 : 10 + i;
+        return result;
+    }();
+    std::array<InventorySlot, 14> shop{};
+    std::int32_t shop_day = -1;
+    // Used only before the first battle. An active battle owns the platform stream.
+    rules::PlatformRandom::State idle_random = rules::PlatformRandom{}.state();
+    bool operator==(const ItemInventory &) const = default;
+};
+struct ItemPrice {
+    int price;
+    bool consumable, flag;
+};
+struct ItemCatalog {
+    std::string content_id;
+    std::map<int, ItemPrice> items;
+};
+ItemCatalog read_item_catalog(std::istream &, std::string content_id);
+bool initialize_item_inventory(CareerState &, const ItemCatalog &);
+void validate_item_inventory(const CareerState &, const rules::CombatDefinitions &);
+bool refresh_item_shop(CareerState &, const ItemCatalog &, int local_day);
+bool shop_item_available(const CareerState &, const ItemCatalog &, int offer);
+bool buy_item(CareerState &, const ItemCatalog &, int offer);
+bool sell_item(CareerState &, const ItemCatalog &, int item);
+bool equip_item(CareerState &, const rules::CombatDefinitions &, const ItemCatalog &, int commander, int item);
+bool unequip_item(CareerState &, const rules::CombatDefinitions &, const ItemCatalog &, int commander, int slot);
+} // namespace ew4::runtime

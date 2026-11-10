@@ -2,6 +2,7 @@
 
 #include "runtime/campaign_progress.hpp"
 #include "runtime/game_state.hpp"
+#include "runtime/item_inventory.hpp"
 #include <istream>
 
 namespace ew4::runtime {
@@ -18,6 +19,7 @@ struct CareerState {
     std::optional<CampaignProgress> campaign;
     std::string active_campaign_file;
     std::optional<CampaignResult> campaign_result;
+    ItemInventory inventory;
     bool operator==(const CareerState &) const = default;
 };
 

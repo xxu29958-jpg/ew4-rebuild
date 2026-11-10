@@ -5,6 +5,7 @@
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
 #include <chrono>
+#include <ctime>
 #include <filesystem>
 #include <jni.h>
 #include <set>
@@ -21,6 +22,7 @@ std::set<std::string> scenarios;
 std::string pack_id, profile_id, current_slot;
 runtime::RecruitmentCatalog recruitment;
 runtime::CampaignCatalog campaigns;
+runtime::ItemCatalog items;
 std::optional<runtime::CareerState> career;
 fs::path career_directory;
 std::uint64_t career_generation = 0;
@@ -177,6 +179,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         recruitment = runtime::read_recruitment_catalog(recruit_data);
         std::istringstream campaign_data(asset_text("campaigns.txt"));
         campaigns = runtime::read_campaign_catalog(campaign_data, asset_text("campaign-content-id.txt"));
+        std::istringstream item_data(asset_text("items.txt"));
+        items = runtime::read_item_catalog(item_data, asset_text("item-content-id.txt"));
         career_directory = fs::path(utf(env, directory)) / "career";
         fs::create_directories(career_directory);
         auto loaded = persistence::load_career(career_directory, pack_id, profile_id, catalog.definitions);
@@ -186,12 +190,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         } else {
             auto fresh = runtime::new_career(pack_id, profile_id);
             runtime::initialize_campaign_progress(fresh, campaigns);
+            runtime::initialize_item_inventory(fresh, items);
             career_generation = persistence::save_career(career_directory, fresh, catalog.definitions, 0);
             career = std::move(fresh);
         }
         game.reset();
-        if (runtime::initialize_campaign_progress(*career, campaigns))
-            persist(); // Store v1 generations are backed up before migration.
+        const bool new_campaign = runtime::initialize_campaign_progress(*career, campaigns);
+        const bool new_inventory = runtime::initialize_item_inventory(*career, items);
+        if (new_campaign || new_inventory)
+            persist(); // Preserve every old-format generation before rotating live slots.
         if (career->battle && career->battle->battle.player_won && !career->active_campaign_file.empty() &&
             !career->campaign_result)
             persist();
@@ -461,6 +468,51 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRec
         notice = "招募完成，总部已保存";
     });
 }
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeItem(JNIEnv *env, jclass, jint action,
+                                                                                  jint a, jint b) {
+    return guarded(env, [&] {
+        if (!career || game)
+            throw std::runtime_error("请先返回当前总部进度");
+        auto candidate = *career;
+        bool changed = false;
+        switch (action) {
+        case 0: {
+            const auto now = std::time(nullptr);
+            const auto *date = std::localtime(&now);
+            if (!date)
+                throw std::runtime_error("无法读取商店日期");
+            changed = runtime::refresh_item_shop(candidate, items,
+                                                 date->tm_year * 10000 + date->tm_mon * 100 + date->tm_mday);
+            break;
+        }
+        case 1:
+            if (a < 0 || a >= 14 || candidate.inventory.shop[a].item != b)
+                throw std::runtime_error("商品已变更，请重新打开商店");
+            changed = runtime::buy_item(candidate, items, a);
+            break;
+        case 2:
+            changed = runtime::sell_item(candidate, items, a);
+            break;
+        case 3:
+            changed = runtime::equip_item(candidate, catalog.definitions, items, a, b);
+            break;
+        case 4:
+            changed = runtime::unequip_item(candidate, catalog.definitions, items, a, b);
+            break;
+        default:
+            throw std::runtime_error("未知物品操作");
+        }
+        if (!changed && action != 0)
+            throw std::runtime_error("无法完成：请检查勋章、库存、背包空位、装备条件及当前行动方");
+        if (changed) {
+            const auto written =
+                persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+            career = std::move(candidate);
+            career_generation = written;
+        }
+        notice = action == 0 ? "物品库已加载" : "物品操作完成，进度已保存";
+    });
+}
 namespace {
 std::string headquarters_json() {
     if (!career)
@@ -493,7 +545,8 @@ std::string headquarters_json() {
             out << ',';
         first = false;
         out << '[' << id << ',' << commander->rank << ',' << commander->nobility_rank << ','
-            << commander->rank_experience << ',' << commander->nobility_experience << ',' << tile_id << ']';
+            << commander->rank_experience << ',' << commander->nobility_experience << ',' << tile_id << ','
+            << commander->items[0] << ',' << commander->items[1] << ']';
     }
     out << "],\"offers\":[";
     first = true;
@@ -504,6 +557,29 @@ std::string headquarters_json() {
             first = false;
             out << '[' << id << ',' << price << ']';
         }
+    out << "],\"inventory\":[";
+    first = true;
+    for (const auto &slot : career->inventory.slots)
+        if (slot.quantity > 0) {
+            if (!first)
+                out << ',';
+            first = false;
+            const auto &item = items.items.at(slot.item);
+            out << '[' << slot.item << ',' << slot.quantity << ',' << item.price * 60 / 100 << ','
+                << item.consumable << ']';
+        }
+    out << "],\"shop\":[";
+    first = true;
+    for (int i = 0; i < 14; ++i) {
+        const auto &offer = career->inventory.shop[i];
+        if (offer.item < 0)
+            continue;
+        if (!first)
+            out << ',';
+        first = false;
+        out << '[' << i << ',' << offer.item << ',' << items.items.at(offer.item).price << ','
+            << runtime::shop_item_available(*career, items, i) << ']';
+    }
     out << "]}";
     return out.str();
 }

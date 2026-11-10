@@ -259,9 +259,10 @@ std::uint64_t save_snapshot(const fs::path &directory, const State &state,
     // Preserve each old-format generation before rotating either live slot.
     // A retry checks the immutable copy; it never overwrites conflicting backup evidence.
     for (const auto &old : scan.slots) {
-        if (!old.saved || old.saved->format_version >= 2)
+        if (!old.saved || old.saved->format_version >= (std::is_same_v<State, runtime::CareerState> ? 3u : 2u))
             continue;
-        const auto name = "format-v1-generation-" + std::to_string(old.saved->generation) + ".ew4save";
+        const auto name = "format-v" + std::to_string(old.saved->format_version) + "-generation-" +
+                          std::to_string(old.saved->generation) + ".ew4save";
         const auto backup = directory / name;
         const auto existing = inspect<State>(backup, state.content_id, definitions, profile_content_id);
         if (existing.present) {

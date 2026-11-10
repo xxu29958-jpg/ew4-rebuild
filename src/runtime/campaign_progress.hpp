@@ -18,7 +18,6 @@ struct CampaignMissionProgress {
 struct CampaignProgress {
     std::string content_id;
     std::array<std::array<CampaignMissionProgress, 20>, 8> lines{};
-    std::int32_t earned_stars = 0; // Original achievement counter, capped at 999.
     bool operator==(const CampaignProgress &) const = default;
 };
 struct CampaignResult {

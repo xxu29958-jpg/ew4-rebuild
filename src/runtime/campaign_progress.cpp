@@ -160,7 +160,8 @@ bool settle_campaign_battle(CareerState &career, const CampaignCatalog &catalog)
         result.awarded_medals = std::max(0, medals.at(result.stars) - medals.at(result.previous_best));
         if (result.stars > result.previous_best) {
             line[entry.mission].best_stars = result.stars;
-            progress.earned_stars = std::min(999, progress.earned_stars + result.stars - result.previous_best);
+            career.inventory.slots[0].quantity =
+                std::min(999, career.inventory.slots[0].quantity + result.stars - result.previous_best);
         }
     }
     auto &hq = headquarters(career);

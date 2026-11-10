@@ -93,7 +93,7 @@ void reference_cases(const fs::path &path) {
             actual_hidden |= unsigned(line[i].hidden) << i;
         }
         check(result.stars == rating && line[3].best_stars == best && result.awarded_medals == delta &&
-                  runtime::headquarters(c).medals == medals && c.campaign->earned_stars == earned &&
+                  runtime::headquarters(c).medals == medals && c.inventory.slots[0].quantity == earned &&
                   actual_unlocked == unlocked && actual_hidden == hidden,
               "Original settlement mismatch");
         const auto settled = c;
@@ -101,7 +101,7 @@ void reference_cases(const fs::path &path) {
         ++count;
     }
     check(tag == "END" && count == 19, "Missing reference cases");
-    std::cout << "Matched 19 original campaign settlements: rating, reward, best, achievement and unlock masks\n";
+    std::cout << "Matched 19 original campaign settlements: rating, reward, best, star inventory and unlock masks\n";
 }
 void lifecycle(const fs::path &directory) {
     const auto defs = catalog();

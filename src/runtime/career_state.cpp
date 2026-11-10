@@ -64,6 +64,10 @@ void start_career_battle(CareerState &career, GameState next, std::string slot) 
                     throw std::invalid_argument("Duplicate deployed career commander");
             }
     }
+    if (!career.inventory.content_id.empty())
+        next.platform_random.restore(career.battle ? career.battle->platform_random.state()
+                                                   : career.inventory.idle_random);
+    career.inventory.idle_random = rules::PlatformRandom{}.state();
     next.headquarters = std::move(carried);
     rules::validate_commander_ownership(next.position, next.headquarters);
     career.battle = std::move(next);

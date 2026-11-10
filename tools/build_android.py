@@ -89,7 +89,16 @@ campaign_id = hashlib.sha256(campaign_text.encode('ascii')).hexdigest()
 
 # Presentation labels do not change rule data or invalidate an existing save.
 # Keep their hashes in the build receipt separately from the rule content ID.
-labels = {'cards': {}, 'commanders': {}, 'scenarios': campaign_titles, 'campaignLines': {}}
+item_entries = [e.attrib for e in ET.parse(args.assets/'def_item.xml').getroot()]
+item_text = 'EW4-ITEMS 1 '+str(len(item_entries))+'\n'+''.join(
+    f"{e['id']} {e['price']} {e.get('consumable','0')} {e.get('flag','0')}\n"
+    for e in sorted(item_entries, key=lambda e:int(e['id'])))
+(assets/'items.txt').write_text(item_text, encoding='ascii')
+item_id = hashlib.sha256(item_text.encode('ascii')).hexdigest()
+(assets/'item-content-id.txt').write_text(item_id, encoding='ascii')
+labels = {'cards': {}, 'commanders': {}, 'scenarios': campaign_titles, 'campaignLines': {}, 'items': {}}
+for e in item_entries:
+    labels['items'][e['id']] = strings.get('name_'+e['name'], e['name'])
 for line_index, entry in enumerate(ET.parse(args.assets/'def_battleline.xml').getroot()):
     key = entry.attrib['name']
     labels['campaignLines'][str(line_index)] = strings.get('name_'+key,key)
@@ -140,7 +149,7 @@ with zipfile.ZipFile(apk) as archive:
     assert all(not n.startswith('assets/') or not n.endswith(('.so','.dex','.jar')) for n in names)
     assert archive.testzip() is None
 source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',repo/'android/native_game.cpp',*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__)]
-receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id,'campaigns.txt':campaign_id},'assets':copied,'presentation':presentation,
+receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id,'campaigns.txt':campaign_id,'items.txt':item_id},'assets':copied,'presentation':presentation,
          'sources':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files},
          'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},
          'original_executable_content':'Excluded by data allowlist and final ZIP/dependency inspection',
