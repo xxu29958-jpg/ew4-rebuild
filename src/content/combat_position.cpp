@@ -127,6 +127,9 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
         result.countries.emplace(checked_int(static_cast<std::int64_t>(id), "country key"),
                                  CombatCountrySnapshot{binary::i32(record.base, 16), record.control_word() != 0, defense, binary::i32(record.base, 176)});
         result.countries.at(static_cast<int>(id)).survival_mode = binary::i32(record.base, 20);
+        if (record.saved_extension) {
+            result.countries.at(static_cast<int>(id)).capture_warning_issued = byte((*record.saved_extension)[247]) != 0;
+        }
     }
     const auto& header = battle.header;
     for (int y = 0; y < header.height(); ++y) {
@@ -176,6 +179,37 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
     return result;
 }
 rules::BattleRulesContext initialize_battle_rules(const reference::BattleData& battle, int game_mode, int round) {
-    return {game_mode, round, battle.header.words[12], battle.header.words[11], {}};
+    rules::BattleRulesContext result{game_mode, round, battle.header.words[12], battle.header.words[11], {}};
+    for (const auto& raw : battle.unresolved_44) {
+        rules::TriggerEventSnapshot event;
+        event.id = binary::i32(raw,0);
+        event.trigger_kind = binary::i32(raw,4);
+        event.effect = binary::i32(raw,8);
+        event.condition_word = binary::i32(raw,12);
+        event.dialogue_id = binary::i32(raw,16);
+        event.target_tile = binary::i32(raw,20);
+        for (std::size_t index = 0; index < event.country_name.size(); ++index) {
+            event.country_name[index] = static_cast<char>(byte(raw[24 + index]));
+        }
+        event.consumed = byte(raw[40]) != 0;
+        // Original insertion updates selected fields of an existing ID only.
+        const auto found = std::find_if(result.events.begin(),result.events.end(),
+            [&](const auto& existing) { return existing.id == event.id; });
+        if (found == result.events.end()) result.events.push_back(event);
+        else {
+            found->trigger_kind = event.trigger_kind;
+            found->effect = event.effect;
+            found->condition_word = event.condition_word;
+            found->dialogue_id = event.dialogue_id;
+            const auto terminator = std::find(event.country_name.begin(),event.country_name.end(),'\0');
+            if (terminator == event.country_name.end()) {
+                throw std::invalid_argument("Unterminated duplicate event country name");
+            }
+            // Native strcpy updates through the terminator, retaining the old
+            // record's trailing bytes. Preserve those bytes for diagnostics.
+            std::copy(event.country_name.begin(),terminator + 1,found->country_name.begin());
+        }
+    }
+    return result;
 }
 } // namespace ew4::content

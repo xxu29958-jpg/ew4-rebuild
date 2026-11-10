@@ -67,6 +67,12 @@ void unchanged(const CombatSnapshot& state) {
     }
 }
 void embedded() {
+    auto execute_movement = [](CombatSnapshot& position, const CombatDefinitions& definitions,
+                               int country, int source, int destination) {
+        BattleRulesContext battle{1,1,22,1,{}};
+        BattleRandom random;
+        return ew4::rules::execute_movement(position,definitions,country,source,destination,battle,random);
+    };
     const auto defs = definitions();
     auto state = line();
     const auto result = execute_movement(state, defs, 0, 0, 2);
@@ -78,14 +84,15 @@ void embedded() {
             && state.countries.at(1).territory_order == std::vector<int>{3}, "Territory lists not updated");
     require(execute_movement(state, defs, 0, 2, 3).status == MovementStatus::exhausted, "Repeated move accepted");
     state = line();
-    require(execute_movement(state, defs, 0, 0, 1).status == MovementStatus::arrival_rules_required,
-            "Foreign arrival falsely completed without country/event/victory consumers");
-    unchanged(state);
+    require(execute_movement(state, defs, 0, 0, 1).status == MovementStatus::applied
+            && state.tiles[1].unit && state.tiles[1].country == 0, "Foreign arrival not committed");
+    state = line();
     state.tiles[2].objective = 1;
-    require(execute_movement(state, defs, 0, 0, 2).status == MovementStatus::arrival_rules_required, "Objective captured incidentally");
-    unchanged(state);
+    require(execute_movement(state, defs, 0, 0, 2).status == MovementStatus::applied
+            && state.tiles[2].country == 0, "Destination objective not captured on arrival");
     state = line();
     state.tiles[0].unit->commander = CommanderSnapshot{900,{},0,{-1,-1}};
+    state.tiles[0].unit->commander->headquarters_owned = true;
     state.tiles[1].construction = ConstructionSnapshot{4,1};
     require(execute_movement(state, defs, 0, 0, 2).status == MovementStatus::commander_capture_required,
             "Commander reward silently discarded");
@@ -242,6 +249,33 @@ void natural_outcome(const char* filename, const CombatSnapshot& position, Battl
     std::cout << "Loaded and moved natural position: five country predicates, 31 unit fields and battle outcome matched\n";
 }
 
+void natural_arrival(const char* filename, const CombatSnapshot& position, const BattleRulesContext& battle) {
+    std::ifstream input(filename);
+    require(input.good(),"Cannot open natural arrival observations");
+    expect(input,"EW4-NATURAL-ARRIVAL");
+    require(read<int>(input) == 1,"Wrong natural arrival version");
+    require(count(input,"COUNTRIES",100) == static_cast<int>(position.countries.size()),"Natural arrival countries differ");
+    for (const auto& [id,country] : position.countries) {
+        expect(input,"COUNTRY");
+        require(read<int>(input) == id && read<int>(input) == static_cast<int>(country.capture_warning_issued),
+                "Natural capture warning differs");
+    }
+    require(count(input,"EVENTS",5000) == static_cast<int>(battle.events.size()),"Natural event count differs");
+    for (const auto& event : battle.events) {
+        expect(input,"EVENT");
+        const std::array fields{event.id,event.trigger_kind,event.effect,event.condition_word,event.dialogue_id,event.target_tile};
+        for (const int value : fields) require(value == read<int>(input),"Natural event field differs");
+        for (const char value : event.country_name) {
+            require(static_cast<unsigned char>(value) == read<int>(input),"Natural event country name differs");
+        }
+        require(static_cast<int>(event.consumed) == read<int>(input),"Natural event consumed flag differs");
+    }
+    expect(input,"END");
+    input >> std::ws;
+    require(input.eof(),"Trailing natural arrival content");
+    std::cout << "Loaded and moved natural position: " << battle.events.size() << " event records and five capture warnings matched\n";
+}
+
 void natural(int argc, char** argv) {
     std::ifstream input(argv[1]), catalog_input(argv[2]);
     require(input.is_open() && catalog_input.is_open(), "Cannot open natural replay inputs");
@@ -250,6 +284,9 @@ void natural(int argc, char** argv) {
     const auto saved = ew4::reference::read_saved_battle(ew4::tools::read_file(argv[4]));
     const auto& battle = saved.battle;
     auto position = ew4::content::initialize_combat_snapshot(battle, world, catalog);
+    auto battle_rules = ew4::content::initialize_battle_rules(battle,
+        static_cast<int>(saved.header.game_mode),static_cast<int>(saved.header.game_round));
+    BattleRandom random;
     validate_territory_order(position);
     expect(input, "EW4-MOVEMENT-ACTION"); require(read<int>(input) == 1, "Wrong fixture version");
     expect(input, "BASE"); expect(input, "d8e57c5723dc008cdc94ab63e70630edf5b61566b9c4fd8727ba2e85f5e94288");
@@ -258,7 +295,7 @@ void natural(int argc, char** argv) {
         expect(input, "SOURCE"); require(read<std::string>(input).size() == 64, "Missing source hash");
         expect(input, "BEFORE"); compare_state(input, position, catalog.definitions);
         expect(input, "COMMAND"); const int source = read<int>(input), target = read<int>(input);
-        const auto result = execute_movement(position, catalog.definitions, 0, source, target);
+        const auto result = execute_movement(position, catalog.definitions, 0, source, target,battle_rules,random);
         require(result.status == MovementStatus::applied, "Natural movement not applied");
         require(count(input, "PATH", 4000) == static_cast<int>(result.path.size()), "Path size differs");
         for (const int tile : result.path) require(tile == read<int>(input), "Path differs");
@@ -272,19 +309,16 @@ void natural(int argc, char** argv) {
     }
     expect(input, "END"); input >> std::ws; require(input.eof(), "Unexpected trailing fixture content");
     std::cout << "Two natural commands: all 441 active tiles, 31 units, 5 ordered territory lists and route/claims matched before/after\n";
-    if (argc == 6) {
-        const auto context = ew4::content::initialize_battle_rules(battle,
-            static_cast<int>(saved.header.game_mode),static_cast<int>(saved.header.game_round));
-        natural_outcome(argv[5],position,context);
-    }
+    if (argc >= 6) natural_outcome(argv[5],position,battle_rules);
+    if (argc == 7) natural_arrival(argv[6],position,battle_rules);
 }
 }
 
 int main(int argc, char** argv) {
     try {
         if (argc == 1) embedded();
-        else if (argc == 5 || argc == 6) natural(argc,argv);
-        else throw std::invalid_argument("Usage: movement-action-test [observations catalog world initial-save [outcome-observations]]");
+        else if (argc >= 5 && argc <= 7) natural(argc,argv);
+        else throw std::invalid_argument("Usage: movement-action-test [observations catalog world initial-save [outcome-observations [arrival-observations]]]");
         std::cout << "Movement action checks passed\n";
         return 0;
     } catch (const std::exception& error) {

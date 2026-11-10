@@ -2,6 +2,16 @@
 #include "rules/territory.hpp"
 
 namespace ew4::rules {
+struct TriggerEventSnapshot {
+    std::int32_t id = -1;
+    std::int32_t trigger_kind = 0;
+    std::int32_t effect = 0;
+    std::int32_t condition_word = 0;
+    std::int32_t dialogue_id = -1;
+    std::int32_t target_tile = -1;
+    std::array<char,16> country_name{};
+    bool consumed = false;
+};
 struct BattleRulesContext {
     std::int32_t game_mode = 0;
     std::int32_t round = 1;
@@ -9,6 +19,7 @@ struct BattleRulesContext {
     std::int32_t victory_mode = 0; // Zero enables objectives as well as elimination.
     // Ongoing checks preserve an existing result, matching the original writer.
     std::optional<bool> player_won{};
+    std::vector<TriggerEventSnapshot> events{};
 };
 bool country_is_defeated(const CombatSnapshot& position, std::int32_t country);
 std::int32_t country_objective_count(const CombatSnapshot& position, std::int32_t country);

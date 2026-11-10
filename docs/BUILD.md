@@ -68,7 +68,7 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 
 `combat-inputs-test`默认验证五组从定义/局面到伤害的真实案例及合成例外；配置 `EW4_REFERENCE_COMBAT_INPUTS=<绝对夹具路径>` 后增加原版输入查询测试。该查询验证独立于局面加载对照。私有夹具生成、证据级别和未接通的运行链见 [COMBAT-INPUTS.md](COMBAT-INPUTS.md)。此生成器仅为测试适配，不是发行内容流水线。
 
-最新查询夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；目录当前为v3，在v2地形variant n基础上加入建筑supply，旧目录需从保留源重新导出。再配置EW4_POSITION_WORLD、EW4_POSITION_SAVE、EW4_POSITION_OBSERVATION及EW4_ATTACK_OBSERVATION后，连同下述经验、士气、火焰、单位回合、移动矩阵与自然夹具及既有私有语料，当前Windows共31项CTest。无任何私有输入时配置13项内嵌测试。局面初始化及原版完整地图对照见 [POSITION-LOADING.md](POSITION-LOADING.md)。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
+最新查询夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；目录当前为v3，在v2地形variant n基础上加入建筑supply，旧目录需从保留源重新导出。再配置EW4_POSITION_WORLD、EW4_POSITION_SAVE、EW4_POSITION_OBSERVATION及EW4_ATTACK_OBSERVATION后，连同下述经验、士气、火焰、单位回合、移动/抵达/国家矩阵与自然夹具及既有私有语料，当前Windows共38项CTest。测试列表以`ctest -N`与实际配置为准；未配置私有输入的内嵌测试不能取得原版对照资格。局面初始化及原版完整地图对照见 [POSITION-LOADING.md](POSITION-LOADING.md)。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
 
 攻击目标夹具用`python tools/export_attack_observation.py <原版查询.jsonl> <全新输出.txt>`导出；`attack-targets-test <目录> <世界地图> <冻结存档> <夹具>`执行完整比较。只运行无参数测试不证明原版列表一致。攻击标记、UI/AI消费者、异常与未接通的命令结算见[ATTACK-TARGETS.md](ATTACK-TARGETS.md)。
 
@@ -81,3 +81,5 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 单位回合内嵌测试为`unit-turn-test`；配置`EW4_TURN_MATRIX`执行`unit-turn-test <原版矩阵>`（格式EW4-TURN 2）。自然记录用`python tools/export_turn_observation.py <自然turn.jsonl> <全新夹具>`导出，配置`EW4_TURN_NATURAL`并复用v3目录、世界地图，执行`unit-turn-test <自然夹具> <目录> <世界地图>`。当前输入为instrumented-10/turn-matrix-v3.txt、natural-turn-v2.txt、combat-catalog-v3.txt；文件名v2/v3是本地取证迭代，不同于夹具格式版本。规则、探针边界、失败记录及三平台资格见[UNIT-TURN.md](UNIT-TURN.md)。
 
 移动内嵌测试为`movement-test`；配置`EW4_MOVEMENT_MATRIX`加入原函数矩阵，另配`EW4_MOVEMENT_NATURAL`、`EW4_MOVEMENT_SAVE`加入真实地图/存档加载查询对照。输入分别为instrumented-11/movement-matrix-v1.txt、natural-movement-v2.txt、instrumented-10/round8.sav，复用v3目录与世界地图。原始规划查询不代替行动授权；导出及直接运行命令见[MOVEMENT.md](MOVEMENT.md)。
+
+完整移动配置`EW4_MOVEMENT_ACTION`，当前自然夹具为instrumented-13/movement-actions-v4.txt；另配`EW4_OUTCOME_NATURAL`与`EW4_ARRIVAL_NATURAL`检查行动后的国家/结果及事件/警告。国家原矩阵配置`EW4_OUTCOME_MATRIX`，完整即时抵达原矩阵配置`EW4_ARRIVAL_MATRIX`（格式EW4-ARRIVAL 2，instrumented-14/arrival-matrix-v2.txt）。完整参数和资格边界见[BATTLE-OUTCOME.md](BATTLE-OUTCOME.md)与[MOVEMENT-ARRIVAL.md](MOVEMENT-ARRIVAL.md)。

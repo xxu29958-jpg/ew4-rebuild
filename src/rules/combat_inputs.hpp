@@ -53,6 +53,7 @@ struct CommanderSnapshot {
     std::array<std::int32_t, 2> items;
     std::int32_t rank = 0;
     std::int32_t nobility_rank = 0;
+    bool headquarters_owned = false; // Original general +0x4c; scenario generals are false.
 };
 
 struct CombatUnitSnapshot {
@@ -99,6 +100,7 @@ struct CombatCountrySnapshot {
     std::vector<std::int32_t> territory_order{};
     std::int32_t survival_mode = 2; // +4 / country record +20: buildings/units/either.
     bool local_player = false; // Network participant local flag; not AI control.
+    bool capture_warning_issued = false; // +0x79 / saved country byte427.
 };
 struct ConstructionSnapshot { std::int32_t type; std::int32_t level; };
 struct CombatTileSnapshot {

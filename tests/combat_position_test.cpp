@@ -84,6 +84,27 @@ void embedded() {
     const auto outcome = content::initialize_battle_rules(data.battle,2,8);
     require(outcome.game_mode == 2 && outcome.round == 8 && outcome.round_limit == 22
             && outcome.victory_mode == 1 && !outcome.player_won, "Battle rules loaded from wrong header words");
+    data.battle.countries[0].saved_extension.emplace();
+    (*data.battle.countries[0].saved_extension)[247] = std::byte{1};
+    require(data.load().countries.at(0).capture_warning_issued,"Saved capture warning not restored");
+    data.battle.countries[0].saved_extension.reset();
+    data.battle.unresolved_44.resize(2);
+    for (auto& event : data.battle.unresolved_44) put(event,0,17);
+    put(data.battle.unresolved_44[0],20,4);
+    data.battle.unresolved_44[0][40] = std::byte{1};
+    put(data.battle.unresolved_44[1],8,5);
+    put(data.battle.unresolved_44[1],16,123);
+    put(data.battle.unresolved_44[1],20,999);
+    const std::string first_name = "france";
+    for (std::size_t i = 0; i < first_name.size(); ++i) data.battle.unresolved_44[0][24+i] = std::byte(first_name[i]);
+    const std::string replacement_name = "gbr";
+    for (std::size_t i = 0; i < replacement_name.size(); ++i) data.battle.unresolved_44[1][24+i] = std::byte(replacement_name[i]);
+    const auto events = content::initialize_battle_rules(data.battle,1,8).events;
+    require(events.size() == 1 && events[0].id == 17 && events[0].effect == 5 && events[0].dialogue_id == 123
+            && events[0].target_tile == 4 && events[0].consumed && events[0].country_name[0] == 'g'
+            && events[0].country_name[3] == '\0' && events[0].country_name[4] == 'c',
+            "Duplicate trigger insertion differs from original");
+    data.battle.unresolved_44.clear();
     data.battle.armies[0].raw[23] = std::byte{1};
     require(data.unit().attack_blocked, "Saved attack flag was not loaded");
     data.battle.armies[0].raw[23] = std::byte{2};
