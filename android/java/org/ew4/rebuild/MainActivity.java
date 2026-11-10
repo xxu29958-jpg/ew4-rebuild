@@ -23,6 +23,7 @@ public final class MainActivity extends Activity {
     private static native String nativeRecruit(int id);
     private static native String nativeSnapshot();
     private static native String nativeItem(int action, int a, int b);
+    private static native String nativeConquest(int action, int value);
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private JSONObject snapshot = new JSONObject();
@@ -250,6 +251,51 @@ public final class MainActivity extends Activity {
                         .show();
                 }
             }
+            JSONObject conquest = next.optJSONObject("conquestResult");
+            if (conquest != null) {
+                int chosen = conquest.optInt("selected", -1);
+                String key = session + ":conquest:" + chosen;
+                String summary = chosen < 0 ? "征服胜利 · 请选择统治本洲或挑战亚洲"
+                                            : continentName(chosen) + "统治值 " +
+                                                  Math.min(999, conquest.optInt(chosen == 2 ? "asia" : "normal"));
+                int princess = conquest.optInt("unlocked", -1);
+                if (princess >= 0) {
+                    boolean claimed = false;
+                    JSONArray entries = next.getJSONObject("conquest").getJSONArray("princesses");
+                    for (int i = 0; i < entries.length(); ++i) {
+                        JSONArray p = entries.getJSONArray(i);
+                        if (p.optInt(1) == princess)
+                            claimed = p.optInt(5) != 0;
+                    }
+                    summary += "\n" + label("commanders", Integer.toString(princess), "公主") +
+                               (claimed ? "已加入总部" : "已解锁，可到征服记录领取");
+                }
+                detail.setText(summary + "　进度已保存");
+                if (visible && !dialogShowing && !shownResult.equals(key)) {
+                    shownResult = key;
+                    dialogShowing = true;
+                    AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+                                                     .setTitle(next.getInt("ended") == 1 ? "征服胜利" : "征服结束")
+                                                     .setMessage(chosen < 0 ? "阁下，是否要挑战亚洲？" : summary)
+                                                     .setOnDismissListener(d -> dialogShowing = false);
+                    if (chosen < 0) {
+                        dialog.setCancelable(false)
+                            .setPositiveButton("征服亚洲",
+                                               (d, w) -> {
+                                                   dialogShowing = false;
+                                                   submit(() -> nativeConquest(0, 1), false);
+                                               })
+                            .setNegativeButton("统治" + continentName(conquest.optInt("source")), (d, w) -> {
+                                dialogShowing = false;
+                                submit(() -> nativeConquest(0, 0), false);
+                            });
+                    } else {
+                        dialog.setPositiveButton("征服记录与公主", (d, w) -> showConquestRecords())
+                            .setNegativeButton("留在战场", null);
+                    }
+                    dialog.show();
+                }
+            }
             return;
         }
         if (next.getInt("prompt") != 0 && !dialogShowing && visible) {
@@ -267,11 +313,28 @@ public final class MainActivity extends Activity {
         }
     }
     private void showScenarios() {
-        String[] categories = {"战役", "征服", "教程与其他", "历史战斗", "返回当前总部进度", "全部内容试玩"};
+        JSONObject pending = snapshot.optJSONObject("conquestResult");
+        if (pending != null && pending.optInt("selected", -1) < 0) {
+            // A failed write keeps the pending choice; the mode entry lets the
+            // player retry without discarding the result or restarting the app.
+            shownResult = "";
+            try {
+                render(snapshot);
+            } catch (JSONException e) {
+                error(e.getMessage());
+            }
+            return;
+        }
+        String[] categories = {"战役",         "征服",          "教程与其他", "历史战斗", "返回当前总部进度",
+                               "全部内容试玩", "征服记录与公主"};
         new AlertDialog.Builder(this)
             .setTitle("选择模式")
             .setItems(categories,
                       (dialog, which) -> {
+                          if (which == 6) {
+                              showConquestRecords();
+                              return;
+                          }
                           if (which == 4) {
                               submit(() -> nativeResume("@career"), true);
                               return;
@@ -307,6 +370,58 @@ public final class MainActivity extends Activity {
                                         })
                               .show();
                       })
+            .show();
+    }
+    private String continentName(int continent) {
+        return continent == 0 ? "欧洲" : continent == 1 ? "美洲" : "亚洲";
+    }
+    private void showConquestRecords() {
+        JSONObject conquest = snapshot.optJSONObject("conquest");
+        if (conquest == null) {
+            error("征服记录尚未加载");
+            return;
+        }
+        JSONArray scores = conquest.optJSONArray("scores"), princesses = conquest.optJSONArray("princesses");
+        ArrayList<String> rows = new ArrayList<>();
+        for (int i = 0; i < princesses.length(); ++i) {
+            JSONArray p = princesses.optJSONArray(i);
+            rows.add(label("commanders", Integer.toString(p.optInt(1)), "公主") + " · " +
+                     (p.optInt(5) != 0   ? "已领取"
+                      : p.optInt(4) != 0 ? "点击领取"
+                                         : continentName(p.optInt(2)) + "统治值超过 " + p.optInt(3)));
+        }
+        JSONArray countries = conquest.optJSONArray("countries");
+        for (int i = 0; i < countries.length(); ++i) {
+            JSONObject c = countries.optJSONObject(i);
+            JSONArray names = c.optJSONArray("names");
+            StringBuilder line =
+                new StringBuilder(label("scenarios", c.optString("file"), c.optString("file")) + " · 通关：");
+            if (names.length() == 0)
+                line.append("暂无");
+            for (int j = 0; j < names.length(); ++j) {
+                if (j != 0)
+                    line.append("、");
+                line.append(names.optString(j));
+            }
+            rows.add(line.toString());
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("最高统治值　欧洲 " + Math.min(999, scores.optInt(0)) + " / 美洲 " +
+                      Math.min(999, scores.optInt(1)) + " / 亚洲 " + Math.min(999, scores.optInt(2)))
+            .setItems(rows.toArray(new String[0]),
+                      (d, index) -> {
+                          if (index >= princesses.length()) {
+                              showConquestRecords();
+                              return;
+                          }
+                          JSONArray p = princesses.optJSONArray(index);
+                          if (p.optInt(4) == 0 || p.optInt(5) != 0) {
+                              showConquestRecords();
+                              return;
+                          }
+                          submit(() -> nativeConquest(1, p.optInt(0)), false, this::showHeadquarters);
+                      })
+            .setNegativeButton("返回", null)
             .show();
     }
     private void showCampaignLines() {

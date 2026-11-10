@@ -52,6 +52,8 @@ bool recruit_commander(CareerState &career, const rules::CombatDefinitions &defi
     return true;
 }
 void start_career_battle(CareerState &career, GameState next, std::string slot) {
+    if (career.conquest_result && career.conquest_result->selected_continent == -1)
+        throw std::invalid_argument("请先完成征服结算选择");
     if (next.content_id != career.content_id || next.headquarters != rules::HeadquartersState{} || slot.empty())
         throw std::invalid_argument("New battle does not match an empty career battle");
     auto carried = headquarters(career);
@@ -75,6 +77,8 @@ void start_career_battle(CareerState &career, GameState next, std::string slot) 
     career.battle_slot = std::move(slot);
     career.active_campaign_file.clear();
     career.campaign_result.reset();
+    career.active_conquest_file.clear();
+    career.conquest_result.reset();
 }
 bool deploy_commander(CareerState &career, const rules::CombatDefinitions &definitions, int tile, int id) {
     if (!career.battle)

@@ -87,6 +87,23 @@ campaign_text = 'EW4-CAMPAIGNS 1 '+str(len(campaign_rows))+'\n'+'\n'.join(campai
 campaign_id = hashlib.sha256(campaign_text.encode('ascii')).hexdigest()
 (assets/'campaign-content-id.txt').write_text(campaign_id, encoding='ascii')
 
+# The six real selection entries use their filename number as the original
+# SelConquest index. Continent comes from the referenced map definition.
+continents = {'europe': 0, 'america': 1, 'asia': 2}
+map_continents = {int(e.attrib['id']): continents[e.attrib['continent']]
+                  for e in ET.parse(args.assets/'def_map.xml').getroot()}
+conquest_rows = []
+for index in range(6):
+    filename = f'conquest{index+1}.btl'
+    header = struct.unpack('<18i', (args.assets/filename).read_bytes()[:72])
+    conquest_rows.append(f'{filename} {index} {map_continents[header[1]]}')
+princesses = sorted((e.attrib for e in ET.parse(args.assets/'def_princess.xml').getroot()), key=lambda e:int(e['id']))
+conquest_text = 'EW4-CONQUESTS 1 6\n'+'\n'.join(conquest_rows)+'\n'+''.join(
+    f"{p['id']} {p['commanderid']} {continents[p['continent']]} {p['reignyears']}\n" for p in princesses)
+(assets/'conquests.txt').write_text(conquest_text, encoding='ascii')
+conquest_id = hashlib.sha256(conquest_text.encode('ascii')).hexdigest()
+(assets/'conquest-content-id.txt').write_text(conquest_id, encoding='ascii')
+
 # Presentation labels do not change rule data or invalidate an existing save.
 # Keep their hashes in the build receipt separately from the rule content ID.
 item_entries = [e.attrib for e in ET.parse(args.assets/'def_item.xml').getroot()]
@@ -149,7 +166,7 @@ with zipfile.ZipFile(apk) as archive:
     assert all(not n.startswith('assets/') or not n.endswith(('.so','.dex','.jar')) for n in names)
     assert archive.testzip() is None
 source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',repo/'android/native_game.cpp',*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__)]
-receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id,'campaigns.txt':campaign_id,'items.txt':item_id},'assets':copied,'presentation':presentation,
+receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id,'campaigns.txt':campaign_id,'items.txt':item_id,'conquests.txt':conquest_id},'assets':copied,'presentation':presentation,
          'sources':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files},
          'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},
          'original_executable_content':'Excluded by data allowlist and final ZIP/dependency inspection',

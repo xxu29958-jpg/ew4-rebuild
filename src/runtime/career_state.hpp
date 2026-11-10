@@ -1,6 +1,7 @@
 #pragma once
 
 #include "runtime/campaign_progress.hpp"
+#include "runtime/conquest_progress.hpp"
 #include "runtime/game_state.hpp"
 #include "runtime/item_inventory.hpp"
 #include <istream>
@@ -20,6 +21,9 @@ struct CareerState {
     std::string active_campaign_file;
     std::optional<CampaignResult> campaign_result;
     ItemInventory inventory;
+    std::optional<ConquestProgress> conquest;
+    std::string active_conquest_file;
+    std::optional<ConquestResult> conquest_result;
     bool operator==(const CareerState &) const = default;
 };
 

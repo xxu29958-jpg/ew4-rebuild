@@ -93,7 +93,7 @@ class Reader {
     explicit Reader(std::span<const std::byte> bytes, std::uint32_t schema = format_version)
         : version(schema), bytes_(bytes) {}
     std::uint32_t version;
-    std::uint32_t career_version = 3;
+    std::uint32_t career_version = 4;
     std::int32_t legacy_stars = 0;
     template <class... T> void operator()(T &...values) { (read(values), ...); }
     bool ended() const { return offset_ == bytes_.size(); }
@@ -272,9 +272,14 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         a(s.item, s.quantity);
     else if constexpr (std::is_same_v<V, runtime::ItemInventory>)
         a(s.content_id, s.slots, s.shop, s.shop_day, s.idle_random.words, s.idle_random.rear);
+    else if constexpr (std::is_same_v<V, runtime::ConquestProgress>)
+        a(s.content_id, s.best_scores, s.completed_countries, s.princess_unlocked, s.princess_claimed);
+    else if constexpr (std::is_same_v<V, runtime::ConquestResult>)
+        a(s.round, s.source_continent, s.normal_score, s.asia_score, s.selected_continent, s.unlocked_princess);
     else if constexpr (std::is_same_v<V, runtime::CareerState>)
         a(s.content_id, s.profile_content_id, s.badges, s.unlocked_commander_slots, s.idle_headquarters, s.battle,
-          s.battle_slot, s.campaign, s.active_campaign_file, s.campaign_result, s.inventory);
+          s.battle_slot, s.campaign, s.active_campaign_file, s.campaign_result, s.inventory, s.conquest,
+          s.active_conquest_file, s.conquest_result);
     else
         static_assert(sizeof(V) == 0, "Unregistered independent save field type");
 }
@@ -448,6 +453,44 @@ void validate_career_state(const runtime::CareerState &s, const CombatDefinition
                     (result.stars > 0 || result.awarded_medals == 0),
                 "Invalid campaign settlement receipt");
     }
+    if (s.conquest) {
+        require(!s.conquest->content_id.empty(), "Invalid conquest identity");
+        for (int score : s.conquest->best_scores)
+            require(score >= 0 && score <= 1000, "Invalid conquest best score");
+        for (const auto &countries : s.conquest->completed_countries) {
+            require(countries.size() <= 7 &&
+                        std::set<std::string>(countries.begin(), countries.end()).size() == countries.size(),
+                    "Invalid conquest country records");
+            for (const auto &name : countries)
+                require(!name.empty() && name.size() <= 7, "Invalid completed country");
+        }
+        for (int i = 0; i < 8; ++i)
+            require(!s.conquest->princess_claimed[i] || s.conquest->princess_unlocked[i],
+                    "Claimed locked princess");
+    }
+    require(s.active_conquest_file.empty() ||
+                (s.conquest && s.battle && s.battle->battle.game_mode == 2 && s.active_campaign_file.empty()),
+            "Tracked conquest requires progress and a conquest battle");
+    if (s.conquest_result) {
+        const auto &r = *s.conquest_result;
+        require(!s.active_conquest_file.empty() && s.battle->battle.player_won &&
+                    r.round == s.battle->battle.round && r.source_continent >= 0 && r.source_continent <= 1 &&
+                    r.normal_score >= 0 && r.normal_score <= 1000 && r.asia_score >= 0 && r.asia_score <= 1000 &&
+                    r.unlocked_princess >= -1 && r.unlocked_princess < 8 &&
+                    (r.selected_continent == -1 || r.selected_continent == r.source_continent ||
+                     r.selected_continent == 2) &&
+                    (r.normal_score > 0) == *s.battle->battle.player_won &&
+                    (!r.asia_score || (*s.battle->battle.player_won &&
+                                       runtime::conquest_asia_available(r.round, r.source_continent))) &&
+                    (r.selected_continent != -1 || (r.asia_score > 0 && r.unlocked_princess == -1)) &&
+                    (r.selected_continent != 2 || r.asia_score > 0) &&
+                    (r.unlocked_princess == -1 || s.conquest->princess_unlocked[r.unlocked_princess]),
+                "Invalid conquest settlement receipt");
+        if (r.selected_continent >= 0)
+            require(s.conquest->best_scores[r.selected_continent] >=
+                        (r.selected_continent == 2 ? r.asia_score : r.normal_score),
+                    "Conquest receipt exceeds recorded best");
+    }
     const auto &hq = s.battle ? s.battle->headquarters : s.idle_headquarters;
     require(hq.medals >= 0 && hq.commander_roster.size() <= static_cast<std::size_t>(s.unlocked_commander_slots),
             "Invalid career medals or roster capacity");
@@ -475,7 +518,7 @@ std::vector<std::byte> encode_career_save(const runtime::CareerState &state, std
     require(generation > 0, "Career generation must be positive");
     Writer w;
     w.bytes.insert(w.bytes.end(), career_magic.begin(), career_magic.end());
-    w(std::uint32_t{3}, generation, state);
+    w(std::uint32_t{4}, generation, state);
     w(checksum(w.bytes));
     require(w.bytes.size() <= maximum_save_bytes, "Career save exceeds size limit");
     return std::move(w.bytes);
@@ -489,7 +532,7 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     std::uint32_t version;
     Reader header(bytes.subspan(8, 4));
     header(version);
-    if (version < 1 || version > 3)
+    if (version < 1 || version > 4)
         throw SaveError(SaveErrorKind::incompatible, "Unsupported independent career version");
     std::uint32_t expected_crc;
     Reader trailer(bytes.last(4));
@@ -514,6 +557,8 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
             r(saved.state.inventory);
         else
             saved.state.inventory.slots[0].quantity = r.legacy_stars;
+        if (version >= 4)
+            r(saved.state.conquest, saved.state.active_conquest_file, saved.state.conquest_result);
         if (!r.ended() || !saved.generation)
             corrupt("Invalid career save framing");
         validate_career_state(saved.state, definitions);
