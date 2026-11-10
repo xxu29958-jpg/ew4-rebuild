@@ -146,6 +146,8 @@ public final class MainActivity extends Activity {
             return;
         if (action.equals("pause"))
             showBattleMenu();
+        else if (action.equals("undo"))
+            submit(() -> nativeAction(8, 0), false);
         else if (action.equals("info"))
             showUnitInfo();
         else if (action.equals("general"))
@@ -344,22 +346,26 @@ public final class MainActivity extends Activity {
             headquartersMenu.setBusy(true);
         if (hud != null)
             hud.update(snapshot, map.tiles.get(snapshot.optInt("selected", -1)), true);
+        final boolean prepareBattle = !starting;
         worker.execute(() -> {
-            String failure, data;
+            String failure;
+            JSONObject data;
             try {
                 failure = call.run();
-                data = nativeSnapshot();
+                data = new JSONObject(nativeSnapshot());
+                if (prepareBattle && data.has("slot") && map.art != null)
+                    map.art.prepareAnimations(data);
             } catch (Throwable e) {
                 failure = e.toString();
-                data = "{}";
+                data = new JSONObject();
             }
-            final String message = failure, json = data;
+            final String message = failure;
+            final JSONObject next = data;
             runOnUiThread(() -> {
                 if (isDestroyed())
                     return;
                 busy = false;
                 try {
-                    JSONObject next = new JSONObject(json);
                     if (next.has("error"))
                         throw new JSONException(next.getString("error"));
                     if (next.has("slot"))
@@ -555,6 +561,7 @@ public final class MainActivity extends Activity {
         homeMenu.setOnDismissListener(d -> {
             homeMenu = null;
             dialogShowing = false;
+            map.invalidate();
             hideSystemBars();
         });
         homeMenu.home(!getPreferences(0).getBoolean("instructionsRead", false));
@@ -1227,7 +1234,8 @@ public final class MainActivity extends Activity {
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             canvas.drawColor(0xff446889);
-            if (tiles.isEmpty() || art == null)
+            if (tiles.isEmpty() || art == null || starting || homeMenu != null || !visible ||
+                (busy && background == null))
                 return;
             if (needsFit)
                 fit();

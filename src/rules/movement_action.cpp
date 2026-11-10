@@ -3,8 +3,10 @@
 #include "rules/morale.hpp"
 #include "rules/trigger_effect.hpp"
 #include "rules/commander_progression.hpp"
+#include "rules/unit_turn.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <stdexcept>
 #include <utility>
 
@@ -139,6 +141,14 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     auto& arrival = next.tiles.at(static_cast<std::size_t>(destination));
     const auto former_owner = arrival.country;
     const bool captured = former_owner != active_country;
+    bool undo_allowed = !instant && !next.countries.at(active_country).ai_controlled;
+    if (captured && arrival.construction && arrival.construction->type != 4)
+        undo_allowed = false;
+    if (captured && former_owner && arrival.capture_event >= 0 &&
+        next.countries.at(*former_owner).relationship_group !=
+            next.countries.at(active_country).relationship_group)
+        undo_allowed = false;
+    MovementUndo undo{active_country, source, destination, {}};
     if (captured && moving.commander && moving.commander->headquarters_owned
         && arrival.construction && battle.game_mode != 3) {
         if (!headquarters || !owns_commander(next_headquarters,moving.commander->definition_id))
@@ -149,6 +159,9 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     arrival.unit = std::move(moving);
     if (captured) {
         change_owner(next,destination,active_country,result.territory_changes);
+        // Only original 4dcc0 ownership writes enter the undo list; source sea
+        // release and defeated-country transfer use separate writers.
+        undo.territory_changes = result.territory_changes;
         bool defeated = false;
         if (former_owner && country_is_defeated(next,*former_owner)) {
             for(int id:next.countries.at(*former_owner).territory_order) {
@@ -163,6 +176,8 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
             defeated = true;
         }
         result.battle_ended = refresh_battle_result(next,next_battle);
+        if (result.battle_ended)
+            undo_allowed = false;
         if (!result.battle_ended && former_owner) {
             const bool event_executed = capture_event(next,definitions,destination,*former_owner,
                                                        active_country,next_battle,next_random,result);
@@ -170,7 +185,9 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
                 capture_followup(next,destination,*former_owner,active_country,event_executed,instant,next_random,result);
             }
         }
-    }
+    } else
+        undo.territory_changes = result.territory_changes;
+    std::erase_if(undo.territory_changes, [source](const auto& change) { return change.tile == source; });
     // Original arrival 4f74a publishes this unit's attack indicator before the
     // final neighborhood morale update. Do not refresh other countries here.
     // Defeated-country transfer replaces the position storage, so reacquire
@@ -184,6 +201,45 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     battle = std::move(next_battle);
     random = next_random;
     if(headquarters) *headquarters=std::move(next_headquarters);
+    if (undo_allowed)
+        result.undo = std::move(undo);
     return result;
+}
+
+bool undo_movement(CombatSnapshot& position, const CombatDefinitions& definitions,
+                   int active_country, const MovementUndo& undo) {
+    position.grid.require_tile(undo.source);
+    position.grid.require_tile(undo.destination);
+    if (undo.country != active_country || undo.source == undo.destination ||
+        !position.countries.contains(active_country))
+        return false;
+    const auto& origin = position.tiles.at(undo.source);
+    const auto& destination = position.tiles.at(undo.destination);
+    if (!origin.active || !destination.active || origin.unit || !destination.unit ||
+        destination.country != active_country)
+        return false;
+    for (const auto& change : undo.territory_changes) {
+        position.grid.require_tile(change.tile);
+        if (position.tiles.at(change.tile).country != change.after)
+            return false;
+    }
+    auto next = position;
+    auto& returned = next.tiles.at(undo.source);
+    returned.unit = std::move(next.tiles.at(undo.destination).unit);
+    next.tiles.at(undo.destination).unit.reset();
+    if (sea(returned))
+        change_territory_owner(next, undo.source, active_country);
+    auto& unit = *returned.unit;
+    unit.movement = definitions.armies.at(unit.definition_index).movement;
+    if (unit.movement > 0)
+        unit.movement = std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(unit.movement) +
+                       static_cast<std::uint32_t>(commander_movement_bonus(unit, definitions)));
+    for (const auto& change : undo.territory_changes)
+        change_territory_owner(next, change.tile, change.before);
+    update_neighbor_morale(next, definitions, undo.destination);
+    update_neighbor_morale(next, definitions, undo.source);
+    validate_territory_order(next);
+    position = std::move(next);
+    return true;
 }
 } // namespace ew4::rules

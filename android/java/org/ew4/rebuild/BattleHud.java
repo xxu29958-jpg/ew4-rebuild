@@ -14,7 +14,7 @@ final class BattleHud extends FrameLayout {
     }
     private final BattlefieldArt art;
     private final Actions actions;
-    private final Icon pause, next, start, headquarters;
+    private final Icon pause, next, start, headquarters, undo;
     private final ArrayList<Icon> dock = new ArrayList<>();
     private JSONObject state = new JSONObject();
     private float scale = 1;
@@ -35,6 +35,7 @@ final class BattleHud extends FrameLayout {
         setWillNotDraw(false);
         pause = icon("button_pause.png", "暂停", "pause", "");
         next = icon("button_round.png", "结束回合", "结束回合", "");
+        undo = icon("button_return.png", "撤销移动", "undo", "");
         start = icon("btn_common_blue.png", "选择关卡", "关卡", "选择关卡");
         headquarters = icon("btn_common_blue.png", "总部", "总部", "总部");
     }
@@ -65,6 +66,8 @@ final class BattleHud extends FrameLayout {
         state = data;
         boolean battle = data.has("slot"), ai = data.optBoolean("ai"), locked = busy || animating;
         next.setVisibility(battle ? VISIBLE : GONE);
+        undo.setVisibility(battle && data.optBoolean("undo") ? VISIBLE : GONE);
+        undo.setEnabled(!locked && !ai);
         next.setEnabled(!locked && !ai && data.optInt("ended", -1) < 0 && data.optInt("prompt") == 0);
         start.setVisibility(battle ? GONE : VISIBLE);
         headquarters.setVisibility(battle ? GONE : VISIBLE);
@@ -127,6 +130,7 @@ final class BattleHud extends FrameLayout {
         float side = 37 * scale;
         place(pause, getWidth() - side, 0, side, side);
         place(next, getWidth() - side, getHeight() - side, side, side);
+        place(undo, 0, getHeight() - side, side, side);
         place(start, getWidth() / 2f - 80 * scale, getHeight() / 2f - 40 * scale, 160 * scale, 35 * scale);
         place(headquarters, getWidth() / 2f - 80 * scale, getHeight() / 2f + 10 * scale, 160 * scale, 35 * scale);
         float x = (getWidth() - dock.size() * 35 * scale) / 2;
@@ -202,7 +206,7 @@ final class BattleHud extends FrameLayout {
             int saved = canvas.save();
             float scale = getHeight() /
                           (text.isEmpty()
-                               ? (image.equals("button_pause.png") || image.equals("button_round.png") ? 37f : 33f)
+                               ? (image.equals("button_pause.png") || image.equals("button_round.png") || image.equals("button_return.png") ? 37f : 33f)
                                : 35f);
             canvas.scale(scale, scale);
             RectF bounds = new RectF(0, 0, getWidth() / scale, getHeight() / scale);

@@ -22,6 +22,15 @@ enum class MovementStatus {
     commander_capture_required
 };
 
+// Original map undo retains only this movement's ownership writes. It does not
+// rewind RNG, commander experience, attack flags or the entire game snapshot.
+// The scene owns this transient opportunity; selecting another action or
+// loading a battle retires it. It is not part of the original save payload.
+struct MovementUndo {
+    std::int32_t country, source, destination;
+    std::vector<TerritoryChange> territory_changes;
+};
+
 struct MovementResult {
     MovementStatus status;
     std::vector<std::int32_t> path{};
@@ -34,6 +43,7 @@ struct MovementResult {
     std::optional<std::int32_t> diplomacy_notice{}; // 0 warning, 1 neutral, 2 warning-neutral, 3 hostile.
     bool battle_ended = false;
     std::optional<std::int32_t> commander_quote{};
+    std::optional<MovementUndo> undo{};
 };
 
 // Execute a stationary-to-stationary move using the authoritative position.
@@ -41,12 +51,18 @@ struct MovementResult {
 // rechecked. No caller-supplied path or planning override authorizes an action.
 // Country/result/event/RNG/HQ changes commit together. Owned commanders earn
 // capture experience and return to reserve when their country is removed.
-// Animation, undo and country scheduling are separate, not reported complete.
+// An eligible non-instant human move returns its scene-owned undo opportunity.
 // Malformed definitions/state throw; neither rejection nor exception mutates.
 MovementResult execute_movement(CombatSnapshot& position, const CombatDefinitions& definitions,
                                 std::int32_t active_country, std::int32_t source,
                                 std::int32_t destination, BattleRulesContext& battle,
                                 BattleRandom& random, bool instant = false,
                                 HeadquartersState* headquarters = nullptr);
+
+// Restore the moved unit and recorded owners in original insertion order,
+// reset movement from the current definition/commander, then refresh morale at
+// destination and source. Reject stale or inconsistent opportunities unchanged.
+bool undo_movement(CombatSnapshot& position, const CombatDefinitions& definitions,
+                   std::int32_t active_country, const MovementUndo& undo);
 
 } // namespace ew4::rules

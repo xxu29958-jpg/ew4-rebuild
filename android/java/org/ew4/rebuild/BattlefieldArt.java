@@ -21,8 +21,9 @@ final class BattlefieldArt {
     private final PorterDuffXfermode additive = new PorterDuffXfermode(PorterDuff.Mode.ADD);
     private final Rect source = new Rect();
     private final RectF destination = new RectF();
-    private final HashMap<String, Animation> animations = new HashMap<>();
-    private final HashSet<String> reported = new HashSet<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, Animation> animations =
+        new java.util.concurrent.ConcurrentHashMap<>();
+    private final Set<String> reported = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final LruCache<String, Bitmap> bitmaps = new LruCache<String, Bitmap>(48 * 1024 * 1024) {
         @Override
         protected int sizeOf(String key, Bitmap bitmap) {
@@ -412,6 +413,23 @@ final class BattlefieldArt {
             animations.put(resource, found);
         }
         return found;
+    }
+    // Parse immutable animation definitions on the worker before publishing a
+    // battle snapshot. Canvas, Paint and bitmap decoding remain UI-owned.
+    void prepareAnimations(JSONObject state) throws JSONException, IOException {
+        JSONArray tiles = state.getJSONArray("tiles");
+        JSONObject countries = state.getJSONObject("visualCountries");
+        for (int i = 0; i < tiles.length(); i++) {
+            JSONArray values = tiles.getJSONArray(i);
+            if (values.getInt(4) < 0 || values.getInt(20) != 0)
+                continue;
+            int[] tile = new int[values.length()];
+            for (int j = 0; j < tile.length; j++)
+                tile[j] = values.getInt(j);
+            JSONObject unit = unitDefinition(tile, countries.optString(Integer.toString(tile[2]), ""));
+            if (unit != null)
+                animation(unit.getString("resource"));
+        }
     }
     long motionDuration(int[] tile, String country, String kind) throws JSONException, IOException {
         if (tile[20] != 0)

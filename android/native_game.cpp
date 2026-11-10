@@ -35,6 +35,7 @@ fs::path saves;
 std::optional<runtime::GameState> game;
 std::uint64_t generation = 0;
 int selected = -1;
+std::optional<MovementUndo> movement_undo;
 std::string notice;
 // Ephemeral display record: never serialized into the authoritative career or battle.
 std::string presentation = "null";
@@ -201,6 +202,23 @@ void persist() {
                         static_cast<unsigned long long>(game ? generation : career_generation),
                         state().battle.round, state().turn.current_country);
 }
+// Publish a movement/undo only after its authoritative save succeeds.
+void commit_movement_state(runtime::GameState next) {
+    if (game) {
+        const auto written = persistence::save_game(saves / current_slot, next, catalog.definitions, generation);
+        game = std::move(next);
+        generation = written;
+    } else {
+        auto candidate = *career;
+        candidate.battle = std::move(next);
+        runtime::settle_campaign_battle(candidate, campaigns);
+        runtime::settle_conquest_battle(candidate, conquests);
+        const auto written = persistence::save_career(career_directory, candidate, catalog.definitions,
+                                                      career_generation);
+        career = std::move(candidate);
+        career_generation = written;
+    }
+}
 std::vector<int> moves() {
     const auto &s = state();
     if (selected < 0 || !human() || s.turn.prompt != TurnPrompt::none || s.battle.player_won)
@@ -300,6 +318,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
             persist();
         current_slot = "@career";
         selected = -1;
+        movement_undo.reset();
         presentation = "null";
         notice = loaded.recovered_from_corruption   ? "已从上一份有效总部记录恢复"
                  : loaded.interrupted_write_present ? "已恢复总部；上次写入未完成"
@@ -374,6 +393,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             current_slot = slot;
             generation = written;
             selected = -1;
+            movement_undo.reset();
             presentation = "null";
             notice = "内容试玩 · 单独保存，不计入总部战役成绩";
             return;
@@ -410,6 +430,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
         game.reset();
         current_slot = "@career";
         selected = -1;
+        movement_undo.reset();
         presentation = "null";
         battle_music = music;
         ++music_sequence;
@@ -445,6 +466,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             ++music_sequence;
             current_slot = name;
             selected = -1;
+            movement_undo.reset();
             presentation = "null";
             notice = loaded.recovered_from_corruption   ? "已从上一份有效总部记录恢复"
                      : loaded.interrupted_write_present ? "已恢复总部；上次写入未完成"
@@ -472,6 +494,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
         ++music_sequence;
         current_slot = name;
         selected = -1;
+        movement_undo.reset();
         presentation = "null";
         notice = loaded.recovered_from_corruption   ? "已从上一份有效记录恢复"
                  : loaded.interrupted_write_present ? "已恢复已提交进度；上次写入未完成"
@@ -488,6 +511,22 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             return;
         }
         auto &s = state();
+        if (action == 8) {
+            player_gate();
+            if (!movement_undo || selected != movement_undo->destination)
+                throw std::runtime_error("当前没有可撤销的移动");
+            auto candidate = s;
+            if (!undo_movement(candidate.position, catalog.definitions, candidate.turn.current_country,
+                               *movement_undo))
+                throw std::runtime_error("局面已改变，无法撤销移动");
+            commit_movement_state(std::move(candidate));
+            selected = movement_undo->source;
+            movement_undo.reset();
+            presentation = "null";
+            notice = "移动已撤销并保存";
+            log_position("player-undo");
+            return;
+        }
         if (action == 1) {
             s.position.grid.require_tile(value);
             const auto attacks = targets(), destinations = moves();
@@ -501,28 +540,35 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
                     throw std::runtime_error("此攻击尚无法结算，原局面已保留");
                 notice = "攻击：造成 " + std::to_string(result.main_damage.damage_to_defender) + "，反击 " +
                          std::to_string(result.main_damage.damage_to_attacker);
+                movement_undo.reset();
                 present_attack(actors, result);
                 log_position("player-attack");
                 persist();
             } else if (std::find(destinations.begin(), destinations.end(), value) != destinations.end()) {
                 player_gate();
                 const auto actors = capture_actors(s, selected, value, false);
-                const auto result =
-                    execute_movement(s.position, catalog.definitions, s.turn.current_country, selected, value,
-                                     s.battle, s.battle_random, false, &s.headquarters);
+                auto candidate = s;
+                const auto result = execute_movement(candidate.position, catalog.definitions,
+                    candidate.turn.current_country, selected, value, candidate.battle,
+                    candidate.battle_random, false, &candidate.headquarters);
                 if (result.status != MovementStatus::applied)
                     throw std::runtime_error("此移动尚无法结算，原局面已保留");
+                commit_movement_state(std::move(candidate));
+                movement_undo = result.undo;
                 present_movement(actors, result);
                 selected = value;
                 notice = "移动完成";
                 log_position("player-move");
-                persist();
-            } else
+            } else {
+                if (movement_undo && selected == movement_undo->destination)
+                    movement_undo.reset();
                 selected = value;
+            }
         } else if (action == 2) {
             player_gate();
             advance_battle_turn(s.position, catalog.definitions, s.battle, s.turn, s.battle_random);
             selected = -1;
+            movement_undo.reset();
             presentation = "null";
             notice = "回合推进";
             log_position("end-turn");
@@ -538,12 +584,14 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             if (!execute_card_purchase(s.position, catalog.definitions, s.turn.current_country, value, selected)
                      .purchased)
                 throw std::runtime_error("购买未成功，资源未扣除");
+            movement_undo.reset();
             notice = "购买完成";
             log_position("player-card");
             persist();
         } else if (action == 5) {
             if (s.turn.prompt != TurnPrompt::none || s.battle.player_won || human())
                 return;
+            movement_undo.reset();
             if (s.ai.submitted) {
                 const auto command = *s.ai.submitted;
                 const auto actors =
@@ -577,6 +625,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
                 !execute_tavern_purchase(s.position, catalog.definitions, s.battle, s.headquarters, selected,
                                          value))
                 throw std::runtime_error("当前不能招募此将领");
+            movement_undo.reset();
             notice = "将领已上阵";
             persist();
         } else if (action == 7) {
@@ -590,6 +639,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
                 persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
             career = std::move(candidate);
             career_generation = written;
+            movement_undo.reset();
             notice = "总部将领已上阵并保存";
         } else
             throw std::runtime_error("Unknown action");
@@ -708,6 +758,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIte
             career = std::move(candidate);
             career_generation = written;
         }
+        if (changed && action == 5)
+            movement_undo.reset();
         notice = action == 0 ? "物品库已加载" : "物品操作完成，进度已保存";
     });
 }
@@ -957,6 +1009,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
             << ",\"countryId\":" << s.turn.current_country << ",\"money\":" << country.resources.money
             << ",\"industry\":" << country.resources.industry << ",\"food\":" << country.resources.food
             << ",\"ai\":" << (country.ai_controlled ? "true" : "false")
+            << ",\"undo\":" << (movement_undo && selected == movement_undo->destination && human() &&
+                                  s.turn.prompt == TurnPrompt::none && !s.battle.player_won ? "true" : "false")
             << ",\"prompt\":" << static_cast<int>(s.turn.prompt) << ",\"selected\":" << selected
             << ",\"generation\":" << (game ? generation : career_generation)
             << ",\"presentation\":" << presentation << ",\"notice\":" << json_quote(notice)
