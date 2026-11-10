@@ -175,6 +175,14 @@ final class BattlefieldArt {
     }
 
     JSONObject homeText() throws JSONException { return catalog.getJSONObject("homeText"); }
+    JSONObject conquestResultForm() throws JSONException { return catalog.getJSONObject("conquestResultForm"); }
+    String conquestResultText(String name) throws JSONException {
+        return catalog.getJSONObject("conquestResultText").getString(name);
+    }
+    String conquestResultPicture(String file) throws JSONException {
+        int index = Integer.parseInt(file.substring("conquest".length(), file.indexOf('.'))) - 1;
+        return catalog.getJSONArray("conquestResultPictures").getString(index);
+    }
     JSONObject purchaseCards() throws JSONException { return catalog.getJSONObject("purchaseCards"); }
     JSONObject battleMessageForm(String name) throws JSONException {
         return catalog.getJSONObject("battleMessageForms").getJSONObject(name);

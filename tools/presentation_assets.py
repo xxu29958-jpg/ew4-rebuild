@@ -323,6 +323,15 @@ def stage_presentation(source, target):
     record(source / 'zh_CN.lproj/stringtable_cn.ini')
     strings = dict(line.split('=', 1) for line in (source / 'zh_CN.lproj/stringtable_cn.ini').read_text(
         encoding='utf-8-sig').splitlines() if '=' in line)
+    metadata['conquestResultForm'] = form_data(next(e for e in forms if e.get('id') == 'form_complete'))
+    metadata['conquestResultText'] = {key: strings[key] for key in (
+        'title_challenge', 'desc_challenge', 'title_conquest_victory', 'title_conquest_lost',
+        'text_rule', 'text_year', 'btn_chal_euro', 'btn_chal_amer', 'btn_chal_asia', 'text_gain', 'text_round')}
+    # SceneComplete indexes these six pictures by SelConquest, independently of menu card labels.
+    metadata['conquestResultPictures'] = [f'tex_conquest_{year}.png' for year in (1793, 1775, 1806, 1809, 1812, 1815)]
+    for filename in [*metadata['conquestResultPictures'], 'conquest_asia.png', 'button_conquest_asia.png']:
+        metadata['textures'][filename] = filename
+        copy(filename)
     record(source / 'def_item.xml')
     metadata['headquartersItems'] = {
         e.attrib['id']: {'image': e.attrib['name'] + '.png', 'name': strings['name_' + e.attrib['name']],

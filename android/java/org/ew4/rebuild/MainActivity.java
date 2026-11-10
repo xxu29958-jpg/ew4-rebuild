@@ -49,6 +49,7 @@ public final class MainActivity extends Activity {
     private BattleItemMenu itemMenu;
     private BattleInspection inspectionMenu;
     private HeadquartersMenu commanderInspection;
+    private ConquestResultMenu conquestResultMenu;
     private BattleMessage battleMessage;
     private TutorialOverlay tutorialOverlay;
     private String pendingTutorial;
@@ -609,6 +610,8 @@ public final class MainActivity extends Activity {
                     battleMessage.busy(false);
                 if (inspectionMenu != null && inspectionMenu.isShowing())
                     inspectionMenu.busy(false);
+                if (conquestResultMenu != null && conquestResultMenu.isShowing())
+                    conquestResultMenu.busy(false);
                 if (!message.isEmpty()) {
                     if (runAI && snapshot.optBoolean("ai"))
                         aiPaused = true;
@@ -719,26 +722,17 @@ public final class MainActivity extends Activity {
                 if (visible && !dialogShowing && !shownResult.equals(key)) {
                     shownResult = key;
                     dialogShowing = true;
-                    AlertDialog.Builder dialog = new AlertDialog.Builder(this)
-                                                     .setTitle(next.getInt("ended") == 1 ? "征服胜利" : "征服结束")
-                                                     .setMessage(chosen < 0 ? "阁下，是否要挑战亚洲？" : summary)
-                                                     .setOnDismissListener(d -> dialogShowing = false);
-                    if (chosen < 0) {
-                        dialog.setCancelable(false)
-                            .setPositiveButton("征服亚洲",
-                                               (d, w) -> {
-                                                   dialogShowing = false;
-                                                   submit(() -> nativeConquest(0, 1), false);
-                                               })
-                            .setNegativeButton("统治" + continentName(conquest.optInt("source")), (d, w) -> {
-                                dialogShowing = false;
-                                submit(() -> nativeConquest(0, 0), false);
-                            });
-                    } else {
-                        dialog.setPositiveButton("征服记录与公主", (d, w) -> showConquestRecords())
-                            .setNegativeButton("留在战场", null);
-                    }
-                    dialog.show();
+                    conquestResultMenu = new ConquestResultMenu(this, map.art, tutorialScale(), next,
+                        choice -> submit(() -> nativeConquest(0, choice), false, () -> {
+                            dismissConquestResult();
+                            try { render(snapshot); }
+                            catch (JSONException error) { error(error.getMessage()); }
+                        }), () -> {
+                            dismissConquestResult();
+                            showMainMenu();
+                            if (conquest.optInt("unlocked", -1) >= 0) showConquestRecords();
+                        });
+                    conquestResultMenu.show();
                 }
             }
             return;
@@ -750,6 +744,14 @@ public final class MainActivity extends Activity {
             battleMessage = null;
         }
         dialogShowing = false;
+    }
+    private void dismissConquestResult() {
+        if (conquestResultMenu != null) {
+            conquestResultMenu.dismiss();
+            conquestResultMenu = null;
+        }
+        dialogShowing = false;
+        hideSystemBars();
     }
     private void renderAfterMessage() {
         dismissBattleMessage();
@@ -1289,6 +1291,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (conquestResultMenu != null) conquestResultMenu.dismiss();
         if (inspectionMenu != null) inspectionMenu.dismiss();
         if (commanderInspection != null) commanderInspection.dismiss();
         if (optionsMenu != null) {

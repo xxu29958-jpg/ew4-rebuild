@@ -1,0 +1,225 @@
+{
+  "schema": "ew4-conquest-menus-validation/v1",
+  "parent_commit": "c90134415a5dfd0c1e96f79286c566b0bf9c9f46",
+  "qualification": "Original-asset conquest selection/result, failed save retry and cold restoration; controlled terminals, not natural full conquest",
+  "apk": "work/ew4-runtime/instrumented-54/artifacts/build-v1/ew4-independent-dev.apk",
+  "apk_sha256": "20e179a7890417a224dca48120e22ef27f4a4a4a73fee8d86335b40f7d2f47c9",
+  "original_evidence": {
+    "library_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+    "static_consumers": [
+      "0x99c30",
+      "0x99b40",
+      "0x9f5c0",
+      "0x9a5e0",
+      "0x9a660"
+    ],
+    "layout": "form_complete",
+    "original_process_remained_stopped": true
+  },
+  "ui_assertions": {
+    "local-choice-visible-final": [
+      "征服亚洲",
+      "统治欧洲"
+    ],
+    "local-result-visible-final": [
+      "胜利征服 回合 40 统治 400 年 获得 0 勋章",
+      "确认征服结果"
+    ],
+    "local-following-visible-final": [
+      "公主 索菲娅 已解锁",
+      "领取公主 索菲娅"
+    ],
+    "asia-error-visible-final": [
+      "Create pending save: Is a directory"
+    ],
+    "asia-result-visible-final": [
+      "胜利征服 回合 40 统治 50 年 获得 0 勋章"
+    ],
+    "late-result-ready": [
+      "胜利征服 回合 70 统治 50 年 获得 0 勋章"
+    ],
+    "defeat-result-ready": [
+      "征服失败 回合 40 统治 0 年 获得 0 勋章"
+    ],
+    "american-choice-ready": [
+      "统治美洲",
+      "征服亚洲"
+    ],
+    "american-result-ready": [
+      "胜利征服 回合 40 统治 400 年 获得 0 勋章"
+    ],
+    "american-cold-result-ready": [
+      "胜利征服 回合 40 统治 400 年 获得 0 勋章"
+    ]
+  },
+  "career_comparisons": {
+    "local-choice/compare.log": "Complete career matches same; battle, scores, unlocks, HQ and both RNG streams included",
+    "local-result/compare.log": "Complete career matches local; battle, scores, unlocks, HQ and both RNG streams included",
+    "local-confirmed/compare.log": "Complete career matches same; battle, scores, unlocks, HQ and both RNG streams included",
+    "asia-choice/compare.log": "Complete career matches same; battle, scores, unlocks, HQ and both RNG streams included",
+    "asia-failed/compare.log": "Complete career matches same; battle, scores, unlocks, HQ and both RNG streams included",
+    "asia-pending-restored/compare.log": "Complete career matches same; battle, scores, unlocks, HQ and both RNG streams included",
+    "asia-result/compare.log": "Complete career matches asia; battle, scores, unlocks, HQ and both RNG streams included",
+    "asia-menu/compare.log": "Complete career matches same; battle, scores, unlocks, HQ and both RNG streams included",
+    "asia-restored/compare.log": "Complete career matches entry; battle, scores, unlocks, HQ and both RNG streams included",
+    "late-result/compare.log": "Complete career matches entry; battle, scores, unlocks, HQ and both RNG streams included",
+    "defeat-result/compare.log": "Complete career matches entry; battle, scores, unlocks, HQ and both RNG streams included",
+    "american-choice/compare.log": "Complete career matches same; battle, scores, unlocks, HQ and both RNG streams included",
+    "american-result/compare.log": "Complete career matches local; battle, scores, unlocks, HQ and both RNG streams included",
+    "american-restored/compare.log": "Complete career matches entry; battle, scores, unlocks, HQ and both RNG streams included",
+    "main-before/compare.log": "Complete career states match; draws=0 music=",
+    "main-after-menu/compare.log": "Complete career states match; draws=0 music=",
+    "main-after-entry/compare.log": "Complete career states match; draws=1 music=battle1.mp3"
+  },
+  "preserved": {
+    "main_upgrade_menu_complete_state_unchanged": true,
+    "main_continue_one_shared_draw_other_state_unchanged": true,
+    "main_pid": "14909",
+    "installed_apk_sha256": "20e179a7890417a224dca48120e22ef27f4a4a4a73fee8d86335b40f7d2f47c9",
+    "current_sources_match_final_build": true,
+    "historical_save_count": 24,
+    "protected_files": {
+      "files/independent-saves/campaign1_01.btl-1794289508659255/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/campaign1_01.btl-1794289508659255/slot-a.ew4save": "86d538272a6e64ed0efd4e676bd2aeb1d5f3f84690602892248478c190813b16",
+      "files/independent-saves/campaign1_01.btl-1794289508659255/slot-b.ew4save": "7d13286515ec7f0161d7cb9b50febb8147351da6a0ba3f63a15409a30d35537e",
+      "files/independent-saves/conquest1.btl-1794289806628804/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/conquest1.btl-1794289806628804/slot-a.ew4save": "f9d20b3068862b527c3dc742fd84254ab071dad7c6bd74518315ac26dc502c0f",
+      "files/independent-saves/conquest1.btl-1794289806628804/slot-b.ew4save": "0a5d148fe84965906c628b8d84dc8a35b5d4668872df017dbdb1a3649fa01c34",
+      "files/independent-saves/conquest1.btl-1794289806628804/format-v1-generation-9.ew4save": "df3c5908fb34d93c7cdd1cc5730fbfeb7ec8ad6646b63ac57b5eebe800370404",
+      "files/independent-saves/conquest1.btl-1794289806628804/format-v1-generation-10.ew4save": "0a5d148fe84965906c628b8d84dc8a35b5d4668872df017dbdb1a3649fa01c34",
+      "files/independent-saves/campaign1_01.btl-1794290322523675/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/campaign1_01.btl-1794290322523675/slot-a.ew4save": "fa7c1aa48f8f01addeef07ace9307faf69f4bf8ed4cd249e052aa70ac28df258",
+      "files/independent-saves/campaign1_01.btl-1794290322523675/slot-b.ew4save": "ad1423e11362b613e92c3dc05dfb01d2e937e2f6f9c48c9f1de4ff643cdc0f4e",
+      "files/independent-saves/diagnostic-card46/slot-a.ew4save": "212e868954199aeb5c43d11d47e284aa12a81afa765013096d27ee9526bf388e",
+      "files/independent-saves/diagnostic-card46/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/diagnostic-card46/slot-b.ew4save": "ae8d0cb593565f77503cce21a7cbd57bb146e2b6f6648c96283627cd0d9c8067",
+      "files/independent-saves/campaign1_01.btl-hq-qualification/slot-b.ew4save": "1d7cdf665fa2a30fa95bf7c3a55d7750a93d18579efeaef95c9e7951d0a0d0b7",
+      "files/independent-saves/campaign1_01.btl-hq-qualification/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/campaign1_01.btl-hq-qualification/slot-a.ew4save": "0d1380f0151c75fac3648c4ece68af6bbb12f6e958603d45abdc6ac38dfd08c7",
+      "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot-a.ew4save": "a06d6d136b1c467d25552bf7d5f95ecb850a5dd1345bc92273961054f155df8f",
+      "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot-b.ew4save": "3eecbd829334642c1e199b5944555dc17c50919407cea573b5b1050925547cb1",
+      "files/career/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/career/format-v1-generation-15.ew4save": "4d6bfe2d864a3b6787f82f92629a731b2bb86d9f1589c92962bf0b125a5ec987",
+      "files/career/format-v1-generation-16.ew4save": "38148dfedcd9904dde4eadc9fc445cbdc0546c3cfc638702ee411750d9d61f6c",
+      "files/career/format-v2-generation-19.ew4save": "052acb205ffc586e39fea8755242c566d5509ee38cfc628da4724984d2bbbb99",
+      "files/career/format-v2-generation-20.ew4save": "0b285f227d7900cefd4ef18ced0525a3b5c3b5b124786012ce52ee22a34fb26d",
+      "files/career/format-v3-generation-25.ew4save": "2baf251435c36e46d8742c70f08bc2ffe18745d43c96c8aa5dd955901a292429",
+      "files/career/format-v3-generation-26.ew4save": "7faa25aa7afe7d6ede64916e2e5a38adb60b6b2f197ccf84b0f122da4a7ca50f",
+      "files/career/format-v4-generation-81.ew4save": "eafae9f6ed48760c93e031f014c04dcd5d960bdd7486fd41cb7fb48e6e9d1f05",
+      "files/career/format-v4-generation-80.ew4save": "665d6437ea36bddedd33ee396def171fff221e35c7ccc23a70a9d01d62743e5d",
+      "files/career/format-v5-generation-105.ew4save": "0d18f796c5264a30a205a241cf5b176a73117aab3cad5b1d2f74803c15a3ec64",
+      "files/career/format-v5-generation-106.ew4save": "b4d0a1c2d7b942a36f9b5c0d172b834667a4c6a087bf2b9c6e0f09a3b2966bbb"
+    },
+    "original_saves": "e4e1a28fa8fee579daa8daee04c49aacedc63e8974e2d66b105d6d33cd7e5b51  /data/user/0/com.easytech.ew4/game3.sav\n878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6  /data/user/0/com.easytech.ew4/game5.sav\n316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d  /data/user/0/com.easytech.ew4/game6.sav\n",
+    "original_stopped": true,
+    "qa_stopped": true,
+    "audio_avd_stopped": true,
+    "options_unchanged": true
+  },
+  "qa": {
+    "installed_sha256": "22a109b6e870867000d2e7f21da55eea0e21c285fda69b5af0567510aac249c9",
+    "last_pid": "14730",
+    "stopped": true,
+    "no_app_anr_or_crash": true,
+    "current_pid_no_runtime_or_render_error": true
+  },
+  "executables": {
+    "lib/x86_64/libew4_android.so": "ca35df8cb74cf7f61691e35dce180f8924d3d8e42273d57019da40d64cbd8920",
+    "lib/arm64-v8a/libew4_android.so": "49dcb569a2b6c12665c398a7cc8612337cf6cb6dbc45e65bf37271848831f65c",
+    "classes.dex": "83a21651a06923a0d62cc6e433e3c4a51047fd6e6649d6c1f044b927d0d4ce9a"
+  },
+  "reused": {
+    "all_native_sources_libraries_and_rule_profile_assets_unchanged": true,
+    "previous_apk_sha256": "8c387586e5e8c7e012dc32f887ee1ac4dd29b438421f85868046c762746faacc",
+    "prior_receipt": "evidence/baseline/conquest-integration-validation.json",
+    "prior_receipt_sha256": "0eb2084da2ee7ebcc7fea0d3eee754a1052be93767da81bff48917f560fa2d8c",
+    "frozen_original_cases": {
+      "score": 156,
+      "princess": 17,
+      "country_record": 9
+    }
+  },
+  "retained_failures": [
+    "Captures before asynchronous rendering are not visual passes",
+    "Wait for nonexistent conquest selection label timed out; actual visible labels used afterwards",
+    "Asia committed cold reload compared full state but early screenshot was not a result-window pass; American cold reload covers visible result"
+  ],
+  "limits": [
+    "All terminal fixtures controlled, America input derived from actual new-game UI",
+    "Victory banner/sound, exact princess notification and animations remain",
+    "Original same-state full visual parity and multiple resolutions remain",
+    "x86_64 emulator runtime; arm64 built only",
+    "Natural complete conquest, M2-M4 and Owner signoff remain"
+  ],
+  "artifact_sha256": {
+    "build-v1/build-manifest.json": "7c0a18d39ec8e67262836b6c75f1271fd1bf6453d3c7402e804521ad65fc7a57",
+    "result-qa-v1/qa-payload-identity.json": "36e5da80e173ee6bb5a0f218d04d572d24cf79b772cdc94a978cdfd0731750cc",
+    "unchanged-rules.json": "9c7acf70c6f5a389cc9db690562236de59cf98911ef03962f2650b50474be3c3",
+    "protection-final.json": "3c33a7c1d325b561001103d36e97bd1d7e372023dc7a5d15ac78025a948494b0",
+    "qa-final.json": "9944fd3d0f75a6180659200d41722910c09e3c8f86ae118e74137bba5b431c55",
+    "qa-final-logcat.txt": "b00b7f4ee7e957aef92d4090ac43cb1448c3412197f0ee79407b33475a0a8fec",
+    "qa-exit-info.txt": "e1322d060e01d47439189f3ec89a375a18d0967ca36b78371979fa1b6a40d3b4",
+    "fixtures.log": "187113bee944b441a424f19875839ca629c38a810812e93485d0f045c5c926bc",
+    "fixtures-america.log": "599cd40ab306d2c85d29799708411992d7a98f3c656fc9dd191c5934a4ff1f24",
+    "local-seed.json": "12e7de0685ff2c01ce9c489708e35ae419660d02a4ced4acf58ee9df601d1e05",
+    "american-seed.json": "5b4c0c4222677876fb3a299adff61dfb3353a5434e26f00b93bc11a1573cea40",
+    "local-choice-visible-final.xml": "67ffdddf0dca275efc4e4533033b2c228ed0be612811aa92a3b504c09b56f9ec",
+    "local-choice-visible-final.png": "ce384366988e22d521da7dba58130468101bedc5b541d59aaf03c5bc994fd618",
+    "local-result-visible-final.xml": "dbde9d2ac7d572331218a223b5f97cb5222d06d140fdd3d21c1a4b6e0173cce6",
+    "local-result-visible-final.png": "4a4a1c958149b7a34940e45e0f7efb04321a444a8004d76a3ae2ba66c2cf595b",
+    "local-following-visible-final.xml": "f310e774986bb69fb3b6961522c09da6f91af2df815a2cc07ceeca03457fb2a4",
+    "local-following-visible-final.png": "4c85ca7fd2667c4d21ea3f3079d7ba71d42e7690336ee2acf4461a741602c4fe",
+    "asia-error-visible-final.xml": "2f08bc003c8f34ee90c5a77c45bf2028c90e275a595d03895465b7e12fc01b3f",
+    "asia-error-visible-final.png": "dbd036e0328ce0e010c0263d65eb8ed4e249e5d2acd9fe6112b5bbeda7c2d0f2",
+    "asia-result-visible-final.xml": "3774383258ec7806cce91e82ad69609056a896cfea67211fb1f91308d8f453c1",
+    "asia-result-visible-final.png": "f36df402f6a709367ff68c8c82fdcfcf6630e26aa089c9e2fc5655f025d6b262",
+    "late-result-ready.xml": "e038ac6bbc3aba099c5618aab73d8987ba05babd210af1f6464e03aaa2686d52",
+    "late-result-ready.png": "37a8c680fcdc95e98a9e3d6b6960699e4c5b1bae69a6f03bce7b25cca2c7f1a5",
+    "defeat-result-ready.xml": "efe6595447d7ee82a553dd9b6f17feb11d5ed2d595e91174b744dccbcff0f6b6",
+    "defeat-result-ready.png": "23dce6ae90333c25e4f2d99966f576f5ab7a164b429bbd77c060e0f2b7cadead",
+    "american-choice-ready.xml": "7ac1457af3cfe5dbb41d52812aa3728e10cf464a157948f871b57658e0310482",
+    "american-choice-ready.png": "226500f0b0dd53ec33ae4845d12aa75c2bb9670cff85315085010d077d72198c",
+    "american-result-ready.xml": "dbde9d2ac7d572331218a223b5f97cb5222d06d140fdd3d21c1a4b6e0173cce6",
+    "american-result-ready.png": "d8fda5070d0e8033ab4b5803690bfa6fc871f58f14b6a6a429a28a1ff3b9f398",
+    "american-cold-result-ready.xml": "dbde9d2ac7d572331218a223b5f97cb5222d06d140fdd3d21c1a4b6e0173cce6",
+    "american-cold-result-ready.png": "679d7e9b5df4cb43d80afe8fb4a38b311e5dd392f5c35c4e50d7d1439d806f5c",
+    "local-choice/compare.log": "0f0e9aa1be1056302ebed9183bc8d0e4a4b5a903ed857b3d38fbacfe189d5172",
+    "local-result/compare.log": "d633ea181d211304c7ccb1afc85f5f612f494f97beacad46a661986b7cd7f642",
+    "local-confirmed/compare.log": "0f0e9aa1be1056302ebed9183bc8d0e4a4b5a903ed857b3d38fbacfe189d5172",
+    "asia-choice/compare.log": "0f0e9aa1be1056302ebed9183bc8d0e4a4b5a903ed857b3d38fbacfe189d5172",
+    "asia-failed/compare.log": "0f0e9aa1be1056302ebed9183bc8d0e4a4b5a903ed857b3d38fbacfe189d5172",
+    "asia-pending-restored/compare.log": "0f0e9aa1be1056302ebed9183bc8d0e4a4b5a903ed857b3d38fbacfe189d5172",
+    "asia-result/compare.log": "1a7e91644efb80c06ecdb885c29c49337c0e422dae31ff3da958f5e1ce4de918",
+    "asia-menu/compare.log": "0f0e9aa1be1056302ebed9183bc8d0e4a4b5a903ed857b3d38fbacfe189d5172",
+    "asia-restored/compare.log": "48ffacd2b4eb8036e4cce8762746c6e0e4c4691b1b4a03e65ec66c23795e4b39",
+    "late-result/compare.log": "48ffacd2b4eb8036e4cce8762746c6e0e4c4691b1b4a03e65ec66c23795e4b39",
+    "defeat-result/compare.log": "48ffacd2b4eb8036e4cce8762746c6e0e4c4691b1b4a03e65ec66c23795e4b39",
+    "american-choice/compare.log": "0f0e9aa1be1056302ebed9183bc8d0e4a4b5a903ed857b3d38fbacfe189d5172",
+    "american-result/compare.log": "d633ea181d211304c7ccb1afc85f5f612f494f97beacad46a661986b7cd7f642",
+    "american-restored/compare.log": "48ffacd2b4eb8036e4cce8762746c6e0e4c4691b1b4a03e65ec66c23795e4b39",
+    "main-before/compare.log": "d42c18faa70feceb98547e794b3dee61f15aa7fb9f27b268baad8fea069d9efe",
+    "main-after-menu/compare.log": "d42c18faa70feceb98547e794b3dee61f15aa7fb9f27b268baad8fea069d9efe",
+    "main-after-entry/compare.log": "d4e744b4db05fa23dfafb8dab2678b4a07d30a13479345ecb8752f3da2395516",
+    "fixtures/choice.ew4save": "187190aa2bd85e7378924dd999e8605dbe3162ff1e4cac2de75b316c8f6a397b",
+    "fixtures/defeat.ew4save": "1554118f3ba988931c9eb5875fe44bcec06e508f0360080ccfc7ee4fc5828d46",
+    "fixtures/late.ew4save": "c7b79de6984053765518a02951cc5f1f69e2c09c30bce12b198a4bc2b4ff1727",
+    "fixtures-america/choice.ew4save": "d939af45902a707fe013b20c2f5a3d72dd3150bbe20ee0e252efcee97942edf5",
+    "fixtures-america/defeat.ew4save": "ec38031fa45b092a0fa370e4cd9cee106b877fe5d246f01f3883816c1953705a",
+    "fixtures-america/late.ew4save": "39bf4124b59e939d63df9664e312caac90aed69a2ae6e8c08b85c90149d411a1",
+    "qualified-binaries/conquest-test.exe": "7e1a87da17955ef434441313fd78229b384fe0bda84310511cdc4e071fc212cc",
+    "qualified-binaries/conquest_test.cpp": "22d5f49e40ee79d888dff2240a6151d94aae05139068a8d70701ac4c0359867a",
+    "local-result/files/career/slot-a.ew4save": "187190aa2bd85e7378924dd999e8605dbe3162ff1e4cac2de75b316c8f6a397b",
+    "local-result/files/career/slot-b.ew4save": "c3b820f06eb85dbd7fde7231431cff3c5f33f22daaef60ac2d79da6b71bc6f62",
+    "asia-failed/files/career/slot-a.ew4save": "187190aa2bd85e7378924dd999e8605dbe3162ff1e4cac2de75b316c8f6a397b",
+    "asia-pending-restored/files/career/slot-a.ew4save": "187190aa2bd85e7378924dd999e8605dbe3162ff1e4cac2de75b316c8f6a397b",
+    "asia-result/files/career/slot-a.ew4save": "187190aa2bd85e7378924dd999e8605dbe3162ff1e4cac2de75b316c8f6a397b",
+    "asia-result/files/career/slot-b.ew4save": "6af42a3df5a1d17bee28beefda233e62b9962ef51aa5b341a2e40efe9861f0fe",
+    "american-result/files/career/slot-a.ew4save": "d939af45902a707fe013b20c2f5a3d72dd3150bbe20ee0e252efcee97942edf5",
+    "american-result/files/career/slot-b.ew4save": "8ceefcea742e10a8db71b7a6155f17c1954236e71f5215ea4199ad3eff620d77",
+    "american-restored/files/career/slot-a.ew4save": "455c612f41c1435057fe276f4de93721f86117f8f73af9321cc61e655da7de85",
+    "american-restored/files/career/slot-b.ew4save": "d46b3a4b8e9a4c843edd378df95df3621df93dd997c2f9c2476515f6a8881d44",
+    "main-after-entry/files/career/slot-a.ew4save": "c6ebba2057ee582a86cd40aed16935ca255d667ffdd05f4a0959e0487d69bf27",
+    "main-after-entry/files/career/slot-b.ew4save": "468577250e362917ae2afdd784014b82e867e5ce628eb3d6e0af4c85ea68a569"
+  }
+}

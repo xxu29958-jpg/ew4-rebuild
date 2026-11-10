@@ -316,7 +316,42 @@ int main(int argc, char **argv) {
         check(argc >= 4, "conquest-test --reference assets matrix | --qualify assets legacy output | --compare "
                          "assets expected actual");
         const Inputs data(argv[2]);
-        if (std::string(argv[1]) == "--reference")
+        if (std::string(argv[1]) == "--ui-fixtures" && argc == 5) {
+            const auto source = data.read(argv[3]).state;
+            const fs::path output = argv[4];
+            check(source.battle && !source.active_conquest_file.empty() && !fs::exists(output),
+                  "UI fixtures require an active conquest and a new output directory");
+            fs::create_directories(output);
+            for (const auto &name : {"choice", "late", "defeat"}) {
+                auto c = source;
+                c.conquest_result.reset();
+                c.battle->battle.player_won = std::string(name) != "defeat";
+                c.battle->battle.round = std::string(name) == "late" ? 70 : 40;
+                c.battle->turn.prompt = rules::TurnPrompt::none;
+                c.battle->turn.dialogue.reset();
+                check(runtime::settle_conquest_battle(c, data.conquest), "Fixture settlement failed");
+                check(c.conquest_result->selected_continent ==
+                          (std::string(name) == "choice" ? -1 : data.conquest.scenarios.at(c.active_conquest_file).continent),
+                      "Unexpected fixture result branch");
+                const auto bytes = persistence::encode_career_save(c, 1, data.combat.definitions);
+                std::ofstream file(output / (std::string(name) + ".ew4save"), std::ios::binary);
+                file.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+                check(bool(file), "Fixture write failed");
+                std::cout << name << " controlled terminal round " << c.battle->battle.round
+                          << " normal " << c.conquest_result->normal_score << " asia "
+                          << c.conquest_result->asia_score << '\n';
+            }
+        } else if (std::string(argv[1]) == "--ui-compare" && argc == 6) {
+            auto expected = data.read(argv[3]).state;
+            const std::string action = argv[5];
+            if (action == "entry") runtime::select_battle_music(*expected.battle);
+            else if (action == "asia" || action == "local")
+                check(runtime::choose_conquest_result(expected, data.conquest, action == "asia"),
+                      "Expected choice rejected");
+            else check(action == "same", "Unknown UI comparison action");
+            check(expected == data.read(argv[4]).state, "Full career differs from conquest UI expectation");
+            std::cout << "Complete career matches " << action << "; battle, scores, unlocks, HQ and both RNG streams included\n";
+        } else if (std::string(argv[1]) == "--reference")
             compare_reference(data, argv[3]);
         else if (std::string(argv[1]) == "--qualify" && argc == 5)
             qualify(data, argv[3], argv[4]);
