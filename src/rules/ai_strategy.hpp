@@ -5,8 +5,9 @@
 
 namespace ew4::rules {
 
-// Inputs from the production pass and card definition 46. These are explicit
-// until production/catalog loading is integrated; they are not UI overrides.
+// Inputs from the production pass and card definition 46. Normal callers use
+// the deriving entry point in ai_production.hpp; this explicit form also lets
+// the isolated original-query comparison supply its captured stage inputs.
 struct AiStrategyContext {
     int transport_availability;
     int transport_money_price;

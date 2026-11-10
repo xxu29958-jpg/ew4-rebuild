@@ -63,7 +63,7 @@ rules::CommanderSnapshot CombatCatalog::make_scenario_commander(std::int32_t id)
 
 CombatCatalog read_combat_catalog(std::istream& stream) {
     expect(stream, "EW4-COMBAT-CATALOG");
-    require(read<int>(stream) == 5, "Combat catalog version 5 required (round dialogue definitions)");
+    require(read<int>(stream) == 6, "Combat catalog version 6 required (cards and construction recruits)");
     CombatCatalog result;
     auto& definitions = result.definitions;
     for (int sets = section(stream, "ARMY_SETS"); sets > 0; --sets) {
@@ -200,6 +200,33 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
         require(definitions.dialogues.emplace(id,rules::DialogueDefinition{commander,text,left != 0}).second,
                 "Duplicate dialogue ID");
     }
+    for (int remaining = section(stream,"CARDS"); remaining > 0; --remaining) {
+        const int id=read<int>(stream),kind=read<int>(stream);
+        rules::CardDefinition card{static_cast<rules::CardKind>(kind),read<int>(stream),read<int>(stream),
+                                   read<int>(stream),read<int>(stream),read<int>(stream)};
+        require(id>=0 && id<47 && kind>=0 && kind<4 && card.grade>=0 && card.grade<3
+                && card.army_type>=-1 && card.army_type<22 && card.money>=0 && card.industry>=0 && card.build_rounds>=0,
+                "Invalid card definition");
+        require(kind>=2 || card.army_type>=0,"Recruitment card has no army type");
+        require(definitions.cards.emplace(id,card).second,"Duplicate card ID");
+    }
+    for (int remaining = section(stream,"CONSTRUCTION_RECRUITS"); remaining > 0; --remaining) {
+        const int type=read<int>(stream);
+        std::vector<std::vector<rules::RecruitDefinition>> levels;
+        for (int left=count(stream); left>0; --left) {
+            std::vector<rules::RecruitDefinition> recruits;
+            for (int entries=count(stream); entries>0; --entries) {
+                const int army=read<int>(stream),grade=read<int>(stream);
+                require(army>=0 && army<22 && grade>=0 && grade<3,"Invalid construction recruit");
+                recruits.push_back({army,grade});
+            }
+            levels.push_back(std::move(recruits));
+        }
+        require(definitions.construction_avoid.contains(type)
+                && levels.size()==definitions.construction_avoid.at(type).size(),"Recruit levels differ from construction definition");
+        require(definitions.construction_recruits.emplace(type,std::move(levels)).second,"Duplicate construction recruits");
+    }
+    require(definitions.construction_recruits.size()==definitions.construction_avoid.size(),"Missing construction recruits");
     expect(stream, "END");
     std::string trailing;
     require(!(stream >> trailing), "Trailing combat catalog data");

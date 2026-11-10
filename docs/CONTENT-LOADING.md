@@ -65,3 +65,6 @@ ctest --test-dir <build> -C Release --output-on-failure
 
 
 后续目录v5增加`DIALOGUES`（ID/commander/textid/left），保留v4全部字段。原版运行目录336条定义逐项核对通过，left缺省0亦核对；消费者为回合事件的对白暂停点。对白文本/画像尚未接UI，此目录不代表完整素材展示。旧v4不能作为现行运行时输入，保留旧文件后从冻结XML另导出v5。证据及命令见[BATTLE-TURN.md](BATTLE-TURN.md)。
+
+
+当前目录已升v6，新增卡牌和建筑招募表，旧目录必须从保留XML重新生成；47张卡牌与20组建筑等级招募数据已与实际初始化原进程逐字段核对。新增规则消费者、格式入口和验证限制见 [PRODUCTION-INPUTS.md](PRODUCTION-INPUTS.md)，下述/此前各版本记录保留其历史资格范围。

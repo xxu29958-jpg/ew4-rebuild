@@ -28,7 +28,7 @@ PENALTIES = ["penalty_infantry", "penalty_cavalry", "penalty_artillery"]
 
 
 def compile_catalog(assets, output):
-    lines = ["EW4-COMBAT-CATALOG 5"]
+    lines = ["EW4-COMBAT-CATALOG 6"]
 
     def row(*values):
         tokens = [str(value) for value in values]
@@ -111,6 +111,22 @@ def compile_catalog(assets, output):
     row("DIALOGUES", len(dialogues))
     for dialogue in dialogues:
         row(*numbers(dialogue, ["id", "commander", "textid"]), int(dialogue.attrib.get("left", "0")))
+    cards = xml("def_card.xml")
+    card_types = {"recruit": 0, "fortress": 1, "installation": 2, "special": 3}
+    row("CARDS", len(cards))
+    for card in cards:
+        attr = card.attrib
+        row(int(attr["id"]), card_types[attr["type"]],
+            ARMY_NAMES.index(attr["army"]) if "army" in attr else -1,
+            int(attr.get("grade", "0")), int(attr["price"]), int(attr["industry"]), int(attr.get("buildround", "0")))
+    row("CONSTRUCTION_RECRUITS", len(constructions))
+    for construction in constructions:
+        levels = list(construction)
+        row(CONSTRUCTIONS[construction.attrib["type"]], len(levels))
+        for level in levels:
+            recruits = list(level)
+            row(len(recruits), *(value for recruit in recruits
+                                for value in (ARMY_NAMES.index(recruit.attrib["name"]), int(recruit.attrib["grade"]))))
     row("END")
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x", encoding="utf-8", newline="\n") as stream:

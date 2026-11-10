@@ -72,7 +72,7 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 
 `combat-inputs-test`默认验证五组从定义/局面到伤害的真实案例及合成例外；配置 `EW4_REFERENCE_COMBAT_INPUTS=<绝对夹具路径>` 后增加原版输入查询测试。该查询验证独立于局面加载对照。私有夹具生成、证据级别和未接通的运行链见 [COMBAT-INPUTS.md](COMBAT-INPUTS.md)。此生成器仅为测试适配，不是发行内容流水线。
 
-最新查询夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；目录当前为v5，累积地形variant n、建筑supply/收入、首都税和对白定义，旧目录需从保留源重新导出。再配置EW4_POSITION_WORLD、EW4_POSITION_SAVE、EW4_POSITION_OBSERVATION及EW4_ATTACK_OBSERVATION后，连同下述经验、士气、火焰、单位回合、移动/抵达/国家矩阵与自然夹具及既有私有语料，当前Windows共42项CTest（包括下述死亡与平台随机对照）。测试列表以`ctest -N`与实际配置为准；未配置私有输入的内嵌测试不能取得原版对照资格。局面初始化及原版完整地图对照见 [POSITION-LOADING.md](POSITION-LOADING.md)。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
+最新查询夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；目录当前为v6，累积地形variant n、建筑supply/收入/招募、首都税、对白和卡牌定义，旧目录需从保留源重新导出。再配置EW4_POSITION_WORLD、EW4_POSITION_SAVE、EW4_POSITION_OBSERVATION及EW4_ATTACK_OBSERVATION后，连同下述经验、士气、火焰、单位回合、移动/抵达/国家矩阵与自然夹具及既有私有语料，当前Windows共42项CTest（包括下述死亡与平台随机对照）。测试列表以`ctest -N`与实际配置为准；未配置私有输入的内嵌测试不能取得原版对照资格。局面初始化及原版完整地图对照见 [POSITION-LOADING.md](POSITION-LOADING.md)。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
 
 攻击目标夹具用`python tools/export_attack_observation.py <原版查询.jsonl> <全新输出.txt>`导出；`attack-targets-test <目录> <世界地图> <冻结存档> <夹具>`执行完整比较。只运行无参数测试不证明原版列表一致。攻击标记、UI/AI消费者、异常与未接通的命令结算见[ATTACK-TARGETS.md](ATTACK-TARGETS.md)。
 
@@ -101,3 +101,6 @@ AI 战术对照配置 `EW4_AI_TACTICS_MATRIX=<绝对路径>/instrumented-19/ai-t
 
 
 战略及完整单位计划对照配置 `EW4_AI_STRATEGY_MATRIX=<绝对路径>/instrumented-20/ai-strategy-v2.txt`，复用 `ai-tactics-test <矩阵>`；格式版本2增加国家资源/冷却、生产上下文、全行为、全部国家领土顺序与随机状态。保留格式1战术矩阵回归，当前完整私有配置为54项CTest。Android构建此变量留空，推送独立ELF和矩阵后运行。无参数测试同时验证战略计划实际提交到移动结算；仍不证明生产与完整AI回合。最新范围见 [AI-STRATEGY.md](AI-STRATEGY.md)。
+
+
+卡牌与生产输入：先重新执行 `tools/compile_combat_catalog.py` 生成v6目录（旧目录不能冒充新增定义），本次为instrumented-21/combat-catalog-v6.txt。配置 `EW4_PRODUCTION_MATRIX=<绝对路径>/instrumented-21/production-v2.txt` 和 `EW4_PRODUCTION_CONTENT=<绝对路径>/instrumented-21/production-content-v1.txt`，两者均需 `EW4_COMBAT_CATALOG`。执行 `production-test` 为内嵌边界；`production-test <v6目录> <矩阵>` 对照成本/可用量/计划；`production-test --content <v6目录> <内容观察>` 对照真实初始化定义。完整私有配置为57项CTest，Android两个观察变量留空后单独推送运行。详见 [PRODUCTION-INPUTS.md](PRODUCTION-INPUTS.md)。

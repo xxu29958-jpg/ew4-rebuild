@@ -45,6 +45,21 @@ struct ResourceAmounts {
     bool operator==(const ResourceAmounts&) const = default;
 };
 
+enum class CardKind : std::int32_t { recruit, fortress, installation, special };
+struct CardDefinition {
+    CardKind kind;
+    int army_type;
+    int grade;
+    int money;
+    int industry;
+    int build_rounds;
+};
+struct RecruitDefinition {
+    int army_type;
+    int grade;
+    bool operator==(const RecruitDefinition&) const = default;
+};
+
 // Content data only. IDs are retained; missing referenced definitions fail
 // visibly instead of silently turning an unparsed effect into zero.
 struct CombatDefinitions {
@@ -60,6 +75,9 @@ struct CombatDefinitions {
     std::map<std::int32_t, std::vector<ResourceAmounts>> construction_income;
     std::map<std::int32_t, std::int32_t> capital_tax;
     std::map<std::int32_t, DialogueDefinition> dialogues;
+    std::map<int, CardDefinition> cards;
+    // Runtime construction level 1 uses element 0, as for supply/income.
+    std::map<int, std::vector<std::vector<RecruitDefinition>>> construction_recruits;
 };
 
 struct CommanderSnapshot {

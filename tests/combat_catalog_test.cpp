@@ -11,7 +11,7 @@ void require(bool condition, const char* message) {
 }
 
 const std::string synthetic =
-    "EW4-COMBAT-CATALOG 5\n"
+    "EW4-COMBAT-CATALOG 6\n"
     "ARMY_SETS 2\n"
     "others 1\n0 0 0 50 4 2 8 0 1 1 3\n"
     "test 1\n0 0 0 60 6 3 9 0 1 1 4\n"
@@ -24,7 +24,9 @@ const std::string synthetic =
     "CONSTRUCTIONS 1\n0 1 3\n"
     "CONSTRUCTION_SUPPLY 1\n0 1 2\n"
     "CONSTRUCTION_INCOME 1\n0 1 3 0 0\nCAPITALS 1\n5 69\n"
-    "INSTALLATIONS 1\n0 20 0 0\nDIALOGUES 1\n17 900 42 1\nEND\n";
+    "INSTALLATIONS 1\n0 20 0 0\nDIALOGUES 1\n17 900 42 1\n"
+    "CARDS 2\n0 0 0 0 60 0 0\n46 3 -1 0 40 0 0\n"
+    "CONSTRUCTION_RECRUITS 1\n0 1\n1 0 0\nEND\n";
 
 void rejects(std::string input) {
     std::istringstream stream(input);
@@ -58,6 +60,10 @@ void embedded() {
     require(catalog.definitions.dialogues.at(17).commander == 900
             && catalog.definitions.dialogues.at(17).text_id == 42 && catalog.definitions.dialogues.at(17).left,
             "Dialogue content lost");
+    require(catalog.definitions.cards.at(46).money==40
+            && catalog.definitions.construction_recruits.at(0).at(0)==std::vector<ew4::rules::RecruitDefinition>{{0,0}},"Card/recruit content lost");
+    auto missing_recruits=synthetic;missing_recruits.erase(missing_recruits.find("CONSTRUCTION_RECRUITS"));rejects(missing_recruits);
+    auto duplicate_card=synthetic;duplicate_card.replace(duplicate_card.find("CARDS 2"),7,"CARDS 3\n0 0 0 0 60 0 0");rejects(duplicate_card);
     auto duplicate_dialogue = synthetic;
     duplicate_dialogue.replace(duplicate_dialogue.find("DIALOGUES 1"), 11, "DIALOGUES 2\n17 900 42 1");
     rejects(duplicate_dialogue);
@@ -72,7 +78,7 @@ void embedded() {
     missing_income.erase(income_start,missing_income.find("CAPITALS") - income_start);
     rejects(missing_income);
     auto bad = synthetic;
-    bad.replace(bad.find("CATALOG 5"), 9, "CATALOG 4");
+    bad.replace(bad.find("CATALOG 6"), 9, "CATALOG 5");
     rejects(bad);
     bad = synthetic;
     bad.replace(bad.find("CONSTRUCTION_SUPPLY 1\n0 1 2"), 27, "CONSTRUCTION_SUPPLY 0\n");

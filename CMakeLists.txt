@@ -19,6 +19,8 @@ add_library(ew4_rules STATIC
     src/rules/battle_turn.cpp
     src/rules/ai_tactics.cpp
     src/rules/ai_strategy.cpp
+    src/rules/cards.cpp
+    src/rules/ai_production.cpp
     src/rules/movement.cpp
     src/rules/movement_action.cpp
     src/rules/territory.cpp
@@ -62,6 +64,20 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     add_executable(ai-tactics-test tests/ai_tactics_test.cpp)
+    add_executable(production-test tests/production_test.cpp)
+    target_link_libraries(production-test PRIVATE ew4_content)
+    add_test(NAME card-pricing-and-capacity COMMAND production-test)
+    set(EW4_PRODUCTION_MATRIX "" CACHE FILEPATH "Private original production availability and card cost observations")
+    set(EW4_PRODUCTION_CONTENT "" CACHE FILEPATH "Private initialized original card and recruit definitions")
+    if((EW4_PRODUCTION_MATRIX OR EW4_PRODUCTION_CONTENT) AND NOT EW4_COMBAT_CATALOG)
+        message(FATAL_ERROR "Production comparison requires EW4_COMBAT_CATALOG")
+    endif()
+    if(EW4_PRODUCTION_MATRIX)
+        add_test(NAME original-production-and-unit-plan COMMAND production-test "${EW4_COMBAT_CATALOG}" "${EW4_PRODUCTION_MATRIX}")
+    endif()
+    if(EW4_PRODUCTION_CONTENT)
+        add_test(NAME original-production-content COMMAND production-test --content "${EW4_COMBAT_CATALOG}" "${EW4_PRODUCTION_CONTENT}")
+    endif()
     target_link_libraries(ai-tactics-test PRIVATE ew4_rules)
     add_test(NAME ai-tactics-and-actions COMMAND ai-tactics-test)
     set(EW4_AI_TACTICS_MATRIX "" CACHE FILEPATH "Private original AI candidate observations")
