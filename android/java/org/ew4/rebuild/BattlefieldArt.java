@@ -30,10 +30,12 @@ final class BattlefieldArt {
         }
     };
     final BitmapShader ground;
+    private final BitmapText typography;
 
     BattlefieldArt(AssetManager assets) throws IOException, JSONException {
         this.assets = assets;
         catalog = json("catalog.json");
+        typography = new BitmapText(assets);
         try (InputStream input = assets.open("visual/map_pt.pkm")) {
             ETC1Util.ETC1Texture texture = ETC1Util.createTexture(input);
             int width = texture.getWidth(), height = texture.getHeight();
@@ -203,51 +205,34 @@ final class BattlefieldArt {
             }
     }
 
-    private String glyphFont(String requested, char code) throws JSONException {
-        JSONObject fonts = catalog.getJSONObject("fonts");
-        String key = Integer.toString(code);
-        for (String name : new String[] {requested, "font_text_1", "font_text_2"})
-            if (fonts.getJSONObject(name).getJSONObject("glyphs").has(key))
-                return name;
-        return requested;
+    float textWidth(String font, String text) { return typography.layout(font, text, 0)[0]; }
+
+    float[] textLayout(String font, String text, float width) { return typography.layout(font, text, width); }
+
+    void text(Canvas canvas, String font, String text, float x, float y, int color) throws IOException {
+        text(canvas, typography.layout(font, text, 0), x, y, color);
     }
 
-    float textWidth(String font, String text) throws JSONException {
-        float width = 0;
-        for (int i = 0; i < text.length(); i++) {
-            JSONObject glyphs = catalog.getJSONObject("fonts")
-                                    .getJSONObject(glyphFont(font, text.charAt(i)))
-                                    .getJSONObject("glyphs");
-            JSONArray glyph = glyphs.optJSONArray(Integer.toString(text.charAt(i)));
-            width += glyph == null ? 14 : glyph.getInt(6);
-        }
-        return width;
-    }
-
-    void text(Canvas canvas, String font, String text, float x, float y, int color)
-        throws JSONException, IOException {
+    void text(Canvas canvas, float[] layout, float x, float y, int color) throws IOException {
         paint.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
         paint.setColor(color);
         paint.setAlpha(255);
         try {
-            for (int i = 0; i < text.length(); i++) {
-                char code = text.charAt(i);
-                String resolved = glyphFont(font, code);
-                JSONObject glyphs = catalog.getJSONObject("fonts").getJSONObject(resolved).getJSONObject("glyphs");
-                JSONArray glyph = glyphs.optJSONArray(Integer.toString(code));
-                if (glyph == null) {
-                    missing("font:" + font + ":" + code);
+            for (int i = 2; i < layout.length; i += 8) {
+                int font = (int)layout[i];
+                float px = x + layout[i + 6], py = y + layout[i + 7];
+                if (font < 0) {
+                    char code = (char)layout[i + 1];
+                    missing("font:" + code);
                     paint.setTextSize(14);
-                    canvas.drawText(Character.toString(code), x, y + 14, paint);
-                    x += 14;
+                    canvas.drawText(Character.toString(code), px, py + 14, paint);
                     continue;
                 }
-                int gx = glyph.getInt(0), gy = glyph.getInt(1), w = glyph.getInt(2), h = glyph.getInt(3);
+                int gx = (int)layout[i + 2], gy = (int)layout[i + 3];
+                int w = (int)layout[i + 4], h = (int)layout[i + 5];
                 source.set(gx, gy, gx + w, gy + h);
-                float px = x + glyph.getInt(4), py = y - glyph.getInt(5);
                 destination.set(px, py, px + w, py + h);
-                canvas.drawBitmap(bitmap(resolved), source, destination, paint);
-                x += glyph.getInt(6);
+                canvas.drawBitmap(bitmap(typography.names[font]), source, destination, paint);
             }
         } finally {
             paint.setColorFilter(null);

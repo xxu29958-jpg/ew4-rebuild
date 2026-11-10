@@ -434,23 +434,9 @@ final class ScenarioMenu extends Dialog {
         }
     }
 
-    private Surface paragraph(String text, float width) throws JSONException {
-        ArrayList<String> lines = new ArrayList<>();
-        StringBuilder line = new StringBuilder();
-        for (int i = 0; i < text.length(); ++i) {
-            char ch = text.charAt(i);
-            if (ch == '\n' || art.textWidth("font_text_1", line.toString() + ch) > width) {
-                lines.add(line.toString());
-                line.setLength(0);
-            }
-            if (ch != '\n')
-                line.append(ch);
-        }
-        lines.add(line.toString());
-        Surface view = new Surface(width, lines.size() * 15 + 3, c -> {
-            for (int i = 0; i < lines.size(); ++i)
-                art.text(c, "font_text_1", lines.get(i), 0, i * 15 + 2, Color.DKGRAY);
-        });
+    private Surface paragraph(String text, float width) {
+        float[] layout = art.textLayout("font_text_1", text, width);
+        Surface view = new Surface(width, layout[1] * 15 + 3, c -> art.text(c, layout, 0, 2, Color.DKGRAY));
         view.setContentDescription(text);
         return view;
     }

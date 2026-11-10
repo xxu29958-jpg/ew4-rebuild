@@ -263,6 +263,21 @@ def stage_presentation(source, target):
         metadata['fonts'][name] = {'height': height, 'glyphs': glyphs}
         record(source / (relative + '.png'))
         shutil.copyfile(source / (relative + '.png'), target / (name + '.png'))
+    fonts = metadata.pop('fonts')
+    font_rows = [f'EW4-BITMAP-TEXT 1 {len(fonts)}']
+    for name, font in fonts.items():
+        png = (target / (name + '.png')).read_bytes()
+        if png[:8] != b'\x89PNG\r\n\x1a\n':
+            raise ValueError(f'Invalid font atlas PNG: {name}')
+        width, height = struct.unpack_from('>2I', png, 16)
+        font_rows.append(f'{name} {width} {height} {len(font["glyphs"])}')
+        for code, glyph in font['glyphs'].items():
+            x, y, w, h, _, _, _ = glyph
+            if x + w > width or y + h > height:
+                raise ValueError(f'Font glyph outside texture: {name} U+{int(code):04X}')
+            font_rows.append(' '.join(map(str, [code, *glyph])))
+    font_rows.append('END')
+    (target / 'bitmap-fonts.txt').write_text('\n'.join(font_rows) + '\n', encoding='ascii')
     # Retain the original form_game positions/names for the corresponding UI consumers.
     record(source / 'layout-640h.xml')
     form = next(e for e in ET.parse(source / 'layout-640h.xml').getroot() if e.attrib.get('id') == 'form_game')
