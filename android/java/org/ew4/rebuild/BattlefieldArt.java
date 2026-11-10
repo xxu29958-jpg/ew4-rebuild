@@ -58,6 +58,10 @@ final class BattlefieldArt {
         }
     }
 
+    GameOptions defaultOptions() throws JSONException {
+        return GameOptions.fromJson(catalog.getJSONObject("optionsDefaults"));
+    }
+
     private Bitmap bitmap(String name) throws IOException {
         Bitmap result = bitmaps.get(name);
         if (result == null) {

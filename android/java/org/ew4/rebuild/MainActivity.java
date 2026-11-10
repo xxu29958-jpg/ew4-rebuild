@@ -35,6 +35,9 @@ public final class MainActivity extends Activity {
     private MapView map;
     private BattleHud hud;
     private BattleAudio audio;
+    private GameOptions options, displayedOptions;
+    private OptionsMenu optionsMenu;
+    private String optionsLoadError = "";
     private ScenarioMenu homeMenu;
     private TechnologyMenu technologyMenu;
     private static native String nativeTechnology(int line, int type);
@@ -80,7 +83,16 @@ public final class MainActivity extends Activity {
             hud = new BattleHud(this, map.art, this::hudAction);
             root.addView(hud, new FrameLayout.LayoutParams(-1, -1));
             hud.update(snapshot, null, false);
+            options = map.art.defaultOptions();
+            try {
+                options = GameOptions.load(getFilesDir(), options);
+            } catch (Exception failure) {
+                optionsLoadError = "读取设置失败，原文件已保留：" + failure.getMessage();
+                error(optionsLoadError);
+            }
+            displayedOptions = options;
             audio = new BattleAudio(this, map.art.soundFiles());
+            audio.volumes(options.music, options.sound);
         } catch (Exception e) {
             error(e.getMessage());
         }
@@ -214,14 +226,14 @@ public final class MainActivity extends Activity {
         };
         panel.addView(background, new FrameLayout.LayoutParams(-1, -1));
         boolean[] resumeOnClose = {true};
-        String[] labels = {"保存", "总部", "关卡", "视野", "继续"};
+        String[] labels = {"保存", "总部", "关卡", "设定", "视野", "继续"};
         for (int i = 0; i < labels.length; i++) {
             String label = labels[i];
             BattleHud.Icon button = new BattleHud.Icon(this, map.art, "btn_common_blue.png", label, label);
             FrameLayout.LayoutParams layout =
                 new FrameLayout.LayoutParams(Math.round(100 * scale), Math.round(35 * scale));
             layout.leftMargin = Math.round(43 * scale);
-            layout.topMargin = Math.round((59 + i * 43) * scale);
+            layout.topMargin = Math.round((50 + i * 38) * scale);
             button.setEnabled(!label.equals("保存") || snapshot.has("slot"));
             button.setOnClickListener(v -> {
                 resumeOnClose[0] = false;
@@ -236,6 +248,8 @@ public final class MainActivity extends Activity {
                         Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
                         showBattleMenu();
                     });
+                } else if (label.equals("设定")) {
+                    showOptions(this::showBattleMenu);
                 } else if (label.equals("视野")) {
                     new AlertDialog.Builder(this)
                         .setTitle("视野")
@@ -389,7 +403,7 @@ public final class MainActivity extends Activity {
         if (!visible || busy || map.presenting() || aiPaused || !snapshot.optBoolean("ai") ||
             snapshot.optInt("prompt") != 0 || snapshot.optInt("ended", -1) >= 0)
             return;
-        handler.postDelayed(aiStep, 100);
+        handler.postDelayed(aiStep, displayedOptions == null ? 100 : Math.round(100 / displayedOptions.animationRate(true)));
     }
     private void error(String message) {
         if (!visible || isFinishing()) {
@@ -411,6 +425,8 @@ public final class MainActivity extends Activity {
                        next.getInt("money") + "　工业 " + next.getInt("industry") + "　粮食 " +
                        next.getInt("food") + (next.getBoolean("ai") ? "　敌军行动中" : "　玩家回合"));
         map.update(next, !previous.equals(next.optString("session", lastSlot)));
+        if (audio != null && !starting && homeMenu == null)
+            audio.scene(next.optString("session", lastSlot), next.optInt("ended", -1));
         int selected = next.getInt("selected");
         int[] tile = map.tiles.get(selected);
         if (hud != null)
@@ -525,6 +541,8 @@ public final class MainActivity extends Activity {
         map.discardPresentation();
         if (hud != null)
             hud.setPaused(true);
+        if (audio != null)
+            audio.scene("", -1);
         homeMenu = new ScenarioMenu(this, map.art, snapshot, labels, new ScenarioMenu.Actions() {
             public void start(String file, int country) { MainActivity.this.start(file, country); }
             public void countries(String file, ScenarioMenu target) { chooseCountry(file, target); }
@@ -590,25 +608,51 @@ public final class MainActivity extends Activity {
             break;
         }
         case "options":
-            new AlertDialog.Builder(this)
-                .setTitle("选项")
-                .setItems(new String[] {"玩法说明", "历史战斗", "征服记录与公主"},
-                          (d, i) -> {
-                              if (i == 0 && homeMenu != null)
-                                  homeMenu.instructions(() -> homeMenu.home(false));
-                              else if (i == 1)
-                                  showSavedGames();
-                              else if (i == 2)
-                                  showConquestRecords();
-                          })
-                .setNegativeButton("返回", null)
-                .show();
+            showOptions(null);
             break;
         case "exit":
             finish();
             break;
         }
     }
+    private void applyOptionsPreview(GameOptions next) {
+        displayedOptions = next;
+        if (audio != null)
+            audio.volumes(next.music, next.sound);
+        map.backgroundDirty = true;
+        map.invalidate();
+    }
+
+    private void showOptions(Runnable after) {
+        if (options == null || !optionsLoadError.isEmpty()) {
+            error(optionsLoadError.isEmpty() ? "设置尚未加载" : optionsLoadError);
+            return;
+        }
+        if (optionsMenu != null && optionsMenu.isShowing())
+            return;
+        optionsMenu = new OptionsMenu(this, map.art,
+            Math.min(map.getWidth() / 640f, map.getHeight() / 320f), options, this::applyOptionsPreview, next -> {
+                try {
+                    next.save(getFilesDir());
+                    options = next;
+                    applyOptionsPreview(next);
+                    android.util.Log.i("EW4Options", "Saved music=" + next.music + " sound=" + next.sound +
+                        " speed=" + next.speed + " grid=" + next.grid);
+                    return true;
+                } catch (Exception failure) {
+                    error("保存设置失败：" + failure.getMessage());
+                    return false;
+                }
+            });
+        optionsMenu.setOnDismissListener(d -> {
+            optionsMenu = null;
+            hideSystemBars();
+            if (after != null && !isDestroyed() && !isFinishing())
+                after.run();
+        });
+        optionsMenu.show();
+    }
+
     private String continentName(int continent) {
         return continent == 0 ? "欧洲" : continent == 1 ? "美洲" : "亚洲";
     }
@@ -772,6 +816,10 @@ public final class MainActivity extends Activity {
                 commander = roster.optJSONArray(i);
         if (commander == null)
             return;
+        if (optionsMenu != null) {
+            optionsMenu.setOnDismissListener(null);
+            optionsMenu.dismiss();
+        }
         if (promotionMenu != null)
             promotionMenu.dismiss();
         promotionMenu = new PromotionMenu(
@@ -876,6 +924,8 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
+        if (audio != null)
+            audio.foreground(true);
         hideSystemBars();
         map.invalidate();
         if (snapshot.has("slot"))
@@ -890,6 +940,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         visible = false;
+        if (audio != null)
+            audio.foreground(false);
         map.discardPresentation();
         handler.removeCallbacksAndMessages(null);
         super.onPause();
@@ -905,6 +957,10 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (optionsMenu != null) {
+            optionsMenu.setOnDismissListener(null);
+            optionsMenu.dismiss();
+        }
         if (promotionMenu != null)
             promotionMenu.dismiss();
         if (homeMenu != null)
@@ -928,6 +984,7 @@ public final class MainActivity extends Activity {
         float backgroundX, backgroundY, backgroundRadius;
         final long animationStart = SystemClock.uptimeMillis();
         float radius = 20, offsetX, offsetY, downX, downY, lastX, lastY;
+        android.animation.ValueAnimator cameraAnimation;
         int width = 1, selected = -1, country = 0, playerCountry = -1, playerGroup = -1;
         long presentationSequence;
         BattlePresentation actionPresentation;
@@ -1010,7 +1067,9 @@ public final class MainActivity extends Activity {
                 presentationSequence = event.getLong("sequence");
                 if (visible) {
                     try {
-                        actionPresentation = new BattlePresentation(art, audio, event, visualCountries, width);
+                        boolean computer = event.getJSONArray("actor").getInt(2) != playerCountry;
+                        float rate = displayedOptions == null ? 1 : displayedOptions.animationRate(computer);
+                        actionPresentation = new BattlePresentation(art, audio, event, visualCountries, width, rate);
                         handler.removeCallbacks(presentationFinished);
                         handler.postDelayed(presentationFinished, actionPresentation.duration);
                     } catch (java.io.IOException failure) {
@@ -1043,9 +1102,21 @@ public final class MainActivity extends Activity {
                     }
             if (id >= 0) {
                 radius = dp(26);
-                offsetX = getWidth() / 2f - BattlefieldArt.worldX(id, width) * radius / 36;
-                offsetY = getHeight() / 2f - BattlefieldArt.worldY(id, width) * radius / 36;
-                invalidate();
+                if (cameraAnimation != null)
+                    cameraAnimation.cancel();
+                final float fromX = offsetX, fromY = offsetY;
+                final float toX = getWidth() / 2f - BattlefieldArt.worldX(id, width) * radius / 36;
+                final float toY = getHeight() / 2f - BattlefieldArt.worldY(id, width) * radius / 36;
+                cameraAnimation = android.animation.ValueAnimator.ofFloat(0, 1);
+                cameraAnimation.setDuration(displayedOptions == null ? 67 : displayedOptions.cameraDuration());
+                cameraAnimation.setInterpolator(new android.view.animation.LinearInterpolator());
+                cameraAnimation.addUpdateListener(animation -> {
+                    float fraction = (float)animation.getAnimatedValue();
+                    offsetX = fromX + (toX - fromX) * fraction;
+                    offsetY = fromY + (toY - fromY) * fraction;
+                    invalidate();
+                });
+                cameraAnimation.start();
                 sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
             }
         }
@@ -1056,6 +1127,8 @@ public final class MainActivity extends Activity {
             offsetX = focusX + (offsetX - focusX) * factor;
             offsetY = focusY + (offsetY - focusY) * factor;
             radius = next;
+            if (cameraAnimation != null)
+                cameraAnimation.cancel();
             invalidate();
             sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
         }
@@ -1133,6 +1206,16 @@ public final class MainActivity extends Activity {
                     art.sprite(canvas, "buildings", nation + "1.png", -15, -27);
                 }
                 canvas.restoreToCount(tileSave);
+            }
+            if (displayedOptions != null && displayedOptions.grid && radius / 36 >= .5f) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(1);
+                paint.setColor(0x553b3323);
+                for (int id : tiles.keySet()) {
+                    tileShape(BattlefieldArt.worldX(id, width), BattlefieldArt.worldY(id, width));
+                    canvas.drawPath(hex, paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
             }
             backgroundX = offsetX;
             backgroundY = offsetY;
@@ -1228,6 +1311,8 @@ public final class MainActivity extends Activity {
             scale.onTouchEvent(e);
             switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                if (cameraAnimation != null)
+                    cameraAnimation.cancel();
                 downX = lastX = e.getX();
                 downY = lastY = e.getY();
                 moved = false;

@@ -17,6 +17,7 @@ final class BattlePresentation {
     private final BattleEffects effects;
     private final String actorNation, receiverNation;
     private final int width;
+    private final float rate;
     private final long attackTime, counterTime;
     private final long[] actorClips, receiverClips;
     private final JSONArray damage;
@@ -30,11 +31,12 @@ final class BattlePresentation {
         return values;
     }
 
-    BattlePresentation(BattlefieldArt art, BattleAudio audio, JSONObject event, JSONObject countries, int width)
+    BattlePresentation(BattlefieldArt art, BattleAudio audio, JSONObject event, JSONObject countries, int width, float rate)
         throws JSONException, IOException {
         this.art = art;
         this.audio = audio;
         this.width = width;
+        this.rate = rate;
         sequence = event.getLong("sequence");
         source = event.getInt("source");
         target = event.getInt("target");
@@ -60,12 +62,11 @@ final class BattlePresentation {
             if (audio != null)
                 audio.beginAction();
         }
-        duration =
-            moving
-                ? (path.length - 1) * 180L
-                : Math.max(Math.max(total(actorClips), attackTime + total(receiverClips)), effects.duration) + 650;
+        long animationDuration = moving ? (path.length - 1) * 180L
+            : Math.max(Math.max(total(actorClips), attackTime + total(receiverClips)), effects.duration) + 650;
+        duration = Math.max(1, (long)Math.ceil(animationDuration / rate));
         started = SystemClock.uptimeMillis();
-        android.util.Log.i("EW4Presentation", "started sequence=" + sequence + " duration=" + duration);
+        android.util.Log.i("EW4Presentation", "started sequence=" + sequence + " duration=" + duration + " rate=" + rate);
     }
 
     private long[] clips(int[] unit, String nation) throws JSONException, IOException {
@@ -104,7 +105,7 @@ final class BattlePresentation {
 
     void draw(Canvas canvas, Map<Integer, int[]> settled, int playerCountry, int playerGroup)
         throws JSONException, IOException {
-        long elapsed = Math.max(0, SystemClock.uptimeMillis() - started);
+        long elapsed = Math.max(0, (long)((SystemClock.uptimeMillis() - started) * rate));
         if (moving) {
             float step = Math.min(path.length - 1.001f, elapsed / 180f);
             int index = Math.max(0, (int)step);

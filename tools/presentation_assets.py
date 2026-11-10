@@ -219,6 +219,8 @@ def stage_presentation(source, target):
         if not sound.endswith('.wav') or Path(sound).name != sound:
             raise ValueError(f'Unsupported sound resource: {sound}')
         copy(sound)
+    for music in ('battle1.mp3', 'battle2.mp3', 'battle3.mp3', 'battle4.mp3', 'defeat_music.mp3'):
+        copy(music)
     resources = sorted({m['resource'] for m in metadata['motions'].values()})
     missing_leaves = {}
     for name in resources:
@@ -340,6 +342,10 @@ def stage_presentation(source, target):
         'recruit_lightartillery.png', 'recruit_heavyartillery.png', 'recruit_fortressartillery.png', 'recruit_rocket.png',
         'recruit_cruiser.png', 'recruit_frigate.png', 'recruit_battleship.png', 'recruit_ironclads.png',
         'build_smallfortress.png', 'build_mediumfortress.png', 'build_largefortress.png', 'build_coastalartillery.png']
+    record(source / 'global_data.xml')
+    defaults = {e.get('name'): int(e.get('value')) for e in ET.parse(source / 'global_data.xml').getroot().find('SettingDatas')}
+    metadata['optionsDefaults'] = {'music': defaults['BGVol'], 'sound': defaults['SEVol'],
+                                   'speed': defaults['GameSpeed'], 'grid': bool(defaults['ShowGrids'])}
     metadata['homeText'] = {key: strings[key] for key in ('btn2_campaign', 'btn2_conquest', 'btn2_tutorials',
                                                         'btn2_hq', 'btn2_options', 'html_notice')}
     metadata['selectionCountryFlags'] = {}
