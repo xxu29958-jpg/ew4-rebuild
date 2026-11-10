@@ -1,5 +1,6 @@
 #include "rules/country_turn.hpp"
 #include "rules/attack_targets.hpp"
+#include "rules/resources.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -23,9 +24,6 @@ int scale_income(int value, float multiplier) {
 }
 int technology_income(int level, int step) {
     return level >= 1 && level <= 3 ? level * step : 0;
-}
-int credit(int balance, int amount) {
-    return std::clamp(add_word(balance,amount),0,9999);
 }
 void consume_food(CombatCountrySnapshot& country, int consumption) {
     const int food = country.resources.food;
@@ -122,9 +120,9 @@ CountryTurnStart begin_country_turn(CombatSnapshot& position, const CombatDefini
     country.turn_flag78 = false;
     if (round > 1) {
         result.income = country_income(next,definitions,country_id);
-        country.resources.money = credit(country.resources.money,result.income.money);
-        country.resources.industry = credit(country.resources.industry,result.income.industry);
-        country.resources.food = credit(country.resources.food,result.income.food);
+        country.resources.money = adjust_resource_balance(country.resources.money,result.income.money);
+        country.resources.industry = adjust_resource_balance(country.resources.industry,result.income.industry);
+        country.resources.food = adjust_resource_balance(country.resources.food,result.income.food);
         result.food_consumed = country_food_consumption(next,definitions,country_id);
         consume_food(country,result.food_consumed);
     }

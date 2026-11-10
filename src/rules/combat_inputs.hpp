@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ew4::rules {
@@ -59,11 +60,15 @@ struct RecruitDefinition {
     int grade;
     bool operator==(const RecruitDefinition&) const = default;
 };
+struct ArmyProfile { std::size_t definition_index; };
 
 // Content data only. IDs are retained; missing referenced definitions fail
 // visibly instead of silently turning an unparsed effect into zero.
 struct CombatDefinitions {
     std::vector<ArmyDefinition> armies;
+    using ArmySet = std::map<std::pair<std::int32_t, std::int32_t>, ArmyProfile>;
+    std::map<std::string, ArmySet, std::less<>> army_sets;
+    std::map<std::string, std::string, std::less<>> army_aliases;
     std::map<std::int32_t, CommanderDefinition> commanders;
     std::map<std::int32_t, ItemDefinition> items;
     std::map<std::int32_t, std::int32_t> terrain_type_by_id;
@@ -78,7 +83,12 @@ struct CombatDefinitions {
     std::map<int, CardDefinition> cards;
     // Runtime construction level 1 uses element 0, as for supply/income.
     std::map<int, std::vector<std::vector<RecruitDefinition>>> construction_recruits;
+    // Explicit original maximum; the city has seven data rows but a cap of six.
+    std::map<int, int> construction_maximum_level;
 };
+
+const ArmyProfile* find_army(const CombatDefinitions& definitions, std::string_view country,
+                            int type, int grade);
 
 struct CommanderSnapshot {
     std::int32_t definition_id;
@@ -88,6 +98,7 @@ struct CommanderSnapshot {
     std::int32_t rank = 0;
     std::int32_t nobility_rank = 0;
     bool headquarters_owned = false; // Original general +0x4c; scenario generals are false.
+    std::int32_t training = 0; // Original general +0x3c; purchased veteran training cap.
 };
 
 struct CombatUnitSnapshot {
@@ -146,8 +157,11 @@ struct CombatCountrySnapshot {
     ResourceAmounts income_technology{}; // Levels: money +0x22c, industry +0x230, food +0x228.
     std::array<std::int32_t,47> card_cooldowns{}; // +0x7c / serialized +236.
     bool turn_started = false; // +0x77 / serialized byte425.
-    bool turn_flag78 = false; // Serialized byte426; begin clears, other producers unclassified.
+    bool turn_flag78 = false; // Fortress already built this turn; serialized byte426, begin clears.
     bool elimination_reported = false; // +0x55 / saved byte424. Empty territory notification, not survival query.
+    std::string army_country_name{}; // Original country +0x40 / serialized fixed string +40.
+    std::array<std::int32_t,22> army_technology{}; // +0x1d0 / serialized +68: negative disables recruitment.
+    std::int32_t transport_technology = 0; // +0x234 / serialized +168.
 };
 struct ConstructionSnapshot {
     std::int32_t type;

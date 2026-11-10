@@ -25,7 +25,7 @@ struct Synthetic {
     reference::BattleData battle{};
     Synthetic() {
         catalog.definitions.armies.push_back({0, rules::ArmyCategory::infantry, 0, 1, 5, 0, 1, 1, 100, 6, 1});
-        catalog.army_sets["others"][{0, 0}] = {0};
+        catalog.definitions.army_sets["others"][{0, 0}] = {0};
         catalog.commander_profiles[900] = {2, 1, 0, {0, 0, 0, 0, 0, 0, 3}, {-1, -1}};
         catalog.definitions.commanders[900] = {{-1, -1, -1, -1}};
         catalog.definitions.terrain_type_by_id = {{0, 0}, {2, 3}, {8, 5}};
@@ -65,6 +65,9 @@ void embedded() {
         put(country.base,0,777);put(country.base,4,888);put(country.base,8,999);
         put(country.base,56,0x3fa00000); // float32 1.25, independent of runtime conversion.
         put(country.base,156,1);put(country.base,160,3);put(country.base,164,2);
+        for (int type = 0; type < 22; ++type) put(country.base,68 + 4 * type,type - 1);
+        put(country.base,168,3);
+        economy.catalog.commander_profiles.at(900).training = 4;
         country.saved_extension.emplace();
         auto& extra = *country.saved_extension;
         for (int slot = 0; slot < 47; ++slot) put(extra,56 + slot * 4,slot == 11 ? -1 : slot + 1);
@@ -78,6 +81,9 @@ void embedded() {
         require(actual.resources == rules::ResourceAmounts{777,888,999} && actual.income_multiplier == 1.25f
                 && actual.income_technology == rules::ResourceAmounts{3,2,1},"Saved economic fields loaded from wrong offsets");
         for (int slot = 0; slot < 47; ++slot) require(actual.card_cooldowns[slot] == (slot == 11 ? -1 : slot + 1),"Saved cooldown slot displaced");
+        for (int type = 0; type < 22; ++type) require(actual.army_technology[type] == type - 1,"Recruitment technology offset displaced");
+        require(actual.transport_technology == 3 && loaded.tiles[0].unit->commander->training == 4,
+                "Transport technology or commander training was not loaded");
         require(actual.turn_started && actual.turn_flag78 && loaded.tiles[0].construction->capital_id == 5
                 && loaded.tiles[0].construction->used,"Saved country/building flags lost");
     }

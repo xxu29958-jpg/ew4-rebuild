@@ -11,7 +11,7 @@ void require(bool condition, const char* message) {
 }
 
 const std::string synthetic =
-    "EW4-COMBAT-CATALOG 6\n"
+    "EW4-COMBAT-CATALOG 7\n"
     "ARMY_SETS 2\n"
     "others 1\n0 0 0 50 4 2 8 0 1 1 3\n"
     "test 1\n0 0 0 60 6 3 9 0 1 1 4\n"
@@ -26,7 +26,7 @@ const std::string synthetic =
     "CONSTRUCTION_INCOME 1\n0 1 3 0 0\nCAPITALS 1\n5 69\n"
     "INSTALLATIONS 1\n0 20 0 0\nDIALOGUES 1\n17 900 42 1\n"
     "CARDS 2\n0 0 0 0 60 0 0\n46 3 -1 0 40 0 0\n"
-    "CONSTRUCTION_RECRUITS 1\n0 1\n1 0 0\nEND\n";
+    "CONSTRUCTION_RECRUITS 1\n0 1\n1 0 0\nCONSTRUCTION_MAXIMUM_LEVEL 1\n0 1\nEND\n";
 
 void rejects(std::string input) {
     std::istringstream stream(input);
@@ -78,7 +78,7 @@ void embedded() {
     missing_income.erase(income_start,missing_income.find("CAPITALS") - income_start);
     rejects(missing_income);
     auto bad = synthetic;
-    bad.replace(bad.find("CATALOG 6"), 9, "CATALOG 5");
+    bad.replace(bad.find("CATALOG 7"), 9, "CATALOG 5");
     rejects(bad);
     bad = synthetic;
     bad.replace(bad.find("CONSTRUCTION_SUPPLY 1\n0 1 2"), 27, "CONSTRUCTION_SUPPLY 0\n");

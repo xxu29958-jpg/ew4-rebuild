@@ -1,0 +1,126 @@
+#include "rules/card_action.hpp"
+#include "rules/morale.hpp"
+#include "rules/unit_progression.hpp"
+#include "rules/resources.hpp"
+
+#include <algorithm>
+#include <stdexcept>
+
+namespace ew4::rules {
+namespace {
+bool has_action(const CombatUnitSnapshot& unit) {
+    return (unit.movement > 0 && unit.morale != -3)
+        || (unit.fort_cooldown <= 0 && !unit.attack_blocked);
+}
+
+const CombatTileSnapshot* target_tile(const CombatSnapshot& position, int target) {
+    if (target < 0 || static_cast<std::size_t>(target) >= position.tiles.size()) return nullptr;
+    return &position.tiles.at(target);
+}
+}
+
+bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                    int country_id, int card_id, int target) {
+    const auto& country = position.countries.at(country_id);
+    const auto& card = definitions.cards.at(card_id);
+    const auto* tile = target_tile(position, target);
+    if (!tile || !tile->active || tile->country != country_id) return false;
+    switch (card.kind) {
+    case CardKind::recruit: {
+        if (tile->unit || !tile->construction || country.army_technology.at(card.army_type) < 0) return false;
+        const auto& building = *tile->construction;
+        const auto& recruits = definitions.construction_recruits.at(building.type).at(building.level - 1);
+        return std::any_of(recruits.begin(), recruits.end(), [&](const auto& recruit) {
+            return recruit.army_type == card.army_type && recruit.grade >= card.grade;
+        });
+    }
+    case CardKind::fortress:
+        return !tile->unit && country.army_technology.at(card.army_type) >= 0
+            && !country.turn_flag78 && !tile->construction
+            && definitions.terrain_type_by_id.at(tile->terrain_id) != 1;
+    case CardKind::installation:
+        return !tile->construction && tile->unit && !tile->installation
+            && definitions.armies.at(tile->unit->definition_index).category == ArmyCategory::infantry
+            && has_action(*tile->unit);
+    case CardKind::special:
+        if (card_id == 44) {
+            return tile->construction && !tile->construction->used
+                && tile->construction->level < definitions.construction_maximum_level.at(tile->construction->type);
+        }
+        if (!tile->unit) return false;
+        if (card_id == 45) return tile->unit->commander && has_action(*tile->unit)
+            && tile->unit->commander->training > tile->unit->veteran_level;
+        if (card_id == 46) return !tile->unit->transported
+            && definitions.armies.at(tile->unit->definition_index).category != ArmyCategory::navy;
+        throw std::invalid_argument("Unclassified special card");
+    }
+    throw std::invalid_argument("Unclassified card kind");
+}
+
+bool can_play_card(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                   int country, int card, int target) {
+    return can_place_card(position, definitions, country, card, target)
+        && can_afford_card(position.countries.at(country), definitions, card, target_tile(position, target));
+}
+
+CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatDefinitions& definitions,
+                                         int country_id, int card_id, int target) {
+    const auto& country = position.countries.at(country_id);
+    const auto cost = card_cost(definitions, card_id, target_tile(position, target));
+    if (country.resources.money < cost.money || country.resources.industry < cost.industry
+        || country.resources.food < cost.food) return {};
+    if (!can_place_card(position, definitions, country_id, card_id, target)) return {};
+
+    const auto& card = definitions.cards.at(card_id);
+    auto changed = position;
+    auto& owner = changed.countries.at(country_id);
+    auto& tile = changed.tiles.at(target);
+    const bool recruited = card.kind == CardKind::recruit || card.kind == CardKind::fortress;
+    if (recruited) {
+        const auto* profile = find_army(definitions, owner.army_country_name, card.army_type,
+                                       card.kind == CardKind::fortress ? 0 : card.grade);
+        if (!profile) return {};
+        const auto& army = definitions.armies.at(profile->definition_index);
+        CombatUnitSnapshot unit{profile->definition_index, army.base_strength, army.base_strength, 0, 0, 0, {}};
+        unit.movement = army.movement;
+        unit.attack_available_cached = true;
+        tile.unit = unit;
+        // Original attachment refreshes the surrounding morale before applying
+        // recruitment technology, transport flags and fortress construction time.
+        update_neighbor_morale(changed, definitions, target);
+        tile.unit->movement = 0;
+        tile.unit->attack_blocked = true;
+        tile.unit->veteran_level = std::max(owner.army_technology.at(army.type), 0);
+        if (card.kind == CardKind::fortress) {
+            tile.unit->fort_cooldown = card.build_rounds;
+            tile.installation.reset();
+            owner.turn_flag78 = true;
+        } else {
+            tile.unit->transported = (army.category == ArmyCategory::infantry && owner.transport_technology > 0)
+                || (army.category == ArmyCategory::cavalry && owner.transport_technology > 1)
+                || (army.category == ArmyCategory::artillery && owner.transport_technology > 2);
+        }
+    } else if (card.kind == CardKind::installation) {
+        if (card_id < 41 || card_id > 43) throw std::invalid_argument("Unclassified installation card");
+        tile.installation = card_id - 41;
+        tile.unit->movement = 0;
+        tile.unit->attack_blocked = true;
+    } else if (card_id == 44) {
+        ++tile.construction->level;
+        tile.construction->used = true;
+    } else if (card_id == 45) {
+        promote_veteran(*tile.unit);
+        tile.unit->movement = 0;
+        tile.unit->attack_blocked = true;
+    } else if (card_id == 46) {
+        tile.unit->transported = true;
+    } else {
+        throw std::invalid_argument("Unclassified card purchase effect");
+    }
+    owner.resources.money = adjust_resource_balance(owner.resources.money, -cost.money);
+    if (card_id == 45) owner.resources.food = adjust_resource_balance(owner.resources.food, -cost.food);
+    else owner.resources.industry = adjust_resource_balance(owner.resources.industry, -cost.industry);
+    position = std::move(changed);
+    return {true, cost, recruited};
+}
+} // namespace ew4::rules

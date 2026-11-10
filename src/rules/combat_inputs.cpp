@@ -7,6 +7,18 @@
 #include <string>
 
 namespace ew4::rules {
+
+const ArmyProfile* find_army(const CombatDefinitions& definitions, std::string_view country, int type, int grade) {
+    if (type < 0 || type >= 22 || grade < 0 || grade >= 3) throw std::invalid_argument("Army type or grade outside original lookup bounds");
+    const auto alias = definitions.army_aliases.find(country);
+    if (alias != definitions.army_aliases.end()) country = alias->second;
+    auto set = definitions.army_sets.find(country);
+    if (set == definitions.army_sets.end()) set = definitions.army_sets.find("others");
+    if (set == definitions.army_sets.end()) throw std::invalid_argument("Combat catalog lacks original fallback army set");
+    const auto found = set->second.find({type, grade});
+    return found == set->second.end() ? nullptr : &found->second;
+}
+
 namespace {
 
 template<class Map>

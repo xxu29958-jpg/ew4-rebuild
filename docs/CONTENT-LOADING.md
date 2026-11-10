@@ -68,3 +68,6 @@ ctest --test-dir <build> -C Release --output-on-failure
 
 
 当前目录已升v6，新增卡牌和建筑招募表，旧目录必须从保留XML重新生成；47张卡牌与20组建筑等级招募数据已与实际初始化原进程逐字段核对。新增规则消费者、格式入口和验证限制见 [PRODUCTION-INPUTS.md](PRODUCTION-INPUTS.md)，下述/此前各版本记录保留其历史资格范围。
+
+
+现行目录v7新增五种建筑的明确最高等级，原进程查询与XML maxlevel一致；城市数据行数7、升级上限6。兵种集/别名现归属CombatDefinitions，原CombatCatalog.find_army委托同一查询；局面加载与新招募共享定义。将领training已有内容值现在进入运行时训练消费者。命令与证据见 [CARD-PURCHASES.md](CARD-PURCHASES.md)，旧目录仍须从冻结XML重新导出。

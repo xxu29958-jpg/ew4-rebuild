@@ -132,6 +132,11 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
         result.countries.at(static_cast<int>(id)).survival_mode = binary::i32(record.base, 20);
         result.countries.at(static_cast<int>(id)).name = record.country_name();
         auto& country = result.countries.at(static_cast<int>(id));
+        country.army_country_name = record.army_country_name();
+        for (std::size_t type = 0; type < country.army_technology.size(); ++type) {
+            country.army_technology[type] = binary::i32(record.base, 68 + type * 4);
+        }
+        country.transport_technology = binary::i32(record.base, 168);
         country.resources = {record.money(),record.industry(),record.food()};
         country.income_multiplier = std::bit_cast<float>(binary::u32(record.base,56));
         if (!std::isfinite(country.income_multiplier)) throw std::invalid_argument("Nonfinite country income multiplier");

@@ -26,6 +26,16 @@ void require_live_unit(const CombatUnitSnapshot& unit) {
 
 } // namespace
 
+std::int32_t promote_veteran(CombatUnitSnapshot& unit) {
+    require_live_unit(unit);
+    if (unit.veteran_level < 0 || unit.veteran_level > 5) throw std::invalid_argument("Invalid veteran training level");
+    if (unit.veteran_level == 5) return 0;
+    const auto healing = std::min(levels.at(unit.veteran_level + 1).healing, unit.maximum_strength - unit.strength);
+    ++unit.veteran_level;
+    unit.strength += healing;
+    return healing;
+}
+
 bool apply_strength_damage(CombatUnitSnapshot& unit, std::int32_t damage) {
     require_live_unit(unit);
     if (damage < 0) throw std::invalid_argument("Incoming damage must be nonnegative");
@@ -60,8 +70,7 @@ std::optional<VeteranUpgrade> award_damage_experience(CombatUnitSnapshot& unit,
     unit.damage_experience = total;
     if (upgrade) {
         unit.damage_experience -= upgrade->experience_spent;
-        unit.veteran_level = upgrade->new_level;
-        unit.strength += upgrade->strength_restored;
+        promote_veteran(unit);
     }
     return upgrade;
 }

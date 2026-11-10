@@ -9,9 +9,7 @@
 
 namespace ew4::content {
 
-struct ArmyProfile {
-    std::size_t definition_index;
-};
+using ArmyProfile = rules::ArmyProfile;
 
 struct CommanderProfile {
     std::int32_t rank;
@@ -25,9 +23,7 @@ struct CommanderProfile {
 // economy still need their own consumers; this is not a whole-game catalog.
 struct CombatCatalog {
     rules::CombatDefinitions definitions;
-    using ArmySet = std::map<std::pair<std::int32_t, std::int32_t>, ArmyProfile>;
-    std::map<std::string, ArmySet, std::less<>> army_sets;
-    std::map<std::string, std::string, std::less<>> army_aliases;
+    using ArmySet = rules::CombatDefinitions::ArmySet;
     std::map<std::int32_t, CommanderProfile> commander_profiles;
     // Map terrain ID -> tile variant -> original XML n (default 1).
     std::map<std::int32_t, std::vector<std::int32_t>> terrain_variant_counts;

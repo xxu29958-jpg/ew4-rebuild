@@ -20,6 +20,7 @@ add_library(ew4_rules STATIC
     src/rules/ai_tactics.cpp
     src/rules/ai_strategy.cpp
     src/rules/cards.cpp
+    src/rules/card_action.cpp
     src/rules/ai_production.cpp
     src/rules/movement.cpp
     src/rules/movement_action.cpp
@@ -63,6 +64,16 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(card-action-test tests/card_action_test.cpp)
+    target_link_libraries(card-action-test PRIVATE ew4_content)
+    add_test(NAME card-purchase-effects COMMAND card-action-test)
+    set(EW4_CARD_ACTION_MATRIX "" CACHE FILEPATH "Private original card purchase observations")
+    if(EW4_CARD_ACTION_MATRIX)
+        if(NOT EW4_COMBAT_CATALOG)
+            message(FATAL_ERROR "Card action observations require the combat catalog")
+        endif()
+        add_test(NAME original-card-purchases COMMAND card-action-test "${EW4_COMBAT_CATALOG}" "${EW4_CARD_ACTION_MATRIX}")
+    endif()
     add_executable(ai-tactics-test tests/ai_tactics_test.cpp)
     add_executable(production-test tests/production_test.cpp)
     target_link_libraries(production-test PRIVATE ew4_content)

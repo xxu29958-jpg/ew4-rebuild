@@ -42,14 +42,7 @@ rules::DefensePenalties read_penalties(std::istream& stream) {
 } // namespace
 
 const ArmyProfile* CombatCatalog::find_army(std::string_view country, std::int32_t type, std::int32_t grade) const {
-    require(type >= 0 && type < 22 && grade >= 0 && grade < 3, "Army type or grade outside original lookup bounds");
-    const auto alias = army_aliases.find(country);
-    if (alias != army_aliases.end()) country = alias->second;
-    auto set = army_sets.find(country);
-    if (set == army_sets.end()) set = army_sets.find("others");
-    if (set == army_sets.end()) throw std::invalid_argument("Combat catalog lacks original fallback army set");
-    const auto found = set->second.find({type, grade});
-    return found == set->second.end() ? nullptr : &found->second;
+    return rules::find_army(definitions, country, type, grade);
 }
 
 rules::CommanderSnapshot CombatCatalog::make_scenario_commander(std::int32_t id) const {
@@ -58,12 +51,12 @@ rules::CommanderSnapshot CombatCatalog::make_scenario_commander(std::int32_t id)
     const auto active = static_cast<std::int32_t>(std::count_if(skills.begin(), skills.end(), [](int skill) { return skill >= 0; }));
     // Original initializer counts nonnegative slots. Skill consumers then inspect
     // a prefix of that length; do not compact or reorder noncontiguous slots.
-    return {id, profile.abilities, active, profile.items, profile.rank, profile.nobility_rank};
+    return {id, profile.abilities, active, profile.items, profile.rank, profile.nobility_rank, false, profile.training};
 }
 
 CombatCatalog read_combat_catalog(std::istream& stream) {
     expect(stream, "EW4-COMBAT-CATALOG");
-    require(read<int>(stream) == 6, "Combat catalog version 6 required (cards and construction recruits)");
+    require(read<int>(stream) == 7, "Combat catalog version 7 required (construction maximum levels)");
     CombatCatalog result;
     auto& definitions = result.definitions;
     for (int sets = section(stream, "ARMY_SETS"); sets > 0; --sets) {
@@ -97,15 +90,15 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
             definitions.armies.push_back(army);
         }
         require(!armies.empty(), "Empty army set");
-        require(result.army_sets.emplace(name, std::move(armies)).second, "Duplicate army set name");
+        require(definitions.army_sets.emplace(name, std::move(armies)).second, "Duplicate army set name");
     }
-    require(result.army_sets.contains("others"), "Missing original fallback army set");
+    require(definitions.army_sets.contains("others"), "Missing original fallback army set");
     for (int remaining = section(stream, "ALIASES"); remaining > 0; --remaining) {
         const auto name = read<std::string>(stream);
         const auto target = read<std::string>(stream);
-        require(!result.army_sets.contains(name), "Army alias shadows an explicit set");
-        require(result.army_sets.contains(target), "Army alias references a missing explicit set");
-        require(result.army_aliases.emplace(name, target).second, "Duplicate army alias");
+        require(!definitions.army_sets.contains(name), "Army alias shadows an explicit set");
+        require(definitions.army_sets.contains(target), "Army alias references a missing explicit set");
+        require(definitions.army_aliases.emplace(name, target).second, "Duplicate army alias");
     }
     for (int remaining = section(stream, "COMMANDERS"); remaining > 0; --remaining) {
         const auto id = read<int>(stream);
@@ -227,6 +220,13 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
         require(definitions.construction_recruits.emplace(type,std::move(levels)).second,"Duplicate construction recruits");
     }
     require(definitions.construction_recruits.size()==definitions.construction_avoid.size(),"Missing construction recruits");
+    for (int remaining = section(stream, "CONSTRUCTION_MAXIMUM_LEVEL"); remaining > 0; --remaining) {
+        const int type = read<int>(stream), maximum = read<int>(stream);
+        const auto& levels = definitions.construction_recruits.at(type);
+        require(maximum > 0 && static_cast<std::size_t>(maximum) <= levels.size(), "Invalid construction maximum level");
+        require(definitions.construction_maximum_level.emplace(type, maximum).second, "Duplicate construction maximum level");
+    }
+    require(definitions.construction_maximum_level.size() == definitions.construction_recruits.size(), "Incomplete construction maximum levels");
     expect(stream, "END");
     std::string trailing;
     require(!(stream >> trailing), "Trailing combat catalog data");

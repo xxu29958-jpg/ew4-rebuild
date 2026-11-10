@@ -28,7 +28,7 @@ PENALTIES = ["penalty_infantry", "penalty_cavalry", "penalty_artillery"]
 
 
 def compile_catalog(assets, output):
-    lines = ["EW4-COMBAT-CATALOG 6"]
+    lines = ["EW4-COMBAT-CATALOG 7"]
 
     def row(*values):
         tokens = [str(value) for value in values]
@@ -127,6 +127,9 @@ def compile_catalog(assets, output):
             recruits = list(level)
             row(len(recruits), *(value for recruit in recruits
                                 for value in (ARMY_NAMES.index(recruit.attrib["name"]), int(recruit.attrib["grade"]))))
+    row("CONSTRUCTION_MAXIMUM_LEVEL", len(constructions))
+    for construction in constructions:
+        row(CONSTRUCTIONS[construction.attrib["type"]], int(construction.attrib["maxlevel"]))
     row("END")
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x", encoding="utf-8", newline="\n") as stream:

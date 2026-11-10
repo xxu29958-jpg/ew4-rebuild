@@ -4,6 +4,10 @@
 
 namespace ew4::rules {
 
+// Direct training promotion (original 522a0). Keeps damage experience intact.
+// Returns restored strength; at level five it changes nothing.
+std::int32_t promote_veteran(CombatUnitSnapshot& unit);
+
 // Unit-state operations, not a complete attack executor. A death result still
 // needs the tile/country/event consumers; this function does not remove a unit.
 bool apply_strength_damage(CombatUnitSnapshot& unit, std::int32_t damage);
