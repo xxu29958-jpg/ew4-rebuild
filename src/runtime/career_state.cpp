@@ -105,17 +105,25 @@ bool promote_commander(CareerState &career, int id, rules::CommanderPromotion pr
         return false;
     return rules::purchase_commander_promotion(*target.commander, headquarters(career).medals, promotion);
 }
-bool deploy_commander(CareerState &career, const rules::CombatDefinitions &definitions, int tile, int id) {
+bool can_deploy_commander(const CareerState &career, int tile, int id) {
     if (!career.battle)
         return false;
-    auto &s = *career.battle;
+    const auto &s = *career.battle;
     if (tile < 0 || tile >= static_cast<int>(s.position.tiles.size()) || s.battle.player_won ||
         s.turn.prompt != rules::TurnPrompt::none || s.ai.submitted)
         return false;
-    auto &target = s.position.tiles[tile];
+    const auto &target = s.position.tiles[tile];
     const auto &country = s.position.countries.at(s.turn.current_country);
     if (!target.active || !target.unit || target.country != s.turn.current_country || country.ai_controlled)
         return false;
+    return !target.unit->commander && rules::owns_commander(s.headquarters, id) &&
+           s.headquarters.reserve_commanders.contains(id);
+}
+bool deploy_commander(CareerState &career, const rules::CombatDefinitions &definitions, int tile, int id) {
+    if (!can_deploy_commander(career, tile, id))
+        return false;
+    auto &s = *career.battle;
+    auto &target = s.position.tiles[tile];
     if (!rules::attach_headquarters_commander(*target.unit, definitions, s.headquarters, id))
         return false;
     rules::refresh_country_attack_cache(s.position, definitions, s.turn.current_country);

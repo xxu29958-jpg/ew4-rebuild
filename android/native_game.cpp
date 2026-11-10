@@ -740,7 +740,27 @@ std::string headquarters_json() {
         preview.commander->rank = std::min(14, commander->rank + 1);
         out << ',' << commander_strength_bonus(preview) << ','
             << commander_nobility_recovery(commander->nobility_rank) << ','
-            << commander_nobility_recovery(std::min(9, commander->nobility_rank + 1)) << ']';
+            << commander_nobility_recovery(std::min(9, commander->nobility_rank + 1)) << ",[";
+        for (std::size_t i = 0; i < commander->abilities.size(); ++i) {
+            if (i) out << ',';
+            out << commander->abilities[i];
+        }
+        out << "]," << commander->training << ",[";
+        const auto &skills = catalog.definitions.commanders.at(id).skills;
+        for (int i = 0; i < commander->active_skill_count; ++i) {
+            if (i) out << ',';
+            out << skills[i];
+        }
+        out << "]," << (!game && runtime::can_deploy_commander(*career, selected, id)) << ",[";
+        bool first_item = true;
+        for (const auto &slot : career->inventory.slots)
+            if (!game && runtime::can_equip_item(*career, catalog.definitions, items, id, slot.item)) {
+                if (!first_item) out << ',';
+                first_item = false;
+                out << slot.item;
+            }
+        out << "],[" << (!game && runtime::can_unequip_item(*career, items, id, 0)) << ','
+            << (!game && runtime::can_unequip_item(*career, items, id, 1)) << "]]";
     }
     out << "],\"refreshPoints\":" << hq.refresh_progress << ",\"academy\":[";
     if (career->academy)
@@ -769,6 +789,13 @@ std::string headquarters_json() {
             out << '[' << slot.item << ',' << slot.quantity << ',' << item.price * 60 / 100 << ','
                 << item.consumable << ']';
         }
+    out << "],\"inventorySlots\":[";
+    first = true;
+    for (const auto &slot : career->inventory.slots) {
+        if (!first) out << ',';
+        first = false;
+        out << '[' << slot.item << ',' << slot.quantity << ']';
+    }
     out << "],\"shop\":[";
     first = true;
     for (int i = 0; i < 14; ++i) {

@@ -37,6 +37,7 @@ public final class MainActivity extends Activity {
     private ScenarioMenu homeMenu;
     private PromotionMenu promotionMenu;
     private AcademyMenu academyMenu;
+    private HeadquartersMenu headquartersMenu;
     private boolean starting = true;
     private boolean busy, visible, dialogShowing, aiPaused;
     private String lastSlot = "";
@@ -320,6 +321,8 @@ public final class MainActivity extends Activity {
         if (busy)
             return;
         busy = true;
+        if (headquartersMenu != null && headquartersMenu.isShowing())
+            headquartersMenu.setBusy(true);
         if (hud != null)
             hud.update(snapshot, map.tiles.get(snapshot.optInt("selected", -1)), true);
         worker.execute(() -> {
@@ -357,6 +360,8 @@ public final class MainActivity extends Activity {
                 } catch (Exception e) {
                     error("读取显示状态失败：" + e.getMessage());
                 }
+                if (headquartersMenu != null && headquartersMenu.isShowing())
+                    headquartersMenu.update(snapshot);
                 if (!message.isEmpty()) {
                     if (runAI && snapshot.optBoolean("ai"))
                         aiPaused = true;
@@ -747,51 +752,28 @@ public final class MainActivity extends Activity {
                 .show();
             return;
         }
-        JSONArray roster = hq.optJSONArray("roster");
-        ArrayList<String> names = new ArrayList<>();
-        for (int i = 0; roster != null && i < roster.length(); i++) {
-            JSONArray c = roster.optJSONArray(i);
-            names.add(label("commanders", Integer.toString(c.optInt(0)), "将领 " + c.optInt(0)) + "　军衔 " +
-                      c.optInt(1) + " / 爵位 " + c.optInt(2) + "　经验 " + c.optInt(3) + " / " + c.optInt(4) +
-                      (c.optInt(5) < 0 ? "　待命" : "　上阵地块 " + c.optInt(5)));
-        }
-        new AlertDialog.Builder(this)
-            .setTitle("总部　勋章 " + hq.optInt("medals") + " / 徽章 " + hq.optInt("badges") + "　将领 " +
-                      names.size() + "/" + hq.optInt("slots"))
-            .setItems(names.toArray(new String[0]), (d, i) -> showCommander(roster.optJSONArray(i)))
-            .setNeutralButton("物品", (d, w) -> submit(() -> nativeItem(0, 0, 0), false, this::showInventory))
-            .setPositiveButton("招募", (d, w) -> showRecruitment())
-            .setNegativeButton("返回", null)
-            .show();
+        if (busy || map.art == null)
+            return;
+        if (headquartersMenu != null)
+            headquartersMenu.dismiss();
+        headquartersMenu = new HeadquartersMenu(this, map.art, snapshot,
+            Math.min(map.getWidth() / 640f, map.getHeight() / 320f),
+            id -> label("commanders", Integer.toString(id), "将领 " + id), new HeadquartersMenu.Actions() {
+                public void academy() { showRecruitment(); }
+                public void inventory() { submit(() -> nativeItem(0, 0, 0), false, MainActivity.this::showInventory); }
+                public void princesses() { showConquestRecords(); }
+                public void promotion(int commander) { showPromotion(commander); }
+                public void deploy(int commander) {
+                    submit(() -> nativeAction(7, commander), false, () -> headquartersMenu.dismiss());
+                }
+                public void equip(int commander, int item) { submit(() -> nativeItem(3, commander, item), false); }
+                public void unequip(int commander, int slot) { submit(() -> nativeItem(4, commander, slot), false); }
+            });
+        headquartersMenu.setOnDismissListener(d -> hideSystemBars());
+        headquartersMenu.show();
     }
     private String itemName(int id) {
         return id < 0 ? "空位" : label("items", Integer.toString(id), "物品 " + id);
-    }
-    private void showCommander(JSONArray c) {
-        String[] names = {"装备一：" + itemName(c.optInt(6, -1)), "装备二：" + itemName(c.optInt(7, -1)),
-                          c.optInt(5) < 0 ? "派至选中的己方部队" : "已上阵：地块 " + c.optInt(5), "晋升"};
-        new AlertDialog.Builder(this)
-            .setTitle(label("commanders", Integer.toString(c.optInt(0)), "将领"))
-            .setItems(names,
-                      (d, i) -> {
-                          if (i == 3) {
-                              showPromotion(c.optInt(0));
-                          } else if (i == 2) {
-                              if (c.optInt(5) < 0)
-                                  submit(() -> nativeAction(7, c.optInt(0)), false);
-                          } else if (c.optInt(6 + i, -1) >= 0) {
-                              new AlertDialog.Builder(this)
-                                  .setTitle("卸下 " + itemName(c.optInt(6 + i)))
-                                  .setMessage("放回物品库，需要一个空位。")
-                                  .setPositiveButton("卸下并保存",
-                                                     (x, w) -> submit(() -> nativeItem(4, c.optInt(0), i), false))
-                                  .setNegativeButton("返回", null)
-                                  .show();
-                          } else
-                              showEquipment(c.optInt(0));
-                      })
-            .setNegativeButton("返回", null)
-            .show();
     }
     private void showPromotion(int id) {
         JSONObject hq = snapshot.optJSONObject("headquarters");
@@ -813,28 +795,6 @@ public final class MainActivity extends Activity {
             });
         promotionMenu.setOnDismissListener(d -> hideSystemBars());
         promotionMenu.show();
-    }
-    private void showEquipment(int commander) {
-        JSONArray bank = snapshot.optJSONObject("headquarters").optJSONArray("inventory");
-        ArrayList<Integer> ids = new ArrayList<>();
-        ArrayList<String> names = new ArrayList<>();
-        for (int i = 0; i < bank.length(); ++i) {
-            JSONArray row = bank.optJSONArray(i);
-            if (row.optInt(3) == 0) {
-                ids.add(row.optInt(0));
-                names.add(itemName(row.optInt(0)));
-            }
-        }
-        if (ids.isEmpty()) {
-            detail.setText("物品库没有可装备的物品");
-            return;
-        }
-        new AlertDialog.Builder(this)
-            .setTitle("选择装备（旗帜需要旗手技能）")
-            .setItems(names.toArray(new String[0]),
-                      (d, i) -> submit(() -> nativeItem(3, commander, ids.get(i)), false))
-            .setNegativeButton("返回", null)
-            .show();
     }
     private void showInventory() {
         JSONObject hq = snapshot.optJSONObject("headquarters");

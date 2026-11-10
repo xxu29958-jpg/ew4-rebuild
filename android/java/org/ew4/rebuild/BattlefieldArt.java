@@ -147,6 +147,12 @@ final class BattlefieldArt {
     }
 
     JSONObject homeText() throws JSONException { return catalog.getJSONObject("homeText"); }
+    JSONObject itemInfo(int id) throws JSONException {
+        return catalog.getJSONObject("headquartersItems").getJSONObject(Integer.toString(id));
+    }
+    JSONObject skillInfo(int id) throws JSONException {
+        return catalog.getJSONObject("headquartersSkills").getJSONObject(Integer.toString(id));
+    }
 
     void mainTitle(Canvas canvas, float x, float y, float scale) throws JSONException, IOException {
         JSONArray r = catalog.getJSONArray("mainTitle");

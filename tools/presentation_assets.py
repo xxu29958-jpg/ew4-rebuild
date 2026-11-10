@@ -321,6 +321,18 @@ def stage_presentation(source, target):
     record(source / 'zh_CN.lproj/stringtable_cn.ini')
     strings = dict(line.split('=', 1) for line in (source / 'zh_CN.lproj/stringtable_cn.ini').read_text(
         encoding='utf-8-sig').splitlines() if '=' in line)
+    record(source / 'def_item.xml')
+    metadata['headquartersItems'] = {
+        e.attrib['id']: {'image': e.attrib['name'] + '.png', 'name': strings['name_' + e.attrib['name']],
+                         'description': strings['desc_' + e.attrib['name']]}
+        for e in ET.parse(source / 'def_item.xml').getroot()}
+    metadata['headquartersSkills'] = {
+        str(i): {'image': f'skill_{i+1:02}.png', 'name': strings[f'name_skill_{i+1:02}'],
+                 'description': strings[f'desc_skill_{i+1:02}']}
+        for i in range(40)}
+    for record_data in [*metadata['headquartersItems'].values(), *metadata['headquartersSkills'].values()]:
+        if record_data['image'] not in metadata['atlases']['image_ui']:
+            raise ValueError('Missing headquarters icon: ' + record_data['image'])
     metadata['homeText'] = {key: strings[key] for key in ('btn2_campaign', 'btn2_conquest', 'btn2_tutorials',
                                                         'btn2_hq', 'btn2_options', 'html_notice')}
     metadata['selectionCountryFlags'] = {}

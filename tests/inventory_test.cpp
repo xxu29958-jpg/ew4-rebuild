@@ -135,14 +135,19 @@ void compare_reference(const Inputs &data, const fs::path &matrix) {
             c.idle_headquarters.reserve_commanders[195] = commander;
             c.inventory.slots[id == 13 ? 3 : 6] = {id, 1};
             const auto before = c;
+            check(runtime::can_equip_item(c, defs, data.items, 195, id) == bool(ok) && c == before,
+                  "Equipment query differs from original or changes state");
             check(runtime::equip_item(c, defs, data.items, 195, id) == bool(ok),
                   "Original equipment eligibility differs");
             check(c.idle_headquarters.reserve_commanders.at(195).items == std::array<int, 2>{first, second},
                   "Original equipment slots differ");
-            if (ok)
+            if (ok) {
+                const auto equipped = c;
+                check(runtime::can_unequip_item(c, data.items, 195, slot) && c == equipped,
+                      "Unequip query changed state or rejected return");
                 check(removed == id && runtime::unequip_item(c, defs, data.items, 195, slot) && c == before,
                       "Unequip inventory transfer");
-            else
+            } else
                 check(c == before, "Rejected equip mutated state");
         } else
             throw std::runtime_error("Unknown reference record");

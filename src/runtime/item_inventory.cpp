@@ -218,7 +218,7 @@ bool sell_item(CareerState &c, const ItemCatalog &data, int id) {
     hq.medals += credit;
     return true;
 }
-bool equip_item(CareerState &c, const rules::CombatDefinitions &defs, const ItemCatalog &data, int id, int item) {
+bool can_equip_item(CareerState &c, const rules::CombatDefinitions &defs, const ItemCatalog &data, int id, int item) {
     require_catalog(c, data);
     const auto record = data.items.find(item);
     const int slot = bank_slot(c.inventory, item);
@@ -236,13 +236,19 @@ bool equip_item(CareerState &c, const rules::CombatDefinitions &defs, const Item
     if (record->second.flag && std::find(skills.begin(), skills.begin() + commander.active_skill_count, 0) ==
                                    skills.begin() + commander.active_skill_count)
         return false;
+    return true;
+}
+bool equip_item(CareerState &c, const rules::CombatDefinitions &defs, const ItemCatalog &data, int id, int item) {
+    if (!can_equip_item(c, defs, data, id, item))
+        return false;
+    auto target = editable_commander(c, id);
+    const auto empty = std::find(target.commander->items.begin(), target.commander->items.end(), -1);
     *empty = item;
-    take_one(c.inventory.slots[slot], data);
+    take_one(c.inventory.slots[bank_slot(c.inventory, item)], data);
     update_unit(c, target, defs);
     return true;
 }
-bool unequip_item(CareerState &c, const rules::CombatDefinitions &defs, const ItemCatalog &data, int id,
-                  int slot) {
+bool can_unequip_item(CareerState &c, const ItemCatalog &data, int id, int slot) {
     require_catalog(c, data);
     auto target = editable_commander(c, id);
     if (!target.commander || slot < 0 || slot >= 2)
@@ -251,8 +257,15 @@ bool unequip_item(CareerState &c, const rules::CombatDefinitions &defs, const It
     if (item < 0)
         return false;
     const int destination = receiving_slot(c.inventory, data, item);
-    if (destination < 0)
+    return destination >= 0;
+}
+bool unequip_item(CareerState &c, const rules::CombatDefinitions &defs, const ItemCatalog &data, int id,
+                  int slot) {
+    if (!can_unequip_item(c, data, id, slot))
         return false;
+    auto target = editable_commander(c, id);
+    auto &item = target.commander->items[slot];
+    const int destination = receiving_slot(c.inventory, data, item);
     c.inventory.slots[destination] = {item, 1};
     item = -1;
     update_unit(c, target, defs);

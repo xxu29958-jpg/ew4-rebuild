@@ -1,0 +1,425 @@
+package org.ew4.rebuild;
+
+import android.app.Dialog;
+import android.content.Context;
+import android.graphics.*;
+import android.view.*;
+import android.widget.*;
+import java.util.function.IntFunction;
+import org.json.*;
+
+/** Read-only presentation of the C++ headquarters; actions return to the native queue. */
+final class HeadquartersMenu extends Dialog {
+    interface Actions {
+        void academy();
+        void inventory();
+        void princesses();
+        void promotion(int commander);
+        void deploy(int commander);
+        void equip(int commander, int item);
+        void unequip(int commander, int slot);
+    }
+    private interface Drawing {
+        void draw(Canvas canvas) throws Exception;
+    }
+    private final BattlefieldArt art;
+    private final float scale;
+    private final IntFunction<String> name;
+    private final Actions actions;
+    private JSONObject hq;
+    private FrameLayout panel;
+    private ScrollView inventoryScroll;
+    private int page, commanderId = -1, selectedItem = -1, equippedSlot = -1;
+    private int pageWidth = 640, pageHeight = 320;
+    private boolean busy;
+    private String messageTitle = "", messageText = "";
+
+    HeadquartersMenu(Context context, BattlefieldArt art, JSONObject snapshot, float scale,
+                     IntFunction<String> name, Actions actions) {
+        super(context);
+        this.art = art;
+        this.scale = scale;
+        this.name = name;
+        this.actions = actions;
+        this.hq = snapshot.optJSONObject("headquarters");
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        setOnKeyListener((d, key, event) -> {
+            if (key != KeyEvent.KEYCODE_BACK)
+                return false;
+            if (event.getAction() == KeyEvent.ACTION_UP && !busy)
+                back();
+            return true;
+        });
+        render();
+        getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+    }
+
+    void update(JSONObject snapshot) {
+        hq = snapshot.optJSONObject("headquarters");
+        busy = false;
+        render();
+    }
+    void setBusy(boolean next) {
+        busy = next;
+        render();
+    }
+    private JSONArray commander() {
+        JSONArray roster = hq.optJSONArray("roster");
+        for (int i = 0; i < roster.length(); i++)
+            if (roster.optJSONArray(i).optInt(0) == commanderId)
+                return roster.optJSONArray(i);
+        return null;
+    }
+    private void back() {
+        if (page == 0)
+            dismiss();
+        else {
+            page = page == 3 ? 1 : page == 2 ? 1 : 0;
+            render();
+        }
+    }
+    private void centered(Canvas c, String font, String text, float x, float y, float width, int color)
+        throws Exception {
+        art.text(c, font, text, x + Math.max(0, (width - art.textWidth(font, text)) / 2), y, color);
+    }
+    private void frame(Canvas c, int x, int y, int w, int h) throws Exception {
+        art.uiBox(c, "common_lineframe_bold.png", new RectF(x, y, x + w, y + h), 3);
+    }
+    private void surface(FrameLayout parent, String label, int x, int y, int w, int h, boolean enabled,
+                         Drawing draw, Runnable action) {
+        View view = new View(getContext()) {
+            final Paint feedback = new Paint();
+            @Override
+            public CharSequence getAccessibilityClassName() {
+                return action == null ? "android.view.View" : "android.widget.Button";
+            }
+            @Override
+            protected void drawableStateChanged() {
+                super.drawableStateChanged();
+                invalidate();
+            }
+            @Override
+            protected void onDraw(Canvas c) {
+                int saved = c.save();
+                c.scale(scale, scale);
+                try {
+                    draw.draw(c);
+                    if (action != null && (isPressed() || !isEnabled())) {
+                        feedback.setColor(isEnabled() ? 0x55ffffff : 0x66000000);
+                        c.drawRect(0, 0, w, h, feedback);
+                    }
+                } catch (Exception error) {
+                    android.util.Log.e("EW4Headquarters", "Headquarters drawing failed", error);
+                    setContentDescription("总部绘制失败 " + error.getMessage());
+                } finally {
+                    c.restoreToCount(saved);
+                }
+            }
+        };
+        if (label != null)
+            view.setContentDescription(label);
+        if (action != null) {
+            view.setClickable(true);
+            view.setFocusable(true);
+            view.setEnabled(enabled && !busy);
+            view.setOnClickListener(v -> {
+                if (!busy)
+                    action.run();
+            });
+        }
+        put(parent, view, x, y, w, h);
+    }
+    private void put(FrameLayout parent, View view, int x, int y, int w, int h) {
+        FrameLayout.LayoutParams bounds =
+            new FrameLayout.LayoutParams(Math.round(w * scale), Math.round(h * scale));
+        bounds.leftMargin = Math.round(x * scale);
+        bounds.topMargin = Math.round(y * scale);
+        parent.addView(view, bounds);
+    }
+    private void button(String label, String image, int x, int y, int w, int h, boolean enabled, Runnable action) {
+        surface(panel, label, x, y, w, h, enabled, c -> {
+            art.uiBox(c, image, new RectF(0, 0, w, h), 7);
+            centered(c, "font_text_3", label, 0, (h - 15) / 2f, w, Color.WHITE);
+        }, action);
+    }
+    private void card(Canvas c, JSONArray row) throws Exception {
+        art.portrait(c, row.optInt(0), new RectF(0, 0, 78, 78));
+        art.uiNatural(c, "general_nameboard.png", 0, 78);
+        centered(c, "font_text_2", name.apply(row.optInt(0)), 0, 80, 78, Color.DKGRAY);
+        if (row.optInt(1) > 0)
+            art.uiImage(c, "rank_" + row.optInt(1) + ".png", new RectF(1, 1, 22, 22));
+        if (row.optInt(2) > 0)
+            art.uiImage(c, "class_" + row.optInt(2) + ".png", new RectF(1, 23, 22, 44));
+    }
+    private String description(JSONArray row) {
+        return name.apply(row.optInt(0)) + " 军衔 " + row.optInt(1) + " 爵位 " + row.optInt(2) + " 经验 " +
+            row.optInt(3) + " / " + row.optInt(4) + (row.optInt(5) < 0 ? " 待命" : " 上阵地块 " + row.optInt(5));
+    }
+    private void render() {
+        int scrollY = inventoryScroll == null ? 0 : inventoryScroll.getScrollY();
+        inventoryScroll = null;
+        if (page != 0 && commander() == null)
+            page = 0;
+        pageWidth = page == 0 ? 640 : page == 2 ? 353 : page == 3 ? 300 : 440;
+        pageHeight = page == 0 ? 320 : page == 2 ? 261 : page == 3 ? 170 : 217;
+        panel = new FrameLayout(getContext());
+        String title = page == 0   ? "指挥部"
+                       : page == 2 ? "物  品"
+                       : page == 3 ? messageTitle
+                                   : name.apply(commanderId);
+        panel.setContentDescription(page == 0 ? "总部 勋章 " + hq.optInt("medals") + " 徽章 " +
+                                                    hq.optInt("badges") + " 将领 " +
+                                                    hq.optJSONArray("roster").length() + "/" + hq.optInt("slots")
+                                              : title + " " + description(commander()));
+        surface(panel, null, 0, 0, pageWidth, pageHeight, true, c -> {
+            art.uiBox(c, "form_back.png", new RectF(0, 0, pageWidth, pageHeight), 18);
+            art.uiBox(c, "form_title.png", new RectF(0, 0, pageWidth, 28), 12);
+            centered(c, "font_text_3", title, 0, 7, pageWidth, Color.WHITE);
+        }, null);
+        surface(panel, page == 0 ? "关闭总部" : "返回将领", 4, 3, 23, 23, true,
+                c -> art.uiNatural(c, "button_back.png", 0, 0), this::back);
+        if (page == 0)
+            roster();
+        else if (page == 1)
+            details();
+        else if (page == 2)
+            equipment(scrollY);
+        else
+            surface(panel, messageText, 12, 38, 276, 120, true,
+                    c -> art.text(c, art.textLayout("font_text_1", messageText, 276), 0, 0, Color.DKGRAY), null);
+        setContentView(panel);
+        if (isShowing())
+            getWindow().setLayout(Math.round(pageWidth * scale), Math.round(pageHeight * scale));
+    }
+    private void roster() {
+        JSONArray roster = hq.optJSONArray("roster");
+        button("公主", "btn_common_green.png", 20, 30, 70, 40, true, actions::princesses);
+        button("军校", "btn_common_green.png", 552, 30, 70, 40, true, actions::academy);
+        button("物品", "btn_common_blue.png", 285, 30, 70, 40, true, actions::inventory);
+        surface(panel, null, 95, 31, 184, 40, true, c -> {
+            art.uiNatural(c, "medals.png", 0, 12);
+            art.text(c, "font_char_2", Integer.toString(hq.optInt("medals")), 18, 15, Color.DKGRAY);
+            art.uiNatural(c, "badges.png", 82, 12);
+            art.text(c, "font_char_2", Integer.toString(hq.optInt("badges")), 102, 15, Color.DKGRAY);
+            art.uiNatural(c, "generalnumber.png", 133, 12);
+            art.text(c, "font_char_2", roster.length() + "/" + hq.optInt("slots"), 158, 15, Color.DKGRAY);
+        }, null);
+        for (int i = 0; i < 12; ++i) {
+            int x = 66 + i % 6 * 86, y = 85 + i / 6 * 105;
+            if (i >= roster.length()) {
+                final boolean locked = i >= hq.optInt("slots");
+                surface(panel, (locked ? "未解锁栏位 " : "空余栏位 ") + (i + 1), x, y, 78, 78, !locked,
+                        c
+                        -> art.uiNatural(c, locked ? "button_lock.png" : "button_add_generals.png", 0, 0),
+                        locked ? null : actions::academy);
+                continue;
+            }
+            JSONArray row = roster.optJSONArray(i);
+            int id = row.optInt(0);
+            surface(panel, "选择将领 " + description(row), x, y, 78, 98, true,
+                    c
+                    -> {
+                        card(c, row);
+                        if (id == commanderId)
+                            art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 78, 78), 4);
+                        if (row.optInt(5) >= 0)
+                            centered(c, "font_text_3", "上阵", 0, 57, 78, Color.WHITE);
+                    },
+                    () -> {
+                        commanderId = id;
+                        render();
+                    });
+            surface(panel, "查看将领 " + name.apply(id), x + 54, y + 2, 23, 23, true,
+                    c -> art.uiImage(c, "button_generalinfo_blue.png", new RectF(0, 0, 23, 23)), () -> {
+                        commanderId = id;
+                        page = 1;
+                        render();
+                    });
+            if (id == commanderId && row.optInt(19) != 0)
+                button("上阵", "button_confirm_blue.png", x + 10, y + 49, 59, 26, true, () -> actions.deploy(id));
+        }
+    }
+    private void details() {
+        JSONArray row = commander();
+        surface(panel, description(row), 2, 30, 78, 98, true, c -> card(c, row), null);
+        surface(panel, null, 82, 30, 194, 74, true, c -> {
+            frame(c, 0, 0, 194, 74);
+            centered(c, "font_text_2", "装备", 3, 4, 100, Color.DKGRAY);
+            for (int i = 0; i < 2; ++i) {
+                int item = row.optInt(6 + i);
+                if (item >= 0)
+                    art.uiImage(c, art.itemInfo(item).getString("image"),
+                                new RectF(5 + i * 50, 23, 50 + i * 50, 68));
+            }
+        }, null);
+        button("整编", "btn_common_org.png", 189, 33, 83, 33, false, () -> {});
+        button("物品", "btn_common_blue.png", 189, 68, 83, 33, true, () -> {
+            page = 2;
+            selectedItem = -1;
+            equippedSlot = -1;
+            render();
+        });
+        JSONArray skills = row.optJSONArray(18);
+        for (int i = 0; i < skills.length(); ++i) {
+            final int skill = skills.optInt(i);
+            if (skill < 0)
+                continue;
+            surface(panel, "技能 " + skill, 278, 30 + i * 19, 160, 19, true,
+                    c
+                    -> {
+                        JSONObject data = art.skillInfo(skill);
+                        art.uiImage(c, data.getString("image"), new RectF(2, 1, 19, 18));
+                        art.text(c, "font_text_2", data.getString("name"), 25, 3, Color.DKGRAY);
+                        frame(c, 0, 0, 160, 19);
+                    },
+                    () -> {
+                        try {
+                            JSONObject data = art.skillInfo(skill);
+                            messageTitle = data.getString("name");
+                            messageText = data.getString("description");
+                            page = 3;
+                            render();
+                        } catch (JSONException error) {
+                            throw new IllegalStateException(error);
+                        }
+                    });
+        }
+        surface(panel, "晋升 " + description(row), 2, 130, 78, 85, row.optInt(11) != 0, c -> {
+            frame(c, 0, 0, 78, 85);
+            for (int kind = 0; kind < 2; ++kind) {
+                int level = row.optInt(1 + kind), y = 5 + 42 * kind;
+                if (level > 0)
+                    art.uiImage(c, (kind == 0 ? "rank_" : "class_") + level + ".png", new RectF(8, y, 33, y + 25));
+                art.uiNatural(c, kind == 0 ? "marker_hp_dark.png" : "marker_recover_dark.png", 49, y + 3);
+                centered(c, "font_char_2", Integer.toString(row.optInt(kind == 0 ? 12 : 14)), 36, y + 20, 40,
+                         Color.DKGRAY);
+                art.text(c, "font_char_2", Integer.toString(row.optInt(3 + kind)), 7, y + 29, Color.DKGRAY);
+            }
+        }, () -> actions.promotion(commanderId));
+        String[] titles = {"步兵", "骑兵", "炮兵", "海军", "要塞", "经济", "行军", "训练"};
+        JSONArray abilities = row.optJSONArray(16);
+        for (int i = 0; i < 8; i++) {
+            final int stat = i, value = i < 7 ? abilities.optInt(i) : row.optInt(17);
+            surface(panel, titles[i] + " " + value, 82 + i / 4 * 178, 106 + i % 4 * 27, 178, 27, true, c -> {
+                frame(c, 0, 0, 178, 27);
+                art.text(c, "font_text_2", titles[stat], 5, 7, Color.DKGRAY);
+                for (int n = 0; n < value; ++n)
+                    art.uiImage(c, "star_middle.png", new RectF(45 + n * 14, 7, 58 + n * 14, 20));
+            }, null);
+        }
+    }
+    private void equipment(int scrollY) {
+        JSONArray row = commander(), roster = hq.optJSONArray("roster");
+        surface(panel, description(row), 5, 52, 78, 98, true, c -> card(c, row), null);
+        for (int direction : new int[] {-1, 1}) {
+            surface(panel, direction < 0 ? "上一位将领" : "下一位将领", direction < 0 ? 5 : 45, 31, 38, 20,
+                    roster.length() > 1,
+                    c
+                    -> art.uiNatural(c, direction < 0 ? "button_changegeneral.png" : "button_changegeneral_2.png",
+                                     0, 0),
+                    () -> {
+                        int index = 0;
+                        while (roster.optJSONArray(index).optInt(0) != commanderId)
+                            index++;
+                        commanderId =
+                            roster.optJSONArray((index + direction + roster.length()) % roster.length()).optInt(0);
+                        selectedItem = -1;
+                        equippedSlot = -1;
+                        render();
+                    });
+        }
+        surface(panel, null, 89, 31, 110, 52, true, c -> {
+            frame(c, 0, 0, 110, 52);
+            for (int kind = 0; kind < 2; ++kind) {
+                int level = row.optInt(1 + kind);
+                if (level > 0)
+                    art.uiImage(c, (kind == 0 ? "rank_" : "class_") + level + ".png",
+                                new RectF(15 + kind * 54, 5, 40 + kind * 54, 30));
+                art.uiNatural(c, kind == 0 ? "marker_hp_dark.png" : "marker_recover_dark.png", 8 + kind * 54, 32);
+                art.text(c, "font_char_2", Integer.toString(row.optInt(kind == 0 ? 12 : 14)), 26 + kind * 54, 38,
+                         Color.DKGRAY);
+            }
+        }, null);
+        surface(panel, null, 88, 85, 110, 16, true,
+                c -> centered(c, "font_text_2", "装备", 0, 0, 110, Color.DKGRAY), null);
+        for (int i = 0; i < 2; ++i) {
+            final int slot = i, item = row.optInt(6 + i);
+            surface(panel, item < 0 ? "空装备槽 " + (i + 1) : "已装备 " + item, 93 + i * 55, 106, 45, 45,
+                    item >= 0,
+                    c
+                    -> {
+                        frame(c, 0, 0, 45, 45);
+                        if (item >= 0)
+                            art.uiImage(c, art.itemInfo(item).getString("image"), new RectF(0, 0, 45, 45));
+                        if (equippedSlot == slot)
+                            art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 45, 45), 4);
+                    },
+                    () -> {
+                        selectedItem = item;
+                        equippedSlot = slot;
+                        render();
+                    });
+        }
+        surface(panel, selectedItem < 0 ? "选择物品查看说明" : "物品说明 " + selectedItem, 205, 31, 142, 98,
+                true, c -> {
+                    frame(c, 0, 0, 142, 98);
+                    if (selectedItem >= 0) {
+                        JSONObject info = art.itemInfo(selectedItem);
+                        centered(c, "font_text_2", info.getString("name"), 0, 4, 142, Color.DKGRAY);
+                        art.text(c, art.textLayout("font_text_1", info.getString("description"), 135), 4, 23,
+                                 Color.DKGRAY);
+                    }
+                }, null);
+        boolean allowed = false;
+        if (selectedItem >= 0) {
+            if (equippedSlot >= 0)
+                allowed = row.optJSONArray(21).optInt(equippedSlot) != 0;
+            else {
+                JSONArray available = row.optJSONArray(20);
+                for (int i = 0; i < available.length(); ++i)
+                    allowed |= available.optInt(i) == selectedItem;
+            }
+        }
+        button(equippedSlot < 0 ? "装备" : "卸下", "button_confirm_blue.png", 215, 132, 55, 21, allowed, () -> {
+            if (equippedSlot >= 0)
+                actions.unequip(commanderId, equippedSlot);
+            else
+                actions.equip(commanderId, selectedItem);
+        });
+        inventoryScroll = new ScrollView(getContext());
+        inventoryScroll.setFillViewport(false);
+        FrameLayout grid = new FrameLayout(getContext());
+        JSONArray slots = hq.optJSONArray("inventorySlots");
+        inventoryScroll.addView(grid,
+                                new ScrollView.LayoutParams(Math.round(342 * scale), Math.round(192 * scale)));
+        for (int i = 0; i < slots.length(); ++i) {
+            JSONArray item = slots.optJSONArray(i);
+            final int id = item.optInt(0), quantity = item.optInt(1);
+            surface(grid, quantity > 0 ? "库存物品 " + id + " 数量 " + quantity : "空物品槽 " + (i + 1),
+                    i % 7 * 49, i / 7 * 48, 45, 45, quantity > 0, c -> {
+                        frame(c, 0, 0, 45, 45);
+                        if (quantity > 0) {
+                            art.uiImage(c, art.itemInfo(id).getString("image"), new RectF(0, 0, 45, 45));
+                            art.text(c, "font_char_2", Integer.toString(quantity), 29, 32, Color.WHITE);
+                            if (selectedItem == id && equippedSlot < 0)
+                                art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 45, 45), 4);
+                        }
+                    }, quantity > 0 ? () -> {
+                        selectedItem = id;
+                        equippedSlot = -1;
+                        render();
+                    } : null);
+        }
+        put(panel, inventoryScroll, 6, 161, 342, 95);
+        ScrollView scroll = inventoryScroll;
+        scroll.post(() -> scroll.scrollTo(0, scrollY));
+    }
+    @Override
+    public void show() {
+        super.show();
+        getWindow().setLayout(Math.round(pageWidth * scale), Math.round(pageHeight * scale));
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                                                         View.SYSTEM_UI_FLAG_FULLSCREEN |
+                                                         View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+    }
+}
