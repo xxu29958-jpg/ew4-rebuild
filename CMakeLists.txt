@@ -76,6 +76,18 @@ else()
     target_compile_options(ew4_persistence PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 
+add_library(ew4_runtime STATIC src/runtime/new_game.cpp)
+target_link_libraries(ew4_runtime PUBLIC ew4_content)
+add_executable(ew4-play-scenarios tools/play_scenarios.cpp)
+target_link_libraries(ew4-play-scenarios PRIVATE ew4_runtime ew4_persistence)
+
+if(ANDROID)
+    add_library(ew4_android SHARED android/native_game.cpp)
+    target_link_libraries(ew4_android PRIVATE ew4_runtime ew4_persistence android log)
+    target_compile_features(ew4_android PRIVATE cxx_std_20)
+    target_compile_options(ew4_android PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(save-game-test tests/save_game_test.cpp)

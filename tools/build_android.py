@@ -1,0 +1,113 @@
+"""Build the independent Android app using the installed SDK/NDK, no Gradle downloads.
+
+Private reference assets are explicit inputs. Only known data files are staged;
+original SO/DEX/JAR files are never traversed into the application package.
+"""
+from pathlib import Path
+import argparse, hashlib, json, os, shutil, subprocess, xml.etree.ElementTree as ET, zipfile
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--assets', type=Path, required=True)
+parser.add_argument('--catalog', type=Path, required=True)
+parser.add_argument('--output', type=Path, required=True)
+parser.add_argument('--build-root', type=Path, required=True)
+parser.add_argument('--keystore', type=Path, required=True)
+parser.add_argument('--sdk', type=Path, default=Path(os.environ['LOCALAPPDATA'])/'Android/Sdk')
+args = parser.parse_args()
+repo = Path(__file__).resolve().parents[1]
+out = args.output.resolve(); out.mkdir(parents=True, exist_ok=False)
+sdk = args.sdk; bt = sdk/'build-tools/36.0.0'; android = sdk/'platforms/android-36/android.jar'
+cmake = Path('C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe')
+jdk = Path(shutil.which('javac')).parent
+
+def run(command, label):
+    result = subprocess.run(list(map(str, command)), capture_output=True, text=True, timeout=240)
+    (out/(label+'.log')).write_text(repr(list(map(str,command)))+'\n'+result.stdout+result.stderr+'\nEXIT '+str(result.returncode),encoding='utf-8')
+    if result.returncode: raise RuntimeError(label+'\n'+result.stdout[-3000:]+result.stderr[-3000:])
+    print(label, flush=True)
+
+assets = out/'assets'; assets.mkdir()
+copied = {}
+def stage(source, name):
+    if Path(name).suffix.lower() in ['.so','.dex','.jar']: raise ValueError('Executable reference content refused')
+    shutil.copyfile(source,assets/name)
+    copied[name] = hashlib.sha256((assets/name).read_bytes()).hexdigest()
+stage(args.catalog, 'combat-catalog.txt')
+for name in ['europe.bin','america.bin']:
+    stage(args.assets/name,name)
+stage(args.assets/'zh_CN.lproj/stringtable_cn.ini','strings.ini')
+strings={}
+for line in (assets/'strings.ini').read_text(encoding='utf-8').splitlines():
+    if '=' in line:
+        key,value=line.split('=',1); strings[key]=value
+entries={element.attrib['file']:element.attrib for element in ET.parse(args.assets/'def_battlelist.xml').getroot() if 'file' in element.attrib}
+scenarios=[]
+for path in sorted(args.assets.glob('*.btl')):
+    stage(path,path.name)
+    entry=entries.get(path.name,{})
+    key=entry.get('name',path.stem)
+    scenarios.append({'file':path.name,'title':strings.get('name_'+key,path.name),'original_hidden':entry.get('hide','0')})
+(assets/'scenario-files.txt').write_text('\n'.join(item['file'] for item in scenarios)+'\n',encoding='utf-8')
+(assets/'scenarios.json').write_text(json.dumps(scenarios,ensure_ascii=False),encoding='utf-8')
+for name in ['scenario-files.txt','scenarios.json']:
+    copied[name]=hashlib.sha256((assets/name).read_bytes()).hexdigest()
+pack_id=hashlib.sha256(json.dumps(copied,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+(assets/'content-id.txt').write_text(pack_id,encoding='ascii')
+
+# Presentation labels do not change rule data or invalidate an existing save.
+# Keep their hashes in the build receipt separately from the rule content ID.
+labels = {'cards': {}, 'commanders': {}, 'scenarios': {}}
+for card in ET.parse(args.assets/'def_card.xml').getroot():
+    data = card.attrib
+    key = data.get('army', data['name'])
+    name = strings.get('name_'+key, {'Upgrade Construction':'建筑升级', 'Training':'训练', 'Troopship':'运输船'}.get(key,key))
+    if data['type'] == 'recruit': name += ' · 编队 '+str(int(data['grade'])+1)
+    labels['cards'][data['id']] = name
+for commander in ET.parse(args.assets/'def_commander.xml').getroot():
+    data = commander.attrib
+    labels['commanders'][data['id']] = strings.get('name_'+data['name'],data['name'])
+for item in scenarios:
+    file = item['file']
+    if file.startswith('conquest'):
+        labels['scenarios'][file] = strings['text_conquest_age_'+Path(file).stem.removeprefix('conquest')]
+(assets/'ui-labels.json').write_text(json.dumps(labels,ensure_ascii=False),encoding='utf-8')
+presentation = {'ui-labels.json': hashlib.sha256((assets/'ui-labels.json').read_bytes()).hexdigest()}
+
+libraries=[]
+for abi,target in [('x86_64','android-x86_64'),('arm64-v8a','android-arm64')]:
+    run([cmake,'--build',args.build_root/target,'--target','ew4_android','-j','4'],'native-'+abi)
+    source=args.build_root/target/'libew4_android.so'
+    libraries.append((source,'lib/'+abi+'/libew4_android.so'))
+    run([sdk/'ndk/26.3.11579264/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-readelf.exe','-d',source],'dependencies-'+abi)
+    if 'libeuropean-war-4' in (out/('dependencies-'+abi+'.log')).read_text():raise ValueError('Original library dependency')
+classes=out/'classes'; classes.mkdir()
+sources=sorted((repo/'android/java').rglob('*.java'))
+run([jdk/'javac.exe','-encoding','UTF-8','--release','8','-classpath',android,'-d',classes,*sources],'javac')
+run([jdk/'jar.exe','--create','--file',out/'classes.jar','-C',classes,'.'],'jar')
+dex=out/'dex'; dex.mkdir()
+run([jdk/'java.exe','-cp',bt/'lib/d8.jar','com.android.tools.r8.D8','--min-api','26','--lib',android,'--output',dex,out/'classes.jar'],'d8')
+run([bt/'aapt2.exe','link','-o',out/'base.apk','--manifest',repo/'android/AndroidManifest.xml','-I',android,'-A',assets,'--auto-add-overlay'],'aapt2')
+with zipfile.ZipFile(out/'base.apk','a',zipfile.ZIP_DEFLATED) as archive:
+    for path,name in libraries: archive.write(path,name)
+    for path in dex.glob('classes*.dex'): archive.write(path,path.name)
+run([bt/'zipalign.exe','-f','-p','4',out/'base.apk',out/'aligned.apk'],'zipalign')
+if not args.keystore.exists():
+    args.keystore.parent.mkdir(parents=True,exist_ok=True)
+    run([jdk/'keytool.exe','-genkeypair','-keystore',args.keystore,'-storepass','android','-alias','rebuild-dev','-keypass','android',
+         '-keyalg','RSA','-keysize','2048','-validity','10000','-dname','CN=EW4 Independent Development'],'keytool')
+apk=out/'ew4-independent-dev.apk'
+run([jdk/'java.exe','-jar',bt/'lib/apksigner.jar','sign','--ks',args.keystore,'--ks-pass','pass:android','--key-pass','pass:android','--out',apk,out/'aligned.apk'],'sign')
+run([jdk/'java.exe','-jar',bt/'lib/apksigner.jar','verify','--verbose',apk],'verify-signature')
+with zipfile.ZipFile(apk) as archive:
+    names=archive.namelist()
+    assert [n for n in names if n.endswith('.so')]==[name for _,name in libraries]
+    assert all(not n.startswith('assets/') or not n.endswith(('.so','.dex','.jar')) for n in names)
+    assert archive.testzip() is None
+source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',repo/'android/native_game.cpp',repo/'src/runtime/new_game.hpp',repo/'src/runtime/new_game.cpp',Path(__file__)]
+receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'assets':copied,'presentation':presentation,
+         'sources':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files},
+         'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},
+         'original_executable_content':'Excluded by data allowlist and final ZIP/dependency inspection',
+         'qualification':'Development APK built; installation and gameplay still need verification'}
+(out/'build-manifest.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2),encoding='utf-8')
+print(str(apk));print(receipt['apk_sha256'])

@@ -1,0 +1,675 @@
+package org.ew4.rebuild;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.res.AssetManager;
+import android.graphics.*;
+import android.os.*;
+import android.view.*;
+import android.view.accessibility.*;
+import android.widget.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.json.*;
+
+public final class MainActivity extends Activity {
+    static { System.loadLibrary("ew4_android"); }
+    private static native String nativeInitialize(AssetManager assets, String files);
+    private static native String nativeCountries(String file);
+    private static native String nativeStart(String file, int player);
+    private static native String nativeResume(String slot);
+    private static native String nativeAction(int action, int value);
+    private static native String nativeSnapshot();
+    private static final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private JSONObject snapshot = new JSONObject();
+    private JSONArray scenarios = new JSONArray();
+    private JSONObject labels = new JSONObject();
+    private TextView status, detail;
+    private MapView map;
+    private boolean busy, visible, dialogShowing, aiPaused;
+    private String lastSlot = "";
+    private volatile String lifecycleSaveError = "";
+    private final Runnable aiStep = () -> {
+        if (visible && !busy && !aiPaused && snapshot.optBoolean("ai") && snapshot.optInt("prompt") == 0)
+            submit(() -> nativeAction(5, 0), true);
+    };
+    private interface NativeCall {
+        String run();
+    }
+
+    @Override
+    public void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.rgb(29, 38, 41));
+        if (Build.VERSION.SDK_INT >= 30)
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                Insets edge = insets.getInsets(WindowInsets.Type.systemBars());
+                v.setPadding(edge.left, edge.top, edge.right, edge.bottom);
+                return insets;
+            });
+        LinearLayout bar = new LinearLayout(this);
+        for (String title : new String[] {"关卡", "继续", "结束回合", "保存", "行动", "定位", "−", "＋"}) {
+            Button button = new Button(this);
+            button.setText(title);
+            button.setTextSize(12);
+            button.setMinWidth(0);
+            button.setOnClickListener(v -> toolbar(title));
+            bar.addView(button, new LinearLayout.LayoutParams(0, dp(42), 1));
+        }
+        root.addView(bar);
+        status = text(14, Color.rgb(237, 219, 168));
+        root.addView(status);
+        map = new MapView(this);
+        root.addView(map, new LinearLayout.LayoutParams(-1, 0, 1));
+        detail = text(12, Color.WHITE);
+        root.addView(detail);
+        setContentView(root);
+        detail.setText("独立重建 · 开发中　点选部队，蓝格移动，红格攻击；拖动地图，双指缩放");
+        lastSlot = getPreferences(0).getString("lastSlot", "");
+        try {
+            scenarios = new JSONArray(readTextAsset("scenarios.json"));
+            labels = new JSONObject(readTextAsset("ui-labels.json"));
+        } catch (Exception e) {
+            error(e.getMessage());
+        }
+        submit(() -> nativeInitialize(getAssets(), getFilesDir().getAbsolutePath()), false);
+    }
+    private String readTextAsset(String name) throws java.io.IOException {
+        try (java.io.InputStream input = getAssets().open(name);
+             java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1)
+                output.write(buffer, 0, count);
+            byte[] bytes = output.toByteArray();
+            return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+    private String label(String group, String key, String fallback) {
+        JSONObject values = labels.optJSONObject(group);
+        return values == null ? fallback : values.optString(key, fallback);
+    }
+    private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private TextView text(int size, int color) {
+        TextView view = new TextView(this);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setPadding(dp(10), dp(4), dp(10), dp(4));
+        return view;
+    }
+    private void toolbar(String title) {
+        if (busy)
+            return;
+        switch (title) {
+        case "关卡":
+            showScenarios();
+            break;
+        case "继续":
+            if (lastSlot.isEmpty()) {
+                error("还没有独立版进度，请先选择关卡。");
+                return;
+            }
+            aiPaused = false;
+            submit(() -> nativeResume(lastSlot), true);
+            break;
+        case "结束回合":
+            submit(() -> nativeAction(2, 0), true);
+            break;
+        case "保存":
+            submit(() -> nativeAction(0, 0), false);
+            break;
+        case "行动":
+            showActions();
+            break;
+        case "定位":
+            map.focusUnit();
+            break;
+        case "−":
+            map.zoomBy(0.8f);
+            break;
+        case "＋":
+            map.zoomBy(1.25f);
+            break;
+        }
+    }
+    private void submit(NativeCall call, boolean runAI) {
+        if (busy)
+            return;
+        busy = true;
+        worker.execute(() -> {
+            String failure, data;
+            try {
+                failure = call.run();
+                data = nativeSnapshot();
+            } catch (Throwable e) {
+                failure = e.toString();
+                data = "{}";
+            }
+            final String message = failure, json = data;
+            runOnUiThread(() -> {
+                if (isDestroyed())
+                    return;
+                busy = false;
+                try {
+                    JSONObject next = new JSONObject(json);
+                    if (next.has("error"))
+                        throw new JSONException(next.getString("error"));
+                    if (next.has("slot"))
+                        render(next);
+                } catch (Exception e) {
+                    error("读取显示状态失败：" + e.getMessage());
+                }
+                if (!message.isEmpty()) {
+                    aiPaused = true;
+                    error(message);
+                } else if (runAI || snapshot.optBoolean("ai"))
+                    scheduleAI();
+            });
+        });
+    }
+    private void scheduleAI() {
+        handler.removeCallbacks(aiStep);
+        if (!visible || busy || aiPaused || !snapshot.optBoolean("ai") || snapshot.optInt("prompt") != 0 ||
+            snapshot.optInt("ended", -1) >= 0)
+            return;
+        handler.postDelayed(aiStep, 100);
+    }
+    private void error(String message) {
+        if (!visible || isFinishing()) {
+            detail.setText(message);
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("操作未完成")
+            .setMessage(message)
+            .setPositiveButton("知道了", (d, w) -> {})
+            .show();
+    }
+    private void render(JSONObject next) throws JSONException {
+        String previous = snapshot.optString("slot");
+        snapshot = next;
+        lastSlot = next.getString("slot");
+        getPreferences(0).edit().putString("lastSlot", lastSlot).apply();
+        status.setText("第 " + next.getInt("round") + " 回合　" + next.getString("country") + "　金币 " +
+                       next.getInt("money") + "　工业 " + next.getInt("industry") + "　粮食 " +
+                       next.getInt("food") + (next.getBoolean("ai") ? "　敌军行动中" : "　玩家回合"));
+        map.update(next, !previous.equals(lastSlot));
+        int selected = next.getInt("selected");
+        int[] tile = map.tiles.get(selected);
+        String info = next.optString("notice");
+        if (tile != null)
+            info = "地块 " + selected + "　" + map.describe(tile) + "　" + info;
+        detail.setText(info);
+        if (next.getInt("ended") >= 0) {
+            status.append(next.getInt("ended") == 1 ? "　胜利" : "　战败");
+            return;
+        }
+        if (next.getInt("prompt") != 0 && !dialogShowing && visible) {
+            dialogShowing = true;
+            new AlertDialog.Builder(this)
+                .setTitle(next.getInt("prompt") == 1 ? "回合开始" : "战场消息")
+                .setMessage(next.getString("promptText"))
+                .setCancelable(false)
+                .setPositiveButton("继续",
+                                   (d, w) -> {
+                                       dialogShowing = false;
+                                       submit(() -> nativeAction(3, 0), true);
+                                   })
+                .show();
+        }
+    }
+    private void showScenarios() {
+        String[] categories = {"战役", "征服", "教程与其他", "载入存档"};
+        new AlertDialog.Builder(this)
+            .setTitle("选择模式 · 开发版本关卡入口")
+            .setItems(categories,
+                      (dialog, which) -> {
+                          if (which == 3) {
+                              showSavedGames();
+                              return;
+                          }
+                          ArrayList<JSONObject> items = new ArrayList<>();
+                          ArrayList<String> labels = new ArrayList<>();
+                          for (int i = 0; i < scenarios.length(); i++) {
+                              JSONObject item = scenarios.optJSONObject(i);
+                              String file = item.optString("file");
+                              int category = file.startsWith("campaign") ? 0 : file.startsWith("conquest") ? 1 : 2;
+                              if (category == which) {
+                                  items.add(item);
+                                  labels.add(label("scenarios", file, item.optString("title", file)));
+                              }
+                          }
+                          new AlertDialog.Builder(this)
+                              .setTitle(categories[which])
+                              .setItems(labels.toArray(new String[0]),
+                                        (d, index) -> {
+                                            String file = items.get(index).optString("file");
+                                            if (which == 1)
+                                                chooseCountry(file);
+                                            else
+                                                start(file, -1);
+                                        })
+                              .show();
+                      })
+            .show();
+    }
+    private void showSavedGames() {
+        java.io.File directory = new java.io.File(getFilesDir(), "independent-saves");
+        java.io.File[] slots = directory.listFiles(java.io.File::isDirectory);
+        if (slots == null) {
+            error("无法读取存档目录");
+            return;
+        }
+        if (slots.length == 0) {
+            error("还没有独立版进度");
+            return;
+        }
+        Arrays.sort(slots, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        String[] names = new String[slots.length];
+        java.text.SimpleDateFormat date = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault());
+        for (int i = 0; i < slots.length; i++) {
+            String slot = slots[i].getName();
+            int suffix = slot.indexOf(".btl-");
+            String file = suffix < 0 ? slot : slot.substring(0, suffix + 4);
+            String title = file;
+            for (int j = 0; j < scenarios.length(); j++) {
+                JSONObject scenario = scenarios.optJSONObject(j);
+                if (file.equals(scenario.optString("file")))
+                    title = scenario.optString("title", file);
+            }
+            names[i] = label("scenarios", file, title) + " · " + date.format(new Date(slots[i].lastModified()));
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("载入独立版存档")
+            .setItems(names,
+                      (dialog, index) -> {
+                          aiPaused = false;
+                          submit(() -> nativeResume(slots[index].getName()), true);
+                      })
+            .show();
+    }
+    private void chooseCountry(String file) {
+        busy = true;
+        worker.execute(() -> {
+            String data = nativeCountries(file);
+            runOnUiThread(() -> {
+                busy = false;
+                try {
+                    JSONArray countries = new JSONArray(data);
+                    String[] names = new String[countries.length()];
+                    for (int i = 0; i < names.length; i++)
+                        names[i] = countries.getString(i);
+                    new AlertDialog.Builder(this)
+                        .setTitle("选择国家")
+                        .setItems(names, (d, index) -> start(file, index))
+                        .show();
+                } catch (Exception e) {
+                    error(e.getMessage());
+                }
+            });
+        });
+    }
+    private void start(String file, int player) {
+        aiPaused = false;
+        submit(() -> nativeStart(file, player), true);
+    }
+    private void showActions() {
+        if (!snapshot.has("slot"))
+            return;
+        if (snapshot.optBoolean("ai")) {
+            aiPaused = !aiPaused;
+            detail.setText(aiPaused ? "敌军行动已暂停，可保存进度" : "继续敌军行动");
+            scheduleAI();
+            return;
+        }
+        JSONArray cards = snapshot.optJSONArray("cards"), tavern = snapshot.optJSONArray("tavern");
+        ArrayList<String> names = new ArrayList<>();
+        ArrayList<int[]> actions = new ArrayList<>();
+        if (cards != null)
+            for (int i = 0; i < cards.length(); i++) {
+                JSONArray card = cards.optJSONArray(i);
+                int id = card.optInt(0);
+                String name = label("cards", Integer.toString(id), "行动 " + id);
+                names.add(name + "　金币 " + card.optInt(3) + " / 工业 " + card.optInt(4));
+                actions.add(new int[] {4, id});
+            }
+        if (tavern != null)
+            for (int i = 0; i < tavern.length(); i++) {
+                JSONArray offer = tavern.optJSONArray(i);
+                names.add(label("commanders", Integer.toString(offer.optInt(1)), "将领 " + offer.optInt(1)) +
+                          "　金币 " + offer.optInt(2) + " / 工业 " + offer.optInt(3) + " / 勋章 " +
+                          offer.optInt(4) + "　回合 " + offer.optInt(5));
+                actions.add(new int[] {6, offer.optInt(0)});
+            }
+        if (names.isEmpty()) {
+            detail.setText("此地块当前没有可用购买；点选己方城市或部队后查看。");
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("可用行动")
+            .setItems(names.toArray(new String[0]),
+                      (d, i) -> {
+                          int[] action = actions.get(i);
+                          submit(() -> nativeAction(action[0], action[1]), false);
+                      })
+            .show();
+    }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        visible = true;
+        if (snapshot.has("slot"))
+            submit(() -> {
+                String failure = lifecycleSaveError;
+                lifecycleSaveError = "";
+                return failure;
+            }, true);
+        else
+            scheduleAI();
+    }
+    @Override
+    protected void onPause() {
+        visible = false;
+        handler.removeCallbacksAndMessages(null);
+        super.onPause();
+        if (snapshot.has("slot"))
+            worker.execute(() -> {
+                String error = nativeAction(0, 0);
+                if (!error.isEmpty()) {
+                    lifecycleSaveError = "离开应用时保存失败：" + error;
+                    android.util.Log.e("EW4Rebuild", lifecycleSaveError);
+                }
+            });
+    }
+
+    private final class MapView extends View {
+        final TreeMap<Integer, int[]> tiles = new TreeMap<>();
+        final HashSet<Integer> moves = new HashSet<>(), targets = new HashSet<>();
+        final Paint paint = new Paint(3);
+        final Path hex = new Path();
+        float radius = 20, offsetX, offsetY, downX, downY, lastX, lastY;
+        int width = 1, selected = -1, country = 0;
+        boolean moved, needsFit = true;
+        int[] bounds = {0, 0, 1, 1};
+        final ScaleGestureDetector scale;
+        MapView(Context context) {
+            super(context);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            setFocusable(true);
+            scale = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override
+                public boolean onScale(ScaleGestureDetector d) {
+                    zoomAt(d.getScaleFactor(), d.getFocusX(), d.getFocusY());
+                    moved = true;
+                    return true;
+                }
+            });
+        }
+        void update(JSONObject data, boolean newMap) throws JSONException {
+            width = data.getInt("width");
+            selected = data.getInt("selected");
+            country = data.getInt("countryId");
+            JSONArray b = data.getJSONArray("bounds");
+            for (int i = 0; i < 4; i++)
+                bounds[i] = b.getInt(i);
+            tiles.clear();
+            JSONArray values = data.getJSONArray("tiles");
+            for (int i = 0; i < values.length(); i++) {
+                JSONArray a = values.getJSONArray(i);
+                int[] t = new int[a.length()];
+                for (int j = 0; j < t.length; j++)
+                    t[j] = a.getInt(j);
+                tiles.put(t[0], t);
+            }
+            moves.clear();
+            targets.clear();
+            for (int i = 0; i < data.getJSONArray("moves").length(); i++)
+                moves.add(data.getJSONArray("moves").getInt(i));
+            for (int i = 0; i < data.getJSONArray("targets").length(); i++)
+                targets.add(data.getJSONArray("targets").getInt(i));
+            needsFit |= newMap;
+            invalidate();
+            sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+        }
+        float x(int id) {
+            return offsetX + (float)Math.sqrt(3) * radius * (id % width + ((id / width) & 1) * 0.5f);
+        }
+        float y(int id) { return offsetY + 1.5f * radius * (id / width); }
+        void fit() {
+            radius = Math.max(4, Math.min(getWidth() / ((bounds[2] - bounds[0] + 1) * 1.733f),
+                                          getHeight() / ((bounds[3] - bounds[1] + 1) * 1.5f)));
+            offsetX = getWidth() / 2f - (bounds[0] + bounds[2] - 1) * 0.5f * 1.733f * radius;
+            offsetY = getHeight() / 2f - (bounds[1] + bounds[3] - 1) * 0.75f * radius;
+            needsFit = false;
+        }
+        void focusUnit() {
+            int id = selected;
+            if (id < 0)
+                for (int[] t : tiles.values())
+                    if (t[2] == country && t[4] >= 0) {
+                        id = t[0];
+                        break;
+                    }
+            if (id >= 0) {
+                radius = dp(26);
+                offsetX = getWidth() / 2f - (id % width + ((id / width) & 1) * .5f) * 1.733f * radius;
+                offsetY = getHeight() / 2f - (id / width) * 1.5f * radius;
+                invalidate();
+                sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+            }
+        }
+        void zoomBy(float factor) { zoomAt(factor, getWidth() / 2f, getHeight() / 2f); }
+        void zoomAt(float factor, float focusX, float focusY) {
+            float next = Math.max(dp(5), Math.min(dp(70), radius * factor));
+            factor = next / radius;
+            offsetX = focusX + (offsetX - focusX) * factor;
+            offsetY = focusY + (offsetY - focusY) * factor;
+            radius = next;
+            invalidate();
+            sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+        }
+        boolean shown(int id) {
+            float px = x(id), py = y(id);
+            return px > 0 && px < getWidth() && py > 0 && py < getHeight();
+        }
+        String describe(int[] t) {
+            String[] names = {"步兵", "骑兵", "炮兵", "海军", "要塞"};
+            return (t[4] >= 0
+                        ? names[t[4]] + " 兵力 " + t[5] + "/" + t[6] + " 移动 " + t[7] +
+                              (t[11] >= 0 ? " " + label("commanders", Integer.toString(t[11]), "将领 " + t[11])
+                                          : "")
+                    : t[9] >= 0 ? "建筑 " + t[10] + " 级"
+                                : "空地") +
+                " 国家 " + t[2] + (moves.contains(t[0]) ? " 可移动" : "") +
+                (targets.contains(t[0]) ? " 可攻击" : "");
+        }
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            canvas.drawColor(Color.rgb(23, 43, 51));
+            if (tiles.isEmpty())
+                return;
+            if (needsFit)
+                fit();
+            for (int[] t : tiles.values()) {
+                float px = x(t[0]), py = y(t[0]);
+                if (px < -radius || py < -radius || px > getWidth() + radius || py > getHeight() + radius)
+                    continue;
+                hex.reset();
+                for (int i = 0; i < 6; i++) {
+                    double angle = Math.PI / 3 * i - Math.PI / 2;
+                    float hx = px + (float)Math.cos(angle) * radius, hy = py + (float)Math.sin(angle) * radius;
+                    if (i == 0)
+                        hex.moveTo(hx, hy);
+                    else
+                        hex.lineTo(hx, hy);
+                }
+                hex.close();
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(t[1] == 1   ? Color.rgb(49, 91, 111)
+                               : t[13] > 0 ? Color.rgb(78, 103, 73)
+                                           : Color.rgb(149, 143, 105));
+                canvas.drawPath(hex, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(1, radius * .07f));
+                paint.setColor(t[2] < 0 ? 0x33555555
+                                        : Color.HSVToColor(new float[] {(t[2] * 71 + 25) % 360, .55f, .85f}));
+                canvas.drawPath(hex, paint);
+                if (moves.contains(t[0]) || targets.contains(t[0]) || t[0] == selected) {
+                    paint.setStrokeWidth(Math.max(2, radius * .14f));
+                    paint.setColor(t[0] == selected         ? 0xffffdd64
+                                   : targets.contains(t[0]) ? 0xffff6860
+                                                            : 0xff71d7ff);
+                    canvas.drawPath(hex, paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
+                paint.setTextAlign(Paint.Align.CENTER);
+                paint.setTypeface(Typeface.DEFAULT_BOLD);
+                if (t[9] >= 0) {
+                    paint.setColor(0xffeddeb8);
+                    canvas.drawRect(px - radius * .38f, py - radius * .5f, px + radius * .38f, py + radius * .12f,
+                                    paint);
+                    paint.setColor(0xff3a3930);
+                    paint.setTextSize(radius * .38f);
+                    canvas.drawText(new String[] {"城", "工", "马", "港", "农"}[Math.min(4, t[9])], px,
+                                    py - radius * .1f, paint);
+                }
+                if (t[4] >= 0) {
+                    paint.setColor(t[2] == country ? 0xff245f91 : 0xff842e2a);
+                    canvas.drawCircle(px, py, radius * .46f, paint);
+                    paint.setColor(Color.WHITE);
+                    paint.setTextSize(radius * .48f);
+                    canvas.drawText(new String[] {"步", "骑", "炮", "舰", "垒"}[t[4]], px, py + radius * .17f,
+                                    paint);
+                    paint.setTextSize(radius * .38f);
+                    paint.setColor(0xfffaf2d9);
+                    canvas.drawText(Integer.toString(t[5]), px, py + radius * .72f, paint);
+                    if (t[11] >= 0) {
+                        paint.setColor(0xffffd55a);
+                        canvas.drawCircle(px + radius * .42f, py - radius * .42f, radius * .13f, paint);
+                    }
+                }
+                if (t[12] == 1) {
+                    paint.setColor(0xffffd55a);
+                    canvas.drawCircle(px - radius * .5f, py - radius * .4f, radius * .12f, paint);
+                }
+            }
+        }
+        int hit(float px, float py) {
+            float best = radius * radius;
+            int found = -1;
+            for (int id : tiles.keySet()) {
+                float dx = px - x(id), dy = py - y(id), distance = dx * dx + dy * dy;
+                if (distance < best) {
+                    best = distance;
+                    found = id;
+                }
+            }
+            return found;
+        }
+        void clickTile(int id) {
+            if (!busy && id >= 0)
+                submit(() -> nativeAction(1, id), false);
+        }
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent e) {
+            scale.onTouchEvent(e);
+            switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = lastX = e.getX();
+                downY = lastY = e.getY();
+                moved = false;
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (!scale.isInProgress() && e.getPointerCount() == 1) {
+                    if (Math.hypot(e.getX() - downX, e.getY() - downY) > dp(5))
+                        moved = true;
+                    if (moved) {
+                        offsetX += e.getX() - lastX;
+                        offsetY += e.getY() - lastY;
+                        invalidate();
+                    }
+                    lastX = e.getX();
+                    lastY = e.getY();
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+                if (!moved && !scale.isInProgress()) {
+                    performClick();
+                    clickTile(hit(e.getX(), e.getY()));
+                }
+                sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+                return true;
+            }
+            return true;
+        }
+        @Override
+        public boolean performClick() {
+            super.performClick();
+            return true;
+        }
+        @Override
+        public AccessibilityNodeProvider getAccessibilityNodeProvider() {
+            return new AccessibilityNodeProvider() {
+                @Override
+                public AccessibilityNodeInfo createAccessibilityNodeInfo(int virtualId) {
+                    AccessibilityNodeInfo node = AccessibilityNodeInfo.obtain();
+                    node.setPackageName(getPackageName());
+                    node.setEnabled(true);
+                    node.setVisibleToUser(true);
+                    int[] loc = new int[2];
+                    getLocationOnScreen(loc);
+                    if (virtualId == View.NO_ID) {
+                        node.setSource(MapView.this);
+                        node.setClassName("android.view.ViewGroup");
+                        node.setContentDescription("战场地图");
+                        node.setBoundsInScreen(
+                            new Rect(loc[0], loc[1], loc[0] + getWidth(), loc[1] + getHeight()));
+                        for (int id : tiles.keySet())
+                            if (shown(id))
+                                node.addChild(MapView.this, id + 1);
+                        return node;
+                    }
+                    int id = virtualId - 1;
+                    int[] tile = tiles.get(id);
+                    if (tile == null || !shown(id))
+                        return null;
+                    node.setSource(MapView.this, virtualId);
+                    node.setParent(MapView.this);
+                    node.setClassName("android.widget.Button");
+                    node.setClickable(true);
+                    node.addAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    node.setContentDescription("地块 " + id + " " + describe(tile));
+                    int r = (int)(radius * .7f);
+                    Rect local = new Rect((int)x(id) - r, (int)y(id) - r, (int)x(id) + r, (int)y(id) + r);
+                    node.setBoundsInParent(local);
+                    local.offset(loc[0], loc[1]);
+                    node.setBoundsInScreen(local);
+                    return node;
+                }
+                @Override
+                public boolean performAction(int virtualId, int action, Bundle args) {
+                    if (action == AccessibilityNodeInfo.ACTION_CLICK && virtualId > 0) {
+                        clickTile(virtualId - 1);
+                        return true;
+                    }
+                    return false;
+                }
+                @Override
+                public java.util.List<AccessibilityNodeInfo> findAccessibilityNodeInfosByText(String query,
+                                                                                              int id) {
+                    ArrayList<AccessibilityNodeInfo> result = new ArrayList<>();
+                    for (int tile : tiles.keySet())
+                        if (shown(tile) && ("地块 " + tile + " " + describe(tiles.get(tile))).contains(query))
+                            result.add(createAccessibilityNodeInfo(tile + 1));
+                    return result;
+                }
+            };
+        }
+    }
+}
