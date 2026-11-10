@@ -522,7 +522,8 @@ public final class MainActivity extends Activity {
                     JSONArray row = bank.optJSONArray(i);
                     new AlertDialog.Builder(this)
                         .setTitle(names[i])
-                        .setMessage("出售一件获得 " + row.optInt(2) + " 勋章。装备请从总部将领页面选择。")
+                        .setMessage("出售一件获得 " + row.optInt(2) +
+                                    " 勋章。装备从总部将领页面选择；消耗品在战场选中部队后从行动菜单使用。")
                         .setPositiveButton(
                             "出售并保存",
                             (x, w) -> submit(() -> nativeItem(2, row.optInt(0), 0), false, this::showInventory))
@@ -624,8 +625,17 @@ public final class MainActivity extends Activity {
                           offer.optInt(4) + "　回合 " + offer.optInt(5));
                 actions.add(new int[] {6, offer.optInt(0)});
             }
+        JSONArray consumables = snapshot.optJSONArray("consumables");
+        for (int i = 0; consumables != null && i < consumables.length(); ++i) {
+            JSONArray item = consumables.optJSONArray(i);
+            String effect = item.optInt(2) == 8   ? "恢复 " + item.optInt(3) + " 兵力"
+                            : item.optInt(2) == 6 ? "提升士气"
+                                                  : "恢复士气";
+            names.add("使用 " + itemName(item.optInt(0)) + " ×1（库存 " + item.optInt(1) + "）· " + effect);
+            actions.add(new int[] {8, item.optInt(0)});
+        }
         if (names.isEmpty()) {
-            detail.setText("此地块当前没有可用购买；点选己方城市或部队后查看。");
+            detail.setText("当前没有可用行动或物品；请选择己方城市或部队查看。");
             return;
         }
         new AlertDialog.Builder(this)
@@ -633,7 +643,17 @@ public final class MainActivity extends Activity {
             .setItems(names.toArray(new String[0]),
                       (d, i) -> {
                           int[] action = actions.get(i);
-                          submit(() -> nativeAction(action[0], action[1]), false);
+                          if (action[0] == 8) {
+                              final int tile = snapshot.optInt("selected", -1);
+                              new AlertDialog.Builder(this)
+                                  .setTitle("使用 " + itemName(action[1]))
+                                  .setMessage("使用后本部队本回合不能再移动或攻击。")
+                                  .setPositiveButton("使用并保存",
+                                                     (x, w) -> submit(() -> nativeItem(5, tile, action[1]), false))
+                                  .setNegativeButton("返回", null)
+                                  .show();
+                          } else
+                              submit(() -> nativeAction(action[0], action[1]), false);
                       })
             .show();
     }
@@ -758,7 +778,8 @@ public final class MainActivity extends Activity {
         String describe(int[] t) {
             String[] names = {"步兵", "骑兵", "炮兵", "海军", "要塞"};
             return (t[4] >= 0
-                        ? names[t[4]] + " 兵力 " + t[5] + "/" + t[6] + " 移动 " + t[7] +
+                        ? names[t[4]] + " 兵力 " + t[5] + "/" + t[6] + " 移动 " + t[7] + " 士气 " + t[15] +
+                              (t[8] != 0 ? " 本回合不可攻击" : "") +
                               (t[11] >= 0 ? " " + label("commanders", Integer.toString(t[11]), "将领 " + t[11])
                                           : "")
                     : t[9] >= 0 ? "建筑 " + t[10] + " 级"

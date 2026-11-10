@@ -1,5 +1,6 @@
 #include "runtime/item_inventory.hpp"
 #include "rules/attack_targets.hpp"
+#include "rules/item_action.hpp"
 #include "rules/unit_turn.hpp"
 #include "runtime/career_state.hpp"
 #include <algorithm>
@@ -277,6 +278,29 @@ bool unequip_item(CareerState &c, const rules::CombatDefinitions &defs, const It
     c.inventory.slots[destination] = {item, 1};
     item = -1;
     update_unit(c, target, defs);
+    return true;
+}
+bool can_use_inventory_item(const CareerState &c, const rules::CombatDefinitions &defs, int tile, int item) {
+    if (!c.battle || c.inventory.content_id.empty())
+        return false;
+    const auto &s = *c.battle;
+    if (tile < 0 || tile >= static_cast<int>(s.position.tiles.size()) || s.battle.player_won ||
+        s.turn.prompt != rules::TurnPrompt::none || s.ai.submitted ||
+        s.position.countries.at(s.turn.current_country).ai_controlled)
+        return false;
+    const auto &target = s.position.tiles[tile];
+    if (!target.active || !target.unit || target.country != s.turn.current_country)
+        return false;
+    const int slot = bank_slot(c.inventory, item);
+    return slot >= 1 && slot <= 5 && c.inventory.slots[slot].quantity > 0 &&
+           rules::can_use_item(*target.unit, defs, item);
+}
+bool use_inventory_item(CareerState &c, const rules::CombatDefinitions &defs, int tile, int item) {
+    if (!can_use_inventory_item(c, defs, tile, item))
+        return false;
+    auto &s = *c.battle;
+    rules::use_item(*s.position.tiles[tile].unit, defs, item);
+    --c.inventory.slots[bank_slot(c.inventory, item)].quantity;
     return true;
 }
 } // namespace ew4::runtime

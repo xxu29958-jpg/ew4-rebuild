@@ -1,6 +1,7 @@
 #include "file_bytes.hpp"
 #include "persistence/save_store.hpp"
 #include "rules/commander_assignment.hpp"
+#include "rules/item_action.hpp"
 #include "rules/unit_turn.hpp"
 #include "runtime/new_game.hpp"
 #include <fstream>
@@ -259,12 +260,181 @@ void qualify(const Inputs &data, const fs::path &legacy, const fs::path &output)
     std::cout << "Migrated format " << old.format_version << ", retained stars " << c.inventory.slots[0].quantity
               << "; QA tile " << tile_id << "; balances 2000 -> 1560 -> 1602\n";
 }
+
+void consumable_reference(const Inputs &data, const fs::path &matrix) {
+    std::ifstream input(matrix);
+    std::string tag;
+    int version;
+    input >> tag >> version;
+    check(tag == "EW4-ITEM-USE" && version == 1, "Item-use header");
+    int count = 0;
+    while (input >> tag && tag != "END") {
+        check(tag == "USE", "Item-use record");
+        int id, blocked, allowed, applied, next_random;
+        rules::CombatUnitSnapshot initial{};
+        input >> id >> initial.strength >> initial.maximum_strength >> initial.movement >> blocked >>
+            initial.fort_cooldown >> initial.base_morale >> initial.morale_duration >> initial.morale >>
+            initial.morale_situation >> allowed >> applied;
+        initial.attack_blocked = blocked != 0;
+        // Non-target state must survive, not just the numeric effect being tested.
+        initial.damage_experience = 71;
+        initial.fire = 2;
+        initial.identity = 17;
+        auto expected = initial;
+        input >> expected.strength >> expected.maximum_strength >> expected.movement >> expected.base_morale >>
+            expected.morale_duration >> expected.morale >> expected.morale_situation >> expected.fort_cooldown >>
+            blocked >> next_random;
+        expected.attack_blocked = blocked != 0;
+        check(bool(input), "Truncated use observation");
+        auto unit = initial;
+        check(rules::can_use_item(unit, data.combat.definitions, id) == bool(allowed) && unit == initial,
+              "Original item eligibility mismatch");
+        check(rules::use_item(unit, data.combat.definitions, id) == bool(applied) && unit == expected,
+              "Original item effect mismatch");
+        check(next_random == rules::PlatformRandom(77).next(),
+              "Original consumption unexpectedly used randomness");
+        ++count;
+    }
+    check(count == 18 && tag == "END", "Missing original consumption cases");
+    std::cout
+        << "18 original item-use eligibility/effect cases matched including action, morale and HP boundaries\n";
+}
+void consumable_qualification(const Inputs &data, const fs::path &source, const fs::path &output) {
+    auto c =
+        persistence::decode_career_save(tools::read_file(source), data.pack, data.profile, data.combat.definitions)
+            .state;
+    check(c.battle && !c.inventory.content_id.empty(), "Requires active inventory career");
+    auto &s = *c.battle;
+    std::vector<int> targets;
+    for (int id = 0; id < int(s.position.tiles.size()) && targets.size() < 3; ++id) {
+        auto &tile = s.position.tiles[id];
+        if (tile.country == s.turn.current_country && tile.unit &&
+            data.combat.definitions.armies.at(tile.unit->definition_index).category ==
+                rules::ArmyCategory::infantry)
+            targets.push_back(id);
+    }
+    check(targets.size() == 3, "Need three distinct infantry for controlled consumable fixture");
+    c.inventory.slots[2].quantity = 1; // Separate QA-only provision of Spirit.
+    for (int id : targets) {
+        auto &u = *s.position.tiles[id].unit;
+        u.movement = 5;
+        u.attack_blocked = false;
+        u.fort_cooldown = 0;
+    }
+    auto &medic = *s.position.tiles[targets[0]].unit;
+    medic.strength = 20;
+    auto &wine = *s.position.tiles[targets[1]].unit;
+    wine.base_morale = wine.morale = -2;
+    wine.morale_duration = 1;
+    auto &spirit = *s.position.tiles[targets[2]].unit;
+    spirit.base_morale = spirit.morale = spirit.morale_duration = 0;
+    auto save = [&](const char *name) {
+        fs::create_directories(output / name);
+        persistence::save_career(output / name, c, data.combat.definitions, 0);
+    };
+    save("fixture");
+    const auto initial = c;
+    for (int id : {-1, 99999})
+        check(!runtime::use_inventory_item(c, data.combat.definitions, id, 13) && c == initial,
+              "Invalid tile consumed inventory");
+    for (int id : {53, 23, 999})
+        check(!runtime::use_inventory_item(c, data.combat.definitions, targets[0], id) && c == initial,
+              "Non-consumable accepted");
+    auto rejected = c;
+    rejected.inventory.slots[3].quantity = 0;
+    auto before = rejected;
+    check(!runtime::use_inventory_item(rejected, data.combat.definitions, targets[0], 13) && rejected == before,
+          "Empty bank altered unit");
+    for (int gate = 0; gate < 5; ++gate) {
+        rejected = c;
+        if (gate == 0)
+            rejected.battle->turn.prompt = rules::TurnPrompt::round_notice;
+        if (gate == 1)
+            rejected.battle->battle.player_won = true;
+        if (gate == 2)
+            rejected.battle->position.countries.at(s.turn.current_country).ai_controlled = true;
+        if (gate == 3)
+            rejected.battle->position.tiles[targets[0]].country = -1;
+        if (gate == 4)
+            rejected.battle->position.tiles[targets[0]].active = false;
+        before = rejected;
+        check(!runtime::use_inventory_item(rejected, data.combat.definitions, targets[0], 13) &&
+                  rejected == before,
+              "Career authority gate failed");
+    }
+    for (int i = 0; i < 3; ++i) {
+        const int item = std::array<int, 3>{13, 11, 12}[i];
+        const int bank = std::array<int, 3>{3, 1, 2}[i];
+        auto expected = c;
+        auto &u = *expected.battle->position.tiles[targets[i]].unit;
+        u.movement = 0;
+        u.attack_blocked = true;
+        if (i == 0)
+            u.strength = std::min(85, u.maximum_strength);
+        else {
+            u.base_morale = u.morale = i == 1 ? 0 : 1;
+            u.morale_duration = 3;
+        }
+        --expected.inventory.slots[bank].quantity;
+        check(runtime::use_inventory_item(c, data.combat.definitions, targets[i], item) && c == expected,
+              "Combined unit/bank action differs or unrelated state changed");
+        const auto after = c;
+        check(!runtime::use_inventory_item(c, data.combat.definitions, targets[i], item) && c == after,
+              "Spent unit used item twice");
+        check(rules::attack_targets(s.position, data.combat.definitions, targets[i]).empty(),
+              "Consumed unit still attacks");
+        const auto restored =
+            persistence::decode_career_save(persistence::encode_career_save(c, 1, data.combat.definitions),
+                                            data.pack, data.profile, data.combat.definitions)
+                .state;
+        check(restored == c, "Consumption not preserved by save");
+        save(i == 0 ? "medic" : i == 1 ? "wine" : "spirit");
+    }
+    std::cout << "Controlled QA targets " << targets[0] << ' ' << targets[1] << ' ' << targets[2]
+              << "; medical HP 20->" << medic.strength
+              << "; Wine -2->0; Spirit 0->1; all spend movement and attack; inventory 13/11/12 now "
+              << c.inventory.slots[3].quantity << '/' << c.inventory.slots[1].quantity << '/'
+              << c.inventory.slots[2].quantity << '\n';
+}
+void advance_consumed_career(const Inputs &data, const fs::path &source, const fs::path &output) {
+    auto c =
+        persistence::decode_career_save(tools::read_file(source), data.pack, data.profile, data.combat.definitions)
+            .state;
+    auto &s = *c.battle;
+    const auto bank = c.inventory;
+    rules::advance_battle_turn(s.position, data.combat.definitions, s.battle, s.turn, s.battle_random);
+    int ticks = 0;
+    while (!s.battle.player_won && s.position.countries.at(s.turn.current_country).ai_controlled) {
+        check(++ticks < 10000, "Consumed career AI did not return to player");
+        while (s.turn.prompt != rules::TurnPrompt::none)
+            rules::acknowledge_turn_prompt(s.position, data.combat.definitions, s.battle, s.turn, s.battle_random);
+        if (s.ai.submitted)
+            rules::settle_ai_command(s.position, data.combat.definitions, s.battle, s.turn, s.headquarters, s.ai,
+                                     s.battle_random, s.platform_random);
+        else {
+            (void)rules::report_next_elimination(s.position, s.battle, false);
+            rules::advance_ai_tick(s.position, data.combat.definitions, s.battle, s.turn, s.headquarters, s.ai,
+                                   s.bounds, s.battle_random, s.platform_random, false);
+        }
+    }
+    check(c.inventory == bank, "Country transition reset or refilled inventory");
+    fs::create_directories(output);
+    persistence::save_career(output, c, data.combat.definitions, 0);
+    std::cout << "Consumed career returned to round " << s.battle.round << " after " << ticks
+              << " AI steps with inventory unchanged\n";
+}
 int main(int argc, char **argv) {
     try {
         check(argc >= 4, "Usage: inventory-test --reference assets matrix | --qualify assets legacy output | "
                          "--compare assets expected actual");
         const Inputs data(argv[2]);
-        if (std::string(argv[1]) == "--reference")
+        if (std::string(argv[1]) == "--advance-consumed" && argc == 5)
+            advance_consumed_career(data, argv[3], argv[4]);
+        else if (std::string(argv[1]) == "--consume-reference")
+            consumable_reference(data, argv[3]);
+        else if (std::string(argv[1]) == "--consume-qualify" && argc == 5)
+            consumable_qualification(data, argv[3], argv[4]);
+        else if (std::string(argv[1]) == "--reference")
             compare_reference(data, argv[3]);
         else if (std::string(argv[1]) == "--qualify" && argc == 5)
             qualify(data, argv[3], argv[4]);

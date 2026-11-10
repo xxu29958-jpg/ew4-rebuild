@@ -15,6 +15,7 @@ add_library(ew4_rules STATIC
     src/rules/morale.cpp
     src/rules/fire.cpp
     src/rules/unit_turn.cpp
+    src/rules/item_action.cpp
     src/rules/country_turn.cpp
     src/rules/battle_turn.cpp
     src/rules/ai_tactics.cpp

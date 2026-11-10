@@ -499,11 +499,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIte
         case 4:
             changed = runtime::unequip_item(candidate, catalog.definitions, items, a, b);
             break;
+        case 5:
+            changed = runtime::use_inventory_item(candidate, catalog.definitions, a, b);
+            break;
         default:
             throw std::runtime_error("未知物品操作");
         }
         if (!changed && action != 0)
-            throw std::runtime_error("无法完成：请检查勋章、库存、背包空位、装备条件及当前行动方");
+            throw std::runtime_error(action == 5 ? "此部队当前无法使用该物品，请检查库存、兵力、士气及剩余行动"
+                                                 : "无法完成：请检查勋章、库存、背包空位、装备条件及当前行动方");
         if (changed) {
             const auto written =
                 persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
@@ -668,7 +672,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
                 << (t.construction ? t.construction->type : -1) << ','
                 << (t.construction ? t.construction->level : 0) << ','
                 << (unit && unit->commander ? unit->commander->definition_id : -1) << ',' << t.objective << ','
-                << t.vegetation << ',' << t.fire << ']';
+                << t.vegetation << ',' << t.fire << ',' << (unit ? unit->morale : 0) << ','
+                << (unit ? unit->morale_duration : 0) << ']';
         }
         auto list = [&](const char *name, const std::vector<int> &ids) {
             out << "],\"" << name << "\":[";
@@ -706,6 +711,19 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
                     out << '[' << i << ',' << offer.commander << ',' << offer.money << ',' << offer.industry << ','
                         << offer.medals << ',' << offer.available_round << ']';
                 }
+            }
+        out << "],\"consumables\":[";
+        first = true;
+        if (!game && career)
+            for (const auto &slot : career->inventory.slots) {
+                if (!runtime::can_use_inventory_item(*career, catalog.definitions, selected, slot.item))
+                    continue;
+                if (!first)
+                    out << ',';
+                first = false;
+                const auto &item = catalog.definitions.items.at(slot.item);
+                out << '[' << slot.item << ',' << slot.quantity << ',' << item.function << ',' << item.value
+                    << ']';
             }
         out << "]}";
         return env->NewStringUTF(out.str().c_str());
