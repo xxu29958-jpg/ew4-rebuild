@@ -4,6 +4,7 @@
 #include <fstream>
 #include <limits>
 #include <system_error>
+#include <type_traits>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -71,18 +72,19 @@ class SlotLock {
 #endif
 };
 
-struct InspectedSlot {
+template <class State> struct InspectedSlot {
     bool present = false;
-    std::optional<SavedGame> saved;
+    std::optional<SavedSnapshot<State>> saved;
     std::string error;
     std::vector<std::byte> bytes;
 };
 
-InspectedSlot inspect(const fs::path &path, std::string_view content_id,
-                      const rules::CombatDefinitions &definitions) {
+template <class State>
+InspectedSlot<State> inspect(const fs::path &path, std::string_view content_id,
+                             const rules::CombatDefinitions &definitions, std::string_view profile_content_id) {
     if (!fs::exists(path))
         return {};
-    InspectedSlot result;
+    InspectedSlot<State> result;
     result.present = true;
     if (!fs::is_regular_file(path))
         throw SaveError(SaveErrorKind::io, "Save slot path is not a regular file");
@@ -99,7 +101,10 @@ InspectedSlot inspect(const fs::path &path, std::string_view content_id,
     if (!input || input.peek() != std::char_traits<char>::eof())
         throw SaveError(SaveErrorKind::io, "Save slot could not be read completely");
     try {
-        result.saved = decode_game_save(bytes, content_id, definitions);
+        if constexpr (std::is_same_v<State, runtime::GameState>)
+            result.saved = decode_game_save(bytes, content_id, definitions);
+        else
+            result.saved = decode_career_save(bytes, content_id, profile_content_id, definitions);
         result.bytes = std::move(bytes);
     } catch (const SaveError &error) {
         // Unknown versions/content must not be rolled back or overwritten by
@@ -111,14 +116,15 @@ InspectedSlot inspect(const fs::path &path, std::string_view content_id,
     return result;
 }
 
-struct Inspection {
-    std::array<InspectedSlot, 2> slots;
+template <class State> struct Inspection {
+    std::array<InspectedSlot<State>, 2> slots;
     int latest = -1;
 };
-Inspection inspect_store(const fs::path &directory, std::string_view content_id,
-                         const rules::CombatDefinitions &definitions) {
-    Inspection result{{inspect(directory / slots[0], content_id, definitions),
-                       inspect(directory / slots[1], content_id, definitions)}};
+template <class State>
+Inspection<State> inspect_store(const fs::path &directory, std::string_view content_id,
+                                const rules::CombatDefinitions &definitions, std::string_view profile_content_id) {
+    Inspection<State> result{{inspect<State>(directory / slots[0], content_id, definitions, profile_content_id),
+                              inspect<State>(directory / slots[1], content_id, definitions, profile_content_id)}};
     for (int i = 0; i < 2; ++i) {
         const auto &candidate = result.slots[i].saved;
         if (!candidate)
@@ -212,13 +218,13 @@ void publish(const fs::path &pending, const fs::path &target, const fs::path &di
     }
 #endif
 }
-} // namespace
-
-LoadedGame load_game(const fs::path &directory, std::string_view content_id,
-                     const rules::CombatDefinitions &definitions) {
+template <class State>
+LoadedSnapshot<State> load_snapshot(const fs::path &directory, std::string_view content_id,
+                                    const rules::CombatDefinitions &definitions,
+                                    std::string_view profile_content_id) {
     const SlotLock lock(directory);
-    auto scan = inspect_store(directory, content_id, definitions);
-    LoadedGame result{};
+    auto scan = inspect_store<State>(directory, content_id, definitions, profile_content_id);
+    LoadedSnapshot<State> result{};
     if (scan.latest >= 0)
         result.saved = std::move(scan.slots[scan.latest].saved);
     result.interrupted_write_present = fs::exists(directory / "slot.pending");
@@ -230,37 +236,47 @@ LoadedGame load_game(const fs::path &directory, std::string_view content_id,
     return result;
 }
 
-std::uint64_t save_game(const fs::path &directory, const runtime::GameState &state,
-                        const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
-                        const SaveObserver &observer) {
+template <class State>
+std::uint64_t save_snapshot(const fs::path &directory, const State &state,
+                            const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
+                            const SaveObserver &observer) {
     const SlotLock lock(directory);
-    const auto scan = inspect_store(directory, state.content_id, definitions);
+    std::string profile_content_id;
+    if constexpr (std::is_same_v<State, runtime::CareerState>)
+        profile_content_id = state.profile_content_id;
+    const auto scan = inspect_store<State>(directory, state.content_id, definitions, profile_content_id);
     const auto generation = scan.latest < 0 ? 0 : scan.slots[scan.latest].saved->generation;
     if (generation != expected_generation)
         throw SaveError(SaveErrorKind::conflict, "Save was changed since this session loaded it");
     if (generation == std::numeric_limits<std::uint64_t>::max())
         throw SaveError(SaveErrorKind::invalid_state, "Save generations exhausted");
-    const auto bytes = encode_game_save(state, generation + 1, definitions);
+    const auto bytes = [&] {
+        if constexpr (std::is_same_v<State, runtime::GameState>)
+            return encode_game_save(state, generation + 1, definitions);
+        else
+            return encode_career_save(state, generation + 1, definitions);
+    }();
     // Preserve each old-format generation before rotating either live slot.
     // A retry checks the immutable copy; it never overwrites conflicting backup evidence.
-    for (const auto &old : scan.slots) {
-        if (!old.saved || old.saved->format_version >= 2)
-            continue;
-        const auto name = "format-v1-generation-" + std::to_string(old.saved->generation) + ".ew4save";
-        const auto backup = directory / name;
-        const auto existing = inspect(backup, state.content_id, definitions);
-        if (existing.present) {
-            if (!existing.saved || existing.bytes != old.bytes)
-                throw SaveError(SaveErrorKind::io, "Old-format backup differs; migration stopped");
-        } else {
-            const auto staging = directory / (name + ".pending");
-            write_pending(staging, old.bytes, {});
-            publish(staging, backup, directory);
-            const auto verified = inspect(backup, state.content_id, definitions);
-            if (!verified.saved || verified.bytes != old.bytes)
-                throw SaveError(SaveErrorKind::io, "Old-format backup could not be verified");
+    if constexpr (std::is_same_v<State, runtime::GameState>)
+        for (const auto &old : scan.slots) {
+            if (!old.saved || old.saved->format_version >= 2)
+                continue;
+            const auto name = "format-v1-generation-" + std::to_string(old.saved->generation) + ".ew4save";
+            const auto backup = directory / name;
+            const auto existing = inspect<State>(backup, state.content_id, definitions, profile_content_id);
+            if (existing.present) {
+                if (!existing.saved || existing.bytes != old.bytes)
+                    throw SaveError(SaveErrorKind::io, "Old-format backup differs; migration stopped");
+            } else {
+                const auto staging = directory / (name + ".pending");
+                write_pending(staging, old.bytes, {});
+                publish(staging, backup, directory);
+                const auto verified = inspect<State>(backup, state.content_id, definitions, profile_content_id);
+                if (!verified.saved || verified.bytes != old.bytes)
+                    throw SaveError(SaveErrorKind::io, "Old-format backup could not be verified");
+            }
         }
-    }
     const auto pending = directory / "slot.pending";
     write_pending(pending, bytes, observer);
     const int destination = scan.latest == 0 ? 1 : 0;
@@ -274,5 +290,24 @@ std::uint64_t save_game(const fs::path &directory, const runtime::GameState &sta
         }
     }
     return generation + 1;
+}
+} // namespace
+LoadedGame load_game(const fs::path &directory, std::string_view content_id,
+                     const rules::CombatDefinitions &definitions) {
+    return load_snapshot<runtime::GameState>(directory, content_id, definitions, {});
+}
+std::uint64_t save_game(const fs::path &directory, const runtime::GameState &state,
+                        const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
+                        const SaveObserver &observer) {
+    return save_snapshot(directory, state, definitions, expected_generation, observer);
+}
+LoadedCareer load_career(const fs::path &directory, std::string_view content_id,
+                         std::string_view profile_content_id, const rules::CombatDefinitions &definitions) {
+    return load_snapshot<runtime::CareerState>(directory, content_id, definitions, profile_content_id);
+}
+std::uint64_t save_career(const fs::path &directory, const runtime::CareerState &state,
+                          const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
+                          const SaveObserver &observer) {
+    return save_snapshot(directory, state, definitions, expected_generation, observer);
 }
 } // namespace ew4::persistence

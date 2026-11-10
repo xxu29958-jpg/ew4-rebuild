@@ -134,3 +134,6 @@ AI分步执行：`ai-execution-test`验证排队/单次结算及失败保留；`
 独立保存：新增无第三方依赖的`ew4_persistence`。`save-game-test`检查字段/损坏/AI续行；`save-game-test --store <本项目新测试目录>`检查磁盘提交/恢复；`--map <v7目录> <europe.bin> <round8.sav>`检查冻结真实地图保存续行。当前完整Windows配置67项CTest。进程异常退出与跨平台记录见instrumented-26/工具和收据，ARM64仅构建；已通过的未变化验证复用，不因文档或新增独立案例重复整套测试。详见[INDEPENDENT-SAVES.md](INDEPENDENT-SAVES.md)。
 
 总部增量：`commander-lifecycle-test`检查上阵/成长/死亡/归属/保存；`--reference <growth-reference-v2.txt>`复用16例原函数观测；`<staged-assets> <冻结HQ样本> <新独立保存目录>`重放真实土伦与AI续行。当前配置68项测试，本轮只执行受影响范围。最新Android开发构建与运行边界见[HEADQUARTERS-INTEGRATION](HEADQUARTERS-INTEGRATION.md)。
+
+
+跨关卡总部：`career-test <新证据目录>`检查招募/部署/保存/中断/换关；`career-test --assets <staged-assets>`检查真实目录与土伦→征服携带。构建工具另生成`recruitment.txt`和独立profile内容哈希，保持battle content ID不变，并绑定全部src源码。最新APK、实装范围与未还原的军校候选规则见[CAREER-INTEGRATION](CAREER-INTEGRATION.md)。

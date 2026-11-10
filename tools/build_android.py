@@ -54,6 +54,16 @@ for name in ['scenario-files.txt','scenarios.json']:
 pack_id=hashlib.sha256(json.dumps(copied,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 (assets/'content-id.txt').write_text(pack_id,encoding='ascii')
 
+# Supplemental profile rules are bound separately so existing battle saves
+# retain their original content identity. Not an original academy offer roll.
+recruits = [(int(e.attrib['id']), int(e.attrib['price']))
+            for e in ET.parse(args.assets/'def_commander.xml').getroot()
+            if e.attrib.get('drawlots') == '1' and 'price' in e.attrib]
+recruitment = 'EW4-RECRUITMENT 1 '+str(len(recruits))+'\n'+''.join(f'{i} {p}\n' for i,p in recruits)
+(assets/'recruitment.txt').write_text(recruitment, encoding='ascii')
+profile_id = hashlib.sha256(recruitment.encode('ascii')).hexdigest()
+(assets/'profile-content-id.txt').write_text(profile_id, encoding='ascii')
+
 # Presentation labels do not change rule data or invalidate an existing save.
 # Keep their hashes in the build receipt separately from the rule content ID.
 labels = {'cards': {}, 'commanders': {}, 'scenarios': {}}
@@ -103,8 +113,8 @@ with zipfile.ZipFile(apk) as archive:
     assert [n for n in names if n.endswith('.so')]==[name for _,name in libraries]
     assert all(not n.startswith('assets/') or not n.endswith(('.so','.dex','.jar')) for n in names)
     assert archive.testzip() is None
-source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',repo/'android/native_game.cpp',repo/'src/runtime/new_game.hpp',repo/'src/runtime/new_game.cpp',Path(__file__)]
-receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'assets':copied,'presentation':presentation,
+source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',repo/'android/native_game.cpp',*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__)]
+receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id},'assets':copied,'presentation':presentation,
          'sources':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files},
          'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},
          'original_executable_content':'Excluded by data allowlist and final ZIP/dependency inspection',

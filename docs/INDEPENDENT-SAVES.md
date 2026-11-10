@@ -38,4 +38,9 @@ Windows与Android x86_64分别用新进程读取排队中的移动，继续攻�
 
 `encode_game_save`/`decode_game_save`供内存快照和诊断；`save_game`/`load_game`供应用私有目录使用。保存代次只在成功后前移，`commit_uncertain`先读回；UI必须消费恢复/未完成写入标记，不能静默隐藏。
 
-模式1/2/4的已建模局面可保存，网络模式不在此实现内。总部完整库存/将领成长、未解析事件与记录、原始随机播种/保存习惯、画面/选择/动画恢复、版本升级迁移仍未完成。下一步把该状态接到独立地图操作和应用生命周期；存档唯一账本仍为[#1](https://github.com/xxu29958-jpg/ew4-rebuild/issues/1)。
+模式1/2/4的已建模局面可保存，网络模式不在此实现内。HQ成长、独立格式升级、Android操作/生命周期已接入；总部完整库存、未解析事件与记录、原始随机播种/保存习惯、画面/选择/动画恢复、原版玩家迁移仍未完成。存档唯一账本仍为[#1](https://github.com/xxu29958-jpg/ew4-rebuild/issues/1)。
+
+
+## 跨关卡总部（instrumented-28）
+
+新增`CareerState`与`save_career/load_career`，独立魔数EW4CPPC、版本1、profile内容哈希；当前战斗使用格式2字段，空闲总部与战斗总部不能同时有值。与既有GameState共用磁盘实现，旧战斗格式与备份规则保留。整个总部/当前战斗一次提交；历史开发槽单独保存，返回历史槽不能覆盖当前总部。真实招募、上阵成长、换关、强制结束恢复及中断反例见[CAREER-INTEGRATION](CAREER-INTEGRATION.md)。

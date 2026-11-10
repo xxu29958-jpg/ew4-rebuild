@@ -20,6 +20,7 @@ public final class MainActivity extends Activity {
     private static native String nativeStart(String file, int player);
     private static native String nativeResume(String slot);
     private static native String nativeAction(int action, int value);
+    private static native String nativeRecruit(int id);
     private static native String nativeSnapshot();
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -53,7 +54,7 @@ public final class MainActivity extends Activity {
                 return insets;
             });
         LinearLayout bar = new LinearLayout(this);
-        for (String title : new String[] {"关卡", "继续", "结束回合", "保存", "行动", "定位", "−", "＋"}) {
+        for (String title : new String[] {"关卡", "总部", "继续", "结束回合", "保存", "行动", "定位", "−", "＋"}) {
             Button button = new Button(this);
             button.setText(title);
             button.setTextSize(12);
@@ -106,6 +107,9 @@ public final class MainActivity extends Activity {
         if (busy)
             return;
         switch (title) {
+        case "总部":
+            showHeadquarters();
+            break;
         case "关卡":
             showScenarios();
             break;
@@ -161,12 +165,23 @@ public final class MainActivity extends Activity {
                         throw new JSONException(next.getString("error"));
                     if (next.has("slot"))
                         render(next);
+                    else if (next.has("headquarters")) {
+                        snapshot = next;
+                        lastSlot = "@career";
+                        status.setText("总部 · 选择关卡开始作战");
+                        detail.setText(next.optString("notice"));
+                        map.tiles.clear();
+                        map.invalidate();
+                    }
                 } catch (Exception e) {
                     error("读取显示状态失败：" + e.getMessage());
                 }
                 if (!message.isEmpty()) {
-                    aiPaused = true;
+                    if (runAI && snapshot.optBoolean("ai"))
+                        aiPaused = true;
                     error(message);
+                    if (!runAI)
+                        scheduleAI();
                 } else if (runAI || snapshot.optBoolean("ai"))
                     scheduleAI();
             });
@@ -191,14 +206,14 @@ public final class MainActivity extends Activity {
             .show();
     }
     private void render(JSONObject next) throws JSONException {
-        String previous = snapshot.optString("slot");
+        String previous = snapshot.optString("session", snapshot.optString("slot"));
         snapshot = next;
         lastSlot = next.getString("slot");
         getPreferences(0).edit().putString("lastSlot", lastSlot).apply();
         status.setText("第 " + next.getInt("round") + " 回合　" + next.getString("country") + "　金币 " +
                        next.getInt("money") + "　工业 " + next.getInt("industry") + "　粮食 " +
                        next.getInt("food") + (next.getBoolean("ai") ? "　敌军行动中" : "　玩家回合"));
-        map.update(next, !previous.equals(lastSlot));
+        map.update(next, !previous.equals(next.optString("session", lastSlot)));
         int selected = next.getInt("selected");
         int[] tile = map.tiles.get(selected);
         String info = next.optString("notice");
@@ -226,11 +241,15 @@ public final class MainActivity extends Activity {
         }
     }
     private void showScenarios() {
-        String[] categories = {"战役", "征服", "教程与其他", "载入存档"};
+        String[] categories = {"战役", "征服", "教程与其他", "历史战斗", "返回当前总部进度"};
         new AlertDialog.Builder(this)
             .setTitle("选择模式 · 开发版本关卡入口")
             .setItems(categories,
                       (dialog, which) -> {
+                          if (which == 4) {
+                              submit(() -> nativeResume("@career"), true);
+                              return;
+                          }
                           if (which == 3) {
                               showSavedGames();
                               return;
@@ -287,7 +306,7 @@ public final class MainActivity extends Activity {
             names[i] = label("scenarios", file, title) + " · " + date.format(new Date(slots[i].lastModified()));
         }
         new AlertDialog.Builder(this)
-            .setTitle("载入独立版存档")
+            .setTitle("历史战斗 · 与当前总部进度独立")
             .setItems(names,
                       (dialog, index) -> {
                           aiPaused = false;
@@ -319,6 +338,80 @@ public final class MainActivity extends Activity {
     private void start(String file, int player) {
         aiPaused = false;
         submit(() -> nativeStart(file, player), true);
+    }
+    private void showHeadquarters() {
+        JSONObject hq = snapshot.optJSONObject("headquarters");
+        if (hq == null)
+            return;
+        if (hq.optBoolean("legacy")) {
+            new AlertDialog.Builder(this)
+                .setTitle("当前总部")
+                .setMessage("正在查看历史战斗。历史战斗的资源与成长单独保存，返回当前进度可继续使用总部。")
+                .setPositiveButton("返回当前进度", (d, w) -> submit(() -> nativeResume("@career"), true))
+                .setNegativeButton("返回", null)
+                .show();
+            return;
+        }
+        JSONArray roster = hq.optJSONArray("roster");
+        ArrayList<String> names = new ArrayList<>();
+        for (int i = 0; roster != null && i < roster.length(); i++) {
+            JSONArray c = roster.optJSONArray(i);
+            names.add(label("commanders", Integer.toString(c.optInt(0)), "将领 " + c.optInt(0)) + "　军衔 " +
+                      c.optInt(1) + " / 爵位 " + c.optInt(2) + "　经验 " + c.optInt(3) + " / " + c.optInt(4) +
+                      (c.optInt(5) < 0 ? "　待命" : "　上阵地块 " + c.optInt(5)));
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("总部　勋章 " + hq.optInt("medals") + " / 徽章 " + hq.optInt("badges") + "　将领 " +
+                      names.size() + "/" + hq.optInt("slots"))
+            .setItems(names.toArray(new String[0]),
+                      (d, i) -> {
+                          JSONArray c = roster.optJSONArray(i);
+                          if (c.optInt(5) >= 0) {
+                              detail.setText("该将领已上阵：地块 " + c.optInt(5));
+                              return;
+                          }
+                          new AlertDialog.Builder(this)
+                              .setTitle("将领上阵")
+                              .setMessage("将此将领派至当前选中的己方部队（地块 " +
+                                          snapshot.optInt("selected", -1) + "）？")
+                              .setPositiveButton("上阵",
+                                                 (x, w) -> submit(() -> nativeAction(7, c.optInt(0)), false))
+                              .setNegativeButton("返回", null)
+                              .show();
+                      })
+            .setPositiveButton("招募", (d, w) -> showRecruitment())
+            .setNegativeButton("返回", null)
+            .show();
+    }
+    private void showRecruitment() {
+        JSONObject hq = snapshot.optJSONObject("headquarters");
+        if (hq == null)
+            return;
+        JSONArray offers = hq.optJSONArray("offers");
+        ArrayList<JSONArray> ordered = new ArrayList<>();
+        for (int i = 0; offers != null && i < offers.length(); i++)
+            ordered.add(offers.optJSONArray(i));
+        Collections.sort(ordered, (a, b) -> Integer.compare(a.optInt(1), b.optInt(1)));
+        String[] names = new String[ordered.size()];
+        for (int i = 0; i < names.length; i++) {
+            JSONArray offer = ordered.get(i);
+            names[i] = label("commanders", Integer.toString(offer.optInt(0)), "将领 " + offer.optInt(0)) + "　" +
+                       offer.optInt(1) + " 勋章";
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("招募目录 · 开发入口")
+            .setItems(names,
+                      (d, i)
+                          -> new AlertDialog.Builder(this)
+                                 .setTitle("招募将领")
+                                 .setMessage(names[i] + "\n当前勋章 " + hq.optInt("medals") + "，招募后立即保存。")
+                                 .setPositiveButton(
+                                     "招募并保存",
+                                     (x, w) -> submit(() -> nativeRecruit(ordered.get(i).optInt(0)), false))
+                                 .setNegativeButton("返回", null)
+                                 .show())
+            .setNegativeButton("返回", null)
+            .show();
     }
     private void showActions() {
         if (!snapshot.has("slot"))

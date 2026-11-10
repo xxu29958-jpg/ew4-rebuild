@@ -13,6 +13,8 @@ using namespace rules;
 constexpr std::array<std::byte, 8> magic{std::byte{'E'}, std::byte{'W'}, std::byte{'4'}, std::byte{'C'},
                                          std::byte{'P'}, std::byte{'P'}, std::byte{'S'}, std::byte{0}};
 constexpr std::uint32_t format_version = 2;
+constexpr std::array<std::byte, 8> career_magic{std::byte{'E'}, std::byte{'W'}, std::byte{'4'}, std::byte{'C'},
+                                                std::byte{'P'}, std::byte{'P'}, std::byte{'C'}, std::byte{0}};
 constexpr std::uint32_t maximum_elements = 1000000;
 
 [[noreturn]] void corrupt(const char *message) { throw SaveError(SaveErrorKind::corrupt, message); }
@@ -246,6 +248,18 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         a(s.submitted, s.followup);
     else if constexpr (std::is_same_v<V, AiSearchBounds>)
         a(s.left, s.top, s.right, s.bottom);
+    else if constexpr (std::is_same_v<V, runtime::GameState>) {
+        auto random = s.battle_random.state();
+        auto platform = s.platform_random.state();
+        a(s.content_id, s.position, s.battle, s.turn, s.headquarters, s.ai, s.bounds, random, platform.words,
+          platform.rear);
+        if constexpr (!std::is_const_v<T>) {
+            s.battle_random.restore_state(random);
+            s.platform_random.restore(platform);
+        }
+    } else if constexpr (std::is_same_v<V, runtime::CareerState>)
+        a(s.content_id, s.profile_content_id, s.badges, s.unlocked_commander_slots, s.idle_headquarters, s.battle,
+          s.battle_slot);
     else
         static_assert(sizeof(V) == 0, "Unregistered independent save field type");
 }
@@ -389,6 +403,78 @@ SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view ex
         validate_game_state(state, definitions);
     } catch (const std::exception &error) {
         throw SaveError(SaveErrorKind::corrupt, std::string("Invalid saved state: ") + error.what());
+    }
+    return saved;
+}
+void validate_career_state(const runtime::CareerState &s, const CombatDefinitions &definitions) {
+    require(!s.content_id.empty() && !s.profile_content_id.empty(), "Career requires both content identities");
+    require(s.badges >= 0 && s.unlocked_commander_slots >= 0 && s.unlocked_commander_slots <= 12,
+            "Invalid career balance or commander slots");
+    require(s.battle.has_value() == !s.battle_slot.empty(), "Career battle identity mismatch");
+    const auto &hq = s.battle ? s.battle->headquarters : s.idle_headquarters;
+    require(hq.medals >= 0 && hq.commander_roster.size() <= static_cast<std::size_t>(s.unlocked_commander_slots),
+            "Invalid career medals or roster capacity");
+    if (s.battle) {
+        require(s.idle_headquarters == HeadquartersState{}, "Career has two headquarters authorities");
+        require(s.battle->content_id == s.content_id, "Career battle content mismatch");
+        validate_game_state(*s.battle, definitions);
+    } else {
+        try {
+            validate_commander_ownership({}, hq);
+        } catch (const std::exception &error) {
+            throw SaveError(SaveErrorKind::invalid_state, error.what());
+        }
+        for (const auto &[id, commander] : hq.reserve_commanders) {
+            require(definitions.commanders.contains(id) && commander.rank >= 0 && commander.rank <= 14 &&
+                        commander.nobility_rank >= 0 && commander.nobility_rank <= 9 &&
+                        commander.active_skill_count >= 0 && commander.active_skill_count <= 4,
+                    "Invalid career reserve commander");
+        }
+    }
+}
+std::vector<std::byte> encode_career_save(const runtime::CareerState &state, std::uint64_t generation,
+                                          const CombatDefinitions &definitions) {
+    validate_career_state(state, definitions);
+    require(generation > 0, "Career generation must be positive");
+    Writer w;
+    w.bytes.insert(w.bytes.end(), career_magic.begin(), career_magic.end());
+    w(std::uint32_t{1}, generation, state);
+    w(checksum(w.bytes));
+    require(w.bytes.size() <= maximum_save_bytes, "Career save exceeds size limit");
+    return std::move(w.bytes);
+}
+SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_view expected_content_id,
+                               std::string_view expected_profile_content_id,
+                               const CombatDefinitions &definitions) {
+    if (bytes.size() < 24 || bytes.size() > maximum_save_bytes ||
+        !std::equal(career_magic.begin(), career_magic.end(), bytes.begin()))
+        corrupt("Not a complete independent career save");
+    std::uint32_t version;
+    Reader header(bytes.subspan(8, 4));
+    header(version);
+    if (version != 1)
+        throw SaveError(SaveErrorKind::incompatible, "Unsupported independent career version");
+    std::uint32_t expected_crc;
+    Reader trailer(bytes.last(4));
+    trailer(expected_crc);
+    if (checksum(bytes.first(bytes.size() - 4)) != expected_crc)
+        corrupt("Career save checksum mismatch");
+    // Career v1 embeds the already qualified battle schema v2.
+    Reader r(bytes.subspan(12, bytes.size() - 16), 2);
+    SavedCareer saved{};
+    saved.format_version = version;
+    r(saved.generation, saved.state.content_id, saved.state.profile_content_id);
+    if (saved.state.content_id != expected_content_id ||
+        saved.state.profile_content_id != expected_profile_content_id)
+        throw SaveError(SaveErrorKind::incompatible, "Career content does not match loaded battle/profile data");
+    try {
+        r(saved.state.badges, saved.state.unlocked_commander_slots, saved.state.idle_headquarters,
+          saved.state.battle, saved.state.battle_slot);
+        if (!r.ended() || !saved.generation)
+            corrupt("Invalid career save framing");
+        validate_career_state(saved.state, definitions);
+    } catch (const std::exception &error) {
+        throw SaveError(SaveErrorKind::corrupt, std::string("Invalid saved career: ") + error.what());
     }
     return saved;
 }

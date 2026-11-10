@@ -5,12 +5,14 @@
 #include <functional>
 
 namespace ew4::persistence {
-struct LoadedGame {
-    std::optional<SavedGame> saved;
+template <class State> struct LoadedSnapshot {
+    std::optional<SavedSnapshot<State>> saved;
     bool recovered_from_corruption = false;
     bool interrupted_write_present = false;
     std::vector<std::string> diagnostics;
 };
+using LoadedGame = LoadedSnapshot<runtime::GameState>;
+using LoadedCareer = LoadedSnapshot<runtime::CareerState>;
 enum class SaveStage { pending_written, pending_flushed, committed };
 using SaveObserver = std::function<void(SaveStage)>;
 
@@ -22,4 +24,9 @@ LoadedGame load_game(const std::filesystem::path &directory, std::string_view co
 std::uint64_t save_game(const std::filesystem::path &directory, const runtime::GameState &state,
                         const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
                         const SaveObserver &observer = {});
+LoadedCareer load_career(const std::filesystem::path &directory, std::string_view content_id,
+                         std::string_view profile_content_id, const rules::CombatDefinitions &definitions);
+std::uint64_t save_career(const std::filesystem::path &directory, const runtime::CareerState &state,
+                          const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
+                          const SaveObserver &observer = {});
 } // namespace ew4::persistence
