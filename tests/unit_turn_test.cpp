@@ -324,7 +324,7 @@ struct NaturalReader {
         require(profile != nullptr,"Captured army missing from catalog");
         const auto& army = catalog.definitions.armies.at(profile->definition_index);
         const std::array<int,11> actual{army.type,static_cast<int>(army.category),army.grade,army.base_strength,army.movement,
-                                      army.minimum_attack,army.maximum_attack,army.weapon,army.minimum_range,army.maximum_range,profile->consumption};
+                                      army.minimum_attack,army.maximum_attack,army.weapon,army.minimum_range,army.maximum_range,army.consumption};
         require(actual == definition,"Captured army disagrees with catalog");
         CombatUnitSnapshot value{};
         value.definition_index = profile->definition_index;

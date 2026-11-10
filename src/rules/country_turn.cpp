@@ -1,0 +1,166 @@
+#include "rules/country_turn.hpp"
+#include "rules/attack_targets.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+namespace ew4::rules {
+namespace {
+int add_word(int left, int right) {
+    return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(left) + static_cast<std::uint32_t>(right));
+}
+int scale_income(int value, float multiplier) {
+    const float product = static_cast<float>(value) * multiplier;
+    // Out-of-range conversion differs across original ABIs; never invoke C++ UB
+    // or disguise an unsupported value as zero income.
+    if (!std::isfinite(product) || product < -2147483648.0f || product >= 2147483648.0f) {
+        throw std::overflow_error("Income conversion exceeds signed 32-bit range");
+    }
+    return static_cast<int>(product);
+}
+int technology_income(int level, int step) {
+    return level >= 1 && level <= 3 ? level * step : 0;
+}
+int credit(int balance, int amount) {
+    return std::clamp(add_word(balance,amount),0,9999);
+}
+void consume_food(CombatCountrySnapshot& country, int consumption) {
+    const int food = country.resources.food;
+    if (consumption <= food) {
+        country.resources.food = std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(food) - static_cast<std::uint32_t>(consumption));
+        country.morale_pressure = 0;
+        return;
+    }
+    const float supplied = static_cast<float>(food) / static_cast<float>(consumption);
+    if (supplied >= 0.75f) country.morale_pressure = 1;
+    else if (supplied >= 0.5f) country.morale_pressure = 2;
+    else if (supplied >= 0.25f) country.morale_pressure = 3;
+    else country.morale_pressure = 4;
+    country.resources.food = 0;
+}
+bool expands(const CombatTileSnapshot& tile) {
+    if (!tile.construction) return false;
+    const auto& building = *tile.construction;
+    return (building.type == 0 && building.level > 3)
+        || (building.type == 1 && building.level > 2)
+        || (building.type == 2 && building.level > 1);
+}
+} // namespace
+
+float commander_income_multiplier(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions) {
+    if (!unit.commander) return 1.0f;
+    float multiplier = 1.0f;
+    if (commander_has_skill(definitions,unit,24)) multiplier = 1.8f;
+    else if (commander_has_skill(definitions,unit,23)) multiplier = 1.4f;
+    // Original chooses the greatest matching equipment value, then max with
+    // the skill multiplier. The business ability and target category are unused.
+    for (const int id : unit.commander->items) {
+        if (id < 0) continue;
+        const auto& item = definitions.items.at(id);
+        if (item.function == 3) multiplier = std::max(multiplier,static_cast<float>(item.value) / 100.0f);
+    }
+    return multiplier;
+}
+
+ResourceAmounts tile_income(const CombatTileSnapshot& tile, const CombatDefinitions& definitions) {
+    ResourceAmounts result{};
+    if (tile.construction) {
+        const auto& building = *tile.construction;
+        const auto& levels = definitions.construction_income.at(building.type);
+        if (building.level > 0 && static_cast<std::size_t>(building.level) <= levels.size()) {
+            result = levels.at(static_cast<std::size_t>(building.level - 1));
+        }
+        if (building.type == 0 && building.capital_id >= 0) {
+            const auto capital = definitions.capital_tax.find(building.capital_id);
+            if (capital != definitions.capital_tax.end()) result.money = capital->second;
+        }
+    }
+    if (tile.unit && tile.unit->commander) {
+        const float multiplier = commander_income_multiplier(*tile.unit,definitions);
+        result.money = scale_income(result.money,multiplier);
+        result.industry = scale_income(result.industry,multiplier);
+        result.food = scale_income(result.food,multiplier);
+    }
+    return result;
+}
+
+ResourceAmounts country_income(const CombatSnapshot& position, const CombatDefinitions& definitions, int country_id) {
+    const auto& country = position.countries.at(country_id);
+    ResourceAmounts result{};
+    for (int id : country.territory_order) {
+        const auto income = tile_income(position.tiles.at(static_cast<std::size_t>(id)),definitions);
+        result.money = add_word(result.money,income.money);
+        result.industry = add_word(result.industry,income.industry);
+        result.food = add_word(result.food,income.food);
+    }
+    result.money = add_word(scale_income(result.money,country.income_multiplier),technology_income(country.income_technology.money,20));
+    result.industry = add_word(scale_income(result.industry,country.income_multiplier),technology_income(country.income_technology.industry,10));
+    result.food = add_word(result.food,technology_income(country.income_technology.food,10));
+    return result;
+}
+
+int country_food_consumption(const CombatSnapshot& position, const CombatDefinitions& definitions, int country_id) {
+    int total = 0;
+    for (int id : position.countries.at(country_id).territory_order) {
+        const auto& unit = position.tiles.at(static_cast<std::size_t>(id)).unit;
+        if (unit && !commander_has_skill(definitions,*unit,22)) {
+            total = add_word(total,definitions.armies.at(unit->definition_index).consumption);
+        }
+    }
+    return total;
+}
+
+CountryTurnStart begin_country_turn(CombatSnapshot& position, const CombatDefinitions& definitions, int country_id, int round) {
+    validate_territory_order(position);
+    auto next = position;
+    auto& country = next.countries.at(country_id);
+    CountryTurnStart result;
+    country.turn_started = true;
+    country.turn_flag78 = false;
+    if (round > 1) {
+        result.income = country_income(next,definitions,country_id);
+        country.resources.money = credit(country.resources.money,result.income.money);
+        country.resources.industry = credit(country.resources.industry,result.income.industry);
+        country.resources.food = credit(country.resources.food,result.income.food);
+        result.food_consumed = country_food_consumption(next,definitions,country_id);
+        consume_food(country,result.food_consumed);
+    }
+    // Never hold an iterator into territory_order while expansion appends to it.
+    for (std::size_t cursor = 0; cursor < country.territory_order.size(); ++cursor) {
+        const int id = country.territory_order[cursor];
+        auto& tile = next.tiles.at(static_cast<std::size_t>(id));
+        if (expands(tile)) {
+            for (int neighbor : next.grid.neighbors(id)) {
+                if (neighbor < 0) continue;
+                const auto& adjacent = next.tiles.at(static_cast<std::size_t>(neighbor));
+                if (!adjacent.active || adjacent.terrain_id == 1 || adjacent.unit || adjacent.objective != 0) continue;
+                if (adjacent.construction && adjacent.construction->type != 4) continue;
+                if (const auto change = change_territory_owner(next,neighbor,country_id)) {
+                    result.territory_changes.push_back(*change);
+                }
+            }
+        }
+        if (tile.construction) tile.construction->used = false;
+        if (tile.unit) result.refreshed_units.emplace_back(id,begin_unit_turn(*tile.unit,definitions,country,round));
+    }
+    refresh_country_attack_cache(next,definitions,country_id);
+    position = std::move(next);
+    return result;
+}
+
+void finish_country_turn(CombatSnapshot& position, const CombatDefinitions& definitions, int country_id, BattleRandom& random) {
+    validate_territory_order(position);
+    auto next = position;
+    auto next_random = random;
+    auto& country = next.countries.at(country_id);
+    for (int id : country.territory_order) finish_tile_turn(next,definitions,id,next_random);
+    for (auto& cooldown : country.card_cooldowns) if (cooldown > 0) --cooldown;
+    country.turn_started = false;
+    position = std::move(next);
+    random = next_random;
+}
+
+} // namespace ew4::rules

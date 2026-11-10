@@ -63,7 +63,7 @@ rules::CommanderSnapshot CombatCatalog::make_scenario_commander(std::int32_t id)
 
 CombatCatalog read_combat_catalog(std::istream& stream) {
     expect(stream, "EW4-COMBAT-CATALOG");
-    require(read<int>(stream) == 3, "Combat catalog version 3 required (construction supply)");
+    require(read<int>(stream) == 4, "Combat catalog version 4 required (construction income and capitals)");
     CombatCatalog result;
     auto& definitions = result.definitions;
     for (int sets = section(stream, "ARMY_SETS"); sets > 0; --sets) {
@@ -84,12 +84,12 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
             army.weapon = read<int>(stream);
             army.minimum_range = read<int>(stream);
             army.maximum_range = read<int>(stream);
-            profile.consumption = read<int>(stream);
+            army.consumption = read<int>(stream);
             require(army.type >= 0 && army.type < 22 && army.grade >= 0 && army.grade < 3,
                     "Invalid army type or grade in catalog");
             require(category >= 0 && category <= 4 && army.weapon >= 0 && army.weapon <= 5,
                     "Invalid army category or weapon in catalog");
-            require(army.base_strength > 0 && army.movement >= 0 && profile.consumption >= 0,
+            require(army.base_strength > 0 && army.movement >= 0 && army.consumption >= 0,
                     "Invalid army strength, movement or consumption in catalog");
             require(army.minimum_attack >= 0 && army.maximum_attack >= 0 && army.minimum_range >= 0
                     && army.maximum_range >= army.minimum_range, "Invalid army attack or range in catalog");
@@ -167,6 +167,25 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
         require(definitions.construction_supply.emplace(id,std::move(levels)).second, "Duplicate construction supply type");
     }
     require(definitions.construction_supply.size() == definitions.construction_avoid.size(), "Missing construction supply");
+    for (int remaining = section(stream, "CONSTRUCTION_INCOME"); remaining > 0; --remaining) {
+        const auto id = read<int>(stream);
+        std::vector<rules::ResourceAmounts> levels;
+        for (int left = count(stream); left > 0; --left) {
+            const auto money = read<int>(stream);
+            const auto industry = read<int>(stream);
+            const auto food = read<int>(stream);
+            levels.push_back({money,industry,food});
+        }
+        require(definitions.construction_avoid.contains(id)
+                && levels.size() == definitions.construction_avoid.at(id).size(), "Income levels differ from construction definition");
+        require(definitions.construction_income.emplace(id,std::move(levels)).second, "Duplicate construction income type");
+    }
+    require(definitions.construction_income.size() == definitions.construction_avoid.size(), "Missing construction income");
+    for (int remaining = section(stream, "CAPITALS"); remaining > 0; --remaining) {
+        const auto id = read<int>(stream);
+        const auto tax = read<int>(stream);
+        require(id >= 0 && definitions.capital_tax.emplace(id,tax).second, "Invalid or duplicate capital ID");
+    }
     for (int remaining = section(stream, "INSTALLATIONS"); remaining > 0; --remaining) {
         const auto id = read<int>(stream);
         require(id >= 0 && id <= 2, "Invalid installation ID");

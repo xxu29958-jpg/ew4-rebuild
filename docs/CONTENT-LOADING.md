@@ -38,7 +38,7 @@
 
 ## 自研数据与真实消费者
 
-`tools/compile_combat_catalog.py`当前导出`EW4-COMBAT-CATALOG 3`；`src/content/combat_catalog.*`以C++20读取。覆盖369条兵种、588名将领、228件物品、7种地形类型、10个地形ID及59个variant的n、5种建筑的20个等级及3种工事。v3增加建筑supply，并把兵种基础兵力/移动的权威定义供加载和回合共用；动态将领保留军衔、爵位。详见[UNIT-TURN.md](UNIT-TURN.md)。只导入已分类字段；数量代表加载覆盖，不代表全部功能语义验收。
+`tools/compile_combat_catalog.py`当前导出`EW4-COMBAT-CATALOG 4`；`src/content/combat_catalog.*`以C++20读取。覆盖369条兵种、588名将领、228件物品、7种地形类型、10个地形ID及59个variant的n、5种建筑的20个等级及3种工事。v4在v3建筑supply基础上加入三资源收益和12项首都税，并将兵种粮耗移到唯一ArmyDefinition；国家回合直接消费这些定义。详见[COUNTRY-TURN.md](COUNTRY-TURN.md)。旧v3需从保留XML重新导出，原文件保留。只导入已分类字段；数量代表加载覆盖，不代表全部功能语义验收。
 
 别名共享同一份不可变兵种定义。缺失国家按已证实规则回退others；缺失等级返回空；越界类型/等级、重复ID、别名断链、将领引用缺失物品、截断及尾随数据明确失败。格式中军衔、爵位、训练和地形移动费用已保存，尚未接入完整成长/移动消费者。
 

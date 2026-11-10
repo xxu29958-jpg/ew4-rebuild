@@ -52,14 +52,6 @@ bool medal_roll(int damage,const CombatTileSnapshot& target,PlatformRandom& rand
     if (damage < 35) return roll > 87;
     return roll > 82;
 }
-void refresh_attack_cache(CombatSnapshot& position,const CombatDefinitions& definitions,int country_id) {
-    for (int id : position.countries.at(country_id).territory_order) {
-        auto& unit = position.tiles.at(static_cast<std::size_t>(id)).unit;
-        if (unit && has_available_action(position,id)) {
-            unit->attack_available_cached = !attack_targets(position,definitions,id).empty();
-        }
-    }
-}
 
 AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definitions,const AttackCommand& command,
                     BattleRulesContext& battle,HeadquartersState& headquarters,BattleRandom& random,PlatformRandom& platform) {
@@ -132,7 +124,7 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
     const bool defender_died = result.damage_steps.back().result.died;
     if (defender_died) {
         record_kill(attacker_country(),defend_type.type);
-        refresh_attack_cache(position,definitions,attacking_country);
+        refresh_country_attack_cache(position,definitions,attacking_country);
         award_refresh(attacker_country(),battle.game_mode,kill_value(defender,definitions),attacking_country,
                       command.source,headquarters,result);
     } else {

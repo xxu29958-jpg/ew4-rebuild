@@ -24,8 +24,8 @@ struct Synthetic {
     reference::WorldMap world{3, 2, std::vector<std::array<std::byte, 12>>(6)};
     reference::BattleData battle{};
     Synthetic() {
-        catalog.definitions.armies.push_back({0, rules::ArmyCategory::infantry, 0, 1, 5, 0, 1, 1, 100, 6});
-        catalog.army_sets["others"][{0, 0}] = {0, 1};
+        catalog.definitions.armies.push_back({0, rules::ArmyCategory::infantry, 0, 1, 5, 0, 1, 1, 100, 6, 1});
+        catalog.army_sets["others"][{0, 0}] = {0};
         catalog.commander_profiles[900] = {2, 1, 0, {0, 0, 0, 0, 0, 0, 3}, {-1, -1}};
         catalog.definitions.commanders[900] = {{-1, -1, -1, -1}};
         catalog.definitions.terrain_type_by_id = {{0, 0}, {2, 3}, {8, 5}};
@@ -59,6 +59,28 @@ void rejects(const Synthetic& data, const std::string& expected) {
 }
 
 void embedded() {
+    {
+        Synthetic economy;
+        auto& country = economy.battle.countries[0];
+        put(country.base,0,777);put(country.base,4,888);put(country.base,8,999);
+        put(country.base,56,0x3fa00000); // float32 1.25, independent of runtime conversion.
+        put(country.base,156,1);put(country.base,160,3);put(country.base,164,2);
+        country.saved_extension.emplace();
+        auto& extra = *country.saved_extension;
+        for (int slot = 0; slot < 47; ++slot) put(extra,56 + slot * 4,slot == 11 ? -1 : slot + 1);
+        extra[245] = std::byte{1};extra[246] = std::byte{1};
+        economy.catalog.definitions.construction_avoid[0] = {3};
+        economy.battle.tile_overlays.resize(1);
+        auto& overlay = economy.battle.tile_overlays[0].raw;
+        overlay[5] = std::byte{1};overlay[8] = std::byte{5};overlay[9] = std::byte{255};overlay[15] = std::byte{1};
+        const auto loaded = economy.load();
+        const auto& actual = loaded.countries.at(0);
+        require(actual.resources == rules::ResourceAmounts{777,888,999} && actual.income_multiplier == 1.25f
+                && actual.income_technology == rules::ResourceAmounts{3,2,1},"Saved economic fields loaded from wrong offsets");
+        for (int slot = 0; slot < 47; ++slot) require(actual.card_cooldowns[slot] == (slot == 11 ? -1 : slot + 1),"Saved cooldown slot displaced");
+        require(actual.turn_started && actual.turn_flag78 && loaded.tiles[0].construction->capital_id == 5
+                && loaded.tiles[0].construction->used,"Saved country/building flags lost");
+    }
     Synthetic data;
     const auto raw = data.battle.armies[0].raw;
     auto position = data.load();
@@ -296,7 +318,7 @@ void original(char** argv) {
         const auto owner = position.tiles.at(static_cast<std::size_t>(id)).country.value();
         const auto* profile = catalog.find_army(saved.battle.countries.at(static_cast<std::size_t>(owner)).army_country_name(), army.type, army.grade);
         const std::array<int, 17> fields{army.type, static_cast<int>(army.category), army.grade, army.base_strength, army.movement,
-            army.minimum_attack, army.maximum_attack, army.weapon, army.minimum_range, army.maximum_range, profile->consumption,
+            army.minimum_attack, army.maximum_attack, army.weapon, army.minimum_range, army.maximum_range, army.consumption,
             unit.strength, unit.maximum_strength, unit.morale, unit.veteran_level, unit.fort_cooldown, unit.movement};
         for (const auto value : fields) equal(value == read<int>(expected), "Definition/loaded field");
         const int general = read<int>(expected);

@@ -24,6 +24,7 @@ struct ArmyDefinition {
     std::int32_t maximum_range;
     std::int32_t base_strength = 0;
     std::int32_t movement = 0;
+    std::int32_t consumption = 0;
 };
 
 struct CommanderDefinition { std::array<std::int32_t, 4> skills; };
@@ -31,6 +32,12 @@ struct ItemDefinition {
     std::int32_t function;
     std::int32_t value;
     std::int32_t target_category; // -1 = all. Only applicable consumers filter it.
+};
+struct ResourceAmounts {
+    std::int32_t money = 0;
+    std::int32_t industry = 0;
+    std::int32_t food = 0;
+    bool operator==(const ResourceAmounts&) const = default;
 };
 
 // Content data only. IDs are retained; missing referenced definitions fail
@@ -45,6 +52,8 @@ struct CombatDefinitions {
     std::map<std::int32_t, std::vector<std::int32_t>> construction_avoid;
     std::map<std::int32_t, std::vector<std::int32_t>> construction_supply;
     std::map<std::int32_t, DefensePenalties> installation_penalties;
+    std::map<std::int32_t, std::vector<ResourceAmounts>> construction_income;
+    std::map<std::int32_t, std::int32_t> capital_tax;
 };
 
 struct CommanderSnapshot {
@@ -97,7 +106,7 @@ struct CombatCountrySnapshot {
     std::int32_t relationship_group;
     bool ai_controlled;
     float defense_bonus;
-    // Original country +0x2c, serialized +176. Producer still under study.
+    // Original country +0x2c, serialized +176. Food shortage severity 0..4.
     std::int32_t morale_pressure = 0;
     // Ordered index of tile.country, not a second ownership authority. Claims
     // erase from the old list and append to the new one. Order affects turns.
@@ -108,8 +117,19 @@ struct CombatCountrySnapshot {
     std::string name{}; // Serialized country name, used by named trigger effects.
     std::array<std::int32_t,22> kills_by_type{}; // Runtime +0x178; cumulative consumer remains separate.
     bool last_command_instant = false; // Runtime +0x57; affects rewards as well as visuals.
+    ResourceAmounts resources{}; // Decoded authoritative values, no XOR storage in the new runtime.
+    float income_multiplier = 1.0f; // +0x24 / serialized float32 +56; money and industry only.
+    ResourceAmounts income_technology{}; // Levels: money +0x22c, industry +0x230, food +0x228.
+    std::array<std::int32_t,47> card_cooldowns{}; // +0x7c / serialized +236.
+    bool turn_started = false; // +0x77 / serialized byte425.
+    bool turn_flag78 = false; // Serialized byte426; begin clears, other producers unclassified.
 };
-struct ConstructionSnapshot { std::int32_t type; std::int32_t level; };
+struct ConstructionSnapshot {
+    std::int32_t type;
+    std::int32_t level;
+    std::int32_t capital_id = -1; // +0x18 / overlay signed byte8.
+    bool used = false; // +0x1c / overlay byte15; begin clears.
+};
 struct CombatTileSnapshot {
     bool active = false;
     std::int32_t terrain_id = 0;

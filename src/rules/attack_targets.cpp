@@ -70,4 +70,12 @@ std::vector<std::int32_t> attack_targets(const CombatSnapshot& position,
     return result;
 }
 
+void refresh_country_attack_cache(CombatSnapshot& position, const CombatDefinitions& definitions, int country_id) {
+    for (int id : position.countries.at(country_id).territory_order) {
+        auto& unit = position.tiles.at(static_cast<std::size_t>(id)).unit;
+        if (unit && has_available_action(position,id)) {
+            unit->attack_available_cached = !attack_targets(position,definitions,id).empty();
+        }
+    }
+}
 } // namespace ew4::rules

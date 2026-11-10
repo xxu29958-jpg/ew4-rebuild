@@ -28,7 +28,7 @@ PENALTIES = ["penalty_infantry", "penalty_cavalry", "penalty_artillery"]
 
 
 def compile_catalog(assets, output):
-    lines = ["EW4-COMBAT-CATALOG 3"]
+    lines = ["EW4-COMBAT-CATALOG 4"]
 
     def row(*values):
         tokens = [str(value) for value in values]
@@ -94,6 +94,15 @@ def compile_catalog(assets, output):
         levels = list(construction)
         row(CONSTRUCTIONS[construction.attrib["type"]], len(levels),
             *(int(level.attrib["supply"]) for level in levels))
+    row("CONSTRUCTION_INCOME", len(constructions))
+    for construction in constructions:
+        levels = list(construction)
+        values = [value for level in levels for value in numbers(level, ["tax", "industry", "food"])]
+        row(CONSTRUCTIONS[construction.attrib["type"]], len(levels), *values)
+    capitals = xml("def_capital.xml")
+    row("CAPITALS", len(capitals))
+    for capital in capitals:
+        row(*numbers(capital, ["id", "tax"]))
     installations = xml("def_installation.xml")
     row("INSTALLATIONS", len(installations))
     for installation in installations:

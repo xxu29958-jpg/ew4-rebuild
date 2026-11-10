@@ -15,6 +15,7 @@ add_library(ew4_rules STATIC
     src/rules/morale.cpp
     src/rules/fire.cpp
     src/rules/unit_turn.cpp
+    src/rules/country_turn.cpp
     src/rules/movement.cpp
     src/rules/movement_action.cpp
     src/rules/territory.cpp
@@ -57,6 +58,22 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(country-turn-test tests/country_turn_test.cpp)
+    target_include_directories(country-turn-test PRIVATE tools)
+    target_link_libraries(country-turn-test PRIVATE ew4_content)
+    add_test(NAME country-turn-atomicity COMMAND country-turn-test)
+    set(EW4_COUNTRY_TURN_MATRIX "" CACHE FILEPATH "Private original country start/end observations")
+    if(EW4_COUNTRY_TURN_MATRIX)
+        add_test(NAME original-country-turn COMMAND country-turn-test "${EW4_COUNTRY_TURN_MATRIX}")
+    endif()
+    set(EW4_COUNTRY_ECONOMY_NATURAL "" CACHE FILEPATH "Private original loaded economy queries")
+    if(EW4_COUNTRY_ECONOMY_NATURAL)
+        if(NOT EW4_COMBAT_CATALOG OR NOT EW4_POSITION_WORLD OR NOT EW4_MOVEMENT_SAVE)
+            message(FATAL_ERROR "Natural economy requires catalog, world and initial movement save")
+        endif()
+        add_test(NAME loaded-natural-economy COMMAND country-turn-test "${EW4_COUNTRY_ECONOMY_NATURAL}"
+                 "${EW4_COMBAT_CATALOG}" "${EW4_POSITION_WORLD}" "${EW4_MOVEMENT_SAVE}")
+    endif()
     add_executable(attack-action-test tests/attack_action_test.cpp)
     target_link_libraries(attack-action-test PRIVATE ew4_rules)
     add_test(NAME attack-command-atomicity COMMAND attack-action-test)

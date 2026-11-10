@@ -11,7 +11,6 @@ namespace ew4::content {
 
 struct ArmyProfile {
     std::size_t definition_index;
-    std::int32_t consumption;
 };
 
 struct CommanderProfile {

@@ -131,8 +131,19 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
                                  CombatCountrySnapshot{binary::i32(record.base, 16), record.control_word() != 0, defense, binary::i32(record.base, 176)});
         result.countries.at(static_cast<int>(id)).survival_mode = binary::i32(record.base, 20);
         result.countries.at(static_cast<int>(id)).name = record.country_name();
+        auto& country = result.countries.at(static_cast<int>(id));
+        country.resources = {record.money(),record.industry(),record.food()};
+        country.income_multiplier = std::bit_cast<float>(binary::u32(record.base,56));
+        if (!std::isfinite(country.income_multiplier)) throw std::invalid_argument("Nonfinite country income multiplier");
+        country.income_technology = {binary::i32(record.base,160),binary::i32(record.base,164),binary::i32(record.base,156)};
         if (record.saved_extension) {
             result.countries.at(static_cast<int>(id)).capture_warning_issued = byte((*record.saved_extension)[247]) != 0;
+            const auto& extra = *record.saved_extension;
+            for (std::size_t slot = 0; slot < country.card_cooldowns.size(); ++slot) {
+                country.card_cooldowns[slot] = binary::i32(extra,56 + slot * 4);
+            }
+            country.turn_started = byte(extra[245]) != 0;
+            country.turn_flag78 = byte(extra[246]) != 0;
         }
     }
     const auto& header = battle.header;
@@ -161,7 +172,7 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
         if (construction != 255) {
             const auto& levels = catalog.definitions.construction_avoid.at(construction);
             if (level < 1 || static_cast<std::size_t>(level) > levels.size()) throw std::invalid_argument("Invalid construction level");
-            tile.construction = ConstructionSnapshot{construction, level};
+            tile.construction = ConstructionSnapshot{construction, level, binary::i8(overlay.raw[8]), byte(overlay.raw[15]) != 0};
         }
         const int installation = byte(overlay.raw[9]);
         if (installation != 255) {
