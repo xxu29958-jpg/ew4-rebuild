@@ -17,6 +17,7 @@ add_library(ew4_rules STATIC
     src/rules/unit_turn.cpp
     src/rules/country_turn.cpp
     src/rules/battle_turn.cpp
+    src/rules/ai_tactics.cpp
     src/rules/movement.cpp
     src/rules/movement_action.cpp
     src/rules/territory.cpp
@@ -59,6 +60,13 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(ai-tactics-test tests/ai_tactics_test.cpp)
+    target_link_libraries(ai-tactics-test PRIVATE ew4_rules)
+    add_test(NAME ai-tactics-and-actions COMMAND ai-tactics-test)
+    set(EW4_AI_TACTICS_MATRIX "" CACHE FILEPATH "Private original AI candidate observations")
+    if(EW4_AI_TACTICS_MATRIX)
+        add_test(NAME original-ai-tactics COMMAND ai-tactics-test "${EW4_AI_TACTICS_MATRIX}")
+    endif()
     add_executable(battle-turn-test tests/battle_turn_test.cpp)
     target_include_directories(battle-turn-test PRIVATE tools)
     target_link_libraries(battle-turn-test PRIVATE ew4_content)

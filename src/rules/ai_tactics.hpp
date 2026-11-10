@@ -1,0 +1,50 @@
+#pragma once
+
+#include "rules/movement.hpp"
+#include <span>
+
+namespace ew4::rules {
+
+// Original AI search rectangle, with exclusive right/bottom edges. It is a
+// scenario fact; callers must not substitute the currently visible viewport.
+struct AiSearchBounds { int left; int top; int right; int bottom; };
+enum class AiCategory { wait = 0x1000, tactical_move = 0x2000, attack = 0x3000, strategic_move = 0x4000 };
+struct AiUnitRequest {
+    int source;
+    std::vector<AiCategory> categories;
+};
+struct AiCandidate {
+    int first = -1;
+    int second = -1;
+    int score = 0;
+    bool operator==(const AiCandidate&) const = default;
+};
+enum class AiPlanKind { card = 0x10010, move_or_wait = 0x10020, attack = 0x10030,
+                        move_attack = 0x10040, move_card = 0x10050, commander = 0x10060 };
+struct AiPlan {
+    int card = -1;
+    int source = -1;
+    int intermediate = -1;
+    int destination = -1;
+    AiPlanKind kind = AiPlanKind::move_or_wait;
+};
+
+// First eligible unit in the authoritative territory order, not the best unit
+// in the whole army. An eligible unknown behavior may request no categories.
+std::optional<AiUnitRequest> first_ai_unit(const CombatSnapshot& position, int country);
+int ai_tile_value(const CombatTileSnapshot& tile);
+int ai_effective_strength(const CombatTileSnapshot& tile, const CombatDefinitions& definitions);
+int ai_nearby_threat(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                     int source, AiSearchBounds bounds);
+int ai_attack_value(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                    int source, int target);
+
+// Raw candidate-generation stage. Uses the existing movement and attack
+// queries. Strategic movement and production remain explicit coverage gaps.
+std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position,
+    const CombatDefinitions& definitions, int active_country, int source,
+    AiSearchBounds bounds, AiCategory category);
+AiPlan select_ai_candidate(const CombatSnapshot& position, int source,
+                           std::span<const AiCandidate> candidates);
+
+} // namespace ew4::rules

@@ -96,3 +96,5 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 国家与整轮最新构建输入：`EW4_COUNTRY_TURN_MATRIX`、`EW4_COUNTRY_ECONOMY_NATURAL`见COUNTRY-TURN；`EW4_BATTLE_TURN_MATRIX`与`EW4_ROUND_EVENTS_MATRIX`必须同时配置，分别指向instrumented-18/battle-turn-matrix-v1.txt和round-events-matrix-v3.txt。`EW4_BATTLE_TURN_NATURAL`指向同目录natural-battle-turn-v1.txt，另需v5目录、EW4_POSITION_WORLD和EW4_MOVEMENT_SAVE。当前全部私有输入配置下Windows有51项CTest；历史段落计数仅对应各自阶段。具体测试列表仍以本地配置为准。
 
 直接执行：`battle-turn-test`验证内嵌提示/原子性；`battle-turn-test <外层矩阵> <事件矩阵>`对照原库；`battle-turn-test <自然夹具> <v5目录> <europe.bin> <round8.sav>`核对加载定义与游标。三个运行方式的证据范围不同，不能互相代替。Android不配置主机私有测试路径时应将上述三个变量留空，构建独立ELF后显式推送专用AVD运行。ARM64本轮未运行，详见[BATTLE-TURN.md](BATTLE-TURN.md)。
+
+AI 战术对照配置 `EW4_AI_TACTICS_MATRIX=<绝对路径>/instrumented-19/ai-tactics-v1.txt`，执行 `ai-tactics-test <矩阵>`；无参数执行类别/选择边界和规划后实际移动/攻击结算。全部已有私有输入加这两项时为 53 项 CTest。Android 构建把该变量留空，另将独立 ELF 和矩阵推到本项目专用目录。该程序不加载原库；战略/生产及完整 AI 回合不在当前资格内，详见 [AI-TACTICS.md](AI-TACTICS.md)。

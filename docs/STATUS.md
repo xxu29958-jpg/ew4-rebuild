@@ -71,7 +71,9 @@
 
 整轮调度已复用国家端点，接入跨轮计数、保存中的国家序号、败亡通知/跳国、征服盟军收入调整和回合事件/对白确认接口。144次原外层调用、96条事件续执行序列、96条败亡更新序列与C++对照通过；336条对白定义及当前国家/标记从冻结来源加载核对。目录升v5；Windows51项CTest、Android x86_64七项运行通过，十种篡改预期拒绝；ARM64仍只有构建资格。人类提示的规则接口有静态链及自研流程断言，未宣称新自然对白UI资格。详见[BATTLE-TURN.md](BATTLE-TURN.md)与`battle-turn-validation.json`。
 
-没有独立可玩 APK。C++结构读取、随机算术和显式输入的伤害数值计算不等于完整游戏内核、存档兼容或迁移能力。未分类记录语义、原始游戏全功能清点、完整伤害公式与例外、AI决策、长局、完整征服、全部事件/成长/技能、性能P95与M0风险闭环均未完成。
+AI 战术候选已复用现有局面、移动和射程查询，接入地块/兵力/威胁/攻击评分、待机、直接攻击、战术移动及移动后攻击选择。160 组原版输入的 695 个有序候选、159 个守备计划对照通过；一个无可行动单位的国家也一致。Windows 53 项 CTest、Android x86_64 原版对照及真实移动/攻击消费链通过，四类篡改预期均拒绝；ARM64 只有构建。战略推进、生产与完整分步行动循环仍未完成。见 [AI-TACTICS.md](AI-TACTICS.md) 和 `ai-tactics-validation.json`。
+
+没有独立可玩 APK。已接通的 C++ 规则组件不等于完整游戏内核、存档兼容或迁移能力。未分类记录语义、原始游戏全功能清点、战斗例外、完整AI、长局、完整征服、全部事件/成长/技能、性能P95与M0风险闭环均未完成。
 
 手机原安装及私有存档保持原状；仅在独立 `/data/local/tmp/ew4-header-probe-20261110`、`ew4-combat-probe-20261110`、`ew4-content-probe-20261110`、`ew4-position-probe-20261110`、`ew4-target-probe-20261110`、`ew4-progression-probe-20261110`、`ew4-morale-probe-20261110` 、`ew4-fire-probe-20261110` 和 `ew4-turn-probe-20261110` 放置并执行不读取玩家数据的C++测试程序。原包非debuggable，不能用run-as取得手机私有存档。不能宣称已备份。原版动态观察只在隔离模拟器进行。
 
@@ -112,3 +114,5 @@ instrumented-17接续：原现场、PID11399、槽3/5/6保持，无新UI行动�
 
 
 instrumented-18接续：同一原版暂停现场、PID11399及槽3/5/6保持，未执行新UI操作。对白/序号查询的Frida会话已解除。外层原函数矩阵为battle-turn-matrix-v1.txt，事件/败亡为round-events-matrix-v3.txt，自然定义/游标为natural-battle-turn-v1.txt，目录为combat-catalog-v5.txt。自研测试ELF及数字输入位于`/data/local/tmp/ew4-battle-turn-20261110`；手机仍不可达。失败探针/采样/负例修正原样保留，见BATTLE-TURN。下一步接实际AI选择/提交循环；模式3、HQ成长和自研存档写回仍未完成。
+
+instrumented-19 当前现场取代上述进程记录：启动前模拟器已停止，重新冷启动本项目 AVD，槽3/5/6及原 SO 哈希保持；未启动原版 UI，旧未保存移动内存不再存在。专用模拟器仍运行，所有隔离探针已退出，无 Frida 会话，手机缺席。AI 矩阵 `ai-tactics-v1.txt`、独立验证 `runtime-validation-v1.json`；后续继续补齐阻塞完整回合的 AI 战略/生产和分步提交，不重建已有战斗/寻路组件。
