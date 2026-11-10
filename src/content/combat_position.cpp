@@ -144,6 +144,7 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
             }
             country.turn_started = byte(extra[245]) != 0;
             country.turn_flag78 = byte(extra[246]) != 0;
+            country.elimination_reported = byte(extra[244]) != 0;
         }
     }
     const auto& header = battle.header;
@@ -226,5 +227,12 @@ rules::BattleRulesContext initialize_battle_rules(const reference::BattleData& b
         }
     }
     return result;
+}
+rules::BattleTurnCursor initialize_battle_turn_cursor(const reference::SavedBattle& saved) {
+    const auto index = saved.header.current_country_index;
+    if (index >= saved.battle.countries.size() || index > static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
+        throw std::invalid_argument("Saved current country index is outside the country records");
+    }
+    return rules::BattleTurnCursor{static_cast<std::int32_t>(index)};
 }
 } // namespace ew4::content

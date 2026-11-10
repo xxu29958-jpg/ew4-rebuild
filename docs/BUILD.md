@@ -72,7 +72,7 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 
 `combat-inputs-test`默认验证五组从定义/局面到伤害的真实案例及合成例外；配置 `EW4_REFERENCE_COMBAT_INPUTS=<绝对夹具路径>` 后增加原版输入查询测试。该查询验证独立于局面加载对照。私有夹具生成、证据级别和未接通的运行链见 [COMBAT-INPUTS.md](COMBAT-INPUTS.md)。此生成器仅为测试适配，不是发行内容流水线。
 
-最新查询夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；目录当前为v3，在v2地形variant n基础上加入建筑supply，旧目录需从保留源重新导出。再配置EW4_POSITION_WORLD、EW4_POSITION_SAVE、EW4_POSITION_OBSERVATION及EW4_ATTACK_OBSERVATION后，连同下述经验、士气、火焰、单位回合、移动/抵达/国家矩阵与自然夹具及既有私有语料，当前Windows共42项CTest（包括下述死亡与平台随机对照）。测试列表以`ctest -N`与实际配置为准；未配置私有输入的内嵌测试不能取得原版对照资格。局面初始化及原版完整地图对照见 [POSITION-LOADING.md](POSITION-LOADING.md)。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
+最新查询夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；目录当前为v5，累积地形variant n、建筑supply/收入、首都税和对白定义，旧目录需从保留源重新导出。再配置EW4_POSITION_WORLD、EW4_POSITION_SAVE、EW4_POSITION_OBSERVATION及EW4_ATTACK_OBSERVATION后，连同下述经验、士气、火焰、单位回合、移动/抵达/国家矩阵与自然夹具及既有私有语料，当前Windows共42项CTest（包括下述死亡与平台随机对照）。测试列表以`ctest -N`与实际配置为准；未配置私有输入的内嵌测试不能取得原版对照资格。局面初始化及原版完整地图对照见 [POSITION-LOADING.md](POSITION-LOADING.md)。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
 
 攻击目标夹具用`python tools/export_attack_observation.py <原版查询.jsonl> <全新输出.txt>`导出；`attack-targets-test <目录> <世界地图> <冻结存档> <夹具>`执行完整比较。只运行无参数测试不证明原版列表一致。攻击标记、UI/AI消费者、异常与未接通的命令结算见[ATTACK-TARGETS.md](ATTACK-TARGETS.md)。
 
@@ -91,3 +91,8 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 死亡测试为`tile-damage-test [原版矩阵]`，CMake配置`EW4_DEATH_MATRIX=<绝对路径>/instrumented-15/death-matrix-v2.txt`；平台随机测试为`platform-random-test [Android libc输出]`，配置`EW4_PLATFORM_RANDOM=<绝对路径>/instrumented-15/platform-random-x86_64.txt`。均默认执行内嵌状态/异常检查，只有配置私有输入才执行原输出对照。原始探针、二次种子覆盖修正和资格边界见[TILE-DAMAGE.md](TILE-DAMAGE.md)。
 
 攻击集成为`attack-action-test [原版矩阵]`，配置`EW4_ATTACK_MATRIX=<绝对路径>/instrumented-16/attack-matrix-v6.txt`；无参数只验证拒绝/原子性。自然链用`python tools/export_attack_chain.py <instrumented-07/natural-settlement.jsonl> <全新输出>`导出，配置`EW4_ATTACK_CHAIN=<绝对路径>/instrumented-16/natural-attack-v3.txt`，复用目录、世界地图和EW4_POSITION_SAVE。直接运行`natural-attack-test <目录> <世界地图> <after-ai-turn.sav> <自然夹具>`。本轮在原42项基础上新增3项，Windows共45项CTest通过；Android x86_64运行矩阵与自然链通过，ARM64仅完成构建、因手机离线尚未执行。具体覆盖/限制见[COMBAT-SETTLEMENT.md](COMBAT-SETTLEMENT.md)。
+
+
+国家与整轮最新构建输入：`EW4_COUNTRY_TURN_MATRIX`、`EW4_COUNTRY_ECONOMY_NATURAL`见COUNTRY-TURN；`EW4_BATTLE_TURN_MATRIX`与`EW4_ROUND_EVENTS_MATRIX`必须同时配置，分别指向instrumented-18/battle-turn-matrix-v1.txt和round-events-matrix-v3.txt。`EW4_BATTLE_TURN_NATURAL`指向同目录natural-battle-turn-v1.txt，另需v5目录、EW4_POSITION_WORLD和EW4_MOVEMENT_SAVE。当前全部私有输入配置下Windows有51项CTest；历史段落计数仅对应各自阶段。具体测试列表仍以本地配置为准。
+
+直接执行：`battle-turn-test`验证内嵌提示/原子性；`battle-turn-test <外层矩阵> <事件矩阵>`对照原库；`battle-turn-test <自然夹具> <v5目录> <europe.bin> <round8.sav>`核对加载定义与游标。三个运行方式的证据范围不同，不能互相代替。Android不配置主机私有测试路径时应将上述三个变量留空，构建独立ELF后显式推送专用AVD运行。ARM64本轮未运行，详见[BATTLE-TURN.md](BATTLE-TURN.md)。

@@ -45,7 +45,7 @@ SaveHeader read_save_header(std::span<const std::byte> bytes) {
     result.camera_x = read_f32(bytes, 52);
     result.camera_y = read_f32(bytes, 56);
     result.camera_scale = read_f32(bytes, 60);
-    result.unresolved_word_64 = read_u32(bytes, 64);
+    result.current_country_index = read_u32(bytes, 64);
     result.game_round = read_u32(bytes, 68);
     result.collect_medal = read_u32(bytes, 72);
     for (std::size_t index = 0; index < result.local_year_month_day_hour_minute.size(); ++index) {

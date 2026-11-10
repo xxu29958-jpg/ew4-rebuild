@@ -16,6 +16,7 @@ add_library(ew4_rules STATIC
     src/rules/fire.cpp
     src/rules/unit_turn.cpp
     src/rules/country_turn.cpp
+    src/rules/battle_turn.cpp
     src/rules/movement.cpp
     src/rules/movement_action.cpp
     src/rules/territory.cpp
@@ -58,6 +59,26 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(battle-turn-test tests/battle_turn_test.cpp)
+    target_include_directories(battle-turn-test PRIVATE tools)
+    target_link_libraries(battle-turn-test PRIVATE ew4_content)
+    add_test(NAME battle-turn-prompts COMMAND battle-turn-test)
+    set(EW4_BATTLE_TURN_MATRIX "" CACHE FILEPATH "Private original outer scheduler observations")
+    set(EW4_ROUND_EVENTS_MATRIX "" CACHE FILEPATH "Private original round event and elimination observations")
+    if(EW4_BATTLE_TURN_MATRIX OR EW4_ROUND_EVENTS_MATRIX)
+        if(NOT EW4_BATTLE_TURN_MATRIX OR NOT EW4_ROUND_EVENTS_MATRIX)
+            message(FATAL_ERROR "Battle turn comparison requires both scheduler and event matrices")
+        endif()
+        add_test(NAME original-battle-turn COMMAND battle-turn-test "${EW4_BATTLE_TURN_MATRIX}" "${EW4_ROUND_EVENTS_MATRIX}")
+    endif()
+    set(EW4_BATTLE_TURN_NATURAL "" CACHE FILEPATH "Private original dialogue and turn cursor queries")
+    if(EW4_BATTLE_TURN_NATURAL)
+        if(NOT EW4_COMBAT_CATALOG OR NOT EW4_POSITION_WORLD OR NOT EW4_MOVEMENT_SAVE)
+            message(FATAL_ERROR "Natural battle turn comparison requires catalog, world and save")
+        endif()
+        add_test(NAME loaded-natural-battle-turn COMMAND battle-turn-test "${EW4_BATTLE_TURN_NATURAL}"
+                 "${EW4_COMBAT_CATALOG}" "${EW4_POSITION_WORLD}" "${EW4_MOVEMENT_SAVE}")
+    endif()
     add_executable(country-turn-test tests/country_turn_test.cpp)
     target_include_directories(country-turn-test PRIVATE tools)
     target_link_libraries(country-turn-test PRIVATE ew4_content)

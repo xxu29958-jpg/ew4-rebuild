@@ -63,7 +63,7 @@ rules::CommanderSnapshot CombatCatalog::make_scenario_commander(std::int32_t id)
 
 CombatCatalog read_combat_catalog(std::istream& stream) {
     expect(stream, "EW4-COMBAT-CATALOG");
-    require(read<int>(stream) == 4, "Combat catalog version 4 required (construction income and capitals)");
+    require(read<int>(stream) == 5, "Combat catalog version 5 required (round dialogue definitions)");
     CombatCatalog result;
     auto& definitions = result.definitions;
     for (int sets = section(stream, "ARMY_SETS"); sets > 0; --sets) {
@@ -190,6 +190,15 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
         const auto id = read<int>(stream);
         require(id >= 0 && id <= 2, "Invalid installation ID");
         require(definitions.installation_penalties.emplace(id, read_penalties(stream)).second, "Duplicate installation ID");
+    }
+    for (int remaining = section(stream, "DIALOGUES"); remaining > 0; --remaining) {
+        const auto id = read<int>(stream);
+        const auto commander = read<int>(stream);
+        const auto text = read<int>(stream);
+        const auto left = read<int>(stream);
+        require(id >= 0 && (left == 0 || left == 1), "Invalid dialogue ID or side");
+        require(definitions.dialogues.emplace(id,rules::DialogueDefinition{commander,text,left != 0}).second,
+                "Duplicate dialogue ID");
     }
     expect(stream, "END");
     std::string trailing;

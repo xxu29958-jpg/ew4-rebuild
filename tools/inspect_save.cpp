@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
                   << "\nSaved local time: " << date[0] << '-' << date[1] << '-' << date[2]
                   << ' ' << date[3] << ':' << date[4]
                   << "\nCamera: " << header.camera_x << ',' << header.camera_y << ',' << header.camera_scale
-                  << "\nUnresolved word at 64: " << header.unresolved_word_64
+                  << "\nCurrent country index: " << header.current_country_index
                   << "\nWarzone word: " << header.warzone_word
                   << "\nSelected battle word: " << header.selected_battle_word << '\n';
         return 0;

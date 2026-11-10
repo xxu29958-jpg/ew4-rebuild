@@ -28,7 +28,7 @@ PENALTIES = ["penalty_infantry", "penalty_cavalry", "penalty_artillery"]
 
 
 def compile_catalog(assets, output):
-    lines = ["EW4-COMBAT-CATALOG 4"]
+    lines = ["EW4-COMBAT-CATALOG 5"]
 
     def row(*values):
         tokens = [str(value) for value in values]
@@ -107,6 +107,10 @@ def compile_catalog(assets, output):
     row("INSTALLATIONS", len(installations))
     for installation in installations:
         row(INSTALLATIONS[installation.attrib["type"]], *numbers(installation, PENALTIES))
+    dialogues = xml("def_dialogues.xml")
+    row("DIALOGUES", len(dialogues))
+    for dialogue in dialogues:
+        row(*numbers(dialogue, ["id", "commander", "textid"]), int(dialogue.attrib.get("left", "0")))
     row("END")
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x", encoding="utf-8", newline="\n") as stream:

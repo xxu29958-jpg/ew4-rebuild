@@ -11,7 +11,7 @@ void require(bool condition, const char* message) {
 }
 
 const std::string synthetic =
-    "EW4-COMBAT-CATALOG 4\n"
+    "EW4-COMBAT-CATALOG 5\n"
     "ARMY_SETS 2\n"
     "others 1\n0 0 0 50 4 2 8 0 1 1 3\n"
     "test 1\n0 0 0 60 6 3 9 0 1 1 4\n"
@@ -24,7 +24,7 @@ const std::string synthetic =
     "CONSTRUCTIONS 1\n0 1 3\n"
     "CONSTRUCTION_SUPPLY 1\n0 1 2\n"
     "CONSTRUCTION_INCOME 1\n0 1 3 0 0\nCAPITALS 1\n5 69\n"
-    "INSTALLATIONS 1\n0 20 0 0\nEND\n";
+    "INSTALLATIONS 1\n0 20 0 0\nDIALOGUES 1\n17 900 42 1\nEND\n";
 
 void rejects(std::string input) {
     std::istringstream stream(input);
@@ -55,6 +55,15 @@ void embedded() {
     require(commander.active_skill_count == 2 && catalog.definitions.commanders.at(900).skills[1] == -1
             && commander.abilities[6] == 7 && commander.items[0] == 999,
             "Scenario general initializer compacted skill slots or lost definition data");
+    require(catalog.definitions.dialogues.at(17).commander == 900
+            && catalog.definitions.dialogues.at(17).text_id == 42 && catalog.definitions.dialogues.at(17).left,
+            "Dialogue content lost");
+    auto duplicate_dialogue = synthetic;
+    duplicate_dialogue.replace(duplicate_dialogue.find("DIALOGUES 1"), 11, "DIALOGUES 2\n17 900 42 1");
+    rejects(duplicate_dialogue);
+    auto invalid_side = synthetic;
+    invalid_side.replace(invalid_side.find("17 900 42 1"), 11, "17 900 42 2");
+    rejects(invalid_side);
     rejects(synthetic.substr(0, synthetic.find("INSTALLATIONS")));
     rejects(synthetic + "unconsumed\n");
     rejects(synthetic.substr(0,synthetic.find("CAPITALS")));
@@ -63,7 +72,7 @@ void embedded() {
     missing_income.erase(income_start,missing_income.find("CAPITALS") - income_start);
     rejects(missing_income);
     auto bad = synthetic;
-    bad.replace(bad.find("CATALOG 4"), 9, "CATALOG 3");
+    bad.replace(bad.find("CATALOG 5"), 9, "CATALOG 4");
     rejects(bad);
     bad = synthetic;
     bad.replace(bad.find("CONSTRUCTION_SUPPLY 1\n0 1 2"), 27, "CONSTRUCTION_SUPPLY 0\n");

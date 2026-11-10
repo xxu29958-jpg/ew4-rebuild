@@ -64,8 +64,8 @@ int main() {
         expect_rejection(bytes, "Unsupported");
         bytes = sample();
         bytes[64] = std::byte{0x7f};
-        require(ew4::reference::read_save_header(bytes).unresolved_word_64 == 127,
-                "Unknown state must be preserved rather than silently defaulted");
+        require(ew4::reference::read_save_header(bytes).current_country_index == 127,
+                "Raw country index must be preserved by the forensic reader");
         std::cout << "PASS: captured header, every truncated prefix, bad signature/version, unknown-field preservation\n";
         return 0;
     } catch (const std::exception& error) {

@@ -28,6 +28,11 @@ struct ArmyDefinition {
 };
 
 struct CommanderDefinition { std::array<std::int32_t, 4> skills; };
+struct DialogueDefinition {
+    std::int32_t commander;
+    std::int32_t text_id;
+    bool left;
+};
 struct ItemDefinition {
     std::int32_t function;
     std::int32_t value;
@@ -54,6 +59,7 @@ struct CombatDefinitions {
     std::map<std::int32_t, DefensePenalties> installation_penalties;
     std::map<std::int32_t, std::vector<ResourceAmounts>> construction_income;
     std::map<std::int32_t, std::int32_t> capital_tax;
+    std::map<std::int32_t, DialogueDefinition> dialogues;
 };
 
 struct CommanderSnapshot {
@@ -123,6 +129,7 @@ struct CombatCountrySnapshot {
     std::array<std::int32_t,47> card_cooldowns{}; // +0x7c / serialized +236.
     bool turn_started = false; // +0x77 / serialized byte425.
     bool turn_flag78 = false; // Serialized byte426; begin clears, other producers unclassified.
+    bool elimination_reported = false; // +0x55 / saved byte424. Empty territory notification, not survival query.
 };
 struct ConstructionSnapshot {
     std::int32_t type;

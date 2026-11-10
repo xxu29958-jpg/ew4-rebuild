@@ -62,3 +62,6 @@ ctest --test-dir <build> -C Release --output-on-failure
 ```
 
 本地查询源为`../../work/ew4-tools/catalog_terrain_query.py/.js`，输入冻结于`../../work/ew4-runtime/instrumented-04/`。脚本绑定已取证的进程生命周期及对象，重启后不得直接复用地址。后续已完成战斗/移动初始化子集与读档对照，见POSITION-LOADING；下一步补齐权威局面行动状态并接通实际行动。唯一账本继续为[Issue #3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)及[Issue #1](https://github.com/xxu29958-jpg/ew4-rebuild/issues/1)。
+
+
+后续目录v5增加`DIALOGUES`（ID/commander/textid/left），保留v4全部字段。原版运行目录336条定义逐项核对通过，left缺省0亦核对；消费者为回合事件的对白暂停点。对白文本/画像尚未接UI，此目录不代表完整素材展示。旧v4不能作为现行运行时输入，保留旧文件后从冻结XML另导出v5。证据及命令见[BATTLE-TURN.md](BATTLE-TURN.md)。

@@ -26,7 +26,7 @@ struct SaveHeader {
     float camera_x;
     float camera_y;
     float camera_scale;
-    std::uint32_t unresolved_word_64;
+    std::uint32_t current_country_index;
     std::uint32_t game_round;
     std::uint32_t collect_medal;
     std::array<std::uint32_t, 5> local_year_month_day_hour_minute;
