@@ -75,6 +75,8 @@ def write_state(lines, state):
             fields.extend(flags[index] for index in [1, 2, 3])
             fields.extend(words[index] for index in [17, 18, 19])
             fields.append(unit['general']['id'] if unit['general'] else -1)
+            require(len(words) == 21, 'Missing native death-event field')
+            fields.append(words[20])
         lines.append('TILE ' + ' '.join(map(str, fields)))
 
 
@@ -86,7 +88,7 @@ def main():
     require(len(args.observations) == 2, 'Expected the two qualified natural moves')
     samples = [read_observation(path) for path in args.observations]
     require(samples[0][3]['tiles'] == samples[1][2]['tiles'], 'Natural moves do not form one continuous state chain')
-    lines = ['EW4-MOVEMENT-ACTION 1', 'BASE ' + BASE, 'MOVES 2']
+    lines = ['EW4-MOVEMENT-ACTION 2', 'BASE ' + BASE, 'MOVES 2']
     for path, (move, route, before, after, changes) in zip(args.observations, samples):
         lines.extend(['SOURCE ' + hashlib.sha256(path.read_bytes()).hexdigest(), 'BEFORE'])
         write_state(lines, before)

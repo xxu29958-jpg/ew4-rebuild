@@ -150,7 +150,7 @@ void embedded() {
     throw std::runtime_error("Corrupt ownership index accepted");
 }
 
-void compare_state(std::istream& input, const CombatSnapshot& state, const CombatDefinitions& defs) {
+void compare_state(std::istream& input, const CombatSnapshot& state, const CombatDefinitions& defs, int version) {
     require(count(input, "COUNTRIES", 100) == static_cast<int>(state.countries.size()), "Country count differs");
     for (int index = 0; index < 5; ++index) {
         expect(input, "COUNTRY");
@@ -198,6 +198,7 @@ void compare_state(std::istream& input, const CombatSnapshot& state, const Comba
                 require(actual[field] == expected, "Unit field " + std::to_string(field) + " differs: C++ "
                         + std::to_string(actual[field]) + ", original " + std::to_string(expected));
             }
+            if (version >= 2) require(unit.death_event == read<int>(input), "Death trigger differs");
         } catch (const std::exception& error) {
             throw std::runtime_error("Tile " + std::to_string(id) + ": " + error.what());
         }
@@ -288,12 +289,14 @@ void natural(int argc, char** argv) {
         static_cast<int>(saved.header.game_mode),static_cast<int>(saved.header.game_round));
     BattleRandom random;
     validate_territory_order(position);
-    expect(input, "EW4-MOVEMENT-ACTION"); require(read<int>(input) == 1, "Wrong fixture version");
+    expect(input, "EW4-MOVEMENT-ACTION");
+    const int version = read<int>(input);
+    require(version == 1 || version == 2, "Wrong fixture version");
     expect(input, "BASE"); expect(input, "d8e57c5723dc008cdc94ab63e70630edf5b61566b9c4fd8727ba2e85f5e94288");
     require(count(input, "MOVES", 100) == 2, "Missing natural move");
     for (int move = 0; move < 2; ++move) {
         expect(input, "SOURCE"); require(read<std::string>(input).size() == 64, "Missing source hash");
-        expect(input, "BEFORE"); compare_state(input, position, catalog.definitions);
+        expect(input, "BEFORE"); compare_state(input, position, catalog.definitions,version);
         expect(input, "COMMAND"); const int source = read<int>(input), target = read<int>(input);
         const auto result = execute_movement(position, catalog.definitions, 0, source, target,battle_rules,random);
         require(result.status == MovementStatus::applied, "Natural movement not applied");
@@ -305,7 +308,7 @@ void natural(int argc, char** argv) {
             require(change.tile == read<int>(input) && change.before == owner(read<int>(input))
                     && change.after == owner(read<int>(input)), "Claim order/owner differs");
         }
-        expect(input, "AFTER"); compare_state(input, position, catalog.definitions);
+        expect(input, "AFTER"); compare_state(input, position, catalog.definitions,version);
     }
     expect(input, "END"); input >> std::ws; require(input.eof(), "Unexpected trailing fixture content");
     std::cout << "Two natural commands: all 441 active tiles, 31 units, 5 ordered territory lists and route/claims matched before/after\n";

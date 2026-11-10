@@ -68,7 +68,7 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 
 `combat-inputs-test`默认验证五组从定义/局面到伤害的真实案例及合成例外；配置 `EW4_REFERENCE_COMBAT_INPUTS=<绝对夹具路径>` 后增加原版输入查询测试。该查询验证独立于局面加载对照。私有夹具生成、证据级别和未接通的运行链见 [COMBAT-INPUTS.md](COMBAT-INPUTS.md)。此生成器仅为测试适配，不是发行内容流水线。
 
-最新查询夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；目录当前为v3，在v2地形variant n基础上加入建筑supply，旧目录需从保留源重新导出。再配置EW4_POSITION_WORLD、EW4_POSITION_SAVE、EW4_POSITION_OBSERVATION及EW4_ATTACK_OBSERVATION后，连同下述经验、士气、火焰、单位回合、移动/抵达/国家矩阵与自然夹具及既有私有语料，当前Windows共38项CTest。测试列表以`ctest -N`与实际配置为准；未配置私有输入的内嵌测试不能取得原版对照资格。局面初始化及原版完整地图对照见 [POSITION-LOADING.md](POSITION-LOADING.md)。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
+最新查询夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；目录当前为v3，在v2地形variant n基础上加入建筑supply，旧目录需从保留源重新导出。再配置EW4_POSITION_WORLD、EW4_POSITION_SAVE、EW4_POSITION_OBSERVATION及EW4_ATTACK_OBSERVATION后，连同下述经验、士气、火焰、单位回合、移动/抵达/国家矩阵与自然夹具及既有私有语料，当前Windows共42项CTest（包括下述死亡与平台随机对照）。测试列表以`ctest -N`与实际配置为准；未配置私有输入的内嵌测试不能取得原版对照资格。局面初始化及原版完整地图对照见 [POSITION-LOADING.md](POSITION-LOADING.md)。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
 
 攻击目标夹具用`python tools/export_attack_observation.py <原版查询.jsonl> <全新输出.txt>`导出；`attack-targets-test <目录> <世界地图> <冻结存档> <夹具>`执行完整比较。只运行无参数测试不证明原版列表一致。攻击标记、UI/AI消费者、异常与未接通的命令结算见[ATTACK-TARGETS.md](ATTACK-TARGETS.md)。
 
@@ -82,4 +82,6 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 
 移动内嵌测试为`movement-test`；配置`EW4_MOVEMENT_MATRIX`加入原函数矩阵，另配`EW4_MOVEMENT_NATURAL`、`EW4_MOVEMENT_SAVE`加入真实地图/存档加载查询对照。输入分别为instrumented-11/movement-matrix-v1.txt、natural-movement-v2.txt、instrumented-10/round8.sav，复用v3目录与世界地图。原始规划查询不代替行动授权；导出及直接运行命令见[MOVEMENT.md](MOVEMENT.md)。
 
-完整移动配置`EW4_MOVEMENT_ACTION`，当前自然夹具为instrumented-13/movement-actions-v4.txt；另配`EW4_OUTCOME_NATURAL`与`EW4_ARRIVAL_NATURAL`检查行动后的国家/结果及事件/警告。国家原矩阵配置`EW4_OUTCOME_MATRIX`，完整即时抵达原矩阵配置`EW4_ARRIVAL_MATRIX`（格式EW4-ARRIVAL 2，instrumented-14/arrival-matrix-v2.txt）。完整参数和资格边界见[BATTLE-OUTCOME.md](BATTLE-OUTCOME.md)与[MOVEMENT-ARRIVAL.md](MOVEMENT-ARRIVAL.md)。
+完整移动配置`EW4_MOVEMENT_ACTION`，当前自然夹具为instrumented-15/movement-actions-v5.txt（格式2，增加死亡事件编号）；另配`EW4_OUTCOME_NATURAL`与`EW4_ARRIVAL_NATURAL`检查行动后的国家/结果及事件/警告。国家原矩阵配置`EW4_OUTCOME_MATRIX`，完整即时抵达原矩阵配置`EW4_ARRIVAL_MATRIX`（格式EW4-ARRIVAL 2，instrumented-14/arrival-matrix-v2.txt）。完整参数和资格边界见[BATTLE-OUTCOME.md](BATTLE-OUTCOME.md)与[MOVEMENT-ARRIVAL.md](MOVEMENT-ARRIVAL.md)。
+
+死亡测试为`tile-damage-test [原版矩阵]`，CMake配置`EW4_DEATH_MATRIX=<绝对路径>/instrumented-15/death-matrix-v2.txt`；平台随机测试为`platform-random-test [Android libc输出]`，配置`EW4_PLATFORM_RANDOM=<绝对路径>/instrumented-15/platform-random-x86_64.txt`。均默认执行内嵌状态/异常检查，只有配置私有输入才执行原输出对照。原始探针、二次种子覆盖修正和资格边界见[TILE-DAMAGE.md](TILE-DAMAGE.md)。

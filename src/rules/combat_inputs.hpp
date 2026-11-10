@@ -5,6 +5,7 @@
 
 #include <map>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace ew4::rules {
@@ -85,6 +86,7 @@ struct CombatUnitSnapshot {
     std::int32_t pending_behavior = 0; // +0x68 / saved byte30, unsigned.
     std::int32_t behavior_round = 0; // +0x6c / saved signed word28.
     std::int32_t objective = 0; // +0x54 / saved signed byte19; exactly 1 counts.
+    std::int32_t death_event = -1; // Unit +0x70 / saved signed byte26; commanders only.
 };
 
 struct CombatCountrySnapshot {
@@ -101,6 +103,7 @@ struct CombatCountrySnapshot {
     std::int32_t survival_mode = 2; // +4 / country record +20: buildings/units/either.
     bool local_player = false; // Network participant local flag; not AI control.
     bool capture_warning_issued = false; // +0x79 / saved country byte427.
+    std::string name{}; // Serialized country name, used by named trigger effects.
 };
 struct ConstructionSnapshot { std::int32_t type; std::int32_t level; };
 struct CombatTileSnapshot {

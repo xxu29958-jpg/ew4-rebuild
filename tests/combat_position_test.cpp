@@ -70,12 +70,18 @@ void embedded() {
             "Two truncations, rank-2 bonus or positive movement reset differ");
     require(data.battle.armies[0].raw == raw, "Initialization modified forensic source");
     data.battle.armies[0].raw[19] = std::byte{255};
+    data.battle.armies[0].raw[26] = std::byte{255};
     data.battle.armies[0].raw[27] = std::byte{3};
     put(data.battle.countries[0].base,20,1);
     position = data.load();
-    require(position.tiles[0].unit->objective == -1 && position.tiles[0].unit->fort_cooldown == 3
+    require(position.tiles[0].unit->death_event == -1 && position.tiles[0].unit->objective == -1 && position.tiles[0].unit->fort_cooldown == 3
             && position.countries.at(0).survival_mode == 1, "Objective, cooldown or survival mode loaded from wrong field");
     data.battle.armies[0].raw[19] = std::byte{1};
+    data.battle.armies[0].raw[26] = std::byte{17};
+    require(data.unit().death_event == 17, "Death event loaded from wrong saved field");
+    data.battle.armies[0].raw[26] = std::byte{128};
+    require(data.unit().death_event == -128, "Death event lost signed byte interpretation");
+    data.battle.armies[0].raw[26] = std::byte{255};
     require(data.unit().objective == 1, "Saved target unit was not restored");
     data.battle.armies[0].raw[19] = std::byte{0};
     data.battle.armies[0].raw[27] = std::byte{0};
@@ -241,6 +247,7 @@ void original(char** argv) {
         }
         require(saved_key >= 0 && saved_keys.insert(saved_key).second && country_keys.emplace(key, saved_key).second, "Country identity mapping failed");
         const auto& country = position.countries.at(saved_key);
+        require(country.name == name, "Loaded country name differs from original");
         require(country.relationship_group == read<int>(expected), "Relationship group differs");
         require(country.ai_controlled == read<bool>(expected), "AI control differs");
         require(std::bit_cast<std::uint32_t>(country.defense_bonus) == read<std::uint32_t>(expected), "Country defense differs");

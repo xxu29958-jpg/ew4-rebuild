@@ -1,5 +1,6 @@
 #include "rules/movement_action.hpp"
 #include "rules/morale.hpp"
+#include "rules/trigger_effect.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -20,32 +21,6 @@ void change_owner(CombatSnapshot& position, int id, std::optional<int> owner,
     if (change) changes.push_back(*change);
 }
 
-void set_country_morale(CombatSnapshot& position, const CombatDefinitions& definitions,
-                        int country, int value, MovementResult& result) {
-    for (const int id : position.countries.at(country).territory_order) {
-        auto& unit = position.tiles.at(static_cast<std::size_t>(id)).unit;
-        if (unit) {
-            set_morale(*unit,definitions,value);
-            result.morale_changes.push_back(id);
-        }
-    }
-}
-
-void event_fire(CombatSnapshot& position, int center, BattleRandom& random) {
-    if (center < 0 || center >= position.grid.tile_count()) return;
-    auto ignite = [&](int id, int intensity) {
-        auto& tile = position.tiles.at(static_cast<std::size_t>(id));
-        if (!sea(tile)) tile.fire = std::max(tile.fire,intensity);
-    };
-    ignite(center,3);
-    for (const int neighbor : position.grid.neighbors(center)) {
-        if (neighbor < 0) continue;
-        const int roll = random.draw(100);
-        if (roll <= 29) ignite(neighbor,2);
-        else if (roll <= 59) ignite(neighbor,1);
-    }
-}
-
 bool capture_event(CombatSnapshot& position, const CombatDefinitions& definitions, int destination,
                    int former_owner, int active_country, BattleRulesContext& battle,
                    BattleRandom& random, MovementResult& result) {
@@ -59,14 +34,9 @@ bool capture_event(CombatSnapshot& position, const CombatDefinitions& definition
         // The display consumer resolves this ID through its dialogue catalog.
         // Effects occur immediately, before the original dialogue is dismissed.
         if (found->dialogue_id >= 0) result.dialogue_requests.push_back(found->dialogue_id);
-        switch (found->effect) {
-        case 0: set_country_morale(position,definitions,active_country,1,result); break;
-        case 1: set_country_morale(position,definitions,former_owner,-1,result); break;
-        case 2: set_country_morale(position,definitions,former_owner,-2,result); break;
-        case 3: set_country_morale(position,definitions,former_owner,-3,result); break;
-        case 5: event_fire(position,found->target_tile,random); break;
-        default: break; // This capture consumer has no effect for other codes.
-        }
+        const int affected_country = found->effect == 0 ? active_country : former_owner;
+        const auto changes = apply_trigger_effect(position,definitions,*found,affected_country,random);
+        result.morale_changes.insert(result.morale_changes.end(),changes.begin(),changes.end());
         found->consumed = true;
         result.consumed_events.push_back(found->id);
         executed = true;

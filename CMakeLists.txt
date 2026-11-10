@@ -3,6 +3,9 @@ project(ew4_rebuild LANGUAGES CXX)
 
 add_library(ew4_rules STATIC
     src/rules/battle_random.cpp
+    src/rules/platform_random.cpp
+    src/rules/trigger_effect.cpp
+    src/rules/tile_damage.cpp
     src/rules/damage.cpp
     src/rules/hex_grid.cpp
     src/rules/combat_inputs.cpp
@@ -53,6 +56,20 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(platform-random-test tests/platform_random_test.cpp)
+    target_link_libraries(platform-random-test PRIVATE ew4_rules)
+    add_test(NAME platform-random-state COMMAND platform-random-test)
+    set(EW4_PLATFORM_RANDOM "" CACHE FILEPATH "Private Android libc random observations")
+    if(EW4_PLATFORM_RANDOM)
+        add_test(NAME android-platform-random COMMAND platform-random-test "${EW4_PLATFORM_RANDOM}")
+    endif()
+    add_executable(tile-damage-test tests/tile_damage_test.cpp)
+    target_link_libraries(tile-damage-test PRIVATE ew4_rules)
+    add_test(NAME tile-death-atomicity COMMAND tile-damage-test)
+    set(EW4_DEATH_MATRIX "" CACHE FILEPATH "Private original tile damage/death observations")
+    if(EW4_DEATH_MATRIX)
+        add_test(NAME original-tile-death COMMAND tile-damage-test "${EW4_DEATH_MATRIX}")
+    endif()
     add_executable(arrival-action-test tests/arrival_action_test.cpp)
     target_link_libraries(arrival-action-test PRIVATE ew4_rules)
     set(EW4_ARRIVAL_MATRIX "" CACHE FILEPATH "Private original full movement/arrival observations")

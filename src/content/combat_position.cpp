@@ -57,6 +57,7 @@ CombatUnitSnapshot initialize_unit(const reference::ArmyRecord& record, const re
     unit.pending_behavior = byte(record.raw[30]);
     unit.behavior_round = binary::i16(record.raw,28);
     unit.objective = binary::i8(record.raw[19]);
+    unit.death_event = binary::i8(record.raw[26]);
     rescale_strength(unit, definition.base_strength);
     if (record.commander_id() >= 0) {
         if (byte(record.raw[18]) != 0) throw std::invalid_argument("HQ commander source is not implemented");
@@ -127,6 +128,7 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
         result.countries.emplace(checked_int(static_cast<std::int64_t>(id), "country key"),
                                  CombatCountrySnapshot{binary::i32(record.base, 16), record.control_word() != 0, defense, binary::i32(record.base, 176)});
         result.countries.at(static_cast<int>(id)).survival_mode = binary::i32(record.base, 20);
+        result.countries.at(static_cast<int>(id)).name = record.country_name();
         if (record.saved_extension) {
             result.countries.at(static_cast<int>(id)).capture_warning_issued = byte((*record.saved_extension)[247]) != 0;
         }
