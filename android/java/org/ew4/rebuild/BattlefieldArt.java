@@ -468,7 +468,7 @@ final class BattlefieldArt {
         Integer index = animation.names.get(clip.getString("name"));
         if (index == null)
             throw new JSONException("Missing motion " + clip.getString("name"));
-        return (long)Math.ceil(animation.items.getJSONArray(index).getInt(4) * 1000d / animation.fps);
+        return (long)Math.ceil(animation.lengths[index] * 1000d / animation.fps);
     }
     boolean unit(Canvas canvas, int[] tile, String country, long elapsed) throws JSONException, IOException {
         return unit(canvas, tile, country, "ready", elapsed);
@@ -494,7 +494,7 @@ final class BattlefieldArt {
             throw new JSONException("Missing motion " + clip.getString("name"));
         float frame = elapsed * animation.fps / 1000f;
         if (!kind.equals("ready"))
-            frame = Math.min(frame, animation.items.getJSONArray(index).getInt(4) - 1);
+            frame = Math.min(frame, animation.lengths[index] - 1);
         int saved = canvas.save();
         canvas.scale(.5f, .5f);
         if (clip.optString("dir", "all").equals("all") && tile[19] == 0)
@@ -524,62 +524,117 @@ final class BattlefieldArt {
 
     private final class Animation {
         final String resource;
-        final JSONArray elements, items;
         final float fps;
         final HashMap<String, Integer> names = new HashMap<>();
+        final Element[] elements;
+        final Key[][][] layers;
+        final int[] lengths;
+        final float[] originsX, originsY;
+        final String[] spriteNames;
+        final JSONArray[] spriteRects;
+
+        final class Element {
+            final Matrix matrix = new Matrix();
+            final float alpha;
+            final int start, mode;
+            Element(JSONArray data) throws JSONException {
+                matrix.setValues(new float[] {(float)data.getDouble(0), (float)data.getDouble(2),
+                    (float)data.getDouble(4), (float)data.getDouble(1), (float)data.getDouble(3),
+                    (float)data.getDouble(5), 0, 0, 1});
+                alpha = (float)data.getDouble(6);
+                start = data.getInt(7);
+                mode = data.getInt(8);
+            }
+        }
+        final class Reference {
+            final Element element;
+            final int child;
+            Reference(JSONArray data) throws JSONException {
+                element = elements[data.getInt(0)];
+                child = data.getInt(1);
+            }
+        }
+        final class Key {
+            final int frame;
+            final Reference[] references;
+            Key(JSONArray data) throws JSONException {
+                frame = data.getInt(0);
+                JSONArray values = data.getJSONArray(1);
+                references = new Reference[values.length()];
+                for (int i = 0; i < references.length; ++i)
+                    references[i] = new Reference(values.getJSONArray(i));
+            }
+        }
         Animation(String resource, JSONObject data) throws JSONException {
             this.resource = resource;
-            elements = data.getJSONArray("elements");
-            items = data.getJSONArray("items");
+            JSONArray items = data.getJSONArray("items");
             fps = (float)data.getDouble("fps");
-            for (int i = 0; i < items.length(); i++)
-                names.put(items.getJSONArray(i).getString(0), i);
+            JSONArray transforms = data.getJSONArray("elements");
+            elements = new Element[transforms.length()];
+            for (int i = 0; i < elements.length; ++i)
+                elements[i] = new Element(transforms.getJSONArray(i));
+            int count = items.length();
+            layers = new Key[count][][];
+            lengths = new int[count];
+            originsX = new float[count];
+            originsY = new float[count];
+            spriteNames = new String[count];
+            spriteRects = new JSONArray[count];
+            JSONObject atlas = catalog.getJSONObject("atlases").getJSONObject(resource);
+            for (int i = 0; i < count; ++i) {
+                JSONArray item = items.getJSONArray(i);
+                String name = item.getString(0);
+                names.put(name, i);
+                lengths[i] = item.getInt(4);
+                originsX[i] = -(float)item.getDouble(1);
+                originsY[i] = -(float)item.getDouble(2);
+                spriteNames[i] = name + ".png";
+                spriteRects[i] = atlas.optJSONArray(spriteNames[i]);
+                JSONArray rows = item.getJSONArray(5);
+                layers[i] = new Key[rows.length()][];
+                for (int l = 0; l < rows.length(); ++l) {
+                    JSONArray keys = rows.getJSONArray(l);
+                    layers[i][l] = new Key[keys.length()];
+                    for (int k = 0; k < keys.length(); ++k)
+                        layers[i][l][k] = new Key(keys.getJSONArray(k));
+                }
+            }
         }
 
+        // Definitions and transform matrices are immutable. Decode them once
+        // on the loading worker instead of allocating a Matrix and float array
+        // for every part of every visible unit on every rendered frame.
         void draw(Canvas canvas, int index, float time, float alpha, int depth) throws JSONException, IOException {
             if (depth > 32)
                 throw new IOException("Animation recursion: " + resource);
-            JSONArray item = items.getJSONArray(index);
-            int length = Math.max(1, item.getInt(4));
+            int length = Math.max(1, lengths[index]);
             int frame = Math.max(0, (int)time % length);
-            JSONArray layers = item.getJSONArray(5);
-            for (int l = layers.length() - 1; l >= 0; l--) {
-                JSONArray keys = layers.getJSONArray(l), chosen = null;
-                for (int k = 0; k < keys.length(); k++) {
-                    JSONArray key = keys.getJSONArray(k);
-                    if (key.getInt(0) <= frame)
+            Key[][] rows = layers[index];
+            for (int l = rows.length - 1; l >= 0; --l) {
+                Key chosen = null;
+                for (Key key : rows[l]) {
+                    if (key.frame <= frame)
                         chosen = key;
                     else
                         break;
                 }
                 if (chosen == null)
                     continue;
-                JSONArray references = chosen.getJSONArray(1);
-                for (int r = 0; r < references.length(); r++) {
-                    JSONArray reference = references.getJSONArray(r);
-                    JSONArray element = elements.getJSONArray(reference.getInt(0));
-                    int child = reference.getInt(1), saved = canvas.save();
-                    Matrix matrix = new Matrix();
-                    matrix.setValues(new float[] {(float)element.getDouble(0), (float)element.getDouble(2),
-                                                  (float)element.getDouble(4), (float)element.getDouble(1),
-                                                  (float)element.getDouble(3), (float)element.getDouble(5), 0, 0,
-                                                  1});
-                    canvas.concat(matrix);
-                    float childAlpha = alpha * (float)element.getDouble(6);
+                for (Reference reference : chosen.references) {
+                    Element element = reference.element;
+                    int child = reference.child, saved = canvas.save();
+                    canvas.concat(element.matrix);
+                    float childAlpha = alpha * element.alpha;
                     if (child == -1) {
-                        String name = item.getString(0) + ".png";
-                        JSONArray rect =
-                            catalog.getJSONObject("atlases").getJSONObject(resource).optJSONArray(name);
+                        JSONArray rect = spriteRects[index];
                         if (rect != null)
-                            sprite(canvas, resource, rect, -(float)item.getDouble(1), -(float)item.getDouble(2),
-                                   childAlpha);
+                            sprite(canvas, resource, rect, originsX[index], originsY[index], childAlpha);
                         else
-                            missing(resource + ":" + name);
+                            missing(resource + ":" + spriteNames[index]);
                     } else {
-                        int mode = element.getInt(8), start = element.getInt(7);
-                        float childTime = mode == 2 ? start : frame - chosen.getInt(0) + start;
-                        if (mode == 1)
-                            childTime = Math.min(childTime, items.getJSONArray(child).getInt(4) - 1);
+                        float childTime = element.mode == 2 ? element.start : frame - chosen.frame + element.start;
+                        if (element.mode == 1)
+                            childTime = Math.min(childTime, lengths[child] - 1);
                         draw(canvas, child, childTime, childAlpha, depth + 1);
                     }
                     canvas.restoreToCount(saved);

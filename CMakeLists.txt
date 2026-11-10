@@ -84,6 +84,8 @@ add_library(ew4_runtime STATIC src/runtime/new_game.cpp src/runtime/tutorial.cpp
 target_link_libraries(ew4_runtime PUBLIC ew4_content)
 add_executable(ew4-play-scenarios tools/play_scenarios.cpp)
 target_link_libraries(ew4-play-scenarios PRIVATE ew4_runtime ew4_persistence)
+add_executable(ew4-playthrough tools/playthrough.cpp)
+target_link_libraries(ew4-playthrough PRIVATE ew4_runtime ew4_persistence)
 
 add_library(ew4_presentation STATIC src/presentation/bitmap_text.cpp)
 target_include_directories(ew4_presentation PUBLIC src)

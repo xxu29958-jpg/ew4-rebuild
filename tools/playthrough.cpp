@@ -1,0 +1,251 @@
+#include "content/combat_catalog.hpp"
+#include "file_bytes.hpp"
+#include "persistence/game_save.hpp"
+#include "rules/commander_assignment.hpp"
+#include "runtime/battle_messages.hpp"
+#include "runtime/career_state.hpp"
+#include "runtime/new_game.hpp"
+
+#include <fstream>
+#include <iostream>
+#include <set>
+#include <sstream>
+
+// Read-only player advice and a fast forecast on a copied career. Neither mode
+// writes into an installed application or qualifies a device playthrough.
+namespace {
+using namespace ew4;
+using namespace rules;
+namespace fs = std::filesystem;
+void require(bool condition, const char *message) {
+    if (!condition) throw std::runtime_error(message);
+}
+std::string text(const fs::path &path) {
+    std::ifstream input(path);
+    require(bool(input), "Cannot read input");
+    std::ostringstream result;
+    result << input.rdbuf();
+    return result.str();
+}
+struct Advice {
+    std::string kind = "end";
+    int source = -1, target = -1, card = -1, offer = -1;
+};
+Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
+              std::set<int> &ignored) {
+    auto planning = state;
+    const int country = planning.turn.current_country;
+    for (int tile : ignored) {
+        auto &unit = planning.position.tiles.at(tile).unit;
+        if (unit) { unit->movement = 0; unit->attack_blocked = true; }
+    }
+    // AI tavern admission intentionally ignores the human medal price. Advice
+    // must instead select an offer the player can actually buy at this moment.
+    for (auto &tavern : planning.battle.taverns) {
+        bool affordable = false;
+        for (int i = 0; i < tavern.count; ++i)
+            affordable |= can_purchase_tavern_commander(state.position, state.battle,
+                                                        state.headquarters, tavern.tile, i);
+        if (!affordable) tavern.count = 0;
+    }
+    for (std::size_t attempt = 0; attempt <= planning.position.tiles.size(); ++attempt) {
+        auto plan = plan_ai_action(planning.position, defs, planning.battle, country,
+                                   planning.bounds, planning.platform_random);
+        if (plan && plan->kind == AiPlanKind::card) {
+            auto trial = state;
+            if (!execute_card_purchase(trial.position, defs, country, plan->card,
+                                        plan->intermediate).purchased)
+                plan = plan_ai_unit(planning.position, defs, country, planning.bounds,
+                                    planning.platform_random);
+        }
+        if (!plan) return {};
+        Advice answer{"", plan->source, plan->intermediate, plan->card};
+        switch (plan->kind) {
+        case AiPlanKind::card: answer.kind = "card"; return answer;
+        case AiPlanKind::commander: {
+            for (const auto &tavern : state.battle.taverns)
+                if (tavern.tile == plan->source)
+                    for (int i = 0; i < tavern.count; ++i)
+                        if (can_purchase_tavern_commander(state.position, state.battle,
+                                                         state.headquarters, tavern.tile, i)) {
+                            answer.kind = "commander";
+                            answer.offer = i;
+                            return answer;
+                        }
+            throw std::runtime_error("Advice selected an unaffordable commander");
+        }
+        case AiPlanKind::attack: answer.kind = "attack"; return answer;
+        case AiPlanKind::move_or_wait:
+        case AiPlanKind::move_attack:
+        case AiPlanKind::move_card:
+            if (plan->source != plan->intermediate) {
+                answer.kind = "move";
+                return answer;
+            }
+            require(ignored.insert(plan->source).second, "Advice repeated an ignored unit");
+            auto &unit = planning.position.tiles.at(plan->source).unit;
+            require(bool(unit), "Wait advice has no unit");
+            unit->movement = 0;
+            unit->attack_blocked = true;
+            break;
+        }
+    }
+    throw std::runtime_error("Advice did not converge");
+}
+void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice &advice) {
+    if (advice.kind == "move") {
+        const auto result = execute_movement(game.position, defs, game.turn.current_country,
+            advice.source, advice.target, game.battle, game.battle_random, false, &game.headquarters);
+        require(result.status == MovementStatus::applied, "Forecast move rejected");
+        runtime::present_action_dialogue(game, defs, result);
+    } else if (advice.kind == "attack") {
+        const auto result = execute_attack(game.position, defs,
+            {game.turn.current_country, advice.source, advice.target, false}, game.battle,
+            game.headquarters, game.battle_random, game.platform_random);
+        require(result.status == AttackStatus::applied, "Forecast attack rejected");
+        runtime::present_action_dialogue(game, defs, result);
+    } else if (advice.kind == "card") {
+        require(execute_card_purchase(game.position, defs, game.turn.current_country,
+                                       advice.card, advice.target).purchased, "Forecast purchase rejected");
+    } else if (advice.kind == "commander") {
+        require(execute_tavern_purchase(game.position, defs, game.battle, game.headquarters,
+                                        advice.target, advice.offer), "Forecast commander purchase rejected");
+    } else if (advice.kind == "end") {
+        advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
+    } else throw std::invalid_argument("Unknown advice");
+}
+void print_advice(const Advice &advice, const std::set<int> &ignored) {
+    std::cout << "{\"kind\":\"" << advice.kind << "\",\"source\":" << advice.source
+              << ",\"target\":" << advice.target << ",\"card\":" << advice.card
+              << ",\"offer\":" << advice.offer << ",\"ignored\":[";
+    bool first = true;
+    for (int tile : ignored) {
+        if (!first) std::cout << ',';
+        std::cout << tile;
+        first = false;
+    }
+    std::cout << "]}\n";
+}
+void computer_step(runtime::GameState &game, const CombatDefinitions &defs) {
+    if (game.ai.submitted) {
+        const auto result = settle_ai_command(game.position, defs, game.battle, game.turn,
+            game.headquarters, game.ai, game.battle_random, game.platform_random);
+        if (const auto *move = std::get_if<MovementResult>(&result.action))
+            runtime::present_action_dialogue(game, defs, *move);
+        if (const auto *attack = std::get_if<AttackResult>(&result.action))
+            runtime::present_action_dialogue(game, defs, *attack);
+    } else {
+        (void)report_next_elimination(game.position, game.battle, false);
+        advance_ai_tick(game.position, defs, game.battle, game.turn, game.headquarters,
+            game.ai, game.bounds, game.battle_random, game.platform_random, false);
+    }
+}
+} // namespace
+
+int main(int argc, char **argv) {
+    try {
+        require(argc >= 4, "Usage: ew4-playthrough advise assets career [ignored tiles] | forecast assets career new-output max-round");
+        const std::string mode = argv[1];
+        const fs::path assets = argv[2];
+        std::istringstream input(text(assets / "combat-catalog.txt"));
+        const auto catalog = content::read_combat_catalog(input);
+        auto career = persistence::decode_career_save(tools::read_file(argv[3]),
+            text(assets / "content-id.txt"), text(assets / "profile-content-id.txt"), catalog.definitions).state;
+        require(career.battle.has_value(), "Current battle required");
+        auto &game = *career.battle;
+        const auto &defs = catalog.definitions;
+        std::set<int> ignored;
+        if ((mode == "verify-prefix" || mode == "verify-resumed") && argc == 5) {
+            const auto actual = persistence::decode_career_save(tools::read_file(argv[4]),
+                career.content_id, career.profile_content_id, defs).state;
+            std::istringstream conquest_input(text(assets / "conquests.txt"));
+            const auto conquest = runtime::read_conquest_catalog(conquest_input, text(assets / "conquest-content-id.txt"));
+            if (mode == "verify-prefix")
+                advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
+            else runtime::select_battle_music(game);
+            for (int tick = 0; tick <= 10000; ++tick) {
+                runtime::settle_conquest_battle(career, conquest);
+                if (career == actual) {
+                    std::cout << "Complete career matches " << mode << " after " << tick << " AI ticks\n";
+                    return 0;
+                }
+                if (game.battle.player_won || game.turn.prompt != TurnPrompt::none ||
+                    !game.position.countries.at(game.turn.current_country).ai_controlled) break;
+                computer_step(game, defs);
+            }
+            throw std::runtime_error("Career is not the expected AI continuation");
+        }
+        if (mode == "inspect") {
+            std::cout << "country\tname\tgroup\tai\tterritory\tunits\tstrength\twarning\n";
+            for (const auto &[id, country] : game.position.countries) {
+                int units = 0, strength = 0;
+                for (int tile : country.territory_order)
+                    if (const auto &unit = game.position.tiles.at(tile).unit) {
+                        ++units;
+                        strength += unit->strength;
+                    }
+                std::cout << id << '\t' << country.name << '\t' << country.relationship_group << '\t'
+                          << country.ai_controlled << '\t' << country.territory_order.size() << '\t'
+                          << units << '\t' << strength << '\t' << country.capture_warning_issued << '\n';
+            }
+            return 0;
+        }
+        if (mode == "advise") {
+            require(!game.battle.player_won && game.turn.prompt == TurnPrompt::none &&
+                    !game.position.countries.at(game.turn.current_country).ai_controlled,
+                    "Advice requires an active human turn without a prompt");
+            for (int i = 4; i < argc; ++i) ignored.insert(std::stoi(argv[i]));
+            const auto advice = advise(game, defs, ignored);
+            print_advice(advice, ignored);
+            return 0;
+        }
+        require(mode == "forecast" && argc == 6, "Invalid forecast arguments");
+        const fs::path output = argv[4];
+        require(!fs::exists(output), "Forecast output must be new");
+        const int max_round = std::stoi(argv[5]);
+        fs::create_directories(output);
+        std::ofstream trace(output / "actions.tsv");
+        trace << "step\tround\tcountry\tkind\tsource\ttarget\tcard\toffer\n";
+        std::istringstream conquest_input(text(assets / "conquests.txt"));
+        const auto conquest = runtime::read_conquest_catalog(conquest_input, text(assets / "conquest-content-id.txt"));
+        std::uint64_t generation = 0;
+        int previous_round = -1;
+        const auto save = [&](std::string name) {
+            const auto bytes = persistence::encode_career_save(career, ++generation, defs);
+            require(persistence::decode_career_save(bytes, career.content_id, career.profile_content_id,
+                                                   defs).state == career, "Forecast save roundtrip differs");
+            std::ofstream file(output / (name + ".ew4save"), std::ios::binary);
+            file.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+            require(bool(file), "Cannot write forecast checkpoint");
+        };
+        for (int step = 0; step < 1000000; ++step) {
+            if (game.battle.round != previous_round) {
+                previous_round = game.battle.round;
+                save("round-" + std::to_string(previous_round));
+                std::cout << "Forecast round " << previous_round << " step " << step << std::endl;
+            }
+            if (game.battle.player_won || game.battle.round > max_round) break;
+            if (game.turn.prompt != TurnPrompt::none) {
+                trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << "\tack\n";
+                acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
+            } else if (!game.position.countries.at(game.turn.current_country).ai_controlled) {
+                const auto advice = advise(game, defs, ignored);
+                trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << '\t'
+                      << advice.kind << '\t' << advice.source << '\t' << advice.target << '\t'
+                      << advice.card << '\t' << advice.offer << '\n';
+                apply(game, defs, advice);
+                if (advice.kind == "end") ignored.clear();
+            } else {
+                computer_step(game, defs);
+            }
+        }
+        runtime::settle_conquest_battle(career, conquest);
+        save("final");
+        std::cout << "Forecast only: round " << game.battle.round << " result "
+                  << (game.battle.player_won ? (*game.battle.player_won ? "won" : "lost") : "unfinished")
+                  << "; not Android playthrough evidence\n";
+    } catch (const std::exception &error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

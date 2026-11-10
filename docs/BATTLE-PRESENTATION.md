@@ -1,5 +1,19 @@
 # 原版部队动作与已提交行动显示
 
+## 2026-11-11：征服大地图绘制开销（instrumented-55）
+
+正常欧洲1806法国征服中发现敌军回合显示偏慢。15秒Simpleperf采样将主要开销定位到地图/兵种绘制及垃圾回收。原`Animation.draw`逐帧查询动画JSON、为每个部件新建Matrix和浮点数组；现改为既有加载线程一次解析不可变变换/图层/关键帧，绘制复用矩阵，退役动画对象重复保留的JSON树。动作时长、帧取整/循环/钳制、层序、透明度、素材和权威状态保持。
+
+冻结phase54类与新类使用相同Android Bitmap Canvas，覆盖12资源、1,263个实际可用动作，各取负时间、零、半程、最后帧、越界循环5个时点，共6,315对像素完全相同，并覆盖镜像/部分透明度。此为上一显示器的回归，不是原厂完整画面的视觉资格。
+
+保留检查器失败：首次同时保留两套全部动画耗尽测试shell进程192MiB堆，改为逐资源对照并释放旧测试缓存。第二次全部像素/12资源非空断言通过后，负例只改透明像素RGB，因预乘透明仍等价而失败。保留完整正例结果和失败栈，另以改变alpha的可见像素完成正反例检查；没有为检查器最后一行修正重跑完整正例矩阵。测试shell失败不算游戏应用崩溃。
+
+前后两次15秒实际AI阶段采样分别有7,431/6,513样本、无丢样。含子调用的CPU占比：地图绘制28.73%→19.67%，动画绘制21.33%→8.87%，垃圾回收20.19%→5.27%。采样位于不同回合阶段，不能换算整回合加速比例、设备门槛或P95通过。优化包实际Java Heap PSS约70MiB，后续设备/长局性能资格继续。
+
+最终APK为instrumented-55/artifacts/build-v3，SHA-256 `4b06dc2148bab6b0cf9af3f3b8f1250c11ed9950be9b810595ebb0855ddc2e2d`。全部资源、原生源码及两ABI库与phase54相同，沿用原规则资格。真实征服中途退出→升级→冷启动→第4回合完整状态比较见[征服集成](CONQUEST-INTEGRATION.md)，收据见[conquest-playthrough-validation.json](../evidence/baseline/conquest-playthrough-validation.json)。x86_64实际运行；ARM64仅构建，完整视觉、自然征服获胜及M2–M4未通过。
+
+## 历史phase35：行动显示接入
+
 2026-11-10，继续执行 D009。独立运行时已把真实移动、攻击、反击与原版动作资源连接起来；全套动画、特效和界面还原仍未验收。缺口沿用 [Issue #3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)。
 
 当前开发 APK：`work/ew4-runtime/instrumented-35/build-v2/ew4-independent-dev.apk`，SHA-256 `49bcdf3b6e6cec37798069d3b3dcccec8d51bb8fa0dd1addb01444c22e816f3e`。x86_64 在 EW4M0_20261110 / emulator-5582 实操；ARM64 仅构建。没有公开发布。
