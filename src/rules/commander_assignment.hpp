@@ -5,6 +5,11 @@
 
 namespace ew4::rules {
 
+CommanderSnapshot make_headquarters_commander(const CombatDefinitions& definitions, int id);
+// Low-level owned-state attachment; menu recruitment/deployment eligibility is a separate consumer.
+bool attach_headquarters_commander(CombatUnitSnapshot& unit, const CombatDefinitions& definitions,
+                                   HeadquartersState& headquarters, int id);
+
 CommanderSnapshot make_scenario_commander(const CombatDefinitions& definitions, int id);
 // Original scenario attachment, also used while loading. Retains the two HP
 // truncations and resets only positive movement. HQ ownership is not inferred.

@@ -257,8 +257,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
                 persist();
             } else if (std::find(destinations.begin(), destinations.end(), value) != destinations.end()) {
                 player_gate();
-                const auto result = execute_movement(s.position, catalog.definitions, s.turn.current_country,
-                                                     selected, value, s.battle, s.battle_random, false);
+                const auto result =
+                    execute_movement(s.position, catalog.definitions, s.turn.current_country, selected, value,
+                                     s.battle, s.battle_random, false, &s.headquarters);
                 if (result.status != MovementStatus::applied)
                     throw std::runtime_error("此移动尚无法结算，原局面已保留");
                 selected = value;
@@ -341,6 +342,18 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
             << ',' << s.bounds.right << ',' << s.bounds.bottom << ']'
             << ",\"ended\":" << (s.battle.player_won ? (*s.battle.player_won ? "1" : "0") : "-1");
         std::string prompt;
+        if (selected >= 0) {
+            const auto &unit = s.position.tiles.at(selected).unit;
+            if (unit && unit->commander) {
+                const auto &commander = *unit->commander;
+                std::ostringstream info;
+                info << "军衔 " << commander.rank << "　爵位 " << commander.nobility_rank;
+                if (commander.headquarters_owned)
+                    info << "　军衔经验 " << commander.rank_experience << "　爵位经验 "
+                         << commander.nobility_experience;
+                out << ",\"commanderInfo\":" << json_quote(info.str());
+            }
+        }
         if (s.turn.prompt == TurnPrompt::round_notice)
             prompt = "第 " + std::to_string(s.battle.round) + " 回合 · " + label("name_" + country.name);
         else if (s.turn.dialogue) {

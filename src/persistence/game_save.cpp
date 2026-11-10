@@ -12,7 +12,7 @@ namespace {
 using namespace rules;
 constexpr std::array<std::byte, 8> magic{std::byte{'E'}, std::byte{'W'}, std::byte{'4'}, std::byte{'C'},
                                          std::byte{'P'}, std::byte{'P'}, std::byte{'S'}, std::byte{0}};
-constexpr std::uint32_t format_version = 1;
+constexpr std::uint32_t format_version = 2;
 constexpr std::uint32_t maximum_elements = 1000000;
 
 [[noreturn]] void corrupt(const char *message) { throw SaveError(SaveErrorKind::corrupt, message); }
@@ -27,6 +27,7 @@ template <class Archive, class T> void fields(Archive &archive, T &value);
 class Writer {
   public:
     std::vector<std::byte> bytes;
+    std::uint32_t version = format_version;
     template <class... T> void operator()(const T &...values) { (write(values), ...); }
 
   private:
@@ -87,7 +88,9 @@ class Writer {
 
 class Reader {
   public:
-    explicit Reader(std::span<const std::byte> bytes) : bytes_(bytes) {}
+    explicit Reader(std::span<const std::byte> bytes, std::uint32_t schema = format_version)
+        : version(schema), bytes_(bytes) {}
+    std::uint32_t version;
     template <class... T> void operator()(T &...values) { (read(values), ...); }
     bool ended() const { return offset_ == bytes_.size(); }
 
@@ -186,10 +189,12 @@ class Reader {
 
 template <class Archive, class T> void fields(Archive &a, T &s) {
     using V = std::remove_cv_t<T>;
-    if constexpr (std::is_same_v<V, CommanderSnapshot>)
+    if constexpr (std::is_same_v<V, CommanderSnapshot>) {
         a(s.definition_id, s.abilities, s.active_skill_count, s.items, s.rank, s.nobility_rank,
           s.headquarters_owned, s.training);
-    else if constexpr (std::is_same_v<V, CombatUnitSnapshot>) {
+        if (a.version >= 2)
+            a(s.rank_experience, s.nobility_experience);
+    } else if constexpr (std::is_same_v<V, CombatUnitSnapshot>) {
         // Explicit uint64 wire index is independent of host pointer width.
         std::uint64_t definition = s.definition_index;
         a(definition);
@@ -229,9 +234,11 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
           s.taverns);
     else if constexpr (std::is_same_v<V, BattleTurnCursor>)
         a(s.current_country, s.prompt, s.dialogue);
-    else if constexpr (std::is_same_v<V, HeadquartersState>)
+    else if constexpr (std::is_same_v<V, HeadquartersState>) {
         a(s.medals, s.refresh_progress);
-    else if constexpr (std::is_same_v<V, AiCommand>)
+        if (a.version >= 2)
+            a(s.commander_roster, s.reserve_commanders);
+    } else if constexpr (std::is_same_v<V, AiCommand>)
         a(s.kind, s.country, s.card, s.source, s.target, s.offer, s.instant);
     else if constexpr (std::is_same_v<V, AiFollowup>)
         a(s.kind, s.card, s.source, s.target, s.expected_unit);
@@ -260,7 +267,22 @@ bool command_kind(AiCommandKind kind) {
 } // namespace
 
 void validate_game_state(const runtime::GameState &s, const CombatDefinitions &definitions) {
+    try {
+        validate_commander_ownership(s.position, s.headquarters);
+    } catch (const std::exception &error) {
+        throw SaveError(SaveErrorKind::invalid_state, error.what());
+    }
     require(!s.content_id.empty() && s.content_id.size() <= 4096, "Save requires a content manifest identity");
+    const auto check_commander = [&](const CommanderSnapshot &c) {
+        require(definitions.commanders.contains(c.definition_id), "Saved commander definition missing");
+        require(c.rank >= 0 && c.rank <= 14 && c.nobility_rank >= 0 && c.nobility_rank <= 9 &&
+                    c.active_skill_count >= 0 && c.active_skill_count <= 4,
+                "Invalid saved commander progression");
+    };
+    for (const auto &[id, c] : s.headquarters.reserve_commanders) {
+        (void)id;
+        check_commander(c);
+    }
     const auto &p = s.position;
     require(p.grid.width > 0 && p.grid.height > 0 &&
                 static_cast<std::int64_t>(p.grid.width) * p.grid.height <= maximum_elements,
@@ -287,8 +309,7 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                         unit.veteran_level <= 5,
                     "Invalid saved living unit");
             if (unit.commander)
-                require(definitions.commanders.contains(unit.commander->definition_id),
-                        "Saved commander definition missing");
+                check_commander(*unit.commander);
         }
     require(s.battle.game_mode == 1 || s.battle.game_mode == 2 || s.battle.game_mode == 4,
             "Independent saves currently support offline modes only");
@@ -340,15 +361,16 @@ SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view ex
     std::uint32_t version;
     Reader header(bytes.subspan(8, 4));
     header(version);
-    if (version != format_version)
+    if (version < 1 || version > format_version)
         throw SaveError(SaveErrorKind::incompatible, "Unsupported independent save version");
     std::uint32_t expected_crc;
     Reader trailer(bytes.last(4));
     trailer(expected_crc);
     if (checksum(bytes.first(bytes.size() - 4)) != expected_crc)
         corrupt("Independent save checksum mismatch");
-    Reader r(bytes.subspan(12, bytes.size() - 16));
+    Reader r(bytes.subspan(12, bytes.size() - 16), version);
     SavedGame saved{};
+    saved.format_version = version;
     auto &state = saved.state;
     r(saved.generation, state.content_id);
     if (state.content_id != expected_content_id)

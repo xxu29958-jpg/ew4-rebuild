@@ -109,6 +109,8 @@ struct CommanderSnapshot {
     std::int32_t nobility_rank = 0;
     bool headquarters_owned = false; // Original general +0x4c; scenario generals are false.
     std::int32_t training = 0; // Original general +0x3c; purchased veteran training cap.
+    std::int32_t rank_experience = 0; // Original general +0x18.
+    std::int32_t nobility_experience = 0; // Original general +0x1c.
 };
 
 struct CombatUnitSnapshot {

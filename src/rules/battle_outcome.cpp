@@ -43,6 +43,8 @@ CountryDefeatResult transfer_defeated_country(CombatSnapshot& position, int coun
     for (const int id : ordered) {
         auto& tile = next.tiles.at(static_cast<std::size_t>(id));
         if (tile.unit) {
+            if(tile.unit->commander && tile.unit->commander->headquarters_owned)
+                throw std::invalid_argument("HQ commander must return to reserve before country transfer");
             result.removed_units.push_back(id);
             tile.unit.reset();
         }

@@ -24,6 +24,8 @@ add_library(ew4_rules STATIC
     src/rules/ai_production.cpp
     src/rules/ai_production_plan.cpp
     src/rules/commander_assignment.cpp
+    src/rules/commander_progression.cpp
+    src/rules/headquarters.cpp
     src/rules/ai_plan.cpp
     src/rules/ai_execution.cpp
     src/rules/movement.cpp
@@ -90,6 +92,10 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(commander-lifecycle-test tests/commander_lifecycle_test.cpp)
+    target_include_directories(commander-lifecycle-test PRIVATE tools)
+    target_link_libraries(commander-lifecycle-test PRIVATE ew4_runtime ew4_persistence)
+    add_test(NAME headquarters-commander-lifecycle COMMAND commander-lifecycle-test)
     add_executable(save-game-test tests/save_game_test.cpp)
     target_include_directories(save-game-test PRIVATE tools)
     target_link_libraries(save-game-test PRIVATE ew4_persistence ew4_content)

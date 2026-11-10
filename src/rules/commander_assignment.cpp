@@ -43,6 +43,31 @@ CommanderSnapshot make_scenario_commander(const CombatDefinitions& definitions, 
     return {id, profile.abilities, active, profile.items, profile.rank, profile.nobility_rank, false, profile.training};
 }
 
+CommanderSnapshot make_headquarters_commander(const CombatDefinitions& definitions, int id) {
+    auto commander = make_scenario_commander(definitions,id);
+    commander.items = {-1,-1};
+    commander.headquarters_owned = true;
+    return commander;
+}
+
+bool attach_headquarters_commander(CombatUnitSnapshot& unit,const CombatDefinitions& definitions,
+                                   HeadquartersState& headquarters,int id) {
+    const auto found = headquarters.reserve_commanders.find(id);
+    if(unit.commander || !owns_commander(headquarters,id) || found==headquarters.reserve_commanders.end()) return false;
+    auto next = unit;
+    const auto& army = definitions.armies.at(unit.definition_index);
+    rescale_strength(next,army.base_strength);
+    next.commander = found->second;
+    rescale_strength(next,checked_int(std::int64_t{army.base_strength}+commander_strength_bonus(next),"commander HP"));
+    if(next.movement>0) {
+        next.movement=army.movement;
+        if(next.movement>0) next.movement=checked_int(std::int64_t{next.movement}+commander_movement_bonus(next,definitions),"unit movement");
+    }
+    headquarters.reserve_commanders.erase(found);
+    unit=std::move(next);
+    return true;
+}
+
 void attach_scenario_commander(CombatUnitSnapshot& unit, const CombatDefinitions& definitions, int id) {
     if (unit.commander && unit.commander->headquarters_owned) {
         throw std::invalid_argument("HQ commander attachment is not implemented");

@@ -75,6 +75,7 @@ struct InspectedSlot {
     bool present = false;
     std::optional<SavedGame> saved;
     std::string error;
+    std::vector<std::byte> bytes;
 };
 
 InspectedSlot inspect(const fs::path &path, std::string_view content_id,
@@ -99,6 +100,7 @@ InspectedSlot inspect(const fs::path &path, std::string_view content_id,
         throw SaveError(SaveErrorKind::io, "Save slot could not be read completely");
     try {
         result.saved = decode_game_save(bytes, content_id, definitions);
+        result.bytes = std::move(bytes);
     } catch (const SaveError &error) {
         // Unknown versions/content must not be rolled back or overwritten by
         // an older build merely because the other slot is still readable.
@@ -239,6 +241,26 @@ std::uint64_t save_game(const fs::path &directory, const runtime::GameState &sta
     if (generation == std::numeric_limits<std::uint64_t>::max())
         throw SaveError(SaveErrorKind::invalid_state, "Save generations exhausted");
     const auto bytes = encode_game_save(state, generation + 1, definitions);
+    // Preserve each old-format generation before rotating either live slot.
+    // A retry checks the immutable copy; it never overwrites conflicting backup evidence.
+    for (const auto &old : scan.slots) {
+        if (!old.saved || old.saved->format_version >= 2)
+            continue;
+        const auto name = "format-v1-generation-" + std::to_string(old.saved->generation) + ".ew4save";
+        const auto backup = directory / name;
+        const auto existing = inspect(backup, state.content_id, definitions);
+        if (existing.present) {
+            if (!existing.saved || existing.bytes != old.bytes)
+                throw SaveError(SaveErrorKind::io, "Old-format backup differs; migration stopped");
+        } else {
+            const auto staging = directory / (name + ".pending");
+            write_pending(staging, old.bytes, {});
+            publish(staging, backup, directory);
+            const auto verified = inspect(backup, state.content_id, definitions);
+            if (!verified.saved || verified.bytes != old.bytes)
+                throw SaveError(SaveErrorKind::io, "Old-format backup could not be verified");
+        }
+    }
     const auto pending = directory / "slot.pending";
     write_pending(pending, bytes, observer);
     const int destination = scan.latest == 0 ? 1 : 0;

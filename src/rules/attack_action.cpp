@@ -1,5 +1,6 @@
 #include "rules/attack_action.hpp"
 #include "rules/fire.hpp"
+#include "rules/commander_progression.hpp"
 #include "rules/morale.hpp"
 
 #include <algorithm>
@@ -90,7 +91,7 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
     const int counter = result.main_damage.damage_to_attacker;
     const auto damage_tile = [&](int id,int damage,int country,int general) {
         auto removal = apply_tile_damage(position,definitions,{id,damage,country,general,command.active_country,command.instant},
-                                         battle,random,platform);
+                                         battle,random,platform,&headquarters);
         if (removal.status == TileDamageStatus::headquarters_lifecycle_required) return false;
         if (removal.status != TileDamageStatus::applied) throw std::invalid_argument("Attack settlement target disappeared");
         const bool died = removal.died;
@@ -112,10 +113,12 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
     const bool attacker_died = result.damage_steps.back().result.died;
     if (attacker_died) {
         record_kill(defender_country(),attack_type.type);
+        credit_commander_kill(target().unit ? &*target().unit : nullptr,definitions,kill_value(attacker,definitions),battle.game_mode);
         award_refresh(defender_country(),battle.game_mode,kill_value(attacker,definitions),defending_country,
                       command.target,headquarters,result);
     } else {
         credit_experience(command.source,add_word(dealt,result.side_damage));
+        (void)credit_commander_attack(*origin().unit,definitions,add_word(dealt,result.side_damage),battle.game_mode);
     }
     (void)apply_weapon_fire(target(),definitions,attack_type.weapon,random);
     if (!damage_tile(command.target,dealt,attacking_country,attacking_general)) {
@@ -125,6 +128,7 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
     if (defender_died) {
         record_kill(attacker_country(),defend_type.type);
         refresh_country_attack_cache(position,definitions,attacking_country);
+        credit_commander_kill(origin().unit ? &*origin().unit : nullptr,definitions,kill_value(defender,definitions),battle.game_mode);
         award_refresh(attacker_country(),battle.game_mode,kill_value(defender,definitions),attacking_country,
                       command.source,headquarters,result);
     } else {
@@ -150,11 +154,13 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
         auto& side = position.tiles.at(static_cast<std::size_t>(id));
         if (!side.unit) throw std::invalid_argument("Side target removed by preceding settlement");
         const int side_type = definitions.armies.at(side.unit->definition_index).type;
+        const int side_value = kill_value(*side.unit,definitions);
         if (!damage_tile(id,result.side_damage,attacking_country,attacking_general)) {
             return {AttackStatus::headquarters_commander_required};
         }
         if (result.damage_steps.back().result.died) {
             record_kill(attacker_country(),side_type);
+            credit_commander_kill(origin().unit ? &*origin().unit : nullptr,definitions,side_value,battle.game_mode);
             // Original uses the MAIN defender's value for this HQ counter.
             award_refresh(attacker_country(),battle.game_mode,kill_value(defender,definitions),attacking_country,
                           command.source,headquarters,result);
@@ -212,7 +218,9 @@ AttackResult execute_attack(CombatSnapshot& position,const CombatDefinitions& de
     }
     for (int id : participants) {
         const auto& unit = position.tiles.at(static_cast<std::size_t>(id)).unit;
-        if (unit && unit->commander && unit->commander->headquarters_owned) {
+        if (unit && unit->commander && unit->commander->headquarters_owned
+            && (!owns_commander(headquarters,unit->commander->definition_id)
+                || headquarters.reserve_commanders.contains(unit->commander->definition_id))) {
             return {AttackStatus::headquarters_commander_required};
         }
     }

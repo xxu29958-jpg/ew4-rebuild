@@ -1,4 +1,5 @@
 #pragma once
+#include "rules/headquarters.hpp"
 
 #include "rules/movement.hpp"
 #include "rules/territory.hpp"
@@ -38,13 +39,14 @@ struct MovementResult {
 // Execute a stationary-to-stationary move using the authoritative position.
 // Source ownership, movement, panic, occupancy and current reachability are
 // rechecked. No caller-supplied path or planning override authorizes an action.
-// Country/result/event/RNG changes commit together. Headquarters capture
-// progression remains an explicit gap; scenario commanders do not earn it.
+// Country/result/event/RNG/HQ changes commit together. Owned commanders earn
+// capture experience and return to reserve when their country is removed.
 // Animation, undo and country scheduling are separate, not reported complete.
 // Malformed definitions/state throw; neither rejection nor exception mutates.
 MovementResult execute_movement(CombatSnapshot& position, const CombatDefinitions& definitions,
                                 std::int32_t active_country, std::int32_t source,
                                 std::int32_t destination, BattleRulesContext& battle,
-                                BattleRandom& random, bool instant = false);
+                                BattleRandom& random, bool instant = false,
+                                HeadquartersState* headquarters = nullptr);
 
 } // namespace ew4::rules

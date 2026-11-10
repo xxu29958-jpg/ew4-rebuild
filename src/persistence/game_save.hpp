@@ -15,6 +15,7 @@ class SaveError : public std::runtime_error {
 struct SavedGame {
     std::uint64_t generation;
     runtime::GameState state;
+    std::uint32_t format_version = 0;
 };
 inline constexpr std::size_t maximum_save_bytes = 64 * 1024 * 1024;
 

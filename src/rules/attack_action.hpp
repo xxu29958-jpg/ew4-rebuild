@@ -38,8 +38,8 @@ struct AttackResult {
     std::optional<std::int32_t> diplomacy_notice{};
 };
 // Command validation, preparation and settlement in one atomic transition.
-// Scenario commanders supported; HQ commander growth/detachment is explicitly
-// rejected until its authoritative ownership lifecycle is available.
+// HQ progression and return to reserve use the same owned state. Unregistered
+// HQ references are rejected atomically rather than discarding commander data.
 AttackResult execute_attack(CombatSnapshot& position, const CombatDefinitions& definitions,
                             const AttackCommand& command, BattleRulesContext& battle,
                             HeadquartersState& headquarters, BattleRandom& random, PlatformRandom& platform);

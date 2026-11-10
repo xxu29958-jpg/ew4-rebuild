@@ -2,6 +2,7 @@
 #include "rules/attack_targets.hpp"
 #include "rules/morale.hpp"
 #include "rules/trigger_effect.hpp"
+#include "rules/commander_progression.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -85,7 +86,7 @@ void capture_followup(CombatSnapshot& position, int destination, int former_owne
 
 MovementResult execute_movement(CombatSnapshot& position, const CombatDefinitions& definitions,
                                 int active_country, int source, int destination,
-                                BattleRulesContext& battle, BattleRandom& random, bool instant) {
+                                BattleRulesContext& battle, BattleRandom& random, bool instant, HeadquartersState* headquarters) {
     validate_territory_order(position);
     position.grid.require_tile(source);
     position.grid.require_tile(destination);
@@ -106,6 +107,7 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     // downstream definitions must never leave a moved unit/half-owned route.
     CombatSnapshot next = position;
     next.countries.at(active_country).last_command_instant = instant;
+    auto next_headquarters = headquarters ? *headquarters : HeadquartersState{};
     auto next_battle = battle;
     auto next_random = random;
     MovementResult result{MovementStatus::applied, path};
@@ -127,7 +129,9 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
             const auto& tile = next.tiles.at(static_cast<std::size_t>(id));
             if (!expansion_allowed(tile) || tile.country == active_country) continue;
             if (moving.commander && moving.commander->headquarters_owned && tile.construction && battle.game_mode != 3) {
-                return {MovementStatus::commander_capture_required, path, {}, {}, id};
+                if (!headquarters || !owns_commander(next_headquarters,moving.commander->definition_id))
+                    return {MovementStatus::commander_capture_required, path, {}, {}, id};
+                credit_commander_capture(moving,definitions,*tile.construction,battle.game_mode);
             }
             change_owner(next, id, active_country, result.territory_changes);
         }
@@ -137,7 +141,9 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     const bool captured = former_owner != active_country;
     if (captured && moving.commander && moving.commander->headquarters_owned
         && arrival.construction && battle.game_mode != 3) {
-        return {MovementStatus::commander_capture_required, path, {}, {}, destination};
+        if (!headquarters || !owns_commander(next_headquarters,moving.commander->definition_id))
+            return {MovementStatus::commander_capture_required, path, {}, {}, destination};
+        credit_commander_capture(moving,definitions,*arrival.construction,battle.game_mode);
     }
     moving.movement = 0;
     arrival.unit = std::move(moving);
@@ -145,6 +151,11 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
         change_owner(next,destination,active_country,result.territory_changes);
         bool defeated = false;
         if (former_owner && country_is_defeated(next,*former_owner)) {
+            for(int id:next.countries.at(*former_owner).territory_order) {
+                auto& unit=next.tiles.at(id).unit;
+                if(unit && !return_headquarters_commander(*unit,headquarters ? &next_headquarters : nullptr))
+                    return {MovementStatus::commander_capture_required,path,{}, {},id};
+            }
             const auto transfer = transfer_defeated_country(next,*former_owner,active_country);
             result.removed_units = transfer.removed_units;
             result.territory_changes.insert(result.territory_changes.end(),transfer.territory_changes.begin(),
@@ -172,6 +183,7 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     position = std::move(next);
     battle = std::move(next_battle);
     random = next_random;
+    if(headquarters) *headquarters=std::move(next_headquarters);
     return result;
 }
 } // namespace ew4::rules

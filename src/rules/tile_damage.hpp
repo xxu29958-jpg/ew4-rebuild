@@ -2,6 +2,7 @@
 #include "rules/battle_outcome.hpp"
 #include "rules/battle_random.hpp"
 #include "rules/platform_random.hpp"
+#include "rules/headquarters.hpp"
 
 namespace ew4::rules {
 struct TileDamageInput {
@@ -37,5 +38,6 @@ struct TileDamageResult {
 // All authoritative state and both RNGs commit together, including event effects.
 TileDamageResult apply_tile_damage(CombatSnapshot& position, const CombatDefinitions& definitions,
                                   const TileDamageInput& input, BattleRulesContext& battle,
-                                  BattleRandom& random, PlatformRandom& platform_random);
+                                  BattleRandom& random, PlatformRandom& platform_random,
+                                  HeadquartersState* headquarters = nullptr);
 }

@@ -132,3 +132,5 @@ AI 战术对照配置 `EW4_AI_TACTICS_MATRIX=<绝对路径>/instrumented-19/ai-t
 AI分步执行：`ai-execution-test`验证排队/单次结算及失败保留；`ai-execution-test <v7目录> <原矩阵>`核对原外层更新并续接正常移动/攻击至玩家回合。配置`EW4_AI_EXECUTION_MATRIX=<绝对路径>/instrumented-25/ai-execution-v5.txt`并保留`EW4_COMBAT_CATALOG`；完整Windows配置65项CTest通过。Android构建该矩阵变量留空，推送独立ELF、目录与矩阵运行。当前完整命令、日志和工具冻结于instrumented-25；范围见[AI-EXECUTION.md](AI-EXECUTION.md)。
 
 独立保存：新增无第三方依赖的`ew4_persistence`。`save-game-test`检查字段/损坏/AI续行；`save-game-test --store <本项目新测试目录>`检查磁盘提交/恢复；`--map <v7目录> <europe.bin> <round8.sav>`检查冻结真实地图保存续行。当前完整Windows配置67项CTest。进程异常退出与跨平台记录见instrumented-26/工具和收据，ARM64仅构建；已通过的未变化验证复用，不因文档或新增独立案例重复整套测试。详见[INDEPENDENT-SAVES.md](INDEPENDENT-SAVES.md)。
+
+总部增量：`commander-lifecycle-test`检查上阵/成长/死亡/归属/保存；`--reference <growth-reference-v2.txt>`复用16例原函数观测；`<staged-assets> <冻结HQ样本> <新独立保存目录>`重放真实土伦与AI续行。当前配置68项测试，本轮只执行受影响范围。最新Android开发构建与运行边界见[HEADQUARTERS-INTEGRATION](HEADQUARTERS-INTEGRATION.md)。

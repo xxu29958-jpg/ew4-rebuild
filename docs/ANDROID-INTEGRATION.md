@@ -2,9 +2,11 @@
 
 2026-11-10，现场 `work/ew4-runtime/integrated-01`。执行 Owner“先让完整游戏跑起来，再针对实际差异补充逆向”的最新要求，复用已有规则与保存资格。本阶段没有扩展原函数矩阵。缺陷仍记录于 [Issue #2](https://github.com/xxu29958-jpg/ew4-rebuild/issues/2) 和 [Issue #3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)。
 
+后续总部战斗与格式升级已接入，当前构建及边界见 [HEADQUARTERS-INTEGRATION](HEADQUARTERS-INTEGRATION.md)。以下操作记录保留其原构建身份。
+
 ## 可操作结果
 
-独立包名 `org.ew4.rebuild`，开发版 `0.1-dev`。最新 APK 为 `work/ew4-runtime/integrated-01/build-v6/ew4-independent-dev.apk`，SHA-256 `24dee8ae9590bc3c1ce6e78c42b2d304b3426f72e97f82967fb98e6e113ebe11`。仅在 EW4M0_20261110 / emulator-5582 / Android API36 x86_64 安装运行；ARM64 已构建，未借用旧实机资格。它是可玩的开发切片，未作为最终发行交付。
+独立包名 `org.ew4.rebuild`，开发版 `0.1-dev`。本阶段 APK 为 `work/ew4-runtime/integrated-01/build-v6/ew4-independent-dev.apk`，SHA-256 `24dee8ae9590bc3c1ce6e78c42b2d304b3426f72e97f82967fb98e6e113ebe11`。仅在 EW4M0_20261110 / emulator-5582 / Android API36 x86_64 安装运行；ARM64 已构建，未借用旧实机资格。它是可玩的开发切片，未作为最终发行交付。
 
 Android 原生界面提供关卡/国家选择、地图平移缩放、地块选择、合法移动/攻击提示、购买及酒馆入口、敌军行动、对白/回合确认、胜败显示、保存/继续及历史存档选择。显示暂用自绘六角格和兵种标记，未完成原版美术、动画和完整菜单。
 

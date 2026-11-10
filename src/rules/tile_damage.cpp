@@ -14,12 +14,11 @@ bool headquarters_unit(const CombatUnitSnapshot& unit) {
 
 TileDamageResult settle_damage(CombatSnapshot& position, const CombatDefinitions& definitions,
                               const TileDamageInput& input, BattleRulesContext& battle,
-                              BattleRandom& random, PlatformRandom& platform_random) {
+                              BattleRandom& random, PlatformRandom& platform_random, HeadquartersState* headquarters) {
     auto& tile = position.tiles.at(static_cast<std::size_t>(input.tile));
     if (!tile.unit) return {TileDamageStatus::no_unit};
     TileDamageResult result{TileDamageStatus::applied};
     if (!apply_strength_damage(*tile.unit,input.damage)) return result;
-    if (headquarters_unit(*tile.unit)) return {TileDamageStatus::headquarters_lifecycle_required};
     const auto victim = *tile.unit;
     const auto owner = tile.country;
     const bool immediate = input.active_country.has_value() && input.instant;
@@ -52,6 +51,8 @@ TileDamageResult settle_damage(CombatSnapshot& position, const CombatDefinitions
                                      platform_random.draw(6) + 1});
         }
     }
+    if (!return_headquarters_commander(*tile.unit,headquarters))
+        return {TileDamageStatus::headquarters_lifecycle_required};
     tile.unit.reset();
     result.died = true;
     result.deferred_visual_removal = !immediate;
@@ -59,8 +60,8 @@ TileDamageResult settle_damage(CombatSnapshot& position, const CombatDefinitions
     if (owner) {
         if (country_is_defeated(position,*owner)) {
             for (const int id : position.countries.at(*owner).territory_order) {
-                const auto& remaining = position.tiles.at(static_cast<std::size_t>(id)).unit;
-                if (remaining && headquarters_unit(*remaining)) {
+                auto& remaining = position.tiles.at(static_cast<std::size_t>(id)).unit;
+                if (remaining && headquarters_unit(*remaining) && !return_headquarters_commander(*remaining,headquarters)) {
                     return {TileDamageStatus::headquarters_lifecycle_required};
                 }
             }
@@ -91,7 +92,7 @@ TileDamageResult settle_damage(CombatSnapshot& position, const CombatDefinitions
 
 TileDamageResult apply_tile_damage(CombatSnapshot& position, const CombatDefinitions& definitions,
                                   const TileDamageInput& input, BattleRulesContext& battle,
-                                  BattleRandom& random, PlatformRandom& platform_random) {
+                                  BattleRandom& random, PlatformRandom& platform_random, HeadquartersState* headquarters) {
     validate_territory_order(position);
     position.grid.require_tile(input.tile);
     if (input.damage < 0) throw std::invalid_argument("Negative tile damage");
@@ -102,13 +103,15 @@ TileDamageResult apply_tile_damage(CombatSnapshot& position, const CombatDefinit
     auto next_battle = battle;
     auto next_random = random;
     auto next_platform = platform_random;
-    auto result = settle_damage(next,definitions,input,next_battle,next_random,next_platform);
+    auto next_headquarters = headquarters ? *headquarters : HeadquartersState{};
+    auto result = settle_damage(next,definitions,input,next_battle,next_random,next_platform,headquarters ? &next_headquarters : nullptr);
     if (result.status != TileDamageStatus::applied) return result;
     validate_territory_order(next);
     position = std::move(next);
     battle = std::move(next_battle);
     random = next_random;
     platform_random = next_platform;
+    if(headquarters) *headquarters = std::move(next_headquarters);
     return result;
 }
 }

@@ -204,6 +204,8 @@ public final class MainActivity extends Activity {
         String info = next.optString("notice");
         if (tile != null)
             info = "地块 " + selected + "　" + map.describe(tile) + "　" + info;
+        if (!next.optString("commanderInfo").isEmpty())
+            info += "　" + next.optString("commanderInfo");
         detail.setText(info);
         if (next.getInt("ended") >= 0) {
             status.append(next.getInt("ended") == 1 ? "　胜利" : "　战败");

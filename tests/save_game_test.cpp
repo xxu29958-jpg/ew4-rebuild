@@ -149,6 +149,9 @@ runtime::GameState populated_state() {
     s.turn.prompt = TurnPrompt::dialogue;
     s.turn.dialogue = 19;
     s.headquarters = {82, 192};
+    s.headquarters.commander_roster = {42};
+    u.commander->rank_experience = 321;
+    u.commander->nobility_experience = 87;
     s.ai.submitted = AiCommand{AiCommandKind::commander, 0, 7, 0, 1, 3, false};
     s.ai.followup = AiFollowup{AiCommandKind::card, 46, 1, 1, 2};
     return s;
@@ -209,7 +212,7 @@ void codec() {
         rejects([&] { decode_game_save(bad, content_id, d); }, SaveErrorKind::corrupt);
     }
     auto bad = bytes;
-    put32(bad, 8, 2);
+    put32(bad, 8, 3);
     rejects([&] { decode_game_save(bad, content_id, d); }, SaveErrorKind::incompatible);
     rejects([&] { decode_game_save(bytes, "other-content", d); }, SaveErrorKind::incompatible);
     bad = bytes;
@@ -275,7 +278,7 @@ void store_tests(const fs::path &base) {
             "Corruption recovery was not explicit or selected wrong generation");
     require(save_game(root, loaded.saved->state, d, 2) == 3, "Recovered save could not continue");
     auto future = tools::read_file(root / "slot-a.ew4save");
-    put32(future, 8, 2);
+    put32(future, 8, 3);
     write_bytes(root / "slot-a.ew4save", future);
     rejects([&] { load_game(root, content_id, d); }, SaveErrorKind::incompatible);
     rejects([&] { save_game(root, s, d, 2); }, SaveErrorKind::incompatible);
@@ -346,11 +349,15 @@ int main(int argc, char **argv) {
         } else if (argc == 3 && std::string(argv[1]) == "--resume") {
             auto saved = load_game(argv[2], content_id, d);
             require(saved.saved && saved.saved->generation == 1, "Expected generation 1 to resume");
+            const auto original_bytes = tools::read_file(fs::path(argv[2]) / "slot-a.ew4save");
+            const bool migrating = saved.saved->format_version == 1;
             auto expected = action_state();
             continue_turn(expected, d);
             continue_turn(saved.saved->state, d);
             require(saved.saved->state == expected, "New process differs from uninterrupted execution");
             require(save_game(argv[2], saved.saved->state, d, 1) == 2, "Continued state did not persist");
+            if(migrating) require(tools::read_file(fs::path(argv[2]) / "format-v1-generation-1.ew4save")==original_bytes,
+                                  "Format migration did not preserve exact old bytes");
             std::cout << "New process resumed move/attack, matched both RNG streams, handed off to human and "
                          "saved generation 2\n";
         } else if (argc == 4 && std::string(argv[1]) == "--interrupt") {
