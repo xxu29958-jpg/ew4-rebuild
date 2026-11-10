@@ -113,3 +113,5 @@ AI 战术对照配置 `EW4_AI_TACTICS_MATRIX=<绝对路径>/instrumented-19/ai-t
 酒馆/场景将领验证：`tavern-test`执行内嵌加载、失败原子性和规划/购买集成；`tavern-test <原观察矩阵>`执行EW4-TAVERN 1格式对照，CMake变量`EW4_TAVERN_MATRIX`。当前私有输入为instrumented-24/tavern-v1.txt，完整Windows配置为63项CTest。共享将领加载改动复用既有真实整图夹具；Android独立程序不加载原厂SO。证据和剩余边界见[TAVERN-COMMANDERS.md](TAVERN-COMMANDERS.md)。
 
 AI分步执行：`ai-execution-test`验证排队/单次结算及失败保留；`ai-execution-test <v7目录> <原矩阵>`核对原外层更新并续接正常移动/攻击至玩家回合。配置`EW4_AI_EXECUTION_MATRIX=<绝对路径>/instrumented-25/ai-execution-v5.txt`并保留`EW4_COMBAT_CATALOG`；完整Windows配置65项CTest通过。Android构建该矩阵变量留空，推送独立ELF、目录与矩阵运行。当前完整命令、日志和工具冻结于instrumented-25；范围见[AI-EXECUTION.md](AI-EXECUTION.md)。
+
+独立保存：新增无第三方依赖的`ew4_persistence`。`save-game-test`检查字段/损坏/AI续行；`save-game-test --store <本项目新测试目录>`检查磁盘提交/恢复；`--map <v7目录> <europe.bin> <round8.sav>`检查冻结真实地图保存续行。当前完整Windows配置67项CTest。进程异常退出与跨平台记录见instrumented-26/工具和收据，ARM64仅构建；已通过的未变化验证复用，不因文档或新增独立案例重复整套测试。详见[INDEPENDENT-SAVES.md](INDEPENDENT-SAVES.md)。

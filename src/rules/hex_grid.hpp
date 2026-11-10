@@ -7,6 +7,7 @@ namespace ew4::rules {
 
 // Original row-major map, odd rows shifted right. -1 denotes an absent neighbor.
 struct HexGrid {
+    bool operator==(const HexGrid&) const = default;
     std::int32_t width;
     std::int32_t height;
     std::int32_t tile_count() const;

@@ -3,6 +3,7 @@
 
 namespace ew4::rules {
 struct TriggerEventSnapshot {
+    bool operator==(const TriggerEventSnapshot&) const = default;
     std::int32_t id = -1;
     std::int32_t trigger_kind = 0;
     std::int32_t effect = 0;
@@ -21,12 +22,14 @@ struct TavernOffer {
     bool operator==(const TavernOffer&) const = default;
 };
 struct TavernSnapshot {
+    bool operator==(const TavernSnapshot&) const = default;
     std::int32_t tile = -1;
     // Preserve all serialized slots, including inactive trailing prices/rounds.
     std::array<TavernOffer,5> offers{};
     std::int32_t count = 0;
 };
 struct BattleRulesContext {
+    bool operator==(const BattleRulesContext&) const = default;
     std::int32_t game_mode = 0;
     std::int32_t round = 1;
     std::int32_t round_limit = 0;

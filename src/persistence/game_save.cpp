@@ -1,0 +1,373 @@
+#include "persistence/game_save.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <limits>
+#include <set>
+#include <type_traits>
+
+namespace ew4::persistence {
+namespace {
+using namespace rules;
+constexpr std::array<std::byte, 8> magic{std::byte{'E'}, std::byte{'W'}, std::byte{'4'}, std::byte{'C'},
+                                         std::byte{'P'}, std::byte{'P'}, std::byte{'S'}, std::byte{0}};
+constexpr std::uint32_t format_version = 1;
+constexpr std::uint32_t maximum_elements = 1000000;
+
+[[noreturn]] void corrupt(const char *message) { throw SaveError(SaveErrorKind::corrupt, message); }
+void require(bool condition, const char *message) {
+    if (!condition)
+        throw SaveError(SaveErrorKind::invalid_state, message);
+}
+
+// The schema below is shared by reader and writer, but equality validation in
+// tests compares the restored model fields directly, not just encoded bytes.
+template <class Archive, class T> void fields(Archive &archive, T &value);
+class Writer {
+  public:
+    std::vector<std::byte> bytes;
+    template <class... T> void operator()(const T &...values) { (write(values), ...); }
+
+  private:
+    template <class T>
+        requires std::is_integral_v<T>
+    void write(T value) {
+        if constexpr (std::is_same_v<T, bool>)
+            bytes.push_back(value ? std::byte{1} : std::byte{0});
+        else {
+            using U = std::make_unsigned_t<T>;
+            const auto word = static_cast<U>(value);
+            for (std::size_t i = 0; i < sizeof(T); ++i)
+                bytes.push_back(static_cast<std::byte>((word >> (i * 8)) & 255));
+        }
+    }
+    void write(float value) { write(std::bit_cast<std::uint32_t>(value)); }
+    template <class T>
+        requires std::is_enum_v<T>
+    void write(T value) {
+        write(static_cast<std::int32_t>(value));
+    }
+    void write(const std::string &value) {
+        if (value.size() > 4096)
+            throw SaveError(SaveErrorKind::invalid_state, "Save string too long");
+        write(static_cast<std::uint32_t>(value.size()));
+        for (const auto c : value)
+            write(c);
+    }
+    template <class T> void write(const std::optional<T> &value) {
+        write(value.has_value());
+        if (value)
+            write(*value);
+    }
+    template <class T, std::size_t N> void write(const std::array<T, N> &values) {
+        for (const auto &value : values)
+            write(value);
+    }
+    template <class T> void write(const std::vector<T> &values) {
+        if (values.size() > maximum_elements)
+            throw SaveError(SaveErrorKind::invalid_state, "Save collection too large");
+        write(static_cast<std::uint32_t>(values.size()));
+        for (const auto &value : values)
+            write(value);
+    }
+    template <class K, class V> void write(const std::map<K, V> &values) {
+        write(static_cast<std::uint32_t>(values.size()));
+        for (const auto &[key, value] : values) {
+            write(key);
+            write(value);
+        }
+    }
+    template <class T>
+        requires(!std::is_arithmetic_v<T> && !std::is_enum_v<T>)
+    void write(const T &value) {
+        fields(*this, value);
+    }
+};
+
+class Reader {
+  public:
+    explicit Reader(std::span<const std::byte> bytes) : bytes_(bytes) {}
+    template <class... T> void operator()(T &...values) { (read(values), ...); }
+    bool ended() const { return offset_ == bytes_.size(); }
+
+  private:
+    std::span<const std::byte> bytes_;
+    std::size_t offset_ = 0;
+    template <class T>
+        requires std::is_integral_v<T>
+    void read(T &value) {
+        if (sizeof(T) > bytes_.size() - offset_)
+            corrupt("Truncated save field");
+        if constexpr (std::is_same_v<T, bool>) {
+            const auto byte = std::to_integer<unsigned>(bytes_[offset_++]);
+            if (byte > 1)
+                corrupt("Invalid save boolean");
+            value = byte != 0;
+        } else {
+            using U = std::make_unsigned_t<T>;
+            U word = 0;
+            for (std::size_t i = 0; i < sizeof(T); ++i)
+                word |= static_cast<U>(std::to_integer<std::uint64_t>(bytes_[offset_++]) << (i * 8));
+            if constexpr (std::is_signed_v<T>)
+                value = std::bit_cast<T>(word);
+            else
+                value = word;
+        }
+    }
+    void read(float &value) {
+        std::uint32_t bits;
+        read(bits);
+        value = std::bit_cast<float>(bits);
+    }
+    template <class T>
+        requires std::is_enum_v<T>
+    void read(T &value) {
+        std::int32_t code;
+        read(code);
+        value = static_cast<T>(code);
+    }
+    void read(std::string &value) {
+        std::uint32_t count;
+        read(count);
+        if (count > 4096 || count > bytes_.size() - offset_)
+            corrupt("Invalid save string length");
+        value.resize(count);
+        for (auto &c : value)
+            read(c);
+    }
+    template <class T> void read(std::optional<T> &value) {
+        bool present;
+        read(present);
+        if (present) {
+            value.emplace();
+            read(*value);
+        } else
+            value.reset();
+    }
+    template <class T, std::size_t N> void read(std::array<T, N> &values) {
+        for (auto &value : values)
+            read(value);
+    }
+    std::uint32_t count() {
+        std::uint32_t result;
+        read(result);
+        if (result > maximum_elements || result > bytes_.size() - offset_)
+            corrupt("Invalid save collection length");
+        return result;
+    }
+    template <class T> void read(std::vector<T> &values) {
+        const auto size = count();
+        // Grow only after each element is decoded. A forged count cannot
+        // allocate a million large objects from a tiny input.
+        for (std::uint32_t i = 0; i < size; ++i) {
+            T value{};
+            read(value);
+            values.push_back(std::move(value));
+        }
+    }
+    template <class K, class V> void read(std::map<K, V> &values) {
+        const auto size = count();
+        for (std::uint32_t i = 0; i < size; ++i) {
+            K key{};
+            V value{};
+            read(key);
+            read(value);
+            if (!values.emplace(key, std::move(value)).second)
+                corrupt("Duplicate save map key");
+        }
+    }
+    template <class T>
+        requires(!std::is_arithmetic_v<T> && !std::is_enum_v<T>)
+    void read(T &value) {
+        fields(*this, value);
+    }
+};
+
+template <class Archive, class T> void fields(Archive &a, T &s) {
+    using V = std::remove_cv_t<T>;
+    if constexpr (std::is_same_v<V, CommanderSnapshot>)
+        a(s.definition_id, s.abilities, s.active_skill_count, s.items, s.rank, s.nobility_rank,
+          s.headquarters_owned, s.training);
+    else if constexpr (std::is_same_v<V, CombatUnitSnapshot>) {
+        // Explicit uint64 wire index is independent of host pointer width.
+        std::uint64_t definition = s.definition_index;
+        a(definition);
+        if constexpr (!std::is_const_v<T>) {
+            if (definition > std::numeric_limits<std::size_t>::max())
+                corrupt("Army index overflows this platform");
+            s.definition_index = static_cast<std::size_t>(definition);
+        }
+        a(s.strength, s.maximum_strength, s.morale, s.veteran_level, s.fort_cooldown, s.commander, s.movement,
+          s.attack_blocked, s.damage_experience, s.base_morale, s.morale_duration, s.morale_situation, s.fire,
+          s.transported, s.recovery_requested, s.behavior, s.pending_behavior, s.behavior_round, s.objective,
+          s.death_event, s.facing_positive, s.attack_available_cached, s.identity);
+    } else if constexpr (std::is_same_v<V, ResourceAmounts>)
+        a(s.money, s.industry, s.food);
+    else if constexpr (std::is_same_v<V, CombatCountrySnapshot>)
+        a(s.relationship_group, s.ai_controlled, s.defense_bonus, s.morale_pressure, s.territory_order,
+          s.survival_mode, s.local_player, s.capture_warning_issued, s.name, s.kills_by_type,
+          s.last_command_instant, s.resources, s.income_multiplier, s.income_technology, s.card_cooldowns,
+          s.turn_started, s.turn_flag78, s.elimination_reported, s.army_country_name, s.army_technology,
+          s.transport_technology);
+    else if constexpr (std::is_same_v<V, ConstructionSnapshot>)
+        a(s.type, s.level, s.capital_id, s.used, s.facility);
+    else if constexpr (std::is_same_v<V, CombatTileSnapshot>)
+        a(s.active, s.terrain_id, s.vegetation, s.country, s.construction, s.installation, s.unit, s.movement_cost,
+          s.fire, s.river_edges, s.sea_blocked_edges, s.bridge_edges, s.objective, s.capture_event);
+    else if constexpr (std::is_same_v<V, CombatSnapshot>)
+        a(s.grid.width, s.grid.height, s.tiles, s.countries, s.next_unit_identity);
+    else if constexpr (std::is_same_v<V, TriggerEventSnapshot>)
+        a(s.id, s.trigger_kind, s.effect, s.condition_word, s.dialogue_id, s.target_tile, s.country_name,
+          s.consumed);
+    else if constexpr (std::is_same_v<V, TavernOffer>)
+        a(s.commander, s.money, s.industry, s.medals, s.available_round);
+    else if constexpr (std::is_same_v<V, TavernSnapshot>)
+        a(s.tile, s.offers, s.count);
+    else if constexpr (std::is_same_v<V, BattleRulesContext>)
+        a(s.game_mode, s.round, s.round_limit, s.victory_mode, s.player_won, s.events, s.collected_medals,
+          s.taverns);
+    else if constexpr (std::is_same_v<V, BattleTurnCursor>)
+        a(s.current_country, s.prompt, s.dialogue);
+    else if constexpr (std::is_same_v<V, HeadquartersState>)
+        a(s.medals, s.refresh_progress);
+    else if constexpr (std::is_same_v<V, AiCommand>)
+        a(s.kind, s.country, s.card, s.source, s.target, s.offer, s.instant);
+    else if constexpr (std::is_same_v<V, AiFollowup>)
+        a(s.kind, s.card, s.source, s.target, s.expected_unit);
+    else if constexpr (std::is_same_v<V, AiExecutionState>)
+        a(s.submitted, s.followup);
+    else if constexpr (std::is_same_v<V, AiSearchBounds>)
+        a(s.left, s.top, s.right, s.bottom);
+    else
+        static_assert(sizeof(V) == 0, "Unregistered independent save field type");
+}
+
+// IEEE CRC-32 detects torn/corrupt files, not adversarial authenticity.
+std::uint32_t checksum(std::span<const std::byte> bytes) {
+    std::uint32_t crc = 0xffffffffu;
+    for (auto byte : bytes) {
+        crc ^= std::to_integer<std::uint32_t>(byte);
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+bool command_kind(AiCommandKind kind) {
+    return kind == AiCommandKind::move || kind == AiCommandKind::attack || kind == AiCommandKind::card ||
+           kind == AiCommandKind::commander;
+}
+} // namespace
+
+void validate_game_state(const runtime::GameState &s, const CombatDefinitions &definitions) {
+    require(!s.content_id.empty() && s.content_id.size() <= 4096, "Save requires a content manifest identity");
+    const auto &p = s.position;
+    require(p.grid.width > 0 && p.grid.height > 0 &&
+                static_cast<std::int64_t>(p.grid.width) * p.grid.height <= maximum_elements,
+            "Save grid dimensions exceed supported limits");
+    validate_territory_order(p);
+    require(!p.countries.empty() && p.countries.size() <= 256, "Invalid saved country count");
+    int ordinal = 0;
+    for (const auto &[id, country] : p.countries) {
+        require(id == ordinal++, "Saved countries must retain record order");
+        require(std::isfinite(country.defense_bonus) && std::isfinite(country.income_multiplier),
+                "Non-finite country value");
+    }
+    std::set<std::uint64_t> identities;
+    for (const auto &tile : p.tiles)
+        if (tile.unit) {
+            const auto &unit = *tile.unit;
+            require(unit.identity != 0 && identities.insert(unit.identity).second,
+                    "Missing or duplicate saved unit identity");
+            require(p.next_unit_identity == 0 || unit.identity < p.next_unit_identity,
+                    "Saved unit allocator would reuse an identity");
+            require(unit.definition_index < definitions.armies.size(),
+                    "Saved unit references missing army content");
+            require(unit.strength > 0 && unit.strength <= unit.maximum_strength && unit.veteran_level >= 0 &&
+                        unit.veteran_level <= 5,
+                    "Invalid saved living unit");
+            if (unit.commander)
+                require(definitions.commanders.contains(unit.commander->definition_id),
+                        "Saved commander definition missing");
+        }
+    require(s.battle.game_mode == 1 || s.battle.game_mode == 2 || s.battle.game_mode == 4,
+            "Independent saves currently support offline modes only");
+    require(p.countries.contains(s.turn.current_country), "Saved active country missing");
+    require(s.turn.prompt == TurnPrompt::none || s.turn.prompt == TurnPrompt::round_notice ||
+                s.turn.prompt == TurnPrompt::dialogue,
+            "Unknown saved turn prompt");
+    require((s.turn.prompt == TurnPrompt::dialogue) == s.turn.dialogue.has_value(),
+            "Saved dialogue prompt is inconsistent");
+    require(s.bounds.left >= 0 && s.bounds.top >= 0 && s.bounds.right <= p.grid.width &&
+                s.bounds.bottom <= p.grid.height && s.bounds.left < s.bounds.right &&
+                s.bounds.top < s.bounds.bottom,
+            "Saved AI bounds outside map");
+    for (const auto &tavern : s.battle.taverns) {
+        require(tavern.count >= 0 && tavern.count <= 5, "Invalid saved tavern offer count");
+        p.grid.require_tile(tavern.tile);
+    }
+    if (s.ai.submitted) {
+        const auto &command = *s.ai.submitted;
+        require(command_kind(command.kind) && !command.instant && command.country == s.turn.current_country,
+                "Invalid saved submitted AI command");
+        p.grid.require_tile(command.source);
+        p.grid.require_tile(command.target);
+    }
+    if (s.ai.followup)
+        require(s.ai.followup->kind == AiCommandKind::attack || s.ai.followup->kind == AiCommandKind::card,
+                "Invalid saved AI continuation kind");
+}
+
+std::vector<std::byte> encode_game_save(const runtime::GameState &state, std::uint64_t generation,
+                                        const CombatDefinitions &definitions) {
+    validate_game_state(state, definitions);
+    require(generation > 0, "Save generation must be positive");
+    Writer w;
+    w.bytes.insert(w.bytes.end(), magic.begin(), magic.end());
+    w(format_version, generation, state.content_id, state.position, state.battle, state.turn, state.headquarters,
+      state.ai, state.bounds, state.battle_random.state(), state.platform_random.state().words,
+      state.platform_random.state().rear);
+    w(checksum(w.bytes));
+    require(w.bytes.size() <= maximum_save_bytes, "Save exceeds size limit");
+    return std::move(w.bytes);
+}
+
+SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view expected_content_id,
+                           const CombatDefinitions &definitions) {
+    if (bytes.size() < 24 || bytes.size() > maximum_save_bytes ||
+        !std::equal(magic.begin(), magic.end(), bytes.begin()))
+        corrupt("Not a complete independent EW4 save");
+    std::uint32_t version;
+    Reader header(bytes.subspan(8, 4));
+    header(version);
+    if (version != format_version)
+        throw SaveError(SaveErrorKind::incompatible, "Unsupported independent save version");
+    std::uint32_t expected_crc;
+    Reader trailer(bytes.last(4));
+    trailer(expected_crc);
+    if (checksum(bytes.first(bytes.size() - 4)) != expected_crc)
+        corrupt("Independent save checksum mismatch");
+    Reader r(bytes.subspan(12, bytes.size() - 16));
+    SavedGame saved{};
+    auto &state = saved.state;
+    r(saved.generation, state.content_id);
+    if (state.content_id != expected_content_id)
+        throw SaveError(SaveErrorKind::incompatible, "Save content manifest does not match loaded content");
+    std::uint64_t battle_random;
+    PlatformRandom::State platform;
+    r(state.position, state.battle, state.turn, state.headquarters, state.ai, state.bounds, battle_random,
+      platform.words, platform.rear);
+    if (!r.ended())
+        corrupt("Trailing independent save bytes");
+    if (!saved.generation)
+        corrupt("Invalid save generation");
+    try {
+        state.battle_random.restore_state(battle_random);
+        state.platform_random.restore(platform);
+        validate_game_state(state, definitions);
+    } catch (const std::exception &error) {
+        throw SaveError(SaveErrorKind::corrupt, std::string("Invalid saved state: ") + error.what());
+    }
+    return saved;
+}
+} // namespace ew4::persistence

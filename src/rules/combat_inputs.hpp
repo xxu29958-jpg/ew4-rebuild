@@ -100,6 +100,7 @@ const ArmyProfile* find_army(const CombatDefinitions& definitions, std::string_v
                             int type, int grade);
 
 struct CommanderSnapshot {
+    bool operator==(const CommanderSnapshot&) const = default;
     std::int32_t definition_id;
     std::array<std::int32_t, 7> abilities;
     std::int32_t active_skill_count;
@@ -111,6 +112,7 @@ struct CommanderSnapshot {
 };
 
 struct CombatUnitSnapshot {
+    bool operator==(const CombatUnitSnapshot&) const = default;
     std::size_t definition_index;
     std::int32_t strength;
     std::int32_t maximum_strength;
@@ -148,6 +150,7 @@ struct CombatUnitSnapshot {
 };
 
 struct CombatCountrySnapshot {
+    bool operator==(const CombatCountrySnapshot&) const = default;
     // Original country +0 / serialized country +16. Several distinct countries
     // can share this group; it must never be the key for authoritative state.
     std::int32_t relationship_group;
@@ -176,6 +179,7 @@ struct CombatCountrySnapshot {
     std::int32_t transport_technology = 0; // +0x234 / serialized +168.
 };
 struct ConstructionSnapshot {
+    bool operator==(const ConstructionSnapshot&) const = default;
     std::int32_t type;
     std::int32_t level;
     std::int32_t capital_id = -1; // +0x18 / overlay signed byte8.
@@ -183,6 +187,7 @@ struct ConstructionSnapshot {
     std::int32_t facility = 0; // +0x10 / overlay unsigned byte6; 3 enables tavern commands.
 };
 struct CombatTileSnapshot {
+    bool operator==(const CombatTileSnapshot&) const = default;
     bool active = false;
     std::int32_t terrain_id = 0;
     std::int32_t vegetation = 0;
@@ -205,6 +210,7 @@ struct CombatTileSnapshot {
 // separate UI/AI/save copy. Attack and movement use this same owned state;
 // complete country/round scheduling remains separate.
 struct CombatSnapshot {
+    bool operator==(const CombatSnapshot&) const = default;
     HexGrid grid;
     std::vector<CombatTileSnapshot> tiles;
     std::map<std::int32_t, CombatCountrySnapshot> countries;

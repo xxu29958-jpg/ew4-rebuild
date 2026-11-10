@@ -12,6 +12,7 @@ namespace ew4::rules {
 
 enum class AiCommandKind { move = 1, attack = 3, card = 4, commander = 9 };
 struct AiCommand {
+    bool operator==(const AiCommand&) const = default;
     AiCommandKind kind;
     int country;
     int card = -1;
@@ -21,6 +22,7 @@ struct AiCommand {
     bool instant = false;
 };
 struct AiFollowup {
+    bool operator==(const AiFollowup&) const = default;
     AiCommandKind kind;
     int card = -1;
     int source = -1;
@@ -28,6 +30,7 @@ struct AiFollowup {
     std::uint64_t expected_unit = 0;
 };
 struct AiExecutionState {
+    bool operator==(const AiExecutionState&) const = default;
     // Original non-instant command queue, awaiting animation/presentation.
     // Settlement is a rule operation; UI never writes the owned board itself.
     std::optional<AiCommand> submitted{};

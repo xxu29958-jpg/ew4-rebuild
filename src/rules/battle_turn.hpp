@@ -22,6 +22,7 @@ std::optional<std::int32_t> report_next_elimination(CombatSnapshot& position,
 
 enum class TurnPrompt { none, round_notice, dialogue };
 struct BattleTurnCursor {
+    bool operator==(const BattleTurnCursor&) const = default;
     std::int32_t current_country = -1; // Record ordinal, not relationship group.
     TurnPrompt prompt = TurnPrompt::none;
     std::optional<std::int32_t> dialogue{};

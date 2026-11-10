@@ -7,7 +7,10 @@ namespace ew4::rules {
 
 // Original AI search rectangle, with exclusive right/bottom edges. It is a
 // scenario fact; callers must not substitute the currently visible viewport.
-struct AiSearchBounds { int left; int top; int right; int bottom; };
+struct AiSearchBounds {
+    int left; int top; int right; int bottom;
+    bool operator==(const AiSearchBounds&) const = default;
+};
 enum class AiCategory { wait = 0x1000, tactical_move = 0x2000, attack = 0x3000, strategic_move = 0x4000 };
 struct AiUnitRequest {
     int source;

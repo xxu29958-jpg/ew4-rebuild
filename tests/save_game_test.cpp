@@ -1,0 +1,384 @@
+#include "content/combat_position.hpp"
+#include "file_bytes.hpp"
+#include "persistence/save_store.hpp"
+
+#include <chrono>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+
+namespace {
+using namespace ew4;
+using namespace rules;
+using namespace persistence;
+namespace fs = std::filesystem;
+constexpr const char *content_id = "ew4-test-content/v1";
+void require(bool value, const char *message) {
+    if (!value)
+        throw std::runtime_error(message);
+}
+template <class F> void rejects(F function, SaveErrorKind kind) {
+    try {
+        function();
+    } catch (const SaveError &error) {
+        require(error.kind == kind, error.what());
+        return;
+    }
+    throw std::runtime_error("Expected save error was not raised");
+}
+CombatDefinitions definitions() {
+    CombatDefinitions d;
+    d.armies = {{0, ArmyCategory::infantry, 0, 10, 20, 0, 1, 1, 1000, 4, 0}};
+    d.armies.push_back(d.armies[0]);
+    d.terrain_type_by_id[0] = 0;
+    d.terrain_penalties[0] = {0, 0, 0};
+    d.terrain_movement[0] = 2;
+    d.commanders[42] = {{-1, -1, -1, -1}};
+    for (int id = 0; id < 47; ++id)
+        d.cards[id] = {CardKind::special, -1, 0, 9999, 9999, 0};
+    d.cards[46] = {CardKind::special, -1, 0, 40, 0, 0};
+    return d;
+}
+runtime::GameState action_state() {
+    runtime::GameState s;
+    s.content_id = content_id;
+    s.position.grid = {3, 1};
+    s.position.tiles.resize(3);
+    s.position.countries.emplace(0, CombatCountrySnapshot{1, true, 0});
+    s.position.countries.emplace(1, CombatCountrySnapshot{2, false, 0});
+    s.position.countries.at(0).territory_order = {0, 1};
+    s.position.countries.at(1).territory_order = {2};
+    s.position.countries.at(0).resources.money = 41;
+    for (auto &[id, country] : s.position.countries) {
+        (void)id;
+        country.army_technology.fill(-1);
+    }
+    for (int i = 0; i < 3; ++i) {
+        auto &tile = s.position.tiles[i];
+        tile.active = true;
+        tile.country = i == 2 ? 1 : 0;
+        tile.movement_cost = 2;
+        if (i != 1) {
+            tile.unit = CombatUnitSnapshot{0, 1000, 1000, 0, 0, 0, {}};
+            tile.unit->identity = allocate_unit_identity(s.position);
+            tile.unit->movement = 4;
+        }
+    }
+    s.battle = {1, 2, 20, 1, {}};
+    s.turn.current_country = 0;
+    s.ai.submitted = AiCommand{AiCommandKind::move, 0, -1, 0, 1, 0, false};
+    s.ai.followup = AiFollowup{AiCommandKind::attack, -1, 1, 2, 1};
+    s.bounds = {0, 0, 3, 1};
+    s.battle_random.restore_state(0x7123456789abcdefull);
+    s.platform_random = PlatformRandom(91);
+    for (int i = 0; i < 17; ++i)
+        (void)s.platform_random.next();
+    return s;
+}
+runtime::GameState populated_state() {
+    auto s = action_state();
+    auto &tile = s.position.tiles[0];
+    tile.terrain_id = 8;
+    tile.vegetation = 2;
+    tile.construction = ConstructionSnapshot{2, 3, 4, true, 3};
+    tile.installation = 2;
+    tile.fire = 3;
+    tile.river_edges = 23;
+    tile.sea_blocked_edges = 11;
+    tile.bridge_edges = {1, 2, 4};
+    tile.objective = 1;
+    tile.capture_event = 7;
+    auto &u = *tile.unit;
+    u.definition_index = 1;
+    u.strength = 773;
+    u.maximum_strength = 1234;
+    u.morale = -2;
+    u.veteran_level = 2;
+    u.fort_cooldown = 3;
+    u.movement = 6;
+    u.attack_blocked = true;
+    u.damage_experience = 88;
+    u.base_morale = -1;
+    u.morale_duration = 5;
+    u.morale_situation = 2;
+    u.fire = 3;
+    u.transported = true;
+    u.recovery_requested = true;
+    u.behavior = 2;
+    u.pending_behavior = 3;
+    u.behavior_round = 9;
+    u.objective = 1;
+    u.death_event = 6;
+    u.facing_positive = false;
+    u.attack_available_cached = true;
+    u.commander = CommanderSnapshot{42, {1, 2, 3, 4, 5, 6, 7}, 3, {18, 19}, 4, 2, true, 5};
+    auto &c = s.position.countries.at(0);
+    c.defense_bonus = 0.125f;
+    c.morale_pressure = 2;
+    c.survival_mode = 1;
+    c.local_player = true;
+    c.capture_warning_issued = true;
+    c.name = "France";
+    c.last_command_instant = true;
+    for (std::size_t i = 0; i < c.kills_by_type.size(); ++i)
+        c.kills_by_type[i] = static_cast<int>(i + 1);
+    c.resources = {123, 456, 789};
+    c.income_multiplier = 0.75f;
+    c.income_technology = {3, 2, 1};
+    for (std::size_t i = 0; i < c.card_cooldowns.size(); ++i)
+        c.card_cooldowns[i] = static_cast<int>(i + 2);
+    c.turn_started = true;
+    c.turn_flag78 = true;
+    c.elimination_reported = true;
+    c.army_country_name = "france";
+    for (std::size_t i = 0; i < c.army_technology.size(); ++i)
+        c.army_technology[i] = static_cast<int>(i % 3);
+    c.transport_technology = 2;
+    s.battle.game_mode = 2;
+    s.battle.player_won = false;
+    s.battle.collected_medals = 17;
+    TriggerEventSnapshot e{7, 2, 5, 4, 19, 2, {}, true};
+    e.country_name = {'F', 'r', 'a', 'n', 'c', 'e', 0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+    s.battle.events.push_back(e);
+    TavernSnapshot tavern;
+    tavern.tile = 0;
+    tavern.count = 2;
+    for (int i = 0; i < 5; ++i)
+        tavern.offers[i] = {42, i + 1, i + 2, i + 3, i + 4};
+    s.battle.taverns.push_back(tavern);
+    s.turn.prompt = TurnPrompt::dialogue;
+    s.turn.dialogue = 19;
+    s.headquarters = {82, 192};
+    s.ai.submitted = AiCommand{AiCommandKind::commander, 0, 7, 0, 1, 3, false};
+    s.ai.followup = AiFollowup{AiCommandKind::card, 46, 1, 1, 2};
+    return s;
+}
+void continue_turn(runtime::GameState &s, const CombatDefinitions &d) {
+    const auto move = settle_ai_command(s.position, d, s.battle, s.turn, s.headquarters, s.ai, s.battle_random,
+                                        s.platform_random);
+    require(std::get<MovementResult>(move.action).status == MovementStatus::applied &&
+                s.position.tiles[1].unit->identity == 1,
+            "Restored move failed or changed identity");
+    const auto tick = advance_ai_tick(s.position, d, s.battle, s.turn, s.headquarters, s.ai, s.bounds,
+                                      s.battle_random, s.platform_random, false);
+    require(tick.status == AiTickStatus::submitted && !tick.plan && s.ai.submitted->kind == AiCommandKind::attack,
+            "Restored continuation did not submit remembered attack");
+    const auto attack = settle_ai_command(s.position, d, s.battle, s.turn, s.headquarters, s.ai, s.battle_random,
+                                          s.platform_random);
+    require(std::get<AttackResult>(attack.action).status == AttackStatus::applied &&
+                s.position.tiles[2].unit->strength < 1000,
+            "Restored attack did not damage opponent");
+    const auto end = advance_ai_tick(s.position, d, s.battle, s.turn, s.headquarters, s.ai, s.bounds,
+                                     s.battle_random, s.platform_random, false);
+    require(end.status == AiTickStatus::country_advanced && s.turn.current_country == 1,
+            "Restored AI did not hand off to player");
+}
+void put32(std::vector<std::byte> &bytes, std::size_t offset, std::uint32_t word) {
+    for (int i = 0; i < 4; ++i)
+        bytes.at(offset + i) = static_cast<std::byte>((word >> (i * 8)) & 255);
+}
+void repair_crc(std::vector<std::byte> &bytes) {
+    // Independent table-based oracle, unlike the production bitwise loop.
+    std::array<std::uint32_t, 256> table{};
+    for (std::uint32_t i = 0; i < 256; ++i) {
+        auto word = i;
+        for (int j = 0; j < 8; ++j)
+            word = (word & 1) ? (word >> 1) ^ 0xedb88320u : word >> 1;
+        table[i] = word;
+    }
+    std::uint32_t crc = 0xffffffffu;
+    for (std::size_t i = 0; i < bytes.size() - 4; ++i)
+        crc = table[(crc ^ std::to_integer<unsigned>(bytes[i])) & 255] ^ (crc >> 8);
+    put32(bytes, bytes.size() - 4, ~crc);
+}
+void codec() {
+    const auto d = definitions();
+    auto source = populated_state();
+    const auto bytes = encode_game_save(source, 7, d);
+    const auto restored = decode_game_save(bytes, content_id, d);
+    require(restored.generation == 7 && restored.state == source, "Roundtrip lost modeled state fields");
+    require(encode_game_save(restored.state, 7, d) == bytes, "Save is not byte-stable");
+    auto oracle = bytes;
+    repair_crc(oracle);
+    require(oracle == bytes, "CRC oracle differs");
+    for (std::size_t length = 0; length < bytes.size(); ++length)
+        rejects([&] { decode_game_save(std::span(bytes).first(length), content_id, d); }, SaveErrorKind::corrupt);
+    for (std::size_t i = 12; i < bytes.size(); ++i) {
+        auto bad = bytes;
+        bad[i] ^= std::byte{1};
+        rejects([&] { decode_game_save(bad, content_id, d); }, SaveErrorKind::corrupt);
+    }
+    auto bad = bytes;
+    put32(bad, 8, 2);
+    rejects([&] { decode_game_save(bad, content_id, d); }, SaveErrorKind::incompatible);
+    rejects([&] { decode_game_save(bytes, "other-content", d); }, SaveErrorKind::incompatible);
+    bad = bytes;
+    put32(bad, bad.size() - 8, 31);
+    repair_crc(bad);
+    rejects([&] { decode_game_save(bad, content_id, d); }, SaveErrorKind::corrupt);
+    bad = bytes;
+    put32(bad, 24 + source.content_id.size() + 8, 1000001);
+    repair_crc(bad);
+    rejects([&] { decode_game_save(bad, content_id, d); }, SaveErrorKind::corrupt);
+    source.position.tiles[2].unit->identity = 1;
+    rejects([&] { encode_game_save(source, 1, d); }, SaveErrorKind::invalid_state);
+    auto live = action_state();
+    auto resumed = decode_game_save(encode_game_save(live, 1, d), content_id, d).state;
+    continue_turn(live, d);
+    continue_turn(resumed, d);
+    require(live == resumed, "Save/resume changed continuous AI result or random stream");
+    auto prompt = action_state();
+    prompt.turn = {0, TurnPrompt::dialogue, 19};
+    require(decode_game_save(encode_game_save(prompt, 1, d), content_id, d).state == prompt,
+            "Dialogue resume lost prompt");
+    std::cout << "All modeled fields, CRC oracle, every truncation/byte mutation, invalid state and deterministic "
+                 "AI continuation passed\n";
+}
+void write_bytes(const fs::path &path, const std::vector<std::byte> &bytes) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    out.close();
+    require(!out.fail(), "Fixture write failed");
+}
+void store_tests(const fs::path &base) {
+    const auto d = definitions();
+    const auto root =
+        base / ("test-" + std::to_string(std::chrono::high_resolution_clock::now().time_since_epoch().count()));
+    require(fs::create_directories(root), "Store test requires new owned directory");
+    require(!load_game(root, content_id, d).saved, "New store is not empty");
+    auto s = action_state();
+    require(save_game(root, s, d, 0) == 1, "First generation");
+    const auto first = tools::read_file(root / "slot-a.ew4save");
+    s.position.countries.at(0).resources.money = 48;
+    require(save_game(root, s, d, 1) == 2, "Second generation");
+    require(tools::read_file(root / "slot-a.ew4save") == first, "New save overwrote last valid generation");
+    auto loaded = load_game(root, content_id, d);
+    require(loaded.saved->generation == 2 && loaded.saved->state == s && !loaded.recovered_from_corruption,
+            "Newest snapshot not selected");
+    rejects([&] { save_game(root, s, d, 1); }, SaveErrorKind::conflict);
+    bool lock_rejected = false;
+    require(save_game(root, s, d, 2,
+                      [&](SaveStage stage) {
+                          if (stage == SaveStage::pending_written) {
+                              rejects([&] { save_game(root, s, d, 2); }, SaveErrorKind::busy);
+                              lock_rejected = true;
+                          }
+                      }) == 3 &&
+                lock_rejected,
+            "Concurrent writer did not reject");
+    auto damaged = tools::read_file(root / "slot-a.ew4save");
+    damaged.back() ^= std::byte{1};
+    write_bytes(root / "slot-a.ew4save", damaged);
+    loaded = load_game(root, content_id, d);
+    require(loaded.saved->generation == 2 && loaded.saved->state == s && loaded.recovered_from_corruption &&
+                !loaded.diagnostics.empty(),
+            "Corruption recovery was not explicit or selected wrong generation");
+    require(save_game(root, loaded.saved->state, d, 2) == 3, "Recovered save could not continue");
+    auto future = tools::read_file(root / "slot-a.ew4save");
+    put32(future, 8, 2);
+    write_bytes(root / "slot-a.ew4save", future);
+    rejects([&] { load_game(root, content_id, d); }, SaveErrorKind::incompatible);
+    rejects([&] { save_game(root, s, d, 2); }, SaveErrorKind::incompatible);
+    require(tools::read_file(root / "slot-a.ew4save") == future, "Unsupported save was overwritten");
+    const auto failure = root / "write-failure";
+    fs::create_directory(failure);
+    require(save_game(failure, s, d, 0) == 1, "Failure fixture initialization");
+    fs::create_directory(failure / "slot.pending");
+    rejects([&] { save_game(failure, s, d, 1); }, SaveErrorKind::io);
+    require(load_game(failure, content_id, d).saved->state == s, "Failed write damaged prior save");
+    const auto uncertain = root / "uncertain";
+    fs::create_directory(uncertain);
+    rejects(
+        [&] {
+            save_game(uncertain, s, d, 0, [](SaveStage stage) {
+                if (stage == SaveStage::committed)
+                    throw std::runtime_error("Lost completion acknowledgement");
+            });
+        },
+        SaveErrorKind::commit_uncertain);
+    require(load_game(uncertain, content_id, d).saved->generation == 1,
+            "Uncertain commit did not resolve on reload");
+    std::cout << "Two generations, corruption recovery, stale/concurrent writers, future versions, write failure "
+                 "and uncertain commit passed\n";
+}
+void real_map(const char *cat, const char *map, const char *original) {
+    std::ifstream input(cat);
+    const auto catalog = content::read_combat_catalog(input);
+    const auto world = reference::read_world_map(tools::read_file(map));
+    const auto saved = reference::read_saved_battle(tools::read_file(original));
+    runtime::GameState s;
+    s.content_id = "frozen-map-test/v1";
+    s.position = content::initialize_combat_snapshot(saved.battle, world, catalog);
+    s.battle = content::initialize_battle_rules(saved.battle, 1, 8);
+    s.turn = content::initialize_battle_turn_cursor(saved);
+    s.bounds = {0, 0, world.width, world.height};
+    const auto bytes = encode_game_save(s, 1, catalog.definitions);
+    require(decode_game_save(bytes, s.content_id, catalog.definitions).state == s,
+            "Independent restore changed initialized original-map fields");
+    auto uninterrupted = s;
+    const auto first = execute_movement(uninterrupted.position, catalog.definitions, 0, 2786, 2943,
+                                        uninterrupted.battle, uninterrupted.battle_random, false);
+    require(first.status == MovementStatus::applied, "Frozen map first move failed");
+    auto resumed = decode_game_save(encode_game_save(uninterrupted, 2, catalog.definitions), s.content_id,
+                                    catalog.definitions)
+                       .state;
+    for (auto *state : {&uninterrupted, &resumed}) {
+        const auto next = execute_movement(state->position, catalog.definitions, 0, 2953, 2955, state->battle,
+                                           state->battle_random, false);
+        require(next.status == MovementStatus::applied, "Frozen map second move failed");
+    }
+    require(resumed == uninterrupted, "Checkpoint between real-map moves changed units, territory, events or RNG");
+    std::cout << "Original-map initialized state preserved: " << s.position.tiles.size() << " tiles, "
+              << s.position.countries.size() << " countries, " << bytes.size() << " save bytes\n";
+}
+} // namespace
+int main(int argc, char **argv) {
+    try {
+        const auto d = definitions();
+        if (argc == 1)
+            codec();
+        else if (argc == 3 && std::string(argv[1]) == "--store")
+            store_tests(argv[2]);
+        else if (argc == 3 && std::string(argv[1]) == "--write") {
+            require(fs::create_directories(argv[2]), "Process fixture needs fresh directory");
+            require(save_game(argv[2], action_state(), d, 0) == 1, "Initial process save failed");
+            std::cout << "Fresh process wrote queued move and attack continuation, generation 1\n";
+        } else if (argc == 3 && std::string(argv[1]) == "--resume") {
+            auto saved = load_game(argv[2], content_id, d);
+            require(saved.saved && saved.saved->generation == 1, "Expected generation 1 to resume");
+            auto expected = action_state();
+            continue_turn(expected, d);
+            continue_turn(saved.saved->state, d);
+            require(saved.saved->state == expected, "New process differs from uninterrupted execution");
+            require(save_game(argv[2], saved.saved->state, d, 1) == 2, "Continued state did not persist");
+            std::cout << "New process resumed move/attack, matched both RNG streams, handed off to human and "
+                         "saved generation 2\n";
+        } else if (argc == 4 && std::string(argv[1]) == "--interrupt") {
+            auto loaded = load_game(argv[2], content_id, d);
+            auto s = loaded.saved ? loaded.saved->state : action_state();
+            s.position.countries.at(0).resources.money += 7;
+            save_game(argv[2], s, d, loaded.saved ? loaded.saved->generation : 0, [&](SaveStage stage) {
+                if (static_cast<int>(stage) == std::stoi(argv[3]))
+                    std::_Exit(73);
+            });
+            throw std::runtime_error("Process interruption stage was not reached");
+        } else if (argc == 7 && std::string(argv[1]) == "--check") {
+            auto loaded = load_game(argv[2], content_id, d);
+            const auto generation = static_cast<std::uint64_t>(std::stoull(argv[3]));
+            require((loaded.saved ? loaded.saved->generation : 0) == generation,
+                    "Wrong committed generation after interruption");
+            if (loaded.saved)
+                require(loaded.saved->state.position.countries.at(0).resources.money == std::stoi(argv[4]),
+                        "Wrong committed funds after interruption");
+            require(loaded.recovered_from_corruption == (std::stoi(argv[5]) != 0), "Wrong corruption status");
+            require(loaded.interrupted_write_present == (std::stoi(argv[6]) != 0), "Wrong pending-write status");
+            std::cout << "Committed generation " << generation << " and interruption/recovery status verified\n";
+        } else if (argc == 5 && std::string(argv[1]) == "--map")
+            real_map(argv[2], argv[3], argv[4]);
+        else
+            throw std::runtime_error("Unknown save test arguments");
+    } catch (const std::exception &error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}
