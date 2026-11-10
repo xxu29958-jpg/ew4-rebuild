@@ -93,6 +93,9 @@ struct CombatCountrySnapshot {
     float defense_bonus;
     // Original country +0x2c, serialized +176. Producer still under study.
     std::int32_t morale_pressure = 0;
+    // Ordered index of tile.country, not a second ownership authority. Claims
+    // erase from the old list and append to the new one. Order affects turns.
+    std::vector<std::int32_t> territory_order{};
 };
 struct ConstructionSnapshot { std::int32_t type; std::int32_t level; };
 struct CombatTileSnapshot {
@@ -109,6 +112,8 @@ struct CombatTileSnapshot {
     std::uint8_t sea_blocked_edges = 0; // World cell byte9 / tile +0x25.
     // Three original bridge-mask banks; their aggregate is derived, not stored.
     std::array<std::uint8_t, 3> bridge_edges{}; // Overlay bytes12..14.
+    std::int32_t objective = 0; // Overlay byte10; blocks incidental expansion.
+    std::int32_t capture_event = -1; // Overlay signed byte11.
 };
 
 // Value representation of the authoritative position. Query functions receive

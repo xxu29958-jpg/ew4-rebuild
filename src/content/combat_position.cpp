@@ -134,11 +134,16 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
             tile.active = true;
             const int owner = battle.ownership.at(static_cast<std::size_t>(y * header.width() + x));
             if (owner < -1) throw std::invalid_argument("Unclassified negative ownership value");
-            if (owner >= 0) tile.country = owner;
+            if (owner >= 0) {
+                tile.country = owner;
+                result.countries.at(owner).territory_order.push_back(id);
+            }
         }
     }
     for (const auto& overlay : battle.tile_overlays) {
         auto& tile = result.tiles.at(static_cast<std::size_t>(overlay.tile_id()));
+        tile.objective = byte(overlay.raw[10]);
+        tile.capture_event = binary::i8(overlay.raw[11]);
         for (std::size_t index = 0; index < tile.bridge_edges.size(); ++index) {
             tile.bridge_edges[index] = static_cast<std::uint8_t>(byte(overlay.raw[12 + index]));
         }

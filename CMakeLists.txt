@@ -12,6 +12,7 @@ add_library(ew4_rules STATIC
     src/rules/fire.cpp
     src/rules/unit_turn.cpp
     src/rules/movement.cpp
+    src/rules/movement_action.cpp
 )
 target_include_directories(ew4_rules PUBLIC src)
 target_compile_features(ew4_rules PUBLIC cxx_std_20)
@@ -50,6 +51,18 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(movement-action-test tests/movement_action_test.cpp)
+    target_include_directories(movement-action-test PRIVATE tools)
+    target_link_libraries(movement-action-test PRIVATE ew4_content)
+    add_test(NAME movement-command-and-ownership COMMAND movement-action-test)
+    set(EW4_MOVEMENT_ACTION "" CACHE FILEPATH "Private natural movement commit observations")
+    if(EW4_MOVEMENT_ACTION)
+        if(NOT EW4_COMBAT_CATALOG OR NOT EW4_POSITION_WORLD OR NOT EW4_MOVEMENT_SAVE)
+            message(FATAL_ERROR "Movement action replay requires catalog, world and initial save")
+        endif()
+        add_test(NAME original-movement-command COMMAND movement-action-test "${EW4_MOVEMENT_ACTION}"
+                 "${EW4_COMBAT_CATALOG}" "${EW4_POSITION_WORLD}" "${EW4_MOVEMENT_SAVE}")
+    endif()
     add_executable(movement-test tests/movement_test.cpp)
     target_include_directories(movement-test PRIVATE tools)
     target_link_libraries(movement-test PRIVATE ew4_content)

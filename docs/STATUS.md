@@ -40,6 +40,8 @@
 
 - 已接通地图河/海/桥字段到移动代价、可达格和路径。原版600次搜索、1746条路径及176400次代价逐项一致；独立加载回合8后5372格、31支部队查询及UI目标一致。移动提交、占领、国家/事件结果仍待集成。见[MOVEMENT.md](MOVEMENT.md)。
 
+- 已新增移动命令检查、源海格释放、沿途占领、抵达本国格和邻格士气更新；有序领土索引与objective/捕获事件字段从文件接入。双方重读同一回合8存档后，连续两次自然移动的441活动格、31支部队已建模字段、5国领土顺序、路径和三格跨境归属变化一致。异国最终抵达及将领建筑捕获仍明确拒绝提交，待国家/事件/奖励接通；动画、撤销和自研保存未接入。见[MOVEMENT.md](MOVEMENT.md)末节。
+
 - 既存桥接三包已在全新隔离AVD断网核对八类商品发放、两次进程终止/重启、消费后五名将领与余额保存。战役/征服均实际部署将领、操作、完成敌军回合、保存第二回合、冷启动读档并继续行动。手机三包再次只读哈希复核一致，未改其安装/数据。本地交付位于相邻 `ew4-bridge-verified-20261110/`；详见[BRIDGE-QUALIFICATION.md](BRIDGE-QUALIFICATION.md)，不能当作独立版或全游戏M4验收。
 
 私有源码仓库已经建立并推送首个实现提交 `f05e9c6`。当前唯一工作账本：
@@ -51,7 +53,7 @@
 - [#5 模拟器 Google 服务环境调查](https://github.com/xxu29958-jpg/ew4-rebuild/issues/5)
 - [#6 原版读档将领舍入掉兵](https://github.com/xxu29958-jpg/ew4-rebuild/issues/6)
 
-当前验证：Windows x64 Debug三十一项CTest通过；Android x86_64与手机ARM64执行移动/局面/目录三项内嵌测试及完整移动矩阵，x86_64另完成自然文件加载/查询对照。错误预算/代价、基线、截断、缺单位/路径和UI差异均失败。两ABI自研测试ELF仅依赖libm/libdl/libc。见 `movement-validation.json`；此前回执保留为相应源树历史记录，不把命令行资格当游戏发行验收。
+当前验证：Windows x64 Debug三十三项CTest通过；本轮Android x86_64与手机ARM64执行移动命令/局面两项内嵌测试，x86_64另完成同源文件加载后的两次连续自然命令对照。8项校验负例均失败。两ABI自研测试ELF仅依赖libm/libdl/libc。见 `movement-action-validation.json`；此前移动查询矩阵等回执保留为相应源树历史记录，不把命令行资格当游戏发行验收。
 
 ## 当前验证边界
 
@@ -78,7 +80,7 @@ Owner已补充以最短实际交付时间自主调整施工顺序的授权（DEC
 
 桥接专用 `emulator-5584` / `EW4BridgeQA_20261110` 当前PID5984，断网，停在欧洲1798法国征服第2回合暂停面板，资源216/108/469。重读后Blucher部队又移动一格，尚未覆盖手动槽1。该环境战役game1和征服conquest1均保留第2回合原保存。HQ为13540勋章/38徽章/五将领；现场不含玩家旧进度。证据在bridge-01，交付后视为冻结，不改已有采样文件。
 
-专用模拟器 `emulator-5582` / `EW4M0_20261110` 当前停在原始版回合8暂停面板，资源876/201/440，PID11399。槽3已保存回合8并冻结到instrumented-10/round8.sav，SHA-256 e4e1a28fa8fee579daa8daee04c49aacedc63e8974e2d66b105d6d33cd7e5b51；尚未退出重读此档。覆盖前核对槽3与instrumented-09/round7.sav的43076507…一致，旧档原样保留。此前回合6及更早的存档仍在各原证据目录。槽6为三次攻击前的AI回合后源档；槽5为此前移动后/攻击前源档，槽4为未移动控制，槽1/2保留。槽5/6哈希保持不变。instrumented-11只选择部队并查询，未移动/推进/另存，2786格步兵被选中后停在暂停面板；槽3/5/6哈希未变。全部Frida附加会话已退出，原版隔离函数进程已结束，分析服务和端口转发仍在专用AVD；继续前复核进程与设备。root adbd仅属于该隔离AVD，手机未改root状态。
+专用模拟器 `emulator-5582` / `EW4M0_20261110` 当前停在原始版回合8暂停面板，资源876/201/440，PID11399。槽3已冻结到instrumented-10/round8.sav，SHA-256 e4e1a28fa8fee579daa8daee04c49aacedc63e8974e2d66b105d6d33cd7e5b51。本轮instrumented-12已从原版UI退出并重读该档，然后执行2786→2943、2953→2955；新增2954/2955/3034三格归属3→0。两次移动尚未另存，当前选中2955。槽3/5/6再次哈希核对保持；此前回合及对照档保留。最初未重读的实验与后续loaded实验分开保存，勿混合作为同一起点。全部Frida附加会话已退出，原版隔离函数进程已结束；分析服务和端口转发仍在专用AVD。继续前复核进程与设备。root adbd仅属于该隔离AVD，手机未改root状态；本轮手机仅增加`/data/local/tmp/ew4-movement-action-20261110`中的自研测试ELF。
 
 原始包：`../../work/ew4-reference/archive-20261024/ew4-base.apk`及两个分包；手机冻结：`../../work/ew4-reference/phone-20261110-01/`。运行证据：`../../work/ew4-runtime/original-01/`、`original-02/`、`original-03/`、`instrumented-01/`至`instrumented-10/`。静态证据：`../../work/ew4-analysis/phone-20261110-01/`。攻击观察器入口：`tools/observe_reference.py`；读档观察器见POSITION-LOADING；目标查询观察器为`../../work/ew4-tools/attack_target_query.py/.js`；新版结算/回合观察器为同目录`observe_settlement_v2.py/.js`，火焰跟踪扩展为`observe_fire.py/.js`，恢复/重置扩展为`observe_turn.py/.js`；士气查询见MORALE。失败Stalker、旧地图地址和早期目标观察日志保留但不计成功证据。继续使用已有基线，不重建环境。
 
