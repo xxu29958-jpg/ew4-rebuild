@@ -22,6 +22,7 @@ add_library(ew4_rules STATIC
     src/rules/cards.cpp
     src/rules/card_action.cpp
     src/rules/ai_production.cpp
+    src/rules/ai_production_plan.cpp
     src/rules/movement.cpp
     src/rules/movement_action.cpp
     src/rules/territory.cpp
@@ -64,6 +65,16 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(production-plan-test tests/production_plan_test.cpp)
+    target_link_libraries(production-plan-test PRIVATE ew4_content)
+    add_test(NAME production-plan-purchase-integration COMMAND production-plan-test)
+    set(EW4_PRODUCTION_PLAN_MATRIX "" CACHE FILEPATH "Private original production plan observations")
+    if(EW4_PRODUCTION_PLAN_MATRIX)
+        if(NOT EW4_COMBAT_CATALOG)
+            message(FATAL_ERROR "Production plan observations require the combat catalog")
+        endif()
+        add_test(NAME original-production-plans COMMAND production-plan-test "${EW4_COMBAT_CATALOG}" "${EW4_PRODUCTION_PLAN_MATRIX}")
+    endif()
     add_executable(card-action-test tests/card_action_test.cpp)
     target_link_libraries(card-action-test PRIVATE ew4_content)
     add_test(NAME card-purchase-effects COMMAND card-action-test)
