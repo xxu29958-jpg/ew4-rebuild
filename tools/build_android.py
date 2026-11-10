@@ -152,7 +152,7 @@ run([jdk/'javac.exe','-encoding','UTF-8','--release','8','-classpath',android,'-
 run([jdk/'jar.exe','--create','--file',out/'classes.jar','-C',classes,'.'],'jar')
 dex=out/'dex'; dex.mkdir()
 run([jdk/'java.exe','-cp',bt/'lib/d8.jar','com.android.tools.r8.D8','--min-api','26','--lib',android,'--output',dex,out/'classes.jar'],'d8')
-run([bt/'aapt2.exe','link','-o',out/'base.apk','--manifest',repo/'android/AndroidManifest.xml','-I',android,'-A',assets,'--auto-add-overlay'],'aapt2')
+run([bt/'aapt2.exe','link','-o',out/'base.apk','--manifest',repo/'android/AndroidManifest.xml','-I',android,'-A',assets,'-0','wav','--auto-add-overlay'],'aapt2')
 with zipfile.ZipFile(out/'base.apk','a',zipfile.ZIP_DEFLATED) as archive:
     for path,name in libraries: archive.write(path,name)
     for path in dex.glob('classes*.dex'): archive.write(path,path.name)

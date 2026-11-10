@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
     private TextView status, detail;
     private MapView map;
     private BattleHud hud;
+    private BattleAudio audio;
     private boolean busy, visible, dialogShowing, aiPaused;
     private String lastSlot = "";
     private String shownResult = "";
@@ -48,6 +49,7 @@ public final class MainActivity extends Activity {
     @Override
     public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(29, 38, 41));
@@ -69,6 +71,7 @@ public final class MainActivity extends Activity {
             hud = new BattleHud(this, map.art, this::hudAction);
             root.addView(hud, new FrameLayout.LayoutParams(-1, -1));
             hud.update(snapshot, null, false);
+            audio = new BattleAudio(this, map.art.soundFiles());
         } catch (Exception e) {
             error(e.getMessage());
         }
@@ -974,6 +977,14 @@ public final class MainActivity extends Activity {
             });
     }
 
+    @Override
+    protected void onDestroy() {
+        map.discardPresentation();
+        if (audio != null)
+            audio.release();
+        super.onDestroy();
+    }
+
     private final class MapView extends View {
         final TreeMap<Integer, int[]> tiles = new TreeMap<>();
         final HashSet<Integer> moves = new HashSet<>(), targets = new HashSet<>();
@@ -991,8 +1002,10 @@ public final class MainActivity extends Activity {
         long presentationSequence;
         BattlePresentation actionPresentation;
         final Runnable presentationFinished = () -> {
-            if (actionPresentation != null)
+            if (actionPresentation != null) {
                 android.util.Log.i("EW4Presentation", "finished sequence=" + actionPresentation.sequence);
+                actionPresentation.stop();
+            }
             actionPresentation = null;
             if (hud != null)
                 hud.setAnimating(false);
@@ -1005,8 +1018,10 @@ public final class MainActivity extends Activity {
         };
         boolean presenting() { return actionPresentation != null; }
         void discardPresentation() {
-            if (actionPresentation != null)
+            if (actionPresentation != null) {
                 android.util.Log.i("EW4Presentation", "discarded sequence=" + actionPresentation.sequence);
+                actionPresentation.stop();
+            }
             actionPresentation = null;
             handler.removeCallbacks(presentationFinished);
             if (hud != null) {
@@ -1065,7 +1080,7 @@ public final class MainActivity extends Activity {
                 presentationSequence = event.getLong("sequence");
                 if (visible) {
                     try {
-                        actionPresentation = new BattlePresentation(art, event, visualCountries, width);
+                        actionPresentation = new BattlePresentation(art, audio, event, visualCountries, width);
                         handler.removeCallbacks(presentationFinished);
                         handler.postDelayed(presentationFinished, actionPresentation.duration);
                     } catch (java.io.IOException failure) {

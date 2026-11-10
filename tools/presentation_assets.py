@@ -7,6 +7,7 @@ No original executable code is loaded by this compiler or the application.
 from pathlib import Path
 import hashlib
 import json
+import math
 import shutil
 import struct
 import xml.etree.ElementTree as ET
@@ -158,6 +159,66 @@ def stage_presentation(source, target):
         metadata['motions'][a['name']] = {
             'resource': a['res'], 'x': float(a.get('x', 0)), 'y': float(a.get('y', 0)),
             'direction': int(a.get('dir', 1)), 'motions': [motion.attrib for motion in unit]}
+    # Only traverse timelines actually referenced by the frozen unit motions.
+    # The source also contains legacy aircraft entries whose assets are absent.
+    record(source / 'def_effectsanim.xml')
+    all_effects = {e.attrib['name']: e for e in ET.parse(source / 'def_effectsanim.xml').getroot()}
+    names = sorted({motion['effect'] + ' ' + direction
+                    for unit in metadata['motions'].values() for motion in unit['motions']
+                    if motion.get('effect') for direction in ('left', 'right')})
+    metadata['effectTimelines'] = {}
+    particle_files, sounds = set(), set()
+    for name in names:
+        if name not in all_effects:
+            raise ValueError(f'Missing unit effect timeline: {name}')
+        events = []
+        for group in all_effects[name]:
+            if group.attrib.get('type') != 'effect':
+                raise ValueError(f'Unsupported unit effect list: {name}')
+            for event in group:
+                values = {key: float(event.attrib.get(key, 0)) for key in ('at', 'x', 'y', 'rot')}
+                if not all(math.isfinite(v) for v in values.values()) or values['at'] < 0:
+                    raise ValueError(f'Invalid effect timing/position: {name}')
+                values.update({key: event.attrib.get(key, '') for key in ('name', 'sound')})
+                events.append(values)
+                if values['name']:
+                    particle_files.add(values['name'])
+                if values['sound']:
+                    sounds.add(values['sound'])
+        metadata['effectTimelines'][name] = events
+    record(source / 'eff.xml')
+    metadata['atlases']['eff'] = atlas(source, 'eff')
+    copy('eff.png')
+    metadata['particles'] = {}
+    ranges = ('life', 'angle', 'rotangle', 'speed', 'gravity', 'scale', 'rotspeed', 'r', 'g', 'b', 'a')
+    for filename in sorted(particle_files):
+        record(source / filename)
+        emitters = []
+        for emitter in ET.parse(source / filename).getroot():
+            params = {p.attrib['name']: p for p in emitter}
+            settings, image = params['settings'].attrib, params['image'].attrib
+            if settings.get('mode') != 'once' or settings.get('type') not in ('point', 'area'):
+                raise ValueError(f'Unsupported particle emitter: {filename}')
+            if image.get('blend') not in ('alpha', 'add') or image['file'] not in metadata['atlases']['eff']:
+                raise ValueError(f'Unresolved particle sprite/blend: {filename}: {image}')
+            row = {'life': float(emitter.attrib['life']), 'settings': dict(settings), 'image': dict(image)}
+            for key in ranges:
+                row[key + 'Range'] = [float(params[key].attrib[x]) for x in ('min', 'max')]
+                if not all(math.isfinite(v) for v in row[key + 'Range']) or row[key + 'Range'][0] > row[key + 'Range'][1]:
+                    raise ValueError(f'Invalid particle range: {filename}: {key}')
+            for key, position in (('timetrack', 'time'), ('lifetrack', 'life')):
+                row[key] = [{k: float(v) for k, v in t.attrib.items()} for t in params[key]]
+                if not row[key] or any(not math.isfinite(v) for t in row[key] for v in t.values()):
+                    raise ValueError(f'Invalid particle track: {filename}: {key}')
+                if any(a[position] >= b[position] for a,b in zip(row[key], row[key][1:])):
+                    raise ValueError(f'Unordered particle track: {filename}: {key}')
+            emitters.append(row)
+        metadata['particles'][filename] = emitters
+    metadata['sounds'] = sorted(sounds)
+    for sound in metadata['sounds']:
+        if not sound.endswith('.wav') or Path(sound).name != sound:
+            raise ValueError(f'Unsupported sound resource: {sound}')
+        copy(sound)
     resources = sorted({m['resource'] for m in metadata['motions'].values()})
     missing_leaves = {}
     for name in resources:

@@ -13,6 +13,8 @@ final class BattlePresentation {
     final boolean moving, counter;
     final int[] actor, receiver, path;
     private final BattlefieldArt art;
+    private final BattleAudio audio;
+    private final BattleEffects effects;
     private final String actorNation, receiverNation;
     private final int width;
     private final long attackTime, counterTime;
@@ -28,9 +30,10 @@ final class BattlePresentation {
         return values;
     }
 
-    BattlePresentation(BattlefieldArt art, JSONObject event, JSONObject countries, int width)
+    BattlePresentation(BattlefieldArt art, BattleAudio audio, JSONObject event, JSONObject countries, int width)
         throws JSONException, IOException {
         this.art = art;
+        this.audio = audio;
         this.width = width;
         sequence = event.getLong("sequence");
         source = event.getInt("source");
@@ -49,8 +52,18 @@ final class BattlePresentation {
         receiverClips = !moving && counter ? clips(receiver, receiverNation) : new long[3];
         attackTime = actorClips[0];
         counterTime = receiverClips[0];
-        duration = moving ? (path.length - 1) * 180L
-                          : Math.max(total(actorClips), attackTime + total(receiverClips)) + 650;
+        effects = moving ? null : new BattleEffects(art, audio, sequence);
+        if (effects != null) {
+            effects.add(actor, actorNation, width, 0);
+            if (counter)
+                effects.add(receiver, receiverNation, width, attackTime);
+            if (audio != null)
+                audio.beginAction();
+        }
+        duration =
+            moving
+                ? (path.length - 1) * 180L
+                : Math.max(Math.max(total(actorClips), attackTime + total(receiverClips)), effects.duration) + 650;
         started = SystemClock.uptimeMillis();
         android.util.Log.i("EW4Presentation", "started sequence=" + sequence + " duration=" + duration);
     }
@@ -60,6 +73,10 @@ final class BattlePresentation {
                            art.motionDuration(unit, nation, "reload"), art.motionDuration(unit, nation, "finish")};
     }
     private long total(long[] clips) { return clips[0] + clips[1] + clips[2]; }
+    void stop() {
+        if (audio != null)
+            audio.stop();
+    }
     boolean replaces(int tile) { return tile == source || tile == target; }
     private float x(int tile) { return BattlefieldArt.worldX(tile, width); }
     private float y(int tile) { return BattlefieldArt.worldY(tile, width); }
@@ -112,6 +129,7 @@ final class BattlePresentation {
             drawUnit(canvas, elapsed >= defenderResolved && receiverAlive ? finalReceiver : receiver,
                      receiverNation, x(target), y(target), counter ? elapsed - attackTime : -1,
                      counter ? receiverClips : null, playerCountry, playerGroup);
+        effects.draw(canvas, elapsed);
         for (int i = 0; damage != null && i < damage.length(); i++) {
             JSONArray step = damage.getJSONArray(i);
             int tile = step.getInt(0), amount = step.getInt(1);

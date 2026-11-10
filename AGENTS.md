@@ -8,6 +8,8 @@
 
 取证工具：`python tools/capture_baseline.py --help`。目标序列号必须显式传入，不能凭默认 adb 设备操作。原始取证模拟器为 emulator-5582 / AVD EW4M0_20261110；桥接资格模拟器为 emulator-5584 / AVD EW4BridgeQA_20261110。每次启动、安装前核实，不复用其他项目 AVD。
 
+音频展示QA另使用 emulator-5586 / EW4AudioQA_20261110，专有运行数据位于 `D:/Codex-EW4/20261110/audio-qa36/avddata`；其声音/暂停证据与关闭状态见 `docs/BATTLE-EFFECTS.md`。原取证AVD禁用音频，不能用播放调用成功代替真实声音输出验证。不要把未启动的 EW4FxQA_20261110 失败配置误当成已验收环境。
+
 机制证据须区分原始数据、反编译、运行实测、推断、已实现及未验证。不能从 XML 数量认定可访问功能数，也不能把研究版发放或既有报告直接当原版行为。
 
 私有仓库：https://github.com/xxu29958-jpg/ew4-rebuild 。该仓库 GitHub Issues 是唯一缺陷账本。STATUS 只记录里程碑、证据、下一步及 issue 链接，不建立第二套缺陷状态。当前已有独立 Android 开发切片，入口与实际资格见 `docs/ANDROID-INTEGRATION.md`；完整游戏未验收，未接 CI。

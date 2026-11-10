@@ -17,6 +17,8 @@ final class BattlefieldArt {
     private final JSONObject catalog;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint health = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint particlePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final PorterDuffXfermode additive = new PorterDuffXfermode(PorterDuff.Mode.ADD);
     private final Rect source = new Rect();
     private final RectF destination = new RectF();
     private final HashMap<String, Animation> animations = new HashMap<>();
@@ -315,6 +317,40 @@ final class BattlefieldArt {
                 return candidate;
         }
         return null;
+    }
+    JSONArray soundFiles() throws JSONException { return catalog.getJSONArray("sounds"); }
+    JSONArray particles(String name) throws JSONException {
+        return catalog.getJSONObject("particles").getJSONArray(name);
+    }
+    JSONArray effectTimeline(int[] tile, String country) throws JSONException {
+        if (tile.length == 0 || tile[20] != 0)
+            return new JSONArray();
+        JSONObject unit = unitDefinition(tile, country);
+        JSONObject clip = unit == null ? null : motion(unit, tile, "attack");
+        if (clip == null || !clip.has("effect"))
+            return new JSONArray();
+        String name = clip.getString("effect") + (tile[19] != 0 ? " right" : " left");
+        return catalog.getJSONObject("effectTimelines").getJSONArray(name);
+    }
+    float[] effectAnchor(int[] tile, String country) throws JSONException {
+        JSONObject unit = unitDefinition(tile, country);
+        if (unit == null)
+            return new float[] {0, 0};
+        JSONObject clip = motion(unit, tile, "attack");
+        boolean mirror = clip != null && clip.optString("dir", "all").equals("all") && tile[19] == 0;
+        return new float[] {(float)unit.getDouble("x") * (mirror ? -1 : 1), (float)unit.getDouble("y")};
+    }
+    void particle(Canvas canvas, String name, float width, float height, int color, boolean add)
+        throws JSONException, IOException {
+        JSONArray rect = catalog.getJSONObject("atlases").getJSONObject("eff").getJSONArray(name);
+        int left = rect.getInt(0), top = rect.getInt(1), w = rect.getInt(2), h = rect.getInt(3);
+        source.set(left, top, left + w, top + h);
+        float x = -(float)rect.getDouble(4) * width / w, y = -(float)rect.getDouble(5) * height / h;
+        destination.set(x, y, x + width, y + height);
+        particlePaint.setAlpha(Color.alpha(color));
+        particlePaint.setColorFilter(new PorterDuffColorFilter(color | 0xff000000, PorterDuff.Mode.MULTIPLY));
+        particlePaint.setXfermode(add ? additive : null);
+        canvas.drawBitmap(bitmap("eff"), source, destination, particlePaint);
     }
     private Animation animation(String resource) throws JSONException, IOException {
         Animation found = animations.get(resource);
