@@ -338,6 +338,11 @@ def stage_presentation(source, target):
     metadata['purchaseForms'] = {
         name: form_data(next(e for e in forms if e.attrib.get('id') == name))
         for name in ('form_recruitunit', 'form_defense', 'form_exchange')}
+    # Lists preserve repeated divider IDs in the original message layouts.
+    metadata['battleMessageForms'] = {
+        name: {'attributes': form.attrib, 'elements': [dict(e.attrib) for e in form]}
+        for name in ('form_roundturn', 'form_victory', 'form_talk')
+        for form in forms if form.get('id') == name}
     metadata['headquartersSkills'] = {
         str(i): {'image': f'skill_{i+1:02}.png', 'name': strings[f'name_skill_{i+1:02}'],
                  'description': strings[f'desc_skill_{i+1:02}']}

@@ -47,6 +47,7 @@ public final class MainActivity extends Activity {
     private HeadquartersMenu headquartersMenu;
     private BattlePurchaseMenu purchaseMenu;
     private BattleItemMenu itemMenu;
+    private BattleMessage battleMessage;
     private TutorialOverlay tutorialOverlay;
     private String pendingTutorial;
     private int pendingTutorialRow, tutorialFocusSequence = -1;
@@ -55,6 +56,7 @@ public final class MainActivity extends Activity {
     private boolean busy, visible, dialogShowing, aiPaused;
     private String lastSlot = "";
     private String shownResult = "";
+    private String shownOutcomeTalk = "";
     private volatile String lifecycleSaveError = "";
     private final Runnable aiStep = () -> {
         if (visible && !busy && !map.presenting() && !aiPaused && snapshot.optBoolean("ai") &&
@@ -605,6 +607,8 @@ public final class MainActivity extends Activity {
                     purchaseMenu.update(snapshot, false);
                 if (itemMenu != null && itemMenu.isShowing())
                     itemMenu.update(snapshot, false);
+                if (battleMessage != null && battleMessage.isShowing())
+                    battleMessage.busy(false);
                 if (!message.isEmpty()) {
                     if (runAI && snapshot.optBoolean("ai"))
                         aiPaused = true;
@@ -641,6 +645,12 @@ public final class MainActivity extends Activity {
     }
     private void render(JSONObject next) throws JSONException {
         String previous = snapshot.optString("session", snapshot.optString("slot"));
+        if (snapshot.optLong("musicSequence", -1) != next.optLong("musicSequence", -1)) {
+            // A real battle re-entry must reopen its committed result, even
+            // when the Activity and battle session have not changed.
+            shownResult = "";
+            shownOutcomeTalk = "";
+        }
         snapshot = next;
         lastSlot = next.getString("slot");
         if (!next.has("tutorial"))
@@ -667,6 +677,12 @@ public final class MainActivity extends Activity {
             return;
         if (map.presenting() || starting || homeMenu != null)
             return;
+        // A capture/death dialogue can accompany the final action. It must be
+        // acknowledged before showing the already committed battle result.
+        if (next.getInt("prompt") != 0) {
+            showBattlePrompt(next);
+            return;
+        }
         if (next.getInt("ended") >= 0) {
             status.append(next.getInt("ended") == 1 ? "　胜利" : "　战败");
             JSONObject result = next.optJSONObject("campaignResult");
@@ -677,15 +693,7 @@ public final class MainActivity extends Activity {
                                  result.optInt("medals") + " 勋章";
                 detail.setText(summary + "　总部进度已保存");
                 if (visible && !dialogShowing && !shownResult.equals(session)) {
-                    shownResult = session;
-                    dialogShowing = true;
-                    new AlertDialog.Builder(this)
-                        .setTitle(next.getInt("ended") == 1 ? "战役胜利" : "战役结束")
-                        .setMessage(summary)
-                        .setPositiveButton("战役地图", (d, w) -> showCampaignLines())
-                        .setNegativeButton("留在战场", (d, w) -> {})
-                        .setOnDismissListener(d -> dialogShowing = false)
-                        .show();
+                    showCampaignResult(next, session);
                 }
             }
             JSONObject conquest = next.optJSONObject("conquestResult");
@@ -735,19 +743,58 @@ public final class MainActivity extends Activity {
             }
             return;
         }
-        if (next.getInt("prompt") != 0 && !dialogShowing && visible) {
-            dialogShowing = true;
-            new AlertDialog.Builder(this)
-                .setTitle(next.getInt("prompt") == 1 ? "回合开始" : "战场消息")
-                .setMessage(next.getString("promptText"))
-                .setCancelable(false)
-                .setPositiveButton("继续",
-                                   (d, w) -> {
-                                       dialogShowing = false;
-                                       submit(() -> nativeAction(3, 0), true);
-                                   })
-                .show();
+    }
+    private void dismissBattleMessage() {
+        if (battleMessage != null) {
+            battleMessage.dismiss();
+            battleMessage = null;
         }
+        dialogShowing = false;
+    }
+    private void renderAfterMessage() {
+        dismissBattleMessage();
+        try { render(snapshot); }
+        catch (JSONException error) { error(error.getMessage()); }
+        scheduleAI();
+    }
+    private void showBattlePrompt(JSONObject next) throws JSONException {
+        if (!visible || dialogShowing) return;
+        battleMessage = new BattleMessage(this, map.art, tutorialScale(), next,
+            id -> label("commanders", Integer.toString(id), "将领 " + id), "", () -> {
+                if (busy) return;
+                battleMessage.busy(true);
+                submit(() -> nativeAction(3, 0), true, this::renderAfterMessage);
+            }, null);
+        dialogShowing = true;
+        battleMessage.show();
+    }
+    private void showCampaignResult(JSONObject next, String session) throws JSONException {
+        if (next.has("resultDialogue") && !shownOutcomeTalk.equals(session)) {
+            battleMessage = new BattleMessage(this, map.art, tutorialScale(), next,
+                id -> label("commanders", Integer.toString(id), "将领 " + id), "", () -> {
+                    shownOutcomeTalk = session;
+                    renderAfterMessage();
+                }, null, true);
+            dialogShowing = true;
+            battleMessage.show();
+            return;
+        }
+        String file = next.getJSONObject("battleReport").getString("file");
+        battleMessage = new BattleMessage(this, map.art, tutorialScale(), next,
+            id -> label("commanders", Integer.toString(id), "将领 " + id),
+            label("scenarios", file, file), () -> {
+                if (busy) return;
+                if (next.optInt("ended") == 1) {
+                    dismissBattleMessage();
+                    showCampaignLines();
+                } else {
+                    battleMessage.busy(true);
+                    submit(() -> nativeStart(file, -1, false), true, this::renderAfterMessage);
+                }
+            }, () -> { dismissBattleMessage(); showMainMenu(); });
+        shownResult = session;
+        dialogShowing = true;
+        battleMessage.show();
     }
     private void showMainMenu() {
         if (busy || homeMenu != null || map.art == null)
@@ -1258,6 +1305,7 @@ public final class MainActivity extends Activity {
             purchaseMenu.dismiss();
         if (itemMenu != null)
             itemMenu.dismiss();
+        dismissBattleMessage();
         map.discardPresentation();
         if (audio != null)
             audio.release();

@@ -4,6 +4,7 @@
 #include "rules/unit_turn.hpp"
 #include "runtime/new_game.hpp"
 #include "runtime/tutorial.hpp"
+#include "runtime/battle_messages.hpp"
 #include <algorithm>
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
@@ -603,17 +604,19 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             if (std::find(attacks.begin(), attacks.end(), value) != attacks.end()) {
                 player_gate();
                 const auto actors = capture_actors(s, selected, value, true);
-                const auto result = execute_attack(s.position, catalog.definitions,
-                                                   {s.turn.current_country, selected, value, false}, s.battle,
-                                                   s.headquarters, s.battle_random, s.platform_random);
+                auto candidate = s;
+                const auto result = execute_attack(candidate.position, catalog.definitions,
+                    {candidate.turn.current_country, selected, value, false}, candidate.battle,
+                    candidate.headquarters, candidate.battle_random, candidate.platform_random);
                 if (result.status != AttackStatus::applied)
                     throw std::runtime_error("此攻击尚无法结算，原局面已保留");
+                runtime::present_action_dialogue(candidate, catalog.definitions, result);
+                commit_battle_state(std::move(candidate));
                 notice = "攻击：造成 " + std::to_string(result.main_damage.damage_to_defender) + "，反击 " +
                          std::to_string(result.main_damage.damage_to_attacker);
                 movement_undo.reset();
                 present_attack(actors, result);
                 log_position("player-attack");
-                persist();
             } else if (std::find(destinations.begin(), destinations.end(), value) != destinations.end()) {
                 player_gate();
                 const auto actors = capture_actors(s, selected, value, false);
@@ -623,6 +626,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
                     candidate.battle_random, false, &candidate.headquarters);
                 if (result.status != MovementStatus::applied)
                     throw std::runtime_error("此移动尚无法结算，原局面已保留");
+                runtime::present_action_dialogue(candidate, catalog.definitions, result);
                 commit_battle_state(std::move(candidate));
                 movement_undo = result.undo;
                 present_movement(actors, result);
@@ -636,16 +640,20 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             }
         } else if (action == 2) {
             player_gate();
-            advance_battle_turn(s.position, catalog.definitions, s.battle, s.turn, s.battle_random);
+            auto candidate = s;
+            advance_battle_turn(candidate.position, catalog.definitions, candidate.battle, candidate.turn,
+                               candidate.battle_random);
+            commit_battle_state(std::move(candidate));
             selected = -1;
             movement_undo.reset();
             presentation = "null";
             notice = "回合推进";
             log_position("end-turn");
-            persist();
         } else if (action == 3) {
-            acknowledge_turn_prompt(s.position, catalog.definitions, s.battle, s.turn, s.battle_random);
-            persist();
+            auto candidate = s;
+            acknowledge_turn_prompt(candidate.position, catalog.definitions, candidate.battle, candidate.turn,
+                                    candidate.battle_random);
+            commit_battle_state(std::move(candidate));
         } else if (action == 4) {
             player_gate();
             if (selected < 0 ||
@@ -669,10 +677,13 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
                     capture_actors(s, command.source, command.target, command.kind == AiCommandKind::attack);
                 const auto settled = settle_ai_command(s.position, catalog.definitions, s.battle, s.turn,
                                                        s.headquarters, s.ai, s.battle_random, s.platform_random);
-                if (const auto *move = std::get_if<MovementResult>(&settled.action))
+                if (const auto *move = std::get_if<MovementResult>(&settled.action)) {
+                    runtime::present_action_dialogue(s, catalog.definitions, *move);
                     present_movement(actors, *move);
-                else if (const auto *attack = std::get_if<AttackResult>(&settled.action))
+                } else if (const auto *attack = std::get_if<AttackResult>(&settled.action)) {
+                    runtime::present_action_dialogue(s, catalog.definitions, *attack);
                     present_attack(actors, *attack);
+                }
                 if (const auto *purchase = std::get_if<CardPurchaseResult>(&settled.action);
                     purchase && !purchase->purchased) {
                     notice = "敌军购买被规则拒绝，继续行动";
@@ -686,7 +697,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
                                 s.battle_random, s.platform_random, false);
             }
             log_position("ai-step");
-            if (human() || s.battle.player_won) {
+            if (human() || s.battle.player_won || s.turn.prompt != TurnPrompt::none) {
                 notice = "敌军回合结束";
                 persist();
             }
@@ -1147,6 +1158,42 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
         else if (s.turn.dialogue) {
             const auto &d = catalog.definitions.dialogues.at(*s.turn.dialogue);
             prompt = label("desc_dialogue " + std::to_string(d.text_id));
+            out << ",\"promptDialogue\":{\"id\":" << *s.turn.dialogue << ",\"commander\":" << d.commander
+                << ",\"left\":" << (d.left ? "true" : "false") << '}';
+        }
+        if (s.turn.prompt == TurnPrompt::round_notice || s.battle.player_won) {
+            const auto income = s.battle.round == 1 ? country.resources
+                : country_income(s.position, catalog.definitions, s.turn.current_country);
+            const int consumed = s.battle.round == 1 ? 0
+                : country_food_consumption(s.position, catalog.definitions, s.turn.current_country);
+            const std::string session = game ? current_slot : career->battle_slot;
+            const auto file = session.substr(0, session.find(".btl") + 4);
+            const auto scenario = campaigns.scenarios.find(file);
+            const int five_star_round = scenario != campaigns.scenarios.end() ? scenario->second.five_star_round
+                : s.battle.game_mode == 1
+                    ? reference::read_battle_data(read_asset(file), reference::PayloadKind::scenario).header.words[13]
+                    : 0;
+            out << ",\"battleReport\":{\"file\":" << json_quote(file) << ",\"mode\":" << s.battle.game_mode
+                << ",\"roundLimit\":" << s.battle.round_limit << ",\"fiveStarRound\":"
+                << five_star_round
+                << ",\"collectedMedals\":" << s.battle.collected_medals
+                << ",\"economy\":[" << income.money << ',' << income.industry << ',' << income.food << ','
+                << consumed << "]}";
+            if (!game && career->campaign_result && s.battle.player_won) {
+                const auto source = reference::read_battle_data(read_asset(file), reference::PayloadKind::scenario);
+                const auto &result = *career->campaign_result;
+                const int commander = source.header.words[15];
+                std::string key;
+                if (*s.battle.player_won) {
+                    key = "desc_victory " + std::to_string(6 - result.stars);
+                    if (result.stars > 1 && result.awarded_medals == 0)
+                        key += " no award";
+                } else
+                    key = s.battle.round >= s.battle.round_limit ? "desc_failure 2" : "desc_failure 1";
+                if (catalog.definitions.commanders.contains(commander))
+                    out << ",\"resultDialogue\":{\"commander\":" << commander
+                        << ",\"left\":true,\"text\":" << json_quote(label(key)) << '}';
+            }
         }
         int player_country = -1, player_group = -1;
         for (const auto &[id, candidate] : s.position.countries)

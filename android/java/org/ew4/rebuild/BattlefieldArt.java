@@ -170,6 +170,9 @@ final class BattlefieldArt {
 
     JSONObject homeText() throws JSONException { return catalog.getJSONObject("homeText"); }
     JSONObject purchaseCards() throws JSONException { return catalog.getJSONObject("purchaseCards"); }
+    JSONObject battleMessageForm(String name) throws JSONException {
+        return catalog.getJSONObject("battleMessageForms").getJSONObject(name);
+    }
     JSONObject purchaseForm(String name) throws JSONException {
         return catalog.getJSONObject("purchaseForms").getJSONObject(name).getJSONObject("attributes");
     }
