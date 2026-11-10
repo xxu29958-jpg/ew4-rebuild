@@ -28,6 +28,7 @@ final class HeadquartersMenu extends Dialog {
         void draw(Canvas canvas) throws Exception;
     }
     private final BattlefieldArt art;
+    private final MainActivity owner;
     private final float scale;
     private final IntFunction<String> name;
     private final Function<String, String> scenarioName;
@@ -48,6 +49,7 @@ final class HeadquartersMenu extends Dialog {
     HeadquartersMenu(Context context, BattlefieldArt art, JSONObject snapshot, boolean atHome, float scale,
                      IntFunction<String> name, Function<String, String> scenarioName, Actions actions) {
         super(context);
+        owner = (MainActivity)context;
         this.art = art;
         this.scale = scale;
         this.name = name;
@@ -61,7 +63,7 @@ final class HeadquartersMenu extends Dialog {
             if (key != KeyEvent.KEYCODE_BACK)
                 return false;
             if (event.getAction() == KeyEvent.ACTION_UP && !busy)
-                back();
+                owner.guided("winbtn_back", -1, this::back);
             return true;
         });
         render();
@@ -112,7 +114,7 @@ final class HeadquartersMenu extends Dialog {
     private void frame(Canvas c, int x, int y, int w, int h) throws Exception {
         art.uiBox(c, "common_lineframe_bold.png", new RectF(x, y, x + w, y + h), 3);
     }
-    private void surface(FrameLayout parent, String label, int x, int y, int w, int h, boolean enabled,
+    private View surface(FrameLayout parent, String label, int x, int y, int w, int h, boolean enabled,
                          Drawing draw, Runnable action) {
         View view = new View(getContext()) {
             final Paint feedback = new Paint();
@@ -150,11 +152,19 @@ final class HeadquartersMenu extends Dialog {
             view.setFocusable(true);
             view.setEnabled(enabled && !busy);
             view.setOnClickListener(v -> {
-                if (!busy)
+                if (busy)
+                    return;
+                if (owner.tutorialState() == null) {
                     action.run();
+                    return;
+                }
+                String tag = v.getTag() instanceof String ? (String)v.getTag() : "tutorial:unknown:-1";
+                String[] fields = tag.split(":");
+                owner.guided(fields[1], Integer.parseInt(fields[2]), action);
             });
         }
         put(parent, view, x, y, w, h);
+        return view;
     }
     private void put(FrameLayout parent, View view, int x, int y, int w, int h) {
         FrameLayout.LayoutParams bounds =
@@ -226,14 +236,17 @@ final class HeadquartersMenu extends Dialog {
             art.uiBox(c, "form_title.png", new RectF(0, 0, pageWidth, 28), 12);
             centered(c, "font_text_3", title, 0, 7, pageWidth, Color.WHITE);
         }, null);
-        surface(panel,
-                page == 0                                            ? "关闭总部"
-                : page == 6 || (page == 3 && messageReturnPage == 5) ? "返回公主"
-                : page == 7                                          ? "返回将领"
-                : page == 8                                          ? "返回整编"
-                : page >= 4                                          ? "返回总部"
-                                                                     : "返回将领",
-                4, 3, 23, 23, true, c -> art.uiNatural(c, "button_back.png", 0, 0), this::back);
+        surface(
+            panel,
+            page == 0                                            ? "关闭总部"
+            : page == 6 || (page == 3 && messageReturnPage == 5) ? "返回公主"
+            : page == 7                                          ? "返回将领"
+            : page == 8                                          ? "返回整编"
+            : page >= 4                                          ? "返回总部"
+                                                                 : "返回将领",
+            4, 3, 23, 23, true,
+            c -> art.uiNatural(c, "button_back.png", 0, 0), () -> owner.guided("winbtn_back", -1, this::back))
+            .setTag("tutorial:winbtn_back:-1");
         if (page == 0)
             roster();
         else if (page == 1)
@@ -277,7 +290,8 @@ final class HeadquartersMenu extends Dialog {
                 surface(panel, (locked ? "未解锁栏位 " : "空余栏位 ") + (i + 1), x, y, 78, 78, !locked,
                         c
                         -> art.uiNatural(c, locked ? "button_lock.png" : "button_add_generals.png", 0, 0),
-                        locked ? null : actions::academy);
+                        locked ? null : actions::academy)
+                    .setTag("tutorial:grid_general:" + i);
                 continue;
             }
             JSONArray row = roster.optJSONArray(i);
@@ -294,7 +308,8 @@ final class HeadquartersMenu extends Dialog {
                     () -> {
                         commanderId = id;
                         render();
-                    });
+                    })
+                .setTag("tutorial:grid_general:" + i);
             surface(panel, "查看将领 " + name.apply(id), x + 54, y + 2, 23, 23, true,
                     c -> art.uiImage(c, "button_generalinfo_blue.png", new RectF(0, 0, 23, 23)), () -> {
                         commanderId = id;
@@ -754,5 +769,10 @@ final class HeadquartersMenu extends Dialog {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
                                                          View.SYSTEM_UI_FLAG_FULLSCREEN |
                                                          View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+        owner.attachTutorial(this);
+    }
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        return owner.tutorialIntercept(event) || super.dispatchTouchEvent(event);
     }
 }

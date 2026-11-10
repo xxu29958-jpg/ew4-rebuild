@@ -1,8 +1,9 @@
 #include "persistence/save_store.hpp"
 #include "rules/commander_assignment.hpp"
-#include "rules/unit_turn.hpp"
 #include "rules/trade.hpp"
+#include "rules/unit_turn.hpp"
 #include "runtime/new_game.hpp"
+#include "runtime/tutorial.hpp"
 #include <algorithm>
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
@@ -34,6 +35,7 @@ fs::path career_directory;
 std::uint64_t career_generation = 0;
 fs::path saves;
 std::optional<runtime::GameState> game;
+std::optional<runtime::Tutorial> tutorial;
 std::uint64_t generation = 0;
 int selected = -1;
 std::optional<MovementUndo> movement_undo;
@@ -164,10 +166,18 @@ void present_attack(const VisualActors &actors, const AttackResult &result) {
 }
 runtime::GameState &state() {
     if (game)
-        return *game; // Historical development session, isolated from the career.
+        return *game; // Historical development or temporary tutorial session.
     if (career && career->battle)
         return *career->battle;
     throw std::runtime_error("请先选择关卡");
+}
+void log_tutorial_state() {
+    const auto bytes = persistence::encode_game_save(*game, 1, catalog.definitions);
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (const auto byte : bytes)
+        hash = (hash ^ std::to_integer<unsigned char>(byte)) * 1099511628211ULL;
+    __android_log_print(ANDROID_LOG_INFO, "EW4Tutorial", "state cursor=%zu selected=%d hash=%016llx",
+                        tutorial->cursor, selected, static_cast<unsigned long long>(hash));
 }
 bool human() {
     const auto &s = state();
@@ -179,6 +189,10 @@ void player_gate() {
         throw std::runtime_error("当前不能执行玩家行动");
 }
 void persist() {
+    // The original save dispatcher accepts campaign/conquest only (0x67620).
+    // A guided tutorial is a temporary game, never the career's current battle.
+    if (tutorial)
+        return;
     if (game)
         generation = persistence::save_game(saves / current_slot, *game, catalog.definitions, generation);
     else if (career) {
@@ -205,6 +219,10 @@ void persist() {
 }
 // Publish a player transaction only after its authoritative save succeeds.
 void commit_battle_state(runtime::GameState next) {
+    if (tutorial) {
+        game = std::move(next);
+        return;
+    }
     if (game) {
         const auto written = persistence::save_game(saves / current_slot, next, catalog.definitions, generation);
         game = std::move(next);
@@ -382,6 +400,35 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
         auto next = runtime::new_game(battle, world, catalog, pack_id, mode, player,
                                      static_cast<std::uint32_t>(stamp), levels);
         const auto slot = name + "-" + std::to_string(stamp);
+        if (mode == 4 && !development) {
+            std::istringstream script(
+                asset_text(name == "tutorials1.btl" ? "tutorial1.txt" : "tutorial2.txt"));
+            auto guide = runtime::Tutorial::read(script);
+            int selection = -1;
+            guide.advance(next, selection);
+            const auto music = runtime::select_battle_music(next);
+            // Preserve any outgoing historical session as well. The career is
+            // already saved by normal actions; entering a tutorial never changes it.
+            if (game && !tutorial)
+                persist();
+            game = std::move(next);
+            tutorial = std::move(guide);
+            current_slot = "@tutorial";
+            generation = 0;
+            selected = selection;
+            movement_undo.reset();
+            presentation = "null";
+            battle_music = music;
+            ++music_sequence;
+            notice = "";
+            __android_log_print(ANDROID_LOG_INFO, "EW4Tutorial", "start file=%s seed=%u", name.c_str(),
+                                static_cast<std::uint32_t>(stamp));
+            log_tutorial_state();
+            log_position("tutorial-start");
+            return;
+        }
+        if (tutorial)
+            throw std::runtime_error("请先退出教程");
         if (development) {
             if (game || career)
                 persist();
@@ -508,10 +555,21 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
     return guarded(env, [&] {
         if (action == 0) {
             persist();
-            notice = "进度已保存";
+            notice = tutorial ? "" : "进度已保存";
             return;
         }
         auto &s = state();
+        if (tutorial) {
+            const auto &wait = tutorial->waiting();
+            const bool allowed =
+                (action == 1 && tutorial->accepts("area", "", value)) ||
+                (action == 8 && tutorial->accepts("ui", "btn_undo", -1)) ||
+                (action == 4 && wait.name == "wait ui" &&
+                 (wait.target == "winbtn_ok" || wait.target == "btn_done")) ||
+                (action == 9 && tutorial->accepts("ui", "btn_buy_" + std::to_string(value + 1), -1));
+            if (!allowed)
+                throw std::runtime_error("请按照教程提示操作");
+        }
         if (action == 8) {
             player_gate();
             if (!movement_undo || selected != movement_undo->destination)
@@ -1030,6 +1088,35 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
             << ",\"width\":" << s.position.grid.width << ",\"bounds\":[" << s.bounds.left << ',' << s.bounds.top
             << ',' << s.bounds.right << ',' << s.bounds.bottom << ']'
             << ",\"ended\":" << (s.battle.player_won ? (*s.battle.player_won ? "1" : "0") : "-1");
+        if (selected >= 0) {
+            const auto income = tile_income(s.position.tiles.at(selected), catalog.definitions);
+            out << ",\"tileInfo\":[" << income.money << ',' << income.industry << ',' << income.food << ','
+                << static_cast<int>(100 * tile_defense_reduction(s.position, catalog.definitions, selected,
+                                                                 ArmyCategory::infantry, false))
+                << ','
+                << static_cast<int>(100 * tile_defense_reduction(s.position, catalog.definitions, selected,
+                                                                 ArmyCategory::artillery, false))
+                << ']';
+        }
+        if (tutorial) {
+            const auto &wait = tutorial->waiting();
+            out << ",\"tutorial\":{\"cursor\":" << tutorial->cursor
+                << ",\"finished\":" << (tutorial->finished ? "true" : "false")
+                << ",\"wait\":" << json_quote(wait.name) << ",\"target\":" << json_quote(wait.target)
+                << ",\"id\":" << wait.id << ",\"row\":" << wait.row << ",\"textId\":" << tutorial->text
+                << ",\"text\":"
+                << json_quote(tutorial->text < 0
+                                  ? ""
+                                  : label("desc_tutorials_word_" + std::to_string(tutorial->text)))
+                << ",\"focus\":" << tutorial->focus << ",\"focusSequence\":" << tutorial->focus_sequence;
+            if (tutorial->highlight) {
+                const auto &h = *tutorial->highlight;
+                out << ",\"highlight\":{\"target\":" << json_quote(h.target) << ",\"id\":" << h.id
+                    << ",\"row\":" << h.row << ",\"x\":" << h.x << ",\"y\":" << h.y << ",\"w\":" << h.width
+                    << ",\"h\":" << h.height << '}';
+            }
+            out << '}';
+        }
         if (!game && career->campaign_result) {
             const auto &result = *career->campaign_result;
             out << ",\"campaignResult\":{\"round\":" << result.round << ",\"stars\":" << result.stars
@@ -1158,10 +1245,52 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
                 out << '[' << slot.item << ',' << slot.quantity << ',' << item.function << ',' << item.value
                     << ']';
             }
+        out << "],\"itemOffers\":[";
+        for (int id = 11; id <= 15; ++id) {
+            int quantity = 0;
+            if (career)
+                for (const auto &slot : career->inventory.slots)
+                    if (slot.item == id)
+                        quantity = slot.quantity;
+            if (id != 11)
+                out << ',';
+            out << '[' << id << ',' << quantity << ','
+                << (!game && career &&
+                    runtime::can_use_inventory_item(*career, catalog.definitions, selected, id))
+                << ']';
+        }
         out << "]}";
         return env->NewStringUTF(out.str().c_str());
     } catch (const std::exception &error) {
         __android_log_print(ANDROID_LOG_ERROR, "EW4Rebuild", "snapshot: %s", error.what());
         return env->NewStringUTF(("{\"error\":" + json_quote(error.what()) + '}').c_str());
     }
+}
+
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeTutorial(JNIEnv *env, jclass,
+                                                                                      jstring event,
+                                                                                      jstring target,
+                                                                                      jint value) {
+    return guarded(env, [&] {
+        if (!tutorial)
+            throw std::runtime_error("当前没有教程");
+        const auto kind = utf(env, event);
+        if (kind == "exit") {
+            tutorial.reset();
+            game.reset();
+            current_slot = "@career";
+            selected = -1;
+            movement_undo.reset();
+            presentation = "null";
+            battle_music.clear();
+            notice.clear();
+            return;
+        }
+        if (!tutorial->acknowledge(kind, utf(env, target), value, *game, selected))
+            throw std::runtime_error("教程事件与当前步骤不符");
+        log_tutorial_state();
+        __android_log_print(ANDROID_LOG_INFO, "EW4Tutorial", "cursor=%zu text=%d wait=%s target=%s value=%d",
+                            tutorial->cursor, tutorial->text, tutorial->waiting().name.c_str(),
+                            tutorial->waiting().target.c_str(), value);
+    });
 }

@@ -13,6 +13,7 @@ import org.json.*;
 final class BattlePurchaseMenu extends Dialog {
     private interface Drawing { void draw(Canvas canvas) throws Exception; }
     private final BattlefieldArt art;
+    private final MainActivity owner;
     private final float scale;
     private final String group;
     private final FrameLayout panel;
@@ -31,6 +32,7 @@ final class BattlePurchaseMenu extends Dialog {
     BattlePurchaseMenu(Context context, BattlefieldArt art, float scale, JSONObject state, String group,
                        BiConsumer<Integer, Boolean> purchase) throws JSONException {
         super(context);
+        owner = (MainActivity)context;
         this.art = art;
         this.scale = scale;
         this.state = state;
@@ -47,13 +49,22 @@ final class BattlePurchaseMenu extends Dialog {
         panel = new FrameLayout(context);
         add(null, 0, 0, width, height, this::background, null);
         add("关闭" + title(), 4, 3, 23, 23,
-            c -> art.uiNatural(c, "button_close.png", 0, 0), this::dismiss);
+            c
+            -> art.uiNatural(c, "button_close.png", 0, 0),
+            () -> owner.guided("winbtn_close", -1, this::dismiss))
+            .setTag("tutorial:winbtn_close:-1");
         if (market) {
             for (int i = 0; i < 8; ++i) {
                 final int offer = i;
                 int x = i < 4 ? new int[] {86,173,261,348}[i] : new int[] {8,96,183,271}[i - 4];
-                rows.add(add("交易", x, i < 4 ? 65 : 196, 83, 46, c -> drawTrade(c, offer),
-                    () -> purchase.accept(offer, true)));
+                rows.add(add("交易", x, i < 4 ? 65 : 196, 83, 46,
+                             c
+                             -> drawTrade(c, offer),
+                             ()
+                                 -> owner.guided((offer < 4 ? "btn_buy_" : "btn_sell_") + (offer % 4 + 1), -1,
+                                                 () -> purchase.accept(offer, true))));
+                rows.get(i).setTag("tutorial:" + (offer < 4 ? "btn_buy_" : "btn_sell_") + (offer % 4 + 1) +
+                                   ":-1");
             }
         } else {
             for (int id = 0; id <= 43; ++id) {
@@ -65,21 +76,35 @@ final class BattlePurchaseMenu extends Dialog {
             int cell = group.equals("defense") || group.equals("fortress") ? 75 : 73;
             for (int i = 0; i < rowCards.size(); ++i) {
                 final int row = i;
-                rows.add(add("兵种", 2 + i * cell, group.equals("city") || group.equals("stable") ||
-                    group.equals("factory") || group.equals("port") ? 37 : 30, cell - 1, 65,
-                    c -> drawCard(c, row), () -> select(row)));
+                rows.add(
+                    add("兵种", 2 + i * cell,
+                        group.equals("city") || group.equals("stable") || group.equals("factory") ||
+                                group.equals("port")
+                            ? 37
+                            : 30,
+                        cell - 1, 65,
+                        c -> drawCard(c, row), () -> owner.guided(listTarget(), row, () -> select(row))));
+                rows.get(i).setTag("tutorial:" + listTarget() + ":" + i);
             }
             confirm = add("确认购买", width - 33, 0, 30, 30,
-                c -> art.uiNatural(c, "button_ok_noshadow.png", 0, 0), () -> {
-                    JSONArray quote = currentQuote();
-                    if (quote != null) purchase.accept(quote.optInt(0), false);
-                });
+                          c
+                          -> art.uiNatural(c, "button_ok_noshadow.png", 0, 0),
+                          () -> owner.guided("winbtn_ok", -1, () -> {
+                              JSONArray quote = currentQuote();
+                              if (quote != null)
+                                  purchase.accept(quote.optInt(0), false);
+                          }));
+            confirm.setTag("tutorial:winbtn_ok:-1");
         }
         setContentView(panel);
         setCanceledOnTouchOutside(false);
+        setCancelable(owner.tutorialState() == null);
         update(state, false);
     }
 
+    private String listTarget() {
+        return group.equals("defense") || group.equals("fortress") ? "lbox_defense" : "lbox_unit";
+    }
     private String title() {
         return market ? "交易所" : group.equals("defense") ? "修建设施" :
                group.equals("fortress") ? "修建要塞" : "招募部队";
@@ -253,5 +278,10 @@ final class BattlePurchaseMenu extends Dialog {
     @Override public void show() {
         super.show();
         getWindow().setLayout(Math.round(width*scale),Math.round(height*scale));
+        owner.attachTutorial(this);
+    }
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        return owner.tutorialIntercept(event) || super.dispatchTouchEvent(event);
     }
 }

@@ -20,6 +20,7 @@ public final class MainActivity extends Activity {
     private static native String nativeStart(String file, int player, boolean development);
     private static native String nativeResume(String slot);
     private static native String nativeAction(int action, int value);
+    private static native String nativeTutorial(String event, String target, int value);
     private static native String nativeAcademy(int group, int slot, int id, int currency);
     private static native String nativePromotion(int id, int kind);
     private static native String nativeRegroup(int id, int donor, boolean atHome);
@@ -45,6 +46,11 @@ public final class MainActivity extends Activity {
     private AcademyMenu academyMenu;
     private HeadquartersMenu headquartersMenu;
     private BattlePurchaseMenu purchaseMenu;
+    private BattleItemMenu itemMenu;
+    private TutorialOverlay tutorialOverlay;
+    private String pendingTutorial;
+    private int pendingTutorialRow, tutorialFocusSequence = -1;
+    private boolean tutorialGestureAllowed, tutorialExitQueued;
     private boolean starting = true;
     private boolean busy, visible, dialogShowing, aiPaused;
     private String lastSlot = "";
@@ -83,6 +89,8 @@ public final class MainActivity extends Activity {
             map.art = new BattlefieldArt(getAssets());
             hud = new BattleHud(this, map.art, this::hudAction);
             root.addView(hud, new FrameLayout.LayoutParams(-1, -1));
+            tutorialOverlay = new TutorialOverlay(this, map.art, true);
+            root.addView(tutorialOverlay, new FrameLayout.LayoutParams(-1, -1));
             hud.update(snapshot, null, false);
             options = map.art.defaultOptions();
             try {
@@ -142,9 +150,191 @@ public final class MainActivity extends Activity {
         showBattleMenu();
     }
 
+    JSONObject tutorialState() { return snapshot.optJSONObject("tutorial"); }
+    float tutorialScale() { return Math.min(map.getWidth() / 480f, map.getHeight() / 320f); }
+
+    // A matching UI operation and the script acknowledgement share one native
+    // queue task. Failed purchases cannot advance the guide past their result.
+    void guided(String target, int row, Runnable action) {
+        if (busy || map.presenting())
+            return;
+        JSONObject guide = tutorialState();
+        if (guide == null) {
+            action.run();
+            return;
+        }
+        String wait = guide.optString("wait");
+        if (wait.equals("wait touch")) {
+            tutorialTouch();
+            return;
+        }
+        boolean accepted = target.equals("area")
+                               ? wait.equals("wait area") && guide.optInt("id") == row
+                               : wait.equals("wait ui") && target.equals(guide.optString("target")) &&
+                                     row == guide.optInt("row", -1);
+        if (!accepted)
+            return;
+        pendingTutorial = target;
+        pendingTutorialRow = row;
+        action.run();
+        // Presentation-only actions (open, select, close) also acknowledge on C++.
+        if (pendingTutorial != null)
+            submit(() -> "", false);
+    }
+    void tutorialTouch() {
+        JSONObject guide = tutorialState();
+        if (!busy && !map.presenting() && guide != null && guide.optString("wait").equals("wait touch"))
+            submit(() -> nativeTutorial("touch", "", -1), false);
+    }
+    void attachTutorial(android.app.Dialog dialog) {
+        if (tutorialState() == null)
+            return;
+        FrameLayout decor = (FrameLayout)dialog.getWindow().getDecorView();
+        decor.addView(new TutorialOverlay(this, map.art, false), new FrameLayout.LayoutParams(-1, -1));
+    }
+    private void exitTutorial() {
+        if (busy || tutorialState() == null)
+            return;
+        if (purchaseMenu != null)
+            purchaseMenu.dismiss();
+        if (itemMenu != null)
+            itemMenu.dismiss();
+        if (headquartersMenu != null)
+            headquartersMenu.dismiss();
+        submit(() -> nativeTutorial("exit", "", -1), false, () -> {
+            tutorialExitQueued = false;
+            tutorialFocusSequence = -1;
+            if (tutorialOverlay != null)
+                tutorialOverlay.invalidate();
+            showMainMenu();
+        });
+    }
+    private void refreshTutorial() {
+        JSONObject guide = tutorialState();
+        if (tutorialOverlay != null)
+            tutorialOverlay.invalidate();
+        if (guide == null) {
+            tutorialFocusSequence = -1;
+            return;
+        }
+        int sequence = guide.optInt("focusSequence");
+        if (sequence != tutorialFocusSequence && guide.optInt("focus", -1) >= 0) {
+            tutorialFocusSequence = sequence;
+            final int tile = guide.optInt("focus");
+            map.post(() -> {
+                if (tutorialState() == null)
+                    return;
+                if (map.cameraAnimation != null)
+                    map.cameraAnimation.cancel();
+                map.needsFit = false;
+                map.radius = 36 * tutorialScale();
+                map.offsetX = map.getWidth() / 2f - BattlefieldArt.worldX(tile, map.width) * map.radius / 36;
+                map.offsetY = map.getHeight() / 2f - BattlefieldArt.worldY(tile, map.width) * map.radius / 36;
+                map.invalidate();
+            });
+        }
+        if (guide.optBoolean("finished") && !tutorialExitQueued) {
+            tutorialExitQueued = true;
+            handler.post(this::exitTutorial);
+        } else if (guide.optString("wait").equals("wait action") && !map.presenting() && !dialogShowing) {
+            final int cursor = guide.optInt("cursor");
+            handler.post(() -> {
+                JSONObject current = tutorialState();
+                if (!busy && visible && !dialogShowing && !map.presenting() && current != null &&
+                    current.optInt("cursor") == cursor)
+                    submit(() -> nativeTutorial("ready", "", -1), false);
+            });
+        }
+    }
+    static RectF screenBounds(View view) {
+        if (view == null || view.getVisibility() != View.VISIBLE || view.getWidth() == 0)
+            return null;
+        int[] p = new int[2];
+        view.getLocationOnScreen(p);
+        return new RectF(p[0], p[1], p[0] + view.getWidth(), p[1] + view.getHeight());
+    }
+    RectF tutorialBounds(String target, int row) {
+        if (target.equals("area")) {
+            int[] p = new int[2];
+            map.getLocationOnScreen(p);
+            float x = map.x(row) + p[0], y = map.y(row) + p[1], r = map.radius * .8f;
+            return new RectF(x - r, y - r, x + r, y + r);
+        }
+        for (android.app.Dialog dialog :
+             new android.app.Dialog[] {itemMenu, purchaseMenu, headquartersMenu}) {
+            if (dialog != null && dialog.isShowing()) {
+                View view =
+                    dialog.getWindow().getDecorView().findViewWithTag("tutorial:" + target + ":" + row);
+                if (view != null)
+                    return screenBounds(view);
+            }
+        }
+        return hud == null ? null : hud.tutorialBounds(target);
+    }
+    RectF tutorialHighlight(JSONObject mark) {
+        String target = mark.optString("target");
+        if (target.isEmpty()) {
+            int id = mark.optInt("id");
+            int[] p = new int[2];
+            map.getLocationOnScreen(p);
+            float scale = map.radius / 36;
+            float x = p[0] + map.x(id) + mark.optInt("x") * scale;
+            float y = p[1] + map.y(id) + mark.optInt("y") * scale;
+            return new RectF(x, y, x + mark.optInt("w") * scale, y + mark.optInt("h") * scale);
+        }
+        RectF bounds = tutorialBounds(target, mark.optInt("row", -1));
+        if (bounds != null) {
+            // The old close/confirm widgets include transparent padding; our
+            // actual buttons already use the visible sprite bounds.
+            if (!target.startsWith("winbtn_")) {
+                bounds.right += mark.optInt("w") * tutorialScale();
+                bounds.bottom += mark.optInt("h") * tutorialScale();
+            }
+            bounds.offset(mark.optInt("x") * tutorialScale(), mark.optInt("y") * tutorialScale());
+        }
+        return bounds;
+    }
+    boolean tutorialIntercept(MotionEvent event) {
+        JSONObject guide = tutorialState();
+        if (guide == null || dialogShowing || homeMenu != null)
+            return false;
+        RectF pause = tutorialBounds("btn_pause", -1);
+        if (pause != null && pause.contains(event.getRawX(), event.getRawY()))
+            return false;
+        if (busy || map.presenting())
+            return true;
+        String wait = guide.optString("wait");
+        if (wait.equals("wait touch")) {
+            if (event.getActionMasked() == MotionEvent.ACTION_UP)
+                tutorialTouch();
+            return true;
+        }
+        RectF target = wait.equals("wait area") ? tutorialBounds("area", guide.optInt("id"))
+                       : wait.equals("wait ui")
+                           ? tutorialBounds(guide.optString("target"), guide.optInt("row", -1))
+                           : null;
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
+            tutorialGestureAllowed = target != null && target.contains(event.getRawX(), event.getRawY());
+        return !tutorialGestureAllowed;
+    }
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        return tutorialIntercept(event) || super.dispatchTouchEvent(event);
+    }
+
     private void hudAction(String action) {
         if (busy)
             return;
+        String target = action.startsWith("confirm:") ? "btn_done"
+                        : action.equals("结束回合")   ? "btn_next"
+                                                      : "btn_" + action;
+        if (!action.equals("pause")) {
+            guided(target, -1, () -> performHudAction(action));
+            return;
+        }
+        performHudAction(action);
+    }
+    private void performHudAction(String action) {
         if (action.equals("pause"))
             showBattleMenu();
         else if (action.equals("undo"))
@@ -235,7 +425,9 @@ public final class MainActivity extends Activity {
         };
         panel.addView(background, new FrameLayout.LayoutParams(-1, -1));
         boolean[] resumeOnClose = {true};
-        String[] labels = {"保存", "总部", "关卡", "设定", "视野", "继续"};
+        String[] labels = tutorialState() == null
+                              ? new String[] {"保存", "总部", "关卡", "设定", "视野", "继续"}
+                              : new String[] {"退出教程", "设定", "继续"};
         for (int i = 0; i < labels.length; i++) {
             String label = labels[i];
             BattleHud.Icon button = new BattleHud.Icon(this, map.art, "btn_common_blue.png", label, label);
@@ -257,6 +449,8 @@ public final class MainActivity extends Activity {
                         Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
                         showBattleMenu();
                     });
+                } else if (label.equals("退出教程")) {
+                    exitTutorial();
                 } else if (label.equals("设定")) {
                     showOptions(this::showBattleMenu);
                 } else if (label.equals("视野")) {
@@ -293,6 +487,7 @@ public final class MainActivity extends Activity {
                 hud.setPaused(aiPaused);
             hideSystemBars();
             scheduleAI();
+            refreshTutorial();
         });
         dialog.show();
         dialog.getWindow().setLayout(Math.round(186 * scale), Math.round(286 * scale));
@@ -347,12 +542,17 @@ public final class MainActivity extends Activity {
         if (busy)
             return;
         busy = true;
+        final String guideTarget = pendingTutorial;
+        final int guideRow = pendingTutorialRow;
+        pendingTutorial = null;
         if (technologyMenu != null && technologyMenu.isShowing())
             technologyMenu.setBusy(true);
         if (headquartersMenu != null && headquartersMenu.isShowing())
             headquartersMenu.setBusy(true);
         if (purchaseMenu != null && purchaseMenu.isShowing())
             purchaseMenu.update(snapshot, true);
+        if (itemMenu != null && itemMenu.isShowing())
+            itemMenu.update(snapshot, true);
         if (hud != null)
             hud.update(snapshot, map.tiles.get(snapshot.optInt("selected", -1)), true);
         final boolean prepareBattle = !starting;
@@ -361,6 +561,9 @@ public final class MainActivity extends Activity {
             JSONObject data;
             try {
                 failure = call.run();
+                if (failure.isEmpty() && guideTarget != null)
+                    failure =
+                        nativeTutorial(guideTarget.equals("area") ? "area" : "ui", guideTarget, guideRow);
                 data = new JSONObject(nativeSnapshot());
                 if (prepareBattle && data.has("slot") && map.art != null)
                     map.art.prepareAnimations(data);
@@ -400,6 +603,8 @@ public final class MainActivity extends Activity {
                     technologyMenu.update(snapshot);
                 if (purchaseMenu != null && purchaseMenu.isShowing())
                     purchaseMenu.update(snapshot, false);
+                if (itemMenu != null && itemMenu.isShowing())
+                    itemMenu.update(snapshot, false);
                 if (!message.isEmpty()) {
                     if (runAI && snapshot.optBoolean("ai"))
                         aiPaused = true;
@@ -423,6 +628,7 @@ public final class MainActivity extends Activity {
         handler.postDelayed(aiStep, displayedOptions == null ? 100 : Math.round(100 / displayedOptions.animationRate(true)));
     }
     private void error(String message) {
+        pendingTutorial = null;
         if (!visible || isFinishing()) {
             detail.setText(message);
             return;
@@ -437,7 +643,8 @@ public final class MainActivity extends Activity {
         String previous = snapshot.optString("session", snapshot.optString("slot"));
         snapshot = next;
         lastSlot = next.getString("slot");
-        getPreferences(0).edit().putString("lastSlot", lastSlot).apply();
+        if (!next.has("tutorial"))
+            getPreferences(0).edit().putString("lastSlot", lastSlot).apply();
         status.setText("第 " + next.getInt("round") + " 回合　" + next.getString("country") + "　金币 " +
                        next.getInt("money") + "　工业 " + next.getInt("industry") + "　粮食 " +
                        next.getInt("food") + (next.getBoolean("ai") ? "　敌军行动中" : "　玩家回合"));
@@ -455,6 +662,9 @@ public final class MainActivity extends Activity {
         if (!next.optString("commanderInfo").isEmpty())
             info += "　" + next.optString("commanderInfo");
         detail.setText(info);
+        refreshTutorial();
+        if (next.has("tutorial"))
+            return;
         if (map.presenting() || starting || homeMenu != null)
             return;
         if (next.getInt("ended") >= 0) {
@@ -605,25 +815,60 @@ public final class MainActivity extends Activity {
             showHeadquarters();
             break;
         case "tutorials": {
-            ArrayList<String> files = new ArrayList<>(), names = new ArrayList<>();
-            for (int i = 0; i < scenarios.length(); i++) {
-                JSONObject s = scenarios.optJSONObject(i);
-                String file = s.optString("file");
-                if (file.startsWith("tutorial")) {
-                    files.add(file);
-                    names.add(label("scenarios", file, s.optString("title", file)));
+            android.app.Dialog selector = new android.app.Dialog(this);
+            selector.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            float scale = tutorialScale();
+            FrameLayout panel = new FrameLayout(this);
+            View background = new View(this) {
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    int saved = canvas.save();
+                    canvas.scale(scale, scale);
+                    try {
+                        map.art.uiBox(canvas, "form_back.png", new RectF(0, 0, 250, 200), 18);
+                        map.art.uiBox(canvas, "form_title.png", new RectF(0, 0, 250, 28), 12);
+                        map.art.text(canvas, "font_text_3", "教程", 110, 7, Color.WHITE);
+                    } catch (Exception error) {
+                        android.util.Log.e("EW4Tutorial", "Selector drawing failed", error);
+                    } finally {
+                        canvas.restoreToCount(saved);
+                    }
                 }
+            };
+            panel.addView(background, new FrameLayout.LayoutParams(-1, -1));
+            String[] titles = {"基础教程", "高级教程", "玩法说明"};
+            for (int i = 0; i < 3; ++i) {
+                final int index = i;
+                BattleHud.Icon button =
+                    new BattleHud.Icon(this, map.art, "btn_common_blue.png", titles[i], titles[i]);
+                FrameLayout.LayoutParams bounds =
+                    new FrameLayout.LayoutParams(Math.round(145 * scale), Math.round(40 * scale));
+                bounds.leftMargin = Math.round(53 * scale);
+                bounds.topMargin = Math.round((40 + i * 45) * scale);
+                panel.addView(button, bounds);
+                button.setOnClickListener(v -> {
+                    selector.dismiss();
+                    if (index == 2) {
+                        if (homeMenu != null)
+                            homeMenu.home(true);
+                        return;
+                    }
+                    if (homeMenu != null)
+                        homeMenu.dismiss();
+                    tutorialFocusSequence = -1;
+                    start("tutorials" + (index + 1) + ".btl", -1);
+                });
             }
-            new AlertDialog.Builder(this)
-                .setTitle("教程")
-                .setItems(names.toArray(new String[0]),
-                          (d, i) -> {
-                              if (homeMenu != null)
-                                  homeMenu.dismiss();
-                              start(files.get(i), -1);
-                          })
-                .setNegativeButton("返回", null)
-                .show();
+            BattleHud.Icon close = new BattleHud.Icon(this, map.art, "button_close.png", "关闭教程", "");
+            FrameLayout.LayoutParams bounds =
+                new FrameLayout.LayoutParams(Math.round(23 * scale), Math.round(23 * scale));
+            bounds.leftMargin = bounds.topMargin = Math.round(4 * scale);
+            panel.addView(close, bounds);
+            close.setOnClickListener(v -> selector.dismiss());
+            selector.setContentView(panel);
+            selector.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            selector.show();
+            selector.getWindow().setLayout(Math.round(250 * scale), Math.round(200 * scale));
             break;
         }
         case "options":
@@ -785,7 +1030,7 @@ public final class MainActivity extends Activity {
         JSONObject hq = snapshot.optJSONObject("headquarters");
         if (hq == null)
             return;
-        if (hq.optBoolean("legacy")) {
+        if (hq.optBoolean("legacy") && tutorialState() == null) {
             new AlertDialog.Builder(this)
                 .setTitle("当前总部")
                 .setMessage("正在查看历史战斗。历史战斗的资源与成长单独保存，返回当前进度可继续使用总部。")
@@ -890,6 +1135,15 @@ public final class MainActivity extends Activity {
     private void showActions(String group) {
         if (!snapshot.has("slot"))
             return;
+        if (group.equals("item")) {
+            itemMenu = new BattleItemMenu(this, map.art, tutorialScale(), snapshot,
+                                          id
+                                          -> submit(()
+                                                        -> nativeItem(5, snapshot.optInt("selected", -1), id),
+                                                    false, () -> itemMenu.dismiss()));
+            itemMenu.show();
+            return;
+        }
         if (snapshot.optBoolean("ai")) {
             aiPaused = !aiPaused;
             detail.setText(aiPaused ? "敌军行动已暂停，可保存进度" : "继续敌军行动");
@@ -1002,6 +1256,8 @@ public final class MainActivity extends Activity {
             homeMenu.dismiss();
         if (purchaseMenu != null)
             purchaseMenu.dismiss();
+        if (itemMenu != null)
+            itemMenu.dismiss();
         map.discardPresentation();
         if (audio != null)
             audio.release();
@@ -1342,7 +1598,7 @@ public final class MainActivity extends Activity {
         }
         void clickTile(int id) {
             if (!busy && !presenting() && id >= 0)
-                submit(() -> nativeAction(1, id), false);
+                guided("area", id, () -> submit(() -> nativeAction(1, id), false));
         }
         @Override
         public boolean onTouchEvent(android.view.MotionEvent e) {

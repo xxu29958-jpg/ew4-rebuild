@@ -2,6 +2,7 @@
 #include "content/combat_catalog.hpp"
 #include "persistence/game_save.hpp"
 #include "rules/trade.hpp"
+#include "runtime/item_inventory.hpp"
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -47,7 +48,9 @@ int main(int argc, char** argv) {
         auto& battle = *expected.battle;
         const int tile = std::stoi(argv[5]), offer = std::stoi(argv[6]);
         bool applied;
-        if (mode == "trade")
+        if (mode == "item")
+            applied = runtime::use_inventory_item(expected, catalog.definitions, tile, offer);
+        else if (mode == "trade")
             applied = rules::execute_trade(battle.position, battle.turn.current_country, tile, battle.battle.game_mode, offer);
         else if (mode == "card")
             applied = rules::execute_card_purchase(battle.position, catalog.definitions, battle.turn.current_country, offer, tile).purchased;

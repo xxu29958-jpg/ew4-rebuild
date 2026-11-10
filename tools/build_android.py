@@ -56,6 +56,27 @@ for name in ['scenario-files.txt','scenarios.json']:
 pack_id=hashlib.sha256(json.dumps(copied,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 (assets/'content-id.txt').write_text(pack_id,encoding='ascii')
 
+# Tutorial commands are data, interpreted by the independent C++ runtime. Keep
+# their identity outside the existing battle pack so old saves remain readable.
+tutorial_sources = {}
+tutorial_compiled = {}
+for index in (1, 2):
+    source = args.assets / f'tutorials_script{index}.xml'
+    commands = list(ET.parse(source).getroot())
+    lines = [f'EW4-TUTORIAL 1 {len(commands)}']
+    for command in commands:
+        if command.tag != 'cmd': raise ValueError('Unexpected tutorial XML element')
+        a = command.attrib
+        values = [int(a.get(key, default)) for key, default in
+                  [('id', -1), ('row', -1), ('x', 0), ('y', 0), ('w', 0), ('h', 0)]]
+        lines.append(json.dumps(a['name']) + ' ' + ' '.join(map(str, values)) + ' ' +
+                     json.dumps(a.get('string', '')))
+    name = f'tutorial{index}.txt'
+    (assets/name).write_text('\n'.join(lines) + '\n', encoding='ascii')
+    tutorial_sources[source.name] = hashlib.sha256(source.read_bytes()).hexdigest()
+    tutorial_compiled[name] = hashlib.sha256((assets/name).read_bytes()).hexdigest()
+(out/'tutorial-sources.json').write_text(json.dumps(tutorial_sources, indent=2))
+
 # Supplemental profile rules are bound separately so existing battle saves
 # retain their original content identity. Not an original academy offer roll.
 recruits = [(int(e.attrib['id']), int(e.attrib['price']))
@@ -212,5 +233,6 @@ receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':
          'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},
          'original_executable_content':'Excluded by data allowlist and final ZIP/dependency inspection',
          'qualification':'Development APK built; installation and gameplay still need verification'}
+receipt['tutorials'] = {'source_xml': tutorial_sources, 'compiled_data': tutorial_compiled}
 (out/'build-manifest.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2),encoding='utf-8')
 print(str(apk));print(receipt['apk_sha256'])

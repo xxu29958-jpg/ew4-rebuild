@@ -92,6 +92,26 @@ final class BattleHud extends FrameLayout {
         return icon;
     }
 
+    RectF tutorialBounds(String target) {
+        if (target.equals("group_res") || target.equals("group_incom")) {
+            int[] p = new int[2];
+            getLocationOnScreen(p);
+            return target.equals("group_res")
+                ? new RectF(p[0], p[1], p[0] + 208 * scale, p[1] + 23 * scale)
+                : new RectF(p[0], p[1] + 31 * scale, p[0] + 110 * scale, p[1] + 79 * scale);
+        }
+        String action = target.equals("btn_next")   ? "结束回合"
+                        : target.equals("btn_done") ? "confirm"
+                        : target.startsWith("btn_") ? target.substring(4)
+                                                    : target;
+        for (int i = 0; i < getChildCount(); ++i) {
+            View view = getChildAt(i);
+            if (action.equals(view.getTag()))
+                return MainActivity.screenBounds(view);
+        }
+        return null;
+    }
+
     static String cardGroup(JSONArray card) {
         int id = card.optInt(0), army = card.optInt(1);
         if (id == 44)
@@ -130,12 +150,12 @@ final class BattleHud extends FrameLayout {
             groups.add("bar");
         if (data.optJSONArray("trades") != null && data.optJSONArray("trades").length() > 0)
             groups.add("trading");
-        if (data.optJSONArray("consumables") != null && data.optJSONArray("consumables").length() > 0)
-            groups.add("item");
         if (selected != null && selected[4] >= 0) {
             groups.add("info");
-            if (selected[2] == data.optInt("countryId"))
+            if (selected[2] == data.optInt("countryId")) {
                 groups.add("general");
+                groups.add("item");
+            }
         }
         String[][] definitions = {{"upgrade", "button_buildupgrade.png", "建筑升级"},
                                   {"defense", "button_builddefense.png", "修建设施"},
@@ -210,6 +230,20 @@ final class BattleHud extends FrameLayout {
                 art.uiImage(canvas, image.getString("name"), new RectF(x, y, x + 21, y + 21));
                 art.text(canvas, "font_char_3", Integer.toString(state.optInt(key)), text.getInt("x"), 2,
                          Color.WHITE);
+            }
+            JSONArray tileInfo = state.optJSONArray("tileInfo");
+            if (tileInfo != null) {
+                art.uiBox(canvas, "board_terrain_info.png", new RectF(0, 31, 110, 79), 8);
+                boolean food = tileInfo.optInt(2) > 0;
+                String[] icons = {food ? "food" : "money", "industry", "dfs_all", "dfs_artillery"};
+                String[] values = {Integer.toString(tileInfo.optInt(food ? 2 : 0)),
+                                   Integer.toString(tileInfo.optInt(1)), tileInfo.optInt(3) + "%",
+                                   tileInfo.optInt(4) + "%"};
+                for (int i = 0; i < 4; ++i) {
+                    int x = i < 2 ? 2 : 48, y = i % 2 == 0 ? 34 : 57;
+                    art.uiNatural(canvas, "marker_" + icons[i] + ".png", x, y);
+                    art.text(canvas, "font_char_2", values[i], x + 18, y + 3, Color.WHITE);
+                }
             }
             if (!dock.isEmpty()) {
                 float width = dock.size() * 35, x = (getWidth() / scale - width) / 2;
