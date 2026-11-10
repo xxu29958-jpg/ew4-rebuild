@@ -32,6 +32,9 @@ std::optional<runtime::GameState> game;
 std::uint64_t generation = 0;
 int selected = -1;
 std::string notice;
+// Ephemeral display record: never serialized into the authoritative career or battle.
+std::string presentation = "null";
+std::uint64_t presentation_sequence = 0;
 
 std::string utf(JNIEnv *env, jstring value) {
     const char *text = env->GetStringUTFChars(value, nullptr);
@@ -82,6 +85,76 @@ std::string json_quote(std::string_view value) {
 std::string label(const std::string &key) {
     const auto found = strings.find(key);
     return found == strings.end() ? key : found->second;
+}
+std::string visual_tile(const runtime::GameState &s, int id, int facing = -1) {
+    if (id < 0 || id >= static_cast<int>(s.position.tiles.size()))
+        return "null";
+    const auto &t = s.position.tiles.at(id);
+    std::ostringstream out;
+    const auto *unit = t.unit ? &*t.unit : nullptr;
+    out << '[' << id << ',' << t.terrain_id << ',' << (t.country ? *t.country : -1) << ','
+        << (t.country ? s.position.countries.at(*t.country).relationship_group : 5) << ','
+        << (unit ? static_cast<int>(catalog.definitions.armies.at(unit->definition_index).category) : -1) << ','
+        << (unit ? unit->strength : 0) << ',' << (unit ? unit->maximum_strength : 0) << ','
+        << (unit ? unit->movement : 0) << ',' << (unit && unit->attack_blocked ? 1 : 0) << ','
+        << (t.construction ? t.construction->type : -1) << ',' << (t.construction ? t.construction->level : 0)
+        << ',' << (unit && unit->commander ? unit->commander->definition_id : -1) << ',' << t.objective << ','
+        << t.vegetation << ',' << t.fire << ',' << (unit ? unit->morale : 0) << ','
+        << (unit ? unit->morale_duration : 0) << ','
+        << (unit ? catalog.definitions.armies.at(unit->definition_index).type : -1) << ','
+        << (unit ? catalog.definitions.armies.at(unit->definition_index).grade : 0) << ','
+        << (facing >= 0 ? facing : (unit && unit->facing_positive ? 1 : 0)) << ','
+        << (unit && unit->transported ? 1 : 0) << ',' << (t.construction ? t.construction->capital_id : -1) << ','
+        << (unit && unit->attack_available_cached ? 1 : 0) << ',' << (unit ? unit->fire : 0) << ','
+        << (unit ? unit->veteran_level : 0) << ']';
+    return out.str();
+}
+struct VisualActors {
+    int source, target;
+    std::string actor, receiver;
+};
+VisualActors capture_actors(const runtime::GameState &s, int source, int target, bool attacking) {
+    const bool facing = source % s.position.grid.width < target % s.position.grid.width ||
+                        (source % s.position.grid.width == target % s.position.grid.width &&
+                         source / s.position.grid.width >= target / s.position.grid.width);
+    return {source, target, visual_tile(s, source, attacking ? static_cast<int>(facing) : -1),
+            visual_tile(s, target, attacking ? static_cast<int>(!facing) : -1)};
+}
+std::ostringstream visual_begin(const VisualActors &actors, const char *kind) {
+    std::ostringstream out;
+    out << "{\"sequence\":" << ++presentation_sequence << ",\"kind\":" << json_quote(kind)
+        << ",\"source\":" << actors.source << ",\"target\":" << actors.target << ",\"actor\":" << actors.actor
+        << ",\"receiver\":" << actors.receiver;
+    return out;
+}
+void present_movement(const VisualActors &actors, const MovementResult &result) {
+    if (result.status != MovementStatus::applied)
+        return;
+    auto out = visual_begin(actors, "move");
+    out << ",\"path\":[";
+    for (std::size_t i = 0; i < result.path.size(); ++i) {
+        if (i)
+            out << ',';
+        out << result.path[i];
+    }
+    out << "]}";
+    presentation = out.str();
+    __android_log_print(ANDROID_LOG_INFO, "EW4Presentation", "%s", presentation.c_str());
+}
+void present_attack(const VisualActors &actors, const AttackResult &result) {
+    if (result.status != AttackStatus::applied)
+        return;
+    auto out = visual_begin(actors, "attack");
+    out << ",\"counter\":" << (result.main_damage.counterattack_rolls.count > 0 ? "true" : "false")
+        << ",\"damage\":[";
+    for (std::size_t i = 0; i < result.damage_steps.size(); ++i) {
+        if (i)
+            out << ',';
+        out << '[' << result.damage_steps[i].tile << ',' << result.damage_steps[i].damage << ']';
+    }
+    out << "]}";
+    presentation = out.str();
+    __android_log_print(ANDROID_LOG_INFO, "EW4Presentation", "%s", presentation.c_str());
 }
 runtime::GameState &state() {
     if (game)
@@ -212,6 +285,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
             persist();
         current_slot = "@career";
         selected = -1;
+        presentation = "null";
         notice = loaded.recovered_from_corruption   ? "已从上一份有效总部记录恢复"
                  : loaded.interrupted_write_present ? "已恢复总部；上次写入未完成"
                                                     : "总部进度已加载";
@@ -277,6 +351,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             current_slot = slot;
             generation = written;
             selected = -1;
+            presentation = "null";
             notice = "内容试玩 · 单独保存，不计入总部战役成绩";
             return;
         }
@@ -311,6 +386,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
         game.reset();
         current_slot = "@career";
         selected = -1;
+        presentation = "null";
         notice = "新开局已保存";
         log_position("new-game");
     });
@@ -336,6 +412,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
                 persist();
             current_slot = name;
             selected = -1;
+            presentation = "null";
             notice = loaded.recovered_from_corruption   ? "已从上一份有效总部记录恢复"
                      : loaded.interrupted_write_present ? "已恢复总部；上次写入未完成"
                                                         : "已恢复当前总部进度";
@@ -356,6 +433,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
         generation = loaded.saved->generation;
         current_slot = name;
         selected = -1;
+        presentation = "null";
         notice = loaded.recovered_from_corruption   ? "已从上一份有效记录恢复"
                  : loaded.interrupted_write_present ? "已恢复已提交进度；上次写入未完成"
                                                     : "已恢复进度";
@@ -376,6 +454,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             const auto attacks = targets(), destinations = moves();
             if (std::find(attacks.begin(), attacks.end(), value) != attacks.end()) {
                 player_gate();
+                const auto actors = capture_actors(s, selected, value, true);
                 const auto result = execute_attack(s.position, catalog.definitions,
                                                    {s.turn.current_country, selected, value, false}, s.battle,
                                                    s.headquarters, s.battle_random, s.platform_random);
@@ -383,15 +462,18 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
                     throw std::runtime_error("此攻击尚无法结算，原局面已保留");
                 notice = "攻击：造成 " + std::to_string(result.main_damage.damage_to_defender) + "，反击 " +
                          std::to_string(result.main_damage.damage_to_attacker);
+                present_attack(actors, result);
                 log_position("player-attack");
                 persist();
             } else if (std::find(destinations.begin(), destinations.end(), value) != destinations.end()) {
                 player_gate();
+                const auto actors = capture_actors(s, selected, value, false);
                 const auto result =
                     execute_movement(s.position, catalog.definitions, s.turn.current_country, selected, value,
                                      s.battle, s.battle_random, false, &s.headquarters);
                 if (result.status != MovementStatus::applied)
                     throw std::runtime_error("此移动尚无法结算，原局面已保留");
+                present_movement(actors, result);
                 selected = value;
                 notice = "移动完成";
                 log_position("player-move");
@@ -402,6 +484,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             player_gate();
             advance_battle_turn(s.position, catalog.definitions, s.battle, s.turn, s.battle_random);
             selected = -1;
+            presentation = "null";
             notice = "回合推进";
             log_position("end-turn");
             persist();
@@ -423,8 +506,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             if (s.turn.prompt != TurnPrompt::none || s.battle.player_won || human())
                 return;
             if (s.ai.submitted) {
+                const auto command = *s.ai.submitted;
+                const auto actors =
+                    capture_actors(s, command.source, command.target, command.kind == AiCommandKind::attack);
                 const auto settled = settle_ai_command(s.position, catalog.definitions, s.battle, s.turn,
                                                        s.headquarters, s.ai, s.battle_random, s.platform_random);
+                if (const auto *move = std::get_if<MovementResult>(&settled.action))
+                    present_movement(actors, *move);
+                else if (const auto *attack = std::get_if<AttackResult>(&settled.action))
+                    present_attack(actors, *attack);
                 if (const auto *purchase = std::get_if<CardPurchaseResult>(&settled.action);
                     purchase && !purchase->purchased) {
                     notice = "敌军购买被规则拒绝，继续行动";
@@ -695,8 +785,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
             << ",\"ai\":" << (country.ai_controlled ? "true" : "false")
             << ",\"prompt\":" << static_cast<int>(s.turn.prompt) << ",\"selected\":" << selected
             << ",\"generation\":" << (game ? generation : career_generation)
-            << ",\"notice\":" << json_quote(notice) << ",\"width\":" << s.position.grid.width << ",\"bounds\":["
-            << s.bounds.left << ',' << s.bounds.top << ',' << s.bounds.right << ',' << s.bounds.bottom << ']'
+            << ",\"presentation\":" << presentation << ",\"notice\":" << json_quote(notice)
+            << ",\"width\":" << s.position.grid.width << ",\"bounds\":[" << s.bounds.left << ',' << s.bounds.top
+            << ',' << s.bounds.right << ',' << s.bounds.bottom << ']'
             << ",\"ended\":" << (s.battle.player_won ? (*s.battle.player_won ? "1" : "0") : "-1");
         if (!game && career->campaign_result) {
             const auto &result = *career->campaign_result;
@@ -729,6 +820,13 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
             const auto &d = catalog.definitions.dialogues.at(*s.turn.dialogue);
             prompt = label("desc_dialogue " + std::to_string(d.text_id));
         }
+        int player_country = -1, player_group = -1;
+        for (const auto &[id, candidate] : s.position.countries)
+            if (!candidate.ai_controlled) {
+                player_country = id;
+                player_group = candidate.relationship_group;
+            }
+        out << ",\"playerCountry\":" << player_country << ",\"playerGroup\":" << player_group;
         out << ",\"visualCountries\":{";
         bool first_country = true;
         for (const auto &[id, visual_country] : s.position.countries) {
@@ -746,21 +844,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
             if (!first)
                 out << ',';
             first = false;
-            const auto *unit = t.unit ? &*t.unit : nullptr;
-            out << '[' << id << ',' << t.terrain_id << ',' << (t.country ? *t.country : -1) << ','
-                << (t.country ? s.position.countries.at(*t.country).relationship_group : 5) << ','
-                << (unit ? static_cast<int>(catalog.definitions.armies.at(unit->definition_index).category) : -1)
-                << ',' << (unit ? unit->strength : 0) << ',' << (unit ? unit->maximum_strength : 0) << ','
-                << (unit ? unit->movement : 0) << ',' << (unit && unit->attack_blocked ? 1 : 0) << ','
-                << (t.construction ? t.construction->type : -1) << ','
-                << (t.construction ? t.construction->level : 0) << ','
-                << (unit && unit->commander ? unit->commander->definition_id : -1) << ',' << t.objective << ','
-                << t.vegetation << ',' << t.fire << ',' << (unit ? unit->morale : 0) << ','
-                << (unit ? unit->morale_duration : 0) << ','
-                << (unit ? catalog.definitions.armies.at(unit->definition_index).type : -1) << ','
-                << (unit ? catalog.definitions.armies.at(unit->definition_index).grade : 0) << ','
-                << (unit && unit->facing_positive ? 1 : 0) << ',' << (unit && unit->transported ? 1 : 0) << ','
-                << (t.construction ? t.construction->capital_id : -1) << ']';
+            out << visual_tile(s, static_cast<int>(id));
         }
         auto list = [&](const char *name, const std::vector<int> &ids) {
             out << "],\"" << name << "\":[";

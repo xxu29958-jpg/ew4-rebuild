@@ -37,7 +37,8 @@ public final class MainActivity extends Activity {
     private String shownResult = "";
     private volatile String lifecycleSaveError = "";
     private final Runnable aiStep = () -> {
-        if (visible && !busy && !aiPaused && snapshot.optBoolean("ai") && snapshot.optInt("prompt") == 0)
+        if (visible && !busy && !map.presenting() && !aiPaused && snapshot.optBoolean("ai") &&
+            snapshot.optInt("prompt") == 0)
             submit(() -> nativeAction(5, 0), true);
     };
     private interface NativeCall {
@@ -165,6 +166,7 @@ public final class MainActivity extends Activity {
         boolean previousPause = aiPaused;
         aiPaused = true;
         handler.removeCallbacks(aiStep);
+        map.discardPresentation();
         if (hud != null)
             hud.setPaused(true);
         dialogShowing = true;
@@ -354,8 +356,8 @@ public final class MainActivity extends Activity {
     }
     private void scheduleAI() {
         handler.removeCallbacks(aiStep);
-        if (!visible || busy || aiPaused || !snapshot.optBoolean("ai") || snapshot.optInt("prompt") != 0 ||
-            snapshot.optInt("ended", -1) >= 0)
+        if (!visible || busy || map.presenting() || aiPaused || !snapshot.optBoolean("ai") ||
+            snapshot.optInt("prompt") != 0 || snapshot.optInt("ended", -1) >= 0)
             return;
         handler.postDelayed(aiStep, 100);
     }
@@ -389,6 +391,8 @@ public final class MainActivity extends Activity {
         if (!next.optString("commanderInfo").isEmpty())
             info += "　" + next.optString("commanderInfo");
         detail.setText(info);
+        if (map.presenting())
+            return;
         if (next.getInt("ended") >= 0) {
             status.append(next.getInt("ended") == 1 ? "　胜利" : "　战败");
             JSONObject result = next.optJSONObject("campaignResult");
@@ -957,6 +961,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         visible = false;
+        map.discardPresentation();
         handler.removeCallbacksAndMessages(null);
         super.onPause();
         if (snapshot.has("slot"))
@@ -982,7 +987,35 @@ public final class MainActivity extends Activity {
         float backgroundX, backgroundY, backgroundRadius;
         final long animationStart = SystemClock.uptimeMillis();
         float radius = 20, offsetX, offsetY, downX, downY, lastX, lastY;
-        int width = 1, selected = -1, country = 0;
+        int width = 1, selected = -1, country = 0, playerCountry = -1, playerGroup = -1;
+        long presentationSequence;
+        BattlePresentation actionPresentation;
+        final Runnable presentationFinished = () -> {
+            if (actionPresentation != null)
+                android.util.Log.i("EW4Presentation", "finished sequence=" + actionPresentation.sequence);
+            actionPresentation = null;
+            if (hud != null)
+                hud.setAnimating(false);
+            try {
+                render(snapshot);
+            } catch (JSONException failure) {
+                error(failure.getMessage());
+            }
+            scheduleAI();
+        };
+        boolean presenting() { return actionPresentation != null; }
+        void discardPresentation() {
+            if (actionPresentation != null)
+                android.util.Log.i("EW4Presentation", "discarded sequence=" + actionPresentation.sequence);
+            actionPresentation = null;
+            handler.removeCallbacks(presentationFinished);
+            if (hud != null) {
+                hud.setAnimating(false);
+                hud.update(snapshot, tiles.get(selected), busy);
+            }
+            invalidate();
+        }
+
         boolean moved, needsFit = true;
         int[] bounds = {0, 0, 1, 1};
         final ScaleGestureDetector scale;
@@ -1005,6 +1038,8 @@ public final class MainActivity extends Activity {
             backgroundDirty = true;
             selected = data.getInt("selected");
             country = data.getInt("countryId");
+            playerCountry = data.getInt("playerCountry");
+            playerGroup = data.getInt("playerGroup");
             JSONArray b = data.getJSONArray("bounds");
             for (int i = 0; i < 4; i++)
                 bounds[i] = b.getInt(i);
@@ -1023,6 +1058,23 @@ public final class MainActivity extends Activity {
                 moves.add(data.getJSONArray("moves").getInt(i));
             for (int i = 0; i < data.getJSONArray("targets").length(); i++)
                 targets.add(data.getJSONArray("targets").getInt(i));
+            if (newMap)
+                discardPresentation();
+            JSONObject event = data.optJSONObject("presentation");
+            if (event != null && event.optLong("sequence") > presentationSequence) {
+                presentationSequence = event.getLong("sequence");
+                if (visible) {
+                    try {
+                        actionPresentation = new BattlePresentation(art, event, visualCountries, width);
+                        handler.removeCallbacks(presentationFinished);
+                        handler.postDelayed(presentationFinished, actionPresentation.duration);
+                    } catch (java.io.IOException failure) {
+                        throw new JSONException("行动画面加载失败：" + failure.getMessage());
+                    }
+                }
+            }
+            if (hud != null)
+                hud.setAnimating(presenting());
             needsFit |= newMap;
             invalidate();
             sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
@@ -1166,38 +1218,36 @@ public final class MainActivity extends Activity {
                     int tileSave = canvas.save();
                     canvas.translate(px, py);
                     String nation = visualCountries.optString(Integer.toString(t[2]), "");
-                    if (t[4] >= 0) {
+                    if (t[4] >= 0 && (!presenting() || !actionPresentation.replaces(t[0]))) {
                         if (!art.unit(canvas, t, nation, elapsed)) {
                             paint.setColor(Color.MAGENTA);
                             paint.setTextSize(20);
                             canvas.drawText("?", 0, 0, paint);
                         }
-                        paint.setTextAlign(Paint.Align.CENTER);
-                        paint.setTextSize(12);
-                        paint.setColor(0xfffaf2d9);
-                        paint.setShadowLayer(2, 0, 1, Color.BLACK);
-                        canvas.drawText(Integer.toString(t[5]), 0, 25, paint);
-                        paint.clearShadowLayer();
-                        if (t[11] >= 0) {
-                            art.commanderMark(canvas, t[11], 16, -16);
-                        }
+                        art.unitStatus(canvas, t, playerCountry, playerGroup, t[0] == selected);
                     }
                     canvas.restoreToCount(tileSave);
-                    if (moves.contains(t[0]) || targets.contains(t[0]) || t[0] == selected) {
-                        tileShape(px, py);
-                        paint.setStyle(Paint.Style.STROKE);
-                        paint.setStrokeWidth(2);
-                        paint.setColor(t[0] == selected         ? 0xffffdd64
-                                       : targets.contains(t[0]) ? 0xffff6860
-                                                                : 0xff71d7ff);
-                        canvas.drawPath(hex, paint);
-                        paint.setStyle(Paint.Style.FILL);
+                    if (!presenting()) {
+                        if (moves.contains(t[0]))
+                            art.sprite(canvas, "buildings", "move.png", px, py);
+                        if (targets.contains(t[0]))
+                            art.sprite(canvas, "buildings", "attack.png", px, py);
+                        if (t[0] == selected) {
+                            tileShape(px, py);
+                            paint.setStyle(Paint.Style.STROKE);
+                            paint.setStrokeWidth(2);
+                            paint.setColor(0xffffdd64);
+                            canvas.drawPath(hex, paint);
+                            paint.setStyle(Paint.Style.FILL);
+                        }
                     }
                     if (t[12] == 1) {
                         paint.setColor(0xffffd55a);
                         canvas.drawCircle(px - 18, py - 14, 4, paint);
                     }
                 }
+                if (presenting())
+                    actionPresentation.draw(canvas, tiles, playerCountry, playerGroup);
             } catch (Exception failure) {
                 if (artFailure.isEmpty()) {
                     artFailure = failure.toString();
@@ -1225,7 +1275,7 @@ public final class MainActivity extends Activity {
             return found;
         }
         void clickTile(int id) {
-            if (!busy && id >= 0)
+            if (!busy && !presenting() && id >= 0)
                 submit(() -> nativeAction(1, id), false);
         }
         @Override

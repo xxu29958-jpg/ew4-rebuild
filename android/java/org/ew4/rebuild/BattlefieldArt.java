@@ -16,6 +16,7 @@ final class BattlefieldArt {
     private final AssetManager assets;
     private final JSONObject catalog;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Paint health = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Rect source = new Rect();
     private final RectF destination = new RectF();
     private final HashMap<String, Animation> animations = new HashMap<>();
@@ -292,56 +293,100 @@ final class BattlefieldArt {
         sprite(canvas, "buildings", name, 0, 0);
     }
 
-    boolean unit(Canvas canvas, int[] tile, String country, long elapsed) throws JSONException, IOException {
-        if (tile[20] != 0)
-            return sprite(canvas, "buildings", "transportship" + (tile[19] != 0 ? "1" : "2") + ".png", 0, 0);
+    private JSONObject unitDefinition(int[] tile, String country) throws JSONException {
         String type = catalog.getJSONArray("armyNames").getString(tile[17]);
         JSONObject all = catalog.getJSONObject("motions");
-        JSONObject unit = null;
         for (String key :
              new String[] {type + " " + country + " " + (tile[18] + 1), type + " " + (tile[18] + 1), type}) {
-            unit = all.optJSONObject(key);
-            if (unit != null)
-                break;
+            JSONObject found = all.optJSONObject(key);
+            if (found != null)
+                return found;
         }
-        if (unit == null) {
-            missing("motion:" + type + ":" + country);
-            return false;
-        }
-        boolean right = tile[19] != 0;
+        missing("motion:" + type + ":" + country);
+        return null;
+    }
+    private JSONObject motion(JSONObject unit, int[] tile, String kind) throws JSONException {
         JSONArray motions = unit.getJSONArray("motions");
-        JSONObject ready = null;
         for (int i = 0; i < motions.length(); i++) {
             JSONObject candidate = motions.getJSONObject(i);
             String direction = candidate.optString("dir", "all");
-            if (candidate.getString("type").equals("ready") &&
-                (direction.equals("all") || direction.equals(right ? "right" : "left"))) {
-                ready = candidate;
-                break;
-            }
+            if (candidate.getString("type").equals(kind) &&
+                (direction.equals("all") || direction.equals(tile[19] != 0 ? "right" : "left")))
+                return candidate;
         }
-        if (ready == null) {
-            missing("ready:" + type);
+        return null;
+    }
+    private Animation animation(String resource) throws JSONException, IOException {
+        Animation found = animations.get(resource);
+        if (found == null) {
+            found = new Animation(resource, json(resource + ".json"));
+            animations.put(resource, found);
+        }
+        return found;
+    }
+    long motionDuration(int[] tile, String country, String kind) throws JSONException, IOException {
+        if (tile[20] != 0)
+            return 0;
+        JSONObject unit = unitDefinition(tile, country);
+        JSONObject clip = unit == null ? null : motion(unit, tile, kind);
+        if (clip == null)
+            return 0;
+        Animation animation = animation(unit.getString("resource"));
+        Integer index = animation.names.get(clip.getString("name"));
+        if (index == null)
+            throw new JSONException("Missing motion " + clip.getString("name"));
+        return (long)Math.ceil(animation.items.getJSONArray(index).getInt(4) * 1000d / animation.fps);
+    }
+    boolean unit(Canvas canvas, int[] tile, String country, long elapsed) throws JSONException, IOException {
+        return unit(canvas, tile, country, "ready", elapsed);
+    }
+    boolean unit(Canvas canvas, int[] tile, String country, String kind, long elapsed)
+        throws JSONException, IOException {
+        if (tile[20] != 0)
+            return sprite(canvas, "buildings", "transportship" + (tile[19] != 0 ? "1" : "2") + ".png", 0, 0);
+        JSONObject unit = unitDefinition(tile, country);
+        if (unit == null)
             return false;
+        JSONObject clip = motion(unit, tile, kind);
+        if (clip == null) {
+            if (kind.equals("attack"))
+                missing("attack:" + unit.getString("resource") + ":" + tile[17]);
+            clip = motion(unit, tile, "ready");
         }
-        String resource = unit.getString("resource");
-        Animation animation = animations.get(resource);
-        if (animation == null) {
-            animation = new Animation(resource, json(resource + ".json"));
-            animations.put(resource, animation);
-        }
+        if (clip == null)
+            return false;
+        Animation animation = animation(unit.getString("resource"));
+        Integer index = animation.names.get(clip.getString("name"));
+        if (index == null)
+            throw new JSONException("Missing motion " + clip.getString("name"));
+        float frame = elapsed * animation.fps / 1000f;
+        if (!kind.equals("ready"))
+            frame = Math.min(frame, animation.items.getJSONArray(index).getInt(4) - 1);
         int saved = canvas.save();
-        // Frozen army atlases use double-size animation coordinates relative to map cells.
         canvas.scale(.5f, .5f);
-        if (ready.optString("dir").equals("all") && !right)
+        if (clip.optString("dir", "all").equals("all") && tile[19] == 0)
             canvas.scale(-1, 1);
         canvas.translate((float)unit.getDouble("x"), (float)unit.getDouble("y"));
-        Integer index = animation.names.get(ready.getString("name"));
-        if (index == null)
-            throw new JSONException("Missing ready animation " + ready.getString("name"));
-        animation.draw(canvas, index, elapsed * animation.fps / 1000f, 1, 0);
+        animation.draw(canvas, index, frame, 1, 0);
         canvas.restoreToCount(saved);
         return true;
+    }
+    void unitStatus(Canvas canvas, int[] tile, int playerCountry, int playerGroup, boolean selected)
+        throws JSONException, IOException {
+        String color = tile[2] == playerCountry ? "blue" : tile[3] == playerGroup ? "green" : "red";
+        sprite(canvas, "buildings", "hpbar_" + color + ".png", -20, 15);
+        health.setColor(0xff68d936);
+        health.setStyle(Paint.Style.STROKE);
+        health.setStrokeWidth(2.5f);
+        float portion = tile[6] <= 0 ? 0 : Math.max(0, Math.min(1, tile[5] / (float)tile[6]));
+        canvas.drawArc(-29, 6, -11, 24, -90, 360 * portion, false, health);
+        sprite(canvas, "buildings", "mark_unit_" + (tile[20] != 0 ? 18 : tile[17]) + ".png", -20, 15);
+        if (selected) {
+            String strength = Integer.toString(tile[5]);
+            text(canvas, "font_char_3", strength, -textWidth("font_char_3", strength) / 2, 17, Color.WHITE);
+        }
+        if (tile[11] >= 0)
+            commanderMark(canvas, tile[11], 16, -16);
     }
 
     private final class Animation {

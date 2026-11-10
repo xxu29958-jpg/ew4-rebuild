@@ -19,7 +19,9 @@ final class BattleHud extends FrameLayout {
     private JSONObject state = new JSONObject();
     private float scale = 1;
     private String failure = "";
-    private boolean aiPaused;
+    private boolean aiPaused, animating;
+
+    void setAnimating(boolean value) { animating = value; }
 
     void setPaused(boolean paused) {
         aiPaused = paused;
@@ -61,14 +63,14 @@ final class BattleHud extends FrameLayout {
 
     void update(JSONObject data, int[] selected, boolean busy) {
         state = data;
-        boolean battle = data.has("slot"), ai = data.optBoolean("ai");
+        boolean battle = data.has("slot"), ai = data.optBoolean("ai"), locked = busy || animating;
         next.setVisibility(battle ? VISIBLE : GONE);
-        next.setEnabled(!busy && !ai && data.optInt("ended", -1) < 0 && data.optInt("prompt") == 0);
+        next.setEnabled(!locked && !ai && data.optInt("ended", -1) < 0 && data.optInt("prompt") == 0);
         start.setVisibility(battle ? GONE : VISIBLE);
         headquarters.setVisibility(battle ? GONE : VISIBLE);
         pause.setEnabled(!busy);
-        start.setEnabled(!busy);
-        headquarters.setEnabled(!busy);
+        start.setEnabled(!locked);
+        headquarters.setEnabled(!locked);
         for (Icon icon : dock)
             removeView(icon);
         dock.clear();
@@ -101,7 +103,7 @@ final class BattleHud extends FrameLayout {
         for (String[] definition : definitions)
             if (groups.contains(definition[0])) {
                 Icon icon = icon(definition[1], definition[2], definition[0], "");
-                icon.setEnabled(!busy && !ai);
+                icon.setEnabled(!locked && !ai);
                 dock.add(icon);
             }
         setContentDescription(battle ? "第 " + data.optInt("round") + " 回合 " + data.optString("country") +
