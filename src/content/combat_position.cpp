@@ -58,6 +58,8 @@ CombatUnitSnapshot initialize_unit(const reference::ArmyRecord& record, const re
     unit.behavior_round = binary::i16(record.raw,28);
     unit.objective = binary::i8(record.raw[19]);
     unit.death_event = binary::i8(record.raw[26]);
+    unit.facing_positive = byte(record.raw[21]) != 0;
+    unit.attack_available_cached = byte(record.raw[25]) != 0;
     rescale_strength(unit, definition.base_strength);
     if (record.commander_id() >= 0) {
         if (byte(record.raw[18]) != 0) throw std::invalid_argument("HQ commander source is not implemented");

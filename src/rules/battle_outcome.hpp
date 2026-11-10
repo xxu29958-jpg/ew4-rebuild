@@ -20,6 +20,7 @@ struct BattleRulesContext {
     // Ongoing checks preserve an existing result, matching the original writer.
     std::optional<bool> player_won{};
     std::vector<TriggerEventSnapshot> events{};
+    std::int32_t collected_medals = 0; // Original CollectMedal battle property.
 };
 bool country_is_defeated(const CombatSnapshot& position, std::int32_t country);
 std::int32_t country_objective_count(const CombatSnapshot& position, std::int32_t country);

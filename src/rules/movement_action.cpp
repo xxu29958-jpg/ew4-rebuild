@@ -104,6 +104,7 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     // Stage the entire transition: unresolved arrival effects or invalid
     // downstream definitions must never leave a moved unit/half-owned route.
     CombatSnapshot next = position;
+    next.countries.at(active_country).last_command_instant = instant;
     auto next_battle = battle;
     auto next_random = random;
     MovementResult result{MovementStatus::applied, path};

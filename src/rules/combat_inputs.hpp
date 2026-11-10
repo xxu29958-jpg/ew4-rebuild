@@ -87,6 +87,8 @@ struct CombatUnitSnapshot {
     std::int32_t behavior_round = 0; // +0x6c / saved signed word28.
     std::int32_t objective = 0; // +0x54 / saved signed byte19; exactly 1 counts.
     std::int32_t death_event = -1; // Unit +0x70 / saved signed byte26; commanders only.
+    bool facing_positive = true; // +0x50 sign / saved byte21.
+    bool attack_available_cached = false; // +0x5c / saved byte25, not legality authority.
 };
 
 struct CombatCountrySnapshot {
@@ -104,6 +106,8 @@ struct CombatCountrySnapshot {
     bool local_player = false; // Network participant local flag; not AI control.
     bool capture_warning_issued = false; // +0x79 / saved country byte427.
     std::string name{}; // Serialized country name, used by named trigger effects.
+    std::array<std::int32_t,22> kills_by_type{}; // Runtime +0x178; cumulative consumer remains separate.
+    bool last_command_instant = false; // Runtime +0x57; affects rewards as well as visuals.
 };
 struct ConstructionSnapshot { std::int32_t type; std::int32_t level; };
 struct CombatTileSnapshot {
@@ -126,7 +130,8 @@ struct CombatTileSnapshot {
 
 // Value representation of the authoritative position. Query functions receive
 // a const view; unit progression changes the owned unit directly. There is no
-// separate UI/AI/save copy and no complete attack/turn executor yet.
+// separate UI/AI/save copy. Attack and movement use this same owned state;
+// complete country/round scheduling remains separate.
 struct CombatSnapshot {
     HexGrid grid;
     std::vector<CombatTileSnapshot> tiles;

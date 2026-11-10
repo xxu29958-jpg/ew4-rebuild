@@ -6,6 +6,7 @@ add_library(ew4_rules STATIC
     src/rules/platform_random.cpp
     src/rules/trigger_effect.cpp
     src/rules/tile_damage.cpp
+    src/rules/attack_action.cpp
     src/rules/damage.cpp
     src/rules/hex_grid.cpp
     src/rules/combat_inputs.cpp
@@ -56,6 +57,24 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(attack-action-test tests/attack_action_test.cpp)
+    target_link_libraries(attack-action-test PRIVATE ew4_rules)
+    add_test(NAME attack-command-atomicity COMMAND attack-action-test)
+    set(EW4_ATTACK_MATRIX "" CACHE FILEPATH "Private original full attack observations")
+    if(EW4_ATTACK_MATRIX)
+        add_test(NAME original-attack-command COMMAND attack-action-test "${EW4_ATTACK_MATRIX}")
+    endif()
+    add_executable(natural-attack-test tests/natural_attack_test.cpp)
+    target_include_directories(natural-attack-test PRIVATE tools)
+    target_link_libraries(natural-attack-test PRIVATE ew4_content)
+    set(EW4_ATTACK_CHAIN "" CACHE FILEPATH "Private original natural attack chain observations")
+    if(EW4_ATTACK_CHAIN)
+        if(NOT EW4_COMBAT_CATALOG OR NOT EW4_POSITION_WORLD OR NOT EW4_POSITION_SAVE)
+            message(FATAL_ERROR "Natural attacks require original catalog, world and matching initial save")
+        endif()
+        add_test(NAME loaded-natural-attack-chain COMMAND natural-attack-test "${EW4_COMBAT_CATALOG}"
+                 "${EW4_POSITION_WORLD}" "${EW4_POSITION_SAVE}" "${EW4_ATTACK_CHAIN}")
+    endif()
     add_executable(platform-random-test tests/platform_random_test.cpp)
     target_link_libraries(platform-random-test PRIVATE ew4_rules)
     add_test(NAME platform-random-state COMMAND platform-random-test)
