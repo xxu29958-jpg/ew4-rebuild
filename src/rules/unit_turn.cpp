@@ -61,6 +61,13 @@ std::int32_t commander_strength_bonus(const CombatUnitSnapshot& unit) {
     return rank_strength[static_cast<std::size_t>(rank)];
 }
 
+std::int32_t commander_nobility_recovery(std::int32_t rank) {
+    constexpr std::array<int,10> recovery{0,1,2,3,4,5,6,7,8,10};
+    if (rank < 0 || rank >= static_cast<int>(recovery.size()))
+        throw std::invalid_argument("Commander nobility outside recovery table");
+    return recovery[static_cast<std::size_t>(rank)];
+}
+
 std::int32_t commander_movement_bonus(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions) {
     if (!unit.commander) return 0;
     const auto category = definitions.armies.at(unit.definition_index).category;
@@ -145,12 +152,7 @@ void finish_tile_turn(CombatSnapshot& position, const CombatDefinitions& definit
             const auto adjacent = adjacent_recovery(position,definitions,id);
             if (adjacent > 0) restore_unit_strength(unit,adjacent);
             if (unit.commander) {
-                constexpr std::array<int,10> nobility_recovery{0,1,2,3,4,5,6,7,8,10};
-                const auto rank = unit.commander->nobility_rank;
-                if (rank < 0 || rank >= static_cast<int>(nobility_recovery.size())) {
-                    throw std::invalid_argument("Commander nobility outside recovery table");
-                }
-                restore_unit_strength(unit,nobility_recovery[static_cast<std::size_t>(rank)]);
+                restore_unit_strength(unit,commander_nobility_recovery(unit.commander->nobility_rank));
             }
         }
         finish_unit_fire_and_actions(unit,next_random);

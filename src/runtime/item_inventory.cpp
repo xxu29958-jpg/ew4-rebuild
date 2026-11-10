@@ -53,28 +53,6 @@ bool equipped(const CareerState &c, int id) {
             }
     return false;
 }
-struct CommanderTarget {
-    rules::CommanderSnapshot *commander = nullptr;
-    rules::CombatUnitSnapshot *unit = nullptr;
-};
-CommanderTarget find_commander(CareerState &c, int id) {
-    if (!rules::owns_commander(headquarters(c), id))
-        return {};
-    auto &reserve = headquarters(c).reserve_commanders;
-    if (auto it = reserve.find(id); it != reserve.end())
-        return {&it->second, nullptr};
-    if (c.battle) {
-        auto &s = *c.battle;
-        if (s.battle.player_won || s.turn.prompt != rules::TurnPrompt::none || s.ai.submitted ||
-            s.position.countries.at(s.turn.current_country).ai_controlled)
-            return {};
-        for (auto &tile : s.position.tiles)
-            if (tile.country == s.turn.current_country && tile.unit && tile.unit->commander &&
-                tile.unit->commander->headquarters_owned && tile.unit->commander->definition_id == id)
-                return {&*tile.unit->commander, &*tile.unit};
-    }
-    return {};
-}
 void update_unit(CareerState &c, CommanderTarget target, const rules::CombatDefinitions &data) {
     if (!target.unit)
         return;
@@ -244,7 +222,7 @@ bool equip_item(CareerState &c, const rules::CombatDefinitions &defs, const Item
     require_catalog(c, data);
     const auto record = data.items.find(item);
     const int slot = bank_slot(c.inventory, item);
-    auto target = find_commander(c, id);
+    auto target = editable_commander(c, id);
     if (!target.commander || record == data.items.end() || record->second.consumable || slot < 0 ||
         c.inventory.slots[slot].quantity < 1)
         return false;
@@ -266,7 +244,7 @@ bool equip_item(CareerState &c, const rules::CombatDefinitions &defs, const Item
 bool unequip_item(CareerState &c, const rules::CombatDefinitions &defs, const ItemCatalog &data, int id,
                   int slot) {
     require_catalog(c, data);
-    auto target = find_commander(c, id);
+    auto target = editable_commander(c, id);
     if (!target.commander || slot < 0 || slot >= 2)
         return false;
     auto &item = target.commander->items[slot];

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "rules/commander_progression.hpp"
 #include "runtime/campaign_progress.hpp"
 #include "runtime/conquest_progress.hpp"
 #include "runtime/game_state.hpp"
@@ -42,4 +43,12 @@ bool recruit_commander(CareerState &career, const rules::CombatDefinitions &defi
 // archives are separate historical sessions and cannot roll this profile back.
 void start_career_battle(CareerState &career, GameState next, std::string slot);
 bool deploy_commander(CareerState &career, const rules::CombatDefinitions &definitions, int tile, int id);
+struct CommanderTarget {
+    rules::CommanderSnapshot *commander = nullptr;
+    rules::CombatUnitSnapshot *unit = nullptr;
+};
+// Reserve or the current human country's deployed commander, with no pending
+// prompt/submitted AI command. One authoritative commander object is returned.
+CommanderTarget editable_commander(CareerState &career, int id);
+bool promote_commander(CareerState &career, int id, rules::CommanderPromotion promotion);
 } // namespace ew4::runtime

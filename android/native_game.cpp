@@ -1,5 +1,6 @@
 #include "persistence/save_store.hpp"
 #include "rules/commander_assignment.hpp"
+#include "rules/unit_turn.hpp"
 #include "runtime/new_game.hpp"
 #include <algorithm>
 #include <android/asset_manager_jni.h>
@@ -571,6 +572,23 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRec
         notice = "招募完成，总部已保存";
     });
 }
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativePromotion(JNIEnv *env, jclass,
+                                                                                       jint id, jint kind) {
+    return guarded(env, [&] {
+        if (!career || game)
+            throw std::runtime_error("请先返回当前总部进度");
+        if (kind < 0 || kind > 2)
+            throw std::runtime_error("未知晋升操作");
+        auto candidate = *career;
+        if (!runtime::promote_commander(candidate, id, static_cast<CommanderPromotion>(kind)))
+            throw std::runtime_error("无法晋升：请检查勋章、当前等级及将领是否可操作");
+        const auto written =
+            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+        career = std::move(candidate);
+        career_generation = written;
+        notice = "晋升完成，进度已保存";
+    });
+}
 extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeItem(JNIEnv *env, jclass, jint action,
                                                                                   jint a, jint b) {
     return guarded(env, [&] {
@@ -706,7 +724,17 @@ std::string headquarters_json() {
         first = false;
         out << '[' << id << ',' << commander->rank << ',' << commander->nobility_rank << ','
             << commander->rank_experience << ',' << commander->nobility_experience << ',' << tile_id << ','
-            << commander->items[0] << ',' << commander->items[1] << ']';
+            << commander->items[0] << ',' << commander->items[1];
+        for (auto kind : {CommanderPromotion::rank, CommanderPromotion::nobility, CommanderPromotion::maximum})
+            out << ',' << commander_promotion_cost(*commander, kind);
+        out << ',' << (!game && runtime::editable_commander(*career, id).commander != nullptr);
+        CombatUnitSnapshot preview{};
+        preview.commander = *commander;
+        out << ',' << commander_strength_bonus(preview);
+        preview.commander->rank = std::min(14, commander->rank + 1);
+        out << ',' << commander_strength_bonus(preview) << ','
+            << commander_nobility_recovery(commander->nobility_rank) << ','
+            << commander_nobility_recovery(std::min(9, commander->nobility_rank + 1)) << ']';
     }
     out << "],\"offers\":[";
     first = true;

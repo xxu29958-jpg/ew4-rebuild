@@ -80,6 +80,30 @@ void start_career_battle(CareerState &career, GameState next, std::string slot) 
     career.active_conquest_file.clear();
     career.conquest_result.reset();
 }
+CommanderTarget editable_commander(CareerState &c, int id) {
+    if (!rules::owns_commander(headquarters(c), id))
+        return {};
+    auto &reserve = headquarters(c).reserve_commanders;
+    if (auto it = reserve.find(id); it != reserve.end())
+        return {&it->second, nullptr};
+    if (c.battle) {
+        auto &s = *c.battle;
+        if (s.battle.player_won || s.turn.prompt != rules::TurnPrompt::none || s.ai.submitted ||
+            s.position.countries.at(s.turn.current_country).ai_controlled)
+            return {};
+        for (auto &tile : s.position.tiles)
+            if (tile.country == s.turn.current_country && tile.unit && tile.unit->commander &&
+                tile.unit->commander->headquarters_owned && tile.unit->commander->definition_id == id)
+                return {&*tile.unit->commander, &*tile.unit};
+    }
+    return {};
+}
+bool promote_commander(CareerState &career, int id, rules::CommanderPromotion promotion) {
+    const auto target = editable_commander(career, id);
+    if (!target.commander || rules::commander_promotion_cost(*target.commander, promotion) <= 0)
+        return false;
+    return rules::purchase_commander_promotion(*target.commander, headquarters(career).medals, promotion);
+}
 bool deploy_commander(CareerState &career, const rules::CombatDefinitions &definitions, int tile, int id) {
     if (!career.battle)
         return false;

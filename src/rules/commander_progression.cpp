@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
+#include <numeric>
 #include <stdexcept>
 
 namespace ew4::rules {
@@ -61,6 +63,42 @@ bool eligible(const CombatUnitSnapshot &u, int mode) {
     return mode != 3 && u.commander && u.commander->headquarters_owned;
 }
 } // namespace
+int commander_promotion_cost(const CommanderSnapshot &c, CommanderPromotion promotion) {
+    if (c.rank < 0 || c.rank > 14 || c.nobility_rank < 0 || c.nobility_rank > 9 || c.rank_experience < 0 ||
+        c.nobility_experience < 0)
+        throw std::invalid_argument("Invalid commander promotion state");
+    const auto cost = [](int experience, int remaining, float rate) {
+        return static_cast<int>(std::ceil(static_cast<float>(std::max(0, remaining - experience)) * rate));
+    };
+    switch (promotion) {
+    case CommanderPromotion::rank:
+        return c.rank == 14 ? 0 : cost(c.rank_experience, ranks[c.rank], .008f);
+    case CommanderPromotion::nobility:
+        return c.nobility_rank == 9 ? 0 : cost(c.nobility_experience, nobilities[c.nobility_rank], .2f);
+    case CommanderPromotion::maximum:
+        return std::min(3600,
+                        cost(c.rank_experience, std::accumulate(ranks.begin() + c.rank, ranks.end(), 0), .008f) +
+                            cost(c.nobility_experience,
+                                 std::accumulate(nobilities.begin() + c.nobility_rank, nobilities.end(), 0), .2f));
+    }
+    throw std::invalid_argument("Unknown commander promotion");
+}
+bool purchase_commander_promotion(CommanderSnapshot &c, int &medals, CommanderPromotion promotion) {
+    const int price = commander_promotion_cost(c, promotion);
+    if (medals < price || (promotion == CommanderPromotion::rank && c.rank == 14) ||
+        (promotion == CommanderPromotion::nobility && c.nobility_rank == 9))
+        return false;
+    if (promotion != CommanderPromotion::nobility) {
+        c.rank = promotion == CommanderPromotion::maximum ? 14 : c.rank + 1;
+        c.rank_experience = 0;
+    }
+    if (promotion != CommanderPromotion::rank) {
+        c.nobility_rank = promotion == CommanderPromotion::maximum ? 9 : c.nobility_rank + 1;
+        c.nobility_experience = 0;
+    }
+    medals -= price;
+    return true;
+}
 bool award_commander_rank(CommanderSnapshot &c, const CombatDefinitions &d, int amount) {
     if (c.rank == 14)
         return false;

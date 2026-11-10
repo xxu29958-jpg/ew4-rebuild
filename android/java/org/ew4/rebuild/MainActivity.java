@@ -21,6 +21,7 @@ public final class MainActivity extends Activity {
     private static native String nativeResume(String slot);
     private static native String nativeAction(int action, int value);
     private static native String nativeRecruit(int id);
+    private static native String nativePromotion(int id, int kind);
     private static native String nativeSnapshot();
     private static native String nativeItem(int action, int a, int b);
     private static native String nativeConquest(int action, int value);
@@ -34,6 +35,7 @@ public final class MainActivity extends Activity {
     private BattleHud hud;
     private BattleAudio audio;
     private ScenarioMenu homeMenu;
+    private PromotionMenu promotionMenu;
     private boolean starting = true;
     private boolean busy, visible, dialogShowing, aiPaused;
     private String lastSlot = "";
@@ -766,12 +768,14 @@ public final class MainActivity extends Activity {
     }
     private void showCommander(JSONArray c) {
         String[] names = {"装备一：" + itemName(c.optInt(6, -1)), "装备二：" + itemName(c.optInt(7, -1)),
-                          c.optInt(5) < 0 ? "派至选中的己方部队" : "已上阵：地块 " + c.optInt(5)};
+                          c.optInt(5) < 0 ? "派至选中的己方部队" : "已上阵：地块 " + c.optInt(5), "晋升"};
         new AlertDialog.Builder(this)
             .setTitle(label("commanders", Integer.toString(c.optInt(0)), "将领"))
             .setItems(names,
                       (d, i) -> {
-                          if (i == 2) {
+                          if (i == 3) {
+                              showPromotion(c.optInt(0));
+                          } else if (i == 2) {
                               if (c.optInt(5) < 0)
                                   submit(() -> nativeAction(7, c.optInt(0)), false);
                           } else if (c.optInt(6 + i, -1) >= 0) {
@@ -787,6 +791,27 @@ public final class MainActivity extends Activity {
                       })
             .setNegativeButton("返回", null)
             .show();
+    }
+    private void showPromotion(int id) {
+        JSONObject hq = snapshot.optJSONObject("headquarters");
+        if (busy || hq == null || hq.optBoolean("legacy") || map.art == null)
+            return;
+        JSONArray roster = hq.optJSONArray("roster"), commander = null;
+        for (int i = 0; roster != null && i < roster.length(); i++)
+            if (roster.optJSONArray(i).optInt(0) == id)
+                commander = roster.optJSONArray(i);
+        if (commander == null)
+            return;
+        if (promotionMenu != null)
+            promotionMenu.dismiss();
+        promotionMenu = new PromotionMenu(
+            this, map.art, commander, hq.optInt("medals"), label("commanders", Integer.toString(id), "将领"),
+            Math.min(map.getWidth() / 480f, map.getHeight() / 320f), kind -> {
+                promotionMenu.dismiss();
+                submit(() -> nativePromotion(id, kind), false, () -> showPromotion(id));
+            });
+        promotionMenu.setOnDismissListener(d -> hideSystemBars());
+        promotionMenu.show();
     }
     private void showEquipment(int commander) {
         JSONArray bank = snapshot.optJSONObject("headquarters").optJSONArray("inventory");
@@ -998,6 +1023,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (promotionMenu != null)
+            promotionMenu.dismiss();
         if (homeMenu != null)
             homeMenu.dismiss();
         map.discardPresentation();
