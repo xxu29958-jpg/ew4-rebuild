@@ -111,3 +111,5 @@ AI 战术对照配置 `EW4_AI_TACTICS_MATRIX=<绝对路径>/instrumented-19/ai-t
 生产计划：复用v7目录，增加 `EW4_PRODUCTION_PLAN_MATRIX=<绝对路径>/instrumented-23/production-plan-v2.txt`。`production-plan-test`执行计划→实际购买→后续计划的内嵌集成；`production-plan-test <v7目录> <原版矩阵>`对照六类计划和真实原入口的生产分派。完整私有配置61项CTest；Android构建该变量留空，再推送独立程序、目录与矩阵运行。取证脚本、受控原对象、构建命令及日志冻结于对应私有现场的harnesses/与收据，不把原库加入CMake依赖。范围见 [AI-PRODUCTION.md](AI-PRODUCTION.md)。
 
 酒馆/场景将领验证：`tavern-test`执行内嵌加载、失败原子性和规划/购买集成；`tavern-test <原观察矩阵>`执行EW4-TAVERN 1格式对照，CMake变量`EW4_TAVERN_MATRIX`。当前私有输入为instrumented-24/tavern-v1.txt，完整Windows配置为63项CTest。共享将领加载改动复用既有真实整图夹具；Android独立程序不加载原厂SO。证据和剩余边界见[TAVERN-COMMANDERS.md](TAVERN-COMMANDERS.md)。
+
+AI分步执行：`ai-execution-test`验证排队/单次结算及失败保留；`ai-execution-test <v7目录> <原矩阵>`核对原外层更新并续接正常移动/攻击至玩家回合。配置`EW4_AI_EXECUTION_MATRIX=<绝对路径>/instrumented-25/ai-execution-v5.txt`并保留`EW4_COMBAT_CATALOG`；完整Windows配置65项CTest通过。Android构建该矩阵变量留空，推送独立ELF、目录与矩阵运行。当前完整命令、日志和工具冻结于instrumented-25；范围见[AI-EXECUTION.md](AI-EXECUTION.md)。

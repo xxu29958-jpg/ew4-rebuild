@@ -8,6 +8,11 @@
 
 namespace ew4::rules {
 
+std::uint64_t allocate_unit_identity(CombatSnapshot& position) {
+    if (position.next_unit_identity == 0) throw std::overflow_error("Unit identities exhausted");
+    return position.next_unit_identity++;
+}
+
 const ArmyProfile* find_army(const CombatDefinitions& definitions, std::string_view country, int type, int grade) {
     if (type < 0 || type >= 22 || grade < 0 || grade >= 3) throw std::invalid_argument("Army type or grade outside original lookup bounds");
     const auto alias = definitions.army_aliases.find(country);

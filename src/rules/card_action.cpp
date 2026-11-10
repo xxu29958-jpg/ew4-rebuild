@@ -82,6 +82,7 @@ CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatD
         if (!profile) return {};
         const auto& army = definitions.armies.at(profile->definition_index);
         CombatUnitSnapshot unit{profile->definition_index, army.base_strength, army.base_strength, 0, 0, 0, {}};
+        unit.identity = allocate_unit_identity(changed);
         unit.movement = army.movement;
         unit.attack_available_cached = true;
         tile.unit = unit;

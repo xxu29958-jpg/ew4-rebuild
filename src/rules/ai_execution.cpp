@@ -1,0 +1,220 @@
+#include "rules/ai_execution.hpp"
+#include "rules/commander_assignment.hpp"
+
+#include <stdexcept>
+
+namespace ew4::rules {
+namespace {
+const CombatUnitSnapshot *unit_at(const CombatSnapshot &position, int id) {
+    if (id < 0 || static_cast<std::size_t>(id) >= position.tiles.size())
+        return nullptr;
+    const auto &unit = position.tiles[id].unit;
+    return unit ? &*unit : nullptr;
+}
+
+std::uint64_t identity_at(const CombatSnapshot &position, int id) {
+    const auto *unit = unit_at(position, id);
+    if (!unit)
+        return 0;
+    if (unit->identity == 0)
+        throw std::invalid_argument("AI continuation requires an assigned unit identity");
+    return unit->identity;
+}
+
+AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
+                        HeadquartersState &headquarters, const AiCommand &command, BattleRandom &random,
+                        PlatformRandom &platform) {
+    position.countries.at(command.country).last_command_instant = command.instant;
+    switch (command.kind) {
+    case AiCommandKind::move: {
+        auto result = execute_movement(position, definitions, command.country, command.source, command.target,
+                                       battle, random, command.instant);
+        if (result.status == MovementStatus::commander_capture_required) {
+            throw std::invalid_argument("AI move requires unsupported headquarters capture progression");
+        }
+        return {command, std::move(result)};
+    }
+    case AiCommandKind::attack: {
+        auto result = execute_attack(position, definitions,
+                                     {command.country, command.source, command.target, command.instant}, battle,
+                                     headquarters, random, platform);
+        if (result.status == AttackStatus::headquarters_commander_required) {
+            throw std::invalid_argument("AI attack requires unsupported headquarters commander progression");
+        }
+        return {command, std::move(result)};
+    }
+    case AiCommandKind::card:
+        return {command,
+                execute_card_purchase(position, definitions, command.country, command.card, command.target)};
+    case AiCommandKind::commander:
+        return {command, CommanderPurchaseResult{execute_tavern_purchase(
+                             position, definitions, battle, headquarters, command.target, command.offer)}};
+    }
+    throw std::invalid_argument("Unsupported AI command");
+}
+
+AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
+                  BattleTurnCursor &cursor, HeadquartersState &headquarters, AiExecutionState &execution,
+                  AiSearchBounds bounds, BattleRandom &random, PlatformRandom &platform, bool instant) {
+    if (battle.game_mode != 1 && battle.game_mode != 2 && battle.game_mode != 4) {
+        throw std::invalid_argument("AI execution supports offline modes 1, 2 and 4 only");
+    }
+    if (battle.player_won)
+        return {};
+    if (cursor.prompt != TurnPrompt::none)
+        return {AiTickStatus::awaiting_prompt};
+    if (execution.submitted)
+        return {AiTickStatus::awaiting_command, true};
+    const auto country = position.countries.find(cursor.current_country);
+    if (country == position.countries.end() || !country->second.ai_controlled)
+        return {};
+
+    AiTickResult result;
+    result.continue_ai = true;
+    const auto submit = [&](const AiCommand &command) {
+        position.countries.at(command.country).last_command_instant = command.instant;
+        if (instant) {
+            result.action = execute(position, definitions, battle, headquarters, command, random, platform);
+            result.status = AiTickStatus::executed;
+        } else {
+            execution.submitted = command;
+            result.status = AiTickStatus::submitted;
+        }
+    };
+    const auto advance = [&] {
+        result.turn = advance_battle_turn(position, definitions, battle, cursor, random);
+        result.status = AiTickStatus::country_advanced;
+        const auto next = position.countries.find(cursor.current_country);
+        result.continue_ai = next == position.countries.end() || next->second.ai_controlled;
+    };
+    if (country->second.territory_order.empty() || country->second.relationship_group == 4) {
+        advance();
+        return result;
+    }
+
+    if (execution.followup) {
+        const auto follow = *execution.followup;
+        bool execute_follow = follow.kind == AiCommandKind::card;
+        if (!execute_follow) {
+            if (!unit_at(position, follow.target))
+                execution.followup.reset();
+            else if (follow.expected_unit != 0) {
+                if (identity_at(position, follow.source) == follow.expected_unit)
+                    execute_follow = true;
+                else
+                    execution.followup.reset();
+            }
+            // A live target and null remembered pointer replans without clearing
+            // the pending record. Instant move-attack exhibits this behavior.
+        }
+        if (execute_follow) {
+            submit({follow.kind, cursor.current_country, follow.card, follow.source, follow.target, 0, instant});
+            execution.followup.reset();
+            return result;
+        }
+    }
+
+    result.plan = plan_ai_action(position, definitions, battle, cursor.current_country, bounds, platform);
+    if (!result.plan) {
+        advance();
+        return result;
+    }
+    const auto plan = *result.plan;
+    const auto command = [&](AiCommandKind kind, int source, int target) {
+        submit({kind, cursor.current_country, plan.card, source, target, 0, instant});
+    };
+    switch (plan.kind) {
+    case AiPlanKind::card:
+        command(AiCommandKind::card, plan.source, plan.intermediate);
+        break;
+    case AiPlanKind::attack:
+        command(AiCommandKind::attack, plan.source, plan.intermediate);
+        break;
+    case AiPlanKind::commander:
+        command(AiCommandKind::commander, plan.source, plan.intermediate);
+        break;
+    case AiPlanKind::move_or_wait:
+        if (plan.source != plan.intermediate)
+            command(AiCommandKind::move, plan.source, plan.intermediate);
+        else {
+            auto &unit = position.tiles.at(plan.source).unit;
+            if (unit) {
+                if (unit->fort_cooldown <= 0 && !unit->attack_blocked)
+                    unit->recovery_requested = true;
+                unit->movement = 0;
+                unit->attack_blocked = true;
+            }
+            result.status = AiTickStatus::waited;
+        }
+        break;
+    case AiPlanKind::move_attack:
+        if (plan.source == plan.intermediate) {
+            throw std::invalid_argument(
+                "Unexpected stationary move-attack plan; original source register is undefined");
+        }
+        command(AiCommandKind::move, plan.source, plan.intermediate);
+        execution.followup = AiFollowup{AiCommandKind::attack, -1, plan.intermediate, plan.destination,
+                                        identity_at(position, plan.source)};
+        break;
+    case AiPlanKind::move_card:
+        if (plan.source != plan.intermediate)
+            command(AiCommandKind::move, plan.source, plan.intermediate);
+        execution.followup = AiFollowup{AiCommandKind::card, plan.card, plan.destination, plan.destination, 0};
+        if (plan.source == plan.intermediate)
+            result.status = AiTickStatus::followup_scheduled;
+        break;
+    }
+    return result;
+}
+} // namespace
+
+AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &definitions,
+                             BattleRulesContext &battle, BattleTurnCursor &cursor, HeadquartersState &headquarters,
+                             AiExecutionState &execution, AiSearchBounds bounds, BattleRandom &battle_random,
+                             PlatformRandom &platform_random, bool instant) {
+    auto next = position;
+    auto next_battle = battle;
+    auto next_cursor = cursor;
+    auto next_headquarters = headquarters;
+    auto next_execution = execution;
+    auto next_random = battle_random;
+    auto next_platform = platform_random;
+    auto result = tick(next, definitions, next_battle, next_cursor, next_headquarters, next_execution, bounds,
+                       next_random, next_platform, instant);
+    position = std::move(next);
+    battle = std::move(next_battle);
+    cursor = next_cursor;
+    headquarters = next_headquarters;
+    execution = next_execution;
+    battle_random = next_random;
+    platform_random = next_platform;
+    return result;
+}
+
+AiCommandResult settle_ai_command(CombatSnapshot &position, const CombatDefinitions &definitions,
+                                  BattleRulesContext &battle, const BattleTurnCursor &cursor,
+                                  HeadquartersState &headquarters, AiExecutionState &execution,
+                                  BattleRandom &battle_random, PlatformRandom &platform_random) {
+    if (!execution.submitted)
+        throw std::invalid_argument("No AI command awaiting settlement");
+    if (execution.submitted->country != cursor.current_country || battle.player_won ||
+        cursor.prompt != TurnPrompt::none) {
+        throw std::invalid_argument(
+            "AI command cannot settle outside its active country or while awaiting a prompt");
+    }
+    auto next = position;
+    auto next_battle = battle;
+    auto next_headquarters = headquarters;
+    auto next_random = battle_random;
+    auto next_platform = platform_random;
+    auto result = execute(next, definitions, next_battle, next_headquarters, *execution.submitted, next_random,
+                          next_platform);
+    position = std::move(next);
+    battle = std::move(next_battle);
+    headquarters = next_headquarters;
+    battle_random = next_random;
+    platform_random = next_platform;
+    execution.submitted.reset();
+    return result;
+}
+} // namespace ew4::rules

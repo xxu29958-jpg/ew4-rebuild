@@ -142,6 +142,9 @@ struct CombatUnitSnapshot {
     std::int32_t death_event = -1; // Unit +0x70 / saved signed byte26; commanders only.
     bool facing_positive = true; // +0x50 sign / saved byte21.
     bool attack_available_cached = false; // +0x5c / saved byte25, not legality authority.
+    // Runtime object identity, preserved by movement and snapshots. Zero means
+    // an unassigned synthetic/import object; production creators allocate it.
+    std::uint64_t identity = 0;
 };
 
 struct CombatCountrySnapshot {
@@ -205,7 +208,10 @@ struct CombatSnapshot {
     HexGrid grid;
     std::vector<CombatTileSnapshot> tiles;
     std::map<std::int32_t, CombatCountrySnapshot> countries;
+    std::uint64_t next_unit_identity = 1;
 };
+
+std::uint64_t allocate_unit_identity(CombatSnapshot& position);
 
 bool commander_has_skill(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
                           std::int32_t skill);

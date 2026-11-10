@@ -25,6 +25,7 @@ add_library(ew4_rules STATIC
     src/rules/ai_production_plan.cpp
     src/rules/commander_assignment.cpp
     src/rules/ai_plan.cpp
+    src/rules/ai_execution.cpp
     src/rules/movement.cpp
     src/rules/movement_action.cpp
     src/rules/territory.cpp
@@ -67,6 +68,16 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(ai-execution-test tests/ai_execution_test.cpp)
+    target_link_libraries(ai-execution-test PRIVATE ew4_content)
+    add_test(NAME ai-execution-lifecycle COMMAND ai-execution-test)
+    set(EW4_AI_EXECUTION_MATRIX "" CACHE FILEPATH "Private original outer AI execution observations")
+    if(EW4_AI_EXECUTION_MATRIX)
+        if(NOT EW4_COMBAT_CATALOG)
+            message(FATAL_ERROR "AI execution comparison requires combat catalog")
+        endif()
+        add_test(NAME original-ai-execution COMMAND ai-execution-test "${EW4_COMBAT_CATALOG}" "${EW4_AI_EXECUTION_MATRIX}")
+    endif()
     add_executable(tavern-test tests/tavern_test.cpp)
     target_link_libraries(tavern-test PRIVATE ew4_content)
     add_test(NAME tavern-command-and-loading COMMAND tavern-test)

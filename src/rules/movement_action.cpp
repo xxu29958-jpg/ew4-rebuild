@@ -1,4 +1,5 @@
 #include "rules/movement_action.hpp"
+#include "rules/attack_targets.hpp"
 #include "rules/morale.hpp"
 #include "rules/trigger_effect.hpp"
 
@@ -159,6 +160,12 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
             }
         }
     }
+    // Original arrival 4f74a publishes this unit's attack indicator before the
+    // final neighborhood morale update. Do not refresh other countries here.
+    // Defeated-country transfer replaces the position storage, so reacquire
+    // the arrived unit instead of retaining the pre-transfer tile reference.
+    auto& settled_unit = *next.tiles.at(static_cast<std::size_t>(destination)).unit;
+    settled_unit.attack_available_cached = !attack_targets(next, definitions, destination).empty();
     const auto arrival_morale = update_neighbor_morale(next, definitions, destination);
     result.morale_changes.insert(result.morale_changes.end(), arrival_morale.begin(), arrival_morale.end());
     validate_territory_order(next);

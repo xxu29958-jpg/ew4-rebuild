@@ -163,7 +163,10 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
     for (const auto& record : battle.armies) {
         auto& tile = result.tiles.at(static_cast<std::size_t>(record.tile_id()));
         if (!tile.country) throw std::invalid_argument("Army on a tile without a country");
-        try { tile.unit = initialize_unit(record, battle.countries.at(static_cast<std::size_t>(*tile.country)), catalog); }
+        try {
+            tile.unit = initialize_unit(record, battle.countries.at(static_cast<std::size_t>(*tile.country)), catalog);
+            tile.unit->identity = allocate_unit_identity(result);
+        }
         catch (const std::exception& error) {
             throw std::invalid_argument("Army tile " + std::to_string(record.tile_id()) + ": " + error.what());
         }
