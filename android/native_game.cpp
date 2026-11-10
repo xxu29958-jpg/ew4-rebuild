@@ -1,6 +1,7 @@
 #include "persistence/save_store.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/unit_turn.hpp"
+#include "rules/trade.hpp"
 #include "runtime/new_game.hpp"
 #include <algorithm>
 #include <android/asset_manager_jni.h>
@@ -202,8 +203,8 @@ void persist() {
                         static_cast<unsigned long long>(game ? generation : career_generation),
                         state().battle.round, state().turn.current_country);
 }
-// Publish a movement/undo only after its authoritative save succeeds.
-void commit_movement_state(runtime::GameState next) {
+// Publish a player transaction only after its authoritative save succeeds.
+void commit_battle_state(runtime::GameState next) {
     if (game) {
         const auto written = persistence::save_game(saves / current_slot, next, catalog.definitions, generation);
         game = std::move(next);
@@ -519,12 +520,23 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             if (!undo_movement(candidate.position, catalog.definitions, candidate.turn.current_country,
                                *movement_undo))
                 throw std::runtime_error("局面已改变，无法撤销移动");
-            commit_movement_state(std::move(candidate));
+            commit_battle_state(std::move(candidate));
             selected = movement_undo->source;
             movement_undo.reset();
             presentation = "null";
             notice = "移动已撤销并保存";
             log_position("player-undo");
+            return;
+        }
+        if (action == 9) {
+            player_gate();
+            auto candidate = s;
+            if (!execute_trade(candidate.position, candidate.turn.current_country, selected,
+                               candidate.battle.game_mode, value))
+                throw std::runtime_error("当前无法交易，请检查市场和资源余额");
+            commit_battle_state(std::move(candidate));
+            notice = "交易完成并保存";
+            log_position("player-trade");
             return;
         }
         if (action == 1) {
@@ -553,7 +565,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
                     candidate.battle_random, false, &candidate.headquarters);
                 if (result.status != MovementStatus::applied)
                     throw std::runtime_error("此移动尚无法结算，原局面已保留");
-                commit_movement_state(std::move(candidate));
+                commit_battle_state(std::move(candidate));
                 movement_undo = result.undo;
                 present_movement(actors, result);
                 selected = value;
@@ -581,13 +593,14 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             if (selected < 0 ||
                 !can_play_card(s.position, catalog.definitions, s.turn.current_country, value, selected))
                 throw std::runtime_error("当前不能购买此项");
-            if (!execute_card_purchase(s.position, catalog.definitions, s.turn.current_country, value, selected)
+            auto candidate = s;
+            if (!execute_card_purchase(candidate.position, catalog.definitions, candidate.turn.current_country, value, selected)
                      .purchased)
                 throw std::runtime_error("购买未成功，资源未扣除");
+            commit_battle_state(std::move(candidate));
             movement_undo.reset();
             notice = "购买完成";
             log_position("player-card");
-            persist();
         } else if (action == 5) {
             if (s.turn.prompt != TurnPrompt::none || s.battle.player_won || human())
                 return;
@@ -1088,14 +1101,35 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
         first = true;
         if (selected >= 0 && human() && s.turn.prompt == TurnPrompt::none && !s.battle.player_won) {
             for (const auto &[id, card] : catalog.definitions.cards) {
-                if (!can_play_card(s.position, catalog.definitions, s.turn.current_country, id, selected))
+                if (!can_place_card(s.position, catalog.definitions, s.turn.current_country, id, selected))
                     continue;
                 const auto price = card_cost(catalog.definitions, id, &s.position.tiles.at(selected));
                 if (!first)
                     out << ',';
                 first = false;
                 out << '[' << id << ',' << card.army_type << ',' << card.grade << ',' << price.money << ','
-                    << price.industry << ']';
+                    << price.industry << ',' << price.food << ','
+                    << can_play_card(s.position, catalog.definitions, s.turn.current_country, id, selected);
+                if (card.army_type >= 0) {
+                    const auto* profile = find_army(catalog.definitions,
+                        s.position.countries.at(s.turn.current_country).army_country_name, card.army_type, card.grade);
+                    if (!profile) throw std::runtime_error("招募部队定义缺失");
+                    const auto& army = catalog.definitions.armies.at(profile->definition_index);
+                    out << ',' << army.minimum_attack << ',' << army.maximum_attack << ',' << army.base_strength
+                        << ',' << army.consumption << ',' << army.maximum_range << ',' << army.movement;
+                }
+                out << ']';
+            }
+        }
+        out << "],\"trades\":[";
+        if (human() && s.turn.prompt == TurnPrompt::none && !s.battle.player_won &&
+            market_available(s.position, s.turn.current_country, selected, s.battle.game_mode)) {
+            for (int offer = 0; offer < 8; ++offer) {
+                const auto quote = quote_trade(s.position, s.turn.current_country, selected, offer);
+                if (offer) out << ',';
+                out << '[' << offer << ',' << quote.cost.money << ',' << quote.cost.industry << ','
+                    << quote.cost.food << ',' << quote.received.money << ',' << quote.received.industry << ','
+                    << quote.received.food << ',' << quote.affordable << ']';
             }
         }
         out << "],\"tavern\":[";

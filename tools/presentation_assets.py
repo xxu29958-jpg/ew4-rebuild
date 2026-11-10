@@ -255,7 +255,7 @@ def stage_presentation(source, target):
     for name, relative in [('font_char_1', 'font_char_1'), ('font_char_2', 'font_char_2'), ('font_char_3', 'font_char_3'), ('font_text_3', 'zh_CN.lproj/font_text_3_cn'),
                            ('font_text_4', 'zh_CN.lproj/font_text_4_cn'),
                            ('font_text_2', 'zh_CN.lproj/font_text_2_cn'),
-                           ('font_text_1', 'zh_CN.lproj/font_text_1_cn')]:
+                           ('font_text_1', 'zh_CN.lproj/font_text_1_cn'), ('font_char_4', 'font_char_4')]:
         record(source / (relative + '.fnt'))
         data = (source / (relative + '.fnt')).read_bytes()
         count, height = struct.unpack_from('<2I', data)
@@ -328,6 +328,16 @@ def stage_presentation(source, target):
         e.attrib['id']: {'image': e.attrib['name'] + '.png', 'name': strings['name_' + e.attrib['name']],
                          'description': strings['desc_' + e.attrib['name']]}
         for e in ET.parse(source / 'def_item.xml').getroot()}
+    record(source / 'def_card.xml')
+    metadata['purchaseCards'] = {
+        e.attrib['id']: dict(e.attrib,
+                            armyType=ARMY_NAMES.index(e.attrib['army']) if 'army' in e.attrib else -1,
+                            title=strings.get('name_' + e.attrib.get('army', e.attrib['name']), e.attrib['name']),
+                            description=strings.get('desc_' + e.attrib.get('army', e.attrib['name']), ''))
+        for e in ET.parse(source / 'def_card.xml').getroot()}
+    metadata['purchaseForms'] = {
+        name: form_data(next(e for e in forms if e.attrib.get('id') == name))
+        for name in ('form_recruitunit', 'form_defense', 'form_exchange')}
     metadata['headquartersSkills'] = {
         str(i): {'image': f'skill_{i+1:02}.png', 'name': strings[f'name_skill_{i+1:02}'],
                  'description': strings[f'desc_skill_{i+1:02}']}

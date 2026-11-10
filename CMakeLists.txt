@@ -22,6 +22,7 @@ add_library(ew4_rules STATIC
     src/rules/ai_strategy.cpp
     src/rules/cards.cpp
     src/rules/card_action.cpp
+    src/rules/trade.cpp
     src/rules/ai_production.cpp
     src/rules/ai_production_plan.cpp
     src/rules/commander_assignment.cpp
@@ -102,6 +103,11 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(trade-test tests/trade_test.cpp)
+    target_link_libraries(trade-test PRIVATE ew4_rules)
+    add_executable(battle-purchase-integration-test tests/battle_purchase_integration_test.cpp)
+    target_include_directories(battle-purchase-integration-test PRIVATE tools)
+    target_link_libraries(battle-purchase-integration-test PRIVATE ew4_persistence)
     add_executable(headquarters-menu-test tests/headquarters_menu_test.cpp)
     add_executable(regroup-test tests/regroup_test.cpp)
     target_include_directories(regroup-test PRIVATE tools)

@@ -44,6 +44,7 @@ public final class MainActivity extends Activity {
     private PromotionMenu promotionMenu;
     private AcademyMenu academyMenu;
     private HeadquartersMenu headquartersMenu;
+    private BattlePurchaseMenu purchaseMenu;
     private boolean starting = true;
     private boolean busy, visible, dialogShowing, aiPaused;
     private String lastSlot = "";
@@ -152,6 +153,12 @@ public final class MainActivity extends Activity {
             showUnitInfo();
         else if (action.equals("general"))
             showHeadquarters();
+        else if (action.equals("upgrade") || action.equals("training") || action.equals("ship"))
+            hud.previewCard(action.equals("upgrade") ? 44 : action.equals("training") ? 45 : 46);
+        else if (action.startsWith("confirm:")) {
+            int card = Integer.parseInt(action.substring(8));
+            submit(() -> nativeAction(4, card), false, () -> hud.clearPreview());
+        }
         else if (action.equals("结束回合")) {
             aiPaused = false;
             if (hud != null)
@@ -344,6 +351,8 @@ public final class MainActivity extends Activity {
             technologyMenu.setBusy(true);
         if (headquartersMenu != null && headquartersMenu.isShowing())
             headquartersMenu.setBusy(true);
+        if (purchaseMenu != null && purchaseMenu.isShowing())
+            purchaseMenu.update(snapshot, true);
         if (hud != null)
             hud.update(snapshot, map.tiles.get(snapshot.optInt("selected", -1)), true);
         final boolean prepareBattle = !starting;
@@ -389,6 +398,8 @@ public final class MainActivity extends Activity {
                     headquartersMenu.update(snapshot);
                 if (technologyMenu != null && technologyMenu.isShowing())
                     technologyMenu.update(snapshot);
+                if (purchaseMenu != null && purchaseMenu.isShowing())
+                    purchaseMenu.update(snapshot, false);
                 if (!message.isEmpty()) {
                     if (runAI && snapshot.optBoolean("ai"))
                         aiPaused = true;
@@ -865,6 +876,17 @@ public final class MainActivity extends Activity {
         academyMenu.show();
     }
     private void showActions() { showActions(""); }
+    private void showPurchase(String group) {
+        try {
+            if (purchaseMenu != null) purchaseMenu.dismiss();
+            purchaseMenu = new BattlePurchaseMenu(this, map.art,
+                Math.min(map.getWidth() / 480f, map.getHeight() / 320f), snapshot, group,
+                (id, trade) -> submit(() -> nativeAction(trade ? 9 : 4, id), false, () -> {
+                    if (!trade && purchaseMenu != null) purchaseMenu.dismiss();
+                }));
+            purchaseMenu.show();
+        } catch (Exception e) { error("打开购买界面失败：" + e.getMessage()); }
+    }
     private void showActions(String group) {
         if (!snapshot.has("slot"))
             return;
@@ -872,6 +894,11 @@ public final class MainActivity extends Activity {
             aiPaused = !aiPaused;
             detail.setText(aiPaused ? "敌军行动已暂停，可保存进度" : "继续敌军行动");
             scheduleAI();
+            return;
+        }
+        if (group.equals("city") || group.equals("stable") || group.equals("factory") ||
+            group.equals("port") || group.equals("defense") || group.equals("fortress") || group.equals("trading")) {
+            showPurchase(group);
             return;
         }
         JSONArray cards = snapshot.optJSONArray("cards"), tavern = snapshot.optJSONArray("tavern");
@@ -973,6 +1000,8 @@ public final class MainActivity extends Activity {
             promotionMenu.dismiss();
         if (homeMenu != null)
             homeMenu.dismiss();
+        if (purchaseMenu != null)
+            purchaseMenu.dismiss();
         map.discardPresentation();
         if (audio != null)
             audio.release();

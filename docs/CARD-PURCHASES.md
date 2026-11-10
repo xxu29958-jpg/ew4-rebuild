@@ -1,5 +1,7 @@
 # 卡牌购买与军事生产结算
 
+本页保留instrumented-22当时的机制证据与阶段边界；当前购买菜单、事务保存与运行验证见[战场购买与交易所](BATTLE-PURCHASE-MENUS.md)，整游戏最新状态见[STATUS](STATUS.md)。
+
 状态：已实现并核对即时购买的规则效果；不等于独立游戏、可操作界面或完整AI。当前证据在`instrumented-22`，回执为`evidence/baseline/card-purchase-validation.json`，唯一缺陷账本仍为[Issue #3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)。
 
 ## 原版证据与已实现行为

@@ -14,12 +14,53 @@ final class BattleHud extends FrameLayout {
     }
     private final BattlefieldArt art;
     private final Actions actions;
-    private final Icon pause, next, start, headquarters, undo;
+    private final Icon pause, next, start, headquarters, undo, confirm;
     private final ArrayList<Icon> dock = new ArrayList<>();
     private JSONObject state = new JSONObject();
     private float scale = 1;
     private String failure = "";
     private boolean aiPaused, animating;
+    private int previewCard = -1, previewTile = -1;
+    private float previewX, previewY;
+
+    private JSONArray card(int id) {
+        JSONArray cards = state.optJSONArray("cards");
+        for (int i = 0; cards != null && i < cards.length(); ++i)
+            if (cards.optJSONArray(i).optInt(0) == id) return cards.optJSONArray(i);
+        return null;
+    }
+
+    void previewCard(int id) {
+        if (card(id) == null) return;
+        previewCard = id;
+        previewTile = state.optInt("selected", -1);
+        refreshPreview(false);
+        requestLayout();
+        invalidate();
+    }
+
+    void clearPreview() {
+        previewCard = -1;
+        refreshPreview(false);
+        requestLayout();
+        invalidate();
+    }
+
+    private void refreshPreview(boolean locked) {
+        JSONArray quote = card(previewCard);
+        if (previewTile != state.optInt("selected", -1) || quote == null) previewCard = -1;
+        confirm.setVisibility(previewCard < 0 ? GONE : VISIBLE);
+        confirm.setEnabled(!locked && previewCard >= 0 && quote.optInt(6) != 0);
+        if (previewCard >= 0)
+            confirm.setContentDescription("确认" + (previewCard == 44 ? "建筑升级" : previewCard == 45 ? "训练" : "运输船") +
+                " 金币 " + quote.optInt(3) + " 工业 " + quote.optInt(4) + " 粮食 " + quote.optInt(5));
+        for (Icon icon : dock) {
+            String action = (String) icon.getTag();
+            boolean replace = previewCard == 44 && action.equals("upgrade") || previewCard == 45 && action.equals("training") ||
+                previewCard == 46 && action.equals("ship");
+            icon.setVisibility(replace ? INVISIBLE : VISIBLE);
+        }
+    }
 
     void setAnimating(boolean value) { animating = value; }
 
@@ -38,10 +79,14 @@ final class BattleHud extends FrameLayout {
         undo = icon("button_return.png", "撤销移动", "undo", "");
         start = icon("btn_common_blue.png", "选择关卡", "关卡", "选择关卡");
         headquarters = icon("btn_common_blue.png", "总部", "总部", "总部");
+        confirm = icon("button_ok.png", "确认购买", "confirm", "");
+        confirm.setOnClickListener(v -> { if (previewCard >= 0) actions.run("confirm:" + previewCard); });
+        confirm.setVisibility(GONE);
     }
 
     private Icon icon(String image, String label, String action, String text) {
         Icon icon = new Icon(getContext(), art, image, label, text);
+        icon.setTag(action);
         icon.setOnClickListener(v -> actions.run(action));
         addView(icon);
         return icon;
@@ -83,6 +128,8 @@ final class BattleHud extends FrameLayout {
             groups.add(cardGroup(cards.optJSONArray(i)));
         if (data.optJSONArray("tavern") != null && data.optJSONArray("tavern").length() > 0)
             groups.add("bar");
+        if (data.optJSONArray("trades") != null && data.optJSONArray("trades").length() > 0)
+            groups.add("trading");
         if (data.optJSONArray("consumables") != null && data.optJSONArray("consumables").length() > 0)
             groups.add("item");
         if (selected != null && selected[4] >= 0) {
@@ -96,6 +143,7 @@ final class BattleHud extends FrameLayout {
                                   {"general", "button_generals.png", "将领"},
                                   {"training", "button_training.png", "训练"},
                                   {"factory", "button_factory.png", "招募炮兵"},
+                                  {"trading", "button_trade.png", "交易所"},
                                   {"stable", "button_stable.png", "招募骑兵"},
                                   {"city", "button_city.png", "招募步兵"},
                                   {"port", "button_dock.png", "招募舰船"},
@@ -109,6 +157,7 @@ final class BattleHud extends FrameLayout {
                 icon.setEnabled(!locked && !ai);
                 dock.add(icon);
             }
+        refreshPreview(locked || ai);
         setContentDescription(battle ? "第 " + data.optInt("round") + " 回合 " + data.optString("country") +
                                            " 金币 " + data.optInt("money") + " 工业 " + data.optInt("industry") +
                                            " 粮食 " + data.optInt("food") + (ai ? " 敌军行动中" : " 玩家回合")
@@ -136,6 +185,11 @@ final class BattleHud extends FrameLayout {
         float x = (getWidth() - dock.size() * 35 * scale) / 2;
         for (Icon icon : dock) {
             place(icon, x, getHeight() - 33 * scale, 33 * scale, 33 * scale);
+            if (icon.getVisibility() == INVISIBLE) {
+                place(confirm, x, getHeight() - 33 * scale, 33 * scale, 33 * scale);
+                previewX = x / scale - 33;
+                previewY = getHeight() / scale - 88;
+            }
             x += 35 * scale;
         }
     }
@@ -161,6 +215,23 @@ final class BattleHud extends FrameLayout {
                 float width = dock.size() * 35, x = (getWidth() / scale - width) / 2;
                 art.uiBox(canvas, "board_buttons.png",
                           new RectF(x - 7, getHeight() / scale - 11, x + width + 7, getHeight() / scale), 4);
+            }
+            JSONArray quote = card(previewCard);
+            if (previewCard >= 0 && quote != null) {
+                int preview = canvas.save();
+                canvas.translate(previewX, previewY);
+                art.uiImage(canvas, "board_button.png", new RectF(14, 8, 98, 64));
+                art.uiImage(canvas, "marker_money.png", new RectF(14, 8, 32, 26));
+                art.uiImage(canvas, quote.optInt(5) > 0 ? "marker_food.png" : "marker_industry.png", new RectF(15, 29, 33, 47));
+                String money = Integer.toString(quote.optInt(3));
+                art.text(canvas, "font_text_4", money, 32 + (50 - art.textWidth("font_text_4", money)) / 2, 9,
+                    state.optInt("money") >= quote.optInt(3) ? Color.DKGRAY : Color.RED);
+                int secondary = quote.optInt(5) > 0 ? quote.optInt(5) : quote.optInt(4);
+                String amount = Integer.toString(secondary);
+                art.text(canvas, "font_text_4", amount, 32 + (50 - art.textWidth("font_text_4", amount)) / 2, 29,
+                    state.optInt(quote.optInt(5) > 0 ? "food" : "industry") >= secondary ? Color.DKGRAY : Color.RED);
+                art.uiImage(canvas, "common_line_hor.png", new RectF(14, 28, 82, 29));
+                canvas.restoreToCount(preview);
             }
             if (state.optBoolean("ai")) {
                 String text = state.optString("country") + (aiPaused ? "  暂停" : "  >>>");
