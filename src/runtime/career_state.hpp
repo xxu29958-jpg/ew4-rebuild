@@ -1,5 +1,6 @@
 #pragma once
 
+#include "runtime/campaign_progress.hpp"
 #include "runtime/game_state.hpp"
 #include <istream>
 
@@ -14,6 +15,9 @@ struct CareerState {
     rules::HeadquartersState idle_headquarters{};
     std::optional<GameState> battle;
     std::string battle_slot;
+    std::optional<CampaignProgress> campaign;
+    std::string active_campaign_file;
+    std::optional<CampaignResult> campaign_result;
     bool operator==(const CareerState &) const = default;
 };
 

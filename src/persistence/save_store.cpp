@@ -258,25 +258,24 @@ std::uint64_t save_snapshot(const fs::path &directory, const State &state,
     }();
     // Preserve each old-format generation before rotating either live slot.
     // A retry checks the immutable copy; it never overwrites conflicting backup evidence.
-    if constexpr (std::is_same_v<State, runtime::GameState>)
-        for (const auto &old : scan.slots) {
-            if (!old.saved || old.saved->format_version >= 2)
-                continue;
-            const auto name = "format-v1-generation-" + std::to_string(old.saved->generation) + ".ew4save";
-            const auto backup = directory / name;
-            const auto existing = inspect<State>(backup, state.content_id, definitions, profile_content_id);
-            if (existing.present) {
-                if (!existing.saved || existing.bytes != old.bytes)
-                    throw SaveError(SaveErrorKind::io, "Old-format backup differs; migration stopped");
-            } else {
-                const auto staging = directory / (name + ".pending");
-                write_pending(staging, old.bytes, {});
-                publish(staging, backup, directory);
-                const auto verified = inspect<State>(backup, state.content_id, definitions, profile_content_id);
-                if (!verified.saved || verified.bytes != old.bytes)
-                    throw SaveError(SaveErrorKind::io, "Old-format backup could not be verified");
-            }
+    for (const auto &old : scan.slots) {
+        if (!old.saved || old.saved->format_version >= 2)
+            continue;
+        const auto name = "format-v1-generation-" + std::to_string(old.saved->generation) + ".ew4save";
+        const auto backup = directory / name;
+        const auto existing = inspect<State>(backup, state.content_id, definitions, profile_content_id);
+        if (existing.present) {
+            if (!existing.saved || existing.bytes != old.bytes)
+                throw SaveError(SaveErrorKind::io, "Old-format backup differs; migration stopped");
+        } else {
+            const auto staging = directory / (name + ".pending");
+            write_pending(staging, old.bytes, {});
+            publish(staging, backup, directory);
+            const auto verified = inspect<State>(backup, state.content_id, definitions, profile_content_id);
+            if (!verified.saved || verified.bytes != old.bytes)
+                throw SaveError(SaveErrorKind::io, "Old-format backup could not be verified");
         }
+    }
     const auto pending = directory / "slot.pending";
     write_pending(pending, bytes, observer);
     const int destination = scan.latest == 0 ? 1 : 0;

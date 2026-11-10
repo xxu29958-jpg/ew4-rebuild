@@ -20,6 +20,7 @@ std::map<std::string, std::string> strings;
 std::set<std::string> scenarios;
 std::string pack_id, profile_id, current_slot;
 runtime::RecruitmentCatalog recruitment;
+runtime::CampaignCatalog campaigns;
 std::optional<runtime::CareerState> career;
 fs::path career_directory;
 std::uint64_t career_generation = 0;
@@ -98,10 +99,19 @@ void player_gate() {
 void persist() {
     if (game)
         generation = persistence::save_game(saves / current_slot, *game, catalog.definitions, generation);
-    else if (career)
-        career_generation =
-            persistence::save_career(career_directory, *career, catalog.definitions, career_generation);
-    else
+    else if (career) {
+        if (!career->active_campaign_file.empty() && career->battle->battle.player_won &&
+            !career->campaign_result) {
+            auto candidate = *career;
+            runtime::settle_campaign_battle(candidate, campaigns);
+            const auto written =
+                persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+            career = std::move(candidate);
+            career_generation = written;
+        } else
+            career_generation =
+                persistence::save_career(career_directory, *career, catalog.definitions, career_generation);
+    } else
         throw std::runtime_error("总部尚未加载");
     if (!game && !career->battle)
         return;
@@ -165,6 +175,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         profile_id = asset_text("profile-content-id.txt");
         std::istringstream recruit_data(asset_text("recruitment.txt"));
         recruitment = runtime::read_recruitment_catalog(recruit_data);
+        std::istringstream campaign_data(asset_text("campaigns.txt"));
+        campaigns = runtime::read_campaign_catalog(campaign_data, asset_text("campaign-content-id.txt"));
         career_directory = fs::path(utf(env, directory)) / "career";
         fs::create_directories(career_directory);
         auto loaded = persistence::load_career(career_directory, pack_id, profile_id, catalog.definitions);
@@ -173,10 +185,16 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
             career_generation = loaded.saved->generation;
         } else {
             auto fresh = runtime::new_career(pack_id, profile_id);
+            runtime::initialize_campaign_progress(fresh, campaigns);
             career_generation = persistence::save_career(career_directory, fresh, catalog.definitions, 0);
             career = std::move(fresh);
         }
         game.reset();
+        if (runtime::initialize_campaign_progress(*career, campaigns))
+            persist(); // Store v1 generations are backed up before migration.
+        if (career->battle && career->battle->battle.player_won && !career->active_campaign_file.empty() &&
+            !career->campaign_result)
+            persist();
         current_slot = "@career";
         selected = -1;
         notice = loaded.recovered_from_corruption   ? "已从上一份有效总部记录恢复"
@@ -219,7 +237,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeCou
     }
 }
 extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeStart(JNIEnv *env, jclass,
-                                                                                   jstring filename, jint player) {
+                                                                                   jstring filename, jint player,
+                                                                                   jboolean development) {
     return guarded(env, [&] {
         const auto name = utf(env, filename);
         if (!scenarios.contains(name))
@@ -234,10 +253,26 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
         auto next =
             runtime::new_game(battle, world, catalog, pack_id, mode, player, static_cast<std::uint32_t>(stamp));
         const auto slot = name + "-" + std::to_string(stamp);
+        if (development) {
+            if (game || career)
+                persist();
+            fs::create_directories(saves / slot);
+            const auto written = persistence::save_game(saves / slot, next, catalog.definitions, 0);
+            game = std::move(next);
+            current_slot = slot;
+            generation = written;
+            selected = -1;
+            notice = "内容试玩 · 单独保存，不计入总部战役成绩";
+            return;
+        }
         if (!career)
             throw std::runtime_error("总部尚未加载");
         auto candidate = *career;
-        runtime::start_career_battle(candidate, std::move(next), slot);
+        runtime::settle_campaign_battle(candidate, campaigns);
+        if (mode == 1)
+            runtime::start_campaign_battle(candidate, std::move(next), slot, campaigns, name);
+        else
+            runtime::start_career_battle(candidate, std::move(next), slot);
         // Preserve the outgoing battle as an explicitly isolated historical session.
         // A failed archive or profile commit leaves the previous career authoritative.
         if (career->battle) {
@@ -275,6 +310,10 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             career = std::move(loaded.saved->state);
             career_generation = loaded.saved->generation;
             game.reset();
+            runtime::initialize_campaign_progress(*career, campaigns);
+            if (!career->active_campaign_file.empty() && career->battle->battle.player_won &&
+                !career->campaign_result)
+                persist();
             current_slot = name;
             selected = -1;
             notice = loaded.recovered_from_corruption   ? "已从上一份有效总部记录恢复"
@@ -468,17 +507,38 @@ std::string headquarters_json() {
     out << "]}";
     return out.str();
 }
+std::string campaigns_json() {
+    if (!career || !career->campaign)
+        return "[]";
+    std::ostringstream out;
+    out << '[';
+    bool first = true;
+    for (const auto &[file, entry] : campaigns.scenarios) {
+        const auto &progress = career->campaign->lines[entry.line][entry.mission];
+        if (!first)
+            out << ',';
+        first = false;
+        out << "{\"file\":" << json_quote(file) << ",\"line\":" << entry.line << ",\"mission\":" << entry.mission
+            << ",\"stars\":" << progress.best_stars << ",\"hidden\":" << (progress.hidden ? "true" : "false")
+            << ",\"available\":" << (runtime::campaign_available(*career, campaigns, file) ? "true" : "false")
+            << ",\"lineUnlocked\":"
+            << (runtime::campaign_line_unlocked(*career->campaign, campaigns, entry.line) ? "true" : "false")
+            << ",\"country\":" << json_quote(entry.country == "-" ? "" : label("name_" + entry.country)) << '}';
+    }
+    return out.str() + ']';
+}
 } // namespace
 extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSnapshot(JNIEnv *env, jclass) {
     try {
         const auto headquarters = headquarters_json();
         if (!game && (!career || !career->battle))
-            return env->NewStringUTF(
-                ("{\"headquarters\":" + headquarters + ",\"notice\":" + json_quote(notice) + "}").c_str());
+            return env->NewStringUTF(("{\"headquarters\":" + headquarters + ",\"campaigns\":" + campaigns_json() +
+                                      ",\"notice\":" + json_quote(notice) + "}")
+                                         .c_str());
         const auto &s = state();
         const auto &country = s.position.countries.at(s.turn.current_country);
         std::ostringstream out;
-        out << "{\"headquarters\":" << headquarters
+        out << "{\"headquarters\":" << headquarters << ",\"campaigns\":" << campaigns_json()
             << ",\"session\":" << json_quote(game ? current_slot : career->battle_slot)
             << ",\"slot\":" << json_quote(current_slot) << ",\"round\":" << s.battle.round
             << ",\"country\":" << json_quote(label("name_" + country.name))
@@ -490,6 +550,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
             << ",\"notice\":" << json_quote(notice) << ",\"width\":" << s.position.grid.width << ",\"bounds\":["
             << s.bounds.left << ',' << s.bounds.top << ',' << s.bounds.right << ',' << s.bounds.bottom << ']'
             << ",\"ended\":" << (s.battle.player_won ? (*s.battle.player_won ? "1" : "0") : "-1");
+        if (!game && career->campaign_result) {
+            const auto &result = *career->campaign_result;
+            out << ",\"campaignResult\":{\"round\":" << result.round << ",\"stars\":" << result.stars
+                << ",\"previousBest\":" << result.previous_best << ",\"medals\":" << result.awarded_medals << '}';
+        }
         std::string prompt;
         if (selected >= 0) {
             const auto &unit = s.position.tiles.at(selected).unit;

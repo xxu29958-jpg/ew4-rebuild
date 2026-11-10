@@ -69,6 +69,8 @@ void start_career_battle(CareerState &career, GameState next, std::string slot) 
     career.battle = std::move(next);
     career.idle_headquarters = {};
     career.battle_slot = std::move(slot);
+    career.active_campaign_file.clear();
+    career.campaign_result.reset();
 }
 bool deploy_commander(CareerState &career, const rules::CombatDefinitions &definitions, int tile, int id) {
     if (!career.battle)

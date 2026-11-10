@@ -4,6 +4,7 @@ Private reference assets are explicit inputs. Only known data files are staged;
 original SO/DEX/JAR files are never traversed into the application package.
 """
 from pathlib import Path
+import struct
 import argparse, hashlib, json, os, shutil, subprocess, xml.etree.ElementTree as ET, zipfile
 
 parser = argparse.ArgumentParser()
@@ -64,9 +65,34 @@ recruitment = 'EW4-RECRUITMENT 1 '+str(len(recruits))+'\n'+''.join(f'{i} {p}\n' 
 profile_id = hashlib.sha256(recruitment.encode('ascii')).hexdigest()
 (assets/'profile-content-id.txt').write_text(profile_id, encoding='ascii')
 
+# Campaign progress has its own immutable data identity. Battle assets and the
+# already deployed recruitment identity remain byte-for-byte compatible.
+campaign_rows = []
+campaign_titles = {}
+for entry in entries.values():
+    if not entry['file'].startswith('campaign'):
+        continue
+    line, mission = (int(n)-1 for n in entry['name'].split(' zone '))
+    countries = entry.get('countries', '-').split(',')
+    for alternate, key in enumerate(['file', 'file2']):
+        if key not in entry:
+            continue
+        filename = entry[key]
+        header = struct.unpack('<18i', (args.assets/filename).read_bytes()[:72])
+        campaign_rows.append(f"{filename} {line} {mission} {entry.get('hide','0')} {alternate} "
+                             f"{int(len(countries)>1)} {header[12]} {header[13]} {countries[alternate]}")
+        campaign_titles[filename] = strings.get('name_'+entry['name'],filename)
+campaign_text = 'EW4-CAMPAIGNS 1 '+str(len(campaign_rows))+'\n'+'\n'.join(campaign_rows)+'\n'
+(assets/'campaigns.txt').write_text(campaign_text, encoding='ascii')
+campaign_id = hashlib.sha256(campaign_text.encode('ascii')).hexdigest()
+(assets/'campaign-content-id.txt').write_text(campaign_id, encoding='ascii')
+
 # Presentation labels do not change rule data or invalidate an existing save.
 # Keep their hashes in the build receipt separately from the rule content ID.
-labels = {'cards': {}, 'commanders': {}, 'scenarios': {}}
+labels = {'cards': {}, 'commanders': {}, 'scenarios': campaign_titles, 'campaignLines': {}}
+for line_index, entry in enumerate(ET.parse(args.assets/'def_battleline.xml').getroot()):
+    key = entry.attrib['name']
+    labels['campaignLines'][str(line_index)] = strings.get('name_'+key,key)
 for card in ET.parse(args.assets/'def_card.xml').getroot():
     data = card.attrib
     key = data.get('army', data['name'])
@@ -114,7 +140,7 @@ with zipfile.ZipFile(apk) as archive:
     assert all(not n.startswith('assets/') or not n.endswith(('.so','.dex','.jar')) for n in names)
     assert archive.testzip() is None
 source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',repo/'android/native_game.cpp',*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__)]
-receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id},'assets':copied,'presentation':presentation,
+receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id,'campaigns.txt':campaign_id},'assets':copied,'presentation':presentation,
          'sources':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files},
          'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},
          'original_executable_content':'Excluded by data allowlist and final ZIP/dependency inspection',

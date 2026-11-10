@@ -257,9 +257,15 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
             s.battle_random.restore_state(random);
             s.platform_random.restore(platform);
         }
-    } else if constexpr (std::is_same_v<V, runtime::CareerState>)
+    } else if constexpr (std::is_same_v<V, runtime::CampaignMissionProgress>)
+        a(s.unlocked, s.hidden, s.best_stars);
+    else if constexpr (std::is_same_v<V, runtime::CampaignProgress>)
+        a(s.content_id, s.lines, s.earned_stars);
+    else if constexpr (std::is_same_v<V, runtime::CampaignResult>)
+        a(s.round, s.stars, s.previous_best, s.awarded_medals);
+    else if constexpr (std::is_same_v<V, runtime::CareerState>)
         a(s.content_id, s.profile_content_id, s.badges, s.unlocked_commander_slots, s.idle_headquarters, s.battle,
-          s.battle_slot);
+          s.battle_slot, s.campaign, s.active_campaign_file, s.campaign_result);
     else
         static_assert(sizeof(V) == 0, "Unregistered independent save field type");
 }
@@ -411,6 +417,25 @@ void validate_career_state(const runtime::CareerState &s, const CombatDefinition
     require(s.badges >= 0 && s.unlocked_commander_slots >= 0 && s.unlocked_commander_slots <= 12,
             "Invalid career balance or commander slots");
     require(s.battle.has_value() == !s.battle_slot.empty(), "Career battle identity mismatch");
+    if (s.campaign) {
+        require(!s.campaign->content_id.empty() && s.campaign->earned_stars >= 0 &&
+                    s.campaign->earned_stars <= 999,
+                "Invalid campaign identity or earned stars");
+        for (const auto &line : s.campaign->lines)
+            for (const auto &mission : line)
+                require(mission.best_stars >= 0 && mission.best_stars <= 5, "Invalid campaign best stars");
+    }
+    require(s.active_campaign_file.empty() || (s.campaign && s.battle && s.battle->battle.game_mode == 1),
+            "Tracked campaign requires progress and a campaign battle");
+    if (s.campaign_result) {
+        const auto &result = *s.campaign_result;
+        require(!s.active_campaign_file.empty() && s.battle->battle.player_won &&
+                    result.round == s.battle->battle.round && result.stars >= 0 && result.stars <= 5 &&
+                    result.previous_best >= 0 && result.previous_best <= 5 && result.awarded_medals >= 0 &&
+                    result.awarded_medals <= 50 && (result.stars > 0) == *s.battle->battle.player_won &&
+                    (result.stars > 0 || result.awarded_medals == 0),
+                "Invalid campaign settlement receipt");
+    }
     const auto &hq = s.battle ? s.battle->headquarters : s.idle_headquarters;
     require(hq.medals >= 0 && hq.commander_roster.size() <= static_cast<std::size_t>(s.unlocked_commander_slots),
             "Invalid career medals or roster capacity");
@@ -438,7 +463,7 @@ std::vector<std::byte> encode_career_save(const runtime::CareerState &state, std
     require(generation > 0, "Career generation must be positive");
     Writer w;
     w.bytes.insert(w.bytes.end(), career_magic.begin(), career_magic.end());
-    w(std::uint32_t{1}, generation, state);
+    w(std::uint32_t{2}, generation, state);
     w(checksum(w.bytes));
     require(w.bytes.size() <= maximum_save_bytes, "Career save exceeds size limit");
     return std::move(w.bytes);
@@ -452,14 +477,14 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     std::uint32_t version;
     Reader header(bytes.subspan(8, 4));
     header(version);
-    if (version != 1)
+    if (version != 1 && version != 2)
         throw SaveError(SaveErrorKind::incompatible, "Unsupported independent career version");
     std::uint32_t expected_crc;
     Reader trailer(bytes.last(4));
     trailer(expected_crc);
     if (checksum(bytes.first(bytes.size() - 4)) != expected_crc)
         corrupt("Career save checksum mismatch");
-    // Career v1 embeds the already qualified battle schema v2.
+    // Both career versions embed the unchanged battle schema v2.
     Reader r(bytes.subspan(12, bytes.size() - 16), 2);
     SavedCareer saved{};
     saved.format_version = version;
@@ -470,6 +495,8 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     try {
         r(saved.state.badges, saved.state.unlocked_commander_slots, saved.state.idle_headquarters,
           saved.state.battle, saved.state.battle_slot);
+        if (version >= 2)
+            r(saved.state.campaign, saved.state.active_campaign_file, saved.state.campaign_result);
         if (!r.ended() || !saved.generation)
             corrupt("Invalid career save framing");
         validate_career_state(saved.state, definitions);

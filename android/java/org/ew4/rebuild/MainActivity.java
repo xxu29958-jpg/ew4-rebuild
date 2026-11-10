@@ -17,7 +17,7 @@ public final class MainActivity extends Activity {
     static { System.loadLibrary("ew4_android"); }
     private static native String nativeInitialize(AssetManager assets, String files);
     private static native String nativeCountries(String file);
-    private static native String nativeStart(String file, int player);
+    private static native String nativeStart(String file, int player, boolean development);
     private static native String nativeResume(String slot);
     private static native String nativeAction(int action, int value);
     private static native String nativeRecruit(int id);
@@ -31,6 +31,7 @@ public final class MainActivity extends Activity {
     private MapView map;
     private boolean busy, visible, dialogShowing, aiPaused;
     private String lastSlot = "";
+    private String shownResult = "";
     private volatile String lifecycleSaveError = "";
     private final Runnable aiStep = () -> {
         if (visible && !busy && !aiPaused && snapshot.optBoolean("ai") && snapshot.optInt("prompt") == 0)
@@ -224,6 +225,25 @@ public final class MainActivity extends Activity {
         detail.setText(info);
         if (next.getInt("ended") >= 0) {
             status.append(next.getInt("ended") == 1 ? "　胜利" : "　战败");
+            JSONObject result = next.optJSONObject("campaignResult");
+            String session = next.optString("session");
+            if (result != null) {
+                String summary = "本次 " + result.optInt("stars") + " 星 · 历史最佳 " +
+                                 Math.max(result.optInt("stars"), result.optInt("previousBest")) + " 星 · 获得 " +
+                                 result.optInt("medals") + " 勋章";
+                detail.setText(summary + "　总部进度已保存");
+                if (visible && !dialogShowing && !shownResult.equals(session)) {
+                    shownResult = session;
+                    dialogShowing = true;
+                    new AlertDialog.Builder(this)
+                        .setTitle(next.getInt("ended") == 1 ? "战役胜利" : "战役结束")
+                        .setMessage(summary)
+                        .setPositiveButton("战役地图", (d, w) -> showCampaignLines())
+                        .setNegativeButton("留在战场", (d, w) -> {})
+                        .setOnDismissListener(d -> dialogShowing = false)
+                        .show();
+                }
+            }
             return;
         }
         if (next.getInt("prompt") != 0 && !dialogShowing && visible) {
@@ -241,9 +261,9 @@ public final class MainActivity extends Activity {
         }
     }
     private void showScenarios() {
-        String[] categories = {"战役", "征服", "教程与其他", "历史战斗", "返回当前总部进度"};
+        String[] categories = {"战役", "征服", "教程与其他", "历史战斗", "返回当前总部进度", "全部内容试玩"};
         new AlertDialog.Builder(this)
-            .setTitle("选择模式 · 开发版本关卡入口")
+            .setTitle("选择模式")
             .setItems(categories,
                       (dialog, which) -> {
                           if (which == 4) {
@@ -254,13 +274,17 @@ public final class MainActivity extends Activity {
                               showSavedGames();
                               return;
                           }
+                          if (which == 0) {
+                              showCampaignLines();
+                              return;
+                          }
                           ArrayList<JSONObject> items = new ArrayList<>();
                           ArrayList<String> labels = new ArrayList<>();
                           for (int i = 0; i < scenarios.length(); i++) {
                               JSONObject item = scenarios.optJSONObject(i);
                               String file = item.optString("file");
                               int category = file.startsWith("campaign") ? 0 : file.startsWith("conquest") ? 1 : 2;
-                              if (category == which) {
+                              if (category == which || (which == 5 && category == 0)) {
                                   items.add(item);
                                   labels.add(label("scenarios", file, item.optString("title", file)));
                               }
@@ -273,7 +297,64 @@ public final class MainActivity extends Activity {
                                             if (which == 1)
                                                 chooseCountry(file);
                                             else
-                                                start(file, -1);
+                                                start(file, -1, which == 5);
+                                        })
+                              .show();
+                      })
+            .show();
+    }
+    private void showCampaignLines() {
+        JSONArray campaigns = snapshot.optJSONArray("campaigns");
+        if (campaigns == null) {
+            error("战役进度尚未加载");
+            return;
+        }
+        String[] names = new String[6];
+        boolean[] unlocked = new boolean[6];
+        int[] stars = new int[6];
+        HashSet<String> counted = new HashSet<>();
+        for (int i = 0; i < campaigns.length(); i++) {
+            JSONObject item = campaigns.optJSONObject(i);
+            int line = item.optInt("line");
+            unlocked[line] = item.optBoolean("lineUnlocked");
+            if (counted.add(line + ":" + item.optInt("mission")))
+                stars[line] += item.optInt("stars");
+        }
+        for (int line = 0; line < 6; line++)
+            names[line] = label("campaignLines", Integer.toString(line), "战役 " + (line + 1)) + " · " +
+                          stars[line] + " 星" + (unlocked[line] ? "" : " · 未解锁");
+        new AlertDialog.Builder(this)
+            .setTitle("战役进度")
+            .setItems(names,
+                      (d, line) -> {
+                          if (!unlocked[line]) {
+                              error(line == 2 ? "完成帝国雄鹰或反法同盟战役后解锁" : "完成前一战役后解锁");
+                              return;
+                          }
+                          ArrayList<JSONObject> items = new ArrayList<>();
+                          ArrayList<String> titles = new ArrayList<>();
+                          for (int i = 0; i < campaigns.length(); i++) {
+                              JSONObject item = campaigns.optJSONObject(i);
+                              if (item.optInt("line") != line || item.optBoolean("hidden"))
+                                  continue;
+                              items.add(item);
+                              String file = item.optString("file");
+                              titles.add(
+                                  (item.optInt("mission") + 1) + ". " + label("scenarios", file, file) + " · " +
+                                  (item.optString("country").isEmpty() ? "" : item.optString("country") + " · ") +
+                                  item.optInt("stars") + " 星" +
+                                  (item.optBoolean("available") ? "" : " · 未解锁"));
+                          }
+                          new AlertDialog.Builder(this)
+                              .setTitle(names[line])
+                              .setItems(titles.toArray(new String[0]),
+                                        (dialog, index) -> {
+                                            JSONObject item = items.get(index);
+                                            if (!item.optBoolean("available")) {
+                                                error("完成此前关卡后解锁");
+                                                return;
+                                            }
+                                            start(item.optString("file"), -1);
                                         })
                               .show();
                       })
@@ -335,9 +416,10 @@ public final class MainActivity extends Activity {
             });
         });
     }
-    private void start(String file, int player) {
+    private void start(String file, int player) { start(file, player, false); }
+    private void start(String file, int player, boolean development) {
         aiPaused = false;
-        submit(() -> nativeStart(file, player), true);
+        submit(() -> nativeStart(file, player, development), true);
     }
     private void showHeadquarters() {
         JSONObject hq = snapshot.optJSONObject("headquarters");
