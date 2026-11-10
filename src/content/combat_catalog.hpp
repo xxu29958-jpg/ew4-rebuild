@@ -11,20 +11,13 @@ namespace ew4::content {
 
 using ArmyProfile = rules::ArmyProfile;
 
-struct CommanderProfile {
-    std::int32_t rank;
-    std::int32_t nobility_rank;
-    std::int32_t training;
-    std::array<std::int32_t, 7> abilities;
-    std::array<std::int32_t, 2> items;
-};
+using CommanderProfile = rules::CommanderProfile;
 
 // Verified combat content only. Scenario/HQ progression, graphics, events and
 // economy still need their own consumers; this is not a whole-game catalog.
 struct CombatCatalog {
     rules::CombatDefinitions definitions;
     using ArmySet = rules::CombatDefinitions::ArmySet;
-    std::map<std::int32_t, CommanderProfile> commander_profiles;
     // Map terrain ID -> tile variant -> original XML n (default 1).
     std::map<std::int32_t, std::vector<std::int32_t>> terrain_variant_counts;
 

@@ -1,6 +1,7 @@
 #include "content/combat_position.hpp"
 #include "reference/binary.hpp"
 #include "rules/morale.hpp"
+#include "rules/commander_assignment.hpp"
 #include "rules/unit_turn.hpp"
 
 #include <algorithm>
@@ -23,25 +24,10 @@ int checked_int(std::int64_t value, const char* field) {
     return static_cast<int>(value);
 }
 
-void rescale_strength(CombatUnitSnapshot& unit, int maximum) {
-    if (unit.maximum_strength <= 0 || maximum <= 0 || unit.strength < 0) {
-        throw std::invalid_argument("Invalid strength for original load conversion");
-    }
-    if (unit.maximum_strength != maximum) {
-        // Preserve both original truncations. Combining ratios loses the
-        // observed load-only HP loss. Reject overflow instead of C++ UB.
-        const auto product = checked_int(std::int64_t{unit.strength} * maximum, "strength conversion");
-        unit.strength = product / unit.maximum_strength;
-        unit.maximum_strength = maximum;
-    }
-    unit.strength = std::min(unit.strength, maximum);
-}
-
 CombatUnitSnapshot initialize_unit(const reference::ArmyRecord& record, const reference::CountryRecord& country,
                                    const CombatCatalog& catalog) {
     const auto* profile = catalog.find_army(country.army_country_name(), record.type_index(), record.grade());
     if (!profile) throw std::invalid_argument("Army definition absent for country/type/grade");
-    const auto& definition = catalog.definitions.armies.at(profile->definition_index);
     CombatUnitSnapshot unit{profile->definition_index, record.stored_strength(), record.stored_max_strength(),
                             binary::i8(record.raw[14]), binary::i8(record.raw[12]), binary::i8(record.raw[27]), {}};
     unit.movement = binary::i8(record.raw[13]);
@@ -60,22 +46,10 @@ CombatUnitSnapshot initialize_unit(const reference::ArmyRecord& record, const re
     unit.death_event = binary::i8(record.raw[26]);
     unit.facing_positive = byte(record.raw[21]) != 0;
     unit.attack_available_cached = byte(record.raw[25]) != 0;
-    rescale_strength(unit, definition.base_strength);
-    if (record.commander_id() >= 0) {
-        if (byte(record.raw[18]) != 0) throw std::invalid_argument("HQ commander source is not implemented");
-        const int id = record.commander_id();
-        unit.commander = catalog.make_scenario_commander(id);
-        const int maximum = checked_int(std::int64_t{definition.base_strength} + commander_strength_bonus(unit), "commander HP");
-        rescale_strength(unit, maximum);
+    if (record.commander_id() >= 0 && byte(record.raw[18]) != 0) {
+        throw std::invalid_argument("HQ commander source is not implemented");
     }
-    // Attachment resets any positive movement to the full definition value,
-    // even with no commander. Spent or negative saved movement is not refilled.
-    if (unit.movement > 0) {
-        unit.movement = definition.movement;
-        if (unit.movement > 0 && unit.commander) {
-            unit.movement = checked_int(std::int64_t{unit.movement} + commander_movement_bonus(unit, catalog.definitions), "unit movement");
-        }
-    }
+    attach_scenario_commander(unit, catalog.definitions, record.commander_id());
     unit.movement = std::max(unit.movement, 0);
     // Neighborhood situation starts at zero on original load. Reuse the same
     // writer as live morale changes, including duration and skill exemptions.
@@ -178,7 +152,7 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
         if (construction != 255) {
             const auto& levels = catalog.definitions.construction_avoid.at(construction);
             if (level < 1 || static_cast<std::size_t>(level) > levels.size()) throw std::invalid_argument("Invalid construction level");
-            tile.construction = ConstructionSnapshot{construction, level, binary::i8(overlay.raw[8]), byte(overlay.raw[15]) != 0};
+            tile.construction = ConstructionSnapshot{construction, level, binary::i8(overlay.raw[8]), byte(overlay.raw[15]) != 0, byte(overlay.raw[6])};
         }
         const int installation = byte(overlay.raw[9]);
         if (installation != 255) {
@@ -201,6 +175,22 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
 }
 rules::BattleRulesContext initialize_battle_rules(const reference::BattleData& battle, int game_mode, int round) {
     rules::BattleRulesContext result{game_mode, round, battle.header.words[12], battle.header.words[11], {}};
+    for (const auto& raw : battle.unresolved_108) {
+        rules::TavernSnapshot tavern;
+        tavern.count = binary::i32(raw,100);
+        tavern.tile = binary::i32(raw,104);
+        if (tavern.count < 0 || tavern.count > 5) throw std::invalid_argument("Invalid tavern offer count");
+        if (tavern.tile < 0) throw std::invalid_argument("Negative tavern tile");
+        for (std::size_t index = 0; index < tavern.offers.size(); ++index) {
+            const auto offset = index * 20;
+            tavern.offers[index] = {binary::i32(raw,offset), binary::i32(raw,offset + 4),
+                binary::i32(raw,offset + 8), binary::i32(raw,offset + 12), binary::i32(raw,offset + 16)};
+        }
+        const auto found = std::find_if(result.taverns.begin(),result.taverns.end(),
+            [&](const auto& existing) { return existing.tile == tavern.tile; });
+        if (found == result.taverns.end()) result.taverns.push_back(tavern);
+        else *found = tavern; // Get-or-create by tile; duplicate load overwrites in place.
+    }
     for (const auto& raw : battle.unresolved_44) {
         rules::TriggerEventSnapshot event;
         event.id = binary::i32(raw,0);

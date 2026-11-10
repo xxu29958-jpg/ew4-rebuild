@@ -23,6 +23,8 @@ add_library(ew4_rules STATIC
     src/rules/card_action.cpp
     src/rules/ai_production.cpp
     src/rules/ai_production_plan.cpp
+    src/rules/commander_assignment.cpp
+    src/rules/ai_plan.cpp
     src/rules/movement.cpp
     src/rules/movement_action.cpp
     src/rules/territory.cpp
@@ -65,6 +67,13 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(tavern-test tests/tavern_test.cpp)
+    target_link_libraries(tavern-test PRIVATE ew4_content)
+    add_test(NAME tavern-command-and-loading COMMAND tavern-test)
+    set(EW4_TAVERN_MATRIX "" CACHE FILEPATH "Private original tavern purchase and AI observations")
+    if(EW4_TAVERN_MATRIX)
+        add_test(NAME original-tavern COMMAND tavern-test "${EW4_TAVERN_MATRIX}")
+    endif()
     add_executable(production-plan-test tests/production_plan_test.cpp)
     target_link_libraries(production-plan-test PRIVATE ew4_content)
     add_test(NAME production-plan-purchase-integration COMMAND production-plan-test)

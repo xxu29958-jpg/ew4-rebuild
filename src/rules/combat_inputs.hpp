@@ -28,6 +28,14 @@ struct ArmyDefinition {
     std::int32_t consumption = 0;
 };
 
+struct CommanderProfile {
+    std::int32_t rank;
+    std::int32_t nobility_rank;
+    std::int32_t training;
+    std::array<std::int32_t, 7> abilities;
+    std::array<std::int32_t, 2> items;
+};
+
 struct CommanderDefinition { std::array<std::int32_t, 4> skills; };
 struct DialogueDefinition {
     std::int32_t commander;
@@ -70,6 +78,7 @@ struct CombatDefinitions {
     std::map<std::string, ArmySet, std::less<>> army_sets;
     std::map<std::string, std::string, std::less<>> army_aliases;
     std::map<std::int32_t, CommanderDefinition> commanders;
+    std::map<std::int32_t, CommanderProfile> commander_profiles;
     std::map<std::int32_t, ItemDefinition> items;
     std::map<std::int32_t, std::int32_t> terrain_type_by_id;
     std::map<std::int32_t, DefensePenalties> terrain_penalties;
@@ -168,6 +177,7 @@ struct ConstructionSnapshot {
     std::int32_t level;
     std::int32_t capital_id = -1; // +0x18 / overlay signed byte8.
     bool used = false; // +0x1c / overlay byte15; begin clears.
+    std::int32_t facility = 0; // +0x10 / overlay unsigned byte6; 3 enables tavern commands.
 };
 struct CombatTileSnapshot {
     bool active = false;

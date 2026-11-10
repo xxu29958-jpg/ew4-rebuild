@@ -1,0 +1,21 @@
+#pragma once
+
+#include "rules/battle_outcome.hpp"
+#include "rules/headquarters.hpp"
+
+namespace ew4::rules {
+
+CommanderSnapshot make_scenario_commander(const CombatDefinitions& definitions, int id);
+// Original scenario attachment, also used while loading. Retains the two HP
+// truncations and resets only positive movement. HQ ownership is not inferred.
+void attach_scenario_commander(CombatUnitSnapshot& unit, const CombatDefinitions& definitions, int id);
+
+int ready_tavern_offers(const TavernSnapshot& tavern, int round);
+// Command 9: building facility, selected offer, unlock round and balances are
+// checked against current state. Charges the tile owner; AI pays nothing.
+// The caller's legal-target/UI checks and profile persistence are separate.
+bool execute_tavern_purchase(CombatSnapshot& position, const CombatDefinitions& definitions,
+                            BattleRulesContext& battle, HeadquartersState& headquarters,
+                            int target, int offer_index);
+
+} // namespace ew4::rules

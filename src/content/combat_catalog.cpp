@@ -1,4 +1,5 @@
 #include "content/combat_catalog.hpp"
+#include "rules/commander_assignment.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -46,12 +47,7 @@ const ArmyProfile* CombatCatalog::find_army(std::string_view country, std::int32
 }
 
 rules::CommanderSnapshot CombatCatalog::make_scenario_commander(std::int32_t id) const {
-    const auto& profile = commander_profiles.at(id);
-    const auto& skills = definitions.commanders.at(id).skills;
-    const auto active = static_cast<std::int32_t>(std::count_if(skills.begin(), skills.end(), [](int skill) { return skill >= 0; }));
-    // Original initializer counts nonnegative slots. Skill consumers then inspect
-    // a prefix of that length; do not compact or reorder noncontiguous slots.
-    return {id, profile.abilities, active, profile.items, profile.rank, profile.nobility_rank, false, profile.training};
+    return rules::make_scenario_commander(definitions, id);
 }
 
 CombatCatalog read_combat_catalog(std::istream& stream) {
@@ -112,7 +108,7 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
         for (auto& value : profile.items) value = read<int>(stream);
         require(id >= 0, "Negative commander ID");
         require(definitions.commanders.emplace(id, commander).second, "Duplicate commander ID");
-        result.commander_profiles.emplace(id, profile);
+        definitions.commander_profiles.emplace(id, profile);
     }
     for (int remaining = section(stream, "ITEMS"); remaining > 0; --remaining) {
         const auto id = read<int>(stream);
@@ -230,7 +226,7 @@ CombatCatalog read_combat_catalog(std::istream& stream) {
     expect(stream, "END");
     std::string trailing;
     require(!(stream >> trailing), "Trailing combat catalog data");
-    for (const auto& [id, profile] : result.commander_profiles) {
+    for (const auto& [id, profile] : definitions.commander_profiles) {
         (void)id;
         for (const auto item : profile.items) {
             require(item < 0 || definitions.items.contains(item), "Commander references a missing item");

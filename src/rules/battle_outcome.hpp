@@ -12,6 +12,20 @@ struct TriggerEventSnapshot {
     std::array<char,16> country_name{};
     bool consumed = false;
 };
+struct TavernOffer {
+    std::int32_t commander = -1;
+    std::int32_t money = 0;
+    std::int32_t industry = 0;
+    std::int32_t medals = 0;
+    std::int32_t available_round = 0;
+    bool operator==(const TavernOffer&) const = default;
+};
+struct TavernSnapshot {
+    std::int32_t tile = -1;
+    // Preserve all serialized slots, including inactive trailing prices/rounds.
+    std::array<TavernOffer,5> offers{};
+    std::int32_t count = 0;
+};
 struct BattleRulesContext {
     std::int32_t game_mode = 0;
     std::int32_t round = 1;
@@ -21,6 +35,7 @@ struct BattleRulesContext {
     std::optional<bool> player_won{};
     std::vector<TriggerEventSnapshot> events{};
     std::int32_t collected_medals = 0; // Original CollectMedal battle property.
+    std::vector<TavernSnapshot> taverns{};
 };
 bool country_is_defeated(const CombatSnapshot& position, std::int32_t country);
 std::int32_t country_objective_count(const CombatSnapshot& position, std::int32_t country);

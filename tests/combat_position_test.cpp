@@ -26,7 +26,7 @@ struct Synthetic {
     Synthetic() {
         catalog.definitions.armies.push_back({0, rules::ArmyCategory::infantry, 0, 1, 5, 0, 1, 1, 100, 6, 1});
         catalog.definitions.army_sets["others"][{0, 0}] = {0};
-        catalog.commander_profiles[900] = {2, 1, 0, {0, 0, 0, 0, 0, 0, 3}, {-1, -1}};
+        catalog.definitions.commander_profiles[900] = {2, 1, 0, {0, 0, 0, 0, 0, 0, 3}, {-1, -1}};
         catalog.definitions.commanders[900] = {{-1, -1, -1, -1}};
         catalog.definitions.terrain_type_by_id = {{0, 0}, {2, 3}, {8, 5}};
         catalog.definitions.terrain_movement = {{0, 3}, {2, 4}, {3, 5}, {5, 7}};
@@ -67,7 +67,7 @@ void embedded() {
         put(country.base,156,1);put(country.base,160,3);put(country.base,164,2);
         for (int type = 0; type < 22; ++type) put(country.base,68 + 4 * type,type - 1);
         put(country.base,168,3);
-        economy.catalog.commander_profiles.at(900).training = 4;
+        economy.catalog.definitions.commander_profiles.at(900).training = 4;
         country.saved_extension.emplace();
         auto& extra = *country.saved_extension;
         for (int slot = 0; slot < 47; ++slot) put(extra,56 + slot * 4,slot == 11 ? -1 : slot + 1);
@@ -75,7 +75,7 @@ void embedded() {
         economy.catalog.definitions.construction_avoid[0] = {3};
         economy.battle.tile_overlays.resize(1);
         auto& overlay = economy.battle.tile_overlays[0].raw;
-        overlay[5] = std::byte{1};overlay[8] = std::byte{5};overlay[9] = std::byte{255};overlay[15] = std::byte{1};
+        overlay[5] = std::byte{1};overlay[6] = std::byte{3};overlay[8] = std::byte{5};overlay[9] = std::byte{255};overlay[15] = std::byte{1};
         const auto loaded = economy.load();
         const auto& actual = loaded.countries.at(0);
         require(actual.resources == rules::ResourceAmounts{777,888,999} && actual.income_multiplier == 1.25f
@@ -85,7 +85,7 @@ void embedded() {
         require(actual.transport_technology == 3 && loaded.tiles[0].unit->commander->training == 4,
                 "Transport technology or commander training was not loaded");
         require(actual.turn_started && actual.turn_flag78 && loaded.tiles[0].construction->capital_id == 5
-                && loaded.tiles[0].construction->used,"Saved country/building flags lost");
+                && loaded.tiles[0].construction->used && loaded.tiles[0].construction->facility == 3,"Saved country/building flags lost");
     }
     Synthetic data;
     const auto raw = data.battle.armies[0].raw;
@@ -170,7 +170,7 @@ void embedded() {
     data.battle.armies[0].raw[31] = std::byte{0};
     data.battle.armies[0].raw[22] = std::byte{0};
     data.battle.tile_states.clear();
-    data.catalog.commander_profiles[900].rank = 3;
+    data.catalog.definitions.commander_profiles[900].rank = 3;
     require(data.unit().strength == 118 && data.unit().maximum_strength == 120, "Nonmonotonic rank bonus was normalized");
     data.battle.armies[0].raw[13] = std::byte{0};
     require(data.unit().movement == 0, "Spent movement refilled");
@@ -183,7 +183,7 @@ void embedded() {
     require(data.unit().movement == 7, "Naval skill 18 missing");
     data.catalog.definitions.armies[0].category = rules::ArmyCategory::artillery;
     data.catalog.definitions.commanders[900].skills = {6, -1, -1, -1};
-    data.catalog.commander_profiles[900].items = {50, 51};
+    data.catalog.definitions.commander_profiles[900].items = {50, 51};
     data.catalog.definitions.items[50] = {9, 4, 2};
     data.catalog.definitions.items[51] = {9, 50, 3};
     require(data.unit().movement == 15, "Artillery skill/item movement or target filter differ");
@@ -230,9 +230,9 @@ void embedded() {
     put(data.battle.armies[0].raw, 6, 0, 2);
     rejects(data, "Invalid strength");
     put(data.battle.armies[0].raw, 6, 125, 2);
-    data.catalog.commander_profiles[900].rank = 15;
+    data.catalog.definitions.commander_profiles[900].rank = 15;
     rejects(data, "rank outside");
-    data.catalog.commander_profiles[900].rank = 2;
+    data.catalog.definitions.commander_profiles[900].rank = 2;
     data.world.cells[1][5] = std::byte{99};
     rejects(data, "World tile 1");
     std::cout << "PASS: load rounding, movement, morale, layered terrain, identity and unsupported sources\n";
@@ -331,8 +331,8 @@ void original(char** argv) {
         equal((unit.commander ? unit.commander->definition_id : -1) == general, "Commander identity");
         if (general >= 0) {
             const auto& commander = *unit.commander;
-            equal(catalog.commander_profiles.at(general).rank == read<int>(expected), "Commander rank");
-            equal(catalog.commander_profiles.at(general).nobility_rank == read<int>(expected), "Commander nobility");
+            equal(catalog.definitions.commander_profiles.at(general).rank == read<int>(expected), "Commander rank");
+            equal(catalog.definitions.commander_profiles.at(general).nobility_rank == read<int>(expected), "Commander nobility");
             equal(commander.active_skill_count == read<int>(expected), "Commander active slots");
             for (const auto value : commander.abilities) equal(value == read<int>(expected), "Commander ability");
             for (const auto value : commander.items) equal(value == read<int>(expected), "Commander equipment");

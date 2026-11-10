@@ -1,5 +1,5 @@
 #include "content/combat_catalog.hpp"
-#include "rules/ai_production_plan.hpp"
+#include "rules/ai_plan.hpp"
 #include "rules/card_action.hpp"
 #include "rules/country_turn.hpp"
 #include <fstream>
@@ -162,7 +162,7 @@ void original(const char *catalog_path, const char *matrix_path) {
                 const int card = read(input), source = read(input), intermediate = read(input),
                           destination = read(input), kind = read(input), next = read(input);
                 PlatformRandom random(trial_seed);
-                const auto plan = plan_ai_production(position, definitions, 0, {left, top, 7, 7}, random);
+                const auto plan = plan_ai_action(position, definitions, BattleRulesContext{}, 0, {left, top, 7, 7}, random);
                 const std::string label = "Weighted production trial " + std::to_string(trial);
                 equal(plan.has_value(), exists, label + " presence");
                 if (plan) {

@@ -109,3 +109,5 @@ AI 战术对照配置 `EW4_AI_TACTICS_MATRIX=<绝对路径>/instrumented-19/ai-t
 即时卡牌购买：重新导出v7目录，含明确建筑上限（不能用等级行数代替）。配置 `EW4_CARD_ACTION_MATRIX=<绝对路径>/instrumented-22/card-action-v5.txt` 和 `EW4_COMBAT_CATALOG=<绝对路径>/instrumented-22/combat-catalog-v7.txt`，既有私有输入继续保留。`card-action-test`验证购买失败原子性、招募和后续国家回合；`card-action-test <v7目录> <原版矩阵>`逐项核对放置/结算。当前Windows完整私有配置59项CTest通过；Android构建矩阵变量留空后推送运行，ARM64本次只有构建。范围与失败证据见 [CARD-PURCHASES.md](CARD-PURCHASES.md)。此前v1–v6资格是各自历史记录，不是当前加载器支持的输入版本。
 
 生产计划：复用v7目录，增加 `EW4_PRODUCTION_PLAN_MATRIX=<绝对路径>/instrumented-23/production-plan-v2.txt`。`production-plan-test`执行计划→实际购买→后续计划的内嵌集成；`production-plan-test <v7目录> <原版矩阵>`对照六类计划和真实原入口的生产分派。完整私有配置61项CTest；Android构建该变量留空，再推送独立程序、目录与矩阵运行。取证脚本、受控原对象、构建命令及日志冻结于对应私有现场的harnesses/与收据，不把原库加入CMake依赖。范围见 [AI-PRODUCTION.md](AI-PRODUCTION.md)。
+
+酒馆/场景将领验证：`tavern-test`执行内嵌加载、失败原子性和规划/购买集成；`tavern-test <原观察矩阵>`执行EW4-TAVERN 1格式对照，CMake变量`EW4_TAVERN_MATRIX`。当前私有输入为instrumented-24/tavern-v1.txt，完整Windows配置为63项CTest。共享将领加载改动复用既有真实整图夹具；Android独立程序不加载原厂SO。证据和剩余边界见[TAVERN-COMMANDERS.md](TAVERN-COMMANDERS.md)。
