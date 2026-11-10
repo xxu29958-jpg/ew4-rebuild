@@ -199,12 +199,56 @@ void compare_state(std::istream& input, const CombatSnapshot& state, const Comba
     validate_territory_order(state);
 }
 
-void natural(char** argv) {
+void natural_outcome(const char* filename, const CombatSnapshot& position, BattleRulesContext context) {
+    std::ifstream input(filename);
+    require(input.good(), "Cannot open natural outcome observations");
+    expect(input,"EW4-NATURAL-OUTCOME");
+    require(read<int>(input) == 1, "Unsupported natural outcome fixture");
+    expect(input,"CONTEXT");
+    require(context.game_mode == read<int>(input) && context.round == read<int>(input)
+            && context.round_limit == read<int>(input) && context.victory_mode == read<int>(input),
+            "Loaded battle context differs");
+    expect(input,"FLAGS");
+    require(read<int>(input) == 0 && read<int>(input) == 0 && !context.player_won, "Expected ongoing natural battle");
+    require(count(input,"COUNTRIES",100) == static_cast<int>(position.countries.size()), "Natural country count differs");
+    for (const auto& [id,country] : position.countries) {
+        expect(input,"COUNTRY");
+        require(id == read<int>(input) && country.relationship_group == read<int>(input)
+                && country.survival_mode == read<int>(input) && country.ai_controlled == (read<int>(input) != 0),
+                "Natural loaded country rules differ");
+        require(country_is_defeated(position,id) == (read<int>(input) != 0)
+                && country_objective_count(position,id) == read<int>(input), "Natural country predicate differs");
+        require(static_cast<int>(country.territory_order.size()) == read<int>(input), "Natural territory count differs");
+        for (const int tile : country.territory_order) require(tile == read<int>(input), "Natural territory order differs");
+    }
+    const int unit_count = count(input,"UNITS",10000);
+    int compared = 0;
+    for (std::size_t id = 0; id < position.tiles.size(); ++id) {
+        const auto& unit = position.tiles[id].unit;
+        if (!unit) continue;
+        expect(input,"UNIT");
+        require(static_cast<int>(id) == read<int>(input) && unit->objective == read<int>(input)
+                && unit->fort_cooldown == read<int>(input), "Natural unit objective/cooldown differs");
+        ++compared;
+    }
+    require(compared == unit_count, "Natural unit count differs");
+    expect(input,"RESULT");
+    const bool ended = refresh_battle_result(position,context);
+    require(ended == (read<int>(input) != 0) && context.player_won.has_value() == (read<int>(input) != 0)
+            && context.player_won.value_or(false) == (read<int>(input) != 0), "Natural battle outcome differs");
+    expect(input,"END");
+    input >> std::ws;
+    require(input.eof(), "Trailing natural outcome content");
+    std::cout << "Loaded and moved natural position: five country predicates, 31 unit fields and battle outcome matched\n";
+}
+
+void natural(int argc, char** argv) {
     std::ifstream input(argv[1]), catalog_input(argv[2]);
     require(input.is_open() && catalog_input.is_open(), "Cannot open natural replay inputs");
     const auto catalog = ew4::content::read_combat_catalog(catalog_input);
     const auto world = ew4::reference::read_world_map(ew4::tools::read_file(argv[3]));
-    const auto battle = ew4::reference::read_saved_battle(ew4::tools::read_file(argv[4])).battle;
+    const auto saved = ew4::reference::read_saved_battle(ew4::tools::read_file(argv[4]));
+    const auto& battle = saved.battle;
     auto position = ew4::content::initialize_combat_snapshot(battle, world, catalog);
     validate_territory_order(position);
     expect(input, "EW4-MOVEMENT-ACTION"); require(read<int>(input) == 1, "Wrong fixture version");
@@ -228,14 +272,19 @@ void natural(char** argv) {
     }
     expect(input, "END"); input >> std::ws; require(input.eof(), "Unexpected trailing fixture content");
     std::cout << "Two natural commands: all 441 active tiles, 31 units, 5 ordered territory lists and route/claims matched before/after\n";
+    if (argc == 6) {
+        const auto context = ew4::content::initialize_battle_rules(battle,
+            static_cast<int>(saved.header.game_mode),static_cast<int>(saved.header.game_round));
+        natural_outcome(argv[5],position,context);
+    }
 }
 }
 
 int main(int argc, char** argv) {
     try {
         if (argc == 1) embedded();
-        else if (argc == 5) natural(argv);
-        else throw std::invalid_argument("Usage: movement-action-test [observations catalog world initial-save]");
+        else if (argc == 5 || argc == 6) natural(argc,argv);
+        else throw std::invalid_argument("Usage: movement-action-test [observations catalog world initial-save [outcome-observations]]");
         std::cout << "Movement action checks passed\n";
         return 0;
     } catch (const std::exception& error) {

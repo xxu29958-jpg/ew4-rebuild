@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rules/movement.hpp"
+#include "rules/territory.hpp"
 
 namespace ew4::rules {
 
@@ -19,13 +20,6 @@ enum class MovementStatus {
     commander_capture_required
 };
 
-struct TerritoryChange {
-    std::int32_t tile;
-    std::optional<std::int32_t> before;
-    std::optional<std::int32_t> after;
-    bool operator==(const TerritoryChange&) const = default;
-};
-
 struct MovementResult {
     MovementStatus status;
     std::vector<std::int32_t> path{};
@@ -33,10 +27,6 @@ struct MovementResult {
     std::vector<std::int32_t> morale_changes{};
     std::optional<std::int32_t> unsupported_tile{};
 };
-
-// Validate the ordered ownership index before any mutation. Missing, duplicate
-// and stale entries fail, rather than silently rebuilding historical order.
-void validate_territory_order(const CombatSnapshot& position);
 
 // Execute a stationary-to-stationary move using the authoritative position.
 // Source ownership, movement, panic, occupancy and current reachability are

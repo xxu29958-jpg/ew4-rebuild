@@ -1,0 +1,25 @@
+#pragma once
+#include "rules/territory.hpp"
+
+namespace ew4::rules {
+struct BattleRulesContext {
+    std::int32_t game_mode = 0;
+    std::int32_t round = 1;
+    std::int32_t round_limit = 0;
+    std::int32_t victory_mode = 0; // Zero enables objectives as well as elimination.
+    // Ongoing checks preserve an existing result, matching the original writer.
+    std::optional<bool> player_won{};
+};
+bool country_is_defeated(const CombatSnapshot& position, std::int32_t country);
+std::int32_t country_objective_count(const CombatSnapshot& position, std::int32_t country);
+struct CountryDefeatResult {
+    std::vector<std::int32_t> removed_units{};
+    std::vector<TerritoryChange> territory_changes{};
+};
+// The caller decides when defeat applies. Removes units, transfers land and
+// buildings, releases empty sea. No kill/resource awards, morale or victory.
+CountryDefeatResult transfer_defeated_country(CombatSnapshot& position, std::int32_t country,
+                                             std::optional<std::int32_t> recipient);
+// Outcome flags only, not dialogs/rewards/stars or next-scene transitions.
+bool refresh_battle_result(const CombatSnapshot& position, BattleRulesContext& context);
+} // namespace ew4::rules

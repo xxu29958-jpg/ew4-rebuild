@@ -56,6 +56,7 @@ CombatUnitSnapshot initialize_unit(const reference::ArmyRecord& record, const re
     unit.behavior = byte(record.raw[20]);
     unit.pending_behavior = byte(record.raw[30]);
     unit.behavior_round = binary::i16(record.raw,28);
+    unit.objective = binary::i8(record.raw[19]);
     rescale_strength(unit, definition.base_strength);
     if (record.commander_id() >= 0) {
         if (byte(record.raw[18]) != 0) throw std::invalid_argument("HQ commander source is not implemented");
@@ -125,6 +126,7 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
         if (!std::isfinite(defense)) throw std::invalid_argument("Nonfinite country defense bonus");
         result.countries.emplace(checked_int(static_cast<std::int64_t>(id), "country key"),
                                  CombatCountrySnapshot{binary::i32(record.base, 16), record.control_word() != 0, defense, binary::i32(record.base, 176)});
+        result.countries.at(static_cast<int>(id)).survival_mode = binary::i32(record.base, 20);
     }
     const auto& header = battle.header;
     for (int y = 0; y < header.height(); ++y) {
@@ -172,5 +174,8 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
         result.tiles.at(static_cast<std::size_t>(record.tile_id())).fire = binary::i32(record.raw, 4);
     }
     return result;
+}
+rules::BattleRulesContext initialize_battle_rules(const reference::BattleData& battle, int game_mode, int round) {
+    return {game_mode, round, battle.header.words[12], battle.header.words[11], {}};
 }
 } // namespace ew4::content

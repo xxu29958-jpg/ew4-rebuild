@@ -1,0 +1,116 @@
+#include "rules/battle_outcome.hpp"
+#include <array>
+#include <stdexcept>
+#include <utility>
+
+namespace ew4::rules {
+namespace {
+bool defeated(const CombatSnapshot& position, const CombatCountrySnapshot& country) {
+    const bool units_sustain_country = country.survival_mode == 1 || country.survival_mode == 2;
+    const bool buildings_sustain_country = country.survival_mode == 0 || country.survival_mode == 2;
+    for (const int id : country.territory_order) {
+        const auto& tile = position.tiles.at(static_cast<std::size_t>(id));
+        if (units_sustain_country && tile.unit) return false;
+        if (buildings_sustain_country && tile.construction && tile.construction->type != 4) return false;
+    }
+    return true;
+}
+int objectives(const CombatSnapshot& position, const CombatCountrySnapshot& country) {
+    int result = 0;
+    for (const int id : country.territory_order) {
+        const auto& tile = position.tiles.at(static_cast<std::size_t>(id));
+        if (tile.objective == 1) ++result;
+        if (tile.unit && tile.unit->objective == 1) ++result;
+    }
+    return result;
+}
+}
+bool country_is_defeated(const CombatSnapshot& position, int country) {
+    validate_territory_order(position);
+    return defeated(position, position.countries.at(country));
+}
+int country_objective_count(const CombatSnapshot& position, int country) {
+    validate_territory_order(position);
+    return objectives(position, position.countries.at(country));
+}
+CountryDefeatResult transfer_defeated_country(CombatSnapshot& position, int country, std::optional<int> recipient) {
+    validate_territory_order(position);
+    if (recipient == country) throw std::invalid_argument("Defeated country cannot receive its own transfer");
+    if (recipient && !position.countries.contains(*recipient)) throw std::invalid_argument("Unknown defeat recipient");
+    const auto ordered = position.countries.at(country).territory_order;
+    auto next = position;
+    CountryDefeatResult result;
+    for (const int id : ordered) {
+        auto& tile = next.tiles.at(static_cast<std::size_t>(id));
+        if (tile.unit) {
+            result.removed_units.push_back(id);
+            tile.unit.reset();
+        }
+        auto owner = recipient;
+        if (tile.terrain_id == 1 && !tile.construction) owner.reset();
+        const auto change = change_territory_owner(next, id, owner);
+        if (change) result.territory_changes.push_back(*change);
+    }
+    validate_territory_order(next);
+    position = std::move(next);
+    return result;
+}
+bool refresh_battle_result(const CombatSnapshot& position, BattleRulesContext& context) {
+    validate_territory_order(position);
+    const auto finish = [&](bool won) {
+        context.player_won = won;
+        return true;
+    };
+    if ((context.game_mode == 1 || context.game_mode == 2) && context.round > context.round_limit) {
+        return finish(false);
+    }
+    std::array<int,4> human{}, ai{}, goals{};
+    int human_total = 0;
+    int ai_total = 0;
+    int last_human_group = 0;
+    int local_group = 0;
+    // Country IDs are record ordinals; do not reorder by relationship group.
+    for (const auto& [id,country] : position.countries) {
+        (void)id;
+        const int group = country.relationship_group;
+        const bool alive = !defeated(position, country);
+        if (!country.ai_controlled) {
+            last_human_group = group; // Includes eliminated human countries.
+            if (context.game_mode == 3 && country.local_player) local_group = group;
+            if (alive) ++human_total;
+        } else if (alive) {
+            ++ai_total;
+        }
+        if (alive && group >= 1 && group <= 3) {
+            const auto index = static_cast<std::size_t>(group);
+            if (country.ai_controlled) ++ai[index];
+            else ++human[index];
+            goals[index] += objectives(position, country);
+        }
+    }
+    if (context.game_mode == 3) {
+        if (local_group < 1 || local_group > 3) return finish(false);
+        if (human[static_cast<std::size_t>(local_group)] == 0) return finish(false);
+        for (int group = 1; group <= 3; ++group) {
+            if (group != local_group && human[static_cast<std::size_t>(group)] > 0) return false;
+        }
+        return finish(true);
+    }
+    if (human_total == 0) return finish(false);
+    if (ai_total == 0) return finish(true);
+    if (last_human_group < 1 || last_human_group > 3) return false;
+    int opposing_ai = 0;
+    int opposing_goals = 0;
+    for (int group = 1; group <= 3; ++group) {
+        if (group != last_human_group) {
+            opposing_ai += ai[static_cast<std::size_t>(group)];
+            opposing_goals += goals[static_cast<std::size_t>(group)];
+        }
+    }
+    if (opposing_ai == 0) return finish(true);
+    if (context.victory_mode != 0) return false;
+    if (opposing_goals == 0) return finish(true);
+    if (goals[static_cast<std::size_t>(last_human_group)] == 0) return finish(false);
+    return false;
+}
+} // namespace ew4::rules

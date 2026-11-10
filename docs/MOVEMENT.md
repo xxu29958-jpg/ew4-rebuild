@@ -70,3 +70,6 @@ Windows Debug 33项CTest通过。Android x86_64、物理手机ARM64执行移动�
 失败材料保留：首个导出器误取国家+0x24为减免，已按既有+0x28证据修正；其后发现未重读原版的内存兵力与C++重读后的舍入不同。保留两组旧观察和v1/v2夹具，改为双方从同一冻结存档加载，再取得`loaded-natural-*`和v3夹具；没有改伤害/加载规则来迁就预期。本次未覆盖槽3/5/6，哈希保持；最终原版停在回合8暂停面板，两次移动未另存，观察会话已分离。
 
 重放：`python tools/export_movement_actions.py <新夹具> <loaded-natural-movement.jsonl> <loaded-natural-capture.jsonl>`，再运行`movement-action-test <夹具> <catalog> <world> <round8.sav>`。CTest增加`EW4_MOVEMENT_ACTION`，复用上文三个加载路径。资格与源码/构建/证据哈希见`evidence/baseline/movement-action-validation.json`。完整缺口继续由[Issue #3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)跟踪。
+# 后续字段修正
+
+2026-11-10，国家/胜负取证查明单位+0x54为目标标记、+0x60为炮台冷却。此前自然移动导出器误取前者作冷却，两次自然样本值均为零，所以旧v3结果未暴露区别。现已修正、补不同值回归，并从同一原始观察另存instrumented-13/movement-actions-v4.txt；旧文件与历史回执保留。当前加载→两次移动→自然国家/胜负查询验证见[BATTLE-OUTCOME.md](BATTLE-OUTCOME.md)及`battle-outcome-validation.json`。

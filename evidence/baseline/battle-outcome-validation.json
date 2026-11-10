@@ -1,0 +1,1160 @@
+{
+  "captured_utc": "2026-11-10T00:34:20.400743+00:00",
+  "base_commit": "e7d14e870f4a90497d92d48e29315952d824398d",
+  "status": "M0 ongoing; country/outcome rules and loaded natural predicate chain qualified, no independent playable APK.",
+  "qualification": {
+    "host_ctest_passed": 36,
+    "devices": [
+      {
+        "serial": "emulator-5582",
+        "abi": "x86_64",
+        "embedded_tests": 3,
+        "generated_matrix_replay": true,
+        "natural_loaded_replay": true
+      },
+      {
+        "serial": "5c52fc22",
+        "abi": "arm64-v8a",
+        "embedded_tests": 3,
+        "generated_matrix_replay": true,
+        "natural_loaded_replay": false
+      }
+    ],
+    "checks": [
+      {
+        "label": "export-cooldown-objective",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "bad-library",
+        "exit_code": 1,
+        "expected_success": false
+      },
+      {
+        "label": "bad-query",
+        "exit_code": 1,
+        "expected_success": false
+      },
+      {
+        "label": "bad-result",
+        "exit_code": 1,
+        "expected_success": false
+      },
+      {
+        "label": "bad-transfer-order",
+        "exit_code": 1,
+        "expected_success": false
+      },
+      {
+        "label": "truncated-matrix",
+        "exit_code": 1,
+        "expected_success": false
+      },
+      {
+        "label": "extra-matrix",
+        "exit_code": 1,
+        "expected_success": false
+      },
+      {
+        "label": "bad-natural-target",
+        "exit_code": 1,
+        "expected_success": false
+      },
+      {
+        "label": "android-x86_64-abi",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-avd",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-new-directory",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-mkdir",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-push-battle-outcome-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-hash-battle-outcome-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-chmod-battle-outcome-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-embedded-battle-outcome-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-dependencies-battle-outcome-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-push-movement-action-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-hash-movement-action-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-chmod-movement-action-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-embedded-movement-action-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-dependencies-movement-action-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-push-combat-position-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-hash-combat-position-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-chmod-combat-position-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-embedded-combat-position-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-dependencies-combat-position-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-push-matrix.txt",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-hash-matrix.txt",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-matrix",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-push-actions.txt",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-hash-actions.txt",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-push-natural.txt",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-hash-natural.txt",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-push-catalog.txt",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-hash-catalog.txt",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-push-europe.bin",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-hash-europe.bin",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-push-initial.sav",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-hash-initial.sav",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-x86_64-natural",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-abi",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-new-directory",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-mkdir",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-push-battle-outcome-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-hash-battle-outcome-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-chmod-battle-outcome-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-embedded-battle-outcome-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-dependencies-battle-outcome-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-push-movement-action-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-hash-movement-action-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-chmod-movement-action-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-embedded-movement-action-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-dependencies-movement-action-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-push-combat-position-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-hash-combat-position-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-chmod-combat-position-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-embedded-combat-position-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-dependencies-combat-position-test",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-push-matrix.txt",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-hash-matrix.txt",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "android-arm64-matrix",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "reference-save-hashes",
+        "exit_code": 0,
+        "expected_success": true
+      },
+      {
+        "label": "reference-pid",
+        "exit_code": 0,
+        "expected_success": true
+      }
+    ],
+    "negative_checks": 7,
+    "exporter_field_regression": true,
+    "saves_unchanged": [
+      "e4e1a28fa8fee579daa8daee04c49aacedc63e8974e2d66b105d6d33cd7e5b51  /data/user/0/com.easytech.ew4/game3.sav",
+      "878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6  /data/user/0/com.easytech.ew4/game5.sav",
+      "316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d  /data/user/0/com.easytech.ew4/game6.sav"
+    ]
+  },
+  "original_observations": {
+    "abi": "x86_64",
+    "country_queries": 480,
+    "battle_result_checks": 3840,
+    "ordered_transfers": 64,
+    "replacement_functions": false,
+    "rng_unchanged": true
+  },
+  "natural": {
+    "initial_save_sha256": "e4e1a28fa8fee579daa8daee04c49aacedc63e8974e2d66b105d6d33cd7e5b51",
+    "moves": [
+      [
+        2786,
+        2943
+      ],
+      [
+        2953,
+        2955
+      ]
+    ],
+    "countries": 5,
+    "units": 31,
+    "outcome": "ongoing",
+    "method": "Read-only country queries and predicate on shallow Battle copy; independent C++ file load and two command replay",
+    "live_result_flags_and_rng_unchanged": true,
+    "captured_state_overrides_in_cpp": false
+  },
+  "retained_failures": [
+    "v1 reference probe passed wrong property object; isolated process SIGSEGV, original process/saves intact",
+    "Old movement exporter conflated target flag and cooldown; fixed offset, new v4 and distinct-value regression"
+  ],
+  "not_qualified": [
+    "Original ARM64 country/outcome function matrix",
+    "Natural terminal victory/defeat sequence",
+    "Foreign arrival and commander capture consumers",
+    "HQ general detachment",
+    "Event/death/turn scheduler",
+    "Complete attack/AI/runtime/UI/persistence",
+    "All modes and M1-M4 acceptance"
+  ],
+  "files": [
+    {
+      "path": "outputs/ew4-rebuild/CMakeLists.txt",
+      "bytes": 16263,
+      "sha256": "6ff0a3eee97e7b139c16763abdefc3b5602bd47177ffd8c9529efce934c507ee"
+    },
+    {
+      "path": "outputs/ew4-rebuild/docs/BATTLE-OUTCOME.md",
+      "bytes": 5853,
+      "sha256": "960052e5cd3e6f5375dc826408a8cf84ea12f812733d96f95240d9e54630b5ce"
+    },
+    {
+      "path": "outputs/ew4-rebuild/docs/MOVEMENT.md",
+      "bytes": 9908,
+      "sha256": "ebaad39d49105d58ea1bc64fc6a91990732ea7ec34ddbb518aa0560b92483758"
+    },
+    {
+      "path": "outputs/ew4-rebuild/docs/STATUS.md",
+      "bytes": 15485,
+      "sha256": "f921eda74aff2df2080b87a4e20f052f014a03edbd70fe4f47d3f5e23ccc547b"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/content/combat_catalog.cpp",
+      "bytes": 9984,
+      "sha256": "f19d7711065263f8619f787ecd08a31d9fafe404384eb50f3c940e261e1ae86d"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/content/combat_catalog.hpp",
+      "bytes": 1504,
+      "sha256": "03c16bab7ffd8404c9297f66a0bb889976d32276aa34119daa15644a4cb61d51"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/content/combat_position.cpp",
+      "bytes": 9849,
+      "sha256": "bc70715027e7c0e121875e14236d68fd1333de0530b77f134380bfcdb4ab798a"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/content/combat_position.hpp",
+      "bytes": 1085,
+      "sha256": "7d66877bbe4a107b9c7698807a4545cd818def58dc610dc87336a511731bb992"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/reference/battle_data.cpp",
+      "bytes": 10171,
+      "sha256": "82e2e7f0923419877886e829602b9f95cc969280ad9ab55db059c3b020cacd6a"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/reference/battle_data.hpp",
+      "bytes": 3207,
+      "sha256": "bf49a1bfc5a2b5cf1ae4776c3327085c3f36c6b214a18ec05ec9b8f843a26eff"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/reference/binary.hpp",
+      "bytes": 1437,
+      "sha256": "6270ca7462929fbf2f8ba909c7dd46fd61c90a4dcd880dac7f9201a726b6f373"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/reference/save_header.cpp",
+      "bytes": 2315,
+      "sha256": "0cf49f51addef66cb7a5231f067226b33cf925d073d8c851e9a6859794e1d639"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/reference/save_header.hpp",
+      "bytes": 1076,
+      "sha256": "cdf3dbc2cdb396e2706fe46165b2fbd1fe22f8fcce5853e8d94bcb59bc8bb900"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/attack_targets.cpp",
+      "bytes": 3558,
+      "sha256": "a13796c08400446ec35ccb948bf8d241cf203c18474a5924468f00fa8c7f237e"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/attack_targets.hpp",
+      "bytes": 1074,
+      "sha256": "0996e2be48f5b3dea530468eb81df1d4b80621cf289940fc87a3171b41a09401"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/battle_outcome.cpp",
+      "bytes": 4994,
+      "sha256": "4491ae3d27b083fb8eeb4bc2be2e643143c973f2c05e5b5dd99018f36fbb5dc7"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/battle_outcome.hpp",
+      "bytes": 1228,
+      "sha256": "1b6dbc9b4dd8a2953f0eff46b08f59cfbcc12006fbcf13dabe45c5be6d01c20f"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/battle_random.cpp",
+      "bytes": 955,
+      "sha256": "4b763260338dd9745373199aa3056fc1448ee628b8d274732a8e14ae9e4ffa7b"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/battle_random.hpp",
+      "bytes": 886,
+      "sha256": "2a49f612c7d318ecc3711a405fc5969ea6f0ecaa8bc7603bf49d46464eee7426"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/combat_inputs.cpp",
+      "bytes": 13280,
+      "sha256": "1ca641e06f9d29b70fd57901ba7a225e49662b9d07e024a5a624562e1bb98a13"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/combat_inputs.hpp",
+      "bytes": 6781,
+      "sha256": "a2582ea48b62bd017fc55ce2160ccc28e5ee83785491ae133fd3857480abbfdc"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/damage.cpp",
+      "bytes": 6052,
+      "sha256": "87c773b4f2b9e794f4639b947ec28801fa4f5cb9ea84fa82d9082047508422ac"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/damage.hpp",
+      "bytes": 2305,
+      "sha256": "d70b016f847b4affd7a694af8f0301384ae832b15e99c08a1cb782c5cce449c3"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/fire.cpp",
+      "bytes": 3628,
+      "sha256": "594c8a6ac518808db3bb80c0bb280a01934d5dfd5bb43a857b93058fec4cd1bd"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/fire.hpp",
+      "bytes": 1132,
+      "sha256": "f38fa4656e32a3f4e6035e3066d02ff581c7664a8429192dc2eecaaed8462924"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/hex_grid.cpp",
+      "bytes": 1802,
+      "sha256": "03ec98ef80cbf767caa1defd606eb02c76bb47b0db69c051512750fc8871dc2b"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/hex_grid.hpp",
+      "bytes": 475,
+      "sha256": "2d628059db6cc0b7c7a0769371b8a4e776ccbe37f5df7bca92e4981118746296"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/morale.cpp",
+      "bytes": 6308,
+      "sha256": "769fce731567ec5c55b0e053fccceec6182d1765b6c4dc98a123c11aaa4edbb4"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/morale.hpp",
+      "bytes": 1651,
+      "sha256": "3ed7dc92c01748ee421c7ae5f6ab51c1b52b78f15cdf17abdbe083faa245941e"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/movement.cpp",
+      "bytes": 6565,
+      "sha256": "615d3849c055e457c7ab46ab45ec777c6ce5389fa793fe4d76770683b1e9bf29"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/movement.hpp",
+      "bytes": 1952,
+      "sha256": "aaafb2dbde7e3745bcf07ff92de5db77730cecafb67e8b2d9cc4c3c35117fa5a"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/movement_action.cpp",
+      "bytes": 4047,
+      "sha256": "644c8079148e108981a6f95517552fbf127139fd9d9328611bed1552c55ead4a"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/movement_action.hpp",
+      "bytes": 1611,
+      "sha256": "51eec568150c1b64368e9ad3ab05f03f0c2e36b57c4f4758e8f6ed2fb02faba8"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/territory.cpp",
+      "bytes": 1935,
+      "sha256": "cdeed396c6bbbfae8923e287dd262cb9aff308ee4e7382b046e2d022de809d28"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/territory.hpp",
+      "bytes": 747,
+      "sha256": "103200a0027116cc9ddf2ee86b6b08da3fe0407cde26177a70a77726ed36f2da"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/unit_progression.cpp",
+      "bytes": 2860,
+      "sha256": "e3162d6a9d99094bce7829abbcd8e516a0b3dfbff39c875a10126a369c69f5f7"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/unit_progression.hpp",
+      "bytes": 987,
+      "sha256": "f8064b132dccd66a695d6870354fb48d03cc1e27b742b56c54bf5aa9063bfdf0"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/unit_turn.cpp",
+      "bytes": 7672,
+      "sha256": "824cb38aee4c933beb2c13d88668cb29e0392c3185b9040f4d17cc9f955e7505"
+    },
+    {
+      "path": "outputs/ew4-rebuild/src/rules/unit_turn.hpp",
+      "bytes": 1207,
+      "sha256": "660a81631a88763357e128dedd69b9551f13326dc08758985166b73799225be8"
+    },
+    {
+      "path": "outputs/ew4-rebuild/tests/battle_outcome_test.cpp",
+      "bytes": 10656,
+      "sha256": "8eb5a5f8593c42157d5e384934aca12d3b5fe2283d36130fcecc6c34dcc7bfe9"
+    },
+    {
+      "path": "outputs/ew4-rebuild/tests/combat_position_test.cpp",
+      "bytes": 18316,
+      "sha256": "d56b66d7f209a4be5b384415c979b58050b83be7251555cfe460a502eb7b4a02"
+    },
+    {
+      "path": "outputs/ew4-rebuild/tests/movement_action_test.cpp",
+      "bytes": 16959,
+      "sha256": "4fb6940d383469441e6b7c34f79fbdfaf793084a49dc05ad175e699ede5f5eb0"
+    },
+    {
+      "path": "outputs/ew4-rebuild/tests/movement_export_test.py",
+      "bytes": 1490,
+      "sha256": "7e5981a7df51414fe7de268294005745f180dddcb17fd0ccae757b6fd906f270"
+    },
+    {
+      "path": "outputs/ew4-rebuild/tools/export_movement_actions.py",
+      "bytes": 5690,
+      "sha256": "2cd81d76482fda2886cbde6357287dbeefa3bbb87e414ff2d09af97573f5b22c"
+    },
+    {
+      "path": "outputs/ew4-rebuild/tools/file_bytes.hpp",
+      "bytes": 961,
+      "sha256": "d5e1db655b014787dd6905779509e66faf2e6cf45c1de02a765f2031b35cb825"
+    },
+    {
+      "path": "work/ew4-analysis/phone-20261110-01/assets/europe.bin",
+      "bytes": 64480,
+      "sha256": "cbab47e29b6eeda038a9c529e68298550ed7a7d652b61482eed63181e97c8efa"
+    },
+    {
+      "path": "work/ew4-build/android-arm64/battle-outcome-test",
+      "bytes": 1640560,
+      "sha256": "bfb15ced117b861904a98f4853408591532a6c426e0fe06b1cf8e5424a249b9a"
+    },
+    {
+      "path": "work/ew4-build/android-arm64/combat-position-test",
+      "bytes": 4019240,
+      "sha256": "aa09c3c9b1cc8bce0f1bcf3555b5a002f254806ca1332e41e094db54c0100fee"
+    },
+    {
+      "path": "work/ew4-build/android-arm64/movement-action-test",
+      "bytes": 4640992,
+      "sha256": "2a30727b9a108e081eb9877ffdf7375d2729f7a2c9fdb2c83eeb6cb1238a35ef"
+    },
+    {
+      "path": "work/ew4-build/android-x86_64/battle-outcome-test",
+      "bytes": 1487776,
+      "sha256": "9ba4518a7db459c698d6b5f20866e3c401d19279bb752e8156421314c952645e"
+    },
+    {
+      "path": "work/ew4-build/android-x86_64/combat-position-test",
+      "bytes": 3810608,
+      "sha256": "2298cf479e85c7a9147a2e22127984c0742aa3ec3bca43b8053329142dac974c"
+    },
+    {
+      "path": "work/ew4-build/android-x86_64/movement-action-test",
+      "bytes": 4425928,
+      "sha256": "6ea96ab8f549a55aa5ab4dcbfd3243498b5fe9a9326f8989875ea95cc45c36e6"
+    },
+    {
+      "path": "work/ew4-build/host/Debug/battle-outcome-test.exe",
+      "bytes": 728576,
+      "sha256": "0dc0061032d53d579cb76cd2626779cf9e113ec3b3b6ae1a38184f2f22c2ed54"
+    },
+    {
+      "path": "work/ew4-build/host/Debug/combat-position-test.exe",
+      "bytes": 1239040,
+      "sha256": "b96bf7888a930dbb87d268127d3163c3179c6069a5f1522c7878242cdd816cdd"
+    },
+    {
+      "path": "work/ew4-build/host/Debug/movement-action-test.exe",
+      "bytes": 1332736,
+      "sha256": "3366fc596bf31490f90ff5ca56fe1fe15f05d6292b4bf9c0d089c6ae9db59cc8"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-10/combat-catalog-v3.txt",
+      "bytes": 37787,
+      "sha256": "d593e98ba36efbf2513751868b3d570003cbf88ba9911e901f84794c82f41aa3"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-10/round8.sav",
+      "bytes": 5037,
+      "sha256": "e4e1a28fa8fee579daa8daee04c49aacedc63e8974e2d66b105d6d33cd7e5b51"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-12/loaded-natural-capture.jsonl",
+      "bytes": 256654,
+      "sha256": "33e2acdac961e5a87641fe01380eb2c62a220366c54e5ce925e01a2b654ea7ff"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-12/loaded-natural-movement.jsonl",
+      "bytes": 249031,
+      "sha256": "021eeda5d2beda922628751c9473a92d044152f6a1d3fd8e7f71534f478779e0"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-abi.log",
+      "bytes": 11,
+      "sha256": "93a5f09ca2fe8b37c612145e5749beaf159a7218b686023da3c3c22d9d363327"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-chmod-battle-outcome-test.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-chmod-combat-position-test.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-chmod-movement-action-test.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-dependencies-battle-outcome-test.log",
+      "bytes": 1554,
+      "sha256": "2799bae81e4f3750922a21d05af3c86d91026aa8403a55c8cf24f657911b9e44"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-dependencies-combat-position-test.log",
+      "bytes": 1554,
+      "sha256": "576b861375150a192707b4b04634248e029022b52b2aaa517471c25a436c3316"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-dependencies-movement-action-test.log",
+      "bytes": 1554,
+      "sha256": "d790eec806adbc670c6231ac22ed7291aaf6e5cb5f39f7ffa3bdbfadbb7c44c9"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-embedded-battle-outcome-test.log",
+      "bytes": 66,
+      "sha256": "09a563cf5d3eb6799cbca8ade19d378368406c9f2e213023c9b41b3f8f402384"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-embedded-combat-position-test.log",
+      "bytes": 90,
+      "sha256": "e4073653f404f9418659a552017d845ad50b0ce3f707c11f431935eef233bd82"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-embedded-movement-action-test.log",
+      "bytes": 31,
+      "sha256": "ec82bca2ce46e1b2a27570b79cd415e646d9aa3f465fa568ea64dc4a6eb893e8"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-hash-battle-outcome-test.log",
+      "bytes": 124,
+      "sha256": "3a7fd6b19907c140352565911a1f0ad2455446300543705da79ecd32b2ebffb6"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-hash-combat-position-test.log",
+      "bytes": 125,
+      "sha256": "b2edef4ef6b036b5b1cc68293b7c975a8bffd4ef2b4f4107564f5fcce1cf8294"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-hash-matrix.txt.log",
+      "bytes": 115,
+      "sha256": "49b6b3b29041bfb3badcd10b092b67bbbc751bf241f87af34df90e56fb36bd2d"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-hash-movement-action-test.log",
+      "bytes": 125,
+      "sha256": "6100e4b7a2e1f37a7f17b57dd854f8558985fabe622902bbc9a1eca530a23785"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-matrix.log",
+      "bytes": 157,
+      "sha256": "bdf2f183a41b9364edf472a760b66c63465e896e3d8945571284c5c98f064db8"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-mkdir.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-new-directory.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-push-battle-outcome-test.log",
+      "bytes": 177,
+      "sha256": "f35cf48cc66cbc8775ecb17b86831b2def88c18f35f7636002b315d95c377f5a"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-push-combat-position-test.log",
+      "bytes": 178,
+      "sha256": "6f6f2aacfa08a87f524ec65cb0c54f198f8c4a4277d2dd91ca9867d85d558b00"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-push-matrix.txt.log",
+      "bytes": 183,
+      "sha256": "c81ea22cbcc35623c79c41b0e164f0f56b51249a1bb50fac88d6ab5a13d6b63b"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-arm64-push-movement-action-test.log",
+      "bytes": 178,
+      "sha256": "907627a060b7c692da80af740a2817bd8d2281c2c510120cb02c03dce23852ce"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-abi.log",
+      "bytes": 8,
+      "sha256": "73639484b8886a56b085ee97e76ead4218da03db9c2e5c88dd656c06bca60243"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-avd.log",
+      "bytes": 24,
+      "sha256": "e04b8ae6112aff90be858678e5cafd7a49cf0938f04f40540b5eef892732958f"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-chmod-battle-outcome-test.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-chmod-combat-position-test.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-chmod-movement-action-test.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-dependencies-battle-outcome-test.log",
+      "bytes": 1554,
+      "sha256": "32b69ea7887e9e271b43e3339ac2d23febfe3e050d0ba840fe4f4cad57a159ef"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-dependencies-combat-position-test.log",
+      "bytes": 1554,
+      "sha256": "7a9ef1954e1dedc9eebbc1f3d7b04e0ee17226838cff513657a5f00f00768659"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-dependencies-movement-action-test.log",
+      "bytes": 1554,
+      "sha256": "99442e4f34a564149b6fd41565d5ce4786619dfeda84df080aabd5887aa3033b"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-embedded-battle-outcome-test.log",
+      "bytes": 66,
+      "sha256": "09a563cf5d3eb6799cbca8ade19d378368406c9f2e213023c9b41b3f8f402384"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-embedded-combat-position-test.log",
+      "bytes": 90,
+      "sha256": "e4073653f404f9418659a552017d845ad50b0ce3f707c11f431935eef233bd82"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-embedded-movement-action-test.log",
+      "bytes": 31,
+      "sha256": "ec82bca2ce46e1b2a27570b79cd415e646d9aa3f465fa568ea64dc4a6eb893e8"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-hash-actions.txt.log",
+      "bytes": 116,
+      "sha256": "706bcd9dacb48d9a9c80f929455265c0f2444406853e720d9785faaab80bfc02"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-hash-battle-outcome-test.log",
+      "bytes": 124,
+      "sha256": "e7094c0bc80ce4b4d2c7e59210c950d5014c3670983b550c2354b94bdf2aa044"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-hash-catalog.txt.log",
+      "bytes": 116,
+      "sha256": "845d5b9f5e6d40fa88aca3eba97c39d37b67fc7061e2b74b8f45b1d927144909"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-hash-combat-position-test.log",
+      "bytes": 125,
+      "sha256": "c5d2b9ddaaa4e53d0050e0bc255eec6bf9e8c25bf7c839f097caf206732068b1"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-hash-europe.bin.log",
+      "bytes": 115,
+      "sha256": "0967a52a49219393eea3083f4563223e349420b6d024ca502af6a2b6f10f26a2"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-hash-initial.sav.log",
+      "bytes": 116,
+      "sha256": "1b67648db766af12ab56e5fa04a1019144a90e988db126837b7dbbec8652e406"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-hash-matrix.txt.log",
+      "bytes": 115,
+      "sha256": "49b6b3b29041bfb3badcd10b092b67bbbc751bf241f87af34df90e56fb36bd2d"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-hash-movement-action-test.log",
+      "bytes": 125,
+      "sha256": "c5f7675b14714428830d258a0e3d5ac5ba9e0abab22bce83b6e8e57b1bdea0dc"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-hash-natural.txt.log",
+      "bytes": 116,
+      "sha256": "ee469665ad2a1eeac88f32f9e5ab055311b96d58d89b9a7732cc520b26d03756"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-matrix.log",
+      "bytes": 157,
+      "sha256": "bdf2f183a41b9364edf472a760b66c63465e896e3d8945571284c5c98f064db8"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-mkdir.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-natural.log",
+      "bytes": 253,
+      "sha256": "65940d118801d7db7d213c44249e72d050fdc22f7113062b6213b2e95ef55b3e"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-new-directory.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-push-actions.txt.log",
+      "bytes": 184,
+      "sha256": "f861846551e9e0ec5f101e3f331546c08a101c0f2992bde3322043a537a2deef"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-push-battle-outcome-test.log",
+      "bytes": 178,
+      "sha256": "d0e11b52f292c3fcc2df916a49e1c5c045069a156c8d6f71fb7f0b8515df27a9"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-push-catalog.txt.log",
+      "bytes": 182,
+      "sha256": "39635397915a2987565e27bcc831558f0f119334646343d23e595ae7cf145ba5"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-push-combat-position-test.log",
+      "bytes": 179,
+      "sha256": "2ebb3c5eaa0c1f2f61c79dd2ca6627f48d8e039a7735feec7e5d9a3d4769232f"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-push-europe.bin.log",
+      "bytes": 181,
+      "sha256": "e454f3d9ecf84460c57e9b2033b3d03c10981b564d975f0253c2e0b9a7a836be"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-push-initial.sav.log",
+      "bytes": 169,
+      "sha256": "b0ab7bb52b611ca691a1a62065d1d90799cfb949eacf21bb42bda203a80c8966"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-push-matrix.txt.log",
+      "bytes": 183,
+      "sha256": "b7bbef1645f820342b4f0c196b7e890efa143737d24241d3bf603da63ad9ede7"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-push-movement-action-test.log",
+      "bytes": 179,
+      "sha256": "fb675d23892e922cd557ba758891af79e0ecf3a8ee6009a5071664d908eae349"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/android-x86_64-push-natural.txt.log",
+      "bytes": 180,
+      "sha256": "baad66d965900a277290dcb8dc7c1e76908bafe47a31b47a22da6c4c3c5fb0c2"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/bad-library.log",
+      "bytes": 75,
+      "sha256": "4182b6bfe33019dceebf2ddfba6e30245aa68163e7ff1998ff107301c358b12a"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/bad-library.txt",
+      "bytes": 781681,
+      "sha256": "c0ec39003d7df5aa58736d5d01b745a046fd74baca101dc5e9976f81aa3804da"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/bad-natural-target.log",
+      "bytes": 160,
+      "sha256": "e60cf179a4e068b32d30a60cad6836df5728cc2782cd1fd64a82981ab54a8aaf"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/bad-natural-target.txt",
+      "bytes": 2030,
+      "sha256": "25af93c53ae95561bfaaa9d135dddd706f86dd2e981ab9f5d6b30007331cd745"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/bad-query.log",
+      "bytes": 27,
+      "sha256": "16b7c27edecdaf68fe8202e598adea9fe36e86450a3095880b216f40d74aaaf0"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/bad-query.txt",
+      "bytes": 781681,
+      "sha256": "282fea40fbf6ba501322f5129d13874cc7ab91fa33f87484b260ffc6d33d4c05"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/bad-result.log",
+      "bytes": 22,
+      "sha256": "aefe3c241261fc857b68f3a823b5a364cfdee51e6f7985c89e1393cf37d89486"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/bad-result.txt",
+      "bytes": 781681,
+      "sha256": "2812af9c1ffc74ff308172018077a20f293138d50166e90824897aa1748d10c0"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/bad-transfer-order.log",
+      "bytes": 37,
+      "sha256": "ba77a7d905fb753702b51532a16a9b1a93521a889e34cb65c7221facdc299ccd"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/bad-transfer-order.txt",
+      "bytes": 781681,
+      "sha256": "97a23428dbdf2bc36b4470ed8d2dc9d94fa82e7c586b56e67a690d2999a80d8d"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/export-cooldown-objective.log",
+      "bytes": 103,
+      "sha256": "28464b0f48336c29190108f3310e84354bda82d6e6cef7d722199ea46bf22640"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/extra-matrix.log",
+      "bytes": 26,
+      "sha256": "b18a42aec4eaa4902612d967fdf3d823bf9e5e2f4fb2bbdd7bacab1e7c22ead9"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/extra-matrix.txt",
+      "bytes": 781693,
+      "sha256": "f32398902bb87548c8f03b183ce6ac10b31502c44965696c6a87ed255fd886cf"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/failed-v1/crash-log.txt",
+      "bytes": 11523,
+      "sha256": "b8c09060a5dbfb849f40275cfd8f694d5c563a45436bfd9bb6e4c4566650d11d"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/failed-v1/reference-outcome-probe",
+      "bytes": 1078768,
+      "sha256": "98d1d4f7391e4f07314adfe3fb9538fcb998cafa2e303897adb0a8f187328514"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/failed-v1/reference_outcome_probe.cpp",
+      "bytes": 9662,
+      "sha256": "7114364576b59b4e1c5f17cdbd64655dceec71fac29827539a5d31abc9c06ba7"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/failed-v1/run_outcome_reference.py",
+      "bytes": 2005,
+      "sha256": "765293822c4d543a26a8a259bc78946984098a1dafa05a4ee0f751b55890595b"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/harnesses/qualify_outcome.py",
+      "bytes": 5699,
+      "sha256": "5db728db703ce441964fb4989cfe8d19da2a63085b8409e24b6196ddf09452ef"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/harnesses/query_outcome.js",
+      "bytes": 3128,
+      "sha256": "cd2cb5c9dd433cbe63ce059378426e94531c3732dfb8a5c7e3bf78cf18e1abc8"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/harnesses/query_outcome.py",
+      "bytes": 2463,
+      "sha256": "ef9a06aa3ff602750bdd8ce1050eb0a3c3d3ff948c28c453509fc922cab71e6f"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/harnesses/record_outcome.py",
+      "bytes": 5080,
+      "sha256": "43d6f5942922924289c3d6438479bda7b252cc99f520c1c0d27a73f08c3be5b0"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/harnesses/reference_outcome_probe.cpp",
+      "bytes": 9659,
+      "sha256": "aaaf230790e2bad209e9e24c4811092629047e5545a02fb97f28fdb9d1366f6c"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/harnesses/run_outcome_reference.py",
+      "bytes": 2014,
+      "sha256": "15c2a05e63c4975c64b79152d64b6227dfee8590dd5bcb004f512f631ceb56e3"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/host-ctest.log",
+      "bytes": 37762,
+      "sha256": "733244e36e0ba875b3f829ac98be0e7c5ae6b8fb34967bacdfc0081f7b0557c4"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/movement-actions-v4.txt",
+      "bytes": 62214,
+      "sha256": "c9abb96c5f14e7790b82e8a89285d64a552bc858009790684e924498aedc8949"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/natural-outcome-v1.txt",
+      "bytes": 1987,
+      "sha256": "e6868cc77faaba04e7fb7330a1b0959fd348e5a2aa672dd23b84de67fbdcf2bb"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/natural-outcome.json",
+      "bytes": 9126,
+      "sha256": "24837d81ffe8bc61c46e65772bc73b44bcf80e80bb6c08c85b6e49d6520e6ce5"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/outcome-matrix-v1.txt",
+      "bytes": 12773,
+      "sha256": "740162d1ff8d86c0429aa824b6fb07a73ed3c69f4968e2b96c33608475f254b5"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/outcome-matrix-v2.txt",
+      "bytes": 781681,
+      "sha256": "ac94c7588314223e5254b9528a884e162ff385c82175764fd23d3c80f7ab93cc"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/qualification-summary.json",
+      "bytes": 8670,
+      "sha256": "09513000e08a2ec26f3db92efbf12e11d56e6577cbd9dd6cf92d47d3024851a5"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/reference-outcome-probe",
+      "bytes": 1078768,
+      "sha256": "98d1d4f7391e4f07314adfe3fb9538fcb998cafa2e303897adb0a8f187328514"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/reference-outcome-probe-v2",
+      "bytes": 1078768,
+      "sha256": "5a14018ae724154d7e6a42cf4a04e9357dc6cd4e1727eac4b374c1797bd9c3ce"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/reference-pid.log",
+      "bytes": 7,
+      "sha256": "a06dd3515b9a456967a7bee83b008189bf8811fbf91cd34fa4f6459aafe9485e"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/reference-run.json",
+      "bytes": 679,
+      "sha256": "5ae17d922a7ceaa44e78da656c8d824f959b457c90b097dd602077a5dbe762d7"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/reference-save-hashes.log",
+      "bytes": 321,
+      "sha256": "c2a4d70feb55fd210322ed135ec93c1a8421af4716a548e0c20e07eddb168a45"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/reference-stderr-v2.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/reference-stderr.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/static-country-outcome.txt",
+      "bytes": 42494,
+      "sha256": "37537753ffa80d694e53a91647f7ab7dd75f359de44ac242e34b2c0597ee833e"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/truncated-matrix.log",
+      "bytes": 34,
+      "sha256": "0df1a2d30ebf71ac992784ba873e7299c9112a36b6b712197b65c2cd14333cc4"
+    },
+    {
+      "path": "work/ew4-runtime/instrumented-13/truncated-matrix.txt",
+      "bytes": 781516,
+      "sha256": "0118a8d7c1507a9319ee6cd5462b3c869734a57149db554b48ebefb2f97dd083"
+    }
+  ]
+}

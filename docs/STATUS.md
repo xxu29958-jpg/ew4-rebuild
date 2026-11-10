@@ -42,6 +42,8 @@
 
 - 已新增移动命令检查、源海格释放、沿途占领、抵达本国格和邻格士气更新；有序领土索引与objective/捕获事件字段从文件接入。双方重读同一回合8存档后，连续两次自然移动的441活动格、31支部队已建模字段、5国领土顺序、路径和三格跨境归属变化一致。异国最终抵达及将领建筑捕获仍明确拒绝提交，待国家/事件/奖励接通；动画、撤销和自研保存未接入。见[MOVEMENT.md](MOVEMENT.md)末节。
 
+- 新增国家存续/目标查询、有序败亡转交、战斗结果判定，文件接入存续模式、单位目标和回合上限。原函数隔离矩阵与自研结果一致；同存档加载并重放两次移动后，五国查询、31支单位字段和进行中结果与原版现场一致。完整移动抵达、总部将领解除、死亡/事件和终局界面仍未组合。见[BATTLE-OUTCOME.md](BATTLE-OUTCOME.md)。同时修正移动导出器目标字段与冷却字段混淆，另存v4证据并保留旧回执。
+
 - 既存桥接三包已在全新隔离AVD断网核对八类商品发放、两次进程终止/重启、消费后五名将领与余额保存。战役/征服均实际部署将领、操作、完成敌军回合、保存第二回合、冷启动读档并继续行动。手机三包再次只读哈希复核一致，未改其安装/数据。本地交付位于相邻 `ew4-bridge-verified-20261110/`；详见[BRIDGE-QUALIFICATION.md](BRIDGE-QUALIFICATION.md)，不能当作独立版或全游戏M4验收。
 
 私有源码仓库已经建立并推送首个实现提交 `f05e9c6`。当前唯一工作账本：
@@ -53,7 +55,7 @@
 - [#5 模拟器 Google 服务环境调查](https://github.com/xxu29958-jpg/ew4-rebuild/issues/5)
 - [#6 原版读档将领舍入掉兵](https://github.com/xxu29958-jpg/ew4-rebuild/issues/6)
 
-当前验证：Windows x64 Debug三十三项CTest通过；本轮Android x86_64与手机ARM64执行移动命令/局面两项内嵌测试，x86_64另完成同源文件加载后的两次连续自然命令对照。8项校验负例均失败。两ABI自研测试ELF仅依赖libm/libdl/libc。见 `movement-action-validation.json`；此前移动查询矩阵等回执保留为相应源树历史记录，不把命令行资格当游戏发行验收。
+当前验证：Windows x64 Debug三十六项CTest通过；本轮Android x86_64与手机ARM64运行国家/胜负原输出矩阵及三项内嵌测试，x86_64另完成同源文件加载→两次移动→国家/战斗结果自然对照。7项损坏证据负例均拒绝，导出器字段回归通过。两ABI自研测试ELF仅依赖libm/libdl/libc。见 `battle-outcome-validation.json`；此前回执保留为相应源树历史记录，不把命令行资格当游戏发行验收。
 
 ## 当前验证边界
 
@@ -85,3 +87,5 @@ Owner已补充以最短实际交付时间自主调整施工顺序的授权（DEC
 原始包：`../../work/ew4-reference/archive-20261024/ew4-base.apk`及两个分包；手机冻结：`../../work/ew4-reference/phone-20261110-01/`。运行证据：`../../work/ew4-runtime/original-01/`、`original-02/`、`original-03/`、`instrumented-01/`至`instrumented-10/`。静态证据：`../../work/ew4-analysis/phone-20261110-01/`。攻击观察器入口：`tools/observe_reference.py`；读档观察器见POSITION-LOADING；目标查询观察器为`../../work/ew4-tools/attack_target_query.py/.js`；新版结算/回合观察器为同目录`observe_settlement_v2.py/.js`，火焰跟踪扩展为`observe_fire.py/.js`，恢复/重置扩展为`observe_turn.py/.js`；士气查询见MORALE。失败Stalker、旧地图地址和早期目标观察日志保留但不计成功证据。继续使用已有基线，不重建环境。
 
 不启用自动发行。最终验收依 CONTRACT-v0.1.md，由 Owner 明确签收。
+
+本轮instrumented-13接续：未操作原版UI，仍为上述回合8两次移动后暂停现场；PID11399与槽3/5/6哈希复核不变。失败隔离探针与修正v2均已结束，新的自然查询Frida会话已解除。手机仅新增`/data/local/tmp/ew4-outcome-20261110`自研测试ELF和受控数值输入，不含原厂库，不读取玩家存档。国家与胜负组件已可供完整抵达/死亡调用者接入，事件、奖励、总部将领解除和调度仍未组合。

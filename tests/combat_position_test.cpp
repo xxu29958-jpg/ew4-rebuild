@@ -69,6 +69,21 @@ void embedded() {
     require(data.unit().strength == 123 && data.unit().maximum_strength == 125 && data.unit().movement == 9,
             "Two truncations, rank-2 bonus or positive movement reset differ");
     require(data.battle.armies[0].raw == raw, "Initialization modified forensic source");
+    data.battle.armies[0].raw[19] = std::byte{255};
+    data.battle.armies[0].raw[27] = std::byte{3};
+    put(data.battle.countries[0].base,20,1);
+    position = data.load();
+    require(position.tiles[0].unit->objective == -1 && position.tiles[0].unit->fort_cooldown == 3
+            && position.countries.at(0).survival_mode == 1, "Objective, cooldown or survival mode loaded from wrong field");
+    data.battle.armies[0].raw[19] = std::byte{1};
+    require(data.unit().objective == 1, "Saved target unit was not restored");
+    data.battle.armies[0].raw[19] = std::byte{0};
+    data.battle.armies[0].raw[27] = std::byte{0};
+    data.battle.header.words[11] = 1;
+    data.battle.header.words[12] = 22;
+    const auto outcome = content::initialize_battle_rules(data.battle,2,8);
+    require(outcome.game_mode == 2 && outcome.round == 8 && outcome.round_limit == 22
+            && outcome.victory_mode == 1 && !outcome.player_won, "Battle rules loaded from wrong header words");
     data.battle.armies[0].raw[23] = std::byte{1};
     require(data.unit().attack_blocked, "Saved attack flag was not loaded");
     data.battle.armies[0].raw[23] = std::byte{2};

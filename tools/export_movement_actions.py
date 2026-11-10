@@ -71,7 +71,7 @@ def write_state(lines, state):
             require(unit['country'] == tile['country'], 'Independent unit allegiance requires classification')
             words, flags = unit['words'], unit['flags']
             fields.extend(unit['definition'][:3])
-            fields.extend(words[index] for index in [0, 1, 2, 5, 6, 7, 8, 9, 10, 11, 13])
+            fields.extend(words[index] for index in [0, 1, 2, 5, 6, 7, 8, 9, 10, 11, 16])
             fields.extend(flags[index] for index in [1, 2, 3])
             fields.extend(words[index] for index in [17, 18, 19])
             fields.append(unit['general']['id'] if unit['general'] else -1)

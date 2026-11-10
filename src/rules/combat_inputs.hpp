@@ -83,6 +83,7 @@ struct CombatUnitSnapshot {
     std::int32_t behavior = 0; // +0x64 / saved byte20, unsigned.
     std::int32_t pending_behavior = 0; // +0x68 / saved byte30, unsigned.
     std::int32_t behavior_round = 0; // +0x6c / saved signed word28.
+    std::int32_t objective = 0; // +0x54 / saved signed byte19; exactly 1 counts.
 };
 
 struct CombatCountrySnapshot {
@@ -96,6 +97,8 @@ struct CombatCountrySnapshot {
     // Ordered index of tile.country, not a second ownership authority. Claims
     // erase from the old list and append to the new one. Order affects turns.
     std::vector<std::int32_t> territory_order{};
+    std::int32_t survival_mode = 2; // +4 / country record +20: buildings/units/either.
+    bool local_player = false; // Network participant local flag; not AI control.
 };
 struct ConstructionSnapshot { std::int32_t type; std::int32_t level; };
 struct CombatTileSnapshot {

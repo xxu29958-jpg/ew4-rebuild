@@ -13,6 +13,8 @@ add_library(ew4_rules STATIC
     src/rules/unit_turn.cpp
     src/rules/movement.cpp
     src/rules/movement_action.cpp
+    src/rules/territory.cpp
+    src/rules/battle_outcome.cpp
 )
 target_include_directories(ew4_rules PUBLIC src)
 target_compile_features(ew4_rules PUBLIC cxx_std_20)
@@ -51,6 +53,13 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(battle-outcome-test tests/battle_outcome_test.cpp)
+    target_link_libraries(battle-outcome-test PRIVATE ew4_rules)
+    add_test(NAME country-defeat-and-battle-outcome COMMAND battle-outcome-test)
+    set(EW4_OUTCOME_MATRIX "" CACHE FILEPATH "Private original country and battle outcome observations")
+    if(EW4_OUTCOME_MATRIX)
+        add_test(NAME original-battle-outcome COMMAND battle-outcome-test "${EW4_OUTCOME_MATRIX}")
+    endif()
     add_executable(movement-action-test tests/movement_action_test.cpp)
     target_include_directories(movement-action-test PRIVATE tools)
     target_link_libraries(movement-action-test PRIVATE ew4_content)
@@ -62,6 +71,11 @@ if(BUILD_TESTING)
         endif()
         add_test(NAME original-movement-command COMMAND movement-action-test "${EW4_MOVEMENT_ACTION}"
                  "${EW4_COMBAT_CATALOG}" "${EW4_POSITION_WORLD}" "${EW4_MOVEMENT_SAVE}")
+        set(EW4_OUTCOME_NATURAL "" CACHE FILEPATH "Private natural country and battle outcome observations")
+        if(EW4_OUTCOME_NATURAL)
+            add_test(NAME loaded-natural-battle-outcome COMMAND movement-action-test "${EW4_MOVEMENT_ACTION}"
+                     "${EW4_COMBAT_CATALOG}" "${EW4_POSITION_WORLD}" "${EW4_MOVEMENT_SAVE}" "${EW4_OUTCOME_NATURAL}")
+        endif()
     endif()
     add_executable(movement-test tests/movement_test.cpp)
     target_include_directories(movement-test PRIVATE tools)

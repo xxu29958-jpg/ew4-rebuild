@@ -1,9 +1,7 @@
 #include "rules/movement_action.hpp"
 #include "rules/morale.hpp"
 
-#include <algorithm>
 #include <stdexcept>
-#include <string>
 #include <utility>
 
 namespace ew4::rules {
@@ -17,39 +15,9 @@ bool expansion_allowed(const CombatTileSnapshot& tile) {
 
 void change_owner(CombatSnapshot& position, int id, std::optional<int> owner,
                   std::vector<TerritoryChange>& changes) {
-    auto& tile = position.tiles.at(static_cast<std::size_t>(id));
-    if (tile.country == owner) return;
-    changes.push_back({id, tile.country, owner});
-    if (tile.country) std::erase(position.countries.at(*tile.country).territory_order, id);
-    tile.country = owner;
-    if (owner) position.countries.at(*owner).territory_order.push_back(id);
+    const auto change = change_territory_owner(position,id,owner);
+    if (change) changes.push_back(*change);
 }
-}
-
-void validate_territory_order(const CombatSnapshot& position) {
-    if (position.tiles.size() != static_cast<std::size_t>(position.grid.tile_count())) {
-        throw std::invalid_argument("Territory index requires a complete grid");
-    }
-    std::vector<bool> seen(position.tiles.size(), false);
-    for (const auto& [country, state] : position.countries) {
-        for (const int id : state.territory_order) {
-            position.grid.require_tile(id);
-            const auto index = static_cast<std::size_t>(id);
-            if (seen[index] || position.tiles[index].country != country) {
-                throw std::invalid_argument("Duplicate or stale territory index at tile " + std::to_string(id));
-            }
-            seen[index] = true;
-        }
-    }
-    for (std::size_t id = 0; id < position.tiles.size(); ++id) {
-        const auto& tile = position.tiles[id];
-        if (tile.country && !seen[id]) {
-            throw std::invalid_argument("Missing territory index at tile " + std::to_string(id));
-        }
-        if (tile.unit && !tile.country) {
-            throw std::invalid_argument("Stationary unit without country at tile " + std::to_string(id));
-        }
-    }
 }
 
 MovementResult execute_movement(CombatSnapshot& position, const CombatDefinitions& definitions,
