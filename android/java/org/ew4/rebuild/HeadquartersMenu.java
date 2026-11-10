@@ -22,6 +22,7 @@ final class HeadquartersMenu extends Dialog {
         void buy(int slot, int item);
         void sell(int item);
         void claimPrincess(int id);
+        void regroup(int commander, int donor);
     }
     private interface Drawing {
         void draw(Canvas canvas) throws Exception;
@@ -31,17 +32,20 @@ final class HeadquartersMenu extends Dialog {
     private final IntFunction<String> name;
     private final Function<String, String> scenarioName;
     private final Actions actions;
+    private final boolean atHome;
     private JSONObject hq, conquest;
     private FrameLayout panel;
     private ScrollView inventoryScroll;
+    private HorizontalScrollView regroupScroll;
     private int page, commanderId = -1, selectedItem = -1, equippedSlot = -1;
     private int pageWidth = 640, pageHeight = 320;
     private boolean busy;
     private boolean buying;
     private int storeSlot = -1, messageReturnPage = 1;
+    private int donorId = -1;
     private String messageTitle = "", messageText = "";
 
-    HeadquartersMenu(Context context, BattlefieldArt art, JSONObject snapshot, float scale,
+    HeadquartersMenu(Context context, BattlefieldArt art, JSONObject snapshot, boolean atHome, float scale,
                      IntFunction<String> name, Function<String, String> scenarioName, Actions actions) {
         super(context);
         this.art = art;
@@ -49,6 +53,7 @@ final class HeadquartersMenu extends Dialog {
         this.name = name;
         this.scenarioName = scenarioName;
         this.actions = actions;
+        this.atHome = atHome;
         this.hq = snapshot.optJSONObject("headquarters");
         this.conquest = snapshot.optJSONObject("conquest");
         requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -83,9 +88,12 @@ final class HeadquartersMenu extends Dialog {
         render();
     }
     private JSONArray commander() {
+        return row(commanderId);
+    }
+    private JSONArray row(int id) {
         JSONArray roster = hq.optJSONArray("roster");
         for (int i = 0; i < roster.length(); i++)
-            if (roster.optJSONArray(i).optInt(0) == commanderId)
+            if (roster.optJSONArray(i).optInt(0) == id)
                 return roster.optJSONArray(i);
         return null;
     }
@@ -93,7 +101,7 @@ final class HeadquartersMenu extends Dialog {
         if (page == 0)
             dismiss();
         else {
-            page = page == 3 ? messageReturnPage : page == 2 ? 1 : page == 6 ? 5 : 0;
+            page = page == 3 ? messageReturnPage : page == 2 || page == 7 ? 1 : page == 6 ? 5 : page == 8 ? 7 : 0;
             render();
         }
     }
@@ -180,11 +188,18 @@ final class HeadquartersMenu extends Dialog {
     }
     private void render() {
         int scrollY = inventoryScroll == null ? 0 : inventoryScroll.getScrollY();
+        int scrollX = regroupScroll == null ? 0 : regroupScroll.getScrollX();
         inventoryScroll = null;
-        if ((page == 1 || page == 2 || (page == 3 && messageReturnPage == 1)) && commander() == null)
+        regroupScroll = null;
+        if ((page == 1 || page == 2 || page >= 7 || (page == 3 && messageReturnPage == 1)) && commander() == null)
             page = 0;
-        pageWidth = page == 0 ? 640 : page == 2 ? 353 : page == 3 ? 300 : page == 4 ? 425 : page >= 5 ? 468 : 440;
-        pageHeight = page == 0   ? 320
+        if (page == 8 && preview(donorId) == null) {
+            page = 7;
+            donorId = -1;
+        }
+        pageWidth = page == 0 || page == 7 ? 640 : page == 8 ? 320 : page == 2 ? 353 : page == 3 ? 300 : page == 4 ? 425 : page >= 5 ? 468 : 440;
+        pageHeight = page == 0 || page == 7 ? 320
+                     : page == 8 ? 222
                      : page == 2 ? 261
                      : page == 3 ? 170
                      : page == 4 ? 259
@@ -198,6 +213,7 @@ final class HeadquartersMenu extends Dialog {
                        : page == 4 ? "商  店"
                        : page == 5 ? "公  主"
                        : page == 6 ? "征服记录"
+                       : page >= 7 ? "整  编"
                                    : name.apply(commanderId);
         panel.setContentDescription(page == 0 ? "总部 勋章 " + hq.optInt("medals") + " 徽章 " +
                                                     hq.optInt("badges") + " 将领 " +
@@ -213,6 +229,8 @@ final class HeadquartersMenu extends Dialog {
         surface(panel,
                 page == 0                                            ? "关闭总部"
                 : page == 6 || (page == 3 && messageReturnPage == 5) ? "返回公主"
+                : page == 7                                          ? "返回将领"
+                : page == 8                                          ? "返回整编"
                 : page >= 4                                          ? "返回总部"
                                                                      : "返回将领",
                 4, 3, 23, 23, true, c -> art.uiNatural(c, "button_back.png", 0, 0), this::back);
@@ -228,6 +246,10 @@ final class HeadquartersMenu extends Dialog {
             princesses();
         else if (page == 6)
             conquestRecords();
+        else if (page == 7)
+            regroup(scrollX);
+        else if (page == 8)
+            confirmRegroup();
         else
             surface(panel, messageText, 12, 38, 276, 120, true,
                     c -> art.text(c, art.textLayout("font_text_1", messageText, 276), 0, 0, Color.DKGRAY), null);
@@ -296,7 +318,11 @@ final class HeadquartersMenu extends Dialog {
                                 new RectF(5 + i * 50, 23, 50 + i * 50, 68));
             }
         }, null);
-        button("整编", "btn_common_org.png", 189, 33, 83, 33, false, () -> {});
+        button("整编", "btn_common_org.png", 189, 33, 83, 33, atHome && row.optInt(5) < 0, () -> {
+            donorId = -1;
+            page = 7;
+            render();
+        });
         button("物品", "btn_common_blue.png", 189, 68, 83, 33, true, () -> {
             page = 2;
             selectedItem = -1;
@@ -352,6 +378,105 @@ final class HeadquartersMenu extends Dialog {
                     art.uiImage(c, "star_middle.png", new RectF(45 + n * 14, 7, 58 + n * 14, 20));
             }, null);
         }
+    }
+    private JSONArray preview(int id) {
+        JSONArray current = commander();
+        JSONArray choices = current == null ? null : current.optJSONArray(22);
+        if (choices != null)
+            for (int i = 0; i < choices.length(); ++i)
+                if (choices.optJSONArray(i).optInt(0) == id)
+                    return choices.optJSONArray(i);
+        return null;
+    }
+    private void donorItems(Canvas c, JSONArray donor) throws Exception {
+        if (donor != null)
+            for (int i = 0; i < 2; ++i) {
+                int item = donor.optInt(6 + i);
+                if (item >= 0)
+                    art.uiImage(c, art.itemInfo(item).getString("image"), new RectF(i * 55, 0, i * 55 + 45, 45));
+            }
+    }
+    private void regroup(int scrollX) {
+        JSONArray source = commander(), donor = row(donorId), next = preview(donorId);
+        surface(panel, "保留将领 " + description(source), 160, 37, 78, 98, true, c -> card(c, source), null);
+        if (donor != null)
+            surface(panel, "消耗将领 " + description(donor), 331, 37, 78, 98, true, c -> card(c, donor), null);
+        surface(panel, null, 243, 48, 83, 44, true,
+                c -> art.uiImage(c, "arrow_reoganizion.png", new RectF(0, 0, 83, 44)), null);
+        String result = next == null ? "整编预览" : "整编预览 军衔 " + next.optInt(1) + " 爵位 " + next.optInt(2) +
+            " 经验 " + next.optInt(3) + " / " + next.optInt(4) + " 能力 " + next.optJSONArray(7);
+        surface(panel, result, 8, 37, 146, 120, true, c -> {
+            frame(c, 0, 0, 146, 120);
+            art.uiImage(c, "infomarker_board.png", new RectF(0, 0, 146, 26));
+            centered(c, "font_text_2", "预览", 0, 6, 146, Color.WHITE);
+            for (int k = 0; k < 2; ++k) {
+                int rank = next == null ? source.optInt(1 + k) : next.optInt(1 + k);
+                if (rank > 0)
+                    art.uiImage(c, (k == 0 ? "rank_" : "class_") + rank + ".png",
+                                new RectF(10 + k * 70, 32, 35 + k * 70, 57));
+                art.uiNatural(c, k == 0 ? "marker_hp_dark.png" : "marker_recover_dark.png", 51 + k * 67, 30);
+                int value = next == null ? source.optInt(k == 0 ? 12 : 14) : next.optInt(5 + k);
+                centered(c, "font_char_2", Integer.toString(value), 37 + k * 67, 47, 40,
+                         value == source.optInt(k == 0 ? 12 : 14) ? Color.DKGRAY : 0xff418b38);
+            }
+            if (next != null && donor != null) {
+                JSONArray skills = donor.optJSONArray(18);
+                int line = 0;
+                for (int i = 0; i < skills.length() && line < 2; ++i) {
+                    int skill = skills.optInt(i);
+                    if (skill < 33 || skill > 39) continue;
+                    int y = 67 + line++ * 27;
+                    art.uiImage(c, art.skillInfo(skill).getString("image"), new RectF(4, y, 27, y + 23));
+                    for (int n = 0; n < next.optJSONArray(7).optInt(skill - 33); ++n)
+                        art.uiImage(c, "star_middle.png", new RectF(36 + n * 20, y + 4, 49 + n * 20, y + 17));
+                }
+            }
+        }, null);
+        surface(panel, "被消耗装备", 415, 37, 146, 120, true, c -> {
+            frame(c, 0, 0, 146, 120);
+            art.uiImage(c, "infomarker_board.png", new RectF(0, 0, 146, 26));
+            centered(c, "font_text_2", "装备物品", 0, 6, 146, Color.WHITE);
+            c.translate(22, 51);
+            donorItems(c, donor);
+        }, null);
+        button("整编确认", "整编", "btn_common_red.png", 243, 100, 83, 35, next != null, () -> {
+            page = 8;
+            render();
+        });
+        surface(panel, "注意：被整编的将领和物品会消失", 0, 164, 640, 15, true,
+                c -> centered(c, "font_text_2", "注意：被整编的将领和物品会消失", 0, 0, 640, Color.DKGRAY), null);
+        HorizontalScrollView scroll = new HorizontalScrollView(getContext());
+        regroupScroll = scroll;
+        FrameLayout list = new FrameLayout(getContext());
+        JSONArray roster = hq.optJSONArray("roster");
+        list.setLayoutParams(new FrameLayout.LayoutParams(Math.round(Math.max(550, roster.length() * 88) * scale),
+                                                         Math.round(98 * scale)));
+        scroll.addView(list);
+        put(panel, scroll, 24, 190, 550, 98);
+        scroll.post(() -> scroll.scrollTo(scrollX, 0));
+        for (int i = 0; i < roster.length(); ++i) {
+            JSONArray candidate = roster.optJSONArray(i);
+            int id = candidate.optInt(0);
+            surface(list, "选择被整编将领 " + description(candidate), i * 88, 0, 78, 98,
+                    preview(id) != null, c -> {
+                        card(c, candidate);
+                        if (id == donorId)
+                            art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 78, 78), 4);
+                    }, () -> { donorId = id; render(); });
+        }
+    }
+    private void confirmRegroup() {
+        JSONArray donor = row(donorId);
+        surface(panel, "被整编的将领和物品会消失", 0, 30, 320, 35, true, c -> {
+            centered(c, "font_text_2", "被整编的将领和物品会消失", 0, 0, 320, Color.DKGRAY);
+            centered(c, "font_text_2", "确定要整编吗?", 0, 17, 320, Color.DKGRAY);
+        }, null);
+        surface(panel, "消耗将领 " + description(donor), 50, 70, 78, 98, true, c -> card(c, donor), null);
+        surface(panel, "消耗装备 " + donor.optInt(6) + " / " + donor.optInt(7), 137, 70, 132, 98, true,
+                c -> { frame(c, 0, 0, 132, 98); c.translate(14, 26); donorItems(c, donor); }, null);
+        button("确定整编", "确定", "btn_common_red.png", 50, 182, 75, 30, true,
+               () -> actions.regroup(commanderId, donorId));
+        button("取消整编", "取消", "btn_common_blue.png", 195, 182, 75, 30, true, this::back);
     }
     private JSONArray offer(int slot) {
         JSONArray offers = hq.optJSONArray("shop");

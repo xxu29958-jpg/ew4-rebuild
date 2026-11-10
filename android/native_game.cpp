@@ -595,6 +595,22 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativePro
         notice = "晋升完成，进度已保存";
     });
 }
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRegroup(JNIEnv *env, jclass,
+                                                                                  jint id, jint donor,
+                                                                                  jboolean at_home) {
+    return guarded(env, [&] {
+        if (!career || game || !at_home)
+            throw std::runtime_error("请从主菜单进入总部整编");
+        auto candidate = *career;
+        if (!runtime::regroup_commander(candidate, catalog.definitions, id, donor))
+            throw std::runtime_error("无法整编：请选择两名不同的待命将领");
+        const auto written =
+            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+        career = std::move(candidate);
+        career_generation = written;
+        notice = "整编完成，进度已保存";
+    });
+}
 extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeItem(JNIEnv *env, jclass, jint action,
                                                                                   jint a, jint b) {
     return guarded(env, [&] {
@@ -761,7 +777,26 @@ std::string headquarters_json() {
                 out << slot.item;
             }
         out << "],[" << (!game && runtime::can_unequip_item(*career, items, id, 0)) << ','
-            << (!game && runtime::can_unequip_item(*career, items, id, 1)) << "]]";
+            << (!game && runtime::can_unequip_item(*career, items, id, 1)) << "],[";
+        bool first_donor = true;
+        if (!game)
+            for (int donor : hq.commander_roster)
+                if (const auto merged = runtime::preview_regroup(*career, catalog.definitions, id, donor)) {
+                    if (!first_donor) out << ',';
+                    first_donor = false;
+                    CombatUnitSnapshot unit{};
+                    unit.commander = *merged;
+                    out << '[' << donor << ',' << merged->rank << ',' << merged->nobility_rank << ','
+                        << merged->rank_experience << ',' << merged->nobility_experience << ','
+                        << commander_strength_bonus(unit) << ','
+                        << commander_nobility_recovery(merged->nobility_rank) << ",[";
+                    for (std::size_t i = 0; i < merged->abilities.size(); ++i) {
+                        if (i) out << ',';
+                        out << merged->abilities[i];
+                    }
+                    out << "]]";
+                }
+        out << "]]";
     }
     out << "],\"refreshPoints\":" << hq.refresh_progress << ",\"academy\":[";
     if (career->academy)

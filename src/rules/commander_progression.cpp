@@ -104,6 +104,26 @@ bool award_commander_rank(CommanderSnapshot &c, const CombatDefinitions &d, int 
         return false;
     return award(c.rank, c.rank_experience, modified(c, d, amount, 2), ranks);
 }
+CommanderSnapshot regrouped_commander(const CommanderSnapshot &recipient, const CommanderSnapshot &donor,
+                                      const CombatDefinitions &definitions) {
+    // Reuse the existing rank/experience validation before indexing the tables.
+    (void)commander_promotion_cost(recipient, CommanderPromotion::maximum);
+    (void)commander_promotion_cost(donor, CommanderPromotion::maximum);
+    auto result = recipient;
+    const int rank_total = word(300u + static_cast<std::uint32_t>(donor.rank_experience) +
+                                std::accumulate(ranks.begin(), ranks.begin() + donor.rank, 0u));
+    const int noble_total =
+        word(60u + static_cast<std::uint32_t>(donor.nobility_experience) +
+             std::accumulate(nobilities.begin(), nobilities.begin() + donor.nobility_rank, 0u));
+    const int rank_gain = word(static_cast<std::uint32_t>(rank_total) * (100u - 3u * donor.rank)) / 100;
+    const int noble_gain = word(static_cast<std::uint32_t>(noble_total) * (100u - 4u * donor.nobility_rank)) / 100;
+    award(result.rank, result.rank_experience, rank_gain, ranks);
+    award(result.nobility_rank, result.nobility_experience, noble_gain, nobilities);
+    for (int i = 0; i < 7; ++i)
+        if (skill(donor, definitions, 33 + i))
+            result.abilities[i] = std::min(5, result.abilities[i] + 1);
+    return result;
+}
 bool award_commander_nobility(CommanderSnapshot &c, const CombatDefinitions &d, int amount) {
     if (c.nobility_rank == 9)
         return false;

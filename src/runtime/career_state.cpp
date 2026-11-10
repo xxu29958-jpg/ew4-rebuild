@@ -1,6 +1,7 @@
 #include "runtime/career_state.hpp"
 #include "rules/attack_targets.hpp"
 #include "rules/commander_assignment.hpp"
+#include <algorithm>
 #include <stdexcept>
 
 namespace ew4::runtime {
@@ -104,6 +105,28 @@ bool promote_commander(CareerState &career, int id, rules::CommanderPromotion pr
     if (!target.commander || rules::commander_promotion_cost(*target.commander, promotion) <= 0)
         return false;
     return rules::purchase_commander_promotion(*target.commander, headquarters(career).medals, promotion);
+}
+std::optional<rules::CommanderSnapshot>
+preview_regroup(const CareerState &career, const rules::CombatDefinitions &definitions, int recipient, int donor) {
+    const auto &hq = headquarters(career);
+    const auto target = hq.reserve_commanders.find(recipient);
+    const auto consumed = hq.reserve_commanders.find(donor);
+    if (recipient == donor || !rules::owns_commander(hq, recipient) || !rules::owns_commander(hq, donor) ||
+        target == hq.reserve_commanders.end() || consumed == hq.reserve_commanders.end() ||
+        !target->second.headquarters_owned || !consumed->second.headquarters_owned)
+        return std::nullopt;
+    return rules::regrouped_commander(target->second, consumed->second, definitions);
+}
+bool regroup_commander(CareerState &career, const rules::CombatDefinitions &definitions, int recipient,
+                       int donor) {
+    const auto result = preview_regroup(career, definitions, recipient, donor);
+    if (!result)
+        return false;
+    auto &hq = headquarters(career);
+    hq.reserve_commanders.at(recipient) = *result;
+    hq.reserve_commanders.erase(donor); // Equipped donor items disappear with it.
+    std::erase(hq.commander_roster, donor);
+    return true;
 }
 bool can_deploy_commander(const CareerState &career, int tile, int id) {
     if (!career.battle)

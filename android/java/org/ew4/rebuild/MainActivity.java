@@ -22,6 +22,7 @@ public final class MainActivity extends Activity {
     private static native String nativeAction(int action, int value);
     private static native String nativeAcademy(int group, int slot, int id, int currency);
     private static native String nativePromotion(int id, int kind);
+    private static native String nativeRegroup(int id, int donor, boolean atHome);
     private static native String nativeSnapshot();
     private static native String nativeItem(int action, int a, int b);
     private static native String nativeConquest(int action, int value);
@@ -719,7 +720,7 @@ public final class MainActivity extends Activity {
             return;
         if (headquartersMenu != null)
             headquartersMenu.dismiss();
-        headquartersMenu = new HeadquartersMenu(this, map.art, snapshot,
+        headquartersMenu = new HeadquartersMenu(this, map.art, snapshot, homeMenu != null,
             Math.min(map.getWidth() / 640f, map.getHeight() / 320f),
             id -> label("commanders", Integer.toString(id), "将领 " + id),
             file -> label("scenarios", file, file), new HeadquartersMenu.Actions() {
@@ -735,6 +736,10 @@ public final class MainActivity extends Activity {
                 public void buy(int slot, int item) { submit(() -> nativeItem(1, slot, item), false); }
                 public void sell(int item) { submit(() -> nativeItem(2, item, 0), false); }
                 public void claimPrincess(int id) { submit(() -> nativeConquest(1, id), false); }
+                public void regroup(int id, int donor) {
+                    final boolean atHome = homeMenu != null;
+                    submit(() -> nativeRegroup(id, donor, atHome), false);
+                }
             });
         headquartersMenu.setOnDismissListener(d -> hideSystemBars());
         headquartersMenu.show();
