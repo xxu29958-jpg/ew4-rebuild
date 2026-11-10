@@ -3,6 +3,7 @@
 #include "rules/commander_progression.hpp"
 #include "runtime/academy.hpp"
 #include "runtime/campaign_progress.hpp"
+#include "runtime/campaign_technology.hpp"
 #include "runtime/conquest_progress.hpp"
 #include "runtime/game_state.hpp"
 #include "runtime/item_inventory.hpp"
@@ -27,6 +28,7 @@ struct CareerState {
     std::string active_conquest_file;
     std::optional<ConquestResult> conquest_result;
     std::optional<AcademyState> academy;
+    std::optional<CampaignTechnologyState> technology;
     bool operator==(const CareerState &) const = default;
 };
 

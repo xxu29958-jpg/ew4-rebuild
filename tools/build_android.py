@@ -105,6 +105,26 @@ campaign_text = 'EW4-CAMPAIGNS 1 '+str(len(campaign_rows))+'\n'+'\n'.join(campai
 campaign_id = hashlib.sha256(campaign_text.encode('ascii')).hexdigest()
 (assets/'campaign-content-id.txt').write_text(campaign_id, encoding='ascii')
 
+# Campaign technology has a separate identity; upgrading an existing career
+# preserves its original byte backups and initializes only this previously absent state.
+technology_prices = [[0, 3, 6, 12], [1, 4, 7, 13], [2, 5, 8, 14], [3, 6, 9, 15], [4, 7, 10, 16], [8, 9, 12, 18], [0, 4, 8, 15], [3, 6, 10, 17], [6, 8, 12, 19], [9, 10, 14, 21], [0, 5, 10, 18], [4, 7, 12, 20], [7, 9, 14, 22], [10, 11, 16, 24], [0, 6, 12, 21], [5, 8, 14, 23], [8, 10, 16, 25], [11, 12, 18, 27], [0, 12, 18, 22], [6, 15, 20, 25], [12, 20, 25, 30], [0, 10, 16, 20], [0, 8, 16, 24], [0, 15, 25, 35], [0, 12, 20, 30], [0, 8, 12, 16]]
+technology_levels = [[0] * 26 for _ in range(6)]
+seen = set()
+for zone in ET.parse(args.assets/'def_warzonetech.xml').getroot():
+    line = int(zone.get('id'))
+    for entry in zone:
+        key = (line, int(entry.get('id')))
+        if key in seen or not 0 <= key[0] < 6 or not 0 <= key[1] < 26:
+            raise ValueError('Invalid campaign technology definition')
+        seen.add(key)
+        technology_levels[key[0]][key[1]] = int(entry.get('level'))
+if len(seen) != 156:
+    raise ValueError('Incomplete campaign technology baseline')
+technology_text = 'EW4-TECHNOLOGY-CATALOG 1\n' + ''.join(
+    ' '.join(map(str,row))+'\n' for row in technology_levels + technology_prices)
+(assets/'technology.txt').write_text(technology_text, encoding='ascii')
+(assets/'technology-content-id.txt').write_text(hashlib.sha256(technology_text.encode('ascii')).hexdigest(), encoding='ascii')
+
 # The six real selection entries use their filename number as the original
 # SelConquest index. Continent comes from the referenced map definition.
 continents = {'europe': 0, 'america': 1, 'asia': 2}
@@ -187,7 +207,7 @@ with zipfile.ZipFile(apk) as archive:
     assert all(not n.startswith('assets/') or not n.endswith(('.so','.dex','.jar')) for n in names)
     assert archive.testzip() is None
 source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',*sorted((repo/'android').glob('*.cpp')),*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__),repo/'tools/presentation_assets.py']
-receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id,'campaigns.txt':campaign_id,'items.txt':item_id,'conquests.txt':conquest_id,'academy.txt':academy_id},'assets':copied,'presentation':presentation,
+receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id,'campaigns.txt':campaign_id,'items.txt':item_id,'conquests.txt':conquest_id,'academy.txt':academy_id,'technology.txt':hashlib.sha256(technology_text.encode('ascii')).hexdigest()},'assets':copied,'presentation':presentation,
          'sources':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files},
          'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},
          'original_executable_content':'Excluded by data allowlist and final ZIP/dependency inspection',

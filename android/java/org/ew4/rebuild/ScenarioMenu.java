@@ -333,6 +333,10 @@ final class ScenarioMenu extends Dialog {
             int[] selected = {0};
             begin(art.selectionLine(line).getString("title"),
                   c -> preview(c, items.get(selected[0]).getString("file"), true), this::campaigns);
+            button("战役科技升级", new RectF(450, 0, 535, 23), c -> {
+                art.uiBox(c, "btn_common_blue.png", new RectF(0, 0, 85, 23), 6);
+                centered(c, "font_text_2", "升级", 0, 4, 85, Color.WHITE);
+            }, () -> actions.home("technology:" + line));
             Surface confirm = button("开始战役", new RectF(540, 298, 620, 320),
                                      c -> art.uiImage(c, "new_confirm.png", new RectF(0, 0, 80, 22)), () -> {
                                          JSONObject item = items.get(selected[0]);

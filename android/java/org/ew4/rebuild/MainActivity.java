@@ -36,6 +36,8 @@ public final class MainActivity extends Activity {
     private BattleHud hud;
     private BattleAudio audio;
     private ScenarioMenu homeMenu;
+    private TechnologyMenu technologyMenu;
+    private static native String nativeTechnology(int line, int type);
     private PromotionMenu promotionMenu;
     private AcademyMenu academyMenu;
     private HeadquartersMenu headquartersMenu;
@@ -322,6 +324,8 @@ public final class MainActivity extends Activity {
         if (busy)
             return;
         busy = true;
+        if (technologyMenu != null && technologyMenu.isShowing())
+            technologyMenu.setBusy(true);
         if (headquartersMenu != null && headquartersMenu.isShowing())
             headquartersMenu.setBusy(true);
         if (hud != null)
@@ -363,6 +367,8 @@ public final class MainActivity extends Activity {
                 }
                 if (headquartersMenu != null && headquartersMenu.isShowing())
                     headquartersMenu.update(snapshot);
+                if (technologyMenu != null && technologyMenu.isShowing())
+                    technologyMenu.update(snapshot);
                 if (!message.isEmpty()) {
                     if (runAI && snapshot.optBoolean("ai"))
                         aiPaused = true;
@@ -539,6 +545,15 @@ public final class MainActivity extends Activity {
     private void homeAction(String action) {
         if (busy)
             return;
+        if (action.startsWith("technology:")) {
+            final int line = Integer.parseInt(action.substring("technology:".length()));
+            technologyMenu = new TechnologyMenu(this, map.art, snapshot, line,
+                Math.min(map.getWidth() / 640f, map.getHeight() / 320f),
+                type -> submit(() -> nativeTechnology(line, type), false));
+            technologyMenu.setOnDismissListener(d -> hideSystemBars());
+            technologyMenu.show();
+            return;
+        }
         switch (action) {
         case "notice-read":
             getPreferences(0).edit().putBoolean("instructionsRead", true).apply();

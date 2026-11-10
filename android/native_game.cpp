@@ -23,6 +23,7 @@ std::set<std::string> scenarios;
 std::string pack_id, profile_id, current_slot;
 runtime::AcademyCatalog academy;
 runtime::CampaignCatalog campaigns;
+runtime::CampaignTechnologyCatalog technology;
 runtime::ConquestCatalog conquests;
 runtime::ItemCatalog items;
 std::optional<runtime::CareerState> career;
@@ -256,6 +257,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         academy = runtime::read_academy_catalog(academy_data, asset_text("academy-content-id.txt"));
         std::istringstream campaign_data(asset_text("campaigns.txt"));
         campaigns = runtime::read_campaign_catalog(campaign_data, asset_text("campaign-content-id.txt"));
+        std::istringstream technology_data(asset_text("technology.txt"));
+        technology = runtime::read_campaign_technology(technology_data, asset_text("technology-content-id.txt"));
         std::istringstream conquest_data(asset_text("conquests.txt"));
         conquests = runtime::read_conquest_catalog(conquest_data, asset_text("conquest-content-id.txt"));
         std::istringstream item_data(asset_text("items.txt"));
@@ -272,16 +275,23 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
             runtime::initialize_item_inventory(fresh, items);
             runtime::initialize_conquest_progress(fresh, conquests);
             runtime::initialize_academy(fresh, academy);
+            runtime::initialize_campaign_technology(fresh, technology);
             career_generation = persistence::save_career(career_directory, fresh, catalog.definitions, 0);
             career = std::move(fresh);
         }
         game.reset();
-        const bool new_campaign = runtime::initialize_campaign_progress(*career, campaigns);
-        const bool new_inventory = runtime::initialize_item_inventory(*career, items);
-        const bool new_conquest = runtime::initialize_conquest_progress(*career, conquests);
-        const bool new_academy = runtime::initialize_academy(*career, academy);
-        if (new_campaign || new_inventory || new_conquest || new_academy)
-            persist(); // Preserve every old-format generation before rotating live slots.
+        auto initialized = *career;
+        bool changed = runtime::initialize_campaign_progress(initialized, campaigns);
+        changed |= runtime::initialize_item_inventory(initialized, items);
+        changed |= runtime::initialize_conquest_progress(initialized, conquests);
+        changed |= runtime::initialize_academy(initialized, academy);
+        changed |= runtime::initialize_campaign_technology(initialized, technology);
+        if (changed) {
+            const auto written = persistence::save_career(career_directory, initialized,
+                                                          catalog.definitions, career_generation);
+            career = std::move(initialized);
+            career_generation = written;
+        }
         if (career->battle && career->battle->battle.player_won &&
             ((!career->active_campaign_file.empty() && !career->campaign_result) ||
              (!career->active_conquest_file.empty() && !career->conquest_result)))
@@ -342,8 +352,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             reference::read_world_map(read_asset(battle.header.map_id() == 1 ? "europe.bin" : "america.bin"));
         const int mode = name.starts_with("conquest") ? 2 : name.starts_with("tutorial") ? 4 : 1;
         const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
-        auto next =
-            runtime::new_game(battle, world, catalog, pack_id, mode, player, static_cast<std::uint32_t>(stamp));
+        const runtime::CampaignTechnologyLevels* levels = nullptr;
+        if (!development && mode == 1 && career && career->technology && campaigns.scenarios.contains(name))
+            levels = &career->technology->levels.at(campaigns.scenarios.at(name).line);
+        auto next = runtime::new_game(battle, world, catalog, pack_id, mode, player,
+                                     static_cast<std::uint32_t>(stamp), levels);
         const auto slot = name + "-" + std::to_string(stamp);
         if (development) {
             if (game || career)
@@ -409,6 +422,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             game.reset();
             runtime::initialize_campaign_progress(*career, campaigns);
             const bool changed = runtime::initialize_conquest_progress(*career, conquests);
+            auto synchronized = *career;
+            runtime::initialize_campaign_technology(synchronized, technology);
+            runtime::synchronize_campaign_technology(synchronized, campaigns);
+            if (synchronized != *career) {
+                const auto written = persistence::save_career(career_directory, synchronized,
+                                                              catalog.definitions, career_generation);
+                career = std::move(synchronized);
+                career_generation = written;
+            }
             if (changed || (career->battle && career->battle->battle.player_won &&
                             ((!career->active_campaign_file.empty() && !career->campaign_result) ||
                              (!career->active_conquest_file.empty() && !career->conquest_result))))
@@ -593,6 +615,21 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativePro
         career = std::move(candidate);
         career_generation = written;
         notice = "晋升完成，进度已保存";
+    });
+}
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeTechnology(
+    JNIEnv* env, jclass, jint line, jint type) {
+    return guarded(env, [&] {
+        if (!career || game)
+            throw std::runtime_error("请从总部战役选择进入升级");
+        auto candidate = *career;
+        if (!runtime::upgrade_campaign_technology(candidate, campaigns, technology, line, type))
+            throw std::runtime_error("无法升级：星章不足、战役未解锁或已达上限");
+        const auto written = persistence::save_career(career_directory, candidate, catalog.definitions,
+                                                     career_generation);
+        career = std::move(candidate);
+        career_generation = written;
+        notice = "战役科技升级已保存";
     });
 }
 extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRegroup(JNIEnv *env, jclass,
@@ -814,7 +851,23 @@ std::string headquarters_json() {
             }
             out << ']';
         }
-    out << "],\"inventory\":[";
+    out << "],\"technology\":[";
+    if (career->technology)
+        for (int line = 0; line < 6; ++line) {
+            if (line) out << ',';
+            out << '[';
+            for (int type = 0; type < 26; ++type) {
+                if (type) out << ',';
+                const int level = career->technology->levels[line][type];
+                const auto cost = runtime::campaign_technology_price(technology, type, level);
+                const bool allowed = !game && cost && career->inventory.slots[0].quantity >= *cost &&
+                    runtime::campaign_line_unlocked(*career->campaign, campaigns, line);
+                out << '[' << level << ',' << cost.value_or(-1) << ',' << allowed << ']';
+            }
+            out << ']';
+        }
+    out << "],\"stars\":" << career->inventory.slots[0].quantity;
+    out << ",\"inventory\":[";
     first = true;
     for (const auto &slot : career->inventory.slots)
         if (slot.quantity > 0) {

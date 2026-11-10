@@ -250,7 +250,7 @@ def stage_presentation(source, target):
         if name not in metadata['atlases']['commandermark'] or not any(
                 name in metadata['atlases'][atlas] for atlas in portrait_atlases):
             raise ValueError(f'Commander image missing from original portrait atlases: {name}')
-    for name, relative in [('font_char_2', 'font_char_2'), ('font_char_3', 'font_char_3'), ('font_text_3', 'zh_CN.lproj/font_text_3_cn'),
+    for name, relative in [('font_char_1', 'font_char_1'), ('font_char_2', 'font_char_2'), ('font_char_3', 'font_char_3'), ('font_text_3', 'zh_CN.lproj/font_text_3_cn'),
                            ('font_text_4', 'zh_CN.lproj/font_text_4_cn'),
                            ('font_text_2', 'zh_CN.lproj/font_text_2_cn'),
                            ('font_text_1', 'zh_CN.lproj/font_text_1_cn')]:
@@ -333,6 +333,13 @@ def stage_presentation(source, target):
     for record_data in [*metadata['headquartersItems'].values(), *metadata['headquartersSkills'].values()]:
         if record_data['image'] not in metadata['atlases']['image_ui']:
             raise ValueError('Missing headquarters icon: ' + record_data['image'])
+    metadata['technologyNames'] = [strings['name_' + name] for name in metadata['armyNames']]
+    metadata['technologyIcons'] = ['recruit_militia.png', 'recruit_line.png', 'recruit_light.png',
+        'recruit_grenadier.png', 'recruit_guard.png', 'recruit_machinegun.png',
+        'recruit_lightcavalry.png', 'recruit_heavycavalry.png', 'recruit_musketcavalry.png', 'recruit_armoredcar.png',
+        'recruit_lightartillery.png', 'recruit_heavyartillery.png', 'recruit_fortressartillery.png', 'recruit_rocket.png',
+        'recruit_cruiser.png', 'recruit_frigate.png', 'recruit_battleship.png', 'recruit_ironclads.png',
+        'build_smallfortress.png', 'build_mediumfortress.png', 'build_largefortress.png', 'build_coastalartillery.png']
     metadata['homeText'] = {key: strings[key] for key in ('btn2_campaign', 'btn2_conquest', 'btn2_tutorials',
                                                         'btn2_hq', 'btn2_options', 'html_notice')}
     metadata['selectionCountryFlags'] = {}

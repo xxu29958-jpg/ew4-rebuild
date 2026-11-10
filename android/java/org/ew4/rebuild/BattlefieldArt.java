@@ -136,6 +136,12 @@ final class BattlefieldArt {
         return catalog.getJSONObject("battleHud").getJSONObject(id);
     }
 
+    String technologyName(int type) throws JSONException {
+        return catalog.getJSONArray("technologyNames").getString(type);
+    }
+    String technologyIcon(int type) throws JSONException {
+        return catalog.getJSONArray("technologyIcons").getString(type);
+    }
     JSONObject selectionForm(String id) throws JSONException {
         return catalog.getJSONObject("selectionForms").getJSONObject(id);
     }

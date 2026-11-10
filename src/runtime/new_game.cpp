@@ -7,7 +7,7 @@
 namespace ew4::runtime {
 GameState new_game(const reference::BattleData &battle, const reference::WorldMap &world,
                    const content::CombatCatalog &catalog, std::string content_id, int mode, int chosen_country,
-                   std::uint32_t seed) {
+                   std::uint32_t seed, const CampaignTechnologyLevels* technology) {
     if (mode != 1 && mode != 2 && mode != 4)
         throw std::invalid_argument("Only offline scenario modes are supported");
     GameState next;
@@ -27,6 +27,8 @@ GameState new_game(const reference::BattleData &battle, const reference::WorldMa
             throw std::invalid_argument("Scenario has no supported local player");
         next.turn.current_country = found->first;
     }
+    if (technology)
+        apply_campaign_technology(next, *technology);
     next.bounds = {battle.header.origin_x(), battle.header.origin_y(),
                    battle.header.origin_x() + battle.header.width(),
                    battle.header.origin_y() + battle.header.height()};
