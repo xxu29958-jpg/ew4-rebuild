@@ -118,6 +118,31 @@ std::string visual_tile(const runtime::GameState &s, int id, int facing = -1) {
         << (unit ? unit->veteran_level : 0) << ']';
     return out.str();
 }
+// The inspection window consumes the same commander fields as HQ details,
+// but does not grant ownership, deployment or promotion permission.
+std::string inspect_commander(const CommanderSnapshot &commander, int tile) {
+    std::ostringstream out;
+    CombatUnitSnapshot preview{};
+    preview.commander = commander;
+    const int strength = commander_strength_bonus(preview);
+    const int recovery = commander_nobility_recovery(commander.nobility_rank);
+    out << '[' << commander.definition_id << ',' << commander.rank << ',' << commander.nobility_rank
+        << ',' << commander.rank_experience << ',' << commander.nobility_experience << ',' << tile
+        << ',' << commander.items[0] << ',' << commander.items[1] << ",0,0,0,0,"
+        << strength << ',' << strength << ',' << recovery << ',' << recovery << ",[";
+    for (std::size_t i = 0; i < commander.abilities.size(); ++i) {
+        if (i) out << ',';
+        out << commander.abilities[i];
+    }
+    out << "]," << commander.training << ",[";
+    const auto &skills = catalog.definitions.commanders.at(commander.definition_id).skills;
+    for (int i = 0; i < commander.active_skill_count; ++i) {
+        if (i) out << ',';
+        out << skills[i];
+    }
+    out << "],0]";
+    return out.str();
+}
 struct VisualActors {
     int source, target;
     std::string actor, receiver;
@@ -703,13 +728,14 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             }
         } else if (action == 6) {
             player_gate();
+            auto candidate = s;
             if (selected < 0 || s.position.tiles.at(selected).country != s.turn.current_country ||
-                !execute_tavern_purchase(s.position, catalog.definitions, s.battle, s.headquarters, selected,
-                                         value))
+                !execute_tavern_purchase(candidate.position, catalog.definitions, candidate.battle,
+                                         candidate.headquarters, selected, value))
                 throw std::runtime_error("当前不能招募此将领");
+            commit_battle_state(std::move(candidate));
             movement_undo.reset();
             notice = "将领已上阵";
-            persist();
         } else if (action == 7) {
             player_gate();
             if (game || !career)
@@ -1143,6 +1169,22 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
         std::string prompt;
         if (selected >= 0) {
             const auto &unit = s.position.tiles.at(selected).unit;
+            if (unit) {
+                const auto &army = catalog.definitions.armies.at(unit->definition_index);
+                const auto damage = resolve_damage_unit(s.position, catalog.definitions, selected);
+                const auto card = std::find_if(catalog.definitions.cards.begin(), catalog.definitions.cards.end(),
+                    [&](const auto &entry) { return entry.second.army_type == army.type && entry.second.grade == army.grade; });
+                out << ",\"unitInfo\":{\"type\":" << army.type << ",\"grade\":" << army.grade
+                    << ",\"attackMin\":" << damage.minimum_attack << ",\"attackMax\":" << damage.maximum_attack
+                    << ",\"maximumStrength\":" << unit->maximum_strength << ",\"consumption\":"
+                    << (commander_has_skill(catalog.definitions, *unit, 22) ? 0 : army.consumption)
+                    << ",\"range\":" << army.maximum_range << ",\"movement\":" << army.movement;
+                if (card != catalog.definitions.cards.end())
+                    out << ",\"money\":" << card->second.money << ",\"industry\":" << card->second.industry;
+                if (unit->commander)
+                    out << ",\"commander\":" << inspect_commander(*unit->commander, selected);
+                out << '}';
+            }
             if (unit && unit->commander) {
                 const auto &commander = *unit->commander;
                 std::ostringstream info;
@@ -1276,7 +1318,12 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
                     first = false;
                     const auto &offer = tavern.offers[i];
                     out << '[' << i << ',' << offer.commander << ',' << offer.money << ',' << offer.industry << ','
-                        << offer.medals << ',' << offer.available_round << ']';
+                        << offer.medals << ',' << offer.available_round << ','
+                        << (human() && s.turn.prompt == TurnPrompt::none && !s.battle.player_won &&
+                            s.position.tiles.at(selected).country == s.turn.current_country &&
+                            can_purchase_tavern_commander(s.position, s.battle, s.headquarters, selected, i))
+                        << ',' << inspect_commander(make_scenario_commander(catalog.definitions, offer.commander), -1)
+                        << ']';
                 }
             }
         out << "],\"consumables\":[";

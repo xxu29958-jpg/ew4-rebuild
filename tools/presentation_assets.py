@@ -351,6 +351,10 @@ def stage_presentation(source, target):
         if record_data['image'] not in metadata['atlases']['image_ui']:
             raise ValueError('Missing headquarters icon: ' + record_data['image'])
     metadata['technologyNames'] = [strings['name_' + name] for name in metadata['armyNames']]
+    metadata['unitDescriptions'] = [strings['desc_' + name] for name in metadata['armyNames']]
+    metadata['battleInspectionForms'] = {
+        name: form_data(next(e for e in forms if e.attrib.get('id') == name))
+        for name in ('form_unitinfo', 'form_recruitgeneral')}
     metadata['technologyIcons'] = ['recruit_militia.png', 'recruit_line.png', 'recruit_light.png',
         'recruit_grenadier.png', 'recruit_guard.png', 'recruit_machinegun.png',
         'recruit_lightcavalry.png', 'recruit_heavycavalry.png', 'recruit_musketcavalry.png', 'recruit_armoredcar.png',

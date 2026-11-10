@@ -20,6 +20,8 @@ CommanderSnapshot make_scenario_commander(const CombatDefinitions& definitions, 
 void attach_scenario_commander(CombatUnitSnapshot& unit, const CombatDefinitions& definitions, int id);
 
 int ready_tavern_offers(const TavernSnapshot& tavern, int round);
+bool can_purchase_tavern_commander(const CombatSnapshot& position, const BattleRulesContext& battle,
+                                  const HeadquartersState& headquarters, int target, int offer_index);
 // Command 9: building facility, selected offer, unlock round and balances are
 // checked against current state. Charges the tile owner; AI pays nothing.
 // The caller's legal-target/UI checks and profile persistence are separate.

@@ -47,6 +47,8 @@ public final class MainActivity extends Activity {
     private HeadquartersMenu headquartersMenu;
     private BattlePurchaseMenu purchaseMenu;
     private BattleItemMenu itemMenu;
+    private BattleInspection inspectionMenu;
+    private HeadquartersMenu commanderInspection;
     private BattleMessage battleMessage;
     private TutorialOverlay tutorialOverlay;
     private String pendingTutorial;
@@ -363,30 +365,24 @@ public final class MainActivity extends Activity {
     }
 
     private void showUnitInfo() {
-        int[] tile = map.tiles.get(snapshot.optInt("selected", -1));
-        if (tile == null)
-            return;
-        String title = tile[11] >= 0 ? label("commanders", Integer.toString(tile[11]), "将领") : "部队信息";
-        LinearLayout content = new LinearLayout(this);
-        content.setPadding(dp(20), dp(12), dp(20), dp(12));
-        if (tile[11] >= 0) {
-            View portrait = new View(this) {
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    try {
-                        map.art.portrait(canvas, tile[11], new RectF(0, 0, getWidth(), getHeight()));
-                    } catch (Exception failure) {
-                        android.util.Log.e("EW4Hud", "Portrait failed", failure);
-                    }
-                }
-            };
-            portrait.setContentDescription(title + "肖像");
-            content.addView(portrait, new LinearLayout.LayoutParams(dp(78), dp(78)));
-        }
-        TextView description = text(14, Color.DKGRAY);
-        description.setText(map.describe(tile) + "\n" + snapshot.optString("commanderInfo"));
-        content.addView(description, new LinearLayout.LayoutParams(0, -2, 1));
-        new AlertDialog.Builder(this).setTitle(title).setView(content).setPositiveButton("返回", null).show();
+        if (snapshot.has("unitInfo")) showInspection(false);
+    }
+    private void showInspection(boolean tavern) {
+        try {
+            if (inspectionMenu != null) inspectionMenu.dismiss();
+            inspectionMenu = new BattleInspection(this, map.art, tutorialScale(), snapshot, tavern,
+                id -> label("commanders", Integer.toString(id), "将领 " + id), this::inspectCommander,
+                index -> submit(() -> nativeAction(6, index), false, () -> inspectionMenu.dismiss()));
+            inspectionMenu.setOnDismissListener(d -> hideSystemBars());
+            inspectionMenu.show();
+        } catch (Exception e) { error("打开部队或酒馆信息失败：" + e.getMessage()); }
+    }
+    private void inspectCommander(JSONArray commander) {
+        if (commanderInspection != null) commanderInspection.dismiss();
+        commanderInspection = HeadquartersMenu.inspection(this, map.art, snapshot, tutorialScale(),
+            id -> label("commanders", Integer.toString(id), "将领 " + id), commander);
+        commanderInspection.setOnDismissListener(d -> hideSystemBars());
+        commanderInspection.show();
     }
 
     private void showBattleMenu() {
@@ -555,6 +551,8 @@ public final class MainActivity extends Activity {
             purchaseMenu.update(snapshot, true);
         if (itemMenu != null && itemMenu.isShowing())
             itemMenu.update(snapshot, true);
+        if (inspectionMenu != null && inspectionMenu.isShowing())
+            inspectionMenu.busy(true);
         if (hud != null)
             hud.update(snapshot, map.tiles.get(snapshot.optInt("selected", -1)), true);
         final boolean prepareBattle = !starting;
@@ -609,6 +607,8 @@ public final class MainActivity extends Activity {
                     itemMenu.update(snapshot, false);
                 if (battleMessage != null && battleMessage.isShowing())
                     battleMessage.busy(false);
+                if (inspectionMenu != null && inspectionMenu.isShowing())
+                    inspectionMenu.busy(false);
                 if (!message.isEmpty()) {
                     if (runAI && snapshot.optBoolean("ai"))
                         aiPaused = true;
@@ -1202,7 +1202,11 @@ public final class MainActivity extends Activity {
             showPurchase(group);
             return;
         }
-        JSONArray cards = snapshot.optJSONArray("cards"), tavern = snapshot.optJSONArray("tavern");
+        if (group.equals("bar")) {
+            showInspection(true);
+            return;
+        }
+        JSONArray cards = snapshot.optJSONArray("cards");
         ArrayList<String> names = new ArrayList<>();
         ArrayList<int[]> actions = new ArrayList<>();
         if (cards != null)
@@ -1214,14 +1218,6 @@ public final class MainActivity extends Activity {
                 String name = label("cards", Integer.toString(id), "行动 " + id);
                 names.add(name + "　金币 " + card.optInt(3) + " / 工业 " + card.optInt(4));
                 actions.add(new int[] {4, id});
-            }
-        if (tavern != null && (group.isEmpty() || group.equals("bar")))
-            for (int i = 0; i < tavern.length(); i++) {
-                JSONArray offer = tavern.optJSONArray(i);
-                names.add(label("commanders", Integer.toString(offer.optInt(1)), "将领 " + offer.optInt(1)) +
-                          "　金币 " + offer.optInt(2) + " / 工业 " + offer.optInt(3) + " / 勋章 " +
-                          offer.optInt(4) + "　回合 " + offer.optInt(5));
-                actions.add(new int[] {6, offer.optInt(0)});
             }
         JSONArray consumables = snapshot.optJSONArray("consumables");
         for (int i = 0;
@@ -1293,6 +1289,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (inspectionMenu != null) inspectionMenu.dismiss();
+        if (commanderInspection != null) commanderInspection.dismiss();
         if (optionsMenu != null) {
             optionsMenu.setOnDismissListener(null);
             optionsMenu.dismiss();

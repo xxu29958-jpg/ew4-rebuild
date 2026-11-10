@@ -103,7 +103,9 @@ void original(const char *path) {
             expect(input, "READY");
             equal(ready_tavern_offers(tavern, round), number(input), "ready count");
             HeadquartersState hq{medals, 17};
+            const bool eligible = can_purchase_tavern_commander(p, battle, hq, 0, index);
             const bool success = execute_tavern_purchase(p, defs, battle, hq, 0, index);
+            equal(eligible, success, "inspection eligibility");
             if (success) {
                 ++purchased;
                 if (ai)

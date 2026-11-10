@@ -1,0 +1,179 @@
+{
+  "schema": "ew4-battle-inspection-validation/v1",
+  "parent_commit": "00bc1c47124229caf864e3e804e5a650824e3b01",
+  "qualification": "Original-asset inspection/tavern consumer and transactional purchase; controlled fixture, NOT natural long play or M4",
+  "apk": "work/ew4-runtime/instrumented-53/artifacts/build-v4/ew4-independent-dev.apk",
+  "apk_sha256": "8c387586e5e8c7e012dc32f887ee1ac4dd29b438421f85868046c762746faacc",
+  "source_files": 124,
+  "original_evidence": {
+    "static_consumers": [
+      "0x47960",
+      "0x3cda0",
+      "0xab520",
+      "0xab4e0"
+    ],
+    "library_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+    "layouts": [
+      "form_unitinfo",
+      "form_recruitgeneral"
+    ],
+    "original_process_remained_stopped": true,
+    "frozen_matrix_sha256": "66caaae0987c5aa3cb7f9ef85aad4795dce70da7ea7976d956c169a2ae7d6cbb",
+    "purchase_cases": 720,
+    "ai_plan_cases": 1200
+  },
+  "controlled_fixture": {
+    "source": "D:\\Codex-EW4\\20261110\\runtime52\\main-after-entry\\files\\career\\slot-a.ew4save",
+    "controlled_changes": [
+      "round set to first offer unlock",
+      "money/industry/medals set to first offer exact price",
+      "scenario commander removed from tile2158"
+    ],
+    "offers_unchanged": true,
+    "target": "org.ew4.rebuild.inspectionqa53",
+    "original_main_untouched": true
+  },
+  "ui_assertions": {
+    "four_ordered_offers": true,
+    "future_disabled": true,
+    "readonly_commander_skills": true,
+    "failure_complete_state_unchanged": true,
+    "retry_exact_purchase": true,
+    "three_remaining_offers": true,
+    "inspections_complete_state_unchanged": true
+  },
+  "career_comparisons": {
+    "layout-failure/compare.log": "Complete career matches same; battle, offer order, HQ, progression and both RNG streams included",
+    "inspected-v2/compare.log": "Complete career matches entry; battle, offer order, HQ, progression and both RNG streams included",
+    "before-purchase/compare.log": "Complete career matches entry; battle, offer order, HQ, progression and both RNG streams included",
+    "purchase-failed/compare.log": "Complete career matches same; battle, offer order, HQ, progression and both RNG streams included",
+    "purchased/compare.log": "Complete career matches purchase; battle, offer order, HQ, progression and both RNG streams included",
+    "after-readonly/compare.log": "Complete career matches same; battle, offer order, HQ, progression and both RNG streams included",
+    "cold-restored/compare.log": "Complete career matches entry; battle, offer order, HQ, progression and both RNG streams included",
+    "main-before/compare.log": "Complete career states match; draws=0 music=",
+    "main-after-menu/compare.log": "Complete career states match; draws=0 music=",
+    "main-after-entry/compare.log": "Complete career states match; draws=1 music=battle2.mp3"
+  },
+  "preserved": {
+    "main_upgrade_menu_complete_state_unchanged": true,
+    "main_continue_one_shared_draw_other_state_unchanged": true,
+    "main_pid": "13048",
+    "installed_apk_sha256": "8c387586e5e8c7e012dc32f887ee1ac4dd29b438421f85868046c762746faacc",
+    "current_sources_match_final_build": true,
+    "historical_save_count": 24,
+    "protected_files": {
+      "files/independent-saves/campaign1_01.btl-1794289508659255/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/campaign1_01.btl-1794289508659255/slot-a.ew4save": "86d538272a6e64ed0efd4e676bd2aeb1d5f3f84690602892248478c190813b16",
+      "files/independent-saves/campaign1_01.btl-1794289508659255/slot-b.ew4save": "7d13286515ec7f0161d7cb9b50febb8147351da6a0ba3f63a15409a30d35537e",
+      "files/independent-saves/conquest1.btl-1794289806628804/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/conquest1.btl-1794289806628804/slot-a.ew4save": "f9d20b3068862b527c3dc742fd84254ab071dad7c6bd74518315ac26dc502c0f",
+      "files/independent-saves/conquest1.btl-1794289806628804/slot-b.ew4save": "0a5d148fe84965906c628b8d84dc8a35b5d4668872df017dbdb1a3649fa01c34",
+      "files/independent-saves/conquest1.btl-1794289806628804/format-v1-generation-9.ew4save": "df3c5908fb34d93c7cdd1cc5730fbfeb7ec8ad6646b63ac57b5eebe800370404",
+      "files/independent-saves/conquest1.btl-1794289806628804/format-v1-generation-10.ew4save": "0a5d148fe84965906c628b8d84dc8a35b5d4668872df017dbdb1a3649fa01c34",
+      "files/independent-saves/campaign1_01.btl-1794290322523675/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/campaign1_01.btl-1794290322523675/slot-a.ew4save": "fa7c1aa48f8f01addeef07ace9307faf69f4bf8ed4cd249e052aa70ac28df258",
+      "files/independent-saves/campaign1_01.btl-1794290322523675/slot-b.ew4save": "ad1423e11362b613e92c3dc05dfb01d2e937e2f6f9c48c9f1de4ff643cdc0f4e",
+      "files/independent-saves/diagnostic-card46/slot-a.ew4save": "212e868954199aeb5c43d11d47e284aa12a81afa765013096d27ee9526bf388e",
+      "files/independent-saves/diagnostic-card46/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/diagnostic-card46/slot-b.ew4save": "ae8d0cb593565f77503cce21a7cbd57bb146e2b6f6648c96283627cd0d9c8067",
+      "files/independent-saves/campaign1_01.btl-hq-qualification/slot-b.ew4save": "1d7cdf665fa2a30fa95bf7c3a55d7750a93d18579efeaef95c9e7951d0a0d0b7",
+      "files/independent-saves/campaign1_01.btl-hq-qualification/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/campaign1_01.btl-hq-qualification/slot-a.ew4save": "0d1380f0151c75fac3648c4ece68af6bbb12f6e958603d45abdc6ac38dfd08c7",
+      "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot-a.ew4save": "a06d6d136b1c467d25552bf7d5f95ecb850a5dd1345bc92273961054f155df8f",
+      "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot-b.ew4save": "3eecbd829334642c1e199b5944555dc17c50919407cea573b5b1050925547cb1",
+      "files/career/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/career/format-v1-generation-15.ew4save": "4d6bfe2d864a3b6787f82f92629a731b2bb86d9f1589c92962bf0b125a5ec987",
+      "files/career/format-v1-generation-16.ew4save": "38148dfedcd9904dde4eadc9fc445cbdc0546c3cfc638702ee411750d9d61f6c",
+      "files/career/format-v2-generation-19.ew4save": "052acb205ffc586e39fea8755242c566d5509ee38cfc628da4724984d2bbbb99",
+      "files/career/format-v2-generation-20.ew4save": "0b285f227d7900cefd4ef18ced0525a3b5c3b5b124786012ce52ee22a34fb26d",
+      "files/career/format-v3-generation-25.ew4save": "2baf251435c36e46d8742c70f08bc2ffe18745d43c96c8aa5dd955901a292429",
+      "files/career/format-v3-generation-26.ew4save": "7faa25aa7afe7d6ede64916e2e5a38adb60b6b2f197ccf84b0f122da4a7ca50f",
+      "files/career/format-v4-generation-81.ew4save": "eafae9f6ed48760c93e031f014c04dcd5d960bdd7486fd41cb7fb48e6e9d1f05",
+      "files/career/format-v4-generation-80.ew4save": "665d6437ea36bddedd33ee396def171fff221e35c7ccc23a70a9d01d62743e5d",
+      "files/career/format-v5-generation-105.ew4save": "0d18f796c5264a30a205a241cf5b176a73117aab3cad5b1d2f74803c15a3ec64",
+      "files/career/format-v5-generation-106.ew4save": "b4d0a1c2d7b942a36f9b5c0d172b834667a4c6a087bf2b9c6e0f09a3b2966bbb"
+    },
+    "original_saves": "e4e1a28fa8fee579daa8daee04c49aacedc63e8974e2d66b105d6d33cd7e5b51  /data/user/0/com.easytech.ew4/game3.sav\n878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6  /data/user/0/com.easytech.ew4/game5.sav\n316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d  /data/user/0/com.easytech.ew4/game6.sav\n",
+    "original_stopped": true,
+    "qa_stopped": true,
+    "audio_avd_stopped": true,
+    "options_unchanged": true
+  },
+  "qa": {
+    "installed_sha256": "9d68148db92b22ed1ecb7cc1fea35579dd65e21844fad81703a789ac9400e995",
+    "last_pid": "12807",
+    "stopped": true,
+    "no_app_anr_or_crash": true,
+    "current_pid_no_runtime_or_render_error": true
+  },
+  "executables": {
+    "lib/x86_64/libew4_android.so": "ca35df8cb74cf7f61691e35dce180f8924d3d8e42273d57019da40d64cbd8920",
+    "lib/arm64-v8a/libew4_android.so": "49dcb569a2b6c12665c398a7cc8612337cf6cb6dbc45e65bf37271848831f65c",
+    "classes.dex": "20a6d8681a8ea64b91b245b105711cfd314e37921cf816db8e06129fce806f2a"
+  },
+  "reused": {
+    "all_rule_profile_assets_unchanged": true,
+    "v3_v4": {
+      "identical_assets_and_native_entries": 349,
+      "difference": "Java only: troop illustration uses native image dimensions instead of stretching; v3 purchase/failure evidence reused"
+    },
+    "prior": "Existing combat/AI/save/long-game qualifications retained where unchanged; changed purchase gate replayed against frozen original matrix"
+  },
+  "retained_failures": [
+    "v1 form attributes lookup error; full career unchanged",
+    "UI probes before asynchronous rendering and full-map traversal timeouts",
+    "Concurrent accessibility tool attempt killed; corrected by sequential targeted queries"
+  ],
+  "limits": [
+    "Original same-state screenshots and full visual parity not qualified",
+    "x86_64 emulator runtime only; arm64 built",
+    "Controlled round8 purchase is not natural campaign/conquest completion",
+    "Whole-game M2-M4 and Owner signoff remain"
+  ],
+  "artifact_sha256": {
+    "build-v4/build-manifest.json": "f7a7d5c7845a0284732a1546171d4020291893325f5cdfd179bff11f8e2cfada",
+    "inspection-qa-v4/qa-payload-identity.json": "b5a5959435e13e43a914d697f4ccb94407c6e64ad4eb35728afa69db8696f3e8",
+    "v3-v4-payload-comparison.json": "bb6899eb329ea1fcec77a4934f48d6414ce6d84837235c4e27cafce803548255",
+    "fixture-install.json": "3c175461790730b1c14b08c854b3ac1e4db418ce3874ecabfff20c25b42f2098",
+    "fixture.log": "1b69a3b03ae7fe538c0d20502a3dd594c57a878c6cf97b4bab8a5516be39fd62",
+    "tavern-fixture.ew4save": "0dce5f71d2fae3af1d7449805773167d3c0618ce83d9abdeab3e07b4f4204fe1",
+    "tavern-host.log": "473f9664efb449c0fa5a5211933996eb597841c566dcd5a8f8063f0d840c7f0f",
+    "tavern-embedded.log": "afdb071e8e66f0058c43f12b04f44f22899015e352fe1128bf30df190b9b2691",
+    "flow-assertions.json": "9e695ba7513e68b773adfb3ddf6864bcae4530c302395b5a367dc257899efecc",
+    "protection-final.json": "b3127aacb2d8fb6e5a3e6fba1f264f12f258d629419e653f3be502091ca65d13",
+    "qa-final.json": "08226acb21699597831bd2406d2f263514b5878503fc24fe1ec42fd3ba04b400",
+    "qa-final-logcat.txt": "27164044cc50d7b5984dd30942dda0f57fc067db039513c2321bdaa145e5bc25",
+    "qa-exit-info.txt": "3e7eee88d6f3b0cbf5ccf89b8ab7fdc0878f9e1d8ff4e42a0491c0fd7e26f781",
+    "purchase-save-error.xml": "a46637ad83ed6d8d60f30d3b3125e822858bfaa3b0109d52bd63d85be2d600f3",
+    "purchase-save-error.png": "e7cfc58cfec655f87d2f47accad993c32441a0e00aac4cbe9252869b77a5b078",
+    "final-tavern-offers.png": "24f34ed217ba4c47a35f155fea5e6d9ea678355ef223cc34dfbed06c15bec64b",
+    "final-assigned-details.png": "323fdcb0b87fce05a3c628cc7af8328a90368d3118bc94ef5acf53853c2cef78",
+    "v4-unit-visible-final.png": "27e5ca1ebe1d951cecc89497ffc27e718c7bbc7a7a73b98ed5c0f0bfe976bf30",
+    "v4-restored-visible-final.png": "2e47651cdbc0e4f56a0cecede1a11d66f6ad21f1129048501e54ce9923f453aa",
+    "layout-failure/compare.log": "a035ef5b916f82ade3ec913326fe53f0e5707ef34bb3b80a46d9d67c9fbf8778",
+    "inspected-v2/compare.log": "55ba503d93d6e11a0bb6aa5a98060435afd6b852acddf807148df7a9b6031b52",
+    "before-purchase/compare.log": "55ba503d93d6e11a0bb6aa5a98060435afd6b852acddf807148df7a9b6031b52",
+    "purchase-failed/compare.log": "a035ef5b916f82ade3ec913326fe53f0e5707ef34bb3b80a46d9d67c9fbf8778",
+    "purchased/compare.log": "faca6c459b1312459f86901ae2a2e496f38d3235c6f401e1cdec49a975f4fcd8",
+    "after-readonly/compare.log": "a035ef5b916f82ade3ec913326fe53f0e5707ef34bb3b80a46d9d67c9fbf8778",
+    "cold-restored/compare.log": "55ba503d93d6e11a0bb6aa5a98060435afd6b852acddf807148df7a9b6031b52",
+    "main-before/compare.log": "d42c18faa70feceb98547e794b3dee61f15aa7fb9f27b268baad8fea069d9efe",
+    "main-after-menu/compare.log": "d42c18faa70feceb98547e794b3dee61f15aa7fb9f27b268baad8fea069d9efe",
+    "main-after-entry/compare.log": "1e87ecd541050ffd1c82f162fc54b763d6dcb61445e920aaf2d33d9d86fcadf1",
+    "before-purchase/files/career/slot-a.ew4save": "134556d2875f6745ee9d9bd20cb957d328ed847dc4ad8a0133d9ba86c9f98e1d",
+    "before-purchase/files/career/slot-b.ew4save": "63b6b63478409f1d5b9915ead463418c041784ce89d41415f11fc67b74a0e747",
+    "purchase-failed/files/career/slot-a.ew4save": "134556d2875f6745ee9d9bd20cb957d328ed847dc4ad8a0133d9ba86c9f98e1d",
+    "purchase-failed/files/career/slot-b.ew4save": "63b6b63478409f1d5b9915ead463418c041784ce89d41415f11fc67b74a0e747",
+    "purchased/files/career/slot-a.ew4save": "134556d2875f6745ee9d9bd20cb957d328ed847dc4ad8a0133d9ba86c9f98e1d",
+    "purchased/files/career/slot-b.ew4save": "2589710987ac3fb85225bb4176bb743ce882fe5e2b68baead2ae5cd49b11afd8",
+    "cold-restored/files/career/slot-a.ew4save": "a30d0ff025b58e9913004714ab3e6ef19d166f14d536c99e43a1c6120bb4c396",
+    "cold-restored/files/career/slot-b.ew4save": "dc555719d0819bdc1beb23efe627c9fa6eea6449f0d7fbeeb09005a1e8334d41",
+    "main-after-entry/files/career/slot-a.ew4save": "2b1213980e05d3562b260395d749cb8630994eb290fe32ec22eb6a5c31524d0a",
+    "main-after-entry/files/career/slot-b.ew4save": "0bcba35c313fa852bdf96cf03778046852d2218aeeec231dde92ef74ab06944b",
+    "qualified-binaries/battle-inspection-test.exe": "3d00fb8f207ee2b0c10def7025e916370ef7b0a22c0a51eaaedc84ea5a329690",
+    "qualified-binaries/battle_inspection_test.cpp": "956f630a3c4302b985139b2e22aaa913056adabf98790e56f19fb25e23624a72",
+    "qualified-binaries/tavern-test.exe": "382e073377ad6a6e60ed548b5b6abcd8cebcdd8407eafbb48f6ffc1bc0cceae9",
+    "qualified-binaries/tavern_test.cpp": "5e4e9b848f2ba8bf48087eace25ecbfc972a6c85ea3b54090fc624efc7bbd867"
+  }
+}

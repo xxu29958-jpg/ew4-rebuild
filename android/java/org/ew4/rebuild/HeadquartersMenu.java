@@ -34,6 +34,7 @@ final class HeadquartersMenu extends Dialog {
     private final Function<String, String> scenarioName;
     private final Actions actions;
     private final boolean atHome;
+    private final JSONArray inspected;
     private JSONObject hq, conquest;
     private FrameLayout panel;
     private ScrollView inventoryScroll;
@@ -48,6 +49,15 @@ final class HeadquartersMenu extends Dialog {
 
     HeadquartersMenu(Context context, BattlefieldArt art, JSONObject snapshot, boolean atHome, float scale,
                      IntFunction<String> name, Function<String, String> scenarioName, Actions actions) {
+        this(context, art, snapshot, atHome, scale, name, scenarioName, actions, null);
+    }
+    static HeadquartersMenu inspection(MainActivity owner, BattlefieldArt art, JSONObject snapshot, float scale,
+                                       IntFunction<String> name, JSONArray commander) {
+        return new HeadquartersMenu(owner, art, snapshot, false, scale, name, file -> file, null, commander);
+    }
+    private HeadquartersMenu(Context context, BattlefieldArt art, JSONObject snapshot, boolean atHome, float scale,
+                             IntFunction<String> name, Function<String, String> scenarioName, Actions actions,
+                             JSONArray inspected) {
         super(context);
         owner = (MainActivity)context;
         this.art = art;
@@ -56,6 +66,11 @@ final class HeadquartersMenu extends Dialog {
         this.scenarioName = scenarioName;
         this.actions = actions;
         this.atHome = atHome;
+        this.inspected = inspected;
+        if (inspected != null) {
+            commanderId = inspected.optInt(0);
+            page = 1;
+        }
         this.hq = snapshot.optJSONObject("headquarters");
         this.conquest = snapshot.optJSONObject("conquest");
         requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -93,6 +108,7 @@ final class HeadquartersMenu extends Dialog {
         return row(commanderId);
     }
     private JSONArray row(int id) {
+        if (inspected != null && inspected.optInt(0) == id) return inspected;
         JSONArray roster = hq.optJSONArray("roster");
         for (int i = 0; i < roster.length(); i++)
             if (roster.optJSONArray(i).optInt(0) == id)
@@ -100,7 +116,7 @@ final class HeadquartersMenu extends Dialog {
         return null;
     }
     private void back() {
-        if (page == 0)
+        if (page == 0 || (inspected != null && page == 1))
             dismiss();
         else {
             page = page == 3 ? messageReturnPage : page == 2 || page == 7 ? 1 : page == 6 ? 5 : page == 8 ? 7 : 0;
@@ -238,7 +254,8 @@ final class HeadquartersMenu extends Dialog {
         }, null);
         surface(
             panel,
-            page == 0                                            ? "关闭总部"
+            inspected != null && page == 1                       ? "关闭将领信息"
+            : page == 0                                          ? "关闭总部"
             : page == 6 || (page == 3 && messageReturnPage == 5) ? "返回公主"
             : page == 7                                          ? "返回将领"
             : page == 8                                          ? "返回整编"
@@ -333,17 +350,19 @@ final class HeadquartersMenu extends Dialog {
                                 new RectF(5 + i * 50, 23, 50 + i * 50, 68));
             }
         }, null);
-        button("整编", "btn_common_org.png", 189, 33, 83, 33, atHome, () -> {
-            donorId = -1;
-            page = 7;
-            render();
-        });
-        button("物品", "btn_common_blue.png", 189, 68, 83, 33, true, () -> {
-            page = 2;
-            selectedItem = -1;
-            equippedSlot = -1;
-            render();
-        });
+        if (inspected == null) {
+            button("整编", "btn_common_org.png", 189, 33, 83, 33, atHome, () -> {
+                donorId = -1;
+                page = 7;
+                render();
+            });
+            button("物品", "btn_common_blue.png", 189, 68, 83, 33, true, () -> {
+                page = 2;
+                selectedItem = -1;
+                equippedSlot = -1;
+                render();
+            });
+        }
         JSONArray skills = row.optJSONArray(18);
         for (int i = 0; i < skills.length(); ++i) {
             final int skill = skills.optInt(i);
@@ -370,7 +389,7 @@ final class HeadquartersMenu extends Dialog {
                         }
                     });
         }
-        surface(panel, "晋升 " + description(row), 2, 130, 78, 85, row.optInt(11) != 0, c -> {
+        surface(panel, (inspected == null ? "晋升 " : "军衔与爵位 ") + description(row), 2, 130, 78, 85, inspected == null && row.optInt(11) != 0, c -> {
             frame(c, 0, 0, 78, 85);
             for (int kind = 0; kind < 2; ++kind) {
                 int level = row.optInt(1 + kind), y = 5 + 42 * kind;
@@ -381,7 +400,7 @@ final class HeadquartersMenu extends Dialog {
                          Color.DKGRAY);
                 art.text(c, "font_char_2", Integer.toString(row.optInt(3 + kind)), 7, y + 29, Color.DKGRAY);
             }
-        }, () -> actions.promotion(commanderId));
+        }, inspected == null ? () -> actions.promotion(commanderId) : null);
         String[] titles = {"步兵", "骑兵", "炮兵", "海军", "要塞", "经济", "行军", "训练"};
         JSONArray abilities = row.optJSONArray(16);
         for (int i = 0; i < 8; i++) {

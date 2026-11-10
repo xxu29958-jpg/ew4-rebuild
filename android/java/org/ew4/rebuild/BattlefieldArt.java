@@ -144,6 +144,12 @@ final class BattlefieldArt {
     String technologyName(int type) throws JSONException {
         return catalog.getJSONArray("technologyNames").getString(type);
     }
+    String unitDescription(int type) throws JSONException {
+        return catalog.getJSONArray("unitDescriptions").getString(type);
+    }
+    JSONObject battleInspectionForm(String name) throws JSONException {
+        return catalog.getJSONObject("battleInspectionForms").getJSONObject(name);
+    }
     String technologyIcon(int type) throws JSONException {
         return catalog.getJSONArray("technologyIcons").getString(type);
     }
@@ -220,6 +226,11 @@ final class BattlefieldArt {
         String atlas = uiAtlas(name);
         drawRegion(canvas, atlas, catalog.getJSONObject("atlases").getJSONObject(atlas).getJSONArray(name),
                    bounds);
+    }
+    void uiTinted(Canvas canvas, String name, RectF bounds, int color) throws JSONException, IOException {
+        paint.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
+        try { uiImage(canvas, name, bounds); }
+        finally { paint.setColorFilter(null); }
     }
 
     void uiBox(Canvas canvas, String name, RectF bounds, int border) throws JSONException, IOException {

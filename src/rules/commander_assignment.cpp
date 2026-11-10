@@ -118,11 +118,10 @@ int ready_tavern_offers(const TavernSnapshot& tavern, int round) {
         [round](const auto& offer) { return round >= offer.available_round; }));
 }
 
-bool execute_tavern_purchase(CombatSnapshot& position, const CombatDefinitions& definitions,
-                            BattleRulesContext& battle, HeadquartersState& headquarters,
-                            int target, int offer_index) {
+bool can_purchase_tavern_commander(const CombatSnapshot& position, const BattleRulesContext& battle,
+                                  const HeadquartersState& headquarters, int target, int offer_index) {
     position.grid.require_tile(target);
-    auto& tile = position.tiles.at(target);
+    const auto& tile = position.tiles.at(target);
     if (!tile.construction || !tile.unit || tile.construction->facility != 3 || !tile.country) return false;
     const auto found = std::find_if(battle.taverns.begin(), battle.taverns.end(),
         [target](const auto& tavern) { return tavern.tile == target; });
@@ -130,11 +129,23 @@ bool execute_tavern_purchase(CombatSnapshot& position, const CombatDefinitions& 
     validate_count(*found);
     if (offer_index < 0 || offer_index >= found->count) return false;
     const auto offer = found->offers[offer_index];
-    auto& country = position.countries.at(*tile.country);
+    const auto& country = position.countries.at(*tile.country);
     if (battle.round < offer.available_round || offer.money < 0 || offer.industry < 0 || offer.medals < 0) return false;
     if (!country.ai_controlled && (country.resources.money < offer.money || country.resources.industry < offer.industry
                                   || headquarters.medals < offer.medals)) return false;
     if (tile.unit->commander) return false;
+    return true;
+}
+
+bool execute_tavern_purchase(CombatSnapshot& position, const CombatDefinitions& definitions,
+                            BattleRulesContext& battle, HeadquartersState& headquarters,
+                            int target, int offer_index) {
+    if (!can_purchase_tavern_commander(position, battle, headquarters, target, offer_index)) return false;
+    auto& tile = position.tiles.at(target);
+    auto& country = position.countries.at(*tile.country);
+    const auto found = std::find_if(battle.taverns.begin(), battle.taverns.end(),
+        [target](const auto& tavern) { return tavern.tile == target; });
+    const auto offer = found->offers[offer_index];
 
     // Resolve all content/attachment errors before committing any resource or
     // offer mutation. The owned battle/profile values remain the sole authority.
