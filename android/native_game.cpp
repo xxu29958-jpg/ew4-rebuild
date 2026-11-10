@@ -603,7 +603,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeReg
             throw std::runtime_error("请从主菜单进入总部整编");
         auto candidate = *career;
         if (!runtime::regroup_commander(candidate, catalog.definitions, id, donor))
-            throw std::runtime_error("无法整编：请选择两名不同的待命将领");
+            throw std::runtime_error("无法整编：请选择两名不同的总部将领");
         const auto written =
             persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
         career = std::move(candidate);

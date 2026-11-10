@@ -68,6 +68,29 @@ bool attach_headquarters_commander(CombatUnitSnapshot& unit,const CombatDefiniti
     return true;
 }
 
+void rebind_headquarters_commander(CombatUnitSnapshot& unit, const CombatDefinitions& definitions,
+                                  std::optional<CommanderSnapshot> commander) {
+    if ((unit.commander && !unit.commander->headquarters_owned) ||
+        (commander && !commander->headquarters_owned))
+        throw std::invalid_argument("HQ rebind cannot replace a scenario commander");
+    auto next = unit;
+    const auto& army = definitions.armies.at(next.definition_index);
+    next.commander.reset();
+    rescale_strength(next, army.base_strength);
+    next.commander = std::move(commander);
+    if (next.commander)
+        rescale_strength(next, checked_int(std::int64_t{army.base_strength} + commander_strength_bonus(next),
+                                          "resumed commander HP"));
+    if (next.movement > 0) {
+        next.movement = army.movement;
+        if (next.movement > 0 && next.commander)
+            next.movement = checked_int(std::int64_t{next.movement} + commander_movement_bonus(next, definitions),
+                                        "resumed commander movement");
+    }
+    next.movement = std::max(0, next.movement);
+    unit = std::move(next);
+}
+
 void attach_scenario_commander(CombatUnitSnapshot& unit, const CombatDefinitions& definitions, int id) {
     if (unit.commander && unit.commander->headquarters_owned) {
         throw std::invalid_argument("HQ commander attachment is not implemented");

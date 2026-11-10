@@ -288,7 +288,7 @@ final class HeadquartersMenu extends Dialog {
                         card(c, row);
                         if (id == commanderId)
                             art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 78, 78), 4);
-                        if (row.optInt(5) >= 0)
+                        if (!atHome && row.optInt(5) >= 0)
                             centered(c, "font_text_3", "上阵", 0, 57, 78, Color.WHITE);
                     },
                     () -> {
@@ -301,7 +301,7 @@ final class HeadquartersMenu extends Dialog {
                         page = 1;
                         render();
                     });
-            if (id == commanderId && row.optInt(19) != 0)
+            if (!atHome && id == commanderId && row.optInt(19) != 0)
                 button("上阵", "button_confirm_blue.png", x + 10, y + 49, 59, 26, true, () -> actions.deploy(id));
         }
     }
@@ -318,7 +318,7 @@ final class HeadquartersMenu extends Dialog {
                                 new RectF(5 + i * 50, 23, 50 + i * 50, 68));
             }
         }, null);
-        button("整编", "btn_common_org.png", 189, 33, 83, 33, atHome && row.optInt(5) < 0, () -> {
+        button("整编", "btn_common_org.png", 189, 33, 83, 33, atHome, () -> {
             donorId = -1;
             page = 7;
             render();

@@ -9,6 +9,10 @@ CommanderSnapshot make_headquarters_commander(const CombatDefinitions& definitio
 // Low-level owned-state attachment; menu recruitment/deployment eligibility is a separate consumer.
 bool attach_headquarters_commander(CombatUnitSnapshot& unit, const CombatDefinitions& definitions,
                                    HeadquartersState& headquarters, int id);
+// Main-menu HQ changes are reconciled with suspended units as the original
+// save reader binds their saved commander IDs to the current HQ roster.
+void rebind_headquarters_commander(CombatUnitSnapshot& unit, const CombatDefinitions& definitions,
+                                  std::optional<CommanderSnapshot> commander);
 
 CommanderSnapshot make_scenario_commander(const CombatDefinitions& definitions, int id);
 // Original scenario attachment, also used while loading. Retains the two HP

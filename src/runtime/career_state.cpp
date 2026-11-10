@@ -1,7 +1,9 @@
 #include "runtime/career_state.hpp"
 #include "rules/attack_targets.hpp"
 #include "rules/commander_assignment.hpp"
+#include "rules/morale.hpp"
 #include <algorithm>
+#include <set>
 #include <stdexcept>
 
 namespace ew4::runtime {
@@ -109,13 +111,23 @@ bool promote_commander(CareerState &career, int id, rules::CommanderPromotion pr
 std::optional<rules::CommanderSnapshot>
 preview_regroup(const CareerState &career, const rules::CombatDefinitions &definitions, int recipient, int donor) {
     const auto &hq = headquarters(career);
-    const auto target = hq.reserve_commanders.find(recipient);
-    const auto consumed = hq.reserve_commanders.find(donor);
-    if (recipient == donor || !rules::owns_commander(hq, recipient) || !rules::owns_commander(hq, donor) ||
-        target == hq.reserve_commanders.end() || consumed == hq.reserve_commanders.end() ||
-        !target->second.headquarters_owned || !consumed->second.headquarters_owned)
+    if (recipient == donor || !rules::owns_commander(hq, recipient) || !rules::owns_commander(hq, donor))
         return std::nullopt;
-    return rules::regrouped_commander(target->second, consumed->second, definitions);
+    const auto locate = [&](int id) -> const rules::CommanderSnapshot * {
+        if (const auto found = hq.reserve_commanders.find(id); found != hq.reserve_commanders.end())
+            return &found->second;
+        if (career.battle)
+            for (const auto &tile : career.battle->position.tiles)
+                if (tile.unit && tile.unit->commander && tile.unit->commander->headquarters_owned &&
+                    tile.unit->commander->definition_id == id)
+                    return &*tile.unit->commander;
+        return nullptr;
+    };
+    const auto *target = locate(recipient);
+    const auto *consumed = locate(donor);
+    if (!target || !consumed || !target->headquarters_owned || !consumed->headquarters_owned)
+        return std::nullopt;
+    return rules::regrouped_commander(*target, *consumed, definitions);
 }
 bool regroup_commander(CareerState &career, const rules::CombatDefinitions &definitions, int recipient,
                        int donor) {
@@ -123,7 +135,25 @@ bool regroup_commander(CareerState &career, const rules::CombatDefinitions &defi
     if (!result)
         return false;
     auto &hq = headquarters(career);
-    hq.reserve_commanders.at(recipient) = *result;
+    if (auto target = hq.reserve_commanders.find(recipient); target != hq.reserve_commanders.end())
+        target->second = *result;
+    if (career.battle) {
+        auto &position = career.battle->position;
+        std::set<int> changed_countries;
+        for (auto &tile : position.tiles) {
+            if (!tile.unit || !tile.unit->commander || !tile.unit->commander->headquarters_owned)
+                continue;
+            const int id = tile.unit->commander->definition_id;
+            if (id != recipient && id != donor)
+                continue;
+            rules::rebind_headquarters_commander(*tile.unit, definitions, id == recipient ? result : std::nullopt);
+            const int country = tile.country.value();
+            rules::recalculate_morale(*tile.unit, definitions, position.countries.at(country));
+            changed_countries.insert(country);
+        }
+        for (int country : changed_countries)
+            rules::refresh_country_attack_cache(position, definitions, country);
+    }
     hq.reserve_commanders.erase(donor); // Equipped donor items disappear with it.
     std::erase(hq.commander_roster, donor);
     return true;

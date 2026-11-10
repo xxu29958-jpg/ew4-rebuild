@@ -90,10 +90,12 @@ int main(int argc, char **argv) {
                 break;
             }
         check(deployment >= 0 && runtime::deploy_commander(deployed, defs, deployment, 26), "Deployment fixture");
-        const auto deployed_before = deployed;
-        check(!runtime::regroup_commander(deployed, defs, 195, 26) &&
-                  !runtime::regroup_commander(deployed, defs, 26, 195) && deployed == deployed_before,
-              "Unqualified deployed regroup changed state");
+        check(runtime::preview_regroup(deployed, defs, 195, 26) == sample.after,
+              "Deployed donor preview differs from original growth");
+        check(runtime::regroup_commander(deployed, defs, 195, 26) &&
+                  !deployed.battle->position.tiles[deployment].unit->commander &&
+                  runtime::headquarters(deployed).reserve_commanders.at(195) == sample.after,
+              "Deployed donor was not reconciled with HQ");
         auto save = [&](const char *name, const runtime::CareerState &state) {
             const auto dir = output / name;
             fs::create_directories(dir);
@@ -122,11 +124,13 @@ int main(int argc, char **argv) {
         }
         check(infantry >= 0 && runtime::deploy_commander(playing, defs, infantry, 195), "Regroup deployment");
         const auto &unit = *playing.battle->position.tiles[infantry].unit;
-        check(unit.commander == sample.after &&
-                  rules::resolve_damage_unit(playing.battle->position, defs, infantry).commander_category_ability == 5 &&
-                  unit.maximum_strength == defs.armies.at(unit.definition_index).base_strength + 10 &&
-                  rules::commander_nobility_recovery(unit.commander->nobility_rank) == 1,
-              "Regroup state did not reach authoritative combat/AI inputs and strength");
+        check(
+            unit.commander == sample.after &&
+                rules::resolve_damage_unit(playing.battle->position, defs, infantry).commander_category_ability ==
+                    5 &&
+                unit.maximum_strength == defs.armies.at(unit.definition_index).base_strength + 10 &&
+                rules::commander_nobility_recovery(unit.commander->nobility_rank) == 1,
+            "Regroup state did not reach authoritative combat/AI inputs and strength");
         save("after-deploy", playing);
         std::cout << "Regrouped commander feeds combat/AI inputs at infantry tile " << infantry << '\n';
         const auto after = c;
@@ -137,7 +141,8 @@ int main(int argc, char **argv) {
         check(rules::regrouped_commander(sample.recipient, sample.donor, defs) != incorrect,
               "Changed original expectation was accepted");
         std::cout
-            << "Read-only previews, invalid/deployed/duplicate refusal, original whole-state result and "
+            << "Read-only previews, invalid/duplicate refusal, deployed donor binding, original whole-state "
+               "result and "
                "save recovery passed; donor equipment removed, other inventory/currency/RNG/battle unchanged\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
