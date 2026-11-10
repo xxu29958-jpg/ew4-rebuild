@@ -200,7 +200,7 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
         }
         return result;
     }
-    if (category != AiCategory::tactical_move) throw std::logic_error("Original strategic AI candidates are not implemented yet");
+    if (category != AiCategory::tactical_move) throw std::logic_error("Strategic candidates require production context and PlatformRandom");
     MovementSearch movement;
     if (unit.movement > 0 && unit.morale != -3) {
         movement = query_movement(position,definitions,source,MovementQuery{active_country,true,-1});

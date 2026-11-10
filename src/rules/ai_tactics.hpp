@@ -40,7 +40,7 @@ int ai_attack_value(const CombatSnapshot& position, const CombatDefinitions& def
                     int source, int target);
 
 // Raw candidate-generation stage. Uses the existing movement and attack
-// queries. Strategic movement and production remain explicit coverage gaps.
+// queries. Strategic movement requires the additional inputs in ai_strategy.hpp.
 std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position,
     const CombatDefinitions& definitions, int active_country, int source,
     AiSearchBounds bounds, AiCategory category);

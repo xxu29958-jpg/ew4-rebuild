@@ -1,0 +1,26 @@
+#pragma once
+
+#include "rules/ai_tactics.hpp"
+#include "rules/platform_random.hpp"
+
+namespace ew4::rules {
+
+// Inputs from the production pass and card definition 46. These are explicit
+// until production/catalog loading is integrated; they are not UI overrides.
+struct AiStrategyContext {
+    int transport_availability;
+    int transport_money_price;
+    int transport_industry_price;
+};
+
+std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& position,
+    const CombatDefinitions& definitions, int active_country, int source,
+    AiSearchBounds bounds, const AiStrategyContext& context, PlatformRandom& random);
+
+// Original unit-selection stage. Recruitment and commander assignment precede
+// this stage in the original outer AI and are not silently simulated here.
+std::optional<AiPlan> plan_ai_unit(const CombatSnapshot& position,
+    const CombatDefinitions& definitions, int country, AiSearchBounds bounds,
+    const AiStrategyContext& context, PlatformRandom& random);
+
+} // namespace ew4::rules

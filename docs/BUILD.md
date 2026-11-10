@@ -98,3 +98,6 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 直接执行：`battle-turn-test`验证内嵌提示/原子性；`battle-turn-test <外层矩阵> <事件矩阵>`对照原库；`battle-turn-test <自然夹具> <v5目录> <europe.bin> <round8.sav>`核对加载定义与游标。三个运行方式的证据范围不同，不能互相代替。Android不配置主机私有测试路径时应将上述三个变量留空，构建独立ELF后显式推送专用AVD运行。ARM64本轮未运行，详见[BATTLE-TURN.md](BATTLE-TURN.md)。
 
 AI 战术对照配置 `EW4_AI_TACTICS_MATRIX=<绝对路径>/instrumented-19/ai-tactics-v1.txt`，执行 `ai-tactics-test <矩阵>`；无参数执行类别/选择边界和规划后实际移动/攻击结算。全部已有私有输入加这两项时为 53 项 CTest。Android 构建把该变量留空，另将独立 ELF 和矩阵推到本项目专用目录。该程序不加载原库；战略/生产及完整 AI 回合不在当前资格内，详见 [AI-TACTICS.md](AI-TACTICS.md)。
+
+
+战略及完整单位计划对照配置 `EW4_AI_STRATEGY_MATRIX=<绝对路径>/instrumented-20/ai-strategy-v2.txt`，复用 `ai-tactics-test <矩阵>`；格式版本2增加国家资源/冷却、生产上下文、全行为、全部国家领土顺序与随机状态。保留格式1战术矩阵回归，当前完整私有配置为54项CTest。Android构建此变量留空，推送独立ELF和矩阵后运行。无参数测试同时验证战略计划实际提交到移动结算；仍不证明生产与完整AI回合。最新范围见 [AI-STRATEGY.md](AI-STRATEGY.md)。

@@ -1,0 +1,169 @@
+#include "rules/ai_strategy.hpp"
+
+#include <algorithm>
+#include <stdexcept>
+
+namespace ew4::rules {
+namespace {
+std::vector<int> nearby_tiles(const CombatSnapshot& position, int source,
+                             AiSearchBounds bounds, int radius, bool sea_only) {
+    const auto& origin = position.tiles.at(source);
+    const int origin_group = origin.country ? position.countries.at(*origin.country).relationship_group : 5;
+    const int x = source % position.grid.width, y = source / position.grid.width;
+    std::vector<int> result;
+    for (int row = std::max(bounds.top,y-radius); row <= std::min(bounds.bottom-1,y+radius); ++row) {
+        for (int column = std::max(bounds.left,x-radius); column <= std::min(bounds.right-1,x+radius); ++column) {
+            const int id = row * position.grid.width + column;
+            const auto& tile = position.tiles.at(id);
+            const int distance = position.grid.distance(source,id);
+            if (!tile.active || distance <= 0 || distance > radius) continue;
+            if (sea_only) {
+                if (tile.terrain_id == 1) result.push_back(id);
+            } else {
+                const int group = tile.country ? position.countries.at(*tile.country).relationship_group : 5;
+                if (tile.unit && group != 4 && group != 5 && group != origin_group) result.push_back(id);
+            }
+        }
+    }
+    return result;
+}
+bool can_afford_transport(const CombatCountrySnapshot& country, const AiStrategyContext& context) {
+    // Original affordability with target -1: no general discount or food cost.
+    return country.card_cooldowns[46] <= 0 && country.resources.money >= context.transport_money_price
+        && country.resources.industry >= context.transport_industry_price && country.resources.food >= 0;
+}
+} // namespace
+
+std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& position,
+    const CombatDefinitions& definitions, int active_country, int source,
+    AiSearchBounds bounds, const AiStrategyContext& context, PlatformRandom& random) {
+    position.grid.require_tile(source);
+    const auto& origin = position.tiles.at(source);
+    if (!origin.unit) throw std::invalid_argument("Strategic AI requires a source unit");
+    const auto& unit = *origin.unit;
+    if (unit.maximum_strength <= 0) throw std::invalid_argument("AI unit maximum strength must be positive");
+    const auto& army = definitions.armies.at(unit.definition_index);
+    const auto& active = position.countries.at(active_country);
+    const bool navy = army.category == ArmyCategory::navy;
+    const int strength = ai_effective_strength(origin,definitions);
+    const int threat = ai_nearby_threat(position,definitions,source,bounds);
+    // The original shares this query buffer across threat, sea and transport
+    // lookups. Naval types outside 14..17 retain its previous contents.
+    auto nearby = nearby_tiles(position,source,bounds,4,false);
+    AiCandidate candidate;
+    candidate.score = unit.strength > 119 ? 30 : 10;
+    if (unit.strength == unit.maximum_strength) candidate.score += 10;
+    if (navy || unit.transported) candidate.score += 20;
+    if (unit.commander) candidate.score += 20;
+    MovementSearch naval_reach;
+    if (navy) naval_reach = query_movement(position,definitions,source,{active_country,false,1000000});
+    std::vector<AiCandidate> result;
+    for (const auto& [country_id,country] : position.countries) {
+        if (country.relationship_group == 4 || country.relationship_group == 5
+            || country.relationship_group == active.relationship_group) continue;
+        int best_target = -1, best_score = -10000000;
+        for (const int id : country.territory_order) {
+            if (id == source) continue;
+            const auto& tile = position.tiles.at(id);
+            const int value = ai_tile_value(tile);
+            if (!navy && value <= 44 && !tile.unit) continue;
+            bool reachable = false;
+            if (navy) {
+                if (army.type >= 15 && army.type <= 17) nearby = nearby_tiles(position,id,bounds,2,true);
+                else if (army.type == 14) nearby = nearby_tiles(position,id,bounds,1,true);
+                int sea_target = id, nearest = 65535;
+                for (const int sea : nearby) {
+                    const int distance = position.grid.distance(source,sea);
+                    if (distance < nearest) { nearest = distance; sea_target = sea; }
+                }
+                reachable = std::find(naval_reach.destinations.begin(),naval_reach.destinations.end(),sea_target)
+                    != naval_reach.destinations.end();
+            }
+            int score = value / 2 + ai_effective_strength(tile,definitions);
+            const bool target_navy = tile.unit && definitions.armies.at(tile.unit->definition_index).category == ArmyCategory::navy;
+            if (navy) score += tile.unit && reachable ? 30 : -120;
+            else if (origin.terrain_id == 1) score += target_navy ? -30 : tile.terrain_id == 1 ? 30 : 60;
+            else score += tile.unit && tile.terrain_id == 1 ? (target_navy ? 7 : 15) : 30;
+            if (score > best_score) { best_score = score; best_target = id; }
+        }
+        if (best_target == -1) continue;
+        candidate.score += best_score;
+        if (threat != 0) {
+            if (strength >= threat) candidate.score /= 2;
+            else if (strength > threat / 2) candidate.score /= 3;
+            else if (strength < threat / 2) candidate.score /= 4;
+            // Exactly half the threat keeps the entire score in the original.
+        }
+        const float ratio = static_cast<float>(unit.strength) / static_cast<float>(unit.maximum_strength);
+        candidate.score = static_cast<int>(static_cast<float>(candidate.score) * ratio);
+        const int target_distance = position.grid.distance(source,best_target);
+        if (target_distance == 0) continue;
+        const int movement_divisor = unit.movement / 2;
+        if (movement_divisor == 0) {
+            // The frozen native branch divides by zero here. Keep this a
+            // visible unsupported original fault rather than invent a score.
+            throw std::domain_error("Original strategic AI divides by zero for movement below two");
+        }
+        candidate.score /= target_distance / movement_divisor + 1;
+        MovementSearch movement;
+        if (unit.movement > 0 && unit.morale != -3) movement = query_movement(position,definitions,source,{active_country,true,-1});
+        int landing = -1, nearest = 100000;
+        for (const int id : movement.destinations) {
+            const auto& tile = position.tiles.at(id);
+            if (tile.unit || tile.fire > 0) continue;
+            if (tile.country && origin.country && tile.country != origin.country
+                && position.countries.at(*tile.country).relationship_group == position.countries.at(*origin.country).relationship_group
+                && position.countries.at(*origin.country).relationship_group != 5) {
+                if (position.grid.distance(source,id) != 1) continue;
+                if (tile.construction) {
+                    if (tile.construction->type >= 0 && tile.construction->type <= 3) continue;
+                    if (tile.construction->type == 4 && random.draw(100) > 5) continue;
+                }
+            }
+            const int distance = position.grid.distance(best_target,id);
+            if (distance >= nearest || (unit.behavior == 2 && position.grid.distance(source,id) != 1)) continue;
+            nearest = distance;
+            landing = id;
+        }
+        if (landing == -1) continue;
+        candidate.first = landing;
+        if (origin.terrain_id != 1 && !unit.transported && !navy) {
+            if (context.transport_availability > 0) {
+                nearby = nearby_tiles(position,landing,bounds,1,true);
+                if (!nearby.empty()) candidate.second = landing;
+            } else if (can_afford_transport(active,context)) {
+                const int roll = random.draw(100);
+                nearby = nearby_tiles(position,landing,bounds,1,true);
+                if (!nearby.empty() && roll > 50) candidate.second = landing;
+            }
+        }
+        if (unit.behavior == 3) candidate.score = 0;
+        else if (unit.behavior == 0) {
+            const int half = candidate.score / 2;
+            candidate.score = half + random.draw(half);
+        } else if (unit.behavior == 2) {
+            const int quarter = candidate.score / 4;
+            candidate.score = quarter + random.draw(candidate.score-quarter);
+        }
+        // Score and second destination deliberately carry into the next enemy
+        // country's evaluation, including zero or negative scores.
+        result.push_back(candidate);
+    }
+    return result;
+}
+
+std::optional<AiPlan> plan_ai_unit(const CombatSnapshot& position,
+    const CombatDefinitions& definitions, int country, AiSearchBounds bounds,
+    const AiStrategyContext& context, PlatformRandom& random) {
+    const auto request = first_ai_unit(position,country);
+    if (!request) return {};
+    std::vector<AiCandidate> candidates;
+    for (const auto category : request->categories) {
+        auto generated = category == AiCategory::strategic_move
+            ? query_ai_strategic_candidates(position,definitions,country,request->source,bounds,context,random)
+            : query_ai_candidates(position,definitions,country,request->source,bounds,category);
+        candidates.insert(candidates.end(),generated.begin(),generated.end());
+    }
+    return select_ai_candidate(position,request->source,candidates);
+}
+} // namespace ew4::rules
