@@ -62,7 +62,8 @@ public final class MainActivity extends Activity {
     private String shownOutcomeTalk = "";
     private volatile String lifecycleSaveError = "";
     private final Runnable aiStep = () -> {
-        if (visible && !busy && !map.presenting() && !aiPaused && snapshot.optBoolean("ai") &&
+        if (visible && !busy && !map.presenting() && !aiPaused &&
+            (snapshot.optBoolean("ai") || snapshot.optBoolean("eliminationPending")) &&
             snapshot.optInt("prompt") == 0)
             submit(() -> nativeAction(5, 0), true);
     };
@@ -619,7 +620,7 @@ public final class MainActivity extends Activity {
                     if (!runAI)
                         scheduleAI();
                 } else {
-                    if (runAI || snapshot.optBoolean("ai"))
+                    if (runAI || snapshot.optBoolean("ai") || snapshot.optBoolean("eliminationPending"))
                         scheduleAI();
                     if (after != null)
                         after.run();
@@ -629,7 +630,8 @@ public final class MainActivity extends Activity {
     }
     private void scheduleAI() {
         handler.removeCallbacks(aiStep);
-        if (!visible || busy || map.presenting() || aiPaused || !snapshot.optBoolean("ai") ||
+        if (!visible || busy || map.presenting() || aiPaused ||
+            !(snapshot.optBoolean("ai") || snapshot.optBoolean("eliminationPending")) ||
             snapshot.optInt("prompt") != 0 || snapshot.optInt("ended", -1) >= 0)
             return;
         handler.postDelayed(aiStep, displayedOptions == null ? 100 : Math.round(100 / displayedOptions.animationRate(true)));
@@ -765,7 +767,9 @@ public final class MainActivity extends Activity {
             id -> label("commanders", Integer.toString(id), "将领 " + id), "", () -> {
                 if (busy) return;
                 battleMessage.busy(true);
-                submit(() -> nativeAction(3, 0), true, this::renderAfterMessage);
+                // A failed user acknowledgement keeps this prompt retryable;
+                // it must not latch the automatic AI failure pause flag.
+                submit(() -> nativeAction(3, 0), false, this::renderAfterMessage);
             }, null);
         dialogShowing = true;
         battleMessage.show();

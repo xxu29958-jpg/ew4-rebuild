@@ -20,12 +20,13 @@ RoundEventBatch process_round_events(CombatSnapshot& position, const CombatDefin
 std::optional<std::int32_t> report_next_elimination(CombatSnapshot& position,
                                                   const BattleRulesContext& battle, bool instant);
 
-enum class TurnPrompt { none, round_notice, dialogue };
+enum class TurnPrompt { none, round_notice, dialogue, country_eliminated };
 struct BattleTurnCursor {
     bool operator==(const BattleTurnCursor&) const = default;
     std::int32_t current_country = -1; // Record ordinal, not relationship group.
     TurnPrompt prompt = TurnPrompt::none;
     std::optional<std::int32_t> dialogue{};
+    std::optional<std::int32_t> eliminated_country{};
 };
 struct BattleTurnAdvance {
     bool round_advanced = false;

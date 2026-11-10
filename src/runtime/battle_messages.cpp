@@ -12,6 +12,25 @@ void request(GameState &state, const rules::CombatDefinitions &definitions,
   state.turn.dialogue = id;
 }
 } // namespace
+std::optional<std::int32_t> pending_country_elimination(const GameState &state) {
+  if (state.battle.player_won || state.turn.prompt != rules::TurnPrompt::none ||
+      state.ai.submitted)
+    return {};
+  for (const auto &[id, country] : state.position.countries)
+    if (country.relationship_group != 4 && !country.elimination_reported &&
+        country.territory_order.empty())
+      return id;
+  return {};
+}
+bool present_country_elimination(GameState &state) {
+  if (!pending_country_elimination(state))
+    return false;
+  state.turn.eliminated_country =
+      rules::report_next_elimination(state.position, state.battle, false);
+  state.turn.prompt = rules::TurnPrompt::country_eliminated;
+  return true;
+}
+
 void present_action_dialogue(GameState &state,
                              const rules::CombatDefinitions &definitions,
                              const rules::MovementResult &result) {

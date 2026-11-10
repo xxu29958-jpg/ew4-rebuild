@@ -12,7 +12,7 @@ namespace {
 using namespace rules;
 constexpr std::array<std::byte, 8> magic{std::byte{'E'}, std::byte{'W'}, std::byte{'4'}, std::byte{'C'},
                                          std::byte{'P'}, std::byte{'P'}, std::byte{'S'}, std::byte{0}};
-constexpr std::uint32_t format_version = 2;
+constexpr std::uint32_t format_version = 3;
 constexpr std::array<std::byte, 8> career_magic{std::byte{'E'}, std::byte{'W'}, std::byte{'4'}, std::byte{'C'},
                                                 std::byte{'P'}, std::byte{'P'}, std::byte{'C'}, std::byte{0}};
 constexpr std::uint32_t maximum_elements = 1000000;
@@ -236,8 +236,11 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
     else if constexpr (std::is_same_v<V, BattleRulesContext>)
         a(s.game_mode, s.round, s.round_limit, s.victory_mode, s.player_won, s.events, s.collected_medals,
           s.taverns);
-    else if constexpr (std::is_same_v<V, BattleTurnCursor>)
+    else if constexpr (std::is_same_v<V, BattleTurnCursor>) {
         a(s.current_country, s.prompt, s.dialogue);
+        if (a.version >= 3)
+            a(s.eliminated_country);
+    }
     else if constexpr (std::is_same_v<V, HeadquartersState>) {
         a(s.medals, s.refresh_progress);
         if (a.version >= 2)
@@ -355,10 +358,19 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
             "Independent saves currently support offline modes only");
     require(p.countries.contains(s.turn.current_country), "Saved active country missing");
     require(s.turn.prompt == TurnPrompt::none || s.turn.prompt == TurnPrompt::round_notice ||
-                s.turn.prompt == TurnPrompt::dialogue,
+                s.turn.prompt == TurnPrompt::dialogue || s.turn.prompt == TurnPrompt::country_eliminated,
             "Unknown saved turn prompt");
     require((s.turn.prompt == TurnPrompt::dialogue) == s.turn.dialogue.has_value(),
             "Saved dialogue prompt is inconsistent");
+    require((s.turn.prompt == TurnPrompt::country_eliminated) == s.turn.eliminated_country.has_value(),
+            "Saved country elimination prompt is inconsistent");
+    if (s.turn.eliminated_country) {
+        const auto country = p.countries.find(*s.turn.eliminated_country);
+        require(country != p.countries.end() && country->second.elimination_reported &&
+                    country->second.territory_order.empty() && country->second.relationship_group != 4 &&
+                    !s.battle.player_won && !s.ai.submitted,
+                "Saved elimination does not describe a reported, idle country");
+    }
     require(s.bounds.left >= 0 && s.bounds.top >= 0 && s.bounds.right <= p.grid.width &&
                 s.bounds.bottom <= p.grid.height && s.bounds.left < s.bounds.right &&
                 s.bounds.top < s.bounds.bottom,
@@ -526,7 +538,7 @@ std::vector<std::byte> encode_career_save(const runtime::CareerState &state, std
     require(generation > 0, "Career generation must be positive");
     Writer w;
     w.bytes.insert(w.bytes.end(), career_magic.begin(), career_magic.end());
-    w(std::uint32_t{6}, generation, state);
+    w(std::uint32_t{7}, generation, state);
     w(checksum(w.bytes));
     require(w.bytes.size() <= maximum_save_bytes, "Career save exceeds size limit");
     return std::move(w.bytes);
@@ -540,15 +552,16 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     std::uint32_t version;
     Reader header(bytes.subspan(8, 4));
     header(version);
-    if (version < 1 || version > 6)
+    if (version < 1 || version > 7)
         throw SaveError(SaveErrorKind::incompatible, "Unsupported independent career version");
     std::uint32_t expected_crc;
     Reader trailer(bytes.last(4));
     trailer(expected_crc);
     if (checksum(bytes.first(bytes.size() - 4)) != expected_crc)
         corrupt("Career save checksum mismatch");
-    // Career versions embed the unchanged battle schema v2.
-    Reader r(bytes.subspan(12, bytes.size() - 16), 2);
+    // Career v7 adds the persisted elimination prompt in battle schema v3.
+    // Older careers keep their original v2 field order.
+    Reader r(bytes.subspan(12, bytes.size() - 16), version >= 7 ? 3 : 2);
     r.career_version = version;
     SavedCareer saved{};
     saved.format_version = version;

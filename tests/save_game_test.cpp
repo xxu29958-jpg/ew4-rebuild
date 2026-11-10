@@ -212,7 +212,7 @@ void codec() {
         rejects([&] { decode_game_save(bad, content_id, d); }, SaveErrorKind::corrupt);
     }
     auto bad = bytes;
-    put32(bad, 8, 3);
+    put32(bad, 8, 0xffffffffu);
     rejects([&] { decode_game_save(bad, content_id, d); }, SaveErrorKind::incompatible);
     rejects([&] { decode_game_save(bytes, "other-content", d); }, SaveErrorKind::incompatible);
     bad = bytes;
@@ -278,7 +278,7 @@ void store_tests(const fs::path &base) {
             "Corruption recovery was not explicit or selected wrong generation");
     require(save_game(root, loaded.saved->state, d, 2) == 3, "Recovered save could not continue");
     auto future = tools::read_file(root / "slot-a.ew4save");
-    put32(future, 8, 3);
+    put32(future, 8, 0xffffffffu);
     write_bytes(root / "slot-a.ew4save", future);
     rejects([&] { load_game(root, content_id, d); }, SaveErrorKind::incompatible);
     rejects([&] { save_game(root, s, d, 2); }, SaveErrorKind::incompatible);

@@ -127,6 +127,7 @@ void print_advice(const Advice &advice, const std::set<int> &ignored) {
     std::cout << "]}\n";
 }
 void computer_step(runtime::GameState &game, const CombatDefinitions &defs) {
+    if (runtime::present_country_elimination(game)) return;
     if (game.ai.submitted) {
         const auto result = settle_ai_command(game.position, defs, game.battle, game.turn,
             game.headquarters, game.ai, game.battle_random, game.platform_random);
@@ -135,7 +136,6 @@ void computer_step(runtime::GameState &game, const CombatDefinitions &defs) {
         if (const auto *attack = std::get_if<AttackResult>(&result.action))
             runtime::present_action_dialogue(game, defs, *attack);
     } else {
-        (void)report_next_elimination(game.position, game.battle, false);
         advance_ai_tick(game.position, defs, game.battle, game.turn, game.headquarters,
             game.ai, game.bounds, game.battle_random, game.platform_random, false);
     }
@@ -228,6 +228,8 @@ int main(int argc, char **argv) {
             if (game.turn.prompt != TurnPrompt::none) {
                 trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << "\tack\n";
                 acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
+            } else if (runtime::present_country_elimination(game)) {
+                trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << "\telimination\n";
             } else if (!game.position.countries.at(game.turn.current_country).ai_controlled) {
                 const auto advice = advise(game, defs, ignored);
                 trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << '\t'

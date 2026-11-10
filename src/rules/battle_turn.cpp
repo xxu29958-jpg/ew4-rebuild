@@ -47,6 +47,7 @@ void validate_cursor(const CombatSnapshot& position, const BattleRulesContext& b
 }
 
 void set_event_prompt(BattleTurnCursor& cursor, const RoundEventBatch& events) {
+    cursor.eliminated_country.reset();
     cursor.dialogue = events.dialogue;
     cursor.prompt = events.dialogue ? TurnPrompt::dialogue : TurnPrompt::none;
 }
@@ -157,6 +158,13 @@ RoundEventBatch acknowledge_turn_prompt(CombatSnapshot& position, const CombatDe
                                         BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random) {
     validate_cursor(position,battle,cursor);
     if (cursor.prompt == TurnPrompt::none) throw std::invalid_argument("No turn prompt to acknowledge");
+    // SceneFailure closes only its notification. Unlike SceneTalk/round-turn,
+    // it does not resume the round-event interpreter or advance a country.
+    if (cursor.prompt == TurnPrompt::country_eliminated) {
+        cursor.prompt = TurnPrompt::none;
+        cursor.eliminated_country.reset();
+        return {};
+    }
     RoundEventBatch result;
     if (!battle.player_won) result = process_round_events(position,definitions,battle,random);
     set_event_prompt(cursor,result);

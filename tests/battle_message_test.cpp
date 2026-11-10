@@ -1,8 +1,11 @@
 #include "content/combat_catalog.hpp"
 #include "file_bytes.hpp"
 #include "persistence/game_save.hpp"
+#include "persistence/save_store.hpp"
 #include "runtime/battle_messages.hpp"
 #include "runtime/career_state.hpp"
+#include "runtime/new_game.hpp"
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -34,9 +37,124 @@ int main(int argc, char **argv) {
                                              profile, catalog.definitions)
           .state;
     };
+    if (mode == "legacy-history") {
+      require(argc == 5 && fs::create_directories(argv[4]), "Migration output must be new");
+      int count = 0;
+      for (const auto &file : fs::recursive_directory_iterator(argv[3])) {
+        if (!file.is_regular_file() || file.path().extension() != ".ew4save") continue;
+        const auto original = tools::read_file(file.path());
+        const auto prior = persistence::decode_game_save(original, pack, catalog.definitions);
+        require(prior.format_version <= 2, "Expected a frozen older battle format");
+        const auto folder = fs::path(argv[4]) / std::to_string(++count);
+        fs::create_directory(folder);
+        fs::copy_file(file.path(), folder / "slot-a.ew4save");
+        require(persistence::save_game(folder, prior.state, catalog.definitions, prior.generation) == prior.generation + 1,
+                "Older battle could not migrate");
+        const auto restored = persistence::load_game(folder, pack, catalog.definitions);
+        require(restored.saved && restored.saved->format_version == 3 && restored.saved->state == prior.state,
+                "Migration changed historical battle state");
+        const auto backup = folder / ("format-v" + std::to_string(prior.format_version) + "-generation-" +
+                                      std::to_string(prior.generation) + ".ew4save");
+        require(tools::read_file(backup) == original, "Migration did not preserve original bytes");
+        std::cout << "Migrated copy, exact full state and old bytes retained: " << file.path().string() << '\n';
+      }
+      require(count > 0, "No historical saves tested");
+      std::cout << count << " historical copies qualified; originals untouched\n";
+      return 0;
+    }
     auto expected = load(argv[3]);
     auto &game = *expected.battle;
     const auto &defs = catalog.definitions;
+    if (mode == "elimination-fixture" || mode == "elimination-tests") {
+      require(game.battle.game_mode == 2 && !game.battle.player_won && !game.ai.submitted,
+              "Elimination fixture needs an idle unfinished conquest");
+      game.turn = {game.turn.current_country};
+      const int player = game.turn.current_country;
+      require(!game.position.countries.at(player).ai_controlled, "Fixture needs a human turn");
+      std::vector<int> victims;
+      const int group = game.position.countries.at(player).relationship_group;
+      for (const auto &[id, country] : game.position.countries)
+        if (country.ai_controlled && country.relationship_group != group && country.relationship_group != 4 &&
+            !country.territory_order.empty()) {
+          victims.push_back(id);
+          if (victims.size() == 2) break;
+        }
+      require(victims.size() == 2, "Fixture needs two enemy countries");
+      for (int id : victims) {
+        rules::transfer_defeated_country(game.position, id, player);
+        game.position.countries.at(id).elimination_reported = false;
+      }
+      if (mode == "elimination-fixture") {
+        require((argc == 5 || argc == 6) && !fs::exists(argv[4]), "Fixture output must be new");
+        if (argc == 6) {
+          require(std::string(argv[5]) == "ai", "Expected ai fixture kind");
+          rules::advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
+          require(game.position.countries.at(game.turn.current_country).ai_controlled, "Expected AI turn");
+        }
+        const auto bytes = persistence::encode_career_save(expected, 1, defs);
+        std::ofstream output(argv[4], std::ios::binary);
+        output.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+        require(bool(output), "Cannot write controlled elimination fixture");
+        std::cout << "Controlled UI fixture, not natural conquest: " << victims[0] << ' ' << victims[1] << '\n';
+        return 0;
+      }
+      const auto before = game;
+      require(runtime::pending_country_elimination(game) == victims[0] && game == before,
+              "Pending query must be ordered and read-only");
+      auto blocked = before;
+      blocked.battle.player_won = true;
+      const auto ended = blocked;
+      require(!runtime::present_country_elimination(blocked) && blocked == ended,
+              "Ended battle must bypass country notifications");
+      blocked = before;
+      blocked.turn.prompt = rules::TurnPrompt::round_notice;
+      const auto waiting = blocked;
+      require(!runtime::present_country_elimination(blocked) && blocked == waiting,
+              "Existing prompt must not be replaced");
+      blocked = before;
+      blocked.ai.submitted = rules::AiCommand{};
+      const auto submitted = blocked;
+      require(!runtime::present_country_elimination(blocked) && blocked == submitted,
+              "Unsettled action must precede elimination");
+      // A due event detects accidental reuse of the round/dialogue close path.
+      game.battle.events.push_back({99999, 2, 5, game.battle.round, 1011});
+      for (auto &[id, country] : game.position.countries)
+        if (country.ai_controlled && country.relationship_group == group)
+          country.income_multiplier = .54f;
+      for (int victim : victims) {
+        auto reference = game;
+        reference.position.countries.at(victim).elimination_reported = true;
+        for (auto &[id, country] : reference.position.countries)
+          if (country.ai_controlled && country.relationship_group == group)
+            country.income_multiplier = .5f;
+        reference.turn.prompt = rules::TurnPrompt::country_eliminated;
+        reference.turn.eliminated_country = victim;
+        require(runtime::present_country_elimination(game) && game == reference,
+                "Elimination must report only one country, apply income floor, and not run AI/RNG");
+        require(!runtime::present_country_elimination(game) && game == reference,
+                "Pending elimination cannot apply income twice");
+        const auto bytes = persistence::encode_career_save(expected, 9, defs);
+        require(persistence::decode_career_save(bytes, pack, profile, defs).state == expected,
+                "Elimination prompt and AI state must survive career save/load");
+        const auto battle = persistence::encode_game_save(game, 9, defs);
+        require(persistence::decode_game_save(battle, pack, defs).state == game,
+                "Elimination prompt must survive standalone battle save/load");
+        auto invalid = game;
+        invalid.turn.eliminated_country = player;
+        bool rejected = false;
+        try { persistence::validate_game_state(invalid, defs); }
+        catch (const persistence::SaveError &) { rejected = true; }
+        require(rejected, "Invalid elimination prompt must be rejected");
+        rules::acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
+        reference.turn.prompt = rules::TurnPrompt::none;
+        reference.turn.eliminated_country.reset();
+        require(game == reference && !game.battle.events.back().consumed,
+                "Closing elimination must not resume round events or mutate RNG/AI/income");
+      }
+      require(!runtime::pending_country_elimination(game), "All queued countries must be reported once");
+      std::cout << "Ordered elimination, gates, income floor, full-state acknowledgement, two save formats and invalid prompt passed\n";
+      return 0;
+    }
     if (mode == "failure-fixture") {
       require(argc == 5 && !fs::exists(argv[4]), "Fixture output must be new");
       require(!game.battle.player_won && !expected.campaign_result,
@@ -166,7 +284,15 @@ int main(int argc, char **argv) {
     }
     require(mode == "compare" && argc >= 6, "Unknown comparison mode");
     const std::string action = argv[5];
-    if (action == "ack")
+    if (action == "eliminate" || action == "entry-eliminate") {
+      if (action == "entry-eliminate") runtime::select_battle_music(game);
+      require(runtime::present_country_elimination(game), "Expected pending elimination");
+    } else if (action == "entry") {
+      runtime::select_battle_music(game);
+    } else if (action == "ack-eliminate") {
+      rules::acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
+      require(runtime::present_country_elimination(game), "Expected next pending elimination");
+    } else if (action == "ack")
       rules::acknowledge_turn_prompt(game.position, defs, game.battle,
                                      game.turn, game.battle_random);
     else if (action == "attack") {
@@ -189,12 +315,16 @@ int main(int argc, char **argv) {
       require(result.status == rules::MovementStatus::applied,
               "Expected move rejected");
       runtime::present_action_dialogue(game, defs, result);
-    } else if (action == "end") {
-      rules::advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
+    } else if (action == "end" || action == "ack-ai") {
+      if (action == "end")
+        rules::advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
+      else
+        rules::acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
       int ticks = 0;
       while (!game.battle.player_won && game.turn.prompt == rules::TurnPrompt::none &&
              game.position.countries.at(game.turn.current_country).ai_controlled) {
         require(++ticks <= 5000, "AI did not reach a prompt or player turn");
+        if (runtime::present_country_elimination(game)) break;
         if (game.ai.submitted) {
           const auto result = rules::settle_ai_command(game.position, defs, game.battle, game.turn,
               game.headquarters, game.ai, game.battle_random, game.platform_random);
@@ -203,7 +333,6 @@ int main(int argc, char **argv) {
           if (const auto *attack = std::get_if<rules::AttackResult>(&result.action))
             runtime::present_action_dialogue(game, defs, *attack);
         } else {
-          (void)rules::report_next_elimination(game.position, game.battle, false);
           rules::advance_ai_tick(game.position, defs, game.battle, game.turn, game.headquarters,
               game.ai, game.bounds, game.battle_random, game.platform_random, false);
         }

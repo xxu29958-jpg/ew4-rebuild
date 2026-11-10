@@ -16,7 +16,7 @@ final class BattleMessage extends Dialog {
   private final IntFunction<String> commanderName;
   private final float scale;
   private final int width, height;
-  private final boolean talk, result;
+  private final boolean talk, result, elimination;
   private final FrameLayout panel;
   private final ArrayList<View> controls = new ArrayList<>();
   private interface Drawing {
@@ -41,9 +41,11 @@ final class BattleMessage extends Dialog {
     this.commanderName = commanderName;
     report = state.optJSONObject("battleReport");
     talk = outcomeTalk || state.optInt("prompt") == 2;
+    elimination = state.optInt("prompt") == 3;
     dialogue = state.optJSONObject(outcomeTalk ? "resultDialogue" : "promptDialogue");
     result = state.optInt("ended", -1) >= 0 && state.optInt("prompt") == 0;
     String form = talk     ? "form_talk"
+                  : elimination ? "form_failure"
                   : result ? "form_victory"
                            : "form_roundturn";
     JSONObject layout = art.battleMessageForm(form).getJSONObject("attributes");
@@ -63,6 +65,11 @@ final class BattleMessage extends Dialog {
               commanderName.apply(dialogue.getInt("commander")) + " " +
               dialogue.optString("text", state.optString("promptText")) + " 点击继续",
           0, 0, width, height, this::drawTalk, proceed);
+    } else if (elimination) {
+      String country = state.getJSONObject("eliminatedCountry").getString("name");
+      add("国家灭亡 " + country, 0, 0, width, height, this::drawElimination, null);
+      add("确认国家灭亡", width - 26, height - 26, 31, 31,
+          c -> art.uiNatural(c, "button_confrim.png", 0, 0), proceed);
     } else {
       String title = result ? state.optInt("ended") == 1 ? "胜  利" : "失  败"
                             : "你的回合";
@@ -126,6 +133,26 @@ final class BattleMessage extends Dialog {
     art.text(c,
              art.textLayout("font_text_1", dialogue.optString("text", state.optString("promptText")), 220),
              content + 2, 27, Color.DKGRAY);
+  }
+  private void drawElimination(Canvas c) throws Exception {
+    JSONObject country = state.getJSONObject("eliminatedCountry");
+    art.uiBox(c, "form_back.png", new RectF(0, 0, width, height), 18);
+    art.uiBox(c, "form_title.png", new RectF(0, 0, width, 28), 12);
+    centered(c, "font_text_3", "失  败", 0, 7, width, Color.WHITE);
+    art.uiBox(c, "common_lineframe_bold.png", new RectF(33, 58, 118, 125), 4);
+    art.uiNatural(c, "pattern_save.png", 35, 80);
+    int saved = c.save();
+    c.translate(115, 80);
+    c.scale(-1, 1);
+    art.uiNatural(c, "pattern_save.png", 0, 0);
+    c.restoreToCount(saved);
+    art.flag(c, country.getString("flag"),
+             new RectF(63, 74, 89, 89));
+    art.uiImage(c, "Board_generalinfomarker.png", new RectF(33, 105, 118, 125));
+    centered(c, "font_text_2", country.getString("name"), 33, 110, 85, Color.WHITE);
+    art.uiImage(c, "common_boldline.png", new RectF(0, 153, width, 154));
+    art.uiNatural(c, "pattern_stage_intro.png",
+                  (width - 31) / 2f, 160);
   }
   private void drawRound(Canvas c) throws Exception {
     line(c, 106, 28, 1, 63);
@@ -269,7 +296,7 @@ final class BattleMessage extends Dialog {
   @Override
   public void show() {
     super.show();
-    getWindow().setLayout(Math.round(width * scale),
-                          Math.round(height * scale));
+    getWindow().setLayout(Math.round((width + (elimination ? 5 : 0)) * scale),
+                          Math.round((height + (elimination ? 5 : 0)) * scale));
   }
 }

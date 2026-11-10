@@ -211,7 +211,8 @@ bool human() {
 }
 void player_gate() {
     const auto &s = state();
-    if (!human() || s.ai.submitted || s.turn.prompt != TurnPrompt::none || s.battle.player_won)
+    if (!human() || s.ai.submitted || s.turn.prompt != TurnPrompt::none || s.battle.player_won ||
+        runtime::pending_country_elimination(s))
         throw std::runtime_error("当前不能执行玩家行动");
 }
 void persist() {
@@ -693,7 +694,17 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             notice = "购买完成";
             log_position("player-card");
         } else if (action == 5) {
-            if (s.turn.prompt != TurnPrompt::none || s.battle.player_won || human())
+            if (s.turn.prompt != TurnPrompt::none || s.battle.player_won)
+                return;
+            if (runtime::pending_country_elimination(s)) {
+                auto candidate = s;
+                runtime::present_country_elimination(candidate);
+                commit_battle_state(std::move(candidate));
+                presentation = "null";
+                log_position("country-eliminated");
+                return;
+            }
+            if (human())
                 return;
             movement_undo.reset();
             if (s.ai.submitted) {
@@ -717,7 +728,6 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
                                         settled.command.country, settled.command.card, settled.command.target);
                 }
             } else {
-                (void)report_next_elimination(s.position, s.battle, false);
                 advance_ai_tick(s.position, catalog.definitions, s.battle, s.turn, s.headquarters, s.ai, s.bounds,
                                 s.battle_random, s.platform_random, false);
             }
@@ -1117,6 +1127,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
             << ",\"countryId\":" << s.turn.current_country << ",\"money\":" << country.resources.money
             << ",\"industry\":" << country.resources.industry << ",\"food\":" << country.resources.food
             << ",\"ai\":" << (country.ai_controlled ? "true" : "false")
+            << ",\"eliminationPending\":" << (runtime::pending_country_elimination(s) ? "true" : "false")
             << ",\"undo\":" << (movement_undo && selected == movement_undo->destination && human() &&
                                   s.turn.prompt == TurnPrompt::none && !s.battle.player_won ? "true" : "false")
             << ",\"prompt\":" << static_cast<int>(s.turn.prompt) << ",\"selected\":" << selected
@@ -1202,6 +1213,13 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
             prompt = label("desc_dialogue " + std::to_string(d.text_id));
             out << ",\"promptDialogue\":{\"id\":" << *s.turn.dialogue << ",\"commander\":" << d.commander
                 << ",\"left\":" << (d.left ? "true" : "false") << '}';
+        }
+        else if (s.turn.eliminated_country) {
+            const auto &eliminated = s.position.countries.at(*s.turn.eliminated_country);
+            prompt = label("name_" + eliminated.army_country_name);
+            out << ",\"eliminatedCountry\":{\"id\":" << *s.turn.eliminated_country
+                << ",\"name\":" << json_quote(prompt)
+                << ",\"flag\":" << json_quote(eliminated.army_country_name) << '}';
         }
         if (s.turn.prompt == TurnPrompt::round_notice || s.battle.player_won) {
             const auto income = s.battle.round == 1 ? country.resources
