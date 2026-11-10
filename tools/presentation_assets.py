@@ -250,7 +250,7 @@ def stage_presentation(source, target):
         if name not in metadata['atlases']['commandermark'] or not any(
                 name in metadata['atlases'][atlas] for atlas in portrait_atlases):
             raise ValueError(f'Commander image missing from original portrait atlases: {name}')
-    for name, relative in [('font_char_3', 'font_char_3'), ('font_text_3', 'zh_CN.lproj/font_text_3_cn'),
+    for name, relative in [('font_char_2', 'font_char_2'), ('font_char_3', 'font_char_3'), ('font_text_3', 'zh_CN.lproj/font_text_3_cn'),
                            ('font_text_2', 'zh_CN.lproj/font_text_2_cn'),
                            ('font_text_1', 'zh_CN.lproj/font_text_1_cn')]:
         record(source / (relative + '.fnt'))
@@ -275,6 +275,66 @@ def stage_presentation(source, target):
     ):
         record(source / filename)
         metadata[key] = build(ET.parse(source / filename).getroot())
+    # Selection presentation retains form scopes; duplicate child IDs belong to
+    # their containing card, never to a global ID dictionary. Unlocks and starts
+    # still come from the C++ career, not these reference descriptions.
+    forms = ET.parse(source / 'layout-640h.xml').getroot()
+    def form_data(element):
+        return {'attributes': element.attrib, 'children': {
+            child.attrib['id']: form_data(child) for child in element}}
+    metadata['selectionForms'] = {
+        name: form_data(next(e for e in forms if e.attrib.get('id') == name))
+        for name in ('form_selcampaign', 'form_selconquest', 'form_campaigninfo',
+                     'form_compaignlist', 'form_conquestlist')}
+    textures = ['tex_campaign_back.pkm'] + [
+        group['children'][f'btn_selconq_{i}']['attributes']['tex1']
+        for i, group in enumerate(metadata['selectionForms']['form_selconquest']['children'].values(), 1)]
+    for filename in textures:
+        metadata['textures'][filename] = filename
+        copy(filename)
+    record(source / 'image_flag_hd.xml')
+    metadata['atlases']['image_flag_hd'] = atlas(source, 'image_flag_hd')
+    copy('image_flag_hd.png')
+    record(source / 'zh_CN.lproj/stringtable_cn.ini')
+    strings = dict(line.split('=', 1) for line in (source / 'zh_CN.lproj/stringtable_cn.ini').read_text(
+        encoding='utf-8-sig').splitlines() if '=' in line)
+    metadata['selectionCountryFlags'] = {}
+    for i in range(1, 7):
+        file = f'conquest{i}.btl'
+        flags = metadata['countryFlags'][file]
+        if any(flag + '1.png' not in metadata['atlases']['image_flag_hd'] for flag in flags):
+            raise ValueError(f'Missing conquest country flag: {file}')
+        metadata['selectionCountryFlags'][file] = {strings['name_' + flag]: flag for flag in flags}
+    record(source / 'def_battleline.xml')
+    metadata['selectionLines'] = [dict(e.attrib, title=strings['name_' + e.attrib['name']])
+                                  for e in ET.parse(source / 'def_battleline.xml').getroot()]
+    record(source / 'def_battlelist.xml')
+    metadata['selectionBattles'] = {}
+    commander_ids = {name.removesuffix('.png'): key for key, name in metadata['commanders'].items()}
+    for e in ET.parse(source / 'def_battlelist.xml').getroot():
+        for field in ('file', 'file2'):
+            if field not in e.attrib:
+                continue
+            a = e.attrib
+            metadata['selectionBattles'][a[field]] = dict(a, description=strings.get('desc_' + a['name'], ''),
+                commanderId=int(commander_ids[a['commander']]) if 'commander' in a else -1)
+    # Resolve every sprite used by the selected forms at build time. Textures
+    # and commander portraits have their own tables; absent assets fail loudly.
+    ui_images = {name for atlas_name in ('image_ui', 'image_recruit', 'image_recruit2', 'image_recruit3')
+                 for name in metadata['atlases'][atlas_name]}
+    def check_form(node):
+        # Commercial reward-ad control has no consumer in this independent
+        # selection UI. Preserve its layout evidence; do not fake a reward.
+        if node['attributes'].get('id') == 'btn_ad':
+            return
+        for key in ('frm1', 'name', 'back'):
+            value = node['attributes'].get(key, '')
+            if value.endswith('.png') and value not in ui_images and value not in metadata['commanders'].values():
+                raise ValueError(f'Missing selection image: {value}')
+        for child in node['children'].values():
+            check_form(child)
+    for form in metadata['selectionForms'].values():
+        check_form(form)
     (target / 'catalog.json').write_text(json.dumps(metadata, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     return {'inputs': inputs, 'missing_animation_leaves': missing_leaves,
             'outputs': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(target.iterdir())}}

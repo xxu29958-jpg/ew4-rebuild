@@ -513,6 +513,10 @@ public final class MainActivity extends Activity {
                               showCampaignLines();
                               return;
                           }
+                          if (which == 1) {
+                              showScenarioMenu(false);
+                              return;
+                          }
                           ArrayList<JSONObject> items = new ArrayList<>();
                           ArrayList<String> labels = new ArrayList<>();
                           for (int i = 0; i < scenarios.length(); i++) {
@@ -529,10 +533,7 @@ public final class MainActivity extends Activity {
                               .setItems(labels.toArray(new String[0]),
                                         (d, index) -> {
                                             String file = items.get(index).optString("file");
-                                            if (which == 1)
-                                                chooseCountry(file);
-                                            else
-                                                start(file, -1, which == 5);
+                                            start(file, -1, which == 5);
                                         })
                               .show();
                       })
@@ -590,62 +591,36 @@ public final class MainActivity extends Activity {
             .setNegativeButton("返回", null)
             .show();
     }
-    private void showCampaignLines() {
-        JSONArray campaigns = snapshot.optJSONArray("campaigns");
-        if (campaigns == null) {
-            error("战役进度尚未加载");
+    private void showCampaignLines() { showScenarioMenu(true); }
+    private void showScenarioMenu(boolean campaigns) {
+        if (map.art == null || busy)
             return;
-        }
-        String[] names = new String[6];
-        boolean[] unlocked = new boolean[6];
-        int[] stars = new int[6];
-        HashSet<String> counted = new HashSet<>();
-        for (int i = 0; i < campaigns.length(); i++) {
-            JSONObject item = campaigns.optJSONObject(i);
-            int line = item.optInt("line");
-            unlocked[line] = item.optBoolean("lineUnlocked");
-            if (counted.add(line + ":" + item.optInt("mission")))
-                stars[line] += item.optInt("stars");
-        }
-        for (int line = 0; line < 6; line++)
-            names[line] = label("campaignLines", Integer.toString(line), "战役 " + (line + 1)) + " · " +
-                          stars[line] + " 星" + (unlocked[line] ? "" : " · 未解锁");
-        new AlertDialog.Builder(this)
-            .setTitle("战役进度")
-            .setItems(names,
-                      (d, line) -> {
-                          if (!unlocked[line]) {
-                              error(line == 2 ? "完成帝国雄鹰或反法同盟战役后解锁" : "完成前一战役后解锁");
-                              return;
-                          }
-                          ArrayList<JSONObject> items = new ArrayList<>();
-                          ArrayList<String> titles = new ArrayList<>();
-                          for (int i = 0; i < campaigns.length(); i++) {
-                              JSONObject item = campaigns.optJSONObject(i);
-                              if (item.optInt("line") != line || item.optBoolean("hidden"))
-                                  continue;
-                              items.add(item);
-                              String file = item.optString("file");
-                              titles.add(
-                                  (item.optInt("mission") + 1) + ". " + label("scenarios", file, file) + " · " +
-                                  (item.optString("country").isEmpty() ? "" : item.optString("country") + " · ") +
-                                  item.optInt("stars") + " 星" +
-                                  (item.optBoolean("available") ? "" : " · 未解锁"));
-                          }
-                          new AlertDialog.Builder(this)
-                              .setTitle(names[line])
-                              .setItems(titles.toArray(new String[0]),
-                                        (dialog, index) -> {
-                                            JSONObject item = items.get(index);
-                                            if (!item.optBoolean("available")) {
-                                                error("完成此前关卡后解锁");
-                                                return;
-                                            }
-                                            start(item.optString("file"), -1);
-                                        })
-                              .show();
-                      })
-            .show();
+        boolean previousPause = aiPaused;
+        aiPaused = true;
+        handler.removeCallbacks(aiStep);
+        map.discardPresentation();
+        if (hud != null)
+            hud.setPaused(true);
+        ScenarioMenu menu = new ScenarioMenu(this, map.art, snapshot, labels, new ScenarioMenu.Actions() {
+            public void start(String file, int country) { MainActivity.this.start(file, country); }
+            public void countries(String file, ScenarioMenu target) { chooseCountry(file, target); }
+            public void load() { showSavedGames(); }
+            public void error(String message) { MainActivity.this.error(message); }
+        });
+        dialogShowing = true;
+        menu.setOnDismissListener(d -> {
+            dialogShowing = false;
+            aiPaused = previousPause;
+            if (hud != null)
+                hud.setPaused(aiPaused);
+            hideSystemBars();
+            scheduleAI();
+        });
+        if (campaigns)
+            menu.campaigns();
+        else
+            menu.conquests();
+        menu.show();
     }
     private void showSavedGames() {
         java.io.File directory = new java.io.File(getFilesDir(), "independent-saves");
@@ -682,7 +657,7 @@ public final class MainActivity extends Activity {
                       })
             .show();
     }
-    private void chooseCountry(String file) {
+    private void chooseCountry(String file, ScenarioMenu menu) {
         busy = true;
         if (hud != null)
             hud.update(snapshot, map.tiles.get(snapshot.optInt("selected", -1)), true);
@@ -693,17 +668,12 @@ public final class MainActivity extends Activity {
                 if (hud != null)
                     hud.update(snapshot, map.tiles.get(snapshot.optInt("selected", -1)), false);
                 try {
-                    JSONArray countries = new JSONArray(data);
-                    String[] names = new String[countries.length()];
-                    for (int i = 0; i < names.length; i++)
-                        names[i] = countries.getString(i);
-                    new AlertDialog.Builder(this)
-                        .setTitle("选择国家")
-                        .setItems(names, (d, index) -> start(file, index))
-                        .show();
+                    menu.countries(file, new JSONArray(data));
                 } catch (Exception e) {
+                    menu.conquests();
                     error(e.getMessage());
                 }
+                scheduleAI();
             });
         });
     }

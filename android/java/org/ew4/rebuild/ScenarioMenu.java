@@ -1,0 +1,470 @@
+package org.ew4.rebuild;
+
+import android.app.Dialog;
+import android.content.Context;
+import android.graphics.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import org.json.*;
+
+/** Original selection artwork; the supplied career snapshot owns all eligibility. */
+final class ScenarioMenu extends Dialog {
+    interface Actions {
+        void start(String file, int country);
+        void countries(String file, ScenarioMenu menu);
+        void load();
+        void error(String message);
+    }
+    private interface Drawing {
+        void draw(Canvas canvas) throws Exception;
+    }
+    private final BattlefieldArt art;
+    private final JSONObject state, labels;
+    private final Actions actions;
+    private Page page;
+    private Runnable back;
+    private boolean loading;
+    private final String[] themes = {"france", "coalition", "holyroman", "east", "usa", "uk"};
+
+    ScenarioMenu(Context context, BattlefieldArt art, JSONObject state, JSONObject labels, Actions actions) {
+        super(context, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
+        this.art = art;
+        this.state = state;
+        this.labels = labels;
+        this.actions = actions;
+        setOnKeyListener((d, key, event) -> {
+            if (key != KeyEvent.KEYCODE_BACK)
+                return false;
+            if (event.getAction() == KeyEvent.ACTION_UP)
+                back.run();
+            return true;
+        });
+    }
+
+    @Override
+    public void show() {
+        super.show();
+        getWindow().setLayout(-1, -1);
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+
+    private String label(String group, String key, String fallback) {
+        JSONObject values = labels.optJSONObject(group);
+        return values == null ? fallback : values.optString(key, fallback);
+    }
+
+    private JSONObject child(JSONObject form, String id) throws JSONException {
+        return form.getJSONObject("children").getJSONObject(id).getJSONObject("attributes");
+    }
+
+    private RectF bounds(JSONObject a) {
+        float x = (float)a.optDouble("x"), y = (float)a.optDouble("y");
+        return new RectF(x, y, x + (float)a.optDouble("w"), y + (float)a.optDouble("h"));
+    }
+
+    private void centered(Canvas canvas, String font, String text, float x, float y, float width, int color)
+        throws Exception {
+        art.text(canvas, font, text, x + Math.max(0, (width - art.textWidth(font, text)) / 2), y, color);
+    }
+
+    private void begin(String title, Drawing background, Runnable backAction) {
+        loading = false;
+        back = backAction;
+        page = new Page(getContext(), background);
+        page.setContentDescription(title);
+        setContentView(page);
+        button("返回", new RectF(0, 0, 23, 23), c -> art.uiNatural(c, "button_back.png", 0, 0), () -> back.run());
+        page.put(new Surface(200, 23, c -> {
+                     art.uiBox(c, "form_title.png", new RectF(0, 0, 200, 23), 10);
+                     centered(c, "font_text_3", title, 0, 4, 200, Color.WHITE);
+                 }), new RectF(220, 0, 420, 23));
+    }
+
+    private void loadButton() {
+        button("读取历史战斗", new RectF(558, 0, 640, 23),
+               c
+               -> {
+                   art.uiNatural(c, "button_load.png", 0, 0);
+                   centered(c, "font_text_3", "读取", 23, 5, 59, Color.WHITE);
+               },
+               () -> {
+                   dismiss();
+                   actions.load();
+               });
+    }
+
+    private void background(Canvas canvas, JSONObject form) throws Exception {
+        JSONObject a = form.getJSONObject("attributes");
+        int x = a.getInt("tx"), y = a.getInt("ty");
+        art.texture(canvas, a.getString("back"), new Rect(x, y, x + a.getInt("tw"), y + a.getInt("th")),
+                    new RectF(0, 0, 640, 320));
+    }
+
+    void campaigns() {
+        try {
+            JSONObject form = art.selectionForm("form_selcampaign");
+            JSONArray campaigns = state.getJSONArray("campaigns");
+            boolean[] unlocked = new boolean[6];
+            int[] stars = new int[6];
+            HashSet<String> counted = new HashSet<>();
+            for (int i = 0; i < campaigns.length(); ++i) {
+                JSONObject item = campaigns.getJSONObject(i);
+                int line = item.getInt("line");
+                unlocked[line] = item.getBoolean("lineUnlocked");
+                if (counted.add(line + ":" + item.getInt("mission")))
+                    stars[line] += item.getInt("stars");
+            }
+            begin("剧   本", c -> background(c, form), this::dismiss);
+            loadButton();
+            for (int i = 0; i < 6; ++i) {
+                final int line = i;
+                JSONObject definition = art.selectionLine(i);
+                JSONObject button = child(form, "btn_selcamp_" + (i + 1));
+                String image = unlocked[i] ? button.getString("frm1") : "button_choosebattlezone_locked.png";
+                String title = definition.getString("title");
+                button(title + " · " + stars[i] + " 星" + (unlocked[i] ? "" : " · 未解锁"), bounds(button),
+                       c -> art.uiNatural(c, image, 0, 0), () -> {
+                           if (unlocked[line])
+                               missions(line);
+                           else
+                               actions.error(line == 2 ? "完成帝国雄鹰或反法同盟战役后解锁"
+                                                       : "完成前一战役后解锁");
+                       });
+            }
+        } catch (Exception failure) {
+            actions.error(failure.getMessage());
+        }
+    }
+
+    void conquests() {
+        try {
+            JSONObject form = art.selectionForm("form_selconquest");
+            begin("征   服", c -> background(c, form), this::dismiss);
+            loadButton();
+            for (int i = 1; i <= 6; ++i) {
+                String file = "conquest" + i + ".btl";
+                JSONObject group = form.getJSONObject("children").getJSONObject("group_conq_" + i);
+                JSONObject card = child(group, "btn_selconq_" + i);
+                JSONObject region = child(group, "image_pos"), age = child(group, "image_age");
+                RectF cardBounds = bounds(group.getJSONObject("attributes"));
+                page.put(new Surface(cardBounds.width(), cardBounds.height(),
+                                     c -> art.uiBox(c, "common_shadow.png", new RectF(0, 0, 222, 83), 8)),
+                         new RectF(cardBounds.left + 7, cardBounds.top + 9, cardBounds.right + 7,
+                                   cardBounds.bottom + 9));
+                button(label("scenarios", file, file), cardBounds,
+                       c
+                       -> {
+                           art.texture(c, card.getString("tex1"), null, new RectF(0, 0, 221, 83));
+                           art.uiNatural(c, region.getString("name"), (float)region.getDouble("x"),
+                                         (float)region.getDouble("y"));
+                           art.uiNatural(c, age.getString("name"), (float)age.getDouble("x"),
+                                         (float)age.getDouble("y"));
+                           art.uiImage(c, "button_conquest_whiteline.png", new RectF(15, 61, 195, 63));
+                       },
+                       () -> {
+                           if (!loading) {
+                               loading = true;
+                               actions.countries(file, this);
+                           }
+                       });
+                completedCountries(file, cardBounds);
+            }
+        } catch (Exception failure) {
+            actions.error(failure.getMessage());
+        }
+    }
+
+    private void completedCountries(String file, RectF card) throws Exception {
+        JSONArray records = state.getJSONObject("conquest").getJSONArray("countries");
+        for (int i = 0; i < records.length(); ++i) {
+            JSONObject record = records.getJSONObject(i);
+            if (!file.equals(record.getString("file")))
+                continue;
+            JSONArray countries = record.getJSONArray("names");
+            if (countries.length() == 0)
+                return;
+            HorizontalScrollView scroll = new HorizontalScrollView(getContext());
+            Surface flags = new Surface(countries.length() * 28, 15, c -> {
+                for (int n = 0; n < countries.length(); ++n)
+                    art.flag(c, art.selectionFlag(file, countries.getString(n)),
+                             new RectF(n * 28, 0, n * 28 + 25, 15));
+            });
+            flags.setContentDescription("已征服：" + countries.join("、").replace("\"", ""));
+            scroll.addView(flags, new FrameLayout.LayoutParams(-2, -1));
+            page.put(scroll, new RectF(card.left + 15, card.top + 62, card.left + 215, card.top + 77));
+        }
+    }
+
+    private void preview(Canvas canvas, String file, boolean campaign) throws Exception {
+        JSONObject battle = art.selectionBattle(file);
+        // The source lists preview centers in the campaign-map texture. Keep
+        // this independent of battle camera/state; exact original pan remains a visual comparison item.
+        int x = Math.max(0, Math.min(544, battle.getInt("centerx") - 240));
+        int y = Math.max(0, Math.min(704, battle.getInt("centery") - 160));
+        art.texture(canvas, "tex_campaign_back.pkm", new Rect(x, y, x + 480, y + 320), new RectF(0, 0, 480, 320));
+        art.uiBox(canvas, "choosestage_back.png", new RectF(480, 23, 640, 320), 8);
+        if (!campaign)
+            return;
+        art.text(canvas, "font_char_2", battle.optString("age"), 24, 34, Color.DKGRAY);
+        int commander = battle.getInt("commanderId");
+        art.uiBox(canvas, "board_dialog_ex.png", new RectF(123, 225, 426, 320), 12);
+        if (commander >= 0) {
+            art.portrait(canvas, commander, new RectF(72, 232, 142, 302));
+            art.uiImage(canvas, "general_nameboard.png", new RectF(72, 302, 142, 320));
+            centered(canvas, "font_text_2", label("commanders", Integer.toString(commander), ""), 72, 305, 70,
+                     Color.WHITE);
+        }
+    }
+
+    private void missions(int line) {
+        try {
+            JSONArray campaigns = state.getJSONArray("campaigns");
+            ArrayList<JSONObject> items = new ArrayList<>();
+            for (int i = 0; i < campaigns.length(); ++i) {
+                JSONObject item = campaigns.getJSONObject(i);
+                if (item.getInt("line") == line && !item.getBoolean("hidden"))
+                    items.add(item);
+            }
+            if (items.isEmpty())
+                throw new JSONException("战役没有可显示的关卡");
+            int[] selected = {0};
+            begin(art.selectionLine(line).getString("title"),
+                  c -> preview(c, items.get(selected[0]).getString("file"), true), this::campaigns);
+            Surface confirm = button("开始战役", new RectF(540, 298, 620, 320),
+                                     c -> art.uiImage(c, "new_confirm.png", new RectF(0, 0, 80, 22)), () -> {
+                                         JSONObject item = items.get(selected[0]);
+                                         if (item.optBoolean("available")) {
+                                             dismiss();
+                                             actions.start(item.optString("file"), -1);
+                                         }
+                                     });
+            ArrayList<Surface> rows = new ArrayList<>();
+            ArrayList<Surface> descriptions = new ArrayList<>();
+            ScrollView intro = new ScrollView(getContext());
+            for (int i = 0; i < items.size(); ++i) {
+                final int index = i;
+                JSONObject item = items.get(i);
+                String file = item.getString("file"), title = label("scenarios", file, file);
+                String country = item.optString("country");
+                String accessibility = (item.getInt("mission") + 1) + ". " + title +
+                                       (country.isEmpty() ? "" : " · " + country) + " · " + item.getInt("stars") +
+                                       " 星" + (item.getBoolean("available") ? "" : " · 未解锁");
+                String description = art.selectionBattle(file).optString("description");
+                descriptions.add(paragraph(description, 267));
+                Surface row = new Surface(160, 47, c -> {
+                    art.uiImage(c, "button_choosestage_" + themes[line] + ".png", new RectF(0, 0, 160, 45));
+                    centered(c, "font_text_2", title, 3, 7, 154, Color.DKGRAY);
+                    if (!country.isEmpty())
+                        art.text(c, "font_text_1", country, 8, 27, Color.DKGRAY);
+                    for (int star = 0; star < 5; ++star)
+                        art.uiNatural(c,
+                                      star < item.getInt("stars") ? "star_campaign.png" : "star_campaign_gray.png",
+                                      110 + star * 8, 30);
+                    if (!item.getBoolean("available"))
+                        art.uiNatural(c, "button_upgrade_locked.png", 4, 23);
+                    if (selected[0] == index)
+                        art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 160, 45), 8);
+                });
+                row.setContentDescription(accessibility);
+                row.setOnClickListener(v -> {
+                    selected[0] = index;
+                    confirm.setEnabled(item.optBoolean("available"));
+                    intro.removeAllViews();
+                    intro.addView(descriptions.get(index));
+                    intro.scrollTo(0, 0);
+                    for (int n = 0; n < rows.size(); ++n) {
+                        rows.get(n).setSelected(n == index);
+                        rows.get(n).invalidate();
+                    }
+                    page.invalidate();
+                });
+                rows.add(row);
+            }
+            page.list(rows, new RectF(482, 23, 642, 298));
+            page.put(intro, new RectF(146, 235, 413, 317));
+            rows.get(0).performClick();
+        } catch (Exception failure) {
+            actions.error(failure.getMessage());
+        }
+    }
+
+    void countries(String file, JSONArray countries) {
+        loading = false;
+        if (!isShowing())
+            return;
+        try {
+            if (countries.length() == 0)
+                throw new JSONException("未能读取可选国家");
+            int[] selected = {0};
+            begin(label("scenarios", file, file), c -> preview(c, file, false), this::conquests);
+            button("开始征服", new RectF(540, 298, 620, 320),
+                   c -> art.uiImage(c, "new_confirm.png", new RectF(0, 0, 80, 22)), () -> {
+                       dismiss();
+                       actions.start(file, selected[0]);
+                   });
+            ArrayList<Surface> rows = new ArrayList<>();
+            for (int i = 0; i < countries.length(); ++i) {
+                final int index = i;
+                String title = countries.getString(i), flag = art.countryFlag(file, i, "");
+                Surface row = new Surface(160, 47, c -> {
+                    art.uiImage(c, "button_choosestage_conquest.png", new RectF(0, 0, 160, 45));
+                    art.flag(c, flag, new RectF(12, 14, 38, 29));
+                    centered(c, "font_text_2", title, 42, 16, 110, Color.DKGRAY);
+                    if (selected[0] == index)
+                        art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 160, 45), 8);
+                });
+                row.setContentDescription(title);
+                row.setOnClickListener(v -> {
+                    selected[0] = index;
+                    for (int n = 0; n < rows.size(); ++n) {
+                        rows.get(n).setSelected(n == index);
+                        rows.get(n).invalidate();
+                    }
+                });
+                rows.add(row);
+            }
+            page.list(rows, new RectF(482, 23, 642, 298));
+            rows.get(0).performClick();
+        } catch (Exception failure) {
+            conquests();
+            actions.error(failure.getMessage());
+        }
+    }
+
+    private Surface paragraph(String text, float width) throws JSONException {
+        ArrayList<String> lines = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (int i = 0; i < text.length(); ++i) {
+            char ch = text.charAt(i);
+            if (ch == '\n' || art.textWidth("font_text_1", line.toString() + ch) > width) {
+                lines.add(line.toString());
+                line.setLength(0);
+            }
+            if (ch != '\n')
+                line.append(ch);
+        }
+        lines.add(line.toString());
+        Surface view = new Surface(width, lines.size() * 15 + 3, c -> {
+            for (int i = 0; i < lines.size(); ++i)
+                art.text(c, "font_text_1", lines.get(i), 0, i * 15 + 2, Color.DKGRAY);
+        });
+        view.setContentDescription(text);
+        return view;
+    }
+
+    private Surface button(String name, RectF rect, Drawing drawing, Runnable click) {
+        Surface view = new Surface(rect.width(), rect.height(), drawing);
+        view.setContentDescription(name);
+        view.setOnClickListener(v -> click.run());
+        page.put(view, rect);
+        return view;
+    }
+
+    private final class Surface extends View {
+        final float width, height;
+        final Drawing drawing;
+        private boolean failed;
+        private final Paint feedback = new Paint();
+
+        Surface(float width, float height, Drawing drawing) {
+            super(ScenarioMenu.this.getContext());
+            this.width = width;
+            this.height = height;
+            this.drawing = drawing;
+        }
+        @Override
+        public void setOnClickListener(OnClickListener listener) {
+            super.setOnClickListener(listener);
+            setFocusable(true);
+        }
+        @Override
+        public CharSequence getAccessibilityClassName() {
+            return isClickable() ? "android.widget.Button" : "android.view.View";
+        }
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int w = MeasureSpec.getSize(widthSpec);
+            if (MeasureSpec.getMode(widthSpec) == MeasureSpec.UNSPECIFIED)
+                w = Math.round(MeasureSpec.getSize(heightSpec) * width / height);
+            setMeasuredDimension(w, MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY
+                                        ? MeasureSpec.getSize(heightSpec)
+                                        : Math.round(w * height / width));
+        }
+        @Override
+        protected void drawableStateChanged() {
+            super.drawableStateChanged();
+            invalidate();
+        }
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int saved = canvas.save();
+            canvas.scale(getWidth() / width, getHeight() / height);
+            try {
+                drawing.draw(canvas);
+                if (isPressed() || !isEnabled()) {
+                    feedback.setColor(isEnabled() ? 0x44ffffff : 0x77000000);
+                    canvas.drawRect(0, 0, width, height, feedback);
+                }
+            } catch (Exception failure) {
+                canvas.drawColor(Color.MAGENTA);
+                if (!failed) {
+                    failed = true;
+                    android.util.Log.e("EW4Menus", "Selection drawing failed", failure);
+                }
+            } finally {
+                canvas.restoreToCount(saved);
+            }
+        }
+    }
+
+    private final class Page extends FrameLayout {
+        private final LinkedHashMap<View, RectF> positions = new LinkedHashMap<>();
+        private final Surface background;
+        private float scale, left, top;
+
+        Page(Context context, Drawing draw) {
+            super(context);
+            setBackgroundColor(Color.BLACK);
+            background = new Surface(640, 320, draw);
+            put(background, new RectF(0, 0, 640, 320));
+        }
+        void put(View view, RectF rect) {
+            positions.put(view, rect);
+            addView(view);
+        }
+        void list(ArrayList<Surface> rows, RectF rect) {
+            ScrollView scroll = new ScrollView(getContext());
+            LinearLayout list = new LinearLayout(getContext());
+            list.setOrientation(LinearLayout.VERTICAL);
+            for (Surface row : rows)
+                list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            scroll.addView(list);
+            put(scroll, rect);
+        }
+        @Override
+        public void invalidate() {
+            super.invalidate();
+            if (background != null)
+                background.invalidate();
+        }
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            scale = Math.min(getWidth() / 640f, getHeight() / 320f);
+            left = (getWidth() - 640 * scale) / 2;
+            top = (getHeight() - 320 * scale) / 2;
+            for (Map.Entry<View, RectF> entry : positions.entrySet()) {
+                RectF rect = entry.getValue();
+                View view = entry.getKey();
+                int x = Math.round(left + rect.left * scale), y = Math.round(top + rect.top * scale);
+                int w = Math.round(rect.width() * scale), h = Math.round(rect.height() * scale);
+                view.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+                             MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
+                view.layout(x, y, x + w, y + h);
+            }
+        }
+    }
+}

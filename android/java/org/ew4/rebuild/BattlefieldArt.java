@@ -123,6 +123,38 @@ final class BattlefieldArt {
         return catalog.getJSONObject("battleHud").getJSONObject(id);
     }
 
+    JSONObject selectionForm(String id) throws JSONException {
+        return catalog.getJSONObject("selectionForms").getJSONObject(id);
+    }
+
+    JSONObject selectionLine(int line) throws JSONException {
+        return catalog.getJSONArray("selectionLines").getJSONObject(line);
+    }
+
+    JSONObject selectionBattle(String file) throws JSONException {
+        return catalog.getJSONObject("selectionBattles").getJSONObject(file);
+    }
+
+    String selectionFlag(String file, String country) throws JSONException {
+        return catalog.getJSONObject("selectionCountryFlags").getJSONObject(file).getString(country);
+    }
+
+    void texture(Canvas canvas, String name, Rect crop, RectF bounds) throws IOException {
+        paint.setAlpha(255);
+        canvas.drawBitmap(bitmap(name), crop, bounds, paint);
+    }
+
+    void flag(Canvas canvas, String name, RectF bounds) throws JSONException, IOException {
+        drawRegion(canvas, "image_flag_hd",
+                   catalog.getJSONObject("atlases").getJSONObject("image_flag_hd").getJSONArray(name + "1.png"),
+                   bounds);
+    }
+
+    void uiNatural(Canvas canvas, String name, float x, float y) throws JSONException, IOException {
+        JSONArray rect = catalog.getJSONObject("atlases").getJSONObject(uiAtlas(name)).getJSONArray(name);
+        uiImage(canvas, name, new RectF(x, y, x + rect.getInt(2), y + rect.getInt(3)));
+    }
+
     private String uiAtlas(String name) throws JSONException {
         for (String atlas : new String[] {"image_ui", "image_recruit", "image_recruit2", "image_recruit3"})
             if (catalog.getJSONObject("atlases").getJSONObject(atlas).has(name))
