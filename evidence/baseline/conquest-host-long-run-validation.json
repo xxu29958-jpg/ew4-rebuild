@@ -1,0 +1,72 @@
+{
+  "schema": "ew4-conquest-host-long-run-validation/v1",
+  "runtime_commit": "a6c262f403cff21f818fea8eb7137216168fd161",
+  "qualification": "Host-only active play to round201 and complete input replay equality; unfinished, not Android full conquest victory or original-game equivalence",
+  "input": {
+    "input": "D:\\Codex-EW4\\20261110\\runtime54\\american-started\\files\\career\\slot-b.ew4save",
+    "input_sha256": "36f207b9d30b34b99e525dafbb1f095c40cfd949a9ad6632f32f938dccfe7c58",
+    "tool_sha256": "2a7bac53878a191617c2915f6d38798028facce26a575da6d0da4101ae834089",
+    "source_sha256": "256c2244841c2da9baca6260113fbe3ee3a3ab1dd3afdf4f69b2e8c20a361aae",
+    "origin": "Phase54 real menu America1775 USA start; forecast stays on host; no installed data writes"
+  },
+  "runtime_changes": false,
+  "tool_changes": [
+    "Restore initial commander metadata for old copied saves using the existing frozen-scenario loader",
+    "Optional lean checkpoints retain only initial/final saves and the full input trace",
+    "Replay presents and validates actual country-elimination prompts before continuing"
+  ],
+  "long_run": {
+    "round": 201,
+    "won": false,
+    "scheduler_steps": 94291,
+    "trace_rows": 2521,
+    "accepted_inputs": {
+      "ack": 255,
+      "card": 374,
+      "move": 598,
+      "attack": 1089,
+      "end": 200,
+      "commander": 2,
+      "elimination": 3
+    },
+    "save_files": 2,
+    "artifact_bytes": 480721,
+    "complete_career_replay_equal": true
+  },
+  "targeted_checks": [
+    "Two-round full and lean outputs have identical complete CareerState",
+    "50-row short replay matches the complete state",
+    "2521-row long replay matches the complete state including both random streams",
+    "False country-elimination trace rejected without creating an output save",
+    "Final rebuilt tool reran the short replay and full-state comparison"
+  ],
+  "final_tool_sha256": "c99720344e0de118927fbfbb515af385d4c7d2a12ce847a9f23fe7e226804a25",
+  "unchanged_latest_apk_sha256": "8874e504e260ef10654adb3764176e0754caf4d6702e379bb5cdca53ab2aedf4",
+  "discarded_experiment": "A host test-player-only strategy reached round501 unfinished. Its source/binary/logs remain in runtime64; the strategy was removed from the final source. No production AI change and no winning route inferred.",
+  "preservation": "Original input hash unchanged; no installed application, emulator, original save or main career writes. Evidence stays on D drive.",
+  "reused": "All phase63 runtime, Android, original-rule and persistence evidence; no unrelated matrix or Android reinstall.",
+  "remaining": "Natural complete conquest victory, remaining actual mode reachability and full-game coverage, target-device performance and Owner acceptance.",
+  "artifact_root": "D:/Codex-EW4/20261110/runtime64",
+  "evidence_sha256": {
+    "input.json": "b7975b2826508c88fb85a44865902c4ad6d7dfca46c6c63e55ba3a9dadcaf1a9",
+    "qualified-tools/ew4-playthrough.exe": "2a7bac53878a191617c2915f6d38798028facce26a575da6d0da4101ae834089",
+    "qualified-tools/playthrough.cpp": "256c2244841c2da9baca6260113fbe3ee3a3ab1dd3afdf4f69b2e8c20a361aae",
+    "check-full.log": "46d40b2b43960bc4ab9432c2862001d2a083a020b8d9c0d134fb735c52e3c9f0",
+    "check-lean.log": "46d40b2b43960bc4ab9432c2862001d2a083a020b8d9c0d134fb735c52e3c9f0",
+    "lean-equivalence.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "trace-replay.log": "3d65d7d74dba802e0b1502610b9ba2a4d1edf6c6b17d6366d1be2326a73ea136",
+    "trace-replay-match.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "false-elimination.tsv": "202cba4419c6ffd7619dddf58e955936ab4152312646a166cae735107a611f25",
+    "false-elimination-rejected.log": "3a1a3ecadb75a7ccfae5ba318f6f595c497789260f21145637e346781fb06acf",
+    "american-forecast-v1.log": "66e83d424c2651a2e6df56555a0971d36eaa3fb8b08452cb2df3c6cba899842f",
+    "american-forecast-v1/initial.ew4save": "f48a567da7630e8829c973894a78573753ec3aa501575f2f043304e3684fe80f",
+    "american-forecast-v1/final.ew4save": "dce6586a1ddcca7bbd4b3e41fd2c353dc3ce04af195bcb8f6df4f07e2ada35b9",
+    "american-forecast-v1/actions.tsv": "0fd1d656c7e329668a5d00a6dbe614459eb339b7d20a8d40c8b4c80700e55960",
+    "american-replay-v1.ew4save": "4753f5b7a16e3ea26a84e829eba9676017593bd67770871ec075b3b955b2ab94",
+    "american-replay-v1.log": "20f51c9c6988b94c486bd20bf499dee85163bf742b55a111f19b5e7f487b8e64",
+    "american-replay-v1-match.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "host-build-final.log": "690fa3ad60340ebfaf3e532d8e00ed399abe734b6e39eecb00efaea4eefbaa91",
+    "final-build-short-replay.log": "3d65d7d74dba802e0b1502610b9ba2a4d1edf6c6b17d6366d1be2326a73ea136",
+    "final-build-short-match.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+  }
+}

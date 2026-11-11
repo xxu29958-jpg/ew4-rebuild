@@ -6,6 +6,7 @@
 #include "runtime/career_state.hpp"
 #include "runtime/new_game.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <set>
@@ -144,7 +145,7 @@ void computer_step(runtime::GameState &game, const CombatDefinitions &defs) {
 
 int main(int argc, char **argv) {
     try {
-        require(argc >= 4, "Usage: ew4-playthrough advise assets career [ignored tiles] | forecast assets career new-directory max-round | replay assets career player-actions.tsv new-output.ew4save");
+        require(argc >= 4, "Usage: ew4-playthrough advise assets career [ignored tiles] | forecast assets career new-directory max-round [lean] | replay assets career player-actions.tsv new-output.ew4save");
         const std::string mode = argv[1];
         const fs::path assets = argv[2];
         std::istringstream input(text(assets / "combat-catalog.txt"));
@@ -154,6 +155,19 @@ int main(int argc, char **argv) {
         require(career.battle.has_value(), "Current battle required");
         auto &game = *career.battle;
         const auto &defs = catalog.definitions;
+        if (std::any_of(game.position.countries.begin(), game.position.countries.end(),
+                        [](const auto &entry) { return !entry.second.initial_commanders; })) {
+            // Match Android's existing old-save preparation using the frozen
+            // scenario identity. Never infer the initial roster from survivors.
+            const auto suffix = career.battle_slot.find(".btl");
+            require(suffix != std::string::npos && career.battle_slot.find_first_of("/\\") == std::string::npos,
+                    "Old career lacks a verifiable initial scenario");
+            const auto initial = reference::read_battle_data(
+                tools::read_file(assets/career.battle_slot.substr(0, suffix+4)), reference::PayloadKind::scenario);
+            const auto world = reference::read_world_map(
+                tools::read_file(assets/(initial.header.map_id()==1 ? "europe.bin" : "america.bin")));
+            runtime::restore_initial_country_commanders(game, initial, world, catalog);
+        }
         std::set<int> ignored;
         if (mode == "replay" && argc == 6) {
             // Reconstruct the actions actually accepted by the UI. The result
@@ -165,9 +179,10 @@ int main(int argc, char **argv) {
             std::string line;
             require(bool(std::getline(actions, line)), "Action trace needs a header");
             const auto finish_computers = [&] {
-                for (int tick = 0; !game.battle.player_won && game.turn.prompt == TurnPrompt::none &&
-                     game.position.countries.at(game.turn.current_country).ai_controlled; ++tick) {
+                for (int tick = 0; !game.battle.player_won && game.turn.prompt == TurnPrompt::none; ++tick) {
                     require(tick < 10000, "Replay AI did not reach a player or prompt");
+                    if (runtime::present_country_elimination(game) ||
+                        !game.position.countries.at(game.turn.current_country).ai_controlled) break;
                     computer_step(game, defs);
                 }
             };
@@ -181,7 +196,10 @@ int main(int argc, char **argv) {
                 require(bool(row >> step >> round >> country >> action.kind), "Malformed trace row");
                 require(game.battle.round == round && game.turn.current_country == country,
                         "Trace round or country differs from replay");
-                if (action.kind == "ack") {
+                if (action.kind == "elimination") {
+                    require(game.turn.prompt == TurnPrompt::country_eliminated,
+                            "Trace country elimination was not produced by the current state");
+                } else if (action.kind == "ack") {
                     require(game.turn.prompt != TurnPrompt::none, "Trace acknowledges no prompt");
                     acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
                 } else {
@@ -249,7 +267,9 @@ int main(int argc, char **argv) {
             print_advice(advice, ignored);
             return 0;
         }
-        require(mode == "forecast" && argc == 6, "Invalid forecast arguments");
+        require(mode == "forecast" && (argc == 6 || (argc == 7 && std::string(argv[6]) == "lean")),
+                "Invalid forecast arguments; optional lean keeps initial/final checkpoints and the full input trace");
+        const bool every_round_checkpoint = argc == 6;
         const fs::path output = argv[4];
         require(!fs::exists(output), "Forecast output must be new");
         const int max_round = std::stoi(argv[5]);
@@ -269,10 +289,11 @@ int main(int argc, char **argv) {
             file.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
             require(bool(file), "Cannot write forecast checkpoint");
         };
+        if (!every_round_checkpoint) save("initial");
         for (int step = 0; step < 1000000; ++step) {
             if (game.battle.round != previous_round) {
                 previous_round = game.battle.round;
-                save("round-" + std::to_string(previous_round));
+                if (every_round_checkpoint) save("round-" + std::to_string(previous_round));
                 std::cout << "Forecast round " << previous_round << " step " << step << std::endl;
             }
             if (game.battle.player_won || game.battle.round > max_round) break;
@@ -280,7 +301,7 @@ int main(int argc, char **argv) {
                 !game.position.countries.at(game.turn.current_country).ai_controlled &&
                 previous_player_round != game.battle.round) {
                 previous_player_round = game.battle.round;
-                save("player-round-" + std::to_string(previous_player_round));
+                if (every_round_checkpoint) save("player-round-" + std::to_string(previous_player_round));
             }
             if (game.turn.prompt != TurnPrompt::none) {
                 trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << "\tack\n";
