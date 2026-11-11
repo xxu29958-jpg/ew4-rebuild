@@ -32,11 +32,18 @@ final class BattlefieldArt {
     };
     final BitmapShader ground;
     private final BitmapText typography;
+    private final OriginalArt originalArt;
+    private boolean originalEnabled;
 
     BattlefieldArt(AssetManager assets) throws IOException, JSONException {
         this.assets = assets;
         catalog = json("catalog.json");
         typography = new BitmapText(assets);
+        try {
+            originalArt = OriginalArt.optional(assets);
+        } catch (Exception failure) {
+            throw new IOException("Original artwork package failed: " + failure.getMessage(), failure);
+        }
         try (InputStream input = assets.open("visual/map_pt.pkm")) {
             ETC1Util.ETC1Texture texture = ETC1Util.createTexture(input);
             int width = texture.getWidth(), height = texture.getHeight();
@@ -90,6 +97,49 @@ final class BattlefieldArt {
     static float worldX(int id, int width) { return (id % width) * 64 - ((id / width) % 2 == 0 ? 32 : 0); }
     static float worldY(int id, int width) { return (id / width - 1) * 54; }
 
+    boolean hasOriginalArt() { return originalArt != null; }
+    void useOriginalArt(boolean enabled) {
+        if (enabled && originalArt == null)
+            throw new IllegalStateException("No original artwork package is installed");
+        originalEnabled = enabled;
+        Log.i("EW4OriginalArt", "Theme selected: " + (enabled ? originalArt.themeId : "legacy"));
+    }
+    private String originalBinding(String slot) {
+        return originalEnabled ? originalArt.binding(slot) : null;
+    }
+    private String originalMotion(String kind) throws JSONException {
+        return originalArt.motion(kind);
+    }
+    boolean originalGround(Canvas canvas, int id, int width) throws JSONException, IOException {
+        if (!originalEnabled)
+            return false;
+        JSONArray cell = catalog.getJSONObject("maps").getJSONObject(Integer.toString(width))
+                            .getJSONArray("cells").getJSONArray(id);
+        String resource = originalBinding("terrain/" + cell.getInt(0));
+        if (resource == null)
+            return false;
+        originalArt.draw(canvas, resource, "still", 0, worldX(id, width), worldY(id, width), 1, false);
+        return true;
+    }
+    boolean originalUi(Canvas canvas, String name, RectF bounds, String state) throws IOException, JSONException {
+        String resource = originalBinding("ui/" + name);
+        if (resource == null)
+            return false;
+        originalArt.box(canvas, resource, state, bounds);
+        return true;
+    }
+    long originalEffectDuration() throws IOException, JSONException {
+        String resource = originalBinding("effect/attack");
+        return resource == null ? 0 : originalArt.duration(resource, "play");
+    }
+    void originalEffect(Canvas canvas, long elapsed, float x, float y) throws IOException, JSONException {
+        // An already queued cue finishes even if the user changes the theme while paused.
+        String resource = originalArt.binding("effect/attack");
+        if (resource == null)
+            throw new IOException("Original effect binding disappeared during playback");
+        originalArt.draw(canvas, resource, "play", elapsed, x, y, 1, false);
+    }
+
     private String scenario(String session) {
         int end = session.indexOf(".btl");
         return end < 0 ? "" : session.substring(0, end + 4);
@@ -120,6 +170,11 @@ final class BattlefieldArt {
     }
 
     void namedPortrait(Canvas canvas, String name, RectF bounds) throws JSONException, IOException {
+        String original = originalBinding("portrait/" + name);
+        if (original != null) {
+            originalArt.box(canvas, original, "still", bounds);
+            return;
+        }
         for (String atlas : new String[] {"commanders1", "commanders2", "princesses"}) {
             JSONArray rect = catalog.getJSONObject("atlases").getJSONObject(atlas).optJSONArray(name);
             if (rect != null) {
@@ -242,6 +297,8 @@ final class BattlefieldArt {
     }
 
     void uiImage(Canvas canvas, String name, RectF bounds) throws JSONException, IOException {
+        if (originalUi(canvas, name, bounds, "normal"))
+            return;
         String atlas = uiAtlas(name);
         drawRegion(canvas, atlas, catalog.getJSONObject("atlases").getJSONObject(atlas).getJSONArray(name),
                    bounds);
@@ -253,6 +310,8 @@ final class BattlefieldArt {
     }
 
     void uiBox(Canvas canvas, String name, RectF bounds, int border) throws JSONException, IOException {
+        if (originalUi(canvas, name, bounds, "normal"))
+            return;
         String atlas = uiAtlas(name);
         JSONArray rect = catalog.getJSONObject("atlases").getJSONObject(atlas).getJSONArray(name);
         int x = rect.getInt(0), y = rect.getInt(1), w = rect.getInt(2), h = rect.getInt(3);
@@ -369,6 +428,12 @@ final class BattlefieldArt {
     void building(Canvas canvas, int[] tile, String session) throws JSONException, IOException {
         if (tile[9] < 0)
             return;
+        String slot = tile[21] >= 0 ? "capital/" + tile[10] : "building/" + tile[9] + "/" + tile[10];
+        String original = originalBinding(slot);
+        if (original != null) {
+            originalArt.draw(canvas, original, "still", 0, 0, 0, 1, false);
+            return;
+        }
         int end = session.indexOf(".btl");
         JSONObject styles =
             end < 0 ? null : catalog.getJSONObject("buildingStyles").optJSONObject(session.substring(0, end + 4));
@@ -471,6 +536,9 @@ final class BattlefieldArt {
     long motionDuration(int[] tile, String country, String kind) throws JSONException, IOException {
         if (tile[20] != 0)
             return 0;
+        String original = originalBinding("unit/" + tile[17]);
+        if (original != null)
+            return originalArt.duration(original, originalMotion(kind));
         JSONObject unit = unitDefinition(tile, country);
         JSONObject clip = unit == null ? null : motion(unit, tile, kind);
         if (clip == null)
@@ -488,6 +556,13 @@ final class BattlefieldArt {
         throws JSONException, IOException {
         if (tile[20] != 0)
             return sprite(canvas, "buildings", "transportship" + (tile[19] != 0 ? "1" : "2") + ".png", 0, 0);
+        String original = originalBinding("unit/" + tile[17]);
+        if (original != null) {
+            originalArt.draw(canvas, original, originalMotion(kind), elapsed, 0, 0, 1, tile[19] == 0);
+            return true;
+        }
+        if (kind.equals("move"))
+            kind = "ready";
         JSONObject unit = unitDefinition(tile, country);
         if (unit == null)
             return false;

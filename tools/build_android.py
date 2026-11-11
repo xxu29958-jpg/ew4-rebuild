@@ -7,6 +7,7 @@ from pathlib import Path
 import struct
 import argparse, hashlib, json, os, shutil, subprocess, xml.etree.ElementTree as ET, zipfile
 from presentation_assets import stage_presentation
+from art_assets import stage_artwork
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--assets', type=Path, required=True)
@@ -14,8 +15,15 @@ parser.add_argument('--catalog', type=Path, required=True)
 parser.add_argument('--output', type=Path, required=True)
 parser.add_argument('--build-root', type=Path, required=True)
 parser.add_argument('--keystore', type=Path, required=True)
+parser.add_argument('--art-production', type=Path)
+parser.add_argument('--art-manifest', type=Path)
+parser.add_argument('--application-id', default='org.ew4.rebuild')
 parser.add_argument('--sdk', type=Path, default=Path(os.environ['LOCALAPPDATA'])/'Android/Sdk')
 args = parser.parse_args()
+if bool(args.art_production) != bool(args.art_manifest):
+    parser.error('--art-production and --art-manifest must be provided together')
+if args.application_id != 'org.ew4.rebuild' and not args.application_id.startswith('org.ew4.rebuild.art'):
+    parser.error('Test application ID must use the isolated org.ew4.rebuild.art namespace')
 repo = Path(__file__).resolve().parents[1]
 out = args.output.resolve(); out.mkdir(parents=True, exist_ok=False)
 sdk = args.sdk; bt = sdk/'build-tools/36.0.0'; android = sdk/'platforms/android-36/android.jar'
@@ -196,6 +204,10 @@ presentation = {'ui-labels.json': hashlib.sha256((assets/'ui-labels.json').read_
 visual_receipt = stage_presentation(args.assets, assets/'visual')
 presentation.update({'visual/'+name: digest for name,digest in visual_receipt['outputs'].items()})
 (out/'presentation-manifest.json').write_text(json.dumps(visual_receipt,ensure_ascii=False,indent=2),encoding='utf-8')
+artwork_receipt = None
+if args.art_production:
+    artwork_receipt = stage_artwork(args.art_production, args.art_manifest, assets/'artwork')
+    presentation.update({'artwork/' + name: digest for name, digest in artwork_receipt['files'].items()})
 
 libraries=[]
 for abi,target in [('x86_64','android-x86_64'),('arm64-v8a','android-arm64')]:
@@ -210,7 +222,15 @@ run([jdk/'javac.exe','-encoding','UTF-8','--release','8','-classpath',android,'-
 run([jdk/'jar.exe','--create','--file',out/'classes.jar','-C',classes,'.'],'jar')
 dex=out/'dex'; dex.mkdir()
 run([jdk/'java.exe','-cp',bt/'lib/d8.jar','com.android.tools.r8.D8','--min-api','26','--lib',android,'--output',dex,out/'classes.jar'],'d8')
-run([bt/'aapt2.exe','link','-o',out/'base.apk','--manifest',repo/'android/AndroidManifest.xml','-I',android,'-A',assets,'-0','wav','-0','mp3','--auto-add-overlay'],'aapt2')
+manifest_tree = ET.parse(repo/'android/AndroidManifest.xml')
+manifest_tree.getroot().set('package', args.application_id)
+for activity in manifest_tree.getroot().find('application').findall('activity'):
+    key = '{http://schemas.android.com/apk/res/android}name'
+    if activity.get(key).startswith('.'):
+        activity.set(key, 'org.ew4.rebuild' + activity.get(key))
+application_manifest = out/'AndroidManifest.xml'
+manifest_tree.write(application_manifest, encoding='utf-8', xml_declaration=True)
+run([bt/'aapt2.exe','link','-o',out/'base.apk','--manifest',application_manifest,'-I',android,'-A',assets,'-0','wav','-0','mp3','--auto-add-overlay'],'aapt2')
 with zipfile.ZipFile(out/'base.apk','a',zipfile.ZIP_DEFLATED) as archive:
     for path,name in libraries: archive.write(path,name)
     for path in dex.glob('classes*.dex'): archive.write(path,path.name)
@@ -234,6 +254,10 @@ receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':
          'original_executable_content':'Excluded by data allowlist and final ZIP/dependency inspection',
          'qualification':'Development APK built; installation and gameplay still need verification'}
 receipt['tutorials'] = {'source_xml': tutorial_sources, 'compiled_data': tutorial_compiled}
+receipt['artwork'] = artwork_receipt
+receipt['application_id'] = args.application_id
+for path in (repo/'tools/art_assets.py', repo/'artwork/bindings.json'):
+    receipt['sources'][path.relative_to(repo).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
 (out/'build-manifest.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2),encoding='utf-8')
 # Keep the signed, verified APK and its receipt; failed builds retain their
 # intermediate files because execution never reaches this point.

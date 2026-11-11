@@ -86,7 +86,7 @@ final class BattlePresentation {
                           int playerCountry, int playerGroup) throws JSONException, IOException {
         int saved = canvas.save();
         canvas.translate(x, y);
-        String kind = "ready";
+        String kind = moving ? "move" : "ready";
         long frameTime = Math.max(0, time);
         if (time >= 0 && clips != null) {
             String[] names = {"attack", "reload", "finish"};

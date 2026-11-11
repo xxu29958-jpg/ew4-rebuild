@@ -1,0 +1,68 @@
+{
+  "production_repository": "xxu29958-jpg/meishu",
+  "production_main": "f963ab5438c1d0402106fd17d76e2cb52d82cfec",
+  "production_tree": "60c8f1047e40fadaddf187c5f3808a5f589843f1",
+  "production_tests_passed": 20,
+  "staging_tests_passed": 4,
+  "builds": {
+    "two_batches_same_sources": true,
+    "two_batches_same_libraries": true,
+    "original_rule_assets_unchanged": true,
+    "original_profile_assets_unchanged": true,
+    "original_content_id_unchanged": true,
+    "a_manifest": "9892c6759ea7680af4793e85f2ca3e0534e22fc3be8d61aa27b15d93f32f3278",
+    "b_manifest": "70d8d9619b0f2e438aeaa644787711d6a763659c4af80f510e9b05a6fe72f836",
+    "two_batches_same_dex": true,
+    "baseline_native_raw_hashes_match": false,
+    "baseline_native_differences_are_only_line_endings": true,
+    "native_changed_paths": [],
+    "a_build": "build-v4",
+    "b_build": "build-b2",
+    "a_apk_sha256": "49bf91b659ddbc281c3d4e54f3509d65d32125912a3d61fbec5e48bfb8f46073",
+    "b_apk_sha256": "644466e599bf02846f98514c605b23c820992b2e2235c11c83d059776ead1e3f",
+    "current_source_receipt_matches": true
+  },
+  "protection": {
+    "all_file_hashes_unchanged": false,
+    "unchanged_file_count": 73,
+    "total_file_count": 75,
+    "changed": {
+      "org.ew4.rebuild": [
+        "/data/data/org.ew4.rebuild/files/career/slot-a.ew4save",
+        "/data/data/org.ew4.rebuild/files/career/slot-b.ew4save"
+      ],
+      "org.ew4.rebuild.completion63": [],
+      "com.easytech.ew4": [],
+      "org.ew4.rebuild.artqa": []
+    },
+    "previous_latest_generation": 215,
+    "main_career_slots": [
+      {
+        "file": "slot-a.ew4save",
+        "generation": 217,
+        "state_payload_sha256": "c2cbe77c145375d5333b0b870ab1213f7c33c91b1223de07240361a65750a926",
+        "matches_before_latest_state": true,
+        "crc_valid": true
+      },
+      {
+        "file": "slot-b.ew4save",
+        "generation": 216,
+        "state_payload_sha256": "c2cbe77c145375d5333b0b870ab1213f7c33c91b1223de07240361a65750a926",
+        "matches_before_latest_state": true,
+        "crc_valid": true
+      }
+    ],
+    "main_current_state_unchanged": true,
+    "note": "Live main app rotated its career slots; both now contain the exact previous latest state payload. No device data was restored or written by this audit."
+  },
+  "theme_state": {
+    "files": {
+      "/data/data/org.ew4.rebuild.artisolation1111/files/career/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "/data/data/org.ew4.rebuild.artisolation1111/files/career/slot-a.ew4save": "3f1f524f5b8730b0065c056f8b5e63be48062123c16987a11babc15ebd35acc8",
+      "/data/data/org.ew4.rebuild.artisolation1111/files/career/slot-b.ew4save": "53a8c66f2e96dbfb966a459c5a08f0ff3ead7fbf8e69e6b4ac52030aac4fb81f"
+    },
+    "unchanged": true
+  },
+  "acceptance_boundary": "Two technical batches, not Claude art; emulator x86_64 runtime, arm64 build only; final art and complete-game acceptance pending",
+  "evidence_root": "D:\\Codex-EW4\\art-isolation-20261111"
+}

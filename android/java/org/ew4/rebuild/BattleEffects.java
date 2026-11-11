@@ -25,9 +25,10 @@ final class BattleEffects {
         this.sequence = sequence;
     }
 
-    void add(int[] unit, String nation, int width, long start) throws JSONException {
+    void add(int[] unit, String nation, int width, long start) throws JSONException, IOException {
         JSONArray timeline = art.effectTimeline(unit, nation);
         float[] anchor = art.effectAnchor(unit, nation);
+        long originalDuration = art.originalEffectDuration();
         Random random = new Random(sequence * 1000003L + unit[0]);
         for (int i = 0; i < timeline.length(); i++) {
             JSONObject event = timeline.getJSONObject(i);
@@ -39,7 +40,10 @@ final class BattleEffects {
             cue.y = anchor[1] + (float)event.getDouble("y");
             cue.sound = event.getString("sound");
             String effect = event.getString("name");
-            if (!effect.isEmpty()) {
+            if (!effect.isEmpty() && originalDuration > 0) {
+                cue.originalDuration = originalDuration;
+                duration = Math.max(duration, cue.at + originalDuration);
+            } else if (!effect.isEmpty()) {
                 JSONArray emitters = art.particles(effect);
                 for (int e = 0; e < emitters.length(); e++) {
                     Emitter emitter = new Emitter(emitters.getJSONObject(e));
@@ -81,6 +85,8 @@ final class BattleEffects {
             }
             int saved = canvas.save();
             canvas.translate(cue.worldX, cue.worldY);
+            if (cue.originalDuration > 0 && age < cue.originalDuration)
+                art.originalEffect(canvas, age, cue.x * .5f, cue.y * .5f);
             canvas.scale(.5f, .5f);
             canvas.translate(cue.x, cue.y);
             for (Particle particle : cue.particles)
@@ -91,6 +97,7 @@ final class BattleEffects {
 
     private static final class Cue {
         long at;
+        long originalDuration;
         float worldX, worldY, x, y;
         String sound;
         boolean fired;

@@ -1,6 +1,12 @@
 # Claude 美术交接
 
-2026-11-11 更新：[D013](DECISIONS.md) 和 [隔离合同](ART-ISOLATION-CONTRACT-v1.0.md) 已改用独立 [meishu](https://github.com/xxu29958-jpg/meishu)。新对话正在提取项目自研接口、原创规格、工具和测试样例，构建无需原工程访问即可使用的美术工作包；当前不宣称其已验收。下文保留旧交接的历史事实及内部映射，不再作为 Claude 新美术生产的要求或素材入口。旧包不搬入 meishu，既有游戏与证据保持。
+2026-11-11 更新：[D013](DECISIONS.md) 和 [隔离合同](ART-ISOLATION-CONTRACT-v1.0.md) 的独立工作包已发布到 [meishu](https://github.com/xxu29958-jpg/meishu)，当前生产入口为 [CLAUDE.md](https://github.com/xxu29958-jpg/meishu/blob/main/CLAUDE.md)。Claude 只读该仓库，按拿破仑时代题材自由设计，交付 PNG、动画、清单和来源声明。自研接口、工具与测试内容均明确声明来源；正式美术由 Claude 生产。
+
+同一预览器/校验器已加载两批不同结构的技术资源，不需要修改代码；Android 同一程序也已读取两批。第二批复用技术图，不是 Claude 成品，两个真实原创批次的验收仍待交付。内部映射、构建命令、实际验证和限制见 [原创资源接入](ORIGINAL-ART-INTEGRATION.md)。Claude 网页新对话连接超时，未提交制作委托，不声明外部任务已启动。
+
+## 历史交接，仅供内部追溯
+
+以下旧交接不再是 Claude 的要求或素材入口。旧包保留在内部，不搬入 meishu，也不要求 Claude 研究或下载它。
 
 Owner 于 2026-11-11 确认：当前美术有大概、可用即可；Claude 负责世界地图、兵模、特效和组件，Codex 负责合并、Android 构建及实际接入。独立 C++ 游戏规则保持。详见 [D012](DECISIONS.md)。
 
