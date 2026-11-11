@@ -2,6 +2,8 @@
 
 合同：`docs/CONTRACT-v0.1.md`；授权与裁决：`docs/DECISIONS.md`；当前状态和下一步：`docs/STATUS.md`。用户本次任务及全局 AGENTS 继续有效。
 
+美术协作：Owner 最新 D012 放宽原版细节复刻，由 Claude 提交世界地图、兵模、特效和组件，Codex 合并接入。私有 GitHub 素材分支及接口见 `docs/ART-HANDOFF.md`。原素材不入仓库的规则仅对此次美术参考包例外；不上传原厂可执行核心、签名或存档。
+
 工作目录为本文件所在的 ew4-rebuild。仅本项目文件可改；旧 EW4 研究材料在 `E:/ShuHanPcTools/research/ew4-re-20261024`，只读取证，不往蜀汉项目写入。
 
 原始包及分析工作区在本目录上两级的 `work/ew4-reference` 与 `work/ew4-analysis`。它们不进入 Git、发行 APK 或公开附件。用户手机上的 `com.easytech.ew4` 不得卸载、覆盖或清空数据。独立应用使用独立包名及存档空间。

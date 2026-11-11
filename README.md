@@ -14,5 +14,6 @@
 - [完整验收矩阵](docs/ACCEPTANCE.md)
 - [构建说明](docs/BUILD.md)
 - [执行入口](AGENTS.md)
+- [Claude 美术素材与接入说明](docs/ART-HANDOFF.md)
 
-原厂 APK、SO、DEX、素材和玩家数据不进入本仓库。源码与工具在此维护，原始取证留在隔离的本地工作区。
+原厂 APK、SO、DEX 和玩家数据不进入本仓库。按 Owner 最新 D012，已提取美术参考包单列在私有 `art-handoff-20261111` 分支，供 Claude 制作；不作为发行包。源码与工具在此维护，原始取证留在隔离的本地工作区。
