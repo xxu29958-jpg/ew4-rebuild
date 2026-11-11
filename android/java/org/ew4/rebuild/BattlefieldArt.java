@@ -227,7 +227,7 @@ final class BattlefieldArt {
     }
 
     private String uiAtlas(String name) throws JSONException {
-        for (String atlas : new String[] {"image_ui", "image_recruit", "image_recruit2", "image_recruit3"})
+        for (String atlas : new String[] {"image_ui", "image_recruit", "image_recruit2", "image_recruit3", "image_complete_hd"})
             if (catalog.getJSONObject("atlases").getJSONObject(atlas).has(name))
                 return atlas;
         throw new JSONException("Missing original UI image " + name);

@@ -897,6 +897,20 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIte
         notice = action == 0 ? "物品库已加载" : "物品操作完成，进度已保存";
     });
 }
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeCampaignComplete(JNIEnv *env, jclass) {
+    return guarded(env, [&] {
+        if (!career || game)
+            throw std::runtime_error("请先返回当前总部进度");
+        auto candidate = *career;
+        if (!runtime::complete_campaign_line(candidate, campaigns))
+            throw std::runtime_error("当前战役线尚未完成或完成画面已经打开");
+        const auto written =
+            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+        career = std::move(candidate);
+        career_generation = written;
+        notice = "战役线完成奖励已保存";
+    });
+}
 extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeConquest(JNIEnv *env, jclass,
                                                                                       jint action, jint value) {
     return guarded(env, [&] {
@@ -1189,7 +1203,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
         if (!game && career->campaign_result) {
             const auto &result = *career->campaign_result;
             out << ",\"campaignResult\":{\"round\":" << result.round << ",\"stars\":" << result.stars
-                << ",\"previousBest\":" << result.previous_best << ",\"medals\":" << result.awarded_medals << '}';
+                << ",\"previousBest\":" << result.previous_best << ",\"medals\":" << result.awarded_medals
+                << ",\"completionAvailable\":" << (runtime::campaign_completion_available(*career, campaigns) ? "true" : "false");
+            if (result.completion) {
+                const auto &award = *result.completion;
+                out << ",\"completion\":{\"line\":" << campaigns.scenarios.at(career->active_campaign_file).line
+                    << ",\"medals\":" << award.medals << ",\"badges\":" << award.badges
+                    << ",\"refreshes\":" << award.refreshes << '}';
+            }
+            out << '}';
         }
         if (!game && career->conquest_result) {
             const auto &r = *career->conquest_result;

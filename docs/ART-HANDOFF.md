@@ -1,5 +1,7 @@
 # Claude 美术交接
 
+2026-11-11 更新：[D013](DECISIONS.md) 和 [隔离合同](ART-ISOLATION-CONTRACT-v1.0.md) 已改用独立 [meishu](https://github.com/xxu29958-jpg/meishu)。新对话正在提取项目自研接口、原创规格、工具和测试样例，构建无需原工程访问即可使用的美术工作包；当前不宣称其已验收。下文保留旧交接的历史事实及内部映射，不再作为 Claude 新美术生产的要求或素材入口。旧包不搬入 meishu，既有游戏与证据保持。
+
 Owner 于 2026-11-11 确认：当前美术有大概、可用即可；Claude 负责世界地图、兵模、特效和组件，Codex 负责合并、Android 构建及实际接入。独立 C++ 游戏规则保持。详见 [D012](DECISIONS.md)。
 
 ## 在虚拟机取得素材

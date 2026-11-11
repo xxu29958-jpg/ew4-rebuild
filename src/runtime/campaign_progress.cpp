@@ -1,6 +1,7 @@
 #include "runtime/campaign_progress.hpp"
 #include "runtime/career_state.hpp"
 #include <algorithm>
+#include <bit>
 #include <limits>
 #include <stdexcept>
 
@@ -57,7 +58,7 @@ bool initialize_campaign_progress(CareerState &career, const CampaignCatalog &ca
     return true;
 }
 namespace {
-bool completed(const CampaignProgress &progress, const CampaignCatalog &catalog, int line) {
+int final_mission(const CampaignCatalog &catalog, int line) {
     int last = -1;
     for (int mission = 0; mission < 20; ++mission) {
         const auto *entry = catalog.primary(line, mission);
@@ -66,6 +67,10 @@ bool completed(const CampaignProgress &progress, const CampaignCatalog &catalog,
         if (!entry->originally_hidden)
             last = mission;
     }
+    return last;
+}
+bool completed(const CampaignProgress &progress, const CampaignCatalog &catalog, int line) {
+    const int last = final_mission(catalog, line);
     return last >= 0 && progress.lines.at(line)[last].best_stars > 0;
 }
 void require_catalog(const CareerState &career, const CampaignCatalog &catalog) {
@@ -170,6 +175,37 @@ bool settle_campaign_battle(CareerState &career, const CampaignCatalog &catalog)
     hq.medals += result.awarded_medals;
     career.campaign = std::move(progress);
     career.campaign_result = result;
+    return true;
+}
+bool campaign_completion_available(const CareerState &career, const CampaignCatalog &catalog) {
+    if (!career.campaign_result || career.campaign_result->stars == 0 || career.active_campaign_file.empty())
+        return false;
+    require_catalog(career, catalog);
+    const auto &entry = catalog.scenarios.at(career.active_campaign_file);
+    return entry.mission == final_mission(catalog, entry.line);
+}
+bool complete_campaign_line(CareerState &career, const CampaignCatalog &catalog) {
+    if (!campaign_completion_available(career, catalog) || career.campaign_result->completion)
+        return false;
+    // SceneComplete's six campaign rows, separately from single-battle rewards.
+    constexpr std::array<CampaignCompletionReward, 6> rewards{{
+        {0,1,1}, {50,0,1}, {50,0,1}, {0,1,1}, {50,0,1}, {0,1,1}}};
+    const int line = catalog.scenarios.at(career.active_campaign_file).line;
+    auto &claimed = career.campaign->completion_claimed.at(line);
+    CampaignCompletionReward award;
+    if (!claimed) {
+        award = rewards.at(line);
+        auto &hq = headquarters(career);
+        const auto add_bank = [](std::int32_t value, std::int32_t amount) {
+            return std::max(0, std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(value) +
+                                                         static_cast<std::uint32_t>(amount)));
+        };
+        hq.medals = add_bank(hq.medals, award.medals);
+        career.badges = add_bank(career.badges, award.badges);
+        hq.refresh_progress = std::min(450, hq.refresh_progress + award.refreshes * 150);
+        claimed = true;
+    }
+    career.campaign_result->completion = award;
     return true;
 }
 } // namespace ew4::runtime

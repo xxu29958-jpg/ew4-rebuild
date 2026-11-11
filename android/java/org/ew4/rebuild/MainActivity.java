@@ -27,6 +27,7 @@ public final class MainActivity extends Activity {
     private static native String nativeSnapshot();
     private static native String nativeItem(int action, int a, int b);
     private static native String nativeConquest(int action, int value);
+    private static native String nativeCampaignComplete();
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private JSONObject snapshot = new JSONObject();
@@ -49,7 +50,7 @@ public final class MainActivity extends Activity {
     private BattleItemMenu itemMenu;
     private BattleInspection inspectionMenu;
     private HeadquartersMenu commanderInspection;
-    private ConquestResultMenu conquestResultMenu;
+    private CompletionMenu completionMenu;
     private OutcomePresentation outcomePresentation;
     private BattleMessage battleMessage;
     private TutorialOverlay tutorialOverlay;
@@ -613,8 +614,8 @@ public final class MainActivity extends Activity {
                     battleMessage.busy(false);
                 if (inspectionMenu != null && inspectionMenu.isShowing())
                     inspectionMenu.busy(false);
-                if (conquestResultMenu != null && conquestResultMenu.isShowing())
-                    conquestResultMenu.busy(false);
+                if (completionMenu != null && completionMenu.isShowing())
+                    completionMenu.busy(false);
                 if (!message.isEmpty()) {
                     if (runAI && snapshot.optBoolean("ai"))
                         aiPaused = true;
@@ -731,18 +732,18 @@ public final class MainActivity extends Activity {
                     }
                     shownResult = key;
                     dialogShowing = true;
-                    conquestResultMenu = new ConquestResultMenu(this, map.art, tutorialScale(), next,
+                    completionMenu = new CompletionMenu(this, map.art, tutorialScale(), next, "",
                         choice -> submit(() -> nativeConquest(0, choice), false, () -> {
-                            dismissConquestResult();
+                            dismissCompletion();
                             try { render(snapshot); }
                             catch (JSONException error) { error(error.getMessage()); }
                         }), () -> {
-                            dismissConquestResult();
+                            dismissCompletion();
                             if (conquest.optInt("unlocked", -1) >= 0)
                                 showPrincessNotice(conquest.optInt("unlocked"));
                             else showMainMenu();
                         });
-                    conquestResultMenu.show();
+                    completionMenu.show();
                 }
             }
             return;
@@ -785,10 +786,10 @@ public final class MainActivity extends Activity {
         }
         dialogShowing = false;
     }
-    private void dismissConquestResult() {
-        if (conquestResultMenu != null) {
-            conquestResultMenu.dismiss();
-            conquestResultMenu = null;
+    private void dismissCompletion() {
+        if (completionMenu != null) {
+            completionMenu.dismiss();
+            completionMenu = null;
         }
         dialogShowing = false;
         hideSystemBars();
@@ -813,6 +814,19 @@ public final class MainActivity extends Activity {
         battleMessage.show();
     }
     private void showCampaignResult(JSONObject next, String session) throws JSONException {
+        JSONObject reward = next.getJSONObject("campaignResult");
+        if (reward.has("completion")) {
+            int line = reward.getJSONObject("completion").getInt("line");
+            completionMenu = new CompletionMenu(this, map.art, tutorialScale(), next,
+                label("campaignLines", Integer.toString(line), "战役"), null, () -> {
+                    dismissCompletion();
+                    showMainMenu();
+                });
+            shownResult = session;
+            dialogShowing = true;
+            completionMenu.show();
+            return;
+        }
         if (next.has("resultDialogue") && !shownOutcomeTalk.equals(session)) {
             battleMessage = new BattleMessage(this, map.art, tutorialScale(), next,
                 id -> label("commanders", Integer.toString(id), "将领 " + id), "", () -> {
@@ -833,16 +847,29 @@ public final class MainActivity extends Activity {
             label("scenarios", file, file), () -> {
                 if (busy) return;
                 if (next.optInt("ended") == 1) {
-                    dismissBattleMessage();
-                    showCampaignLines();
+                    finishCampaignResult(next, this::showCampaignLines);
                 } else {
                     battleMessage.busy(true);
                     submit(() -> nativeStart(file, -1, false), true, this::renderAfterMessage);
                 }
-            }, () -> { dismissBattleMessage(); showMainMenu(); });
+            }, () -> finishCampaignResult(next, this::showMainMenu));
         shownResult = session;
         dialogShowing = true;
         battleMessage.show();
+    }
+    private void finishCampaignResult(JSONObject state, Runnable nextScreen) {
+        if (busy) return;
+        JSONObject result = state.optJSONObject("campaignResult");
+        if (result != null && result.optBoolean("completionAvailable")) {
+            battleMessage.busy(true);
+            submit(() -> nativeCampaignComplete(), false, () -> {
+                shownResult = "";
+                renderAfterMessage();
+            });
+        } else {
+            dismissBattleMessage();
+            nextScreen.run();
+        }
     }
     private void showMainMenu() {
         if (busy || homeMenu != null || map.art == null)
@@ -1343,7 +1370,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (outcomePresentation != null) outcomePresentation.dismiss();
-        if (conquestResultMenu != null) conquestResultMenu.dismiss();
+        if (completionMenu != null) completionMenu.dismiss();
         if (inspectionMenu != null) inspectionMenu.dismiss();
         if (commanderInspection != null) commanderInspection.dismiss();
         if (optionsMenu != null) {

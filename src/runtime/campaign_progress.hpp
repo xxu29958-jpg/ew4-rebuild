@@ -18,10 +18,16 @@ struct CampaignMissionProgress {
 struct CampaignProgress {
     std::string content_id;
     std::array<std::array<CampaignMissionProgress, 20>, 8> lines{};
+    std::array<bool, 8> completion_claimed{};
     bool operator==(const CampaignProgress &) const = default;
+};
+struct CampaignCompletionReward {
+    std::int32_t medals = 0, badges = 0, refreshes = 0;
+    bool operator==(const CampaignCompletionReward &) const = default;
 };
 struct CampaignResult {
     std::int32_t round = 0, stars = 0, previous_best = 0, awarded_medals = 0;
+    std::optional<CampaignCompletionReward> completion{};
     bool operator==(const CampaignResult &) const = default;
 };
 struct CampaignScenario {
@@ -47,4 +53,8 @@ int campaign_stars(int round, int round_limit, int five_star_round);
 // Settles only a tracked career campaign terminal state. The caller commits
 // battle, progress, receipt and headquarters together; repeat calls are no-ops.
 bool settle_campaign_battle(CareerState &career, const CampaignCatalog &catalog);
+bool campaign_completion_available(const CareerState &career, const CampaignCatalog &catalog);
+// Enter the final campaign screen after acknowledging the single battle result.
+// The caller saves the reward receipt and claimed flag with the updated bank.
+bool complete_campaign_line(CareerState &career, const CampaignCatalog &catalog);
 } // namespace ew4::runtime

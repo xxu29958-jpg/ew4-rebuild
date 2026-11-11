@@ -12,7 +12,7 @@ namespace {
 using namespace rules;
 constexpr std::array<std::byte, 8> magic{std::byte{'E'}, std::byte{'W'}, std::byte{'4'}, std::byte{'C'},
                                          std::byte{'P'}, std::byte{'P'}, std::byte{'S'}, std::byte{0}};
-constexpr std::uint32_t format_version = 5;
+constexpr std::uint32_t format_version = current_game_format;
 constexpr std::array<std::byte, 8> career_magic{std::byte{'E'}, std::byte{'W'}, std::byte{'4'}, std::byte{'C'},
                                                 std::byte{'P'}, std::byte{'P'}, std::byte{'C'}, std::byte{0}};
 constexpr std::uint32_t maximum_elements = 1000000;
@@ -273,12 +273,23 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         a(s.unlocked, s.hidden, s.best_stars);
     else if constexpr (std::is_same_v<V, runtime::CampaignProgress>) {
         a(s.content_id, s.lines);
-        if constexpr (!std::is_const_v<T>)
+        if constexpr (std::is_const_v<T>)
+            a(s.completion_claimed);
+        else {
             if (a.career_version == 2)
                 a(a.legacy_stars);
-    } else if constexpr (std::is_same_v<V, runtime::CampaignResult>)
+            if (a.career_version >= 10)
+                a(s.completion_claimed);
+        }
+    } else if constexpr (std::is_same_v<V, runtime::CampaignCompletionReward>)
+        a(s.medals, s.badges, s.refreshes);
+    else if constexpr (std::is_same_v<V, runtime::CampaignResult>) {
         a(s.round, s.stars, s.previous_best, s.awarded_medals);
-    else if constexpr (std::is_same_v<V, runtime::InventorySlot>)
+        if constexpr (std::is_const_v<T>)
+            a(s.completion);
+        else if (a.career_version >= 10)
+            a(s.completion);
+    } else if constexpr (std::is_same_v<V, runtime::InventorySlot>)
         a(s.item, s.quantity);
     else if constexpr (std::is_same_v<V, runtime::ItemInventory>)
         a(s.content_id, s.slots, s.shop, s.shop_day, s.idle_random.words, s.idle_random.rear);
@@ -489,6 +500,12 @@ void validate_career_state(const runtime::CareerState &s, const CombatDefinition
                     result.awarded_medals <= 50 && (result.stars > 0) == *s.battle->battle.player_won &&
                     (result.stars > 0 || result.awarded_medals == 0),
                 "Invalid campaign settlement receipt");
+        if (result.completion) {
+            const auto &award = *result.completion;
+            require(result.stars > 0 && (award.medals == 0 || award.medals == 50) &&
+                        award.badges >= 0 && award.badges <= 1 && award.refreshes >= 0 && award.refreshes <= 1,
+                    "Invalid campaign completion receipt");
+        }
     }
     if (s.conquest) {
         require(!s.conquest->content_id.empty(), "Invalid conquest identity");
@@ -555,7 +572,7 @@ std::vector<std::byte> encode_career_save(const runtime::CareerState &state, std
     require(generation > 0, "Career generation must be positive");
     Writer w;
     w.bytes.insert(w.bytes.end(), career_magic.begin(), career_magic.end());
-    w(std::uint32_t{9}, generation, state);
+    w(current_career_format, generation, state);
     w(checksum(w.bytes));
     require(w.bytes.size() <= maximum_save_bytes, "Career save exceeds size limit");
     return std::move(w.bytes);
@@ -569,7 +586,7 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     std::uint32_t version;
     Reader header(bytes.subspan(8, 4));
     header(version);
-    if (version < 1 || version > 9)
+    if (version < 1 || version > current_career_format)
         throw SaveError(SaveErrorKind::incompatible, "Unsupported independent career version");
     std::uint32_t expected_crc;
     Reader trailer(bytes.last(4));

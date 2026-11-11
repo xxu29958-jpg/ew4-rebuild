@@ -2,7 +2,7 @@
 
 合同：`docs/CONTRACT-v0.1.md`；授权与裁决：`docs/DECISIONS.md`；当前状态和下一步：`docs/STATUS.md`。用户本次任务及全局 AGENTS 继续有效。
 
-美术协作：Owner 最新 D012 放宽原版细节复刻，由 Claude 提交世界地图、兵模、特效和组件，Codex 合并接入。私有 GitHub 素材分支及接口见 `docs/ART-HANDOFF.md`。原素材不入仓库的规则仅对此次美术参考包例外；不上传原厂可执行核心、签名或存档。
+美术协作：Owner D012 放宽原版细节复刻，D013 将新交接改为独立 `xxu29958-jpg/meishu` 的自研接口、原创规格、工具与样例，由新对话实施隔离，Claude 只制作美术，Codex 维护内部适配。执行合同 `docs/ART-ISOLATION-CONTRACT-v1.0.md`，入口 `docs/ART-HANDOFF.md`。历史提取参考包保持原状，不进入新美术仓库；不上传原厂可执行核心、签名或存档。
 
 工作目录为本文件所在的 ew4-rebuild。仅本项目文件可改；旧 EW4 研究材料在 `E:/ShuHanPcTools/research/ew4-re-20261024`，只读取证，不往蜀汉项目写入。
 

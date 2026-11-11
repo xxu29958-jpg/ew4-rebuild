@@ -8,8 +8,8 @@ import java.util.ArrayList;
 import java.util.function.IntConsumer;
 import org.json.*;
 
-/** SceneComplete's conquest branches observe a committed C++ result. */
-final class ConquestResultMenu extends Dialog {
+/** SceneComplete's campaign and conquest branches observe a committed C++ result. */
+final class CompletionMenu extends Dialog {
     private interface Drawing { void draw(Canvas canvas) throws Exception; }
     private final MainActivity owner;
     private final BattlefieldArt art;
@@ -18,7 +18,7 @@ final class ConquestResultMenu extends Dialog {
     private final FrameLayout panel;
     private final ArrayList<View> controls = new ArrayList<>();
 
-    ConquestResultMenu(MainActivity owner, BattlefieldArt art, float scale, JSONObject state,
+    CompletionMenu(MainActivity owner, BattlefieldArt art, float scale, JSONObject state, String campaignName,
                        IntConsumer choose, Runnable confirm) throws JSONException {
         super(owner);
         this.owner = owner;
@@ -27,17 +27,23 @@ final class ConquestResultMenu extends Dialog {
         JSONObject form = art.conquestResultForm().getJSONObject("attributes");
         width = form.getInt("w");
         height = form.getInt("h");
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        setCancelable(false);
+        setCanceledOnTouchOutside(false);
+        panel = new FrameLayout(owner);
+        JSONObject campaign = state.optJSONObject("campaignResult");
+        if (campaign != null && campaign.has("completion")) {
+            campaign(campaign.getJSONObject("completion"), campaignName, confirm);
+            setContentView(panel);
+            return;
+        }
         JSONObject result = state.getJSONObject("conquestResult");
         int chosen = result.getInt("selected");
         boolean pending = chosen < 0;
         int score = pending ? 0 : Math.min(999, result.getInt(chosen == 2 ? "asia" : "normal"));
         String title = art.conquestResultText(pending ? "title_challenge"
             : score > 0 ? "title_conquest_victory" : "title_conquest_lost");
-        requestWindowFeature(Window.FEATURE_NO_TITLE);
-        getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        setCancelable(false);
-        setCanceledOnTouchOutside(false);
-        panel = new FrameLayout(owner);
         String description = pending ? title + " " + art.conquestResultText("desc_challenge")
             : title + " 回合 " + result.getInt("round") + " 统治 " + score + " 年 获得 " +
                 state.getJSONObject("battleReport").getInt("collectedMedals") + " 勋章";
@@ -88,6 +94,32 @@ final class ConquestResultMenu extends Dialog {
         }
         setContentView(panel);
     }
+    private void campaign(JSONObject award, String name, Runnable confirm) throws JSONException {
+        String[] pictures = {"campaignend_fr.png", "campaignend_coalitiont.png", "campaignend_holyroma.png",
+                             "campaignend_east.png", "campaignend_us.png", "campaignend_gb.png"};
+        String picture = pictures[award.getInt("line")];
+        String description = "战役线完成 " + name + " 奖励 " + award.getInt("medals") + " 勋章 " +
+            award.getInt("badges") + " 徽章 " + award.getInt("refreshes") + " 次军校刷新";
+        add(description, 0, 0, width, height, c -> {
+            art.uiBox(c, "form_back.png", new RectF(0, 0, width, height), 18);
+            art.uiBox(c, "form_title.png", new RectF(0, 0, width, 25), 12);
+            centered(c, "font_text_3", "战役线完成 · " + name, 0, 6, width, Color.WHITE);
+            art.uiImage(c, picture, new RectF(3, 26, width-3, 150));
+            art.uiImage(c, "common_boldline.png", new RectF(0, 151, width, 152));
+            art.text(c, "font_text_2", "奖励", 12, 165, Color.DKGRAY);
+            String[] icons = {"medals.png", "badges.png", "button_refresh.png"};
+            String[] keys = {"medals", "badges", "refreshes"};
+            for (int i=0; i<3; ++i) {
+                if (i == 2)
+                    art.uiTinted(c, icons[i], new RectF(222, 160, 238, 177), Color.DKGRAY);
+                else
+                    art.uiNatural(c, icons[i], 70+i*76, 160);
+                art.text(c, "font_char_3", Integer.toString(award.getInt(keys[i])), 96+i*76, 164, Color.DKGRAY);
+            }
+        }, null);
+        add("确认战役线完成", width-31, height-31, 31, 31,
+            c -> art.uiNatural(c, "button_confrim.png", 0, 0), confirm);
+    }
     private void button(String label, String image, int x, Runnable action) {
         add(label, x, 142, 100, 35, c -> {
             art.uiBox(c, image, new RectF(0, 0, 100, 35), 7);
@@ -110,7 +142,7 @@ final class ConquestResultMenu extends Dialog {
                     draw.draw(c);
                     if (action != null && (isPressed() || !isEnabled()))
                         c.drawColor(isEnabled() ? 0x44ffffff : 0x55000000);
-                } catch (Exception error) { android.util.Log.e("EW4Conquest", "Drawing failed", error); }
+                } catch (Exception error) { android.util.Log.e("EW4Completion", "Drawing failed", error); }
                 finally { c.restoreToCount(saved); }
             }
         };
