@@ -1,0 +1,96 @@
+{
+  "schema": "ew4-product-grant-core/v1",
+  "parent_commit": "152d5a9be6702f189827b8f73dd3d96bd60ff63e",
+  "qualification": "C++ grant payloads and existing recruitment/save consumers only; no Android grant entry or external-service policy approval.",
+  "original_evidence": "evidence/baseline/bridge-validation.json",
+  "products": {
+    "medals": [
+      385,
+      1200,
+      3600,
+      10000
+    ],
+    "badges": [
+      5,
+      10,
+      30
+    ],
+    "commander_slots": 1
+  },
+  "sources": {
+    "src/runtime/product_grants.cpp": "6a0136cfd3434aee927367d0bd7f15fd41ed712a8cceef99a7f7a94b69bc3f60",
+    "src/runtime/product_grants.hpp": "f1970957405990342a8931543b931a0cfb1712bed56e8dc8e79f7a047429aa29",
+    "tests/product_grant_test.cpp": "7b0eb62f5bb162552f8a0194afa15ba539cbe649eeb35193bcc0ee021b4af166",
+    "CMakeLists.txt": "1dfdbdc6384744971387d202af0c51c9c8f2a0ee2592aa669c1c0b6f2672acd9"
+  },
+  "boundary_log": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime73\\grant-core-final.log",
+    "bytes": 91,
+    "sha256": "5b5318cccc56015d4e88dc1dea8aac8071609c2264c7b470c5485fe251fb7b80"
+  },
+  "active_battle_log": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime73\\active-battle-grants.log",
+    "bytes": 106,
+    "sha256": "4aaccdd97672f9cf36478e664f848d9508354013c2d60d1a9e1de6f240a6eebd"
+  },
+  "input_career": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime72\\final-career\\slot-b.ew4save",
+    "bytes": 245331,
+    "sha256": "f1877ae99ded7473a9355e63069e08b00ce851c0667b98b4998859825d62d690"
+  },
+  "result_saves": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime73\\active-battle-grants\\product-0.ew4save",
+      "bytes": 245331,
+      "sha256": "c31681413f9b2dadc4094711d481115e6b95943d506bca6847875a9cf82b09c6"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime73\\active-battle-grants\\product-1.ew4save",
+      "bytes": 245331,
+      "sha256": "b21ef7e93a38bb2e786f1621efb6814dcdb8180788d73d13cbe8fa3c1105603b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime73\\active-battle-grants\\product-2.ew4save",
+      "bytes": 245331,
+      "sha256": "fb464969285d2b1cdb76a0e9b76e2c3d0ac74aad3f5fc330d9fff5af80964ef9"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime73\\active-battle-grants\\product-3.ew4save",
+      "bytes": 245331,
+      "sha256": "f33af8d26582ce4a97110a6eba02cd8fe36a3630708ba28086508a90d181327e"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime73\\active-battle-grants\\product-4.ew4save",
+      "bytes": 245331,
+      "sha256": "c935b5f3a872c9da00272d820278ad44311a1650627847fca60c49c08c194402"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime73\\active-battle-grants\\product-5.ew4save",
+      "bytes": 245331,
+      "sha256": "7de413250afa14dea2a695e9f7d003de0261fcbb7be3813f8df6e7af04f4bb62"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime73\\active-battle-grants\\product-6.ew4save",
+      "bytes": 245331,
+      "sha256": "847241b8ddd93f9f7ce339fdfcfea658003c470a46a98428bdd5a3b4faf97994"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime73\\active-battle-grants\\product-7.ew4save",
+      "bytes": 245331,
+      "sha256": "8983c510d46f44dac9826458fcb65b78ec40962a598a1bf75311ffc096102437"
+    }
+  ],
+  "assertions": [
+    "Captured eight-product sequence matches",
+    "Invalid IDs, negative balances, integer overflow and full 12-slot capacity reject without mutation",
+    "Exact maximum supported balances accepted",
+    "Fifth recruitment rejects at four slots and succeeds after expansion",
+    "Full saved career and both RNG streams preserved except requested grant",
+    "Save encode/decode full-state equality"
+  ],
+  "evidence_reuse": "Final test-only addition covers exact integer upper boundary; production code and active-battle qualification path unchanged. Original bridge results reused.",
+  "owner_offline_choice": "pending",
+  "player_entry_enabled": false,
+  "android_transaction_verified": false,
+  "device_data_written": false
+}

@@ -270,9 +270,27 @@ int main(int argc, char **argv) {
         if ((mode == "verify-prefix" || mode == "verify-resumed") && argc == 5) {
             const auto actual = persistence::decode_career_save(tools::read_file(argv[4]),
                 career.content_id, career.profile_content_id, defs).state;
+            require(actual.battle.has_value(), "Continuation requires a saved battle");
             if (mode == "verify-prefix")
                 advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
-            else runtime::select_battle_music(game);
+            else {
+                // Match cold initialization and nativeResume for older careers:
+                // academy initialization also consumes the shared random stream.
+                runtime::initialize_campaign_progress(career, campaigns);
+                std::istringstream items(text(assets / "items.txt"));
+                runtime::initialize_item_inventory(career,
+                    runtime::read_item_catalog(items, text(assets / "item-content-id.txt")));
+                runtime::initialize_conquest_progress(career, conquests);
+                std::istringstream academy(text(assets / "academy.txt"));
+                runtime::initialize_academy(career,
+                    runtime::read_academy_catalog(academy, text(assets / "academy-content-id.txt")));
+                std::istringstream technology(text(assets / "technology.txt"));
+                runtime::initialize_campaign_technology(career,
+                    runtime::read_campaign_technology(technology, text(assets / "technology-content-id.txt")));
+                runtime::synchronize_campaign_technology(career, campaigns);
+                settle();
+                runtime::select_battle_music(game);
+            }
             for (int tick = 0; tick <= 10000; ++tick) {
                 settle();
                 if (career == actual) {
@@ -283,6 +301,23 @@ int main(int argc, char **argv) {
                     !game.position.countries.at(game.turn.current_country).ai_controlled) break;
                 computer_step(game, defs);
             }
+            auto expected_profile = career;
+            auto actual_profile = actual;
+            expected_profile.battle.reset();
+            actual_profile.battle.reset();
+            std::cerr << "Continuation mismatch: profile=" << (expected_profile == actual_profile)
+                      << " campaign=" << (career.campaign == actual.campaign)
+                      << " inventory=" << (career.inventory == actual.inventory)
+                      << " conquest=" << (career.conquest == actual.conquest)
+                      << " academy=" << (career.academy == actual.academy)
+                      << " technology=" << (career.technology == actual.technology)
+                      << " position=" << (game.position == actual.battle->position)
+                      << " battle=" << (game.battle == actual.battle->battle)
+                      << " turn=" << (game.turn == actual.battle->turn)
+                      << " headquarters=" << (game.headquarters == actual.battle->headquarters)
+                      << " ai=" << (game.ai == actual.battle->ai)
+                      << " battle_rng=" << (game.battle_random.state() == actual.battle->battle_random.state())
+                      << " platform_rng=" << (game.platform_random.state() == actual.battle->platform_random.state()) << '\n';
             throw std::runtime_error("Career is not the expected AI continuation");
         }
         if (mode == "inspect") {

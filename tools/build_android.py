@@ -8,6 +8,7 @@ import struct
 import argparse, hashlib, json, os, shutil, subprocess, xml.etree.ElementTree as ET, zipfile
 from presentation_assets import stage_presentation
 from art_assets import stage_artwork
+from apk_archive import APK_ENTRY_TIME, assemble_apk
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--assets', type=Path, required=True)
@@ -231,10 +232,9 @@ for activity in manifest_tree.getroot().find('application').findall('activity'):
 application_manifest = out/'AndroidManifest.xml'
 manifest_tree.write(application_manifest, encoding='utf-8', xml_declaration=True)
 run([bt/'aapt2.exe','link','-o',out/'base.apk','--manifest',application_manifest,'-I',android,'-A',assets,'-0','wav','-0','mp3','--auto-add-overlay'],'aapt2')
-with zipfile.ZipFile(out/'base.apk','a',zipfile.ZIP_DEFLATED) as archive:
-    for path,name in libraries: archive.write(path,name)
-    for path in dex.glob('classes*.dex'): archive.write(path,path.name)
-run([bt/'zipalign.exe','-f','-p','4',out/'base.apk',out/'aligned.apk'],'zipalign')
+assemble_apk(out/'base.apk', out/'unsigned.apk',
+             [*libraries, *((path, path.name) for path in sorted(dex.glob('classes*.dex')))])
+run([bt/'zipalign.exe','-f','-p','4',out/'unsigned.apk',out/'aligned.apk'],'zipalign')
 if not args.keystore.exists():
     args.keystore.parent.mkdir(parents=True,exist_ok=True)
     run([jdk/'keytool.exe','-genkeypair','-keystore',args.keystore,'-storepass','android','-alias','rebuild-dev','-keypass','android',
@@ -244,7 +244,7 @@ run([jdk/'java.exe','-jar',bt/'lib/apksigner.jar','sign','--ks',args.keystore,'-
 run([jdk/'java.exe','-jar',bt/'lib/apksigner.jar','verify','--verbose',apk],'verify-signature')
 with zipfile.ZipFile(apk) as archive:
     names=archive.namelist()
-    assert [n for n in names if n.endswith('.so')]==[name for _,name in libraries]
+    assert sorted(n for n in names if n.endswith('.so'))==sorted(name for _,name in libraries)
     assert all(not n.startswith('assets/') or not n.endswith(('.so','.dex','.jar')) for n in names)
     assert archive.testzip() is None
 source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',*sorted((repo/'android').glob('*.cpp')),*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__),repo/'tools/presentation_assets.py']
@@ -256,11 +256,13 @@ receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':
 receipt['tutorials'] = {'source_xml': tutorial_sources, 'compiled_data': tutorial_compiled}
 receipt['artwork'] = artwork_receipt
 receipt['application_id'] = args.application_id
-for path in (repo/'tools/art_assets.py', repo/'artwork/bindings.json'):
+receipt['archive'] = {'entry_time': APK_ENTRY_TIME, 'entry_order': 'lexicographic',
+                      'payload_compression_types_preserved': True, 'deflate_level': 9}
+for path in (repo/'tools/art_assets.py', repo/'tools/apk_archive.py', repo/'artwork/bindings.json'):
     receipt['sources'][path.relative_to(repo).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
 (out/'build-manifest.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2),encoding='utf-8')
 # Keep the signed, verified APK and its receipt; failed builds retain their
 # intermediate files because execution never reaches this point.
-for intermediate in ('base.apk', 'aligned.apk'):
+for intermediate in ('base.apk', 'unsigned.apk', 'aligned.apk'):
     (out/intermediate).unlink()
 print(str(apk));print(receipt['apk_sha256'])

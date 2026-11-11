@@ -2,7 +2,7 @@
 
 以 Owner 提供的《欧陆战争4：拿破仑》Android 1.4.50 (27) 为调查起点，按冻结合同还原原版机制并交付不依赖原厂可执行业务核心的完整 C++ 游戏。
 
-当前已运行独立 Android 开发切片，实际地图操作、玩家/敌军回合、胜败和独立保存恢复见[Android接入报告](docs/ANDROID-INTEGRATION.md)。全游戏还原与 M2–M4 尚未验收；原版安装及存档保持原状。
+当前已运行独立 Android 开发版，包含战役、征服、教程、总部与成长；实际地图操作、玩家/敌军回合、胜败和独立保存恢复见[当前状态](docs/STATUS.md)。全游戏还原与 M2–M4 尚未验收；原版安装及存档保持原状。
 
 既存桥接包已完成八类本地发放、消费和代表性战役/征服保存恢复验证；本地包位于相邻 `ew4-bridge-verified-20261110/`，详见[桥接资格报告](docs/BRIDGE-QUALIFICATION.md)。它仍使用原厂核心，不计入独立版完成。
 
@@ -16,4 +16,4 @@
 - [执行入口](AGENTS.md)
 - [Claude 美术素材与接入说明](docs/ART-HANDOFF.md)
 
-原厂 APK、SO、DEX 和玩家数据不进入本仓库。按 Owner 最新 D012，已提取美术参考包单列在私有 `art-handoff-20261111` 分支，供 Claude 制作；不作为发行包。源码与工具在此维护，原始取证留在隔离的本地工作区。
+原厂 APK、SO、DEX 和玩家数据不进入本仓库。按 Owner 最新 D013，Claude 从独立 [meishu/CLAUDE.md](https://github.com/xxu29958-jpg/meishu/blob/main/CLAUDE.md) 取得项目自研接口、原创制作规格、工具和技术样例。旧 `art-handoff-20261111` 分支仅留作内部历史，不是 Claude 的素材入口。源码与内部适配在本仓库维护，原始取证留在隔离的本地工作区。

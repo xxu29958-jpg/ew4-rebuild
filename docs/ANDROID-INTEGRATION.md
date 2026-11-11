@@ -45,3 +45,28 @@ M1 所需安装、操作、双方回合、攻击/将领效果、胜败显示和�
 
 
 总部入口与当前/历史进度已于instrumented-28接入，最新开发APK为build-v2。原阶段的95入口/长局结果只复用于未改变的战斗规则；全局进度、真实招募与换关恢复采用新的定向实操证据，见[CAREER-INTEGRATION](CAREER-INTEGRATION.md)。
+
+## phase74：可重复打包与实际升级
+
+2026-11-11。`tools/apk_archive.py`将AAPT资源与自研库、DEX按固定顺序和时间组合，保留各资源压缩类型，之后沿用zipalign与原开发签名。相同载荷不再受编译文件时间影响；重复路径、与追加文件重名及已存在目标均明确拒绝。三个归档测试包含不同顺序/时间/权限的相同输入、重复项和目标保护的正反例。
+
+完整候选位于 `D:/Codex-EW4/20261110/runtime74/build-c/ew4-independent-dev.apk`，SHA256 `c6376697a8c1bd9ffdd29b5340eff3491ba904b61d7f40bb3b76d3620d64602a`。`build-d`重复构建的最终签名字节完全相同；签名v2/v3通过。390个非签名条目（包括DEX、两ABI自研库、数据和原创技术样例）与phase68完全相同，15个音频文件保持存储模式，既有规则资格直接复用。初次build-a/b未传可选美术参数，仅用于定位打包行为，没有安装；完整候选使用下列参数。
+
+```powershell
+$env:TEMP = 'D:/Codex-EW4/20261110/runtime51/temp'
+$env:TMP = $env:TEMP
+& 'D:/Codex-EW4/art-isolation-20261111/venv/Scripts/python.exe' tools/build_android.py `
+  --assets 'C:/Users/Xy172/Documents/Codex/2026-11-10/4-c-v0-1-owner-2026-2/work/ew4-analysis/phone-20261110-01/assets' `
+  --catalog 'D:/Codex-EW4/20261110/runtime68/build-v1/assets/combat-catalog.txt' `
+  --output '<新的D盘输出目录>' `
+  --build-root 'D:/Codex-EW4/20261110/runtime51/android-build' `
+  --keystore 'C:/Users/Xy172/Documents/Codex/2026-11-10/4-c-v0-1-owner-2026-2/work/ew4-android-signing/rebuild-dev.jks' `
+  --art-production 'D:/Codex-EW4/meishu' `
+  --art-manifest 'D:/Codex-EW4/meishu/samples/manifest.json'
+```
+
+实际安装对象为专用 `emulator-5586 / EW4AudioQA_20261110 / API36 x86_64` 中既有 `org.ew4.rebuild`，不是5582主安装；升级前后两份生涯、锁文件和偏好原字节保持。实际点击说明→主菜单→继续，恢复旧QA生涯的敌军中途进度，完成30步AI行动并显示法国第2回合；确认回合提示后297/114/239资源，冷启动继续全状态一致。菜单、地图、音乐以及十个音效样本加载，真实战斗音效流启动，相关进程日志无解码或崩溃错误。无声模拟器不据此宣称扬声器实听通过。检查结束应用已停止，5586的`aiperf68`阿尔及利亚长局未操作。
+
+最初仅以音乐抽样和AI推进进行比较时失败，进一步定位到旧QA生涯缺少学院/科技状态。Android原有初始化会补齐学院报价并使用共享随机流；宿主`verify-resumed`漏算此步骤。按生产冷启动/恢复顺序修正宿主对照后，30步与冷重入0步均整份相等；缺少音乐抽样和多确认一次提示两个负例仍明确失败。保留初始失败记录，不修改游戏行为来迁就测试。
+
+收据：[reproducible-apk-validation.json](../evidence/baseline/reproducible-apk-validation.json)。两次构建使用同一工具链和原生缓存，不等同跨机器/全清洁构建复现；ARM64本轮构建未上实体设备。该增量不代表完整自然征服、商业离线方案、正式发行或M4签收完成。

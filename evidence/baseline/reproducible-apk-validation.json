@@ -1,0 +1,144 @@
+{
+  "schema": "ew4-reproducible-apk/v1",
+  "parent_commit": "152d5a9be6702f189827b8f73dd3d96bd60ff63e",
+  "qualification": "Repeated final signed APK on the same toolchain/native cache, exact-payload QA install/upgrade and runtime recovery. Not clean-machine reproducibility, physical-device qualification or M4.",
+  "apk": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime74\\build-c\\ew4-independent-dev.apk",
+    "bytes": 32890786,
+    "sha256": "c6376697a8c1bd9ffdd29b5340eff3491ba904b61d7f40bb3b76d3620d64602a"
+  },
+  "repeat_apk": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime74\\build-d\\ew4-independent-dev.apk",
+    "bytes": 32890786,
+    "sha256": "c6376697a8c1bd9ffdd29b5340eff3491ba904b61d7f40bb3b76d3620d64602a"
+  },
+  "build_manifests": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime74\\build-c\\build-manifest.json",
+      "bytes": 64174,
+      "sha256": "af09d290368fc6639a24be3d22aa8f0cc634b551fbb13c08dd6ce95cd4286d36"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime74\\build-d\\build-manifest.json",
+      "bytes": 64174,
+      "sha256": "af09d290368fc6639a24be3d22aa8f0cc634b551fbb13c08dd6ce95cd4286d36"
+    }
+  ],
+  "payload_comparison": {
+    "apk_sha256": "c6376697a8c1bd9ffdd29b5340eff3491ba904b61d7f40bb3b76d3620d64602a",
+    "same_complete_payload": true,
+    "same_payload_entries": 390,
+    "stored_audio_entries": 15,
+    "same_final_signed_apk": true,
+    "same_toolchain_and_native_cache": true,
+    "cross_machine_clean_build_verified": false
+  },
+  "archive_tests": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime74\\archive-tests.log",
+    "bytes": 552,
+    "sha256": "fbe25e5041b3454b23d5ddbd2688f7a9d98970f88e222220437e5142cdcc5f4d"
+  },
+  "sources": {
+    "tools/build_android.py": "1f391084d9acf3ccce35d0d8908d0368f23b6bf0b1c3bc5977b89d00a7158f9d",
+    "tools/apk_archive.py": "c0730a42c8d116b6417b2b929c12ece6014f3da2fe39f09c3dbf2403b4e733bf",
+    "tests/apk_archive_test.py": "8b6cba53484379a9b13e072743fee711144b104817871ee3b87298aee86671e1",
+    "tools/playthrough.cpp": "09eeeb3ba708aa68a67c838c57cdbaf84272dba28e28cb911e037a174cbeaa7d"
+  },
+  "device": {
+    "serial": "emulator-5586",
+    "avd": "EW4AudioQA_20261110",
+    "api": 36,
+    "abi": "x86_64",
+    "package": "org.ew4.rebuild",
+    "qa_files_preserved_at_install": 4,
+    "original_and_main_emulator": "untouched",
+    "long_conquest_qa_package": "untouched"
+  },
+  "installation": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime74\\install-preservation.json",
+    "bytes": 230,
+    "sha256": "1ab17e6788e10c1c02d315aad99017362b43b60c263cf2c8edc7c1d61e6c7be0"
+  },
+  "before": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime74\\device-before\\files\\career\\slot-a.ew4save",
+    "bytes": 193777,
+    "sha256": "0cc12ec2b50e37a0c44358da6e4ef6d1443dac094ba83903eaa106e6e06c4630"
+  },
+  "resumed_ai_round": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime74\\device-round2\\slot-a.ew4save",
+    "bytes": 194930,
+    "sha256": "8303ea4011bd23926afb841e9258ba13533a854e1c2db9b81ee5826f610307e9"
+  },
+  "resumed_ai_comparison": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime74\\resumed-ai-comparison-final.log",
+    "bytes": 58,
+    "sha256": "0c80b4245613eccc5169964d10e714652f801085b1a224cf1138c5115dcf9cc9"
+  },
+  "final": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime74\\device-cold-resumed\\slot-b.ew4save",
+    "bytes": 194930,
+    "sha256": "09497953397fa9a69890091b290a3f2a30dd4d3c0e5171e2f3089334b5a58fc3"
+  },
+  "cold_comparison": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime74\\cold-resume.log",
+    "bytes": 57,
+    "sha256": "1260ea182c14c43bbd65318f27d9eeaa958287cad0200c7ce1eaae628615be45"
+  },
+  "negative_checks": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime74\\reject-missing-music-draw.log",
+      "bytes": 210,
+      "sha256": "ce2c1b89e2fa6a243b7ce64f9facf9dcac52666d8fe6069c03105bdae1e0d84b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime74\\reject-extra-ack.log",
+      "bytes": 210,
+      "sha256": "8cbf26e1ff3ad38f989e69224fbec557f5be707b4f229ec00b032d47d23d883e"
+    }
+  ],
+  "runtime_logs": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime74\\runtime-logcat.txt",
+      "bytes": 88981,
+      "sha256": "bbf2277ccafd2e80f3cb11f17509d87bc0560e5c68edd286f1a3cda502fd510f"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime74\\cold-logcat.txt",
+      "bytes": 75823,
+      "sha256": "8239e4dba3ca4befa880ccfc2627b029b9f2f80822499458c0b9e1ac23d0eb14"
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime74\\menu.png",
+      "bytes": 227950,
+      "sha256": "a161567a0a24435908e8f865f7fb861e3349bbbbaa679b511ca0a35b90480f14"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime74\\battle.png",
+      "bytes": 231380,
+      "sha256": "8c46b22870fc091fcfad062054549dfd78ce0f3719e731308bacd927bc43256e"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime74\\cold-resumed.png",
+      "bytes": 230420,
+      "sha256": "96cdabf99c7a91aaa69732086fdc5dd20a85a5ebafb64deb3e8f53ae7f756354"
+    }
+  ],
+  "observed": [
+    "Actual instructions to home menu to continue",
+    "Thirty actual AI ticks finish interrupted enemy turn; full career matches cold initialization and replay",
+    "Human round 2 France resources 297/114/239",
+    "Actual round prompt acknowledgement matches full career",
+    "Cold restart and continue match full career with one music draw",
+    "Music and ten action samples decode; actual battle sound streams start",
+    "QA application stopped after checks"
+  ],
+  "limitations": [
+    "Headless emulator verifies decoder/playback calls, not audible speaker output",
+    "arm64 library built but not executed on hardware",
+    "Offline grant policy still pending; no player grant entry",
+    "Earlier build-a/build-b omitted optional artwork, were not installed, and are not the full candidate"
+  ],
+  "diagnostic_repair": "Host verify-resumed previously omitted older-career academy/technology initialization and campaign technology synchronization. Existing Android logic unchanged; positive/negative full-state checks now include that preparation."
+}

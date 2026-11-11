@@ -1,0 +1,75 @@
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+import warnings
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from apk_archive import APK_ENTRY_TIME, assemble_apk
+
+
+class ApkArchiveTests(unittest.TestCase):
+    def test_identical_payloads_ignore_order_permissions_comments_and_mtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            payloads = {"AndroidManifest.xml": b"binary-manifest", "assets/visual/music.mp3": b"audio" * 50}
+            outputs = []
+            for index in range(2):
+                source = root / (str(index) + ".apk")
+                with zipfile.ZipFile(source, "w") as archive:
+                    archive.comment = str(index).encode()
+                    for name in sorted(payloads, reverse=bool(index)):
+                        entry = zipfile.ZipInfo(name, (2000 + index, 1, 1, 0, 0, 0))
+                        entry.external_attr = (0o100600 + index) << 16
+                        entry.comment = b"irrelevant input comment"
+                        entry.compress_type = zipfile.ZIP_STORED if name.endswith("mp3") else zipfile.ZIP_DEFLATED
+                        archive.writestr(entry, payloads[name])
+                dex = root / (str(index) + ".dex")
+                dex.write_bytes(b"compiled-dex")
+                os.utime(dex, (1000000000 + index * 100, 1000000000 + index * 100))
+                output = root / ("output-" + str(index) + ".apk")
+                assemble_apk(source, output, [(dex, "classes.dex")])
+                outputs.append(output.read_bytes())
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.namelist(), sorted([*payloads, "classes.dex"]))
+                    self.assertEqual(archive.read("classes.dex"), b"compiled-dex")
+                    for name, data in payloads.items():
+                        self.assertEqual(archive.read(name), data)
+                    self.assertEqual(archive.getinfo("assets/visual/music.mp3").compress_type, zipfile.ZIP_STORED)
+                    self.assertTrue(all(entry.date_time == APK_ENTRY_TIME for entry in archive.infolist()))
+                    self.assertIsNone(archive.testzip())
+            self.assertEqual(outputs[0], outputs[1])
+
+    def test_duplicate_entries_fail_before_output_is_created(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, output = root / "base.apk", root / "out.apk"
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with zipfile.ZipFile(source, "w") as archive:
+                    archive.writestr("classes.dex", b"first")
+                    archive.writestr("classes.dex", b"second")
+            with self.assertRaisesRegex(ValueError, "Duplicate APK entry"):
+                assemble_apk(source, output, [])
+            self.assertFalse(output.exists())
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("classes.dex", b"resource")
+            dex = root / "classes.dex"
+            dex.write_bytes(b"compiled")
+            with self.assertRaisesRegex(ValueError, "Duplicate APK entry"):
+                assemble_apk(source, output, [(dex, "classes.dex")])
+            self.assertFalse(output.exists())
+
+    def test_existing_destination_is_preserved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "existing.apk"
+            output.write_bytes(b"protected")
+            with self.assertRaises(FileExistsError):
+                assemble_apk(Path(directory) / "unused.apk", output, [])
+            self.assertEqual(output.read_bytes(), b"protected")
+
+
+if __name__ == "__main__":
+    unittest.main()
