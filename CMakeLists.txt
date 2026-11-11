@@ -87,6 +87,8 @@ add_executable(ew4-play-scenarios tools/play_scenarios.cpp)
 target_link_libraries(ew4-play-scenarios PRIVATE ew4_runtime ew4_persistence)
 add_executable(ew4-playthrough tools/playthrough.cpp)
 target_link_libraries(ew4-playthrough PRIVATE ew4_runtime ew4_persistence)
+add_executable(ew4-compare-reference-round tools/compare_reference_round.cpp)
+target_link_libraries(ew4-compare-reference-round PRIVATE ew4_runtime)
 
 add_library(ew4_presentation STATIC src/presentation/bitmap_text.cpp)
 target_include_directories(ew4_presentation PUBLIC src)

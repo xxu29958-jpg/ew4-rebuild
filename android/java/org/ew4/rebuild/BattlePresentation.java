@@ -111,8 +111,8 @@ final class BattlePresentation {
             int index = Math.max(0, (int)step);
             float fraction = Math.max(0, Math.min(1, step - index));
             int from = path[index], to = path[index + 1];
-            actor[19] =
-                from % width < to % width || (from % width == to % width && from / width >= to / width) ? 1 : 0;
+            if (x(from) != x(to))
+                actor[19] = x(to) > x(from) ? 1 : 0;
             drawUnit(canvas, actor, actorNation, x(from) + (x(to) - x(from)) * fraction,
                      y(from) + (y(to) - y(from)) * fraction, elapsed, null, playerCountry, playerGroup);
             return;

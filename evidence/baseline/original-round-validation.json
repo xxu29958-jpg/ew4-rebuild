@@ -1,0 +1,319 @@
+{
+  "created_utc": "2026-11-11T16:30:25.918862+00:00",
+  "source_parent": "bf6c7e142c7a44cf1757b500ba1901b205036bf5",
+  "qualification": "One natural original loaded Toulon round compared against independent production rules; movement facing fixed; exact Android UI/undo/cold-entry and protected main upgrade passed. Not all-state, all-scenario or M4 qualification.",
+  "original": {
+    "serial": "emulator-5586",
+    "fixture_sha256": "29f27d8bacaffea426bd93fece03a974913a4a501faca5860c7d4a41f079c02d",
+    "frozen_so_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+    "round": [
+      2,
+      3
+    ],
+    "rule_or_time_replacements": false,
+    "scratch_facing_cases": 26
+  },
+  "comparison": {
+    "passed": true,
+    "snapshots": [
+      {
+        "boundary": "before",
+        "keys": 644,
+        "values": 2765
+      },
+      {
+        "boundary": "after",
+        "keys": 638,
+        "values": 2717
+      }
+    ],
+    "ai_commands": 9,
+    "platform_draws": 72,
+    "command_fields": [
+      "kind",
+      "relationship_group",
+      "source",
+      "target",
+      "instant",
+      "battle_rng"
+    ],
+    "scope": "Observed battlefield/country fields and one natural original AI round; not all game state or all scenarios"
+  },
+  "counterexample": {
+    "passed": false,
+    "error": "after differs: tile/3490/unit"
+  },
+  "correction": "Publish animated movement facing from each path segment world X in C++ and use world X in Java animation; instant entry and undo preserve facing.",
+  "checks": {
+    "cpp_direction_cases": 48,
+    "host_passed": [
+      "movement-command-and-ownership",
+      "ai-execution-lifecycle",
+      "independent-save-codec"
+    ],
+    "original_undo_reused_cases": 12,
+    "original_undo_applied": 8,
+    "android": {
+      "southeast": true,
+      "undo": true,
+      "west": true,
+      "cold_entry": true,
+      "complete_careers_match": true,
+      "ordinary_timing": true
+    },
+    "validator_positive_and_old_output_negative": true,
+    "final_tool_output_matches_replay2": true
+  },
+  "build": {
+    "apk": "D:\\Codex-EW4\\20261110\\runtime89\\build-final\\ew4-independent-dev.apk",
+    "sha256": "4ebbd72a35c08f41c7f1a153b586c3e6aacb7e90d99a147bdba528dfdb0eba27",
+    "all_manifest_source_hashes_match": true,
+    "source_count": 142,
+    "libraries": {
+      "lib/x86_64/libew4_android.so": "fccd13f3771615876baa58a9c4b5a937485623509d166aea0c5858a9e2dfd3e1",
+      "lib/arm64-v8a/libew4_android.so": "f721e3e6f46a4d80008b3c36ac895200219ec42b192fc4197fc44875ee7ffcf1"
+    },
+    "payload": {
+      "unchanged_assets": 385,
+      "changed_entries": [
+        "META-INF/MANIFEST.MF",
+        "META-INF/REBUILD-.RSA",
+        "META-INF/REBUILD-.SF",
+        "classes.dex",
+        "lib/arm64-v8a/libew4_android.so",
+        "lib/x86_64/libew4_android.so"
+      ],
+      "assets_unchanged": true
+    },
+    "qa_payload": {
+      "source_apk_sha256": "4ebbd72a35c08f41c7f1a153b586c3e6aacb7e90d99a147bdba528dfdb0eba27",
+      "instrumentation": "UiPlaythroughProbe",
+      "test_only": false,
+      "target_package": "org.ew4.rebuild.aiperf68",
+      "test_apk_sha256": "db40f6b97aa692f9a261ff18353f5342c42d3d800cbfabba0bb2bc8aa53e03bc",
+      "qa_apk_sha256": "db63b4bc6088d7827206f1ff56b1a392703d0b18cf8eed686eddcc97025dcd96",
+      "unchanged_executable_and_asset_entries": 388,
+      "same_complete_payload": true
+    }
+  },
+  "protection": {
+    "main": {
+      "apk_sha256": "4ebbd72a35c08f41c7f1a153b586c3e6aacb7e90d99a147bdba528dfdb0eba27",
+      "exact_installed_apk": true,
+      "protected_files": 46,
+      "all_unchanged": true,
+      "original_load_ui_visible": true,
+      "no_battle_entry_or_grant": true
+    },
+    "original": {
+      "restored": 6,
+      "removed_test_files": [
+        "/data/user/0/com.easytech.ew4/game1.sav"
+      ],
+      "backup_reused": true,
+      "original_app_stopped": true,
+      "observer_stopped": true,
+      "forward_removed": true
+    },
+    "qa": {
+      "protected_files": 11,
+      "all_restored": true,
+      "removed": [],
+      "app_stopped": true,
+      "drivers_stopped": true
+    }
+  },
+  "limitations": [
+    "Country command observer records relationship groups, not record ordinals; compare only consumed command fields.",
+    "Original fixed saved battle, one normal AI round. No claim of full new-game completion, complete HQ/events/tavern witness, other modes or physical ARM64 qualification.",
+    "Previous rule/performance evidence retains its original build scope; no repeated 20-sample P95 for this package.",
+    "M2-M4 and Owner signoff remain incomplete."
+  ],
+  "evidence": {
+    "original/input.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\input.json",
+      "sha256": "7780b29ec6ef32c4b802b8419e49f974a25f26bbdd884e44e3492395814a7630"
+    },
+    "original/observe.js": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\observe.js",
+      "sha256": "dc92c70472c2cc6a7c3a62504ce3e83172a8d289a31513552663deb0544c6405"
+    },
+    "original/observe.py": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\observe.py",
+      "sha256": "280ba8e21389166e6bd885a7e5a023b3c32bc82036f2ebddfad639cd04ac9128"
+    },
+    "original/events.jsonl": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\events.jsonl",
+      "sha256": "5c327aca8fef6375a25e918aa7cbd7dd3e86c3849e32925082f7862e81857675"
+    },
+    "original/before-round.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\before-round.png",
+      "sha256": "1de1b2804ee6885b91d08b1c9ee205ea52f7e7fef0a5228ae85f8fbf640cfe28"
+    },
+    "original/after-round.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\after-round.png",
+      "sha256": "8c475b7e4b04a71e45a4349c0d064d9dbaf8ce6779fe6efb5273738f3fa5816e"
+    },
+    "original/probe-facing.js": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\probe-facing.js",
+      "sha256": "7f3e45e739101211d799613e8e92e2bf58ea8b39b0682dc1c34c0fda64a41f92"
+    },
+    "original/facing-probe.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\facing-probe.json",
+      "sha256": "7d53995f19b52b65e96bbbc3ac1a19c7f65b2e89c08a6a384dd2336b2d721642"
+    },
+    "original/facing-disassembly.txt": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\facing-disassembly.txt",
+      "sha256": "ab745c07563cc3923db04ee1b6498b9847a57ea25c1761836b62772aa8007c28"
+    },
+    "original/restoration.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\restoration.json",
+      "sha256": "e8c900500899460258404bc0b1e70f7821dc1ca56fd92212f1892e06072430b3"
+    },
+    "replay-command.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\replay-command.json",
+      "sha256": "ebb835ac68085383b5efc670ad8c8574bbe882ba50baf9e0dd2aa2411faf3ae4"
+    },
+    "replay-final-command.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\replay-final-command.json",
+      "sha256": "ab2d2c46a7561cdaaab6ae7681177383a8b695525fbcf3b7436dd3c7838177a7"
+    },
+    "replay1/after.tsv": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\replay1\\after.tsv",
+      "sha256": "a53fcbef8e18581cea1bce2deadea653fa5711f36c6beac8250cdbfbf602e48f"
+    },
+    "replay1-asserted.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\replay1-asserted.json",
+      "sha256": "689ee3c3e0d8eb54d2475718828b86f2b653d4cda963fcb2e329f49a4b39481a"
+    },
+    "replay-final-asserted.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\replay-final-asserted.json",
+      "sha256": "973776ffe6141c459fe0c4a4164c37fe5c11e5bcb0a847659056ca641527c1a9"
+    },
+    "validator-checks.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\validator-checks.json",
+      "sha256": "c2ea64fa087516faf30afe162f875ba3cb53473928eb6ef26fa8775695d4d818"
+    },
+    "entry-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\entry-compare.log",
+      "sha256": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b"
+    },
+    "southeast-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\southeast-compare.log",
+      "sha256": "a28fce5418b77b0e3df75040c2a30d9b162870d386385afc2635780d13326509"
+    },
+    "undo-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\undo-compare.log",
+      "sha256": "9faa2dce8ed5156ab856073d4ded4694902dcb39fdb93ba4336d023d642653bf"
+    },
+    "west-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\west-compare.log",
+      "sha256": "a28fce5418b77b0e3df75040c2a30d9b162870d386385afc2635780d13326509"
+    },
+    "cold-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\cold-compare.log",
+      "sha256": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b"
+    },
+    "zoom-state-unchanged.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\zoom-state-unchanged.log",
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "movement-result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\movement-result.json",
+      "sha256": "929f0a5d710cc88c5b3cdb3ba05c23e8e651ba92a02e231b7a4ad99d9207a61a"
+    },
+    "cold-facing-zoom.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\cold-facing-zoom.png",
+      "sha256": "282def59887be41cb6b6c677b522262f33cef9555151d7f6cca3a3b82732a0b1"
+    },
+    "qa-protection-reused.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\qa-protection-reused.json",
+      "sha256": "7d3ad75ac82df5bcee7f0374adb3994d7dc339771df7c68db513c5ce41ef2cd8"
+    },
+    "qa-restoration.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\qa-restoration.json",
+      "sha256": "d6d50b61c572892a8833a2ba0a53b661c9c8c4272826c3305406d173ae3cccde"
+    },
+    "main-result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\main-result.json",
+      "sha256": "22c44c71a3190614c4e79219013340ef58d60541b8bcd520469c606f7d09e4ad"
+    },
+    "main-protected-before.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\main-protected-before.json",
+      "sha256": "c9a958eb4ef34435bdf8d71d237a84302e8f243204eb82f9205068a3e38d81d7"
+    },
+    "main-protected-after.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\main-protected-after.json",
+      "sha256": "c9a958eb4ef34435bdf8d71d237a84302e8f243204eb82f9205068a3e38d81d7"
+    },
+    "main-original-load.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\main-original-load.png",
+      "sha256": "cbf0e655d4dcf4066fbb25de7be62a7b1a4213d37b6d84c5fed776c9a0e7f817"
+    },
+    "main-errors.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\main-errors.json",
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "ui-final/identity.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\ui-final\\identity.json",
+      "sha256": "0db31910567f19174c23689a297792ce55f10fccfc626e56e2cecb3b12a57fe6"
+    },
+    "payload-reuse.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\payload-reuse.json",
+      "sha256": "f07b4326ad879a85602a979a16b3662511b20a626da27d8b8b2bdddf390c41a2"
+    },
+    "build-final/build-manifest.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\build-final\\build-manifest.json",
+      "sha256": "0a64ab8fd7e8d78d3728593ae64032b050d4abcbd6e54430e73edf039185736d"
+    },
+    "replay-final/before.tsv": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\replay-final\\before.tsv",
+      "sha256": "b4f269cc3754b9c3177bb5a3953354033a4701412fa7f56ff87a7b8ad203d633"
+    },
+    "replay-final/after.tsv": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\replay-final\\after.tsv",
+      "sha256": "054de3e74ee55f444489551e2466928aa5d73f5d92f548b87de44f20c33c94f6"
+    },
+    "replay-final/commands.tsv": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\replay-final\\commands.tsv",
+      "sha256": "a3588fce0cb4fb51a188fe8251efc28075cad862b97887878ebbb87960d27ceb"
+    },
+    "replay-final/platform-consumed.tsv": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\replay-final\\platform-consumed.tsv",
+      "sha256": "14a670aba532376555d24cead1e6d12b5296d89d82f2465adf4379bd6f6b332a"
+    },
+    "replay-final/next-platform.tsv": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\replay-final\\next-platform.tsv",
+      "sha256": "3109e0faae709a5f8003699600951cf794bc8e033a658db163ed29752b5f290b"
+    },
+    "original/close-intro-action.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\close-intro-action.json",
+      "sha256": "561680943026c328daf6f215f2770366697e6e5acd3dfb6d9ba8969483908b1b"
+    },
+    "original/confirm-end-action.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\confirm-end-action.json",
+      "sha256": "e2157b32f6ab66a78685b1492b13e36eefc27b139fe02772418c7f3a6fe6c7f9"
+    },
+    "original/end-round-action.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\end-round-action.json",
+      "sha256": "d582a4540c1187b57030c8c3f4d337eb9e9f0f7bf612fb355f3d9ab04cafff75"
+    },
+    "original/load-action.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\load-action.json",
+      "sha256": "fd585994084413fde98daae83a90f692d293efbf49505f975ee9fc4af0383267"
+    },
+    "original/load-fixed-slot-action.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\load-fixed-slot-action.json",
+      "sha256": "4885ba29b9e8e847618243d3a7f84d22c3a5d5eec4fc384b3088d4fff29799eb"
+    },
+    "original/open-campaign-action.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime89\\original\\open-campaign-action.json",
+      "sha256": "2cc10df65fdfcfda692c070f7da24907be56049aba7b62fe6b5f4dde324b4d7a"
+    }
+  },
+  "tools": {
+    "tools/compare_reference_round.cpp": "61fc9cce81bac79107232a147234b9514e9fe9fc4b0c95ef88f7206b322e7511",
+    "tools/validate_reference_round.py": "7911d93b59ccae8d65e4d451a6eb4edf69bc010216112552920161b43db82930",
+    "tests/movement_action_test.cpp": "e51263c8a6216c5400d2b2be07d457fbc9a072f5ae43ee33da801ad3b688c190"
+  }
+}

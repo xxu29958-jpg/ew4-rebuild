@@ -67,6 +67,34 @@ void unchanged(const CombatSnapshot& state) {
     }
 }
 void embedded() {
+    // Original 0x4d860 on both row parities, both initial facings, all six
+    // neighbors: east/southeast/northeast face positive. Instant movement
+    // bypasses that animation-state writer and retains the saved direction.
+    for (int row : {1, 2}) for (int direction = 0; direction < 6; ++direction)
+        for (bool initial : {false, true}) for (bool instant : {false, true}) {
+            CombatSnapshot position{{5,5}, std::vector<CombatTileSnapshot>(25), {}};
+            position.countries[0] = {1,false,0};
+            for (int id = 0; id < 25; ++id) {
+                position.tiles[id].active = true;
+                position.tiles[id].country = 0;
+                position.tiles[id].movement_cost = 1;
+                position.countries[0].territory_order.push_back(id);
+            }
+            const int source = row * 5 + 2;
+            const int target = position.grid.neighbors(source)[direction];
+            position.tiles[source].unit = CombatUnitSnapshot{0,100,100,0,0,0,{}};
+            position.tiles[source].unit->movement = 6;
+            position.tiles[source].unit->facing_positive = initial;
+            BattleRulesContext battle{1,1,22,1,{}};
+            BattleRandom random;
+            PlatformRandom platform;
+            const auto moved = execute_movement(position, definitions(), 0, source, target,
+                                                battle, random, platform, instant);
+            require(moved.status == MovementStatus::applied, "Facing fixture movement rejected");
+            const bool expected = instant ? initial : direction == 0 || direction == 1 || direction == 5;
+            require(position.tiles[target].unit->facing_positive == expected,
+                    "Animated/instant movement facing differs");
+        }
     auto execute_movement = [](CombatSnapshot& position, const CombatDefinitions& definitions,
                                int country, int source, int destination) {
         BattleRulesContext battle{1,1,22,1,{}};

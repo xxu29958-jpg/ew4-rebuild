@@ -128,6 +128,18 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     auto next_platform = platform_random;
     MovementResult result{MovementStatus::applied, path};
     auto moving = std::move(*next.tiles.at(static_cast<std::size_t>(source)).unit);
+    if (!instant) {
+        // Original animated movement publishes facing for every path segment.
+        // Screen X includes the odd-row half-cell offset. Equal X retains the
+        // previous direction; the instant movement entry never runs this writer.
+        const auto screen_x = [&](int tile) {
+            return 2LL * (tile % next.grid.width) + ((tile / next.grid.width) & 1);
+        };
+        for (std::size_t step = 1; step < path.size(); ++step) {
+            const auto from = screen_x(path[step - 1]), to = screen_x(path[step]);
+            if (from != to) moving.facing_positive = to > from;
+        }
+    }
     auto& departure = next.tiles.at(static_cast<std::size_t>(source));
     departure.unit.reset();
     if (sea(departure) && !departure.construction) {
