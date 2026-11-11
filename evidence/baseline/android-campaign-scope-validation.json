@@ -1,0 +1,1190 @@
+{
+  "schema": "ew4-android-campaign-scope-validation/v1",
+  "base_commit": "19448af73a871115f4ba74089a0074b9996945f1",
+  "scope": "Frozen Android normal campaign/tutorial menu mapping under explicit isolated progress controls; not natural campaign completion or whole-game acceptance.",
+  "original_version": "1.4.50",
+  "device": {
+    "serial": "emulator-5586",
+    "avd": "EW4AudioQA_20261110",
+    "api": 36,
+    "abi": "x86_64",
+    "viewport": [
+      640,
+      320
+    ]
+  },
+  "original_apk_identity": [
+    "d8e57c5723dc008cdc94ab63e70630edf5b61566b9c4fd8727ba2e85f5e94288  /data/app/~~iqRIAOCJE2pSyrAaZq64KA==/com.easytech.ew4-cXXEGyZRaFTrPP9vRfXN-w==/base.apk",
+    "bb5b9a99f27828c8cd832c784c593006357065fe0ae4a08651910e18e93014e2  /data/app/~~iqRIAOCJE2pSyrAaZq64KA==/com.easytech.ew4-cXXEGyZRaFTrPP9vRfXN-w==/split_config.xxhdpi.apk",
+    "873f6b1b86b05b769df1c54c90d50ff9f4e18b3793b4cec0d871ef3e74e3fa39  /data/app/~~iqRIAOCJE2pSyrAaZq64KA==/com.easytech.ew4-cXXEGyZRaFTrPP9vRfXN-w==/split_config.zh.apk"
+  ],
+  "progress_controls": {
+    "location": "Only the newly owned original QA process on5586; never protected original5582 or main independent career.",
+    "offset": "Headquarters+0x134, stride0xe4; only opened/hidden/star fields changed; original8-record bytes restored by observer before detachment.",
+    "baseline_enabled": [
+      1,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "observed_cases": [
+      {
+        "case": "complete-line-1",
+        "edits": [
+          {
+            "line": 0,
+            "node": 16,
+            "stars": 1
+          }
+        ],
+        "enabled": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "case": "complete-line-2",
+        "edits": [
+          {
+            "line": 1,
+            "node": 16,
+            "stars": 1
+          }
+        ],
+        "enabled": [
+          1,
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "case": "complete-line-3",
+        "edits": [
+          {
+            "line": 2,
+            "node": 14,
+            "stars": 1
+          }
+        ],
+        "enabled": [
+          1,
+          1,
+          0,
+          1,
+          0,
+          0
+        ]
+      },
+      {
+        "case": "complete-line-4",
+        "edits": [
+          {
+            "line": 3,
+            "node": 12,
+            "stars": 1
+          }
+        ],
+        "enabled": [
+          1,
+          1,
+          0,
+          0,
+          1,
+          0
+        ]
+      },
+      {
+        "case": "complete-line-5",
+        "edits": [
+          {
+            "line": 4,
+            "node": 10,
+            "stars": 1
+          }
+        ],
+        "enabled": [
+          1,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "case": "hidden-only",
+        "edits": [
+          {
+            "line": 0,
+            "node": 17,
+            "stars": 5
+          }
+        ],
+        "enabled": [
+          1,
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "case": "all-revealed",
+        "edits": "84 existing nodes: opened1,hidden0,stars5",
+        "enabled": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      }
+    ],
+    "cpp_case_count": 8,
+    "cpp_complete_case_match": true
+  },
+  "line_row_counts": {
+    "1": 18,
+    "2": 17,
+    "3": 15,
+    "4": 13,
+    "5": 11,
+    "6": 10
+  },
+  "campaign_entries": [
+    {
+      "key": "1 zone 1",
+      "line": 1,
+      "node": 1,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_01.btl": "83b048a7c0856dc2a0fa2c86bc740e4829f62ddea600b16e1bc38858052d883d"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 2",
+      "line": 1,
+      "node": 2,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_02.btl": "856cb34e7a06d5a5970324d24a91a422396d3d4b311062f77e86df1ee61eafaf"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 3",
+      "line": 1,
+      "node": 3,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_03.btl": "a8eddb5f2d4367a8cd12f359642b7331b07e6029bc879fae04f9245d2cc29f95"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 4",
+      "line": 1,
+      "node": 4,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_04.btl": "0b203573e5c144a5ac5accf9f67f991d8ba92854fea8555aa032571ce70787ca"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 5",
+      "line": 1,
+      "node": 5,
+      "originally_hidden": true,
+      "files": {
+        "campaign1_05.btl": "96c530221d5ee18dd5626249bd9d70e91731e3f5f610f41c53f2db7baf05ab2b"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 6",
+      "line": 1,
+      "node": 6,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_06.btl": "eb7621138ce1f51a711b5e927eb10e4f24ddea32b7a0d4f4a060940feccf6379"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 7",
+      "line": 1,
+      "node": 7,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_07.btl": "cad3bf148bd187593ffdd49b166b73b39660a12bda98895737fe5cf1e4498657"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 8",
+      "line": 1,
+      "node": 8,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_08.btl": "6e297b1058a79247e7fc2efdd694b6ec937a10af2c522625e82e8491e6569544"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 9",
+      "line": 1,
+      "node": 9,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_09.btl": "9f618c0552cc376ae25cc567b16fe7ae05f97a5fccb16655f1d5b301b1f11c10"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 10",
+      "line": 1,
+      "node": 10,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_10.btl": "38c2a42455d037e5f512e34b03dd6505a4e11dfafc44949d40389363fe03fe35"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 11",
+      "line": 1,
+      "node": 11,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_11.btl": "9108c1be2e5bb5b634c47f21f8b7f4626698fba9fe49e40581b270fda85ac7ac"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 12",
+      "line": 1,
+      "node": 12,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_12.btl": "bda79508c6829188ba23d36ca0f5ae11562c9c275c8865c1baef85069ec133a9"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 13",
+      "line": 1,
+      "node": 13,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_13.btl": "310da30d50382dbcfe6aa0c6a56109ec41f0779c47969ab0776098aa76fc4a4e"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 14",
+      "line": 1,
+      "node": 14,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_14.btl": "3763d7f56c2c4ca08db20141fdaa685dfb5696e001120c8a19cb85457e158d09"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 15",
+      "line": 1,
+      "node": 15,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_15.btl": "0e2a46da654b1a69a3da17a391967ff83a60789eac4b5ad7b0d44f9711a7f228"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 16",
+      "line": 1,
+      "node": 16,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_16.btl": "4ce3e5b9c6652f93bd8cfedf9600230caa08bc1561a7f1ce11b14dfe3b626af3"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 17",
+      "line": 1,
+      "node": 17,
+      "originally_hidden": false,
+      "files": {
+        "campaign1_17.btl": "3b84a91e748821498532c188db6b2086d0edd737ae8f89cbfdf6b5fd0f52b947"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "1 zone 18",
+      "line": 1,
+      "node": 18,
+      "originally_hidden": true,
+      "files": {
+        "campaign1_18.btl": "8f755dc3e139349574dd0fa52fbffbaac9b9628733ec1adfd971fd4ab6e0211e"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 1",
+      "line": 2,
+      "node": 1,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_01.btl": "2aaf1537d474517cb1acb8f16fbef484327de92511ba9f3e05370508bafb1d5e"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 2",
+      "line": 2,
+      "node": 2,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_02.btl": "3802be69c33692b75187672ee6ddcf31296cfc178993cd082974a839932062bd"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 3",
+      "line": 2,
+      "node": 3,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_03.btl": "f8353a1338d82728486500c16b9e0eeb69638edfe02167b71e7221acb143c7b3"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 4",
+      "line": 2,
+      "node": 4,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_04.btl": "0fa8bf3b1f144c09e2b23d4fb52850ee84d2d59d2f09a10fe3fde2e95627a505"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 5",
+      "line": 2,
+      "node": 5,
+      "originally_hidden": true,
+      "files": {
+        "campaign2_05.btl": "951320eb1b6e53e408171002291e51931db8c94527eefedeeef566ef03662501"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 6",
+      "line": 2,
+      "node": 6,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_06.btl": "4ca27a582dca7c83b644c700d31383a14e78ef429089c0b2b4f73c5e69e16b36"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 7",
+      "line": 2,
+      "node": 7,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_07.btl": "b7aa3ef0b9926d83764a19ada0837fbf395e04b8260ffb7b03e88e3a8d71220e"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 8",
+      "line": 2,
+      "node": 8,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_08.btl": "9e1594d3a71c25e99770bf95d8eb981d815d9e8c1aadbf6c0796a3c3edaac787"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 9",
+      "line": 2,
+      "node": 9,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_09.btl": "572f236b71469322d7c50a08e90da74979bc1364a1606cf79463fe5c4849c61e"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 10",
+      "line": 2,
+      "node": 10,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_10.btl": "0247042c86999fcc1bbbb71e9afb174e9591f55a2f7d553503a808987ff2e374"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 11",
+      "line": 2,
+      "node": 11,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_11.btl": "88f999a8f4cb1291bc5c255c6b3b82d7d47ef2c83d42392322d983b59d7fbbbb"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 12",
+      "line": 2,
+      "node": 12,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_12.btl": "7bb46653f1011c5143765a8b9469c507926ec72c0eab2342e40603356da4b260"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 13",
+      "line": 2,
+      "node": 13,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_13.btl": "f3fb28c640a71530091da26168823f92ad03fb2f72d00560cdb4f1179225c893"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 14",
+      "line": 2,
+      "node": 14,
+      "originally_hidden": true,
+      "files": {
+        "campaign2_14.btl": "415f83ca7b23489150b6655382fc13e8947f9157c560055658e89623e17e3fd6"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 15",
+      "line": 2,
+      "node": 15,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_15.btl": "2550b5845a5f00e2a85a424cd38f5948f163b5a05e360e9061a59f7cb19be5b3"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 16",
+      "line": 2,
+      "node": 16,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_16.btl": "e6e997266b5170f179852f04a14d6bb36b060de8cf8c43ee6431acd1ff8db759"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "2 zone 17",
+      "line": 2,
+      "node": 17,
+      "originally_hidden": false,
+      "files": {
+        "campaign2_17.btl": "923f742cd76f6293e6e53f3a06e0d518124ce355c94475478f1ac3365ad94186"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 1",
+      "line": 3,
+      "node": 1,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_01.btl": "7005d5e3fb314617d2a885eaaaca8997a6ade52ef27a355f29533673dfaa1575"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 2",
+      "line": 3,
+      "node": 2,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_02.btl": "fdcd9cf53c9a3c8e2f055506714e27afdecebe070627d051e9b9450d07c22497"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 3",
+      "line": 3,
+      "node": 3,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_03.btl": "102af03cf52e3f042abf301afd85d684c3c3ca9a9a17e7085a8364171ec2c73e"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 4",
+      "line": 3,
+      "node": 4,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_04.btl": "728edf3f3bfec0bbaf5d82afcfba1686b92be35097fa02ac32ab1449fbdc74d9"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 5",
+      "line": 3,
+      "node": 5,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_05.btl": "5ad9a29aeff995d06df0834fe698ce4b645b214ecd0588530c81165129f544b6"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 6",
+      "line": 3,
+      "node": 6,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_06.btl": "8f81d527392a5805d415c74a064c6908bf3871bc6b2d6b5a1ebd4a7ebaa3edb8"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 7",
+      "line": 3,
+      "node": 7,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_07.btl": "38388ad3b8a93768371c4a29f087a1c25c53b0cc56de77ee735417af707642da"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 8",
+      "line": 3,
+      "node": 8,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_08.btl": "8779b832fbeb808aaa1403166169a07e863ec036f7258d7a8da785735a360139",
+        "campaign3_08b.btl": "9a6e53c4d1308528430568c0214b9d767e9e8995afac35036c9cdd1c71dec696"
+      },
+      "country_choices": [
+        "pru",
+        "aus"
+      ]
+    },
+    {
+      "key": "3 zone 9",
+      "line": 3,
+      "node": 9,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_09.btl": "c0d0e5f57e561b1a2b9f2b5fe6584a81b4d768824186e4c9147a46e443f77859"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 10",
+      "line": 3,
+      "node": 10,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_10.btl": "e5119f4754171284486aef2701739a7d57ff0f54227a7284e398f3bc632e9e8c"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 11",
+      "line": 3,
+      "node": 11,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_11.btl": "73957128a8c7a18c7a31ce17729e0c492b8002b1b6491a557a94936a39797778"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 12",
+      "line": 3,
+      "node": 12,
+      "originally_hidden": true,
+      "files": {
+        "campaign3_12.btl": "1c1dd39299441b9ca6493427976a4c3b6ee801f7a4829fefce76f04897f6c9b5"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 13",
+      "line": 3,
+      "node": 13,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_13.btl": "b94898e8c347866c2f1df04583fbc3a4aeda9cfd901fa6b10bcbba07ad05a113"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 14",
+      "line": 3,
+      "node": 14,
+      "originally_hidden": true,
+      "files": {
+        "campaign3_14.btl": "d54bd28569acce17fd7f362b4122cb84b96a95c85446e66b94fe942cc6b4ecf6"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "3 zone 15",
+      "line": 3,
+      "node": 15,
+      "originally_hidden": false,
+      "files": {
+        "campaign3_15.btl": "ca259fd0b7accf3edc68784c8aa20fa67e4eae59600738e28c5809bcc0337c8a"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "4 zone 1",
+      "line": 4,
+      "node": 1,
+      "originally_hidden": false,
+      "files": {
+        "campaign4_01.btl": "dd4d42e399786ab625c43c0285d92a05f88d868cb3d5b266f8aab18a6a7f5b1d"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "4 zone 2",
+      "line": 4,
+      "node": 2,
+      "originally_hidden": false,
+      "files": {
+        "campaign4_02.btl": "4983b76be285a7e71d50daef519dfcec57138a973af017a0c546d65ef12e6bfe"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "4 zone 3",
+      "line": 4,
+      "node": 3,
+      "originally_hidden": false,
+      "files": {
+        "campaign4_03.btl": "c568307143c2f50f56400552213cdbb1904bdf5cadecee97605dccaaced70690"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "4 zone 4",
+      "line": 4,
+      "node": 4,
+      "originally_hidden": false,
+      "files": {
+        "campaign4_04.btl": "85e98313a66107873fe9481cb678fdf134b0aa737a851a532630b6992b07ca09"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "4 zone 5",
+      "line": 4,
+      "node": 5,
+      "originally_hidden": false,
+      "files": {
+        "campaign4_05.btl": "1d08145c40e680b2c68e9b78b8ad5b09c43e7063b49cee63b02596cb9dfa2872"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "4 zone 6",
+      "line": 4,
+      "node": 6,
+      "originally_hidden": false,
+      "files": {
+        "campaign4_06.btl": "2a72dd60f6d5b05224c6c119b1808ffaf622ce6f550c4d0f8d5f41565b75ea78"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "4 zone 7",
+      "line": 4,
+      "node": 7,
+      "originally_hidden": false,
+      "files": {
+        "campaign4_07.btl": "21a0707c92d32de13433c25bff3779d923b17896236a3febdbfc6859c08f70da"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "4 zone 8",
+      "line": 4,
+      "node": 8,
+      "originally_hidden": false,
+      "files": {
+        "campaign4_08.btl": "fae7c63eab80c1ed89e66d4fd0c2e96fac11bfd4697af7995817ab62a06aa534"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "4 zone 9",
+      "line": 4,
+      "node": 9,
+      "originally_hidden": false,
+      "files": {
+        "campaign4_09.btl": "2a9c03da4eb631a53b74522f74a3085e5d18910c6941024f01ca51a3fa8bc9b3"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "4 zone 10",
+      "line": 4,
+      "node": 10,
+      "originally_hidden": false,
+      "files": {
+        "campaign4_10.btl": "ddccfb61b2da2f5b291084802742227887ee0fb2f86a2f7a32fe2d103c7e66fc",
+        "campaign4_10b.btl": "40a18581aea5241db99c90d250f3c55e227c43e528b3c8a38b1a824fa1accb8d"
+      },
+      "country_choices": [
+        "tur",
+        "rus"
+      ]
+    },
+    {
+      "key": "4 zone 11",
+      "line": 4,
+      "node": 11,
+      "originally_hidden": true,
+      "files": {
+        "campaign4_11.btl": "719b6668355a8c0979858ece58639624615431421bdc1c0f88f341998a92fcb9"
+      },
+      "country_choices": [
+        "tur"
+      ]
+    },
+    {
+      "key": "4 zone 12",
+      "line": 4,
+      "node": 12,
+      "originally_hidden": true,
+      "files": {
+        "campaign4_12.btl": "9001bc63f48262e50d57031e8fa4c811731e54a99e0de979a360ea47b8e21b22"
+      },
+      "country_choices": [
+        "rus"
+      ]
+    },
+    {
+      "key": "4 zone 13",
+      "line": 4,
+      "node": 13,
+      "originally_hidden": false,
+      "files": {
+        "campaign4_13.btl": "9e5f5d5efd1cef3fd976bb8237087f2bb1a637b6a15a20269cb80a7bafaded05"
+      },
+      "country_choices": [
+        "gbr"
+      ]
+    },
+    {
+      "key": "5 zone 1",
+      "line": 5,
+      "node": 1,
+      "originally_hidden": false,
+      "files": {
+        "campaign5_01.btl": "7739cab43df6d478c1feb1bd581b767fd339a4aca408aaf6019a9ecc14177ace"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "5 zone 2",
+      "line": 5,
+      "node": 2,
+      "originally_hidden": false,
+      "files": {
+        "campaign5_02.btl": "78671509ef171bffe8e3877660885cbb9e32fd4b1b81807d674bc28aacc35893"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "5 zone 3",
+      "line": 5,
+      "node": 3,
+      "originally_hidden": false,
+      "files": {
+        "campaign5_03.btl": "4e8167e16795d437cff0570d4d33909f411d42623f24e3b974901dcb8d93d45c"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "5 zone 4",
+      "line": 5,
+      "node": 4,
+      "originally_hidden": false,
+      "files": {
+        "campaign5_04.btl": "d3ee99b331dcb19480c598f6f1b1d59c23b7947af4b97a58e6b89d037ab1cb9a"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "5 zone 5",
+      "line": 5,
+      "node": 5,
+      "originally_hidden": true,
+      "files": {
+        "campaign5_05.btl": "7d07e0f5501bc7ee05e2dadf1907e47d11b7233f923d551ccf8650b4e2b7e398"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "5 zone 6",
+      "line": 5,
+      "node": 6,
+      "originally_hidden": false,
+      "files": {
+        "campaign5_06.btl": "3347113c19def1d5d4e733b93116d4db4d0b7fcadf706e766086389c2347cc3a"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "5 zone 7",
+      "line": 5,
+      "node": 7,
+      "originally_hidden": false,
+      "files": {
+        "campaign5_07.btl": "39925df4ad33a75b0e982b1d91a7165b38ad77162728808bdc9b6e6502bf68c9"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "5 zone 8",
+      "line": 5,
+      "node": 8,
+      "originally_hidden": false,
+      "files": {
+        "campaign5_08.btl": "be461b9cf4b083a1205d9028444ed1255d62baf7e09a529715d7e1cea9db73b5"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "5 zone 9",
+      "line": 5,
+      "node": 9,
+      "originally_hidden": true,
+      "files": {
+        "campaign5_09.btl": "44d30e6cce5739d45bcce791ede923063cf274d54bc4680ad1b043fc70eeb326"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "5 zone 10",
+      "line": 5,
+      "node": 10,
+      "originally_hidden": false,
+      "files": {
+        "campaign5_10.btl": "acf5b1e6f38a805bfba64a51702359af496849f077ed346b594efeb1864ba036"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "5 zone 11",
+      "line": 5,
+      "node": 11,
+      "originally_hidden": false,
+      "files": {
+        "campaign5_11.btl": "51945a95779ef9e14f3e7e10cec4ee79e09c2995d004fb5fef17d87c8b4dd593"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "6 zone 1",
+      "line": 6,
+      "node": 1,
+      "originally_hidden": false,
+      "files": {
+        "campaign6_01.btl": "6e5dcfd41a67143bc0d69131dad050138ef37643f41331723f70c9956ea3cdae"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "6 zone 2",
+      "line": 6,
+      "node": 2,
+      "originally_hidden": false,
+      "files": {
+        "campaign6_02.btl": "ad938a593a75cfdac3f8b0ff2f774d8e5660d243e81622d634009c23fe0a6993"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "6 zone 3",
+      "line": 6,
+      "node": 3,
+      "originally_hidden": false,
+      "files": {
+        "campaign6_03.btl": "458c10f4f2509b550cf540e9537d3e3f78727d3948972343f2cbeea6f8135429"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "6 zone 4",
+      "line": 6,
+      "node": 4,
+      "originally_hidden": false,
+      "files": {
+        "campaign6_04.btl": "1c869dd8f36e7ccfbdd56a8163f64c37f0681ed3d1850b0c05a1b6f0261ee882"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "6 zone 5",
+      "line": 6,
+      "node": 5,
+      "originally_hidden": false,
+      "files": {
+        "campaign6_05.btl": "ee2116f57945dc6d21833282109048a36356e9030cc54e6b16af2a959c237300"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "6 zone 6",
+      "line": 6,
+      "node": 6,
+      "originally_hidden": false,
+      "files": {
+        "campaign6_06.btl": "a174ab4e4aacb3fbb4223208f5037ea3275a6d689541eb5fe921072bc6ce90a8"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "6 zone 7",
+      "line": 6,
+      "node": 7,
+      "originally_hidden": false,
+      "files": {
+        "campaign6_07.btl": "8737e222aacb2ab1edfb55f37c9dc510f470572d1af7cb3145ad160c03326c4a"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "6 zone 8",
+      "line": 6,
+      "node": 8,
+      "originally_hidden": false,
+      "files": {
+        "campaign6_08.btl": "0b207af6f3c0f5122d36d8261400e7b983af9ea26688dd300acd51091e781657"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "6 zone 9",
+      "line": 6,
+      "node": 9,
+      "originally_hidden": true,
+      "files": {
+        "campaign6_09.btl": "e92235e086953890ba9e7a07c4252e1f1402998527098826deaecdbd31185177"
+      },
+      "country_choices": []
+    },
+    {
+      "key": "6 zone 10",
+      "line": 6,
+      "node": 10,
+      "originally_hidden": false,
+      "files": {
+        "campaign6_10.btl": "d7ea723485668964d2709ae618a2ab8705c5e32fc71371d7b97ed4a5e3e904e2"
+      },
+      "country_choices": []
+    }
+  ],
+  "branches": [
+    {
+      "line": 3,
+      "node": 8,
+      "side": "left",
+      "actual_opened_file": "campaign3_08.btl",
+      "battle_ui_entered": true,
+      "returned_to_main": true,
+      "evidence_tags": [
+        "branch3-left-start",
+        "branch3-left-talk1",
+        "branch3-left-pause5",
+        "branch3-left-exit"
+      ]
+    },
+    {
+      "line": 3,
+      "node": 8,
+      "side": "right",
+      "actual_opened_file": "campaign3_08b.btl",
+      "asset_events": [
+        {
+          "type": "send",
+          "payload": {
+            "asset": "campaign3_08b.btl",
+            "opened": true
+          }
+        },
+        {
+          "type": "send",
+          "payload": {
+            "asset": "campaign3_08b.btl",
+            "opened": true
+          }
+        }
+      ],
+      "battle_ui_entered": true,
+      "returned_to_main": true
+    },
+    {
+      "line": 4,
+      "node": 10,
+      "side": "left",
+      "actual_opened_file": "campaign4_10.btl",
+      "asset_events": [
+        {
+          "type": "send",
+          "payload": {
+            "asset": "campaign4_10.btl",
+            "opened": true
+          }
+        },
+        {
+          "type": "send",
+          "payload": {
+            "asset": "campaign4_10.btl",
+            "opened": true
+          }
+        }
+      ],
+      "battle_ui_entered": true,
+      "returned_to_main": true
+    },
+    {
+      "line": 4,
+      "node": 10,
+      "side": "right",
+      "actual_opened_file": "campaign4_10b.btl",
+      "asset_events": [
+        {
+          "type": "send",
+          "payload": {
+            "asset": "campaign4_10b.btl",
+            "opened": true
+          }
+        },
+        {
+          "type": "send",
+          "payload": {
+            "asset": "campaign4_10b.btl",
+            "opened": true
+          }
+        }
+      ],
+      "battle_ui_entered": true,
+      "returned_to_main": true
+    }
+  ],
+  "tutorials": {
+    "basic": "tutorials1.btl",
+    "advanced": "tutorials2.btl",
+    "notice": "form_playnotice; no BTL",
+    "qualification": "Actual normal menu entry, successful original asset opens and visible first lesson. Full lesson completion reuses independent phase51 evidence; no new original complete-lesson claim."
+  },
+  "normal_playable_btl_count": 94,
+  "reused_evidence": {
+    "conquest_and_android_modes": "evidence/baseline/android-menu-scope-validation.json",
+    "hidden_reveal_and_branch_settlement": "evidence/baseline/campaign-integration-validation.json",
+    "independent_tutorial_completion": "evidence/baseline/tutorial-validation.json"
+  },
+  "retained_unmapped_content": {
+    "campaign1_02b.btl": {
+      "sha256": "9413a2d9d95b3976a783760a37775072f1b97a7ef7f29fa00c8f2e144cd1a820",
+      "status": "Not referenced by any of the84 runtime campaign nodes or their two alternates; retained as legacy development content. No claim about other builds/platforms/debug paths."
+    },
+    "multiplay_and_missing_conquest_refs": "Phase67 normal Android menu findings retained; source data not deleted."
+  },
+  "independent_consumer_trace": [
+    "android/native_game.cpp campaigns_json exposes each exact catalog file with shared node progress and country label",
+    "android/java/org/ew4/rebuild/ScenarioMenu.java starts the selected entry file directly; two country variants are separate labeled rows",
+    "android/java/org/ew4/rebuild/MainActivity.java forwards that file to nativeStart",
+    "src/runtime/campaign_progress.cpp validates eligibility and tracks the exact active_campaign_file"
+  ],
+  "source_hashes": {
+    "src/runtime/campaign_progress.cpp": "b60680627044bd4af7a37268360b7c15c7800ba6077a2c9695ee29b7a973ec5e",
+    "src/runtime/campaign_progress.hpp": "20f265c68b1ad29dc380df7bdb303e99e95c1ee99102e849f9e26a215fe98b6f",
+    "android/native_game.cpp": "113654233e1831038958db4856c85070219887fbcd21660d99a3866ced4b51ff",
+    "android/java/org/ew4/rebuild/ScenarioMenu.java": "8666a5b7c574a76766cf773206efb7c78626d6cf5db2b4d0fc1ab566c7286240",
+    "android/java/org/ew4/rebuild/MainActivity.java": "a4d93236d6550e5235ace61e2d4409616f35a10b225c9495d59473b975df1119"
+  },
+  "candidate_apk_unchanged": "d019c0ca2229b8f254fe79bbaf87dbd391d6ce355d1df7da36cb3bf1cf57ea8d",
+  "protection": {
+    "qa_original_stopped": true,
+    "observers_detached": true,
+    "qa_emulator_shutdown": true,
+    "main_apk_unchanged": "d019c0ca2229b8f254fe79bbaf87dbd391d6ce355d1df7da36cb3bf1cf57ea8d",
+    "protected_original_stopped": true,
+    "protected_original_saves": "e4e1a28fa8fee579daa8daee04c49aacedc63e8974e2d66b105d6d33cd7e5b51  /data/user/0/com.easytech.ew4/game3.sav\r\n878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6  /data/user/0/com.easytech.ew4/game5.sav\r\n316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d  /data/user/0/com.easytech.ew4/game6.sav\r\n",
+    "main_files_not_written_this_phase": true,
+    "isolated_campaign_progress_restored_before_basic_tutorial_restart": true
+  },
+  "private_evidence_root": "D:\\Codex-EW4\\20261110\\runtime69",
+  "private_evidence_sha256": {
+    "live_ui.py": "9d13a9ab1cedf72ab3caa2ee5805df952344e5c8f2c7ef38d79ed1087e192dd2",
+    "observe_ui.py": "c64d2b33675801543006a29b3af800f67ecd13680a8cb527cde3c21ddd1b5587",
+    "campaign_cases.py": "3bd6397a39d4f634f0544bd93f4b9d835f786aa0e2a678f81ac1ee7c946763ed",
+    "campaign_maps.py": "d75180a054f8d9cb811bd0e6a323202aa5fdc3915708aa34bae9a3a7614c3ae7",
+    "branch_starts.py": "0a45e14d3519ea89db80c811fb6d8c324ad109385aac4a4cd3833ced77870a57",
+    "asset_observer.py": "a9afe74e0cd9caa5fb464a7b24acb83aa68ce9bc8c4db8211dd3615c0b976cd8",
+    "original-progress.json": "da8d08d0d3d6f6eddf56a1f93ee862735823cd893e35dbd3a078952e0fec2b17",
+    "restored-progress.json": "da8d08d0d3d6f6eddf56a1f93ee862735823cd893e35dbd3a078952e0fec2b17",
+    "line-unlock-cases.json": "ffd1e02baa232fafbdc70ec16f58e2c3308a950b19ce5d6f8920d216ad4cb782",
+    "actual-campaign-lists.json": "7b723af63d04486cf7b86550fea1df5294d5971d0b9ea175057e8df3a4276bb6",
+    "branch-starts.json": "a3b447a15615a12e2eb69c0b34ee132ce5a7473fb565ac3dddda3f502f63a2d5",
+    "live-ui-events.jsonl": "439793a076c3fd8fdc87335281377d44e91a3600d53fe76c040cb314b5ed8a72",
+    "original-asset-opens.jsonl": "7cc14e7859862e2202c0298c789380fc42957caab9d1bcc68c276d1b5a419d0b",
+    "advanced-observer/original-asset-opens.jsonl": "c9c26123da94773a6a80bd35df0dcce229fa81bca97dd76da01018d9db92c061",
+    "verify_campaign_scope.cpp": "c423ab1ac160a3a47b1453d47d59a56022e4610119ed8df18a8bfd8e8a826006",
+    "scope-cases.txt": "663641ffe104cd4fcef3fa9be498f36a25ff04506dfde4b211bcedd94987e32c",
+    "scope-match.log": "88a323d647b5e8edc6cd5945fe2d3eb1900fe10054b6c3f67327d860aa59e360",
+    "verify_campaign_scope.exe": "4813193c72b3ba507f9d62f874bcfd209dbad291c92acdc3084d41987717c427",
+    "build_scope.cmd": "d8cf24eb4c06bc8771e75e9bfaa4450202419131380b278988f6f15de52ea40d",
+    "original-apk-hashes.txt": "60c7a19ec5d1b94ab686a21ff41432aad97110dac2fa98a159228cc160beeba3",
+    "environment-final.json": "b4d1417e6f6ed71d8d641aa478d98ea4e42ef91f676b34ad570cc0f86a864882",
+    "baseline-lines.png": "c0fcde78ef594ac3727a6c5f3ed56db91f6d103ba630e9884091a43aa04cb208",
+    "all-revealed-lines.png": "c14643a111550ef8476efcd33611647549bb418c6d509cf319a8b299d058c8e4",
+    "branch3-left-talk1.png": "850fbc5f67f200f8740d085bfd1c83b896e6cdda245e2642e6b09ccd6964ecbb",
+    "branch3-right-advance-0.png": "f91148fcba23103912afb489ab55340942822586fb0ac266bb5d694bbc56b0d7",
+    "branch4-left-advance-0.png": "2c504c214b6c509d3d8655bfdb581bb19d72af04f1a8ee74aa6b8230b69a9ce9",
+    "branch4-right-advance-0.png": "709c6c4499b5285483c2d4aa13e9738f0fb335ff6b6c2ef897de15137dbdfe6f",
+    "tutorial-basic-loaded.png": "326eda4f86a05a385ae14ee8e294cde8a8c58ac554ad1b872460827eac0c9792",
+    "tutorial-advanced-loaded.png": "1a97a7bc6a969b598a926bbe8ae6c1cc1165ae99c3c9691ba55fe7dcfe8fff80"
+  },
+  "failures_retained": [
+    "Frida daemon startup client pipe timed out; live device process3230 was confirmed and reused. No duplicate server started.",
+    "Windows atomic tree-file replacement collided with a reader, ending the observer and restoring controls. Added bounded PermissionError retries; subsequent cases completed.",
+    "Initial live-tap was rejected for a stale freed widget pointer; no success claimed.",
+    "Basic tutorial observation was deliberately stopped at first lesson after detaching/restoring progress; second tutorial used a fresh original process."
+  ]
+}

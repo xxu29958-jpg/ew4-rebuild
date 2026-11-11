@@ -40,3 +40,10 @@ v3修正非分支关卡显示`name_-`的问题，结算/存档/内容数据均�
 证据索引：`evidence/baseline/campaign-integration-validation.json`；现场：`work/ew4-runtime/instrumented-29`。v1/v2/v3及原始观察均保留。唯一账本仍为Issues [#1](https://github.com/xxu29958-jpg/ew4-rebuild/issues/1)、[#2](https://github.com/xxu29958-jpg/ew4-rebuild/issues/2)、[#3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)。
 
 未完成：征服国家纪录/分数与结算奖励、军校随机与徽章消费、装备/物品/总部升级、战役科技、完整成就消费者、剧情结尾展示、原画面/动画/设置、联网依赖和完整游戏验收。下一步优先实际总部消费与征服结束后的持续进度，按实际阻塞补查，不继续扩大已通过的原函数矩阵。
+
+
+## phase69：原菜单运行范围与跨线条件补证
+
+正常原版菜单已实际遍历六条战役线，共84个节点、86个主/备用文件；8组受控进度的原菜单开放结果与当前生产C++一致。两处分支的四种国家选择已实际进入对应BTL战场。原普通末关与隐藏末关的作用分开观察，不再只依靠早期静态链说明跨线条件。
+
+`campaign1_02b.btl` 仍保留独立开发试玩，实际正常菜单84节点及其两处分支均未使用它；不再混入正常战役文件计数。正常路线的文件清单、证据级别和保护结果见 [ACCEPTANCE phase69](ACCEPTANCE.md#phase69正常战役国家分支与教程入口)。原版与C++的隐藏/可选目标结算对照继续复用，未改规则、资源或APK，也未获得自然完整战役资格。
