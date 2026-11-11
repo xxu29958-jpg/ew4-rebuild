@@ -1,0 +1,418 @@
+{
+  "schema": "ew4-battle-reentry-observation/v1",
+  "source_commit": "ff10c7cf232fc7cc5b97ca91942805015ba487f0",
+  "issue": "https://github.com/xxu29958-jpg/ew4-rebuild/issues/6",
+  "status": "original behavior confirmed; independent mismatch reproduced; production fix pending",
+  "original_environment": {
+    "serial": "emulator-5586",
+    "avd": "EW4AudioQA_20261110",
+    "api": 36,
+    "abi": "x86_64",
+    "package": "com.easytech.ew4",
+    "version": "1.4.50 (27)",
+    "installed_apk_sha256": {
+      "base.apk": "d8e57c5723dc008cdc94ab63e70630edf5b61566b9c4fd8727ba2e85f5e94288",
+      "split_config.xxhdpi.apk": "bb5b9a99f27828c8cd832c784c593006357065fe0ae4a08651910e18e93014e2",
+      "split_config.zh.apk": "873f6b1b86b05b769df1c54c90d50ff9f4e18b3793b4cec0d871ef3e74e3fa39"
+    },
+    "observer": "Frida 17.15.3; read-only hooks, no replacement of arguments, results or business functions",
+    "unit_load_offset": "0x52780",
+    "unit_save_offset": "0x526c0"
+  },
+  "fixture": {
+    "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\original-02\\game4-load-only.sav",
+    "sha256": "29f27d8bacaffea426bd93fece03a974913a4a501faca5860c7d4a41f079c02d",
+    "target": "/data/user/0/com.easytech.ew4/game1.sav"
+  },
+  "ui_paths": {
+    "load-fixed-slot1": {
+      "unit_load": 36,
+      "unit_save": 0,
+      "entry": 5
+    },
+    "pause-resume": {
+      "unit_load": 0,
+      "unit_save": 0,
+      "entry": 1
+    },
+    "save-without-action": {
+      "unit_load": 0,
+      "unit_save": 36,
+      "entry": 1
+    },
+    "reload-newly-saved-slot2": {
+      "unit_load": 36,
+      "unit_save": 0,
+      "entry": 5
+    },
+    "background-foreground": {
+      "unit_load": 0,
+      "unit_save": 36,
+      "entry": 0
+    },
+    "save-second-load": {
+      "unit_load": 0,
+      "unit_save": 0,
+      "entry": 0
+    },
+    "background_limit": "No unit-load calls observed, but original app returned a black surface; not a successful background/foreground functional qualification. PID remains 12524"
+  },
+  "repeated_load_strength_changes": [
+    {
+      "phase": "load-fixed-slot1",
+      "commander": 2401,
+      "before": 182,
+      "after": 181
+    },
+    {
+      "phase": "load-fixed-slot1",
+      "commander": 9401,
+      "before": 136,
+      "after": 135
+    },
+    {
+      "phase": "load-fixed-slot1",
+      "commander": 1001,
+      "before": 310,
+      "after": 309
+    },
+    {
+      "phase": "load-fixed-slot1",
+      "commander": 7201,
+      "before": 223,
+      "after": 222
+    },
+    {
+      "phase": "reload-newly-saved-slot2",
+      "commander": 2401,
+      "before": 181,
+      "after": 180
+    },
+    {
+      "phase": "reload-newly-saved-slot2",
+      "commander": 9401,
+      "before": 135,
+      "after": 133
+    },
+    {
+      "phase": "reload-newly-saved-slot2",
+      "commander": 1001,
+      "before": 309,
+      "after": 307
+    },
+    {
+      "phase": "reload-newly-saved-slot2",
+      "commander": 7201,
+      "before": 222,
+      "after": 220
+    }
+  ],
+  "controlled_boundary": {
+    "input": {
+      "source": "D:\\Codex-EW4\\20261110\\runtime82\\saved-after-first-load.sav",
+      "source_sha256": "873e0c079742c2d4f61e646b4e8b327b6f68c59253b97656c66c9e0d9bb3673e",
+      "target": "D:\\Codex-EW4\\20261110\\runtime82\\boundary\\one-hp-one-movement.sav",
+      "sha256": "a5d1c755777ca88095c91a51972743611c74a2777e0fc482f3b416ce5adcf933",
+      "record_offset": 3765,
+      "changes": [
+        {
+          "offset": 3769,
+          "before": 181,
+          "after": 1,
+          "width": 2
+        },
+        {
+          "offset": 3778,
+          "before": 4,
+          "after": 1,
+          "width": 1
+        }
+      ],
+      "purpose": "Controlled original low-HP and positive-movement load boundary; not natural combat"
+    },
+    "commander": 2401,
+    "strength": [
+      1,
+      0
+    ],
+    "movement": [
+      1,
+      4
+    ],
+    "maximum": 216,
+    "zero_strength_unit_retained_and_saved": true,
+    "file_record_offset": 3765,
+    "serialization_note": "Unit writer record bytes 0..1 are placeholders; final file tile id is supplied by its caller and separately checked.",
+    "not_qualified": [
+      "zero-strength movement/attack/AI/recovery",
+      "natural combat reaching the controlled input"
+    ]
+  },
+  "independent_counterexample": {
+    "build": {
+      "command": [
+        "C:\\Users\\Xy172\\AppData\\Local\\Android\\Sdk\\ndk\\26.3.11579264\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin\\clang++.exe",
+        "--target=x86_64-linux-android26",
+        "-std=c++20",
+        "-O0",
+        "-g",
+        "-static-libstdc++",
+        "-IC:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src",
+        "-IC:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tools",
+        "D:\\Codex-EW4\\20261110\\runtime82\\reentry_counterexample.cpp",
+        "-Wl,--start-group",
+        "D:\\Codex-EW4\\20261110\\runtime77\\native-a2\\android-x86_64\\libew4_persistence.a",
+        "D:\\Codex-EW4\\20261110\\runtime77\\native-a2\\android-x86_64\\libew4_runtime.a",
+        "D:\\Codex-EW4\\20261110\\runtime77\\native-a2\\android-x86_64\\libew4_content.a",
+        "D:\\Codex-EW4\\20261110\\runtime77\\native-a2\\android-x86_64\\libew4_rules.a",
+        "D:\\Codex-EW4\\20261110\\runtime77\\native-a2\\android-x86_64\\libew4_reference.a",
+        "-Wl,--end-group",
+        "-o",
+        "D:\\Codex-EW4\\20261110\\runtime82\\reentry-counterexample"
+      ],
+      "libraries": [
+        {
+          "path": "D:\\Codex-EW4\\20261110\\runtime77\\native-a2\\android-x86_64\\libew4_persistence.a",
+          "sha256": "074f8c7a69676a86938e891948900cf851562d22ecc44f2d09385b7ad92de627"
+        },
+        {
+          "path": "D:\\Codex-EW4\\20261110\\runtime77\\native-a2\\android-x86_64\\libew4_runtime.a",
+          "sha256": "a7553d700ef959e61b30af6a3d7071efd0fbf86f8dc19f02c7a361dfb2268de0"
+        },
+        {
+          "path": "D:\\Codex-EW4\\20261110\\runtime77\\native-a2\\android-x86_64\\libew4_content.a",
+          "sha256": "afcd968e48bc9654c3ff0fd4fa12b5b270bdf4381c55e5771f7ccd91e55e64b9"
+        },
+        {
+          "path": "D:\\Codex-EW4\\20261110\\runtime77\\native-a2\\android-x86_64\\libew4_rules.a",
+          "sha256": "cc283ed2a4c97d083ae7312c539303f5b9aef2bd211b29d07d018143ac1dc19f"
+        },
+        {
+          "path": "D:\\Codex-EW4\\20261110\\runtime77\\native-a2\\android-x86_64\\libew4_reference.a",
+          "sha256": "9f4907bd359e287e483e7ca51608293b19e338023854580e0e790381dabda297"
+        }
+      ],
+      "binary_sha256": "d6a345fdd053dbf9adc34a9d3ea1710c6689d55ac68b13c095df305e6c419fe8"
+    },
+    "result": {
+      "exit_code": 2,
+      "diagnosis": "Reproduced current independent persistence rejection after original 1HP-to-0HP attachment; this is a failing regression, not game qualification.",
+      "fixture_sha256": "ba080925fb4b4a121fa3cdee22879c3a79b74378fe144336ab20bdd020db56e6"
+    },
+    "meaning": "Current qualified libraries reject persistence after existing commander attachment converts valid 1HP input to 0HP. The current Android disk-entry path does not yet perform this attachment; no player-UI failure is claimed.",
+    "not_a_passing_test": true
+  },
+  "cleanup": {
+    "restored": [
+      {
+        "path": "/data/user/0/com.easytech.ew4/game0.sav",
+        "backup": "D:\\Codex-EW4\\20261110\\runtime82\\original-qa-before\\game0.sav",
+        "sha256": "4b9163b4cca47faaf98d77e152c23e22b16194c4688184b892d432cf38f0b20f",
+        "owner": "10223:10223"
+      },
+      {
+        "path": "/data/user/0/com.easytech.ew4/shared_prefs/com.google.android.gms.measurement.prefs.xml",
+        "backup": "D:\\Codex-EW4\\20261110\\runtime82\\original-qa-before\\shared_prefs\\com.google.android.gms.measurement.prefs.xml",
+        "sha256": "06da747d93afe972c62d010096658a2671743ffc86cc2fe3e9f7629792b23b22",
+        "owner": "10223:10223"
+      },
+      {
+        "path": "/data/user/0/com.easytech.ew4/shared_prefs/tradplus_sdk.xml",
+        "backup": "D:\\Codex-EW4\\20261110\\runtime82\\original-qa-before\\shared_prefs\\tradplus_sdk.xml",
+        "sha256": "b54ee653a1d310d0f5de7b417a75d3541bc208636fa4e07bb5b0bb29ba6004c9",
+        "owner": "10223:10223"
+      },
+      {
+        "path": "/data/user/0/com.easytech.ew4/shared_prefs/WebViewChromiumPrefs.xml",
+        "backup": "D:\\Codex-EW4\\20261110\\runtime82\\original-qa-before\\shared_prefs\\WebViewChromiumPrefs.xml",
+        "sha256": "970423a749761a1b1910007a00d527008c7c83caeaf700e826e37abda9d2c8ba",
+        "owner": "10223:10223"
+      }
+    ],
+    "created_test_slots_removed": [
+      "/data/user/0/com.easytech.ew4/game1.sav",
+      "/data/user/0/com.easytech.ew4/game2.sav",
+      "/data/user/0/com.easytech.ew4/game3.sav",
+      "/data/user/0/com.easytech.ew4/game4.sav"
+    ],
+    "original_stopped": true,
+    "observers_detached": true,
+    "temporary_server_stopped": true,
+    "forward_removed": true
+  },
+  "main_install": {
+    "serial": "emulator-5582",
+    "apk_sha256": "e27663607d79dbdc220ffe75d64ecc6e8cf5b3fbb33e1422791ff144f3e37264",
+    "unchanged_protected_files": 46,
+    "current_original_shop_visible": true,
+    "balance": {
+      "medals": 105,
+      "badges": 1,
+      "slots": 4
+    },
+    "no_install_or_game_actions_in_closeout": true
+  },
+  "limitations": [
+    "Original background/foreground returned a black GL surface; absence of reload calls is not a successful resume qualification.",
+    "Original QA restoration covers the four backed-up save/preference files, not every SDK cache/database.",
+    "Original daemon-launch command timed out; the existing server was independently verified. Failed observation attempts remain in private evidence.",
+    "No production code or final APK changed in this phase; current UI remains phase81."
+  ],
+  "artifacts": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\input.json",
+      "bytes": 1857,
+      "sha256": "c91f47a8b03a27c8535d12ce0bda6cce07a96592d660839a0b8b86c753d43d72"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\prepare.py",
+      "bytes": 2760,
+      "sha256": "7c295bf33086e9901c3b32aaa773366ee80012f4b57b409996b391e3e4acb4ce"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\observe.js",
+      "bytes": 3150,
+      "sha256": "359651738b71b09fb601f966acce2e8ae414d5045161d43a8c6938a7cf799acf"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\observe.py",
+      "bytes": 1737,
+      "sha256": "05f5cdf1d827d4bafcb616f2617d9cecaf73576ef4f047476d5e0ddf36faa6c4"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\control.py",
+      "bytes": 1969,
+      "sha256": "f70581c38c08424c722a7699f599d75aa265c39462b944b8a3aaa568fec0eb75"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\events.jsonl",
+      "bytes": 116789,
+      "sha256": "24fa9cb2cb8c6d8f312592dc7180ad3babe88f957eb35b23d08697fd35fa0215"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\observed-paths.json",
+      "bytes": 734,
+      "sha256": "bde2bae5484fd1e2f7f3426138719fc24d5ddb5941e2264e0c01517b67a3d143"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\saved-after-first-load.sav",
+      "bytes": 5197,
+      "sha256": "873e0c079742c2d4f61e646b4e8b327b6f68c59253b97656c66c9e0d9bb3673e"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\loaded-original.png",
+      "bytes": 184120,
+      "sha256": "f2befaad4c800aad4d03c0e11aa31d100f49531d3d690d82416b61429a9de4a6"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\original-second-load.png",
+      "bytes": 184029,
+      "sha256": "d7ef6ec3fc0b02a1190de07751ea8d6e58b82faa3b7562dbd7a2dd5d751a884f"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\after-background-observed.png",
+      "bytes": 1595,
+      "sha256": "3bd5f8d4a8d64168761badef2c1a3cd57bd0f4ef0cbf274da22102c530784d6f"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\original-logcat.txt",
+      "bytes": 3838353,
+      "sha256": "55250f2e599f3e3e4b17fe728bc2b873262a24d041f723436fae4d10121f24fb"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\activity-state.txt",
+      "bytes": 40068,
+      "sha256": "8cd14412ccbb9a895cba46ff4cf8a6a9c2fbbc81e4845065afe069d5fd110cc9"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\boundary\\input.json",
+      "bytes": 676,
+      "sha256": "41b3bbe399be199f9d311b774a73b12d772e3aaadff5dd0acbabb09518c2740e"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\boundary\\events.jsonl",
+      "bytes": 61753,
+      "sha256": "1db6febb3459ad25c42dc604142f672e9e18b24e2105a358ea654d166f195df1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\boundary\\one-hp-one-movement.sav",
+      "bytes": 5197,
+      "sha256": "a5d1c755777ca88095c91a51972743611c74a2777e0fc482f3b416ce5adcf933"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\boundary\\zero-hp-saved.sav",
+      "bytes": 5197,
+      "sha256": "942a563da5b6e37ee1eed92297e809d0705fc70ed27d4d7a4f04d1efda0945d5"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\boundary\\load-result.json",
+      "bytes": 715,
+      "sha256": "8e8310d810497a8dbd2ebbb7382141a19947117a6b019a52e8dace1ba0319404"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\boundary\\save-result.json",
+      "bytes": 707,
+      "sha256": "aaf38db8eb5b6bf24ad01e679d527dce26394265dca5664be8d98423bffdec18"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\boundary\\one-hp-loaded.png",
+      "bytes": 184130,
+      "sha256": "950d57cda7b6660b6d565d2399049d2e3425167b263cb0f9016f76db52bc0fa5"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\reentry_counterexample.cpp",
+      "bytes": 2574,
+      "sha256": "48e0a5103ffdbdc2ceffda1898bf76f6e428cb043ce110bb4c41c728503132c3"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\counterexample-build.json",
+      "bytes": 2228,
+      "sha256": "ab02a07a51def69fd41264ddf0f87bec4ecd2e1c65c03938e4d1b879593e8417"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\counterexample-build.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\reentry-counterexample",
+      "bytes": 7791928,
+      "sha256": "d6a345fdd053dbf9adc34a9d3ea1710c6689d55ac68b13c095df305e6c419fe8"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\counterexample-result.json",
+      "bytes": 275,
+      "sha256": "a4c715604f9aa1035c3ecccf710c51f0e79560b05d5d7622ed0a3e21d40d487f"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\counterexample-result.log",
+      "bytes": 159,
+      "sha256": "5ac58fabde32da4f258b2a63dceed36746be61b82750628fcbe2818fb318d37d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\original-qa-restored.json",
+      "bytes": 1673,
+      "sha256": "f2327d32d29392e75bfd977b6e573c5e69543b6365d5ab5b03c22ed37dfb7367"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\main-protected-final.txt",
+      "bytes": 6876,
+      "sha256": "ce7822b3865469cf916d04b45ef4eae0095e9d2ba25af72de4b16b8cc73239d1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\main-current-ui.xml",
+      "bytes": 5882,
+      "sha256": "5d2cf3ffd07ed2e488545716e24a7cb64300ba959a814292d87d4769896f8ebe"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\main-original-shop.png",
+      "bytes": 206779,
+      "sha256": "a8c20d6c8d929a4676fbf0c8065cc9897aae6d304b17833bef23fcf3261ad16c"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime82\\close-evidence.py",
+      "bytes": 9072,
+      "sha256": "d284008c8ad49e696e90bc566be90a52ab32919601a81e9a55f8e9db4a0ad8e4"
+    }
+  ]
+}
