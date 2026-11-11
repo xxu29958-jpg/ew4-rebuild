@@ -1,0 +1,209 @@
+{
+  "stage": "instrumented-59",
+  "parent_commit": "9b93acb4c764a063e3a49963e7aa41276a80ea22",
+  "qualification": "Private development integration; not full-game M4 acceptance",
+  "candidate": "work/ew4-runtime/instrumented-59/artifacts/build-v3/ew4-independent-dev.apk",
+  "apk_sha256": "ae549a67fe9594c45d4f579a100284c0252874ad200c96c66a5ed99b106503cc",
+  "libraries": {
+    "lib/x86_64/libew4_android.so": "15f7423e5f9bf265c2806598f5226a3d3d2d0540d024c76f4c5f381fe10b6e43",
+    "lib/arm64-v8a/libew4_android.so": "03dcd7f1e1f2923c48ffa53050d081e68bd9f44ca36d7e77404789fb8b91f857"
+  },
+  "modified_source_hashes": {
+    "android\\java\\org\\ew4\\rebuild\\BattlefieldArt.java": "912c47439dea76664bb4332aff31d7e372e18508d712ca2188e3a46c07778a96",
+    "android\\java\\org\\ew4\\rebuild\\MainActivity.java": "2d32d6ed390630c60eb00d020c288adff8adb4d05d1a897f6b4d9ad19e52de34",
+    "android\\java\\org\\ew4\\rebuild\\OutcomePresentation.java": "e3d584e9063b22de9f6f832a428dbe87888a0b40d99b35c5f2e378efc333811d",
+    "tools\\presentation_assets.py": "57869e6184d167c8e1a4b4dc778f9190e1c40c77ea87f219d17e076ca3fc6e80"
+  },
+  "original_evidence": {
+    "so_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+    "kind": "Frozen original forms/assets and static consumers; no original app restart",
+    "victory": [
+      "0x4ab40",
+      "0x4ac00"
+    ],
+    "princess": [
+      "0x99b40",
+      "0xa3cd0"
+    ]
+  },
+  "implemented": [
+    "shared original victory banner before campaign/conquest results",
+    "original celebration and princess sound assets/play submissions",
+    "dedicated original princess unlock notice followed by menu; no automatic claim",
+    "first draw starts banner clock; background pauses; actual battle reentry resets presentation mark"
+  ],
+  "device": {
+    "serial": "emulator-5582",
+    "avd": "EW4M0_20261110",
+    "abi": "x86_64",
+    "qa_package": "org.ew4.rebuild.outcome59",
+    "choice_v1": [
+      "controlled round40 victory",
+      "choose Europe400",
+      "Sophia notice",
+      "confirm and return menu"
+    ],
+    "final_v3": [
+      "controlled round70 result50 via actual continue and background/resume",
+      "defeat0 with no victory banner or celebration",
+      "reuse prior natural campaign victory state: dialogue, banner, 5star/50medal result, menu"
+    ],
+    "state_comparisons_passed": {
+      "choice-princess-state/compare.log": "Complete career matches local; battle, scores, unlocks, HQ and both RNG streams included",
+      "main-after-entry/compare.log": "Complete career matches entry; prompt, events, rewards, HQ, both RNG streams included",
+      "main-after-menu/compare.log": "Complete career matches same; prompt, events, rewards, HQ, both RNG streams included",
+      "main-before/compare.log": "Complete career matches same; prompt, events, rewards, HQ, both RNG streams included",
+      "princess-confirm-state/compare.log": "Complete career matches same; battle, scores, unlocks, HQ and both RNG streams included",
+      "princess-main-state/compare.log": "Complete career matches same; battle, scores, unlocks, HQ and both RNG streams included",
+      "v3-campaign-state/compare.log": "Complete career matches entry; battle, scores, unlocks, HQ and both RNG streams included",
+      "v3-defeat-state/compare.log": "Complete career matches entry; battle, scores, unlocks, HQ and both RNG streams included",
+      "v3-late-state/compare.log": "Complete career matches entry; battle, scores, unlocks, HQ and both RNG streams included"
+    },
+    "retained_failed_comparisons": {
+      "choice-entry/compare.log": "Full career differs from conquest UI expectation"
+    },
+    "lifecycle": {
+      "pause_elapsed_ms": 3655,
+      "resume_elapsed_ms": 3655,
+      "complete_elapsed_ms": 6136,
+      "background_seconds": 5,
+      "background_time_excluded": true,
+      "first_draw_starts_clock": true,
+      "observed_result": [
+        "",
+        "",
+        "",
+        "",
+        "胜利征服 回合 70 统治 50 年 获得 0 勋章",
+        "确认征服结果"
+      ],
+      "harness_failure": "Result assertion omitted spaces; corrected against retained actual tree without replaying"
+    },
+    "main": {
+      "main_upgrade_menu_complete_state_unchanged": true,
+      "main_continue_one_shared_draw_other_state_unchanged": true,
+      "main_pid": "23469",
+      "installed_apk_sha256": "ae549a67fe9594c45d4f579a100284c0252874ad200c96c66a5ed99b106503cc",
+      "current_sources_match_final_build": true,
+      "historical_save_count": 24,
+      "new_format_backups": {},
+      "protected_files": {
+        "files/independent-saves/campaign1_01.btl-1794289508659255/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/independent-saves/campaign1_01.btl-1794289508659255/slot-a.ew4save": "86d538272a6e64ed0efd4e676bd2aeb1d5f3f84690602892248478c190813b16",
+        "files/independent-saves/campaign1_01.btl-1794289508659255/slot-b.ew4save": "7d13286515ec7f0161d7cb9b50febb8147351da6a0ba3f63a15409a30d35537e",
+        "files/independent-saves/conquest1.btl-1794289806628804/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/independent-saves/conquest1.btl-1794289806628804/slot-a.ew4save": "f9d20b3068862b527c3dc742fd84254ab071dad7c6bd74518315ac26dc502c0f",
+        "files/independent-saves/conquest1.btl-1794289806628804/slot-b.ew4save": "0a5d148fe84965906c628b8d84dc8a35b5d4668872df017dbdb1a3649fa01c34",
+        "files/independent-saves/conquest1.btl-1794289806628804/format-v1-generation-9.ew4save": "df3c5908fb34d93c7cdd1cc5730fbfeb7ec8ad6646b63ac57b5eebe800370404",
+        "files/independent-saves/conquest1.btl-1794289806628804/format-v1-generation-10.ew4save": "0a5d148fe84965906c628b8d84dc8a35b5d4668872df017dbdb1a3649fa01c34",
+        "files/independent-saves/campaign1_01.btl-1794290322523675/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/independent-saves/campaign1_01.btl-1794290322523675/slot-a.ew4save": "fa7c1aa48f8f01addeef07ace9307faf69f4bf8ed4cd249e052aa70ac28df258",
+        "files/independent-saves/campaign1_01.btl-1794290322523675/slot-b.ew4save": "ad1423e11362b613e92c3dc05dfb01d2e937e2f6f9c48c9f1de4ff643cdc0f4e",
+        "files/independent-saves/diagnostic-card46/slot-a.ew4save": "212e868954199aeb5c43d11d47e284aa12a81afa765013096d27ee9526bf388e",
+        "files/independent-saves/diagnostic-card46/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/independent-saves/diagnostic-card46/slot-b.ew4save": "ae8d0cb593565f77503cce21a7cbd57bb146e2b6f6648c96283627cd0d9c8067",
+        "files/independent-saves/campaign1_01.btl-hq-qualification/slot-b.ew4save": "1d7cdf665fa2a30fa95bf7c3a55d7750a93d18579efeaef95c9e7951d0a0d0b7",
+        "files/independent-saves/campaign1_01.btl-hq-qualification/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/independent-saves/campaign1_01.btl-hq-qualification/slot-a.ew4save": "0d1380f0151c75fac3648c4ece68af6bbb12f6e958603d45abdc6ac38dfd08c7",
+        "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot-a.ew4save": "a06d6d136b1c467d25552bf7d5f95ecb850a5dd1345bc92273961054f155df8f",
+        "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot-b.ew4save": "3eecbd829334642c1e199b5944555dc17c50919407cea573b5b1050925547cb1",
+        "files/career/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/career/format-v1-generation-15.ew4save": "4d6bfe2d864a3b6787f82f92629a731b2bb86d9f1589c92962bf0b125a5ec987",
+        "files/career/format-v1-generation-16.ew4save": "38148dfedcd9904dde4eadc9fc445cbdc0546c3cfc638702ee411750d9d61f6c",
+        "files/career/format-v2-generation-19.ew4save": "052acb205ffc586e39fea8755242c566d5509ee38cfc628da4724984d2bbbb99",
+        "files/career/format-v2-generation-20.ew4save": "0b285f227d7900cefd4ef18ced0525a3b5c3b5b124786012ce52ee22a34fb26d",
+        "files/career/format-v3-generation-25.ew4save": "2baf251435c36e46d8742c70f08bc2ffe18745d43c96c8aa5dd955901a292429",
+        "files/career/format-v3-generation-26.ew4save": "7faa25aa7afe7d6ede64916e2e5a38adb60b6b2f197ccf84b0f122da4a7ca50f",
+        "files/career/format-v4-generation-81.ew4save": "eafae9f6ed48760c93e031f014c04dcd5d960bdd7486fd41cb7fb48e6e9d1f05",
+        "files/career/format-v4-generation-80.ew4save": "665d6437ea36bddedd33ee396def171fff221e35c7ccc23a70a9d01d62743e5d",
+        "files/career/format-v5-generation-105.ew4save": "0d18f796c5264a30a205a241cf5b176a73117aab3cad5b1d2f74803c15a3ec64",
+        "files/career/format-v5-generation-106.ew4save": "b4d0a1c2d7b942a36f9b5c0d172b834667a4c6a087bf2b9c6e0f09a3b2966bbb",
+        "files/career/format-v6-generation-177.ew4save": "9ecfa8017b3290cec8900373912894f91e8dfdeb0dee5ac32d6be46fc5f19ef5",
+        "files/career/format-v6-generation-178.ew4save": "93429814f4250f0754c95cd5db607859fadb6bcc944780e6d60ac3b37125e1a4",
+        "files/career/format-v7-generation-185.ew4save": "cace2dba1b9cf60a47212afb3bff98ad1b955f94de6951c0fcc7183b8e2d6d0d",
+        "files/career/format-v7-generation-184.ew4save": "c7a2ecdef52ef6ba2829789068b430ccd36bae3117fd71462622730ff53faeaf"
+      },
+      "original_saves": "e4e1a28fa8fee579daa8daee04c49aacedc63e8974e2d66b105d6d33cd7e5b51  /data/user/0/com.easytech.ew4/game3.sav\n878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6  /data/user/0/com.easytech.ew4/game5.sav\n316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d  /data/user/0/com.easytech.ew4/game6.sav\n",
+      "original_stopped": true,
+      "qa_stopped": true,
+      "options_unchanged": true
+    }
+  },
+  "reuse": {
+    "identity": {
+      "unchanged_old_assets_and_native_libraries": 350,
+      "changed": [
+        "assets/visual/catalog.json"
+      ],
+      "added": [
+        "assets/visual/sfx_celebrate.wav",
+        "assets/visual/sfx_lvup2.wav",
+        "assets/visual/tex_victory.png"
+      ],
+      "native_libraries_identical_to_phase57": true,
+      "new_assets_equal_original_bytes": true,
+      "changed_catalog_fields": [
+        "textures",
+        "sounds"
+      ],
+      "new_catalog_fields": [
+        "outcomeCommanderProfiles",
+        "outcomeForms",
+        "outcomeText"
+      ],
+      "current_sources_match_build": true,
+      "apk_sha256": "ae549a67fe9594c45d4f579a100284c0252874ad200c96c66a5ed99b106503cc"
+    },
+    "original_scoring_cases": 156,
+    "original_princess_cases": 17,
+    "original_country_record_cases": 9,
+    "reused_phase54": "unchanged Asia/America choices/results and failure retry",
+    "v1_to_v3": "princess view/confirmation and every native rule unchanged; changes confined to victory first-draw timing, logging and reentry flag",
+    "not_repeated": [
+      "AI/combat rules",
+      "all years/countries",
+      "legacy save migration matrix",
+      "already completed natural campaign"
+    ],
+    "final_natural_conquest": "still required for final integration; no longer a prerequisite for this UI work"
+  },
+  "preserved_failures": [
+    "Initial pending choice entry expectation corrected to same; exact comparison retained",
+    "Waiting for banner before clicking Continue was a route error",
+    "v2 cold map rendering exhausted timer; v3 starts at actual first draw",
+    "v3 result label assertion omitted spaces; retained actual tree and logs qualify without another replay",
+    "first main screenshot was during startup; ready menu observed and actual Continue clicked later"
+  ],
+  "limits": [
+    "No new audible output qualification: AVD5582 has audio disabled",
+    "Controlled conquest samples are not a natural full conquest",
+    "Full original visual equivalence, target physical ARM64 and final P95 unqualified",
+    "Diplomacy cached speaker/shared random consumer still pending",
+    "Full M2-M4 and Owner acceptance incomplete"
+  ],
+  "evidence_sha256": {
+    "artifacts/build-v3/build-manifest.json": "ddbfed47b31de63827d73a6ea22e39dbe3ae91d11e935a1b5bedb564eb05dca2",
+    "artifacts/outcome-qa-v3/qa-payload-identity.json": "44cc0661fb93f380760cd152f249abf04427e3aa8e30a7ee99225edf2e716e69",
+    "artifacts/reuse-identity-v3.json": "2b45b1d507d7a73010c91c8fcf47efbbb36b9070eba8fcaf8707c78416895bb7",
+    "artifacts/protection-final.json": "de39a65809a88cb29383b2dc2475a6e2f6539ac56dc7a5a45684c91964cc7b0d",
+    "artifacts/outcome-original-forms.json": "8c13a8fa047010401429805989540c5192b8dc6143790c8e8f32112ef5dec040",
+    "artifacts/v3-lifecycle.json": "be1dc7be774b5bb12ba8465c7571891bdfac92b7d6fd836ee922c8ffe516f24a",
+    "artifacts/v3-defeat.json": "452d650d341bd9162358b2069314e50548fc2d37a627718188e48cbab492d77f",
+    "artifacts/v3-campaign.json": "a04beada93829b227e34d7daad739c23ade660cf151ec0cb6d130bedb9dbcad2",
+    "artifacts/campaign-fixture-origin.json": "f3a0a18f6b0aaf82054b6f14c4f65bc5a57c49bea2b7fa81c31196db5671edd5",
+    "artifacts/choice-local-result.png": "7ebba859bb903c3131d7d826950c4be9d232fba79caf78cab361411fea39dfff",
+    "artifacts/choice-princess.png": "1d2fce6823b7108ff82b537deda0ef4d95fabcbfd4a54f6e5049fec15d118b80",
+    "artifacts/victory-banner.png": "15122179568ba6fd3b9e7d7050d7bdea99a0847af4e8e9ca938700f52c65a530",
+    "artifacts/v3-late-result.png": "39ec5e25d1fee3c2fe408665c53ab6c3a3c7b62d8e4701bd70cfa115b5b381e0",
+    "artifacts/v3-defeat-result.png": "0a1ac27e671221ee98559a3c080567215aa01f21e3a8132cdf7bb8e946653639",
+    "artifacts/v3-campaign-banner.png": "856d30f315a9658bbc193e7135a726db56a72e82e0fb8f64ca59721f36b7c06f",
+    "artifacts/v3-campaign-result.png": "e29cf3167139ae87a89ae6e62bccefc93c157ee719b177924eb27dd52d83b761",
+    "artifacts/main-final.png": "a2641efe8cc320a30661584770fb6c8bd89b930c54058312aafa902e02c556ff",
+    "artifacts/victory-v2-lifecycle-logcat.txt": "6c79d0cf17c653ffbe1e7a0959357312e7d2fc61a228f66002a1555c5c3bc5d9",
+    "artifacts/victory-v3-lifecycle-logcat.txt": "c984e04bd320e7a1743af4335368ae7b9e6664f8496e0a8a9cc89a608b54bc8d",
+    "artifacts/v3-campaign-logcat.txt": "010b7328335c7faf93219e9e86a52e6cbe14e123db9b8636c6d1f49aab55ef35",
+    "artifacts/v3-defeat-logcat.txt": "b7f2aa1b14fa5fa95cf4177b315dc0a2a22636e99d8e693c7cde66ce307bfcd8",
+    "function-0xa3cd0.txt": "b1231298cd20ef5bd1a13a067e62a3f42023a318f2637579b0f397ad68db3e22"
+  }
+}

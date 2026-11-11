@@ -50,6 +50,7 @@ public final class MainActivity extends Activity {
     private BattleInspection inspectionMenu;
     private HeadquartersMenu commanderInspection;
     private ConquestResultMenu conquestResultMenu;
+    private OutcomePresentation outcomePresentation;
     private BattleMessage battleMessage;
     private TutorialOverlay tutorialOverlay;
     private String pendingTutorial;
@@ -60,6 +61,7 @@ public final class MainActivity extends Activity {
     private String lastSlot = "";
     private String shownResult = "";
     private String shownOutcomeTalk = "";
+    private String shownVictory = "";
     private volatile String lifecycleSaveError = "";
     private final Runnable aiStep = () -> {
         if (visible && !busy && !map.presenting() && !aiPaused &&
@@ -655,6 +657,7 @@ public final class MainActivity extends Activity {
             // when the Activity and battle session have not changed.
             shownResult = "";
             shownOutcomeTalk = "";
+            shownVictory = "";
         }
         snapshot = next;
         lastSlot = next.getString("slot");
@@ -722,6 +725,10 @@ public final class MainActivity extends Activity {
                 }
                 detail.setText(summary + "　进度已保存");
                 if (visible && !dialogShowing && !shownResult.equals(key)) {
+                    if (next.optInt("ended") == 1 && !shownVictory.equals(session)) {
+                        showVictoryBanner(session);
+                        return;
+                    }
                     shownResult = key;
                     dialogShowing = true;
                     conquestResultMenu = new ConquestResultMenu(this, map.art, tutorialScale(), next,
@@ -731,14 +738,45 @@ public final class MainActivity extends Activity {
                             catch (JSONException error) { error(error.getMessage()); }
                         }), () -> {
                             dismissConquestResult();
-                            showMainMenu();
-                            if (conquest.optInt("unlocked", -1) >= 0) showConquestRecords();
+                            if (conquest.optInt("unlocked", -1) >= 0)
+                                showPrincessNotice(conquest.optInt("unlocked"));
+                            else showMainMenu();
                         });
                     conquestResultMenu.show();
                 }
             }
             return;
         }
+    }
+    private void showVictoryBanner(String session) throws JSONException {
+        outcomePresentation = new OutcomePresentation(this, map.art, tutorialScale(), -1, "", () -> {
+            outcomePresentation = null;
+            dialogShowing = false;
+            shownVictory = session;
+            renderAfterMessage();
+        });
+        dialogShowing = true;
+        outcomePresentation.show();
+        if (audio != null) {
+            audio.beginAction();
+            audio.play("sfx_celebrate.wav", -1, 0);
+        }
+    }
+    private void showPrincessNotice(int commander) {
+        try {
+            outcomePresentation = new OutcomePresentation(this, map.art, tutorialScale(), commander,
+                label("commanders", Integer.toString(commander), "公主"), () -> {
+                    outcomePresentation = null;
+                    dialogShowing = false;
+                    showMainMenu();
+                });
+            dialogShowing = true;
+            outcomePresentation.show();
+            if (audio != null) {
+                audio.beginAction();
+                audio.play("sfx_lvup2.wav", -1, 0);
+            }
+        } catch (JSONException failure) { error(failure.getMessage()); }
     }
     private void dismissBattleMessage() {
         if (battleMessage != null) {
@@ -783,6 +821,10 @@ public final class MainActivity extends Activity {
                 }, null, true);
             dialogShowing = true;
             battleMessage.show();
+            return;
+        }
+        if (next.optInt("ended") == 1 && !shownVictory.equals(session)) {
+            showVictoryBanner(session);
             return;
         }
         String file = next.getJSONObject("battleReport").getString("file");
@@ -1262,6 +1304,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
+        if (outcomePresentation != null) outcomePresentation.foreground(true);
         if (audio != null)
             audio.foreground(true);
         hideSystemBars();
@@ -1278,6 +1321,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         visible = false;
+        if (outcomePresentation != null) outcomePresentation.foreground(false);
         if (audio != null)
             audio.foreground(false);
         map.discardPresentation();
@@ -1295,6 +1339,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (outcomePresentation != null) outcomePresentation.dismiss();
         if (conquestResultMenu != null) conquestResultMenu.dismiss();
         if (inspectionMenu != null) inspectionMenu.dismiss();
         if (commanderInspection != null) commanderInspection.dismiss();

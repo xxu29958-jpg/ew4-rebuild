@@ -176,6 +176,17 @@ final class BattlefieldArt {
 
     JSONObject homeText() throws JSONException { return catalog.getJSONObject("homeText"); }
     JSONObject conquestResultForm() throws JSONException { return catalog.getJSONObject("conquestResultForm"); }
+    JSONObject outcomeForm(String name) throws JSONException {
+        return catalog.getJSONObject("outcomeForms").getJSONObject(name);
+    }
+    String outcomeText(String name) throws JSONException { return catalog.getJSONObject("outcomeText").getString(name); }
+    JSONArray outcomeCommanderProfile(int id) throws JSONException {
+        return catalog.getJSONObject("outcomeCommanderProfiles").getJSONArray(Integer.toString(id));
+    }
+    void naturalTexture(Canvas canvas, String name, float x, float y) throws IOException {
+        paint.setAlpha(255);
+        canvas.drawBitmap(bitmap(name), x, y, paint);
+    }
     String conquestResultText(String name) throws JSONException {
         return catalog.getJSONObject("conquestResultText").getString(name);
     }

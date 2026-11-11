@@ -214,6 +214,7 @@ def stage_presentation(source, target):
                     raise ValueError(f'Unordered particle track: {filename}: {key}')
             emitters.append(row)
         metadata['particles'][filename] = emitters
+    sounds.update(('sfx_celebrate.wav', 'sfx_lvup2.wav'))
     metadata['sounds'] = sorted(sounds)
     for sound in metadata['sounds']:
         if not sound.endswith('.wav') or Path(sound).name != sound:
@@ -324,6 +325,17 @@ def stage_presentation(source, target):
     strings = dict(line.split('=', 1) for line in (source / 'zh_CN.lproj/stringtable_cn.ini').read_text(
         encoding='utf-8-sig').splitlines() if '=' in line)
     metadata['conquestResultForm'] = form_data(next(e for e in forms if e.get('id') == 'form_complete'))
+    metadata['outcomeForms'] = {
+        name: form_data(next(e for e in forms if e.get('id') == name))
+        for name in ('form_victorytext', 'form_getgeneraltips')}
+    metadata['outcomeText'] = {'princess': strings['title_princesstips']}
+    record(source / 'def_princess.xml')
+    princess_ids = {e.get('commanderid') for e in ET.parse(source / 'def_princess.xml').getroot()}
+    metadata['outcomeCommanderProfiles'] = {
+        e.get('id'): [int(e.get('rank', '0')), int(e.get('nobilityrank', '0'))]
+        for e in ET.parse(source / 'def_commander.xml').getroot() if e.get('id') in princess_ids}
+    metadata['textures']['tex_victory.png'] = 'tex_victory.png'
+    copy('tex_victory.png')
     metadata['conquestResultText'] = {key: strings[key] for key in (
         'title_challenge', 'desc_challenge', 'title_conquest_victory', 'title_conquest_lost',
         'text_rule', 'text_year', 'btn_chal_euro', 'btn_chal_amer', 'btn_chal_asia', 'text_gain', 'text_round')}
