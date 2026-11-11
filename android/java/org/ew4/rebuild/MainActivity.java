@@ -40,6 +40,7 @@ public final class MainActivity extends Activity {
     private GameOptions options, displayedOptions;
     private OptionsMenu optionsMenu;
     private String optionsLoadError = "";
+    private String artworkNotice = "";
     private ScenarioMenu homeMenu;
     private TechnologyMenu technologyMenu;
     private static native String nativeTechnology(int line, int type);
@@ -97,6 +98,12 @@ public final class MainActivity extends Activity {
             labels = new JSONObject(readTextAsset("ui-labels.json"));
             map.art = new BattlefieldArt(getAssets());
             boolean originalTheme = getIntent().getBooleanExtra("original_art", getPreferences(0).getBoolean("originalArt", false));
+            if (originalTheme && !map.art.hasOriginalArt()) {
+                originalTheme = false;
+                getPreferences(0).edit().putBoolean("originalArt", false).apply();
+                artworkNotice = "当前安装包未包含原创主题，已使用经典主题。";
+                android.util.Log.w("EW4OriginalArt", artworkNotice);
+            }
             map.art.useOriginalArt(originalTheme);
             hud = new BattleHud(this, map.art, this::hudAction);
             root.addView(hud, new FrameLayout.LayoutParams(-1, -1));
@@ -120,6 +127,8 @@ public final class MainActivity extends Activity {
         submit(() -> nativeInitialize(getAssets(), getFilesDir().getAbsolutePath()), false, () -> {
             starting = false;
             showMainMenu();
+            if (!artworkNotice.isEmpty())
+                error(artworkNotice);
         });
     }
     private String readTextAsset(String name) throws java.io.IOException {
