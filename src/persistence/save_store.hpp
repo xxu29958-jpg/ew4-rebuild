@@ -24,10 +24,12 @@ LoadedGame load_game(const std::filesystem::path &directory, std::string_view co
                      const rules::CombatDefinitions &definitions);
 std::uint64_t save_game(const std::filesystem::path &directory, const runtime::GameState &state,
                         const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
-                        const SaveObserver &observer = {});
+                        const SaveObserver &observer = {},
+                        const std::optional<BattleViewport> &viewport = {});
 LoadedCareer load_career(const std::filesystem::path &directory, std::string_view content_id,
                          std::string_view profile_content_id, const rules::CombatDefinitions &definitions);
 std::uint64_t save_career(const std::filesystem::path &directory, const runtime::CareerState &state,
                           const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
-                          const SaveObserver &observer = {});
+                          const SaveObserver &observer = {},
+                          const std::optional<BattleViewport> &viewport = {});
 } // namespace ew4::persistence

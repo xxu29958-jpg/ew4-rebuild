@@ -21,6 +21,7 @@ public final class MainActivity extends Activity {
     private static native String nativeResume(String slot);
     private static native String nativeSavedGames(int mode);
     private static native String nativeSaveBattle(int index, long expectedGeneration);
+    private static native String nativeCaptureViewport(long scene, float x, float y, float scale);
     private static native String nativeAction(int action, int value);
     private static native String nativeTutorial(String event, String target, int value);
     private static native String nativeAcademy(int group, int slot, int id, int currency);
@@ -613,11 +614,14 @@ public final class MainActivity extends Activity {
         if (hud != null)
             hud.update(snapshot, map.tiles.get(snapshot.optInt("selected", -1)), true);
         final boolean prepareBattle = !starting;
+        final ViewportCapture viewport = map.captureViewport();
         worker.execute(() -> {
             String failure;
             JSONObject data;
             try {
-                failure = call.run();
+                failure = viewport == null ? "" : viewport.publish();
+                if (failure.isEmpty())
+                    failure = call.run();
                 if (failure.isEmpty() && guideTarget != null)
                     failure =
                         nativeTutorial(guideTarget.equals("area") ? "area" : "ui", guideTarget, guideRow);
@@ -714,7 +718,8 @@ public final class MainActivity extends Activity {
     }
     private void render(JSONObject next) throws JSONException {
         String previous = snapshot.optString("session", snapshot.optString("slot"));
-        if (snapshot.optLong("musicSequence", -1) != next.optLong("musicSequence", -1)) {
+        boolean reentered = snapshot.optLong("musicSequence", -1) != next.optLong("musicSequence", -1);
+        if (reentered) {
             // A real battle re-entry must reopen its committed result, even
             // when the Activity and battle session have not changed.
             shownResult = "";
@@ -728,7 +733,7 @@ public final class MainActivity extends Activity {
         status.setText("第 " + next.getInt("round") + " 回合　" + next.getString("country") + "　金币 " +
                        next.getInt("money") + "　工业 " + next.getInt("industry") + "　粮食 " +
                        next.getInt("food") + (next.getBoolean("ai") ? "　敌军行动中" : "　玩家回合"));
-        map.update(next, !previous.equals(next.optString("session", lastSlot)));
+        map.update(next, reentered || !previous.equals(next.optString("session", lastSlot)));
         if (audio != null && !starting && homeMenu == null)
             audio.scene(next.optString("session", lastSlot), next.optInt("ended", -1),
                         next.optString("music"), next.optLong("musicSequence"));
@@ -1490,9 +1495,12 @@ public final class MainActivity extends Activity {
         map.discardPresentation();
         handler.removeCallbacksAndMessages(null);
         super.onPause();
+        final ViewportCapture viewport = map.captureViewport();
         if (snapshot.has("slot"))
             worker.execute(() -> {
-                String error = nativeAction(0, 0);
+                String error = viewport == null ? "" : viewport.publish();
+                if (error.isEmpty())
+                    error = nativeAction(0, 0);
                 if (!error.isEmpty()) {
                     lifecycleSaveError = "离开应用时保存失败：" + error;
                     android.util.Log.e("EW4Rebuild", lifecycleSaveError);
@@ -1525,6 +1533,19 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    // Capture on the UI thread, then publish on the same worker that commits
+    // the associated battle. The scene token rejects stale lifecycle callbacks.
+    private static final class ViewportCapture {
+        final long scene;
+        final float x, y, scale;
+        ViewportCapture(long scene, float x, float y, float scale) {
+            this.scene = scene;
+            this.x = x;
+            this.y = y;
+            this.scale = scale;
+        }
+        String publish() { return nativeCaptureViewport(scene, x, y, scale); }
+    }
     private final class MapView extends View {
         TreeMap<Integer, int[]> tiles = new TreeMap<>();
         final HashSet<Integer> moves = new HashSet<>(), targets = new HashSet<>();
@@ -1578,6 +1599,7 @@ public final class MainActivity extends Activity {
             invalidate();
         }
 
+        JSONObject restoredViewport;
         boolean moved, needsInitialView = true;
         int[] bounds = {0, 0, 1, 1};
         final ScaleGestureDetector scale;
@@ -1634,6 +1656,7 @@ public final class MainActivity extends Activity {
             if (newMap) {
                 discardPresentation();
                 aiViewSaved = false;
+                restoredViewport = data.optJSONObject("viewport");
             }
             needsInitialView |= newMap;
             if (needsInitialView && getWidth() > 0 && getHeight() > 0)
@@ -1704,9 +1727,25 @@ public final class MainActivity extends Activity {
                                    : (bounds[0] + bounds[2] - 1) * 32 - 16;
             float centerY = id >= 0 ? BattlefieldArt.worldY(id, width)
                                    : (bounds[1] + bounds[3] - 1) * 27 - 54;
+            if (restoredViewport != null) {
+                centerX = (float)restoredViewport.optDouble("x");
+                centerY = (float)restoredViewport.optDouble("y");
+                radius = Math.max(dp(5), Math.min(dp(70),
+                    (float)restoredViewport.optDouble("scale") * 36 * tutorialScale()));
+                restoredViewport = null;
+            }
             offsetX = getWidth() / 2f - centerX * radius / 36;
             offsetY = getHeight() / 2f - centerY * radius / 36;
             needsInitialView = false;
+        }
+        ViewportCapture captureViewport() {
+            if (needsInitialView || tiles.isEmpty() || !snapshot.has("slot") || snapshot.has("tutorial") ||
+                getWidth() <= 0 || getHeight() <= 0)
+                return null;
+            float centerX = (getWidth() / 2f - offsetX) * 36 / radius;
+            float centerY = (getHeight() / 2f - offsetY) * 36 / radius;
+            return new ViewportCapture(snapshot.optLong("musicSequence", -1), centerX, centerY,
+                                       radius / (36 * tutorialScale()));
         }
         void focusUnit() {
             int id = tiles.containsKey(selected) ? selected : playerFocusTile();

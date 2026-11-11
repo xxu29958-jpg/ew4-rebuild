@@ -193,7 +193,9 @@ class Reader {
 
 template <class Archive, class T> void fields(Archive &a, T &s) {
     using V = std::remove_cv_t<T>;
-    if constexpr (std::is_same_v<V, CommanderSnapshot>) {
+    if constexpr (std::is_same_v<V, BattleViewport>)
+        a(s.x, s.y, s.scale);
+    else if constexpr (std::is_same_v<V, CommanderSnapshot>) {
         a(s.definition_id, s.abilities, s.active_skill_count, s.items, s.rank, s.nobility_rank,
           s.headquarters_owned, s.training);
         if (a.version >= 2)
@@ -451,15 +453,23 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                 "Invalid saved AI continuation kind");
 }
 
+void validate_viewport(const std::optional<BattleViewport> &viewport) {
+    if (!viewport) return;
+    require(std::isfinite(viewport->x) && std::isfinite(viewport->y) &&
+                std::isfinite(viewport->scale) && viewport->scale > 0,
+            "Invalid saved battle viewport");
+}
 std::vector<std::byte> encode_game_save(const runtime::GameState &state, std::uint64_t generation,
-                                        const CombatDefinitions &definitions) {
+                                        const CombatDefinitions &definitions,
+                                        const std::optional<BattleViewport> &viewport) {
     validate_game_state(state, definitions);
+    validate_viewport(viewport);
     require(generation > 0, "Save generation must be positive");
     Writer w;
     w.bytes.insert(w.bytes.end(), magic.begin(), magic.end());
     w(format_version, generation, state.content_id, state.position, state.battle, state.turn, state.headquarters,
       state.ai, state.bounds, state.battle_random.state(), state.platform_random.state().words,
-      state.platform_random.state().rear, state.item_shops);
+      state.platform_random.state().rear, state.item_shops, viewport);
     w(checksum(w.bytes));
     require(w.bytes.size() <= maximum_save_bytes, "Save exceeds size limit");
     return std::move(w.bytes);
@@ -493,6 +503,7 @@ SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view ex
       platform.words, platform.rear);
     if (version >= 6) r(state.item_shops);
     else state.item_shops.reset();
+    if (version >= 9) r(saved.viewport);
     if (!r.ended())
         corrupt("Trailing independent save bytes");
     if (!saved.generation)
@@ -501,6 +512,7 @@ SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view ex
         state.battle_random.restore_state(battle_random);
         state.platform_random.restore(platform);
         validate_game_state(state, definitions);
+        validate_viewport(saved.viewport);
     } catch (const std::exception &error) {
         throw SaveError(SaveErrorKind::corrupt, std::string("Invalid saved state: ") + error.what());
     }
@@ -601,12 +613,15 @@ void validate_career_state(const runtime::CareerState &s, const CombatDefinition
     }
 }
 std::vector<std::byte> encode_career_save(const runtime::CareerState &state, std::uint64_t generation,
-                                          const CombatDefinitions &definitions) {
+                                          const CombatDefinitions &definitions,
+                                          const std::optional<BattleViewport> &viewport) {
     validate_career_state(state, definitions);
+    validate_viewport(viewport);
+    require(!viewport || state.battle.has_value(), "Viewport requires a saved career battle");
     require(generation > 0, "Career generation must be positive");
     Writer w;
     w.bytes.insert(w.bytes.end(), career_magic.begin(), career_magic.end());
-    w(current_career_format, generation, state);
+    w(current_career_format, generation, state, viewport);
     w(checksum(w.bytes));
     require(w.bytes.size() <= maximum_save_bytes, "Career save exceeds size limit");
     return std::move(w.bytes);
@@ -665,9 +680,13 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
             r(saved.state.academy);
         if (version >= 6)
             r(saved.state.technology);
+        if (version >= 14)
+            r(saved.viewport);
         if (!r.ended() || !saved.generation)
             corrupt("Invalid career save framing");
         validate_career_state(saved.state, definitions);
+        validate_viewport(saved.viewport);
+        require(!saved.viewport || saved.state.battle.has_value(), "Viewport requires a saved career battle");
     } catch (const std::exception &error) {
         throw SaveError(SaveErrorKind::corrupt, std::string("Invalid saved career: ") + error.what());
     }

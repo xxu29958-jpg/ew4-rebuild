@@ -142,4 +142,4 @@ API36/x86_64、SwiftShader、2核/2048MB下，前30秒CPU采样28,506点、零�
 
 精确候选`runtime102/build-v2` SHA256 `665f730c47b62141b61966e9a5ae9424a01a4098db084d6c80e8fc9773551f31`。两个ABI规则库及全部规则资产与phase99相同，生产变更仅MainActivity、BattlefieldArt和展示数据编译器。5586/API36/640×320实际新开土伦、选择BORDEAUX、四次缩小、拖动、冷启动，再从正常菜单新开美洲1775，观察LEXINGTON及NEW YORK；截图已检查。视图操作完整生涯不变，冷进入完整生涯符合原入场语义。QA11/原版6/主49份记录核对通过，QA原包和数据恢复，驱动停止。
 
-当前主安装与用户已取得的APK仍为phase101交付，phase103正在测量这一精确新展示载荷的20次普通可见回合；不沿用旧包P95或宣布最终签收。完整收据：[map-area-names-validation.json](../evidence/baseline/map-area-names-validation.json)。私有原图/反汇编/存档只在D盘证据入口保留。
+在phase102取证时主安装与用户APK仍为phase101；地区名称现随[phase104视野修复](INDEPENDENT-SAVES.md#phase104地图视野随存档恢复)交付。phase103在第8个完整回合后计划停止，先处理Issue #13视野存档。8份完整生涯匹配，125.271–125.713秒，帧P95均48ms；QA11/原版6/主49恢复，驱动停止。此次没有完成20次正式P95，不沿用旧包数字或宣布最终签收。完整收据：[map-area-names-validation.json](../evidence/baseline/map-area-names-validation.json)。私有原图/反汇编/存档只在D盘证据入口保留。

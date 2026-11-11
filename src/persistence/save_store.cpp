@@ -241,7 +241,7 @@ LoadedSnapshot<State> load_snapshot(const fs::path &directory, std::string_view 
 template <class State>
 std::uint64_t save_snapshot(const fs::path &directory, const State &state,
                             const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
-                            const SaveObserver &observer) {
+                            const SaveObserver &observer, const std::optional<BattleViewport> &viewport) {
     const SlotLock lock(directory);
     std::string profile_content_id;
     if constexpr (std::is_same_v<State, runtime::CareerState>)
@@ -254,9 +254,9 @@ std::uint64_t save_snapshot(const fs::path &directory, const State &state,
         throw SaveError(SaveErrorKind::invalid_state, "Save generations exhausted");
     const auto bytes = [&] {
         if constexpr (std::is_same_v<State, runtime::GameState>)
-            return encode_game_save(state, generation + 1, definitions);
+            return encode_game_save(state, generation + 1, definitions, viewport);
         else
-            return encode_career_save(state, generation + 1, definitions);
+            return encode_career_save(state, generation + 1, definitions, viewport);
     }();
     // Preserve each old-format generation before rotating either live slot.
     // A retry checks the immutable copy; it never overwrites conflicting backup evidence.
@@ -301,8 +301,8 @@ LoadedGame load_game(const fs::path &directory, std::string_view content_id,
 }
 std::uint64_t save_game(const fs::path &directory, const runtime::GameState &state,
                         const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
-                        const SaveObserver &observer) {
-    return save_snapshot(directory, state, definitions, expected_generation, observer);
+                        const SaveObserver &observer, const std::optional<BattleViewport> &viewport) {
+    return save_snapshot(directory, state, definitions, expected_generation, observer, viewport);
 }
 LoadedCareer load_career(const fs::path &directory, std::string_view content_id,
                          std::string_view profile_content_id, const rules::CombatDefinitions &definitions) {
@@ -310,7 +310,7 @@ LoadedCareer load_career(const fs::path &directory, std::string_view content_id,
 }
 std::uint64_t save_career(const fs::path &directory, const runtime::CareerState &state,
                           const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
-                          const SaveObserver &observer) {
-    return save_snapshot(directory, state, definitions, expected_generation, observer);
+                          const SaveObserver &observer, const std::optional<BattleViewport> &viewport) {
+    return save_snapshot(directory, state, definitions, expected_generation, observer, viewport);
 }
 } // namespace ew4::persistence

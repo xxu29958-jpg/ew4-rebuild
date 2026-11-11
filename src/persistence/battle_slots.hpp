@@ -11,7 +11,9 @@ LoadedCareer load_battle_slot(const std::filesystem::path &root, int mode, int s
                              const rules::CombatDefinitions &definitions);
 std::uint64_t save_battle_slot(const std::filesystem::path &root, int slot,
                               const runtime::CareerState &career,
-                              const rules::CombatDefinitions &definitions, std::uint64_t expected_generation);
+                              const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
+                              const std::optional<BattleViewport> &viewport = {});
 void preserve_suspended_battle(const std::filesystem::path &root, const runtime::CareerState &current,
-                               int incoming_mode, const rules::CombatDefinitions &definitions);
+                               int incoming_mode, const rules::CombatDefinitions &definitions,
+                               const std::optional<BattleViewport> &viewport = {});
 } // namespace ew4::persistence

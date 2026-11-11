@@ -16,6 +16,7 @@
 #include <ctime>
 #include <filesystem>
 #include <jni.h>
+#include <limits>
 #include <set>
 #include <sstream>
 
@@ -38,6 +39,7 @@ runtime::ItemCatalog items;
 std::optional<runtime::CareerState> career;
 fs::path career_directory;
 std::uint64_t career_generation = 0;
+std::optional<persistence::BattleViewport> career_viewport;
 fs::path saves;
 fs::path battle_slots;
 std::optional<runtime::GameState> game;
@@ -46,6 +48,7 @@ std::optional<runtime::Tutorial> tutorial;
 // survive process death; disk snapshots still keep exact RNG state for replay.
 rules::BattleRandom idle_battle_random;
 std::uint64_t generation = 0;
+std::optional<persistence::BattleViewport> game_viewport;
 int selected = -1;
 std::optional<MovementUndo> movement_undo;
 std::string notice;
@@ -312,7 +315,7 @@ void persist() {
     if (tutorial)
         return;
     if (game)
-        generation = persistence::save_game(saves / current_slot, *game, catalog.definitions, generation);
+        generation = persistence::save_game(saves / current_slot, *game, catalog.definitions, generation, {}, game_viewport);
     else if (career) {
         if (career->battle && career->battle->battle.player_won &&
             ((!career->active_campaign_file.empty() && !career->campaign_result) ||
@@ -321,12 +324,12 @@ void persist() {
             runtime::settle_campaign_battle(candidate, campaigns);
             runtime::settle_conquest_battle(candidate, conquests);
             const auto written =
-                persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+                persistence::save_career(career_directory, candidate, catalog.definitions, career_generation, {}, career_viewport);
             career = std::move(candidate);
             career_generation = written;
         } else
             career_generation =
-                persistence::save_career(career_directory, *career, catalog.definitions, career_generation);
+                persistence::save_career(career_directory, *career, catalog.definitions, career_generation, {}, career_viewport);
     } else
         throw std::runtime_error("总部尚未加载");
     if (!game && !career->battle)
@@ -342,7 +345,7 @@ void commit_battle_state(runtime::GameState next) {
         return;
     }
     if (game) {
-        const auto written = persistence::save_game(saves / current_slot, next, catalog.definitions, generation);
+        const auto written = persistence::save_game(saves / current_slot, next, catalog.definitions, generation, {}, game_viewport);
         game = std::move(next);
         generation = written;
     } else {
@@ -351,7 +354,7 @@ void commit_battle_state(runtime::GameState next) {
         runtime::settle_campaign_battle(candidate, campaigns);
         runtime::settle_conquest_battle(candidate, conquests);
         const auto written = persistence::save_career(career_directory, candidate, catalog.definitions,
-                                                      career_generation);
+                                                      career_generation, {}, career_viewport);
         career = std::move(candidate);
         career_generation = written;
     }
@@ -428,6 +431,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         if (loaded.saved) {
             career = std::move(loaded.saved->state);
             career_generation = loaded.saved->generation;
+            career_viewport = loaded.saved->viewport;
             // Restore progress without rewinding the process streams. On a
             // true cold start these are the initial states, not the saved RNG.
             apply_career_random(*career, incoming_random);
@@ -441,6 +445,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
             runtime::initialize_campaign_technology(fresh, technology);
             career_generation = persistence::save_career(career_directory, fresh, catalog.definitions, 0);
             career = std::move(fresh);
+            career_viewport.reset();
         }
         game.reset();
         tutorial.reset();
@@ -455,7 +460,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         changed |= runtime::initialize_campaign_technology(initialized, technology);
         if (changed) {
             const auto written = persistence::save_career(career_directory, initialized,
-                                                          catalog.definitions, career_generation);
+                                                          catalog.definitions, career_generation, {}, career_viewport);
             career = std::move(initialized);
             career_generation = written;
         }
@@ -542,10 +547,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             // Preserve any outgoing historical session as well. The career is
             // already saved by normal actions. Only the process random streams
             // return from the temporary tutorial when it exits.
-            if (game && !tutorial)
+            if (game || (career && career->battle))
                 persist();
             game = std::move(next);
             tutorial = std::move(guide);
+            game_viewport.reset();
             current_slot = "@tutorial";
             generation = 0;
             selected = selection;
@@ -569,6 +575,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             const auto music = runtime::select_battle_music(next);
             const auto written = persistence::save_game(saves / slot, next, catalog.definitions, 0);
             game = std::move(next);
+            game_viewport.reset();
             battle_music = music;
             ++music_sequence;
             current_slot = slot;
@@ -603,15 +610,16 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             if (previous.saved && previous.saved->state != *career->battle)
                 throw std::runtime_error("历史战斗副本已改变，换关未完成");
             if (!previous.saved)
-                persistence::save_game(archive, *career->battle, catalog.definitions, 0);
+                persistence::save_game(archive, *career->battle, catalog.definitions, 0, {}, career_viewport);
         }
         if (game)
             persist();
-        persistence::preserve_suspended_battle(battle_slots, *career, mode, catalog.definitions);
+        persistence::preserve_suspended_battle(battle_slots, *career, mode, catalog.definitions, career_viewport);
         const auto written =
             persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
         career = std::move(candidate);
         career_generation = written;
+        career_viewport.reset();
         game.reset();
         current_slot = "@career";
         selected = -1;
@@ -621,6 +629,20 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
         ++music_sequence;
         notice = "新开局已保存";
         log_position("new-game");
+    });
+}
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeCaptureViewport(
+    JNIEnv *env, jclass, jlong scene, jfloat x, jfloat y, jfloat scale) {
+    return guarded(env, [&] {
+        // A queued background callback may describe the outgoing scene. Its
+        // camera must never overwrite a battle that has just been loaded.
+        if (scene < 0 || static_cast<std::uint64_t>(scene) != music_sequence || tutorial ||
+            (!game && (!career || !career->battle)))
+            return;
+        const persistence::BattleViewport view{x, y, scale};
+        persistence::validate_viewport(view);
+        if (game) game_viewport = view;
+        else career_viewport = view;
     });
 }
 extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSavedGames(JNIEnv *env, jclass,
@@ -672,7 +694,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSav
         if (index < 1 || index > 6 || expected < 0 || !career || !career->battle || game || tutorial)
             throw std::runtime_error("当前战斗不能写入手动存档槽");
         persistence::save_battle_slot(battle_slots, index, *career, catalog.definitions,
-                                      static_cast<std::uint64_t>(expected));
+                                      static_cast<std::uint64_t>(expected), career_viewport);
         notice = "已保存到槽 " + std::to_string(index);
     });
 }
@@ -718,12 +740,14 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             const auto music = candidate.battle ? runtime::select_battle_music(*candidate.battle) : "";
             if (candidate.battle)
                 persistence::preserve_suspended_battle(battle_slots, *career,
-                                                       candidate.battle->battle.game_mode, catalog.definitions);
+                                                       candidate.battle->battle.game_mode, catalog.definitions, career_viewport);
             auto written = career_generation;
             if (!current || candidate != loaded.saved->state)
-                written = persistence::save_career(career_directory, candidate, catalog.definitions, written);
+                written = persistence::save_career(career_directory, candidate, catalog.definitions, written, {},
+                                                   loaded.saved->viewport);
             career = std::move(candidate);
             career_generation = written;
+            career_viewport = loaded.saved->viewport;
             game.reset();
             battle_music = music;
             ++music_sequence;
@@ -753,8 +777,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
         runtime::restore_battle_entry_units(candidate, catalog.definitions);
         const auto music = runtime::select_battle_music(candidate);
         const auto written = persistence::save_game(saves / name, candidate, catalog.definitions,
-                                                    loaded.saved->generation);
+                                                    loaded.saved->generation, {}, loaded.saved->viewport);
         game = std::move(candidate);
+        game_viewport = loaded.saved->viewport;
         generation = written;
         battle_music = music;
         ++music_sequence;
@@ -945,7 +970,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             if (!runtime::deploy_commander(candidate, catalog.definitions, selected, value))
                 throw std::runtime_error("请选择尚无将领的己方部队；将领必须在总部待命");
             const auto written =
-                persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+                persistence::save_career(career_directory, candidate, catalog.definitions, career_generation, {}, career_viewport);
             career = std::move(candidate);
             career_generation = written;
             movement_undo.reset();
@@ -963,7 +988,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeGra
         if (!runtime::grant_product(candidate, product))
             throw std::runtime_error("无法发放：商品无效或余额/栏位已达上限");
         const auto written = persistence::save_career(career_directory, candidate, catalog.definitions,
-                                                      career_generation);
+                                                      career_generation, {}, career_viewport);
         career = std::move(candidate);
         career_generation = written;
         notice = "发放结果已保存";
@@ -982,7 +1007,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAca
         if (!changed)
             throw std::runtime_error("军校操作未完成：请检查候选、货币、空余栏位和刷新次数");
         const auto written =
-            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation, {}, career_viewport);
         career = std::move(candidate);
         career_generation = written;
         notice = currency == -1 ? "军校已刷新，进度已保存" : "招募完成，总部已保存";
@@ -999,7 +1024,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativePro
         if (!runtime::promote_commander(candidate, id, static_cast<CommanderPromotion>(kind)))
             throw std::runtime_error("无法晋升：请检查勋章、当前等级及将领是否可操作");
         const auto written =
-            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation, {}, career_viewport);
         career = std::move(candidate);
         career_generation = written;
         notice = "晋升完成，进度已保存";
@@ -1014,7 +1039,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeTec
         if (!runtime::upgrade_campaign_technology(candidate, campaigns, technology, line, type))
             throw std::runtime_error("无法升级：星章不足、战役未解锁或已达上限");
         const auto written = persistence::save_career(career_directory, candidate, catalog.definitions,
-                                                     career_generation);
+                                                     career_generation, {}, career_viewport);
         career = std::move(candidate);
         career_generation = written;
         notice = "战役科技升级已保存";
@@ -1030,7 +1055,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeReg
         if (!runtime::regroup_commander(candidate, catalog.definitions, id, donor))
             throw std::runtime_error("无法整编：请选择两名不同的总部将领");
         const auto written =
-            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation, {}, career_viewport);
         career = std::move(candidate);
         career_generation = written;
         notice = "整编完成，进度已保存";
@@ -1078,7 +1103,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIte
                                                  : "无法完成：请检查勋章、库存、背包空位、装备条件及当前行动方");
         if (changed) {
             const auto written =
-                persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+                persistence::save_career(career_directory, candidate, catalog.definitions, career_generation, {}, career_viewport);
             career = std::move(candidate);
             career_generation = written;
         }
@@ -1095,7 +1120,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeCam
         if (!runtime::complete_campaign_line(candidate, campaigns))
             throw std::runtime_error("当前战役线尚未完成或完成画面已经打开");
         const auto written =
-            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation, {}, career_viewport);
         career = std::move(candidate);
         career_generation = written;
         notice = "战役线完成奖励已保存";
@@ -1122,7 +1147,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeBat
         std::uint64_t written;
         try {
             written = persistence::save_career(career_directory, candidate, catalog.definitions,
-                                                career_generation);
+                                                career_generation, {}, career_viewport);
         } catch (const persistence::SaveError &error) {
             __android_log_print(ANDROID_LOG_ERROR, "EW4Rebuild", "Battle shop save: %s", error.what());
             throw std::runtime_error("交易保存遇到问题。请重试；若仍失败，请重新载入当前进度。");
@@ -1149,7 +1174,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeCon
             throw std::runtime_error(action == 1 ? "无法领取：请检查解锁条件、将领空位及是否已领取"
                                                  : "征服已经结算或尚未结束");
         const auto written =
-            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
+            persistence::save_career(career_directory, candidate, catalog.definitions, career_generation, {}, career_viewport);
         career = std::move(candidate);
         career_generation = written;
         notice = action == 1 ? "公主已加入总部并保存" : "征服结果已保存";
@@ -1430,7 +1455,14 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
         const auto &s = state();
         const auto &country = s.position.countries.at(s.turn.current_country);
         std::ostringstream out;
-        out << "{\"music\":" << json_quote(battle_music) << ",\"musicSequence\":" << music_sequence
+        const auto &viewport = game ? game_viewport : career_viewport;
+        out << "{\"viewport\":";
+        if (viewport) {
+            out.precision(std::numeric_limits<float>::max_digits10);
+            out << "{\"x\":" << viewport->x << ",\"y\":" << viewport->y
+                << ",\"scale\":" << viewport->scale << '}';
+        } else out << "null";
+        out << ",\"music\":" << json_quote(battle_music) << ",\"musicSequence\":" << music_sequence
             << ",\"headquarters\":" << headquarters << ",\"campaigns\":" << campaigns_json()
             << ",\"conquest\":" << conquest_json()
             << ",\"session\":" << json_quote(game ? current_slot : career->battle_slot)

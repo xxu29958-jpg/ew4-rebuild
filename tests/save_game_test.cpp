@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <limits>
 
 namespace {
 using namespace ew4;
@@ -201,6 +202,33 @@ void codec() {
     const auto restored = decode_game_save(bytes, content_id, d);
     require(restored.generation == 7 && restored.state == source, "Roundtrip lost modeled state fields");
     require(encode_game_save(restored.state, 7, d) == bytes, "Save is not byte-stable");
+    require(!restored.viewport, "Unspecified view was invented");
+    const BattleViewport viewport{1100.25f, -32.5f, .75f};
+    const auto viewed_bytes = encode_game_save(source, 7, d, viewport);
+    const auto viewed = decode_game_save(viewed_bytes, content_id, d);
+    require(viewed.state == source && viewed.viewport == viewport,
+            "Saved view changed battle facts or lost coordinates");
+    // Literal little-endian trailer independently specifies present/x/y/scale.
+    const unsigned char expected_view[] = {1, 0, 136, 137, 68, 0, 0, 2, 194, 0, 0, 64, 63};
+    for (std::size_t i = 0; i < sizeof(expected_view); ++i)
+        require(std::to_integer<unsigned>(viewed_bytes[viewed_bytes.size() - 17 + i]) == expected_view[i],
+                "Viewport wire representation differs from literal oracle");
+    auto old_bytes = bytes;
+    old_bytes.erase(old_bytes.end() - 5); // Version 8 ends before optional view metadata.
+    put32(old_bytes, 8, 8);
+    repair_crc(old_bytes);
+    const auto old_view = decode_game_save(old_bytes, content_id, d);
+    require(old_view.state == source && !old_view.viewport && old_view.format_version == 8,
+            "Old battle acquired a fabricated view or lost game state");
+    for (float invalid : {0.f, -1.f, std::numeric_limits<float>::infinity(),
+                           std::numeric_limits<float>::quiet_NaN()}) {
+        rejects([&] { encode_game_save(source, 7, d, BattleViewport{1, 2, invalid}); },
+                SaveErrorKind::invalid_state);
+    }
+    auto invalid_view = viewed_bytes;
+    put32(invalid_view, invalid_view.size() - 8, 0); // Zero scale, valid checksum.
+    repair_crc(invalid_view);
+    rejects([&] { decode_game_save(invalid_view, content_id, d); }, SaveErrorKind::corrupt);
     auto oracle = bytes;
     repair_crc(oracle);
     require(oracle == bytes, "CRC oracle differs");

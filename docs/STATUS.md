@@ -2,11 +2,13 @@
 
 更新：2026-11-12（Asia/Shanghai）。goal 为 active，无预算上限或虚构完成期限。M0正常菜单范围已记录，其他M0工作继续；M1可玩切片已取得安装/触控/双方回合/胜败/恢复证据；M2–M4未达到门槛，Owner未签收。
 
-地区名称候选（phase102）：已从原版实际BORDEAUX画面和ARM64加载/绘制分支接通101份BTL的1523条地图名称及地块说明。实际土伦缩放/拖动/冷启动与切换美洲NEW YORK通过，视图完整生涯不变；两ABI规则库保持。QA11/原版6/主49核对并恢复，当前主安装仍phase101。精确新载荷的20次普通可见复杂回合正在`runtime103`测量，不沿用旧P95。见[名称收据](../evidence/baseline/map-area-names-validation.json)与[Issue #12](https://github.com/xxu29958-jpg/ew4-rebuild/issues/12)；性能门槛和M4签收仍待Owner。
+最新交付（phase104）：地图视野随当前进度、手动槽、跨模式自动槽及历史副本恢复。原版实际拖动/双指缩放→保存→冷读精确对应；独立版完整状态、失败重试、冷启动与36项回归通过。主安装已更新，法国第2回合原进度保持，格式13两代字节备份，新保护基线51条。新包SHA256 `2ffc1db8e9e793034e25b4ac302fa3a1738f6f45008e62008df7c41902d59f39`，地区名称同时交付。见[视野收据](../evidence/baseline/viewport-save-validation.json)与[独立存档说明](INDEPENDENT-SAVES.md#phase104地图视野随存档恢复)。下一步以此精确载荷完成普通可见回合性能和剩余合同复核；130秒门槛与M4签收仍待Owner，不能以旧包P95代替。
+
+地区名称候选（phase102）：已从原版实际BORDEAUX画面和ARM64加载/绘制分支接通101份BTL的1523条地图名称及地块说明。实际土伦缩放/拖动/冷启动与切换美洲NEW YORK通过，视图完整生涯不变；两ABI规则库保持。QA11/原版6/主49核对并恢复，该阶段主安装仍phase101；现已由phase104接续交付。phase103在第8个完整回合后计划停止以先修复Issue #13视野存档；8份整局面匹配，125.271–125.713秒，未形成正式P95。见[名称收据](../evidence/baseline/map-area-names-validation.json)与[Issue #12](https://github.com/xxu29958-jpg/ew4-rebuild/issues/12)；性能门槛和M4签收仍待Owner。
 
 存档兼容核对（phase94）：[当前原档结论](SAVE-FORMAT.md#phase94当前兼容结论与拒绝保护)为不支持直接迁入，继续保留原版和独立存档空间。9份原版记录的解码/读取/覆盖拒绝与合法独立生涯正例通过；精确v4 Android双损坏档和原HQ副本实际显示错误、原字节保持，QA11/原版6/主48文件核对通过。先前“双坏档可能新建”推测被既有下层保护及实测否定，未改生产代码/APK。Issue #1/#3仍保留未知原字段消费者审查。phase95测量已在第4个已接受回合完成后停止：4份完整生涯均匹配，125.453–125.809秒只是样本，不计20次P95。QA11份恢复、原版6份/主48文件保持，驱动已停止。
 
-当前交付（phase101）：Owner已按[D016/D017](DECISIONS.md)批准旧局保持原上阵规则、换关/新局执行原版名额，以及本期API36专用模拟器验收。总部国家名额、同局出阵历史和战报已交付；实际Android v11未知历史/v12已知历史→13升级、原字节备份、旧局上阵/冷启动、36项回归和四组旧资产功能检查通过。主安装已更新phase99 v1，SHA256 `1f84b94944822e25133b9b2640b5b8a34806d24695bc64091771304f9960082f`；实际继续法国第2回合，237/112/469资源保持，整份生涯与升级/入场规则相等。当前49条保护基线为`D:/Codex-EW4/20261110/runtime101/main-upgrade/protected-after-entry.json`；原两代字节保留，其他记录不变。QA11及原QA包恢复、5586原版6份保持，驱动已停止。见[交付收据](../evidence/baseline/deployment-upgrade-delivery-validation.json)与[Issue #10](https://github.com/xxu29958-jpg/ew4-rebuild/issues/10)。
+前次交付（phase101）：Owner已按[D016/D017](DECISIONS.md)批准旧局保持原上阵规则、换关/新局执行原版名额，以及本期API36专用模拟器验收。总部国家名额、同局出阵历史和战报已交付；实际Android v11未知历史/v12已知历史→13升级、原字节备份、旧局上阵/冷启动、36项回归和四组旧资产功能检查通过。主安装已更新phase99 v1，SHA256 `1f84b94944822e25133b9b2640b5b8a34806d24695bc64091771304f9960082f`；实际继续法国第2回合，237/112/469资源保持，整份生涯与升级/入场规则相等。当前49条保护基线为`D:/Codex-EW4/20261110/runtime101/main-upgrade/protected-after-entry.json`；原两代字节保留，其他记录不变。QA11及原QA包恢复、5586原版6份保持，驱动已停止。见[交付收据](../evidence/baseline/deployment-upgrade-delivery-validation.json)与[Issue #10](https://github.com/xxu29958-jpg/ew4-rebuild/issues/10)。
 
 结算修复（phase99/101）：[征服超时战败对白](BATTLE-MESSAGES.md#phase99征服超时战败对白)已随上述包交付。原静态分支、旧包反例、999回合受控失败与998回合提前失败、冷启动和共用战役胜利流程通过。phase101再由真实规则在1000>999时产生失败，实际原将领/原文→0年结算→确认的整份生涯不变；不是自然打满1000回合。见[Issue #11](https://github.com/xxu29958-jpg/ew4-rebuild/issues/11)。
 

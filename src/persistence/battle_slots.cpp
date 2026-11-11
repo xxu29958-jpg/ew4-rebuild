@@ -19,7 +19,8 @@ LoadedCareer load_battle_slot(const std::filesystem::path &root, int mode, int s
 }
 std::uint64_t save_battle_slot(const std::filesystem::path &root, int slot,
                               const runtime::CareerState &career,
-                              const rules::CombatDefinitions &definitions, std::uint64_t expected_generation) {
+                              const rules::CombatDefinitions &definitions, std::uint64_t expected_generation,
+                              const std::optional<BattleViewport> &viewport) {
     if (!career.battle)
         throw SaveError(SaveErrorKind::invalid_state, "当前没有可保存的战斗");
     const auto path = battle_slot_path(root, career.battle->battle.game_mode, slot);
@@ -27,16 +28,17 @@ std::uint64_t save_battle_slot(const std::filesystem::path &root, int slot,
     // rejects corrupt/future records and stale overwrite tokens under its lock.
     validate_career_state(career, definitions);
     std::filesystem::create_directories(path);
-    return save_career(path, career, definitions, expected_generation);
+    return save_career(path, career, definitions, expected_generation, {}, viewport);
 }
 void preserve_suspended_battle(const std::filesystem::path &root, const runtime::CareerState &current,
-                               int incoming_mode, const rules::CombatDefinitions &definitions) {
+                               int incoming_mode, const rules::CombatDefinitions &definitions,
+                               const std::optional<BattleViewport> &viewport) {
     if (!current.battle || current.battle->battle.game_mode == incoming_mode)
         return;
     const auto previous = load_battle_slot(root, current.battle->battle.game_mode, 0,
                                            current.content_id, current.profile_content_id, definitions);
-    if (previous.saved && previous.saved->state == current)
+    if (previous.saved && previous.saved->state == current && previous.saved->viewport == viewport)
         return;
-    save_battle_slot(root, 0, current, definitions, previous.saved ? previous.saved->generation : 0);
+    save_battle_slot(root, 0, current, definitions, previous.saved ? previous.saved->generation : 0, viewport);
 }
 } // namespace ew4::persistence

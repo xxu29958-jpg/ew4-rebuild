@@ -590,6 +590,60 @@ void deployment_asset_fixture(int argc, char** argv) {
     file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     check(file.good(), "Cannot write deployment fixture");
 }
+void viewport_slots(const fs::path &root) {
+    using namespace persistence;
+    const auto d = definitions();
+    auto campaign = runtime::new_career("battle-test", "profile-test");
+    rejects([&] { encode_career_save(campaign, 1, d, BattleViewport{10, 20, .5f}); },
+            SaveErrorKind::invalid_state);
+    runtime::start_career_battle(campaign, battle(), "viewport-campaign");
+    const BattleViewport first{1100.25f, 1818.5f, .75f};
+    const BattleViewport second{1450, 1900, .5f};
+    fs::create_directories(root / "current");
+    save_career(root / "current", campaign, d, 0, {}, first);
+    auto changed = campaign;
+    changed.battle->position.countries.at(0).resources.money += 1;
+    for (auto stage : {SaveStage::pending_written, SaveStage::pending_flushed}) {
+        bool interrupted = false;
+        try {
+            save_career(root / "current", changed, d, 1, [&](SaveStage actual) {
+                if (actual == stage) throw std::runtime_error("viewport interruption");
+            }, second);
+        } catch (const std::runtime_error &) {
+            interrupted = true;
+        }
+        const auto loaded = load_career(root / "current", campaign.content_id, campaign.profile_content_id, d);
+        check(interrupted && loaded.saved->generation == 1 && loaded.saved->state == campaign &&
+                  loaded.saved->viewport == first && loaded.interrupted_write_present,
+              "Interrupted write separated the saved view from its battle");
+    }
+    save_career(root / "current", changed, d, 1, {}, second);
+    const auto committed = load_career(root / "current", campaign.content_id, campaign.profile_content_id, d);
+    check(committed.saved->state == changed && committed.saved->viewport == second,
+          "View and battle did not commit together");
+    const auto slots = root / "slots";
+    save_battle_slot(slots, 1, campaign, d, 0, first);
+    save_battle_slot(slots, 2, changed, d, 0, second);
+    auto one = load_battle_slot(slots, 1, 1, campaign.content_id, campaign.profile_content_id, d);
+    auto two = load_battle_slot(slots, 1, 2, campaign.content_id, campaign.profile_content_id, d);
+    check(one.saved->viewport == first && two.saved->viewport == second &&
+              one.saved->state == campaign && two.saved->state == changed,
+          "Manual slots borrowed another slot's viewport");
+    preserve_suspended_battle(slots, campaign, 2, d, first);
+    preserve_suspended_battle(slots, campaign, 2, d, second);
+    const auto suspended = load_battle_slot(slots, 1, 0, campaign.content_id, campaign.profile_content_id, d);
+    check(suspended.saved->state == campaign && suspended.saved->viewport == second &&
+              suspended.saved->generation == 2,
+          "Suspended mode ignored a view-only change");
+    auto conquest = battle();
+    conquest.battle.game_mode = 2;
+    runtime::start_career_battle(changed, conquest, "viewport-conquest");
+    save_career(root / "current", changed, d, 2);
+    const auto fresh = load_career(root / "current", campaign.content_id, campaign.profile_content_id, d);
+    check(fresh.saved->state == changed && !fresh.saved->viewport,
+          "New battle inherited the outgoing map's view");
+    std::cout << "Viewport metadata, interrupted publication, manual slots and suspended modes passed\n";
+}
 int main(int argc, char **argv) {
     try {
         if (((argc == 5 || argc == 7) && std::string(argv[1]) == "--deployment-assets") ||
@@ -609,6 +663,7 @@ int main(int argc, char **argv) {
                 fs::path(argv[1]) / std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
             embedded(root);
             manual_slots(root / "manual");
+            viewport_slots(root / "viewport");
             deployment_boundaries();
         }
     } catch (const std::exception &error) {
