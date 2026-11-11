@@ -2,7 +2,7 @@
   "phase": 87,
   "date": "2026-11-11",
   "parent_commit": "1db319fd20f738700947a0e1752e6bbd9ff4a4e4",
-  "status": "Frame scheduling correction and actual lifecycle qualified; 20-sample visible-round measurement still running",
+  "status": "Frame scheduling/lifecycle/main install qualified; 20 ordinary visible rounds complete and QA restored",
   "issues": [
     "https://github.com/xxu29958-jpg/ew4-rebuild/issues/8",
     "https://github.com/xxu29958-jpg/ew4-rebuild/issues/5"
@@ -191,14 +191,12 @@
     "public_release": false
   },
   "pending": {
-    "performance_batch": "20 ordinary runs in existing QA; check actual process and batch-status.json before further input",
-    "process_file": "D:\\Codex-EW4\\20261110\\runtime87\\batch-process.json",
-    "status_file": "D:\\Codex-EW4\\20261110\\runtime87\\batch-status.json",
-    "qa_restoration": "Pending batch completion; 11 records protected in qa-protection.json; do not restore during an active run",
     "formal_limits": [
-      "P95 not reported yet",
-      "No physical target qualification or Owner threshold/signoff",
-      "Whole M4/goal remains incomplete"
+      "No Owner performance threshold or M4 signoff implied"
+    ],
+    "issues": [
+      "#8 remaining software-renderer frame cost and target threshold",
+      "#5 prior environment errors not explained by this batch"
     ]
   },
   "evidence_sha256": {
@@ -245,6 +243,513 @@
     "lifecycle/paused-prefix.log": "9db050f46b8ea8c8e8bf15825a67440d9676c19e702c81ae65fc1906093fa29b",
     "lifecycle/background-still.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
     "lifecycle/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
-    "lifecycle/old-schedule-same-result.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    "lifecycle/old-schedule-same-result.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "batch-status.json": "f5ed59ae01b4e3c647eaa2fa837dbc79085c6fbe69d4bb99ab5dc39f0c4a1584",
+    "batch-summary.json": "88183dade8b0dee0f349b7c1bf8a49d50838f4b8ac9998daceed5e14e27f9f18",
+    "qa-restoration.json": "027058ff334550ac06a1326e94d3be7927ab80e3f66c702458d9c93d75815641",
+    "finish_batch.py": "b20bf1f16683f1fc1c7252756505e8da5e3ed356012e88b26c670124409a2ca8",
+    "sample-01/measurement.json": "5460f8d5cec6c1f72e127cc3d8642bd65c79e1b0b252f9fd5496b446a8aa397c",
+    "sample-01/result.json": "bf7e53ba834fd72db65244e451229c76c44eecba220e57b9831181fd612981ec",
+    "sample-01/gfx.txt": "8a00b1d32de131568c9b2d24f3313bd228d5ea4a145c6ad25d10f4634c1f86c1",
+    "sample-01/memory-before.txt": "95b8eb1858199d7f8de35207d4ae7044651cd276ca607a9477a2f568bc678eb3",
+    "sample-01/memory-after.txt": "d03b8212e72b4806bd46b9a87a7cd2ae8936a408b2fa83f91609935aa75c440f",
+    "sample-01/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-01/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-01/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-01/instrumentation.log": "5c6da10df63a1baa15cd71e0c4e2ab9c50e2143b6970458283ebff5d8408ba21",
+    "sample-02/measurement.json": "329140e74b3651795331802922bce274bacea31fe4d52da6ff3b3e859d5d1601",
+    "sample-02/result.json": "7ebf3bde43b85253d04bd1c3b7be308cc1879f5721179391003e70b491116f04",
+    "sample-02/gfx.txt": "d06e7382890d1c8b29877a670e406a58d2af38fb17aa825873714e6dd55b25d0",
+    "sample-02/memory-before.txt": "d77d83a7af38ac7244551659cf63b4f276b6b0b69c0e9407b55cacb7993d36c9",
+    "sample-02/memory-after.txt": "290709d2e783254e0b7d04c860ef08c55d6878ee65160f9c1a42153101f5c138",
+    "sample-02/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-02/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-02/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-02/instrumentation.log": "ad4a5d65471c6bebfc5b7a42c56cc264d19a13c40da59597d992e508be2f0785",
+    "sample-03/measurement.json": "f7d80fce19f83ceca92c1030dd59efa4d194184d3d785ebde8912e2a462a0f94",
+    "sample-03/result.json": "3b5b18fe8f6da7cc2a0ecef7fc0f44e162cf2213781ba9bf8e190bf767578829",
+    "sample-03/gfx.txt": "19c31d4460c5da615619ec709ccecfc56e78cd69bb2b82e044484829b916fb1b",
+    "sample-03/memory-before.txt": "ca88609fd54dcf1d666ab20dd6dfd3e196e3040a8d54ba653112f373179cbd73",
+    "sample-03/memory-after.txt": "828ff9d69c931900337d33c4dba74654a3dd05b87dddc6118544c651f1161760",
+    "sample-03/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-03/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-03/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-03/instrumentation.log": "59d6f8a655d2cdb74c01ec8597c775e0cf2c96eb4a3133ada453d6d6ab8a8b57",
+    "sample-04/measurement.json": "3b2196712e49e1849999e38009e59678b6bacc7d29b9432446cae6cdc0f6ea0c",
+    "sample-04/result.json": "7141226c7a85e3097be3d5fec4207d73920c633b870d333d948f9e3a3c12fede",
+    "sample-04/gfx.txt": "a3426eb2277a0b09ed5499dee6468dd9f32e531d441dff3017270dd9f9092dfa",
+    "sample-04/memory-before.txt": "8393849cc460531103638fa5d8200ba12c6e143b148ba8907b99c668e848890c",
+    "sample-04/memory-after.txt": "2f77225af7f027edced1e3a929c5049aeed46021ec330300583181dd292665a0",
+    "sample-04/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-04/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-04/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-04/instrumentation.log": "dd35eb4cc1eaf5d81a01e847b1b90a015c0f2f076a8de7ad4eb6b3e1a4ceed96",
+    "sample-05/measurement.json": "81fc146641c0c96e15a7e25515d78972a1b59c270fc4a9ed476ef139f2da0cbb",
+    "sample-05/result.json": "271fba09bf5fea2054003a3ec8c50b32fd78ad5683002284ce6a40503a316136",
+    "sample-05/gfx.txt": "c0f63a3fd1bbb4ee8ba2d5134969a645b9e4ab36886d136d4e27f94772e51c73",
+    "sample-05/memory-before.txt": "1c9c96e9ee64ead5966860001d644d8710397c3c2e48f694e9fa00cd0fc25ee6",
+    "sample-05/memory-after.txt": "643a4e3031f45d577f55a62536695db007238254a7783810b6a455d60d19be01",
+    "sample-05/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-05/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-05/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-05/instrumentation.log": "29860282bd629577441359317c79d6cb72bff7b597a819568ab66eda4cb5d4bc",
+    "sample-06/measurement.json": "e3244fab417a082192841cd8d127f47f3beac65474ebe7355a1c1327aaf4a835",
+    "sample-06/result.json": "e6a294fb7c2d4d14840d912819111efdc3fc00a6d402377ddeeaddd3e1d19ccb",
+    "sample-06/gfx.txt": "cb712058f215ce9e459f5cfcbd0a943ed2215f587f258330c3e78ac2bfc6c8c2",
+    "sample-06/memory-before.txt": "2d82a51539ec55ca2884ba88945a5e957db2bbfe3bbb12bf0ba3f8bb78e23410",
+    "sample-06/memory-after.txt": "6f6c3f33ac7e02a7fa0f94bac919801fd228c34bc3fecd5d47dfa45e633f6aec",
+    "sample-06/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-06/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-06/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-06/instrumentation.log": "483b1789c3a84e222b52eb1f6a0c1cc8af6df7cb0a39959cfe4e5912cb661942",
+    "sample-07/measurement.json": "8433a7b21f65bc9c224b1f06721f06d860ec92e8facde118cf0c8670c7d8e7dd",
+    "sample-07/result.json": "1f2ae879f21ed4f2c1a8fbb5d9010c7f320fd99a860a0e159c6acac24adb3a7c",
+    "sample-07/gfx.txt": "b650f7982a9a222b69ec3d9a9e84d739c4c66c16bfb82e8808fdd10ca3f71993",
+    "sample-07/memory-before.txt": "60dced87c4b901857cd77e9316bbe66bcb4cf8116b907d5021b7c8e9ba7a5b0e",
+    "sample-07/memory-after.txt": "0f22373c6a109074a10d7c9a7c65a914f228e86d6a2d23da4224d8542e297bbe",
+    "sample-07/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-07/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-07/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-07/instrumentation.log": "ab45876b46ea2b3861f633c97326e6f56efcb1f86ee97bdfdd2342666c1b5788",
+    "sample-08/measurement.json": "1768347cbb3f0240b54b26611b10930acb59a3e76a92432a9f0a7c1aeeb5c6a9",
+    "sample-08/result.json": "1d97afc1b333ec2fb74aa38759d42fdb7382e66cd3ae454f244df8912471653b",
+    "sample-08/gfx.txt": "80f11c950ed8b6f087b23eeaa9c1b0838bb8be2ce4ba0e433e2ec6e84ddc1749",
+    "sample-08/memory-before.txt": "afefc5386519094df4887ab305e6a2c1baa4822830356717d673d8deba594791",
+    "sample-08/memory-after.txt": "cf04ea63cea7784f7c344c3fefd723c43fadf1fb62d0062b327e12ae3a23a0e3",
+    "sample-08/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-08/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-08/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-08/instrumentation.log": "6dd68bcae6ba925d430940b2e8e045150d37f2b9f648cab30e8a055b237d9cda",
+    "sample-09/measurement.json": "e85c3d49e2b59f2f602c4b49a64266e6df692c126e0185610e29bc33b07454f3",
+    "sample-09/result.json": "0ef4c1ef9d578dce89b23c30b970fbf88bd16596ca1a99e7164c060f61a71dbb",
+    "sample-09/gfx.txt": "c492c15c73b89d122e417819b130b81a9c5340e48c5eb392d7569957aaf1002f",
+    "sample-09/memory-before.txt": "762491636cbb823f8ee57b5cc1b8612c78704e506ad1fa067f9ab948a1fd9cd2",
+    "sample-09/memory-after.txt": "22873b3d41bad875669b8a4c35ec14bb7b1a3a24157c47973157908f39548697",
+    "sample-09/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-09/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-09/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-09/instrumentation.log": "946e5afd9b69715719018ad227aae5cb75c2cf3875518af6c857dd2c3f1ecd9c",
+    "sample-10/measurement.json": "9324090cdf7c84c17074a7796c7ecbb424e6039122a1ca1f4852ae5597ffb2ca",
+    "sample-10/result.json": "d51728785ac386db4c4b2088a1e771672c78cbe34aa9d195ec8797b3762f7cbb",
+    "sample-10/gfx.txt": "efde88d7958bbd13bb7854629270ec8c6f8240f7b0d57040a211ba1729fbb248",
+    "sample-10/memory-before.txt": "f888033f5614f0a7a486b06bfa2be5b98ea3ed1b0e2080f38f55a1fb1ed65d58",
+    "sample-10/memory-after.txt": "cced7b85908046db33342d8a0b92818f237cfe11a5683633ad7a0c6fab72509d",
+    "sample-10/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-10/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-10/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-10/instrumentation.log": "a01fec182c655498a7cf990db83c111266888729e43c17b7c221b657db60278e",
+    "sample-11/measurement.json": "243d89af4944ddad00ecd65ff9752824cecb5ac5aca6fb98f196aa85df56a9e4",
+    "sample-11/result.json": "924c2b19eae4a229859e7b6e0029e6c1905547ac2eab4409e99c3a2be5333cbe",
+    "sample-11/gfx.txt": "cc0fe662506522d1275cb7ebaeed986d03cce2354c04a9155bb342866f61afc9",
+    "sample-11/memory-before.txt": "f0f174561a895f1c96d08224d7d6090d2675d8c797ea4790486d538873af2779",
+    "sample-11/memory-after.txt": "07458049c04b1d5cb278eedd3214cebbfe3f3895da5585fc603ad37819f2adbf",
+    "sample-11/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-11/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-11/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-11/instrumentation.log": "444d1acdb494419f48344b90141f9eb75b3ab571bf362ce7a602d1e85ff8db19",
+    "sample-12/measurement.json": "766d48b9ba66d07c23c0cb709c4f750cfc14d9bbc2f6bfffb428baf8511f06f1",
+    "sample-12/result.json": "a04bf1579aa2861d128e29956dee814c801463a6d038729d81ef76c768cfca43",
+    "sample-12/gfx.txt": "e664b107b8fb7db8947303ae2936b124ea204178c46cd19ad57de96bf940c033",
+    "sample-12/memory-before.txt": "e7d699957186e69301c30908b4398104b6cd8beea484504ee7b8a6a920791519",
+    "sample-12/memory-after.txt": "4d790173a717eb9be86ab23875eb9ca08287edc01fbfa2b7b6901ae36d5c6d09",
+    "sample-12/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-12/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-12/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-12/instrumentation.log": "a5ce09b2c2353a4f327da2396b8c84a7cd0d23c95360a5884b9621d631a2fa6b",
+    "sample-13/measurement.json": "b2f7628894aa73184d3d7dad6390c87613c8d9559da1afdee197cd821867881d",
+    "sample-13/result.json": "a3dcc06c6269617bcddec4a954f1c50bc9a07767f6ab310566d48e64e0ccedc4",
+    "sample-13/gfx.txt": "37e2b6c7ced39a2201f802a365cafc567d5bb9a3c8a3acc343d737f280106832",
+    "sample-13/memory-before.txt": "0fda47b3831cd510950b16f02bfd478210b12988a17e5d6241e00b82752b65a1",
+    "sample-13/memory-after.txt": "81c5f3bbebfed0c53200d3c6b0b4ff86c00c9da0ad3e25a0ebbbdefc55e13e26",
+    "sample-13/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-13/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-13/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-13/instrumentation.log": "3270dc3a2822dde7f3b92dc286d5b2112f96c7a63431a7b9547ec8b0f8a4dc81",
+    "sample-14/measurement.json": "faeac0ba9eba44c54b6b2aa473f79aebc880c4594793811210b349f352d17db3",
+    "sample-14/result.json": "da2b4cb5009ef0185f804e04d380a474d09669c6996db199139bdf04d00e1d1a",
+    "sample-14/gfx.txt": "2055ce5dd7e0a8a4a913158ca5ff8ac1e30c5d7d290ce7ebced844b6b1c2e57f",
+    "sample-14/memory-before.txt": "616336d5d5788b656fad0d67090e177591208ce9fe677364788190d1fd9fe88a",
+    "sample-14/memory-after.txt": "29ad690c99637ca465c12aed5571dfa9969a8b673cc59424109306d4f23333f5",
+    "sample-14/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-14/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-14/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-14/instrumentation.log": "2f222d623b8303d33840042b5690bd73d6d264bfc1c8f27b4e5e3115700f39d4",
+    "sample-15/measurement.json": "0ae7f8e2fe3e715321ec44b2c7f9e17e46b6e16305bbf93a452f2ae194b492e3",
+    "sample-15/result.json": "03b646a27ebb210cc6a6eb08885c74fb4d89a2d361aa0a3d66617fa2ee24f41f",
+    "sample-15/gfx.txt": "610e99d1fe8abf4f3294cda91d71c163112502ba82db43116ee51eded68a6fd8",
+    "sample-15/memory-before.txt": "23b9969d9bca49fa83cffdf3174e95d4a01bd56109551917db262b396f90700b",
+    "sample-15/memory-after.txt": "ab740411516b0bb202053af342ec03fefb635e23abfbad876756c26ab1fe7a11",
+    "sample-15/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-15/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-15/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-15/instrumentation.log": "5f8f87e4f59d53852d63e6e00cb130612a388ba13519969e325a3f36715c5da8",
+    "sample-16/measurement.json": "4b9830e7223fa4236420944c2791e9902c37d46dcb24a3b87f3383abb7c9d11a",
+    "sample-16/result.json": "6c8f93228264d5b1755a966ca00af348a30a7ce3e85d628abd94bbc4d689448d",
+    "sample-16/gfx.txt": "d25064b07e818aabd646ced4abc3896ec70ef5cb7bf493bdf1e6f07ed199716c",
+    "sample-16/memory-before.txt": "d776615d5e7777ceb70b86a1eb7cfa0da5d69867fac5ed4e57b181be989ffa5c",
+    "sample-16/memory-after.txt": "b95ff78a7634bca853d90cafbcbbd961dfdc88851cfb5c831e0af83cb8831d0d",
+    "sample-16/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-16/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-16/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-16/instrumentation.log": "22b23d778ca7fe277363f2db7333a4a2dc639ad0c6c404db867522d7d5db0306",
+    "sample-17/measurement.json": "5fd044ee59f6ca7f2e1a7a0eb513f0ff78f01efb4dc3e3ec7d1c5634d776e1a0",
+    "sample-17/result.json": "187b167c3101d396767cbbd86b4287c3f771160323a1ba8c9999dbe3f37c414b",
+    "sample-17/gfx.txt": "b7af778c1c1131bb8cc366c0be578b72d23aabeb8ab37d5f61422512eaee8d66",
+    "sample-17/memory-before.txt": "5676dcd467888438c4afb8a7fe26682b6db5d9f594a3f392fa0d9d37f02dee82",
+    "sample-17/memory-after.txt": "66f0bf88fc3e83ed8ee11496865d8e11f30a0bedcd500445fa38f8336803967d",
+    "sample-17/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-17/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-17/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-17/instrumentation.log": "531af782d4f3199f8a3827ffe71f7e7640ca6ceb39182f71d534a5089c2647c2",
+    "sample-18/measurement.json": "7b37abe99a4b1c1520ce6cfa07f630d21e074299d1309d1058f89913dcfc42b5",
+    "sample-18/result.json": "2584a625175f38813329a863e8d8b543ae485a5040e9e69ade6109504a3642d5",
+    "sample-18/gfx.txt": "886c121c59a7c15ca7f44f775eda8090a2ddb45f9736db54fcf62043cc17c290",
+    "sample-18/memory-before.txt": "68b8ec4b1bc57ff9c007c1697d8d1ccedea92ee5ab3de9f44f3236fcd155629f",
+    "sample-18/memory-after.txt": "5793bdb3dceebb838efbb9c6c083ad58d2f6f7696c20369b4183710c607c3c95",
+    "sample-18/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-18/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-18/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-18/instrumentation.log": "bc39ad18ea74febbeddbe3b3c7761f453f7df1549f10af1da4e29db655e2929b",
+    "sample-19/measurement.json": "1a0b7fb34d341811166083c0faec84d4c2da58afd0b554b2adedd699d2dada0e",
+    "sample-19/result.json": "2c4461b4c1cd23fdcdbd714256a4b12007f9574042cf1505760bc0a0cb8a2c4b",
+    "sample-19/gfx.txt": "22aa8dd27226e65c740f62e658ff0bf818b15e689b1a1cd730d10b7f9c78263d",
+    "sample-19/memory-before.txt": "b47b59e9a4fc7c4ab2e01025a3f1266666c7efac19ef3da28bd84ef3882e448c",
+    "sample-19/memory-after.txt": "941d3e6bbd640d3beca9aec33afefab14399b04cbd819c216773dc104ec2ae53",
+    "sample-19/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-19/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-19/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-19/instrumentation.log": "ac5c36166609ef39088ff12b6740a38b8d3bf3f0bbdbfee775a71e2e46bad057",
+    "sample-20/measurement.json": "bb2f84864938680c0a7494ce0a6c094a9ab010898e6191c0d2717123ef22358e",
+    "sample-20/result.json": "262d29834ff190d4de6c65e4a2a253528da1d013a76b1ffad40d6e0b0458f049",
+    "sample-20/gfx.txt": "a28f31a8391081ceee70f30a56114773cd7e88d218bdf3c326dfb2f9dcd7bb83",
+    "sample-20/memory-before.txt": "ec06762632baebb7de2d32082243466b617e29b240516519a13f32cf9d9519eb",
+    "sample-20/memory-after.txt": "cecba10bb8e896383f6c46cb6a6924aab564d0e8e8118505b595a4307392fd99",
+    "sample-20/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "sample-20/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "sample-20/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "sample-20/instrumentation.log": "c59037c08fd254fa591649691fe917118e6d06cd76ef77a5c13f13058dae44c6"
+  },
+  "performance_batch": {
+    "samples": [
+      {
+        "name": "sample-01",
+        "wall_seconds": 67.3372909,
+        "gfx_frame_p95_ms": 53,
+        "pss_kib": 201282,
+        "phase_seconds": {
+          "input_delivery": 0.0212503,
+          "submitted_transaction": 2.8272479,
+          "scheduled_or_idle": 8.6832085,
+          "presentation": 55.7074319,
+          "prompt_wait": 0.0981523
+        },
+        "max_observer_gap_ms": 98.1523
+      },
+      {
+        "name": "sample-02",
+        "wall_seconds": 67.2798952,
+        "gfx_frame_p95_ms": 57,
+        "pss_kib": 181148,
+        "phase_seconds": {
+          "input_delivery": 0.0398381,
+          "scheduled_or_idle": 8.615466,
+          "submitted_transaction": 2.8065,
+          "presentation": 55.7084387,
+          "prompt_wait": 0.1096524
+        },
+        "max_observer_gap_ms": 109.6524
+      },
+      {
+        "name": "sample-03",
+        "wall_seconds": 67.7986491,
+        "gfx_frame_p95_ms": 57,
+        "pss_kib": 203502,
+        "phase_seconds": {
+          "input_delivery": 0.025254,
+          "submitted_transaction": 3.232713,
+          "scheduled_or_idle": 8.6692879,
+          "presentation": 55.7717418,
+          "prompt_wait": 0.0996524
+        },
+        "max_observer_gap_ms": 108.9653
+      },
+      {
+        "name": "sample-04",
+        "wall_seconds": 67.0411158,
+        "gfx_frame_p95_ms": 53,
+        "pss_kib": 196060,
+        "phase_seconds": {
+          "input_delivery": 0.1126982,
+          "scheduled_or_idle": 8.654775,
+          "submitted_transaction": 2.6282685,
+          "presentation": 55.5064219,
+          "prompt_wait": 0.1389522
+        },
+        "max_observer_gap_ms": 138.9522
+      },
+      {
+        "name": "sample-05",
+        "wall_seconds": 67.0882482,
+        "gfx_frame_p95_ms": 53,
+        "pss_kib": 182740,
+        "phase_seconds": {
+          "input_delivery": 0.116109,
+          "scheduled_or_idle": 8.7075989,
+          "submitted_transaction": 2.4726863,
+          "presentation": 55.6893059,
+          "prompt_wait": 0.1025481
+        },
+        "max_observer_gap_ms": 116.109
+      },
+      {
+        "name": "sample-06",
+        "wall_seconds": 67.0874388,
+        "gfx_frame_p95_ms": 53,
+        "pss_kib": 180726,
+        "phase_seconds": {
+          "input_delivery": 0.0267961,
+          "submitted_transaction": 2.413439,
+          "scheduled_or_idle": 8.820051,
+          "presentation": 55.7281483,
+          "prompt_wait": 0.0990044
+        },
+        "max_observer_gap_ms": 99.0044
+      },
+      {
+        "name": "sample-07",
+        "wall_seconds": 67.3509331,
+        "gfx_frame_p95_ms": 53,
+        "pss_kib": 186337,
+        "phase_seconds": {
+          "input_delivery": 0.0811376,
+          "scheduled_or_idle": 8.8000002,
+          "presentation": 55.7252735,
+          "submitted_transaction": 2.6363836,
+          "prompt_wait": 0.1081382
+        },
+        "max_observer_gap_ms": 108.1382
+      },
+      {
+        "name": "sample-08",
+        "wall_seconds": 67.2911645,
+        "gfx_frame_p95_ms": 53,
+        "pss_kib": 187966,
+        "phase_seconds": {
+          "input_delivery": 0.0348872,
+          "scheduled_or_idle": 8.7983488,
+          "submitted_transaction": 2.7589502,
+          "presentation": 55.5959476,
+          "prompt_wait": 0.1030307
+        },
+        "max_observer_gap_ms": 103.0307
+      },
+      {
+        "name": "sample-09",
+        "wall_seconds": 68.9653915,
+        "gfx_frame_p95_ms": 65,
+        "pss_kib": 195315,
+        "phase_seconds": {
+          "input_delivery": 0.0347328,
+          "submitted_transaction": 3.7817919,
+          "scheduled_or_idle": 9.2261001,
+          "presentation": 55.8140788,
+          "prompt_wait": 0.1086879
+        },
+        "max_observer_gap_ms": 108.6879
+      },
+      {
+        "name": "sample-10",
+        "wall_seconds": 69.1143768,
+        "gfx_frame_p95_ms": 61,
+        "pss_kib": 192322,
+        "phase_seconds": {
+          "input_delivery": 0.1089957,
+          "submitted_transaction": 3.8417628,
+          "scheduled_or_idle": 9.2064631,
+          "presentation": 55.8460329,
+          "prompt_wait": 0.1111223
+        },
+        "max_observer_gap_ms": 111.1223
+      },
+      {
+        "name": "sample-11",
+        "wall_seconds": 67.960667,
+        "gfx_frame_p95_ms": 57,
+        "pss_kib": 201472,
+        "phase_seconds": {
+          "input_delivery": 0.1117316,
+          "scheduled_or_idle": 9.2143654,
+          "submitted_transaction": 2.7662594,
+          "presentation": 55.7616974,
+          "prompt_wait": 0.1066132
+        },
+        "max_observer_gap_ms": 111.7316
+      },
+      {
+        "name": "sample-12",
+        "wall_seconds": 69.0919465,
+        "gfx_frame_p95_ms": 61,
+        "pss_kib": 188038,
+        "phase_seconds": {
+          "input_delivery": 0.0361079,
+          "submitted_transaction": 3.7137294,
+          "scheduled_or_idle": 9.3553948,
+          "presentation": 55.8828219,
+          "prompt_wait": 0.1038925
+        },
+        "max_observer_gap_ms": 103.8925
+      },
+      {
+        "name": "sample-13",
+        "wall_seconds": 68.6967591,
+        "gfx_frame_p95_ms": 57,
+        "pss_kib": 195665,
+        "phase_seconds": {
+          "input_delivery": 0.1193544,
+          "scheduled_or_idle": 9.2989462,
+          "submitted_transaction": 3.2339381,
+          "presentation": 55.9424471,
+          "prompt_wait": 0.1020733
+        },
+        "max_observer_gap_ms": 119.3544
+      },
+      {
+        "name": "sample-14",
+        "wall_seconds": 68.0327554,
+        "gfx_frame_p95_ms": 57,
+        "pss_kib": 181862,
+        "phase_seconds": {
+          "input_delivery": 0.0948067,
+          "scheduled_or_idle": 9.2245146,
+          "submitted_transaction": 2.9125822,
+          "presentation": 55.6881946,
+          "prompt_wait": 0.1126573
+        },
+        "max_observer_gap_ms": 112.6573
+      },
+      {
+        "name": "sample-15",
+        "wall_seconds": 68.1388475,
+        "gfx_frame_p95_ms": 57,
+        "pss_kib": 180751,
+        "phase_seconds": {
+          "input_delivery": 0.0336512,
+          "scheduled_or_idle": 9.2295233,
+          "submitted_transaction": 2.9337645,
+          "presentation": 55.8372971,
+          "prompt_wait": 0.1046114
+        },
+        "max_observer_gap_ms": 104.6114
+      },
+      {
+        "name": "sample-16",
+        "wall_seconds": 68.404723,
+        "gfx_frame_p95_ms": 57,
+        "pss_kib": 191366,
+        "phase_seconds": {
+          "input_delivery": 0.0295975,
+          "submitted_transaction": 3.3262987,
+          "scheduled_or_idle": 9.0913434,
+          "presentation": 55.8515636,
+          "prompt_wait": 0.1059198
+        },
+        "max_observer_gap_ms": 105.9198
+      },
+      {
+        "name": "sample-17",
+        "wall_seconds": 68.7715213,
+        "gfx_frame_p95_ms": 61,
+        "pss_kib": 188293,
+        "phase_seconds": {
+          "input_delivery": 0.0348836,
+          "submitted_transaction": 3.6357591,
+          "scheduled_or_idle": 9.1425528,
+          "presentation": 55.8526051,
+          "prompt_wait": 0.1057207
+        },
+        "max_observer_gap_ms": 107.6748
+      },
+      {
+        "name": "sample-18",
+        "wall_seconds": 69.5723043,
+        "gfx_frame_p95_ms": 61,
+        "pss_kib": 189825,
+        "phase_seconds": {
+          "input_delivery": 0.0405293,
+          "submitted_transaction": 4.3224416,
+          "scheduled_or_idle": 9.1728155,
+          "presentation": 55.9298316,
+          "prompt_wait": 0.1066863
+        },
+        "max_observer_gap_ms": 106.6863
+      },
+      {
+        "name": "sample-19",
+        "wall_seconds": 68.3463528,
+        "gfx_frame_p95_ms": 57,
+        "pss_kib": 189183,
+        "phase_seconds": {
+          "input_delivery": 0.0363674,
+          "submitted_transaction": 3.2625999,
+          "scheduled_or_idle": 9.1729518,
+          "presentation": 55.7743988,
+          "prompt_wait": 0.1000349
+        },
+        "max_observer_gap_ms": 100.0349
+      },
+      {
+        "name": "sample-20",
+        "wall_seconds": 67.8438796,
+        "gfx_frame_p95_ms": 57,
+        "pss_kib": 187562,
+        "phase_seconds": {
+          "input_delivery": 0.0330677,
+          "submitted_transaction": 2.856726,
+          "scheduled_or_idle": 8.8095523,
+          "presentation": 56.0424971,
+          "prompt_wait": 0.1020365
+        },
+        "max_observer_gap_ms": 102.0365
+      }
+    ],
+    "count": 20,
+    "percentile_method": "nearest rank: sorted index ceil(0.95*20)-1=18",
+    "p95_seconds": 69.1143768,
+    "median_seconds": 67.9967112,
+    "min_seconds": 67.0411158,
+    "max_seconds": 69.5723043,
+    "gfx_frame_p95_range_ms": [
+      53,
+      65
+    ],
+    "pss_after_range_kib": [
+      180726,
+      203502
+    ],
+    "phases_mean_seconds": {
+      "input_delivery": 0.058589814999999996,
+      "submitted_transaction": 3.118192105,
+      "scheduled_or_idle": 8.99466298,
+      "presentation": 55.78280878,
+      "prompt_wait": 0.10645934
+    },
+    "all_complete_careers_match": true,
+    "ai_ticks_each": 388,
+    "system_error_matches": 0,
+    "configuration": "API36 x86_64 software emulator 5586, 640x320, speed5, music0/sound0/gridFalse; same copied France round2 cold-entry seed each run",
+    "limitations": [
+      "Controlled repeated fixture, not 20 natural starts or physical-device results",
+      "Wall-phase observations are not CPU profiling; frame P95 is separate from round P95",
+      "Single pre/post pair is not a before/after P95 comparison",
+      "No Owner performance threshold or M4 signoff implied"
+    ]
+  },
+  "qa_restoration": {
+    "protected_files": 11,
+    "all_restored": true,
+    "extra_test_records_removed": [],
+    "driver_stopped": true,
+    "app_stopped": true,
+    "owner": "10222:10222"
   }
 }
