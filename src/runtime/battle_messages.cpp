@@ -10,6 +10,17 @@ void request(GameState &state, const rules::CombatDefinitions &definitions,
     return;
   state.turn.prompt = rules::TurnPrompt::dialogue;
   state.turn.dialogue = id;
+  state.turn.quote.reset();
+  state.turn.eliminated_country.reset();
+}
+void request(GameState &state, const rules::CombatDefinitions &definitions,
+             const rules::CommanderQuoteRequest &quote) {
+  if (!definitions.commanders.contains(quote.commander))
+    return;
+  state.turn.prompt = rules::TurnPrompt::commander_quote;
+  state.turn.quote = quote;
+  state.turn.dialogue.reset();
+  state.turn.eliminated_country.reset();
 }
 } // namespace
 std::optional<std::int32_t> pending_country_elimination(const GameState &state) {
@@ -36,12 +47,17 @@ void present_action_dialogue(GameState &state,
                              const rules::MovementResult &result) {
   for (int id : result.dialogue_requests)
     request(state, definitions, id);
+  for (const auto &quote : result.quotes)
+    request(state, definitions, quote);
 }
 void present_action_dialogue(GameState &state,
                              const rules::CombatDefinitions &definitions,
                              const rules::AttackResult &result) {
-  for (const auto &step : result.damage_steps)
+  for (const auto &step : result.damage_steps) {
     for (int id : step.result.dialogue_requests)
       request(state, definitions, id);
+    for (const auto &quote : step.result.quotes)
+      request(state, definitions, quote);
+  }
 }
 } // namespace ew4::runtime

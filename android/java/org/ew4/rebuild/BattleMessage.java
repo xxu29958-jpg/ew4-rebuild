@@ -40,7 +40,7 @@ final class BattleMessage extends Dialog {
     this.state = state;
     this.commanderName = commanderName;
     report = state.optJSONObject("battleReport");
-    talk = outcomeTalk || state.optInt("prompt") == 2;
+    talk = outcomeTalk || state.optInt("prompt") == 2 || state.optInt("prompt") == 4;
     elimination = state.optInt("prompt") == 3;
     dialogue = state.optJSONObject(outcomeTalk ? "resultDialogue" : "promptDialogue");
     result = state.optInt("ended", -1) >= 0 && state.optInt("prompt") == 0;
@@ -61,7 +61,7 @@ final class BattleMessage extends Dialog {
     setCanceledOnTouchOutside(false);
     panel = new FrameLayout(owner);
     if (talk) {
-      add((outcomeTalk ? "战后对白" : "剧情 " + dialogue.getInt("id")) + " " +
+      add((outcomeTalk ? "战后对白" : dialogue.has("id") ? "剧情 " + dialogue.getInt("id") : "将领发言") + " " +
               commanderName.apply(dialogue.getInt("commander")) + " " +
               dialogue.optString("text", state.optString("promptText")) + " 点击继续",
           0, 0, width, height, this::drawTalk, proceed);

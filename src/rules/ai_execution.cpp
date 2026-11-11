@@ -28,7 +28,7 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
     switch (command.kind) {
     case AiCommandKind::move: {
         auto result = execute_movement(position, definitions, command.country, command.source, command.target,
-                                       battle, random, command.instant, &headquarters);
+                                       battle, random, platform, command.instant, &headquarters);
         if (result.status == MovementStatus::commander_capture_required) {
             throw std::invalid_argument("AI move requires unsupported headquarters capture progression");
         }

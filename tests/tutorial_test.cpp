@@ -90,7 +90,7 @@ int main(int argc, char **argv) {
                            destinations.end()) {
                     std::cout << "move " << selected << " -> " << wait.id << '\n';
                     auto result = rules::execute_movement(game.position, catalog.definitions, country,
-                                                          selected, wait.id, game.battle, game.battle_random,
+                                                          selected, wait.id, game.battle, game.battle_random, game.platform_random,
                                                           false, &game.headquarters);
                     require(result.status == rules::MovementStatus::applied, "Tutorial movement rejected");
                     undo = result.undo;

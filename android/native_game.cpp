@@ -649,7 +649,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
                 auto candidate = s;
                 const auto result = execute_movement(candidate.position, catalog.definitions,
                     candidate.turn.current_country, selected, value, candidate.battle,
-                    candidate.battle_random, false, &candidate.headquarters);
+                    candidate.battle_random, candidate.platform_random, false, &candidate.headquarters);
                 if (result.status != MovementStatus::applied)
                     throw std::runtime_error("此移动尚无法结算，原局面已保留");
                 runtime::present_action_dialogue(candidate, catalog.definitions, result);
@@ -1213,6 +1213,14 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
             prompt = label("desc_dialogue " + std::to_string(d.text_id));
             out << ",\"promptDialogue\":{\"id\":" << *s.turn.dialogue << ",\"commander\":" << d.commander
                 << ",\"left\":" << (d.left ? "true" : "false") << '}';
+        }
+        else if (s.turn.quote) {
+            const auto &quote = *s.turn.quote;
+            const char *prefix = quote.kind == CommanderQuoteKind::death ? "desc_retreat "
+                : quote.kind == CommanderQuoteKind::kill ? "desc_destroy enemy " : "desc_occupy ";
+            prompt = label(std::string(prefix) + std::to_string(quote.variant));
+            out << ",\"promptDialogue\":{\"commander\":" << quote.commander
+                << ",\"left\":true}";
         }
         else if (s.turn.eliminated_country) {
             const auto &eliminated = s.position.countries.at(*s.turn.eliminated_country);

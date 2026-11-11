@@ -2,6 +2,7 @@
 
 #include "rules/battle_outcome.hpp"
 #include "rules/country_turn.hpp"
+#include "rules/commander_quote.hpp"
 
 namespace ew4::rules {
 
@@ -20,13 +21,14 @@ RoundEventBatch process_round_events(CombatSnapshot& position, const CombatDefin
 std::optional<std::int32_t> report_next_elimination(CombatSnapshot& position,
                                                   const BattleRulesContext& battle, bool instant);
 
-enum class TurnPrompt { none, round_notice, dialogue, country_eliminated };
+enum class TurnPrompt { none, round_notice, dialogue, country_eliminated, commander_quote };
 struct BattleTurnCursor {
     bool operator==(const BattleTurnCursor&) const = default;
     std::int32_t current_country = -1; // Record ordinal, not relationship group.
     TurnPrompt prompt = TurnPrompt::none;
     std::optional<std::int32_t> dialogue{};
     std::optional<std::int32_t> eliminated_country{};
+    std::optional<CommanderQuoteRequest> quote{};
 };
 struct BattleTurnAdvance {
     bool round_advanced = false;

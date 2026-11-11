@@ -42,8 +42,9 @@ void natural(char** argv) {
     auto position = content::initialize_combat_snapshot(saved.battle,world,catalog);
     auto battle = content::initialize_battle_rules(saved.battle,static_cast<int>(saved.header.game_mode),static_cast<int>(saved.header.game_round));
     BattleRandom random;
+    ew4::rules::PlatformRandom random_platform;
     for (const auto [source,target] : {std::pair{2786,2943},std::pair{2953,2955}}) {
-        require(execute_movement(position,catalog.definitions,0,source,target,battle,random).status == MovementStatus::applied,
+        require(execute_movement(position,catalog.definitions,0,source,target,battle,random, random_platform).status == MovementStatus::applied,
                 "Natural initial movements failed");
     }
     std::ifstream input(argv[1]);expect(input,"EW4-NATURAL-ECONOMY");equal(read<int>(input),1,"Natural format");

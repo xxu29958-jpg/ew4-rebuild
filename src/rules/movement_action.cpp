@@ -50,7 +50,8 @@ bool capture_event(CombatSnapshot& position, const CombatDefinitions& definition
 }
 
 void capture_followup(CombatSnapshot& position, int destination, int former_owner, int active_country,
-                      bool event_executed, bool instant, BattleRandom& random, MovementResult& result) {
+                      bool event_executed, bool instant, int game_mode, BattleRandom& random,
+                      PlatformRandom& platform_random, MovementResult& result) {
     auto& former = position.countries.at(former_owner);
     const auto& active = position.countries.at(active_country);
     const auto& tile = position.tiles.at(static_cast<std::size_t>(destination));
@@ -82,13 +83,21 @@ void capture_followup(CombatSnapshot& position, int destination, int former_owne
     const bool major = (building.type == 0 && building.level > 3)
                        || (building.type == 1 && building.level > 2)
                        || (building.type == 2 && building.level > 1);
-    if (major && random.draw(100) <= 19) result.commander_quote = tile.unit->commander->definition_id;
+    if (major && random.draw(100) <= 19) {
+        result.commander_quote = tile.unit->commander->definition_id;
+        // The trigger roll still occurs in tutorials; country 5a4b0 then
+        // suppresses the shared rand draw and SceneTalk in modes 3/4.
+        if (game_mode != 3 && game_mode != 4)
+            result.quotes.push_back({CommanderQuoteKind::capture, active_country,
+                                     *result.commander_quote, platform_random.draw(6) + 1});
+    }
 }
 }
 
 MovementResult execute_movement(CombatSnapshot& position, const CombatDefinitions& definitions,
                                 int active_country, int source, int destination,
-                                BattleRulesContext& battle, BattleRandom& random, bool instant, HeadquartersState* headquarters) {
+                                BattleRulesContext& battle, BattleRandom& random, PlatformRandom& platform_random,
+                                bool instant, HeadquartersState* headquarters) {
     validate_territory_order(position);
     position.grid.require_tile(source);
     position.grid.require_tile(destination);
@@ -112,6 +121,7 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     auto next_headquarters = headquarters ? *headquarters : HeadquartersState{};
     auto next_battle = battle;
     auto next_random = random;
+    auto next_platform = platform_random;
     MovementResult result{MovementStatus::applied, path};
     auto moving = std::move(*next.tiles.at(static_cast<std::size_t>(source)).unit);
     auto& departure = next.tiles.at(static_cast<std::size_t>(source));
@@ -182,7 +192,8 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
             const bool event_executed = capture_event(next,definitions,destination,*former_owner,
                                                        active_country,next_battle,next_random,result);
             if (next_battle.game_mode != 3 && !defeated) {
-                capture_followup(next,destination,*former_owner,active_country,event_executed,instant,next_random,result);
+                capture_followup(next,destination,*former_owner,active_country,event_executed,instant,
+                                 next_battle.game_mode,next_random,next_platform,result);
             }
         }
     } else
@@ -200,6 +211,7 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     position = std::move(next);
     battle = std::move(next_battle);
     random = next_random;
+    platform_random = next_platform;
     if(headquarters) *headquarters=std::move(next_headquarters);
     if (undo_allowed)
         result.undo = std::move(undo);

@@ -397,9 +397,10 @@ void embedded() {
     auto victory = p;
     auto victory_battle = battle;
     auto victory_rng = rng;
+    auto victory_rng_platform = platform;
     victory.tiles[1].unit->movement = 4;
     victory.tiles[1].unit->attack_available_cached = true;
-    const auto conquest = execute_movement(victory, defs, 0, 1, 2, victory_battle, victory_rng, true);
+    const auto conquest = execute_movement(victory, defs, 0, 1, 2, victory_battle, victory_rng, victory_rng_platform, true);
     require(conquest.status == MovementStatus::applied && victory.countries.at(1).territory_order.empty() &&
                 victory.tiles[2].unit->identity == identity && !victory.tiles[2].unit->attack_available_cached,
             "Elimination may replace board storage: arrival feedback must update the committed unit");

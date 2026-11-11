@@ -3,6 +3,7 @@
 #include "rules/battle_random.hpp"
 #include "rules/platform_random.hpp"
 #include "rules/headquarters.hpp"
+#include "rules/commander_quote.hpp"
 
 namespace ew4::rules {
 struct TileDamageInput {
@@ -14,13 +15,6 @@ struct TileDamageInput {
     bool instant = false; // Active country's command flag; affects RNG as well as visuals.
 };
 enum class TileDamageStatus { applied, no_unit, headquarters_lifecycle_required };
-enum class CommanderQuoteKind { death, kill };
-struct CommanderQuoteRequest {
-    CommanderQuoteKind kind;
-    std::int32_t country;
-    std::int32_t commander;
-    std::int32_t variant; // 1..6; already sampled, renderer must not draw again.
-};
 struct TileDamageResult {
     TileDamageStatus status;
     bool died = false;

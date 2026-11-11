@@ -129,8 +129,10 @@ void embedded() {
     const auto candidates=query_ai_candidates(position,definitions,0,0,{0,0,3,1},AiCategory::tactical_move);
     const auto plan=select_ai_candidate(position,0,candidates);
     require(plan.kind==AiPlanKind::move_attack && plan.intermediate==1 && plan.destination==2,"Move/attack plan");
-    BattleRulesContext battle{1,2,0,1,{}};BattleRandom random(123);PlatformRandom platform(9);HeadquartersState headquarters;
-    const auto movement=execute_movement(position,definitions,0,plan.source,plan.intermediate,battle,random,true);
+    BattleRulesContext battle{1,2,0,1,{}};BattleRandom random(123);
+    PlatformRandom platform(9);
+    HeadquartersState headquarters;
+    const auto movement=execute_movement(position,definitions,0,plan.source,plan.intermediate,battle,random,platform,true);
     require(movement.status==MovementStatus::applied && !position.tiles[0].unit && position.tiles[1].unit,"Planned move reaches authoritative action");
     const auto attack=execute_attack(position,definitions,{0,1,2,true},battle,headquarters,random,platform);
     require(attack.status==AttackStatus::applied && position.tiles[2].unit->strength<100 && position.tiles[1].unit->attack_blocked,"Planned attack reaches authoritative settlement");
@@ -158,7 +160,7 @@ void embedded() {
     const AiStrategyContext context{0,40,0};PlatformRandom marching_random(7);
     const auto marching=plan_ai_unit(march,definitions,0,{0,0,5,1},context,marching_random);
     require(marching && marching->kind==AiPlanKind::move_or_wait && marching->source==0 && marching->intermediate==2,"Strategic plan advances toward distant city");
-    const auto moved=execute_movement(march,definitions,0,0,marching->intermediate,battle,random,true);
+    const auto moved=execute_movement(march,definitions,0,0,marching->intermediate,battle,random,marching_random,true);
     require(moved.status==MovementStatus::applied && !march.tiles[0].unit && march.tiles[2].unit,"Strategic plan reaches movement settlement");
     march.tiles[2].unit->movement=1;
     bool original_fault=false;

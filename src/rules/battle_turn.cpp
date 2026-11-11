@@ -47,6 +47,7 @@ void validate_cursor(const CombatSnapshot& position, const BattleRulesContext& b
 }
 
 void set_event_prompt(BattleTurnCursor& cursor, const RoundEventBatch& events) {
+    cursor.quote.reset();
     cursor.eliminated_country.reset();
     cursor.dialogue = events.dialogue;
     cursor.prompt = events.dialogue ? TurnPrompt::dialogue : TurnPrompt::none;
@@ -63,6 +64,7 @@ BattleTurnAdvance start(CombatSnapshot& position, const CombatDefinitions& defin
         } else {
             cursor.prompt = TurnPrompt::round_notice;
             cursor.dialogue.reset();
+            cursor.quote.reset();
         }
     }
     return result;

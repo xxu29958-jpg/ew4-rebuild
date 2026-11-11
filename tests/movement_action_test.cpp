@@ -71,7 +71,8 @@ void embedded() {
                                int country, int source, int destination) {
         BattleRulesContext battle{1,1,22,1,{}};
         BattleRandom random;
-        return ew4::rules::execute_movement(position,definitions,country,source,destination,battle,random);
+        PlatformRandom random_platform;
+        return ew4::rules::execute_movement(position,definitions,country,source,destination,battle,random, random_platform);
     };
     const auto defs = definitions();
     auto state = line();
@@ -288,6 +289,7 @@ void natural(int argc, char** argv) {
     auto battle_rules = ew4::content::initialize_battle_rules(battle,
         static_cast<int>(saved.header.game_mode),static_cast<int>(saved.header.game_round));
     BattleRandom random;
+    ew4::rules::PlatformRandom random_platform;
     validate_territory_order(position);
     expect(input, "EW4-MOVEMENT-ACTION");
     const int version = read<int>(input);
@@ -298,7 +300,7 @@ void natural(int argc, char** argv) {
         expect(input, "SOURCE"); require(read<std::string>(input).size() == 64, "Missing source hash");
         expect(input, "BEFORE"); compare_state(input, position, catalog.definitions,version);
         expect(input, "COMMAND"); const int source = read<int>(input), target = read<int>(input);
-        const auto result = execute_movement(position, catalog.definitions, 0, source, target,battle_rules,random);
+        const auto result = execute_movement(position, catalog.definitions, 0, source, target,battle_rules,random, random_platform);
         require(result.status == MovementStatus::applied, "Natural movement not applied");
         require(count(input, "PATH", 4000) == static_cast<int>(result.path.size()), "Path size differs");
         for (const int tile : result.path) require(tile == read<int>(input), "Path differs");

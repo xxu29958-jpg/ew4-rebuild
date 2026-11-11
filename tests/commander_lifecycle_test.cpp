@@ -111,7 +111,7 @@ void embedded() {
     u.commander->nobility_experience = 98;
     s.position.tiles[1].construction = ConstructionSnapshot{4, 1};
     s.position.tiles[2].construction = ConstructionSnapshot{0, 1};
-    auto move = execute_movement(s.position, d, 0, 0, 2, s.battle, s.battle_random, false, &s.headquarters);
+    auto move = execute_movement(s.position, d, 0, 0, 2, s.battle, s.battle_random, s.platform_random, false, &s.headquarters);
     require(move.status == MovementStatus::applied && s.position.tiles[2].unit->commander->nobility_rank == 1 &&
                 s.position.tiles[2].unit->commander->nobility_experience == 0,
             "Route plus destination capture experience differs");
@@ -237,7 +237,7 @@ void scenario(const char *assets_path, const char *hq_path, const char *store_pa
                 continue;
             auto candidate = assigned;
             auto move = execute_movement(candidate.position, d, player, id, destination, candidate.battle,
-                                         candidate.battle_random, false, &candidate.headquarters);
+                                         candidate.battle_random, candidate.platform_random, false, &candidate.headquarters);
             require(move.status == MovementStatus::applied, "Legal real-scenario move rejected");
             targets = attack_targets(candidate.position, d, destination);
             if (!targets.empty()) {

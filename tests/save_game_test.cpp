@@ -320,14 +320,14 @@ void real_map(const char *cat, const char *map, const char *original) {
             "Independent restore changed initialized original-map fields");
     auto uninterrupted = s;
     const auto first = execute_movement(uninterrupted.position, catalog.definitions, 0, 2786, 2943,
-                                        uninterrupted.battle, uninterrupted.battle_random, false);
+                                        uninterrupted.battle, uninterrupted.battle_random, uninterrupted.platform_random, false);
     require(first.status == MovementStatus::applied, "Frozen map first move failed");
     auto resumed = decode_game_save(encode_game_save(uninterrupted, 2, catalog.definitions), s.content_id,
                                     catalog.definitions)
                        .state;
     for (auto *state : {&uninterrupted, &resumed}) {
         const auto next = execute_movement(state->position, catalog.definitions, 0, 2953, 2955, state->battle,
-                                           state->battle_random, false);
+                                           state->battle_random, state->platform_random, false);
         require(next.status == MovementStatus::applied, "Frozen map second move failed");
     }
     require(resumed == uninterrupted, "Checkpoint between real-map moves changed units, territory, events or RNG");

@@ -6,7 +6,7 @@
 
 `runtime::GameState` 组合已有权威局面、战斗事件/酒馆、国家游标/对白、总部已建模数值、AI排队/待续行动、搜索边界和两套随机源。规则仍直接修改这些既有对象；读取快照不重新加载部队、不重新附着将领、不重新播种，因此不会重复发生原加载时的兵力截断或行动重设。
 
-独立格式3采用 `EW4CPPS\0` 魔数、显式版本、64位代次、内容标识、按字段编码的little-endian负载及IEEE CRC-32。float按位保存；索引统一编码为64位，与指针宽度无关。CRC用于发现损坏，不提供防篡改认证。输入有64MiB文件上限、集合/字符串边界、严格布尔值及结构检查；重复国家/单位身份、领土索引冲突、错误随机游标、缺少兵种等拒绝读取。
+独立格式4采用 `EW4CPPS\0` 魔数、显式版本、64位代次、内容标识、按字段编码的little-endian负载及IEEE CRC-32。float按位保存；索引统一编码为64位，与指针宽度无关。CRC用于发现损坏，不提供防篡改认证。输入有64MiB文件上限、集合/字符串边界、严格布尔值及结构检查；重复国家/单位身份、领土索引冲突、错误随机游标、缺少兵种等拒绝读取。
 
 `content_id` 必须与调用方加载的内容清单标识精确相等，避免兵种索引在不同内容包之间错位。Android加载入口已用数据清单哈希绑定该标识；单元测试另用固定夹具标识。
 
@@ -25,6 +25,8 @@
 5. 发布后若无法确认持久化/完成通知，返回 `commit_uncertain`，要求重新读取确认，不把它报告成肯定未保存而直接重试。
 
 Windows使用文件刷新及同目录替换；Android/POSIX使用文件fsync、rename、目录fsync。进程退出释放OS锁，残留锁文件不永久阻止恢复。平台依据：[FlushFileBuffers](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-flushfilebuffers)、[MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw)、[fsync](https://man7.org/linux/man-pages/man2/fsync.2.html)、[rename](https://man7.org/linux/man-pages/man2/rename.2.html)。当前证明的是规定阶段的进程异常退出，尚未做设备断电和文件系统故障实测；尤其不把Windows名称替换等同于已证明整条存储栈断电持久性。
+
+格式4增加已抽样的将领语句，生涯格式8使用该战斗模式；生涯7仍使用战斗格式3，1–6仍使用格式2。instrumented-57的三类实际提示、冷启动与保存失败重试通过，主生涯7→8保留两份v7原字节，14份历史副本状态保持；详见[BATTLE-MESSAGES](BATTLE-MESSAGES.md)。
 
 ## 验证与复用
 

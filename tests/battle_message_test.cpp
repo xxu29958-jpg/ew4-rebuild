@@ -5,6 +5,7 @@
 #include "runtime/battle_messages.hpp"
 #include "runtime/career_state.hpp"
 #include "runtime/new_game.hpp"
+#include "rules/commander_assignment.hpp"
 #include <algorithm>
 #include <fstream>
 #include <iostream>
@@ -44,14 +45,14 @@ int main(int argc, char **argv) {
         if (!file.is_regular_file() || file.path().extension() != ".ew4save") continue;
         const auto original = tools::read_file(file.path());
         const auto prior = persistence::decode_game_save(original, pack, catalog.definitions);
-        require(prior.format_version <= 2, "Expected a frozen older battle format");
+        require(prior.format_version <= 3, "Expected a frozen older battle format");
         const auto folder = fs::path(argv[4]) / std::to_string(++count);
         fs::create_directory(folder);
         fs::copy_file(file.path(), folder / "slot-a.ew4save");
         require(persistence::save_game(folder, prior.state, catalog.definitions, prior.generation) == prior.generation + 1,
                 "Older battle could not migrate");
         const auto restored = persistence::load_game(folder, pack, catalog.definitions);
-        require(restored.saved && restored.saved->format_version == 3 && restored.saved->state == prior.state,
+        require(restored.saved && restored.saved->format_version == 4 && restored.saved->state == prior.state,
                 "Migration changed historical battle state");
         const auto backup = folder / ("format-v" + std::to_string(prior.format_version) + "-generation-" +
                                       std::to_string(prior.generation) + ".ew4save");
@@ -65,6 +66,171 @@ int main(int argc, char **argv) {
     auto expected = load(argv[3]);
     auto &game = *expected.battle;
     const auto &defs = catalog.definitions;
+    if (mode == "quote-fixtures") {
+      require(argc == 5 && fs::create_directories(argv[4]), "Quote fixture folder must be new");
+      const int player = game.turn.current_country;
+      require(!game.position.countries.at(player).ai_controlled && !game.ai.submitted,
+              "Quote fixture needs an idle player");
+      int enemy = -1, source = -1, target = -1;
+      for (const auto &[id, country] : game.position.countries)
+        if (country.relationship_group != 4 && country.relationship_group != game.position.countries.at(player).relationship_group &&
+            country.territory_order.size() > 2) { enemy = id; break; }
+      for (int id : game.position.countries.at(player).territory_order) {
+        const auto &tile = game.position.tiles.at(id);
+        if (!tile.unit || tile.terrain_id == 1 || (tile.unit->commander && tile.unit->commander->headquarters_owned) ||
+            defs.armies.at(tile.unit->definition_index).category != rules::ArmyCategory::infantry) continue;
+        for (int neighbor : game.position.grid.neighbors(id)) {
+          if (neighbor < 0) continue;
+          const auto &next = game.position.tiles.at(neighbor);
+          if (next.active && next.terrain_id != 1 && !next.unit) { source = id; target = neighbor; break; }
+        }
+        if (target >= 0) break;
+      }
+      require(enemy >= 0 && target >= 0, "No controlled quote boundary available");
+      auto base = expected;
+      auto &prepared = *base.battle;
+      prepared.turn = {player};
+      prepared.battle.player_won.reset();
+      prepared.position.countries.at(enemy).survival_mode = 2;
+      rules::change_territory_owner(prepared.position, target, enemy);
+      auto &attacker = *prepared.position.tiles.at(source).unit;
+      attacker.commander = rules::make_scenario_commander(defs, 42);
+      attacker.movement = 12;
+      attacker.attack_blocked = false;
+      attacker.attack_available_cached = true;
+      attacker.morale = 0;
+      auto &destination = prepared.position.tiles.at(target);
+      destination.capture_event = -1;
+      destination.objective = 0;
+      destination.installation.reset();
+      destination.construction.reset();
+      for (const std::string kind : {"capture", "death", "kill"}) {
+        auto fixture = base;
+        auto &f = *fixture.battle;
+        if (kind == "capture") f.position.tiles.at(target).construction = rules::ConstructionSnapshot{0,4};
+        else {
+          auto victim = attacker;
+          victim.identity = rules::allocate_unit_identity(f.position);
+          victim.strength = 1;
+          victim.death_event = -1;
+          victim.objective = 0;
+          if (kind == "kill") victim.commander.reset();
+          f.position.tiles.at(target).unit = victim;
+        }
+        auto perform = [&](runtime::GameState &state, bool instant = false) {
+          if (kind == "capture") {
+            auto result = rules::execute_movement(state.position, defs, player, source, target, state.battle,
+                state.battle_random, state.platform_random, instant, &state.headquarters);
+            require(result.status == rules::MovementStatus::applied, "Quote move rejected");
+            runtime::present_action_dialogue(state, defs, result);
+          } else {
+            auto result = rules::execute_attack(state.position, defs, {player, source, target, instant}, state.battle,
+                state.headquarters, state.battle_random, state.platform_random);
+            require(result.status == rules::AttackStatus::applied, "Quote attack rejected");
+            runtime::present_action_dialogue(state, defs, result);
+          }
+        };
+        bool found = false;
+        for (int seed = 0; seed < 1000; ++seed) {
+          f.battle_random.seed(seed);
+          auto trial = fixture;
+          perform(*trial.battle);
+          if (!trial.battle->turn.quote) continue;
+          const auto quote = *trial.battle->turn.quote;
+          const auto wanted = kind == "capture" ? rules::CommanderQuoteKind::capture
+              : kind == "death" ? rules::CommanderQuoteKind::death : rules::CommanderQuoteKind::kill;
+          require(quote.kind == wanted && quote.commander == 42, "Wrong actual action speaker/kind");
+          if (kind == "capture") {
+            auto stream = f.platform_random;
+            require(quote.variant == stream.draw(6) + 1 && stream.state() == trial.battle->platform_random.state(),
+                    "Capture must consume exactly one shared draw");
+            auto tutorial = fixture;
+            tutorial.battle->battle.game_mode = 4;
+            perform(*tutorial.battle);
+            require(!tutorial.battle->turn.quote && tutorial.battle->platform_random.state() == f.platform_random.state(),
+                    "Tutorial capture must suppress quote/shared draw");
+          }
+          auto instant = fixture;
+          perform(*instant.battle, true);
+          require(!instant.battle->turn.quote, "Instant action must suppress commander quote");
+          const auto original = *trial.battle;
+          auto queued = f;
+          queued.ai.submitted = rules::AiCommand{
+              kind == "capture" ? rules::AiCommandKind::move : rules::AiCommandKind::attack,
+              player, -1, source, target};
+          auto settled = rules::settle_ai_command(queued.position, defs, queued.battle, queued.turn,
+              queued.headquarters, queued.ai, queued.battle_random, queued.platform_random);
+          if (const auto *move = std::get_if<rules::MovementResult>(&settled.action))
+            runtime::present_action_dialogue(queued, defs, *move);
+          if (const auto *attack = std::get_if<rules::AttackResult>(&settled.action))
+            runtime::present_action_dialogue(queued, defs, *attack);
+          require(queued == original, "Submitted AI command consumer must publish the same complete quote state");
+          auto blocked = rules::advance_ai_tick(queued.position, defs, queued.battle, queued.turn,
+              queued.headquarters, queued.ai, queued.bounds, queued.battle_random, queued.platform_random, false);
+          require(blocked.status == rules::AiTickStatus::awaiting_prompt && queued == original,
+                  "Pending quote must block planning and preserve both random streams");
+          rules::MovementResult repeat{rules::MovementStatus::applied};
+          repeat.quotes = {quote, {wanted, player, 999999, 1}};
+          runtime::present_action_dialogue(*trial.battle, defs, repeat);
+          require(*trial.battle == original, "Presentation must neither redraw nor replace with invalid speaker");
+          auto sequence = original;
+          rules::AttackResult combined{rules::AttackStatus::applied};
+          rules::AttackDamageStep early{}, late{};
+          early.result.quotes = {quote};
+          late.result.dialogue_requests = {1011};
+          combined.damage_steps = {early, late};
+          runtime::present_action_dialogue(sequence, defs, combined);
+          auto sequence_expected = original;
+          sequence_expected.turn.prompt = rules::TurnPrompt::dialogue;
+          sequence_expected.turn.dialogue = 1011;
+          sequence_expected.turn.quote.reset();
+          require(sequence == sequence_expected, "Later scripted death must replace earlier sampled quote");
+          auto acknowledged = original;
+          rules::TriggerEventSnapshot due{};
+          due.id = 987654;
+          due.trigger_kind = 2;
+          due.condition_word = acknowledged.battle.round;
+          due.effect = 99; // No rule effect, but a genuine due dialogue event.
+          due.dialogue_id = 1011;
+          acknowledged.battle.events = {due};
+          auto ack_expected = acknowledged;
+          ack_expected.battle.events[0].consumed = true;
+          ack_expected.turn.prompt = rules::TurnPrompt::dialogue;
+          ack_expected.turn.dialogue = 1011;
+          ack_expected.turn.quote.reset();
+          rules::acknowledge_turn_prompt(acknowledged.position, defs, acknowledged.battle,
+              acknowledged.turn, acknowledged.battle_random);
+          require(acknowledged == ack_expected, "Quote acknowledgement must resume due round events exactly once");
+          require(persistence::decode_game_save(persistence::encode_game_save(original, 1, defs), pack, defs).state == original,
+                  "Quote standalone round trip failed");
+          require(persistence::decode_career_save(persistence::encode_career_save(trial, 1, defs), pack, profile, defs).state == trial,
+                  "Quote career round trip failed");
+          auto invalid = original;
+          invalid.turn.quote->variant = 7;
+          bool rejected = false;
+          try { persistence::encode_game_save(invalid, 1, defs); } catch (const persistence::SaveError &) { rejected = true; }
+          require(rejected, "Invalid quote variant accepted");
+          auto terminal = original;
+          terminal.battle.player_won = true;
+          const auto before_random = terminal.platform_random.state();
+          rules::acknowledge_turn_prompt(terminal.position, defs, terminal.battle, terminal.turn, terminal.battle_random);
+          require(terminal.turn.prompt == rules::TurnPrompt::none && !terminal.turn.quote && terminal.platform_random.state() == before_random,
+                  "Terminal acknowledgement must close quote without sampling");
+          for (const auto &[suffix, state] : std::array<std::pair<std::string, runtime::CareerState>,2>{{{"before",fixture},{"after",trial}}}) {
+            auto bytes = persistence::encode_career_save(state, 1, defs);
+            std::ofstream out(fs::path(argv[4]) / (kind + "-" + suffix + ".ew4save"), std::ios::binary);
+            out.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+            require(bool(out), "Quote fixture write failed");
+          }
+          std::cout << kind << " source=" << source << " target=" << target << " seed=" << seed
+                    << " variant=" << quote.variant << " actual action/RNG/presentation/persistence qualified\n";
+          found = true;
+          break;
+        }
+        require(found, "No quote trigger found within bounded controlled seed search");
+      }
+      return 0;
+    }
     if (mode == "elimination-fixture" || mode == "elimination-tests") {
       require(game.battle.game_mode == 2 && !game.battle.player_won && !game.ai.submitted,
               "Elimination fixture needs an idle unfinished conquest");
@@ -310,7 +476,7 @@ int main(int argc, char **argv) {
       require(argc == 8, "Move needs source and target");
       const auto result = rules::execute_movement(
           game.position, defs, game.turn.current_country, std::stoi(argv[6]),
-          std::stoi(argv[7]), game.battle, game.battle_random, false,
+          std::stoi(argv[7]), game.battle, game.battle_random, game.platform_random, false,
           &game.headquarters);
       require(result.status == rules::MovementStatus::applied,
               "Expected move rejected");

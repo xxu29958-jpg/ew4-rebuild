@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
         const auto actual = load(argv[4]);
         auto& battle = *expected.battle;
         const auto moved = rules::execute_movement(battle.position, catalog.definitions, battle.turn.current_country,
-            std::stoi(argv[5]), std::stoi(argv[6]), battle.battle, battle.battle_random, false, &battle.headquarters);
+            std::stoi(argv[5]), std::stoi(argv[6]), battle.battle, battle.battle_random, battle.platform_random, false, &battle.headquarters);
         if (moved.status != rules::MovementStatus::applied || !moved.undo)
             throw std::runtime_error("Fixture movement is not undoable");
         const std::string mode = argv[1];

@@ -64,6 +64,7 @@ void original(std::istream& input) {
                 battle.events.push_back(event);
             }
             BattleRandom random;
+            PlatformRandom random_platform;
             random.restore_state(seed);
             CombatSnapshot position{{3,3},{},{}};
             position.tiles.resize(9);
@@ -102,7 +103,7 @@ void original(std::istream& input) {
             }
             const int old_group = position.countries.at(1).relationship_group;
             const bool old_warning = position.countries.at(1).capture_warning_issued;
-            const auto result = execute_movement(position,defs,0,0,1,battle,random,true);
+            const auto result = execute_movement(position,defs,0,0,1,battle,random, random_platform,true);
             require(result.status == MovementStatus::applied,"Movement did not apply");
             require(result.path == std::vector<int>({0,1}),"Direct movement route differs");
             captures += !result.territory_changes.empty();

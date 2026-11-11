@@ -1,4 +1,6 @@
 #pragma once
+#include "rules/commander_quote.hpp"
+#include "rules/platform_random.hpp"
 #include "rules/headquarters.hpp"
 
 #include "rules/movement.hpp"
@@ -44,6 +46,7 @@ struct MovementResult {
     bool battle_ended = false;
     std::optional<std::int32_t> commander_quote{};
     std::optional<MovementUndo> undo{};
+    std::vector<CommanderQuoteRequest> quotes{};
 };
 
 // Execute a stationary-to-stationary move using the authoritative position.
@@ -56,7 +59,7 @@ struct MovementResult {
 MovementResult execute_movement(CombatSnapshot& position, const CombatDefinitions& definitions,
                                 std::int32_t active_country, std::int32_t source,
                                 std::int32_t destination, BattleRulesContext& battle,
-                                BattleRandom& random, bool instant = false,
+                                BattleRandom& random, PlatformRandom& platform_random, bool instant = false,
                                 HeadquartersState* headquarters = nullptr);
 
 // Restore the moved unit and recorded owners in original insertion order,

@@ -95,7 +95,7 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
 void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice &advice) {
     if (advice.kind == "move") {
         const auto result = execute_movement(game.position, defs, game.turn.current_country,
-            advice.source, advice.target, game.battle, game.battle_random, false, &game.headquarters);
+            advice.source, advice.target, game.battle, game.battle_random, game.platform_random, false, &game.headquarters);
         require(result.status == MovementStatus::applied, "Forecast move rejected");
         runtime::present_action_dialogue(game, defs, result);
     } else if (advice.kind == "attack") {
