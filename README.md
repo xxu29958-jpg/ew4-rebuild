@@ -14,6 +14,7 @@
 - [裁决与授权](docs/DECISIONS.md)
 - [进度与证据入口](docs/STATUS.md)
 - [完整验收矩阵](docs/ACCEPTANCE.md)
+- [当前交付审阅与资格边界](docs/DELIVERY-REVIEW.md)
 - [构建说明](docs/BUILD.md)
 - [执行入口](AGENTS.md)
 - [Claude 美术素材与接入说明](docs/ART-HANDOFF.md)

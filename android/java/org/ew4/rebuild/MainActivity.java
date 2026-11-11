@@ -1532,8 +1532,10 @@ public final class MainActivity extends Activity {
         final Path hex = new Path();
         BattlefieldArt art;
         JSONObject visualCountries = new JSONObject();
+        JSONObject areaNames = new JSONObject();
         String artFailure = "";
         Bitmap background;
+        Bitmap areaLabels;
         boolean backgroundDirty = true;
         float backgroundX, backgroundY, backgroundRadius;
         final long animationStart = SystemClock.uptimeMillis();
@@ -1594,8 +1596,10 @@ public final class MainActivity extends Activity {
         }
         void update(JSONObject data, boolean newMap) throws JSONException {
             JSONObject nextCountries = data.getJSONObject("visualCountries");
+            JSONObject nextAreaNames = art.areaNames(data.getString("session"));
             backgroundDirty |= newMap || width != data.getInt("width") ||
-                !visualCountries.toString().equals(nextCountries.toString());
+                !visualCountries.toString().equals(nextCountries.toString()) || areaNames != nextAreaNames;
+            areaNames = nextAreaNames;
             width = data.getInt("width");
             visualCountries = nextCountries;
             selected = data.getInt("selected");
@@ -1751,7 +1755,8 @@ public final class MainActivity extends Activity {
         }
         String describe(int[] t) {
             String[] names = {"步兵", "骑兵", "炮兵", "海军", "要塞"};
-            return (t[4] >= 0
+            String areaName = areaNames.optString(Integer.toString(t[0]));
+            return (areaName.isEmpty() ? "" : areaName + " ") + (t[4] >= 0
                         ? names[t[4]] + " 兵力 " + t[5] + "/" + t[6] + " 移动 " + t[7] + " 士气 " + t[15] +
                               (t[8] != 0 ? " 本回合不可攻击" : "") +
                               (t[11] >= 0 ? " " + label("commanders", Integer.toString(t[11]), "将领 " + t[11])
@@ -1775,6 +1780,7 @@ public final class MainActivity extends Activity {
             if (background == null || background.getWidth() != getWidth() ||
                 background.getHeight() != getHeight()) {
                 background = Bitmap.createBitmap(getWidth(), getHeight(), Bitmap.Config.ARGB_8888);
+                areaLabels = Bitmap.createBitmap(getWidth(), getHeight(), Bitmap.Config.ARGB_8888);
                 backgroundDirty = true;
             }
             if (!backgroundDirty && backgroundX == offsetX && backgroundY == offsetY && backgroundRadius == radius)
@@ -1830,6 +1836,22 @@ public final class MainActivity extends Activity {
                     canvas.drawPath(hex, paint);
                 }
                 paint.setStyle(Paint.Style.FILL);
+            }
+            // Labels stay at the source font size while their map anchors move
+            // and zoom. Cache this separate overlay with the camera/background.
+            areaLabels.eraseColor(Color.TRANSPARENT);
+            Canvas labelCanvas = new Canvas(areaLabels);
+            for (int id : tiles.keySet()) {
+                String name = areaNames.optString(Integer.toString(id));
+                if (name.isEmpty())
+                    continue;
+                float[] layout = art.textLayout("font_city", name, 0);
+                float labelX = x(id) - layout[0] / 2;
+                float labelY = y(id) + 30 * radius / 36;
+                if (labelX + layout[0] < 0 || labelX > getWidth() ||
+                    labelY < -20 || labelY > getHeight())
+                    continue;
+                art.text(labelCanvas, layout, labelX, labelY, Color.WHITE);
             }
             backgroundX = offsetX;
             backgroundY = offsetY;
@@ -1896,6 +1918,9 @@ public final class MainActivity extends Activity {
                 }
                 if (presenting())
                     actionPresentation.draw(canvas, tiles, playerCountry, playerGroup);
+                canvas.restoreToCount(saved);
+                saved = canvas.save();
+                canvas.drawBitmap(areaLabels, 0, 0, null);
             } catch (Exception failure) {
                 if (artFailure.isEmpty()) {
                     artFailure = failure.toString();

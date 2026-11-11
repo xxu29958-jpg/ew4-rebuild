@@ -161,6 +161,10 @@ final class BattlefieldArt {
         return end < 0 ? "" : session.substring(0, end + 4);
     }
 
+    JSONObject areaNames(String session) throws JSONException {
+        return catalog.getJSONObject("areaNames").getJSONObject(scenario(session));
+    }
+
     int countryColor(String session, int country) throws JSONException {
         JSONArray colors = catalog.getJSONObject("countryColors").optJSONArray(scenario(session));
         if (country < 0 || colors == null || country >= colors.length())

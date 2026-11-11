@@ -2,7 +2,7 @@
 
 当前可构建独立 Android 开发 APK 和 C++ 规则/持久化工具，未达到最终发行资格。游戏逻辑使用 C++20，Android展示使用系统API，没有链接原厂库。最新目录为v7；下文各历史阶段的测试数量和旧输入版本只适用于其对应记录。
 
-当前目录格式为v4，增加建筑三资源收益和首都税；旧文内v3路径是历史验证输入，不再用于本轮构建。请从保留XML重新导出到新文件，并将`EW4_COMBAT_CATALOG`指向它。现有原版夹具全部沿用，本轮Windows48项CTest通过；测试数量以实际配置为准。国家测试入口与资格边界见[COUNTRY-TURN.md](COUNTRY-TURN.md)。
+当前目录格式为v7。旧文内v3/v4及48项CTest属于当时国家经济阶段；当前phase101配置为36项CTest，另有真实资产、Android界面和完整生涯检查。国家测试入口与历史资格见[COUNTRY-TURN.md](COUNTRY-TURN.md)。当前交付和证据版本见[交付审阅](DELIVERY-REVIEW.md)，不要把某一配置的测试数量当作全游戏完成度。
 
 国家回合：`country-turn-test [原版矩阵]`；自然查询：`country-turn-test <自然经济夹具> <v4目录> <europe.bin> <round8.sav>`。配置`EW4_COUNTRY_TURN_MATRIX`与`EW4_COUNTRY_ECONOMY_NATURAL`，复用世界图和`EW4_MOVEMENT_SAVE`。本轮文件位于instrumented-17。Android构建不配置宿主私有夹具时，目录参数也留空；运行设备ELF时显式传入推送并核对哈希的输入，不能把构建成功当作设备测试通过。
 
@@ -17,7 +17,7 @@ $env:TEMP = 'D:/Codex-EW4/20261110/runtime51/temp'
 $env:TMP = $env:TEMP
 & 'D:/Codex-EW4/art-isolation-20261111/venv/Scripts/python.exe' tools/build_android.py `
   --assets ../../work/ew4-analysis/phone-20261110-01/assets `
-  --catalog 'D:/Codex-EW4/20261110/runtime68/build-v1/assets/combat-catalog.txt' `
+  --catalog 'D:/Codex-EW4/20261110/runtime93/build-v4/assets/combat-catalog.txt' `
   --output 'D:/Codex-EW4/20261110/<新的输出目录>' `
   --build-root 'D:/Codex-EW4/20261110/<原生缓存目录>' `
   --keystore ../../work/ew4-android-signing/rebuild-dev.jks `
@@ -26,6 +26,8 @@ $env:TMP = $env:TEMP
 ```
 
 生成 `ew4-independent-dev.apk` 和 `build-manifest.json`；素材仅从数据白名单打包，最终ZIP、两个自研SO依赖及签名均检查。开发签名不作为生产密钥。目标包为 `org.ew4.rebuild`，只向核对过的本项目AVD安装；不能覆盖 `com.easytech.ew4`。含原素材的开发APK只留本地，不自动公开分发。操作与验收范围见[Android接入](ANDROID-INTEGRATION.md)。
+
+当前phase99 v1两次构建使用同一工具链与原生缓存，签名APK逐字节相等，SHA256为`1f84b94944822e25133b9b2640b5b8a34806d24695bc64091771304f9960082f`。143份生产来源已核对；phase101的主安装升级、继续和进程库映射是构建后的运行资格，不能从构建清单默认的“仍需安装验证”文案误判为尚未运行。此处没有新增跨机器或当前版本空缓存复现的声明。
 
 上例可选原创技术样例使用本地meishu的`55173961dcc1071a9d4461021ad5e887bbae9765`，制作方仓库独立维护，不为构建强行切换其工作树。phase77两次空缓存的最终签名APK字节相同，准确输入、源文件哈希与工具配置见[空缓存构建收据](../evidence/baseline/clean-native-build-validation.json)；没有声明跨机器复现或正式美术交付完成。
 
@@ -36,26 +38,26 @@ $env:TMP = $env:TEMP
 在项目目录执行，CMake 3.22+、Visual Studio 2022 C++ 与 Windows SDK 已在本机验证：
 
 ```powershell
-cmake -S . -B ../../work/ew4-build/host -G "Visual Studio 17 2022" -A x64
-cmake --build ../../work/ew4-build/host --config Release
-ctest --test-dir ../../work/ew4-build/host -C Release --output-on-failure
-../../work/ew4-build/host/Release/ew4-inspect.exe <保存的原版.sav>
-../../work/ew4-build/host/Release/ew4-data.exe btl <保存的原版.btl>
-../../work/ew4-build/host/Release/ew4-data.exe save <保存的局面.sav>
-../../work/ew4-build/host/Release/ew4-data.exe map <europe.bin或america.bin>
+cmake -S . -B D:/Codex-EW4/20261110/review-host -G "Visual Studio 17 2022" -A x64
+cmake --build D:/Codex-EW4/20261110/review-host --config Release
+ctest --test-dir D:/Codex-EW4/20261110/review-host -C Release --output-on-failure
+D:/Codex-EW4/20261110/review-host/Release/ew4-inspect.exe <保存的原版.sav>
+D:/Codex-EW4/20261110/review-host/Release/ew4-data.exe btl <保存的原版.btl>
+D:/Codex-EW4/20261110/review-host/Release/ew4-data.exe save <保存的局面.sav>
+D:/Codex-EW4/20261110/review-host/Release/ew4-data.exe map <europe.bin或america.bin>
 ```
 
 默认运行内嵌头部、结构边界、14步随机重放和五组原版伤害数值对照测试，不能作为完整语料资格。指定私有语料目录后，CTest增加全部101份BTL、两份初始存档、两张地图，以及加载/移动和攻击样本验证；配置不全或文件缺失会失败，不静默跳过：
 
 ```powershell
-cmake -S . -B ../../work/ew4-build/host `
+cmake -S . -B D:/Codex-EW4/20261110/review-host `
   -DEW4_REFERENCE_ASSETS=../../work/ew4-analysis/phone-20261110-01/assets `
   -DEW4_REFERENCE_RUNTIME=../../work/ew4-runtime/original-01 `
   -DEW4_REFERENCE_EXPERIMENTS=../../work/ew4-runtime/original-02 `
   -DEW4_REFERENCE_ATTACKS=../../work/ew4-runtime/original-03 `
   -DEW4_REFERENCE_TRACE=../../work/ew4-runtime/instrumented-01
-cmake --build ../../work/ew4-build/host --config Release
-ctest --test-dir ../../work/ew4-build/host -C Release --output-on-failure
+cmake --build D:/Codex-EW4/20261110/review-host --config Release
+ctest --test-dir D:/Codex-EW4/20261110/review-host -C Release --output-on-failure
 ```
 
 独立执行语料测试：`reference-corpus-test <assets> <original-01>`；控制实验测试：`controlled-samples-test <assets> <original-01> <original-02>`。测试需使用冻结样本，不能用随意另一关存档代替。`ew4-data`的工具文件读取上限为64 MiB，只是取证输入防护，不是原版格式或未来游戏限制。
@@ -67,11 +69,11 @@ ctest --test-dir ../../work/ew4-build/host -C Release --output-on-failure
 用 NDK 26.3.11579264 的 `build/cmake/android.toolchain.cmake`、Ninja、C++ 静态标准库，已分别编译 x86_64 与 arm64-v8a，暂用 API 26 作为取证工具目标，不等于独立游戏最低兼容版本已裁决。
 
 ```powershell
-cmake -S . -B ../../work/ew4-build/android-x86_64 -G Ninja `
+cmake -S . -B D:/Codex-EW4/20261110/review-android-x86_64 -G Ninja `
   -DCMAKE_TOOLCHAIN_FILE=<NDK>/build/cmake/android.toolchain.cmake `
   -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-26 `
   -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release
-cmake --build ../../work/ew4-build/android-x86_64
+cmake --build D:/Codex-EW4/20261110/review-android-x86_64
 ```
 
 本机 Ninja 为 `C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe`，不在 PATH 时传 `-DCMAKE_MAKE_PROGRAM=...`。将 ABI 改为 `arm64-v8a` 并使用另一 build 目录可编译物理手机测试。
@@ -87,7 +89,7 @@ python tools/capture_baseline.py --adb <adb.exe> --serial <明确序列号> --ou
 python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 ```
 
-工具保留失败并拒绝覆盖已有目标。内容清点只表示包内数据，不替代运行时可访问性核验。
+工具保留失败并拒绝覆盖已有目标。内容清点只表示包内数据，不替代运行时可访问性核验。地区名称编译边界检查使用 `python tests/test_area_names.py`；真实101份BTL映射与Android显示资格另见地图名称收据。
 
 可选原版动态观察器及其精确目标、依赖和失败限制见 [COMBAT-EVIDENCE.md](COMBAT-EVIDENCE.md)。Frida不参与C++构建或独立发行。攻击存档测试可单独运行 `attack-samples-test <original-03> <instrumented-01>`；纯随机重放运行 `battle-random-test`。
 
@@ -97,7 +99,7 @@ python tools/inventory_content.py <原始base.apk> <全新inventory.json>
 
 `combat-inputs-test`默认验证五组从定义/局面到伤害的真实案例及合成例外；配置 `EW4_REFERENCE_COMBAT_INPUTS=<绝对夹具路径>` 后增加原版输入查询测试。该查询验证独立于局面加载对照。私有夹具生成、证据级别和未接通的运行链见 [COMBAT-INPUTS.md](COMBAT-INPUTS.md)。此生成器仅为测试适配，不是发行内容流水线。
 
-最新查询夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；目录当前为v7，累积地形variant n、建筑supply/收入/招募、首都税、对白和卡牌定义，旧目录需从保留源重新导出。再配置EW4_POSITION_WORLD、EW4_POSITION_SAVE、EW4_POSITION_OBSERVATION及EW4_ATTACK_OBSERVATION后，连同下述经验、士气、火焰、单位回合、移动/抵达/国家矩阵与自然夹具及既有私有语料，当前Windows共42项CTest（包括下述死亡与平台随机对照）。测试列表以`ctest -N`与实际配置为准；未配置私有输入的内嵌测试不能取得原版对照资格。局面初始化及原版完整地图对照见 [POSITION-LOADING.md](POSITION-LOADING.md)。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
+最新查询夹具要求v2（区分国家身份与关系分组），旧v1明确拒绝。独立XML战斗目录使用 `tools/compile_combat_catalog.py` 构建、`ew4_content`运行时加载。配置 `EW4_COMBAT_CATALOG`、`EW4_ARMY_LOOKUPS` 和上述查询夹具后加入加载定义的集成验证；目录当前为v7，累积地形variant n、建筑supply/收入/招募、首都税、对白和卡牌定义，旧目录需从保留源重新导出。再配置EW4_POSITION_WORLD、EW4_POSITION_SAVE、EW4_POSITION_OBSERVATION及EW4_ATTACK_OBSERVATION后，连同下述经验、士气、火焰、单位回合、移动/抵达/国家矩阵与自然夹具及既有私有语料，该历史配置的Windows共42项CTest（包括下述死亡与平台随机对照）。测试列表以`ctest -N`与实际配置为准；未配置私有输入的内嵌测试不能取得原版对照资格。局面初始化及原版完整地图对照见 [POSITION-LOADING.md](POSITION-LOADING.md)。命令、格式与资格边界见 [CONTENT-LOADING.md](CONTENT-LOADING.md)。
 
 攻击目标夹具用`python tools/export_attack_observation.py <原版查询.jsonl> <全新输出.txt>`导出；`attack-targets-test <目录> <世界地图> <冻结存档> <夹具>`执行完整比较。只运行无参数测试不证明原版列表一致。攻击标记、UI/AI消费者、异常与未接通的命令结算见[ATTACK-TARGETS.md](ATTACK-TARGETS.md)。
 

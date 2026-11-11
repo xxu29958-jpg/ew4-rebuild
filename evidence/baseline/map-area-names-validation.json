@@ -1,0 +1,736 @@
+{
+  "phase": 102,
+  "status": "Exact candidate QA passed; phase103 performance and main delivery pending",
+  "source_original": {
+    "original_observed": {
+      "tile": 2783,
+      "name_id": 12,
+      "name": "BORDEAUX"
+    },
+    "source": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-analysis\\phone-20261110-01\\assets\\def_areaname.xml",
+    "names": 191,
+    "screenshot_sha256": "4424028b9466e802f0d77c92bc36597df0460c615c3ff605251df9ff35a1ab12",
+    "original_arm64_sha256": "61216a08c65f52ffee1b38f60a414cac745a253b4ae73efbc82daa187df19b41",
+    "original_ui": "Actual original cold-load controlled slot1, close stage intro, no gameplay inputs; BORDEAUX visibly displayed below city."
+  },
+  "original_implementation": {
+    "abi": "arm64-v8a",
+    "loader": "0x51594",
+    "draw": "0x93a54",
+    "name_lookup": "0x6c350",
+    "world_anchor_y_offset": 30,
+    "centered": true,
+    "font_size_does_not_follow_world_zoom": true
+  },
+  "producer": "BTL signed int16 overlay+2 and def_areaname.xml -> per-scenario presentation catalog",
+  "consumers": [
+    "MapView camera-cached transparent labels",
+    "map tile accessible description and selected detail"
+  ],
+  "catalog": {
+    "scenarios": [
+      {
+        "scenario": "campaign1_01.btl",
+        "names": 10,
+        "sha256": "83b048a7c0856dc2a0fa2c86bc740e4829f62ddea600b16e1bc38858052d883d"
+      },
+      {
+        "scenario": "campaign1_02.btl",
+        "names": 10,
+        "sha256": "856cb34e7a06d5a5970324d24a91a422396d3d4b311062f77e86df1ee61eafaf"
+      },
+      {
+        "scenario": "campaign1_02b.btl",
+        "names": 3,
+        "sha256": "9413a2d9d95b3976a783760a37775072f1b97a7ef7f29fa00c8f2e144cd1a820"
+      },
+      {
+        "scenario": "campaign1_03.btl",
+        "names": 16,
+        "sha256": "a8eddb5f2d4367a8cd12f359642b7331b07e6029bc879fae04f9245d2cc29f95"
+      },
+      {
+        "scenario": "campaign1_04.btl",
+        "names": 5,
+        "sha256": "0b203573e5c144a5ac5accf9f67f991d8ba92854fea8555aa032571ce70787ca"
+      },
+      {
+        "scenario": "campaign1_05.btl",
+        "names": 5,
+        "sha256": "96c530221d5ee18dd5626249bd9d70e91731e3f5f610f41c53f2db7baf05ab2b"
+      },
+      {
+        "scenario": "campaign1_06.btl",
+        "names": 15,
+        "sha256": "eb7621138ce1f51a711b5e927eb10e4f24ddea32b7a0d4f4a060940feccf6379"
+      },
+      {
+        "scenario": "campaign1_07.btl",
+        "names": 12,
+        "sha256": "cad3bf148bd187593ffdd49b166b73b39660a12bda98895737fe5cf1e4498657"
+      },
+      {
+        "scenario": "campaign1_08.btl",
+        "names": 15,
+        "sha256": "6e297b1058a79247e7fc2efdd694b6ec937a10af2c522625e82e8491e6569544"
+      },
+      {
+        "scenario": "campaign1_09.btl",
+        "names": 12,
+        "sha256": "9f618c0552cc376ae25cc567b16fe7ae05f97a5fccb16655f1d5b301b1f11c10"
+      },
+      {
+        "scenario": "campaign1_10.btl",
+        "names": 13,
+        "sha256": "38c2a42455d037e5f512e34b03dd6505a4e11dfafc44949d40389363fe03fe35"
+      },
+      {
+        "scenario": "campaign1_11.btl",
+        "names": 13,
+        "sha256": "9108c1be2e5bb5b634c47f21f8b7f4626698fba9fe49e40581b270fda85ac7ac"
+      },
+      {
+        "scenario": "campaign1_12.btl",
+        "names": 16,
+        "sha256": "bda79508c6829188ba23d36ca0f5ae11562c9c275c8865c1baef85069ec133a9"
+      },
+      {
+        "scenario": "campaign1_13.btl",
+        "names": 14,
+        "sha256": "310da30d50382dbcfe6aa0c6a56109ec41f0779c47969ab0776098aa76fc4a4e"
+      },
+      {
+        "scenario": "campaign1_14.btl",
+        "names": 22,
+        "sha256": "3763d7f56c2c4ca08db20141fdaa685dfb5696e001120c8a19cb85457e158d09"
+      },
+      {
+        "scenario": "campaign1_15.btl",
+        "names": 19,
+        "sha256": "0e2a46da654b1a69a3da17a391967ff83a60789eac4b5ad7b0d44f9711a7f228"
+      },
+      {
+        "scenario": "campaign1_16.btl",
+        "names": 16,
+        "sha256": "4ce3e5b9c6652f93bd8cfedf9600230caa08bc1561a7f1ce11b14dfe3b626af3"
+      },
+      {
+        "scenario": "campaign1_17.btl",
+        "names": 10,
+        "sha256": "3b84a91e748821498532c188db6b2086d0edd737ae8f89cbfdf6b5fd0f52b947"
+      },
+      {
+        "scenario": "campaign1_18.btl",
+        "names": 10,
+        "sha256": "8f755dc3e139349574dd0fa52fbffbaac9b9628733ec1adfd971fd4ab6e0211e"
+      },
+      {
+        "scenario": "campaign2_01.btl",
+        "names": 15,
+        "sha256": "2aaf1537d474517cb1acb8f16fbef484327de92511ba9f3e05370508bafb1d5e"
+      },
+      {
+        "scenario": "campaign2_02.btl",
+        "names": 9,
+        "sha256": "3802be69c33692b75187672ee6ddcf31296cfc178993cd082974a839932062bd"
+      },
+      {
+        "scenario": "campaign2_03.btl",
+        "names": 8,
+        "sha256": "f8353a1338d82728486500c16b9e0eeb69638edfe02167b71e7221acb143c7b3"
+      },
+      {
+        "scenario": "campaign2_04.btl",
+        "names": 19,
+        "sha256": "0fa8bf3b1f144c09e2b23d4fb52850ee84d2d59d2f09a10fe3fde2e95627a505"
+      },
+      {
+        "scenario": "campaign2_05.btl",
+        "names": 17,
+        "sha256": "951320eb1b6e53e408171002291e51931db8c94527eefedeeef566ef03662501"
+      },
+      {
+        "scenario": "campaign2_06.btl",
+        "names": 11,
+        "sha256": "4ca27a582dca7c83b644c700d31383a14e78ef429089c0b2b4f73c5e69e16b36"
+      },
+      {
+        "scenario": "campaign2_07.btl",
+        "names": 0,
+        "sha256": "b7aa3ef0b9926d83764a19ada0837fbf395e04b8260ffb7b03e88e3a8d71220e"
+      },
+      {
+        "scenario": "campaign2_08.btl",
+        "names": 24,
+        "sha256": "9e1594d3a71c25e99770bf95d8eb981d815d9e8c1aadbf6c0796a3c3edaac787"
+      },
+      {
+        "scenario": "campaign2_09.btl",
+        "names": 19,
+        "sha256": "572f236b71469322d7c50a08e90da74979bc1364a1606cf79463fe5c4849c61e"
+      },
+      {
+        "scenario": "campaign2_10.btl",
+        "names": 10,
+        "sha256": "0247042c86999fcc1bbbb71e9afb174e9591f55a2f7d553503a808987ff2e374"
+      },
+      {
+        "scenario": "campaign2_11.btl",
+        "names": 4,
+        "sha256": "88f999a8f4cb1291bc5c255c6b3b82d7d47ef2c83d42392322d983b59d7fbbbb"
+      },
+      {
+        "scenario": "campaign2_12.btl",
+        "names": 13,
+        "sha256": "7bb46653f1011c5143765a8b9469c507926ec72c0eab2342e40603356da4b260"
+      },
+      {
+        "scenario": "campaign2_13.btl",
+        "names": 24,
+        "sha256": "f3fb28c640a71530091da26168823f92ad03fb2f72d00560cdb4f1179225c893"
+      },
+      {
+        "scenario": "campaign2_14.btl",
+        "names": 11,
+        "sha256": "415f83ca7b23489150b6655382fc13e8947f9157c560055658e89623e17e3fd6"
+      },
+      {
+        "scenario": "campaign2_15.btl",
+        "names": 24,
+        "sha256": "2550b5845a5f00e2a85a424cd38f5948f163b5a05e360e9061a59f7cb19be5b3"
+      },
+      {
+        "scenario": "campaign2_16.btl",
+        "names": 19,
+        "sha256": "e6e997266b5170f179852f04a14d6bb36b060de8cf8c43ee6431acd1ff8db759"
+      },
+      {
+        "scenario": "campaign2_17.btl",
+        "names": 24,
+        "sha256": "923f742cd76f6293e6e53f3a06e0d518124ce355c94475478f1ac3365ad94186"
+      },
+      {
+        "scenario": "campaign3_01.btl",
+        "names": 19,
+        "sha256": "7005d5e3fb314617d2a885eaaaca8997a6ade52ef27a355f29533673dfaa1575"
+      },
+      {
+        "scenario": "campaign3_02.btl",
+        "names": 15,
+        "sha256": "fdcd9cf53c9a3c8e2f055506714e27afdecebe070627d051e9b9450d07c22497"
+      },
+      {
+        "scenario": "campaign3_03.btl",
+        "names": 22,
+        "sha256": "102af03cf52e3f042abf301afd85d684c3c3ca9a9a17e7085a8364171ec2c73e"
+      },
+      {
+        "scenario": "campaign3_04.btl",
+        "names": 18,
+        "sha256": "728edf3f3bfec0bbaf5d82afcfba1686b92be35097fa02ac32ab1449fbdc74d9"
+      },
+      {
+        "scenario": "campaign3_05.btl",
+        "names": 16,
+        "sha256": "5ad9a29aeff995d06df0834fe698ce4b645b214ecd0588530c81165129f544b6"
+      },
+      {
+        "scenario": "campaign3_06.btl",
+        "names": 27,
+        "sha256": "8f81d527392a5805d415c74a064c6908bf3871bc6b2d6b5a1ebd4a7ebaa3edb8"
+      },
+      {
+        "scenario": "campaign3_07.btl",
+        "names": 23,
+        "sha256": "38388ad3b8a93768371c4a29f087a1c25c53b0cc56de77ee735417af707642da"
+      },
+      {
+        "scenario": "campaign3_08.btl",
+        "names": 28,
+        "sha256": "8779b832fbeb808aaa1403166169a07e863ec036f7258d7a8da785735a360139"
+      },
+      {
+        "scenario": "campaign3_08b.btl",
+        "names": 28,
+        "sha256": "9a6e53c4d1308528430568c0214b9d767e9e8995afac35036c9cdd1c71dec696"
+      },
+      {
+        "scenario": "campaign3_09.btl",
+        "names": 17,
+        "sha256": "c0d0e5f57e561b1a2b9f2b5fe6584a81b4d768824186e4c9147a46e443f77859"
+      },
+      {
+        "scenario": "campaign3_10.btl",
+        "names": 14,
+        "sha256": "e5119f4754171284486aef2701739a7d57ff0f54227a7284e398f3bc632e9e8c"
+      },
+      {
+        "scenario": "campaign3_11.btl",
+        "names": 17,
+        "sha256": "73957128a8c7a18c7a31ce17729e0c492b8002b1b6491a557a94936a39797778"
+      },
+      {
+        "scenario": "campaign3_12.btl",
+        "names": 21,
+        "sha256": "1c1dd39299441b9ca6493427976a4c3b6ee801f7a4829fefce76f04897f6c9b5"
+      },
+      {
+        "scenario": "campaign3_13.btl",
+        "names": 15,
+        "sha256": "b94898e8c347866c2f1df04583fbc3a4aeda9cfd901fa6b10bcbba07ad05a113"
+      },
+      {
+        "scenario": "campaign3_14.btl",
+        "names": 9,
+        "sha256": "d54bd28569acce17fd7f362b4122cb84b96a95c85446e66b94fe942cc6b4ecf6"
+      },
+      {
+        "scenario": "campaign3_15.btl",
+        "names": 12,
+        "sha256": "ca259fd0b7accf3edc68784c8aa20fa67e4eae59600738e28c5809bcc0337c8a"
+      },
+      {
+        "scenario": "campaign4_01.btl",
+        "names": 4,
+        "sha256": "dd4d42e399786ab625c43c0285d92a05f88d868cb3d5b266f8aab18a6a7f5b1d"
+      },
+      {
+        "scenario": "campaign4_02.btl",
+        "names": 6,
+        "sha256": "4983b76be285a7e71d50daef519dfcec57138a973af017a0c546d65ef12e6bfe"
+      },
+      {
+        "scenario": "campaign4_03.btl",
+        "names": 14,
+        "sha256": "c568307143c2f50f56400552213cdbb1904bdf5cadecee97605dccaaced70690"
+      },
+      {
+        "scenario": "campaign4_04.btl",
+        "names": 10,
+        "sha256": "85e98313a66107873fe9481cb678fdf134b0aa737a851a532630b6992b07ca09"
+      },
+      {
+        "scenario": "campaign4_05.btl",
+        "names": 7,
+        "sha256": "1d08145c40e680b2c68e9b78b8ad5b09c43e7063b49cee63b02596cb9dfa2872"
+      },
+      {
+        "scenario": "campaign4_06.btl",
+        "names": 13,
+        "sha256": "2a72dd60f6d5b05224c6c119b1808ffaf622ce6f550c4d0f8d5f41565b75ea78"
+      },
+      {
+        "scenario": "campaign4_07.btl",
+        "names": 7,
+        "sha256": "21a0707c92d32de13433c25bff3779d923b17896236a3febdbfc6859c08f70da"
+      },
+      {
+        "scenario": "campaign4_08.btl",
+        "names": 7,
+        "sha256": "fae7c63eab80c1ed89e66d4fd0c2e96fac11bfd4697af7995817ab62a06aa534"
+      },
+      {
+        "scenario": "campaign4_09.btl",
+        "names": 10,
+        "sha256": "2a9c03da4eb631a53b74522f74a3085e5d18910c6941024f01ca51a3fa8bc9b3"
+      },
+      {
+        "scenario": "campaign4_10.btl",
+        "names": 9,
+        "sha256": "ddccfb61b2da2f5b291084802742227887ee0fb2f86a2f7a32fe2d103c7e66fc"
+      },
+      {
+        "scenario": "campaign4_10b.btl",
+        "names": 11,
+        "sha256": "40a18581aea5241db99c90d250f3c55e227c43e528b3c8a38b1a824fa1accb8d"
+      },
+      {
+        "scenario": "campaign4_11.btl",
+        "names": 8,
+        "sha256": "719b6668355a8c0979858ece58639624615431421bdc1c0f88f341998a92fcb9"
+      },
+      {
+        "scenario": "campaign4_12.btl",
+        "names": 10,
+        "sha256": "9001bc63f48262e50d57031e8fa4c811731e54a99e0de979a360ea47b8e21b22"
+      },
+      {
+        "scenario": "campaign4_13.btl",
+        "names": 22,
+        "sha256": "9e5f5d5efd1cef3fd976bb8237087f2bb1a637b6a15a20269cb80a7bafaded05"
+      },
+      {
+        "scenario": "campaign5_01.btl",
+        "names": 9,
+        "sha256": "7739cab43df6d478c1feb1bd581b767fd339a4aca408aaf6019a9ecc14177ace"
+      },
+      {
+        "scenario": "campaign5_02.btl",
+        "names": 6,
+        "sha256": "78671509ef171bffe8e3877660885cbb9e32fd4b1b81807d674bc28aacc35893"
+      },
+      {
+        "scenario": "campaign5_03.btl",
+        "names": 7,
+        "sha256": "4e8167e16795d437cff0570d4d33909f411d42623f24e3b974901dcb8d93d45c"
+      },
+      {
+        "scenario": "campaign5_04.btl",
+        "names": 4,
+        "sha256": "d3ee99b331dcb19480c598f6f1b1d59c23b7947af4b97a58e6b89d037ab1cb9a"
+      },
+      {
+        "scenario": "campaign5_05.btl",
+        "names": 3,
+        "sha256": "7d07e0f5501bc7ee05e2dadf1907e47d11b7233f923d551ccf8650b4e2b7e398"
+      },
+      {
+        "scenario": "campaign5_06.btl",
+        "names": 6,
+        "sha256": "3347113c19def1d5d4e733b93116d4db4d0b7fcadf706e766086389c2347cc3a"
+      },
+      {
+        "scenario": "campaign5_07.btl",
+        "names": 7,
+        "sha256": "39925df4ad33a75b0e982b1d91a7165b38ad77162728808bdc9b6e6502bf68c9"
+      },
+      {
+        "scenario": "campaign5_08.btl",
+        "names": 5,
+        "sha256": "be461b9cf4b083a1205d9028444ed1255d62baf7e09a529715d7e1cea9db73b5"
+      },
+      {
+        "scenario": "campaign5_09.btl",
+        "names": 9,
+        "sha256": "44d30e6cce5739d45bcce791ede923063cf274d54bc4680ad1b043fc70eeb326"
+      },
+      {
+        "scenario": "campaign5_10.btl",
+        "names": 12,
+        "sha256": "acf5b1e6f38a805bfba64a51702359af496849f077ed346b594efeb1864ba036"
+      },
+      {
+        "scenario": "campaign5_11.btl",
+        "names": 13,
+        "sha256": "51945a95779ef9e14f3e7e10cec4ee79e09c2995d004fb5fef17d87c8b4dd593"
+      },
+      {
+        "scenario": "campaign6_01.btl",
+        "names": 9,
+        "sha256": "6e5dcfd41a67143bc0d69131dad050138ef37643f41331723f70c9956ea3cdae"
+      },
+      {
+        "scenario": "campaign6_02.btl",
+        "names": 1,
+        "sha256": "ad938a593a75cfdac3f8b0ff2f774d8e5660d243e81622d634009c23fe0a6993"
+      },
+      {
+        "scenario": "campaign6_03.btl",
+        "names": 19,
+        "sha256": "458c10f4f2509b550cf540e9537d3e3f78727d3948972343f2cbeea6f8135429"
+      },
+      {
+        "scenario": "campaign6_04.btl",
+        "names": 4,
+        "sha256": "1c869dd8f36e7ccfbdd56a8163f64c37f0681ed3d1850b0c05a1b6f0261ee882"
+      },
+      {
+        "scenario": "campaign6_05.btl",
+        "names": 4,
+        "sha256": "ee2116f57945dc6d21833282109048a36356e9030cc54e6b16af2a959c237300"
+      },
+      {
+        "scenario": "campaign6_06.btl",
+        "names": 6,
+        "sha256": "a174ab4e4aacb3fbb4223208f5037ea3275a6d689541eb5fe921072bc6ce90a8"
+      },
+      {
+        "scenario": "campaign6_07.btl",
+        "names": 15,
+        "sha256": "8737e222aacb2ab1edfb55f37c9dc510f470572d1af7cb3145ad160c03326c4a"
+      },
+      {
+        "scenario": "campaign6_08.btl",
+        "names": 11,
+        "sha256": "0b207af6f3c0f5122d36d8261400e7b983af9ea26688dd300acd51091e781657"
+      },
+      {
+        "scenario": "campaign6_09.btl",
+        "names": 3,
+        "sha256": "e92235e086953890ba9e7a07c4252e1f1402998527098826deaecdbd31185177"
+      },
+      {
+        "scenario": "campaign6_10.btl",
+        "names": 15,
+        "sha256": "d7ea723485668964d2709ae618a2ab8705c5e32fc71371d7b97ed4a5e3e904e2"
+      },
+      {
+        "scenario": "conquest1.btl",
+        "names": 61,
+        "sha256": "9aaa544126e6217b3a273fe5f20a309dbea19be53692693ad0cfec24f8469941"
+      },
+      {
+        "scenario": "conquest2.btl",
+        "names": 23,
+        "sha256": "c9517fb6c272ff4d97616fe180c1cf8fbd8f044e04f372f993aaa9dbb0326506"
+      },
+      {
+        "scenario": "conquest3.btl",
+        "names": 91,
+        "sha256": "8ead2909e4d236ed05bae0c5d2e070b671f3971285a57b7388591df3d83b9e70"
+      },
+      {
+        "scenario": "conquest4.btl",
+        "names": 113,
+        "sha256": "195e2b30d408902a919917a15a026e1d7ab5710906b6b580a54b052391bbfeab"
+      },
+      {
+        "scenario": "conquest5.btl",
+        "names": 20,
+        "sha256": "b3760fc0f6df7e159e116c9b3d93d96e8d3297250bce665e35851d7fcfe6facc"
+      },
+      {
+        "scenario": "conquest6.btl",
+        "names": 101,
+        "sha256": "2e944556e5590dbd84988a3a42f23063f23a6005b1540aed704b1675e5e5c675"
+      },
+      {
+        "scenario": "multiplay1.btl",
+        "names": 0,
+        "sha256": "0d78e0e268ac580103aa1190daff674937980fd0e11a424c14a5451256d80c46"
+      },
+      {
+        "scenario": "multiplay2.btl",
+        "names": 0,
+        "sha256": "657d5d35c61f86b1efadab873f31155a308c0db8d496a1b7da651eedfaf46de6"
+      },
+      {
+        "scenario": "multiplay3.btl",
+        "names": 0,
+        "sha256": "9d61c06ca89274234bee509dc45cf2e669f823df03baa4421d8be76f59816d6b"
+      },
+      {
+        "scenario": "multiplay4.btl",
+        "names": 0,
+        "sha256": "49192ed155edaa28227894fbb1db194dd9c3cb1a75746c0bceef0be5eed3c9b4"
+      },
+      {
+        "scenario": "multiplay5.btl",
+        "names": 0,
+        "sha256": "2f4c79a9212f20a66466118640e7e4fbfb693d1b66c5373f0bca6de0b27f790b"
+      },
+      {
+        "scenario": "multiplay6.btl",
+        "names": 0,
+        "sha256": "b54f35d3aa3e39ae22c68e66ebc54968e0c08aafaee99e50e709725c5b03f1b4"
+      },
+      {
+        "scenario": "tutorials1.btl",
+        "names": 10,
+        "sha256": "b8f433161bc21d03898f717f4c568d34f86478b30e9b03e4eda259589cdacfd1"
+      },
+      {
+        "scenario": "tutorials2.btl",
+        "names": 10,
+        "sha256": "d03adc042b41e188c7efdf7a0817c698886339c5767cd091b379123fd5336f2d"
+      }
+    ],
+    "all_btl_count": 101,
+    "name_records": 1523,
+    "definition_names": 191,
+    "unchanged_native_libraries": {
+      "lib/x86_64/libew4_android.so": "80b23226531f57e42931388e196792c470099f85252470d81239c5ee4a15e070",
+      "lib/arm64-v8a/libew4_android.so": "fc818edaaf09bf8b177307100fcb5321316396aa05aea33b7a0750cb33eee6e4"
+    },
+    "unchanged_rule_data_count": 107,
+    "unchanged_previous_font_definitions": 8,
+    "changed_sources": [
+      "android\\java\\org\\ew4\\rebuild\\BattlefieldArt.java",
+      "android\\java\\org\\ew4\\rebuild\\MainActivity.java",
+      "tools\\presentation_assets.py"
+    ],
+    "changed_presentation": [
+      "visual/bitmap-fonts.txt",
+      "visual/catalog.json",
+      "visual/font_city.png"
+    ],
+    "world_reserved_sample_only": {
+      "europe.bin": {
+        "cells": 5372,
+        "byte10_11_pairs": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "america.bin": {
+        "cells": 4180,
+        "byte10_11_pairs": [
+          [
+            0,
+            0
+          ]
+        ]
+      }
+    },
+    "apk_sha256": "665f730c47b62141b61966e9a5ae9424a01a4098db084d6c80e8fc9773551f31"
+  },
+  "qa_identity": {
+    "source_apk_sha256": "665f730c47b62141b61966e9a5ae9424a01a4098db084d6c80e8fc9773551f31",
+    "instrumentation": "UiPlaythroughProbe",
+    "test_only": false,
+    "target_package": "org.ew4.rebuild.aiperf68",
+    "test_apk_sha256": "f868a7a56c5312640031d685666a988ccb2f4e6f4e168e1920336f9a4fe11314",
+    "qa_apk_sha256": "77abb60bb613d45814c03f1316c3a43c35c2b0de2ecf50d1516ef717a252ca1c",
+    "unchanged_executable_and_asset_entries": 389,
+    "same_complete_payload": true
+  },
+  "android_cases": {
+    "toulon": {
+      "actual_menu_new_battle": true,
+      "tile": 2783,
+      "label": "BORDEAUX",
+      "unchanged_complete_career_after_views": true,
+      "cold_entry_complete_career": true,
+      "small_scale": 0.40960001945495605
+    },
+    "america": {
+      "scenario": "conquest2.btl",
+      "actual_new_game_from_menu": true,
+      "tile": 1691,
+      "name": "NEW YORK",
+      "prior_scenario_labels_absent": true
+    }
+  },
+  "final_protection_before_phase103": {
+    "qa_restored": 11,
+    "reference_unchanged": 6,
+    "main_unchanged": 49,
+    "qa_package_restored_to_phase93": true,
+    "previous_identity": {
+      "source_apk_sha256": "c0951d1f90952cc924140eb44691c4d642cf64eab86464bde4fab72ebc584e85",
+      "instrumentation": "UiPlaythroughProbe",
+      "test_only": false,
+      "target_package": "org.ew4.rebuild.aiperf68",
+      "test_apk_sha256": "a371bebb390f83f4003ef0dd1719716c7cf5c2f5491e7669484b152b59d7abb9",
+      "qa_apk_sha256": "ed7985781c5c76dc94f1dd3817ac892020b09c5c978e3bbeac19e1540e6bfb70",
+      "unchanged_executable_and_asset_entries": 388,
+      "same_complete_payload": true
+    },
+    "temporary_records_removed": [
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/campaign/0/slot-a.ew4save",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/campaign/0/slot.lock",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/conquest/0/slot-a.ew4save",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/conquest/0/slot.lock",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/career/format-v10-generation-800.ew4save",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/career/format-v10-generation-801.ew4save",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/independent-saves/campaign1_01.btl-1794431721089717-archive-811/slot-a.ew4save",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/independent-saves/campaign1_01.btl-1794431721089717-archive-811/slot.lock",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/independent-saves/conquest6.btl-1794385087413763-archive-804/slot-a.ew4save",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/independent-saves/conquest6.btl-1794385087413763-archive-804/slot.lock"
+    ]
+  },
+  "evidence": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\source-observation.json",
+      "sha256": "a0223ef3ab82d33caa6a91382306e7514731c4887fc25ec529f8ccb3a8ff16d6"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\catalog-audit.json",
+      "sha256": "28292c5bd58652e4b1f29a8beb79d54b9f6bfbb3686870d31a64d180ee427dd5"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\area-name-tests.log",
+      "sha256": "5f1137cfb5f69a32f626dae0b03fa7a60bbe9fde8f7c13c4a9581df6c8ce6154"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\area-name-draw-arm64.txt",
+      "sha256": "2ccc846eef4c5ad6029e8474c06ccdb7146feb664056b5f233ade7bf61f2ac0b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\tile-consumers-arm64.txt",
+      "sha256": "391cad548239994f292aa6a88891b07b04f7d0ffa8e560119e41ea71ffd49cd3"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\android-build.log",
+      "sha256": "fb1a5ddf916538ce82b66c14f855d66b967650aa8d5f2abba8ffb3901a4f92c3"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\build-v2\\build-manifest.json",
+      "sha256": "4be10f767147e6eadb382f94e2e16d082b040d25037dd8f86d35f4b6967cfdcb"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\build-v2\\presentation-manifest.json",
+      "sha256": "49b08e4568d049f275c27784bb5352ddcc60b5042dfe04872b493ea4ea1f2039"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\ui-v2\\identity.json",
+      "sha256": "499ae9328c03b7c5bd907cadd8fbac79e36888dc65c531865b6de6b23aa54d15"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\original\\restoration.json",
+      "sha256": "c76caefc2fada90bbdfa6bc42614d63f31f546042ebe7752c1972b19869f792a"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\original\\original-city-names.png",
+      "sha256": "4424028b9466e802f0d77c92bc36597df0460c615c3ff605251df9ff35a1ab12"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\android-names\\final-protection.json",
+      "sha256": "a7931fc8ae7a31e9c1334ad027edaeeff92479cefb5af732208c7c001ae9b67e"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\android-names\\ui-commands.jsonl",
+      "sha256": "0b89c2882afb93001e9895dd756b7fa03cf0be2d224d9ff7024d230f92a088f9"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\android-names\\toulon-qualified.json",
+      "sha256": "16b2dae2bfd343e984de50f97edceb3d2c15bc54f0583ba985e118ce588ee0f9"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\android-names\\america-qualified.json",
+      "sha256": "02db6be28aaf429d18572e8c574d8f0eb858a82d192a932f02e2cd7cc3adc266"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\android-names\\views-read-only.log",
+      "sha256": "56042a13ac394fcd510d6bc0cc515624557b63b93a4822e26498a430d48a942b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\android-names\\cold-entry.log",
+      "sha256": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\android-names\\toulon-visible.png",
+      "sha256": "559dd3c2bd54372f8e21c93f0f1eb9b2366639d06a3e2d17c42a5b03f07647b4"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\android-names\\small-map.png",
+      "sha256": "599aa0ea16159a733167103d58c7586251b49fce72a3a3123c7378444a5b4c2b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\android-names\\panned-map.png",
+      "sha256": "82866899a884be789bbee2779a4a1df58bdbbfc349be77b759267b0d60bc2701"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\android-names\\cold-map.png",
+      "sha256": "533a7880cf0d139640a741ad6a29944db968b992b1bcc127a6c53ba24a985aea"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime102\\android-names\\new-york.png",
+      "sha256": "6d9cd9b0c90f461ebfedfe07853cdfcbb2c7ad997d7a6e80351a6ee7ee4eb192"
+    }
+  ],
+  "reused_qualification": "Both ABI native libraries and rule data equal phase99; phase101 core and lifecycle checks remain scoped to those unchanged mechanisms.",
+  "retained_failures": [
+    "First build checked world tile indices against battle rectangle area; rejected tile2403. Fixed to loaded world size and added positive regression.",
+    "A guessed pause label matched no visible control. No click executed; subsequent actions used actual UI labels."
+  ],
+  "limits": [
+    "Not a pixel-identical original camera/renderer claim.",
+    "Prior phase100 P95 is not assigned to this changed display payload.",
+    "Only D017 API36 simulator runtime qualified; ARM64 built only.",
+    "Main installed application and existing user output APK remain phase99 until delivery.",
+    "M4 and Owner final acceptance remain pending."
+  ]
+}

@@ -273,6 +273,14 @@
     {
       "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\over-limit-result.png",
       "sha256": "ed9c37c6c07cfbb703ae24b858c46f952e3cda9069e91c0c4e3bb0e8608b2785"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\main-upgrade\\runtime-independence.json",
+      "sha256": "3214f8f9571e877b4d2314aba600401a4d1f053083ef41a01c71364bf3c94ffb"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\main-upgrade\\runtime-maps.txt",
+      "sha256": "030a349e7ad64a6b709c394182a199b93bbd80748284b1120dcd27b6d223f37d"
     }
   ],
   "retained_harness_failures": [
@@ -283,5 +291,15 @@
     "Controlled late-round fixture, not a natural thousand-round playthrough.",
     "ARM64 and other Android/device environments remain unverified under D017.",
     "Full M2/M3/M4 and Owner final acceptance are not inferred from this change."
-  ]
+  ],
+  "main_runtime_independence": {
+    "pid": 20820,
+    "private_native_libraries": [
+      "/data/app/~~3XIiS-9oMZAQfz30vwiGlg==/org.ew4.rebuild-1ow8Q7pJP2RVYNeKIhnaAQ==/lib/x86_64/libew4_android.so"
+    ],
+    "system_native_libraries": 335,
+    "maps_sha256": "030a349e7ad64a6b709c394182a199b93bbd80748284b1120dcd27b6d223f37d",
+    "original_business_native_library_absent": true,
+    "limitation": "Current process mappings plus final APK allowlist/dependency checks; not a claim about other installed applications."
+  }
 }

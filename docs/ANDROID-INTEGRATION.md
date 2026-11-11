@@ -1,5 +1,7 @@
 # 独立 Android 游戏接入
 
+当前交付已到phase101，版本、安装升级、实际继续与剩余资格见[交付审阅](DELIVERY-REVIEW.md)及[STATUS](STATUS.md)。下文为最初Android切片的历史证据，其中的“未完成能力”和旧包身份不作为当前状态。
+
 2026-11-10，现场 `work/ew4-runtime/integrated-01`。执行 Owner“先让完整游戏跑起来，再针对实际差异补充逆向”的最新要求，复用已有规则与保存资格。本阶段没有扩展原函数矩阵。缺陷仍记录于 [Issue #2](https://github.com/xxu29958-jpg/ew4-rebuild/issues/2) 和 [Issue #3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)。
 
 后续总部战斗与格式升级已接入，相关边界见 [HEADQUARTERS-INTEGRATION](HEADQUARTERS-INTEGRATION.md)。原版战场素材见 [BATTLEFIELD-ART](BATTLEFIELD-ART.md)，资源栏、操作按钮与肖像见 [BATTLE-HUD](BATTLE-HUD.md)，动作及暂停恢复见 [BATTLE-PRESENTATION](BATTLE-PRESENTATION.md)，开火特效及真实声音验证见 [BATTLE-EFFECTS](BATTLE-EFFECTS.md)，战役/征服选关见 [SCENARIO-MENUS](SCENARIO-MENUS.md)，启动/主菜单/首战见 [STARTUP-FLOW](STARTUP-FLOW.md)，C++字体见 [CPP-TEXT](CPP-TEXT.md)，总部付费晋升见 [PROMOTION-INTEGRATION](PROMOTION-INTEGRATION.md)，军校招募/刷新见 [ACADEMY-INTEGRATION](ACADEMY-INTEGRATION.md)，总部将领/装备页见 [HEADQUARTERS-MENUS](HEADQUARTERS-MENUS.md)，物品库/商店/公主见 [STORE-PRINCESS-MENUS](STORE-PRINCESS-MENUS.md)，将领整编见 [REGROUP-INTEGRATION](REGROUP-INTEGRATION.md)，战役科技见 [TECHNOLOGY-INTEGRATION](TECHNOLOGY-INTEGRATION.md)，设置/音频控制见 [OPTIONS-INTEGRATION](OPTIONS-INTEGRATION.md)，音乐共享随机见 [MUSIC-ENTRY](MUSIC-ENTRY.md)，移动撤销/启动绘制及最新构建见 [MOVEMENT-UNDO](MOVEMENT-UNDO.md)。以下操作记录保留其原构建身份。

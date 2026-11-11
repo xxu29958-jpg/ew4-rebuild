@@ -104,6 +104,38 @@ def animation(path):
     return {'fps': fps, 'elements': decoded[b'BELE'], 'items': items}
 
 
+def read_area_names(path):
+    names = {}
+    for entry in ET.parse(path).getroot():
+        identity = int(entry.attrib['id'])
+        name = entry.attrib['name']
+        if identity < 0 or identity in names or not name.strip():
+            raise ValueError(f'Invalid or duplicate area name: {path.name}: {identity}')
+        names[identity] = name
+    return names
+
+
+def battle_area_names(data, names, world_tile_count, filename):
+    header = struct.unpack_from('<18i', data)
+    width, height, countries, overlays = header[4:8]
+    start = 72 + countries * 180 + width * height
+    if min(width, height) <= 0 or min(countries, overlays) < 0 or start + overlays * 16 > len(data):
+        raise ValueError(f'Invalid battle area-name section: {filename}')
+    result = {}
+    seen_tiles = set()
+    for index in range(overlays):
+        tile, identity = struct.unpack_from('<2h', data, start + index * 16)
+        if tile < 0 or tile >= world_tile_count or tile in seen_tiles:
+            raise ValueError(f'Invalid or repeated area-name tile: {filename}: {tile}')
+        seen_tiles.add(tile)
+        if identity < 0:
+            continue
+        if identity not in names:
+            raise ValueError(f'Missing area name: {filename}: tile {tile}, name {identity}')
+        result[str(tile)] = names[identity]
+    return result
+
+
 def stage_presentation(source, target):
     target.mkdir(exist_ok=False)
     inputs = {}
@@ -116,7 +148,8 @@ def stage_presentation(source, target):
         shutil.copyfile(source / name, target / name)
 
     metadata = {'armyNames': ARMY_NAMES, 'atlases': {}, 'motions': {}, 'maps': {}, 'buildingStyles': {},
-                'countryColors': {}, 'countryFlags': {}, 'fonts': {}, 'textures': {}}
+                'areaNames': {}, 'countryColors': {}, 'countryFlags': {}, 'fonts': {}, 'textures': {}}
+    world_tile_counts = {}
     # Preserve 64-pixel source cells and their 1-pixel filtering gutter.
     # The displayed interior is 62 pixels; IDs select a 4x4 atlas, row-major.
     for map_id, world in ((1, 'europe'), (2, 'america')):
@@ -140,13 +173,18 @@ def stage_presentation(source, target):
         cells = [list(world_data[i:i+8]) for i in range(16, len(world_data), 12)]
         if len(cells) != grid_width * grid_height:
             raise ValueError('World visual cell count mismatch')
+        world_tile_counts[map_id] = len(cells)
         metadata['maps'][str(grid_width)] = {'id': map_id, 'width': width, 'height': height,
                                            'columns': columns, 'indices': indices, 'cells': cells}
+    record(source / 'def_areaname.xml')
+    area_names = read_area_names(source / 'def_areaname.xml')
     for path in sorted(source.glob('*.btl')):
         record(path)
         data = path.read_bytes()
         header = struct.unpack_from('<18i', data)
         start = 72 + header[6] * 180 + header[4] * header[5]
+        metadata['areaNames'][path.name] = battle_area_names(
+            data, area_names, world_tile_counts[header[1]], path.name)
         metadata['buildingStyles'][path.name] = {
             str(struct.unpack_from('<h', data, start + i*16)[0]): data[start + i*16+7]
             for i in range(header[7]) if data[start + i*16+4] != 255}
@@ -256,7 +294,8 @@ def stage_presentation(source, target):
     for name, relative in [('font_char_1', 'font_char_1'), ('font_char_2', 'font_char_2'), ('font_char_3', 'font_char_3'), ('font_text_3', 'zh_CN.lproj/font_text_3_cn'),
                            ('font_text_4', 'zh_CN.lproj/font_text_4_cn'),
                            ('font_text_2', 'zh_CN.lproj/font_text_2_cn'),
-                           ('font_text_1', 'zh_CN.lproj/font_text_1_cn'), ('font_char_4', 'font_char_4')]:
+                           ('font_text_1', 'zh_CN.lproj/font_text_1_cn'), ('font_char_4', 'font_char_4'),
+                           ('font_city', 'font_city')]:
         record(source / (relative + '.fnt'))
         data = (source / (relative + '.fnt')).read_bytes()
         count, height = struct.unpack_from('<2I', data)
