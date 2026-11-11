@@ -1518,6 +1518,8 @@ public final class MainActivity extends Activity {
         final long animationStart = SystemClock.uptimeMillis();
         float radius = 20, offsetX, offsetY, downX, downY, lastX, lastY;
         android.animation.ValueAnimator cameraAnimation;
+        boolean aiViewSaved;
+        float playerViewX, playerViewY, playerViewRadius;
         int width = 1, selected = -1, country = 0, playerCountry = -1, playerGroup = -1;
         long presentationSequence;
         BattlePresentation actionPresentation;
@@ -1538,6 +1540,8 @@ public final class MainActivity extends Activity {
         };
         boolean presenting() { return actionPresentation != null; }
         void discardPresentation() {
+            if (cameraAnimation != null)
+                cameraAnimation.cancel();
             if (actionPresentation != null) {
                 android.util.Log.i("EW4Presentation", "discarded sequence=" + actionPresentation.sequence);
                 actionPresentation.stop();
@@ -1604,8 +1608,20 @@ public final class MainActivity extends Activity {
                 targets.add(data.getJSONArray("targets").getInt(i));
             if (newMap) {
                 discardPresentation();
-                if (cameraAnimation != null)
-                    cameraAnimation.cancel();
+                aiViewSaved = false;
+            }
+            needsInitialView |= newMap;
+            if (needsInitialView && getWidth() > 0 && getHeight() > 0)
+                initializeView();
+            if (data.getBoolean("ai") && !aiViewSaved && !needsInitialView) {
+                playerViewX = offsetX;
+                playerViewY = offsetY;
+                playerViewRadius = radius;
+                aiViewSaved = true;
+            } else if (!data.getBoolean("ai") && aiViewSaved && !presenting()) {
+                radius = playerViewRadius;
+                panTo(playerViewX, playerViewY);
+                aiViewSaved = false;
             }
             JSONObject event = data.optJSONObject("presentation");
             if (event != null && event.optLong("sequence") > presentationSequence) {
@@ -1614,7 +1630,18 @@ public final class MainActivity extends Activity {
                     try {
                         boolean computer = event.getJSONArray("actor").getInt(2) != playerCountry;
                         float rate = displayedOptions == null ? 1 : displayedOptions.animationRate(computer);
-                        actionPresentation = new BattlePresentation(art, audio, event, visualCountries, width, rate);
+                        long cameraDelay = 0;
+                        if (computer && !needsInitialView) {
+                            int from = event.getInt("source"), to = event.getInt("target");
+                            float centerX = (BattlefieldArt.worldX(from, width) +
+                                             BattlefieldArt.worldX(to, width)) / 2f;
+                            float centerY = (BattlefieldArt.worldY(from, width) +
+                                             BattlefieldArt.worldY(to, width)) / 2f;
+                            cameraDelay = panTo(getWidth() / 2f - centerX * radius / 36,
+                                                getHeight() / 2f - centerY * radius / 36);
+                        }
+                        actionPresentation = new BattlePresentation(art, audio, event, visualCountries, width,
+                                                                    rate, cameraDelay);
                         handler.removeCallbacks(presentationFinished);
                         handler.postDelayed(presentationFinished, actionPresentation.duration);
                     } catch (java.io.IOException failure) {
@@ -1624,7 +1651,6 @@ public final class MainActivity extends Activity {
             }
             if (hud != null)
                 hud.setAnimating(presenting());
-            needsInitialView |= newMap;
             invalidate();
             sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
         }
@@ -1662,23 +1688,29 @@ public final class MainActivity extends Activity {
             if (id >= 0) {
                 radius = 36 * tutorialScale();
                 needsInitialView = false;
-                if (cameraAnimation != null)
-                    cameraAnimation.cancel();
-                final float fromX = offsetX, fromY = offsetY;
-                final float toX = getWidth() / 2f - BattlefieldArt.worldX(id, width) * radius / 36;
-                final float toY = getHeight() / 2f - BattlefieldArt.worldY(id, width) * radius / 36;
-                cameraAnimation = android.animation.ValueAnimator.ofFloat(0, 1);
-                cameraAnimation.setDuration(displayedOptions == null ? 67 : displayedOptions.cameraDuration());
-                cameraAnimation.setInterpolator(new android.view.animation.LinearInterpolator());
-                cameraAnimation.addUpdateListener(animation -> {
-                    float fraction = (float)animation.getAnimatedValue();
-                    offsetX = fromX + (toX - fromX) * fraction;
-                    offsetY = fromY + (toY - fromY) * fraction;
-                    invalidate();
-                });
-                cameraAnimation.start();
-                sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+                panTo(getWidth() / 2f - BattlefieldArt.worldX(id, width) * radius / 36,
+                      getHeight() / 2f - BattlefieldArt.worldY(id, width) * radius / 36);
             }
+        }
+        long panTo(float toX, float toY) {
+            if (cameraAnimation != null)
+                cameraAnimation.cancel();
+            if (Math.abs(toX - offsetX) < .5f && Math.abs(toY - offsetY) < .5f)
+                return 0;
+            final float fromX = offsetX, fromY = offsetY;
+            long duration = displayedOptions == null ? 1111 : displayedOptions.cameraDuration();
+            cameraAnimation = android.animation.ValueAnimator.ofFloat(0, 1);
+            cameraAnimation.setDuration(duration);
+            cameraAnimation.setInterpolator(new android.view.animation.LinearInterpolator());
+            cameraAnimation.addUpdateListener(animation -> {
+                float fraction = (float)animation.getAnimatedValue();
+                offsetX = fromX + (toX - fromX) * fraction;
+                offsetY = fromY + (toY - fromY) * fraction;
+                invalidate();
+            });
+            cameraAnimation.start();
+            sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+            return duration;
         }
         void zoomBy(float factor) { zoomAt(factor, getWidth() / 2f, getHeight() / 2f); }
         void zoomAt(float factor, float focusX, float focusY) {

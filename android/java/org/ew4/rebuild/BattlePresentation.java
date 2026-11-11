@@ -31,7 +31,8 @@ final class BattlePresentation {
         return values;
     }
 
-    BattlePresentation(BattlefieldArt art, BattleAudio audio, JSONObject event, JSONObject countries, int width, float rate)
+    BattlePresentation(BattlefieldArt art, BattleAudio audio, JSONObject event, JSONObject countries, int width,
+                       float rate, long cameraDelay)
         throws JSONException, IOException {
         this.art = art;
         this.audio = audio;
@@ -64,8 +65,8 @@ final class BattlePresentation {
         }
         long animationDuration = moving ? (path.length - 1) * 180L
             : Math.max(Math.max(total(actorClips), attackTime + total(receiverClips)), effects.duration) + 650;
-        duration = Math.max(1, (long)Math.ceil(animationDuration / rate));
-        started = SystemClock.uptimeMillis();
+        duration = cameraDelay + Math.max(1, (long)Math.ceil(animationDuration / rate));
+        started = SystemClock.uptimeMillis() + cameraDelay;
         android.util.Log.i("EW4Presentation", "started sequence=" + sequence + " duration=" + duration + " rate=" + rate);
     }
 
@@ -86,7 +87,7 @@ final class BattlePresentation {
                           int playerCountry, int playerGroup) throws JSONException, IOException {
         int saved = canvas.save();
         canvas.translate(x, y);
-        String kind = moving ? "move" : "ready";
+        String kind = moving && time >= 0 ? "move" : "ready";
         long frameTime = Math.max(0, time);
         if (time >= 0 && clips != null) {
             String[] names = {"attack", "reload", "finish"};
@@ -105,7 +106,17 @@ final class BattlePresentation {
 
     void draw(Canvas canvas, Map<Integer, int[]> settled, int playerCountry, int playerGroup)
         throws JSONException, IOException {
-        long elapsed = Math.max(0, (long)((SystemClock.uptimeMillis() - started) * rate));
+        long now = SystemClock.uptimeMillis();
+        if (now < started) {
+            // Show the command's initial participants while the camera arrives.
+            // Settlement already happened; never replay it after this display wait.
+            drawUnit(canvas, actor, actorNation, x(source), y(source), -1, null, playerCountry, playerGroup);
+            if (receiver.length != 0 && receiver[4] >= 0)
+                drawUnit(canvas, receiver, receiverNation, x(target), y(target), -1, null,
+                         playerCountry, playerGroup);
+            return;
+        }
+        long elapsed = Math.max(0, (long)((now - started) * rate));
         if (moving) {
             float step = Math.min(path.length - 1.001f, elapsed / 180f);
             int index = Math.max(0, (int)step);

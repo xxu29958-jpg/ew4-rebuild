@@ -162,9 +162,23 @@ public final class UiPlaythroughProbe extends Instrumentation {
                 for (String key : new String[]{"busy", "visible", "starting", "aiPaused", "dialogShowing"})
                     result.put(key, field(activity, key));
                 Object map = field(activity, "map");
+                result.put("artFailure", field(map, "artFailure"));
                 Method presenting = map.getClass().getDeclaredMethod("presenting");
                 presenting.setAccessible(true);
                 result.put("presenting", presenting.invoke(map));
+                View view = (View)map;
+                float radius = (Float)field(map, "radius");
+                android.animation.ValueAnimator camera =
+                    (android.animation.ValueAnimator)field(map, "cameraAnimation");
+                result.put("camera", new JSONObject()
+                    .put("x", (view.getWidth() / 2f - (Float)field(map, "offsetX")) * 36 / radius)
+                    .put("y", (view.getHeight() / 2f - (Float)field(map, "offsetY")) * 36 / radius)
+                    .put("scale", radius / 36).put("moving", camera != null && camera.isRunning()));
+                Object presentation = field(map, "actionPresentation");
+                if (presentation != null)
+                    result.put("actionView", new JSONObject().put("sequence", field(presentation, "sequence"))
+                        .put("source", field(presentation, "source")).put("target", field(presentation, "target"))
+                        .put("startsInMs", (Long)field(presentation, "started") - SystemClock.uptimeMillis()));
                 result.put("fastDisplay", fastDisplay);
                 result.put("shortenedAnimations", shortenedAnimations);
                 result.put("shortenedAiDelays", shortenedAiDelays);

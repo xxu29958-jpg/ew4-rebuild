@@ -54,7 +54,7 @@ final class GameOptions {
     }
 
     long cameraDuration() {
-        // Original camera velocity table at 0x1b65a0, expressed as fraction of distance per ms.
-        return Math.round(1f / new float[] {.012f, .015f, .020f, .020f, .020f}[speed - 1]);
+        // Original velocity table is per nominal 60 Hz tick, not per millisecond.
+        return Math.round(1000f / (60 * new float[] {.012f, .015f, .020f, .020f, .020f}[speed - 1]));
     }
 }

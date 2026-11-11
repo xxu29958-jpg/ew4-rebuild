@@ -1,0 +1,414 @@
+{
+  "created_utc": "2026-11-11T17:14:40.179568+00:00",
+  "source_parent": "5f4471210bf1c8cccabb4737dc332830ffa6c481",
+  "behavior": "AI action camera approaches participants before animation, remembers and restores the human view, cancels on pause/background; camera table interpreted per 60 Hz tick.",
+  "original": {
+    "camera_changed_during_ai": true,
+    "returned_to_previous_view": true,
+    "segments": [
+      {
+        "command": [
+          1,
+          0,
+          2623,
+          2624
+        ],
+        "target_from_prior_fixture_observation": true,
+        "changed_frames": 66,
+        "start": {
+          "x": 1100,
+          "y": 1818,
+          "scale": 1
+        },
+        "end": {
+          "x": 1100,
+          "y": 1764,
+          "scale": 1
+        },
+        "finished_after_ms": 1155
+      },
+      {
+        "command": [
+          3,
+          65536,
+          2624,
+          2703
+        ],
+        "target_from_prior_fixture_observation": true,
+        "changed_frames": 66,
+        "start": {
+          "x": 1100,
+          "y": 1764,
+          "scale": 1
+        },
+        "end": {
+          "x": 1104,
+          "y": 1791,
+          "scale": 1
+        },
+        "finished_after_ms": 1100
+      },
+      {
+        "command": [
+          3,
+          0,
+          3185,
+          3104
+        ],
+        "target_from_prior_fixture_observation": true,
+        "changed_frames": 66,
+        "start": {
+          "x": 1104,
+          "y": 1791,
+          "scale": 1
+        },
+        "end": {
+          "x": 1552,
+          "y": 2115,
+          "scale": 1
+        },
+        "finished_after_ms": 1099
+      },
+      {
+        "command": [
+          1,
+          0,
+          3187,
+          3107
+        ],
+        "target_from_prior_fixture_observation": true,
+        "changed_frames": 0,
+        "start": {
+          "x": 1552,
+          "y": 2115,
+          "scale": 1
+        },
+        "end": {
+          "x": 1552,
+          "y": 2115,
+          "scale": 1
+        },
+        "finished_after_ms": 0
+      },
+      {
+        "command": [
+          3,
+          0,
+          2781,
+          2783
+        ],
+        "target_from_prior_fixture_observation": true,
+        "changed_frames": 66,
+        "start": {
+          "x": 1552,
+          "y": 2115,
+          "scale": 1
+        },
+        "end": {
+          "x": 1120,
+          "y": 1872,
+          "scale": 1
+        },
+        "finished_after_ms": 1098
+      },
+      {
+        "command": [
+          1,
+          0,
+          3179,
+          3180
+        ],
+        "target_from_prior_fixture_observation": true,
+        "changed_frames": 66,
+        "start": {
+          "x": 1120,
+          "y": 1872,
+          "scale": 1
+        },
+        "end": {
+          "x": 1248,
+          "y": 2142,
+          "scale": 1
+        },
+        "finished_after_ms": 1101
+      },
+      {
+        "command": [
+          3,
+          65536,
+          3180,
+          3101
+        ],
+        "target_from_prior_fixture_observation": true,
+        "changed_frames": 66,
+        "start": {
+          "x": 1248,
+          "y": 2142,
+          "scale": 1
+        },
+        "end": {
+          "x": 1296,
+          "y": 2115,
+          "scale": 1
+        },
+        "finished_after_ms": 1101
+      },
+      {
+        "command": [
+          1,
+          0,
+          3568,
+          3490
+        ],
+        "target_from_prior_fixture_observation": true,
+        "changed_frames": 66,
+        "start": {
+          "x": 1296,
+          "y": 2115,
+          "scale": 1
+        },
+        "end": {
+          "x": 1100,
+          "y": 2385,
+          "scale": 1
+        },
+        "finished_after_ms": 1169
+      },
+      {
+        "command": [
+          1,
+          0,
+          3654,
+          3418
+        ],
+        "target_from_prior_fixture_observation": true,
+        "changed_frames": 66,
+        "start": {
+          "x": 1100,
+          "y": 2385,
+          "scale": 1
+        },
+        "end": {
+          "x": 1328,
+          "y": 2385,
+          "scale": 1
+        },
+        "finished_after_ms": 1100
+      }
+    ],
+    "median_pan_ms": 1100.5,
+    "labels": {
+      "before-ai": {
+        "pointer": "0x796ee4ba5590",
+        "x": 1100,
+        "y": 1818,
+        "scale": 1,
+        "width": 320,
+        "height": 160
+      },
+      "ai-round": {
+        "pointer": "0x796ee4ba5590",
+        "x": 1100,
+        "y": 1786.5079345703125,
+        "scale": 1,
+        "width": 320,
+        "height": 160
+      },
+      "after-ai": {
+        "pointer": "0x796ee4ba5590",
+        "x": 1100,
+        "y": 1818,
+        "scale": 1,
+        "width": 320,
+        "height": 160
+      }
+    },
+    "limitation": "This observer mistakenly named unused command word1 source and actual source word2 target. Raw events retained; neither is used as a target witness. Nine kind/group/actual-source tuples match phase89; destination reused only as supporting context.",
+    "no_rule_time_or_result_patches": true
+  },
+  "android": {
+    "full_ai_ticks": 470,
+    "midpoint_observed_sequences": 47,
+    "state_observations": 592,
+    "drawing_errors": 0,
+    "pause_background_stable": true,
+    "returned_view": true,
+    "ordinary_timing": true,
+    "full_state_match": true
+  },
+  "build": {
+    "apk": "D:\\Codex-EW4\\20261110\\runtime91\\build-v2\\ew4-independent-dev.apk",
+    "sha256": "a56a0da8822ae09321709570ad7b884a3d28a44b76fdc420d45b32394a24cee6",
+    "sources_match": true,
+    "libraries": {
+      "lib/x86_64/libew4_android.so": "fccd13f3771615876baa58a9c4b5a937485623509d166aea0c5858a9e2dfd3e1",
+      "lib/arm64-v8a/libew4_android.so": "f721e3e6f46a4d80008b3c36ac895200219ec42b192fc4197fc44875ee7ffcf1"
+    },
+    "unchanged_assets": 385,
+    "changed_payload": [
+      "classes.dex"
+    ],
+    "qa": {
+      "source_apk_sha256": "a56a0da8822ae09321709570ad7b884a3d28a44b76fdc420d45b32394a24cee6",
+      "instrumentation": "UiPlaythroughProbe",
+      "test_only": false,
+      "target_package": "org.ew4.rebuild.aiperf68",
+      "test_apk_sha256": "23bb25514bde5ad921c559b4bed2b71e587cc960eefe13582ea992838e75a4c6",
+      "qa_apk_sha256": "0b3e92ec01b6e92bd4ea23d7d3362ce387c403dd8aaa677a7c5b18cc50f19377",
+      "unchanged_executable_and_asset_entries": 388,
+      "same_complete_payload": true
+    }
+  },
+  "failed_candidate": {
+    "sha256": "0a08c83d94ac4a9809e149d3f59816c3259774dedaf638325a2c2818dcc2d6d0",
+    "qualification": false,
+    "reason": "During camera wait, an empty movement receiver was drawn as a unit. Corrected by checking unit category; old screenshot retained; candidate stopped, protected QA restored before v2."
+  },
+  "protection": {
+    "main": {
+      "apk_sha256": "a56a0da8822ae09321709570ad7b884a3d28a44b76fdc420d45b32394a24cee6",
+      "exact_installed_apk": true,
+      "protected_files": 46,
+      "all_unchanged": true,
+      "original_load_ui_visible": true,
+      "no_battle_entry_or_grant": true
+    },
+    "original": {
+      "restored": 6,
+      "removed_test_files": [
+        "/data/user/0/com.easytech.ew4/game1.sav"
+      ],
+      "backup_reused": true,
+      "original_app_stopped": true,
+      "observer_stopped": true,
+      "forward_removed": true
+    },
+    "qa": {
+      "protected_files": 11,
+      "all_restored": true,
+      "removed": [],
+      "app_stopped": true,
+      "drivers_stopped": true
+    }
+  },
+  "limitations": [
+    "Original edge clamps, zoom thresholds and precise all-speed timing are not claimed; default speed2 pan median 1100.5ms observed.",
+    "Original observer misnamed command fields; target tuples reused from phase89 only as contextual evidence. Current raw camera changes and return are independently observed.",
+    "API36 x86_64 640x320; ARM64 built only. Camera wait changes visible timing; prior phase87 P95 remains qualified for that old candidate only.",
+    "Goal and M2-M4/Owner final signoff are not complete."
+  ],
+  "evidence": {
+    "original/input.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\original\\input.json",
+      "sha256": "44e4815f2c7631acff34f84d374473dde16338eb3ebff54a28145459bd0faf96"
+    },
+    "original/observe.js": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\original\\observe.js",
+      "sha256": "eb2f6dca62827a76ba62a727ffb5e7b25dc19b2a597b6569739fefe54ede5ee0"
+    },
+    "original/events.jsonl": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\original\\events.jsonl",
+      "sha256": "a24bdc46dd28386895274ff3db0f7e34699afd5796204a0bf602c9922046bd70"
+    },
+    "original/camera-validation.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\original\\camera-validation.json",
+      "sha256": "02f0ee776fd1f901871d8605019585044d6d13c8d287d0ee697a7a0138951eb6"
+    },
+    "original/after-ai.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\original\\after-ai.png",
+      "sha256": "71445c6ccda7cca5eef4f439d6588bf6b4a49f7c9eea5191092bb6f0eaa34b7b"
+    },
+    "original/restoration.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\original\\restoration.json",
+      "sha256": "e8c900500899460258404bc0b1e70f7821dc1ca56fd92212f1892e06072430b3"
+    },
+    "candidate-v1-failure.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\candidate-v1-failure.json",
+      "sha256": "84cf0d89128f86efaba4b6b8654ea3c8d32fc2ecbb8424c204b8902de51addc4"
+    },
+    "first-follow.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\first-follow.png",
+      "sha256": "04dd249bbefd619eb1debc22e87bd493aa5831ee8568f17ee2c4abd3b308fa90"
+    },
+    "qa-v2/entry-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\qa-v2\\entry-compare.log",
+      "sha256": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b"
+    },
+    "qa-v2/paused-prefix.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\qa-v2\\paused-prefix.log",
+      "sha256": "dab888441a36429d3fbd00db5dc03407a26ceff5db7ae65cf3e978bd19a4ff24"
+    },
+    "qa-v2/background-state-unchanged.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\qa-v2\\background-state-unchanged.log",
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "qa-v2/camera-before-pause.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\qa-v2\\camera-before-pause.json",
+      "sha256": "bc20446fdad7f2abb22a560a426571b3ecf194a9cc68d3c0758530dccbd89e20"
+    },
+    "qa-v2/paused-camera.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\qa-v2\\paused-camera.json",
+      "sha256": "b888efc222083b747be7aa73853e2dffe106be15c806091ba2ca80ac92ae7302"
+    },
+    "qa-v2/background-camera.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\qa-v2\\background-camera.json",
+      "sha256": "460b15bf7292e2cc1ec0591c41d3b3e4b3a82bb79aa11d78b2d9337feb095926"
+    },
+    "qa-v2/round-camera-states.jsonl": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\qa-v2\\round-camera-states.jsonl",
+      "sha256": "a279c275e6e565333924cc4dad1691a9e1454e19b5de4f494160244b79c5624c"
+    },
+    "qa-v2/complete-round.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\qa-v2\\complete-round.log",
+      "sha256": "5b5a342bd8e4454e10f06c2cf45e0d322ccc6d22719b744374a2a2be03ff8a3c"
+    },
+    "qa-v2/camera-round-result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\qa-v2\\camera-round-result.json",
+      "sha256": "7dee6b3aeee5b6ddc06e85e81f2458e5900506b6e7828e218554daafe0419343"
+    },
+    "qa-v2/first-follow.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\qa-v2\\first-follow.png",
+      "sha256": "a221986ca7af16489b2b1965b0f90ed6912d1a312cae05019238f04180b4649d"
+    },
+    "qa-v2/returned-player-view.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\qa-v2\\returned-player-view.png",
+      "sha256": "1a20ccb15a2f3cbade5af37266bf922a7de9d1caa2b310819f0ac98da06d98f0"
+    },
+    "qa-v2/qa-restoration.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\qa-v2\\qa-restoration.json",
+      "sha256": "d6d50b61c572892a8833a2ba0a53b661c9c8c4272826c3305406d173ae3cccde"
+    },
+    "main-result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\main-result.json",
+      "sha256": "9bb532c0b79a86b9875432e9197675925b72ad28b66ca0287892ac76f4a415b7"
+    },
+    "main-protected-before.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\main-protected-before.json",
+      "sha256": "c9a958eb4ef34435bdf8d71d237a84302e8f243204eb82f9205068a3e38d81d7"
+    },
+    "main-protected-after.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\main-protected-after.json",
+      "sha256": "c9a958eb4ef34435bdf8d71d237a84302e8f243204eb82f9205068a3e38d81d7"
+    },
+    "main-original-load.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\main-original-load.png",
+      "sha256": "cbf0e655d4dcf4066fbb25de7be62a7b1a4213d37b6d84c5fed776c9a0e7f817"
+    },
+    "payload-reuse.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\payload-reuse.json",
+      "sha256": "f85b09d635d7fcbed1d7bbf9fe401800df36e9ed62cc9185ee34730855a29aa9"
+    },
+    "ui-v2/identity.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\ui-v2\\identity.json",
+      "sha256": "5e26848a834377ac49c0e292603b69b21fa2a4c2e3dbf33afc1eda6a2ef2ef74"
+    },
+    "build-v2/build-manifest.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime91\\build-v2\\build-manifest.json",
+      "sha256": "221e12e22020a7ff1399db98a08105502d29a47609a199b026b9ba4e8fa13425"
+    }
+  },
+  "test_source": {
+    "path": "tests/android/UiPlaythroughProbe.java",
+    "sha256": "f577eed19c43e21dc473a784c35433f843b21b1cf2f8275a468ccc860cd2726e"
+  }
+}
