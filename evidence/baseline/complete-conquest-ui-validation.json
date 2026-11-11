@@ -1,0 +1,202 @@
+{
+  "schema": "ew4-complete-conquest-ui/v1",
+  "source_base_commit": "3a290adb88976db9bb509202baa7e169cc96deb6",
+  "qualification": "Complete fixed-initial-state Android conquest, result acknowledgement, records and cold process; not an unseeded natural start, normal-timing performance or M4.",
+  "device": {
+    "serial": "emulator-5586",
+    "avd": "EW4AudioQA_20261110",
+    "api": 36,
+    "abi": "x86_64"
+  },
+  "game_payload": "phase68; unchanged throughout this run",
+  "installed": {
+    "org.ew4.rebuild.aiperf68": "13922e3ec075f150049e3da71a2e6844b7cfbcd1fdfb479fbe310b20fef1461e",
+    "org.ew4.rebuild.aiperf68.tests": "97f804c3bbb3215644ed9b7a57da6a20f106bdffc3236e60529915d76e5b0350"
+  },
+  "initial": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime71\\europe1815-algeria-passive\\initial.ew4save",
+    "bytes": 244899,
+    "sha256": "3058b10c620a88ada9df2059a3cce395b68a9828317574d5aaadc5f3198c5200"
+  },
+  "prepared_entry_fixture": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime75\\initial-before-music.ew4save",
+    "bytes": 244899,
+    "sha256": "00ef99832e4fb6ac11676a2e494ab688603ec9fdb7fba5aaf354c6b89ea19570"
+  },
+  "initial_injection_only": true,
+  "intermediate_state_injections": false,
+  "accepted": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime75\\conquest-fixed-accepted.tsv",
+    "bytes": 8690,
+    "sha256": "060d9d381350d01458e4983bd5ec6aa47ec2680248e8bb1af5a6a6e80276f62b"
+  },
+  "qualified_trace": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime71\\europe1815-algeria-passive\\actions.tsv",
+    "bytes": 7862,
+    "sha256": "5d3897f4807bf891d49b5c38ed55065d5dd76e83433e5f7cb7873317e6af4134"
+  },
+  "completion": {
+    "accepted": 353,
+    "exact_qualified_trace": true,
+    "no_pending_input": true,
+    "same_driver_pid": 32432,
+    "final_career": "D:\\Codex-EW4\\20261110\\runtime75\\android-conquest-fixed-won\\slot-a.ew4save",
+    "host_final": "D:/Codex-EW4/20261110/runtime71/europe1815-algeria-passive-replayed.ew4save",
+    "round": 146,
+    "won": true,
+    "full_career_equal": true,
+    "timing": "fastDisplay functional run; not normal animation or performance"
+  },
+  "result": {
+    "round": 146,
+    "source": 0,
+    "normal": 50,
+    "asia": 0,
+    "selected": 0,
+    "unlocked": -1
+  },
+  "victory": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime75\\android-conquest-fixed-won\\slot-a.ew4save",
+    "bytes": 250700,
+    "sha256": "9ae66415d471c27e09c5ae6e266954b385abaa292beb390d89b725cb5642fddc"
+  },
+  "existing_host_final": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime71\\europe1815-algeria-passive-replayed.ew4save",
+    "bytes": 250700,
+    "sha256": "6dafa4026793fea3d1a5bc8c394f1e2d3f450ce47f795388b13c57d25403d2cd"
+  },
+  "timing": {
+    "fast_display": true,
+    "shortened_animations": 16410,
+    "shortened_ai_delays": 82529,
+    "normal_timing_restored_before_result_ack": true
+  },
+  "result_ui": {
+    "normal_timing_restored": true,
+    "result_acknowledged": true,
+    "main_menu_returned": true,
+    "europe_years": 50,
+    "record_visible": true,
+    "complete_career_unchanged": true
+  },
+  "cold_process": {
+    "prior_pid": "32432",
+    "new_pid": "12189",
+    "normal_timing": true,
+    "europe_50_years_visible": true,
+    "complete_career_equal": true
+  },
+  "restoration": {
+    "serial": "emulator-5586",
+    "package": "org.ew4.rebuild.aiperf68",
+    "restored": [
+      {
+        "file": "/data/user/0/org.ew4.rebuild.aiperf68/files/career/slot-a.ew4save",
+        "sha256": "bb336367e6cbfd00bff44d38f1ff4ff56ec16848deaff71fc14c2506b81eccf8"
+      },
+      {
+        "file": "/data/user/0/org.ew4.rebuild.aiperf68/files/career/slot-b.ew4save",
+        "sha256": "f1877ae99ded7473a9355e63069e08b00ce851c0667b98b4998859825d62d690"
+      },
+      {
+        "file": "/data/user/0/org.ew4.rebuild.aiperf68/shared_prefs/MainActivity.xml",
+        "sha256": "999064ccc739d22827f0b43a0afe04a2a0eafd6043a62508703b22ecc5038f68"
+      }
+    ],
+    "scope": "two previously backed up career slots and named preference file only; winning proof retained separately"
+  },
+  "interruptions": [
+    "Read-only RPC timeout: 25 accepted inputs and complete round12 state compared before same-driver continuation.",
+    "Read-only request publication mv failed: 265 accepted inputs and complete round107 state compared; no pending player input; same Android driver.",
+    "Old final wait returned between scheduled AI callbacks. Fixed final wait only observed remaining AI; did not replay any of 353 accepted inputs. Four positive/negative regression tests passed."
+  ],
+  "reused": [
+    "phase71 qualified host trace and final; no repeated full host forecast",
+    "phase72 actual normal-menu start",
+    "prior controlled conquest result branches and unchanged rules"
+  ],
+  "evidence": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\input.json",
+      "bytes": 722,
+      "sha256": "b61fdaf3f0e7c40123da7caff7761eeb92237d7faefca58d9c820c40a6e8bdff"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\entry-comparison.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\complete-conquest-trace-check.json",
+      "bytes": 455,
+      "sha256": "92e5b6feb153611e55dcd5a69f0cf3ae925e6442e16b56e2b6b7d2adc5d42e6e"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\complete-conquest-state-comparison.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\result-and-records-comparison.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\cold-conquest-comparison.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\instrumentation.log",
+      "bytes": 331,
+      "sha256": "3b595d732b8be827780ba1c16d55c0882a4a179b45ea2b5ca46f7e77fd12dd02"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\instrumentation-cold-win.log",
+      "bytes": 324,
+      "sha256": "452e3e3d251a2d89ba07e1abab99aefed931cc7ea03bac813a64877b7f1aeac7"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\playthrough-final-tail.log",
+      "bytes": 663,
+      "sha256": "abac0a55509ef6f7426ddc57d69f9e70a2d0da1e53b0d92ba9d0c9948122ba61"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\prior-qa-restoration.json",
+      "bytes": 767,
+      "sha256": "c159b51dc2b8e869ee4a30d8d75e4eaf9340f61e7466aac70d4c1323748abd7e"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\conquest-fixed-victory.png",
+      "bytes": 186608,
+      "sha256": "5349dfcbe8ad51012b65e8e8ac43eb258d2f4dc10bc9b0cc039d99fa4d5232ad"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\conquest-complete-records.png",
+      "bytes": 106063,
+      "sha256": "0b3cbd395f1b994816c3a4a8e299f5e293114c81a36256185fc6ebd5dbce4075"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\conquest-complete-cold-records.png",
+      "bytes": 106063,
+      "sha256": "0b3cbd395f1b994816c3a4a8e299f5e293114c81a36256185fc6ebd5dbce4075"
+    }
+  ],
+  "test_sources": [
+    {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tools\\android_ui_playthrough.py",
+      "bytes": 13494,
+      "sha256": "02e9630c6543c431872a9431c2733a6766762f686e77d3df90e7f1bc182f503d"
+    },
+    {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tests\\android_ui_playthrough_test.py",
+      "bytes": 2391,
+      "sha256": "3bcf604eebf2ce8456c901babc10898e09d63187a52d3dee53dcd5001e21256b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\final-continuation-tests.log",
+      "bytes": 693,
+      "sha256": "130cd35f20cebe216b202846a1f24e129225e2ec5bb5f387124af23d8fb65021"
+    }
+  ]
+}

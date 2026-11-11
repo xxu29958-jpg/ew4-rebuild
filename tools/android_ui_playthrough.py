@@ -166,6 +166,20 @@ class Playthrough:
             time.sleep(.15)
         raise TimeoutError("Trace boundary not reached: " + str(row) + " " + str(state))
 
+    def wait_victory(self, timeout=180):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            state = self.client.command("state")["state"]
+            if not state["busy"] and not state["presenting"] and not state["starting"]:
+                if state.get("ended") == 1:
+                    return state
+                if state.get("ended") == 0 or state.get("prompt", 0) != 0 or not state.get("ai", False):
+                    raise RuntimeError("Completed inputs require another action or did not win: " + str(state))
+                # A computer turn can be idle between its scheduled callbacks.
+                # Do not treat that display boundary as the final battle result.
+            time.sleep(.15)
+        raise TimeoutError("Final AI continuation did not settle: " + str(state))
+
     def run(self, stop_after=None):
         if self.pending.exists():
             raise RuntimeError("An interrupted UI operation needs state inspection before resuming: " + str(self.pending))
@@ -213,9 +227,7 @@ class Playthrough:
                 "last": row, "state": self.client.command("state")["state"]}, ensure_ascii=False, indent=2), encoding="utf8")
             print("Accepted", index + 1, "/", len(self.rows), "round", row["round"], kind,
                   row["source"], row["target"], flush=True)
-        state = self.client.ready()
-        if state.get("ended") != 1:
-            raise RuntimeError("The completed input trace did not produce victory: " + str(state))
+        state = self.wait_victory()
         final = self.client.checkpoint("android-" + self.name + "-won")
         self.client.screenshot(self.name + "-victory")
         print("ACTUAL UI WON", state, "career", final, flush=True)

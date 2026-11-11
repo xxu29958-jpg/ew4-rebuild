@@ -1,0 +1,304 @@
+{
+  "schema": "ew4-unit-frame-cache/v1",
+  "source_base_commit": "3a290adb88976db9bb509202baa7e169cc96deb6",
+  "issue": "https://github.com/xxu29958-jpg/ew4-rebuild/issues/8",
+  "apk": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime81\\build-v3\\ew4-independent-dev.apk",
+    "bytes": 32968610,
+    "sha256": "e27663607d79dbdc220ffe75d64ecc6e8cf5b3fbb33e1422791ff144f3e37264"
+  },
+  "build_manifest": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime81\\build-v3\\build-manifest.json",
+    "bytes": 65047,
+    "sha256": "379b79f1d19a57163a895709e37d7ecc49c5c6e4c334965dfd81a1c37d17af4f"
+  },
+  "qa_identity": {
+    "source_apk_sha256": "e27663607d79dbdc220ffe75d64ecc6e8cf5b3fbb33e1422791ff144f3e37264",
+    "instrumentation": "UnitFrameProbe",
+    "test_only": false,
+    "target_package": "org.ew4.rebuild.aiperf68",
+    "test_apk_sha256": "8f7aabdf287bf75a2e2b122798f8ea5170b7aa09b8445164b88a2141e90f6022",
+    "qa_apk_sha256": "294945aaa013f90c0c90341fc45e872513f822b0298f6e6e28eab27accebd2b8",
+    "unchanged_executable_and_asset_entries": 388,
+    "same_complete_payload": true
+  },
+  "fractional_test_identity": {
+    "source_apk_sha256": "e27663607d79dbdc220ffe75d64ecc6e8cf5b3fbb33e1422791ff144f3e37264",
+    "instrumentation": "UnitFrameProbe",
+    "test_only": true,
+    "target_package": "org.ew4.rebuild.aiperf68",
+    "test_apk_sha256": "4c3ed070ecaee0baebee6574250d1f71a689cc4e19f9dae3601c0bc519163cb8"
+  },
+  "source_hashes": {
+    "android\\java\\org\\ew4\\rebuild\\BattlefieldArt.java": "1eaa50b3050a3d57aa6ad6b074cf062e2b8cf6f7764527d980df441daa7c12f7",
+    "android\\java\\org\\ew4\\rebuild\\MainActivity.java": "907e815613d5d791c63b4f410550cea06fa6ff27aa00502a84e490dc47537060"
+  },
+  "changed_payloads_vs_phase78": [
+    "classes.dex"
+  ],
+  "unchanged_assets": 385,
+  "unchanged_native_libraries": [
+    "lib/x86_64/libew4_android.so",
+    "lib/arm64-v8a/libew4_android.so"
+  ],
+  "cache": {
+    "owner": "UI presentation only",
+    "retained_pixel_budget_bytes": 16777216,
+    "key": "resource/root/frame/display scale/subpixel phase",
+    "oversize_or_enlarged_fallback": "original component drawing",
+    "eviction": "Do not recycle bitmaps referenced by queued Canvas work"
+  },
+  "visual_checks": {
+    "cases": 3560,
+    "uniqueClips": 89,
+    "changedFramePairs": 2064,
+    "cacheBytes": 16743688,
+    "cacheHits": 4192,
+    "cacheMisses": 1148,
+    "cacheEvictions": 547,
+    "maxWeightedRms": 13.18635967362844,
+    "exact_pixel_cases": 1505,
+    "median_weighted_rms": 0.030426094865315532,
+    "p95_weighted_rms": 1.7813345751230332
+  },
+  "fractional_checks": {
+    "fractionalOrigin": true,
+    "cases": 712,
+    "uniqueClips": 89,
+    "changedFramePairs": 264,
+    "cacheBytes": 4656312,
+    "cacheHits": 804,
+    "cacheMisses": 620,
+    "cacheEvictions": 0,
+    "maxWeightedRms": 13.686325860947889,
+    "exact_pixel_cases": 189,
+    "median_weighted_rms": 0.12313743580723104,
+    "p95_weighted_rms": 2.9810819630551846
+  },
+  "visual_limits": "Extent tolerance 2 screen pixels; repeated hit and enlarged fallback exact; sampling differences separately reported and worst images visually reviewed. Not full original-app pixel parity.",
+  "visible_round": {
+    "rounds": [
+      2,
+      3
+    ],
+    "ordinary_timing": true,
+    "speed": 5,
+    "full_career_equal_to_phase80": true,
+    "qualified_ai_ticks": 398,
+    "observed_wall_seconds": 89.45299999997951,
+    "sampled_first_seconds": 30,
+    "not_turn_p95": true
+  },
+  "sampled_frames": {
+    "count": 3289,
+    "janky": 1807,
+    "p50_ms": 29,
+    "p95_ms": 42,
+    "p99_ms": 57
+  },
+  "cpu_samples": {
+    "count": 23275,
+    "lost": 0,
+    "map_draw_inclusive_percent": 15.64,
+    "unit_draw_inclusive_percent": 6.61,
+    "animation_draw_inclusive_percent": 0.38,
+    "limits": "Nested inclusive values are not additive; percentage changes are not absolute speedups."
+  },
+  "paired_idle": {
+    "scope": "Same France round2 full-map idle animation, SwiftShader emulator; two sequential samples, not whole-turn or physical-device qualification",
+    "measurements": [
+      {
+        "version": "before",
+        "qa_sha256": "6b7248f66339df12e54cc27dd2347af51813aef66ad8fca143f045c87c211a5f",
+        "warmup_seconds": 8,
+        "measurement_seconds": 20.125,
+        "profiler": false,
+        "frames": 302,
+        "p50_ms": 46,
+        "p95_ms": 53,
+        "p99_ms": 65
+      },
+      {
+        "version": "after",
+        "qa_sha256": "294945aaa013f90c0c90341fc45e872513f822b0298f6e6e28eab27accebd2b8",
+        "warmup_seconds": 8,
+        "measurement_seconds": 20.078999999910593,
+        "profiler": false,
+        "frames": 401,
+        "p50_ms": 27,
+        "p95_ms": 32,
+        "p99_ms": 32
+      }
+    ]
+  },
+  "idle_total_pss_kib": {
+    "before": 186455,
+    "after": 179835
+  },
+  "pan_zoom": {
+    "zoom_inputs": 5,
+    "swipe": [
+      173.25,
+      -51.75
+    ],
+    "complete_career_equal": true,
+    "normal_timing": true,
+    "no_fatal_drawing_errors": true,
+    "android_pid": "8177"
+  },
+  "main_install": {
+    "apk_sha256": "e27663607d79dbdc220ffe75d64ecc6e8cf5b3fbb33e1422791ff144f3e37264",
+    "installed_exact_apk": true,
+    "build_sources_match": true,
+    "original_shop_visible": true,
+    "main_105_medals_1_badge_4_slots": true,
+    "protected_files": 46,
+    "all_unchanged": true,
+    "no_grants_claimed": true,
+    "qa_career_restored": true,
+    "qa_stopped": true,
+    "main_pid": "8916"
+  },
+  "qa_restore": [
+    {
+      "slot": "slot-a.ew4save",
+      "sha256": "ba080925fb4b4a121fa3cdee22879c3a79b74378fe144336ab20bdd020db56e6"
+    },
+    {
+      "slot": "slot-b.ew4save",
+      "sha256": "38c340220ade20cf712abf75ae3bf8a89181f373bc06ec324e906431c8349acf"
+    }
+  ],
+  "retained_failures": [
+    "First test incorrectly treated nativeInitialize success as JSON; corrected probe to existing empty-string JNI contract.",
+    "Source-resolution candidate failed the existing extent assertion for a thin flag; production composition now uses display scale and subpixel phase. Tolerance was not relaxed."
+  ],
+  "boundaries": [
+    "Software API36/x86_64 emulator only; no physical ARM64 performance claim.",
+    "Paired idle samples differ only in APK under the same fixed entry, warmup and observation; two sequential windows, not complete-turn P95.",
+    "Game rules, native code, assets and saves unchanged; reuse original mechanism, grant and long-run qualification.",
+    "Owner final acceptance and M4 remain incomplete."
+  ],
+  "evidence": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\unit-frame-report.json",
+      "bytes": 1074871,
+      "sha256": "5d7e966c2007e800ced3d134e9e8339b8f34f3681bcd9586ed187a6185c89ba8"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\unit-frame-probe-v3.log",
+      "bytes": 248,
+      "sha256": "ffa74811bc134f7f3832e6e457a8f41f30c7d42385b90ef0e3917cb8b01a2326"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\unit-frame-worst.png",
+      "bytes": 2476,
+      "sha256": "8e9140712a0321df4f3938c43718069dd5d9cf336a6ac365a66306f0416513fa"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\unit-frame-fractional-report.json",
+      "bytes": 223857,
+      "sha256": "79fc259f2257b62c9290fc419500feff0d44965c490c804ce78453b55bc94834"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\unit-frame-fractional-probe.log",
+      "bytes": 247,
+      "sha256": "8e60dbeb5c00bc3f805b05aea787345c3f8d22fc584edf23d2f471ab5ae3fa0a"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\unit-frame-fractional-worst.png",
+      "bytes": 2231,
+      "sha256": "b177971edc044a3fde0bb0372b3c720921d66f0d88238ca895bb59d723795ad3"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\after-visible-round.json",
+      "bytes": 22741,
+      "sha256": "9b4f8844821ddc4ba2b2fec18af9303042e6802c8b6b8b2309f50e5a151b26a9"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\after-round-full-comparison.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\after-cpu.data",
+      "bytes": 10962278,
+      "sha256": "0aa723760acc56f6a5606d43bfe36bd2ce165eeceb08d93841ae413704141ea1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\after-cpu-children.txt",
+      "bytes": 889129,
+      "sha256": "f6178e760c0d3def0b27a48b7e631734c7103d8215eafbd046d9a2e65826e3e8"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\simpleperf-after-record.log",
+      "bytes": 164,
+      "sha256": "e4c3df2d1f7bd580549645c04dd01c50845345a4b7bea15a9b8ec0dce716d34b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\gfx-profile-after.txt",
+      "bytes": 5544,
+      "sha256": "bba3fef125e9e3a923d03210fae1c223100c5da0ebc291f69c23d1adee783aa5"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\idle-pair.py",
+      "bytes": 4049,
+      "sha256": "aa1154ea44ab73529693234fc34a152da3a81cb942354c8ea86928539c4ac439"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\idle-pair-result.json",
+      "bytes": 807,
+      "sha256": "9b56e59bdb773b0c54ac21c01dd0901e91aeccc0f492cda4b24c027d5a8356f3"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\idle-before-gfx.txt",
+      "bytes": 4403,
+      "sha256": "3a0840a2e5ac275035a67488662a2754de8d626180e89b232de3426c92877f2a"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\idle-after-gfx.txt",
+      "bytes": 4413,
+      "sha256": "84bef69adeace7f5b67a38c3849633e5ec327d373408ff2dcb473a6fe24d4850"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\idle-before-memory.txt",
+      "bytes": 3220,
+      "sha256": "c4c459ea6745b29a6b03c91db7a3199572a4cdc86670e102dd0dd8299bcfdfb1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\idle-after-memory.txt",
+      "bytes": 3220,
+      "sha256": "c3e7398a47529852b0dd1634c6182973ba398a64964f28b1f9f36e048c2c39df"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\zoom-pan-full-comparison.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\candidate-zoom-pan.png",
+      "bytes": 387884,
+      "sha256": "ccb881081d71eb39bd1f4ff00e4c4d4914c40bea882f432cc40ad83cac463bf7"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\main-result.json",
+      "bytes": 389,
+      "sha256": "0ceb65f0e098454f10fdda8af3e0adfa642485d5ed308f3b5afc76747c50fa21"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\main-original-shop.png",
+      "bytes": 206779,
+      "sha256": "a8c20d6c8d929a4676fbf0c8065cc9897aae6d304b17833bef23fcf3261ad16c"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\protected-before.txt",
+      "bytes": 6876,
+      "sha256": "ce7822b3865469cf916d04b45ef4eae0095e9d2ba25af72de4b16b8cc73239d1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime81\\protected-final.txt",
+      "bytes": 6876,
+      "sha256": "ce7822b3865469cf916d04b45ef4eae0095e9d2ba25af72de4b16b8cc73239d1"
+    }
+  ]
+}

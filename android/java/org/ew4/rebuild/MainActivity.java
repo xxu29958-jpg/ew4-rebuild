@@ -1713,7 +1713,7 @@ public final class MainActivity extends Activity {
                     canvas.translate(px, py);
                     String nation = visualCountries.optString(Integer.toString(t[2]), "");
                     if (t[4] >= 0 && (!presenting() || !actionPresentation.replaces(t[0]))) {
-                        if (!art.unit(canvas, t, nation, elapsed)) {
+                        if (!art.unit(canvas, t, nation, elapsed, radius / 36, x(t[0]), y(t[0]))) {
                             paint.setColor(Color.MAGENTA);
                             paint.setTextSize(20);
                             canvas.drawText("?", 0, 0, paint);

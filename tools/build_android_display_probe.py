@@ -14,9 +14,10 @@ parser.add_argument("--sdk",required=True,type=Path)
 parser.add_argument("--keystore",required=True,type=Path,help="Development keystore using the build tool's android password")
 parser.add_argument("--ui-driver",action="store_true",help="Build accessibility UI instrumentation instead of the JNI benchmark")
 parser.add_argument("--product-grants",action="store_true",help="Build the grant transaction probe in its separate QA package")
+parser.add_argument("--unit-frames",action="store_true",help="Compare composed unit frames with the original component renderer")
 parser.add_argument("--test-only",action="store_true",help="Reuse the already installed exact-payload QA app; build only instrumentation")
 args=parser.parse_args()
-if args.ui_driver and args.product_grants: parser.error("Select only one instrumentation probe")
+if sum([args.ui_driver,args.product_grants,args.unit_frames]) > 1: parser.error("Select only one instrumentation probe")
 qa_package='org.ew4.rebuild.artgrants76' if args.product_grants else 'org.ew4.rebuild.aiperf68'
 repo=Path(__file__).resolve().parents[1]
 root=repo/'tests/android'
@@ -45,8 +46,8 @@ if not args.test_only:
         names=[name for name in source.namelist() if name.startswith('assets/') or name.endswith(('.so','.dex'))]
         assert all(source.read(name)==qa.read(name) for name in names)
 (out/'classes').mkdir();(out/'dex').mkdir()
-test_class='ProductGrantProbe' if args.product_grants else 'UiPlaythroughProbe' if args.ui_driver else 'AiRoundProbe'
-sources=[root/(test_class+'.java')] if args.ui_driver or args.product_grants else [root/'AiRoundProbe.java',root/'SnapshotChecks.java']
+test_class='ProductGrantProbe' if args.product_grants else 'UnitFrameProbe' if args.unit_frames else 'UiPlaythroughProbe' if args.ui_driver else 'AiRoundProbe'
+sources=[root/(test_class+'.java')] if args.ui_driver or args.product_grants or args.unit_frames else [root/'AiRoundProbe.java',root/'SnapshotChecks.java']
 run('javac',['javac','--release','8','-encoding','UTF-8','-classpath',str(android)+';'+str(build/'classes.jar'),'-d',out/'classes',*sources])
 run('jar',['jar','--create','--file',out/'test.jar','-C',out/'classes','.'])
 run('dex',['java','-cp',bt/'lib/d8.jar','com.android.tools.r8.D8','--min-api','26','--lib',android,'--classpath',build/'classes.jar','--output',out/'dex',out/'test.jar'])

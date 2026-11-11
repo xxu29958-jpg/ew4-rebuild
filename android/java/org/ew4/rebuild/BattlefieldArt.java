@@ -18,6 +18,7 @@ final class BattlefieldArt {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint health = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint particlePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Paint unitFramePaint = new Paint();
     private final PorterDuffXfermode additive = new PorterDuffXfermode(PorterDuff.Mode.ADD);
     private final Rect source = new Rect();
     private final RectF destination = new RectF();
@@ -28,6 +29,21 @@ final class BattlefieldArt {
         @Override
         protected int sizeOf(String key, Bitmap bitmap) {
             return bitmap.getAllocationByteCount();
+        }
+    };
+    private static final class UnitFrame {
+        final Bitmap bitmap;
+        final RectF bounds;
+        UnitFrame(Bitmap bitmap, RectF bounds) {
+            this.bitmap = bitmap;
+            this.bounds = bounds;
+        }
+    }
+    // UI-owned, disposable presentation data. Eviction leaves in-flight Canvas
+    // references alive; recycling here could invalidate the render thread.
+    private final LruCache<String, UnitFrame> unitFrames = new LruCache<String, UnitFrame>(16 * 1024 * 1024) {
+        @Override protected int sizeOf(String key, UnitFrame frame) {
+            return frame.bitmap.getAllocationByteCount();
         }
     };
     final BitmapShader ground;
@@ -549,10 +565,21 @@ final class BattlefieldArt {
             throw new JSONException("Missing motion " + clip.getString("name"));
         return (long)Math.ceil(animation.lengths[index] * 1000d / animation.fps);
     }
-    boolean unit(Canvas canvas, int[] tile, String country, long elapsed) throws JSONException, IOException {
-        return unit(canvas, tile, country, "ready", elapsed);
+    boolean unit(Canvas canvas, int[] tile, String country, long elapsed, float displayScale,
+                 float screenX, float screenY)
+        throws JSONException, IOException {
+        // Keep the original component rendering when enlarged beyond its source
+        // resolution. Facing and unit offsets remain outside the frame cache.
+        float scale = displayScale * .5f;
+        return unit(canvas, tile, country, "ready", elapsed, scale > 0 && scale <= 1 ? scale : 0,
+                    screenX, screenY);
     }
     boolean unit(Canvas canvas, int[] tile, String country, String kind, long elapsed)
+        throws JSONException, IOException {
+        return unit(canvas, tile, country, kind, elapsed, 0, 0, 0);
+    }
+    private boolean unit(Canvas canvas, int[] tile, String country, String kind, long elapsed, float cachedScale,
+                         float screenX, float screenY)
         throws JSONException, IOException {
         if (tile[20] != 0)
             return sprite(canvas, "buildings", "transportship" + (tile[19] != 0 ? "1" : "2") + ".png", 0, 0);
@@ -583,10 +610,20 @@ final class BattlefieldArt {
             frame = Math.min(frame, animation.lengths[index] - 1);
         int saved = canvas.save();
         canvas.scale(.5f, .5f);
-        if (clip.optString("dir", "all").equals("all") && tile[19] == 0)
+        boolean mirrored = clip.optString("dir", "all").equals("all") && tile[19] == 0;
+        if (mirrored)
             canvas.scale(-1, 1);
-        canvas.translate((float)unit.getDouble("x"), (float)unit.getDouble("y"));
-        animation.draw(canvas, index, frame, 1, 0);
+        float unitX = (float)unit.getDouble("x"), unitY = (float)unit.getDouble("y");
+        canvas.translate(unitX, unitY);
+        // Match the source components' subpixel placement before composing.
+        // A cache entry is then submitted one-to-one to screen pixels, including
+        // mirrored units, rather than filtering a completed image a second time.
+        float phaseX = (mirrored ? -screenX : screenX) + cachedScale * unitX;
+        float phaseY = screenY + cachedScale * unitY;
+        phaseX -= (float)Math.floor(phaseX);
+        phaseY -= (float)Math.floor(phaseY);
+        if (cachedScale <= 0 || !animation.drawCached(canvas, index, frame, cachedScale, phaseX, phaseY))
+            animation.draw(canvas, index, frame, 1, 0);
         canvas.restoreToCount(saved);
         return true;
     }
@@ -683,6 +720,80 @@ final class BattlefieldArt {
                     layers[i][l] = new Key[keys.length()];
                     for (int k = 0; k < keys.length(); ++k)
                         layers[i][l][k] = new Key(keys.getJSONArray(k));
+                }
+            }
+        }
+
+        boolean drawCached(Canvas canvas, int index, float time, float scale, float phaseX, float phaseY)
+            throws JSONException, IOException {
+            int frame = Math.max(0, (int)time % Math.max(1, lengths[index]));
+            String key = resource + ":" + index + ":" + frame + ":" + Float.floatToIntBits(scale) +
+                ":" + Float.floatToIntBits(phaseX) + ":" + Float.floatToIntBits(phaseY);
+            UnitFrame cached = unitFrames.get(key);
+            if (cached == null) {
+                RectF bounds = new RectF();
+                measure(index, frame, new Matrix(), bounds, 0);
+                if (bounds.isEmpty())
+                    return false;
+                // Compose at display resolution so fine parts undergo their
+                // original minification once. Two display pixels retain edge coverage. Oversized
+                // definitions use the original path rather than allocating an
+                // unbounded frame or clipping their artwork.
+                int left = (int)Math.floor(bounds.left * scale + phaseX) - 2;
+                int top = (int)Math.floor(bounds.top * scale + phaseY) - 2;
+                int width = (int)Math.ceil(bounds.right * scale + phaseX) + 2 - left;
+                int height = (int)Math.ceil(bounds.bottom * scale + phaseY) + 2 - top;
+                if (width <= 0 || height <= 0 || width > 1024 || height > 1024)
+                    return false;
+                Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                bitmap.setDensity(Bitmap.DENSITY_NONE);
+                Canvas composed = new Canvas(bitmap);
+                composed.translate(phaseX - left, phaseY - top);
+                composed.scale(scale, scale);
+                draw(composed, index, frame, 1, 0);
+                cached = new UnitFrame(bitmap, new RectF((left - phaseX) / scale, (top - phaseY) / scale,
+                    (left + width - phaseX) / scale, (top + height - phaseY) / scale));
+                unitFrames.put(key, cached);
+            }
+            canvas.drawBitmap(cached.bitmap, null, cached.bounds, unitFramePaint);
+            return true;
+        }
+
+        private void measure(int index, float time, Matrix parent, RectF bounds, int depth)
+            throws JSONException, IOException {
+            if (depth > 32)
+                throw new IOException("Animation recursion: " + resource);
+            int frame = Math.max(0, (int)time % Math.max(1, lengths[index]));
+            Key[][] rows = layers[index];
+            for (int l = rows.length - 1; l >= 0; --l) {
+                Key chosen = null;
+                for (Key key : rows[l]) {
+                    if (key.frame <= frame)
+                        chosen = key;
+                    else
+                        break;
+                }
+                if (chosen == null)
+                    continue;
+                for (Reference reference : chosen.references) {
+                    Element element = reference.element;
+                    Matrix transform = new Matrix(parent);
+                    transform.preConcat(element.matrix);
+                    int child = reference.child;
+                    if (child == -1) {
+                        JSONArray rect = spriteRects[index];
+                        if (rect != null) {
+                            RectF part = new RectF(originsX[index], originsY[index],
+                                originsX[index] + rect.getInt(2), originsY[index] + rect.getInt(3));
+                            transform.mapRect(part);
+                            bounds.union(part);
+                        }
+                    } else {
+                        float childTime = element.mode == 2 ? element.start : frame - chosen.frame + element.start;
+                        if (element.mode == 1)
+                            childTime = Math.min(childTime, lengths[child] - 1);
+                        measure(child, childTime, transform, bounds, depth + 1);
+                    }
                 }
             }
         }
