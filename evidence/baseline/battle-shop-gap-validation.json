@@ -1,0 +1,914 @@
+{
+  "phase": 92,
+  "date": "2026-11-12",
+  "source_commit": "cdd68740122ce3ae212d7a935de7b3da6770aed1",
+  "status": "Concrete M2 missing consumer reproduced; implementation remains open in issue 9",
+  "issue": "https://github.com/xxu29958-jpg/ew4-rebuild/issues/9",
+  "apk": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime92\\rebuild\\ew4-independent-dev.apk",
+    "sha256": "a56a0da8822ae09321709570ad7b884a3d28a44b76fdc420d45b32394a24cee6",
+    "bit_identical_to_phase91": true,
+    "source_files_verified": 142,
+    "native_cache": "runtime77/native-a2; same-toolchain cached rebuild; not a new empty-cache build"
+  },
+  "sources": {
+    "CMakeLists.txt": "bd6cd16fffae6e04126c84b852cca8f14c226407bd6d42642dea2c53ea38f119",
+    "src/reference/battle_data.hpp": "bf49a1bfc5a2b5cf1ae4776c3327085c3f36c6b214a18ec05ec9b8f843a26eff",
+    "src/reference/battle_data.cpp": "82e2e7f0923419877886e829602b9f95cc969280ad9ab55db059c3b020cacd6a",
+    "src/content/combat_position.cpp": "383e77e1c1bc42e461d8b9d4c54a9b730b7f2a8543e8a36dadf4baf6b69754a2",
+    "src/runtime/item_inventory.cpp": "81b130054894360e0d9000ff86c79b811dc792ea42ce707452528f9f58bd8f9d",
+    "src/runtime/new_game.cpp": "c25e1f844d7dd32322f5742e33d24776aca7a5a62d14e495548b38afbffd59dd",
+    "src/persistence/game_save.cpp": "111342a8b9e4d91c060584bd7771d13ed20a7c24a1aec466b659e6a749cbbc53",
+    "android/native_game.cpp": "795e0100ac73ddc98044b87050be8553a9ba2f4a056622e3b25797ddeb6fa26b"
+  },
+  "reference": {
+    "version": "1.4.50 (27)",
+    "serial": "emulator-5586",
+    "avd": "EW4AudioQA_20261110",
+    "library_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+    "btl_files_with_stores": 87,
+    "normal_campaign_files_with_stores": 86,
+    "store_records": 151,
+    "actual_entry": "Original UI loaded frozen Toulon round-2 copy, selected tile2783, pressed btn_shop",
+    "purchase": {
+      "item": 13,
+      "offer": 0,
+      "quoted": 14,
+      "medals_before": 350,
+      "medals_after": 336,
+      "consumed_only_selected_offer": true
+    },
+    "sale": {
+      "item": 13,
+      "quoted": 10,
+      "medals_before": 336,
+      "medals_after": 346
+    },
+    "persistence": {
+      "manual_save_preserved_consumed_store": true,
+      "forced_stop_without_onPause_kept_old_headquarters_balance": 350,
+      "second_purchase_medals": 336,
+      "normal_HOME_then_cold_restart_preserved_balance_and_both_consumed_slots": true
+    },
+    "rule_or_clock_replacement": false,
+    "original_player_phone_touched": false
+  },
+  "measurement": {
+    "planned_samples": 20,
+    "completed_samples": 2,
+    "wall_seconds": [
+      125.8396454,
+      125.7521186
+    ],
+    "whole_career_matches": 2,
+    "p95_qualified": false,
+    "stop_reason": "Stop repeated candidate qualification after finding an unimplemented gameplay consumer",
+    "host_controller_stopped_once": true,
+    "second_sample_finished_with_same_live_driver_and_no_repeated_input": true,
+    "rendering_errors": 0,
+    "selected_system_errors": [
+      [],
+      []
+    ]
+  },
+  "protection": {
+    "main_files_preserved": 46,
+    "original_qa_files_restored": 6,
+    "independent_qa_files_restored": 11,
+    "test_slot_removed": true,
+    "observer_and_apps_stopped": true
+  },
+  "failures": [
+    "Observer v1 omitted a closing brace; script rejected before resume. Failed JS/log retained; v2 node syntax check passed.",
+    "UI overview helper initially assumed every snapshot property was an object; adjusted only diagnostic iteration.",
+    "Expected headquarters346 after direct force-stop was disproved: manual battle save kept current battle stock, HQ remained350 until normal HOME. Preserved as reference behavior, not a pass."
+  ],
+  "remaining": [
+    "Implement battlefield item stores, quote/ownership/stock rules, transaction, display and persistence",
+    "Original-save migration compatibility conclusion",
+    "Complete remaining M2/M3 contract audit",
+    "Final candidate runtime/reproducibility/performance qualification and Owner environment/threshold/signoff"
+  ],
+  "evidence": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\avd.txt",
+      "sha256": "da8ccfe83e285eb64693d91acfe6e5b327f22618bb1d61b2c3d81dd902244707",
+      "size": 27
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\batch-process.json",
+      "sha256": "a9bef3facf600cfea5e8039092d8d5dbd1d638faa1ff3749e67763a74150a599",
+      "size": 68
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\batch-status.json",
+      "sha256": "e1d509e17aab683680e4f737c818d9589b84b12919475007341d9e72ddf6c545",
+      "size": 193
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\batch-stop-reason.json",
+      "sha256": "8b8a3d300720e17b688df5d791117734a892d7453da27daafe637dbc6b229bd3",
+      "size": 216
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\batch.log",
+      "sha256": "2c4698060c37a1ef8a229c43cbd809816a52399ebf9d2cf8808c69d0e91616ad",
+      "size": 665
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\device-properties.txt",
+      "sha256": "615f673b6e9ec1539963d7b744a314cc94589927628eede7ff26c442c8d35b60",
+      "size": 38057
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\display.txt",
+      "sha256": "dba358b9bfe1ec716ed97d1c2720aa86e8d446c760584f4bdaf71c0fcdff5521",
+      "size": 24
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\finish-active.log",
+      "sha256": "15e569ede9cb0a6524412ca65e2f87ec88116a6985f7ee6fdf357fb1599ad049",
+      "size": 603
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\finish_active_sample.py",
+      "sha256": "0e893d3259fd508691bc986ff0e032735bbe615e817a87644ad5f3f4f5fb6178",
+      "size": 2830
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\input.json",
+      "sha256": "d50bcce16ae951d5a93f6bd51de155cde546968315eecbd001e645e23403a87e",
+      "size": 722
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\inspect_shop.py",
+      "sha256": "22a53633a37f097bbcfc0b359797407bf69f53f8286e867b27501fd23004b754",
+      "size": 3551
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\install-test.log",
+      "sha256": "9b4637ad170e260f1a404a43687262f557a6bf4bc164ccba948517436abf7b7c",
+      "size": 70
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\measure_candidate.py",
+      "sha256": "de965abfadb0afb20d0c6c015b01695fa406a690a906c31f10e94a32debe27ff",
+      "size": 6183
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\after-buy.json",
+      "sha256": "83add81a774f009c76ef196b834b4d1bef3435bda10b2bf886f505dbaa4a8834",
+      "size": 100198
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\after-buy.png",
+      "sha256": "16d765de3a49b614592172aca0a7edfe60dbfa74e60b3ed55cb25a7d74f0e348",
+      "size": 177715
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\after-save.png",
+      "sha256": "c35620088a104bc8f32a1b6c884d73b2d89b20761e4ec26e838d651d7374f45b",
+      "size": 140605
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\after-sell.json",
+      "sha256": "cc3b3db4668e9eda5b51d3ca92d566e4f999238e15422fa5fad873aaa47151bf",
+      "size": 100202
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\after-sell.png",
+      "sha256": "d51684a775239ee96da6f4674e2a76ff9ad089f06ad37fc85f834cf0187c5839",
+      "size": 177432
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\battle-before-shop.png",
+      "sha256": "ecd6dc80861a82823db79b966c708410446b1ab3e97dde797adacc1a8cf505a2",
+      "size": 237628
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\battle-shop-open.png",
+      "sha256": "a3f825c3eebe6fe21843469a28ed000e2bb79cd8814f194e14f5c8c78bf69850",
+      "size": 179948
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\buy-medkit-action.json",
+      "sha256": "4d2c5d76f9ca1dcdebd770df54c1d103f44e7b5918bd43b26fb8fd488fe249b3",
+      "size": 100
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\buy-medkit-tree.json",
+      "sha256": "502cb7b593bf987b9aaea5fb5b5d1d8d82c8603e020a7a2d81a9dd524a6065db",
+      "size": 100198
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\campaign-menu-action.json",
+      "sha256": "2cc10df65fdfcfda692c070f7da24907be56049aba7b62fe6b5f4dde324b4d7a",
+      "size": 103
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\campaign-menu-tree.json",
+      "sha256": "86ac1cd5a1026736e20183c5cfc8fce3d73ab3d78f9d0555b679f3d073565381",
+      "size": 8562
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\close-shop-action.json",
+      "sha256": "37bef5c35a37138b4d8e1ac7bf84b4d2990c2b99af4b8199ed15ecbc580baf42",
+      "size": 102
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\close-shop-tree.json",
+      "sha256": "cc3b3db4668e9eda5b51d3ca92d566e4f999238e15422fa5fad873aaa47151bf",
+      "size": 100202
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\confirm-save-action.json",
+      "sha256": "e2157b32f6ab66a78685b1492b13e36eefc27b139fe02772418c7f3a6fe6c7f9",
+      "size": 106
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\confirm-save-tree.json",
+      "sha256": "59b693ef0338132817e0ef6037fde7b4bef68a70e5a78288828c426c9b776b2c",
+      "size": 92486
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\control.py",
+      "sha256": "ca42181bbe43b51eec0ca1fa799d39f1657f5b9a1369ed9a7fbf395b5007f5d2",
+      "size": 2038
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\events.jsonl",
+      "sha256": "20a18f138c604ccbb948fdb293fa3ddef0a437212c7893053ad0c53404eabe39",
+      "size": 94504
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\input.json",
+      "sha256": "64b5a58678214ccd3f1177ef61dee29f5713192f96d61b0f47609ef8a5c7a500",
+      "size": 2827
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\intro-close-action.json",
+      "sha256": "561680943026c328daf6f215f2770366697e6e5acd3dfb6d9ba8969483908b1b",
+      "size": 108
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\intro-close-tree.json",
+      "sha256": "cef895cee67d46efc00cb56851b09f963d88090769514d40d941ca276816972c",
+      "size": 73950
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\live-ui-tree.json",
+      "sha256": "20c1ec4140622e3c03a21405ec0fd15fb4ed414f6a85af6055e643ba090b4aa6",
+      "size": 88788
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\load-action.json",
+      "sha256": "fd585994084413fde98daae83a90f692d293efbf49505f975ee9fc4af0383267",
+      "size": 103
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\load-fixed-action.json",
+      "sha256": "4885ba29b9e8e847618243d3a7f84d22c3a5d5eec4fc384b3088d4fff29799eb",
+      "size": 97
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\load-fixed-tree.json",
+      "sha256": "f5d69333cc8a788c754c42286863ccb231b91c878b12e50c47b00c8da55e1e60",
+      "size": 29371
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\load-tree.json",
+      "sha256": "9e41de984c02b4185f056342233e53a43c2c4783afbca1cfbf5f4fc4088c0dd0",
+      "size": 7067
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\loaded.png",
+      "sha256": "4855db1bf2d5785289cd3d8b3a0d1f1660583d35b7139788a0155640b7058d82",
+      "size": 184148
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\observe-v1-failed.js",
+      "sha256": "4b73effa115771d0c177b7ef6760f8a8d15d8bd2704109edcde51f3ec4bd46cd",
+      "size": 6526
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\observe.js",
+      "sha256": "88960f1558ad91e0f822a4a8768353edb614563e73261b7667ca7ae0e8cd6bd6",
+      "size": 6529
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\observe.py",
+      "sha256": "a0de4085b30e1c99f9997c12d2001b7ba2c6aced666fa39c4d21239385d9d56c",
+      "size": 1763
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\observer-process.json",
+      "sha256": "55b3c4e1e2f89dcdec891a9b8409a320253de9ffffaf0fe08eec7f32d177dfb4",
+      "size": 110
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\observer-v1-failed.log",
+      "sha256": "b7de59003f99546d479276d0ec5a1d60f72ae7ed4f68c9e03302822f9aaef531",
+      "size": 816
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\observer-v2.log",
+      "sha256": "4b1c142c7016433ba3de4cb7359df925945a49f9bbc726ad3226ffbb7619cee9",
+      "size": 22
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\observer.log",
+      "sha256": "b7de59003f99546d479276d0ec5a1d60f72ae7ed4f68c9e03302822f9aaef531",
+      "size": 816
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\open-battle-shop-action.json",
+      "sha256": "817a616c1b5b0bc51f292b640ede28c805ae29546c60233c4ca366a9983dc49c",
+      "size": 97
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\open-battle-shop-tree.json",
+      "sha256": "a0f401200818fe5c4712beea6ef3347e4233e8fd0213b91030937b71f75e3d08",
+      "size": 66214
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\pause-action.json",
+      "sha256": "05f655ffed339408f147adb86483b49e10f68e2d68eb1c9da501d3221b58aee2",
+      "size": 94
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\pause-tree.json",
+      "sha256": "58accacaec5d2b298b76beb2105e99c7218ae3747dc6a63e6b8363148f2ad6bb",
+      "size": 66307
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\prepare.py",
+      "sha256": "6253cf0a6cada0d95d757d48ecbd6970688de10458fadfd123ad09f38702dd18",
+      "size": 2466
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\response.json",
+      "sha256": "3132772705781e5a540e15f94587a684ade7ab6735378356fe5b001d33a27078",
+      "size": 60
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\restoration.json",
+      "sha256": "e8c900500899460258404bc0b1e70f7821dc1ca56fd92212f1892e06072430b3",
+      "size": 217
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\restore.py",
+      "sha256": "b55fc8f74b54fa5a45ed2e993a0222b9a7701029037e2bd0f5a2339b6542df7f",
+      "size": 2060
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\sale-quote.png",
+      "sha256": "1b8145fa60b1a529e862404b28f98c61d39a43f2c73c1a4e360849d6e7ede957",
+      "size": 178806
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\save-menu-action.json",
+      "sha256": "0c370b15a0bff9bd6d38ae0c38af4a47e16a43acc449102b4095c80dff85ec53",
+      "size": 97
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\save-menu-tree.json",
+      "sha256": "c0084138b2cd467531bd8d46e73edb957856dc769585603c507166d3215ac30a",
+      "size": 75175
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\save-test-slot-action.json",
+      "sha256": "4885ba29b9e8e847618243d3a7f84d22c3a5d5eec4fc384b3088d4fff29799eb",
+      "size": 97
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\save-test-slot-tree.json",
+      "sha256": "315bcc4c64f8d411ce652e202ba23ce7d12535b77ae3022fd1664c53d0959da4",
+      "size": 88693
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\saved-shop-game1.sav",
+      "sha256": "ebfbb95ebf7a2f64f350e75063b989fb34f73c6bf73680158a4d971f47922adb",
+      "size": 5197
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\saved-shop-headquarter.sav",
+      "sha256": "63579a1459f8f78d4bff0d1d9e892a424f741ae39afc48fa29c9bcf57fc8f8f2",
+      "size": 4976
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\select-owned-medkit.json",
+      "sha256": "9cd81816463e5c59d51f1a51d6cedcbbd679e0a07162faac6e571f0f20d7072a",
+      "size": 53
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\select-shop-tile.json",
+      "sha256": "c36e9cf750ac1edcc5d50a4367ea69c7a07471580aa4998e89439b12af62266b",
+      "size": 168
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\selected-shop.png",
+      "sha256": "4d1a23de2a10b2215555bafd6c4d5bbf7c7529feebf4ba8657f3f9b24a890b99",
+      "size": 256217
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\sell-medkit-action.json",
+      "sha256": "c28d5c0b368271fdb6846e96435f9a0f60a73cd74398811d214c403ba755ad76",
+      "size": 100
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original\\sell-medkit-tree.json",
+      "sha256": "5a0b02c754ff1a28d03aa601b54f77c2e16d3319f35511428c8683d59fdcee3e",
+      "size": 100202
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\campaign-menu-action.json",
+      "sha256": "2cc10df65fdfcfda692c070f7da24907be56049aba7b62fe6b5f4dde324b4d7a",
+      "size": 103
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\campaign-menu-tree.json",
+      "sha256": "9cc06025fbb8b427bbea5a1bd21df9ab4ca3d8468a81498bb8e43c5688faf913",
+      "size": 8562
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\cold-menu.json",
+      "sha256": "9cc06025fbb8b427bbea5a1bd21df9ab4ca3d8468a81498bb8e43c5688faf913",
+      "size": 8562
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\control.py",
+      "sha256": "ca42181bbe43b51eec0ca1fa799d39f1657f5b9a1369ed9a7fbf395b5007f5d2",
+      "size": 2038
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\events.jsonl",
+      "sha256": "5db0ec353429ee31eee645a7bdba09fddc4fab6445b3386a5a581c6c7300dc64",
+      "size": 36765
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\live-ui-tree.json",
+      "sha256": "2a5175cb07af5f877fa1512a4b533e8bf4139452a0dcaea2f8541ec627956f6c",
+      "size": 74039
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\load-action.json",
+      "sha256": "fd585994084413fde98daae83a90f692d293efbf49505f975ee9fc4af0383267",
+      "size": 103
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\load-autosave-action.json",
+      "sha256": "5e5ef92389851e615eae55aeb39eba9a1d017495940947f7d79c19d0d3165ad9",
+      "size": 97
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\load-autosave-tree.json",
+      "sha256": "b6f0759a7a3bafba2bc312f2ba033017eb9d3882e95197df32b829910f68c016",
+      "size": 29359
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\load-tree.json",
+      "sha256": "995d5e57b81c5d221f1948c3f2595110d8689015cb762f6fcd975636cb7208b9",
+      "size": 7055
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\observe.js",
+      "sha256": "88960f1558ad91e0f822a4a8768353edb614563e73261b7667ca7ae0e8cd6bd6",
+      "size": 6529
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\observe.py",
+      "sha256": "a0de4085b30e1c99f9997c12d2001b7ba2c6aced666fa39c4d21239385d9d56c",
+      "size": 1763
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\observer-process.json",
+      "sha256": "bc126f622adf4c31fe612203ef6a92919d911f2a05310ffeddce473b3a163ea8",
+      "size": 110
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\observer.log",
+      "sha256": "5dc340921aee481f07398d3d54e20fc6c7a60fb24a8256ab7087d172f604ecb0",
+      "size": 22
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\restored-battle.png",
+      "sha256": "220bda1405c908c00118f4cd24ede50736afca44853e0649a097bbe264654bd9",
+      "size": 183980
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-home-restart\\restored-shop.json",
+      "sha256": "2a5175cb07af5f877fa1512a4b533e8bf4139452a0dcaea2f8541ec627956f6c",
+      "size": 74039
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\background-game0.sav",
+      "sha256": "a4de7752080ca591bf0d172c4c74a8b79483b430702f96072bfcd750c6ffae83",
+      "size": 5197
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\background-headquarter.sav",
+      "sha256": "358608d4fe4e7d483bec8e6b4dc087e8c841a8134a3dfada6f19efb46bd8d09b",
+      "size": 4976
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\buy-second-medkit-action.json",
+      "sha256": "b38fcd23b8072d190353dff58ae4b2932fc456acf1757bcf607bab4dfd9b735d",
+      "size": 100
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\buy-second-medkit-tree.json",
+      "sha256": "119369d79aa32f9f1295575f95903d1651642a2be0ddb341e67ab7d3d408e14b",
+      "size": 100175
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\campaign-menu-action.json",
+      "sha256": "2cc10df65fdfcfda692c070f7da24907be56049aba7b62fe6b5f4dde324b4d7a",
+      "size": 103
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\campaign-menu-tree.json",
+      "sha256": "19ecccfcb83cef599e665628b50a8b05f2d388e039653c305e63b69f7438df5a",
+      "size": 8562
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\cold-menu.json",
+      "sha256": "19ecccfcb83cef599e665628b50a8b05f2d388e039653c305e63b69f7438df5a",
+      "size": 8562
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\control.py",
+      "sha256": "ca42181bbe43b51eec0ca1fa799d39f1657f5b9a1369ed9a7fbf395b5007f5d2",
+      "size": 2038
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\events.jsonl",
+      "sha256": "f3f203a3a278a26d3e946192e9b45b320aca99c9d9decb0d5add7b7772f70879",
+      "size": 55727
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\intro-close-action.json",
+      "sha256": "561680943026c328daf6f215f2770366697e6e5acd3dfb6d9ba8969483908b1b",
+      "size": 108
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\intro-close-tree.json",
+      "sha256": "e15879e792c1db90447b2b5c138e488d2cf5b5821deaf0077e2f95317c6d0d26",
+      "size": 74030
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\live-ui-tree.json",
+      "sha256": "f3c02fa2864ec808e49a7450fcfcd77eae30f436e005a17a8eac16b62d48a448",
+      "size": 100174
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\load-action.json",
+      "sha256": "fd585994084413fde98daae83a90f692d293efbf49505f975ee9fc4af0383267",
+      "size": 103
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\load-tree.json",
+      "sha256": "aefcdb2d55bcd2d6bed169bfadd44e8752e12cf46e93ff5efb0d443c3c25c8f8",
+      "size": 7055
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\observe.js",
+      "sha256": "88960f1558ad91e0f822a4a8768353edb614563e73261b7667ca7ae0e8cd6bd6",
+      "size": 6529
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\observe.py",
+      "sha256": "a0de4085b30e1c99f9997c12d2001b7ba2c6aced666fa39c4d21239385d9d56c",
+      "size": 1763
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\observer-process.json",
+      "sha256": "d58360c71c8e1f68222f12ce2d24dc1954ae00b9e5b68b735ecba205d1c5bb6b",
+      "size": 110
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\observer.log",
+      "sha256": "d2ae66c9a3d75b64748aec273a98864b7079c10339b91b42fc259dc50c84dc6c",
+      "size": 22
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\reload-saved-shop-action.json",
+      "sha256": "4885ba29b9e8e847618243d3a7f84d22c3a5d5eec4fc384b3088d4fff29799eb",
+      "size": 97
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\reload-saved-shop-tree.json",
+      "sha256": "df1d750a94172a9958ffca0fa49f4454c5eeab2c642f9c847863d155d42c8ccb",
+      "size": 29367
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\reloaded-shop.png",
+      "sha256": "e712152f04b02e8a7d223d8d01c85ae5a326aadf44110a271dca8e7c5ed383fe",
+      "size": 177625
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\reloaded-stock.json",
+      "sha256": "e15879e792c1db90447b2b5c138e488d2cf5b5821deaf0077e2f95317c6d0d26",
+      "size": 74030
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\reopen-shop-action.json",
+      "sha256": "817a616c1b5b0bc51f292b640ede28c805ae29546c60233c4ca366a9983dc49c",
+      "size": 97
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\reopen-shop-tree.json",
+      "sha256": "faf9fe71f2b7d4aeec901f5dce24a4d1441a9330aba9dc17618747903c785ba4",
+      "size": 66276
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\response.json",
+      "sha256": "bacd02d9bbdd5acdd0bb16820e1d39e30f24d00f08ecb1444b5abf4dba386858",
+      "size": 60
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\second-buy.png",
+      "sha256": "c2569dc2e4cc87ee61b57870e13b585999b3b94d1c72e586779047695b199ae2",
+      "size": 176539
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\select-second-medkit.json",
+      "sha256": "4ce8402726ddc434b1e2393e7b98b8e21a764cd1adf0780383301af22eb1f6c8",
+      "size": 51
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\original-restart\\select-tile.json",
+      "sha256": "b05259f9520a843bf242015e2e0e8704cce6621b65aff7edbbfa2c96053412bc",
+      "size": 168
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\accepted.json",
+      "sha256": "01ea019a906ec5ae55dbe3ac8ca7a29e29dffd2690aba3f1ff02c895d263d582",
+      "size": 289
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\complete-state-compare.log",
+      "sha256": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+      "size": 58
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\driver.json",
+      "sha256": "f690cac629baadebab7b032411a44232c2f5e0d8ba022dd7ae0ddb692f7aed8a",
+      "size": 55
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\entry-compare.log",
+      "sha256": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+      "size": 57
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\gfx-reset.txt",
+      "sha256": "e540d9948ebd26e956e2c06a2435c6e64d35cf5286166e9e6b2ecf772936c185",
+      "size": 4312
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\gfx.txt",
+      "sha256": "8ad708ea806acf50361db4b407efe8173e05842310acd258c5da17449c5a2683",
+      "size": 5591
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\instrumentation.log",
+      "sha256": "f9b0670e0a403d5cf1a786adaf11306db7362a67bbad35f94f776bc5018df293",
+      "size": 324
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\measurement.json",
+      "sha256": "7e30d1d6bb54b59564e795e08d8e44d876f6ddd0e8920df02f83fc8020a83df3",
+      "size": 84522
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\memory-after.txt",
+      "sha256": "ea7bf3fcc6bcbb0f77612026c6b4109f1d69483d7264c976dca21b196e503622",
+      "size": 3223
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\memory-before.txt",
+      "sha256": "49c882be3af45222071d60c01c0263574258181ae910cb81b81026846ebc933a",
+      "size": 3223
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\ready.json",
+      "sha256": "86d1a5e0a98572f715415cccf2c206a671c3886670ed71d811aba6a87b4ed2b5",
+      "size": 628
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\result.json",
+      "sha256": "b50514e1f4930824b06f17f9077c5d8aacadb21ff0d3a56ab0bfd39510af7ca0",
+      "size": 93297
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\system-errors.json",
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "size": 2
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01\\system-warnings.txt",
+      "sha256": "bc506e5c90d7809e9894db94e6c7490953aab714d3bcf7359b8a4d76de6ea430",
+      "size": 14053
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01-after\\identity.json",
+      "sha256": "4b967b416b025b39fc5fa1b50108fd98f2328f780d5b24dc9de4618114134816",
+      "size": 181
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-01-entry\\identity.json",
+      "sha256": "b61e62c3958f1f28d083e579266e4d3a7947c3e64ac972956b0bfde993c188f4",
+      "size": 181
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\accepted.json",
+      "sha256": "656e3fddef00302d09936af0187a29199311bf1d7507e402aae68817a20f0997",
+      "size": 289
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\complete-state-compare.log",
+      "sha256": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+      "size": 58
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\driver.json",
+      "sha256": "211cf9aa4e7cb7aa87b0b39a64d082fdd97f5d8508cc71bea86bce5dd2b84d75",
+      "size": 55
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\entry-compare.log",
+      "sha256": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+      "size": 57
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\gfx-reset.txt",
+      "sha256": "a34ceec11ab231eb1afe8d5978014a55a8c733344b5be45082307dacc09d30f7",
+      "size": 4311
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\gfx.txt",
+      "sha256": "ad6be10a0fed9f5029d8e1485b056b93eddcc8b0de5b2e7ab740baea415e2729",
+      "size": 5587
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\instrumentation.log",
+      "sha256": "f99ce06af2afe646ede5a24ac637b7ee0fe2c263b9bdbd5bfc5e5b406642b229",
+      "size": 324
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\measurement.json",
+      "sha256": "fb370e0e2021b457ea784352af2a3affa5a813e0e8185e585ed828bf0349e0b0",
+      "size": 85732
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\memory-after.txt",
+      "sha256": "c2948beca83ff397c6473361b89f121e416f6c930fbf6e0e48a94ba55ccfb5fb",
+      "size": 3223
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\memory-before.txt",
+      "sha256": "bfaddc822c8bcbf525c08fe5264f1d2fa65b556a05938ba33b92073aabd75496",
+      "size": 3223
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\pending.json",
+      "sha256": "0773bfb41f9d2f2cdaaac69b5abb2d651ba577cf7efa641db75918fef168af21",
+      "size": 55
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\ready.json",
+      "sha256": "86d1a5e0a98572f715415cccf2c206a671c3886670ed71d811aba6a87b4ed2b5",
+      "size": 628
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\result.json",
+      "sha256": "cfd3f5f6799f21e3f283a2086d443d3e9c4c8932e8915fce8bf4b1aa7380f19f",
+      "size": 94685
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\system-errors.json",
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "size": 2
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02\\system-warnings.txt",
+      "sha256": "24ec2c9a257e875b3f6f3757878677d67c97270f47bca9da4001222797b7b3bc",
+      "size": 9307
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02-after\\identity.json",
+      "sha256": "55d74b19538e1ed034208b98056719b085a54d5515b9626f4ebde273cbe16df2",
+      "size": 181
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\sample-02-entry\\identity.json",
+      "sha256": "a59bc44a83c2dc93e9b6946d466014abae74a2bd82107eb20e018667dc365d14",
+      "size": 181
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\ui-commands.jsonl",
+      "sha256": "195a177836458490f5a7ba0ce8ad7d507878184b5ac6841fbe70f135935cccf4",
+      "size": 133401
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\performance\\ui-request.json",
+      "sha256": "4d1dac179a52757034e1f0e3d19eb4e420daa5fa599a9f41e9ea50f1c4d6be58",
+      "size": 38
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\prepare_observer.py",
+      "sha256": "3f9cd361bd0002c3fb3a7798d1f96a6d328deb609244a886d2616e9d90368275",
+      "size": 2237
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\protection-before.json",
+      "sha256": "4b6384ab31ab8bba7073c4de2afb6f55ce0bfb70162365a4b0b261e88e0124d9",
+      "size": 207
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\rebuild.log",
+      "sha256": "49dd7da9e7a67498a405b89af6df5e3ed2c02140e33a910e83729a8e23ca796e",
+      "size": 305
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\record.py",
+      "sha256": "26d3f20757324b827d2b643f59eaf4cd2f1a5d2b9de623d97674addc3610b57d",
+      "size": 6330
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\restoration.json",
+      "sha256": "0dbc84ff6ad793be5e1288f2b6ccf7093536ed267bffc6b00600df2cd09c1cce",
+      "size": 99
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static\\function-4d690.txt",
+      "sha256": "5890ec59917b2b9582d724422ad1c0d248ce84b914e2c6d999eed8bff1f97643",
+      "size": 61
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static\\function-559f0.txt",
+      "sha256": "0ba816402fa0936fdc2d72613adea08bc25ac1a1c8abaf338180e73bfce7959b",
+      "size": 254
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static\\function-55a10.txt",
+      "sha256": "c01e0c1ee391bc3f1f35216f54ae540ece64b0eaeef799a42c085ad8dbcefeb8",
+      "size": 254
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static\\function-5ab70.txt",
+      "sha256": "35cdaebbb73ad1e30c63a89fec1b27c94fc574d524ac579915c17ed70fdc1fb2",
+      "size": 471
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static\\function-5b7b0.txt",
+      "sha256": "73b277324d8cd65f6cc7bd4f3128d75995d08af57236c9a53f426b983a1478f4",
+      "size": 3446
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static\\function-5bce0.txt",
+      "sha256": "6d689eea9b2a661e620a40535f3771de60bd9d4322c7ac5065ebd955492a3950",
+      "size": 3409
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static\\function-83420.txt",
+      "sha256": "91bba49fb60b45ebbe0ce50912341e5a74637246b38d79f5b542642a682e09f2",
+      "size": 1717
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static\\function-91350.txt",
+      "sha256": "58f77cd37ff29ce7c7071eec49d5376ba486529aa038ffe675ee5dd51976581c",
+      "size": 10238
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static\\function-91880.txt",
+      "sha256": "604b67d9b354b7df6c0e3899553d7571d0c13cfcff949444d079ea5ed387471a",
+      "size": 14454
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static\\function-9e420.txt",
+      "sha256": "0773f90cd342f7034239f0cfc33597b81abd9101fcc9e6e41bb9854af85be8cd",
+      "size": 5819
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static\\function-9e760.txt",
+      "sha256": "cac78e6507a8d5e4ef9d748468945826e815aace4ea2e332b32b16a7f8f1bbef",
+      "size": 2635
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static\\shop-records.json",
+      "sha256": "1db7fcdc8320454f74f8082230df46bcf9eed7d2b7826419e932dcfd8bd404da",
+      "size": 151185
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static-read-more.log",
+      "sha256": "73a92f58c2de9573530c07d768691d999fc0b627c62d4b07759c8b6f89c6506e",
+      "size": 564
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime92\\static-read.log",
+      "sha256": "06b55f243055455b15103c0bfcc3eb4db12c501164eab1a70aff4445618cbe1d",
+      "size": 586
+    }
+  ]
+}
