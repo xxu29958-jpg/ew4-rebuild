@@ -235,4 +235,8 @@ receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':
          'qualification':'Development APK built; installation and gameplay still need verification'}
 receipt['tutorials'] = {'source_xml': tutorial_sources, 'compiled_data': tutorial_compiled}
 (out/'build-manifest.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2),encoding='utf-8')
+# Keep the signed, verified APK and its receipt; failed builds retain their
+# intermediate files because execution never reaches this point.
+for intermediate in ('base.apk', 'aligned.apk'):
+    (out/intermediate).unlink()
 print(str(apk));print(receipt['apk_sha256'])

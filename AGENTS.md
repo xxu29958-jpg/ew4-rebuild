@@ -17,3 +17,5 @@
 私有仓库：https://github.com/xxu29958-jpg/ew4-rebuild 。该仓库 GitHub Issues 是唯一缺陷账本。STATUS 只记录里程碑、证据、下一步及 issue 链接，不建立第二套缺陷状态。当前已有独立 Android 开发切片，入口与实际资格见 `docs/ANDROID-INTEGRATION.md`；完整游戏未验收，未接 CI。
 
 不启用周期扫描、自动合并、自动公开发布或子代理。M4 完成及 Owner 签收前不得宣布项目完成。
+
+构建空间：新构建、临时文件和运行证据继续写入 `D:/Codex-EW4/20261110`，不再向 C 盘堆积构建副本。`tools/build_android.py` 在签名、最终 ZIP 检查和构建收据成功写入后删除本次 `base.apk`、`aligned.apk`；失败构建保留诊断文件。2026-11-11 已按哈希和保留包核对清理旧 C 盘打包副本及停用 `work/ew4-build` 的 `.o/.obj/.ilk` 缓存，记录位于 `D:/Codex-EW4/20261110/cleanup-20261111`。原始样本、存档、最终 APK、日志和当前 D 盘构建缓存保留；历史说明中的中间 APK 路径不再保证存在。
