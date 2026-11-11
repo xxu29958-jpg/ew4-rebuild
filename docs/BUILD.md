@@ -8,18 +8,26 @@
 
 ## 独立 Android 开发 APK
 
-需要已安装的 NDK 26.3.11579264、SDK build-tools 36.0.0、platform android-36、JDK17及Python3。先按下文配置 `android-x86_64` 和 `android-arm64` 两个CMake目录，增加 `-DCMAKE_POSITION_INDEPENDENT_CODE=ON`，分别使用x86_64和arm64-v8a。脚本只使用本机工具，不下载Gradle或新依赖。
+需要已安装的 NDK 26.3.11579264、SDK build-tools 36.0.0、platform android-36、JDK17及Python3。脚本自动配置并构建x86_64和arm64-v8a两个CMake目录，支持从空原生缓存开始；只使用本机工具，不下载Gradle或新依赖。默认使用下文列出的Visual Studio附带CMake/Ninja，也可显式传入`--cmake`和`--ninja`。新的构建、临时文件和证据均写入D盘，历史章节的C盘构建路径不再用作新输出。
 
 在仓库目录执行（输出必须为新目录）：
 
 ```powershell
-python tools/build_android.py --assets ../../work/ew4-analysis/phone-20261110-01/assets `
-  --catalog ../../work/ew4-runtime/instrumented-22/combat-catalog-v7.txt `
-  --output ../../work/ew4-runtime/integrated-01/build-new `
-  --build-root ../../work/ew4-build --keystore ../../work/ew4-android-signing/rebuild-dev.jks
+$env:TEMP = 'D:/Codex-EW4/20261110/runtime51/temp'
+$env:TMP = $env:TEMP
+& 'D:/Codex-EW4/art-isolation-20261111/venv/Scripts/python.exe' tools/build_android.py `
+  --assets ../../work/ew4-analysis/phone-20261110-01/assets `
+  --catalog 'D:/Codex-EW4/20261110/runtime68/build-v1/assets/combat-catalog.txt' `
+  --output 'D:/Codex-EW4/20261110/<新的输出目录>' `
+  --build-root 'D:/Codex-EW4/20261110/<原生缓存目录>' `
+  --keystore ../../work/ew4-android-signing/rebuild-dev.jks `
+  --art-production 'D:/Codex-EW4/meishu' `
+  --art-manifest 'D:/Codex-EW4/meishu/samples/manifest.json'
 ```
 
 生成 `ew4-independent-dev.apk` 和 `build-manifest.json`；素材仅从数据白名单打包，最终ZIP、两个自研SO依赖及签名均检查。开发签名不作为生产密钥。目标包为 `org.ew4.rebuild`，只向核对过的本项目AVD安装；不能覆盖 `com.easytech.ew4`。含原素材的开发APK只留本地，不自动公开分发。操作与验收范围见[Android接入](ANDROID-INTEGRATION.md)。
+
+上例可选原创技术样例使用本地meishu的`55173961dcc1071a9d4461021ad5e887bbae9765`，制作方仓库独立维护，不为构建强行切换其工作树。phase77两次空缓存的最终签名APK字节相同，准确输入、源文件哈希与工具配置见[空缓存构建收据](../evidence/baseline/clean-native-build-validation.json)；没有声明跨机器复现或正式美术交付完成。
 
 额外内容运行工具：`cmake --build <build> --target ew4-play-scenarios`。在宿主或对应Android ABI运行 `ew4-play-scenarios <APK暂存assets目录> <全新输出.tsv> <launch|round|finish> [单个场景.btl]`。`round`覆盖一次完整AI周期，`finish`使用玩家持续等待的确定输入推进至规则终局；失败显式非零，拒绝购买保留快照和不变性断言。这些运行不等于玩家通关、UI资格或原版对照。
 

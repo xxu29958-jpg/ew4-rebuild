@@ -221,10 +221,10 @@ final class ScenarioMenu extends Dialog {
                 view.setContentDescription(name + "等级 " + rating.getInt(0) + " 评分 " + rating.getInt(1));
                 page.put(view, new RectF(399 + i * 120, 28, 519 + i * 120, 66));
             }
-            button("在线成就 未接入", new RectF(15, 31, 64, 63),
+            button("在线成就 已关闭", new RectF(15, 31, 64, 63),
                    c -> art.uiNatural(c, "button_champion.png", 0, 0),
                    () -> serviceUnavailable("在线成就"));
-            button("在线排行榜 未接入", new RectF(80, 31, 129, 63),
+            button("在线排行榜 已关闭", new RectF(80, 31, 129, 63),
                    c -> art.uiNatural(c, "button_rank.png", 0, 0),
                    () -> serviceUnavailable("在线排行榜"));
             for (int i = 0; i < 3; ++i) {
@@ -262,7 +262,7 @@ final class ScenarioMenu extends Dialog {
 
     private void serviceUnavailable(String title) {
         new android.app.AlertDialog.Builder(getContext()).setTitle(title)
-            .setMessage("在线服务尚未接入。本地成就与统治记录可以正常查看。")
+            .setMessage("本版本为离线单机，不连接在线成就或排行榜。当前页面显示本地成就与最高统治记录。")
             .setPositiveButton("返回", (dialog, which) -> {}).show();
     }
 

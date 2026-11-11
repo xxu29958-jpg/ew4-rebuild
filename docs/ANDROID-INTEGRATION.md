@@ -70,3 +70,11 @@ $env:TMP = $env:TEMP
 最初仅以音乐抽样和AI推进进行比较时失败，进一步定位到旧QA生涯缺少学院/科技状态。Android原有初始化会补齐学院报价并使用共享随机流；宿主`verify-resumed`漏算此步骤。按生产冷启动/恢复顺序修正宿主对照后，30步与冷重入0步均整份相等；缺少音乐抽样和多确认一次提示两个负例仍明确失败。保留初始失败记录，不修改游戏行为来迁就测试。
 
 收据：[reproducible-apk-validation.json](../evidence/baseline/reproducible-apk-validation.json)。两次构建使用同一工具链和原生缓存，不等同跨机器/全清洁构建复现；ARM64本轮构建未上实体设备。该增量不代表完整自然征服、商业离线方案、正式发行或M4签收完成。
+
+## phase77：空原生缓存构建
+
+`tools/build_android.py`现在先配置两种ABI的CMake工程，再构建自研库；`--build-root`可以指定尚不存在的D盘目录。固定NDK26.3.11579264、API26、静态C++库及原Release参数，实际编译命令仍包含`-g -O3 -DNDEBUG`。调试路径统一映射为固定目录，不改变源码中的`__FILE__`或规则算法。自定义CMake/Ninja可通过`--cmake`与`--ninja`指定；构建收据记录配置及工具路径。
+
+从两个互不复用的空缓存`runtime77/native-a2`和`runtime77/native-b`分别构建，两份最终签名APK逐字节一致，SHA256为`8ee074e1144b47d0e56b088927efe879eaf0507bfb1b27b036cce43b68d6fb61`。385资源条目与phase76相同；两种ABI均重新编译，最终包仍只有自研SO及自研Java生成的DEX。首次配置因Ninja路径多一级目录失败，已修复，失败日志保留。
+
+产物：`D:/Codex-EW4/20261110/runtime77/build-a2/ew4-independent-dev.apk`；收据：[clean-native-build-validation.json](../evidence/baseline/clean-native-build-validation.json)。此结果证明同机、同工具链、同源文件及数据输入下的空缓存复现，尚非跨机器或实体ARM64资格。此包的离线玩家入口另见[商品发放](PRODUCT-GRANTS.md)。

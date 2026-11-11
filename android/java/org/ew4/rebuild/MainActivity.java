@@ -22,7 +22,7 @@ public final class MainActivity extends Activity {
     private static native String nativeAction(int action, int value);
     private static native String nativeTutorial(String event, String target, int value);
     private static native String nativeAcademy(int group, int slot, int id, int currency);
-    // Payload transaction only. No player entry until the offline policy is decided.
+    // Owner-approved offline grants; this is not a payment callback.
     private static native String nativeGrantProduct(int product);
     private static native String nativePromotion(int id, int kind);
     private static native String nativeRegroup(int id, int donor, boolean atHome);
@@ -628,7 +628,7 @@ public final class MainActivity extends Activity {
                     error("读取显示状态失败：" + e.getMessage());
                 }
                 if (headquartersMenu != null && headquartersMenu.isShowing())
-                    headquartersMenu.update(snapshot);
+                    headquartersMenu.update(snapshot, message);
                 if (technologyMenu != null && technologyMenu.isShowing())
                     technologyMenu.update(snapshot);
                 if (purchaseMenu != null && purchaseMenu.isShowing())
@@ -1200,6 +1200,10 @@ public final class MainActivity extends Activity {
                 public void academy() { showRecruitment(); }
                 public void inventory() { submit(() -> nativeItem(0, 0, 0), false, MainActivity.this::showInventory); }
                 public void princesses() { showConquestRecords(); }
+                public void grant(int product) {
+                    if (homeMenu != null && tutorialState() == null)
+                        submit(() -> nativeGrantProduct(product), false);
+                }
                 public void promotion(int commander) { showPromotion(commander); }
                 public void deploy(int commander) {
                     submit(() -> nativeAction(7, commander), false, () -> headquartersMenu.dismiss());

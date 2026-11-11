@@ -20,6 +20,8 @@ parser.add_argument('--art-production', type=Path)
 parser.add_argument('--art-manifest', type=Path)
 parser.add_argument('--application-id', default='org.ew4.rebuild')
 parser.add_argument('--sdk', type=Path, default=Path(os.environ['LOCALAPPDATA'])/'Android/Sdk')
+parser.add_argument('--cmake', type=Path, default=Path('C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'))
+parser.add_argument('--ninja', type=Path, help='Defaults to the Ninja bundled beside the selected CMake')
 args = parser.parse_args()
 if bool(args.art_production) != bool(args.art_manifest):
     parser.error('--art-production and --art-manifest must be provided together')
@@ -28,7 +30,11 @@ if args.application_id != 'org.ew4.rebuild' and not args.application_id.startswi
 repo = Path(__file__).resolve().parents[1]
 out = args.output.resolve(); out.mkdir(parents=True, exist_ok=False)
 sdk = args.sdk; bt = sdk/'build-tools/36.0.0'; android = sdk/'platforms/android-36/android.jar'
-cmake = Path('C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe')
+cmake = args.cmake.resolve()
+ninja = args.ninja.resolve() if args.ninja else cmake.parents[2]/'Ninja/ninja.exe'
+if not ninja.is_file():
+    parser.error('Ninja was not found beside CMake; supply --ninja with the executable path')
+ndk = sdk/'ndk/26.3.11579264'
 jdk = Path(shutil.which('javac')).parent
 
 def run(command, label):
@@ -211,7 +217,19 @@ if args.art_production:
     presentation.update({'artwork/' + name: digest for name, digest in artwork_receipt['files'].items()})
 
 libraries=[]
+# Keep the qualified NDK Release defaults (-g, -O3, -DNDEBUG). Canonical
+# debug paths remove build-directory identity without changing __FILE__ or code.
+native_flags = ('-fdebug-compilation-dir=/ew4-build '
+                f'"-fdebug-prefix-map={repo.as_posix()}=/ew4-source" '
+                f'"-fdebug-prefix-map={ndk.as_posix()}=/android-ndk"')
 for abi,target in [('x86_64','android-x86_64'),('arm64-v8a','android-arm64')]:
+    run([cmake,'-S',repo,'-B',args.build_root/target,'-G','Ninja',
+         '-DCMAKE_MAKE_PROGRAM:FILEPATH='+str(ninja),
+         '-DCMAKE_TOOLCHAIN_FILE:FILEPATH='+str(ndk/'build/cmake/android.toolchain.cmake'),
+         '-DANDROID_ABI='+abi,'-DANDROID_PLATFORM=android-26','-DANDROID_STL=c++_static',
+         '-DCMAKE_BUILD_TYPE=Release','-DBUILD_TESTING=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
+         '-DCMAKE_CXX_FLAGS:STRING='+native_flags,'-DCMAKE_CXX_FLAGS_RELEASE:STRING='],
+        'configure-'+abi)
     run([cmake,'--build',args.build_root/target,'--target','ew4_android','-j','4'],'native-'+abi)
     source=args.build_root/target/'libew4_android.so'
     libraries.append((source,'lib/'+abi+'/libew4_android.so'))
@@ -256,6 +274,11 @@ receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':
 receipt['tutorials'] = {'source_xml': tutorial_sources, 'compiled_data': tutorial_compiled}
 receipt['artwork'] = artwork_receipt
 receipt['application_id'] = args.application_id
+receipt['native_build'] = {'ndk_version': '26.3.11579264', 'api': 26, 'stl': 'c++_static',
+                          'type': 'Release', 'extra_cxx_flags': native_flags,
+                          'build_root': str(args.build_root.resolve()),
+                          'cmake': str(cmake), 'ninja': str(ninja),
+                          'ndk_properties': (ndk/'source.properties').read_text(encoding='utf-8')}
 receipt['archive'] = {'entry_time': APK_ENTRY_TIME, 'entry_order': 'lexicographic',
                       'payload_compression_types_preserved': True, 'deflate_level': 9}
 for path in (repo/'tools/art_assets.py', repo/'tools/apk_archive.py', repo/'artwork/bindings.json'):

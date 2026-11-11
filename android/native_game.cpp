@@ -1048,7 +1048,14 @@ std::string headquarters_json() {
         << ",\"achievements\":{\"stars\":[" << achievements.earned_stars << ',' << achievements.available_stars
         << "],\"military\":[" << achievements.military_level << ',' << achievements.military_score
         << "],\"nobility\":[" << achievements.nobility_level << ',' << achievements.nobility_score << "]}"
-        << ",\"roster\":[";
+        << ",\"grants\":[";
+    const auto &products = runtime::product_grants();
+    for (std::size_t i = 0; i < products.size(); ++i) {
+        if (i) out << ',';
+        out << '[' << i << ',' << static_cast<int>(products[i].kind) << ',' << products[i].quantity << ','
+            << (!game && runtime::can_grant_product(*career, static_cast<int>(i))) << ']';
+    }
+    out << "],\"roster\":[";
     bool first = true;
     for (int id : hq.commander_roster) {
         const CommanderSnapshot *commander = nullptr;

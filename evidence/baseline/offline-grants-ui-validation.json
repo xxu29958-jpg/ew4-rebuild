@@ -1,0 +1,256 @@
+{
+  "schema": "ew4-offline-grants-ui/v1",
+  "source_base_commit": "822eaa7201c92d6bf83553afcd4d095e829d9e3a",
+  "owner_decision": "D014: adopt explicit local grants, no payment, ads disabled, local records retained",
+  "apk": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime77\\build-a2\\ew4-independent-dev.apk",
+    "bytes": 32968610,
+    "sha256": "8ee074e1144b47d0e56b088927efe879eaf0507bfb1b27b036cce43b68d6fb61"
+  },
+  "build_manifest": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime77\\build-a2\\build-manifest.json",
+    "bytes": 65047,
+    "sha256": "32589031e485f89e6225b8bcc6faaea8eee44468f3155ebf77fb56545ce2dcef"
+  },
+  "qa_payload_identity": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime77\\grant-ui\\identity.json",
+    "bytes": 475,
+    "sha256": "47aee885c38600dd8f058a7e5ca6ee48fb4a2d450b6ee4bf30282e439f8ff5ff"
+  },
+  "device": {
+    "serial": "emulator-5582",
+    "avd": "EW4M0_20261110",
+    "api": 36,
+    "abi": "x86_64",
+    "qa_package": "org.ew4.rebuild.artgrants76",
+    "main_package": "org.ew4.rebuild"
+  },
+  "results": {
+    "ui-failure-result.json": {
+      "ui_error_visible": true,
+      "both_slots_unchanged": true,
+      "balances_unchanged": true,
+      "failed_feedback_not_success": true,
+      "injected_empty_directory_removed": true
+    },
+    "eight-ui-products.json": {
+      "all_eight_actual_buttons": true,
+      "whole_career_comparison_per_action": true,
+      "initial": {
+        "medals": 486,
+        "badges": 1,
+        "slots": 4
+      },
+      "final": {
+        "medals": 15671,
+        "badges": 46,
+        "slots": 5
+      }
+    },
+    "ui-cap-cold-result.json": {
+      "fifth_slot_opens_academy": true,
+      "direct_grants_entry": true,
+      "all_expansions_to_12_full_state_match": true,
+      "capped_button_disabled": true,
+      "disabled_tap_keeps_both_slots": true,
+      "pid_before": "2312",
+      "pid_after": "4878",
+      "cold_hq_and_grants_match": true,
+      "cold_both_slots_unchanged": true
+    },
+    "ui-offline-result.json": {
+      "local_records_visible": true,
+      "both_online_buttons_explain_offline_mode": true,
+      "record_views_leave_qa_slots_unchanged": true,
+      "cold_process_no_fatal_or_drawing_errors": true,
+      "protected_files": 46,
+      "unchanged_file_hashes": 44,
+      "main_current_slots": "Existing main process saved onPause three times; generation 221 to 224, complete career unchanged against byte-matched preserved phase68 baseline",
+      "main_complete_state_comparison": "main-lifecycle-comparison.log",
+      "original_and_historical_hashes_unchanged": true,
+      "qa_stopped": true,
+      "initial_byte_only_assertion": "Failed on expected main lifecycle-save generations; failure retained and full-state comparison applied"
+    },
+    "main-upgrade-result.json": {
+      "main_apk_sha256": "8ee074e1144b47d0e56b088927efe879eaf0507bfb1b27b036cce43b68d6fb61",
+      "installed_hash_matches": true,
+      "menu_headquarters_grants_actual_views": true,
+      "main_medals": 105,
+      "main_badges": 1,
+      "main_commander_slots": 4,
+      "main_roster_count": 1,
+      "all_46_protected_file_bytes_match_preupgrade": true,
+      "main_no_grants_claimed": true,
+      "main_pid": "5572",
+      "old_phase68_complete_career_matches": true,
+      "qa_stopped": true
+    }
+  },
+  "result_receipts": {
+    "ui-failure-result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-failure-result.json",
+      "bytes": 181,
+      "sha256": "97de6623317dc6e0a117201958f4c3cb3714990ce09a0f1ccef7c49d686d8536"
+    },
+    "eight-ui-products.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\eight-ui-products.json",
+      "bytes": 240,
+      "sha256": "98a9b083f234d3891ae23d6025e623008a9ee391f37717549c6c65fedc48dc74"
+    },
+    "ui-cap-cold-result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-cap-cold-result.json",
+      "bytes": 323,
+      "sha256": "d6e2d4909409c025350815d2b78ae0c6115ba79e21fad46ba6c60e1d208c4b19"
+    },
+    "ui-offline-result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-offline-result.json",
+      "bytes": 710,
+      "sha256": "1491dc8ba0f4e81ac2f3cb19c18cabbec8d167ec2f554554b3b2b5908a3c7718"
+    },
+    "main-upgrade-result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\main-upgrade-result.json",
+      "bytes": 465,
+      "sha256": "587c1eb9471f1fe4564932f76e67de817cab245ba3a613c30a93651048747cbb"
+    }
+  },
+  "complete_state_comparisons": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-product-0-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-product-1-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-product-2-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-product-3-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-product-4-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-product-5-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-product-6-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-product-7-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-slots-6-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-slots-7-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-slots-8-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-slots-9-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-slots-10-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-slots-11-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\ui-slots-12-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    }
+  ],
+  "main_lifecycle_comparison": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime77\\main-lifecycle-comparison.log",
+    "bytes": 100,
+    "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+  },
+  "fixture_transport": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime77\\seed-transfer.json",
+    "bytes": 271,
+    "sha256": "716515580274e9609a079719b0f946c26cccbbc1845366133e9c2f9bca259d6b"
+  },
+  "screenshots": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\grant-entry.png",
+      "bytes": 121615,
+      "sha256": "1c838a258ee4814faa1ee0ded8ad5f7b14806a438c05fc08945eac70ea67fa50"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\grant-failed.png",
+      "bytes": 109211,
+      "sha256": "c78823d3556ca0e21b8810e9ed47a5feab2df4435aefd23c7a9d95d3f5936166"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\grant-capped.png",
+      "bytes": 120251,
+      "sha256": "ba3cd72b6e641544419a745aa2c9c7aab5d9cf6d9759e6f29c557f1a10648539"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\cold-grants.png",
+      "bytes": 123964,
+      "sha256": "44cbe7b441f673d61413d42faf7cc36fbbc4da2efa78489e25e6bee6a12f78fd"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\offline-records.png",
+      "bytes": 116813,
+      "sha256": "3a1b452262797ae048e309eb14a08dfcf356b44397785fefebb7d3b4109b83c1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\offline-leaderboard.png",
+      "bytes": 76855,
+      "sha256": "8e5bb94faa827c7161ac49dc00e5c1df321142a3428542ceaecd0cfd4e55eb0c"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime77\\main-upgraded-grants.png",
+      "bytes": 121534,
+      "sha256": "358f341789e2a9963b86e85ea8dd4c3711904cfc8e77a312ad42cf8670b41a84"
+    }
+  ],
+  "apk_permissions": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime77\\apk-permissions.txt",
+    "bytes": 26,
+    "sha256": "d68ca686fa998f4d4f55f586fcd2e03d6f93856d35f53dc6ad8ae0ea8d2faf9e"
+  },
+  "reused_evidence": [
+    "product-grant-core-validation.json",
+    "android-product-grant-validation.json",
+    "academy-integration-validation.json"
+  ],
+  "limits": [
+    "Controlled QA career; no claim of naturally acquired currency",
+    "Physical ARM64 and final device/performance criteria remain open",
+    "Full conquest and M4 Owner signoff are separate ongoing work",
+    "No public release"
+  ]
+}
