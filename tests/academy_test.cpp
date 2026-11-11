@@ -50,8 +50,8 @@ struct Fixture {
         fs::create_directories(dir);
         persistence::save_career(dir, c, combat.definitions, 0);
         auto loaded = persistence::load_career(dir, pack, profile, combat.definitions);
-        check(loaded.saved && loaded.saved->format_version == 5 && loaded.saved->state == c,
-              "Format 5 full roundtrip differs");
+        check(loaded.saved && loaded.saved->format_version == persistence::current_career_format && loaded.saved->state == c,
+              "Current-format full roundtrip differs");
     }
 };
 void reference_test(Fixture &f, const fs::path &file) {

@@ -94,6 +94,7 @@ int main(int argc, char** argv) {
         // Preserve its bytes rather than rerunning new-game selection.
         for (auto& country : original_save.countries) {
             auto& extra = country.saved_extension.emplace();
+            for (int byte = 32; byte < 56; ++byte) extra[byte] = std::byte{255};
             for (int slot = 0; slot < 8; ++slot)
                 for (int byte = 0; byte < 4; ++byte)
                     extra[slot * 4 + byte] = static_cast<std::byte>((std::uint32_t{9000} + slot) >> (8 * byte));
@@ -107,8 +108,10 @@ int main(int argc, char** argv) {
         require(runtime::restore_initial_battle_content(*career.battle, initial, world, catalog), "Legacy metadata was not absent");
         auto stripped = career;
         stripped.battle->item_shops = saved.state.battle->item_shops;
-        for (auto& [id, country] : stripped.battle->position.countries)
+        for (auto& [id, country] : stripped.battle->position.countries) {
             country.initial_commanders = saved.state.battle->position.countries.at(id).initial_commanders;
+            country.headquarters_deployment_capacity = saved.state.battle->position.countries.at(id).headquarters_deployment_capacity;
+        }
         require(stripped == saved.state, "Metadata upgrade changed gameplay/HQ/RNG");
         require(!runtime::restore_initial_battle_content(*career.battle, initial, world, catalog), "Roster upgrade is not idempotent");
         // A mismatched identity must not partially populate any cache.

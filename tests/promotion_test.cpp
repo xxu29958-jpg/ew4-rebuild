@@ -96,7 +96,8 @@ void qualify(const fs::path &assets, const fs::path &save, const fs::path &out) 
         persistence::save_career(out / name, state, defs, 0);
         const auto restored =
             persistence::load_career(out / name, state.content_id, state.profile_content_id, defs);
-        check(restored.saved && restored.saved->state == state && restored.saved->format_version == 5,
+        check(restored.saved && restored.saved->state == state &&
+                  restored.saved->format_version == persistence::current_career_format,
               "Promotion complete career roundtrip");
     };
     write("reserve-fixture", c);

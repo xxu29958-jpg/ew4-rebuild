@@ -221,6 +221,10 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
           s.transport_technology);
         if (a.version >= 5) a(s.initial_commanders);
         else if constexpr (std::is_same_v<Archive, Reader>) s.initial_commanders.reset();
+        if (a.version >= 7) a(s.headquarters_deployments);
+        else if constexpr (std::is_same_v<Archive, Reader>) s.headquarters_deployments.reset();
+        if (a.version >= 8) a(s.headquarters_deployment_capacity);
+        else if constexpr (std::is_same_v<Archive, Reader>) s.headquarters_deployment_capacity.reset();
     }
     else if constexpr (std::is_same_v<V, ConstructionSnapshot>)
         a(s.type, s.level, s.capital_id, s.used, s.facility);
@@ -359,6 +363,17 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         require(id == ordinal++, "Saved countries must retain record order");
         require(std::isfinite(country.defense_bonus) && std::isfinite(country.income_multiplier),
                 "Non-finite country value");
+        require(!country.headquarters_deployment_capacity || *country.headquarters_deployment_capacity <= 6,
+                "Saved headquarters deployment capacity exceeds original maximum");
+        if (country.headquarters_deployments) {
+            const auto& deployed = *country.headquarters_deployments;
+            require(deployed.size() <= CombatCountrySnapshot::headquarters_deployment_limit,
+                    "Saved headquarters deployment list exceeds battle limit");
+            std::set<int> unique_commanders;
+            for (int commander : deployed)
+                require(definitions.commanders.contains(commander) && unique_commanders.insert(commander).second,
+                        "Missing or duplicate commander in saved headquarters deployment list");
+        }
     }
     std::set<std::uint64_t> identities;
     for (const auto &tile : p.tiles)
@@ -613,9 +628,13 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     if (checksum(bytes.first(bytes.size() - 4)) != expected_crc)
         corrupt("Career save checksum mismatch");
     // Career versions contain their corresponding battle schema. Older data
-    // keeps explicit missing values for the initial roster and shop stock.
+    // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 11)
+    if (version >= 13)
+        battle_schema = 8;
+    else if (version >= 12)
+        battle_schema = 7;
+    else if (version >= 11)
         battle_schema = 6;
     else if (version >= 9)
         battle_schema = 5;

@@ -184,6 +184,14 @@ struct CombatCountrySnapshot {
     // nullopt identifies older independent saves that did not record it.
     using CommanderRoster = std::array<std::int32_t, 8>;
     std::optional<CommanderRoster> initial_commanders{CommanderRoster{-1,-1,-1,-1,-1,-1,-1,-1}};
+    // Original +0x158: ordered HQ commanders used in this battle. Death keeps
+    // an owned commander's entry; a new battle starts with a known empty list.
+    // Older independent schemas have no history, represented by nullopt.
+    static constexpr std::size_t headquarters_deployment_limit = 6;
+    std::optional<std::vector<std::int32_t>> headquarters_deployments{std::in_place};
+    // Original +0x174 / country record +172, capped at six by its reader.
+    // This configured capacity is separate from the list of previously used IDs.
+    std::optional<std::int32_t> headquarters_deployment_capacity{6};
 };
 struct ConstructionSnapshot {
     bool operator==(const ConstructionSnapshot&) const = default;

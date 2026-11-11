@@ -248,6 +248,8 @@ void qualify(const Inputs &data, const fs::path &output, const fs::path &legacy_
           "Legacy shop initialization missing");
     auto retained = upgraded;
     retained.battle->item_shops.reset();
+    for (auto& [id, country] : retained.battle->position.countries)
+        country.headquarters_deployment_capacity = old.state.battle->position.countries.at(id).headquarters_deployment_capacity;
     check(retained == old.state, "Legacy upgrade changed existing progress");
     fs::create_directories(output / "upgrade");
     write_bytes(output / "upgrade/slot-a.ew4save", legacy_bytes);

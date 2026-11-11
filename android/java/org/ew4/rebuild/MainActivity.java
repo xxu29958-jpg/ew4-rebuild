@@ -787,6 +787,7 @@ public final class MainActivity extends Activity {
                 }
                 detail.setText(summary + "　进度已保存");
                 if (visible && !dialogShowing && !shownResult.equals(key)) {
+                    if (showOutcomeTalk(next, session)) return;
                     if (next.optInt("ended") == 1 && !shownVictory.equals(session)) {
                         showVictoryBanner(session);
                         return;
@@ -888,16 +889,7 @@ public final class MainActivity extends Activity {
             completionMenu.show();
             return;
         }
-        if (next.has("resultDialogue") && !shownOutcomeTalk.equals(session)) {
-            battleMessage = new BattleMessage(this, map.art, tutorialScale(), next,
-                id -> label("commanders", Integer.toString(id), "将领 " + id), "", () -> {
-                    shownOutcomeTalk = session;
-                    renderAfterMessage();
-                }, null, true);
-            dialogShowing = true;
-            battleMessage.show();
-            return;
-        }
+        if (showOutcomeTalk(next, session)) return;
         if (next.optInt("ended") == 1 && !shownVictory.equals(session)) {
             showVictoryBanner(session);
             return;
@@ -917,6 +909,17 @@ public final class MainActivity extends Activity {
         shownResult = session;
         dialogShowing = true;
         battleMessage.show();
+    }
+    private boolean showOutcomeTalk(JSONObject next, String session) throws JSONException {
+        if (!next.has("resultDialogue") || shownOutcomeTalk.equals(session)) return false;
+        battleMessage = new BattleMessage(this, map.art, tutorialScale(), next,
+            id -> label("commanders", Integer.toString(id), "将领 " + id), "", () -> {
+                shownOutcomeTalk = session;
+                renderAfterMessage();
+            }, null, true);
+        dialogShowing = true;
+        battleMessage.show();
+        return true;
     }
     private void finishCampaignResult(JSONObject state, Runnable nextScreen) {
         if (busy) return;

@@ -1,0 +1,287 @@
+{
+  "phase": 101,
+  "owner_decisions": [
+    "D016 legacy transition",
+    "D017 API36 simulator acceptance"
+  ],
+  "cases": {
+    "unknown-v11": {
+      "source_sha256": "e2fe6f022ae393138cc24fa9a744a6622166ef641a85167d3e21a21385cc74c0",
+      "original_format": 11,
+      "initialized_full_career": true,
+      "cold_entry_full_career": true,
+      "original_byte_backup": true,
+      "history": null,
+      "no_legacy_deployment_action": true
+    },
+    "known-v12": {
+      "source_sha256": "777ce7464cd3c903d3ac83bcc7b95d47d980100ba9b3ec96eade7dbda10a4314",
+      "original_format": 12,
+      "initialized_full_career": true,
+      "cold_entry_full_career": true,
+      "original_byte_backup": true,
+      "history": {
+        "limit": 6,
+        "used": [
+          31,
+          32,
+          33,
+          34,
+          35,
+          36
+        ]
+      },
+      "no_legacy_deployment_action": true
+    },
+    "legacy-policy": {
+      "decision": "D016",
+      "history_remains_unknown": true,
+      "actual_deployment": {
+        "commander": 195,
+        "tile": 1997
+      },
+      "whole_career_match": true,
+      "cold_entry_match": true
+    },
+    "over-limit": {
+      "round": 1000,
+      "source_limit": 999,
+      "dialogue": [
+        "战后对白 拿破仑 指挥官阁下！你没能在规定的时间内完成任务，以致我们最终失利。现在你将被解除指挥权。 点击继续"
+      ],
+      "result": [
+        "征服失败 回合 1000 统治 0 年 获得 0 勋章",
+        "确认征服结果"
+      ],
+      "full_career_unchanged": true,
+      "seed_sha256": "8a7e326677116603d6bc383b8c5213b711c9c089716948c665f336e74f7d83df",
+      "fixture_outcome": "refresh_battle_result at limit+1, then settle_conquest_result",
+      "limitation": "Controlled late-round fixture, not a naturally played thousand-round campaign."
+    }
+  },
+  "ctest": {
+    "passed": 36,
+    "failed": 0
+  },
+  "asset_regressions": [
+    {
+      "name": "inventory",
+      "exit_code": 0,
+      "source": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\instrumented-40\\main-before\\files\\career\\format-v2-generation-20.ew4save",
+      "source_sha256": "0b285f227d7900cefd4ef18ced0525a3b5c3b5b124786012ce52ee22a34fb26d"
+    },
+    {
+      "name": "academy",
+      "exit_code": 0,
+      "source": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\instrumented-41\\main-before\\files\\career\\slot-a.ew4save",
+      "source_sha256": "eafae9f6ed48760c93e031f014c04dcd5d960bdd7486fd41cb7fb48e6e9d1f05"
+    },
+    {
+      "name": "promotion",
+      "exit_code": 0,
+      "source": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\instrumented-40\\main-before\\files\\career\\slot-a.ew4save",
+      "source_sha256": "fdd4e2d26b575a5bfe958355c04e1c93ffd0d194f2395e403b2c4c4bab06cacf"
+    },
+    {
+      "name": "headquarters",
+      "exit_code": 0,
+      "source": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\instrumented-41\\qa-restarted\\career\\slot-a.ew4save",
+      "source_sha256": "61ae038a88e56d201fa4840e15a434752e70585188996a9ce5ab7475e05b3c1e"
+    }
+  ],
+  "protection_before_main_upgrade": {
+    "qa_restored": 11,
+    "reference_unchanged": 6,
+    "main_unchanged": 48,
+    "qa_package_restored_to_phase93": true,
+    "previous_identity": {
+      "source_apk_sha256": "c0951d1f90952cc924140eb44691c4d642cf64eab86464bde4fab72ebc584e85",
+      "instrumentation": "UiPlaythroughProbe",
+      "test_only": false,
+      "target_package": "org.ew4.rebuild.aiperf68",
+      "test_apk_sha256": "a371bebb390f83f4003ef0dd1719716c7cf5c2f5491e7669484b152b59d7abb9",
+      "qa_apk_sha256": "ed7985781c5c76dc94f1dd3817ac892020b09c5c978e3bbeac19e1540e6bfb70",
+      "unchanged_executable_and_asset_entries": 388,
+      "same_complete_payload": true
+    },
+    "temporary_records_removed": [
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/career/format-v11-generation-1.ew4save",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/career/format-v12-generation-1.ew4save"
+    ]
+  },
+  "main_upgrade": {
+    "apk_sha256": "1f84b94944822e25133b9b2640b5b8a34806d24695bc64091771304f9960082f",
+    "previous_apk_sha256": "c0951d1f90952cc924140eb44691c4d642cf64eab86464bde4fab72ebc584e85",
+    "protected_count": 48,
+    "unchanged": 47,
+    "active_record_changes": [
+      "/data/user/0/org.ew4.rebuild/files/career/slot-b.ew4save"
+    ],
+    "old_bytes_preserved": {
+      "/data/user/0/org.ew4.rebuild/files/career/format-v11-generation-225.ew4save": "bf64f220d6f7a861f80d4fbbaf214b214bc1ada07a461e9467158376ae3cedfb",
+      "/data/user/0/org.ew4.rebuild/files/career/format-v10-generation-224.ew4save": "adb6e4eec5f5867b7dd313e15d489664d6cd09520afcc7a707cd2ef805b621c9"
+    },
+    "whole_career_expected_match": true,
+    "main_menu_visible": true,
+    "battle_not_entered": true,
+    "decision": "D016 approved legacy history remains unknown; new battles use original limits"
+  },
+  "main_continue": {
+    "apk_sha256": "1f84b94944822e25133b9b2640b5b8a34806d24695bc64091771304f9960082f",
+    "whole_career_cold_entry_match": true,
+    "protected_count": 49,
+    "changed_active_records": [
+      "/data/user/0/org.ew4.rebuild/files/career/slot-a.ew4save",
+      "/data/user/0/org.ew4.rebuild/files/career/slot-b.ew4save"
+    ],
+    "all_other_protected_bytes_unchanged": true,
+    "labels": [
+      "战场地图",
+      "地块 1996 空地 国家 0",
+      "地块 1997 要塞 兵力 90/90 移动 0 士气 0 国家 0",
+      "地块 1998 空地 国家 0",
+      "地块 1999 空地 国家 0",
+      "地块 2000 空地 国家 0",
+      "地块 2001 空地 国家 0",
+      "地块 2002 空地 国家 0",
+      "地块 2003 空地 国家 0",
+      "地块 2004 要塞 兵力 220/220 移动 0 士气 0 国家 0",
+      "地块 2075 空地 国家 0",
+      "地块 2076 空地 国家 0",
+      "地块 2077 空地 国家 0",
+      "地块 2078 空地 国家 0",
+      "地块 2079 要塞 兵力 220/220 移动 0 士气 0 国家 0",
+      "地块 2080 空地 国家 0",
+      "地块 2081 空地 国家 0",
+      "地块 2082 空地 国家 0",
+      "地块 2083 炮兵 兵力 90/90 移动 6 士气 0 国家 0",
+      "地块 2084 骑兵 兵力 194/194 移动 11 士气 0 迪穆里埃 国家 0",
+      "地块 2154 空地 国家 0",
+      "地块 2155 空地 国家 0",
+      "地块 2156 空地 国家 0",
+      "地块 2157 建筑 2 级 国家 0",
+      "地块 2158 步兵 兵力 263/263 移动 8 士气 0 马塞纳 国家 0",
+      "地块 2159 空地 国家 0",
+      "地块 2160 空地 国家 0",
+      "地块 2161 空地 国家 0",
+      "地块 2162 空地 国家 0",
+      "地块 2233 空地 国家 0",
+      "地块 2234 空地 国家 0",
+      "地块 2235 空地 国家 0",
+      "地块 2236 空地 国家 0",
+      "地块 2237 建筑 2 级 国家 0",
+      "地块 2238 空地 国家 0",
+      "地块 2239 空地 国家 0",
+      "地块 2240 空地 国家 0",
+      "地块 2241 空地 国家 0",
+      "地块 2242 空地 国家 0",
+      "地块 2312 空地 国家 0",
+      "地块 2313 空地 国家 0",
+      "地块 2314 空地 国家 0",
+      "地块 2315 空地 国家 0",
+      "地块 2316 空地 国家 0",
+      "地块 2317 空地 国家 0",
+      "地块 2318 空地 国家 0",
+      "地块 2319 要塞 兵力 364/364 移动 0 士气 0 克劳德 国家 0",
+      "地块 2320 空地 国家 0",
+      "第 2 回合 法国 金币 237 工业 112 粮食 469 玩家回合",
+      "暂停",
+      "结束回合"
+    ]
+  },
+  "evidence": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\ctest.log",
+      "sha256": "adc398d2d4dc9fc7e9d08d84dcae2a79ec78993dfc20b63c08724588dd008df6"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\host-build.log",
+      "sha256": "5467e09206d671836d6b7f5965aac9878424c1a28527bdb93b5814817707881a"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\conquest-fixtures.log",
+      "sha256": "a2c186695e50449345a5a574f5660955809aa972c088dff6c8258542ffbe8ece"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\schema-regressions\\qualified.json",
+      "sha256": "a869896e123543ed3dc5763d6123ccb090e86c48706b86228fe21427a686bf59"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\final-protection.json",
+      "sha256": "43ff936100a4a8193fad063ab25fdfadd09311cd69129175fa1a95f6a0eefa2e"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\main-upgrade\\menu-result.json",
+      "sha256": "90d35ff2308f0673cce7fe28cbd22a000137da366cbbf7c796054399eee0f9be"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\main-upgrade\\entry-result.json",
+      "sha256": "1a222be1b843b477c68d2511553d96ab29316a3acc9f37af9a65ea8db92be0ba"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\main-upgrade\\protected-after-entry.json",
+      "sha256": "f3f53a9c9ba213594db6406e820dbf7502c05156b7abfca3a7e5033f0205c92c"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\main-upgrade\\connection-recovery.json",
+      "sha256": "adc7ec5bb432f9cb6bde820f808d218637081121ed604eaf352f5ad5aa7b7a4c"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\main-upgrade\\battle.png",
+      "sha256": "8fe285a8a89a4bab61976c73df303b1bfb8b1ca06e5d81f50a11ea37654ba825"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\known-v12-qualified.json",
+      "sha256": "2f384769653af63e37493c39c49a9411955d54088311f9ed0ac92eb2da7c1821"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\legacy-policy-qualified.json",
+      "sha256": "c448ffdbf69b72a6d54bbbd8bc9f0d4494450dbb664b717e9893570a54911321"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\over-limit-qualified.json",
+      "sha256": "3622eab3d96d29c94b27c1747027dee855109ab8da01b64e59ce8983154a4cad"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\unknown-v11-qualified.json",
+      "sha256": "6e507bbf2fba3f4754e47762d5b95bf0bb1f247e465f6239b4245047c0543cf9"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\known-v12-initialized-full-career.log",
+      "sha256": "56042a13ac394fcd510d6bc0cc515624557b63b93a4822e26498a430d48a942b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\legacy-policy-full-deployment.log",
+      "sha256": "56042a13ac394fcd510d6bc0cc515624557b63b93a4822e26498a430d48a942b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\unknown-v11-initialized-full-career.log",
+      "sha256": "56042a13ac394fcd510d6bc0cc515624557b63b93a4822e26498a430d48a942b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\over-limit-dialogue-read-only.log",
+      "sha256": "56042a13ac394fcd510d6bc0cc515624557b63b93a4822e26498a430d48a942b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\over-limit-confirmation-read-only.log",
+      "sha256": "56042a13ac394fcd510d6bc0cc515624557b63b93a4822e26498a430d48a942b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\over-limit-dialogue.png",
+      "sha256": "8cfe18c7b41da15f57a27c73f0cb21353118c030891eca5b57b84e835a097370"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime101\\android-upgrade\\over-limit-result.png",
+      "sha256": "ed9c37c6c07cfbb703ae24b858c46f952e3cda9069e91c0c4e3bb0e8608b2785"
+    }
+  ],
+  "retained_harness_failures": [
+    "ADB host daemon connection failed before installation; actual old APK and all 48 bytes were verified before one retry.",
+    "First main UI dump returned no root; only the read-only tree capture was retried."
+  ],
+  "limitations": [
+    "Controlled late-round fixture, not a natural thousand-round playthrough.",
+    "ARM64 and other Android/device environments remain unverified under D017.",
+    "Full M2/M3/M4 and Owner final acceptance are not inferred from this change."
+  ]
+}

@@ -37,7 +37,9 @@ std::vector<BattleItemShop> initial_item_shops(const reference::BattleData &init
 bool restore_initial_battle_content(GameState& game, const reference::BattleData& initial,
                                        const reference::WorldMap& world, const content::CombatCatalog& catalog) {
     if (game.item_shops && std::none_of(game.position.countries.begin(), game.position.countries.end(),
-                     [](const auto& entry) { return !entry.second.initial_commanders; })) return false;
+                     [](const auto& entry) {
+                         return !entry.second.initial_commanders || !entry.second.headquarters_deployment_capacity;
+                     })) return false;
     const auto position = content::initialize_combat_snapshot(initial, world, catalog);
     if (initial.kind != reference::PayloadKind::scenario || position.grid.width != game.position.grid.width ||
         position.grid.height != game.position.grid.height || position.countries.size() != game.position.countries.size() ||
@@ -54,8 +56,11 @@ bool restore_initial_battle_content(GameState& game, const reference::BattleData
     // current save or infer inventory from the battle's surviving units.
     if (!game.item_shops)
         game.item_shops = initial_item_shops(initial, position, catalog.definitions);
-    for (auto& [id, country] : game.position.countries)
+    for (auto& [id, country] : game.position.countries) {
         if (!country.initial_commanders) country.initial_commanders = position.countries.at(id).initial_commanders;
+        if (!country.headquarters_deployment_capacity)
+            country.headquarters_deployment_capacity = position.countries.at(id).headquarters_deployment_capacity;
+    }
     return true;
 }
 std::string select_battle_music(GameState &game) {
@@ -68,6 +73,8 @@ void prepare_battle_entry_random(GameState &game) {
 }
 void restore_battle_entry_units(GameState& game, const rules::CombatDefinitions& definitions) {
     auto position = game.position;
+    for (auto& [id, country] : position.countries)
+        rules::reconcile_headquarters_deployments(country, game.headquarters);
     for (auto& tile : position.tiles) {
         if (!tile.unit) continue;
         auto& unit = *tile.unit;

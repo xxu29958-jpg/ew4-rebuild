@@ -329,6 +329,13 @@ final class HeadquartersMenu extends Dialog {
     }
     private void roster() {
         JSONArray roster = hq.optJSONArray("roster");
+        JSONObject deployment = hq.optJSONObject("deployment");
+        JSONArray usedCommanders = deployment == null ? null : deployment.optJSONArray("used");
+        if (!atHome && usedCommanders != null) {
+            String usage = "本局出阵 " + usedCommanders.length() + "/" + deployment.optInt("limit");
+            surface(panel, usage, 370, 39, 150, 24, true,
+                    c -> centered(c, "font_text_3", usage, 0, 0, 150, Color.DKGRAY), null);
+        }
         final boolean canOpenGrants = atHome && owner.tutorialState() == null && !hq.optBoolean("legacy");
         button("公主", "btn_common_green.png", 20, 30, 70, 40, true, actions::princesses);
         button("军校", "btn_common_green.png", 552, 30, 70, 40, true, actions::academy);
@@ -361,14 +368,29 @@ final class HeadquartersMenu extends Dialog {
             }
             JSONArray row = roster.optJSONArray(i);
             int id = row.optInt(0);
-            surface(panel, "选择将领 " + description(row), x, y, 78, 98, true,
+            boolean used = false;
+            if (usedCommanders != null)
+                for (int entry = 0; entry < usedCommanders.length(); ++entry)
+                    if (usedCommanders.optInt(entry) == id) used = true;
+            final String deploymentLabel;
+            if (row.optInt(5) >= 0)
+                deploymentLabel = "上阵";
+            else if (used)
+                deploymentLabel = "已出阵";
+            else
+                deploymentLabel = "";
+            String cardLabel = "选择将领 " + description(row);
+            if (!atHome && used) cardLabel += " 本局已出阵";
+            surface(panel, cardLabel, x, y, 78, 98, true,
                     c
                     -> {
                         card(c, row);
                         if (id == commanderId)
                             art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 78, 78), 4);
-                        if (!atHome && row.optInt(5) >= 0)
-                            centered(c, "font_text_3", "上阵", 0, 57, 78, Color.WHITE);
+                        if (!atHome && !deploymentLabel.isEmpty()) {
+                            art.uiImage(c, "general_nameboard.png", new RectF(0, 55, 78, 77));
+                            centered(c, "font_text_3", deploymentLabel, 0, 57, 78, Color.WHITE);
+                        }
                     },
                     () -> {
                         commanderId = id;

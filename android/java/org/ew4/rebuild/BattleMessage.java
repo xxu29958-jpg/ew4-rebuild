@@ -14,6 +14,7 @@ final class BattleMessage extends Dialog {
   private final BattlefieldArt art;
   private final JSONObject state, report, dialogue;
   private final IntFunction<String> commanderName;
+  private final JSONArray reportedCommanders;
   private final float scale;
   private final int width, height;
   private final boolean talk, result, elimination;
@@ -44,6 +45,7 @@ final class BattleMessage extends Dialog {
     elimination = state.optInt("prompt") == 3;
     dialogue = state.optJSONObject(outcomeTalk ? "resultDialogue" : "promptDialogue");
     result = state.optInt("ended", -1) >= 0 && state.optInt("prompt") == 0;
+    reportedCommanders = talk || elimination ? new JSONArray() : commandersInReport(state);
     String form = talk     ? "form_talk"
                   : elimination ? "form_failure"
                   : result ? "form_victory"
@@ -74,6 +76,8 @@ final class BattleMessage extends Dialog {
       String title = result ? state.optInt("ended") == 1 ? "胜  利" : "失  败"
                             : "你的回合";
       String description = title + " 第 " + state.optInt("round") + " 回合";
+      for (int i = 0; i < reportedCommanders.length(); ++i)
+        description += " 出阵将领 " + commanderName.apply(reportedCommanders.getJSONArray(i).getInt(0));
       if (result) {
         JSONObject reward = state.optJSONObject("campaignResult");
         description += " " + battleName + " " +
@@ -216,20 +220,45 @@ final class BattleMessage extends Dialog {
     drawGenerals(c, 13, 95, 51.6f);
     art.uiNatural(c, "pattern_stage_intro.png", 153, 172);
   }
-  private void drawGenerals(Canvas c, float x, float y, float spacing)
-      throws Exception {
+  private static JSONArray commandersInReport(JSONObject state) throws JSONException {
+    JSONArray selected = new JSONArray();
     JSONObject hq = state.optJSONObject("headquarters");
     JSONArray roster = hq == null ? null : hq.optJSONArray("roster");
-    if (roster == null)
-      return;
-    int shown = 0;
-    for (int i = 0; i < roster.length() && shown < 6; ++i) {
-      JSONArray row = roster.getJSONArray(i);
-      if (row.optInt(5, -1) < 0)
-        continue;
+    if (roster == null) return selected;
+    JSONObject deployment = hq.optJSONObject("deployment");
+    JSONArray used = deployment == null ? null : deployment.optJSONArray("used");
+    if (used == null) {
+      // Legacy saves have no complete history; preserve their existing report.
+      for (int i = 0; i < roster.length() && selected.length() < 6; ++i) {
+        JSONArray row = roster.getJSONArray(i);
+        if (row.optInt(5, -1) >= 0) selected.put(row);
+      }
+      return selected;
+    }
+    for (int slot = 0; slot < used.length(); ++slot) {
+      JSONArray commander = null;
+      for (int i = 0; i < roster.length(); ++i)
+        if (roster.getJSONArray(i).getInt(0) == used.getInt(slot)) {
+          commander = roster.getJSONArray(i);
+          break;
+        }
+      if (commander == null) throw new JSONException("战报将领与总部名单不一致");
+      selected.put(commander);
+    }
+    return selected;
+  }
+  private void drawGenerals(Canvas c, float x, float y, float spacing)
+      throws Exception {
+    for (int i = 0; i < reportedCommanders.length(); ++i) {
+      JSONArray row = reportedCommanders.getJSONArray(i);
       int saved = c.save();
-      c.translate(x + shown++ * spacing, y);
+      c.translate(x + i * spacing, y);
       c.scale(.6f, .6f);
+      if (!result && row.optInt(5, -1) < 0) {
+        Paint tint = new Paint();
+        tint.setColorFilter(new PorterDuffColorFilter(Color.rgb(80, 80, 80), PorterDuff.Mode.MULTIPLY));
+        c.saveLayer(new RectF(0, 0, 78, 98), tint);
+      }
       art.portrait(c, row.getInt(0), new RectF(0, 0, 78, 78));
       art.uiNatural(c, "general_nameboard.png", 0, 78);
       centered(c, "font_text_2", commanderName.apply(row.getInt(0)), 0, 80, 78,

@@ -93,6 +93,8 @@ CareerState restore_career_battle(const CareerState &current, const CareerState 
         }
     }
     next.battle->headquarters = std::move(carried);
+    for (auto& [id, country] : next.battle->position.countries)
+        rules::reconcile_headquarters_deployments(country, next.battle->headquarters);
     next.battle->battle_random = current.battle ? current.battle->battle_random : rules::BattleRandom{};
     next.battle->platform_random.restore(current.battle ? current.battle->platform_random.state()
                                                        : current.inventory.idle_random);
@@ -208,6 +210,13 @@ bool can_deploy_commander(const CareerState &career, int tile, int id) {
     const auto &country = s.position.countries.at(s.turn.current_country);
     if (!target.active || !target.unit || target.country != s.turn.current_country || country.ai_controlled)
         return false;
+    if (country.headquarters_deployments) {
+        const auto& deployed = *country.headquarters_deployments;
+        if (!country.headquarters_deployment_capacity ||
+            static_cast<int>(deployed.size()) >= *country.headquarters_deployment_capacity ||
+            std::find(deployed.begin(), deployed.end(), id) != deployed.end())
+            return false;
+    }
     return !target.unit->commander && rules::owns_commander(s.headquarters, id) &&
            s.headquarters.reserve_commanders.contains(id);
 }
@@ -216,8 +225,11 @@ bool deploy_commander(CareerState &career, const rules::CombatDefinitions &defin
         return false;
     auto &s = *career.battle;
     auto &target = s.position.tiles[tile];
+    auto deployed = s.position.countries.at(s.turn.current_country).headquarters_deployments;
+    if (deployed) deployed->push_back(id);
     if (!rules::attach_headquarters_commander(*target.unit, definitions, s.headquarters, id))
         return false;
+    s.position.countries.at(s.turn.current_country).headquarters_deployments = std::move(deployed);
     rules::refresh_country_attack_cache(s.position, definitions, s.turn.current_country);
     return true;
 }

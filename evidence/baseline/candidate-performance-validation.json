@@ -1,0 +1,397 @@
+{
+  "count": 20,
+  "samples": [
+    {
+      "name": "sample-01",
+      "wall_seconds": 125.5941256,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 44,
+      "pss_kib": 229617,
+      "phase_seconds": {
+        "input_delivery": 0.041546,
+        "submitted_transaction": 3.0865679,
+        "scheduled_or_idle": 6.4339587,
+        "presentation": 115.9196138,
+        "prompt_wait": 0.1124392
+      },
+      "max_observer_gap_ms": 112.4392
+    },
+    {
+      "name": "sample-02",
+      "wall_seconds": 125.6290784,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 44,
+      "pss_kib": 206707,
+      "phase_seconds": {
+        "input_delivery": 0.0310426,
+        "submitted_transaction": 2.8415218,
+        "scheduled_or_idle": 6.5168963,
+        "presentation": 116.1336803,
+        "prompt_wait": 0.1059374
+      },
+      "max_observer_gap_ms": 105.9374
+    },
+    {
+      "name": "sample-03",
+      "wall_seconds": 125.3919698,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 42,
+      "pss_kib": 225901,
+      "phase_seconds": {
+        "input_delivery": 0.0322296,
+        "submitted_transaction": 2.751431,
+        "scheduled_or_idle": 6.4761424,
+        "presentation": 116.01684,
+        "prompt_wait": 0.1153268
+      },
+      "max_observer_gap_ms": 115.3268
+    },
+    {
+      "name": "sample-04",
+      "wall_seconds": 125.3302475,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 42,
+      "pss_kib": 223723,
+      "phase_seconds": {
+        "input_delivery": 0.0269896,
+        "submitted_transaction": 2.7157675,
+        "scheduled_or_idle": 6.5013017,
+        "presentation": 115.9719496,
+        "prompt_wait": 0.1142391
+      },
+      "max_observer_gap_ms": 114.2391
+    },
+    {
+      "name": "sample-05",
+      "wall_seconds": 125.1481667,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 44,
+      "pss_kib": 207626,
+      "phase_seconds": {
+        "input_delivery": 0.0543091,
+        "scheduled_or_idle": 6.5321317,
+        "submitted_transaction": 2.3800332,
+        "presentation": 116.0627571,
+        "prompt_wait": 0.1189356
+      },
+      "max_observer_gap_ms": 118.9356
+    },
+    {
+      "name": "sample-06",
+      "wall_seconds": 125.8927131,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 42,
+      "pss_kib": 234099,
+      "phase_seconds": {
+        "input_delivery": 0.0288139,
+        "submitted_transaction": 3.1786301,
+        "scheduled_or_idle": 6.546535,
+        "presentation": 116.0120962,
+        "prompt_wait": 0.1266379
+      },
+      "max_observer_gap_ms": 126.6379
+    },
+    {
+      "name": "sample-07",
+      "wall_seconds": 125.5938287,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 44,
+      "pss_kib": 229216,
+      "phase_seconds": {
+        "input_delivery": 0.0307609,
+        "submitted_transaction": 2.96466,
+        "scheduled_or_idle": 6.5115237,
+        "presentation": 115.973232,
+        "prompt_wait": 0.1136521
+      },
+      "max_observer_gap_ms": 113.6521
+    },
+    {
+      "name": "sample-08",
+      "wall_seconds": 125.9263136,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 44,
+      "pss_kib": 205032,
+      "phase_seconds": {
+        "input_delivery": 0.0343483,
+        "submitted_transaction": 3.1600359,
+        "scheduled_or_idle": 6.5497172,
+        "presentation": 116.0481166,
+        "prompt_wait": 0.1340956
+      },
+      "max_observer_gap_ms": 134.0956
+    },
+    {
+      "name": "sample-09",
+      "wall_seconds": 125.3775013,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 42,
+      "pss_kib": 206817,
+      "phase_seconds": {
+        "input_delivery": 0.0243129,
+        "submitted_transaction": 2.7851992,
+        "scheduled_or_idle": 6.5015222,
+        "presentation": 115.9552281,
+        "prompt_wait": 0.1112389
+      },
+      "max_observer_gap_ms": 111.6771
+    },
+    {
+      "name": "sample-10",
+      "wall_seconds": 125.5001165,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 44,
+      "pss_kib": 226942,
+      "phase_seconds": {
+        "input_delivery": 0.0249565,
+        "submitted_transaction": 2.9596913,
+        "scheduled_or_idle": 6.5027366,
+        "presentation": 115.8915991,
+        "prompt_wait": 0.121133
+      },
+      "max_observer_gap_ms": 121.133
+    },
+    {
+      "name": "sample-11",
+      "wall_seconds": 125.2677257,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 42,
+      "pss_kib": 227392,
+      "phase_seconds": {
+        "input_delivery": 0.026664,
+        "submitted_transaction": 2.6289588,
+        "scheduled_or_idle": 6.5387884,
+        "presentation": 115.9504916,
+        "prompt_wait": 0.1228229
+      },
+      "max_observer_gap_ms": 122.8229
+    },
+    {
+      "name": "sample-12",
+      "wall_seconds": 125.7787568,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 42,
+      "pss_kib": 212070,
+      "phase_seconds": {
+        "input_delivery": 0.0245052,
+        "submitted_transaction": 3.1253479,
+        "scheduled_or_idle": 6.5154754,
+        "presentation": 116.0023835,
+        "prompt_wait": 0.1110448
+      },
+      "max_observer_gap_ms": 111.0448
+    },
+    {
+      "name": "sample-13",
+      "wall_seconds": 125.3429402,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 46,
+      "pss_kib": 207244,
+      "phase_seconds": {
+        "input_delivery": 0.0313193,
+        "submitted_transaction": 2.6432143,
+        "scheduled_or_idle": 6.5173338,
+        "presentation": 116.0386041,
+        "prompt_wait": 0.1124687
+      },
+      "max_observer_gap_ms": 112.4687
+    },
+    {
+      "name": "sample-14",
+      "wall_seconds": 125.5882236,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 44,
+      "pss_kib": 217582,
+      "phase_seconds": {
+        "input_delivery": 0.0342163,
+        "submitted_transaction": 2.807031,
+        "scheduled_or_idle": 6.5078979,
+        "presentation": 116.123941,
+        "prompt_wait": 0.1151374
+      },
+      "max_observer_gap_ms": 115.1374
+    },
+    {
+      "name": "sample-15",
+      "wall_seconds": 125.8155877,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 44,
+      "pss_kib": 206240,
+      "phase_seconds": {
+        "input_delivery": 0.0317988,
+        "submitted_transaction": 3.069397,
+        "scheduled_or_idle": 6.5516988,
+        "presentation": 116.046258,
+        "prompt_wait": 0.1164351
+      },
+      "max_observer_gap_ms": 116.4351
+    },
+    {
+      "name": "sample-16",
+      "wall_seconds": 125.5482635,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 42,
+      "pss_kib": 202471,
+      "phase_seconds": {
+        "input_delivery": 0.0275587,
+        "submitted_transaction": 2.9440977,
+        "scheduled_or_idle": 6.4210484,
+        "presentation": 116.0487118,
+        "prompt_wait": 0.1068469
+      },
+      "max_observer_gap_ms": 106.8469
+    },
+    {
+      "name": "sample-17",
+      "wall_seconds": 125.2014943,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 44,
+      "pss_kib": 235842,
+      "phase_seconds": {
+        "input_delivery": 0.034307,
+        "submitted_transaction": 2.5442745,
+        "scheduled_or_idle": 6.5013182,
+        "presentation": 115.9992043,
+        "prompt_wait": 0.1223903
+      },
+      "max_observer_gap_ms": 122.3903
+    },
+    {
+      "name": "sample-18",
+      "wall_seconds": 125.7237852,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 42,
+      "pss_kib": 221730,
+      "phase_seconds": {
+        "input_delivery": 0.0273022,
+        "submitted_transaction": 2.9777896,
+        "scheduled_or_idle": 6.6292876,
+        "presentation": 115.983519,
+        "prompt_wait": 0.1058868
+      },
+      "max_observer_gap_ms": 105.8868
+    },
+    {
+      "name": "sample-19",
+      "wall_seconds": 125.1422423,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 46,
+      "pss_kib": 229986,
+      "phase_seconds": {
+        "input_delivery": 0.0239161,
+        "submitted_transaction": 2.5038054,
+        "scheduled_or_idle": 6.4663505,
+        "presentation": 116.037888,
+        "prompt_wait": 0.1102823
+      },
+      "max_observer_gap_ms": 110.2823
+    },
+    {
+      "name": "sample-20",
+      "wall_seconds": 125.4622003,
+      "ai_ticks": 388,
+      "gfx_frame_p95_ms": 44,
+      "pss_kib": 208395,
+      "phase_seconds": {
+        "input_delivery": 0.0303335,
+        "submitted_transaction": 2.5961433,
+        "scheduled_or_idle": 6.5626884,
+        "presentation": 116.1729107,
+        "prompt_wait": 0.1001244
+      },
+      "max_observer_gap_ms": 100.1244
+    }
+  ],
+  "percentile_method": "nearest rank: ceil(0.95 * 20), nineteenth sorted sample",
+  "p95_seconds": 125.8927131,
+  "median_seconds": 125.52419,
+  "min_seconds": 125.1422423,
+  "max_seconds": 125.9263136,
+  "ai_ticks_each": 388,
+  "gfx_frame_p95_range_ms": [
+    42,
+    46
+  ],
+  "pss_after_range_kib": [
+    202471,
+    235842
+  ],
+  "phases_mean_seconds": {
+    "input_delivery": 0.031061525,
+    "submitted_transaction": 2.83317987,
+    "scheduled_or_idle": 6.514217645,
+    "presentation": 116.01945124,
+    "prompt_wait": 0.11485376
+  },
+  "all_complete_careers_match": true,
+  "matching_android_error_lines": 0,
+  "configuration": "API36 x86_64 software emulator 5586; 640x320; speed5, music0/sound0/gridFalse; repeated fixed France round2 cold entry",
+  "input": {
+    "apk_sha256": "1f84b94944822e25133b9b2640b5b8a34806d24695bc64091771304f9960082f",
+    "qa_apk_sha256": "4f5e20f2508cdf8f8bbbca2009933378628519a3622388d5d03b4345c16fb7c2",
+    "equal_payload_entries": 388,
+    "seed": "D:\\Codex-EW4\\20261110\\runtime98\\upgrade-unknown\\slot-b.ew4save",
+    "seed_sha256": "ac7853f1c96dcc6df40d1543f64cc3c19d9cfdfa4f29435754d25c0c4e999550",
+    "options": {
+      "version": 1,
+      "music": 0,
+      "sound": 0,
+      "speed": 5,
+      "grid": false
+    },
+    "measurement_source_sha256": "dcdea6c1e5ee37298f393583c8655efda51396480e2dd2089d240aa6272a1ead",
+    "adapter_sha256": "1632d196afc01c34766a0a30e14d74edc4bcee6c7c65a86dd3498f2c9ba7b3dd",
+    "final_threshold": "pending Owner decision"
+  },
+  "restoration": {
+    "qa_restored": 11,
+    "reference_preserved": 6,
+    "main_preserved": 48,
+    "stopped": true
+  },
+  "limitations": [
+    "Controlled repeated fixture, not twenty natural starts or physical-device results.",
+    "Wall-clock phases are observations, not CPU profiling; frame P95 differs from complete-round P95.",
+    "No original complete-round performance comparison or Owner threshold qualification.",
+    "Legacy-history transition and this simulator are approved by Owner D016/D017; main installation was unchanged during measurement."
+  ],
+  "phase": 100,
+  "status": "twenty exact-payload ordinary visible rounds qualified; Owner threshold pending",
+  "source_provenance": "conquest-timeout-dialogue-validation.json: 143 production source hashes",
+  "reproducible_build": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime99\\reproducibility.json",
+    "sha256": "591f1f6304b2683a7ee52e12c54563e9f26f2bb0409211dd73462f7de14881e5"
+  },
+  "evidence": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime100\\batch-summary.json",
+      "sha256": "d79f4a01d5a3af864d1428b7ecaab2a86312d1451d63de1bd031522b0d590bab"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime100\\batch-status.json",
+      "sha256": "f5ed59ae01b4e3c647eaa2fa837dbc79085c6fbe69d4bb99ab5dc39f0c4a1584"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime100\\restoration.json",
+      "sha256": "cce3c17337001dee9090580d1a6008f4b7bf61106fcafe12579ad8f3bd308aaf"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime100\\input.json",
+      "sha256": "88c4546f9335e646b7761a20a164221ff338624cc58ff17d5e4ea941fd695677"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime100\\device-properties.txt",
+      "sha256": "ff176ace39b42c654b29e6133605651d9f9a53fa5c6c774523215fc3e7d64f40"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime100\\display.txt",
+      "sha256": "dba358b9bfe1ec716ed97d1c2720aa86e8d446c760584f4bdaf71c0fcdff5521"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime100\\avd.txt",
+      "sha256": "da8ccfe83e285eb64693d91acfe6e5b327f22618bb1d61b2c3d81dd902244707"
+    }
+  ],
+  "environment_decision": "D017",
+  "error_scope": "Filtered whole-device observation windows only; does not establish the cause of historical Issue #5 on a different AVD."
+}

@@ -112,6 +112,7 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
             country.army_technology[type] = binary::i32(record.base, 68 + type * 4);
         }
         country.transport_technology = binary::i32(record.base, 168);
+        country.headquarters_deployment_capacity = std::min(binary::i32(record.base, 172), 6);
         country.resources = {record.money(),record.industry(),record.food()};
         country.income_multiplier = std::bit_cast<float>(binary::u32(record.base,56));
         if (!std::isfinite(country.income_multiplier)) throw std::invalid_argument("Nonfinite country income multiplier");
@@ -180,6 +181,19 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
         if (extra) {
             for (std::size_t slot = 0; slot < country.initial_commanders->size(); ++slot)
                 country.initial_commanders->at(slot) = binary::i32(*extra, slot * 4);
+            bool empty_slot_seen = false;
+            for (std::size_t slot = 0; slot < CombatCountrySnapshot::headquarters_deployment_limit; ++slot) {
+                const int commander = binary::i32(*extra, 32 + slot * 4);
+                if (commander == -1) {
+                    empty_slot_seen = true;
+                    continue;
+                }
+                auto& deployed = *country.headquarters_deployments;
+                if (empty_slot_seen || !catalog.definitions.commanders.contains(commander) ||
+                    std::find(deployed.begin(), deployed.end(), commander) != deployed.end())
+                    throw std::invalid_argument("Invalid saved headquarters deployment list");
+                deployed.push_back(commander);
+            }
         } else {
             country.initial_commanders = initial_country_commanders(result, catalog.definitions, id);
         }

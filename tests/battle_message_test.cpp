@@ -38,7 +38,9 @@ int main(int argc, char **argv) {
                                                    profile, catalog.definitions).state;
       if (state.battle && (!state.battle->item_shops ||
                           std::any_of(state.battle->position.countries.begin(), state.battle->position.countries.end(),
-                                      [](const auto& entry) { return !entry.second.initial_commanders; }))) {
+                                      [](const auto& entry) {
+                                        return !entry.second.initial_commanders || !entry.second.headquarters_deployment_capacity;
+                                      }))) {
         const auto file = state.battle_slot.substr(0, state.battle_slot.find(".btl") + 4);
         const auto initial = reference::read_battle_data(tools::read_file(assets / file), reference::PayloadKind::scenario);
         const auto world = reference::read_world_map(tools::read_file(assets / (initial.header.map_id() == 1 ? "europe.bin" : "america.bin")));
@@ -327,6 +329,86 @@ int main(int argc, char **argv) {
       }
       require(!runtime::pending_country_elimination(game), "All queued countries must be reported once");
       std::cout << "Ordered elimination, gates, income floor, full-state acknowledgement, two save formats and invalid prompt passed\n";
+      return 0;
+    }
+    if (mode == "conquest-failure-fixtures") {
+      require(argc == 5 && fs::create_directories(argv[4]), "Conquest failure output must be new");
+      require(game.battle.game_mode == 2 && !game.battle.player_won && !expected.conquest_result,
+              "Conquest failure fixture requires an unfinished conquest");
+      const auto original = expected;
+      std::istringstream conquests(text(assets / "conquests.txt"));
+      const auto conquest_catalog = runtime::read_conquest_catalog(conquests, text(assets / "conquest-content-id.txt"));
+      for (bool timeout : {false, true}) {
+        expected = original;
+        auto& battle = *expected.battle;
+        battle.battle.round = battle.battle.round_limit - (timeout ? 0 : 1);
+        battle.battle.player_won = false;
+        battle.turn.prompt = rules::TurnPrompt::none;
+        battle.turn.dialogue.reset();
+        require(runtime::settle_conquest_battle(expected, conquest_catalog) && expected.conquest_result &&
+                    expected.conquest_result->normal_score == 0,
+                "Conquest failure did not settle without victory score");
+        const auto bytes = persistence::encode_career_save(expected, 1, defs);
+        require(persistence::decode_career_save(bytes, pack, profile, defs).state == expected,
+                "Conquest failure fixture did not preserve whole career");
+        std::ofstream output(fs::path(argv[4]) / (timeout ? "timeout.ew4save" : "early.ew4save"), std::ios::binary);
+        output.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        require(bool(output), "Cannot write conquest failure fixture");
+      }
+      expected = original;
+      auto& over_limit = *expected.battle;
+      over_limit.battle.round = over_limit.battle.round_limit;
+      rules::refresh_battle_result(over_limit.position, over_limit.battle);
+      require(!over_limit.battle.player_won, "Round equal to limit should not itself end an unfinished conquest");
+      ++over_limit.battle.round;
+      rules::refresh_battle_result(over_limit.position, over_limit.battle);
+      require(over_limit.battle.player_won == false, "Actual over-limit rule did not produce conquest defeat");
+      over_limit.turn.prompt = rules::TurnPrompt::none;
+      over_limit.turn.dialogue.reset();
+      require(runtime::settle_conquest_battle(expected, conquest_catalog), "Actual over-limit defeat did not settle");
+      const auto bytes = persistence::encode_career_save(expected, 1, defs);
+      require(persistence::decode_career_save(bytes, pack, profile, defs).state == expected,
+              "Over-limit fixture did not preserve whole career");
+      std::ofstream output(fs::path(argv[4]) / "over-limit.ew4save", std::ios::binary);
+      output.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+      require(bool(output), "Cannot write actual over-limit outcome fixture");
+      std::cout << "Controlled conquest losses before/at the limit and actual over-limit defeat; none is a natural playthrough\n";
+      return 0;
+    }
+    if (mode == "deployment-report-fixtures") {
+      require(argc == 5 && fs::create_directories(argv[4]), "Report fixture output must be new");
+      require(game.battle.game_mode == 1 && !game.battle.player_won && !game.ai.submitted,
+              "Report fixture requires an unfinished campaign");
+      auto player = std::find_if(game.position.countries.begin(), game.position.countries.end(),
+                                [](const auto& entry) { return !entry.second.ai_controlled; });
+      require(player != game.position.countries.end() && player->second.headquarters_deployments &&
+                  player->second.headquarters_deployments->size() == 6,
+              "Report fixture requires six recorded headquarters deployments");
+      // Deliberately change the owned-roster order, leaving actual deployment
+      // history intact so the UI cannot pass by drawing the first six owners.
+      std::reverse(game.headquarters.commander_roster.begin(), game.headquarters.commander_roster.end());
+      auto write = [&](const char* name) {
+        const auto bytes = persistence::encode_career_save(expected, 1, defs);
+        require(persistence::decode_career_save(bytes, pack, profile, defs).state == expected,
+                "Report fixture career roundtrip failed");
+        std::ofstream output(fs::path(argv[4]) / name, std::ios::binary);
+        output.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        require(bool(output), "Cannot write report fixture");
+      };
+      game.turn.prompt = rules::TurnPrompt::round_notice;
+      write("round.ew4save");
+      const auto enemy = std::find_if(game.position.countries.begin(), game.position.countries.end(),
+                                     [](const auto& entry) { return entry.second.ai_controlled; });
+      require(enemy != game.position.countries.end(), "Report fixture requires another country");
+      game.turn.current_country = enemy->first;
+      game.turn.prompt = rules::TurnPrompt::none;
+      game.battle.player_won = true;
+      std::istringstream campaigns(text(assets / "campaigns.txt"));
+      runtime::settle_campaign_battle(expected, runtime::read_campaign_catalog(
+          campaigns, text(assets / "campaign-content-id.txt")));
+      require(expected.campaign_result.has_value(), "Report fixture campaign was not settled");
+      write("victory-during-enemy-turn.ew4save");
+      std::cout << "Controlled round/result fixtures retain all six used IDs, including five dead commanders\n";
       return 0;
     }
     if (mode == "failure-fixture") {

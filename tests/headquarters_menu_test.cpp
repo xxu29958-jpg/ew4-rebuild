@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
             fs::create_directories(path);
             persistence::save_career(path, c, defs, 0);
             const auto loaded = persistence::load_career(path, c.content_id, c.profile_content_id, defs);
-            check(loaded.saved && loaded.saved->format_version == 5 && loaded.saved->state == c,
+            check(loaded.saved && loaded.saved->format_version == persistence::current_career_format && loaded.saved->state == c,
                   "Headquarters full state roundtrip differs");
         };
         write("fixture");

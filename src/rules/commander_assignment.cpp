@@ -50,6 +50,12 @@ CommanderSnapshot make_headquarters_commander(const CombatDefinitions& definitio
     return commander;
 }
 
+void reconcile_headquarters_deployments(CombatCountrySnapshot& country, const HeadquartersState& headquarters) {
+    if (!country.headquarters_deployments) return;
+    std::erase_if(*country.headquarters_deployments,
+                  [&](int id) { return !owns_commander(headquarters, id); });
+}
+
 bool attach_headquarters_commander(CombatUnitSnapshot& unit,const CombatDefinitions& definitions,
                                    HeadquartersState& headquarters,int id) {
     const auto found = headquarters.reserve_commanders.find(id);

@@ -182,7 +182,8 @@ void qualify(const Inputs &data, const fs::path &legacy, const fs::path &output)
           "Migration backup changed bytes");
     auto restored =
         persistence::load_career(output / "migration", data.pack, data.profile, data.combat.definitions);
-    check(restored.saved->format_version == 5 && restored.saved->state == c, "Inventory save roundtrip");
+    check(restored.saved->format_version == persistence::current_career_format && restored.saved->state == c,
+          "Inventory save roundtrip");
     auto broken = c;
     broken.inventory.slots[6] = {23, 1};
     broken.inventory.slots[7] = {23, 1};

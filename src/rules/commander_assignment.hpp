@@ -6,6 +6,9 @@
 namespace ew4::rules {
 
 CommanderSnapshot make_headquarters_commander(const CombatDefinitions& definitions, int id);
+// Original battle entry drops only IDs no longer owned by the global HQ.
+// A dead but still owned commander remains used for this battle.
+void reconcile_headquarters_deployments(CombatCountrySnapshot& country, const HeadquartersState& headquarters);
 // Low-level owned-state attachment; menu recruitment/deployment eligibility is a separate consumer.
 bool attach_headquarters_commander(CombatUnitSnapshot& unit, const CombatDefinitions& definitions,
                                    HeadquartersState& headquarters, int id);

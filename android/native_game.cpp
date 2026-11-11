@@ -84,7 +84,9 @@ std::string asset_text(const std::string &name) {
 }
 bool restore_battle_content(runtime::GameState& state, const std::string& slot) {
     if (state.item_shops && std::none_of(state.position.countries.begin(), state.position.countries.end(),
-                     [](const auto& entry) { return !entry.second.initial_commanders; })) return false;
+                     [](const auto& entry) {
+                         return !entry.second.initial_commanders || !entry.second.headquarters_deployment_capacity;
+                     })) return false;
     const auto suffix = slot.find(".btl");
     if (suffix == std::string::npos || slot.find_first_of("/\\") != std::string::npos)
         throw std::runtime_error("旧进度缺少可核对的初始关卡，原存档已保留");
@@ -1197,7 +1199,27 @@ std::string headquarters_json() {
         << ",\"achievements\":{\"stars\":[" << achievements.earned_stars << ',' << achievements.available_stars
         << "],\"military\":[" << achievements.military_level << ',' << achievements.military_score
         << "],\"nobility\":[" << achievements.nobility_level << ',' << achievements.nobility_score << "]}"
-        << ",\"grants\":[";
+        << ",\"deployment\":";
+    const CombatCountrySnapshot* deployment_country = nullptr;
+    if (career->battle)
+        for (const auto& [id, country] : career->battle->position.countries)
+            if (!country.ai_controlled) {
+                deployment_country = &country;
+                break;
+            }
+    if (deployment_country && deployment_country->headquarters_deployments &&
+        deployment_country->headquarters_deployment_capacity) {
+        const auto& used = *deployment_country->headquarters_deployments;
+        out << "{\"limit\":" << std::max(0, *deployment_country->headquarters_deployment_capacity) << ",\"used\":[";
+        for (std::size_t i = 0; i < used.size(); ++i) {
+            if (i) out << ',';
+            out << used[i];
+        }
+        out << "]}";
+    } else {
+        out << "null";
+    }
+    out << ",\"grants\":[";
     const auto &products = runtime::product_grants();
     for (std::size_t i = 0; i < products.size(); ++i) {
         if (i) out << ',';
@@ -1544,12 +1566,14 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 << ",\"collectedMedals\":" << s.battle.collected_medals
                 << ",\"economy\":[" << income.money << ',' << income.industry << ',' << income.food << ','
                 << consumed << "]}";
-            if (!game && career->campaign_result && s.battle.player_won) {
+            const bool conquest_timeout = !game && career->conquest_result && s.battle.player_won &&
+                !*s.battle.player_won && s.battle.round >= s.battle.round_limit;
+            if (!game && s.battle.player_won && (career->campaign_result || conquest_timeout)) {
                 const auto source = reference::read_battle_data(read_asset(file), reference::PayloadKind::scenario);
-                const auto &result = *career->campaign_result;
                 const int commander = source.header.words[15];
                 std::string key;
                 if (*s.battle.player_won) {
+                    const auto &result = *career->campaign_result;
                     key = "desc_victory " + std::to_string(6 - result.stars);
                     if (result.stars > 1 && result.awarded_medals == 0)
                         key += " no award";
