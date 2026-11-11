@@ -12,6 +12,8 @@ parser.add_argument("build",type=Path,help="Completed tools/build_android.py out
 parser.add_argument("output",type=Path,help="New output directory")
 parser.add_argument("--sdk",required=True,type=Path)
 parser.add_argument("--keystore",required=True,type=Path,help="Development keystore using the build tool's android password")
+parser.add_argument("--ui-driver",action="store_true",help="Build accessibility UI instrumentation instead of the JNI benchmark")
+parser.add_argument("--test-only",action="store_true",help="Reuse the already installed exact-payload QA app; build only instrumentation")
 args=parser.parse_args()
 repo=Path(__file__).resolve().parents[1]
 root=repo/'tests/android'
@@ -28,23 +30,32 @@ def sign(name):
     run(name+'-sign',['java','-jar',bt/'lib/apksigner.jar','sign','--ks',key,'--ks-pass','pass:android','--key-pass','pass:android','--out',out/(name+'.apk'),out/(name+'-aligned.apk')])
     run(name+'-verify',['java','-jar',bt/'lib/apksigner.jar','verify','--verbose',out/(name+'.apk')])
     for suffix in ['-base.apk','-aligned.apk']:(out/(name+suffix)).unlink()
-manifest=(build/'AndroidManifest.xml').read_text().replace('package="org.ew4.rebuild"','package="org.ew4.rebuild.aiperf68"')
-(out/'qa.xml').write_text(manifest)
-run('qa-link',[bt/'aapt2.exe','link','-o',out/'qa-base.apk','--manifest',out/'qa.xml','-I',android])
-with zipfile.ZipFile(build/'ew4-independent-dev.apk') as source,zipfile.ZipFile(out/'qa-base.apk','a') as target:
-    for entry in source.infolist():
-        if entry.filename.startswith('assets/') or entry.filename.endswith(('.so','.dex')):target.writestr(entry,source.read(entry))
-sign('qa')
-with zipfile.ZipFile(build/'ew4-independent-dev.apk') as source,zipfile.ZipFile(out/'qa.apk') as qa:
-    names=[name for name in source.namelist() if name.startswith('assets/') or name.endswith(('.so','.dex'))]
-    assert all(source.read(name)==qa.read(name) for name in names)
+if not args.test_only:
+    manifest=(build/'AndroidManifest.xml').read_text().replace('package="org.ew4.rebuild"','package="org.ew4.rebuild.aiperf68"')
+    (out/'qa.xml').write_text(manifest)
+    run('qa-link',[bt/'aapt2.exe','link','-o',out/'qa-base.apk','--manifest',out/'qa.xml','-I',android])
+    with zipfile.ZipFile(build/'ew4-independent-dev.apk') as source,zipfile.ZipFile(out/'qa-base.apk','a') as target:
+        for entry in source.infolist():
+            if entry.filename.startswith('assets/') or entry.filename.endswith(('.so','.dex')):target.writestr(entry,source.read(entry))
+    sign('qa')
+    with zipfile.ZipFile(build/'ew4-independent-dev.apk') as source,zipfile.ZipFile(out/'qa.apk') as qa:
+        names=[name for name in source.namelist() if name.startswith('assets/') or name.endswith(('.so','.dex'))]
+        assert all(source.read(name)==qa.read(name) for name in names)
 (out/'classes').mkdir();(out/'dex').mkdir()
-run('javac',['javac','--release','8','-encoding','UTF-8','-classpath',str(android)+';'+str(build/'classes.jar'),'-d',out/'classes',root/'AiRoundProbe.java',root/'SnapshotChecks.java'])
+test_class='UiPlaythroughProbe' if args.ui_driver else 'AiRoundProbe'
+sources=[root/(test_class+'.java')] if args.ui_driver else [root/'AiRoundProbe.java',root/'SnapshotChecks.java']
+run('javac',['javac','--release','8','-encoding','UTF-8','-classpath',str(android)+';'+str(build/'classes.jar'),'-d',out/'classes',*sources])
 run('jar',['jar','--create','--file',out/'test.jar','-C',out/'classes','.'])
 run('dex',['java','-cp',bt/'lib/d8.jar','com.android.tools.r8.D8','--min-api','26','--lib',android,'--classpath',build/'classes.jar','--output',out/'dex',out/'test.jar'])
-(out/'test.xml').write_text('''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.ew4.rebuild.aiperf68.tests"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/><application android:debuggable="true"/><instrumentation android:name="org.ew4.rebuild.AiRoundProbe" android:targetPackage="org.ew4.rebuild.aiperf68"/></manifest>''')
+(out/'test.xml').write_text(f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.ew4.rebuild.aiperf68.tests"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/><application android:debuggable="true"/><instrumentation android:name="org.ew4.rebuild.{test_class}" android:targetPackage="org.ew4.rebuild.aiperf68"/></manifest>''')
 run('test-link',[bt/'aapt2.exe','link','-o',out/'test-base.apk','--manifest',out/'test.xml','-I',android])
 with zipfile.ZipFile(out/'test-base.apk','a',zipfile.ZIP_DEFLATED) as target:target.write(out/'dex/classes.dex','classes.dex')
 sign('test')
-(out/'identity.json').write_text(json.dumps({'source_apk_sha256':hashlib.sha256((build/'ew4-independent-dev.apk').read_bytes()).hexdigest(),'qa_apk_sha256':hashlib.sha256((out/'qa.apk').read_bytes()).hexdigest(),'unchanged_executable_and_asset_entries':len(names),'same_complete_payload':True},indent=2))
-print('Built exact-payload isolated QA app and JNI round instrumentation.')
+identity={'source_apk_sha256':hashlib.sha256((build/'ew4-independent-dev.apk').read_bytes()).hexdigest(),
+          'instrumentation':test_class,'test_only':args.test_only,
+          'test_apk_sha256':hashlib.sha256((out/'test.apk').read_bytes()).hexdigest()}
+if not args.test_only:
+    identity.update(qa_apk_sha256=hashlib.sha256((out/'qa.apk').read_bytes()).hexdigest(),
+                    unchanged_executable_and_asset_entries=len(names),same_complete_payload=True)
+(out/'identity.json').write_text(json.dumps(identity,indent=2))
+print('Built '+test_class+'; '+('installed QA app identity must be checked separately.' if args.test_only else 'exact-payload QA app included.'))

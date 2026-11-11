@@ -145,7 +145,7 @@ void computer_step(runtime::GameState &game, const CombatDefinitions &defs) {
 
 int main(int argc, char **argv) {
     try {
-        require(argc >= 4, "Usage: ew4-playthrough advise assets career [ignored tiles] | forecast assets career new-directory max-round [lean] | replay assets career player-actions.tsv new-output.ew4save");
+        require(argc >= 4, "Usage: ew4-playthrough advise assets career [ignored tiles] | start assets career scenario country seed new-output.ew4save | forecast assets career new-directory max-round [lean] | replay assets career player-actions.tsv new-output.ew4save");
         const std::string mode = argv[1];
         const fs::path assets = argv[2];
         std::istringstream input(text(assets / "combat-catalog.txt"));
@@ -155,6 +155,14 @@ int main(int argc, char **argv) {
         require(career.battle.has_value(), "Current battle required");
         auto &game = *career.battle;
         const auto &defs = catalog.definitions;
+        std::istringstream campaign_input(text(assets / "campaigns.txt"));
+        const auto campaigns = runtime::read_campaign_catalog(campaign_input, text(assets / "campaign-content-id.txt"));
+        std::istringstream conquest_input(text(assets / "conquests.txt"));
+        const auto conquests = runtime::read_conquest_catalog(conquest_input, text(assets / "conquest-content-id.txt"));
+        const auto settle = [&] {
+            runtime::settle_campaign_battle(career, campaigns);
+            runtime::settle_conquest_battle(career, conquests);
+        };
         if (std::any_of(game.position.countries.begin(), game.position.countries.end(),
                         [](const auto &entry) { return !entry.second.initial_commanders; })) {
             // Match Android's existing old-save preparation using the frozen
@@ -169,6 +177,37 @@ int main(int argc, char **argv) {
             runtime::restore_initial_country_commanders(game, initial, world, catalog);
         }
         std::set<int> ignored;
+        if (mode == "start" && argc == 8) {
+            // A planning-only copy of the normal Android new-game transaction.
+            // Production unlock checks and career transfer remain authoritative.
+            const std::string name = argv[4];
+            const fs::path output = argv[7];
+            require(!fs::exists(output), "New-game planning output must be new");
+            const bool campaign = campaigns.scenarios.contains(name);
+            require(campaign || conquests.scenarios.contains(name), "Normal catalog scenario required");
+            const auto seed = std::stoull(argv[6]);
+            require(seed <= UINT32_MAX, "Seed must fit uint32");
+            const auto battle = reference::read_battle_data(tools::read_file(assets / name),
+                                                            reference::PayloadKind::scenario);
+            const auto world = reference::read_world_map(
+                tools::read_file(assets / (battle.header.map_id() == 1 ? "europe.bin" : "america.bin")));
+            const runtime::CampaignTechnologyLevels *technology = nullptr;
+            if (campaign && career.technology)
+                technology = &career.technology->levels.at(campaigns.scenarios.at(name).line);
+            auto next = runtime::new_game(battle, world, catalog, career.content_id, campaign ? 1 : 2,
+                                          std::stoi(argv[5]), static_cast<std::uint32_t>(seed), technology);
+            settle();
+            const auto slot = name + "-host-plan-" + std::to_string(seed);
+            if (campaign) runtime::start_campaign_battle(career, std::move(next), slot, campaigns, name);
+            else runtime::start_conquest_battle(career, std::move(next), slot, conquests, name);
+            runtime::select_battle_music(*career.battle);
+            const auto bytes = persistence::encode_career_save(career, 1, defs);
+            std::ofstream file(output, std::ios::binary);
+            file.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+            require(bool(file), "Cannot write new-game planning copy");
+            std::cout << "Host-only normal start: " << name << "; not an Android menu or playthrough result\n";
+            return 0;
+        }
         if (mode == "replay" && argc == 6) {
             // Reconstruct the actions actually accepted by the UI. The result
             // stays on the host and must never replace the installed career.
@@ -213,9 +252,7 @@ int main(int argc, char **argv) {
                 ++count;
             }
             finish_computers();
-            std::istringstream conquest_input(text(assets / "conquests.txt"));
-            const auto conquest = runtime::read_conquest_catalog(conquest_input, text(assets / "conquest-content-id.txt"));
-            runtime::settle_conquest_battle(career, conquest);
+            settle();
             const auto bytes = persistence::encode_career_save(career, 1, defs);
             std::ofstream file(output, std::ios::binary);
             file.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
@@ -226,13 +263,11 @@ int main(int argc, char **argv) {
         if ((mode == "verify-prefix" || mode == "verify-resumed") && argc == 5) {
             const auto actual = persistence::decode_career_save(tools::read_file(argv[4]),
                 career.content_id, career.profile_content_id, defs).state;
-            std::istringstream conquest_input(text(assets / "conquests.txt"));
-            const auto conquest = runtime::read_conquest_catalog(conquest_input, text(assets / "conquest-content-id.txt"));
             if (mode == "verify-prefix")
                 advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
             else runtime::select_battle_music(game);
             for (int tick = 0; tick <= 10000; ++tick) {
-                runtime::settle_conquest_battle(career, conquest);
+                settle();
                 if (career == actual) {
                     std::cout << "Complete career matches " << mode << " after " << tick << " AI ticks\n";
                     return 0;
@@ -276,8 +311,6 @@ int main(int argc, char **argv) {
         fs::create_directories(output);
         std::ofstream trace(output / "actions.tsv");
         trace << "step\tround\tcountry\tkind\tsource\ttarget\tcard\toffer\n";
-        std::istringstream conquest_input(text(assets / "conquests.txt"));
-        const auto conquest = runtime::read_conquest_catalog(conquest_input, text(assets / "conquest-content-id.txt"));
         std::uint64_t generation = 0;
         int previous_round = -1;
         int previous_player_round = -1;
@@ -319,7 +352,7 @@ int main(int argc, char **argv) {
                 computer_step(game, defs);
             }
         }
-        runtime::settle_conquest_battle(career, conquest);
+        settle();
         save("final");
         std::cout << "Forecast only: round " << game.battle.round << " result "
                   << (game.battle.player_won ? (*game.battle.player_won ? "won" : "lost") : "unfinished")
