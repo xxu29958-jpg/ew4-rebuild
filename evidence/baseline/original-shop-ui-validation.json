@@ -105,7 +105,8 @@
       "bytes": 54,
       "sha256": "3b6e19e121db0d594706b890baf7046ebb2192aeb79bf8c6d2cd3d2a05c408d6"
     },
-    "scope": "Only obsolete C-drive compilation symbols/intermediates; current D-drive cache, executables, APKs, original inputs, saves, logs retained"
+    "scope": "Corrected after ancestor-path inspection: 12 obsolete PDBs were on C; 224 object/linker intermediates were in current D runtime49 host cache through a C ancestor junction. Executables, libraries, APKs, original inputs, saves and logs retained. See main-avd-relocation-validation.json.",
+    "attribution_correction": "main-avd-relocation-validation.json"
   },
   "reused": [
     "offline-grants-ui-validation.json",

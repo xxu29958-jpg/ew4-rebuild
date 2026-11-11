@@ -78,3 +78,11 @@ $env:TMP = $env:TEMP
 从两个互不复用的空缓存`runtime77/native-a2`和`runtime77/native-b`分别构建，两份最终签名APK逐字节一致，SHA256为`8ee074e1144b47d0e56b088927efe879eaf0507bfb1b27b036cce43b68d6fb61`。385资源条目与phase76相同；两种ABI均重新编译，最终包仍只有自研SO及自研Java生成的DEX。首次配置因Ninja路径多一级目录失败，已修复，失败日志保留。
 
 产物：`D:/Codex-EW4/20261110/runtime77/build-a2/ew4-independent-dev.apk`；收据：[clean-native-build-validation.json](../evidence/baseline/clean-native-build-validation.json)。此结果证明同机、同工具链、同源文件及数据输入下的空缓存复现，尚非跨机器或实体ARM64资格。此包的离线玩家入口另见[商品发放](PRODUCT-GRANTS.md)。
+
+## phase79：主模拟器迁往D盘
+
+C盘再次只剩约9MB时，停止并同步主模拟器5582，将本项目完整AVD迁至 `D:/Codex-EW4/20261110/main-avd/EW4M0.avd`。25个文件、7,090,091,182字节在复制后及经旧路径联接读取时均通过逐文件SHA256比较；随后删除C盘原副本，保留唯一D盘数据。原AVD配置和启动参数未变，已有快照也完整保留；C可用空间实测由8,798,208升至7,022,579,712字节。
+
+同一AVD冷启动后，phase78精确APK仍在，原版3份存档与独立版数据合计46文件字节一致。实际进入菜单→总部→原版样式本地领取页，105勋章/1徽章/4栏位保持，无崩溃或绘制错误。未启动原版应用，未领取测试奖励。5586的phase75征服驱动继续运行，未重启或改动其状态；游戏源码/APK未变，规则与既有UI交易验证复用。
+
+同时更正phase78清理归属：12个旧PDB位于C盘；另一批224个object/链接中间文件实际经祖先目录联接落在D盘runtime49当前宿主缓存，未释放C空间。先前“当前D缓存未动”的描述不准确，已修订原收据；宿主可执行文件、库、最终APK、原样本、数据和证据未删，下一次必要编译按需生成中间文件。原清理预览及结果保留。收据：[main-avd-relocation-validation.json](../evidence/baseline/main-avd-relocation-validation.json)。

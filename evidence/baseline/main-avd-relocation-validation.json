@@ -1,0 +1,100 @@
+{
+  "schema": "ew4-main-avd-relocation/v1",
+  "source_commit": "16c57dccdfa15b026b29c3988da3a5188f0e8232",
+  "purpose": "Relieve C disk exhaustion without deleting emulator data or duplicating retained AVDs",
+  "relocation": {
+    "source": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-emulator\\EW4M0.avd",
+    "target": "D:\\Codex-EW4\\20261110\\main-avd\\EW4M0.avd",
+    "file_count": 25,
+    "bytes": 7090091182.0,
+    "all_bytes_verified": true,
+    "alias_bytes_verified": true,
+    "old_source_removed": true,
+    "c_free_before": 8798208,
+    "c_free_after": 7022579712,
+    "original_avd_ini_unchanged": true,
+    "main_stopped_during_copy": true
+  },
+  "consumer": {
+    "avd_resolves_to": "D:\\Codex-EW4\\20261110\\main-avd\\EW4M0.avd",
+    "apk_sha256": "ea78f0b2cbf171e02d76580523eb00c38b92cb1cbbb29dcf12620a3bbae6333b",
+    "protected_files": 46,
+    "all_unchanged_after_boot_and_ui": true,
+    "menu_hq_original_shop_clicks": true,
+    "balances": [
+      105,
+      1,
+      4
+    ],
+    "main_pid": "2395",
+    "original_app_started": false,
+    "game_source_changed": false
+  },
+  "phase78_cleanup_attribution_correction": {
+    "pdb_files": 12,
+    "pdb_bytes": 123731968,
+    "pdb_actual_volume": "C:",
+    "object_files": 224,
+    "object_bytes": 793297964,
+    "object_actual_root": "D:/Codex-EW4/20261110/runtime49/host",
+    "missed_ancestor_junction": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\..\\..\\work\\ew4-runtime\\instrumented-49\\artifacts",
+    "explanation": "The lexical C path passed through an ancestor junction to runtime49 on D. These were current host object/linker intermediates, not old C cache. Executables, PDB outputs, libraries, APKs, reference inputs, saves and evidence remained; next necessary build regenerates intermediates. Their deletion did not free C space. Original receipts remain preserved."
+  },
+  "evidence": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime79\\main-avd-before.json",
+      "bytes": 3853,
+      "sha256": "815590cca0d4ef3a116de2add0879fb090b4df501410b557add95fc0fde76887"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime79\\main-avd-copied.json",
+      "bytes": 3853,
+      "sha256": "815590cca0d4ef3a116de2add0879fb090b4df501410b557add95fc0fde76887"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime79\\main-avd-relocation.json",
+      "bytes": 461,
+      "sha256": "b8d3e1ca8584b6906f3b252ceb449d7113037a62c1ed003f6e872a217db6ed9f"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime79\\consumer-validation.json",
+      "bytes": 407,
+      "sha256": "c11021e5ab612a67a80de467d399faa98b0f1bff28e361ed896cee2611fdea12"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime79\\protected-before-relocation.txt",
+      "bytes": 6876,
+      "sha256": "ce7822b3865469cf916d04b45ef4eae0095e9d2ba25af72de4b16b8cc73239d1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime79\\protected-final.txt",
+      "bytes": 6876,
+      "sha256": "ce7822b3865469cf916d04b45ef4eae0095e9d2ba25af72de4b16b8cc73239d1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime79\\relocate-main-avd.ps1",
+      "bytes": 4092,
+      "sha256": "be7f5c524e11ab609c730d9ec824bbe096c33e2990acd2378d13cf79fe15fbef"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime79\\verify-relocated-main.py",
+      "bytes": 2874,
+      "sha256": "b1baa38ee29e730b68efa5f4079ed54ec3ca8bc78e0ede5eca5eef8abf9b0b10"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime79\\verify-main.log",
+      "bytes": 1528,
+      "sha256": "c114db6b05948ebd5c28223075bde70ff3ccee04d087c0721dba03489b3afc86"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime79\\main-original-shop-after-relocation.png",
+      "bytes": 206779,
+      "sha256": "a8c20d6c8d929a4676fbf0c8065cc9897aae6d304b17833bef23fcf3261ad16c"
+    }
+  ],
+  "limits": [
+    "No game code or APK changed; existing gameplay qualifications reused",
+    "Other 5586 conquest driver kept running; this record does not claim its completion",
+    "No external projects, bridge AVD or original game data deleted"
+  ]
+}

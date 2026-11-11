@@ -19,3 +19,5 @@
 不启用周期扫描、自动合并、自动公开发布或子代理。M4 完成及 Owner 签收前不得宣布项目完成。
 
 构建空间：新构建、临时文件和运行证据继续写入 `D:/Codex-EW4/20261110`，不再向 C 盘堆积构建副本。`tools/build_android.py` 在签名、最终 ZIP 检查和构建收据成功写入后删除本次 `base.apk`、`unsigned.apk`、`aligned.apk`；失败构建保留诊断文件。2026-11-11 已按哈希和保留包核对清理旧 C 盘打包副本及停用 `work/ew4-build` 的 `.o/.obj/.ilk` 缓存，记录位于 `D:/Codex-EW4/20261110/cleanup-20261111`。原始样本、存档、最终 APK、日志和当前 D 盘构建缓存保留；历史说明中的中间 APK 路径不再保证存在。
+
+运行空间更新（phase79）：主AVD `work/ew4-emulator/EW4M0.avd` 已逐文件校验迁往 `D:/Codex-EW4/20261110/main-avd/EW4M0.avd`，旧路径为目录联接，仍使用同一AVD名和5582端口。清理时先解析所有祖先目录的联接；`work/ew4-runtime/instrumented-49/artifacts` 实际指向D盘runtime49。phase78曾误将其224个编译中间文件判为旧C缓存，归属已在 `evidence/baseline/main-avd-relocation-validation.json` 更正；最终输出及数据保留，不为重建可再生缓存重跑全部测试。
