@@ -304,7 +304,8 @@ def stage_presentation(source, target):
     metadata['selectionForms'] = {
         name: form_data(next(e for e in forms if e.attrib.get('id') == name))
         for name in ('form_selcampaign', 'form_selconquest', 'form_campaigninfo',
-                     'form_compaignlist', 'form_conquestlist', 'form_mainmenu', 'form_playnotice')}
+                     'form_compaignlist', 'form_conquestlist', 'form_mainmenu', 'form_playnotice',
+                     'form_buymedal')}
     textures = ['tex_campaign_back.pkm'] + [
         group['children'][f'btn_selconq_{i}']['attributes']['tex1']
         for i, group in enumerate(metadata['selectionForms']['form_selconquest']['children'].values(), 1)]

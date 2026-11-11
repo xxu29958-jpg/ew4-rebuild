@@ -43,3 +43,13 @@ Owner于2026-11-11明确回复“采用上述离线方案”，记为[D014](DECI
 产物为`D:/Codex-EW4/20261110/runtime77/build-a2/ew4-independent-dev.apk`，SHA256 `8ee074e1144b47d0e56b088927efe879eaf0507bfb1b27b036cce43b68d6fb61`。两次空缓存构建复现见[Android构建](ANDROID-INTEGRATION.md#phase77空原生缓存构建)。phase73/76核心和失败矩阵、既有招募/成长/战斗资格直接复用；本轮不重跑未改规则的全量矩阵，也不将此入口交付计作M4或公开发行。
 
 最终包已升级5582的`org.ew4.rebuild`主安装，实际打开主菜单→总部→本地领取，显示原105勋章/1徽章/4栏位，卡拉加及原法国第2回合状态保持；没有在主进度发放测试奖励。46份保护文件在升级及菜单浏览前后原字节不变，QA应用已停止。汇总收据：[offline-grants-ui-validation.json](../evidence/baseline/offline-grants-ui-validation.json)。
+
+## phase78：恢复原版商店UI
+
+Owner按D015要求直接复用原版UI，撤下phase77的双列文字按钮。沿用冻结`layout-640h.xml/form_buymedal`的横向商品区、商品图、装饰、橙色操作栏及底部余额；参考既有`bridge-01/01-medals-385/screen.png`，没有重跑原版。只将价格/购买含义改为本地领取。扩栏卡复用总部锁定栏位素材；从锁定格进入时直接滚至扩栏卡，从原版右上角加号进入时显示第一张勋章卡。总部商店图标、分隔线和底部装饰一并恢复。
+
+最终包`D:/Codex-EW4/20261110/runtime78/build-v3/ew4-independent-dev.apk`，SHA256 `ea78f0b2cbf171e02d76580523eb00c38b92cb1cbbb29dcf12620a3bbae6333b`。相对phase77只有`classes.dex`和`assets/visual/catalog.json`变化，两ABI自研库及其余资源完全相同，规则、发放、格式和已有八类测试直接复用。
+
+实际通过勋章卡、横向滑动至徽章卡、保存失败/原位重试、满额卡禁用和冷启动；两笔领取均作整份生涯比较，失败及禁用点击保持记录。首次锁定入口使用极大滚动值，Android边界计算溢出导致商品移出可见区，最终v3改用有限内容宽度。普通滑动、交易及恢复代码未改，复用v2的两笔完整状态和失败重试证据；最终v3实际验证锁定第五栏位及右上角加号分别进入正确位置。失败UI树和日志保留。
+
+主安装已更新，原105勋章/1徽章/4栏位及46份保护文件保持，未发放测试奖励。收据：[original-shop-ui-validation.json](../evidence/baseline/original-shop-ui-validation.json)。本次调整限定于领取页及相关总部入口，不代表全游戏所有界面已通过逐像素对照。

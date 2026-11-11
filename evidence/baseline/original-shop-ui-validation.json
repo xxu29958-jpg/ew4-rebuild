@@ -1,0 +1,119 @@
+{
+  "schema": "ew4-original-shop-ui/v1",
+  "source_base_commit": "d4d1175539b060f7b8095b18fc0b177738398ffe",
+  "decision": "D015 original UI reuse; D014 local grant meaning unchanged",
+  "apk": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime78\\build-v3\\ew4-independent-dev.apk",
+    "bytes": 32968610,
+    "sha256": "ea78f0b2cbf171e02d76580523eb00c38b92cb1cbbb29dcf12620a3bbae6333b"
+  },
+  "build_manifest": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime78\\build-v3\\build-manifest.json",
+    "bytes": 65047,
+    "sha256": "526b32ef3331d6f011af842927a5052ee8f57b029287433ae708b495ff2c6f7b"
+  },
+  "changed_payloads": [
+    "assets/visual/catalog.json",
+    "classes.dex"
+  ],
+  "original_reference": {
+    "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\..\\..\\work\\ew4-runtime\\bridge-01\\01-medals-385\\screen.png",
+    "bytes": 220411,
+    "sha256": "ba2e34e7b50a629e9cd55d3d44f1c40392ba432094bdf91f36417b5c6d0d01db"
+  },
+  "layout": "layout-640h.xml/form_buymedal",
+  "qa_v2_results": {
+    "original_cards_actual_clicks": true,
+    "horizontal_swipe": true,
+    "failed_save_both_slots_unchanged": true,
+    "scroll_position_preserved_after_failure": "[393,72][505,257]",
+    "retry_once_full_state_matches": true,
+    "cap_disabled_actual_tap_unchanged": true,
+    "cold_restoration_same_slots": true,
+    "pid_before": "6304",
+    "pid_after": "6925",
+    "main_and_original_46_hashes_unchanged": true,
+    "qa_stopped": true
+  },
+  "v2_to_v3": "Only initial end-of-list scroll sentinel and finite target calculation changed. Positive saved scroll offsets, card callbacks and native transactions unchanged. Reuse v2 transaction and cold-state evidence; validate corrected initial route on final v3.",
+  "final_v3_results": {
+    "apk_sha256": "ea78f0b2cbf171e02d76580523eb00c38b92cb1cbbb29dcf12620a3bbae6333b",
+    "installed_exact_apk": true,
+    "locked_slot_opens_scrolled_expansion_card": "[511,72][623,257]",
+    "plus_opens_first_medal_card": true,
+    "main_105_medals_1_badge_4_slots": true,
+    "all_46_protected_files_unchanged": true,
+    "no_grants_claimed_in_main": true,
+    "final_pid": "7716",
+    "prior_v2_failure": "Integer.MAX_VALUE scroll overflow; replaced by finite content width; v3 UI route verified"
+  },
+  "state_comparisons": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime78\\card-385-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime78\\card-badges-30-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime78\\main-shop-v3.png",
+      "bytes": 206779,
+      "sha256": "a8c20d6c8d929a4676fbf0c8065cc9897aae6d304b17833bef23fcf3261ad16c"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime78\\main-slot-entry-v3.png",
+      "bytes": 114353,
+      "sha256": "df84179ceeeaa4eeab29ab56b666cf827f00d987f08f9e0ff47a4bf6289cc1ee"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime78\\main-headquarters-v3.png",
+      "bytes": 25838,
+      "sha256": "1fca5dd8c4c6ead420b1efb0a7ff7daf0ea72cf9c95e5f54bfef5ed1a5ba7cfd"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime78\\card-failure-feedback.png",
+      "bytes": 115307,
+      "sha256": "484ae3b9b0fbea8ada6d1a6a8a2d854921b4d6c18bce168a23ec73a23390bf86"
+    }
+  ],
+  "failures_retained": {
+    "v2_scroll": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime78\\qualify-main.log",
+      "bytes": 1499,
+      "sha256": "60b58d3f2aeff5dc59634803ba7ecbea12a9704f44671920aff62c0f65aa56db"
+    },
+    "disk_full": "C reached zero during documentation write; affected document recovered from committed phase77 plus this UI addition. Gameplay/source/runtime data unaffected."
+  },
+  "cleanup": {
+    "obsolete_pdb_allowlist": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime78\\obsolete-pdb-cleanup-preview.json",
+      "bytes": 3075,
+      "sha256": "516ca452ae856d3033360af51cbceccb70bb1c63a4799eb56a10e496696d5408"
+    },
+    "obsolete_object_linker_allowlist": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime78\\obsolete-compiler-cache-preview.json",
+      "bytes": 50252,
+      "sha256": "c244a093d3c1170eb68e56df2084fcbe30c5d5a47868d32d3aef40ea4a65fc9c"
+    },
+    "result": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime78\\cache-cleanup-result.json",
+      "bytes": 54,
+      "sha256": "3b6e19e121db0d594706b890baf7046ebb2192aeb79bf8c6d2cd3d2a05c408d6"
+    },
+    "scope": "Only obsolete C-drive compilation symbols/intermediates; current D-drive cache, executables, APKs, original inputs, saves, logs retained"
+  },
+  "reused": [
+    "offline-grants-ui-validation.json",
+    "android-product-grant-validation.json",
+    "product-grant-core-validation.json"
+  ],
+  "limits": [
+    "This restores shop and related headquarters UI, not a claim of whole-game pixel parity",
+    "Physical device, complete conquest and M4 Owner acceptance remain separate"
+  ]
+}

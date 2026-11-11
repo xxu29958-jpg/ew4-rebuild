@@ -39,7 +39,8 @@ final class HeadquartersMenu extends Dialog {
     private JSONObject hq, conquest;
     private FrameLayout panel;
     private ScrollView inventoryScroll;
-    private HorizontalScrollView regroupScroll;
+    private HorizontalScrollView regroupScroll, grantsScroll;
+    private int initialGrantScroll;
     private int page, commanderId = -1, selectedItem = -1, equippedSlot = -1;
     private int pageWidth = 640, pageHeight = 320;
     private boolean busy;
@@ -219,21 +220,23 @@ final class HeadquartersMenu extends Dialog {
     private void render() {
         int scrollY = inventoryScroll == null ? 0 : inventoryScroll.getScrollY();
         int scrollX = regroupScroll == null ? 0 : regroupScroll.getScrollX();
+        int grantScrollX = grantsScroll == null ? initialGrantScroll : grantsScroll.getScrollX();
         inventoryScroll = null;
         regroupScroll = null;
+        grantsScroll = null;
         if ((page == 1 || page == 2 || page == 7 || page == 8 || (page == 3 && messageReturnPage == 1)) && commander() == null)
             page = 0;
         if (page == 8 && preview(donorId) == null) {
             page = 7;
             donorId = -1;
         }
-        pageWidth = page == 0 || page == 7 ? 640 : page == 8 ? 320 : page == 2 ? 353 : page == 3 ? 300 : page == 4 ? 425 : page >= 5 ? 468 : 440;
-        pageHeight = page == 0 || page == 7 ? 320
+        pageWidth = page == 0 || page == 7 || page == 9 ? 640 : page == 8 ? 320 : page == 2 ? 353 : page == 3 ? 300 : page == 4 ? 425 : page >= 5 ? 468 : 440;
+        pageHeight = page == 0 || page == 7 || page == 9 ? 320
                      : page == 8 ? 222
                      : page == 2 ? 261
                      : page == 3 ? 170
                      : page == 4 ? 259
-                     : page == 5 || page == 9 ? 300
+                     : page == 5 ? 300
                      : page == 6 ? 260
                                  : 217;
         panel = new FrameLayout(getContext());
@@ -253,9 +256,22 @@ final class HeadquartersMenu extends Dialog {
                                     : page >= 5 || page == 3 ? title
                                                              : title + " " + description(commander()));
         surface(panel, null, 0, 0, pageWidth, pageHeight, true, c -> {
-            art.uiBox(c, "form_back.png", new RectF(0, 0, pageWidth, pageHeight), 18);
-            art.uiBox(c, "form_title.png", new RectF(0, 0, pageWidth, 28), 12);
-            centered(c, "font_text_3", title, 0, 7, pageWidth, Color.WHITE);
+            boolean fullScreen = page == 0 || page == 9;
+            int titleHeight = fullScreen ? 23 : 28;
+            if (fullScreen) {
+                // Original full-screen windows have opaque parchment and a
+                // solid title band, not the inset border of a small dialog.
+                c.drawColor(0xffebe6e1);
+                Paint band = new Paint();
+                band.setColor(0xff404040);
+                c.drawRect(0, 0, pageWidth, 21, band);
+                art.uiImage(c, "common_boldline.png", new RectF(0, 21, pageWidth, 23));
+            } else {
+                art.uiBox(c, "form_back.png", new RectF(0, 0, pageWidth, pageHeight), 18);
+                art.uiBox(c, "form_title.png", new RectF(0, 0, pageWidth, titleHeight), 12);
+            }
+            centered(c, fullScreen ? "font_text_4" : "font_text_3", title, 0,
+                     fullScreen ? 3 : 7, pageWidth, Color.WHITE);
         }, null);
         surface(
             panel,
@@ -266,7 +282,7 @@ final class HeadquartersMenu extends Dialog {
             : page == 8                                          ? "返回整编"
             : page >= 4                                          ? "返回总部"
                                                                  : "返回将领",
-            4, 3, 23, 23, true,
+            page == 0 || page == 9 ? 0 : 4, page == 0 || page == 9 ? 0 : 3, 23, 23, true,
             c -> art.uiNatural(c, "button_back.png", 0, 0), () -> owner.guided("winbtn_back", -1, this::back))
             .setTag("tutorial:winbtn_back:-1");
         if (page == 0)
@@ -286,7 +302,7 @@ final class HeadquartersMenu extends Dialog {
         else if (page == 8)
             confirmRegroup();
         else if (page == 9)
-            grants();
+            grants(grantScrollX);
         else
             surface(panel, messageText, 12, 38, 276, 120, true,
                     c -> art.text(c, art.textLayout("font_text_1", messageText, 276), 0, 0, Color.DKGRAY), null);
@@ -299,15 +315,21 @@ final class HeadquartersMenu extends Dialog {
         final boolean canOpenGrants = atHome && owner.tutorialState() == null && !hq.optBoolean("legacy");
         button("公主", "btn_common_green.png", 20, 30, 70, 40, true, actions::princesses);
         button("军校", "btn_common_green.png", 552, 30, 70, 40, true, actions::academy);
-        button("物品", "btn_common_blue.png", 285, 30, 70, 40, true, actions::inventory);
-        button("本地领取", "btn_common_blue.png", 390, 30, 130, 40, canOpenGrants, this::openGrants);
-        surface(panel, null, 95, 31, 184, 40, true, c -> {
-            art.uiNatural(c, "medals.png", 0, 12);
-            art.text(c, "font_char_2", Integer.toString(hq.optInt("medals")), 18, 15, Color.DKGRAY);
-            art.uiNatural(c, "badges.png", 82, 12);
-            art.text(c, "font_char_2", Integer.toString(hq.optInt("badges")), 102, 15, Color.DKGRAY);
-            art.uiNatural(c, "generalnumber.png", 133, 12);
-            art.text(c, "font_char_2", roster.length() + "/" + hq.optInt("slots"), 158, 15, Color.DKGRAY);
+        surface(panel, "物品", 285, 30, 70, 40, true, c -> {
+            art.uiBox(c, "btn_common_blue.png", new RectF(0, 0, 70, 40), 7);
+            art.uiNatural(c, "image_shop.png", 25, 12);
+        }, actions::inventory);
+        surface(panel, null, 0, 73, 640, 247, true, c -> {
+            art.uiImage(c, "common_boldline.png", new RectF(0, 0, 640, 1));
+            art.uiImage(c, "common_boldline.png", new RectF(0, 225, 640, 226));
+            art.uiNatural(c, "pattern_bg_bottom.png", 284, 230);
+            art.uiImage(c, "common_boldline.png", new RectF(0, 243, 640, 247));
+        }, null);
+        surface(panel, "本地领取", 617, 0, 23, 23, canOpenGrants,
+                c -> art.uiNatural(c, "button_addiapp.png", 0, 0), this::openGrants);
+        surface(panel, null, 552, 1, 64, 21, true, c -> {
+            art.uiNatural(c, "medals.png", 0, 0);
+            art.text(c, "font_char_2", Integer.toString(hq.optInt("medals")), 16, 4, Color.WHITE);
         }, null);
         for (int i = 0; i < 12; ++i) {
             int x = 66 + i % 6 * 86, y = 85 + i / 6 * 105;
@@ -316,7 +338,7 @@ final class HeadquartersMenu extends Dialog {
                 surface(panel, (locked ? "未解锁栏位 " : "空余栏位 ") + (i + 1), x, y, 78, 78, !locked || canOpenGrants,
                         c
                         -> art.uiNatural(c, locked ? "button_lock.png" : "button_add_generals.png", 0, 0),
-                        locked ? this::openGrants : actions::academy)
+                        locked ? () -> openGrants(true) : actions::academy)
                     .setTag("tutorial:grid_general:" + i);
                 continue;
             }
@@ -346,38 +368,91 @@ final class HeadquartersMenu extends Dialog {
                 button("上阵", "button_confirm_blue.png", x + 10, y + 49, 59, 26, true, () -> actions.deploy(id));
         }
     }
-    private void openGrants() {
+    private void openGrants() { openGrants(false); }
+    private void openGrants(boolean showSlots) {
         if (!atHome || owner.tutorialState() != null || hq.optBoolean("legacy")) return;
         page = 9;
         grantFeedback = "";
+        grantsScroll = null;
+        initialGrantScroll = showSlots ? -1 : 0;
         render();
     }
-    private void grants() {
-        String policy = "离线单机 · 无需付款 · 不显示广告";
-        surface(panel, policy, 14, 36, 440, 19, true,
-                c -> centered(c, "font_text_1", policy, 0, 0, 440, Color.DKGRAY), null);
-        String balances = "勋章 " + hq.optInt("medals") + "    徽章 " + hq.optInt("badges") +
-                          "    将领栏位 " + hq.optInt("slots") + "/12";
-        surface(panel, balances, 14, 58, 440, 22, true,
-                c -> centered(c, "font_text_1", balances, 0, 0, 440, Color.DKGRAY), null);
-        JSONArray products = hq.optJSONArray("grants");
-        if (products == null) {
-            surface(panel, "领取信息不可用", 14, 94, 440, 28, true,
-                    c -> centered(c, "font_text_2", "领取信息不可用", 0, 0, 440, Color.DKGRAY), null);
-            return;
+    private void grants(int scrollX) {
+        try {
+            // Frozen form_buymedal supplies the original full-screen card strip.
+            JSONObject children = art.selectionForm("form_buymedal").getJSONObject("children");
+            JSONObject listBounds = children.getJSONObject("lbox_medal").getJSONObject("attributes");
+            int listX = listBounds.getInt("x"), listY = listBounds.getInt("y");
+            int listWidth = listBounds.getInt("w"), listHeight = listBounds.getInt("h");
+            int stride = listBounds.getInt("itemh") + listBounds.getInt("interval");
+            surface(panel, null, 0, 23, 640, 49, true, c -> {
+                art.uiNatural(c, "pattern_inapp.png", 206, 18);
+                int saved = c.save();
+                c.translate(432, 18);
+                c.scale(-1, 1);
+                art.uiNatural(c, "pattern_inapp.png", 0, 0);
+                c.restoreToCount(saved);
+                art.uiNatural(c, "pattern_stage_intro.png", 304, 13);
+                art.uiImage(c, "common_boldline.png", new RectF(0, 37, 640, 39));
+            }, null);
+            JSONArray products = hq.getJSONArray("grants");
+            HorizontalScrollView scroll = new HorizontalScrollView(getContext());
+            grantsScroll = scroll;
+            scroll.setContentDescription("本地领取商品 横向滑动");
+            scroll.setHorizontalScrollBarEnabled(false);
+            FrameLayout list = new FrameLayout(getContext());
+            list.setLayoutParams(new FrameLayout.LayoutParams(
+                Math.round(Math.max(listWidth, products.length() * stride) * scale),
+                Math.round(listHeight * scale)));
+            scroll.addView(list);
+            put(panel, scroll, listX, listY, listWidth, listHeight);
+            int targetScroll = scrollX < 0 ? Math.round(products.length() * stride * scale) : scrollX;
+            scroll.post(() -> scroll.scrollTo(targetScroll, 0));
+            for (int i = 0; i < products.length(); ++i) {
+                JSONArray product = products.getJSONArray(i);
+                final int id = product.getInt(0), kind = product.getInt(1), quantity = product.getInt(2);
+                final boolean capped = kind == 2 && hq.optInt("slots") >= 12;
+                String label = kind == 2 ? capped ? "将领栏位已满 12/12" : "将领栏位 +" + quantity
+                    : "本地领取 " + quantity + (kind == 0 ? " 勋章" : " 徽章");
+                surface(list, label, i * stride, 0, 112, 185, product.getInt(3) != 0, c -> {
+                    if (kind == 2) {
+                        art.uiImage(c, "gray_board.png", new RectF(0, 0, 112, 155));
+                        art.uiNatural(c, "button_lock.png", 17, 22);
+                        centered(c, "font_text_2", "将领栏位 +1", 0, 123, 112, Color.DKGRAY);
+                    } else {
+                        art.uiNatural(c, kind == 0 ? "button_iapp_medal_" + (id + 1) + ".png"
+                                                  : "button_iapp_badge.png", 0, 0);
+                        String amount = Integer.toString(quantity);
+                        float x = 108 - art.textWidth("font_char_4", amount);
+                        art.uiNatural(c, kind == 0 ? "medals.png" : "badges.png", x - 16, 136);
+                        art.text(c, "font_char_4", amount, x, 137, Color.WHITE);
+                    }
+                    Paint price = new Paint();
+                    price.setColor(0xffff7000);
+                    c.drawRect(0, 157, 112, 185, price);
+                    centered(c, "font_text_4", capped ? "栏位已满" : "本地领取", 0, 162, 112, Color.WHITE);
+                }, () -> actions.grant(id));
+            }
+            String balances = "勋章 " + hq.optInt("medals") + "    徽章 " + hq.optInt("badges") +
+                              "    将领栏位 " + hq.optInt("slots") + "/12";
+            surface(panel, balances, 0, 266, 640, 54, true, c -> {
+                art.uiImage(c, "common_boldline.png", new RectF(0, 0, 640, 2));
+                art.uiNatural(c, "medals.png", 120, 16);
+                art.text(c, "font_char_4", Integer.toString(hq.optInt("medals")), 137, 14, Color.DKGRAY);
+                art.uiNatural(c, "badges.png", 432, 16);
+                art.text(c, "font_char_4", Integer.toString(hq.optInt("badges")), 452, 14, Color.DKGRAY);
+                String feedback = "栏位 " + hq.optInt("slots") + "/12";
+                if (!grantFeedback.isEmpty()) feedback += grantFeedback.startsWith("领取未完成") ? " · 领取失败" : " · 已保存";
+                centered(c, "font_text_1", feedback, 238, 16, 170, Color.DKGRAY);
+                art.uiNatural(c, "pattern_bg_bottom.png", 284, 37);
+                art.uiImage(c, "common_boldline.png", new RectF(0, 50, 640, 54));
+            }, null);
+        } catch (JSONException failure) {
+            android.util.Log.e("EW4Headquarters", "Original grant layout failed", failure);
+            String message = "商店布局加载失败：" + failure.getMessage();
+            surface(panel, message, 20, 80, 600, 80, true,
+                    c -> art.text(c, art.textLayout("font_text_2", message, 600), 0, 0, Color.DKGRAY), null);
         }
-        for (int i = 0; i < products.length(); ++i) {
-            JSONArray product = products.optJSONArray(i);
-            final int id = product.optInt(0), kind = product.optInt(1), quantity = product.optInt(2);
-            String label = kind == 2 ? "将领栏位 +" + quantity
-                                    : "本地领取 " + quantity + (kind == 0 ? " 勋章" : " 徽章");
-            if (kind == 2 && hq.optInt("slots") >= 12) label = "将领栏位已满 12/12";
-            button(label, "btn_common_blue.png", 14 + i % 2 * 225, 86 + i / 2 * 44, 215, 35,
-                   product.optInt(3) != 0, () -> actions.grant(id));
-        }
-        String feedback = grantFeedback.isEmpty() ? "领取后自动保存，余额与栏位以上方记录为准" : grantFeedback;
-        surface(panel, feedback, 14, 269, 440, 25, true,
-                c -> centered(c, "font_text_1", feedback, 0, 0, 440, Color.DKGRAY), null);
     }
     private void details() {
         JSONArray row = commander();
