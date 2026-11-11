@@ -1,0 +1,201 @@
+{
+  "phase": 106,
+  "date": "2026-11-12",
+  "status": "Targeted scalar original/C++ differential passed; no production changes",
+  "production_commit": "4e8b53fe9a317cb7733f00943dc2593bccb765f2",
+  "production_files_rechecked": 143,
+  "apk_sha256": "2ffc1db8e9e793034e25b4ac302fa3a1738f6f45008e62008df7c41902d59f39",
+  "environment": "EW4AudioQA_20261110 / emulator-5586 / Android API36 x86_64",
+  "method": "Direct original scalar function calls in a separate process. Shared fixtures contain inputs only; no hooks, function replacements, or app-data writes.",
+  "reference_library_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+  "original_entry_offsets": {
+    "calculate": "0x80e80",
+    "minimum": "0x52660",
+    "maximum": "0x52680",
+    "roll_count": "0x51c80",
+    "aura_attack": "0x4e5a0",
+    "aura_defense": "0x4e660",
+    "equipment_attack": "0x55cf0",
+    "equipment_defense": "0x55d70",
+    "tile_reduction": "0x4e7d0"
+  },
+  "cases": 52,
+  "seeds_each": "0..127",
+  "damage_exchanges": 6656,
+  "unit_query_rows": 104,
+  "reduction_queries": 1040,
+  "matching_fields": [
+    "effective attacks",
+    "roll counts",
+    "equipment/aura modifiers",
+    "tile reductions",
+    "main/counter damage",
+    "counter eligibility",
+    "probability flags",
+    "full 64-bit battle RNG state"
+  ],
+  "differences": 0,
+  "probability_flag_counts": {
+    "maximum-damage-skill31": {
+      "1,0,0": 116,
+      "1,1,0": 12
+    },
+    "both-probability-skills": {
+      "1,0,0": 105,
+      "1,0,1": 11,
+      "1,1,0": 10,
+      "1,1,1": 2
+    },
+    "damage-one-skill32": {
+      "1,0,0": 116,
+      "1,0,1": 12
+    },
+    "skill32-without-counterattack": {
+      "0,0,0": 116,
+      "0,0,1": 12
+    }
+  },
+  "negative_checks": [
+    {
+      "mutation": "damage",
+      "rejected": true,
+      "diagnostic": "baseline: line 5: 'RESULT 0 28 20 1 0 0 5587967412920419202' != 'RESULT 0 29 20 1 0 0 5587967412920419202'"
+    },
+    {
+      "mutation": "rng",
+      "rejected": true,
+      "diagnostic": "baseline: line 5: 'RESULT 0 28 20 1 0 0 5587967412920419202' != 'RESULT 0 28 20 1 0 0 5587967412920419203'"
+    },
+    {
+      "mutation": "input-query",
+      "rejected": true,
+      "diagnostic": "baseline: line 3: 'QUERY 3 4 11 5 0 0 0 0 0.180000007 0 0.180000007 0 0.180000007 0 0.180000007 0 0.180000007 0' != 'QUERY 3 4 11 5 0 0 1 0 0.180000007 0 0.180000007 0 0.180000007 0 0.180000007 0 0.180000007 0'"
+    },
+    {
+      "mutation": "truncated-output",
+      "rejected": true,
+      "diagnostic": "Incomplete output: line count differs"
+    }
+  ],
+  "case_names": [
+    "baseline",
+    "one-allied-aura-target-mismatch",
+    "two-allied-aura-target-mismatch",
+    "enemy-aura-excluded",
+    "inactive-aura-excluded",
+    "function13-not-attack-aura",
+    "nonzero-ai-country-defense",
+    "human-country-defense-not-added",
+    "locked-attack-skills-0",
+    "active-attack-skills-0",
+    "ignore-terrain-and-ai-defense-0",
+    "locked-attack-skills-1",
+    "active-attack-skills-1",
+    "ignore-terrain-and-ai-defense-1",
+    "locked-attack-skills-2",
+    "active-attack-skills-2",
+    "ignore-terrain-and-ai-defense-2",
+    "ignore-building-keeps-ai-defense",
+    "infantry-full-strength-rolls",
+    "full-roll-item-target-mismatch",
+    "reduced-roll-count-control",
+    "reduced-strength-locked-full-roll-skill",
+    "reduced-strength-active-full-roll-skill",
+    "reduced-strength-full-roll-item-target-mismatch",
+    "equipment-category-mismatch",
+    "equipment-all-categories",
+    "equipment-matching-category",
+    "ground-unit-at-sea",
+    "sea-skill-exemption",
+    "sea-item-exemption-target-mismatch",
+    "naval-defender-baseline",
+    "naval-defender-skill16",
+    "fort-defender-baseline",
+    "fort-attacker-skill4",
+    "siege-attack-0-0",
+    "siege-counter-0-0",
+    "siege-attack-0-4",
+    "siege-counter-0-4",
+    "siege-attack-4-0",
+    "siege-counter-4-0",
+    "siege-attack-4-4",
+    "siege-counter-4-4",
+    "siege-versus-fort",
+    "coastal-fort-versus-navy",
+    "coastal-fort-versus-land",
+    "coastal-fort-versus-ground-at-sea",
+    "maximum-damage-skill31",
+    "both-probability-skills",
+    "damage-one-skill32",
+    "skill32-without-counterattack",
+    "broken-morale-no-counter",
+    "fort-cooldown-no-counter"
+  ],
+  "input_sources": {
+    "library_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+    "production_sources": {
+      "src/rules/combat_inputs.cpp": "790337b75f2a432cfe83604b7e9afd3e7761c41c04f3cf8c928f540043839a7a",
+      "src/rules/damage.cpp": "65981edfb8e110fd9789e1c9b3604bee9b2b6f43519f04bd108854175af84952",
+      "src/rules/battle_random.cpp": "4b763260338dd9745373199aa3056fc1448ee628b8d274732a8e14ae9e4ffa7b",
+      "src/rules/hex_grid.cpp": "03ec98ef80cbf767caa1defd606eb02c76bb47b0db69c051512750fc8871dc2b"
+    },
+    "files": {
+      "run.py": "b5637e43d3f9cc94268ed42d82bf6bd8c848d9733c99f60c376f23359c28eddc",
+      "combat_cases.hpp": "a2f116a7bd7d2f0862666581aa77fd92bd0efda3807d9f91ee71f4dc74631872",
+      "reference_combat.cpp": "fca96a69816923943c1104392e1c3619bad85cf4023bb07c174530654c23ee85",
+      "independent_combat.cpp": "b48a4ee0ff8f7f3ce3593d090a0d3a49335489f62d8e881e35de4f6d53db122f"
+    },
+    "method": "Direct original scalar function calls in a separate process. Shared fixtures contain inputs only; no hooks, function replacements, or app-data writes."
+  },
+  "protection": {
+    "qa": 11,
+    "reference": 6,
+    "main": 51,
+    "app_data_writes": false
+  },
+  "limitations": [
+    "Controlled scalar objects, not naturally acquired equipment or 6656 full UI attacks.",
+    "ARM64 original runtime not exercised. D017 acceptance is x86_64.",
+    "Building plus sea combinations are controlled arithmetic branches, not a natural map claim.",
+    "Existing attack settlement, progression, UI and save consumer qualifications are reused for unchanged production code.",
+    "No original executable or observed data was linked into the independent comparator."
+  ],
+  "prior_attempts": [
+    {
+      "run": "run-v1",
+      "status": "ADB daemon connection timed out during preflight file hashing; no probes compiled or invoked. Read-only devices query recovered without server or emulator restart."
+    },
+    {
+      "run": "run-v2",
+      "status": "48 cases / 6144 exchanges matched using existing rule archive. Reduced-strength full-roll controls and fresh source compilation were added for final run-v3."
+    }
+  ],
+  "private_root": "D:\\Codex-EW4\\20261110\\runtime106",
+  "evidence_sha256": {
+    "run-v3\\comparison.json": "d993efe5f8c38f9fdfe959214572f84b309403b346bc2d46c2ee03859e4bb7c7",
+    "run-v3\\independent": "0dbe852d924d8838792c5566aac71d80cc6c75826ce6fb2c9006dcf9f88c94ed",
+    "run-v3\\independent-compile.json": "998c864a776e1589ac0219221a7dad3359cf66404e79ff0127d152e8f10ac94a",
+    "run-v3\\independent-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "run-v3\\independent-dependencies.txt": "72093f1963e4af0463a3485fc72d385b203aa9ab7ce91d95ca76339ef1b6780d",
+    "run-v3\\independent-run.json": "39e3d5590e99fb51f38d9482778817ec323cff45039fab5f24a26ea119c9a4f9",
+    "run-v3\\independent-stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "run-v3\\independent.txt": "332a9034161cee46206a3e16ba65ec3e4cf67b2d7e04aa347c761596b6611e78",
+    "run-v3\\inputs.json": "a757a8d066093bcb2c184177779d18bf2035d85fc1c62c694045b909fc5d906a",
+    "run-v3\\protection-after.json": "a4db5a475c846541c0db7f7feb109f821a0f43317d5a628d1bca916d2d22ac20",
+    "run-v3\\protection-before.json": "a4db5a475c846541c0db7f7feb109f821a0f43317d5a628d1bca916d2d22ac20",
+    "run-v3\\reference": "5fd6eb8324097db1fa08b415c58ac050a5d52bf06e458f953017ced568b1af77",
+    "run-v3\\reference-compile.json": "f87650935d65b9a082ac8b6333955246f1a4d99dba0dab4b9cd2459e1d6c70f8",
+    "run-v3\\reference-compile.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "run-v3\\reference-dependencies.txt": "d958996ee9d299431fbc3dfd3c4f7bc0cf7e35fdc8bc272e5040486a429abea3",
+    "run-v3\\reference-run.json": "71a76e1cd98cde5a74482f15adae7859d7b8ca132218bb629cb25df73eb993db",
+    "run-v3\\reference-stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "run-v3\\reference.txt": "332a9034161cee46206a3e16ba65ec3e4cf67b2d7e04aa347c761596b6611e78"
+  },
+  "harness_sha256": {
+    "combat_cases.hpp": "a2f116a7bd7d2f0862666581aa77fd92bd0efda3807d9f91ee71f4dc74631872",
+    "reference_combat.cpp": "fca96a69816923943c1104392e1c3619bad85cf4023bb07c174530654c23ee85",
+    "independent_combat.cpp": "b48a4ee0ff8f7f3ce3593d090a0d3a49335489f62d8e881e35de4f6d53db122f",
+    "run.py": "b5637e43d3f9cc94268ed42d82bf6bd8c848d9733c99f60c376f23359c28eddc",
+    "qualify.py": "44ee5436ec1e87febd8e46ea620ca3232bb0c41d44329e0dec35695c3719aba9"
+  }
+}
