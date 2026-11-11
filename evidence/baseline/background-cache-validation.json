@@ -1,0 +1,167 @@
+{
+  "schema": "ew4-background-cache-validation/v1",
+  "base_commit": "d479ecfa8c89a6de7d1025fb400c0e56bb3e8753",
+  "qualification": "Independent APK built and isolated Android background-cache/UI checks passed; main installed APK remains phase63; not whole-game or AI-turn performance acceptance",
+  "apk_sha256": "ff60bea55eea3a801925018163a0ef211ee112456d8a6a92bc0dff0a77b535c3",
+  "source_sha256": "209d905deaa80298197663b94f62713894e977a530e510ef9c5d138dba3798e5",
+  "device": {
+    "serial": "emulator-5586",
+    "avd": "EW4AudioQA_20261110",
+    "api": 36,
+    "abi": "x86_64",
+    "viewport": [
+      640,
+      320
+    ],
+    "renderer": "swiftshader_indirect",
+    "audio": "disabled for this run"
+  },
+  "package": "org.ew4.rebuild.background65",
+  "fixture": {
+    "source": "D:\\Codex-EW4\\20261110\\runtime63\\main-after-entry\\files\\career\\slot-a.ew4save",
+    "sha256": "12cb1078facd88c30872108660adf4ed0f93d25bd2d471339bfe4ac12eddef42",
+    "scope": "Existing independent France round2 copy, only isolated QA package receives it"
+  },
+  "change": "Keep the existing background bitmap across overlay-only snapshots; invalidate on map/width, country visual mapping, tile membership/ownership, building kind/level or capital changes. Existing viewport/grid invalidation retained.",
+  "display_checks": [
+    {
+      "case": "unchanged",
+      "invalidated": false,
+      "pixels_equal_forced_redraw": true,
+      "changed_pixels": false
+    },
+    {
+      "case": "selection_overlay",
+      "invalidated": false,
+      "pixels_equal_forced_redraw": true,
+      "changed_pixels": false
+    },
+    {
+      "case": "prompt_overlay",
+      "invalidated": false,
+      "pixels_equal_forced_redraw": true,
+      "changed_pixels": false
+    },
+    {
+      "case": "unit_strength_overlay",
+      "invalidated": false,
+      "pixels_equal_forced_redraw": true,
+      "changed_pixels": false
+    },
+    {
+      "case": "ownership",
+      "invalidated": true,
+      "pixels_equal_forced_redraw": true,
+      "changed_pixels": true
+    },
+    {
+      "case": "building_kind",
+      "invalidated": true,
+      "pixels_equal_forced_redraw": true,
+      "changed_pixels": true
+    },
+    {
+      "case": "building_level",
+      "invalidated": true,
+      "pixels_equal_forced_redraw": true,
+      "changed_pixels": true
+    },
+    {
+      "case": "capital",
+      "invalidated": true,
+      "pixels_equal_forced_redraw": true,
+      "changed_pixels": true
+    },
+    {
+      "case": "removed_tile",
+      "invalidated": true,
+      "pixels_equal_forced_redraw": true,
+      "changed_pixels": true
+    },
+    {
+      "case": "new_scenario",
+      "invalidated": true,
+      "pixels_equal_forced_redraw": true,
+      "changed_pixels": true
+    },
+    {
+      "case": "country_visual_mapping",
+      "invalidated": true,
+      "pixels_equal_forced_redraw": true,
+      "changed_pixels": false
+    },
+    {
+      "case": "map_width",
+      "invalidated": true
+    },
+    {
+      "case": "stale_ownership_negative_control",
+      "rejected": true
+    }
+  ],
+  "performance": {
+    "trace": "selection-v2.atrace",
+    "ring_entries_complete": true,
+    "background_slices": {
+      "count": 55,
+      "median_ms": 0.009999999974752427,
+      "p95_ms": 0.017000000013922545,
+      "max_ms": 0.02599999999119973
+    },
+    "fixed_scene_update": {
+      "cached_update_ms": {
+        "count": 20,
+        "median_ms": 2.7006,
+        "p95_ms": 4.8153,
+        "max_ms": 5.4429
+      },
+      "forced_redraw_update_ms": {
+        "count": 20,
+        "median_ms": 31.10005,
+        "p95_ms": 34.5551,
+        "max_ms": 35.1021
+      }
+    },
+    "boundary": "Background update timings only. Software-rendered emulator still has slow overall frames; no final AI-turn P95 or device smoothness qualification."
+  },
+  "ui_flow": "Cold launch, tip, menu, continue France round2, four enemy-unit selections and unit-inspection entry visible; complete CareerState equals the pre-entry snapshot plus the existing music-entry draw",
+  "reuse": {
+    "all_assets_and_both_native_libraries_identical": true,
+    "entry_count": 355,
+    "qa_payload_identical": true,
+    "candidate_sha256": "ff60bea55eea3a801925018163a0ef211ee112456d8a6a92bc0dff0a77b535c3"
+  },
+  "preserved": "Source career hash unchanged. Main emulator5582, main APK, original app, existing saves and the art-isolation checkout were not operated or written. Only the new QA package received copied input; owned emulator5586 returned to stopped state.",
+  "failures_retained": [
+    "First UI script expected a nonexistent selected-tile accessibility label; the actual UI exposes the unit-inspection button instead. Original failed trace retained; corrected flow uses observed controls."
+  ],
+  "limits": [
+    "Software-rendered emulator still reports slow overall frames (63 measured frames, frame P95 81ms); cache-stage improvement is not final smoothness or AI-turn qualification.",
+    "ARM64 compiled, not device-run; no natural conquest win or new original mechanics qualification.",
+    "Main remains on phase63 while the separate art task uses emulator5582; candidate validated in its own package on5586."
+  ],
+  "artifact_root": "D:\\Codex-EW4\\20261110\\runtime65",
+  "evidence_sha256": {
+    "BackgroundCheck.java": "cf3d68443e9b897b3ded58d85207b4166e1b5380820909ea9807ac9176a0182a",
+    "build_checks.py": "0f414cb054f912f45dc88f72d296e6762fcdc5636e20077eb97247a303412b85",
+    "run_checks.py": "19ce07b4694577dceef0959ff76afd03832e2895bfc61b37dea5810b63df3c82",
+    "measure_ui.py": "7bcdf32f0d60eae3fec1ad8c85dc3ed8f173686bb442b656617d3f1b0ff74619",
+    "summarize_trace.py": "43338a9d0aa2c1014388b4679f20e3c7aa44a5638ad9f6fd3fd054ddcf4b00a2",
+    "MainActivity-before.java": "a7a75756c495248c76833102e3c7219fdef6587bd978d44b7b8dd565b7988d73",
+    "fixture.json": "cbc1fce37868e268187c8e08ba419359f0bdb236af343c55e4cb9b4ad2134ef8",
+    "background-check.json": "f20edfa07ef8feff2603d549645ed1111238e298e95bbc62de26ec4660b0f038",
+    "instrumentation.log": "fc817a463ab7a58d8357e733077cf41c146a67186c794613f090de4c226ddd8d",
+    "checks-v1/unchanged-runtime-assets.json": "f93e1f29eae3c1356dba54925c860d073887dca1628c3c519977c9ea67b20711",
+    "checks-v1/qa.apk": "b079eef19796f04b02c0564c49ad9439e7a91802f6731b21b86e4716d1f0a699",
+    "checks-v1/test.apk": "0bca789f6517a66e3fdd77c518d38363d756f8e5edcc4018ab93a15efd150cc6",
+    "performance-summary.json": "98ed4fc8d91d74a338654e2bd491b22bf978b326e3f24edb4c0f2fa0967008bd",
+    "selection-v2.atrace": "db889cfbc8584cc8a955a2e40ef9de2e5917d6814f230dbdbe3f0e5b36175cca",
+    "selection-actions.json": "4bbf84e617fbda93ba1bdc73dcc5dd0fdf8e7d07385872598a905af36ed9b576",
+    "gfxinfo-selection-v2.txt": "778064a59b642972aac4a76bcff865c7e3faa948e0dd1de8eb256592d50cf5b4",
+    "ui-state-match.log": "fa19567b788b17adfc291234300d1dd58b6a4d658c6cdd6717da21fd7e9b67b3",
+    "ui-selected.png": "ea9ccab5b03300f42a2582aea4370bd23cceff0481af83309b0a5fdcd1da5d6b",
+    "qa-final-logcat.txt": "3a6ed8b6e3c9484a7e9f4f5f14350e9be8c77c58276b5f93a095a266405871d7",
+    "qa-meminfo.txt": "bd8342051adc7c64a555973f341567008807dc763bab5bfa267bfff3da738ee1",
+    "emulator-stop.log": "2f2464ff20db7f0caaf9d7ea8b3e7d1356fb4e22dc58d0e17a15faf96bf41822"
+  }
+}

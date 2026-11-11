@@ -1393,7 +1393,7 @@ public final class MainActivity extends Activity {
     }
 
     private final class MapView extends View {
-        final TreeMap<Integer, int[]> tiles = new TreeMap<>();
+        TreeMap<Integer, int[]> tiles = new TreeMap<>();
         final HashSet<Integer> moves = new HashSet<>(), targets = new HashSet<>();
         final Paint paint = new Paint(3);
         final Path hex = new Path();
@@ -1456,9 +1456,11 @@ public final class MainActivity extends Activity {
             });
         }
         void update(JSONObject data, boolean newMap) throws JSONException {
+            JSONObject nextCountries = data.getJSONObject("visualCountries");
+            backgroundDirty |= newMap || width != data.getInt("width") ||
+                !visualCountries.toString().equals(nextCountries.toString());
             width = data.getInt("width");
-            visualCountries = data.getJSONObject("visualCountries");
-            backgroundDirty = true;
+            visualCountries = nextCountries;
             selected = data.getInt("selected");
             country = data.getInt("countryId");
             playerCountry = data.getInt("playerCountry");
@@ -1466,15 +1468,22 @@ public final class MainActivity extends Activity {
             JSONArray b = data.getJSONArray("bounds");
             for (int i = 0; i < 4; i++)
                 bounds[i] = b.getInt(i);
-            tiles.clear();
+            TreeMap<Integer, int[]> nextTiles = new TreeMap<>();
             JSONArray values = data.getJSONArray("tiles");
+            backgroundDirty |= tiles.size() != values.length();
             for (int i = 0; i < values.length(); i++) {
                 JSONArray a = values.getJSONArray(i);
                 int[] t = new int[a.length()];
                 for (int j = 0; j < t.length; j++)
                     t[j] = a.getInt(j);
-                tiles.put(t[0], t);
+                int[] previous = tiles.get(t[0]);
+                // The background consumes ownership, building kind/level and
+                // capital identity. Units, selection and prompts are overlays.
+                backgroundDirty |= previous == null || previous[2] != t[2] || previous[9] != t[9] ||
+                    previous[10] != t[10] || previous[21] != t[21];
+                nextTiles.put(t[0], t);
             }
+            tiles = nextTiles;
             moves.clear();
             targets.clear();
             for (int i = 0; i < data.getJSONArray("moves").length(); i++)
@@ -1654,7 +1663,12 @@ public final class MainActivity extends Activity {
                 fit();
             int saved = canvas.save();
             try {
-                ensureBackground();
+                android.os.Trace.beginSection("EW4 map background");
+                try {
+                    ensureBackground();
+                } finally {
+                    android.os.Trace.endSection();
+                }
                 canvas.drawBitmap(background, 0, 0, null);
                 canvas.translate(offsetX, offsetY);
                 canvas.scale(radius / 36, radius / 36);
