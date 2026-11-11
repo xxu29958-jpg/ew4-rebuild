@@ -344,7 +344,11 @@ int main(int argc, char **argv) {
         } else if (std::string(argv[1]) == "--ui-compare" && argc == 6) {
             auto expected = data.read(argv[3]).state;
             const std::string action = argv[5];
-            if (action == "entry") runtime::select_battle_music(*expected.battle);
+            if (action == "entry") {
+                runtime::prepare_battle_entry_random(*expected.battle);
+                runtime::restore_battle_entry_units(*expected.battle, data.combat.definitions);
+                runtime::select_battle_music(*expected.battle);
+            }
             else if (action == "asia" || action == "local")
                 check(runtime::choose_conquest_result(expected, data.conquest, action == "asia"),
                       "Expected choice rejected");

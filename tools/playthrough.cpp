@@ -207,6 +207,7 @@ int main(int argc, char **argv) {
             const auto slot = name + "-host-plan-" + std::to_string(seed);
             if (campaign) runtime::start_campaign_battle(career, std::move(next), slot, campaigns, name);
             else runtime::start_conquest_battle(career, std::move(next), slot, conquests, name);
+            runtime::prepare_battle_entry_random(*career.battle);
             runtime::select_battle_music(*career.battle);
             const auto bytes = persistence::encode_career_save(career, 1, defs);
             std::ofstream file(output, std::ios::binary);
@@ -289,6 +290,7 @@ int main(int argc, char **argv) {
                     runtime::read_campaign_technology(technology, text(assets / "technology-content-id.txt")));
                 runtime::synchronize_campaign_technology(career, campaigns);
                 settle();
+                runtime::prepare_battle_entry_random(game);
                 runtime::restore_battle_entry_units(game, defs);
                 runtime::select_battle_music(game);
             }

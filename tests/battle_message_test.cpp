@@ -457,6 +457,10 @@ int main(int argc, char **argv) {
     }
     require(mode == "compare" && argc >= 6, "Unknown comparison mode");
     const std::string action = argv[5];
+    if (action == "entry" || action == "entry-eliminate") {
+      runtime::prepare_battle_entry_random(game);
+      runtime::restore_battle_entry_units(game, defs);
+    }
     if (action == "eliminate" || action == "entry-eliminate") {
       if (action == "entry-eliminate") runtime::select_battle_music(game);
       require(runtime::present_country_elimination(game), "Expected pending elimination");

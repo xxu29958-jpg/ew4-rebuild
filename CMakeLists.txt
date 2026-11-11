@@ -71,7 +71,7 @@ else()
     target_compile_options(ew4_content PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
 
-add_library(ew4_persistence STATIC src/persistence/game_save.cpp src/persistence/save_store.cpp)
+add_library(ew4_persistence STATIC src/persistence/game_save.cpp src/persistence/save_store.cpp src/persistence/battle_slots.cpp)
 target_include_directories(ew4_persistence PUBLIC src)
 target_compile_features(ew4_persistence PUBLIC cxx_std_20)
 target_link_libraries(ew4_persistence PUBLIC ew4_rules ew4_runtime)

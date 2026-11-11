@@ -1,4 +1,5 @@
 #include "persistence/save_store.hpp"
+#include "persistence/battle_slots.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/trade.hpp"
 #include "rules/unit_turn.hpp"
@@ -38,6 +39,7 @@ std::optional<runtime::CareerState> career;
 fs::path career_directory;
 std::uint64_t career_generation = 0;
 fs::path saves;
+fs::path battle_slots;
 std::optional<runtime::GameState> game;
 std::optional<runtime::Tutorial> tutorial;
 std::uint64_t generation = 0;
@@ -380,6 +382,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
     return guarded(env, [&] {
         assets = AAssetManager_fromJava(env, manager);
         saves = fs::path(utf(env, directory)) / "independent-saves";
+        battle_slots = fs::path(utf(env, directory)) / "battle-slots";
         fs::create_directories(saves);
         std::istringstream definitions(asset_text("combat-catalog.txt"));
         catalog = content::read_combat_catalog(definitions);
@@ -552,6 +555,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             runtime::start_conquest_battle(candidate, std::move(next), slot, conquests, name);
         else
             runtime::start_career_battle(candidate, std::move(next), slot);
+        runtime::prepare_battle_entry_random(*candidate.battle);
         const auto music = runtime::select_battle_music(*candidate.battle);
         // Preserve the outgoing battle as an explicitly isolated historical session.
         // A failed archive or profile commit leaves the previous career authoritative.
@@ -567,6 +571,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
         }
         if (game)
             persist();
+        persistence::preserve_suspended_battle(battle_slots, *career, mode, catalog.definitions);
         const auto written =
             persistence::save_career(career_directory, candidate, catalog.definitions, career_generation);
         career = std::move(candidate);
@@ -582,17 +587,85 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
         log_position("new-game");
     });
 }
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSavedGames(JNIEnv *env, jclass,
+                                                                                     jint mode) {
+    try {
+        persistence::battle_slot_path(battle_slots, mode, 0);
+        std::ostringstream out;
+        out << "{\"mode\":" << mode << ",\"slots\":[";
+        for (int index = 0; index <= 6; ++index) {
+            if (index) out << ',';
+            out << "{\"index\":" << index;
+            try {
+                const auto loaded = index == 0 && career && career->battle &&
+                        career->battle->battle.game_mode == mode
+                    ? persistence::load_career(career_directory, pack_id, profile_id, catalog.definitions)
+                    : persistence::load_battle_slot(battle_slots, mode, index, pack_id, profile_id, catalog.definitions);
+                out << ",\"generation\":" << (loaded.saved ? loaded.saved->generation : 0);
+                if (loaded.saved) {
+                    const auto &saved = loaded.saved->state;
+                    const auto &state = *saved.battle;
+                    const auto file = saved.battle_slot.substr(0, saved.battle_slot.find(".btl") + 4);
+                    const auto human_country = std::find_if(state.position.countries.begin(), state.position.countries.end(),
+                        [](const auto &entry) { return !entry.second.ai_controlled; });
+                    const auto time = std::chrono::time_point_cast<std::chrono::milliseconds>(
+                        loaded.modified - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
+                    out << ",\"occupied\":true,\"file\":" << json_quote(file)
+                        << ",\"round\":" << state.battle.round
+                        << ",\"flag\":" << json_quote(human_country == state.position.countries.end()
+                                                       ? "" : human_country->second.army_country_name)
+                        << ",\"savedAt\":" << time.time_since_epoch().count();
+                } else out << ",\"occupied\":false";
+                if (loaded.recovered_from_corruption || loaded.interrupted_write_present)
+                    out << ",\"warning\":" << json_quote(loaded.recovered_from_corruption
+                        ? "最新记录损坏，将读取上一份有效记录" : "上次写入未完成，将读取已提交记录");
+            } catch (const std::exception &error) {
+                out << ",\"error\":" << json_quote(error.what());
+            }
+            out << '}';
+        }
+        out << "]}";
+        return env->NewStringUTF(out.str().c_str());
+    } catch (const std::exception &error) {
+        return env->NewStringUTF(("{\"error\":" + json_quote(error.what()) + '}').c_str());
+    }
+}
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSaveBattle(JNIEnv *env, jclass,
+                                                                                      jint index, jlong expected) {
+    return guarded(env, [&] {
+        if (index < 1 || index > 6 || expected < 0 || !career || !career->battle || game || tutorial)
+            throw std::runtime_error("当前战斗不能写入手动存档槽");
+        persistence::save_battle_slot(battle_slots, index, *career, catalog.definitions,
+                                      static_cast<std::uint64_t>(expected));
+        notice = "已保存到槽 " + std::to_string(index);
+    });
+}
 extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeResume(JNIEnv *env, jclass,
                                                                                     jstring slot) {
     return guarded(env, [&] {
         const auto name = utf(env, slot);
-        if (name == "@career") {
+        if (name == "@career" || name.starts_with("@slot:")) {
             if (game || (career && career->battle))
                 persist();
-            auto loaded = persistence::load_career(career_directory, pack_id, profile_id, catalog.definitions);
+            int mode = 0, index = -1;
+            if (name != "@career") {
+                if (name.size() != 9 || name[7] != ':' || name[6] < '1' || name[6] > '2' ||
+                    name[8] < '0' || name[8] > '6')
+                    throw std::runtime_error("无效的存档槽");
+                mode = name[6] - '0';
+                index = name[8] - '0';
+            }
+            const bool current = name == "@career" ||
+                (index == 0 && career && career->battle && career->battle->battle.game_mode == mode);
+            auto loaded = current
+                ? persistence::load_career(career_directory, pack_id, profile_id, catalog.definitions)
+                : persistence::load_battle_slot(battle_slots, mode, index, pack_id, profile_id, catalog.definitions);
             if (!loaded.saved)
-                throw std::runtime_error("没有可恢复的总部进度");
-            auto candidate = loaded.saved->state;
+                throw std::runtime_error("没有可读取的战斗存档");
+            if (!career)
+                throw std::runtime_error("总部尚未加载");
+            auto candidate = current ? loaded.saved->state
+                                     : runtime::restore_career_battle(*career, loaded.saved->state);
             if (candidate.battle) restore_country_commanders(*candidate.battle, candidate.battle_slot);
             runtime::initialize_campaign_progress(candidate, campaigns);
             runtime::initialize_conquest_progress(candidate, conquests);
@@ -600,24 +673,29 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             runtime::synchronize_campaign_technology(candidate, campaigns);
             runtime::settle_campaign_battle(candidate, campaigns);
             runtime::settle_conquest_battle(candidate, conquests);
-            if (candidate.battle)
+            if (candidate.battle) {
+                runtime::prepare_battle_entry_random(*candidate.battle);
                 runtime::restore_battle_entry_units(*candidate.battle, catalog.definitions);
+            }
             const auto music = candidate.battle ? runtime::select_battle_music(*candidate.battle) : "";
-            auto written = loaded.saved->generation;
-            if (candidate != loaded.saved->state)
+            if (candidate.battle)
+                persistence::preserve_suspended_battle(battle_slots, *career,
+                                                       candidate.battle->battle.game_mode, catalog.definitions);
+            auto written = career_generation;
+            if (!current || candidate != loaded.saved->state)
                 written = persistence::save_career(career_directory, candidate, catalog.definitions, written);
             career = std::move(candidate);
             career_generation = written;
             game.reset();
             battle_music = music;
             ++music_sequence;
-            current_slot = name;
+            current_slot = "@career";
             selected = -1;
             movement_undo.reset();
             presentation = "null";
             notice = loaded.recovered_from_corruption   ? "已从上一份有效总部记录恢复"
                      : loaded.interrupted_write_present ? "已恢复总部；上次写入未完成"
-                                                        : "已恢复当前总部进度";
+                                                        : current ? "已恢复当前进度" : "战场已读取；总部进度保留";
             return;
         }
         if (name.empty() || name.find('/') != std::string::npos || name.find('\\') != std::string::npos ||
@@ -633,6 +711,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
                                                                       : "没有可恢复进度");
         auto candidate = std::move(loaded.saved->state);
         restore_country_commanders(candidate, name);
+        runtime::prepare_battle_entry_random(candidate);
         runtime::restore_battle_entry_units(candidate, catalog.definitions);
         const auto music = runtime::select_battle_music(candidate);
         const auto written = persistence::save_game(saves / name, candidate, catalog.definitions,
@@ -1239,6 +1318,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
             << ",\"session\":" << json_quote(game ? current_slot : career->battle_slot)
             << ",\"slot\":" << json_quote(current_slot) << ",\"round\":" << s.battle.round
             << ",\"country\":" << json_quote(label("name_" + country.name))
+            << ",\"gameMode\":" << s.battle.game_mode
             << ",\"countryId\":" << s.turn.current_country << ",\"money\":" << country.resources.money
             << ",\"industry\":" << country.resources.industry << ",\"food\":" << country.resources.food
             << ",\"ai\":" << (country.ai_controlled ? "true" : "false")

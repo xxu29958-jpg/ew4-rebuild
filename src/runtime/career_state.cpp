@@ -53,11 +53,8 @@ bool recruit_commander(CareerState &career, const rules::CombatDefinitions &defi
     headquarters(career) = std::move(next);
     return true;
 }
-void start_career_battle(CareerState &career, GameState next, std::string slot) {
-    if (career.conquest_result && career.conquest_result->selected_continent == -1)
-        throw std::invalid_argument("请先完成征服结算选择");
-    if (next.content_id != career.content_id || next.headquarters != rules::HeadquartersState{} || slot.empty())
-        throw std::invalid_argument("New battle does not match an empty career battle");
+namespace {
+rules::HeadquartersState collected_headquarters(const CareerState &career) {
     auto carried = headquarters(career);
     if (career.battle) {
         rules::validate_commander_ownership(career.battle->position, carried);
@@ -68,6 +65,53 @@ void start_career_battle(CareerState &career, GameState next, std::string slot) 
                     throw std::invalid_argument("Duplicate deployed career commander");
             }
     }
+    return carried;
+}
+} // namespace
+CareerState restore_career_battle(const CareerState &current, const CareerState &saved) {
+    if (current.conquest_result && current.conquest_result->selected_continent == -1)
+        throw std::invalid_argument("请先完成征服结算选择");
+    if (saved.content_id != current.content_id || saved.profile_content_id != current.profile_content_id ||
+        !saved.battle || saved.battle_slot.empty() ||
+        (saved.battle->battle.game_mode != 1 && saved.battle->battle.game_mode != 2))
+        throw std::invalid_argument("存档与当前游戏内容不兼容");
+    auto next = current;
+    auto carried = collected_headquarters(current);
+    next.battle = saved.battle;
+    for (auto &tile : next.battle->position.tiles) {
+        if (!tile.unit || !tile.unit->commander || !tile.unit->commander->headquarters_owned)
+            continue;
+        const int id = tile.unit->commander->definition_id;
+        const auto found = carried.reserve_commanders.find(id);
+        if (found == carried.reserve_commanders.end()) {
+            if (rules::owns_commander(carried, id))
+                throw std::invalid_argument("存档将领重复出场");
+            tile.unit->commander.reset();
+        } else {
+            tile.unit->commander = found->second;
+            carried.reserve_commanders.erase(found);
+        }
+    }
+    next.battle->headquarters = std::move(carried);
+    next.battle->battle_random = current.battle ? current.battle->battle_random : rules::BattleRandom{};
+    next.battle->platform_random.restore(current.battle ? current.battle->platform_random.state()
+                                                       : current.inventory.idle_random);
+    next.inventory.idle_random = rules::PlatformRandom{}.state();
+    next.idle_headquarters = {};
+    next.battle_slot = saved.battle_slot;
+    next.active_campaign_file = saved.active_campaign_file;
+    next.campaign_result = saved.campaign_result;
+    next.active_conquest_file = saved.active_conquest_file;
+    next.conquest_result = saved.conquest_result;
+    rules::validate_commander_ownership(next.battle->position, next.battle->headquarters);
+    return next;
+}
+void start_career_battle(CareerState &career, GameState next, std::string slot) {
+    if (career.conquest_result && career.conquest_result->selected_continent == -1)
+        throw std::invalid_argument("请先完成征服结算选择");
+    if (next.content_id != career.content_id || next.headquarters != rules::HeadquartersState{} || slot.empty())
+        throw std::invalid_argument("New battle does not match an empty career battle");
+    auto carried = collected_headquarters(career);
     if (!career.inventory.content_id.empty())
         next.platform_random.restore(career.battle ? career.battle->platform_random.state()
                                                    : career.inventory.idle_random);

@@ -10,6 +10,7 @@ template <class State> struct LoadedSnapshot {
     bool recovered_from_corruption = false;
     bool interrupted_write_present = false;
     std::vector<std::string> diagnostics;
+    std::filesystem::file_time_type modified{};
 };
 using LoadedGame = LoadedSnapshot<runtime::GameState>;
 using LoadedCareer = LoadedSnapshot<runtime::CareerState>;

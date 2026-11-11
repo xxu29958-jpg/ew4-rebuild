@@ -19,6 +19,8 @@ public final class MainActivity extends Activity {
     private static native String nativeCountries(String file);
     private static native String nativeStart(String file, int player, boolean development);
     private static native String nativeResume(String slot);
+    private static native String nativeSavedGames(int mode);
+    private static native String nativeSaveBattle(int index, long expectedGeneration);
     private static native String nativeAction(int action, int value);
     private static native String nativeTutorial(String event, String target, int value);
     private static native String nativeAcademy(int group, int slot, int id, int currency);
@@ -56,6 +58,7 @@ public final class MainActivity extends Activity {
     private BattleInspection inspectionMenu;
     private HeadquartersMenu commanderInspection;
     private CompletionMenu completionMenu;
+    private SaveMenu saveMenu;
     private OutcomePresentation outcomePresentation;
     private BattleMessage battleMessage;
     private TutorialOverlay tutorialOverlay;
@@ -463,10 +466,7 @@ public final class MainActivity extends Activity {
                         hud.setPaused(false);
                     scheduleAI();
                 } else if (label.equals("保存")) {
-                    submit(() -> nativeAction(0, 0), false, () -> {
-                        Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
-                        showBattleMenu();
-                    });
+                    showSavedGames(snapshot.optInt("gameMode"), true);
                 } else if (label.equals("退出教程")) {
                     exitTutorial();
                 } else if (label.equals("设定")) {
@@ -548,7 +548,7 @@ public final class MainActivity extends Activity {
             submit(() -> nativeAction(2, 0), true);
             break;
         case "保存":
-            submit(() -> nativeAction(0, 0), false);
+            showSavedGames(snapshot.optInt("gameMode"), true);
             break;
         case "行动":
             showActions();
@@ -572,6 +572,8 @@ public final class MainActivity extends Activity {
         if (hud != null)
             hud.setPaused(true);
         submit(() -> nativeResume(slot), true, () -> {
+            if (saveMenu != null)
+                saveMenu.dismiss();
             if (homeMenu != null)
                 homeMenu.dismiss();
             // Dialog's dismissal listener clears homeMenu/dialogShowing on
@@ -609,6 +611,8 @@ public final class MainActivity extends Activity {
             itemMenu.update(snapshot, true);
         if (inspectionMenu != null && inspectionMenu.isShowing())
             inspectionMenu.busy(true);
+        if (saveMenu != null && saveMenu.isShowing())
+            saveMenu.busy(true);
         if (hud != null)
             hud.update(snapshot, map.tiles.get(snapshot.optInt("selected", -1)), true);
         final boolean prepareBattle = !starting;
@@ -667,6 +671,8 @@ public final class MainActivity extends Activity {
                     inspectionMenu.busy(false);
                 if (completionMenu != null && completionMenu.isShowing())
                     completionMenu.busy(false);
+                if (saveMenu != null && saveMenu.isShowing())
+                    saveMenu.busy(false);
                 if (!message.isEmpty()) {
                     if (runAI && snapshot.optBoolean("ai"))
                         aiPaused = true;
@@ -947,7 +953,7 @@ public final class MainActivity extends Activity {
         homeMenu = new ScenarioMenu(this, map.art, snapshot, labels, new ScenarioMenu.Actions() {
             public void start(String file, int country) { MainActivity.this.start(file, country); }
             public void countries(String file, ScenarioMenu target) { chooseCountry(file, target); }
-            public void load() { showSavedGames(); }
+            public void load(int mode) { showSavedGames(mode, false); }
             public void error(String message) { MainActivity.this.error(message); }
             public void home(String action) { homeAction(action); }
         });
@@ -1118,7 +1124,7 @@ public final class MainActivity extends Activity {
         ScenarioMenu menu = new ScenarioMenu(this, map.art, snapshot, labels, new ScenarioMenu.Actions() {
             public void start(String file, int country) { MainActivity.this.start(file, country); }
             public void countries(String file, ScenarioMenu target) { chooseCountry(file, target); }
-            public void load() { showSavedGames(); }
+            public void load(int mode) { showSavedGames(mode, false); }
             public void error(String message) { MainActivity.this.error(message); }
             public void home(String action) { homeAction(action); }
         });
@@ -1137,7 +1143,76 @@ public final class MainActivity extends Activity {
             menu.conquests();
         menu.show();
     }
-    private void showSavedGames() {
+    private void showSavedGames(int mode, boolean saving) {
+        if (busy || map.art == null) return;
+        if (saving && !snapshot.optString("slot").equals("@career")) {
+            submit(() -> nativeAction(0, 0), false, () -> {
+                Toast.makeText(this, "历史战斗已单独保存", Toast.LENGTH_SHORT).show();
+                showBattleMenu();
+            });
+            return;
+        }
+        boolean previousPause = aiPaused;
+        aiPaused = true;
+        handler.removeCallbacks(aiStep);
+        if (hud != null) hud.setPaused(true);
+        readSavedGames(mode, data -> {
+            try {
+                saveMenu = new SaveMenu(this, map.art, tutorialScale(), saving, data,
+                    file -> label("scenarios", file, file), slot -> {
+                        if (busy) return;
+                        if (slot.has("error")) { error(slot.optString("error")); return; }
+                        int index = slot.optInt("index", -1);
+                        Runnable action = saving
+                            ? () -> submit(() -> nativeSaveBattle(index, slot.optLong("generation")), false,
+                                () -> readSavedGames(mode, next -> {
+                                    try {
+                                        if (saveMenu != null) saveMenu.update(next);
+                                        Toast.makeText(this, "已保存到槽 " + index, Toast.LENGTH_SHORT).show();
+                                    } catch (JSONException e) { error(e.getMessage()); }
+                                }))
+                            : () -> resumeBattle("@slot:" + mode + ":" + index);
+                        if (saving && slot.optBoolean("occupied"))
+                            new AlertDialog.Builder(this).setTitle("覆盖存档 " + index)
+                                .setMessage("替换此槽保存的战场？")
+                                .setNegativeButton("取消", null).setPositiveButton("覆盖", (d, w) -> action.run()).show();
+                        else if (!saving && slot.has("warning"))
+                            new AlertDialog.Builder(this).setTitle("恢复存档").setMessage(slot.optString("warning"))
+                                .setNegativeButton("取消", null).setPositiveButton("读取", (d, w) -> action.run()).show();
+                        else action.run();
+                    }, saving ? null : this::showHistoricalGames);
+                dialogShowing = true;
+                saveMenu.setOnDismissListener(d -> {
+                    saveMenu = null;
+                    dialogShowing = homeMenu != null;
+                    hideSystemBars();
+                    aiPaused = previousPause;
+                    if (hud != null) hud.setPaused(aiPaused);
+                    if (saving) handler.post(this::showBattleMenu);
+                });
+                saveMenu.show();
+            } catch (JSONException e) { error(e.getMessage()); }
+        });
+    }
+    private void readSavedGames(int mode, java.util.function.Consumer<JSONObject> after) {
+        if (busy) return;
+        busy = true;
+        if (saveMenu != null) saveMenu.busy(true);
+        worker.execute(() -> {
+            String data = nativeSavedGames(mode);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                busy = false;
+                if (saveMenu != null) saveMenu.busy(false);
+                try {
+                    JSONObject records = new JSONObject(data);
+                    if (records.has("error")) error(records.getString("error"));
+                    else after.accept(records);
+                } catch (JSONException e) { error(e.getMessage()); }
+            });
+        });
+    }
+    private void showHistoricalGames() {
         java.io.File directory = new java.io.File(getFilesDir(), "independent-saves");
         java.io.File[] slots = directory.listFiles(java.io.File::isDirectory);
         if (slots == null) {

@@ -88,50 +88,61 @@ void qualify(Fixture &f, runtime::CareerState career, const fs::path &reference,
 }
 int main(int argc, char **argv) {
     try {
+        if (argc == 3 && std::string(argv[1]) == "--qualify-entry-rng") {
+            std::ifstream in(argv[2]);
+            std::string header;
+            int version = 0, count = 0;
+            check(bool(in >> header >> version) && header == "EW4-ENTRY-RANDOM" && version == 1, "Entry oracle header");
+            while (in >> header && header == "CASE") {
+                std::uint32_t initial;
+                int previous_music, tip, seed, music;
+                check(bool(in >> initial >> previous_music >> tip >> seed >> music), "Entry oracle row");
+                runtime::GameState game;
+                game.platform_random = rules::PlatformRandom(initial);
+                check(game.platform_random.next() == previous_music, "Original previous music stream");
+                const auto unchanged_battle = game.battle_random.state();
+                auto independently_advanced = game.platform_random;
+                check(independently_advanced.next() == tip && independently_advanced.next() == seed,
+                      "Original tip and constructor seed differ");
+                runtime::prepare_battle_entry_random(game);
+                auto after_entry = game.platform_random;
+                check(after_entry.next() == music, "Original first draw after constructor reseed differs");
+                check(runtime::select_battle_music(game) == "battle" + std::to_string(music % 4 + 1) + ".mp3" &&
+                      game.platform_random.state() == after_entry.state() && game.battle_random.state() == unchanged_battle,
+                      "Entry consumed extra draws or changed BattleRandom");
+                ++count;
+            }
+            check(header == "END" && count == 2, "Both original manual load and new-game entry cases required");
+            std::cout << "2 original entry sequences match tip draw, constructor reseed, music and retained BattleRandom\n";
+            return 0;
+        }
         check(argc >= 5, "Expected mode, assets and input paths");
         Fixture f(argv[2]);
         const std::string mode = argv[1];
-        if (mode == "--prepare-resume") {
-            check(argc == 5, "Expected assets, initial career and new output file");
-            const fs::path output = argv[4];
-            check(!fs::exists(output), "Fixture output already exists");
-            const auto initial = f.load(argv[3]);
-            check(initial.battle && initial.battle->battle.game_mode == 2 &&
-                  initial.battle->battle.round == 1 && !initial.battle->battle.player_won &&
-                  !initial.battle->position.countries.at(initial.battle->turn.current_country).ai_controlled,
-                  "Only an initial human conquest state may be prepared");
-            auto before_entry = initial;
-            // A resumed Android fixture consumes one music draw. Undo exactly
-            // that draw in this HOST-ONLY fixture so the observed entry can be
-            // compared with a previously qualified deterministic initial state.
-            auto random = before_entry.battle->platform_random.state();
-            random.rear = (random.rear + 30) % 31;
-            random.words[(random.rear + 3) % 31] -= random.words[random.rear];
-            before_entry.battle->platform_random.restore(random);
-            auto resumed = before_entry;
-            runtime::restore_battle_entry_units(*resumed.battle, f.content.definitions);
-            runtime::select_battle_music(*resumed.battle);
-            check(resumed == initial, "Prepared fixture does not reproduce the complete initial state");
-            const auto bytes = persistence::encode_career_save(before_entry, 1, f.content.definitions);
-            check(persistence::decode_career_save(bytes, f.pack, f.profile, f.content.definitions).state == before_entry,
-                  "Prepared fixture does not survive serialization");
-            std::ofstream file(output, std::ios::binary);
-            file.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
-            check(bool(file), "Cannot write prepared fixture");
-            std::cout << "HOST-ONLY fixed initial-state fixture; one real resume must match the entire input career\n";
-            return 0;
-        }
+        if (mode == "--prepare-resume")
+            throw std::runtime_error("Historical phase75 one-draw preparation retired: entry now includes constructor reseeding");
         if (mode == "--qualify") {
             check(argc == 6, "Qualification arguments");
             qualify(f, f.load(argv[3]), argv[4], argv[5]);
             return 0;
         }
+        if (mode == "--manual") {
+            check(argc == 6, "Expected assets, current career, saved slot, loaded career");
+            auto expected = runtime::restore_career_battle(f.load(argv[3]), f.load(argv[4]));
+            runtime::prepare_battle_entry_random(*expected.battle);
+            runtime::restore_battle_entry_units(*expected.battle, f.content.definitions);
+            runtime::select_battle_music(*expected.battle);
+            check(expected == f.load(argv[5]), "Manual load differs from battle-only restore and current globals");
+            std::cout << "Complete manual-load career matches, including current globals, HQ bindings and entry RNG\n";
+            return 0;
+        }
         if (mode == "--history") {
             auto expected = f.battle(argv[3]);
+            runtime::prepare_battle_entry_random(expected);
             runtime::restore_battle_entry_units(expected, f.content.definitions);
             expected.platform_random.next();
             check(expected == f.battle(argv[4]), "Historical entry differs from unit reload and music draw");
-            std::cout << "Complete historical battle matches unit reload and one entry draw\n";
+            std::cout << "Complete historical battle matches constructor reseed, unit reload and music\n";
             return 0;
         }
         auto expected = f.load(argv[3]);
@@ -162,6 +173,7 @@ int main(int argc, char **argv) {
         const int count = argc == 6 ? std::stoi(argv[5]) : 1;
         std::string music;
         for (int i = 0; i < count; ++i) {
+            runtime::prepare_battle_entry_random(*expected.battle);
             if (mode != "--new")
                 runtime::restore_battle_entry_units(*expected.battle, f.content.definitions);
             music = "battle" + std::to_string(expected.battle->platform_random.next() % 4 + 1) + ".mp3";

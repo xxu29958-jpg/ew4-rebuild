@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import zipfile
+import xml.etree.ElementTree as ET
 
 import argparse
 
@@ -35,9 +36,15 @@ def sign(name):
     run(name+'-verify',['java','-jar',bt/'lib/apksigner.jar','verify','--verbose',out/(name+'.apk')])
     for suffix in ['-base.apk','-aligned.apk']:(out/(name+suffix)).unlink()
 if not args.test_only:
-    manifest=(build/'AndroidManifest.xml').read_text().replace('package="org.ew4.rebuild"','package="'+qa_package+'"')
-    (out/'qa.xml').write_text(manifest)
+    manifest = ET.parse(build/'AndroidManifest.xml')
+    source_package = manifest.getroot().get('package', '')
+    if source_package != 'org.ew4.rebuild' and not source_package.startswith('org.ew4.rebuild.art'):
+        raise ValueError('Source must be the independent app or its explicit artwork QA variant')
+    manifest.getroot().set('package', qa_package)
+    manifest.write(out/'qa.xml', encoding='utf-8', xml_declaration=True)
     run('qa-link',[bt/'aapt2.exe','link','-o',out/'qa-base.apk','--manifest',out/'qa.xml','-I',android])
+    run('qa-identity',[bt/'aapt2.exe','dump','badging',out/'qa-base.apk'])
+    assert "package: name='"+qa_package+"'" in (out/'qa-identity.log').read_text(), 'QA package identity differs'
     with zipfile.ZipFile(build/'ew4-independent-dev.apk') as source,zipfile.ZipFile(out/'qa-base.apk','a') as target:
         for entry in source.infolist():
             if entry.filename.startswith('assets/') or entry.filename.endswith(('.so','.dex')):target.writestr(entry,source.read(entry))

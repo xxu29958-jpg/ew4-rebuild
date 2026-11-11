@@ -79,7 +79,11 @@ int main(int argc, char **argv) {
         }
         require(mode == "compare" && argc >= 6, "Unknown mode");
         const std::string action = argv[5];
-        if (action == "entry") runtime::select_battle_music(game);
+        if (action == "entry") {
+            runtime::prepare_battle_entry_random(game);
+            runtime::restore_battle_entry_units(game, defs);
+            runtime::select_battle_music(game);
+        }
         else if (action == "purchase") {
             require(argc == 8, "Purchase requires tile and offer");
             const int tile = std::stoi(argv[6]), index = std::stoi(argv[7]);

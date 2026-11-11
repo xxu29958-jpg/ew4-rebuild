@@ -13,7 +13,7 @@ final class ScenarioMenu extends Dialog {
     interface Actions {
         void start(String file, int country);
         void countries(String file, ScenarioMenu menu);
-        void load();
+        void load(int mode);
         void error(String message);
         void home(String action);
     }
@@ -93,8 +93,8 @@ final class ScenarioMenu extends Dialog {
                  }), new RectF(220, 0, 420, 23));
     }
 
-    private void loadButton() {
-        button("读取历史战斗", new RectF(558, 0, 640, 23),
+    private void loadButton(int mode) {
+        button("读取游戏", new RectF(558, 0, 640, 23),
                c
                -> {
                    art.uiNatural(c, "button_load.png", 0, 0);
@@ -103,7 +103,7 @@ final class ScenarioMenu extends Dialog {
                () -> {
                    if (!homeEntry)
                        dismiss();
-                   actions.load();
+                   actions.load(mode);
                });
     }
 
@@ -299,7 +299,7 @@ final class ScenarioMenu extends Dialog {
                     stars[line] += item.getInt("stars");
             }
             begin("剧   本", c -> background(c, form), homeEntry ? () -> home(false) : this::dismiss);
-            loadButton();
+            loadButton(1);
             for (int i = 0; i < 6; ++i) {
                 final int line = i;
                 JSONObject definition = art.selectionLine(i);
@@ -324,7 +324,7 @@ final class ScenarioMenu extends Dialog {
         try {
             JSONObject form = art.selectionForm("form_selconquest");
             begin("征   服", c -> background(c, form), homeEntry ? () -> home(false) : this::dismiss);
-            loadButton();
+            loadButton(2);
             for (int i = 1; i <= 6; ++i) {
                 String file = "conquest" + i + ".btl";
                 JSONObject group = form.getJSONObject("children").getJSONObject("group_conq_" + i);

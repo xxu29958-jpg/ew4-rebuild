@@ -225,8 +225,10 @@ LoadedSnapshot<State> load_snapshot(const fs::path &directory, std::string_view 
     const SlotLock lock(directory);
     auto scan = inspect_store<State>(directory, content_id, definitions, profile_content_id);
     LoadedSnapshot<State> result{};
-    if (scan.latest >= 0)
+    if (scan.latest >= 0) {
         result.saved = std::move(scan.slots[scan.latest].saved);
+        result.modified = fs::last_write_time(directory / slots[scan.latest]);
+    }
     result.interrupted_write_present = fs::exists(directory / "slot.pending");
     for (int i = 0; i < 2; ++i)
         if (!scan.slots[i].error.empty()) {

@@ -1,6 +1,6 @@
 # 战斗进入与共享音乐随机流
 
-当前完整教程入口见[TUTORIALS-INTEGRATION](TUTORIALS-INTEGRATION.md)：按原保存分派改为临时演练，不替换正式战役；本页phase48的新教程存档证据仅适用于当时的开发入口。选曲函数和一次抽样规则继续复用，全局rand跨入口连续性仍待核对。
+当前完整教程入口见[TUTORIALS-INTEGRATION](TUTORIALS-INTEGRATION.md)：按原保存分派改为临时演练，不替换正式战役；本页phase48的新教程存档证据仅适用于当时的开发入口。选曲函数的一次抽样规则继续复用。phase84已补齐正常战斗入场前的提示抽样和战斗构造重新播种，见[存读档窗口](INDEPENDENT-SAVES.md#phase84原版存读档窗口与共享总部)；下文phase48只抽一次的整入口资格是历史实现，不能用于当前候选。全进程初始化及教程等入口仍未全部核对。
 
 2026-11-11，phase48，父提交 `6511f875003f95011572634ddfa22d38a0f089c7`。现场材料在 `work/ew4-runtime/instrumented-48`，收据为 `evidence/baseline/music-entry-validation.json`。承接 [设置接入](OPTIONS-INTEGRATION.md) 发现的选曲消费者缺口；剩余工作沿用 [Issue #3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)。
 

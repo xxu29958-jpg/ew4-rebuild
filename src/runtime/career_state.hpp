@@ -46,6 +46,9 @@ bool recruit_commander(CareerState &career, const rules::CombatDefinitions &defi
 // Collects surviving deployed HQ commanders before changing scenario. Battle
 // archives are separate historical sessions and cannot roll this profile back.
 void start_career_battle(CareerState &career, GameState next, std::string slot);
+// A normal save slot owns its battlefield, never the shared headquarters or
+// progression. Reattach the currently owned commanders before battle entry.
+CareerState restore_career_battle(const CareerState &current, const CareerState &saved);
 bool can_deploy_commander(const CareerState &career, int tile, int id);
 bool deploy_commander(CareerState &career, const rules::CombatDefinitions &definitions, int tile, int id);
 struct CommanderTarget {

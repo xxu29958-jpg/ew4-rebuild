@@ -190,6 +190,7 @@ int main(int argc,char **argv) {
                 // Native resume reapplies the saved campaign technology before
                 // drawing music; controlled raw BTL fixtures use that same path.
                 synchronize_campaign_technology(expected,data.campaigns);
+                prepare_battle_entry_random(*expected.battle);
                 restore_battle_entry_units(*expected.battle,data.combat.definitions);
                 select_battle_music(*expected.battle);
             }

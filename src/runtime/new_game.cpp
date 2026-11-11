@@ -30,6 +30,11 @@ bool restore_initial_country_commanders(GameState& game, const reference::Battle
 std::string select_battle_music(GameState &game) {
     return "battle" + std::to_string(game.platform_random.draw(4) + 1) + ".mp3";
 }
+void prepare_battle_entry_random(GameState &game) {
+    game.platform_random.draw(24);
+    const auto seed = static_cast<std::uint32_t>(game.platform_random.next());
+    game.platform_random = rules::PlatformRandom(seed);
+}
 void restore_battle_entry_units(GameState& game, const rules::CombatDefinitions& definitions) {
     auto position = game.position;
     for (auto& tile : position.tiles) {

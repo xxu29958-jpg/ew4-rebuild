@@ -1,5 +1,6 @@
 #include "file_bytes.hpp"
 #include "persistence/save_store.hpp"
+#include "persistence/battle_slots.hpp"
 #include "runtime/new_game.hpp"
 #include <chrono>
 #include <fstream>
@@ -179,6 +180,78 @@ void real_content(const fs::path &assets) {
     std::cout << "Real content: recruit Caradja 245, deploy Toulon tile " << deployed
               << ", restore exact state, carry into conquest passed\n";
 }
+void manual_slots(const fs::path &root) {
+    using namespace persistence;
+    const auto d = definitions();
+    runtime::RecruitmentCatalog offers{{{1, 100}, {2, 100}, {3, 100}}};
+    auto current = runtime::new_career("battle-test", "profile-test");
+    current.idle_headquarters.medals = 10000;
+    check(runtime::recruit_commander(current, d, offers, 1), "First commander");
+    check(runtime::recruit_commander(current, d, offers, 2), "Second commander");
+    runtime::start_career_battle(current, battle(), "campaign1_01.btl-manual-test");
+    check(runtime::deploy_commander(current, d, 0, 1), "Saved deployment");
+    current.battle->position.tiles[0].unit->strength = 50;
+    const auto saved = current;
+    for (int i = 1; i <= 6; ++i)
+        check(save_battle_slot(root, i, saved, d, 0) == 1, "Six independent manual slots");
+    check(!load_battle_slot(root, 2, 1, current.content_id, current.profile_content_id, d).saved,
+          "Campaign leaked into conquest");
+    check(!fs::exists(root / "conquest"), "Read of empty mode created files");
+    current.badges = 5;
+    current.unlocked_commander_slots = 7;
+    check(runtime::recruit_commander(current, d, offers, 3), "Later recruitment");
+    current.battle->headquarters.medals = 9005;
+    current.battle->position.tiles[0].unit->strength = 17;
+    current.battle->position.tiles[0].unit->commander->rank_experience = 131;
+    current.battle->battle_random.seed(77);
+    current.battle->platform_random = rules::PlatformRandom(431);
+    const auto before = current;
+    const auto restored = runtime::restore_career_battle(current, saved);
+    check(current == before, "Preparing a load mutated current state");
+    check(restored.badges == 5 && restored.unlocked_commander_slots == 7 &&
+          restored.battle->headquarters.medals == 9005 &&
+          restored.battle->headquarters.commander_roster == current.battle->headquarters.commander_roster &&
+          restored.battle->headquarters.reserve_commanders == current.battle->headquarters.reserve_commanders,
+          "Old slot rolled back global headquarters");
+    check(restored.battle->position.tiles[0].unit->strength == 50 &&
+          restored.battle->position.tiles[0].unit->commander == current.battle->position.tiles[0].unit->commander &&
+          restored.battle->battle_random.state() == 77 &&
+          restored.battle->platform_random.state() == current.battle->platform_random.state(),
+          "Battle was not restored with current commander and RNG");
+    check(runtime::regroup_commander(current, d, 2, 1), "Consume deployed donor");
+    const auto after_regroup = runtime::restore_career_battle(current, saved);
+    check(!after_regroup.battle->position.tiles[0].unit->commander &&
+          after_regroup.battle->headquarters.reserve_commanders == current.battle->headquarters.reserve_commanders &&
+          after_regroup.battle->headquarters.commander_roster == current.battle->headquarters.commander_roster,
+          "Loading resurrected consumed donor or lost regroup growth");
+    check(load_battle_slot(root, 1, 1, current.content_id, current.profile_content_id, d).saved->state == saved,
+          "Source manual snapshot was mutated by load");
+    auto other = battle(); other.battle.game_mode = 2;
+    const auto outgoing = current;
+    preserve_suspended_battle(root, current, 2, d);
+    runtime::start_career_battle(current, std::move(other), "conquest1.btl-manual-test");
+    check(save_battle_slot(root, 1, current, d, 0) == 1, "Separate conquest slot");
+    const auto suspended = load_battle_slot(root, 1, 0, current.content_id, current.profile_content_id, d);
+    check(suspended.saved && suspended.saved->state == outgoing,
+          "Suspended campaign lost its current turn or bank snapshot");
+    const auto target = battle_slot_path(root, 2, 1);
+    fs::create_directory(target / "slot.pending");
+    rejects([&] { save_battle_slot(root, 1, current, d, 1); }, SaveErrorKind::io);
+    check(load_battle_slot(root, 2, 1, current.content_id, current.profile_content_id, d).saved->state == current,
+          "Failed overwrite lost prior slot");
+    check(fs::remove(target / "slot.pending"), "Remove injected empty failure directory");
+    check(save_battle_slot(root, 1, current, d, 1) == 2, "Overwrite retry");
+    rejects([&] { save_battle_slot(root, 1, current, d, 1); }, SaveErrorKind::conflict);
+    for (int index : {-1, 7})
+        rejects([&] { battle_slot_path(root, 1, index); }, SaveErrorKind::invalid_state);
+    auto corrupt = battle_slot_path(root, 1, 6) / "slot-a.ew4save";
+    { std::ofstream stream(corrupt, std::ios::binary | std::ios::trunc); stream << "broken"; }
+    rejects([&] { load_battle_slot(root, 1, 6, current.content_id, current.profile_content_id, d); }, SaveErrorKind::corrupt);
+    auto campaign = saved;
+    rejects([&] { save_battle_slot(root, 6, campaign, d, 0); }, SaveErrorKind::corrupt);
+    std::cout << "Manual slots: current HQ/RNG retained, donor not resurrected, six slots and modes isolated, "
+                 "suspended auto saved, failed overwrite/retry/stale token/corruption protected\n";
+}
 int main(int argc, char **argv) {
     try {
         if (argc == 3 && std::string(argv[1]) == "--assets")
@@ -188,6 +261,7 @@ int main(int argc, char **argv) {
             const auto root =
                 fs::path(argv[1]) / std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
             embedded(root);
+            manual_slots(root / "manual");
         }
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
