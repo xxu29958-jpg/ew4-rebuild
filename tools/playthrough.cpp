@@ -11,8 +11,8 @@
 #include <set>
 #include <sstream>
 
-// Read-only player advice and a fast forecast on a copied career. Neither mode
-// writes into an installed application or qualifies a device playthrough.
+// Advice, forecast and input replay use copied careers. Outputs stay on the
+// host; no mode writes into an installed application or qualifies device play.
 namespace {
 using namespace ew4;
 using namespace rules;
@@ -144,7 +144,7 @@ void computer_step(runtime::GameState &game, const CombatDefinitions &defs) {
 
 int main(int argc, char **argv) {
     try {
-        require(argc >= 4, "Usage: ew4-playthrough advise assets career [ignored tiles] | forecast assets career new-output max-round");
+        require(argc >= 4, "Usage: ew4-playthrough advise assets career [ignored tiles] | forecast assets career new-directory max-round | replay assets career player-actions.tsv new-output.ew4save");
         const std::string mode = argv[1];
         const fs::path assets = argv[2];
         std::istringstream input(text(assets / "combat-catalog.txt"));
@@ -155,6 +155,56 @@ int main(int argc, char **argv) {
         auto &game = *career.battle;
         const auto &defs = catalog.definitions;
         std::set<int> ignored;
+        if (mode == "replay" && argc == 6) {
+            // Reconstruct the actions actually accepted by the UI. The result
+            // stays on the host and must never replace the installed career.
+            const fs::path output = argv[5];
+            require(!fs::exists(output), "Replay output must be new");
+            std::ifstream actions(argv[4]);
+            require(bool(actions), "Cannot read action trace");
+            std::string line;
+            require(bool(std::getline(actions, line)), "Action trace needs a header");
+            const auto finish_computers = [&] {
+                for (int tick = 0; !game.battle.player_won && game.turn.prompt == TurnPrompt::none &&
+                     game.position.countries.at(game.turn.current_country).ai_controlled; ++tick) {
+                    require(tick < 10000, "Replay AI did not reach a player or prompt");
+                    computer_step(game, defs);
+                }
+            };
+            int count = 0;
+            while (std::getline(actions, line)) {
+                if (line.empty()) continue;
+                finish_computers();
+                std::istringstream row(line);
+                int step = 0, round = 0, country = -1;
+                Advice action;
+                require(bool(row >> step >> round >> country >> action.kind), "Malformed trace row");
+                require(game.battle.round == round && game.turn.current_country == country,
+                        "Trace round or country differs from replay");
+                if (action.kind == "ack") {
+                    require(game.turn.prompt != TurnPrompt::none, "Trace acknowledges no prompt");
+                    acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
+                } else {
+                    require(!game.battle.player_won && game.turn.prompt == TurnPrompt::none &&
+                            !game.position.countries.at(country).ai_controlled,
+                            "Trace action requires an active human turn");
+                    require(bool(row >> action.source >> action.target >> action.card >> action.offer),
+                            "Trace action lacks arguments");
+                    apply(game, defs, action);
+                }
+                ++count;
+            }
+            finish_computers();
+            std::istringstream conquest_input(text(assets / "conquests.txt"));
+            const auto conquest = runtime::read_conquest_catalog(conquest_input, text(assets / "conquest-content-id.txt"));
+            runtime::settle_conquest_battle(career, conquest);
+            const auto bytes = persistence::encode_career_save(career, 1, defs);
+            std::ofstream file(output, std::ios::binary);
+            file.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+            require(bool(file), "Cannot write replay checkpoint");
+            std::cout << "Host-only replay: " << count << " actions, round " << game.battle.round << '\n';
+            return 0;
+        }
         if ((mode == "verify-prefix" || mode == "verify-resumed") && argc == 5) {
             const auto actual = persistence::decode_career_save(tools::read_file(argv[4]),
                 career.content_id, career.profile_content_id, defs).state;
@@ -210,6 +260,7 @@ int main(int argc, char **argv) {
         const auto conquest = runtime::read_conquest_catalog(conquest_input, text(assets / "conquest-content-id.txt"));
         std::uint64_t generation = 0;
         int previous_round = -1;
+        int previous_player_round = -1;
         const auto save = [&](std::string name) {
             const auto bytes = persistence::encode_career_save(career, ++generation, defs);
             require(persistence::decode_career_save(bytes, career.content_id, career.profile_content_id,
@@ -225,6 +276,12 @@ int main(int argc, char **argv) {
                 std::cout << "Forecast round " << previous_round << " step " << step << std::endl;
             }
             if (game.battle.player_won || game.battle.round > max_round) break;
+            if (game.turn.prompt == TurnPrompt::round_notice &&
+                !game.position.countries.at(game.turn.current_country).ai_controlled &&
+                previous_player_round != game.battle.round) {
+                previous_player_round = game.battle.round;
+                save("player-round-" + std::to_string(previous_player_round));
+            }
             if (game.turn.prompt != TurnPrompt::none) {
                 trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << "\tack\n";
                 acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);

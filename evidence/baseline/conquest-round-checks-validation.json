@@ -1,0 +1,72 @@
+{
+  "schema": "ew4-conquest-round-checks-validation/v1",
+  "runtime_commit": "2ebb287447aabcaba8b9b050b3a3ff153f4f4112",
+  "qualification": "Natural Europe1806 Russia to round3 and complete round-boundary replay equality; not full conquest victory or original-game equivalence",
+  "apk": {
+    "independent_apk": "5cba68ce7e943687f395887f858e0800066dda4e45fab953711bff4fa4927e64",
+    "qa_apk": "853cf96cd978f5c4b6caff3d5b659c6e92cf1adbb6f0b041d0ce690d9f155637",
+    "all_assets_and_executables_identical": true,
+    "executables": {
+      "lib/x86_64/libew4_android.so": "15f7423e5f9bf265c2806598f5226a3d3d2d0540d024c76f4c5f381fe10b6e43",
+      "lib/arm64-v8a/libew4_android.so": "03dcd7f1e1f2923c48ffa53050d081e68bd9f44ca36d7e77404789fb8b91f857",
+      "classes.dex": "fd53e8fbf56dd0e052ca6a561481da22c6c7414e8ab7c822a5ac5184409825c9"
+    },
+    "only_configuration_changes": "package name, fully qualified activity and label; independent private data space"
+  },
+  "device": "emulator-5582 / EW4M0_20261110 / x86_64",
+  "package": "org.ew4.rebuild.conquest58",
+  "start": {
+    "input": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\instrumented-58\\artifacts\\russia-start\\files\\career\\slot-b.ew4save",
+    "sha256": "1be6027cb0b77403fb85f5fc57d681046618adeec364037cc115588d8fe97c82",
+    "actual_ui_start": "Europe1806 Russia, fresh career, no state injection",
+    "apk_sha256": "5cba68ce7e943687f395887f858e0800066dda4e45fab953711bff4fa4927e64"
+  },
+  "state_injection": false,
+  "accepted_game_actions": {
+    "ack": 2,
+    "move": 22,
+    "attack": 4,
+    "card": 0,
+    "end": 2
+  },
+  "round_checks": [
+    {
+      "round": 2,
+      "expected": "qualified-tools/accepted-round1-replay.ew4save",
+      "actual": "russia-ui-v2-round-2/career/slot-a.ew4save",
+      "result": "qualified-tools/compare.log"
+    },
+    {
+      "round": 3,
+      "expected": "russia-forecast-v2/player-round-3.ew4save",
+      "actual": "russia-ui-v3-round-3/career/slot-b.ew4save",
+      "result": "russia-ui-v3-round-3/compare.log"
+    }
+  ],
+  "final_state_sha256": "b149e0dd453cf0fd9869003afd485d9f164c242e355f1ba07a5557ae6893ce3a",
+  "expected_final_sha256": "ce887ad2675a27f036bce217d63c1f712798de21f22c216a8e338a0c301d542b",
+  "screens": [
+    "russia-natural-start.png",
+    "russia-ui-v2-round-2/screen.png",
+    "russia-ui-v3-round-3/screen.png"
+  ],
+  "preserved_failures": [
+    "First automation lost four moves (1788->1866, 2026->2107, 2193->2351, 2670->2908): taps arrived before prior action/selection finished.",
+    "The original planned round2 checkpoint was rejected; removing only the four unaccepted inputs reproduces the complete actual career including both RNG streams.",
+    "A settings Dialog transition briefly returned no accessibility root; the UI reader now retries only that transient."
+  ],
+  "automation_fix": "Wait for the actual legal target indicator and visible action result; keep state comparisons at player-round boundaries.",
+  "speed": "Changed through real settings UI from default2 to5 during the first AI cycle; no runtime rules changed.",
+  "host_forecast": "Original 200-round advice forecast remained unfinished; not a device result or a defect finding. Reforecast from actual round2 state is read-only.",
+  "tool_identity": {
+    "accepted-round1-replay.ew4save": "bc2aef58a92bedbf292a6972859bc210740483123edf8d812ef4d1ae26f678aa",
+    "compare.log": "06c8e713bc6caf9af4ba0be00869672399dcdb1c418235b483d9ae429988bb86",
+    "ew4-playthrough.exe": "a9053b4c66cfe2e80cf43c496fa6ea8cb95b83436e67b8132dcb42cedb1dc29e",
+    "playthrough.cpp": "2a04b4a13d888dae447686f19d9e2c70288b146c38508fa84c876f909d6bfa85",
+    "replay.log": "7f01445aa136fcb0e2db1885924677e7feeb273dd27b0fcae787b8617b2a5711"
+  },
+  "reused": "All phase57 gameplay code, both native ABIs, DEX and assets unchanged; prior rule/visual/save/bridge evidence retained, no historical migration matrix rerun.",
+  "protected": "Only the new isolated QA package was operated. Main career, original app, bridge, prior QA careers and phone were not written.",
+  "remaining": "Natural full conquest victory, campaign coverage, known diplomacy random consumer, final original visual parity, target-device/M4 and Owner acceptance.",
+  "artifact_root": "../../work/ew4-runtime/instrumented-58/artifacts"
+}
