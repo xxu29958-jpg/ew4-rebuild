@@ -63,6 +63,15 @@ bool eligible(const CombatUnitSnapshot &u, int mode) {
     return mode != 3 && u.commander && u.commander->headquarters_owned;
 }
 } // namespace
+CommanderLifetimeExperience commander_lifetime_experience(const CommanderSnapshot &c) {
+    if (c.rank < 0 || c.rank > 14 || c.nobility_rank < 0 || c.nobility_rank > 9 || c.rank_experience < 0 ||
+        c.nobility_experience < 0)
+        throw std::invalid_argument("Invalid commander lifetime experience");
+    return {word(300u + static_cast<std::uint32_t>(c.rank_experience) +
+                 std::accumulate(ranks.begin(), ranks.begin() + c.rank, 0u)),
+            word(60u + static_cast<std::uint32_t>(c.nobility_experience) +
+                 std::accumulate(nobilities.begin(), nobilities.begin() + c.nobility_rank, 0u))};
+}
 int commander_promotion_cost(const CommanderSnapshot &c, CommanderPromotion promotion) {
     if (c.rank < 0 || c.rank > 14 || c.nobility_rank < 0 || c.nobility_rank > 9 || c.rank_experience < 0 ||
         c.nobility_experience < 0)

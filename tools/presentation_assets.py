@@ -415,8 +415,8 @@ def stage_presentation(source, target):
     def check_form(node):
         # Commercial reward-ad control has no consumer in this independent
         # selection UI. Preserve its layout evidence; do not fake a reward.
-        if node['attributes'].get('id') in ('btn_ad', 'image_new_game', 'btn_home', 'btn_achi', 'btn_email', 'lbox_forms'):
-            # External homepage/email/achievement services and the reference
+        if node['attributes'].get('id') in ('btn_ad', 'image_new_game', 'btn_home', 'btn_email', 'lbox_forms'):
+            # External homepage/email services and the reference
             # debug form list have no current home-screen consumer.
             return
         for key in ('frm1', 'name', 'back'):
@@ -427,6 +427,7 @@ def stage_presentation(source, target):
             check_form(child)
     for form in metadata['selectionForms'].values():
         check_form(form)
+    check_form(form_data(next(e for e in forms if e.get('id') == 'form_achivement')))
     (target / 'catalog.json').write_text(json.dumps(metadata, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     return {'inputs': inputs, 'missing_animation_leaves': missing_leaves,
             'outputs': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(target.iterdir())}}

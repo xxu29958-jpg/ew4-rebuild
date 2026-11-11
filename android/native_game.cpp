@@ -5,6 +5,7 @@
 #include "runtime/new_game.hpp"
 #include "runtime/tutorial.hpp"
 #include "runtime/battle_messages.hpp"
+#include "runtime/achievements.hpp"
 #include <algorithm>
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
@@ -955,10 +956,15 @@ std::string headquarters_json() {
     if (!career)
         return "null";
     const auto &hq = runtime::headquarters(*career);
+    const auto achievements = runtime::career_achievements(*career, campaigns);
     std::ostringstream out;
     out << "{\"medals\":" << hq.medals << ",\"badges\":" << career->badges
         << ",\"slots\":" << career->unlocked_commander_slots << ",\"legacy\":" << (game ? "true" : "false")
-        << ",\"generation\":" << career_generation << ",\"roster\":[";
+        << ",\"generation\":" << career_generation
+        << ",\"achievements\":{\"stars\":[" << achievements.earned_stars << ',' << achievements.available_stars
+        << "],\"military\":[" << achievements.military_level << ',' << achievements.military_score
+        << "],\"nobility\":[" << achievements.nobility_level << ',' << achievements.nobility_score << "]}"
+        << ",\"roster\":[";
     bool first = true;
     for (int id : hq.commander_roster) {
         const CommanderSnapshot *commander = nullptr;

@@ -909,6 +909,9 @@ public final class MainActivity extends Activity {
         case "hq":
             showHeadquarters();
             break;
+        case "princesses":
+            showConquestRecords();
+            break;
         case "tutorials": {
             android.app.Dialog selector = new android.app.Dialog(this);
             selector.requestWindowFeature(Window.FEATURE_NO_TITLE);

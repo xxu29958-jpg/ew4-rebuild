@@ -28,8 +28,12 @@ final class ScenarioMenu extends Dialog {
     private Runnable back;
     private boolean loading;
     private boolean homeEntry;
+    private boolean showingAchievements;
     private final String[] themes = {"france", "coalition", "holyroman", "east", "usa", "uk"};
-    void updateState(JSONObject next) { state = next; }
+    void updateState(JSONObject next) {
+        state = next;
+        if (showingAchievements) achievements();
+    }
 
     ScenarioMenu(Context context, BattlefieldArt art, JSONObject state, JSONObject labels, Actions actions) {
         super(context, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
@@ -76,6 +80,7 @@ final class ScenarioMenu extends Dialog {
     }
 
     private void begin(String title, Drawing background, Runnable backAction) {
+        showingAchievements = false;
         loading = false;
         back = backAction;
         page = new Page(getContext(), background);
@@ -128,6 +133,7 @@ final class ScenarioMenu extends Dialog {
     }
 
     void home(boolean instructions) {
+        showingAchievements = false;
         homeEntry = true;
         setCanceledOnTouchOutside(false);
         if (instructions) {
@@ -168,6 +174,9 @@ final class ScenarioMenu extends Dialog {
                                actions.home(new String[] {"", "", "tutorials", "hq", "options"}[action]);
                        });
             }
+            JSONObject achievement = child(art.selectionForm("form_mainmenu"), "btn_achi");
+            button("成就与统治记录", bounds(achievement),
+                   c -> art.uiNatural(c, achievement.getString("frm1"), 0, 0), this::achievements);
             if (state.has("slot"))
                 button("继续游戏", new RectF(524, 8, 632, 35),
                        c
@@ -182,6 +191,79 @@ final class ScenarioMenu extends Dialog {
         } catch (Exception failure) {
             actions.error(failure.getMessage());
         }
+    }
+
+    private void achievements() {
+        try {
+            JSONObject summary = state.getJSONObject("headquarters").getJSONObject("achievements");
+            JSONObject conquest = state.getJSONObject("conquest");
+            JSONArray stars = summary.getJSONArray("stars"), military = summary.getJSONArray("military"),
+                      nobility = summary.getJSONArray("nobility"), years = conquest.getJSONArray("scores");
+            begin("成就", c -> art.uiBox(c, "form_back.png", new RectF(0, 0, 640, 320), 18),
+                  () -> home(false));
+            showingAchievements = true;
+            String starText = "战役星数 " + stars.getInt(0) + "/" + stars.getInt(1);
+            Surface starView = new Surface(170, 32, c -> {
+                art.uiNatural(c, "stage_star.png", 4, 7);
+                centered(c, "font_char_4", stars.getInt(0) + "/" + stars.getInt(1), 22, 8, 145, Color.DKGRAY);
+            });
+            starView.setContentDescription(starText);
+            page.put(starView, new RectF(220, 30, 390, 62));
+            for (int i = 0; i < 2; ++i) {
+                final JSONArray rating = i == 0 ? military : nobility;
+                final String name = i == 0 ? "军衔" : "爵位", icon = i == 0 ? "marker_rank.png" : "marker_class.png";
+                Surface view = new Surface(120, 38, c -> {
+                    art.uiNatural(c, "board_rankclass.png", 0, 0);
+                    art.uiNatural(c, icon, 7, 2);
+                    art.text(c, "font_char_1", "Lv " + rating.getInt(0), 5, 24, Color.WHITE);
+                    art.text(c, "font_char_4", Integer.toString(rating.getInt(1)), 43, 10, Color.DKGRAY);
+                });
+                view.setContentDescription(name + "等级 " + rating.getInt(0) + " 评分 " + rating.getInt(1));
+                page.put(view, new RectF(399 + i * 120, 28, 519 + i * 120, 66));
+            }
+            button("在线成就 未接入", new RectF(15, 31, 64, 63),
+                   c -> art.uiNatural(c, "button_champion.png", 0, 0),
+                   () -> serviceUnavailable("在线成就"));
+            button("在线排行榜 未接入", new RectF(80, 31, 129, 63),
+                   c -> art.uiNatural(c, "button_rank.png", 0, 0),
+                   () -> serviceUnavailable("在线排行榜"));
+            for (int i = 0; i < 3; ++i) {
+                final int year = Math.max(0, Math.min(999, years.getInt(i)));
+                final String name = new String[] {"欧洲", "美洲", "亚洲"}[i];
+                final String icon = new String[] {"button_rule_europa.png", "button_rule_america.png",
+                                                  "button_rule_asia.png"}[i];
+                Surface continent = new Surface(190, 142, c -> {
+                    centered(c, "font_text_4", name, 0, 0, 190, Color.DKGRAY);
+                    art.uiImage(c, icon, new RectF(44, 18, 146, 116));
+                    centered(c, "font_text_2", "统治 " + year + " 年", 0, 124, 190, Color.DKGRAY);
+                });
+                continent.setContentDescription(name + "最高统治 " + year + " 年");
+                page.put(continent, new RectF(34 + i * 191, 70, 224 + i * 191, 212));
+            }
+            JSONArray princesses = conquest.getJSONArray("princesses");
+            for (int i = 0; i < princesses.length(); ++i) {
+                final JSONArray row = princesses.getJSONArray(i);
+                final int commander = row.getInt(1);
+                final boolean unlocked = row.getInt(4) != 0;
+                final String name = label("commanders", Integer.toString(commander), "公主");
+                String status = row.getInt(5) != 0 ? "已领取" : unlocked ? "已解锁" : "未解锁";
+                button(name + " " + status + " 查看收藏", new RectF(15 + i * 78, 216, 75 + i * 78, 316), c -> {
+                    if (unlocked) art.portrait(c, commander, new RectF(0, 0, 60, 60));
+                    else art.princessSketch(c, commander, new RectF(0, 0, 60, 60));
+                    centered(c, "font_text_1", name, 0, 61, 60, Color.DKGRAY);
+                    centered(c, "font_text_1", status, 0, 77, 60, Color.DKGRAY);
+                }, () -> actions.home("princesses"));
+            }
+        } catch (Exception failure) {
+            home(false);
+            actions.error("成就数据不可用：" + failure.getMessage());
+        }
+    }
+
+    private void serviceUnavailable(String title) {
+        new android.app.AlertDialog.Builder(getContext()).setTitle(title)
+            .setMessage("在线服务尚未接入。本地成就与统治记录可以正常查看。")
+            .setPositiveButton("返回", (dialog, which) -> {}).show();
     }
 
     void instructions(Runnable closed) {

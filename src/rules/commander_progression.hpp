@@ -3,6 +3,12 @@
 
 namespace ew4::rules {
 enum class CommanderPromotion { rank, nobility, maximum };
+struct CommanderLifetimeExperience {
+    std::int32_t rank = 0, nobility = 0;
+};
+// Original base experience plus completed rank thresholds and current XP.
+// Used by profile statistics; does not award or spend experience.
+CommanderLifetimeExperience commander_lifetime_experience(const CommanderSnapshot &commander);
 int commander_promotion_cost(const CommanderSnapshot &commander, CommanderPromotion promotion);
 // Raw original transaction. UI does not expose zero-cost/maxed offers.
 // Paid promotion changes commander fields only; deployed strength is refreshed
