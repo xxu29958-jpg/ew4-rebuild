@@ -2,7 +2,7 @@
 
 当前可构建独立 Android 开发 APK 和 C++ 规则/持久化工具，未达到最终发行资格。游戏逻辑使用 C++20，Android展示使用系统API，没有链接原厂库。最新目录为v7；下文各历史阶段的测试数量和旧输入版本只适用于其对应记录。
 
-当前目录格式为v7。旧文内v3/v4及48项CTest属于当时国家经济阶段；当前phase101配置为36项CTest，另有真实资产、Android界面和完整生涯检查。国家测试入口与历史资格见[COUNTRY-TURN.md](COUNTRY-TURN.md)。当前交付和证据版本见[交付审阅](DELIVERY-REVIEW.md)，不要把某一配置的测试数量当作全游戏完成度。
+当前目录格式为v7。旧文内v3/v4及48项CTest属于当时国家经济阶段；当前phase104配置为36项CTest，另有真实资产、Android界面和完整生涯检查。国家测试入口与历史资格见[COUNTRY-TURN.md](COUNTRY-TURN.md)。当前交付和证据版本见[交付审阅](DELIVERY-REVIEW.md)，不要把某一配置的测试数量当作全游戏完成度。
 
 国家回合：`country-turn-test [原版矩阵]`；自然查询：`country-turn-test <自然经济夹具> <v4目录> <europe.bin> <round8.sav>`。配置`EW4_COUNTRY_TURN_MATRIX`与`EW4_COUNTRY_ECONOMY_NATURAL`，复用世界图和`EW4_MOVEMENT_SAVE`。本轮文件位于instrumented-17。Android构建不配置宿主私有夹具时，目录参数也留空；运行设备ELF时显式传入推送并核对哈希的输入，不能把构建成功当作设备测试通过。
 
@@ -27,7 +27,7 @@ $env:TMP = $env:TEMP
 
 生成 `ew4-independent-dev.apk` 和 `build-manifest.json`；素材仅从数据白名单打包，最终ZIP、两个自研SO依赖及签名均检查。开发签名不作为生产密钥。目标包为 `org.ew4.rebuild`，只向核对过的本项目AVD安装；不能覆盖 `com.easytech.ew4`。含原素材的开发APK只留本地，不自动公开分发。操作与验收范围见[Android接入](ANDROID-INTEGRATION.md)。
 
-当前phase99 v1两次构建使用同一工具链与原生缓存，签名APK逐字节相等，SHA256为`1f84b94944822e25133b9b2640b5b8a34806d24695bc64091771304f9960082f`。143份生产来源已核对；phase101的主安装升级、继续和进程库映射是构建后的运行资格，不能从构建清单默认的“仍需安装验证”文案误判为尚未运行。此处没有新增跨机器或当前版本空缓存复现的声明。
+当前phase104 v1与build-repeat使用同一工具链与原生缓存，签名APK逐字节相等，SHA256为`2ffc1db8e9e793034e25b4ac302fa3a1738f6f45008e62008df7c41902d59f39`。143份生产来源已核对；phase104的主安装升级、继续和进程库映射是构建后的运行资格，见[视野升级收据](../evidence/baseline/viewport-save-validation.json)。不能从构建清单默认的“仍需安装验证”文案误判为尚未运行。此处没有新增跨机器或当前版本空缓存复现的声明。
 
 上例可选原创技术样例使用本地meishu的`55173961dcc1071a9d4461021ad5e887bbae9765`，制作方仓库独立维护，不为构建强行切换其工作树。phase77两次空缓存的最终签名APK字节相同，准确输入、源文件哈希与工具配置见[空缓存构建收据](../evidence/baseline/clean-native-build-validation.json)；没有声明跨机器复现或正式美术交付完成。
 

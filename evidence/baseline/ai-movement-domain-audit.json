@@ -1,0 +1,58 @@
+{
+  "kind": "Frozen data and current source reachability audit; no new original runtime experiment",
+  "production_commit": "4e8b53fe9a317cb7733f00943dc2593bccb765f2",
+  "army_count": 369,
+  "army_movement_counts": {
+    "0": 36,
+    "2": 18,
+    "3": 18,
+    "5": 54,
+    "6": 144,
+    "8": 63,
+    "9": 18,
+    "10": 18
+  },
+  "commander_count": 588,
+  "commander_movement_range": [
+    0,
+    5
+  ],
+  "movement_item_count": 34,
+  "movement_item_values": [
+    1,
+    2
+  ],
+  "compiled_catalog_matches_frozen_xml": true,
+  "source_review": [
+    "first_ai_unit requests strategic movement only for positive movement and morale != -3.",
+    "Initial content and normal reentry replace positive movement using base army plus nonnegative commander/item bonuses.",
+    "Turn start, HQ rebind, equipment changes and undo use the same base-plus-bonus family; regroup only increments abilities capped at five.",
+    "Move, card, item, fire, attack and AI wait writers set spent movement to zero; they do not decrement it to one.",
+    "Tutorial commands use the normal actions and do not assign movement directly.",
+    "Existing ai_tactics_test explicitly injects movement one and requires a visible domain_error; phase104 CTest includes this test."
+  ],
+  "conclusion": "No movement-one producer found in the frozen-content independent production lifecycle. Movement zero is excluded by the normal planner. The direct low-level out-of-domain call remains explicitly rejected.",
+  "limits": "Not a proof about modded data, tampered independent snapshots, other original versions or every hidden original engine writer; original zero-divisor branch has not been executed in a new runtime experiment.",
+  "sha256": {
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-analysis\\phone-20261110-01\\assets\\def_army.xml": "3052ed92a42248d9c87c94f52679bd98a94257abdc80129581b36afa14caf585",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-analysis\\phone-20261110-01\\assets\\def_commander.xml": "e4093ca1f38e4a443110a994cd7b6504c99087624bd83c44c173403595841308",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-analysis\\phone-20261110-01\\assets\\def_item.xml": "ded737008eef2b8fefd1347d65d0e3fc9f051e82eb88f71bf2200247e9b80adc",
+    "D:\\Codex-EW4\\20261110\\runtime93\\build-v4\\assets\\combat-catalog.txt": "7924f0c89492d9445d62d08bf680c44c06ce55a2f7c69e21ccfe58f6a45f0664",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\content\\combat_position.cpp": "cfd08297ea85ce9e9010ad9e1a281f4f88504195c1a6b807f62a573dc748bba5",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\rules\\commander_assignment.cpp": "258be572bc5a52959a68bf430b8a713b75ce570519e475f006a10c652359198a",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\rules\\unit_turn.cpp": "dfa6f8ef93989ef5ed59423bb819de17558c614bdcf82e7e1d19e0343edd5688",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\rules\\card_action.cpp": "7abb242f8700fc430efe1606317549d52e727ddd7f0a8e81db1e9b691969fa0c",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\rules\\movement_action.cpp": "698c1338bdac196e3b44d43c12dfca354334a09f44d6a6f6d5625624b19bd1ba",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\rules\\attack_action.cpp": "8e22feda3e508d0d05f5b3687921f784130589815fda30353ccb7e82303ae175",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\rules\\fire.cpp": "594c8a6ac518808db3bb80c0bb280a01934d5dfd5bb43a857b93058fec4cd1bd",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\rules\\item_action.cpp": "a65865ee8c001ca7968ace0f9d9386d072d7f4b07d08ed35bb9d9346ecc1f3d8",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\rules\\ai_tactics.cpp": "478c69074ee4057b9f8a10f0b0886003500ce5961f80b6f178736146870ceb75",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\rules\\ai_strategy.cpp": "211e21ce36f69d7a34f66d0e2c9a3388085547e590fbe83dc7418e321d150779",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\rules\\ai_execution.cpp": "d74d7f547ea12d0c55bc1eb6ab1bbd56f3705b35cf292a54499fcc072ee56f4c",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\rules\\commander_progression.cpp": "528c37a0d348b8e4c466add84ad3ef6c96f0ddbd29f81b01fe772b3d051b339c",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\runtime\\item_inventory.cpp": "5a4370b42940f886f600fd263cbcc7d2ac6150abd7a5ab7edd116ef70d50f01b",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\runtime\\new_game.cpp": "75249822135ba50777d4dace4f312380ea17eef0ac79ad32c33d5fba4c168f7d",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\src\\runtime\\tutorial.cpp": "6f63da68a421921ed0577f109009d3bffb1782c197c7419d0c366e25d01e95af",
+    "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tests\\ai_tactics_test.cpp": "b393d3bed4367a0eac02cfd910ae6be172588cadf5459bb7993a16cad04b9002"
+  }
+}
