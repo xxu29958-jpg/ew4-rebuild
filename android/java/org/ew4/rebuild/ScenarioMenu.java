@@ -260,9 +260,9 @@ final class ScenarioMenu extends Dialog {
     }
 
     private void serviceUnavailable(String title) {
-        new android.app.AlertDialog.Builder(getContext()).setTitle(title)
-            .setMessage("本版本为离线单机，不连接在线成就或排行榜。当前页面显示本地成就与最高统治记录。")
-            .setPositiveButton("返回", (dialog, which) -> {}).show();
+        GameDialog.message(getContext(), art, Math.min(page.getWidth() / 640f, page.getHeight() / 320f), title,
+            "本版本为离线单机，不连接在线成就或排行榜。当前页面显示本地成就与最高统治记录。",
+            "返回", null, null);
     }
 
     void instructions(Runnable closed) {

@@ -472,12 +472,10 @@ public final class MainActivity extends Activity {
                 } else if (label.equals("设定")) {
                     showOptions(this::showBattleMenu);
                 } else if (label.equals("视野")) {
-                    new AlertDialog.Builder(this)
-                        .setTitle("视野")
-                        .setItems(map.art.hasOriginalArt()
+                    GameDialog.choices(this, map.art, tutorialScale(), "视野", map.art.hasOriginalArt()
                                       ? new String[] {"定位己方部队", "缩小", "放大", "使用原创主题", "使用经典主题"}
                                       : new String[] {"定位己方部队", "缩小", "放大"},
-                                  (d, index) -> {
+                                  index -> {
                                       if (index == 0)
                                           map.focusUnit();
                                       else if (index < 3)
@@ -490,9 +488,7 @@ public final class MainActivity extends Activity {
                                           map.invalidate();
                                           hud.invalidate();
                                       }
-                                  })
-                        .setNegativeButton("返回", null)
-                        .show();
+                                  });
                 } else
                     toolbar(label);
             });
@@ -704,6 +700,11 @@ public final class MainActivity extends Activity {
             detail.setText(message);
             return;
         }
+        if (map.art != null && map.getWidth() > 0 && map.getHeight() > 0) {
+            GameDialog.message(this, map.art, tutorialScale(), "操作未完成", message, "知道了", null, null);
+            return;
+        }
+        // Resource initialization failures must remain readable before artwork exists.
         new AlertDialog.Builder(this)
             .setTitle("操作未完成")
             .setMessage(message)
@@ -1175,12 +1176,11 @@ public final class MainActivity extends Activity {
                                 }))
                             : () -> resumeBattle("@slot:" + mode + ":" + index);
                         if (saving && slot.optBoolean("occupied"))
-                            new AlertDialog.Builder(this).setTitle("覆盖存档 " + index)
-                                .setMessage("替换此槽保存的战场？")
-                                .setNegativeButton("取消", null).setPositiveButton("覆盖", (d, w) -> action.run()).show();
+                            GameDialog.message(this, map.art, tutorialScale(), "覆盖存档 " + index,
+                                "替换此槽保存的战场？", "覆盖", action, "取消");
                         else if (!saving && slot.has("warning"))
-                            new AlertDialog.Builder(this).setTitle("恢复存档").setMessage(slot.optString("warning"))
-                                .setNegativeButton("取消", null).setPositiveButton("读取", (d, w) -> action.run()).show();
+                            GameDialog.message(this, map.art, tutorialScale(), "恢复存档",
+                                slot.optString("warning"), "读取", action, "取消");
                         else action.run();
                     }, saving ? null : this::showHistoricalGames);
                 dialogShowing = true;
@@ -1240,13 +1240,8 @@ public final class MainActivity extends Activity {
             }
             names[i] = label("scenarios", file, title) + " · " + date.format(new Date(slots[i].lastModified()));
         }
-        new AlertDialog.Builder(this)
-            .setTitle("历史战斗 · 与当前总部进度独立")
-            .setItems(names,
-                      (dialog, index) -> {
-                          resumeBattle(slots[index].getName());
-                      })
-            .show();
+        GameDialog.choices(this, map.art, tutorialScale(), "历史战斗 · 与当前总部进度独立",
+                           names, index -> resumeBattle(slots[index].getName()));
     }
     private void chooseCountry(String file, ScenarioMenu menu) {
         busy = true;
@@ -1278,12 +1273,9 @@ public final class MainActivity extends Activity {
         if (hq == null)
             return;
         if (hq.optBoolean("legacy") && tutorialState() == null) {
-            new AlertDialog.Builder(this)
-                .setTitle("当前总部")
-                .setMessage("正在查看历史战斗。历史战斗的资源与成长单独保存，返回当前进度可继续使用总部。")
-                .setPositiveButton("返回当前进度", (d, w) -> resumeBattle("@career"))
-                .setNegativeButton("返回", null)
-                .show();
+            GameDialog.message(this, map.art, tutorialScale(), "当前总部",
+                "正在查看历史战斗。历史战斗的资源与成长单独保存，返回当前进度可继续使用总部。",
+                "返回当前进度", () -> resumeBattle("@career"), "返回");
             return;
         }
         if (busy || map.art == null)
@@ -1437,24 +1429,17 @@ public final class MainActivity extends Activity {
             detail.setText("当前没有可用行动或物品；请选择己方城市或部队查看。");
             return;
         }
-        new AlertDialog.Builder(this)
-            .setTitle("可用行动")
-            .setItems(names.toArray(new String[0]),
-                      (d, i) -> {
+        GameDialog.choices(this, map.art, tutorialScale(), "可用行动", names.toArray(new String[0]),
+                      i -> {
                           int[] action = actions.get(i);
                           if (action[0] == 8) {
                               final int tile = snapshot.optInt("selected", -1);
-                              new AlertDialog.Builder(this)
-                                  .setTitle("使用 " + itemName(action[1]))
-                                  .setMessage("使用后本部队本回合不能再移动或攻击。")
-                                  .setPositiveButton("使用并保存",
-                                                     (x, w) -> submit(() -> nativeItem(5, tile, action[1]), false))
-                                  .setNegativeButton("返回", null)
-                                  .show();
+                              GameDialog.message(this, map.art, tutorialScale(), "使用 " + itemName(action[1]),
+                                  "使用后本部队本回合不能再移动或攻击。", "使用并保存",
+                                  () -> submit(() -> nativeItem(5, tile, action[1]), false), "返回");
                           } else
                               submit(() -> nativeAction(action[0], action[1]), false);
-                      })
-            .show();
+                      });
     }
     @Override
     protected void onResume() {

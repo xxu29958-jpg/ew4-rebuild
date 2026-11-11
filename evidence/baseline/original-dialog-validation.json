@@ -1,0 +1,145 @@
+{
+  "phase": 88,
+  "date": "2026-11-12",
+  "parent_commit": "cd96c2e9fd35f3756d367f8d43005e5d43ee6d2b",
+  "status": "Original-style notices and choices qualified and installed; whole M4 remains incomplete",
+  "private_evidence_root": "D:\\Codex-EW4\\20261110\\runtime88",
+  "decision": "D015",
+  "issue": "https://github.com/xxu29958-jpg/ew4-rebuild/issues/3",
+  "original_layout": {
+    "form": "form_messagebox",
+    "size": [
+      300,
+      150
+    ],
+    "confirm": [
+      50,
+      100,
+      75,
+      30
+    ],
+    "cancel": [
+      175,
+      100,
+      75,
+      30
+    ],
+    "layout_xml_sha256": "30838949cfbef2f61b6aeff63b897f0c2b9985cdd3066c605abd10c4ed39912f"
+  },
+  "implementation": "Existing form_back/form_title/blue buttons and C++ bitmap text; bounded scrollable body/list; same actions and errors",
+  "consumers": [
+    "view choices",
+    "save overwrite/recovery confirmation",
+    "history list",
+    "legacy HQ notice",
+    "fallback action choices/confirmation",
+    "runtime errors",
+    "offline achievement/ranking notice"
+  ],
+  "startup_fallback": "Native error dialog only before artwork/view size is available",
+  "actual_checks": [
+    "offline achievement/ranking notice and return",
+    "view shrink/enlarge and complete career unchanged",
+    "save/cancel/overwrite and complete career unchanged",
+    "actual QA slot lock failure, acknowledge, remove blocker, retry and complete career unchanged",
+    "history list/back",
+    "final long-text/list rendering",
+    "main exact APK/notice/read-window and protected files"
+  ],
+  "reuse": {
+    "changed_classes": [
+      "org/ew4/rebuild/GameDialog$1.class",
+      "org/ew4/rebuild/GameDialog.class"
+    ],
+    "inner_class_instructions_unchanged": true,
+    "previous_flow_consumers_unchanged": true,
+    "final_visual_checked": true,
+    "driver_stopped": true,
+    "initial_class_assertion": "Expected one class; corrected after inner-class executable bytecode comparison showed debug-only changes"
+  },
+  "payload": {
+    "changed": [
+      "classes.dex"
+    ],
+    "unchanged": 387,
+    "assets": 385,
+    "libraries": 2,
+    "verified_sources": 142,
+    "apk_sha256": "e3c7f00f130ad6fdcf6956857f861049e09ec3925796c433dda2ab94981ce310"
+  },
+  "main": {
+    "apk_sha256": "e3c7f00f130ad6fdcf6956857f861049e09ec3925796c433dda2ab94981ce310",
+    "exact_installed_apk": true,
+    "protected_files": 46,
+    "all_unchanged": true,
+    "original_load_ui_visible": true,
+    "original_notice_ui_visible": true,
+    "no_battle_entry_or_grant": true
+  },
+  "qa": {
+    "protected_files": 11,
+    "all_restored": true,
+    "extra_test_records_removed": [
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/conquest/1/slot-a.ew4save",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/conquest/1/slot-b.ew4save",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/conquest/1/slot.lock",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/conquest/6/slot-a.ew4save",
+      "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/conquest/6/slot.lock"
+    ],
+    "app_stopped": true,
+    "drivers_stopped": true
+  },
+  "corrections": [
+    "Actual screenshot exposed final-line clipping: layout[1] is line count. Corrected to existing 15px line step and rechecked.",
+    "Inner-class hash also changed; javap instructions are identical. Other consumer classes unchanged.",
+    "First main UI observation produced no XML during startup; retried observation in same process without reinstall or repeated input."
+  ],
+  "limits": [
+    "640x320/API36/x86_64 only; ARM64 built",
+    "No all-screen pixel match or M4/Owner signoff",
+    "Phase87 P95 belongs to measured phase87 APK; unchanged rules/AI cadence evidence reused, no repeated 20-run batch"
+  ],
+  "sources": {
+    "android/java/org/ew4/rebuild/GameDialog.java": "8e16b65fd0d14197f020251ca65cb26201df5ea966dada5dccbc612f17b7bf6c",
+    "android/java/org/ew4/rebuild/MainActivity.java": "d41bfa5ec880120057ad4dbf8c426d4f9b1042fe178b857fc0b4f6c668976b50",
+    "android/java/org/ew4/rebuild/ScenarioMenu.java": "01410863e4268cc8114c2d23e5a506651c2cbbb93e712c922edc0b637cc18303"
+  },
+  "evidence_sha256": {
+    "qa.py": "7a1ee4b5a524b5654fde4a8bd0d86bd45060207f6b3730c542974f54a176024f",
+    "check_failure.py": "0d305e3b45b80a21b0ef50e83c511d7d6e46e14f7e4c3da6af702205c9ecd868",
+    "flow-result.json": "d7671eb04d60e65db17ebc5ffd0aaa280c8322eec4fc442d3109a3bd092921f6",
+    "failure-input.json": "dab6a9b08629acb0d43afb98660def5b041c290212ac121b97ddc50c062e510a",
+    "failure-result.json": "482272279922c65e55531642525fd447c10fc5ae0febf20d59d7c0df672d3edb",
+    "qa-protection-reused.json": "7d3ad75ac82df5bcee7f0374adb3994d7dc339771df7c68db513c5ce41ef2cd8",
+    "qa-restoration.json": "bf50cee81d8c1f7a4af5660c8262f5f491ed469047e4c9194792af9be81b3d63",
+    "v2-reuse.json": "ea42f6d0ed028ab0b4d239ef8f2093e4b5d108d68ad93f44165692e32b3f1500",
+    "final-payload-reuse.json": "5d460b0991999681054c66c47709abb1cbeb4aeab73416a69c54b61d8f2bd4f2",
+    "ui-v2/identity.json": "e2b5b64df42704a50f05e9d01eae6c9a2a2d906e633c9c877fb95de6aea44b12",
+    "build-v2/build-manifest.json": "a0219b71c5df210b92495ceed98ba3e3ad8e8131737e8e3837ff17f30e312c9e",
+    "first-instrumentation.log": "49981aef7f74bff38d5683bcc595ebae88cee60f699d4323062666499aeff78a",
+    "final-instrumentation.log": "891f87ed7d42d0ae7f6b2c1ec6ffd76135700b7d90ca1a18587242eb8f279964",
+    "entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "view-state-unchanged.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "cancel-state-unchanged.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "overwrite-state-unchanged.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "failure-state-unchanged.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "retry-state-unchanged.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "offline.png": "127c7b522b7383b7642d320f1a669accd12395480785cfbe8b0f543c1efe3110",
+    "view.png": "e69d3be6e57faa71a09325707df4163bd53aa6f23e2bf9110366fded5e64f3ae",
+    "overwrite.png": "e97271bcbcd7ff82731acf19c34f4360498ea6b9c05d1b3d330ab9bd33be5ea6",
+    "failure.png": "31d516c071747e8986337cf154e34b2995f0d4a1f8f049bb60eb1b846cfa41b8",
+    "final-offline.png": "a8d3ea2d27e23b29751407317aa27efa7d4bde884dc00e8d8aa26247f10b7a5d",
+    "final-history.png": "ef5cb87f8e680fdd10f2b12b5441171692909815d4143d8ec9f27e0a8ec38e40",
+    "final-menu.png": "2a788603e7d5c475e1da3e50736587c35dac31776b9d179a691d701d996b349e",
+    "main-result.json": "441184d6cba1a3a99523699a81892c700e365eb5c260cdd7de937bb40b17d2c7",
+    "main-protected-before.json": "c9a958eb4ef34435bdf8d71d237a84302e8f243204eb82f9205068a3e38d81d7",
+    "main-protected-after.json": "c9a958eb4ef34435bdf8d71d237a84302e8f243204eb82f9205068a3e38d81d7",
+    "main-home.png": "104b2a7f25f97704545bbb0450595d0f024ddde952fce11c54a23844d6a33f94",
+    "main-original-notice.png": "11daedf35a107ec519190d528e302d927ba7beeb0247698f7fb23660758b31d2",
+    "main-original-load.png": "cbf0e655d4dcf4066fbb25de7be62a7b1a4213d37b6d84c5fed776c9a0e7f817",
+    "main-initial.xml": "3e1dddd6201d08d58373142c08fbfc9ffaf3c3446003cec474cd59f0e2fb959a",
+    "main-observation-recovery.json": "784189855e15ae88c18147279a09e802e4901f4b5cb32d82352c2358566f9b74",
+    "main-logcat.txt": "c745118407abe861f99e7a27846bfdf53faaea893018d72a5ee7581a2c26b43e",
+    "main-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  }
+}
