@@ -3,6 +3,7 @@
 #include "rules/trade.hpp"
 #include "rules/unit_turn.hpp"
 #include "runtime/new_game.hpp"
+#include "runtime/product_grants.hpp"
 #include "runtime/tutorial.hpp"
 #include "runtime/battle_messages.hpp"
 #include "runtime/achievements.hpp"
@@ -831,6 +832,21 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             notice = "总部将领已上阵并保存";
         } else
             throw std::runtime_error("Unknown action");
+    });
+}
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeGrantProduct(JNIEnv *env, jclass,
+                                                                                       jint product) {
+    return guarded(env, [&] {
+        if (!career || game)
+            throw std::runtime_error("请先返回当前总部进度");
+        auto candidate = *career;
+        if (!runtime::grant_product(candidate, product))
+            throw std::runtime_error("无法发放：商品无效或余额/栏位已达上限");
+        const auto written = persistence::save_career(career_directory, candidate, catalog.definitions,
+                                                      career_generation);
+        career = std::move(candidate);
+        career_generation = written;
+        notice = "发放结果已保存";
     });
 }
 extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAcademy(JNIEnv *env, jclass,

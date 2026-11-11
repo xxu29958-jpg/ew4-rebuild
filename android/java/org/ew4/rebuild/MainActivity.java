@@ -22,6 +22,8 @@ public final class MainActivity extends Activity {
     private static native String nativeAction(int action, int value);
     private static native String nativeTutorial(String event, String target, int value);
     private static native String nativeAcademy(int group, int slot, int id, int currency);
+    // Payload transaction only. No player entry until the offline policy is decided.
+    private static native String nativeGrantProduct(int product);
     private static native String nativePromotion(int id, int kind);
     private static native String nativeRegroup(int id, int donor, boolean atHome);
     private static native String nativeSnapshot();

@@ -91,6 +91,35 @@ int main(int argc, char **argv) {
         check(argc >= 5, "Expected mode, assets and input paths");
         Fixture f(argv[2]);
         const std::string mode = argv[1];
+        if (mode == "--prepare-resume") {
+            check(argc == 5, "Expected assets, initial career and new output file");
+            const fs::path output = argv[4];
+            check(!fs::exists(output), "Fixture output already exists");
+            const auto initial = f.load(argv[3]);
+            check(initial.battle && initial.battle->battle.game_mode == 2 &&
+                  initial.battle->battle.round == 1 && !initial.battle->battle.player_won &&
+                  !initial.battle->position.countries.at(initial.battle->turn.current_country).ai_controlled,
+                  "Only an initial human conquest state may be prepared");
+            auto before_entry = initial;
+            // A resumed Android fixture consumes one music draw. Undo exactly
+            // that draw in this HOST-ONLY fixture so the observed entry can be
+            // compared with a previously qualified deterministic initial state.
+            auto random = before_entry.battle->platform_random.state();
+            random.rear = (random.rear + 30) % 31;
+            random.words[(random.rear + 3) % 31] -= random.words[random.rear];
+            before_entry.battle->platform_random.restore(random);
+            auto resumed = before_entry;
+            runtime::select_battle_music(*resumed.battle);
+            check(resumed == initial, "Prepared fixture does not reproduce the complete initial state");
+            const auto bytes = persistence::encode_career_save(before_entry, 1, f.content.definitions);
+            check(persistence::decode_career_save(bytes, f.pack, f.profile, f.content.definitions).state == before_entry,
+                  "Prepared fixture does not survive serialization");
+            std::ofstream file(output, std::ios::binary);
+            file.write(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+            check(bool(file), "Cannot write prepared fixture");
+            std::cout << "HOST-ONLY fixed initial-state fixture; one real resume must match the entire input career\n";
+            return 0;
+        }
         if (mode == "--qualify") {
             check(argc == 6, "Qualification arguments");
             qualify(f, f.load(argv[3]), argv[4], argv[5]);

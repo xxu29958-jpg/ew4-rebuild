@@ -1,0 +1,179 @@
+{
+  "schema": "ew4-android-product-grants/v1",
+  "source_base_commit": "e30739bb84a55cfb14b49115a62d9d7ec18ad235",
+  "qualification": "Private JNI payload transaction and Android persistence; no player-facing grant button or external-service policy decision.",
+  "apk": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime76\\build-v1\\ew4-independent-dev.apk",
+    "bytes": 32972706,
+    "sha256": "db371993fb8a88fbe6f844c13f76c11aab6d89ab11b5b117fcb4d5dc262f30b5"
+  },
+  "build_manifest": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime76\\build-v1\\build-manifest.json",
+    "bytes": 64174,
+    "sha256": "a57301a8a2e09df8d39ff0fa0079f28ea1b7556df3990ff4e875e201848e5792"
+  },
+  "qa_identity": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime76\\grant-probe\\identity.json",
+    "bytes": 475,
+    "sha256": "60ecbcc0c373198f3c57ce61c27d39e5ff543b80408b679d543f845aac174007"
+  },
+  "final_test_identity": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime76\\grant-probe-v2\\identity.json",
+    "bytes": 302,
+    "sha256": "f049e3c1272fb4b3e5b5535ac94ea0478371afca18d1eee6a9a10fc97e14ceed"
+  },
+  "device": {
+    "serial": "emulator-5586",
+    "avd": "EW4AudioQA_20261110",
+    "api": 36,
+    "abi": "x86_64",
+    "package": "org.ew4.rebuild.artgrants76"
+  },
+  "input": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime72\\final-career\\slot-b.ew4save",
+    "bytes": 245331,
+    "sha256": "f1877ae99ded7473a9355e63069e08b00ce851c0667b98b4998859825d62d690"
+  },
+  "unchanged_asset_entries": 385,
+  "changed_game_entries": [
+    "classes.dex",
+    "lib/arm64-v8a/libew4_android.so",
+    "lib/x86_64/libew4_android.so"
+  ],
+  "sources": {
+    "android/native_game.cpp": "e07c5ee7eaec6e281d24019fc803b3527f4dee3f425c39651d84f6a19b1304dd",
+    "android/java/org/ew4/rebuild/MainActivity.java": "c27721495bbbf3fb4f64221cb240d9a2eba6ad5f493aa2feb4ae4e0c74c25af4",
+    "src/runtime/product_grants.cpp": "6a0136cfd3434aee927367d0bd7f15fd41ed712a8cceef99a7f7a94b69bc3f60",
+    "tests/android/ProductGrantProbe.java": "9e36b4c1854eb5615379a859489f06685622a58046b6d6de9b083cd4c5db52b7",
+    "tools/build_android_display_probe.py": "5dd1e884a0061af4ed383a95120da656efd90db0303a1c683a5d002cfea4968c"
+  },
+  "assertions": [
+    "Uninitialized and invalid-product requests reject",
+    "Each of eight products rejects an actual Android save-open failure without changing published snapshot or either durable slot",
+    "Retry succeeds exactly once for each product",
+    "Eight saved careers match independent host expectations field-for-field including both random streams",
+    "A distinct cold process loads final granted career and consumes another product; entire resulting career matches prior state plus 385 medals"
+  ],
+  "logs": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\probe-apply.log",
+      "bytes": 128,
+      "sha256": "407b88daade148050e8d1cf47cef82bfc2781f877177c4023ac5050bfd01e9f2"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\probe-reload-consumer.log",
+      "bytes": 129,
+      "sha256": "12e516094b5957b92193f7f5fcef3cd92c87c6c1969242216f1bbc4d087ac83e"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\reload-consumer-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\product-0-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\product-1-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\product-2-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\product-3-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\product-4-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\product-5-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\product-6-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\product-7-comparison.log",
+      "bytes": 89,
+      "sha256": "0acf1955e8593462402194dee7e046030d342dcdca552e295a249568a209487d"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\results\\report-apply.json",
+      "bytes": 114,
+      "sha256": "aaca299fb0d63abab0920eef28928738d2aad8b271e2a89a6dd024a9ce161aac"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\results\\report-reload.json",
+      "bytes": 116,
+      "sha256": "a75ce6177498950256254f6e112eb4cfe81577d85bcb96f377708fd087e18b06"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\results\\reloaded-product-0.ew4save",
+      "bytes": 245331,
+      "sha256": "f667862cd197938fe0aabf20bfb62d82ea38a4350a1126561be1d85ce920356f"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\results\\product-0.ew4save",
+      "bytes": 245331,
+      "sha256": "7d14e7c9b6e101eda87387af912a9337f183eafcb607ea8ecbe5007b3eb83dd0"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\results\\product-1.ew4save",
+      "bytes": 245331,
+      "sha256": "f8733348bfc96d313b9f966e11c4a3e650c51ad9d6afadb818b96cdfec03ec40"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\results\\product-2.ew4save",
+      "bytes": 245331,
+      "sha256": "29a1f31361ad6df5d9343b8dd0a515def675d410c95859113a76bb9e8441032d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\results\\product-3.ew4save",
+      "bytes": 245331,
+      "sha256": "1ad19e417c015bacadea8f15983364344d6198ca63250c5d4c8248469d0ee8af"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\results\\product-4.ew4save",
+      "bytes": 245331,
+      "sha256": "50fd8c1e2c7efc81e54d856c7c5d3a2db2dad99ff0ad21fe1fd902838d8eb268"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\results\\product-5.ew4save",
+      "bytes": 245331,
+      "sha256": "fe0bad1c170de9f969045d2a8779cb98c6d9e1eba27a7732fa5be52b59a965db"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\results\\product-6.ew4save",
+      "bytes": 245331,
+      "sha256": "2ea788621979a1788e1729c0a7f72cb3c45f2d9a423a942bd2d7c58dbb562707"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime76\\results\\product-7.ew4save",
+      "bytes": 245331,
+      "sha256": "7f265f9eca7c24515ab30f64ceb43d0696d2f412ba3c1ff290829644a919ae26"
+    }
+  ],
+  "test_evolution": "v1 apply covers all eight failure/retry transactions. v2 leaves apply unchanged and strengthens cold reload with a real next grant; initial byte-preservation-only reload is not used alone as consumer proof.",
+  "offline_policy": "pending Owner choice; player entry not enabled",
+  "protection": "Dedicated grant QA package only; main emulator, original installation and primary player career untouched. Grant QA app stopped at end.",
+  "limitations": [
+    "ARM64 built but not executed on physical hardware",
+    "No player-facing transaction interaction yet",
+    "Conquest UI driver had a read-only RPC timeout while another instrumentation ran; same live driver recovered, accepted 25-input prefix matched complete state, and existing run resumed without replaying clicks. Root cause not established; subsequent instrumentation on this emulator is serialized."
+  ]
+}
