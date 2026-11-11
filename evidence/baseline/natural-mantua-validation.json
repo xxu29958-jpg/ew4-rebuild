@@ -1,0 +1,278 @@
+{
+  "schema": "ew4-natural-mantua-playthrough/v1",
+  "parent_commit": "73b5bb1cd74ed6f99cf3dfdcd8f21228215f5d61",
+  "qualification": "Natural Mantua continuation and victory through real Android controls; not complete conquest or M4.",
+  "source_apk": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime68\\build-v1\\ew4-independent-dev.apk",
+    "bytes": 32948130,
+    "sha256": "d019c0ca2229b8f254fe79bbaf87dbd391d6ce355d1df7da36cb3bf1cf57ea8d"
+  },
+  "qa_apk_sha256": "13922e3ec075f150049e3da71a2e6844b7cfbcd1fdfb479fbe310b20fef1461e",
+  "qa_package": "org.ew4.rebuild.aiperf68",
+  "device": {
+    "serial": "emulator-5586",
+    "avd": "EW4AudioQA_20261110",
+    "api": 36,
+    "abi": "x86_64"
+  },
+  "flow": {
+    "origin": "Existing phase70 actual Italy victory and normal Mantua opening; no save injection this phase.",
+    "previous_career": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime70\\qa-final-career\\slot-b.ew4save",
+      "bytes": 197113,
+      "sha256": "49dc3971ace6837e22b340c73a101f3a1fe419a9a5b86415df8ef4f8152aac57"
+    },
+    "entry": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\mantua-entry\\slot-b.ew4save",
+      "bytes": 197113,
+      "sha256": "ce1b88327b72696a631e436f5f1a5a6a4c1ded6f9c7d036872bae6eceb94da30"
+    },
+    "scenario": "campaign1_03.btl",
+    "round": 26,
+    "stars": 2,
+    "award_medals": 5,
+    "battle_collected_medals": 17,
+    "trace_rows": 516,
+    "actual_input_rows": 515,
+    "observed_elimination_rows": 1,
+    "input_kinds": {
+      "ack": 38,
+      "card": 66,
+      "move": 268,
+      "attack": 118,
+      "end": 25,
+      "elimination": 1
+    },
+    "natural_elimination_round": 7,
+    "accepted_trace": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\mantua-accepted.tsv",
+      "bytes": 15574,
+      "sha256": "5f7a39963a5f0ca36c40baf8a071db44ba20f8c750dd44cec2cdd005d0f3d4f8"
+    },
+    "final_career": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\android-mantua-won\\slot-b.ew4save",
+      "bytes": 196621,
+      "sha256": "f975daf76190972edaacf40a7516048f775d89000675a921b7ee4947571719b1"
+    },
+    "result_state": {
+      "slot": "@career",
+      "round": 26,
+      "countryId": 0,
+      "country": "法国",
+      "ai": false,
+      "prompt": 2,
+      "ended": 1,
+      "selected": 2565,
+      "money": 18,
+      "industry": 365,
+      "food": 2685,
+      "moves": [],
+      "targets": [],
+      "cards": [],
+      "tavern": [],
+      "eliminationPending": false,
+      "campaignResult": {
+        "round": 26,
+        "stars": 2,
+        "previousBest": 0,
+        "medals": 5,
+        "completionAvailable": false
+      },
+      "busy": false,
+      "visible": true,
+      "starting": false,
+      "aiPaused": false,
+      "dialogShowing": true,
+      "presenting": false
+    },
+    "full_career_replay_equal": true,
+    "result_menu_no_additional_reward": true,
+    "modified_battle_data": false,
+    "forecast_result_injected": false,
+    "normal_animation_timing": true
+  },
+  "planning": {
+    "default_mantua_policy": "Lost at round36 after the normal 35-round limit; not an app failure.",
+    "advisor1_mantua_policy": "Won at round26; changes only human-command advice; initial game bytes identical and replay reconstructs complete final state.",
+    "algeria_1815": "Host-only normal start, passive human, won at round146; complete replay matches. Not yet Android playthrough evidence.",
+    "other_conquest_trials": "Sweden passive unfinished at round102; France advisor1 unfinished at round202. Both bounded trials stopped.",
+    "algeria_trace": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\europe1815-algeria-passive\\actions.tsv",
+      "bytes": 7862,
+      "sha256": "5d3897f4807bf891d49b5c38ed55065d5dd76e83433e5f7cb7873317e6af4134"
+    },
+    "algeria_final": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\europe1815-algeria-passive\\final.ew4save",
+      "bytes": 250700,
+      "sha256": "0817bfedaac3314528e65cf83638a97f359abad23dd17d0869aa873faa907483"
+    }
+  },
+  "tool_fixes": [
+    "Instrumentation signals readiness only after old-request handling and accessibility attachment; avoids losing the first new request.",
+    "Reusable UI client records pending versus accepted inputs, rejects unsupported traces, and never blindly repeats an uncertain click.",
+    "Purchase grade applies only to recruit cards; facility-card failure stopped before purchase and unchanged state was proven before resuming."
+  ],
+  "retained_failures": [
+    "Old v2 startup ignored an early state request; the same process was alive and responded to a new read. Only the test driver was replaced with v3.",
+    "Client initially requested a missing facility grade; accepted two acknowledgements were replayed, complete career matched, then the purchase menu was closed and the same battle resumed."
+  ],
+  "reused_evidence": [
+    "phase52 natural Toulon",
+    "phase70 natural Italy, cold recovery and Mantua entry",
+    "phase63 settlement/reward failure and recovery",
+    "phase68 exact game payload and display/AI validation",
+    "phase69 accessible content scope"
+  ],
+  "protection": "All UI mutations target isolated emulator-5586 QA package. No source APK, original app, main app, player save or production rule change. Existing protection evidence reused.",
+  "limitations": [
+    "No original-game full-battle equivalence claim.",
+    "Conquest host victory is planning only until Android execution.",
+    "Physical ARM64, final performance threshold, formal artwork and Owner acceptance remain outstanding."
+  ],
+  "checks": {
+    "saved-continuation-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\saved-continuation-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "cold-menu-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\cold-menu-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "mantua-entry-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\mantua-entry-compare.log",
+      "bytes": 101,
+      "sha256": "fa19567b788b17adfc291234300d1dd58b6a4d658c6cdd6717da21fd7e9b67b3"
+    },
+    "planning-device-unchanged.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\planning-device-unchanged.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "advisor-state-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\advisor-state-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "grade-failure-state-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\grade-failure-state-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "actual-replay.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\actual-replay.log",
+      "bytes": 41,
+      "sha256": "60059f0b25f56397b9b982a34ac86603eab2fb82ec772dee591ab92e4323c4e5"
+    },
+    "actual-state-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\actual-state-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "victory-dialogue-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\victory-dialogue-compare.log",
+      "bytes": 85,
+      "sha256": "99a1ba52faa1c073b75d48f275df486f8000a7e5e60d059ba279ccc2832f7ff4"
+    },
+    "result-menu-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\result-menu-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "europe1815-algeria-passive-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\europe1815-algeria-passive-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    }
+  },
+  "artifacts": {
+    "input.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\input.json",
+      "bytes": 464,
+      "sha256": "fcb7c5900f0027d470ac3eacf9e44696353b05222c3391d2403bb8add2de6698"
+    },
+    "ui-driver-v3/identity.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\ui-driver-v3\\identity.json",
+      "bytes": 251,
+      "sha256": "e6a8afcd676bbd7928ce33992b9f8c81a66c7f7d6a85af31d4cff466b2e67a54"
+    },
+    "ui-driver-v3/test.apk": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\ui-driver-v3\\test.apk",
+      "bytes": 16787,
+      "sha256": "8c9e92d7310794d5e2fc611a1c29e836b21ed94473ae689c1de6f7c9cee9065d"
+    },
+    "ui-driver-v3/UiPlaythroughProbe.java": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\ui-driver-v3\\UiPlaythroughProbe.java",
+      "bytes": 11201,
+      "sha256": "ac7914e90679103c85c8b2ea46de52b9db30ea477f0d8bdffea57e5e47b2e9f9"
+    },
+    "ui-commands.jsonl": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\ui-commands.jsonl",
+      "bytes": 623580,
+      "sha256": "7bc4f5e831bbc786dad8f66760d2576d4531352c519a658a5c06d2ba9b29f57e"
+    },
+    "instrumentation-v3.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\instrumentation-v3.log",
+      "bytes": 212,
+      "sha256": "d081bd7cf48e03e46741601f0992c4811a6ec97df09baa4df8485e8b138b7b90"
+    },
+    "play-ui.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\play-ui.log",
+      "bytes": 23679,
+      "sha256": "1954d85472c1f3d850149fb97e50e4cf428a4c74fa1e4eca586f349561177af4"
+    },
+    "mantua-victory.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\mantua-victory.png",
+      "bytes": 247460,
+      "sha256": "11da00c835d69dd72fb325ce8d759e7e2cfd8aa8030ca46eae8c17a517796085"
+    },
+    "mantua-result.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\mantua-result.png",
+      "bytes": 113131,
+      "sha256": "5ee9b791ab64e63b5e8e974e3a53e0f26571e5f153c96a1b0fe50419aa441570"
+    },
+    "mantua-menu.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\mantua-menu.png",
+      "bytes": 282168,
+      "sha256": "2a788603e7d5c475e1da3e50736587c35dac31776b9d179a691d701d996b349e"
+    },
+    "advisor-trials.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\advisor-trials.json",
+      "bytes": 362,
+      "sha256": "d2dd4c7c165e35799039216b046284c49e89744ffecb85cbe939f304ed1ef61c"
+    },
+    "mantua-pending-failed-card-grade.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime71\\mantua-pending-failed-card-grade.json",
+      "bytes": 695,
+      "sha256": "781dfc44eb80a700e45658f1f99347c5295a03267b9d6a726d68b771fa38bfee"
+    }
+  },
+  "source_files": {
+    "tools/playthrough.cpp": {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tools\\playthrough.cpp",
+      "bytes": 22857,
+      "sha256": "c9b0ffb10647e95a42d19c5f7b53d79c806b54c40f1c97da9e485c111a751e5b"
+    },
+    "tools/android_ui_playthrough.py": {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tools\\android_ui_playthrough.py",
+      "bytes": 12408,
+      "sha256": "39f37eae6d41ed158efebeb51cba3d22dea63aae303236f425d49ec060ac6dcc"
+    },
+    "tests/android/UiPlaythroughProbe.java": {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tests\\android\\UiPlaythroughProbe.java",
+      "bytes": 11201,
+      "sha256": "ac7914e90679103c85c8b2ea46de52b9db30ea477f0d8bdffea57e5e47b2e9f9"
+    }
+  },
+  "host_executable": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Release\\ew4-playthrough.exe",
+    "bytes": 435200,
+    "sha256": "3e1f5a7d14bafe9688e3e75795cd77552da1e192d29858b18ae08335dfd1295b"
+  },
+  "generator": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime71\\finalize_receipt.py",
+    "bytes": 7377,
+    "sha256": "dd71d0a9e1e138eaea875a6bf9ee1b4c02405ad845a242b6ecba8b57f0b24c78"
+  }
+}

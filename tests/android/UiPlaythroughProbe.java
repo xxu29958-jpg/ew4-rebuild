@@ -144,6 +144,22 @@ public final class UiPlaythroughProbe extends Instrumentation {
                 ? new JSONObject(new String(Files.readAllBytes(request.toPath()), "UTF-8")).getLong("id") : -1;
             activity = startActivitySync(new Intent().setClassName(pkg, "org.ew4.rebuild.MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            long attachDeadline = SystemClock.uptimeMillis() + 15000;
+            boolean attached = false;
+            while (SystemClock.uptimeMillis() < attachDeadline) {
+                getUiAutomation().clearCache();
+                AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+                if (root != null) {
+                    attached = pkg.contentEquals(root.getPackageName());
+                    root.recycle();
+                    if (attached) break;
+                }
+                SystemClock.sleep(50);
+            }
+            if (!attached) throw new IOException("Target accessibility window did not attach");
+            Bundle ready = new Bundle();
+            ready.putString("ui_driver_ready", "pid=" + android.os.Process.myPid());
+            sendStatus(0, ready);
             long lastRequest = SystemClock.uptimeMillis();
             while (SystemClock.uptimeMillis() - lastRequest < 20 * 60 * 1000) {
                 if (!request.isFile()) { SystemClock.sleep(50); continue; }

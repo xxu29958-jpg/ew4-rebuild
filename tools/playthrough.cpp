@@ -33,8 +33,15 @@ struct Advice {
     int source = -1, target = -1, card = -1, offer = -1;
 };
 Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
-              std::set<int> &ignored) {
+              std::set<int> &ignored, PlatformRandom *advisor_random = nullptr) {
     auto planning = state;
+    // Optional variation belongs only to the human command search. The actual
+    // battle, combat random stream and enemy planner retain their saved state.
+    if (advisor_random) planning.platform_random = *advisor_random;
+    const auto finish = [&](Advice answer) {
+        if (advisor_random) *advisor_random = planning.platform_random;
+        return answer;
+    };
     const int country = planning.turn.current_country;
     for (int tile : ignored) {
         auto &unit = planning.position.tiles.at(tile).unit;
@@ -59,10 +66,10 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
                 plan = plan_ai_unit(planning.position, defs, country, planning.bounds,
                                     planning.platform_random);
         }
-        if (!plan) return {};
+        if (!plan) return finish({});
         Advice answer{"", plan->source, plan->intermediate, plan->card};
         switch (plan->kind) {
-        case AiPlanKind::card: answer.kind = "card"; return answer;
+        case AiPlanKind::card: answer.kind = "card"; return finish(answer);
         case AiPlanKind::commander: {
             for (const auto &tavern : state.battle.taverns)
                 if (tavern.tile == plan->source)
@@ -71,17 +78,17 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
                                                          state.headquarters, tavern.tile, i)) {
                             answer.kind = "commander";
                             answer.offer = i;
-                            return answer;
+                            return finish(answer);
                         }
             throw std::runtime_error("Advice selected an unaffordable commander");
         }
-        case AiPlanKind::attack: answer.kind = "attack"; return answer;
+        case AiPlanKind::attack: answer.kind = "attack"; return finish(answer);
         case AiPlanKind::move_or_wait:
         case AiPlanKind::move_attack:
         case AiPlanKind::move_card:
             if (plan->source != plan->intermediate) {
                 answer.kind = "move";
-                return answer;
+                return finish(answer);
             }
             require(ignored.insert(plan->source).second, "Advice repeated an ignored unit");
             auto &unit = planning.position.tiles.at(plan->source).unit;
@@ -145,7 +152,7 @@ void computer_step(runtime::GameState &game, const CombatDefinitions &defs) {
 
 int main(int argc, char **argv) {
     try {
-        require(argc >= 4, "Usage: ew4-playthrough advise assets career [ignored tiles] | start assets career scenario country seed new-output.ew4save | forecast assets career new-directory max-round [lean] | replay assets career player-actions.tsv new-output.ew4save");
+        require(argc >= 4, "Usage: ew4-playthrough advise assets career [ignored tiles] | start assets career scenario country seed new-output.ew4save | forecast assets career new-directory max-round [lean [advisor-seed|passive]] | replay assets career player-actions.tsv new-output.ew4save");
         const std::string mode = argv[1];
         const fs::path assets = argv[2];
         std::istringstream input(text(assets / "combat-catalog.txt"));
@@ -302,13 +309,29 @@ int main(int argc, char **argv) {
             print_advice(advice, ignored);
             return 0;
         }
-        require(mode == "forecast" && (argc == 6 || (argc == 7 && std::string(argv[6]) == "lean")),
-                "Invalid forecast arguments; optional lean keeps initial/final checkpoints and the full input trace");
+        require(mode == "forecast" && (argc == 6 || ((argc == 7 || argc == 8) && std::string(argv[6]) == "lean")),
+                "Invalid forecast arguments; optional lean [advisor-seed|passive] varies only human command advice");
         const bool every_round_checkpoint = argc == 6;
+        const bool passive_player = argc == 8 && std::string(argv[7]) == "passive";
+        std::optional<PlatformRandom> advisor_random;
+        std::optional<std::uint32_t> advisor_seed;
+        if (argc == 8 && !passive_player) {
+            const auto seed = std::stoull(argv[7]);
+            require(seed <= UINT32_MAX, "Advisor seed must fit uint32");
+            advisor_seed = static_cast<std::uint32_t>(seed);
+            advisor_random.emplace(*advisor_seed);
+        }
         const fs::path output = argv[4];
         require(!fs::exists(output), "Forecast output must be new");
         const int max_round = std::stoi(argv[5]);
         fs::create_directories(output);
+        if (advisor_seed || passive_player) {
+            std::ofstream policy(output / "advice-policy.txt");
+            if (passive_player) policy << "Human commands: end turn without orders";
+            else policy << "Human-command advisor seed " << *advisor_seed;
+            policy << "; actual game and enemy random streams unchanged\n";
+            require(bool(policy), "Cannot record human advice policy");
+        }
         std::ofstream trace(output / "actions.tsv");
         trace << "step\tround\tcountry\tkind\tsource\ttarget\tcard\toffer\n";
         std::uint64_t generation = 0;
@@ -342,7 +365,8 @@ int main(int argc, char **argv) {
             } else if (runtime::present_country_elimination(game)) {
                 trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << "\telimination\n";
             } else if (!game.position.countries.at(game.turn.current_country).ai_controlled) {
-                const auto advice = advise(game, defs, ignored);
+                const auto advice = passive_player ? Advice{} :
+                    advise(game, defs, ignored, advisor_random ? &*advisor_random : nullptr);
                 trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << '\t'
                       << advice.kind << '\t' << advice.source << '\t' << advice.target << '\t'
                       << advice.card << '\t' << advice.offer << '\n';

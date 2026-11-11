@@ -34,7 +34,7 @@ adb -s <qa-serial> shell am instrument -w org.ew4.rebuild.aiperf68.tests/org.ew4
 
 The driver starts the real activity and accepts one caller's JSON commands through the QA application's `files/ui-request.json`. Write a temporary file, then rename it into place. Each request needs a fresh integer `id` and `op`; wait for the matching `files/ui-response.json` before sending another. A cold start ignores the preceding session's last request. Idle sessions fail after twenty minutes.
 
-After startup, obtain a successful `dump` before interacting. The activity can already have a display snapshot while the accessibility service is still attaching; `state` alone does not establish that an active UI window is available. A rejected click must not be recorded as accepted or followed by an expected-action comparison.
+Wait for `INSTRUMENTATION_STATUS: ui_driver_ready=pid=...` before sending the first request, then obtain a successful `dump` before interacting. The readiness marker follows both the previous-request check and attachment to the target accessibility window. Sending a request earlier can make it look like an old request that should be ignored. `state` alone does not establish that an active UI window is available. A rejected click must not be recorded as accepted or followed by an expected-action comparison.
 
 - `dump` returns live accessibility labels, bounds and enabled/selected state.
 - `state` reads the activity's existing display snapshot and busy/animation flags. It is diagnostic data, not authority to replace a saved game.
@@ -44,3 +44,16 @@ After startup, obtain a successful `dump` before interacting. The activity can a
 - `stop` ends instrumentation. Its success means only that the driver stopped, never that a battle passed.
 
 The driver neither invokes JNI nor changes saves, random state, animation duration or enemy AI. Save any starting QA data before loading a copied career. Distinguish a natural saved continuation from a controlled fixture. Record actual accepted inputs, result screenshots and authoritative final saves, then compare the complete career against a host replay from the same device-entry state. Do not inject forecast output into Android and call it a playthrough.
+
+`tools/android_ui_playthrough.py` provides the single-caller client and a trace runner:
+
+```powershell
+python tools/android_ui_playthrough.py --adb <adb> --serial <qa-serial> --output <run-directory> dump
+python tools/android_ui_playthrough.py --adb <adb> --serial <qa-serial> --output <run-directory> play <actions.tsv> <compiled-assets> <run-name>
+```
+
+The runner uses real tile and menu controls for movement, attacks, purchases, end-turn and acknowledgement. An `elimination` trace row records an observed prompt; the following `ack` is the actual input. Commander purchases are rejected during preflight because this runner does not yet implement their controls. During a run, do not send another client's requests to the same driver.
+
+Each input gets a pending journal before dispatch and enters the accepted trace only after the UI transaction finishes. An unresolved journal or response timeout stops the client instead of repeating a potentially applied action. Inspect the saved state and replay the accepted prefix before deciding whether to resume. `--stop-after N` ends at a completed input boundary; without that option, the full trace must reach victory before a final checkpoint and screenshot are captured. A recorded accepted trace still requires a complete saved-state comparison; successful clicks alone do not establish equivalence.
+
+For planning, `ew4-playthrough forecast <assets> <career> <new-directory> <max-round> lean <advisor-seed>` can vary only the human command advisor's random stream. The actual battle and enemy AI retain their saved random states. The optional `passive` policy ends human turns without giving orders. Both policies remain host-only planning; replay their accepted commands from the unchanged original career, then compare the complete result with the device. Neither policy is a new game difficulty or a production AI change.
