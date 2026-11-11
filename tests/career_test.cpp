@@ -135,6 +135,17 @@ void embedded(const fs::path &root) {
     loaded = load_career(root, c.content_id, c.profile_content_id, d);
     check(loaded.recovered_from_corruption && loaded.saved->state == c,
           "Profile corruption did not recover whole prior snapshot");
+    {
+        std::ofstream corrupt(root / "slot-a.ew4save", std::ios::binary | std::ios::trunc);
+        corrupt << "second torn record";
+    }
+    const auto broken_a = tools::read_file(root / "slot-a.ew4save");
+    const auto broken_b = tools::read_file(root / "slot-b.ew4save");
+    rejects([&] { load_career(root, c.content_id, c.profile_content_id, d); }, SaveErrorKind::corrupt);
+    rejects([&] { save_career(root, c, d, 0); }, SaveErrorKind::corrupt);
+    check(tools::read_file(root / "slot-a.ew4save") == broken_a &&
+              tools::read_file(root / "slot-b.ew4save") == broken_b,
+          "Fresh career replaced unreadable records");
     std::cout << "Career recruitment/deployment/transition, exact restore, interrupted writes, stale generation "
                  "and corruption recovery passed\n";
 }
@@ -252,9 +263,54 @@ void manual_slots(const fs::path &root) {
     std::cout << "Manual slots: current HQ/RNG retained, donor not resurrected, six slots and modes isolated, "
                  "suspended auto saved, failed overwrite/retry/stale token/corruption protected\n";
 }
+void original_save_rejection(int argc, char **argv) {
+    using namespace persistence;
+    const fs::path assets = argv[2];
+    std::ifstream catalog_input(assets / "combat-catalog.txt");
+    check(catalog_input.good(), "Cannot open current combat catalog");
+    const auto catalog = content::read_combat_catalog(catalog_input);
+    auto read_text = [](const fs::path &path) {
+        std::ifstream input(path);
+        check(input.good(), "Missing content identity");
+        return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    };
+    const auto content_id = read_text(assets / "content-id.txt");
+    const auto profile_id = read_text(assets / "profile-content-id.txt");
+    const auto valid = decode_career_save(tools::read_file(argv[3]), content_id, profile_id, catalog.definitions);
+    const fs::path root = argv[4];
+    check(!fs::exists(root) && fs::create_directories(root), "Original rejection test needs a new directory");
+    for (int argument = 5; argument < argc; ++argument) {
+        const auto original = tools::read_file(argv[argument]);
+        rejects([&] { decode_game_save(original, content_id, catalog.definitions); }, SaveErrorKind::corrupt);
+        rejects([&] { decode_career_save(original, content_id, profile_id, catalog.definitions); }, SaveErrorKind::corrupt);
+        const auto directory = root / std::to_string(argument - 5);
+        fs::create_directory(directory);
+        const auto copied_slot = directory / "slot-a.ew4save";
+        {
+            std::ofstream output(copied_slot, std::ios::binary);
+            output.write(reinterpret_cast<const char *>(original.data()), static_cast<std::streamsize>(original.size()));
+            check(output.good(), "Cannot write isolated reference copy");
+        }
+        rejects([&] { load_career(directory, content_id, profile_id, catalog.definitions); }, SaveErrorKind::corrupt);
+        rejects([&] { save_career(directory, valid.state, catalog.definitions, 0); }, SaveErrorKind::corrupt);
+        check(tools::read_file(copied_slot) == original && tools::read_file(argv[argument]) == original,
+              "Rejected original copy or source was modified");
+        check(!fs::exists(directory / "slot-b.ew4save") && !fs::exists(directory / "slot.pending"),
+              "Rejected original data created a replacement record");
+        std::cout << "Original-format rejection preserved input " << argument - 5 << ": " << original.size() << " bytes\n";
+    }
+    const auto independent = root / "independent-positive-control";
+    fs::create_directory(independent);
+    check(save_career(independent, valid.state, catalog.definitions, 0) == 1,
+          "Current independent career was incorrectly refused");
+    const auto restored = load_career(independent, content_id, profile_id, catalog.definitions);
+    check(restored.saved && restored.saved->state == valid.state, "Independent positive-control state changed");
+}
 int main(int argc, char **argv) {
     try {
-        if (argc == 3 && std::string(argv[1]) == "--assets")
+        if (argc >= 6 && std::string(argv[1]) == "--original-rejection")
+            original_save_rejection(argc, argv);
+        else if (argc == 3 && std::string(argv[1]) == "--assets")
             real_content(argv[2]);
         else {
             check(argc == 2, "Usage: career-test <new evidence directory> | --assets <staged assets>");

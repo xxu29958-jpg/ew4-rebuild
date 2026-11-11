@@ -1,0 +1,181 @@
+{
+  "schema": "ew4-original-save-compatibility/v1",
+  "phase": 94,
+  "date": "2026-11-12",
+  "base_commit": "79f445ec423291cd0c5aeabab2199e53af86c03f",
+  "apk_sha256": "c0951d1f90952cc924140eb44691c4d642cf64eab86464bde4fab72ebc584e85",
+  "production_sources_unchanged": 143,
+  "conclusion": "Original .sav files are not directly compatible with independent saves; no qualified lossless converter exists in the current release. Preserve original package and saves, use separate independent progress.",
+  "inputs": [
+    {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\original-01\\game1-initial.sav",
+      "bytes": 5197,
+      "sha256": "175ee2dd90a8b685176a20b68a373a2bc675edc0b75a7e2c596bc3620c887e4d"
+    },
+    {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\original-01\\game2-round2.sav",
+      "bytes": 5197,
+      "sha256": "96ec841905862cc086b00a2c21c352e72d5cc23127eaca0c47be380496201f63"
+    },
+    {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\original-01\\headquarter-round2.sav",
+      "bytes": 4976,
+      "sha256": "5d453da7d956da9649e43d1f79f94125c4e100dc92fd66a1ca94e997855d43f2"
+    },
+    {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\original-02\\game3-one-move.sav",
+      "bytes": 5197,
+      "sha256": "483a55c47e2fc969e2dad2b85afcd6f994b1a171d86723f17f58436630174036"
+    },
+    {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\original-02\\game4-load-only.sav",
+      "bytes": 5197,
+      "sha256": "29f27d8bacaffea426bd93fece03a974913a4a501faca5860c7d4a41f079c02d"
+    },
+    {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\original-02\\game5-controlled-move.sav",
+      "bytes": 5197,
+      "sha256": "878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime87\\original\\original-qa-before\\game0.sav",
+      "bytes": 6143,
+      "sha256": "4b9163b4cca47faaf98d77e152c23e22b16194c4688184b892d432cf38f0b20f"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime87\\original\\original-qa-before\\headquarter.sav",
+      "bytes": 4976,
+      "sha256": "63579a1459f8f78d4bff0d1d9e892a424f741ae39afc48fa29c9bcf57fc8f8f2"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime87\\original\\original-qa-before\\ad.sav",
+      "bytes": 16,
+      "sha256": "71b62da475159db55a06cba118b421baae601652b8d9fbdbd24b59625d6de82c"
+    }
+  ],
+  "host": {
+    "original_decoder_rejections": 18,
+    "isolated_load_rejections": 9,
+    "isolated_overwrite_rejections": 9,
+    "original_and_copy_bytes_preserved": true,
+    "independent_positive_control_complete_state_match": true,
+    "one_and_two_unreadable_game_slots_refused": true,
+    "two_unreadable_career_slots_refused": true,
+    "existing_one_valid_slot_recovery_retained": true
+  },
+  "android": {
+    "source_apk_sha256": "c0951d1f90952cc924140eb44691c4d642cf64eab86464bde4fab72ebc584e85",
+    "exact_qa": {
+      "source_apk_sha256": "c0951d1f90952cc924140eb44691c4d642cf64eab86464bde4fab72ebc584e85",
+      "instrumentation": "UiPlaythroughProbe",
+      "test_only": false,
+      "target_package": "org.ew4.rebuild.aiperf68",
+      "test_apk_sha256": "a371bebb390f83f4003ef0dd1719716c7cf5c2f5491e7669484b152b59d7abb9",
+      "qa_apk_sha256": "ed7985781c5c76dc94f1dd3817ac892020b09c5c978e3bbeac19e1540e6bfb70",
+      "unchanged_executable_and_asset_entries": 388,
+      "same_complete_payload": true
+    },
+    "cases": [
+      {
+        "name": "both-damaged",
+        "input_sha256": "c20a9e8d384da8265268da20d42f05d650fe4910827c9067bdd1eeb8c738051e",
+        "error_visible": true,
+        "replacement_created": false
+      },
+      {
+        "name": "original-hq-copy",
+        "input_sha256": "63579a1459f8f78d4bff0d1d9e892a424f741ae39afc48fa29c9bcf57fc8f8f2",
+        "error_visible": true,
+        "replacement_created": false
+      }
+    ],
+    "qa_restored": 11,
+    "original_preserved": 6,
+    "main_preserved": 48,
+    "stopped": true
+  },
+  "implementation_boundary": {
+    "original_battle_reader": "Read-only reference parser and diagnostic field initialization; not a profile importer",
+    "independent_game_magic": "EW4CPPS\\0",
+    "independent_career_magic": "EW4CPPC\\0",
+    "version": [
+      6,
+      11
+    ],
+    "original_data_scope": "Frozen isolated emulator records; player phone private saves not obtained",
+    "original_hq_profile": "No complete decoder/converter for current original HQ/progress; battle-only initialization cannot supply complete player career",
+    "app_scope": "org.ew4.rebuild files/career; original com.easytech.ew4 files not imported or written"
+  },
+  "retained_correction": "Initial review suspected that no readable slots would create fresh progress. The lower inspect_store already throws on any present but wholly unreadable record. Initial added tests incorrectly expected an optional result and failed on that protective exception. Expectations corrected to require rejection; no production fix was necessary.",
+  "limits": [
+    "Direct incompatibility is proven for the current implementation, not a claim that conversion is mathematically impossible.",
+    "Unknown original field semantics and their gameplay consumers remain in the existing Issue #1/#3 audit; this conclusion does not waive them.",
+    "No new APK, format change, actual player-save transfer, physical ARM64 qualification or M4/Owner signoff."
+  ],
+  "test_sources": {
+    "tests/save_game_test.cpp": "3bd69192b6edbafdb9a5191319f2184d2f57ffcf7148cbf5d1408a81ddbf869f",
+    "tests/career_test.cpp": "95cf012fd2de9390389939d70e6109742a4964aa8a84bed7fc49a2cd3985ae07"
+  },
+  "evidence": {
+    "host-red-build.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\host-red-build.log",
+      "sha256": "b756cbfe3ee5e892293f785c987c58c6798898a2e5967f628e9abf29957bdfa6"
+    },
+    "red-game.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\red-game.log",
+      "sha256": "39c380eb7884da548c7c5426e0a96cdb3c453c2040635d514bc3a1d3b82856ec"
+    },
+    "red-career.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\red-career.log",
+      "sha256": "39c380eb7884da548c7c5426e0a96cdb3c453c2040635d514bc3a1d3b82856ec"
+    },
+    "host-check-build.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\host-check-build.log",
+      "sha256": "b756cbfe3ee5e892293f785c987c58c6798898a2e5967f628e9abf29957bdfa6"
+    },
+    "checked-game.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\checked-game.log",
+      "sha256": "ae1dcd0ddd2c843f64452faf1d8d7a7af9c2f65bef31155229875b8cbe1c4eb7"
+    },
+    "checked-career.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\checked-career.log",
+      "sha256": "a5d214a423e144c2e776c1423d20094769cb9682fd17b3a42c8c8a794c614d3c"
+    },
+    "host-original-build.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\host-original-build.log",
+      "sha256": "db27289bc975d1e2eb75fc346c51a2ae6cb3cd67e1b7a979b8c2a5734aaf2f36"
+    },
+    "original-rejection.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\original-rejection.log",
+      "sha256": "fb4879e1f2066bba68ccf4106c238a9830c85997c59f6c8002fcd32170392eb3"
+    },
+    "qualify_rejection.py": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\qualify_rejection.py",
+      "sha256": "bfb9d7bfb0a71c4bf251cba900f3aa3a65acb3d6357ad0221f934e02bad3cc11"
+    },
+    "android-rejection.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\android-rejection.log",
+      "sha256": "f0432910bbfeb1c4c80feaf819317121f990fe28632d35df533a8a82f7312e81"
+    },
+    "android/result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\android\\result.json",
+      "sha256": "fc5d685cea11e3148015447aedceaa9adb6a047a5d519fb3b5d32dacc9700a15"
+    },
+    "android/both-damaged-visible.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\android\\both-damaged-visible.json",
+      "sha256": "8af911707aa1047b11a3fe8cbda1aa213412cb54545b55b1bccb81f2c81cc2c1"
+    },
+    "android/original-hq-copy-visible.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\android\\original-hq-copy-visible.json",
+      "sha256": "503b3e5f9881ee43301eefc8bc0a6b58006c101baa24c661058944d2b445b7c7"
+    },
+    "android/both-damaged-rejected.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\android\\both-damaged-rejected.png",
+      "sha256": "0a6ad3bd298ddc7376acbe065140f5753c6643540a65e8921c00e9938ef4a863"
+    },
+    "android/original-hq-copy-rejected.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime94\\android\\original-hq-copy-rejected.png",
+      "sha256": "6f6a58f1e5f2d8edefe71a680184f5f53ba14280a3d30d3879771e7b9689e4bb"
+    }
+  }
+}

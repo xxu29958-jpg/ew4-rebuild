@@ -301,6 +301,18 @@ void store_tests(const fs::path &base) {
         SaveErrorKind::commit_uncertain);
     require(load_game(uncertain, content_id, d).saved->generation == 1,
             "Uncertain commit did not resolve on reload");
+    const auto unreadable = root / "all-unreadable";
+    fs::create_directory(unreadable);
+    auto broken = first;
+    broken.back() ^= std::byte{1};
+    for (const char *name : {"slot-a.ew4save", "slot-b.ew4save"}) {
+        write_bytes(unreadable / name, broken);
+        rejects([&] { load_game(unreadable, content_id, d); }, SaveErrorKind::corrupt);
+        rejects([&] { save_game(unreadable, s, d, 0); }, SaveErrorKind::corrupt);
+        require(tools::read_file(unreadable / name) == broken,
+                "New-game write replaced unreadable progress");
+        require(!fs::exists(unreadable / "slot.pending"), "Rejected write created pending state");
+    }
     std::cout << "Two generations, corruption recovery, stale/concurrent writers, future versions, write failure "
                  "and uncertain commit passed\n";
 }
