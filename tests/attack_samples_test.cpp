@@ -66,7 +66,7 @@ void check_attack(const SavedBattle& before, const SavedBattle& after,
         }
         require(army.raw == expected, "Unexpected surviving army field change");
     }
-    require(before.battle.unresolved_116 == after.battle.unresolved_116
+    require(before.battle.item_store_records == after.battle.item_store_records
             && before.battle.unresolved_108 == after.battle.unresolved_108
             && before.battle.unresolved_44 == after.battle.unresolved_44,
             "Attack changed opaque tail sections");

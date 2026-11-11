@@ -204,7 +204,23 @@ int main(int argc, char **argv) {
                 runtime::restore_battle_entry_units(*expected.battle, f.content.definitions);
             music = "battle" + std::to_string(expected.battle->platform_random.next() % 4 + 1) + ".mp3";
         }
-        check(expected == actual, "Entry complete state or shared draw count differs");
+        if (expected != actual) {
+            std::cerr << "Entry differences: inventory=" << (expected.inventory != actual.inventory)
+                      << " campaign=" << (expected.campaign != actual.campaign)
+                      << " conquest=" << (expected.conquest != actual.conquest)
+                      << " academy=" << (expected.academy != actual.academy)
+                      << " technology=" << (expected.technology != actual.technology) << '\n';
+            if (expected.battle && actual.battle) {
+                const auto &a = *expected.battle, &b = *actual.battle;
+                std::cerr << "Battle differences: position=" << (a.position != b.position)
+                          << " rules=" << (a.battle != b.battle) << " turn=" << (a.turn != b.turn)
+                          << " headquarters=" << (a.headquarters != b.headquarters)
+                          << " shops=" << (a.item_shops != b.item_shops)
+                          << " battle_random=" << (a.battle_random.state() != b.battle_random.state())
+                          << " platform_random=" << (a.platform_random.state() != b.platform_random.state()) << '\n';
+            }
+            throw std::runtime_error("Entry complete state or shared draw count differs");
+        }
         std::cout << "Complete career states match; draws=" << count << " music=" << music << '\n';
         return 0;
     } catch (const std::exception &error) {

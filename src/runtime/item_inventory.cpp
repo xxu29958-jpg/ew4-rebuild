@@ -3,6 +3,7 @@
 #include "rules/item_action.hpp"
 #include "rules/unit_turn.hpp"
 #include "runtime/career_state.hpp"
+#include "runtime/battle_messages.hpp"
 #include <algorithm>
 #include <limits>
 #include <set>
@@ -52,6 +53,34 @@ bool equipped(const CareerState &c, int id) {
                     return true;
             }
     return false;
+}
+bool offer_available(const CareerState &c, const ItemCatalog &data, const InventorySlot &stock) {
+    if (stock.item < 0) return false;
+    return data.items.at(stock.item).consumable ? stock.quantity > 0
+                                              : bank_slot(c.inventory, stock.item) < 0 && !equipped(c, stock.item);
+}
+bool can_buy_offer(const CareerState &c, const ItemCatalog &data, const InventorySlot &stock, int price) {
+    return offer_available(c, data, stock) && stock.quantity > 0 && price > 0 &&
+           receiving_slot(c.inventory, data, stock.item) >= 0 && headquarters(c).medals >= price;
+}
+bool buy_offer(CareerState &c, const ItemCatalog &data, InventorySlot &stock, int price) {
+    if (!can_buy_offer(c, data, stock, price)) return false;
+    const int destination = receiving_slot(c.inventory, data, stock.item);
+    c.inventory.slots[destination].item = stock.item;
+    ++c.inventory.slots[destination].quantity;
+    headquarters(c).medals -= price;
+    if (data.items.at(stock.item).consumable) stock.quantity = 0;
+    return true;
+}
+bool sell_at_price(CareerState &c, const ItemCatalog &data, int item, int credit) {
+    const int slot = bank_slot(c.inventory, item);
+    if (slot < 0 || c.inventory.slots[slot].quantity <= 0) return false;
+    auto &hq = headquarters(c);
+    if (hq.medals > std::numeric_limits<int>::max() - credit)
+        throw std::overflow_error("Medal balance overflow");
+    take_one(c.inventory.slots[slot], data);
+    hq.medals += credit;
+    return true;
 }
 void update_unit(CareerState &c, CommanderTarget target, const rules::CombatDefinitions &data) {
     if (!target.unit)
@@ -183,46 +212,93 @@ bool shop_item_available(const CareerState &c, const ItemCatalog &data, int offe
     require_catalog(c, data);
     if (offer < 0 || offer >= 14)
         return false;
-    const auto &s = c.inventory.shop[offer];
-    if (s.item < 0)
-        return false;
-    return data.items.at(s.item).consumable ? s.quantity > 0
-                                            : bank_slot(c.inventory, s.item) < 0 && !equipped(c, s.item);
+    return offer_available(c, data, c.inventory.shop[offer]);
 }
 bool can_buy_item(const CareerState &c, const ItemCatalog &data, int offer) {
     if (!shop_item_available(c, data, offer))
         return false;
     const auto &stock = c.inventory.shop[offer];
-    const auto &item = data.items.at(stock.item);
-    const int slot = receiving_slot(c.inventory, data, stock.item);
-    return stock.quantity && slot >= 0 && headquarters(c).medals >= item.price;
+    return can_buy_offer(c, data, stock, data.items.at(stock.item).price);
 }
 bool buy_item(CareerState &c, const ItemCatalog &data, int offer) {
     if (!can_buy_item(c, data, offer))
         return false;
     auto &stock = c.inventory.shop[offer];
-    const auto &item = data.items.at(stock.item);
-    const int slot = receiving_slot(c.inventory, data, stock.item);
-    auto &hq = headquarters(c);
-    c.inventory.slots[slot].item = stock.item;
-    ++c.inventory.slots[slot].quantity;
-    hq.medals -= item.price;
-    if (item.consumable)
-        stock.quantity = 0;
-    return true;
+    return buy_offer(c, data, stock, data.items.at(stock.item).price);
 }
 bool sell_item(CareerState &c, const ItemCatalog &data, int id) {
     require_catalog(c, data);
-    const int slot = bank_slot(c.inventory, id);
-    if (slot < 0 || c.inventory.slots[slot].quantity <= 0)
+    if (!data.items.contains(id)) return false;
+    return sell_at_price(c, data, id, data.items.at(id).price * 60 / 100);
+}
+bool can_open_battle_shop(const CareerState &c, int location) {
+    if (!c.battle || c.inventory.content_id.empty()) return false;
+    const auto &s = *c.battle;
+    if (!s.item_shops || location < 0 || location >= static_cast<int>(s.position.tiles.size()) ||
+        s.battle.game_mode == 3 || s.battle.player_won || s.turn.prompt != rules::TurnPrompt::none ||
+        s.ai.submitted || pending_country_elimination(s) ||
+        s.position.countries.at(s.turn.current_country).ai_controlled)
         return false;
-    const int credit = data.items.at(id).price * 60 / 100;
-    auto &hq = headquarters(c);
-    if (hq.medals > std::numeric_limits<int>::max() - credit)
-        throw std::overflow_error("Medal balance overflow");
-    take_one(c.inventory.slots[slot], data);
-    hq.medals += credit;
-    return true;
+    const auto &tile = s.position.tiles[location];
+    return tile.active && tile.country == s.turn.current_country && tile.construction &&
+           tile.construction->facility == 2;
+}
+const std::array<InventorySlot, 14> &battle_shop_offers(const CareerState &c, int tile) {
+    if (c.battle && c.battle->item_shops)
+        for (const auto &shop : *c.battle->item_shops)
+            if (shop.tile == tile) return shop.offers;
+    // Original get-or-create produces an empty shelf when no BTL record exists.
+    // Viewing or selling at that shop has no stock mutation to persist.
+    static const std::array<InventorySlot, 14> empty{};
+    return empty;
+}
+BattleShopQuote quote_battle_shop_item(const CareerState &c, const ItemCatalog &data, int location, int item) {
+    require_catalog(c, data);
+    const int base = data.items.at(item).price;
+    int business = 0;
+    if (c.battle) {
+        const auto &tile = c.battle->position.tiles.at(location);
+        if (tile.country && !c.battle->position.countries.at(*tile.country).ai_controlled &&
+            tile.unit && tile.unit->commander) {
+            const auto &commander = *tile.unit->commander;
+            constexpr std::array<int, 10> nobility_business{0, 0, 0, 0, 1, 1, 2, 2, 3, 3};
+            business = std::max(nobility_business.at(commander.nobility_rank), commander.abilities[5]);
+        }
+    }
+    const auto raw_reduction = std::int64_t{base} * business * 4 / 100;
+    if (business > std::numeric_limits<int>::max() / 4 || raw_reduction > std::numeric_limits<int>::max())
+        throw std::overflow_error("Battle shop discount outside supported integer range");
+    const int reduction = static_cast<int>(raw_reduction);
+    const int discount = reduction > 0 ? business * 4 : 0;
+    const int sell_bonus = business <= 5 ? business * 4 : 0;
+    const int sell_price = business <= 5 ? base * (60 + sell_bonus) / 100 : base;
+    return {base - reduction, discount, sell_price, sell_bonus};
+}
+bool battle_shop_item_available(const CareerState &c, const ItemCatalog &data, int tile, int offer) {
+    require_catalog(c, data);
+    if (!can_open_battle_shop(c, tile) || offer < 0 || offer >= 14) return false;
+    return offer_available(c, data, battle_shop_offers(c, tile)[offer]);
+}
+bool can_buy_battle_shop_item(const CareerState &c, const ItemCatalog &data, int tile, int offer) {
+    if (!battle_shop_item_available(c, data, tile, offer)) return false;
+    const auto &stock = battle_shop_offers(c, tile)[offer];
+    const auto quote = quote_battle_shop_item(c, data, tile, stock.item);
+    return can_buy_offer(c, data, stock, quote.buy_price);
+}
+bool buy_battle_shop_item(CareerState &c, const ItemCatalog &data, int tile, int offer) {
+    if (!can_buy_battle_shop_item(c, data, tile, offer)) return false;
+    for (auto &shop : *c.battle->item_shops)
+        if (shop.tile == tile) {
+            auto &stock = shop.offers[offer];
+            const auto quote = quote_battle_shop_item(c, data, tile, stock.item);
+            return buy_offer(c, data, stock, quote.buy_price);
+        }
+    return false;
+}
+bool sell_battle_shop_item(CareerState &c, const ItemCatalog &data, int tile, int item) {
+    require_catalog(c, data);
+    if (!can_open_battle_shop(c, tile) || !data.items.contains(item)) return false;
+    return sell_at_price(c, data, item, quote_battle_shop_item(c, data, tile, item).sell_price);
 }
 bool can_equip_item(CareerState &c, const rules::CombatDefinitions &defs, const ItemCatalog &data, int id, int item) {
     require_catalog(c, data);

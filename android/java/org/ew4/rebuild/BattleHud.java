@@ -157,6 +157,8 @@ final class BattleHud extends FrameLayout {
                 groups.add("item");
             }
         }
+        if (data.optJSONObject("battleShop") != null)
+            groups.add("shop");
         String[][] definitions = {{"upgrade", "button_buildupgrade.png", "建筑升级"},
                                   {"defense", "button_builddefense.png", "修建设施"},
                                   {"fortress", "button_buildfortress.png", "修建要塞"},
@@ -166,6 +168,7 @@ final class BattleHud extends FrameLayout {
                                   {"trading", "button_trade.png", "交易所"},
                                   {"stable", "button_stable.png", "招募骑兵"},
                                   {"city", "button_city.png", "招募步兵"},
+                                  {"shop", "button_shop.png", "战场商店"},
                                   {"port", "button_dock.png", "招募舰船"},
                                   {"bar", "button_bar.png", "酒馆"},
                                   {"item", "button_items.png", "使用物品"},

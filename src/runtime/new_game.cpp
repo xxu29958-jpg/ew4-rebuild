@@ -1,15 +1,42 @@
 #include "runtime/new_game.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/morale.hpp"
+#include "reference/binary.hpp"
 
 #include <algorithm>
 #include <bit>
 #include <stdexcept>
 
 namespace ew4::runtime {
-bool restore_initial_country_commanders(GameState& game, const reference::BattleData& initial,
+namespace {
+std::vector<BattleItemShop> initial_item_shops(const reference::BattleData &initial,
+                                             const rules::CombatSnapshot &position,
+                                             const rules::CombatDefinitions &definitions) {
+    std::vector<BattleItemShop> shops;
+    for (const auto &raw : initial.item_store_records) {
+        BattleItemShop shop;
+        shop.tile = reference::binary::i32(raw, 112);
+        position.grid.require_tile(shop.tile);
+        if (!position.tiles.at(shop.tile).active)
+            throw std::invalid_argument("Battle shop outside active map");
+        for (std::size_t i = 0; i < shop.offers.size(); ++i) {
+            auto &offer = shop.offers[i];
+            offer = {reference::binary::i32(raw, i * 8), reference::binary::i32(raw, i * 8 + 4)};
+            if (!((offer.item == -1 && offer.quantity == 0) ||
+                  (definitions.items.contains(offer.item) && offer.quantity >= 0 && offer.quantity <= 1)))
+                throw std::invalid_argument("Invalid battle shop offer");
+        }
+        auto existing = std::find_if(shops.begin(), shops.end(),
+                                     [&](const auto &entry) { return entry.tile == shop.tile; });
+        if (existing == shops.end()) shops.push_back(shop);
+        else *existing = shop;
+    }
+    return shops;
+}
+} // namespace
+bool restore_initial_battle_content(GameState& game, const reference::BattleData& initial,
                                        const reference::WorldMap& world, const content::CombatCatalog& catalog) {
-    if (std::none_of(game.position.countries.begin(), game.position.countries.end(),
+    if (game.item_shops && std::none_of(game.position.countries.begin(), game.position.countries.end(),
                      [](const auto& entry) { return !entry.second.initial_commanders; })) return false;
     const auto position = content::initialize_combat_snapshot(initial, world, catalog);
     if (initial.kind != reference::PayloadKind::scenario || position.grid.width != game.position.grid.width ||
@@ -17,12 +44,16 @@ bool restore_initial_country_commanders(GameState& game, const reference::Battle
         game.bounds.left != initial.header.origin_x() || game.bounds.top != initial.header.origin_y() ||
         game.bounds.right != initial.header.origin_x() + initial.header.width() ||
         game.bounds.bottom != initial.header.origin_y() + initial.header.height())
-        throw std::invalid_argument("Initial commander roster scenario does not match saved battle");
+        throw std::invalid_argument("Initial scenario does not match saved battle");
     for (const auto& [id, country] : game.position.countries) {
         const auto& source = position.countries.at(id);
         if (country.name != source.name || country.army_country_name != source.army_country_name)
-            throw std::invalid_argument("Initial commander roster country identity does not match");
+            throw std::invalid_argument("Initial scenario country identity does not match");
     }
+    // Populate only an explicitly absent pre-shop schema. Never restock a
+    // current save or infer inventory from the battle's surviving units.
+    if (!game.item_shops)
+        game.item_shops = initial_item_shops(initial, position, catalog.definitions);
     for (auto& [id, country] : game.position.countries)
         if (!country.initial_commanders) country.initial_commanders = position.countries.at(id).initial_commanders;
     return true;
@@ -67,6 +98,7 @@ GameState new_game(const reference::BattleData &battle, const reference::WorldMa
     GameState next;
     next.content_id = std::move(content_id);
     next.position = content::initialize_combat_snapshot(battle, world, catalog);
+    next.item_shops = initial_item_shops(battle, next.position, catalog.definitions);
     next.battle = content::initialize_battle_rules(battle, mode, 1);
     if (mode == 2) {
         if (!next.position.countries.contains(chosen_country))

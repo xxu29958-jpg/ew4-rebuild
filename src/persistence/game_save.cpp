@@ -265,6 +265,8 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         auto platform = s.platform_random.state();
         a(s.content_id, s.position, s.battle, s.turn, s.headquarters, s.ai, s.bounds, random, platform.words,
           platform.rear);
+        if (a.version >= 6) a(s.item_shops);
+        else if constexpr (!std::is_const_v<T>) s.item_shops.reset();
         if constexpr (!std::is_const_v<T>) {
             s.battle_random.restore_state(random);
             s.platform_random.restore(platform);
@@ -291,6 +293,8 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
             a(s.completion);
     } else if constexpr (std::is_same_v<V, runtime::InventorySlot>)
         a(s.item, s.quantity);
+    else if constexpr (std::is_same_v<V, runtime::BattleItemShop>)
+        a(s.tile, s.offers);
     else if constexpr (std::is_same_v<V, runtime::ItemInventory>)
         a(s.content_id, s.slots, s.shop, s.shop_day, s.idle_random.words, s.idle_random.rear);
     else if constexpr (std::is_same_v<V, runtime::ConquestProgress>)
@@ -408,6 +412,18 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         require(tavern.count >= 0 && tavern.count <= 5, "Invalid saved tavern offer count");
         p.grid.require_tile(tavern.tile);
     }
+    if (s.item_shops) {
+        std::set<int> locations;
+        for (const auto &shop : *s.item_shops) {
+            p.grid.require_tile(shop.tile);
+            require(p.tiles.at(shop.tile).active && locations.insert(shop.tile).second,
+                    "Invalid or duplicate saved battle shop location");
+            for (const auto &offer : shop.offers)
+                require((offer.item == -1 && offer.quantity == 0) ||
+                            (definitions.items.contains(offer.item) && offer.quantity >= 0 && offer.quantity <= 1),
+                        "Invalid saved battle shop offer");
+        }
+    }
     if (s.ai.submitted) {
         const auto &command = *s.ai.submitted;
         require(command_kind(command.kind) && !command.instant && command.country == s.turn.current_country,
@@ -428,7 +444,7 @@ std::vector<std::byte> encode_game_save(const runtime::GameState &state, std::ui
     w.bytes.insert(w.bytes.end(), magic.begin(), magic.end());
     w(format_version, generation, state.content_id, state.position, state.battle, state.turn, state.headquarters,
       state.ai, state.bounds, state.battle_random.state(), state.platform_random.state().words,
-      state.platform_random.state().rear);
+      state.platform_random.state().rear, state.item_shops);
     w(checksum(w.bytes));
     require(w.bytes.size() <= maximum_save_bytes, "Save exceeds size limit");
     return std::move(w.bytes);
@@ -460,6 +476,8 @@ SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view ex
     PlatformRandom::State platform;
     r(state.position, state.battle, state.turn, state.headquarters, state.ai, state.bounds, battle_random,
       platform.words, platform.rear);
+    if (version >= 6) r(state.item_shops);
+    else state.item_shops.reset();
     if (!r.ended())
         corrupt("Trailing independent save bytes");
     if (!saved.generation)
@@ -594,8 +612,18 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     trailer(expected_crc);
     if (checksum(bytes.first(bytes.size() - 4)) != expected_crc)
         corrupt("Career save checksum mismatch");
-    // v9 records the frozen country commander cache; older files retain an explicit missing value.
-    Reader r(bytes.subspan(12, bytes.size() - 16), version >= 9 ? 5 : version >= 8 ? 4 : version >= 7 ? 3 : 2);
+    // Career versions contain their corresponding battle schema. Older data
+    // keeps explicit missing values for the initial roster and shop stock.
+    std::uint32_t battle_schema = 2;
+    if (version >= 11)
+        battle_schema = 6;
+    else if (version >= 9)
+        battle_schema = 5;
+    else if (version >= 8)
+        battle_schema = 4;
+    else if (version >= 7)
+        battle_schema = 3;
+    Reader r(bytes.subspan(12, bytes.size() - 16), battle_schema);
     r.career_version = version;
     SavedCareer saved{};
     saved.format_version = version;

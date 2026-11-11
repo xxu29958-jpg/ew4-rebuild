@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
     private static native String nativeDisplaySnapshot(long previousRevision);
     private final DisplaySnapshot displaySnapshot = new DisplaySnapshot();
     private static native String nativeItem(int action, int a, int b);
+    private static native String nativeBattleShop(int tile, int offer, int item, boolean selling);
     private static native String nativeConquest(int action, int value);
     private static native String nativeCampaignComplete();
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -1378,6 +1379,23 @@ public final class MainActivity extends Activity {
     private void showActions(String group) {
         if (!snapshot.has("slot"))
             return;
+        if (group.equals("shop")) {
+            if (busy || map.art == null || snapshot.optJSONObject("battleShop") == null) return;
+            final int tile = snapshot.optJSONObject("battleShop").optInt("tile");
+            if (headquartersMenu != null) headquartersMenu.dismiss();
+            headquartersMenu = HeadquartersMenu.battleShop(this, map.art, snapshot, tutorialScale(),
+                id -> label("commanders", Integer.toString(id), "将领 " + id), new HeadquartersMenu.ShopActions() {
+                    public void buy(int offer, int item) {
+                        submit(() -> nativeBattleShop(tile, offer, item, false), false);
+                    }
+                    public void sell(int item) {
+                        submit(() -> nativeBattleShop(tile, -1, item, true), false);
+                    }
+                });
+            headquartersMenu.setOnDismissListener(d -> hideSystemBars());
+            headquartersMenu.show();
+            return;
+        }
         if (group.equals("item")) {
             itemMenu = new BattleItemMenu(this, map.art, tutorialScale(), snapshot,
                                           id

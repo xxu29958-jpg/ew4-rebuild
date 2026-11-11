@@ -88,7 +88,7 @@ void payload_tests() {
         require(battle.tile_overlays[0].raw.back() == std::byte{0xa1}
                 && battle.armies[0].raw.back() == std::byte{0xb2}
                 && battle.tile_states[0].raw.back() == std::byte{0xc3}, "Known sections reordered or truncated");
-        require(std::all_of(battle.unresolved_116[0].begin(), battle.unresolved_116[0].end(), [](auto b){ return b == std::byte{0xd4}; })
+        require(std::all_of(battle.item_store_records[0].begin(), battle.item_store_records[0].end(), [](auto b){ return b == std::byte{0xd4}; })
                 && std::all_of(battle.unresolved_108[0].begin(), battle.unresolved_108[0].end(), [](auto b){ return b == std::byte{0xe5}; })
                 && std::all_of(battle.unresolved_44[0].begin(), battle.unresolved_44[0].end(), [](auto b){ return b == std::byte{0xf6}; }),
                 "Unresolved records must retain every byte and their section order");

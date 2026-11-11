@@ -11,6 +11,10 @@ import org.json.*;
 
 /** Read-only presentation of the C++ headquarters; actions return to the native queue. */
 final class HeadquartersMenu extends Dialog {
+    interface ShopActions {
+        void buy(int slot, int item);
+        void sell(int item);
+    }
     interface Actions {
         void academy();
         void inventory();
@@ -34,9 +38,10 @@ final class HeadquartersMenu extends Dialog {
     private final IntFunction<String> name;
     private final Function<String, String> scenarioName;
     private final Actions actions;
+    private final ShopActions shopActions;
     private final boolean atHome;
     private final JSONArray inspected;
-    private JSONObject hq, conquest;
+    private JSONObject hq, conquest, battleShop;
     private FrameLayout panel;
     private ScrollView inventoryScroll;
     private HorizontalScrollView regroupScroll, grantsScroll;
@@ -52,15 +57,19 @@ final class HeadquartersMenu extends Dialog {
 
     HeadquartersMenu(Context context, BattlefieldArt art, JSONObject snapshot, boolean atHome, float scale,
                      IntFunction<String> name, Function<String, String> scenarioName, Actions actions) {
-        this(context, art, snapshot, atHome, scale, name, scenarioName, actions, null);
+        this(context, art, snapshot, atHome, scale, name, scenarioName, actions, null, null);
     }
     static HeadquartersMenu inspection(MainActivity owner, BattlefieldArt art, JSONObject snapshot, float scale,
                                        IntFunction<String> name, JSONArray commander) {
-        return new HeadquartersMenu(owner, art, snapshot, false, scale, name, file -> file, null, commander);
+        return new HeadquartersMenu(owner, art, snapshot, false, scale, name, file -> file, null, commander, null);
+    }
+    static HeadquartersMenu battleShop(MainActivity owner, BattlefieldArt art, JSONObject snapshot, float scale,
+                                       IntFunction<String> name, ShopActions actions) {
+        return new HeadquartersMenu(owner, art, snapshot, false, scale, name, file -> file, null, null, actions);
     }
     private HeadquartersMenu(Context context, BattlefieldArt art, JSONObject snapshot, boolean atHome, float scale,
                              IntFunction<String> name, Function<String, String> scenarioName, Actions actions,
-                             JSONArray inspected) {
+                             JSONArray inspected, ShopActions shopActions) {
         super(context);
         owner = (MainActivity)context;
         this.art = art;
@@ -68,6 +77,7 @@ final class HeadquartersMenu extends Dialog {
         this.name = name;
         this.scenarioName = scenarioName;
         this.actions = actions;
+        this.shopActions = shopActions;
         this.atHome = atHome;
         this.inspected = inspected;
         if (inspected != null) {
@@ -76,6 +86,8 @@ final class HeadquartersMenu extends Dialog {
         }
         this.hq = snapshot.optJSONObject("headquarters");
         this.conquest = snapshot.optJSONObject("conquest");
+        this.battleShop = shopActions == null ? null : snapshot.optJSONObject("battleShop");
+        if (shopActions != null) page = 4;
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         setOnKeyListener((d, key, event) -> {
             if (key != KeyEvent.KEYCODE_BACK)
@@ -91,6 +103,13 @@ final class HeadquartersMenu extends Dialog {
     void update(JSONObject snapshot, String failure) {
         hq = snapshot.optJSONObject("headquarters");
         conquest = snapshot.optJSONObject("conquest");
+        if (shopActions != null) {
+            battleShop = snapshot.optJSONObject("battleShop");
+            if (battleShop == null) {
+                dismiss();
+                return;
+            }
+        }
         if (page == 9) grantFeedback = failure.isEmpty() ? snapshot.optString("notice")
                                                        : "领取未完成，请查看错误提示";
         busy = false;
@@ -121,7 +140,7 @@ final class HeadquartersMenu extends Dialog {
         return null;
     }
     private void back() {
-        if (page == 0 || (inspected != null && page == 1))
+        if (shopActions != null || page == 0 || (inspected != null && page == 1))
             dismiss();
         else {
             page = page == 3 ? messageReturnPage : page == 2 || page == 7 ? 1 : page == 6 ? 5 : page == 8 ? 7 : 0;
@@ -252,7 +271,7 @@ final class HeadquartersMenu extends Dialog {
         panel.setContentDescription(page == 0 ? "总部 勋章 " + hq.optInt("medals") + " 徽章 " +
                                                     hq.optInt("badges") + " 将领 " +
                                                     hq.optJSONArray("roster").length() + "/" + hq.optInt("slots")
-                                    : page == 4              ? "物品库与商店 勋章 " + hq.optInt("medals")
+                                    : page == 4              ? (shopActions == null ? "物品库与商店 勋章 " : "战场商店 勋章 ") + hq.optInt("medals")
                                     : page >= 5 || page == 3 ? title
                                                              : title + " " + description(commander()));
         surface(panel, null, 0, 0, pageWidth, pageHeight, true, c -> {
@@ -272,7 +291,8 @@ final class HeadquartersMenu extends Dialog {
         }, null);
         surface(
             panel,
-            inspected != null && page == 1                       ? "关闭将领信息"
+            shopActions != null                                 ? "返回战场"
+            : inspected != null && page == 1                     ? "关闭将领信息"
             : page == 0                                          ? "关闭总部"
             : page == 6 || (page == 3 && messageReturnPage == 5) ? "返回公主"
             : page == 7                                          ? "返回将领"
@@ -627,7 +647,7 @@ final class HeadquartersMenu extends Dialog {
         button("取消整编", "取消", "btn_common_blue.png", 195, 182, 75, 30, true, this::back);
     }
     private JSONArray offer(int slot) {
-        JSONArray offers = hq.optJSONArray("shop");
+        JSONArray offers = (battleShop == null ? hq : battleShop).optJSONArray("shop");
         for (int i = 0; i < offers.length(); ++i)
             if (offers.optJSONArray(i).optInt(0) == slot)
                 return offers.optJSONArray(i);
@@ -666,7 +686,7 @@ final class HeadquartersMenu extends Dialog {
             JSONArray offer = offer(i);
             int item = offer == null ? -1 : offer.optInt(1);
             boolean available = offer != null && offer.optInt(3) != 0;
-            itemCell(panel, item < 0 ? "空货架 " + (i + 1) : "选择商品 " + item + " 价格 " + offer.optInt(2),
+            itemCell(panel, item < 0 ? "空货架 " + (i + 1) : "选择商品 " + item + " 价格 " + offer.optInt(2) + " 货格 " + (i + 1),
                      82 + i % 7 * 49, 32 + i / 7 * 49, item, 0, buying && storeSlot == i, available,
                      item < 0 ? null : () -> {
                          buying = true;
@@ -674,7 +694,7 @@ final class HeadquartersMenu extends Dialog {
                          render();
                      });
         }
-        JSONArray slots = hq.optJSONArray("inventorySlots");
+        JSONArray slots = (battleShop == null ? hq : battleShop).optJSONArray("inventorySlots");
         inventoryScroll = new ScrollView(getContext());
         FrameLayout grid = new FrameLayout(getContext());
         inventoryScroll.addView(grid,
@@ -697,6 +717,7 @@ final class HeadquartersMenu extends Dialog {
         JSONArray selected = storeSlot < 0 ? null : buying ? offer(storeSlot) : slots.optJSONArray(storeSlot);
         final int item = selected == null ? -1 : selected.optInt(buying ? 1 : 0);
         final int price = selected == null ? 0 : selected.optInt(2);
+        final int adjustment = selected == null || battleShop == null ? 0 : selected.optInt(buying ? 5 : 3);
         surface(panel, item < 0 ? "选择商品或库存" : (buying ? "购买价格 " : "出售所得 ") + price + " 勋章", 0,
                 129, 425, 31, true, c -> {
                     art.uiImage(c, "gray_board.png", new RectF(0, 0, 425, 31));
@@ -706,23 +727,32 @@ final class HeadquartersMenu extends Dialog {
                         centered(c, "font_text_2", info.getString("name"), 0, 0, 100, Color.DKGRAY);
                         art.uiImage(c, "medals.png", new RectF(20, 17, 31, 29));
                         art.text(c, "font_char_2", Integer.toString(price), 40, 20, Color.DKGRAY);
+                        if (adjustment > 0)
+                            art.text(c, "font_text_1", (buying ? "-" : "+") + adjustment + "%", 62, 18, Color.RED);
                         art.text(c, art.textLayout("font_text_1", info.getString("description"), 223), 101, 0,
                                  Color.DKGRAY);
                     }
                 }, null);
         surface(panel, "物品库", 347, 161, 78, 98, true, c -> {
-            JSONArray buyer = commander();
-            if (buyer == null && hq.optJSONArray("roster").length() > 0)
-                buyer = hq.optJSONArray("roster").optJSONArray(0);
-            if (buyer != null)
-                art.portrait(c, buyer.optInt(0), new RectF(0, 0, 78, 78));
+            if (battleShop != null) {
+                int buyerId = battleShop.optInt("commander", -1);
+                if (buyerId >= 0) art.portrait(c, buyerId, new RectF(0, 0, 78, 78));
+            } else {
+                JSONArray buyer = commander();
+                if (buyer == null && hq.optJSONArray("roster").length() > 0)
+                    buyer = hq.optJSONArray("roster").optJSONArray(0);
+                if (buyer != null) art.portrait(c, buyer.optInt(0), new RectF(0, 0, 78, 78));
+            }
             art.uiNatural(c, "general_nameboard.png", 0, 78);
             centered(c, "font_text_2", "物品库", 0, 80, 78, Color.DKGRAY);
         }, null);
         boolean allowed = item >= 0 && (buying ? selected.optInt(4) != 0 : selected.optInt(1) > 0);
         button(buying ? "购买商品 " + item : "出售物品 " + item, buying ? "购买" : "出售",
                "button_confirm_blue.png", 348, 131, 70, 26, allowed, () -> {
-                   if (buying)
+                   if (shopActions != null) {
+                       if (buying) shopActions.buy(storeSlot, item);
+                       else shopActions.sell(item);
+                   } else if (buying)
                        actions.buy(storeSlot, item);
                    else
                        actions.sell(item);

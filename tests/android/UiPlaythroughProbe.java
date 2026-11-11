@@ -157,7 +157,7 @@ public final class UiPlaythroughProbe extends Instrumentation {
                 JSONObject source = (JSONObject)field(activity, "snapshot");
                 for (String key : new String[]{"slot", "round", "countryId", "country", "ai", "prompt",
                         "ended", "selected", "money", "industry", "food", "moves", "targets", "cards",
-                        "tavern", "eliminationPending", "campaignResult", "conquestResult"})
+                        "tavern", "eliminationPending", "campaignResult", "conquestResult", "battleShop", "headquarters", "notice"})
                     if (source.has(key)) result.put(key, source.get(key));
                 for (String key : new String[]{"busy", "visible", "starting", "aiPaused", "dialogShowing"})
                     result.put(key, field(activity, key));

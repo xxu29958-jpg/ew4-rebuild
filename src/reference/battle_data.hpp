@@ -69,7 +69,7 @@ struct BattleData {
     std::vector<TileOverlayRecord> tile_overlays;
     std::vector<ArmyRecord> armies;
     std::vector<TileStateRecord> tile_states;
-    std::vector<std::array<std::byte, 116>> unresolved_116;
+    std::vector<std::array<std::byte, 116>> item_store_records;
     std::vector<std::array<std::byte, 108>> unresolved_108;
     std::vector<std::array<std::byte, 44>> unresolved_44;
 };

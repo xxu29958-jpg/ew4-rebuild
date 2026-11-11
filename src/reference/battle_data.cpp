@@ -152,7 +152,7 @@ BattleData read_battle_data(std::span<const std::byte> bytes, PayloadKind kind) 
     for (std::size_t i = 0; i < army_count; ++i) result.armies.push_back({cursor.take<32>()});
     result.tile_states.reserve(tile_state_count);
     for (std::size_t i = 0; i < tile_state_count; ++i) result.tile_states.push_back({cursor.take<8>()});
-    result.unresolved_116 = take_records<116>(cursor, count_116);
+    result.item_store_records = take_records<116>(cursor, count_116);
     result.unresolved_108 = take_records<108>(cursor, count_108);
     result.unresolved_44 = take_records<44>(cursor, count_44);
     return result;

@@ -30,8 +30,9 @@ void prepare_battle_entry_random(GameState &game);
 // HQ objects already contain the current authoritative profile, including edits
 // made outside the battle. RNG, queued actions and saved unit flags are retained.
 void restore_battle_entry_units(GameState& game, const rules::CombatDefinitions& definitions);
-// Upgrade only absent metadata from its exact frozen scenario. Never inspect
-// surviving units to guess the original roster or overwrite an existing cache.
-bool restore_initial_country_commanders(GameState& game, const reference::BattleData& initial,
+// Upgrade absent initial commander/store data from its exact frozen scenario.
+// Older independent versions had no battle-shop purchase consumer. Existing
+// shop stock, including sold-out slots, is never replaced during this upgrade.
+bool restore_initial_battle_content(GameState& game, const reference::BattleData& initial,
                                        const reference::WorldMap& world, const content::CombatCatalog& catalog);
 } // namespace ew4::runtime

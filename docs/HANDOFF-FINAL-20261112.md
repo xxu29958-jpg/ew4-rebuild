@@ -2,6 +2,8 @@
 
 Owner于2026-11-12明确要求：“OK 这轮过了 就开新对话收尾”。phase91本轮已通过下述资格；这是接续入口，不能把本轮通过、对话迁移或创建Goal等同于全游戏完成。
 
+当前接续更新（phase93）：本页下方phase91清单为开聊时的历史现场；最新交付与下一步以STATUS首段为准。战场商店已补齐，当前主安装为`runtime93/build-v4`，SHA256 `c0951d1f90952cc924140eb44691c4d642cf64eab86464bde4fab72ebc584e85`；旧独立生涯已备份升级到格式11，主48文件保持，原版6份及QA11份记录保护核对通过。没有待续的批测任务。完整Goal仍active，继续原档兼容结论、真实能力缺口及最终M4/Owner验收；不重做已经合格的战役和征服。
+
 直接使用现有仓库 `C:/Users/Xy172/Documents/Codex/2026-11-10/4-c-v0-1-owner-2026-2/outputs/ew4-rebuild`，不复制checkout、不建worktree。按AGENTS、CONTRACT-v0.1、DECISIONS、STATUS和ACCEPTANCE执行完整目标。原生Goal全文在新对话启动指令中传递，必须原样创建并get_goal回读；不要只设“整理收尾文档”或“通过一轮”这样的较小目标。
 
 ## 现成结果

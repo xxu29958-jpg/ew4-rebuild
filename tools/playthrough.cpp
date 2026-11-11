@@ -170,7 +170,7 @@ int main(int argc, char **argv) {
             runtime::settle_campaign_battle(career, campaigns);
             runtime::settle_conquest_battle(career, conquests);
         };
-        if (std::any_of(game.position.countries.begin(), game.position.countries.end(),
+        if (!game.item_shops || std::any_of(game.position.countries.begin(), game.position.countries.end(),
                         [](const auto &entry) { return !entry.second.initial_commanders; })) {
             // Match Android's existing old-save preparation using the frozen
             // scenario identity. Never infer the initial roster from survivors.
@@ -181,7 +181,7 @@ int main(int argc, char **argv) {
                 tools::read_file(assets/career.battle_slot.substr(0, suffix+4)), reference::PayloadKind::scenario);
             const auto world = reference::read_world_map(
                 tools::read_file(assets/(initial.header.map_id()==1 ? "europe.bin" : "america.bin")));
-            runtime::restore_initial_country_commanders(game, initial, world, catalog);
+            runtime::restore_initial_battle_content(game, initial, world, catalog);
         }
         std::set<int> ignored;
         if (mode == "start" && argc == 8) {

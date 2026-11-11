@@ -82,15 +82,15 @@ std::string asset_text(const std::string &name) {
     const auto bytes = read_asset(name);
     return {reinterpret_cast<const char *>(bytes.data()), bytes.size()};
 }
-bool restore_country_commanders(runtime::GameState& state, const std::string& slot) {
-    if (std::none_of(state.position.countries.begin(), state.position.countries.end(),
+bool restore_battle_content(runtime::GameState& state, const std::string& slot) {
+    if (state.item_shops && std::none_of(state.position.countries.begin(), state.position.countries.end(),
                      [](const auto& entry) { return !entry.second.initial_commanders; })) return false;
     const auto suffix = slot.find(".btl");
     if (suffix == std::string::npos || slot.find_first_of("/\\") != std::string::npos)
         throw std::runtime_error("旧进度缺少可核对的初始关卡，原存档已保留");
     const auto initial = reference::read_battle_data(read_asset(slot.substr(0, suffix + 4)), reference::PayloadKind::scenario);
     const auto world = reference::read_world_map(read_asset(initial.header.map_id() == 1 ? "europe.bin" : "america.bin"));
-    return runtime::restore_initial_country_commanders(state, initial, world, catalog);
+    return runtime::restore_initial_battle_content(state, initial, world, catalog);
 }
 std::string json_quote(std::string_view value) {
     std::string result = "\"";
@@ -446,7 +446,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         auto initialized = *career;
         bool changed = runtime::initialize_campaign_progress(initialized, campaigns);
         if (initialized.battle)
-            changed |= restore_country_commanders(*initialized.battle, initialized.battle_slot);
+            changed |= restore_battle_content(*initialized.battle, initialized.battle_slot);
         changed |= runtime::initialize_item_inventory(initialized, items);
         changed |= runtime::initialize_conquest_progress(initialized, conquests);
         changed |= runtime::initialize_academy(initialized, academy);
@@ -597,7 +597,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             const auto archive = saves / (career->battle_slot + "-archive-" + std::to_string(career_generation));
             fs::create_directories(archive);
             auto previous = persistence::load_game(archive, pack_id, catalog.definitions);
-            if (previous.saved) restore_country_commanders(previous.saved->state, career->battle_slot);
+            if (previous.saved) restore_battle_content(previous.saved->state, career->battle_slot);
             if (previous.saved && previous.saved->state != *career->battle)
                 throw std::runtime_error("历史战斗副本已改变，换关未完成");
             if (!previous.saved)
@@ -702,7 +702,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             auto candidate = current ? loaded.saved->state
                                      : runtime::restore_career_battle(*career, loaded.saved->state);
             apply_career_random(candidate, incoming_random);
-            if (candidate.battle) restore_country_commanders(*candidate.battle, candidate.battle_slot);
+            if (candidate.battle) restore_battle_content(*candidate.battle, candidate.battle_slot);
             runtime::initialize_campaign_progress(candidate, campaigns);
             runtime::initialize_conquest_progress(candidate, conquests);
             runtime::initialize_campaign_technology(candidate, technology);
@@ -746,7 +746,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             throw std::runtime_error(loaded.interrupted_write_present ? "上次写入未完成，没有已提交进度"
                                                                       : "没有可恢复进度");
         auto candidate = std::move(loaded.saved->state);
-        restore_country_commanders(candidate, name);
+        restore_battle_content(candidate, name);
         runtime::prepare_battle_entry_random(candidate);
         runtime::restore_battle_entry_units(candidate, catalog.definitions);
         const auto music = runtime::select_battle_music(candidate);
@@ -1099,6 +1099,37 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeCam
         notice = "战役线完成奖励已保存";
     });
 }
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeBattleShop(
+    JNIEnv *env, jclass, jint tile, jint offer, jint item, jboolean selling) {
+    return guarded(env, [&] {
+        if (!career || game || selected != tile)
+            throw std::runtime_error("战场商店已变更，请重新打开");
+        player_gate();
+        auto candidate = *career;
+        bool changed;
+        if (selling) {
+            changed = runtime::sell_battle_shop_item(candidate, items, tile, item);
+        } else {
+            const auto &stock = runtime::battle_shop_offers(candidate, tile);
+            if (offer < 0 || offer >= 14 || stock[offer].item != item)
+                throw std::runtime_error("商品已变更，请重新选择");
+            changed = runtime::buy_battle_shop_item(candidate, items, tile, offer);
+        }
+        if (!changed)
+            throw std::runtime_error("无法成交，请检查货架、勋章、物品容量和商店所属方");
+        std::uint64_t written;
+        try {
+            written = persistence::save_career(career_directory, candidate, catalog.definitions,
+                                                career_generation);
+        } catch (const persistence::SaveError &error) {
+            __android_log_print(ANDROID_LOG_ERROR, "EW4Rebuild", "Battle shop save: %s", error.what());
+            throw std::runtime_error("交易保存遇到问题。请重试；若仍失败，请重新载入当前进度。");
+        }
+        career = std::move(candidate);
+        career_generation = written;
+        notice = "交易完成，物品与战场库存已保存";
+    });
+}
 extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeConquest(JNIEnv *env, jclass,
                                                                                       jint action, jint value) {
     return guarded(env, [&] {
@@ -1336,6 +1367,35 @@ std::string campaigns_json() {
     }
     return out.str() + ']';
 }
+std::string battle_shop_json() {
+    if (!career || game || !runtime::can_open_battle_shop(*career, selected)) return "null";
+    std::ostringstream out;
+    const auto &tile = career->battle->position.tiles.at(selected);
+    const int commander = tile.unit && tile.unit->commander ? tile.unit->commander->definition_id : -1;
+    out << "{\"tile\":" << selected << ",\"commander\":" << commander << ",\"shop\":[";
+    const auto &stock = runtime::battle_shop_offers(*career, selected);
+    bool first = true;
+    for (int i = 0; i < 14; ++i) {
+        if (stock[i].item < 0) continue;
+        const auto quote = runtime::quote_battle_shop_item(*career, items, selected, stock[i].item);
+        if (!first) out << ',';
+        first = false;
+        out << '[' << i << ',' << stock[i].item << ',' << quote.buy_price << ','
+            << runtime::battle_shop_item_available(*career, items, selected, i) << ','
+            << runtime::can_buy_battle_shop_item(*career, items, selected, i) << ',' << quote.buy_discount << ']';
+    }
+    out << "],\"inventorySlots\":[";
+    first = true;
+    for (const auto &slot : career->inventory.slots) {
+        if (!first) out << ',';
+        first = false;
+        const auto quote = slot.item < 0 ? runtime::BattleShopQuote{} :
+            runtime::quote_battle_shop_item(*career, items, selected, slot.item);
+        out << '[' << slot.item << ',' << slot.quantity << ',' << quote.sell_price << ',' << quote.sell_bonus << ']';
+    }
+    out << "]}";
+    return out.str();
+}
 } // namespace
 static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previous_revision) {
     try {
@@ -1552,7 +1612,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 out << ']';
             }
         }
-        out << "],\"trades\":[";
+        out << "],\"battleShop\":" << battle_shop_json() << ",\"trades\":[";
         if (human() && s.turn.prompt == TurnPrompt::none && !s.battle.player_won &&
             market_available(s.position, s.turn.current_country, selected, s.battle.game_mode)) {
             for (int offer = 0; offer < 8; ++offer) {

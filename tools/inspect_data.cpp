@@ -20,8 +20,8 @@ void print_battle(const ew4::reference::BattleData& battle) {
               << "\nTile overlays: " << battle.tile_overlays.size()
               << "\nArmies: " << battle.armies.size()
               << "\nTile states: " << battle.tile_states.size()
-              << "\nUnresolved records (116/108/44): " << battle.unresolved_116.size()
-              << '/' << battle.unresolved_108.size() << '/' << battle.unresolved_44.size() << '\n';
+              << "\nItem stores (116 bytes): " << battle.item_store_records.size()
+              << "\nOther records (108/44): " << battle.unresolved_108.size() << '/' << battle.unresolved_44.size() << '\n';
     for (const auto& army : battle.armies) {
         std::cout << "Army tile=" << army.tile_id() << " type=" << int(army.type_index())
                   << " grade=" << int(army.grade()) << " stored-strength=" << army.stored_strength()

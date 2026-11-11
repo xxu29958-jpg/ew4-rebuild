@@ -104,17 +104,18 @@ int main(int argc, char** argv) {
             for (int slot = 0; slot < 8; ++slot)
                 require(country.initial_commanders->at(slot) == 9000 + slot, "Original saved cache was recomputed from live generals");
         }
-        require(runtime::restore_initial_country_commanders(*career.battle, initial, world, catalog), "Legacy metadata was not absent");
+        require(runtime::restore_initial_battle_content(*career.battle, initial, world, catalog), "Legacy metadata was not absent");
         auto stripped = career;
+        stripped.battle->item_shops = saved.state.battle->item_shops;
         for (auto& [id, country] : stripped.battle->position.countries)
             country.initial_commanders = saved.state.battle->position.countries.at(id).initial_commanders;
         require(stripped == saved.state, "Metadata upgrade changed gameplay/HQ/RNG");
-        require(!runtime::restore_initial_country_commanders(*career.battle, initial, world, catalog), "Roster upgrade is not idempotent");
+        require(!runtime::restore_initial_battle_content(*career.battle, initial, world, catalog), "Roster upgrade is not idempotent");
         // A mismatched identity must not partially populate any cache.
         auto wrong = saved.state; wrong.battle->position.countries.at(0).name = "wrong";
         const auto unchanged = wrong;
         bool rejected = false;
-        try { runtime::restore_initial_country_commanders(*wrong.battle, initial, world, catalog); }
+        try { runtime::restore_initial_battle_content(*wrong.battle, initial, world, catalog); }
         catch (const std::invalid_argument&) { rejected = true; }
         require(rejected && wrong == unchanged, "Mismatched initial scenario was not rejected atomically");
         const auto write = [&](const runtime::CareerState& state, const std::string& name) {

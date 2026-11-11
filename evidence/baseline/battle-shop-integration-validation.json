@@ -1,0 +1,502 @@
+{
+  "schema": "ew4-battle-shop-integration/v1",
+  "phase": 93,
+  "date": "2026-11-12",
+  "base_commit": "1d8a136781f46c3979630be7cd8c6e1e930fd61c",
+  "issue": "https://github.com/xxu29958-jpg/ew4-rebuild/issues/9",
+  "independent_apk": "D:\\Codex-EW4\\20261110\\runtime93\\build-v4\\ew4-independent-dev.apk",
+  "apk_sha256": "c0951d1f90952cc924140eb44691c4d642cf64eab86464bde4fab72ebc584e85",
+  "source_hashes": {
+    "CMakeLists.txt": "75d5104ce9a06d841e45f573a57e7b2a615628f218071d444c6bd629dde793c1",
+    "android\\java\\org\\ew4\\rebuild\\AcademyMenu.java": "9957c268e977007643414b2ecac71bb6e78f0ffe5fbc890a8d9f09dbae1fa00c",
+    "android\\java\\org\\ew4\\rebuild\\ArtPreviewActivity.java": "820064f660c0e16fcc06ca8466859a2dcfa325e6c36ad6b4582ec896964e4a7b",
+    "android\\java\\org\\ew4\\rebuild\\BattleAudio.java": "452d9d0ba78cd1ed430f2da18525797242b1daface9ab06bd43862e2d8184b97",
+    "android\\java\\org\\ew4\\rebuild\\BattleEffects.java": "a86009c0a81c836dce6ef4dd16d6327dbd4cdb8a98b25667be551379fb90f899",
+    "android\\java\\org\\ew4\\rebuild\\BattlefieldArt.java": "a57d6b67415ee9f180bdf0c4b4af1689c46226dc00ed1df943d26eab2924e82f",
+    "android\\java\\org\\ew4\\rebuild\\BattleHud.java": "1b741c265a927ef563813fbdf6e133d81bace4ae86999d99fb5f6c86125e1549",
+    "android\\java\\org\\ew4\\rebuild\\BattleInspection.java": "38170af42ed41e1356dc4ff54094db72955f202e0bbae52aaaf248bc8c446edf",
+    "android\\java\\org\\ew4\\rebuild\\BattleItemMenu.java": "900d62f74dee5e235a7088186bd2b278eae350aeb3def60d3c0b0a65fc319563",
+    "android\\java\\org\\ew4\\rebuild\\BattleMessage.java": "5c5d6e821d24bc6243f68914ac669a22404407fff27bdb9c0a116c18c62acbf2",
+    "android\\java\\org\\ew4\\rebuild\\BattlePresentation.java": "30a6fdb3099408bc2d18c8b2ba4db3c9392419f6a1805ec31e16b237a5c5eeaa",
+    "android\\java\\org\\ew4\\rebuild\\BattlePurchaseMenu.java": "7b3c578a6f7487278a9112a4e4621fa3b0f0ae2c6f44c90d74c7e061d1131e5a",
+    "android\\java\\org\\ew4\\rebuild\\BitmapText.java": "bd2c376b052edef787b95bed8e5d7fe1655b9e32f93efaf0e676c57595c21073",
+    "android\\java\\org\\ew4\\rebuild\\CompletionMenu.java": "12f8a4ffbb00d68c3ef546b679071fd8db9332de3dce6260180692a0d420cd73",
+    "android\\java\\org\\ew4\\rebuild\\DisplaySnapshot.java": "4cc6068f416b51e3a5cf7045f3f251f11152fe6294358d2bf8e57f27e2246986",
+    "android\\java\\org\\ew4\\rebuild\\GameDialog.java": "8e16b65fd0d14197f020251ca65cb26201df5ea966dada5dccbc612f17b7bf6c",
+    "android\\java\\org\\ew4\\rebuild\\GameOptions.java": "97195980bb798fa4a32806e0b350254544b60660c4507a026d781e403c89106c",
+    "android\\java\\org\\ew4\\rebuild\\HeadquartersMenu.java": "06ca6e7a73a8773389af45ef892a2220a31c2d45a3e409712912c2f1ee5f587c",
+    "android\\java\\org\\ew4\\rebuild\\MainActivity.java": "ab20c2cce9317ad7d88f5ac90d1a09dbebae41f125fbab7385b9fd9501a25c70",
+    "android\\java\\org\\ew4\\rebuild\\OptionsMenu.java": "56d136eed943e5148783f77011cb5f5e984d9289590dff437f15bc22d868d2a4",
+    "android\\java\\org\\ew4\\rebuild\\OriginalArt.java": "e14a63760feabac5250266a8849c2b0f48852c5977a9f275a22773e263507469",
+    "android\\java\\org\\ew4\\rebuild\\OutcomePresentation.java": "e3d584e9063b22de9f6f832a428dbe87888a0b40d99b35c5f2e378efc333811d",
+    "android\\java\\org\\ew4\\rebuild\\PromotionMenu.java": "673305fd48ba71d813bbe68b16f98ff02f8f2f3f74a721a6b9ce61af10af7375",
+    "android\\java\\org\\ew4\\rebuild\\SaveMenu.java": "75bd4d99240c6372c45677499eeb711f7bcf16e31c1b7d20d34fc1abfc48d6e4",
+    "android\\java\\org\\ew4\\rebuild\\ScenarioMenu.java": "01410863e4268cc8114c2d23e5a506651c2cbbb93e712c922edc0b637cc18303",
+    "android\\java\\org\\ew4\\rebuild\\TechnologyMenu.java": "13c1aab008a1a5e47310784750c49e2a5897b7e8ba0630b668145a0749090a11",
+    "android\\java\\org\\ew4\\rebuild\\TutorialOverlay.java": "5e4655275e4b64d67b9af36dc9aa4599a0a6377795ed7875a70fdde6c83ead47",
+    "android\\AndroidManifest.xml": "f08f4032fcad34adee6180fc58e0f113f3066a793c3027aa9699bc7c4e0e1708",
+    "android\\native_game.cpp": "fc5bd4c8e4f0ac5d11309b4ac3380a7a98907ad943712fbc031e0cf663aeadef",
+    "android\\native_text.cpp": "3be1a0016cf5926ffa3ea357211961b2a5f25257db251475a426a99c802efa26",
+    "src\\content\\combat_catalog.hpp": "c049a7c5c6da957fbf877937420e45c65032c1d5f75a02b34f4d5bdceba7025b",
+    "src\\content\\combat_position.hpp": "1c4d1cb47b935ae5374f23552ced2bc1e962c3febda4fcc15db87eb3a6923d11",
+    "src\\persistence\\battle_slots.hpp": "129168037beb3dc8fa796d36f47840035fdea5e9065b2f9689ebf932a21a076a",
+    "src\\persistence\\game_save.hpp": "2a35065328892d076c455534ff68b8656b7b62fa4da905834e5a5dbd92dcef12",
+    "src\\persistence\\save_store.hpp": "60851e71531a12a42bbbde35a344ad759717f3143ed82385a5f3de1110455464",
+    "src\\presentation\\bitmap_text.hpp": "d28173b626478045d87ab8c20993f8e0c53f61242c3a249f4e9e396ed9b1ead0",
+    "src\\reference\\battle_data.hpp": "3e215b1d25354d0d00ef1f411d979d8e3c2b87e794117ffdc84d981ea959d8b8",
+    "src\\reference\\binary.hpp": "6270ca7462929fbf2f8ba909c7dd46fd61c90a4dcd880dac7f9201a726b6f373",
+    "src\\reference\\save_header.hpp": "d39ed4bbcb523eacfa5f768bcd7f3ff1fc2bb177ab1a9b5d0165f38633171d2e",
+    "src\\rules\\ai_execution.hpp": "ddf8072358e73f41810a5d0de1d537ce36d9a7ef4252e19894bf63d8369d0b2e",
+    "src\\rules\\ai_plan.hpp": "919aab548c216fc493a57e6493c2ad3def2a22d15a1dcc5ec38e41e19409bc42",
+    "src\\rules\\ai_production.hpp": "6dcecc0184b3d6fed89ae24504cee877e9c2526c969ea2ba92da541adce9d293",
+    "src\\rules\\ai_production_plan.hpp": "02ba563f844b9dd88870f21b18d319948dd61f390be775f22f96662f9df3fe14",
+    "src\\rules\\ai_strategy.hpp": "a3ab2218ccb0c0eb946a599c41749b17aee23c31a1fd222603e0326f5f7cc570",
+    "src\\rules\\ai_tactics.hpp": "553c9639ff260f66b83dc83d967fc4ace7727e42ecf363fd364abbae0bc44a85",
+    "src\\rules\\attack_action.hpp": "f1d5c534cc733cfecaea81a81d6c84e91d0ac352b907c4d84e8bff86cc0dc0f9",
+    "src\\rules\\attack_targets.hpp": "f255b11c7334feb7af4c2b89e647586799bd06b7ed5843759940d7f7a09998bd",
+    "src\\rules\\battle_outcome.hpp": "158013abbfea9f933b085b50cf9ed8481a8ea5d295459c17f0be41475f7662f2",
+    "src\\rules\\battle_random.hpp": "2a49f612c7d318ecc3711a405fc5969ea6f0ecaa8bc7603bf49d46464eee7426",
+    "src\\rules\\battle_turn.hpp": "be73e24eea1c2613a90ebe2b99c1d7901695fe39f2dc748e83454a95720da88c",
+    "src\\rules\\card_action.hpp": "7399481b76d44a1030d86d62e8fc47748177ecb91c5424feadc62920ab871c0e",
+    "src\\rules\\cards.hpp": "12478e799f0115be8d38fbbbf83eaa182b5e22788a82b51b8c2453b45f35ef78",
+    "src\\rules\\combat_inputs.hpp": "c58fa3968e9ddccac7c3cec7f58a73623266ffacc6a09ff9df7f5e2816516b13",
+    "src\\rules\\commander_assignment.hpp": "f102fd3f19ac3d94aeb92dec83ed3c2bf2ce0af2678da295b636ec31ace47e49",
+    "src\\rules\\commander_progression.hpp": "d10c616e6dfd155ba111a50b143d9eee89143c8911739c9999f1dc8ab6f2fe8e",
+    "src\\rules\\commander_quote.hpp": "260cd6f653acc86bc1ec465fa2461fd9645b318eb54c8861583a1dd38c18eba7",
+    "src\\rules\\country_turn.hpp": "44b216d292d0267677c98142c7508db8c9d0f89d31a72daa5cb3b978fd25c085",
+    "src\\rules\\damage.hpp": "d70b016f847b4affd7a694af8f0301384ae832b15e99c08a1cb782c5cce449c3",
+    "src\\rules\\fire.hpp": "f38fa4656e32a3f4e6035e3066d02ff581c7664a8429192dc2eecaaed8462924",
+    "src\\rules\\headquarters.hpp": "afe2ef0793b64b89cb8fb4cc24ed0cbec8acb1e8c863eac56a3b980d8bcac6aa",
+    "src\\rules\\hex_grid.hpp": "034f02670c9ab467d08793d8e4adb500a552612b749e2bc791ac1d6281937453",
+    "src\\rules\\item_action.hpp": "d86ad23c352a6d2ad7622414fb35a5e13e268235bb8a20e5dd30c0ac95c06a62",
+    "src\\rules\\morale.hpp": "3ed7dc92c01748ee421c7ae5f6ab51c1b52b78f15cdf17abdbe083faa245941e",
+    "src\\rules\\movement.hpp": "aaafb2dbde7e3745bcf07ff92de5db77730cecafb67e8b2d9cc4c3c35117fa5a",
+    "src\\rules\\movement_action.hpp": "b5444af9362b351c1fec9c5973ad62520ff8d49cf20d56ba0edfda7bfc4ae972",
+    "src\\rules\\platform_random.hpp": "fdb7f840ff8ef7ad6417130974bb1f35e97fff8ed6f9fa521d7ac73982b03450",
+    "src\\rules\\resources.hpp": "caeebd8b89c6c5ac2c736456a0da47e599b679eb4ce1946dc4c965e5e1e863de",
+    "src\\rules\\territory.hpp": "103200a0027116cc9ddf2ee86b6b08da3fe0407cde26177a70a77726ed36f2da",
+    "src\\rules\\tile_damage.hpp": "0f5875dd830013309ec6df6feb92ef969be1b940789f54d9ada77ad4723f8541",
+    "src\\rules\\trade.hpp": "c19f416cd9d31cd7abca3f43ed4d78da0a3cafc197aeb5eb9c9442fb9aac2ae9",
+    "src\\rules\\trigger_effect.hpp": "c7a592c1e91cab7b27dffa3c5fa35d11cfd7bf661602eb9d31e988e194a635ce",
+    "src\\rules\\unit_progression.hpp": "39c68e429bee2704c0d378d86ffb938b19827f728bf7a867ff7d537dfa9c90e0",
+    "src\\rules\\unit_turn.hpp": "4da4c377480726af3a64b8e5f6c5e4ee840aee1ed161270d3c2af114d1226ecc",
+    "src\\runtime\\academy.hpp": "c1e436d737cce0153462fd49cb18e20ba92a098c9f68a791e2cb3ffe43715582",
+    "src\\runtime\\achievements.hpp": "128d2e5917410b6736bed8bd660e2ce6a2f3f542d900193b3e45ecfe296996c1",
+    "src\\runtime\\battle_messages.hpp": "4cfe90bb10a007796a8b218080219974e4214901f40e31f25fd97d37b0ee3174",
+    "src\\runtime\\campaign_progress.hpp": "20f265c68b1ad29dc380df7bdb303e99e95c1ee99102e849f9e26a215fe98b6f",
+    "src\\runtime\\campaign_technology.hpp": "e0c34670e80ff38f3c85420de5678f6ba11305be659477ff3fa0f4a60113f802",
+    "src\\runtime\\career_state.hpp": "3bd22e94779b56ed99436c6cff7e26d71278d52f1baa1100d192ac505beca2ae",
+    "src\\runtime\\conquest_progress.hpp": "c5c0b7268f78af6bbc946509b18b352d5081cbd902ccc4eb533dde5414757308",
+    "src\\runtime\\game_state.hpp": "d53585793d400cb59c8c4550f7c2c7b2e21c74b440689ed6ff259a549539a356",
+    "src\\runtime\\item_inventory.hpp": "de00c8802dc46fd0c6dd3534f453a6931e52b4aa6596fe53f82526032ccee90f",
+    "src\\runtime\\item_stock.hpp": "9576a1da0079b5a552ad4e4162fb3340ca0414dde6ca386f1aad7e4ad2b99716",
+    "src\\runtime\\new_game.hpp": "14547a124062ac1d542a237737100cf18f16292ea0bd9661551262312169b264",
+    "src\\runtime\\product_grants.hpp": "f1970957405990342a8931543b931a0cfb1712bed56e8dc8e79f7a047429aa29",
+    "src\\runtime\\tutorial.hpp": "db04f199d7c59c22f3049c0706755844d0733754ba3489874c7d723d044379c6",
+    "src\\content\\combat_catalog.cpp": "0377e4c3007c0b7db3b6971383e7c92a12cc48d1cad62022c757665db33c5e54",
+    "src\\content\\combat_position.cpp": "383e77e1c1bc42e461d8b9d4c54a9b730b7f2a8543e8a36dadf4baf6b69754a2",
+    "src\\persistence\\battle_slots.cpp": "a81ac5ce9650c21cf7dfecb4a2829ebe257cce2db4d7dac92b1ea46c210838db",
+    "src\\persistence\\game_save.cpp": "cd1c30cfe2bbbff91316e640739310cf240fbec1dbdff99420968889c9a70433",
+    "src\\persistence\\save_store.cpp": "3ab794927a41b6b5ba6b3456180042e856b3cc8960f33c495d0cb4af25964639",
+    "src\\presentation\\bitmap_text.cpp": "d2ac0479af3e17401b431b602c25b80e16e2920002739ae49fe9ea37af032b79",
+    "src\\reference\\battle_data.cpp": "acc080375298e19e93b2d406123f73cf6d5d6e39970e60896ec6775b5760a06b",
+    "src\\reference\\save_header.cpp": "49ffa4205a0ca4e4e4f9664a4e4cf062337c468999a3d788dc88436fa699ce79",
+    "src\\rules\\ai_execution.cpp": "d74d7f547ea12d0c55bc1eb6ab1bbd56f3705b35cf292a54499fcc072ee56f4c",
+    "src\\rules\\ai_plan.cpp": "a713434647f68e53396bc9d5d19d0a930ccba145176e8d79adf1057b919bbca0",
+    "src\\rules\\ai_production.cpp": "4c7f0f04bf5c83ecaeb932698356c1c7bdd9f795b498e1075b168f910d004e9b",
+    "src\\rules\\ai_production_plan.cpp": "04b1723d3837d274cb9239d41049a5487b53f57554b240df1f7fb38c65972ce6",
+    "src\\rules\\ai_strategy.cpp": "211e21ce36f69d7a34f66d0e2c9a3388085547e590fbe83dc7418e321d150779",
+    "src\\rules\\ai_tactics.cpp": "478c69074ee4057b9f8a10f0b0886003500ce5961f80b6f178736146870ceb75",
+    "src\\rules\\attack_action.cpp": "8e22feda3e508d0d05f5b3687921f784130589815fda30353ccb7e82303ae175",
+    "src\\rules\\attack_targets.cpp": "ec7d875ec1513914c1c8203bd8f319665a272e4760ae6be2ff74789dd6dc616a",
+    "src\\rules\\battle_outcome.cpp": "3630d3fb0019db7e8dbc56c33f297354d0a6cf73f2035b14b21ea99294361b65",
+    "src\\rules\\battle_random.cpp": "4b763260338dd9745373199aa3056fc1448ee628b8d274732a8e14ae9e4ffa7b",
+    "src\\rules\\battle_turn.cpp": "5e2ca5489f36c15ec28d5b336ecbb55334e75ff4ac8487482b089a28852c69ec",
+    "src\\rules\\card_action.cpp": "7abb242f8700fc430efe1606317549d52e727ddd7f0a8e81db1e9b691969fa0c",
+    "src\\rules\\cards.cpp": "50e79c1e9da19001ffeff02ddcbf98996b57fb5f6e898dfaee4a795c6d26799c",
+    "src\\rules\\combat_inputs.cpp": "790337b75f2a432cfe83604b7e9afd3e7761c41c04f3cf8c928f540043839a7a",
+    "src\\rules\\commander_assignment.cpp": "cd96495e7220227f6793c3ceeba432bf5c1bb126fa62c3949940249964ef18b1",
+    "src\\rules\\commander_progression.cpp": "528c37a0d348b8e4c466add84ad3ef6c96f0ddbd29f81b01fe772b3d051b339c",
+    "src\\rules\\commander_quote.cpp": "8d5e09e76b5bc586199d2b5dd391bf3286da89f9e86e63f87271631fd51ba0de",
+    "src\\rules\\country_turn.cpp": "4419c8c5717ac6928cd37fc2e0b818f40ecec7ab7cfe92b35ad365025fb78c86",
+    "src\\rules\\damage.cpp": "65981edfb8e110fd9789e1c9b3604bee9b2b6f43519f04bd108854175af84952",
+    "src\\rules\\fire.cpp": "594c8a6ac518808db3bb80c0bb280a01934d5dfd5bb43a857b93058fec4cd1bd",
+    "src\\rules\\headquarters.cpp": "02732f8942f22e75d77fe0ccb304d2276543d0fc8f00bd6567670173473384bb",
+    "src\\rules\\hex_grid.cpp": "03ec98ef80cbf767caa1defd606eb02c76bb47b0db69c051512750fc8871dc2b",
+    "src\\rules\\item_action.cpp": "a65865ee8c001ca7968ace0f9d9386d072d7f4b07d08ed35bb9d9346ecc1f3d8",
+    "src\\rules\\morale.cpp": "769fce731567ec5c55b0e053fccceec6182d1765b6c4dc98a123c11aaa4edbb4",
+    "src\\rules\\movement.cpp": "615d3849c055e457c7ab46ab45ec777c6ce5389fa793fe4d76770683b1e9bf29",
+    "src\\rules\\movement_action.cpp": "698c1338bdac196e3b44d43c12dfca354334a09f44d6a6f6d5625624b19bd1ba",
+    "src\\rules\\platform_random.cpp": "835f51e36dd957806102ddc76f9fa3c13416cf6f9701a71474c60e8e9296a11e",
+    "src\\rules\\territory.cpp": "cdeed396c6bbbfae8923e287dd262cb9aff308ee4e7382b046e2d022de809d28",
+    "src\\rules\\tile_damage.cpp": "a28e023d4351410eac5cfca7dfeb58201f4ffa099f0ba753c33941a555d601d6",
+    "src\\rules\\trade.cpp": "068d395f179e924c2af6885ed10c1066f2755a102e2b21e32d2ce2a64fbe4bf5",
+    "src\\rules\\trigger_effect.cpp": "919c62b8be9f463006750d393a063a84e9e62a3af077480a989e15cf43989811",
+    "src\\rules\\unit_progression.cpp": "f64705d09dfe69fcb26fdbb57302f454dc09a2ae5cc9beee419e669105f0bd0a",
+    "src\\rules\\unit_turn.cpp": "dfa6f8ef93989ef5ed59423bb819de17558c614bdcf82e7e1d19e0343edd5688",
+    "src\\runtime\\academy.cpp": "bb399a05d8c0a2225ff515a890b1929d61f005ec74fafd5b491ade55fff1604e",
+    "src\\runtime\\achievements.cpp": "f90a648e6857cfb83012e18bc074c3b00ed021fb46c6c5f56562be56c69a5e95",
+    "src\\runtime\\battle_messages.cpp": "47e688cffc2f9911484da4dcafa8d85abaa4082839f6e8724cf69719c7819e9a",
+    "src\\runtime\\campaign_progress.cpp": "b60680627044bd4af7a37268360b7c15c7800ba6077a2c9695ee29b7a973ec5e",
+    "src\\runtime\\campaign_technology.cpp": "3fe49e86a87c18c39f30727e0f0e9b7521ec74f4b4a87611235483e889d73aac",
+    "src\\runtime\\career_state.cpp": "61cecd13b3ca9692e4853404414fb9d66578beab106f4a109ef8dd62e5df5414",
+    "src\\runtime\\conquest_progress.cpp": "5d4003b8a34ed68be37593aa955ae3e4a9f628acf2327cf52b08534d23fc4161",
+    "src\\runtime\\item_inventory.cpp": "5a4370b42940f886f600fd263cbcc7d2ac6150abd7a5ab7edd116ef70d50f01b",
+    "src\\runtime\\new_game.cpp": "026072a5ac19a3ee41bb8eebb693d45f5cb630d93d775f0ad2abf4c1aec1154a",
+    "src\\runtime\\product_grants.cpp": "6a0136cfd3434aee927367d0bd7f15fd41ed712a8cceef99a7f7a94b69bc3f60",
+    "src\\runtime\\tutorial.cpp": "6f63da68a421921ed0577f109009d3bffb1782c197c7419d0c366e25d01e95af",
+    "tools\\build_android.py": "476f4d4e5d3167bde16f903b83894f373b7764d442d0401904a4803d0b8caf9c",
+    "tools\\presentation_assets.py": "c99ff5e3f4f5f0ae2ef82b48da79f10cedfc09245e7a172a22805cedc8d35019",
+    "tools/art_assets.py": "8298f3ef6b78fbd6d8c978661396cb179c1d26023627975c55e077c3ed5a0ac7",
+    "tools/apk_archive.py": "c0730a42c8d116b6417b2b929c12ece6014f3da2fe39f09c3dbf2403b4e733bf",
+    "artwork/bindings.json": "b5a9eded3c50b6ff9cdfaeaf2564b9a261775f0352d436ef254978c7c88d0129"
+  },
+  "exact_payload_qa": {
+    "source_apk_sha256": "c0951d1f90952cc924140eb44691c4d642cf64eab86464bde4fab72ebc584e85",
+    "instrumentation": "UiPlaythroughProbe",
+    "test_only": false,
+    "target_package": "org.ew4.rebuild.aiperf68",
+    "test_apk_sha256": "a371bebb390f83f4003ef0dd1719716c7cf5c2f5491e7669484b152b59d7abb9",
+    "qa_apk_sha256": "ed7985781c5c76dc94f1dd3817ac892020b09c5c978e3bbeac19e1540e6bfb70",
+    "unchanged_executable_and_asset_entries": 388,
+    "same_complete_payload": true
+  },
+  "original": {
+    "library_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+    "source_ui": "phase92 retained real signed 1.4.50(27) Toulon shop observations",
+    "quote_cases": 702,
+    "transaction_cases": 10,
+    "method": "Frozen original functions in isolated x86_64 process with controlled objects; no patched callees",
+    "shop_nobility_business": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      2,
+      2,
+      3,
+      3
+    ],
+    "separate_from_resource_market": true
+  },
+  "implementation": {
+    "battle_store_records": 151,
+    "loaded_offline_scenarios": 95,
+    "normal_campaign_files": 86,
+    "retained_historical_campaign_files": 1,
+    "game_format": 6,
+    "career_format": 11,
+    "ownership": "Battle owns store stock; career owns bank/HQ; transaction commits both in one saved candidate",
+    "legacy": "Absent pre-shop state initialized from exact frozen scenario; old bytes backed up before rotation; existing stock never restocked"
+  },
+  "validation": {
+    "source_matrix": true,
+    "host_regressions": 36,
+    "headquarters_original_regressions": 17,
+    "android_api": 36,
+    "android_runtime_abi": "x86_64",
+    "arm64": "Build and dependency inspection only",
+    "initial_balance": 350,
+    "bought_balance": 336,
+    "sold_balance": 346,
+    "actual_ui_save_failure_and_retry": true,
+    "full_career_after_transaction": true,
+    "full_career_after_cold_entry": true,
+    "sold_out_slot_disabled": true,
+    "second_duplicate_offer_retained": true,
+    "observed_window_sizes": [
+      [
+        640,
+        320
+      ],
+      [
+        720,
+        1280
+      ]
+    ],
+    "main_upgrade": {
+      "apk_sha256": "447e8b9f4e459a654cd4d7160cda40d4f2d6b1c3281118b956acc64db979b8d2",
+      "original_files_unchanged": true,
+      "protected_count": 46,
+      "unchanged": 45,
+      "active_record_changes": [
+        "/data/user/0/org.ew4.rebuild/files/career/slot-a.ew4save"
+      ],
+      "old_bytes_preserved": [
+        "/data/user/0/org.ew4.rebuild/files/career/format-v10-generation-223.ew4save",
+        "/data/user/0/org.ew4.rebuild/files/career/format-v10-generation-224.ew4save"
+      ],
+      "whole_career_expected_match": true,
+      "main_menu_visible": true,
+      "battle_not_entered": true
+    },
+    "protected_main_records_now": 48,
+    "restoration": {
+      "qa_files_restored": 11,
+      "original_files_unchanged": 6,
+      "temporary_test_records_removed": [],
+      "qa_and_observers_stopped": true,
+      "display": "Physical size: 320x640"
+    },
+    "main_final_update": {
+      "apk_sha256": "c0951d1f90952cc924140eb44691c4d642cf64eab86464bde4fab72ebc584e85",
+      "previous_apk_sha256": "447e8b9f4e459a654cd4d7160cda40d4f2d6b1c3281118b956acc64db979b8d2",
+      "protected_count": 48,
+      "all_protected_bytes_unchanged": true,
+      "main_menu_visible": true,
+      "battle_not_entered": true,
+      "schema_migration": "Completed on v3; no further changes"
+    },
+    "final_full_ui_repeat": "android-readable: final v4 failure/retry, buy/sell, whole-career and cold-entry checks passed",
+    "additional_window_reuse": {
+      "measured_build": "v3",
+      "size": [
+        720,
+        1280
+      ],
+      "final_build": "v4",
+      "assets_and_dex_entries_byte_identical": 386,
+      "rationale": "Only save-schema version selection was expanded into readable branches; final v4 repeated actual transaction and cold-entry UI at 640x320"
+    }
+  },
+  "retained_failures": [
+    "Initial host build used an absent test write helper and missed a renamed tool caller; corrected before successful build.",
+    "Initial shop fixture was still waiting on opening dialogue and correctly rejected entry; test now acknowledges actual prompts.",
+    "Initial UI fixture first boot initializes academy and consumes platform draws; old cold-entry comparison failed only on RNG. Same accepted entry matches initialized-stream contract, and final initialized fixture passes cold-entry comparison.",
+    "First main UI dump had not produced a file; read-only retry succeeded without replaying installation or launch.",
+    "ADB server restart interrupted main hash readback; resumed reads confirmed all protected files and complete migrated career.",
+    "Additional-window metadata incorrectly declared landscape. Retained PNG proves 720x1280 portrait; corrected record preserves original declaration. No 1280x720 qualification."
+  ],
+  "limits": [
+    "Original direct force-stop can lose separately persisted HQ changes. Independent transactions retain the existing atomic durable-save contract; this behavioral difference remains explicit for final acceptance.",
+    "Original duplicate equipment UI availability cache may remain stale after buying another slot. Independent ownership-derived eligibility refuses duplicates; underlying original bank also refuses them.",
+    "All 95 offline scenarios loaded with 151 shop records; actual shop UI tested at Toulon 2783, not every shop.",
+    "No final-candidate P95, clean-cache/cross-machine build, physical ARM64 runtime or full M4/Owner acceptance asserted.",
+    "Current full Goal remains active; this receipt closes only the battlefield shop integration gap."
+  ],
+  "evidence": {
+    "source-shop.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\source-shop.json",
+      "sha256": "65db8e370c7d6babd9ceb506a47c33e8a3f2252b39a056e3662a0d195649d0c8"
+    },
+    "source-shop.txt": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\source-shop.txt",
+      "sha256": "783cd7559b051a210a9c7535c9734bdb31e76131e1a7494d9062b7dcef648f4e"
+    },
+    "reference_shop.cpp": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\reference_shop.cpp",
+      "sha256": "6143afbc6ee4a2a61dac97219793468a1ddf0f971c4f98faf6a8d9455d8fec83"
+    },
+    "nobility-business.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\nobility-business.json",
+      "sha256": "2f8605a7ab085078fccda564fd24aec51118d0f97889e0ba6dd1ee21288cdf62"
+    },
+    "host-build-final.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\host-build-final.log",
+      "sha256": "96a774b33c6322d8fa891f7fbad7a8dc0a7a42b4e567a477b263fc698f04656f"
+    },
+    "shop-test-v3.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\shop-test-v3.log",
+      "sha256": "925825bfa741dc598b0f4fb519f049aa2e8d07d9d55dc62b3a5204324738b62a"
+    },
+    "ctest-final.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\ctest-final.log",
+      "sha256": "da7bbceca27b22ebfa07bd8261b69599c453226b1f53591d49a61ff49379e0fd"
+    },
+    "hq-reference-regression.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\hq-reference-regression.log",
+      "sha256": "2c277e5c7be2422d405e42409eb3142dab9656d668a6e2af243b78e46b191c4e"
+    },
+    "build-v3/build-manifest.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\build-v3\\build-manifest.json",
+      "sha256": "dff3a3bf129b4cb891040ae5cf3eef729aea159b09296b7a22add3657a0143f2"
+    },
+    "ui-v3/identity.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\ui-v3\\identity.json",
+      "sha256": "586ef5ae5d63ca5d7cc649fae99b824461d63b264a8bcb5aad001568abb00ffc"
+    },
+    "android-final/first-entry.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-final\\first-entry.log",
+      "sha256": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b"
+    },
+    "android-final/failed-buy-state.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-final\\failed-buy-state.log",
+      "sha256": "56042a13ac394fcd510d6bc0cc515624557b63b93a4822e26498a430d48a942b"
+    },
+    "android-final/failed-buy.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-final\\failed-buy.json",
+      "sha256": "8ac0662cc873db044c41fbb40a22a4ee461e99c138e447c16d49a55a5f6c6076"
+    },
+    "android-final/whole-career-buy-sell.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-final\\whole-career-buy-sell.log",
+      "sha256": "56042a13ac394fcd510d6bc0cc515624557b63b93a4822e26498a430d48a942b"
+    },
+    "android-final/cold-entry.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-final\\cold-entry.log",
+      "sha256": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b"
+    },
+    "android-final/cold-sold-out.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-final\\cold-sold-out.json",
+      "sha256": "3ef22ee56536e7833d3563a46e59b67e90233f58b4ed2c49a091506ecdaf4df5"
+    },
+    "android-final/wide-result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-final\\wide-result.json",
+      "sha256": "be9ce4d08e3b23ca12715506816ceb52db7e82e20f43af2e4b5761f673f4f18a"
+    },
+    "android-final/wide-readonly-state.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-final\\wide-readonly-state.log",
+      "sha256": "56042a13ac394fcd510d6bc0cc515624557b63b93a4822e26498a430d48a942b"
+    },
+    "android-final/restoration.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-final\\restoration.json",
+      "sha256": "d37b0809e7954d0dbd3f29f859c746d3918d8552b8dd519dd7c62d90a75d4634"
+    },
+    "main/complete-upgrade.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\main\\complete-upgrade.log",
+      "sha256": "56042a13ac394fcd510d6bc0cc515624557b63b93a4822e26498a430d48a942b"
+    },
+    "main/result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\main\\result.json",
+      "sha256": "b1e5a4ba7a0f657f8b0475f02c1a29f6938bbb75595dfa9320c63f32fc889456"
+    },
+    "main-protected-after.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\main-protected-after.json",
+      "sha256": "76888d7a137780e6dce613e1629a2e8c35346b1e17b420bb7111403e9046a535"
+    },
+    "main/home.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\main\\home.png",
+      "sha256": "104b2a7f25f97704545bbb0450595d0f024ddde952fce11c54a23844d6a33f94"
+    },
+    "android-final/sold.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-final\\sold.png",
+      "sha256": "9d8e63908715e6cb3770cae680adef4e3c2d0cd636106afd33c384acbc2ceb5d"
+    },
+    "android-final/wide-quote.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-final\\wide-quote.png",
+      "sha256": "9fcd27c553d7f29ed86bfa997871620cd986510ca35320460f048fd67e70d1b5"
+    },
+    "host-build-v1.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\host-build-v1.log",
+      "sha256": "cef0c208c56cbdefac2b822a1cab66f2b8e7ed1aff67efe12a154fab2f143bd1"
+    },
+    "shop-test-v1.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\shop-test-v1.log",
+      "sha256": "e90c1911e20c392733da03cdc70da44588f5357a3d62d10a6cdb56b2289a1440"
+    },
+    "entry-diagnosis.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\entry-diagnosis.log",
+      "sha256": "043af542b426b38fdc057171c1262780125bee1d64b0420be7581cb64d6cf8a5"
+    },
+    "entry-initialized-stream.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\entry-initialized-stream.log",
+      "sha256": "1e87ecd541050ffd1c82f162fc54b763d6dcb61445e920aaf2d33d9d86fcadf1"
+    },
+    "main-upgrade.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\main-upgrade.log",
+      "sha256": "69197776f334a3e00150999a7200019b8d433b6794e4022282bab1c497e82572"
+    },
+    "main-finish.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\main-finish.log",
+      "sha256": "1134e71518d40a6902b3256cdbc3de7a4a93f16d39772741ad3cdff43960158f"
+    },
+    "main-receipt.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\main-receipt.log",
+      "sha256": "9d2d85a41d3ccb7512562ca7eabcbf645c11c603a3590c3bbaf033d832833898"
+    },
+    "android-final/wide-result-declared.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-final\\wide-result-declared.json",
+      "sha256": "9621ab63b0b7744b1f510925b84db27a5b01d8a9bcb90bb7e4b83515d4813b52"
+    },
+    "receipt-v3.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\receipt-v3.json",
+      "sha256": "d3fbc103145398d3af02beab33f991a27836b92b991a175ebf80ce1c8ade6494"
+    },
+    "build-v4/build-manifest.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\build-v4\\build-manifest.json",
+      "sha256": "da2f87c38c0e5dd38bcee82c42b4eef07b3d5703b490236b7bc6ce06cc50e669"
+    },
+    "ui-v4/identity.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\ui-v4\\identity.json",
+      "sha256": "4c1b495dc7ef76f3e994dff244971e7eca435931c136ba5063bc93881602c529"
+    },
+    "host-build-readable.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\host-build-readable.log",
+      "sha256": "a89c1b186ead2d410ec91b6a1dcab8a5c6a59eb16cdbf68f04b37efcbb84e275"
+    },
+    "ctest-readable.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\ctest-readable.log",
+      "sha256": "66c004da14624771e6cfd777c5b2c2480221814f23f0d071dd9a27d0c6bdb663"
+    },
+    "shop-test-readable.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\shop-test-readable.log",
+      "sha256": "925825bfa741dc598b0f4fb519f049aa2e8d07d9d55dc62b3a5204324738b62a"
+    },
+    "readable-ui.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\readable-ui.log",
+      "sha256": "68a8906ed03cef3f683bb48a4a2133146ce283570a4978c67d97f1cacdedce53"
+    },
+    "ui_transact-readable.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\ui_transact-readable.log",
+      "sha256": "daf4a8e3fa9ba2365ae7f56e74a2d878c2ce7a6c5f3e21c9d38553c39f3cc0ce"
+    },
+    "ui_retry_sell-readable.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\ui_retry_sell-readable.log",
+      "sha256": "c7ed6bfbf36247220c9ae0c89aa08a5eaa0e8e5200f468112c5d776d50fc0652"
+    },
+    "ui_cold-readable.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\ui_cold-readable.log",
+      "sha256": "96de3a29d617efd4a9c33ff2fd0e2baf5dd3d51800a509ebaa5b34682878e0ae"
+    },
+    "android-readable/first-entry.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-readable\\first-entry.log",
+      "sha256": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b"
+    },
+    "android-readable/failed-buy-state.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-readable\\failed-buy-state.log",
+      "sha256": "56042a13ac394fcd510d6bc0cc515624557b63b93a4822e26498a430d48a942b"
+    },
+    "android-readable/failed-buy.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-readable\\failed-buy.json",
+      "sha256": "acc7c03a5a4f642f87ec31a00f7b925aa9327cc1c8f5b05552331aecf39262bc"
+    },
+    "android-readable/whole-career-buy-sell.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-readable\\whole-career-buy-sell.log",
+      "sha256": "56042a13ac394fcd510d6bc0cc515624557b63b93a4822e26498a430d48a942b"
+    },
+    "android-readable/cold-entry.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-readable\\cold-entry.log",
+      "sha256": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b"
+    },
+    "android-readable/cold-sold-out.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-readable\\cold-sold-out.json",
+      "sha256": "0220b9654cb25b3ddd73a5e57e4a1762b8565ea23a53fc72b96cd104646dccba"
+    },
+    "android-readable/restoration.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-readable\\restoration.json",
+      "sha256": "d37b0809e7954d0dbd3f29f859c746d3918d8552b8dd519dd7c62d90a75d4634"
+    },
+    "android-readable/sold.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\android-readable\\sold.png",
+      "sha256": "ac88ed0fb1bfe0773cd3b955472ca28b0cf2f1b169455a06ded4eac7171e5bd2"
+    },
+    "main-v4/result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\main-v4\\result.json",
+      "sha256": "a2ae68ed949234a943d0943060acee7db3754104973eb5d7278fd674a31b0296"
+    },
+    "main-v4/protected-before.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\main-v4\\protected-before.json",
+      "sha256": "76888d7a137780e6dce613e1629a2e8c35346b1e17b420bb7111403e9046a535"
+    },
+    "main-v4/protected-after.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\main-v4\\protected-after.json",
+      "sha256": "76888d7a137780e6dce613e1629a2e8c35346b1e17b420bb7111403e9046a535"
+    },
+    "main-v4/home.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime93\\main-v4\\home.png",
+      "sha256": "104b2a7f25f97704545bbb0450595d0f024ddde952fce11c54a23844d6a33f94"
+    }
+  },
+  "final_readability_change": "Expanded nested schema-version ternaries into explicit if/else; preserved v3 migration evidence and repeated final v4 host and Android qualification"
+}

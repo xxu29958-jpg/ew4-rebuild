@@ -107,7 +107,7 @@ int main(int argc, char** argv) {
             require(exploratory.battle.armies[i].raw == moved.battle.armies[i].raw,
                     "Repeated move from original slot 2 produced a different army record");
         }
-        require(control.battle.unresolved_116 == moved.battle.unresolved_116
+        require(control.battle.item_store_records == moved.battle.item_store_records
                 && control.battle.unresolved_108 == moved.battle.unresolved_108
                 && control.battle.unresolved_44 == moved.battle.unresolved_44, "Move changed opaque sections");
         std::cout << "PASS: load-only reproduces four strength losses; isolated move changes tile 2703->2702, byte13 4->0, ownership -1->France; no movement health loss\n";

@@ -36,12 +36,13 @@ int main(int argc, char **argv) {
     auto load = [&](const fs::path &path) {
       auto state = persistence::decode_career_save(tools::read_file(path), pack,
                                                    profile, catalog.definitions).state;
-      if (state.battle && std::any_of(state.battle->position.countries.begin(), state.battle->position.countries.end(),
-                                      [](const auto& entry) { return !entry.second.initial_commanders; })) {
+      if (state.battle && (!state.battle->item_shops ||
+                          std::any_of(state.battle->position.countries.begin(), state.battle->position.countries.end(),
+                                      [](const auto& entry) { return !entry.second.initial_commanders; }))) {
         const auto file = state.battle_slot.substr(0, state.battle_slot.find(".btl") + 4);
         const auto initial = reference::read_battle_data(tools::read_file(assets / file), reference::PayloadKind::scenario);
         const auto world = reference::read_world_map(tools::read_file(assets / (initial.header.map_id() == 1 ? "europe.bin" : "america.bin")));
-        runtime::restore_initial_country_commanders(*state.battle, initial, world, catalog);
+        runtime::restore_initial_battle_content(*state.battle, initial, world, catalog);
       }
       return state;
     };
@@ -59,7 +60,7 @@ int main(int argc, char **argv) {
         require(persistence::save_game(folder, prior.state, catalog.definitions, prior.generation) == prior.generation + 1,
                 "Older battle could not migrate");
         const auto restored = persistence::load_game(folder, pack, catalog.definitions);
-        require(restored.saved && restored.saved->format_version == 5 && restored.saved->state == prior.state,
+        require(restored.saved && restored.saved->format_version == persistence::current_game_format && restored.saved->state == prior.state,
                 "Migration changed historical battle state");
         const auto backup = folder / ("format-v" + std::to_string(prior.format_version) + "-generation-" +
                                       std::to_string(prior.generation) + ".ew4save");

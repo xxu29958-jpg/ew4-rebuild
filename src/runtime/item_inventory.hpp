@@ -1,14 +1,11 @@
 #pragma once
 #include "rules/combat_inputs.hpp"
 #include "rules/platform_random.hpp"
+#include "runtime/item_stock.hpp"
 #include <istream>
 
 namespace ew4::runtime {
 struct CareerState;
-struct InventorySlot {
-    std::int32_t item = -1, quantity = 0;
-    bool operator==(const InventorySlot &) const = default;
-};
 struct ItemInventory {
     std::string content_id;
     std::array<InventorySlot, 28> slots = [] {
@@ -39,6 +36,17 @@ bool shop_item_available(const CareerState &, const ItemCatalog &, int offer);
 bool can_buy_item(const CareerState &, const ItemCatalog &, int offer);
 bool buy_item(CareerState &, const ItemCatalog &, int offer);
 bool sell_item(CareerState &, const ItemCatalog &, int item);
+struct BattleShopQuote {
+    int buy_price, buy_discount, sell_price, sell_bonus;
+    bool operator==(const BattleShopQuote &) const = default;
+};
+bool can_open_battle_shop(const CareerState &, int tile);
+const std::array<InventorySlot, 14> &battle_shop_offers(const CareerState &, int tile);
+BattleShopQuote quote_battle_shop_item(const CareerState &, const ItemCatalog &, int tile, int item);
+bool battle_shop_item_available(const CareerState &, const ItemCatalog &, int tile, int offer);
+bool can_buy_battle_shop_item(const CareerState &, const ItemCatalog &, int tile, int offer);
+bool buy_battle_shop_item(CareerState &, const ItemCatalog &, int tile, int offer);
+bool sell_battle_shop_item(CareerState &, const ItemCatalog &, int tile, int item);
 // Eligibility and execution share the same rules; queries do not change state.
 bool can_equip_item(CareerState &, const rules::CombatDefinitions &, const ItemCatalog &, int commander, int item);
 bool can_unequip_item(CareerState &, const ItemCatalog &, int commander, int slot);
