@@ -1,0 +1,209 @@
+{
+  "schema": "ew4-android-conquest-timing/v1",
+  "parent_commit": "35ab6e2bf9799d6f0429940beaf272e46473e661",
+  "qualification": "Normal menu start and one complete AI round with accelerated presentation waits; NOT complete conquest, ordinary-timing performance or M4.",
+  "device": {
+    "serial": "emulator-5586",
+    "avd": "EW4AudioQA_20261110",
+    "api": 36,
+    "abi": "x86_64"
+  },
+  "input": {
+    "qa_apk_sha256": "13922e3ec075f150049e3da71a2e6844b7cfbcd1fdfb479fbe310b20fef1461e",
+    "prior_career": "D:\\Codex-EW4\\20261110\\runtime71\\mantua-menu\\slot-a.ew4save",
+    "driver_pid": 45680,
+    "save_injection": false,
+    "fast_display_default": false
+  },
+  "game_apk_unchanged": true,
+  "scenario": "conquest6.btl",
+  "human_country": 12,
+  "human_label": "阿尔及利亚",
+  "actual_menu_start": true,
+  "save_injection": false,
+  "entry": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime72\\conquest-entry\\slot-b.ew4save",
+    "bytes": 244901,
+    "sha256": "d8b418d0f9903747ebd3c93dfa97fb697f5a1cec56550161697ac2c40a00be06"
+  },
+  "accepted_inputs": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime72\\algeria-accepted.tsv",
+    "bytes": 108,
+    "sha256": "52a673b87c60211553525e75fec9e5455713c0f6b21466c1d3fd9966d8725d2d"
+  },
+  "initial_and_first_round_entire_career_equal": true,
+  "final_career": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime72\\final-career\\slot-b.ew4save",
+    "bytes": 245331,
+    "sha256": "f1877ae99ded7473a9355e63069e08b00ce851c0667b98b4998859825d62d690"
+  },
+  "final_display": {
+    "slot": "@career",
+    "round": 2,
+    "countryId": 12,
+    "country": "阿尔及利亚",
+    "ai": false,
+    "prompt": 0,
+    "ended": -1,
+    "selected": -1,
+    "money": 182,
+    "industry": 82,
+    "food": 528,
+    "moves": [],
+    "targets": [],
+    "cards": [],
+    "tavern": [],
+    "eliminationPending": false,
+    "busy": false,
+    "visible": true,
+    "starting": false,
+    "aiPaused": false,
+    "dialogShowing": false,
+    "presenting": false,
+    "fastDisplay": false,
+    "shortenedAnimations": 70,
+    "shortenedAiDelays": 444
+  },
+  "timing": {
+    "scope": "Test instrumentation only; default off; requeues only existing animation-completion and AI-delay callbacks.",
+    "native_commands_called_directly": false,
+    "game_state_or_random_stream_written": false,
+    "input_and_guard_paths": "Real controls, unchanged production callbacks and save/render/AI guards.",
+    "ordinary_timing_restored": true,
+    "driver_stopped": true,
+    "normal_animations_evidence_reused": "phase70 Italy and phase71 Mantua on identical game payload.",
+    "full_conquest_comparison_still_required": true
+  },
+  "planning": {
+    "device_entry_differs_from_phase71_planning_input": true,
+    "bounded_trials": {
+      "algeria-device-passive": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime72\\algeria-device-passive.log",
+        "bytes": 6252,
+        "sha256": "33a7b3a593f9b2f1f1277208b778d10dada0ead7cadb6593777f136be2af0911"
+      },
+      "algeria-round2-advisor1": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime72\\algeria-round2-advisor1.log",
+        "bytes": 6219,
+        "sha256": "6091fd8ac2b5a06c6fa6ba28fdb33d4b7347d9e44a59be43949f6511de31d674"
+      },
+      "algeria-round2-advisor2": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime72\\algeria-round2-advisor2.log",
+        "bytes": 6209,
+        "sha256": "e7a8af2d549ac5c02b69d52044000b054bb053434b541b151682bcf336da52f7"
+      },
+      "algeria-round2-resume1": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime72\\algeria-round2-resume1.log",
+        "bytes": 6214,
+        "sha256": "35ccba2e448e677c863553ffb03ff2fe151cf49a2304252e4c07c671beac43fb"
+      },
+      "algeria-round2-resume2": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime72\\algeria-round2-resume2.log",
+        "bytes": 6210,
+        "sha256": "73fc87a389e9aae5b57bc0b81569717867e0e8ef9ca6c51783a959c5322ace95"
+      }
+    },
+    "result": "All five stopped unfinished at round202. These are player-policy results, not proven app failures. No planned terminal save or planned resume was applied on device.",
+    "retired_extra_helper": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\planning-experiment-identity.json",
+      "bytes": 344,
+      "sha256": "ae9b7e596cb72a36119ceac2e45068960e6bb75cb6b69503d2e5719340d258cc"
+    }
+  },
+  "retained_failure": "First country click was correctly rejected because its actual node was off screen. A bounded swipe derived from visible list-node bounds exposed it; the accepted click and start followed.",
+  "protection": "All mutations address the isolated QA package on emulator-5586. Main app, protected original, production code and original saves unchanged.",
+  "checks": {
+    "cold-menu-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\cold-menu-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "conquest-new-game-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\conquest-new-game-compare.log",
+      "bytes": 57,
+      "sha256": "45d5ceba22b581abb1cb95a1c12da461fe935fb303e0ec0e4f296210c2bb028b"
+    },
+    "timing-before-input-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\timing-before-input-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "prefix-replay.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\prefix-replay.log",
+      "bytes": 38,
+      "sha256": "b618fd3ace709ad54d38a77d0fc192f1f63038a623fcd49f54c525e544b7cff0"
+    },
+    "prefix-state-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\prefix-state-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "timing-restored-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\timing-restored-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    }
+  },
+  "artifacts": {
+    "ui-driver-v4/identity.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\ui-driver-v4\\identity.json",
+      "bytes": 251,
+      "sha256": "992c01ba8ef9dfb7a6b8508509309b0db9b29420e99790fd727c3a8f2ae8ba14"
+    },
+    "ui-driver-v4/test.apk": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\ui-driver-v4\\test.apk",
+      "bytes": 16787,
+      "sha256": "97f804c3bbb3215644ed9b7a57da6a20f106bdffc3236e60529915d76e5b0350"
+    },
+    "ui-driver-v4/UiPlaythroughProbe.java": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\ui-driver-v4\\UiPlaythroughProbe.java",
+      "bytes": 14056,
+      "sha256": "642035748b4a580baf028c9894202651329a949dc9a4db2fb1ffe2f42e190a6b"
+    },
+    "instrumentation-v4.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\instrumentation-v4.log",
+      "bytes": 327,
+      "sha256": "d6bccfe1891f97f360572b7a0881568c9ca2fa631ed3a7545684239d92aae27f"
+    },
+    "ui-commands.jsonl": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\ui-commands.jsonl",
+      "bytes": 37174,
+      "sha256": "0cd4028dcd725a621437b59606172873a941431a20eff4e24b59a39d410b4970"
+    },
+    "country-scroll.jsonl": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\country-scroll.jsonl",
+      "bytes": 1055,
+      "sha256": "9f00933920a86574b8eb718c90fbe2a3c06ef913bd683d3212a115686b6d743c"
+    },
+    "algeria-selected.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\algeria-selected.png",
+      "bytes": 141928,
+      "sha256": "15b88bf9285f6504c941853156ec2237338db6178e1e916224fedb70846f1d1b"
+    },
+    "conquest-entry.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\conquest-entry.png",
+      "bytes": 133070,
+      "sha256": "62897dd0490462614223db5cbd8670a0e01942c9a15bf78e208ab857a965e1c3"
+    },
+    "algeria-round2.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\algeria-round2.png",
+      "bytes": 248881,
+      "sha256": "e709e0034b75bc73957b3ba01dd5d459a73b840367201729431c0cddc622ed65"
+    },
+    "ordinary-timing-restored.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime72\\ordinary-timing-restored.json",
+      "bytes": 528,
+      "sha256": "27c5ce3a28d4c4fdb324be333ef2fd3736eb7d0bcaa7fe7f45f6418ac622f1f0"
+    }
+  },
+  "source": {
+    "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tests\\android\\UiPlaythroughProbe.java",
+    "bytes": 14056,
+    "sha256": "642035748b4a580baf028c9894202651329a949dc9a4db2fb1ffe2f42e190a6b"
+  },
+  "generator": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime72\\finalize_receipt.py",
+    "bytes": 5034,
+    "sha256": "d6e17b5f848279f3024172a5cd799f677d3b06d5d35cda83e14346ef84dddb21"
+  }
+}

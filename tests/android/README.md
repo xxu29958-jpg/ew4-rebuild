@@ -43,7 +43,11 @@ Wait for `INSTRUMENTATION_STATUS: ui_driver_ready=pid=...` before sending the fi
 - `screenshot` writes a named PNG in the QA files directory; `name` permits letters, numbers, `_` and `-`.
 - `stop` ends instrumentation. Its success means only that the driver stopped, never that a battle passed.
 
-The driver neither invokes JNI nor changes saves, random state, animation duration or enemy AI. Save any starting QA data before loading a copied career. Distinguish a natural saved continuation from a controlled fixture. Record actual accepted inputs, result screenshots and authoritative final saves, then compare the complete career against a host replay from the same device-entry state. Do not inject forecast output into Android and call it a playthrough.
+The driver does not invoke JNI or change saves, random state or enemy AI. Its default mode also preserves animation timing. Save any starting QA data before loading a copied career. Distinguish a natural saved continuation from a controlled fixture. Record actual accepted inputs, result screenshots and authoritative final saves, then compare the complete career against a host replay from the same device-entry state. Do not inject forecast output into Android and call it a playthrough.
+
+For long functional runs, the explicit instrumentation argument `-e fastDisplay true`, or a JSON command `{"op":"timing","fastDisplay":true,"id":<fresh-id>}`, shortens wall-clock waits only. The test driver requeues the production animation-completion and AI-delay callbacks only when those callbacks are already scheduled. It does not create a tick, dispatch a native command directly, change game speed settings, or bypass the activity's normal guards, saving and rendering. `state` reports the mode and separate counts of shortened animation and AI waits; `timing` with `false` restores ordinary scheduling. Stopping instrumentation removes the test timer.
+
+An accelerated run must first pass a complete saved-state comparison at a real round boundary and also pass the final full-career replay comparison. Record the mode in its evidence. It qualifies functional progression only; reuse separate ordinary-timing visual evidence and do not report accelerated timings as normal animation, user experience or performance results.
 
 `tools/android_ui_playthrough.py` provides the single-caller client and a trace runner:
 

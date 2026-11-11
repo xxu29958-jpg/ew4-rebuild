@@ -12,14 +12,52 @@ import java.nio.file.*;
 import java.util.*;
 import org.json.*;
 
-/** Drives real accessibility controls. Never invokes JNI, edits a save or advances game time. */
+/** Drives real controls. Optional test timing only expedites already scheduled display callbacks. */
 public final class UiPlaythroughProbe extends Instrumentation {
     private Activity activity;
     private File directory;
+    private boolean fastDisplay;
+    private Handler timingHandler;
+    private Runnable timingPump;
+    private long shortenedAnimations, shortenedAiDelays;
     private static Object field(Object target, String name) throws Exception {
         Field value = target.getClass().getDeclaredField(name);
         value.setAccessible(true);
         return value.get(target);
+    }
+    private void configureTiming(boolean enabled) throws Exception {
+        Throwable[] failure = {null};
+        runOnMainSync(() -> {
+            try {
+                if (timingPump != null) timingHandler.removeCallbacks(timingPump);
+                fastDisplay = enabled;
+                if (!enabled) return;
+                // Requeue only callbacks the production activity already scheduled.
+                // Their normal guards, rendering, persistence and AI submission remain intact.
+                Handler handler = (Handler)field(activity, "handler");
+                Runnable animation = (Runnable)field(field(activity, "map"), "presentationFinished");
+                Runnable aiDelay = (Runnable)field(activity, "aiStep");
+                timingHandler = handler;
+                timingPump = new Runnable() {
+                    @Override public void run() {
+                        if (!fastDisplay) return;
+                        if (handler.hasCallbacks(animation)) {
+                            handler.removeCallbacks(animation);
+                            handler.post(animation);
+                            ++shortenedAnimations;
+                        }
+                        if (handler.hasCallbacks(aiDelay)) {
+                            handler.removeCallbacks(aiDelay);
+                            handler.post(aiDelay);
+                            ++shortenedAiDelays;
+                        }
+                        handler.postDelayed(this, 4);
+                    }
+                };
+                handler.post(timingPump);
+            } catch (Throwable error) { failure[0] = error; }
+        });
+        if (failure[0] != null) throw new IOException("Cannot configure test display timing", failure[0]);
     }
     private JSONObject state() throws Exception {
         JSONObject result = new JSONObject();
@@ -37,6 +75,9 @@ public final class UiPlaythroughProbe extends Instrumentation {
                 Method presenting = map.getClass().getDeclaredMethod("presenting");
                 presenting.setAccessible(true);
                 result.put("presenting", presenting.invoke(map));
+                result.put("fastDisplay", fastDisplay);
+                result.put("shortenedAnimations", shortenedAnimations);
+                result.put("shortenedAiDelays", shortenedAiDelays);
             } catch (Throwable e) { failure[0] = e; }
         });
         if (failure[0] != null) throw new IOException("Cannot read display state", failure[0]);
@@ -63,6 +104,10 @@ public final class UiPlaythroughProbe extends Instrumentation {
     private JSONObject execute(JSONObject command) throws Exception {
         String op = command.getString("op");
         JSONObject result = new JSONObject();
+        if (op.equals("timing")) {
+            configureTiming(command.getBoolean("fastDisplay"));
+            return result.put("state", state());
+        }
         if (op.equals("state")) return result.put("state", state());
         if (op.equals("screenshot")) {
             String name = command.getString("name");
@@ -131,7 +176,11 @@ public final class UiPlaythroughProbe extends Instrumentation {
             throw new IOException("Unknown UI operation: " + op);
         } finally { for (AccessibilityNodeInfo node : nodes) node.recycle(); }
     }
-    @Override public void onCreate(Bundle arguments) { super.onCreate(arguments); start(); }
+    @Override public void onCreate(Bundle arguments) {
+        super.onCreate(arguments);
+        fastDisplay = arguments != null && Boolean.parseBoolean(arguments.getString("fastDisplay", "false"));
+        start();
+    }
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
@@ -157,8 +206,9 @@ public final class UiPlaythroughProbe extends Instrumentation {
                 SystemClock.sleep(50);
             }
             if (!attached) throw new IOException("Target accessibility window did not attach");
+            configureTiming(fastDisplay);
             Bundle ready = new Bundle();
-            ready.putString("ui_driver_ready", "pid=" + android.os.Process.myPid());
+            ready.putString("ui_driver_ready", "pid=" + android.os.Process.myPid() + "; fastDisplay=" + fastDisplay);
             sendStatus(0, ready);
             long lastRequest = SystemClock.uptimeMillis();
             while (SystemClock.uptimeMillis() - lastRequest < 20 * 60 * 1000) {
@@ -175,6 +225,9 @@ public final class UiPlaythroughProbe extends Instrumentation {
                 Files.write(temporary.toPath(), reply.toString().getBytes("UTF-8"));
                 Files.move(temporary.toPath(), response.toPath(), StandardCopyOption.REPLACE_EXISTING);
                 if (command.getString("op").equals("stop")) {
+                    configureTiming(false);
+                    result.putLong("shortenedAnimations", shortenedAnimations);
+                    result.putLong("shortenedAiDelays", shortenedAiDelays);
                     result.putString("result", "UI driver stopped; inspect accepted inputs and game outcomes separately");
                     finish(Activity.RESULT_OK, result); return;
                 }
@@ -182,6 +235,8 @@ public final class UiPlaythroughProbe extends Instrumentation {
             throw new IOException("UI driver idle timeout; no playthrough completion implied");
         } catch (Throwable e) {
             result.putString("error", android.util.Log.getStackTraceString(e));
+            try { configureTiming(false); }
+            catch (Throwable stopError) { result.putString("timing_stop_error", android.util.Log.getStackTraceString(stopError)); }
             finish(Activity.RESULT_CANCELED, result);
         }
     }
