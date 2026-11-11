@@ -2,6 +2,7 @@
 #include "runtime/game_state.hpp"
 
 namespace ew4::runtime {
+std::string commander_quote_text_key(const rules::CommanderQuoteRequest& quote);
 // Normal battle updates report one eliminated country before the next AI
 // action, including idle human turns. The caller saves before publishing.
 std::optional<std::int32_t> pending_country_elimination(const GameState &state);

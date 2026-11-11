@@ -4,6 +4,7 @@ project(ew4_rebuild LANGUAGES CXX)
 add_library(ew4_rules STATIC
     src/rules/battle_random.cpp
     src/rules/platform_random.cpp
+    src/rules/commander_quote.cpp
     src/rules/trigger_effect.cpp
     src/rules/tile_damage.cpp
     src/rules/attack_action.cpp
@@ -105,6 +106,9 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(diplomacy-test tests/diplomacy_test.cpp)
+    target_include_directories(diplomacy-test PRIVATE tools)
+    target_link_libraries(diplomacy-test PRIVATE ew4_runtime ew4_persistence)
     add_executable(battle-message-test tests/battle_message_test.cpp)
     add_executable(battle-inspection-test tests/battle_inspection_test.cpp)
     target_include_directories(battle-inspection-test PRIVATE tools)

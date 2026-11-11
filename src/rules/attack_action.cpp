@@ -190,6 +190,7 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
             }
             defender_country().capture_warning_issued = true;
             result.diplomacy_notice = notice;
+            result.diplomacy_quote = diplomacy_quote(position, defending_country, command.active_country, notice, platform);
         }
     }
     return result;

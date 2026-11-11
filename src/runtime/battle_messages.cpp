@@ -1,4 +1,5 @@
 #include "runtime/battle_messages.hpp"
+#include <stdexcept>
 
 namespace ew4::runtime {
 namespace {
@@ -23,6 +24,21 @@ void request(GameState &state, const rules::CombatDefinitions &definitions,
   state.turn.eliminated_country.reset();
 }
 } // namespace
+std::string commander_quote_text_key(const rules::CommanderQuoteRequest& quote) {
+  const char* prefix = nullptr;
+  switch (quote.kind) {
+  case rules::CommanderQuoteKind::death: prefix = "desc_retreat "; break;
+  case rules::CommanderQuoteKind::kill: prefix = "desc_destroy enemy "; break;
+  case rules::CommanderQuoteKind::capture: prefix = "desc_occupy "; break;
+  case rules::CommanderQuoteKind::alliance_protest: prefix = "desc_alliance protest "; break;
+  case rules::CommanderQuoteKind::alliance_neutral: prefix = "desc_alliance neutral "; break;
+  case rules::CommanderQuoteKind::neutral_protest: prefix = "desc_neutral protest "; break;
+  case rules::CommanderQuoteKind::declare_war: prefix = "desc_neutral declarewar "; break;
+  }
+  if (!prefix || quote.variant < 1 || quote.variant > rules::quote_variant_count(quote.kind))
+    throw std::invalid_argument("Invalid commander quote text request");
+  return prefix + std::to_string(quote.variant);
+}
 std::optional<std::int32_t> pending_country_elimination(const GameState &state) {
   if (state.battle.player_won || state.turn.prompt != rules::TurnPrompt::none ||
       state.ai.submitted)
@@ -59,5 +75,6 @@ void present_action_dialogue(GameState &state,
     for (const auto &quote : step.result.quotes)
       request(state, definitions, quote);
   }
+  if (result.diplomacy_quote) request(state, definitions, *result.diplomacy_quote);
 }
 } // namespace ew4::runtime

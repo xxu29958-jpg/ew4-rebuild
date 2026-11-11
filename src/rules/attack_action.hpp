@@ -36,6 +36,7 @@ struct AttackResult {
     std::vector<AttackUpgrade> upgrades{};
     std::vector<AttackAward> awards{};
     std::optional<std::int32_t> diplomacy_notice{};
+    std::optional<CommanderQuoteRequest> diplomacy_quote{};
 };
 // Command validation, preparation and settlement in one atomic transition.
 // HQ progression and return to reserve use the same owned state. Unregistered

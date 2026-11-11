@@ -179,6 +179,11 @@ struct CombatCountrySnapshot {
     std::string army_country_name{}; // Original country +0x40 / serialized fixed string +40.
     std::array<std::int32_t,22> army_technology{}; // +0x1d0 / serialized +68: negative disables recruitment.
     std::int32_t transport_technology = 0; // +0x234 / serialized +168.
+    // Original +0x138: first eight scenario commanders, stably sorted by
+    // definition rank at new-game time. Death/movement never rebuild this cache.
+    // nullopt identifies older independent saves that did not record it.
+    using CommanderRoster = std::array<std::int32_t, 8>;
+    std::optional<CommanderRoster> initial_commanders{CommanderRoster{-1,-1,-1,-1,-1,-1,-1,-1}};
 };
 struct ConstructionSnapshot {
     bool operator==(const ConstructionSnapshot&) const = default;

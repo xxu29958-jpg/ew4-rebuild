@@ -74,7 +74,11 @@ void capture_followup(CombatSnapshot& position, int destination, int former_owne
                 former.relationship_group = group;
                 notice = 3;
             }
-            if (!event_executed) result.diplomacy_notice = notice;
+            if (!event_executed) {
+                result.diplomacy_notice = notice;
+                if (auto quote = diplomacy_quote(position, former_owner, active_country, notice, platform_random))
+                    result.quotes.push_back(*quote);
+            }
             return;
         }
     }

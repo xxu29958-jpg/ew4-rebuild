@@ -74,6 +74,16 @@ std::string asset_text(const std::string &name) {
     const auto bytes = read_asset(name);
     return {reinterpret_cast<const char *>(bytes.data()), bytes.size()};
 }
+bool restore_country_commanders(runtime::GameState& state, const std::string& slot) {
+    if (std::none_of(state.position.countries.begin(), state.position.countries.end(),
+                     [](const auto& entry) { return !entry.second.initial_commanders; })) return false;
+    const auto suffix = slot.find(".btl");
+    if (suffix == std::string::npos || slot.find_first_of("/\\") != std::string::npos)
+        throw std::runtime_error("旧进度缺少可核对的初始关卡，原存档已保留");
+    const auto initial = reference::read_battle_data(read_asset(slot.substr(0, suffix + 4)), reference::PayloadKind::scenario);
+    const auto world = reference::read_world_map(read_asset(initial.header.map_id() == 1 ? "europe.bin" : "america.bin"));
+    return runtime::restore_initial_country_commanders(state, initial, world, catalog);
+}
 std::string json_quote(std::string_view value) {
     std::string result = "\"";
     for (const unsigned char c : value) {
@@ -348,6 +358,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         game.reset();
         auto initialized = *career;
         bool changed = runtime::initialize_campaign_progress(initialized, campaigns);
+        if (initialized.battle)
+            changed |= restore_country_commanders(*initialized.battle, initialized.battle_slot);
         changed |= runtime::initialize_item_inventory(initialized, items);
         changed |= runtime::initialize_conquest_progress(initialized, conquests);
         changed |= runtime::initialize_academy(initialized, academy);
@@ -491,6 +503,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             const auto archive = saves / (career->battle_slot + "-archive-" + std::to_string(career_generation));
             fs::create_directories(archive);
             auto previous = persistence::load_game(archive, pack_id, catalog.definitions);
+            if (previous.saved) restore_country_commanders(previous.saved->state, career->battle_slot);
             if (previous.saved && previous.saved->state != *career->battle)
                 throw std::runtime_error("历史战斗副本已改变，换关未完成");
             if (!previous.saved)
@@ -524,6 +537,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             if (!loaded.saved)
                 throw std::runtime_error("没有可恢复的总部进度");
             auto candidate = loaded.saved->state;
+            if (candidate.battle) restore_country_commanders(*candidate.battle, candidate.battle_slot);
             runtime::initialize_campaign_progress(candidate, campaigns);
             runtime::initialize_conquest_progress(candidate, conquests);
             runtime::initialize_campaign_technology(candidate, technology);
@@ -560,6 +574,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             throw std::runtime_error(loaded.interrupted_write_present ? "上次写入未完成，没有已提交进度"
                                                                       : "没有可恢复进度");
         auto candidate = std::move(loaded.saved->state);
+        restore_country_commanders(candidate, name);
         const auto music = runtime::select_battle_music(candidate);
         const auto written = persistence::save_game(saves / name, candidate, catalog.definitions,
                                                     loaded.saved->generation);
@@ -1216,9 +1231,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
         }
         else if (s.turn.quote) {
             const auto &quote = *s.turn.quote;
-            const char *prefix = quote.kind == CommanderQuoteKind::death ? "desc_retreat "
-                : quote.kind == CommanderQuoteKind::kill ? "desc_destroy enemy " : "desc_occupy ";
-            prompt = label(std::string(prefix) + std::to_string(quote.variant));
+            prompt = label(runtime::commander_quote_text_key(quote));
             out << ",\"promptDialogue\":{\"commander\":" << quote.commander
                 << ",\"left\":true}";
         }

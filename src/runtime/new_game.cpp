@@ -5,6 +5,26 @@
 #include <stdexcept>
 
 namespace ew4::runtime {
+bool restore_initial_country_commanders(GameState& game, const reference::BattleData& initial,
+                                       const reference::WorldMap& world, const content::CombatCatalog& catalog) {
+    if (std::none_of(game.position.countries.begin(), game.position.countries.end(),
+                     [](const auto& entry) { return !entry.second.initial_commanders; })) return false;
+    const auto position = content::initialize_combat_snapshot(initial, world, catalog);
+    if (initial.kind != reference::PayloadKind::scenario || position.grid.width != game.position.grid.width ||
+        position.grid.height != game.position.grid.height || position.countries.size() != game.position.countries.size() ||
+        game.bounds.left != initial.header.origin_x() || game.bounds.top != initial.header.origin_y() ||
+        game.bounds.right != initial.header.origin_x() + initial.header.width() ||
+        game.bounds.bottom != initial.header.origin_y() + initial.header.height())
+        throw std::invalid_argument("Initial commander roster scenario does not match saved battle");
+    for (const auto& [id, country] : game.position.countries) {
+        const auto& source = position.countries.at(id);
+        if (country.name != source.name || country.army_country_name != source.army_country_name)
+            throw std::invalid_argument("Initial commander roster country identity does not match");
+    }
+    for (auto& [id, country] : game.position.countries)
+        if (!country.initial_commanders) country.initial_commanders = position.countries.at(id).initial_commanders;
+    return true;
+}
 std::string select_battle_music(GameState &game) {
     return "battle" + std::to_string(game.platform_random.draw(4) + 1) + ".mp3";
 }

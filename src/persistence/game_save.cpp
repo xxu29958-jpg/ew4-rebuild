@@ -12,7 +12,7 @@ namespace {
 using namespace rules;
 constexpr std::array<std::byte, 8> magic{std::byte{'E'}, std::byte{'W'}, std::byte{'4'}, std::byte{'C'},
                                          std::byte{'P'}, std::byte{'P'}, std::byte{'S'}, std::byte{0}};
-constexpr std::uint32_t format_version = 4;
+constexpr std::uint32_t format_version = 5;
 constexpr std::array<std::byte, 8> career_magic{std::byte{'E'}, std::byte{'W'}, std::byte{'4'}, std::byte{'C'},
                                                 std::byte{'P'}, std::byte{'P'}, std::byte{'C'}, std::byte{0}};
 constexpr std::uint32_t maximum_elements = 1000000;
@@ -213,12 +213,15 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
           s.death_event, s.facing_positive, s.attack_available_cached, s.identity);
     } else if constexpr (std::is_same_v<V, ResourceAmounts>)
         a(s.money, s.industry, s.food);
-    else if constexpr (std::is_same_v<V, CombatCountrySnapshot>)
+    else if constexpr (std::is_same_v<V, CombatCountrySnapshot>) {
         a(s.relationship_group, s.ai_controlled, s.defense_bonus, s.morale_pressure, s.territory_order,
           s.survival_mode, s.local_player, s.capture_warning_issued, s.name, s.kills_by_type,
           s.last_command_instant, s.resources, s.income_multiplier, s.income_technology, s.card_cooldowns,
           s.turn_started, s.turn_flag78, s.elimination_reported, s.army_country_name, s.army_technology,
           s.transport_technology);
+        if (a.version >= 5) a(s.initial_commanders);
+        else if constexpr (std::is_same_v<Archive, Reader>) s.initial_commanders.reset();
+    }
     else if constexpr (std::is_same_v<V, ConstructionSnapshot>)
         a(s.type, s.level, s.capital_id, s.used, s.facility);
     else if constexpr (std::is_same_v<V, CombatTileSnapshot>)
@@ -371,10 +374,9 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
             "Saved commander quote prompt is inconsistent");
     if (s.turn.quote) {
         const auto &quote = *s.turn.quote;
-        require((quote.kind == CommanderQuoteKind::death || quote.kind == CommanderQuoteKind::kill ||
-                 quote.kind == CommanderQuoteKind::capture) &&
+        require(quote_variant_count(quote.kind) > 0 &&
                     p.countries.contains(quote.country) && definitions.commanders.contains(quote.commander) &&
-                    quote.variant >= 1 && quote.variant <= 6 && !s.ai.submitted,
+                    quote.variant >= 1 && quote.variant <= quote_variant_count(quote.kind) && !s.ai.submitted,
                 "Invalid saved commander quote");
     }
     require((s.turn.prompt == TurnPrompt::country_eliminated) == s.turn.eliminated_country.has_value(),
@@ -553,7 +555,7 @@ std::vector<std::byte> encode_career_save(const runtime::CareerState &state, std
     require(generation > 0, "Career generation must be positive");
     Writer w;
     w.bytes.insert(w.bytes.end(), career_magic.begin(), career_magic.end());
-    w(std::uint32_t{8}, generation, state);
+    w(std::uint32_t{9}, generation, state);
     w(checksum(w.bytes));
     require(w.bytes.size() <= maximum_save_bytes, "Career save exceeds size limit");
     return std::move(w.bytes);
@@ -567,15 +569,15 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     std::uint32_t version;
     Reader header(bytes.subspan(8, 4));
     header(version);
-    if (version < 1 || version > 8)
+    if (version < 1 || version > 9)
         throw SaveError(SaveErrorKind::incompatible, "Unsupported independent career version");
     std::uint32_t expected_crc;
     Reader trailer(bytes.last(4));
     trailer(expected_crc);
     if (checksum(bytes.first(bytes.size() - 4)) != expected_crc)
         corrupt("Career save checksum mismatch");
-    // v7 added elimination; v8 adds a fully sampled commander quote.
-    Reader r(bytes.subspan(12, bytes.size() - 16), version >= 8 ? 4 : version >= 7 ? 3 : 2);
+    // v9 records the frozen country commander cache; older files retain an explicit missing value.
+    Reader r(bytes.subspan(12, bytes.size() - 16), version >= 9 ? 5 : version >= 8 ? 4 : version >= 7 ? 3 : 2);
     r.career_version = version;
     SavedCareer saved{};
     saved.format_version = version;

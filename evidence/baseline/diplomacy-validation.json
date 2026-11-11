@@ -1,0 +1,163 @@
+{
+  "stage": "instrumented-60",
+  "parent_commit": "121c8bbbce775520a47495db245b8e142bf6e70e",
+  "qualification": "Independent development increment, not M2-M4/Owner acceptance",
+  "candidate": "work/ew4-runtime/instrumented-60/artifacts/build-v1/ew4-independent-dev.apk",
+  "apk_sha256": "99c2f6fbcd18e95444ebe2cd5db9162ff98810ffb46ab3fa724d07a530212181",
+  "libraries": {
+    "lib/x86_64/libew4_android.so": "8c6998278ca3fd9a90b7c9afc87e312ec06eed459c6cce1dd227c94d4f62a7f3",
+    "lib/arm64-v8a/libew4_android.so": "ad67daea5369e8edc5d41f069f8b8590b31e20c40a59b4d12f936b33712abf10"
+  },
+  "modified_build_sources": {
+    "CMakeLists.txt": "448b73aabe6d6fd9c50c3babb35f940d826cc203a19c2d2715550c94dc36ec0d"
+  },
+  "test_sources": {
+    "tests/diplomacy_test.cpp": "cc7f14a6e242692352cdfec428290713085df3ce089a9aa07656e0795ad7df3a",
+    "tests/battle_message_test.cpp": "daf2453415206d24d603647cfb1deae0490ec372fafc264f51034f01fc80f630"
+  },
+  "original_evidence": {
+    "so_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+    "dynamic": "Reused 64 diplomacy and 8 roster original-library observations from phase57; no original rerun",
+    "static": "0x5a610 sampling; 0x5a7c0 first8/stable priority; 0x73440 maps priority to definition rank; original save cache at country extension0..31"
+  },
+  "implemented": [
+    "freeze first eight initial commanders in territory order, stable descending definition rank",
+    "load original cache bytes without reconstructing from living commanders",
+    "missing legacy cache is explicit and restored only from identified frozen scenario; existing cache preserved",
+    "movement notices0..3 sample one shared draw; scripted event/AI/instant gates preserved",
+    "attack diplomacy samples after damage/award processing and is the final quote request",
+    "persist sampled type/speaker/country/variant; original text uses existing SceneTalk; rendering never draws",
+    "standalone format5/career9 with exact prior-format backups"
+  ],
+  "host": [
+    "64 original gate and RNG observations matched",
+    "8 original roster cases matched, including tied priority and ninth commander exclusion",
+    "original saved cache imported verbatim even with absent live commanders",
+    "legacy metadata-only upgrade and idempotence; mismatched identity rejected atomically",
+    "four actual movement branches, noninstant/instant cases, attack award/diplomacy ordering",
+    "missing-cache attack rejected without state or RNG mutation; invalid diplomatic variant5 rejected",
+    "both complete codecs roundtripped; seven affected ctest regressions passed"
+  ],
+  "device": {
+    "serial": "emulator-5582",
+    "avd": "EW4M0_20261110",
+    "abi": "x86_64",
+    "qa_package": "org.ew4.rebuild.diplomacy60",
+    "fixture": "isolated copy of France round2, source1921 target1922; not natural diplomacy or conquest completion",
+    "actions": [
+      "actual allied-city capture and Nelson protest",
+      "pending protest force-stop/continue and acknowledgement",
+      "actual neutral attack and Nelson declaration of war, acknowledgement"
+    ],
+    "state_comparisons": {
+      "attack-ack/compare.log": "Complete career matches ack; prompt, events, rewards, HQ, both RNG streams included",
+      "attack-entry/compare.log": "Complete career matches entry; prompt, events, rewards, HQ, both RNG streams included",
+      "attack-quote/compare.log": "Complete career matches attack; prompt, events, rewards, HQ, both RNG streams included",
+      "main-after-entry/compare.log": "Complete career matches entry; prompt, events, rewards, HQ, both RNG streams included",
+      "main-after-menu/compare.log": "Complete career matches same; prompt, events, rewards, HQ, both RNG streams included",
+      "main-before/compare.log": "Complete career matches same; prompt, events, rewards, HQ, both RNG streams included",
+      "move-0-ack/compare.log": "Complete career matches ack; prompt, events, rewards, HQ, both RNG streams included",
+      "move-0-cold/compare.log": "Complete career matches entry; prompt, events, rewards, HQ, both RNG streams included",
+      "move-0-entry/compare.log": "Complete career matches entry; prompt, events, rewards, HQ, both RNG streams included",
+      "move-0-quote/compare.log": "Complete career matches move; prompt, events, rewards, HQ, both RNG streams included"
+    },
+    "main": {
+      "main_upgrade_menu_existing_gameplay_state_unchanged": true,
+      "missing_country_rosters_restored_from_frozen_scenario": true,
+      "main_continue_one_shared_draw_other_state_unchanged": true,
+      "main_pid": "24407",
+      "installed_apk_sha256": "99c2f6fbcd18e95444ebe2cd5db9162ff98810ffb46ab3fa724d07a530212181",
+      "current_sources_match_final_build": true,
+      "historical_save_count": 24,
+      "new_format_backups": {
+        "files/career/format-v8-generation-193.ew4save": "729cd26a2bef847f3627f79ab91b638fa07e76ab599b0f029d60d8cb8129b734",
+        "files/career/format-v8-generation-194.ew4save": "e06ead707207e7a97329d3da44bd5277af389cf9223f64d1f43c712e16e3e81b"
+      },
+      "protected_files": {
+        "files/independent-saves/campaign1_01.btl-1794289508659255/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/independent-saves/campaign1_01.btl-1794289508659255/slot-a.ew4save": "86d538272a6e64ed0efd4e676bd2aeb1d5f3f84690602892248478c190813b16",
+        "files/independent-saves/campaign1_01.btl-1794289508659255/slot-b.ew4save": "7d13286515ec7f0161d7cb9b50febb8147351da6a0ba3f63a15409a30d35537e",
+        "files/independent-saves/conquest1.btl-1794289806628804/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/independent-saves/conquest1.btl-1794289806628804/slot-a.ew4save": "f9d20b3068862b527c3dc742fd84254ab071dad7c6bd74518315ac26dc502c0f",
+        "files/independent-saves/conquest1.btl-1794289806628804/slot-b.ew4save": "0a5d148fe84965906c628b8d84dc8a35b5d4668872df017dbdb1a3649fa01c34",
+        "files/independent-saves/conquest1.btl-1794289806628804/format-v1-generation-9.ew4save": "df3c5908fb34d93c7cdd1cc5730fbfeb7ec8ad6646b63ac57b5eebe800370404",
+        "files/independent-saves/conquest1.btl-1794289806628804/format-v1-generation-10.ew4save": "0a5d148fe84965906c628b8d84dc8a35b5d4668872df017dbdb1a3649fa01c34",
+        "files/independent-saves/campaign1_01.btl-1794290322523675/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/independent-saves/campaign1_01.btl-1794290322523675/slot-a.ew4save": "fa7c1aa48f8f01addeef07ace9307faf69f4bf8ed4cd249e052aa70ac28df258",
+        "files/independent-saves/campaign1_01.btl-1794290322523675/slot-b.ew4save": "ad1423e11362b613e92c3dc05dfb01d2e937e2f6f9c48c9f1de4ff643cdc0f4e",
+        "files/independent-saves/diagnostic-card46/slot-a.ew4save": "212e868954199aeb5c43d11d47e284aa12a81afa765013096d27ee9526bf388e",
+        "files/independent-saves/diagnostic-card46/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/independent-saves/diagnostic-card46/slot-b.ew4save": "ae8d0cb593565f77503cce21a7cbd57bb146e2b6f6648c96283627cd0d9c8067",
+        "files/independent-saves/campaign1_01.btl-hq-qualification/slot-b.ew4save": "1d7cdf665fa2a30fa95bf7c3a55d7750a93d18579efeaef95c9e7951d0a0d0b7",
+        "files/independent-saves/campaign1_01.btl-hq-qualification/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/independent-saves/campaign1_01.btl-hq-qualification/slot-a.ew4save": "0d1380f0151c75fac3648c4ece68af6bbb12f6e958603d45abdc6ac38dfd08c7",
+        "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot-a.ew4save": "a06d6d136b1c467d25552bf7d5f95ecb850a5dd1345bc92273961054f155df8f",
+        "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot-b.ew4save": "3eecbd829334642c1e199b5944555dc17c50919407cea573b5b1050925547cb1",
+        "files/career/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files/career/format-v1-generation-15.ew4save": "4d6bfe2d864a3b6787f82f92629a731b2bb86d9f1589c92962bf0b125a5ec987",
+        "files/career/format-v1-generation-16.ew4save": "38148dfedcd9904dde4eadc9fc445cbdc0546c3cfc638702ee411750d9d61f6c",
+        "files/career/format-v2-generation-19.ew4save": "052acb205ffc586e39fea8755242c566d5509ee38cfc628da4724984d2bbbb99",
+        "files/career/format-v2-generation-20.ew4save": "0b285f227d7900cefd4ef18ced0525a3b5c3b5b124786012ce52ee22a34fb26d",
+        "files/career/format-v3-generation-25.ew4save": "2baf251435c36e46d8742c70f08bc2ffe18745d43c96c8aa5dd955901a292429",
+        "files/career/format-v3-generation-26.ew4save": "7faa25aa7afe7d6ede64916e2e5a38adb60b6b2f197ccf84b0f122da4a7ca50f",
+        "files/career/format-v4-generation-81.ew4save": "eafae9f6ed48760c93e031f014c04dcd5d960bdd7486fd41cb7fb48e6e9d1f05",
+        "files/career/format-v4-generation-80.ew4save": "665d6437ea36bddedd33ee396def171fff221e35c7ccc23a70a9d01d62743e5d",
+        "files/career/format-v5-generation-105.ew4save": "0d18f796c5264a30a205a241cf5b176a73117aab3cad5b1d2f74803c15a3ec64",
+        "files/career/format-v5-generation-106.ew4save": "b4d0a1c2d7b942a36f9b5c0d172b834667a4c6a087bf2b9c6e0f09a3b2966bbb",
+        "files/career/format-v6-generation-177.ew4save": "9ecfa8017b3290cec8900373912894f91e8dfdeb0dee5ac32d6be46fc5f19ef5",
+        "files/career/format-v6-generation-178.ew4save": "93429814f4250f0754c95cd5db607859fadb6bcc944780e6d60ac3b37125e1a4",
+        "files/career/format-v7-generation-185.ew4save": "cace2dba1b9cf60a47212afb3bff98ad1b955f94de6951c0fcc7183b8e2d6d0d",
+        "files/career/format-v7-generation-184.ew4save": "c7a2ecdef52ef6ba2829789068b430ccd36bae3117fd71462622730ff53faeaf",
+        "files/career/format-v8-generation-193.ew4save": "729cd26a2bef847f3627f79ab91b638fa07e76ab599b0f029d60d8cb8129b734",
+        "files/career/format-v8-generation-194.ew4save": "e06ead707207e7a97329d3da44bd5277af389cf9223f64d1f43c712e16e3e81b"
+      },
+      "original_saves": "e4e1a28fa8fee579daa8daee04c49aacedc63e8974e2d66b105d6d33cd7e5b51  /data/user/0/com.easytech.ew4/game3.sav\n878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6  /data/user/0/com.easytech.ew4/game5.sav\n316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d  /data/user/0/com.easytech.ew4/game6.sav\n",
+      "original_stopped": true,
+      "qa_stopped": true,
+      "options_unchanged": true
+    }
+  },
+  "reuse": {
+    "all_assets_unchanged_from_phase59": 352,
+    "java_dex_identical": true,
+    "native_libraries_changed": true,
+    "unaffected_rule_matrices_not_rerun": true,
+    "prior_quote_save_failure_and_confirmation_evidence_reused": true,
+    "full_historical_migration_matrix_not_repeated": true
+  },
+  "preserved_failures": [
+    "Test helper named reference conflicted with namespace; renamed, no runtime change",
+    "First tile lookup ran before accessibility tiles were ready; resumed same unchanged state after actual tile appeared",
+    "First resume-action driver call had null root; warmed observed tree, no game reset",
+    "Main music readiness assertion ran before cold rendering completed; original early log retained and actual prepared/started log verified later"
+  ],
+  "remaining": [
+    "original full visual equivalence including known missing sprite parts/country colors",
+    "full natural conquest and remaining campaign/branch acceptance",
+    "multiplayer actual accessibility/offline semantics and external service decisions",
+    "physical ARM64, final complex-scene AI P95, M2-M4 and Owner signoff"
+  ],
+  "evidence_sha256": {
+    "artifacts/build-v1/build-manifest.json": "3a5feccb851a5bc98a99ef626726a98a4569f90b081343aa9d589205d1b046b2",
+    "artifacts/diplomacy-qa/qa-payload-identity.json": "ec31fb925acc9855e72829b83dee00202ea71ccd102aa466e4a868b907c85d08",
+    "artifacts/presentation-reuse.json": "96833b54352fe2ca67ff0ee4b00a20a74a0a727563bb8a91dee9f730428e2759",
+    "artifacts/protection-final.json": "51c5038d32d800bb6357fcbcd4d619e3bd6d643c3aceb3dd0b24e369f623c71e",
+    "artifacts/original-reference.log": "536f7178177d82fd9b14bcaadd4f9a78b2976120f741dfa12140e25838653119",
+    "artifacts/fixtures-v2.log": "d8fc955140244bf5967c03128e0f87dfcfb44a01995caa21c9cc50e2d9a6b3f3",
+    "artifacts/ctest-v1.log": "2083bd9b8949968e692a9c87870e79e25ee4698af35c9411a8b65cc189485ad2",
+    "artifacts/move-0-flow.json": "f94251230d3c48bc31efebbc7bb557a1be9086636b7662acc1b7314003a4393e",
+    "artifacts/attack-flow.json": "d1a080c079e97594ca65f6678fd5c53dcccb743b22a6a1c07e9fac128283f976",
+    "artifacts/move-0-quote.png": "ce01d0c58d98a67c8683672755088de347f69a73c0d4b8a4e415e0cac57ec1c3",
+    "artifacts/attack-quote.png": "f794261f53c52a14a687f8ba1b5bc669c62f0abbfb371e05240bfb799d3a7bcc",
+    "artifacts/main-ready.png": "e72c9c5af65fdc3ccb1cdc2f307ee4cc9edc5d5c290b627fa083d40e4fd5d84a",
+    "artifacts/move-0-logcat.txt": "3261de909f29bfd46a86fd3595c35ad8707dff62d4afaea3e0068fdc495f9176",
+    "artifacts/attack-logcat.txt": "bf8148f2409ece1a2cdd1fcdc2f0073f82ae0b3b95610782fb4c893805870566",
+    "artifacts/main-logcat.txt": "6736d26596df78e220c45ca406a3862bdab1bb858e9c55c9bdfe76be88f0b8c0",
+    "../instrumented-56/function-0x5a610.txt": "8a45bdfe5886876687ff2c8d268f0ea7651eb2add7df63cd8cbe29fb16a4453b",
+    "../instrumented-57/function-0x5a7c0.txt": "872100748e434235b42e1b0a00c9349e20cb7098947be4049d6de50e1d91d52c",
+    "../instrumented-58/function-0x73440.txt": "9f119060d320ff7a6351fab581e6f7d4fc1612707753c8654312df4bcc18de2e",
+    "../instrumented-57/artifacts/speech-v2.txt": "650ee0239e209f6e0cd8ef83e25dd63ea8da6e7dc0795cf223e398fe6ff2caf5",
+    "../instrumented-57/artifacts/speech-reference-assertions.json": "1b5696fb83902373c6978359f92b34638f57a2a162ac61b9803c5df08ff71f56"
+  }
+}

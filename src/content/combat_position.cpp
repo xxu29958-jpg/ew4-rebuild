@@ -2,6 +2,7 @@
 #include "reference/binary.hpp"
 #include "rules/morale.hpp"
 #include "rules/commander_assignment.hpp"
+#include "rules/commander_quote.hpp"
 #include "rules/unit_turn.hpp"
 
 #include <algorithm>
@@ -173,6 +174,15 @@ rules::CombatSnapshot initialize_combat_snapshot(const reference::BattleData& ba
     }
     for (const auto& record : battle.tile_states) {
         result.tiles.at(static_cast<std::size_t>(record.tile_id())).fire = binary::i32(record.raw, 4);
+    }
+    for (auto& [id, country] : result.countries) {
+        const auto& extra = battle.countries.at(static_cast<std::size_t>(id)).saved_extension;
+        if (extra) {
+            for (std::size_t slot = 0; slot < country.initial_commanders->size(); ++slot)
+                country.initial_commanders->at(slot) = binary::i32(*extra, slot * 4);
+        } else {
+            country.initial_commanders = initial_country_commanders(result, catalog.definitions, id);
+        }
     }
     return result;
 }
