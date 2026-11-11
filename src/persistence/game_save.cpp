@@ -366,9 +366,10 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                     "Saved unit allocator would reuse an identity");
             require(unit.definition_index < definitions.armies.size(),
                     "Saved unit references missing army content");
-            require(unit.strength > 0 && unit.strength <= unit.maximum_strength && unit.veteran_level >= 0 &&
+            require(unit.strength >= 0 && unit.maximum_strength > 0 &&
+                        unit.strength <= unit.maximum_strength && unit.veteran_level >= 0 &&
                         unit.veteran_level <= 5,
-                    "Invalid saved living unit");
+                    "Invalid saved unit strength or veteran level");
             if (unit.commander)
                 check_commander(*unit.commander);
         }

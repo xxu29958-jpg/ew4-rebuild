@@ -115,7 +115,15 @@ void boundaries() {
         check(copy, before.strength, before.maximum_strength, before.veteran_level, before.damage_experience,
               "Failure partly changed authoritative unit state");
     };
-    rejected(value, [&](auto& copy) { award_damage_experience(copy, infantry, 1000); });
+    // Original scalar calls retain/upgrade loaded zero-strength units. Attack
+    // settlement separately removes casualties before its experience step.
+    auto retained = unit(0, 100, 0, 0);
+    require(apply_strength_damage(retained, 0), "Original zero-strength damage must report death");
+    const auto recovered = award_damage_experience(retained, infantry, 100);
+    require(recovered && retained.strength == 10 && retained.veteran_level == 1 &&
+            retained.damage_experience == 0, "Original retained zero-strength upgrade differs");
+    retained = unit(-1, 100, 0, 0);
+    rejected(retained, [&](auto& copy) { award_damage_experience(copy, infantry, 100); });
     value = unit(90, 100, 0, 9);
     rejected(value, [](auto& copy) { apply_strength_damage(copy, -1); });
     rejected(value, [&](auto& copy) { award_damage_experience(copy, infantry, -1); });

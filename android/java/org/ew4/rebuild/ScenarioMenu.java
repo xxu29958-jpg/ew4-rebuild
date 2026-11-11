@@ -185,7 +185,6 @@ final class ScenarioMenu extends Dialog {
                            centered(c, "font_text_3", "继续游戏", 0, 6, 108, Color.WHITE);
                        },
                        () -> {
-                           dismiss();
                            actions.home("continue");
                        });
         } catch (Exception failure) {

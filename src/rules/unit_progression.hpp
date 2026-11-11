@@ -19,9 +19,10 @@ struct VeteranUpgrade {
     std::int32_t strength_restored;
 };
 
-// Call only for a surviving unit, after its incoming damage is applied. The
-// original awards outgoing calculated damage and upgrades at most once per
-// call. Commander rank/nobility progression is a separate, unimplemented rule.
+// Attack settlement calls this only while the unit still exists after damage.
+// A retained zero-strength unit can be upgraded by the original scalar call;
+// removing casualties before awarding experience remains the caller's duty.
+// Awards calculated damage and upgrades at most once per call.
 std::optional<VeteranUpgrade> award_damage_experience(CombatUnitSnapshot& unit,
                                                      const CombatDefinitions& definitions,
                                                      std::int32_t calculated_damage);

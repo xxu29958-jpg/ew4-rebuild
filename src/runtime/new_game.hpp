@@ -13,6 +13,11 @@ GameState new_game(const reference::BattleData &battle, const reference::WorldMa
 // Call once when entering a newly created or disk-loaded battle, after carrying
 // the career random state. Pause/settings/lifecycle resumes do not enter again.
 std::string select_battle_music(GameState &game);
+// Apply original unit loading once when entering a disk-loaded battle. Pure
+// snapshot reads, pause/settings and foreground callbacks must not call this.
+// HQ objects already contain the current authoritative profile, including edits
+// made outside the battle. RNG, queued actions and saved unit flags are retained.
+void restore_battle_entry_units(GameState& game, const rules::CombatDefinitions& definitions);
 // Upgrade only absent metadata from its exact frozen scenario. Never inspect
 // surviving units to guess the original roster or overwrite an existing cache.
 bool restore_initial_country_commanders(GameState& game, const reference::BattleData& initial,

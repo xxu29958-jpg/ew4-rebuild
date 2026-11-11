@@ -289,6 +289,7 @@ int main(int argc, char **argv) {
                     runtime::read_campaign_technology(technology, text(assets / "technology-content-id.txt")));
                 runtime::synchronize_campaign_technology(career, campaigns);
                 settle();
+                runtime::restore_battle_entry_units(game, defs);
                 runtime::select_battle_music(game);
             }
             for (int tick = 0; tick <= 10000; ++tick) {

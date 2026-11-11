@@ -1,0 +1,1047 @@
+{
+  "schema": "ew4-battle-reentry-validation/v1",
+  "base_commit": "6a5a563ad4373a4fb09027cc6fff89536d7c27c5",
+  "qualification": "Original disk-entry conversion integrated once at the player entry boundary; retained zero-strength consumers and Android retry/HQ/turn/cold flows qualified. Not M4 or original player-save migration.",
+  "device": {
+    "qa_serial": "emulator-5586",
+    "qa_avd": "EW4AudioQA_20261110",
+    "main_serial": "emulator-5582",
+    "main_avd": "EW4M0_20261110",
+    "api": 36,
+    "abi": "x86_64",
+    "arm64": "built only"
+  },
+  "original": {
+    "library": {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-analysis\\phone-20261110-01\\lib\\x86_64\\libeuropean-war-4.so",
+      "bytes": 2266024,
+      "sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b"
+    },
+    "prior_entry_observation": "evidence/baseline/battle-reentry-observation.json",
+    "attack_cases": 512,
+    "input_strengths": [
+      0,
+      1,
+      40,
+      100
+    ],
+    "progression_cases": 8,
+    "recovery_cases": 32,
+    "attack_summary": {
+      "deaths": 520,
+      "side_hits": 55,
+      "upgrades": 50,
+      "refresh_awards": 85,
+      "medals": 7,
+      "diplomatic_changes": 18,
+      "retained_actions": 22
+    },
+    "execution": "Isolated app_process loads frozen signed APK assets and original SO; original callees unmodified; no original Activity or player-save writes.",
+    "reuse_hq_reference": {
+      "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\instrumented-45\\resume-v3.txt",
+      "bytes": 7605,
+      "sha256": "139c743ce2295f4f890ed4ed6d5ba56be9cca29738edef2107c16f014087728d"
+    }
+  },
+  "state_authority": {
+    "entry": "nativeResume candidate -> unit reattachment -> music -> durable save -> publication",
+    "regroup": "Publish edited/removed commanders in suspended battle; HP/movement conversion deferred to explicit disk entry.",
+    "zero_strength": "Existing unit at zero is accepted; attack casualty removal still precedes experience.",
+    "unchanged_entry_points": [
+      "pure snapshot decode",
+      "initial menu boot",
+      "pause/save/continue"
+    ],
+    "save_schema": "No magic/version/layout change; no old-APK downgrade guarantee for newly accepted zero-strength states."
+  },
+  "apk": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime83\\build-v3\\ew4-independent-dev.apk",
+    "bytes": 32984994,
+    "sha256": "759c2d8e9419ea478e74fc2d00e4d0aaf2837fab831923cb3fa04c765df0c07b"
+  },
+  "build_manifest": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime83\\build-v3\\build-manifest.json",
+    "bytes": 65047,
+    "sha256": "88e4f1800f6d8ea949a74a3fbdbb04c2ac2d6cd0c0bfeee2b2ec30ebcdaaa8ef"
+  },
+  "sources": {
+    "CMakeLists.txt": "f866f082eef29e06caddd761d62f71414f24652f64a987f82a7cd1db3220938a",
+    "android\\java\\org\\ew4\\rebuild\\AcademyMenu.java": "0acb38e2a3cfece70889c2d71e2b920c7bdb2f9dafdb0fd9bf520d68e48170a7",
+    "android\\java\\org\\ew4\\rebuild\\ArtPreviewActivity.java": "820064f660c0e16fcc06ca8466859a2dcfa325e6c36ad6b4582ec896964e4a7b",
+    "android\\java\\org\\ew4\\rebuild\\BattleAudio.java": "452d9d0ba78cd1ed430f2da18525797242b1daface9ab06bd43862e2d8184b97",
+    "android\\java\\org\\ew4\\rebuild\\BattleEffects.java": "a86009c0a81c836dce6ef4dd16d6327dbd4cdb8a98b25667be551379fb90f899",
+    "android\\java\\org\\ew4\\rebuild\\BattlefieldArt.java": "1eaa50b3050a3d57aa6ad6b074cf062e2b8cf6f7764527d980df441daa7c12f7",
+    "android\\java\\org\\ew4\\rebuild\\BattleHud.java": "9d03599d86e84c8011449c60d8968f67f8e69af2fd7e94156526f219e1e34a9a",
+    "android\\java\\org\\ew4\\rebuild\\BattleInspection.java": "38170af42ed41e1356dc4ff54094db72955f202e0bbae52aaaf248bc8c446edf",
+    "android\\java\\org\\ew4\\rebuild\\BattleItemMenu.java": "900d62f74dee5e235a7088186bd2b278eae350aeb3def60d3c0b0a65fc319563",
+    "android\\java\\org\\ew4\\rebuild\\BattleMessage.java": "5c5d6e821d24bc6243f68914ac669a22404407fff27bdb9c0a116c18c62acbf2",
+    "android\\java\\org\\ew4\\rebuild\\BattlePresentation.java": "5e16495f038fec8631f80549ae102f0c9f5105fa9095147efb073f024b05678a",
+    "android\\java\\org\\ew4\\rebuild\\BattlePurchaseMenu.java": "7b3c578a6f7487278a9112a4e4621fa3b0f0ae2c6f44c90d74c7e061d1131e5a",
+    "android\\java\\org\\ew4\\rebuild\\BitmapText.java": "bd2c376b052edef787b95bed8e5d7fe1655b9e32f93efaf0e676c57595c21073",
+    "android\\java\\org\\ew4\\rebuild\\CompletionMenu.java": "12f8a4ffbb00d68c3ef546b679071fd8db9332de3dce6260180692a0d420cd73",
+    "android\\java\\org\\ew4\\rebuild\\DisplaySnapshot.java": "4cc6068f416b51e3a5cf7045f3f251f11152fe6294358d2bf8e57f27e2246986",
+    "android\\java\\org\\ew4\\rebuild\\GameOptions.java": "2feba26820034b74897e6bf42820ba44c10076ded76400878db2f5cf6aed5183",
+    "android\\java\\org\\ew4\\rebuild\\HeadquartersMenu.java": "730670de353951174e9158d9aa7d412265a56b4b0e0638973d662ace69f2aa3d",
+    "android\\java\\org\\ew4\\rebuild\\MainActivity.java": "5e203eecb3c440922d2097c3877a684a99a8545e1a8d7fa1f5d28c45cce44b64",
+    "android\\java\\org\\ew4\\rebuild\\OptionsMenu.java": "56d136eed943e5148783f77011cb5f5e984d9289590dff437f15bc22d868d2a4",
+    "android\\java\\org\\ew4\\rebuild\\OriginalArt.java": "e14a63760feabac5250266a8849c2b0f48852c5977a9f275a22773e263507469",
+    "android\\java\\org\\ew4\\rebuild\\OutcomePresentation.java": "e3d584e9063b22de9f6f832a428dbe87888a0b40d99b35c5f2e378efc333811d",
+    "android\\java\\org\\ew4\\rebuild\\PromotionMenu.java": "673305fd48ba71d813bbe68b16f98ff02f8f2f3f74a721a6b9ce61af10af7375",
+    "android\\java\\org\\ew4\\rebuild\\ScenarioMenu.java": "098665a53cede5b647c54073adff122500c4c86c5fe98e2f42c9f557112840b4",
+    "android\\java\\org\\ew4\\rebuild\\TechnologyMenu.java": "13c1aab008a1a5e47310784750c49e2a5897b7e8ba0630b668145a0749090a11",
+    "android\\java\\org\\ew4\\rebuild\\TutorialOverlay.java": "26517a2f35ab47a7b252ecc8d0cb6743a245bf378c2f52bc1bd5a8d2cd56c6a0",
+    "android\\AndroidManifest.xml": "f08f4032fcad34adee6180fc58e0f113f3066a793c3027aa9699bc7c4e0e1708",
+    "android\\native_game.cpp": "fdfa82a9e72bded0a0941524d18effab7e4cd94aa7e1f23c30adb5f0eb31eec4",
+    "android\\native_text.cpp": "3be1a0016cf5926ffa3ea357211961b2a5f25257db251475a426a99c802efa26",
+    "src\\content\\combat_catalog.hpp": "c049a7c5c6da957fbf877937420e45c65032c1d5f75a02b34f4d5bdceba7025b",
+    "src\\content\\combat_position.hpp": "1c4d1cb47b935ae5374f23552ced2bc1e962c3febda4fcc15db87eb3a6923d11",
+    "src\\persistence\\game_save.hpp": "680281a365829a4657109381b276c29b137ff818005e22b079ac3670b8aa0814",
+    "src\\persistence\\save_store.hpp": "727934a20ddbac7d821152cf1e5bf830e44987c01f8ea846485d6b153725e697",
+    "src\\presentation\\bitmap_text.hpp": "d28173b626478045d87ab8c20993f8e0c53f61242c3a249f4e9e396ed9b1ead0",
+    "src\\reference\\battle_data.hpp": "bf49a1bfc5a2b5cf1ae4776c3327085c3f36c6b214a18ec05ec9b8f843a26eff",
+    "src\\reference\\binary.hpp": "6270ca7462929fbf2f8ba909c7dd46fd61c90a4dcd880dac7f9201a726b6f373",
+    "src\\reference\\save_header.hpp": "d39ed4bbcb523eacfa5f768bcd7f3ff1fc2bb177ab1a9b5d0165f38633171d2e",
+    "src\\rules\\ai_execution.hpp": "ddf8072358e73f41810a5d0de1d537ce36d9a7ef4252e19894bf63d8369d0b2e",
+    "src\\rules\\ai_plan.hpp": "919aab548c216fc493a57e6493c2ad3def2a22d15a1dcc5ec38e41e19409bc42",
+    "src\\rules\\ai_production.hpp": "6dcecc0184b3d6fed89ae24504cee877e9c2526c969ea2ba92da541adce9d293",
+    "src\\rules\\ai_production_plan.hpp": "02ba563f844b9dd88870f21b18d319948dd61f390be775f22f96662f9df3fe14",
+    "src\\rules\\ai_strategy.hpp": "a3ab2218ccb0c0eb946a599c41749b17aee23c31a1fd222603e0326f5f7cc570",
+    "src\\rules\\ai_tactics.hpp": "553c9639ff260f66b83dc83d967fc4ace7727e42ecf363fd364abbae0bc44a85",
+    "src\\rules\\attack_action.hpp": "f1d5c534cc733cfecaea81a81d6c84e91d0ac352b907c4d84e8bff86cc0dc0f9",
+    "src\\rules\\attack_targets.hpp": "f255b11c7334feb7af4c2b89e647586799bd06b7ed5843759940d7f7a09998bd",
+    "src\\rules\\battle_outcome.hpp": "158013abbfea9f933b085b50cf9ed8481a8ea5d295459c17f0be41475f7662f2",
+    "src\\rules\\battle_random.hpp": "2a49f612c7d318ecc3711a405fc5969ea6f0ecaa8bc7603bf49d46464eee7426",
+    "src\\rules\\battle_turn.hpp": "be73e24eea1c2613a90ebe2b99c1d7901695fe39f2dc748e83454a95720da88c",
+    "src\\rules\\card_action.hpp": "7399481b76d44a1030d86d62e8fc47748177ecb91c5424feadc62920ab871c0e",
+    "src\\rules\\cards.hpp": "12478e799f0115be8d38fbbbf83eaa182b5e22788a82b51b8c2453b45f35ef78",
+    "src\\rules\\combat_inputs.hpp": "c58fa3968e9ddccac7c3cec7f58a73623266ffacc6a09ff9df7f5e2816516b13",
+    "src\\rules\\commander_assignment.hpp": "f102fd3f19ac3d94aeb92dec83ed3c2bf2ce0af2678da295b636ec31ace47e49",
+    "src\\rules\\commander_progression.hpp": "d10c616e6dfd155ba111a50b143d9eee89143c8911739c9999f1dc8ab6f2fe8e",
+    "src\\rules\\commander_quote.hpp": "260cd6f653acc86bc1ec465fa2461fd9645b318eb54c8861583a1dd38c18eba7",
+    "src\\rules\\country_turn.hpp": "44b216d292d0267677c98142c7508db8c9d0f89d31a72daa5cb3b978fd25c085",
+    "src\\rules\\damage.hpp": "d70b016f847b4affd7a694af8f0301384ae832b15e99c08a1cb782c5cce449c3",
+    "src\\rules\\fire.hpp": "f38fa4656e32a3f4e6035e3066d02ff581c7664a8429192dc2eecaaed8462924",
+    "src\\rules\\headquarters.hpp": "afe2ef0793b64b89cb8fb4cc24ed0cbec8acb1e8c863eac56a3b980d8bcac6aa",
+    "src\\rules\\hex_grid.hpp": "034f02670c9ab467d08793d8e4adb500a552612b749e2bc791ac1d6281937453",
+    "src\\rules\\item_action.hpp": "d86ad23c352a6d2ad7622414fb35a5e13e268235bb8a20e5dd30c0ac95c06a62",
+    "src\\rules\\morale.hpp": "3ed7dc92c01748ee421c7ae5f6ab51c1b52b78f15cdf17abdbe083faa245941e",
+    "src\\rules\\movement.hpp": "aaafb2dbde7e3745bcf07ff92de5db77730cecafb67e8b2d9cc4c3c35117fa5a",
+    "src\\rules\\movement_action.hpp": "b5444af9362b351c1fec9c5973ad62520ff8d49cf20d56ba0edfda7bfc4ae972",
+    "src\\rules\\platform_random.hpp": "fdb7f840ff8ef7ad6417130974bb1f35e97fff8ed6f9fa521d7ac73982b03450",
+    "src\\rules\\resources.hpp": "caeebd8b89c6c5ac2c736456a0da47e599b679eb4ce1946dc4c965e5e1e863de",
+    "src\\rules\\territory.hpp": "103200a0027116cc9ddf2ee86b6b08da3fe0407cde26177a70a77726ed36f2da",
+    "src\\rules\\tile_damage.hpp": "0f5875dd830013309ec6df6feb92ef969be1b940789f54d9ada77ad4723f8541",
+    "src\\rules\\trade.hpp": "c19f416cd9d31cd7abca3f43ed4d78da0a3cafc197aeb5eb9c9442fb9aac2ae9",
+    "src\\rules\\trigger_effect.hpp": "c7a592c1e91cab7b27dffa3c5fa35d11cfd7bf661602eb9d31e988e194a635ce",
+    "src\\rules\\unit_progression.hpp": "39c68e429bee2704c0d378d86ffb938b19827f728bf7a867ff7d537dfa9c90e0",
+    "src\\rules\\unit_turn.hpp": "4da4c377480726af3a64b8e5f6c5e4ee840aee1ed161270d3c2af114d1226ecc",
+    "src\\runtime\\academy.hpp": "c1e436d737cce0153462fd49cb18e20ba92a098c9f68a791e2cb3ffe43715582",
+    "src\\runtime\\achievements.hpp": "128d2e5917410b6736bed8bd660e2ce6a2f3f542d900193b3e45ecfe296996c1",
+    "src\\runtime\\battle_messages.hpp": "4cfe90bb10a007796a8b218080219974e4214901f40e31f25fd97d37b0ee3174",
+    "src\\runtime\\campaign_progress.hpp": "20f265c68b1ad29dc380df7bdb303e99e95c1ee99102e849f9e26a215fe98b6f",
+    "src\\runtime\\campaign_technology.hpp": "e0c34670e80ff38f3c85420de5678f6ba11305be659477ff3fa0f4a60113f802",
+    "src\\runtime\\career_state.hpp": "7feda70aff3873f01f5dcc0f68547fbf13a018cbb0a13c600c03ce2267dd81f8",
+    "src\\runtime\\conquest_progress.hpp": "c5c0b7268f78af6bbc946509b18b352d5081cbd902ccc4eb533dde5414757308",
+    "src\\runtime\\game_state.hpp": "bd7c95d7d12f635385c0a918e1bbb330d00ec32de8b465940e3422ff7c5e8d59",
+    "src\\runtime\\item_inventory.hpp": "96f282c772db32c34ae49bf3e8c47874d3f0ec2b03534477830a06d7a46b965a",
+    "src\\runtime\\new_game.hpp": "b9d4d0eba18855c77bd4f15ce9be652811e197819bd08bf41788935baa389350",
+    "src\\runtime\\product_grants.hpp": "f1970957405990342a8931543b931a0cfb1712bed56e8dc8e79f7a047429aa29",
+    "src\\runtime\\tutorial.hpp": "db04f199d7c59c22f3049c0706755844d0733754ba3489874c7d723d044379c6",
+    "src\\content\\combat_catalog.cpp": "0377e4c3007c0b7db3b6971383e7c92a12cc48d1cad62022c757665db33c5e54",
+    "src\\content\\combat_position.cpp": "383e77e1c1bc42e461d8b9d4c54a9b730b7f2a8543e8a36dadf4baf6b69754a2",
+    "src\\persistence\\game_save.cpp": "111342a8b9e4d91c060584bd7771d13ed20a7c24a1aec466b659e6a749cbbc53",
+    "src\\persistence\\save_store.cpp": "990fbc2569feceaecb2be4d93534bbc69bfad2cf13aa06c48ab26d1ed9db4cbd",
+    "src\\presentation\\bitmap_text.cpp": "d2ac0479af3e17401b431b602c25b80e16e2920002739ae49fe9ea37af032b79",
+    "src\\reference\\battle_data.cpp": "82e2e7f0923419877886e829602b9f95cc969280ad9ab55db059c3b020cacd6a",
+    "src\\reference\\save_header.cpp": "49ffa4205a0ca4e4e4f9664a4e4cf062337c468999a3d788dc88436fa699ce79",
+    "src\\rules\\ai_execution.cpp": "d74d7f547ea12d0c55bc1eb6ab1bbd56f3705b35cf292a54499fcc072ee56f4c",
+    "src\\rules\\ai_plan.cpp": "a713434647f68e53396bc9d5d19d0a930ccba145176e8d79adf1057b919bbca0",
+    "src\\rules\\ai_production.cpp": "4c7f0f04bf5c83ecaeb932698356c1c7bdd9f795b498e1075b168f910d004e9b",
+    "src\\rules\\ai_production_plan.cpp": "04b1723d3837d274cb9239d41049a5487b53f57554b240df1f7fb38c65972ce6",
+    "src\\rules\\ai_strategy.cpp": "211e21ce36f69d7a34f66d0e2c9a3388085547e590fbe83dc7418e321d150779",
+    "src\\rules\\ai_tactics.cpp": "478c69074ee4057b9f8a10f0b0886003500ce5961f80b6f178736146870ceb75",
+    "src\\rules\\attack_action.cpp": "8e22feda3e508d0d05f5b3687921f784130589815fda30353ccb7e82303ae175",
+    "src\\rules\\attack_targets.cpp": "ec7d875ec1513914c1c8203bd8f319665a272e4760ae6be2ff74789dd6dc616a",
+    "src\\rules\\battle_outcome.cpp": "3630d3fb0019db7e8dbc56c33f297354d0a6cf73f2035b14b21ea99294361b65",
+    "src\\rules\\battle_random.cpp": "4b763260338dd9745373199aa3056fc1448ee628b8d274732a8e14ae9e4ffa7b",
+    "src\\rules\\battle_turn.cpp": "5e2ca5489f36c15ec28d5b336ecbb55334e75ff4ac8487482b089a28852c69ec",
+    "src\\rules\\card_action.cpp": "7abb242f8700fc430efe1606317549d52e727ddd7f0a8e81db1e9b691969fa0c",
+    "src\\rules\\cards.cpp": "50e79c1e9da19001ffeff02ddcbf98996b57fb5f6e898dfaee4a795c6d26799c",
+    "src\\rules\\combat_inputs.cpp": "790337b75f2a432cfe83604b7e9afd3e7761c41c04f3cf8c928f540043839a7a",
+    "src\\rules\\commander_assignment.cpp": "cd96495e7220227f6793c3ceeba432bf5c1bb126fa62c3949940249964ef18b1",
+    "src\\rules\\commander_progression.cpp": "528c37a0d348b8e4c466add84ad3ef6c96f0ddbd29f81b01fe772b3d051b339c",
+    "src\\rules\\commander_quote.cpp": "8d5e09e76b5bc586199d2b5dd391bf3286da89f9e86e63f87271631fd51ba0de",
+    "src\\rules\\country_turn.cpp": "4419c8c5717ac6928cd37fc2e0b818f40ecec7ab7cfe92b35ad365025fb78c86",
+    "src\\rules\\damage.cpp": "65981edfb8e110fd9789e1c9b3604bee9b2b6f43519f04bd108854175af84952",
+    "src\\rules\\fire.cpp": "594c8a6ac518808db3bb80c0bb280a01934d5dfd5bb43a857b93058fec4cd1bd",
+    "src\\rules\\headquarters.cpp": "02732f8942f22e75d77fe0ccb304d2276543d0fc8f00bd6567670173473384bb",
+    "src\\rules\\hex_grid.cpp": "03ec98ef80cbf767caa1defd606eb02c76bb47b0db69c051512750fc8871dc2b",
+    "src\\rules\\item_action.cpp": "a65865ee8c001ca7968ace0f9d9386d072d7f4b07d08ed35bb9d9346ecc1f3d8",
+    "src\\rules\\morale.cpp": "769fce731567ec5c55b0e053fccceec6182d1765b6c4dc98a123c11aaa4edbb4",
+    "src\\rules\\movement.cpp": "615d3849c055e457c7ab46ab45ec777c6ce5389fa793fe4d76770683b1e9bf29",
+    "src\\rules\\movement_action.cpp": "96ca1ed91811dee48f2e10b0a15442a4ae823d6a0126d2d56c1a02c2ae9c532d",
+    "src\\rules\\platform_random.cpp": "835f51e36dd957806102ddc76f9fa3c13416cf6f9701a71474c60e8e9296a11e",
+    "src\\rules\\territory.cpp": "cdeed396c6bbbfae8923e287dd262cb9aff308ee4e7382b046e2d022de809d28",
+    "src\\rules\\tile_damage.cpp": "a28e023d4351410eac5cfca7dfeb58201f4ffa099f0ba753c33941a555d601d6",
+    "src\\rules\\trade.cpp": "068d395f179e924c2af6885ed10c1066f2755a102e2b21e32d2ce2a64fbe4bf5",
+    "src\\rules\\trigger_effect.cpp": "919c62b8be9f463006750d393a063a84e9e62a3af077480a989e15cf43989811",
+    "src\\rules\\unit_progression.cpp": "f64705d09dfe69fcb26fdbb57302f454dc09a2ae5cc9beee419e669105f0bd0a",
+    "src\\rules\\unit_turn.cpp": "dfa6f8ef93989ef5ed59423bb819de17558c614bdcf82e7e1d19e0343edd5688",
+    "src\\runtime\\academy.cpp": "bb399a05d8c0a2225ff515a890b1929d61f005ec74fafd5b491ade55fff1604e",
+    "src\\runtime\\achievements.cpp": "f90a648e6857cfb83012e18bc074c3b00ed021fb46c6c5f56562be56c69a5e95",
+    "src\\runtime\\battle_messages.cpp": "47e688cffc2f9911484da4dcafa8d85abaa4082839f6e8724cf69719c7819e9a",
+    "src\\runtime\\campaign_progress.cpp": "b60680627044bd4af7a37268360b7c15c7800ba6077a2c9695ee29b7a973ec5e",
+    "src\\runtime\\campaign_technology.cpp": "3fe49e86a87c18c39f30727e0f0e9b7521ec74f4b4a87611235483e889d73aac",
+    "src\\runtime\\career_state.cpp": "1b232f6b3f0ec34e9b5326b59b6bb3087654944af096eb65b2d779dba703831d",
+    "src\\runtime\\conquest_progress.cpp": "5d4003b8a34ed68be37593aa955ae3e4a9f628acf2327cf52b08534d23fc4161",
+    "src\\runtime\\item_inventory.cpp": "81b130054894360e0d9000ff86c79b811dc792ea42ce707452528f9f58bd8f9d",
+    "src\\runtime\\new_game.cpp": "c110d7882d5893d60d46cece6121c6ac954cf67788cd08885cb246d6028fedb3",
+    "src\\runtime\\product_grants.cpp": "6a0136cfd3434aee927367d0bd7f15fd41ed712a8cceef99a7f7a94b69bc3f60",
+    "src\\runtime\\tutorial.cpp": "6f63da68a421921ed0577f109009d3bffb1782c197c7419d0c366e25d01e95af",
+    "tools\\build_android.py": "476f4d4e5d3167bde16f903b83894f373b7764d442d0401904a4803d0b8caf9c",
+    "tools\\presentation_assets.py": "0431db57c96d6901dc20e08c720701928cffedd830a5e9e991e463d1e826325f",
+    "tools/art_assets.py": "8298f3ef6b78fbd6d8c978661396cb179c1d26023627975c55e077c3ed5a0ac7",
+    "tools/apk_archive.py": "c0730a42c8d116b6417b2b929c12ece6014f3da2fe39f09c3dbf2403b4e733bf",
+    "artwork/bindings.json": "b5a9eded3c50b6ff9cdfaeaf2564b9a261775f0352d436ef254978c7c88d0129"
+  },
+  "libraries": {
+    "lib/x86_64/libew4_android.so": "4803d1df7264f3c96541d559a085a20fa981f63bf0c99893b996c4772b3409d1",
+    "lib/arm64-v8a/libew4_android.so": "64ff2a32ead2380fe16fea399692928251c765283e328afea0bf1b39ac7f14e8"
+  },
+  "no_original_executables": "Excluded by data allowlist and final ZIP/dependency inspection",
+  "payload": {
+    "changed": [
+      "classes.dex",
+      "lib/arm64-v8a/libew4_android.so",
+      "lib/x86_64/libew4_android.so"
+    ],
+    "unchanged_assets": 385,
+    "source_drift": []
+  },
+  "qa_payload_identity": {
+    "source_apk_sha256": "759c2d8e9419ea478e74fc2d00e4d0aaf2837fab831923cb3fa04c765df0c07b",
+    "instrumentation": "UiPlaythroughProbe",
+    "test_only": false,
+    "target_package": "org.ew4.rebuild.aiperf68",
+    "test_apk_sha256": "193a63403eaadebe91c00605371473fcb4837689ccb23ff5f638336d63b0e439",
+    "qa_apk_sha256": "8d5c6588bd9fd9b13a9ab704f24e6af03e916706c45b851a4207a0463cd1757e",
+    "unchanged_executable_and_asset_entries": 388,
+    "same_complete_payload": true
+  },
+  "android": {
+    "entry_fixture": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\host-zero-save\\slot-a.ew4save",
+      "bytes": 243210,
+      "sha256": "68064799b90cdf6b84bc4f675e6c415c70130c644500d9fa89ba91a99b88ee1c"
+    },
+    "entry_retry": "Real pending-directory error retains menu/state; successful retry exactly one conversion. This UI failure is at pre-save; host also qualifies post-conversion candidate save failure.",
+    "pending_round_prompt_visible": true,
+    "pause_save_unchanged": true,
+    "repeated_menu_entry_once": true,
+    "cold_boot_unchanged_then_entry_once": true,
+    "ordinary_turn": {
+      "state": {
+        "slot": "@career",
+        "round": 4,
+        "countryId": 0,
+        "country": "法国",
+        "ai": false,
+        "prompt": 1,
+        "ended": -1,
+        "selected": -1,
+        "money": 611,
+        "industry": 196,
+        "food": 407,
+        "moves": [],
+        "targets": [],
+        "cards": [],
+        "tavern": [],
+        "eliminationPending": false,
+        "busy": false,
+        "visible": true,
+        "starting": false,
+        "aiPaused": false,
+        "dialogShowing": true,
+        "presenting": false,
+        "fastDisplay": false,
+        "shortenedAnimations": 0,
+        "shortenedAiDelays": 0
+      },
+      "before": "D:\\Codex-EW4\\20261110\\runtime83\\v3-cold-after-entry\\slot-a.ew4save",
+      "after": "D:\\Codex-EW4\\20261110\\runtime83\\v3-full-turn\\slot-a.ew4save",
+      "accepted_inputs": 2,
+      "expected": "D:\\Codex-EW4\\20261110\\runtime83\\v3-full-turn-host.ew4save",
+      "scope": "Controlled 1HP fixture. One ordinary France 3-to-4 UI turn, with natural dialogue acknowledgement. Read-only observer stopped at dialogue then same driver continued; no repeated end-turn input. Not a performance sample."
+    },
+    "hq_fixture": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\host-regroup-v2\\initial\\slot-a.ew4save",
+      "bytes": 241239,
+      "sha256": "3b73f11dc05605a155a2232801b75fa518893d55e09f985704170e0a1f6bb32a"
+    },
+    "hq_regroup_full_state": true,
+    "hq_entry_full_state": true,
+    "hq_unit_outputs": {
+      "2243": {
+        "strength": 60,
+        "maximum": 140,
+        "movement": 10
+      },
+      "2468": {
+        "strength": 60,
+        "maximum": 120,
+        "movement": 6
+      }
+    },
+    "checkpoints": {
+      "before-entry": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\before-entry\\slot-a.ew4save",
+        "bytes": 243210,
+        "sha256": "68064799b90cdf6b84bc4f675e6c415c70130c644500d9fa89ba91a99b88ee1c"
+      },
+      "failed-entry-state": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\failed-entry-state\\slot-a.ew4save",
+        "bytes": 243210,
+        "sha256": "68064799b90cdf6b84bc4f675e6c415c70130c644500d9fa89ba91a99b88ee1c"
+      },
+      "v2-before-entry": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v2-before-entry\\slot-a.ew4save",
+        "bytes": 243210,
+        "sha256": "68064799b90cdf6b84bc4f675e6c415c70130c644500d9fa89ba91a99b88ee1c"
+      },
+      "v2-failed-entry": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v2-failed-entry\\slot-a.ew4save",
+        "bytes": 243210,
+        "sha256": "68064799b90cdf6b84bc4f675e6c415c70130c644500d9fa89ba91a99b88ee1c"
+      },
+      "v2-successful-entry": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v2-successful-entry\\slot-a.ew4save",
+        "bytes": 243210,
+        "sha256": "103835ce99aa0223d83e6133a34cf54ef8f5e81cf81f85b743ff82460574c5b1"
+      },
+      "v3-after-confirm": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-after-confirm\\slot-b.ew4save",
+        "bytes": 243210,
+        "sha256": "64d85acd98a4809e4a48f024cd74a20284c4a74163fd28c2f24860a31e90c418"
+      },
+      "v3-after-entry": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-after-entry\\slot-a.ew4save",
+        "bytes": 243210,
+        "sha256": "103835ce99aa0223d83e6133a34cf54ef8f5e81cf81f85b743ff82460574c5b1"
+      },
+      "v3-after-pause-save-continue": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-after-pause-save-continue\\slot-a.ew4save",
+        "bytes": 243210,
+        "sha256": "a788f89fa22bb56db45b887ed637f9842f327e39db9d555bbb434916ca20fdd6"
+      },
+      "v3-before-entry": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-before-entry\\slot-a.ew4save",
+        "bytes": 243210,
+        "sha256": "68064799b90cdf6b84bc4f675e6c415c70130c644500d9fa89ba91a99b88ee1c"
+      },
+      "v3-cold-after-entry": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-cold-after-entry\\slot-a.ew4save",
+        "bytes": 243210,
+        "sha256": "6c7136df3a2703b564a4037697bfb873c3fe58f1693439e69ffbc5cbdcccf151"
+      },
+      "v3-cold-before-entry": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-cold-before-entry\\slot-a.ew4save",
+        "bytes": 243210,
+        "sha256": "afa3477e1d3a3c53b81ea7654d0331271eccac901c18de27562a2bafc8b2efbf"
+      },
+      "v3-failed-entry": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-failed-entry\\slot-a.ew4save",
+        "bytes": 243210,
+        "sha256": "68064799b90cdf6b84bc4f675e6c415c70130c644500d9fa89ba91a99b88ee1c"
+      },
+      "v3-full-turn": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-full-turn\\slot-a.ew4save",
+        "bytes": 243500,
+        "sha256": "55ea71464dbd92ba33225b097719ae8dc4894166432e29171721d3b6e2eab62b"
+      },
+      "v3-hq-before": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-hq-before\\slot-b.ew4save",
+        "bytes": 242539,
+        "sha256": "674fe1371503d0fe73b01be36b8ffeaaa2cf090261a7dc38e300acfe0c2e74df"
+      },
+      "v3-hq-entry": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-hq-entry\\slot-a.ew4save",
+        "bytes": 242470,
+        "sha256": "676ec22b9f0a188fde6d188fbf3f5c58511265cf5af35d73bd4063d0304a4315"
+      },
+      "v3-hq-suspended": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-hq-suspended\\slot-a.ew4save",
+        "bytes": 242470,
+        "sha256": "6d8196d3d399e775eeac0c485687d13bd50bcc105c116ecc50ba0161f98f438d"
+      },
+      "v3-return-entry": {
+        "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-return-entry\\slot-a.ew4save",
+        "bytes": 243210,
+        "sha256": "afa3477e1d3a3c53b81ea7654d0331271eccac901c18de27562a2bafc8b2efbf"
+      }
+    }
+  },
+  "host": {
+    "initial_runs_with_failure_preserved": [
+      {
+        "name": "entry",
+        "command": [
+          "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\battle-reentry-test.exe",
+          "D:\\Codex-EW4\\20261110\\runtime83",
+          "D:\\Codex-EW4\\20261110\\runtime81\\build-v3\\assets",
+          "D:\\Codex-EW4\\20261110\\runtime81\\protected-qa-career\\slot-a.ew4save",
+          "D:\\Codex-EW4\\20261110\\runtime83\\host-zero-save",
+          "--qualify"
+        ],
+        "exit_code": 0,
+        "output": "PASS battle entry, state isolation and requested original boundary comparisons\r\n"
+      },
+      {
+        "name": "attack-zero",
+        "command": [
+          "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\attack-action-test.exe",
+          "D:\\Codex-EW4\\20261110\\runtime83\\zero-attack-matrix.txt"
+        ],
+        "exit_code": 0,
+        "output": "Attack command rejection and post-preparation rollback passed\r\n512 original attacks matched: 520 deaths, 55 side hits, 50 upgrades, 85 refresh awards, 7 medals, 18 diplomatic changes, 22 retained actions\r\n"
+      },
+      {
+        "name": "progression",
+        "command": [
+          "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\unit-progression-test.exe"
+        ],
+        "exit_code": 0,
+        "output": "PASS: damage, veteran thresholds, healing, single upgrade, cap and failures\r\n"
+      },
+      {
+        "name": "regroup-entry",
+        "command": [
+          "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\regroup-resume-test.exe",
+          "D:\\Codex-EW4\\20261110\\runtime81\\build-v3\\assets",
+          "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\work\\ew4-runtime\\instrumented-45\\resume-v3.txt",
+          "D:\\Codex-EW4\\20261110\\runtime81\\protected-qa-career\\slot-a.ew4save",
+          "D:\\Codex-EW4\\20261110\\runtime83\\host-regroup"
+        ],
+        "exit_code": 1,
+        "output": "24 original save/release/regroup/restore cases match, including two HP truncations, spent movement and lost morale immunity\r\nOriginal infantry archetype required\r\n"
+      }
+    ],
+    "corrected_hq_fixture_result": "24 original save/release/regroup/restore cases match, including two HP truncations, spent movement and lost morale immunity\nTwo deployed commanders reconciled at 2243 and 2468; source 60/140, consumed unit 60/120; suspended edit and disk entry separately verified\n",
+    "regressions": [
+      {
+        "name": "codec",
+        "command": [
+          "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\save-game-test.exe"
+        ],
+        "exit_code": 0,
+        "output": "All modeled fields, CRC oracle, every truncation/byte mutation, invalid state and deterministic AI continuation passed\r\n"
+      },
+      {
+        "name": "store",
+        "command": [
+          "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\save-game-test.exe",
+          "--store",
+          "D:\\Codex-EW4\\20261110\\runtime83\\store-regression"
+        ],
+        "exit_code": 0,
+        "output": "Two generations, corruption recovery, stale/concurrent writers, future versions, write failure and uncertain commit passed\r\n"
+      },
+      {
+        "name": "career",
+        "command": [
+          "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\career-test.exe",
+          "D:\\Codex-EW4\\20261110\\runtime83\\career-regression"
+        ],
+        "exit_code": 0,
+        "output": "Career recruitment/deployment/transition, exact restore, interrupted writes, stale generation and corruption recovery passed\r\n"
+      },
+      {
+        "name": "commander",
+        "command": [
+          "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\commander-lifecycle-test.exe"
+        ],
+        "exit_code": 0,
+        "output": "HQ deployment, promotion, route capture, attack, kill, death, country removal and save recovery passed\r\n"
+      },
+      {
+        "name": "cards",
+        "command": [
+          "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\card-action-test.exe"
+        ],
+        "exit_code": 0,
+        "output": ""
+      },
+      {
+        "name": "damage",
+        "command": [
+          "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\damage-test.exe"
+        ],
+        "exit_code": 0,
+        "output": "PASS: five original exchanges, thresholds, modifiers, proc order and failure state\r\n"
+      },
+      {
+        "name": "regroup",
+        "command": [
+          "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\regroup-test.exe",
+          "D:\\Codex-EW4\\20261110\\runtime83\\build-v2\\assets",
+          "..\\..\\work\\ew4-runtime\\instrumented-44\\regroup-v1.txt"
+        ],
+        "exit_code": 0,
+        "output": "65 frozen original regroup transfers and removals match\r\n"
+      }
+    ],
+    "oracle_negative_controls": [
+      {
+        "kind": "progression",
+        "exit_code": 1,
+        "output": "Zero-strength progression differs from original\r\n"
+      },
+      {
+        "kind": "turn",
+        "exit_code": 1,
+        "output": "Zero-strength turn differs from original\r\n"
+      }
+    ],
+    "ui_comparison_negative": "Pre-regroup career rejected as successful post-regroup state.",
+    "test_sources": [
+      {
+        "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tests\\battle_reentry_test.cpp",
+        "bytes": 10520,
+        "sha256": "9bd9e9c2bd7099dbbafd751b466be4bf67925cce58c609f5f9d134634798215e"
+      },
+      {
+        "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tests\\regroup_resume_test.cpp",
+        "bytes": 11245,
+        "sha256": "1f472fdd48913cac9d10b2e4e807b62cf0f8edcae00146ea27e468739624ae22"
+      },
+      {
+        "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tests\\unit_progression_test.cpp",
+        "bytes": 12924,
+        "sha256": "bbe9a7ff264ca1892117a5309d66ace1c75a06a4c8b472911b03d75daf1ab617"
+      },
+      {
+        "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tests\\campaign_completion_test.cpp",
+        "bytes": 11451,
+        "sha256": "518611c995f4ae5823bbfe59d3a768b0860b67023bb19724a348524a6f8a92fb"
+      },
+      {
+        "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tests\\music_entry_test.cpp",
+        "bytes": 9592,
+        "sha256": "b7edb845e52cc4f6090c1e2ec6c0bb2e9321bfae380ac31c3a36db0a0f9a2d85"
+      },
+      {
+        "path": "C:\\Users\\Xy172\\Documents\\Codex\\2026-11-10\\4-c-v0-1-owner-2026-2\\outputs\\ew4-rebuild\\tools\\playthrough.cpp",
+        "bytes": 25079,
+        "sha256": "7e44ac5903b5b33b9cebcf9a5192ffa4f00fa6dd8549912ce3ad5c3ddd44420b"
+      }
+    ],
+    "binaries": [
+      {
+        "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\battle-reentry-test.exe",
+        "bytes": 2123776,
+        "sha256": "373a19d1637e08767bf3b2af76ba571a556c6fb4338bbaf38a5abe6b3ca04af9"
+      },
+      {
+        "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\regroup-resume-test.exe",
+        "bytes": 2191872,
+        "sha256": "df986f37a61edbe8de389587430e52684f4167099d86f681a7d56dc96d9e9683"
+      },
+      {
+        "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\unit-progression-test.exe",
+        "bytes": 1387520,
+        "sha256": "3490b33cd0c20327eec18c32c12d1e3b4973350ee8f97dddf29fdb481ff16a3b"
+      },
+      {
+        "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\campaign-completion-test.exe",
+        "bytes": 2158080,
+        "sha256": "3c5b9da484605e28d657b406469e1574440bf294154300ae02a97600561f7a51"
+      },
+      {
+        "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\ew4-playthrough.exe",
+        "bytes": 2413568,
+        "sha256": "e34468fcb8edf8369ebaf142726e64e212056456cec07232ed7119ee0c270662"
+      },
+      {
+        "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\attack-action-test.exe",
+        "bytes": 1154560,
+        "sha256": "2fef2b733eba25e2bf8e4048e7088f257c3b28e141eebad4152f6c86bfd6c18d"
+      },
+      {
+        "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\save-game-test.exe",
+        "bytes": 2454016,
+        "sha256": "1f32b551947a0703a99ea2482b05e8417271b0d5ce64b1a001d1a4c239ba8183"
+      },
+      {
+        "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\career-test.exe",
+        "bytes": 2125312,
+        "sha256": "9bb23a552e45888d3d0a1d7a4cdcae3b691cc2a635f3ba533d5173db74c26861"
+      },
+      {
+        "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\commander-lifecycle-test.exe",
+        "bytes": 2427904,
+        "sha256": "6a94cb4724c25468f4b530d8e55760799880721cc0f5c7235fe662d847771b51"
+      },
+      {
+        "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\card-action-test.exe",
+        "bytes": 1211904,
+        "sha256": "2435d03e0cbaca04229fe4cf3d279294f8003344332d3f48465c9500ebeb9c35"
+      },
+      {
+        "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\damage-test.exe",
+        "bytes": 86528,
+        "sha256": "fd374f5cb9b1e9ea0b2dd3452e3b4df09c3ae499b10ccf70ba58c21bb230d1a7"
+      },
+      {
+        "path": "D:\\Codex-EW4\\20261110\\runtime49\\host\\Debug\\regroup-test.exe",
+        "bytes": 1821184,
+        "sha256": "f855c9568085253c71c5a5bc4b03932d6612b1482c8f6147c14209be90484567"
+      }
+    ]
+  },
+  "main_install": {
+    "apk_sha256": "759c2d8e9419ea478e74fc2d00e4d0aaf2837fab831923cb3fa04c765df0c07b",
+    "installed_exact_apk": true,
+    "build_sources_match": true,
+    "original_shop_visible": true,
+    "main_105_medals_1_badge_4_slots": true,
+    "protected_files": 46,
+    "all_unchanged": true,
+    "no_grants_claimed": true,
+    "battle_not_entered": true,
+    "qa_restored_and_stopped": true,
+    "main_pid": "9668"
+  },
+  "qa_restoration": {
+    "restored": [
+      {
+        "path": "/data/user/0/org.ew4.rebuild.aiperf68/files/career/slot-a.ew4save",
+        "backup": "D:\\Codex-EW4\\20261110\\runtime83\\qa-before\\files\\career\\slot-a.ew4save",
+        "sha256": "bb336367e6cbfd00bff44d38f1ff4ff56ec16848deaff71fc14c2506b81eccf8"
+      },
+      {
+        "path": "/data/user/0/org.ew4.rebuild.aiperf68/files/career/slot-b.ew4save",
+        "backup": "D:\\Codex-EW4\\20261110\\runtime83\\qa-before\\files\\career\\slot-b.ew4save",
+        "sha256": "f1877ae99ded7473a9355e63069e08b00ce851c0667b98b4998859825d62d690"
+      },
+      {
+        "path": "/data/user/0/org.ew4.rebuild.aiperf68/shared_prefs/org.ew4.rebuild.MainActivity.xml",
+        "backup": "D:\\Codex-EW4\\20261110\\runtime83\\qa-before\\shared_prefs\\org.ew4.rebuild.MainActivity.xml",
+        "sha256": "33e71bdd2f762daf50c7c69a39db6bbb92478847bef9d65590abad72e854de57"
+      },
+      {
+        "path": "/data/user/0/org.ew4.rebuild.aiperf68/shared_prefs/MainActivity.xml",
+        "backup": "D:\\Codex-EW4\\20261110\\runtime83\\qa-before\\shared_prefs\\MainActivity.xml",
+        "sha256": "999064ccc739d22827f0b43a0afe04a2a0eafd6043a62508703b22ecc5038f68"
+      }
+    ],
+    "qa_stopped": true,
+    "original_four_files_still_unchanged": true,
+    "seed_files_removed": true,
+    "pending_directory_absent": true
+  },
+  "retained_failures": [
+    "Original turn probe wrapper first omitted explicit return after renamed main; SIGILL 132 and empty stdout preserved. v2 fixes wrapper only; original callees unchanged.",
+    "Successful v2 original output extraction initially expected LF while adb emitted CRLF. Normalize derived fixtures only; do not rerun accepted experiment.",
+    "First host HQ fixture lacked required 120HP infantry definition. Reuse phase45 qualified input; do not weaken assertion.",
+    "APK v1 dismissed home menu before failed resume; v2 kept menu but rendered before Dialog dismissal callback, hiding pending prompt. Final v3 retains menu on failure and posts render after dismissal.",
+    "Read-only full-turn observer did not acknowledge natural commander dialogue. Stop only that host observer; same Android driver continues from prompt with one recorded ack. No repeated end-turn input."
+  ],
+  "reused": [
+    "phase82 original load observations",
+    "phase45 24 original HQ reattachment cases",
+    "phase44 65 original regroup cases",
+    "unchanged artwork and offline grant consumers",
+    "accepted complete campaign/conquest runs"
+  ],
+  "limits": [
+    "Controlled low-HP and HQ inputs on isolated QA only; not natural acquisition of those boundary states.",
+    "Complete state comparison proves affected Android consumers, not universal original AI equivalence.",
+    "No physical ARM64, complete-turn P95 threshold or Owner M4 signoff claimed."
+  ],
+  "evidence": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\reference-boundaries.py",
+      "bytes": 6871,
+      "sha256": "100bded5192b4c1993244c2dbc1342c7b0057b6958e0b1fc4dc5f9254bbf6141"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\finish-reference.py",
+      "bytes": 2997,
+      "sha256": "c0de7846872e3511258c8eff318bab7c07b4ddfd86aefc3a8dae1c0cf77c9525"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\reference-result.json",
+      "bytes": 2973,
+      "sha256": "f3f94e6673584fec629719f9090ae261908a4236102cd63804ff925664c14017"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\reference-cleanup.json",
+      "bytes": 1513,
+      "sha256": "3ee4d4c16d75eead6c46a60c5492a0ff1613a1797b76dbb8fec3cf295ae96ef2"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\reference_attack_probe.cpp",
+      "bytes": 16979,
+      "sha256": "b47a2e7535f4c32b98f524b4834d8a9ebfaf4509be73a00e2850d8dc16472be9"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\reference_attack_jni.cpp",
+      "bytes": 2639,
+      "sha256": "7d909faa3771d30685c35c03d8cabdb473d41fa3eb2b6c0d4e4163ba8e269677"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\reference-attack.so",
+      "bytes": 1559568,
+      "sha256": "1943dd8c49527acdb97e6653ac9666b8af727cfa3a2f993eb2a58e8ff3dc2c9f"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\reference_zero_turn.cpp",
+      "bytes": 7033,
+      "sha256": "02ccaf8f7cd656ed4d3f31f765efaec1dbc6416550d4792bc1c3fd83b6523071"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\reference_zero_turn_jni.cpp",
+      "bytes": 2636,
+      "sha256": "616520f939617f9b95c48d269299fe3b7d5c055601b8ce40f6993501e7f313fc"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\reference-zero_turn.so",
+      "bytes": 1436240,
+      "sha256": "857b902965b04465961af4de89612d89c1d9ec6ffd7acde46ad01c57a5c24e75"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\zero_turn-build.log",
+      "bytes": 266,
+      "sha256": "474d49f8b6a48daa485c55275ce7a2b039045233700183071187048cf950a623"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\zero_turn-original.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\zero_turn-original-stderr.txt",
+      "bytes": 22,
+      "sha256": "bbd4f2ef9f43da04194fc1ec97b9f983b8ea6ce3ec321db8d270ffdf7f13d14c"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\reference_zero_turn_v2.cpp",
+      "bytes": 7052,
+      "sha256": "fbc5d70cc1139699bdb48aab17d6763fb722a26469344a126271740e163e5226"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\reference_zero_turn_jni_v2.cpp",
+      "bytes": 2639,
+      "sha256": "6683e74e63c3a62263cc40b61fce8c2cd01b8e742c54cf4891665b1027f37e2f"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\reference-zero_turn-v2.so",
+      "bytes": 1436280,
+      "sha256": "b2d1a5de83bedca8d1c6b457a882a69878d387ad6af9221f4e4be86cc007e2dd"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\zero-turn-v2.txt",
+      "bytes": 1383,
+      "sha256": "e52b5b4bf288997366f89093141d74ad07bcdb512b457b2e25d4eaa43c53f6c1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\zero-turn-v2-stderr.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\zero-turn-v2-result.json",
+      "bytes": 1585,
+      "sha256": "ffcb913064d9ff5919777ec646fd4f645ed4a4f58ec6de1d3f4e6cf32ebdc1c1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\attack-original.txt",
+      "bytes": 475197,
+      "sha256": "4a91cf0319bc21557b1cca87f7306a187aa3ac0ebcbb23a61c924099f96e4142"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\attack-original-stderr.txt",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\zero-attack-matrix.txt",
+      "bytes": 461745,
+      "sha256": "95a11e59005732407efd166b5ad78538cc1bc9918cc87336426f9349fabff2d6"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\zero-progression.txt",
+      "bytes": 127,
+      "sha256": "b0af61460ce8aae666c5ee1920e9aea4746c495e34acfe5da7aa9bb2fa6c4b7b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\host-results.json",
+      "bytes": 1956,
+      "sha256": "0634768ffc20fa23a88d1344c44a83dff51ee2af7275cbd2f77b2027638fbdd5"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\regroup-entry-host-v2.log",
+      "bytes": 266,
+      "sha256": "de5a5dfa5ed4ea1234dc7d48bbfeb5cf886a275507b81dcf4d78b436c6a9eef3"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\regression-results.json",
+      "bytes": 2144,
+      "sha256": "d3ce6b184854ece979b03e77a172cef16979ce038c329a7a8d9849e7a7fc4bcb"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\negative-oracle-results.json",
+      "bytes": 247,
+      "sha256": "b7c8b1a9fc6cb97711e9e50610aa974e3f175f91ab4d6ab510381f45442ccc1d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\invalid-progression.log",
+      "bytes": 49,
+      "sha256": "0e7817587ed13b30084eb131e5cdb7890794dea29a251698ca5759609aa3aa6f"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\invalid-turn.log",
+      "bytes": 42,
+      "sha256": "b8d0f1baf3a5f84f75e472df7a0cdfac5dfd2e11dc73fbdba928f272655302c8"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\host-ui-regroup-build.log",
+      "bytes": 623,
+      "sha256": "048ebf92acf72f4737b59de3f73895cb412c9b40e5b910c01b7274bfd3571ed7"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\qa.py",
+      "bytes": 4416,
+      "sha256": "f7be26d78b1a1b473ad4e914589282d3ddc95291640532d66395fc87e3cdf73b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\qa-protection.json",
+      "bytes": 1121,
+      "sha256": "f84b17f9aea26c4bab8cd80159539bb00462aeb7d54c50d7a515f6cbe5696be7"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\ui-commands.jsonl",
+      "bytes": 2840752,
+      "sha256": "e321d6e8f1ad68a8ba5716330ddb6b7a27c72c55997c246579f3584b0e479af2"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\first-instrumentation.log",
+      "bytes": 324,
+      "sha256": "e716af56ba554975d87579522eb3519088d43119332b60e1ee3fd9953b47ba2a"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\second-instrumentation.log",
+      "bytes": 324,
+      "sha256": "106b5217272d411e71dd602f97bc3a3f42de205c5da4ae4d9c414a6a9ad4e8d9"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\third-instrumentation.log",
+      "bytes": 324,
+      "sha256": "dde4d8e005c2464893bca665f15e815ab0ae3a9f642b21ce40d3c3f4b1a1aa6c"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\cold-instrumentation.log",
+      "bytes": 324,
+      "sha256": "21e4974870962f02ba64d944d9db7d0b56e81cca27e514cd57276ff5113f50e7"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\hq-instrumentation.log",
+      "bytes": 324,
+      "sha256": "3c01f9580b63b8dee902f6a53a57c38a90aa06a8a8b0f64e4d37f7afc144e6a2"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\failed-entry-dialog-later.json",
+      "bytes": 1482,
+      "sha256": "82cd30452e71a08a52bdbfc7ab29624705840bd8f74137c78efff939e2e51d81"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\entry-failure-dialog-later.png",
+      "bytes": 124246,
+      "sha256": "4fe571ebcdbac68cd7ccfd221570084091da003f6bc9e707bd066504e0928f0c"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v2-after-entry-dialog.json",
+      "bytes": 1063678,
+      "sha256": "e814dd14c7f57aa021c7a211988f86774bdd2f812975c1709447edd9dc90f4ea"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-entry-error.png",
+      "bytes": 161313,
+      "sha256": "d19ceaa4e0a627d16a585f45842f9632c1da83892f6138932d70947790a064c0"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-menu-retained.json",
+      "bytes": 2830,
+      "sha256": "508adf8321742b9256facf8d798f4b84ed5408a8a8d4c15b37265e2904b5112b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-entry-prompt.json",
+      "bytes": 1242,
+      "sha256": "45141cf048210766a9fa7abd41527d704fbe7682574e46705d40b41621afb599"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-entry-prompt.png",
+      "bytes": 142050,
+      "sha256": "2c9b27a0f8d52861a2fd991fe05d648a7e5527027b819bb2cb3a29a8f579762f"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-before-entry-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-error-state-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-entry-compare.log",
+      "bytes": 101,
+      "sha256": "fa19567b788b17adfc291234300d1dd58b6a4d658c6cdd6717da21fd7e9b67b3"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-pause-is-not-entry.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-menu-entry-once.log",
+      "bytes": 101,
+      "sha256": "fa19567b788b17adfc291234300d1dd58b6a4d658c6cdd6717da21fd7e9b67b3"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-cold-boot-does-not-enter.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-cold-entry-once.log",
+      "bytes": 101,
+      "sha256": "fa19567b788b17adfc291234300d1dd58b6a4d658c6cdd6717da21fd7e9b67b3"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-cold-battle.png",
+      "bytes": 262079,
+      "sha256": "9611dcb7509dd9503aebccc806a26d519cdadf498930feb2aa86935e6dc2aa03"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-full-turn-inputs.tsv",
+      "bytes": 97,
+      "sha256": "312504b631c344901115423e4f891a199417bc9fbcb194821f15162e5007b1d8"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-full-turn-result.json",
+      "bytes": 1092,
+      "sha256": "e9a92acd05a7357f2c689986e67ca560f2e98295a4c9b5512110622ea6a1d809"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-full-turn-replay.log",
+      "bytes": 38,
+      "sha256": "e79b80f1cfc52712c8f8fbd98163f31dd2e49c0a3441e71168f011664846a024"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-full-turn-compare.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-full-turn.png",
+      "bytes": 142707,
+      "sha256": "3fef9ddd1fb980d05aa2ee8cc1d5efb8d329106993e24017d81511e63cf0a3de"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\full-turn-observer-interrupted.json",
+      "bytes": 196,
+      "sha256": "6163784a2b1c937f98fad555b939cbf76bdeede0a9496bb67da27fd54e79063e"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-natural-elimination.json",
+      "bytes": 1002,
+      "sha256": "7d8ac203962e9b741c5119248c9da1457db93cf5220278064b183e78915e4501"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-hq-positive-compare.log",
+      "bytes": 204,
+      "sha256": "945e7a432e6bfb01bb5f240f4b6ede099cb7bd488928de50da1eda2efe0dfa7e"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-hq-negative-compare.log",
+      "bytes": 181,
+      "sha256": "61164824dcf4c8972dd27c1a9cbb7a0fe8b7c9c638c32a0ed1b4b4e216380892"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-hq-entry-once.log",
+      "bytes": 101,
+      "sha256": "fa19567b788b17adfc291234300d1dd58b6a4d658c6cdd6717da21fd7e9b67b3"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-hq-entry-map.json",
+      "bytes": 1063341,
+      "sha256": "49852e746b1d834d9a9b50f7466a3d4344d013dec1b7def649ea23bf25cdec7b"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\v3-hq-entry.png",
+      "bytes": 261110,
+      "sha256": "0b193e0d99052ff3711317e037da6dccd4d88d816f590ef7fdc2a00f742e2c1c"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\qa-final-logcat.txt",
+      "bytes": 82782,
+      "sha256": "dffa1cf48c2c0978e79d1f9a2070d39f7282c57e58c2bce1ad395ee4354b2b91"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\qa-restoration.json",
+      "bytes": 1322,
+      "sha256": "626ba51d4e5218f9d41213d74a22ccf462a2aa16f6877c3e871d7355af871617"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\final-changed-payloads.json",
+      "bytes": 172,
+      "sha256": "c7dd4caccec341cb704bf7dd75c5877279fe30457b8630b79eb973062467ffcb"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\qualify-main.py",
+      "bytes": 4079,
+      "sha256": "7b2ab714c086772bf624f004f63972c2c3754664b75693dc3a26f24ea8b1c918"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\qualify-main.log",
+      "bytes": 1514,
+      "sha256": "0cecb797aa89f37873750f7baa0e21e8821937d305014e02273b414ebc3e4416"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\install-main.log",
+      "bytes": 70,
+      "sha256": "9b4637ad170e260f1a404a43687262f557a6bf4bc164ccba948517436abf7b7c"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\launch-main.log",
+      "bytes": 171,
+      "sha256": "4c691f30793ee8f971b429da1f998d4e33d5c2dec08e82070b627d5c56fea50f"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\main-result.json",
+      "bytes": 402,
+      "sha256": "937aa9c2e39e02d9f167b032e0cfe7de107c9e40e83d9647f578feb1cf0f0b29"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\main-protected-before.txt",
+      "bytes": 6876,
+      "sha256": "ce7822b3865469cf916d04b45ef4eae0095e9d2ba25af72de4b16b8cc73239d1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\main-protected-final.txt",
+      "bytes": 6876,
+      "sha256": "ce7822b3865469cf916d04b45ef4eae0095e9d2ba25af72de4b16b8cc73239d1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\main-original-shop.png",
+      "bytes": 206779,
+      "sha256": "a8c20d6c8d929a4676fbf0c8065cc9897aae6d304b17833bef23fcf3261ad16c"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime83\\main-logcat.txt",
+      "bytes": 72760,
+      "sha256": "2fffa88955325e43bbffea5a21bb010a9603e8398b23e307ede2626aa92ace1c"
+    }
+  ]
+}

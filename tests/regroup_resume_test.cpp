@@ -126,7 +126,8 @@ std::string text(const fs::path &p) {
 }
 int main(int argc, char **argv) {
     try {
-        check(argc == 3 || argc == 5, "regroup-resume-test assets reference [career new-output]");
+        check(argc == 3 || argc == 5 || argc == 6,
+              "regroup-resume-test assets reference [career new-output | --compare before after]");
         const fs::path assets(argv[1]);
         std::ifstream input(assets / "combat-catalog.txt");
         const auto catalog = content::read_combat_catalog(input);
@@ -134,6 +135,18 @@ int main(int argc, char **argv) {
         auto samples = compare_reference(argv[2], defs);
         if (argc == 3)
             return 0;
+        if (argc == 6) {
+            check(std::string(argv[3]) == "--compare", "Unknown comparison mode");
+            auto load = [&](const char *path) {
+                return persistence::decode_career_save(tools::read_file(path), text(assets / "content-id.txt"),
+                                                      text(assets / "profile-content-id.txt"), defs).state;
+            };
+            auto expected = load(argv[4]);
+            check(runtime::regroup_commander(expected, defs, 195, 26), "Expected UI regroup rejected");
+            check(expected == load(argv[5]), "Android regroup differs from complete suspended career");
+            std::cout << "PASS: actual HQ regroup matches complete suspended career before battle entry\n";
+            return 0;
+        }
         const auto found = std::find_if(samples.begin(), samples.end(), [](const auto &s) {
             return s.category == 0 && s.movement == 1 && s.strength == 120;
         });
@@ -188,13 +201,9 @@ int main(int argc, char **argv) {
         auto &remove = *expected.battle->position.tiles[tiles[1]].unit;
         keep.commander = sample.hq;
         remove.commander.reset();
-        apply_record(keep, sample.keep_after);
-        apply_record(remove, sample.remove_after);
         runtime::headquarters(expected).commander_roster = {195};
-        rules::refresh_country_attack_cache(expected.battle->position, defs,
-                                            expected.battle->turn.current_country);
         check(runtime::regroup_commander(c, defs, 195, 26) && c == expected,
-              "Whole suspended battle/profile differs from original result");
+              "Regroup must change only the authoritative commanders, before battle entry");
         auto save = [&](const char *name, const runtime::CareerState &state) {
             const auto path = output / name;
             fs::create_directories(path);
@@ -203,12 +212,17 @@ int main(int argc, char **argv) {
                   "Roundtrip differs");
         };
         save("initial", initial);
-        save("after", expected);
+        save("suspended", expected);
         check(!runtime::regroup_commander(c, defs, 195, 26) && c == expected,
               "Repeated consumption changed state");
+        runtime::restore_battle_entry_units(c.battle.value(), defs);
+        compare_record(*c.battle->position.tiles[tiles[0]].unit, sample.keep_after);
+        compare_record(*c.battle->position.tiles[tiles[1]].unit, sample.remove_after);
+        save("after", c);
         std::cout << "Two deployed commanders reconciled at " << tiles[0] << " and " << tiles[1] << "; source "
-                  << keep.strength << '/' << keep.maximum_strength << ", consumed unit " << remove.strength << '/'
-                  << remove.maximum_strength << "; other profile/battle fields and restart preserved\n";
+                  << c.battle->position.tiles[tiles[0]].unit->strength << '/' << sample.keep_after[2]
+                  << ", consumed unit " << c.battle->position.tiles[tiles[1]].unit->strength << '/'
+                  << sample.remove_after[2] << "; suspended edit and disk entry separately verified\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
         return 1;

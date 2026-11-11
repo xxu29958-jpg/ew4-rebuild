@@ -600,6 +600,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             runtime::synchronize_campaign_technology(candidate, campaigns);
             runtime::settle_campaign_battle(candidate, campaigns);
             runtime::settle_conquest_battle(candidate, conquests);
+            if (candidate.battle)
+                runtime::restore_battle_entry_units(*candidate.battle, catalog.definitions);
             const auto music = candidate.battle ? runtime::select_battle_music(*candidate.battle) : "";
             auto written = loaded.saved->generation;
             if (candidate != loaded.saved->state)
@@ -631,6 +633,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
                                                                       : "没有可恢复进度");
         auto candidate = std::move(loaded.saved->state);
         restore_country_commanders(candidate, name);
+        runtime::restore_battle_entry_units(candidate, catalog.definitions);
         const auto music = runtime::select_battle_music(candidate);
         const auto written = persistence::save_game(saves / name, candidate, catalog.definitions,
                                                     loaded.saved->generation);

@@ -542,8 +542,7 @@ public final class MainActivity extends Activity {
                 error("还没有独立版进度，请先选择关卡。");
                 return;
             }
-            aiPaused = false;
-            submit(() -> nativeResume(lastSlot), true);
+            resumeBattle(lastSlot);
             break;
         case "结束回合":
             submit(() -> nativeAction(2, 0), true);
@@ -566,6 +565,33 @@ public final class MainActivity extends Activity {
         }
     }
     private void submit(NativeCall call, boolean runAI) { submit(call, runAI, null); }
+    private void resumeBattle(String slot) {
+        // Keep the original menu available until the loaded battle is saved.
+        // Failure must not expose a battle whose entry conversion was rejected.
+        aiPaused = true;
+        if (hud != null)
+            hud.setPaused(true);
+        submit(() -> nativeResume(slot), true, () -> {
+            if (homeMenu != null)
+                homeMenu.dismiss();
+            // Dialog's dismissal listener clears homeMenu/dialogShowing on
+            // the next UI message. Show the battle prompt only after that.
+            handler.post(() -> {
+                if (isDestroyed())
+                    return;
+                aiPaused = false;
+                if (hud != null)
+                    hud.setPaused(false);
+                try {
+                    render(snapshot);
+                    scheduleAI();
+                } catch (JSONException failure) {
+                    aiPaused = true;
+                    error("读取显示状态失败：" + failure.getMessage());
+                }
+            });
+        });
+    }
     private void submit(NativeCall call, boolean runAI, Runnable after) {
         if (busy)
             return;
@@ -953,10 +979,7 @@ public final class MainActivity extends Activity {
             getPreferences(0).edit().putBoolean("instructionsRead", true).apply();
             break;
         case "continue":
-            aiPaused = false;
-            if (hud != null)
-                hud.setPaused(false);
-            submit(() -> nativeResume("@career"), true);
+            resumeBattle("@career");
             break;
         case "hq":
             showHeadquarters();
@@ -1144,10 +1167,7 @@ public final class MainActivity extends Activity {
             .setTitle("历史战斗 · 与当前总部进度独立")
             .setItems(names,
                       (dialog, index) -> {
-                          if (homeMenu != null)
-                              homeMenu.dismiss();
-                          aiPaused = false;
-                          submit(() -> nativeResume(slots[index].getName()), true);
+                          resumeBattle(slots[index].getName());
                       })
             .show();
     }
@@ -1184,7 +1204,7 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                 .setTitle("当前总部")
                 .setMessage("正在查看历史战斗。历史战斗的资源与成长单独保存，返回当前进度可继续使用总部。")
-                .setPositiveButton("返回当前进度", (d, w) -> submit(() -> nativeResume("@career"), true))
+                .setPositiveButton("返回当前进度", (d, w) -> resumeBattle("@career"))
                 .setNegativeButton("返回", null)
                 .show();
             return;

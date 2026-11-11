@@ -109,6 +109,7 @@ int main(int argc, char **argv) {
             random.words[(random.rear + 3) % 31] -= random.words[random.rear];
             before_entry.battle->platform_random.restore(random);
             auto resumed = before_entry;
+            runtime::restore_battle_entry_units(*resumed.battle, f.content.definitions);
             runtime::select_battle_music(*resumed.battle);
             check(resumed == initial, "Prepared fixture does not reproduce the complete initial state");
             const auto bytes = persistence::encode_career_save(before_entry, 1, f.content.definitions);
@@ -127,9 +128,10 @@ int main(int argc, char **argv) {
         }
         if (mode == "--history") {
             auto expected = f.battle(argv[3]);
+            runtime::restore_battle_entry_units(expected, f.content.definitions);
             expected.platform_random.next();
-            check(expected == f.battle(argv[4]), "Historical entry altered more than one platform draw");
-            std::cout << "Complete historical battle matches one entry draw\n";
+            check(expected == f.battle(argv[4]), "Historical entry differs from unit reload and music draw");
+            std::cout << "Complete historical battle matches unit reload and one entry draw\n";
             return 0;
         }
         auto expected = f.load(argv[3]);
@@ -159,8 +161,11 @@ int main(int argc, char **argv) {
         }
         const int count = argc == 6 ? std::stoi(argv[5]) : 1;
         std::string music;
-        for (int i = 0; i < count; ++i)
+        for (int i = 0; i < count; ++i) {
+            if (mode != "--new")
+                runtime::restore_battle_entry_units(*expected.battle, f.content.definitions);
             music = "battle" + std::to_string(expected.battle->platform_random.next() % 4 + 1) + ".mp3";
+        }
         check(expected == actual, "Entry complete state or shared draw count differs");
         std::cout << "Complete career states match; draws=" << count << " music=" << music << '\n';
         return 0;

@@ -18,16 +18,18 @@ constexpr std::array<VeteranLevel, 6> levels{{
     {0, 0}, {10, 100}, {20, 150}, {30, 220}, {40, 300}, {50, 400}
 }};
 
-void require_live_unit(const CombatUnitSnapshot& unit) {
-    if (unit.strength <= 0 || unit.maximum_strength <= 0 || unit.strength > unit.maximum_strength) {
-        throw std::invalid_argument("Unit progression requires valid living strength");
+void require_unit_strength(const CombatUnitSnapshot& unit) {
+    // Original loading can retain a zero-strength unit. Presence/removal is
+    // decided by the tile's consumer, not inferred from its current strength.
+    if (unit.strength < 0 || unit.maximum_strength <= 0 || unit.strength > unit.maximum_strength) {
+        throw std::invalid_argument("Unit progression requires valid strength");
     }
 }
 
 } // namespace
 
 std::int32_t promote_veteran(CombatUnitSnapshot& unit) {
-    require_live_unit(unit);
+    require_unit_strength(unit);
     if (unit.veteran_level < 0 || unit.veteran_level > 5) throw std::invalid_argument("Invalid veteran training level");
     if (unit.veteran_level == 5) return 0;
     const auto healing = std::min(levels.at(unit.veteran_level + 1).healing, unit.maximum_strength - unit.strength);
@@ -37,7 +39,7 @@ std::int32_t promote_veteran(CombatUnitSnapshot& unit) {
 }
 
 bool apply_strength_damage(CombatUnitSnapshot& unit, std::int32_t damage) {
-    require_live_unit(unit);
+    require_unit_strength(unit);
     if (damage < 0) throw std::invalid_argument("Incoming damage must be nonnegative");
     unit.strength = std::max(0, unit.strength - damage);
     return unit.strength == 0;
@@ -46,7 +48,7 @@ bool apply_strength_damage(CombatUnitSnapshot& unit, std::int32_t damage) {
 std::optional<VeteranUpgrade> award_damage_experience(CombatUnitSnapshot& unit,
                                                      const CombatDefinitions& definitions,
                                                      std::int32_t calculated_damage) {
-    require_live_unit(unit);
+    require_unit_strength(unit);
     if (calculated_damage < 0) throw std::invalid_argument("Credited damage must be nonnegative");
     const auto& definition = definitions.armies.at(unit.definition_index);
     const auto category = static_cast<std::int32_t>(definition.category);

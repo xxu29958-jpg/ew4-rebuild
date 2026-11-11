@@ -1,9 +1,7 @@
 #include "runtime/career_state.hpp"
 #include "rules/attack_targets.hpp"
 #include "rules/commander_assignment.hpp"
-#include "rules/morale.hpp"
 #include <algorithm>
-#include <set>
 #include <stdexcept>
 
 namespace ew4::runtime {
@@ -139,20 +137,17 @@ bool regroup_commander(CareerState &career, const rules::CombatDefinitions &defi
         target->second = *result;
     if (career.battle) {
         auto &position = career.battle->position;
-        std::set<int> changed_countries;
         for (auto &tile : position.tiles) {
             if (!tile.unit || !tile.unit->commander || !tile.unit->commander->headquarters_owned)
                 continue;
             const int id = tile.unit->commander->definition_id;
             if (id != recipient && id != donor)
                 continue;
-            rules::rebind_headquarters_commander(*tile.unit, definitions, id == recipient ? result : std::nullopt);
-            const int country = tile.country.value();
-            rules::recalculate_morale(*tile.unit, definitions, position.countries.at(country));
-            changed_countries.insert(country);
+            // Original regroup occurs outside SceneGame. Publish the single
+            // authoritative commander change now; the saved unit is rebound
+            // once by battle entry, including a removed donor's old HP maximum.
+            tile.unit->commander = id == recipient ? result : std::nullopt;
         }
-        for (int country : changed_countries)
-            rules::refresh_country_attack_cache(position, definitions, country);
     }
     hq.reserve_commanders.erase(donor); // Equipped donor items disappear with it.
     std::erase(hq.commander_roster, donor);

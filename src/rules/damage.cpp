@@ -17,11 +17,11 @@ std::int32_t checked_integer(std::int64_t value) {
 }
 
 void validate_unit(const DamageUnitInput& unit) {
-    if (unit.strength <= 0 || unit.maximum_strength <= 0
+    if (unit.strength < 0 || unit.maximum_strength <= 0
         || unit.grade < 0 || unit.grade > 2 || unit.veteran_level < 0
         || unit.minimum_attack < 0 || unit.maximum_attack < 0
         || unit.maximum_attack == std::numeric_limits<std::int32_t>::max()) {
-        throw std::invalid_argument("Invalid live-unit damage input");
+        throw std::invalid_argument("Invalid unit damage input");
     }
 }
 

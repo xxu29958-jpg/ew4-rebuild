@@ -57,8 +57,8 @@ struct CommanderTarget {
 CommanderTarget editable_commander(CareerState &career, int id);
 bool promote_commander(CareerState &career, int id, rules::CommanderPromotion promotion);
 // The original exposes regroup outside SceneGame. Suspended deployed units
-// bind to the resulting HQ commander or lose the consumed commander, using
-// the original saved-unit strength/movement conversion.
+// use the resulting HQ commander or lose the consumed commander immediately.
+// Their saved strength/movement is converted once when entering the battle.
 std::optional<rules::CommanderSnapshot>
 preview_regroup(const CareerState &career, const rules::CombatDefinitions &definitions, int recipient, int donor);
 bool regroup_commander(CareerState &career, const rules::CombatDefinitions &definitions, int recipient, int donor);

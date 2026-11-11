@@ -1,4 +1,6 @@
 #include "runtime/new_game.hpp"
+#include "rules/commander_assignment.hpp"
+#include "rules/morale.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -27,6 +29,23 @@ bool restore_initial_country_commanders(GameState& game, const reference::Battle
 }
 std::string select_battle_music(GameState &game) {
     return "battle" + std::to_string(game.platform_random.draw(4) + 1) + ".mp3";
+}
+void restore_battle_entry_units(GameState& game, const rules::CombatDefinitions& definitions) {
+    auto position = game.position;
+    for (auto& tile : position.tiles) {
+        if (!tile.unit) continue;
+        auto& unit = *tile.unit;
+        if (unit.commander && unit.commander->headquarters_owned) {
+            rules::rebind_headquarters_commander(unit, definitions, unit.commander);
+        } else {
+            const int id = unit.commander ? unit.commander->definition_id : -1;
+            rules::attach_scenario_commander(unit, definitions, id);
+            unit.movement = std::max(0, unit.movement);
+        }
+        unit.morale_situation = 0;
+        rules::recalculate_morale(unit, definitions, position.countries.at(tile.country.value()));
+    }
+    game.position = std::move(position);
 }
 GameState new_game(const reference::BattleData &battle, const reference::WorldMap &world,
                    const content::CombatCatalog &catalog, std::string content_id, int mode, int chosen_country,
