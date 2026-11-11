@@ -253,7 +253,7 @@ public final class MainActivity extends Activity {
                     return;
                 if (map.cameraAnimation != null)
                     map.cameraAnimation.cancel();
-                map.needsFit = false;
+                map.needsInitialView = false;
                 map.radius = 36 * tutorialScale();
                 map.offsetX = map.getWidth() / 2f - BattlefieldArt.worldX(tile, map.width) * map.radius / 36;
                 map.offsetY = map.getHeight() / 2f - BattlefieldArt.worldY(tile, map.width) * map.radius / 36;
@@ -1551,7 +1551,7 @@ public final class MainActivity extends Activity {
             invalidate();
         }
 
-        boolean moved, needsFit = true;
+        boolean moved, needsInitialView = true;
         int[] bounds = {0, 0, 1, 1};
         final ScaleGestureDetector scale;
         MapView(Context context) {
@@ -1602,8 +1602,11 @@ public final class MainActivity extends Activity {
                 moves.add(data.getJSONArray("moves").getInt(i));
             for (int i = 0; i < data.getJSONArray("targets").length(); i++)
                 targets.add(data.getJSONArray("targets").getInt(i));
-            if (newMap)
+            if (newMap) {
                 discardPresentation();
+                if (cameraAnimation != null)
+                    cameraAnimation.cancel();
+            }
             JSONObject event = data.optJSONObject("presentation");
             if (event != null && event.optLong("sequence") > presentationSequence) {
                 presentationSequence = event.getLong("sequence");
@@ -1621,29 +1624,44 @@ public final class MainActivity extends Activity {
             }
             if (hud != null)
                 hud.setAnimating(presenting());
-            needsFit |= newMap;
+            needsInitialView |= newMap;
             invalidate();
             sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
         }
         float x(int id) { return offsetX + BattlefieldArt.worldX(id, width) * radius / 36; }
         float y(int id) { return offsetY + BattlefieldArt.worldY(id, width) * radius / 36; }
-        void fit() {
-            radius = Math.max(4, Math.min(getWidth() * 36f / ((bounds[2] - bounds[0] + 1) * 64),
-                                          getHeight() * 36f / ((bounds[3] - bounds[1] + 1) * 54)));
-            offsetX = getWidth() / 2f - ((bounds[0] + bounds[2] - 1) * 32 - 16) * radius / 36;
-            offsetY = getHeight() / 2f - ((bounds[1] + bounds[3] - 1) * 27 - 54) * radius / 36;
-            needsFit = false;
+        int playerFocusTile() {
+            int unit = -1, territory = -1;
+            for (int[] tile : tiles.values()) {
+                if (tile[2] != playerCountry)
+                    continue;
+                if (tile[21] >= 0)
+                    return tile[0];
+                if (unit < 0 && tile[4] >= 0)
+                    unit = tile[0];
+                if (territory < 0)
+                    territory = tile[0];
+            }
+            return unit >= 0 ? unit : territory;
+        }
+        void initializeView() {
+            // Original battle entry uses normal artwork scale, not a world overview.
+            // Focus is local presentation only; tutorial scripts may replace it.
+            radius = 36 * tutorialScale();
+            int id = playerFocusTile();
+            float centerX = id >= 0 ? BattlefieldArt.worldX(id, width)
+                                   : (bounds[0] + bounds[2] - 1) * 32 - 16;
+            float centerY = id >= 0 ? BattlefieldArt.worldY(id, width)
+                                   : (bounds[1] + bounds[3] - 1) * 27 - 54;
+            offsetX = getWidth() / 2f - centerX * radius / 36;
+            offsetY = getHeight() / 2f - centerY * radius / 36;
+            needsInitialView = false;
         }
         void focusUnit() {
-            int id = selected;
-            if (id < 0)
-                for (int[] t : tiles.values())
-                    if (t[2] == country && t[4] >= 0) {
-                        id = t[0];
-                        break;
-                    }
+            int id = tiles.containsKey(selected) ? selected : playerFocusTile();
             if (id >= 0) {
-                radius = dp(26);
+                radius = 36 * tutorialScale();
+                needsInitialView = false;
                 if (cameraAnimation != null)
                     cameraAnimation.cancel();
                 final float fromX = offsetX, fromY = offsetY;
@@ -1772,8 +1790,8 @@ public final class MainActivity extends Activity {
             if (tiles.isEmpty() || art == null || starting || homeMenu != null || !visible ||
                 (busy && background == null))
                 return;
-            if (needsFit)
-                fit();
+            if (needsInitialView)
+                initializeView();
             int saved = canvas.save();
             try {
                 android.os.Trace.beginSection("EW4 map background");

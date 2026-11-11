@@ -2,6 +2,8 @@
 
 更新：2026-11-12（Asia/Shanghai）。goal 为 active，无预算上限或虚构完成期限。M0正常菜单范围已记录，其他M0工作继续；M1可玩切片已取得安装/触控/双方回合/胜败/恢复证据；M2–M4未达到门槛，Owner未签收。
 
+最新显示修正：[phase90入场视野](BATTLEFIELD-ART.md#phase90原版正常比例与入场视野)。取消进场自动缩成整张世界地图，按原版正常素材比例显示己方战场；真实屏幕点选、移动/撤销、缩放/拖动/定位、冷启动和新开土伦通过，完整生涯对照保持。385素材与两ABI自研库字节不变，仅DEX改变；原版镜头具体落点仍与独立版的己方首都/部队定位区分。最终`runtime90/build-final`已更新5582，SHA256 `332c92a530ffb859dc51a6160726efd1fb4ce98e4cb70e1b7d8843c77473bd51`；46保护文件保持，原读取窗可操作，原版6份/QA11份文件恢复，观察器及QA驱动停止。复用已有规则与整局资格，未重跑P95或宣称M4完成。见[收据](../evidence/baseline/battle-entry-camera-validation.json)。
+
 最新规则修复：[phase89原版正常整轮对照](AI-EXECUTION.md#phase89原版正常整轮对照与移动朝向)。原版土伦固定存档实际第2→3回合，轮前/轮后已采集字段、9条AI移动/攻击及72次平台抽样对照通过；发现并修复普通移动朝向未写回及动画奇偶行方向错误，修复前反例被检查器拒绝。独立QA实际斜向移动→撤销→反向移动→冷启动完整生涯相等。最终`runtime89/build-final`已更新5582，SHA256 `4ebbd72a35c08f41c7f1a153b586c3e6aacb7e90d99a147bdba528dfdb0eba27`，原UI保持，46保护文件不变；原版6份和独立QA11份记录恢复，驱动停止。385素材保持；没有重跑原20次P95，不扩称其他模式/未观测状态全等或M4完成。见[收据](../evidence/baseline/original-round-validation.json)。
 
 最新界面修正：[phase88原版提示与选择窗口](BATTLE-HUD.md#phase88复用原版提示和选择窗口)。视野、确认、历史列表、运行错误与离线服务提示已采用原图集/字体/按钮；实际选择、取消、覆盖、失败重试及整份状态比较通过，修复长文末行裁切。最终`runtime88/build-v2`已更新5582，SHA256 `e3c7f00f130ad6fdcf6956857f861049e09ec3925796c433dda2ab94981ce310`；46份保护文件保持，11份QA原记录恢复，驱动停止。385素材/两ABI库保持，复用规则与phase87测量，不把UI修正计为M4完成。见[收据](../evidence/baseline/original-dialog-validation.json)。

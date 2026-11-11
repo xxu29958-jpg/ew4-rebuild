@@ -1,0 +1,264 @@
+{
+  "created_utc": "2026-11-11T16:51:59.290667+00:00",
+  "source_parent": "f822928cdbbb2921e5e7ed57d80344b23b1d1459",
+  "correction": "Replace whole-world initial fit with original normal artwork scale; focus player territory and preserve tutorial scripted camera. Cancel prior camera animation on map change.",
+  "original": {
+    "observations": [
+      {
+        "event": "camera",
+        "label": "new-toulon-confirmed",
+        "camera": {
+          "pointer": "0x796ee4ba6320",
+          "x": 1100,
+          "y": 1818,
+          "scale": 1,
+          "width": 320,
+          "height": 160
+        }
+      },
+      {
+        "event": "camera",
+        "label": "new-france-1815",
+        "camera": {
+          "pointer": "0x796ee4ba6320",
+          "x": 1056,
+          "y": 2304,
+          "scale": 1,
+          "width": 320,
+          "height": 160
+        }
+      }
+    ],
+    "observed_files": [
+      "campaign1_01.btl",
+      "conquest2.btl"
+    ],
+    "label_correction": "new-france-1815 is an exploratory mislabel; clicked btn_selconq_2 and observed conquest2.btl (American theatre), not European 1815.",
+    "scope": "Original normal entry scale observed; independent own-capital/unit focus is a presentation choice, not an assertion that original camera centers were reconstructed."
+  },
+  "android": {
+    "entry_spacing_px": 64,
+    "zoom_spacing_px": 80,
+    "real_touch_move": true,
+    "undo": true,
+    "pan": true,
+    "focus": true,
+    "cold_entry": true,
+    "complete_careers_match": true,
+    "ordinary_timing": true
+  },
+  "new_campaign": {
+    "real_new_game": true,
+    "normal_scale": true,
+    "unit_nodes": [
+      {
+        "label": "地块 2783 步兵 兵力 179/179 移动 9 士气 0 克劳德 国家 0",
+        "enabled": true,
+        "clickable": true,
+        "visible": true,
+        "selected": false,
+        "package": "org.ew4.rebuild.aiperf68",
+        "bounds": [
+          295,
+          243,
+          345,
+          293
+        ]
+      },
+      {
+        "label": "地块 2786 步兵 兵力 120/120 移动 6 士气 0 国家 0",
+        "enabled": true,
+        "clickable": true,
+        "visible": true,
+        "selected": false,
+        "package": "org.ew4.rebuild.aiperf68",
+        "bounds": [
+          487,
+          243,
+          537,
+          293
+        ]
+      }
+    ],
+    "asserted_same_row_3_columns_px": 192
+  },
+  "build": {
+    "apk": "D:\\Codex-EW4\\20261110\\runtime90\\build-final\\ew4-independent-dev.apk",
+    "sha256": "332c92a530ffb859dc51a6160726efd1fb4ce98e4cb70e1b7d8843c77473bd51",
+    "sources_match": true,
+    "libraries": {
+      "lib/x86_64/libew4_android.so": "fccd13f3771615876baa58a9c4b5a937485623509d166aea0c5858a9e2dfd3e1",
+      "lib/arm64-v8a/libew4_android.so": "f721e3e6f46a4d80008b3c36ac895200219ec42b192fc4197fc44875ee7ffcf1"
+    },
+    "changed_payload": [
+      "classes.dex"
+    ],
+    "unchanged_assets": 385,
+    "qa": {
+      "source_apk_sha256": "332c92a530ffb859dc51a6160726efd1fb4ce98e4cb70e1b7d8843c77473bd51",
+      "instrumentation": "UiPlaythroughProbe",
+      "test_only": false,
+      "target_package": "org.ew4.rebuild.aiperf68",
+      "test_apk_sha256": "883454da8fec2e89b74fcc11a82aa676cc8f2fd76239cba82d70a07dd879de3f",
+      "qa_apk_sha256": "00d4f5ce1860074524ee498a7707ca57889eddcfc95b446001cccd55e26b40ea",
+      "unchanged_executable_and_asset_entries": 388,
+      "same_complete_payload": true
+    }
+  },
+  "protection": {
+    "main": {
+      "apk_sha256": "332c92a530ffb859dc51a6160726efd1fb4ce98e4cb70e1b7d8843c77473bd51",
+      "exact_installed_apk": true,
+      "protected_files": 46,
+      "all_unchanged": true,
+      "original_load_ui_visible": true,
+      "no_battle_entry_or_grant": true,
+      "initial_ui_dump_failed": true,
+      "read_only_query_resumed": true
+    },
+    "original": {
+      "restored": 6,
+      "removed_test_files": [
+        "/data/user/0/com.easytech.ew4/game1.sav"
+      ],
+      "backup_reused": true,
+      "original_app_stopped": true,
+      "observer_stopped": true,
+      "forward_removed": true
+    },
+    "qa": {
+      "protected_files": 11,
+      "all_restored": true,
+      "removed": [
+        "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/conquest/0/slot-a.ew4save",
+        "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/conquest/0/slot.lock",
+        "/data/user/0/org.ew4.rebuild.aiperf68/files/independent-saves/conquest6.btl-1794385087413763-archive-807/slot-a.ew4save",
+        "/data/user/0/org.ew4.rebuild.aiperf68/files/independent-saves/conquest6.btl-1794385087413763-archive-807/slot.lock"
+      ],
+      "app_stopped": true,
+      "drivers_stopped": true
+    }
+  },
+  "reused": [
+    "Phase89 unchanged C++ rules and libraries",
+    "385 unchanged original/original-art integration assets",
+    "Existing tutorial scripted camera and full tutorial qualification",
+    "Prior completed campaign and fixed-start conquest qualification"
+  ],
+  "limitations": [
+    "Camera placement uses own capital, first own unit, then own territory; exact original placement and saved-camera migration are not claimed.",
+    "Normal timing, API36 x86_64 640x320. ARM64 built only; no repeated performance P95 or full game qualification.",
+    "One invalid pause label was rejected before input; resumed after actual tree lookup. Initial main uiautomator dump failed; exact installed package and same running process rechecked without reinstall.",
+    "Goal and M2-M4 remain incomplete; Owner has not signed off."
+  ],
+  "evidence": {
+    "original/input.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\original\\input.json",
+      "sha256": "c21268809abd86a3d30c5f6e74deb336fe796d8ec7f98f8023ede73164a48684"
+    },
+    "original/observe.js": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\original\\observe.js",
+      "sha256": "b99428cbd4f58df798381d2e909ab4c7d008f9d1239e0f8f2876dab6359516ab"
+    },
+    "original/events.jsonl": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\original\\events.jsonl",
+      "sha256": "a3a68e0cdd7b118b5ec2f663e9a0aba80ffc81bc26acb929515463498464f63d"
+    },
+    "original/camera-summary.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\original\\camera-summary.json",
+      "sha256": "353252d9ae6b048a30937102fa188af4230dbea965a218ac6b2a492accdb5b3c"
+    },
+    "original/new-toulon-confirmed.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\original\\new-toulon-confirmed.png",
+      "sha256": "6dfbcfaa02a29f7461a22b260022e0a3044f42be6c768cf4cb8c7e64e934ee81"
+    },
+    "original/new-france-1815.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\original\\new-france-1815.png",
+      "sha256": "a5323f9b4ab01c95b65d26cbcccd07b168ecbb5dbf51895cc3d8bda22b2dc71f"
+    },
+    "original/restoration.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\original\\restoration.json",
+      "sha256": "e8c900500899460258404bc0b1e70f7821dc1ca56fd92212f1892e06072430b3"
+    },
+    "entry-compare.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\entry-compare.log",
+      "sha256": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b"
+    },
+    "touch-move.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\touch-move.log",
+      "sha256": "a28fce5418b77b0e3df75040c2a30d9b162870d386385afc2635780d13326509"
+    },
+    "touch-undo.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\touch-undo.log",
+      "sha256": "9faa2dce8ed5156ab856073d4ded4694902dcb39fdb93ba4336d023d642653bf"
+    },
+    "view-state-unchanged.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\view-state-unchanged.log",
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    "cold-entry.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\cold-entry.log",
+      "sha256": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b"
+    },
+    "new-campaign-state.log": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\new-campaign-state.log",
+      "sha256": "45d5ceba22b581abb1cb95a1c12da461fe935fb303e0ec0e4f296210c2bb028b"
+    },
+    "new-campaign-view.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\new-campaign-view.json",
+      "sha256": "0dbe6df2207634b8a8f943f469e095bd54dc86ac5396d2fdf77b7168a0799ffa"
+    },
+    "camera-result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\camera-result.json",
+      "sha256": "023abdf9150c5cd82655d37a9c3bbaff12456deb821a6582f24515219831beac"
+    },
+    "entry-readable.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\entry-readable.png",
+      "sha256": "26d9d2c5da38851c9ca026394936a0fc8bb249965e8d36bd7bff7b072e25adc0"
+    },
+    "focused.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\focused.png",
+      "sha256": "825056921aa922a1ffd2fb7915bf28f7ebe845300307b97b3c689fc443840426"
+    },
+    "new-toulon-playable.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\new-toulon-playable.png",
+      "sha256": "9ae11b565207db8e29f310eb355cd6553c9ac93b2051b3b06ddefb064fbe9532"
+    },
+    "qa-restoration.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\qa-restoration.json",
+      "sha256": "28d4c172fbfb5c8426a119a75f7d498b98dd7de9919173ee61f9be3fe3cfe46f"
+    },
+    "main-result.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\main-result.json",
+      "sha256": "9efb5bd41ba0ca6c9abff987bd79d83dcb6cd857b1b4b6ec39cd313eb05e0795"
+    },
+    "main-protected-before.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\main-protected-before.json",
+      "sha256": "c9a958eb4ef34435bdf8d71d237a84302e8f243204eb82f9205068a3e38d81d7"
+    },
+    "main-protected-after.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\main-protected-after.json",
+      "sha256": "c9a958eb4ef34435bdf8d71d237a84302e8f243204eb82f9205068a3e38d81d7"
+    },
+    "main-original-load.png": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\main-original-load.png",
+      "sha256": "cbf0e655d4dcf4066fbb25de7be62a7b1a4213d37b6d84c5fed776c9a0e7f817"
+    },
+    "main-errors.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\main-errors.json",
+      "sha256": "ae7ed07bac9597c2b1d2cd02ae74fc8f40a55a6c6016b5463e58be8b8839263d"
+    },
+    "ui-final/identity.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\ui-final\\identity.json",
+      "sha256": "085469f65def9967c94579fd62353da1cf3a3a2ace4ccb8de9cfd0ccd60e6c38"
+    },
+    "payload-reuse.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\payload-reuse.json",
+      "sha256": "49373873978e5a1d657d473e3dbcd2a8d964199a3bd8c86660d35bfcffb9e97b"
+    },
+    "build-final/build-manifest.json": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime90\\build-final\\build-manifest.json",
+      "sha256": "fbe7f0f5569adae2f52e4124634dea9d8bdec3be6117d4e596b90df84e7e84bf"
+    }
+  }
+}
