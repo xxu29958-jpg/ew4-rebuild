@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "animation_states": {
+    "ready": "idle",
+    "move": "move",
+    "attack": "attack",
+    "reload": "recover",
+    "finish": "finish"
+  },
+  "bindings": {
+    "ui/form_back.png": "ui.panel.command",
+    "ui/board_resources.png": "ui.panel.command",
+    "ui/btn_common_blue.png": "ui.button.primary",
+    "unit/1": "units.infantry.line",
+    "unit/6": "units.cavalry.light",
+    "unit/3": "units.france.grenadier",
+    "portrait/Napoleon.png": "portraits.napoleon.bust",
+    "terrain/0": "maps.terrain.plain",
+    "building/0/1": "buildings.city.l1",
+    "building/1/1": "buildings.factory.l1",
+    "building/2/1": "buildings.barracks.l1",
+    "building/3/1": "buildings.port.l1",
+    "building/4/1": "buildings.farm.l1",
+    "capital/1": "buildings.capital.l1",
+    "effect/attack": "effects.hit.spark"
+  }
+}

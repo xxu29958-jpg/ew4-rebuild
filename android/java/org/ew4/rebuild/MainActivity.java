@@ -96,6 +96,8 @@ public final class MainActivity extends Activity {
             scenarios = new JSONArray(readTextAsset("scenarios.json"));
             labels = new JSONObject(readTextAsset("ui-labels.json"));
             map.art = new BattlefieldArt(getAssets());
+            boolean originalTheme = getIntent().getBooleanExtra("original_art", getPreferences(0).getBoolean("originalArt", false));
+            map.art.useOriginalArt(originalTheme);
             hud = new BattleHud(this, map.art, this::hudAction);
             root.addView(hud, new FrameLayout.LayoutParams(-1, -1));
             tutorialOverlay = new TutorialOverlay(this, map.art, true);
@@ -459,12 +461,22 @@ public final class MainActivity extends Activity {
                 } else if (label.equals("视野")) {
                     new AlertDialog.Builder(this)
                         .setTitle("视野")
-                        .setItems(new String[] {"定位己方部队", "缩小", "放大"},
+                        .setItems(map.art.hasOriginalArt()
+                                      ? new String[] {"定位己方部队", "缩小", "放大", "使用原创主题", "使用经典主题"}
+                                      : new String[] {"定位己方部队", "缩小", "放大"},
                                   (d, index) -> {
                                       if (index == 0)
                                           map.focusUnit();
-                                      else
+                                      else if (index < 3)
                                           map.zoomBy(index == 1 ? .8f : 1.25f);
+                                      else {
+                                          boolean original = index == 3;
+                                          map.art.useOriginalArt(original);
+                                          getPreferences(0).edit().putBoolean("originalArt", original).apply();
+                                          map.backgroundDirty = true;
+                                          map.invalidate();
+                                          hud.invalidate();
+                                      }
                                   })
                         .setNegativeButton("返回", null)
                         .show();
@@ -1611,7 +1623,8 @@ public final class MainActivity extends Activity {
                 tileShape(px, py);
                 paint.setColorFilter(null);
                 paint.setColor(Color.WHITE);
-                canvas.drawPath(hex, paint);
+                if (!art.originalGround(canvas, t[0], width))
+                    canvas.drawPath(hex, paint);
                 paint.setShader(null);
                 paint.setColor(art.countryColor(snapshot.optString("session"), t[2]));
                 canvas.drawPath(hex, paint);

@@ -316,14 +316,17 @@ final class BattleHud extends FrameLayout {
             canvas.scale(scale, scale);
             RectF bounds = new RectF(0, 0, getWidth() / scale, getHeight() / scale);
             try {
-                if (text.isEmpty())
+                String state = !isEnabled() ? "disabled" : isPressed() ? "pressed" : isSelected() ? "selected" : "normal";
+                boolean original = art.originalUi(canvas, image, bounds, state);
+                if (text.isEmpty() && !original)
                     art.uiImage(canvas, image, bounds);
-                else {
-                    art.uiBox(canvas, image, bounds, 8);
+                else if (!text.isEmpty()) {
+                    if (!original)
+                        art.uiBox(canvas, image, bounds, 8);
                     art.text(canvas, "font_text_3", text,
                              (bounds.width() - art.textWidth("font_text_3", text)) / 2, 10, Color.WHITE);
                 }
-                if (isPressed() || !isEnabled()) {
+                if (!original && (isPressed() || !isEnabled())) {
                     feedback.setColor(isEnabled() ? 0x55ffffff : 0x77000000);
                     canvas.drawRect(bounds, feedback);
                 }
