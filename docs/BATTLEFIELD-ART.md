@@ -69,3 +69,13 @@ gfxinfo 为开发观察，非设备正式性能资格：包含首次加载和整
 原有背景像素、规则和美术接入资格复用。两ABI构建成功，385项资源全部沿用phase66；实际运行平台仍为x86_64。最终APK及详细私有运行证据绑定在 `evidence/baseline/display-snapshot-validation.json`。未达到完整自然征服、实体设备、最终性能门槛或M4签收。
 
 实际界面使用同一法国副本，从结束回合、连续可见动画到第3回合提示及玩家确认；完整状态与JNI/旧版结果相同。速度5（AI动画2倍）的这一次观测约101秒，包含最多5秒轮询误差，仅作真实流程证据。后台→结束进程→冷启动→继续后的完整状态按既有进场随机规则匹配。旧版可见流程因连续动画导致uiautomator等待超时，未形成完整可见回合对照；该失败保留。主安装更新后正常显示并恢复原第2回合，保护文件和原版三档保持。
+
+## phase80：可见回合绘制采样
+
+phase78精确载荷在5582独立QA包实际执行法国第2→3回合：速度5、普通动画、测试加速关闭。入场后完整状态匹配，结束回合后的整份生涯与398步AI宿主推进相等。原版和主安装46份文件保持，检查后停止QA并恢复主安装原版样式领取页。游戏代码/APK未改。
+
+API36/x86_64、SwiftShader、2核/2048MB下，前30秒CPU采样28,506点、零丢失。RenderThread累计60.78%，图形管道自身36.68%；MapView.onDraw累计28.69%、部队绘制22.16%、Animation.draw20.17%；MapView.update仅1.72%、nativeAction0.29%。累计项嵌套，不相加。瓶颈证据指向多部件部队绘制与图形提交；暂不沿快照解析/规则计算继续优化。
+
+此次观察窗2397帧，帧P95为85ms，平台标记2322帧未达目标；完整可见回合约104.34秒，包含正常动画、前30秒采样和0.5秒状态查询。只有一次采样，5586长局同时运行，这不是完整回合P95、实体设备门槛或优化前后比较。正式问题与后续验收记在[绘制开销 #8](https://github.com/xxu29958-jpg/ew4-rebuild/issues/8)，原[环境限制 #5](https://github.com/xxu29958-jpg/ew4-rebuild/issues/5)仍独立处理。
+
+收据：[visible-round-profile-validation.json](../evidence/baseline/visible-round-profile-validation.json)；私有CPU数据、报告、完整状态比较及操作脚本在`D:/Codex-EW4/20261110/runtime80`。Windows回放使用phase74已构建的`runtime49/host/Release/ew4-playthrough.exe`；同目录旧Debug程序不支持当前生涯格式，不能把其拒绝当作游戏存档损坏。

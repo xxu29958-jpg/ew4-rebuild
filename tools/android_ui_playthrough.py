@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import time
 
 PACKAGE = "org.ew4.rebuild.aiperf68"
@@ -20,8 +21,15 @@ class Client:
         self.output.mkdir(parents=True, exist_ok=True)
 
     def adb(self, *arguments):
-        return subprocess.run([self.adb_path, "-s", self.serial, *map(str, arguments)],
-                              check=True, capture_output=True, timeout=45).stdout
+        try:
+            return subprocess.run([self.adb_path, "-s", self.serial, *map(str, arguments)],
+                                  check=True, capture_output=True, timeout=45).stdout
+        except subprocess.CalledProcessError as failure:
+            detail = failure.stderr.decode("utf8", errors="replace").strip()
+            if detail:
+                print(f"ADB {self.serial} failed: {detail}", file=sys.stderr, flush=True)
+            # Preserve failure and its type; never retry a possibly applied input.
+            raise
 
     def command(self, operation, **arguments):
         request = dict(id=time.time_ns() // 1000, op=operation, **arguments)

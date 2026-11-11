@@ -1,0 +1,194 @@
+{
+  "schema": "ew4-visible-round-profile/v1",
+  "source_base_commit": "678863cc51db1d20695a3e9616345eff65220905",
+  "issue": "https://github.com/xxu29958-jpg/ew4-rebuild/issues/8",
+  "apk": {
+    "path": "D:\\Codex-EW4\\20261110\\runtime78\\build-v3\\ew4-independent-dev.apk",
+    "bytes": 32968610,
+    "sha256": "ea78f0b2cbf171e02d76580523eb00c38b92cb1cbbb29dcf12620a3bbae6333b"
+  },
+  "qa_identity": {
+    "source_apk_sha256": "ea78f0b2cbf171e02d76580523eb00c38b92cb1cbbb29dcf12620a3bbae6333b",
+    "instrumentation": "UiPlaythroughProbe",
+    "test_only": false,
+    "target_package": "org.ew4.rebuild.aiperf68",
+    "test_apk_sha256": "db4d34c8ce0cbb3786458cd8ba5438377552cc38b1f4e6d155c57e2cbb9dfafd",
+    "qa_apk_sha256": "6b7248f66339df12e54cc27dd2347af51813aef66ad8fca143f045c87c211a5f",
+    "unchanged_executable_and_asset_entries": 388,
+    "same_complete_payload": true
+  },
+  "device": {
+    "serial": "emulator-5582",
+    "avd": "EW4M0_20261110",
+    "api": 36,
+    "abi": "x86_64",
+    "renderer": "swiftshader",
+    "cores": 2,
+    "memory_mb": 2048,
+    "viewport": [
+      640,
+      320
+    ],
+    "concurrent_work": "Existing 5586 conquest driver remained active"
+  },
+  "flow": {
+    "fixed_career": {
+      "path": "D:\\Codex-EW4\\20261110\\runtime66\\main-after-entry\\files\\career\\slot-a.ew4save",
+      "bytes": 242474,
+      "sha256": "41c2322563eec26bc814eb5e703522ccfe0ada25847c9ec21bb7a5d60a8a6021"
+    },
+    "actual_inputs": [
+      "Enter main menu from instructions",
+      "Continue game",
+      "End turn"
+    ],
+    "rounds": [
+      2,
+      3
+    ],
+    "normal_speed": 5,
+    "test_timing_acceleration": false,
+    "full_career_entry_matches": true,
+    "full_career_end_matches_ai_ticks": 398,
+    "observed_wall_seconds": 104.34399999980815,
+    "poll_interval_seconds": 0.5,
+    "profiler_attached_seconds": 30,
+    "not_full_turn_p95": true
+  },
+  "cpu_sample": {
+    "samples": 28506,
+    "lost": 0,
+    "render_thread_inclusive_percent": 60.78,
+    "graphics_pipe_self_percent": 36.68,
+    "map_draw_inclusive_percent": 28.69,
+    "unit_draw_inclusive_percent": 22.16,
+    "animation_draw_inclusive_percent": 20.17,
+    "map_update_inclusive_percent": 1.72,
+    "native_action_inclusive_percent": 0.29,
+    "note": "Nested inclusive percentages overlap and are not additive durations"
+  },
+  "frames": {
+    "count": 2397,
+    "janky": 2322,
+    "janky_percent": 96.87,
+    "p50_ms": 61,
+    "p95_ms": 85,
+    "p99_ms": 121,
+    "note": "Software emulator frame distribution during this profiling window; not physical-device or whole-turn acceptance"
+  },
+  "decision": "Prioritize measuring repeated multi-part unit drawing and graphics submission; no evidence to optimize the 1.72% map update path or game rules first. No rendering optimization was implemented in this phase.",
+  "protection": {
+    "qa_stopped": true,
+    "main_original_ui_returned": true,
+    "protected_files": 46,
+    "all_unchanged": true
+  },
+  "conquest_recovery": {
+    "accepted_prefix": 265,
+    "round": 107,
+    "android_driver_pid": 32432,
+    "same_live_android_driver": true,
+    "failed_operation": "read-only state request publication mv returned 1",
+    "cause": "Unknown; previous client omitted captured stderr",
+    "pending_player_input": false,
+    "full_career_prefix_equal": true,
+    "resumed_host_session": 57026,
+    "status": "Incomplete; verify live handle instead of trusting this recorded status"
+  },
+  "evidence": [
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\before-cpu.data",
+      "bytes": 15093086,
+      "sha256": "2e1ea007ed5aa4b757841c0ef9aaf9245e01bcd40528c6abebe7ddad61ac1333"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\before-cpu-report.txt",
+      "bytes": 321844,
+      "sha256": "baa1afb2d62f52ecda67f50dcf88640b254a37ad70fb6ebdc167f86d5024c61d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\before-cpu-children.txt",
+      "bytes": 876349,
+      "sha256": "1235d02614d4a52db61a7c4b1d744a512d5a0023d31c65836139a410659769f1"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\simpleperf-before-record.log",
+      "bytes": 163,
+      "sha256": "3573e0d251e80199cd5623149c07e5b896f6502b7494d72c2122bc24f092cdbc"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\before-visible-round.json",
+      "bytes": 25249,
+      "sha256": "35225c1efa47b496905d5e34bcd00804bcce68f20a3d402044c574ebea59d40d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\gfx-after.txt",
+      "bytes": 5495,
+      "sha256": "09b3712a8c868156e259dca86537510506d8197362eb9e4528d8a98f128d0e6d"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\gfx-frames.txt",
+      "bytes": 41462,
+      "sha256": "52829260480930b2dd2aa1cd5a0e1540261070874ff540fc831ca83d9498f307"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\before-round-full-comparison.log",
+      "bytes": 58,
+      "sha256": "7bd3a5e381298294e1546b3309fadc3bf1793ffc838992345da1501d94e98573"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\entry-comparison-qualified-release.log",
+      "bytes": 57,
+      "sha256": "1260ea182c14c43bbd65318f27d9eeaa958287cad0200c7ce1eaae628615be45"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\protection-result.json",
+      "bytes": 116,
+      "sha256": "c36277929685054ec4e8e2ad62f3e9c4f7e90ebf6f808ba5d4302dff241efb89"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\adb-diagnostic-check.txt",
+      "bytes": 105,
+      "sha256": "4e134d6cdff3ae7d9d71715c36c4b054fa0942f1e88583ae5ded819cc61bf56e"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\profile-before.py",
+      "bytes": 2621,
+      "sha256": "6ca433dc37a8462cce951be30f0b3e707a7078363aa4fea20cf7712434787226"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime80\\instrumentation-before.log",
+      "bytes": 323,
+      "sha256": "96ff6e1594d89db61e653d51668e3cba8ebbf00c32f9bdd67e650488945add01"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\accepted-before-mv-error.tsv",
+      "bytes": 6410,
+      "sha256": "0951aa43854981ca1283eea8bfd3ffb0555f7f41353197c86f3fa92af1b8c394"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\mv-error-prefix-replay.log",
+      "bytes": 42,
+      "sha256": "09705afcf980beb18efaac61d9647cf81d4381141125a6879e4273780f37cad6"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\mv-error-prefix-comparison.log",
+      "bytes": 100,
+      "sha256": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+    },
+    {
+      "path": "D:\\Codex-EW4\\20261110\\runtime75\\state-after-mv-error.json",
+      "bytes": 536,
+      "sha256": "11d0ab73b42eb2487abbfb23676165a9fb4c26cba09a076c3d8166e30f680361"
+    }
+  ],
+  "failures_retained": {
+    "old_debug_comparator": "entry-comparison-before.log rejected career v10; current qualified Release tool passed without game changes",
+    "setup": "Absent package pm path returned 1; initial instructions required actual button. Setup logs retained."
+  },
+  "limits": [
+    "One profiling flow; no performance improvement or target P95 claimed",
+    "Original reference, rules, APK and game data unchanged; prior qualifications reused",
+    "Physical devices, complete conquest and M4 Owner acceptance remain outstanding"
+  ]
+}
