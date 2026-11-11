@@ -55,6 +55,13 @@ void restore_battle_entry_units(GameState& game, const rules::CombatDefinitions&
 GameState new_game(const reference::BattleData &battle, const reference::WorldMap &world,
                    const content::CombatCatalog &catalog, std::string content_id, int mode, int chosen_country,
                    std::uint32_t seed, const CampaignTechnologyLevels *technology) {
+    return new_game(battle, world, catalog, std::move(content_id), mode, chosen_country,
+                    GameRandom{rules::BattleRandom(std::bit_cast<std::int32_t>(seed)),
+                               rules::PlatformRandom(seed)}, technology);
+}
+GameState new_game(const reference::BattleData &battle, const reference::WorldMap &world,
+                   const content::CombatCatalog &catalog, std::string content_id, int mode, int chosen_country,
+                   GameRandom random, const CampaignTechnologyLevels *technology) {
     if (mode != 1 && mode != 2 && mode != 4)
         throw std::invalid_argument("Only offline scenario modes are supported");
     GameState next;
@@ -79,8 +86,8 @@ GameState new_game(const reference::BattleData &battle, const reference::WorldMa
     next.bounds = {battle.header.origin_x(), battle.header.origin_y(),
                    battle.header.origin_x() + battle.header.width(),
                    battle.header.origin_y() + battle.header.height()};
-    next.battle_random.seed(std::bit_cast<std::int32_t>(seed));
-    next.platform_random = rules::PlatformRandom(seed);
+    next.battle_random = random.battle;
+    next.platform_random = random.platform;
     rules::begin_battle_turn(next.position, catalog.definitions, next.battle, next.turn, next.battle_random);
     return next;
 }

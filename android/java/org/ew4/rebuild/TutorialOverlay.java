@@ -19,8 +19,10 @@ final class TutorialOverlay extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         JSONObject state = owner.tutorialState();
-        if (state == null)
+        if (state == null) {
+            setContentDescription(null);
             return;
+        }
         float scale = owner.tutorialScale();
         int[] origin = new int[2];
         getLocationOnScreen(origin);

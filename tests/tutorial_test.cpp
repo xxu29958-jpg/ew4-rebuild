@@ -44,12 +44,13 @@ int main(int argc, char **argv) {
         const auto world = reference::read_world_map(tools::read_file(assets / "europe.bin"));
         auto game = runtime::new_game(battle, world, catalog, text(assets / "content-id.txt"), 4, -1,
                                       static_cast<std::uint32_t>(std::stoul(argv[3])));
+        runtime::prepare_battle_entry_random(game);
+        (void)runtime::select_battle_music(game);
         std::istringstream script(text(assets / ("tutorial" + std::to_string(index) + ".txt")));
         auto guide = runtime::Tutorial::read(script);
         int selected = -1;
         guide.advance(game, selected);
         require(game.battle_random.state() == 100, "Tutorial did not seed the battle stream");
-        (void)runtime::select_battle_music(game);
         fingerprint(guide, game, selected, catalog.definitions);
         std::optional<rules::MovementUndo> undo;
         std::string menu;
@@ -147,6 +148,19 @@ int main(int argc, char **argv) {
             fingerprint(guide, game, selected, catalog.definitions);
         }
         require(guide.finished, "Tutorial did not reach its exit");
+        // A following real scenario carries all 64 bits, not a timestamp or
+        // the low 32 bits stored in some original multiplayer records.
+        const auto following = reference::read_battle_data(tools::read_file(assets / "campaign1_01.btl"),
+                                                           reference::PayloadKind::scenario);
+        runtime::GameRandom carried{game.battle_random, game.platform_random};
+        const auto next = runtime::new_game(following, world, catalog, game.content_id, 1, -1, carried);
+        require(next.battle_random.state() == game.battle_random.state() &&
+                next.platform_random.state() == game.platform_random.state(),
+                "New scenario rewound tutorial streams");
+        carried.battle.restore_state(0xfedcba9876543210ULL);
+        const auto wide = runtime::new_game(following, world, catalog, game.content_id, 1, -1, carried);
+        require(wide.battle_random.state() == 0xfedcba9876543210ULL &&
+                carried.battle.state() == 0xfedcba9876543210ULL, "Scene entry truncated or mutated source RNG");
         std::cout << "counts moves=" << moves << " attacks=" << attacks << " purchases=" << purchases
                   << " trades=" << trades << " undos=" << undos << '\n';
         require(index == 1 ? moves == 3 && attacks == 1 && purchases == 4 && trades == 0 && undos == 1

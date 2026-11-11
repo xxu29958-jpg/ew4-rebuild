@@ -71,10 +71,23 @@ class Client:
         output = self.output / name
         output.mkdir(exist_ok=False)
         paths = []
+        directory = FILES + "/career/"
+        existing = set(self.adb("shell", "find", directory, "-maxdepth", "1", "-type", "f")
+                       .decode("utf8").splitlines())
         for slot in ("slot-a.ew4save", "slot-b.ew4save"):
+            if directory + slot not in existing:
+                continue  # A newly created career has only its first committed slot.
             path = output / slot
-            path.write_bytes(self.adb("exec-out", "cat", FILES + "/career/" + slot))
+            data = self.adb("exec-out", "cat", directory + slot)
+            path.write_bytes(data)
+            # exec-out can return status zero with cat's error text as stdout.
+            # Never interpret that text as a save generation. The host decoder
+            # still validates the complete record and checksum for comparisons.
+            if len(data) < 24 or data[:8] != b"EW4CPPC\0":
+                raise RuntimeError("Captured career record has an invalid header: " + str(path))
             paths.append(path)
+        if not paths:
+            raise RuntimeError("No committed career slots to checkpoint")
         latest = max(paths, key=lambda p: struct.unpack_from("<Q", p.read_bytes(), 12)[0])
         (output / "identity.json").write_text(json.dumps({
             "latest": str(latest), "sha256": hashlib.sha256(latest.read_bytes()).hexdigest()

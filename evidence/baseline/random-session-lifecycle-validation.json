@@ -1,0 +1,213 @@
+{
+  "phase": 85,
+  "date": "2026-11-11",
+  "completed_after_phase": 86,
+  "parent_commit": "be1956006006a1fd092f47fc1ae737d65cecf0d6",
+  "status": "incrementally qualified; M4 and Owner signoff remain open",
+  "issue": "https://github.com/xxu29958-jpg/ew4-rebuild/issues/3",
+  "private_evidence_root": "D:\\Codex-EW4\\20261110\\runtime85",
+  "source_sha256": {
+    "android/native_game.cpp": "795e0100ac73ddc98044b87050be8553a9ba2f4a056622e3b25797ddeb6fa26b",
+    "android/java/org/ew4/rebuild/TutorialOverlay.java": "5e4655275e4b64d67b9af36dc9aa4599a0a6377795ed7875a70fdde6c83ead47",
+    "src/runtime/new_game.cpp": "c25e1f844d7dd32322f5742e33d24776aca7a5a62d14e495548b38afbffd59dd",
+    "src/runtime/new_game.hpp": "a016382e05b56f9755bb0d4faeebc9c3ad82b0ee74a6adfb153beed45cd5864d",
+    "tests/music_entry_test.cpp": "30ce2c74c13120a487d872f2ba4c0002d13a3f5ba83f0bc2a2244bef669ba2ed",
+    "tests/tutorial_test.cpp": "b29ba80a4c1cb059b43fd699312f7df041417744193ec6862a6990743fff2eeb",
+    "tools/android_ui_playthrough.py": "2d8304a88fa244bc198fd7fcae0614b42f73097ea1ad5e99851a53e288c34e40"
+  },
+  "original": {
+    "so_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+    "environment": "emulator-5586 / EW4AudioQA_20261110 / API36 x86_64",
+    "elf_battle_random_initial": 1,
+    "observed_sequence": [
+      "cold menu:1",
+      "tutorial script seed:100",
+      "controlled original exit:100",
+      "normal menu new Toulon:100",
+      "new process menu:1",
+      "normal new Toulon:1"
+    ],
+    "controlled_exit": [
+      {
+        "type": "send",
+        "payload": {
+          "event": "controlled_tutorial_exit",
+          "method": "only move current QA script cursor to its existing exit command",
+          "count": 138,
+          "before": 5,
+          "after": 137,
+          "battleRandom": "100"
+        }
+      }
+    ],
+    "control_limit": "Only QA tutorial script cursor changed; not a natural full tutorial completion; no RNG patch or replaced callee",
+    "shared_libc_startup": "libart.so consumes default-seed rand before the game; observed draw count varies; no hardcoded startup skip",
+    "reused": "phase84 actual manual load and new Toulon retain controlled BattleRandom=77; original two entry sequences",
+    "restoration": {
+      "protected_files": 6,
+      "all_restored": true,
+      "removed_test_saves": [
+        "/data/user/0/com.easytech.ew4/game1.sav"
+      ],
+      "original_stopped": true,
+      "observers_stopped": true,
+      "removed_forward": 27068,
+      "stopped_preexisting_owned_server": 17778
+    }
+  },
+  "implementation": {
+    "normal_new_game": "Carry full 64-bit BattleRandom and platform stream from the active owner; timestamp names slots only",
+    "tutorial": "Entry tip/reseed/music precede script seed100; exit returns only streams, including the no-battle career case",
+    "normal_load": "Restore progress and battle while keeping process streams; cold process initializes streams, warm Activity does not rewind",
+    "commit_failure": "Candidate streams are unpublished on save failure; retry starts from the unchanged authority",
+    "diagnostic_snapshots": "Complete RNG still encoded/decoded; explicit seeded trials and isolated history stay available; no format migration",
+    "accessibility": "Clear stale tutorial content description after exit",
+    "checkpoint_tool": "Enumerate actual slots; reject missing-all and present malformed headers before reading generations"
+  },
+  "qualification": {
+    "host": [
+      "Both full tutorial scripts with action-count assertions",
+      "Full 64-bit stream transfer and source immutability",
+      "Two original entry sequences",
+      "campaign-completion",
+      "career-achievements",
+      "battle-reentry",
+      "career-profile-lifecycle"
+    ],
+    "real_android": [
+      "Cold continue Algeria: complete career match",
+      "Tutorial exit/new Toulon: complete career match",
+      "Pending-directory failure leaves complete state unchanged; retry matches one entry",
+      "Warm background return: complete career unchanged",
+      "Cold continue Toulon: complete career match",
+      "Fresh no-battle career tutorial then first battle: complete career match",
+      "Final exact-payload tutorial exit clears stale description",
+      "Main exact APK and original conquest load window"
+    ],
+    "negative": [
+      "Old timestamp-seeded phase84 output rejected",
+      "Checkpoint: absent-all and present malformed header rejected"
+    ],
+    "checkpoint_cases": [
+      "one valid initial slot",
+      "two valid generations",
+      "no slots",
+      "present malformed second slot"
+    ],
+    "capture_correction": {
+      "invalid_selection": "fresh-before-tutorial/slot-b.ew4save contained cat missing-file text",
+      "correct_input": "D:\\Codex-EW4\\20261110\\runtime85\\fresh-before-tutorial\\slot-a.ew4save",
+      "sha256": "75a9e8ed88bd76eaff7122a1f7027198f012e78c1af5fb994640418aece99391",
+      "gameplay_repeated": false
+    },
+    "reuse": [
+      "Unchanged damage/AI/turn algorithms",
+      "phase75 fixed-initial-state complete conquest",
+      "Existing representative complete campaigns",
+      "phase86 original UI menu/slot interactions"
+    ],
+    "final_rule_payload_reuse": {
+      "same_tested_native_and_asset_entries": 387,
+      "only_final_class_change": [
+        "org/ew4/rebuild/TutorialOverlay.class"
+      ],
+      "final_ui_exit_checked": true
+    }
+  },
+  "delivery": {
+    "apk": "D:\\Codex-EW4\\20261110\\runtime85\\build-final\\ew4-independent-dev.apk",
+    "apk_sha256": "4bf7090803c6863a6be89608c4b2ea82d939dbf3b19f962e167e68110ff8fd6b",
+    "same_assets_as_phase86": 385,
+    "own_libraries": [
+      "lib/arm64-v8a/libew4_android.so",
+      "lib/x86_64/libew4_android.so"
+    ],
+    "all_build_source_hashes_verified": 141,
+    "qa_identity": {
+      "source_apk_sha256": "4bf7090803c6863a6be89608c4b2ea82d939dbf3b19f962e167e68110ff8fd6b",
+      "instrumentation": "UiPlaythroughProbe",
+      "test_only": false,
+      "target_package": "org.ew4.rebuild.aiperf68",
+      "test_apk_sha256": "b2238a07647a150669635882dca3aebdaaf4eda9531d89408ee12623cd720ed0",
+      "qa_apk_sha256": "5f71b256ab885382c69f8824e75c75d5330b93dcecb4ce060fc9ed57ed81c5b4",
+      "unchanged_executable_and_asset_entries": 388,
+      "same_complete_payload": true
+    },
+    "main": {
+      "apk_sha256": "4bf7090803c6863a6be89608c4b2ea82d939dbf3b19f962e167e68110ff8fd6b",
+      "exact_installed_apk": true,
+      "protected_files": 46,
+      "all_unchanged": true,
+      "original_load_ui_visible": true,
+      "no_battle_entry_or_grant": true
+    },
+    "qa_restoration": {
+      "restored": 10,
+      "stopped": true,
+      "remaining_new_test_records": 0,
+      "previous_cleanup": "qa-restoration-before-final.json"
+    },
+    "arm64": "built only; not device-qualified",
+    "release": "development installation; no public release"
+  },
+  "limits": [
+    "Original Android-runtime shared-rand startup position remains environment-dependent; arbitrary launch equivalence is unqualified",
+    "Original player save migration remains Issue #1",
+    "Visible complete-turn P95 and physical target qualification remain",
+    "No whole-goal completion or Owner acceptance"
+  ],
+  "evidence_sha256": {
+    "after-cold-entry/identity.json": "16417809524e8ecf9d856f10c26d898f9057b5e2a8585133c31d822894819233",
+    "after-cold-toulon/identity.json": "78a676790fb467cf25e0e9716abb76b77698ffae4b21724afa1c1e096aac6ab7",
+    "after-new-failure/identity.json": "28698acf30576b733b973cfb0dd12ead7a59861929d364ee5294935c15cc5955",
+    "after-tutorial-new/identity.json": "83366e3cec1a42083888426b89fe056e3eac1751479d31496a3836cfdc0cfae3",
+    "after-warm-background/identity.json": "867dea433d95268cf54d0f83c4e8ed185d6889974fa19fa59f08517f52989e2c",
+    "before-cold-entry/identity.json": "b89226e4c08b01a1682ec75b638e3e1959469a4e74e6902fe6623d3525708fcd",
+    "before-new-failure/identity.json": "7ec6086553aa805018c8f52d84eaed5a80a8a05789f8a7038c94289fdc6b295a",
+    "before-warm-background/identity.json": "0f29a7100e9866f24ca1589ac026cd4df8527028da0bf215b1ccb2531a6329e2",
+    "build-final/build-manifest.json": "bc0c249d7f9f87f3bd4db47366f5baca342e368d3a21cf52027cf4a874ed7cf0",
+    "build-final/dependencies-arm64-v8a.log": "7e2ada07358c985d499b7e58fba6ff8a2def14c587a323f6359df611cc4f8cdb",
+    "build-final/dependencies-x86_64.log": "eef15193edf61921670a061042d73dfffd79b042d82ac705ab96a5b627df24a3",
+    "cold-entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "cold-toulon-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "cold2/events.jsonl": "c7a568f05910c6e6ae2a5df1ca6f70b9db6a9c016506163d5d67cbbd04f5a3a1",
+    "controlled-tutorial-exit.json": "0e86f8c8f1e5b0684753166709b933b6f1542cbe545e3e0204deccd7df2b8020",
+    "ctest-relevant.log": "fd9aa2614e3de5a17fdccd93b2ce61e66854f9f9dbee7cbd4a30881e640febb1",
+    "entry-oracle.log": "6ec84dc9cc98291ae207e14ca7479a92d38c0b273541c9bc5f25a734810bb9fa",
+    "events.jsonl": "ea9fe2cb61b17b271b3d7963ef605089bc80be7159877970d2552bc6f87fa271",
+    "final-instrumentation.log": "037c3f0644f552b494f9c5ae753e9bce24a964ec3cca2676eded5fde288e25d7",
+    "final-menu.png": "2a788603e7d5c475e1da3e50736587c35dac31776b9d179a691d701d996b349e",
+    "final-payload-reuse.json": "1fca7a238b59e31eec0147d13a58b659714f5c663bfbc09db18f537c5ae0dddd",
+    "final-tutorial-exit.json": "37d221b93881ee3d325a3da701641d5976ad6dbe63ae2031390cf8c7bc871c8f",
+    "fresh-after-tutorial-new/identity.json": "e95cc871e386cf0e476ed975bf96a6c13c4123c158f30fd1fdcab350ef083ad7",
+    "fresh-before-tutorial/identity.json": "fd64e0c48730159e209ce8935372c4629591d151d07ed4d3b265f5915c711405",
+    "fresh-before-tutorial/slot-a.ew4save": "75a9e8ed88bd76eaff7122a1f7027198f012e78c1af5fb994640418aece99391",
+    "fresh-before-tutorial/slot-b.ew4save": "b01eec5b9f3269468fa20fee587a723bb6bb6af3ff9d08c755db6e5e9e48bd5f",
+    "fresh-checkpoint-correction.json": "718681fc0659be8c6091282b68f80381a043f6886ea74417ef5298434f018e98",
+    "fresh-profile-fixture.json": "b2d7cf550d6081c60e600429fe1688be5d7682484aaa417300672e9d3c20ce4a",
+    "fresh-tutorial-new-corrected-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "initial-elf-data.json": "831866bcd18d8f294681735db0b50a7bc4731516143e422eed0a3152eb366b84",
+    "input.json": "6dc3173ccbb29ba3b7b24ab1b7a2e36df61e284be3cf95d142ebf5c79b1c0680",
+    "main-original-load.png": "cbf0e655d4dcf4066fbb25de7be62a7b1a4213d37b6d84c5fed776c9a0e7f817",
+    "main-protected-after.json": "c9a958eb4ef34435bdf8d71d237a84302e8f243204eb82f9205068a3e38d81d7",
+    "main-protected-before.json": "c9a958eb4ef34435bdf8d71d237a84302e8f243204eb82f9205068a3e38d81d7",
+    "main-result.json": "10b164649c4c1395eb9101e48a763ea17267213394bd839e83a9541546379131",
+    "new-failure-unchanged.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "old-timestamp-counterexample.log": "c3543530abe15cd1f8145024e2b773c09af6435b5178c491caa30f64d055fda8",
+    "original-lifecycle-summary.json": "55a9592fe58d713cc1fd4b84f07959b444c600b851cdea7ea8427489bcffa2e2",
+    "original-restoration.json": "65408149af0321ae473ba52ed578208ac3fabd110380664b328eb764c3505017",
+    "prepare-recovery.json": "adeaffd8d69969771da2fcbe7405b2dc8253c48b8573f96b8286e658b005da27",
+    "qa-protection.json": "49414ea123dc6d4d3778fc53be190127009ac53f61b6c0addc0d99c0bffb3e29",
+    "qa-restoration-before-final.json": "7bd9b17d541fc0ee75c458ab1cc5204fc2dcf75eaaaad3c050445839bb95ad1e",
+    "qa-restoration.json": "a24f7a39bd38932a52938ffa0f9894220fdc2742b5c2d481d6620a93843ec110",
+    "static-source.json": "f7d12c13d101eb96eccbe42dd1436aefcdf82778b2aeae50d631bc2a2bd925b6",
+    "tutorial-1.log": "c3b872040b4cd67b15c0e5148be29ff79a03efccbe740b385370e590ca5bee5d",
+    "tutorial-2.log": "bf7b40f8800dad278bb20fc9867403a5a868622a30c1f076ea00e211b4506c27",
+    "tutorial-new-compare.log": "d4e744b4db05fa23dfafb8dab2678b4a07d30a13479345ecb8752f3da2395516",
+    "ui-commands.jsonl": "b3f3af5f21741dc2fccb96882a8195edbef5bd0da9bd16a523a21cc72d1e379b",
+    "ui-final/identity.json": "5fd381b922be8f5517324ce1ecab913e2f2fec500762188aab29cd7e7a259734",
+    "ui-probe/identity.json": "839fe20c3350026e2a81ae4eedb04be5fd5b15cb88b974784526f7a0ea33e279",
+    "update_main.py": "b65d9d0f7f51c9f217a3fb0762c222a7c4c8be91187b2e565d2a37fd5659cf7c",
+    "warm-background-same.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+  }
+}

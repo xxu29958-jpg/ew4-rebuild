@@ -42,6 +42,9 @@ fs::path saves;
 fs::path battle_slots;
 std::optional<runtime::GameState> game;
 std::optional<runtime::Tutorial> tutorial;
+// Used only when no scene owns the battle stream. It deliberately does not
+// survive process death; disk snapshots still keep exact RNG state for replay.
+rules::BattleRandom idle_battle_random;
 std::uint64_t generation = 0;
 int selected = -1;
 std::optional<MovementUndo> movement_undo;
@@ -265,6 +268,24 @@ runtime::GameState &state() {
         return *career->battle;
     throw std::runtime_error("请先选择关卡");
 }
+runtime::GameRandom session_random() {
+    if (game)
+        return {game->battle_random, game->platform_random};
+    if (career && career->battle)
+        return {career->battle->battle_random, career->battle->platform_random};
+    runtime::GameRandom result{idle_battle_random, rules::PlatformRandom{}};
+    if (career)
+        result.platform.restore(career->inventory.idle_random);
+    return result;
+}
+void apply_career_random(runtime::CareerState &target, const runtime::GameRandom &random) {
+    if (target.battle) {
+        target.battle->battle_random = random.battle;
+        target.battle->platform_random = random.platform;
+    } else {
+        target.inventory.idle_random = random.platform.state();
+    }
+}
 void log_tutorial_state() {
     const auto bytes = persistence::encode_game_save(*game, 1, catalog.definitions);
     std::uint64_t hash = 14695981039346656037ULL;
@@ -380,6 +401,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
                                                                                         jobject manager,
                                                                                         jstring directory) {
     return guarded(env, [&] {
+        const auto incoming_random = session_random();
         assets = AAssetManager_fromJava(env, manager);
         saves = fs::path(utf(env, directory)) / "independent-saves";
         battle_slots = fs::path(utf(env, directory)) / "battle-slots";
@@ -404,8 +426,12 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         if (loaded.saved) {
             career = std::move(loaded.saved->state);
             career_generation = loaded.saved->generation;
+            // Restore progress without rewinding the process streams. On a
+            // true cold start these are the initial states, not the saved RNG.
+            apply_career_random(*career, incoming_random);
         } else {
             auto fresh = runtime::new_career(pack_id, profile_id);
+            apply_career_random(fresh, incoming_random);
             runtime::initialize_campaign_progress(fresh, campaigns);
             runtime::initialize_item_inventory(fresh, items);
             runtime::initialize_conquest_progress(fresh, conquests);
@@ -415,6 +441,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
             career = std::move(fresh);
         }
         game.reset();
+        tutorial.reset();
+        idle_battle_random = career->battle ? rules::BattleRandom{} : incoming_random.battle;
         auto initialized = *career;
         bool changed = runtime::initialize_campaign_progress(initialized, campaigns);
         if (initialized.battle)
@@ -492,21 +520,26 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             reference::read_world_map(read_asset(battle.header.map_id() == 1 ? "europe.bin" : "america.bin"));
         const int mode = name.starts_with("conquest") ? 2 : name.starts_with("tutorial") ? 4 : 1;
         const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+        const auto incoming_random = session_random();
         const runtime::CampaignTechnologyLevels* levels = nullptr;
         if (!development && mode == 1 && career && career->technology && campaigns.scenarios.contains(name))
             levels = &career->technology->levels.at(campaigns.scenarios.at(name).line);
-        auto next = runtime::new_game(battle, world, catalog, pack_id, mode, player,
-                                     static_cast<std::uint32_t>(stamp), levels);
+        auto next = development
+            ? runtime::new_game(battle, world, catalog, pack_id, mode, player,
+                                 static_cast<std::uint32_t>(stamp), levels)
+            : runtime::new_game(battle, world, catalog, pack_id, mode, player, incoming_random, levels);
         const auto slot = name + "-" + std::to_string(stamp);
         if (mode == 4 && !development) {
             std::istringstream script(
                 asset_text(name == "tutorials1.btl" ? "tutorial1.txt" : "tutorial2.txt"));
             auto guide = runtime::Tutorial::read(script);
             int selection = -1;
-            guide.advance(next, selection);
+            runtime::prepare_battle_entry_random(next);
             const auto music = runtime::select_battle_music(next);
+            guide.advance(next, selection);
             // Preserve any outgoing historical session as well. The career is
-            // already saved by normal actions; entering a tutorial never changes it.
+            // already saved by normal actions. Only the process random streams
+            // return from the temporary tutorial when it exits.
             if (game && !tutorial)
                 persist();
             game = std::move(next);
@@ -519,8 +552,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             battle_music = music;
             ++music_sequence;
             notice = "";
-            __android_log_print(ANDROID_LOG_INFO, "EW4Tutorial", "start file=%s seed=%u", name.c_str(),
-                                static_cast<std::uint32_t>(stamp));
+            __android_log_print(ANDROID_LOG_INFO, "EW4Tutorial", "start file=%s battleRandom=%llu", name.c_str(),
+                                static_cast<unsigned long long>(game->battle_random.state()));
             log_tutorial_state();
             log_position("tutorial-start");
             return;
@@ -547,6 +580,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
         if (!career)
             throw std::runtime_error("总部尚未加载");
         auto candidate = *career;
+        apply_career_random(candidate, incoming_random);
         runtime::settle_campaign_battle(candidate, campaigns);
         runtime::settle_conquest_battle(candidate, conquests);
         if (mode == 1)
@@ -645,6 +679,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
     return guarded(env, [&] {
         const auto name = utf(env, slot);
         if (name == "@career" || name.starts_with("@slot:")) {
+            const auto incoming_random = session_random();
             if (game || (career && career->battle))
                 persist();
             int mode = 0, index = -1;
@@ -666,6 +701,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
                 throw std::runtime_error("总部尚未加载");
             auto candidate = current ? loaded.saved->state
                                      : runtime::restore_career_battle(*career, loaded.saved->state);
+            apply_career_random(candidate, incoming_random);
             if (candidate.battle) restore_country_commanders(*candidate.battle, candidate.battle_slot);
             runtime::initialize_campaign_progress(candidate, campaigns);
             runtime::initialize_conquest_progress(candidate, conquests);
@@ -1597,6 +1633,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeTut
             throw std::runtime_error("当前没有教程");
         const auto kind = utf(env, event);
         if (kind == "exit") {
+            const auto carried = session_random();
+            apply_career_random(*career, carried);
+            idle_battle_random = career->battle ? rules::BattleRandom{} : carried.battle;
             tutorial.reset();
             game.reset();
             current_slot = "@career";

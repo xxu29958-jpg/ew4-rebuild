@@ -5,8 +5,17 @@
 #include "runtime/game_state.hpp"
 
 namespace ew4::runtime {
-// Shared by Android and the content integration runner. This opens an offline
-// scenario; original profile unlocks and HQ deployment are still separate work.
+struct GameRandom {
+    rules::BattleRandom battle;
+    rules::PlatformRandom platform;
+};
+// Live scene changes carry both streams. A fresh process starts BattleRandom
+// at 1; only the tutorial script explicitly seeds it again. Snapshots retain
+// their streams for replay, separate from the player's process lifecycle.
+GameState new_game(const reference::BattleData &battle, const reference::WorldMap &world,
+                   const content::CombatCatalog &catalog, std::string content_id, int mode, int chosen_country,
+                   GameRandom random, const CampaignTechnologyLevels *technology = nullptr);
+// Explicit seed entry for controlled fixtures and isolated content trials.
 GameState new_game(const reference::BattleData &battle, const reference::WorldMap &world,
                    const content::CombatCatalog &catalog, std::string content_id, int mode, int chosen_country,
                    std::uint32_t seed, const CampaignTechnologyLevels *technology = nullptr);

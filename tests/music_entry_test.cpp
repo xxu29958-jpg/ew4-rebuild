@@ -147,18 +147,44 @@ int main(int argc, char **argv) {
         }
         auto expected = f.load(argv[3]);
         const auto actual = f.load(argv[4]);
-        if (mode == "--new") {
+        runtime::GameRandom incoming;
+        if (expected.battle) {
+            incoming = {expected.battle->battle_random, expected.battle->platform_random};
+        } else {
+            incoming.platform.restore(expected.inventory.idle_random);
+        }
+        if (mode == "--cold-entry" || mode == "--cold-new") {
+            incoming = {rules::BattleRandom{}, rules::PlatformRandom{}};
+        }
+        if (mode == "--tutorial-new") {
+            // The observed original enters music before executing rand seed 100;
+            // the tutorial's exit transfers those streams, not its battlefield.
+            runtime::GameState temporary;
+            temporary.platform_random = incoming.platform;
+            runtime::prepare_battle_entry_random(temporary);
+            runtime::select_battle_music(temporary);
+            incoming.platform = temporary.platform_random;
+            incoming.battle.seed(100);
+        }
+        if (expected.battle) {
+            expected.battle->battle_random = incoming.battle;
+            expected.battle->platform_random = incoming.platform;
+        } else {
+            expected.inventory.idle_random = incoming.platform.state();
+        }
+        const bool starting = mode == "--new" || mode == "--cold-new" || mode == "--tutorial-new";
+        if (starting) {
             const auto file = actual.battle_slot.substr(0, actual.battle_slot.find(".btl") + 4);
             const auto data =
                 reference::read_battle_data(tools::read_file(f.assets / file), reference::PayloadKind::scenario);
             const auto world = reference::read_world_map(
                 tools::read_file(f.assets / (data.header.map_id() == 1 ? "europe.bin" : "america.bin")));
-            const auto seed = static_cast<std::uint32_t>(std::stoull(actual.battle_slot.substr(file.size() + 1)));
             const int game_mode = actual.battle->battle.game_mode;
             const int player = actual.battle->turn.current_country;
             const auto *technology =
                 game_mode == 1 ? &expected.technology->levels.at(f.campaigns.scenarios.at(file).line) : nullptr;
-            auto next = runtime::new_game(data, world, f.content, f.pack, game_mode, player, seed, technology);
+            auto next = runtime::new_game(data, world, f.content, f.pack, game_mode, player,
+                incoming, technology);
             runtime::settle_campaign_battle(expected, f.campaigns);
             runtime::settle_conquest_battle(expected, f.conquests);
             if (game_mode == 1)
@@ -168,13 +194,13 @@ int main(int argc, char **argv) {
             else
                 runtime::start_career_battle(expected, std::move(next), actual.battle_slot);
         } else {
-            check(mode == "--entry", "Unknown mode");
+            check(mode == "--entry" || mode == "--cold-entry", "Unknown mode");
         }
         const int count = argc == 6 ? std::stoi(argv[5]) : 1;
         std::string music;
         for (int i = 0; i < count; ++i) {
             runtime::prepare_battle_entry_random(*expected.battle);
-            if (mode != "--new")
+            if (!starting)
                 runtime::restore_battle_entry_units(*expected.battle, f.content.definitions);
             music = "battle" + std::to_string(expected.battle->platform_random.next() % 4 + 1) + ".mp3";
         }
