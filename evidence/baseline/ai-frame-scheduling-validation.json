@@ -1,0 +1,250 @@
+{
+  "phase": 87,
+  "date": "2026-11-11",
+  "parent_commit": "1db319fd20f738700947a0e1752e6bbd9ff4a4e4",
+  "status": "Frame scheduling correction and actual lifecycle qualified; 20-sample visible-round measurement still running",
+  "issues": [
+    "https://github.com/xxu29958-jpg/ew4-rebuild/issues/8",
+    "https://github.com/xxu29958-jpg/ew4-rebuild/issues/5"
+  ],
+  "private_evidence_root": "D:\\Codex-EW4\\20261110\\runtime87",
+  "sources": {
+    "android/java/org/ew4/rebuild/MainActivity.java": "7dc1620998247ff8cf27a44e06eeb0c72319b64169eb73f49e0f901ad549db6f",
+    "tests/android/UiPlaythroughProbe.java": "4f4f2ddff4c0b973ada3db4f283342472e8f370a9e89ba92b7791d9f53486883"
+  },
+  "original": {
+    "so_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+    "call_chain": [
+      "0x9f250 scene frame",
+      "0x7e440 action update/ready guard",
+      "0x5a180 pending command == 0",
+      "0x7dfc0 AI update"
+    ],
+    "observation": {
+      "ai_updates": 27,
+      "submissions": 10,
+      "consecutive_frame_pairs": 17,
+      "consecutive_frame_median_ms": 16,
+      "consecutive_frame_intervals_ms": [
+        5,
+        17,
+        15,
+        18,
+        17,
+        15,
+        16,
+        16,
+        18,
+        16,
+        18,
+        16,
+        19,
+        14,
+        18,
+        16,
+        17
+      ],
+      "frame_gaps": {
+        "73": 2,
+        "182": 1,
+        "1": 17,
+        "168": 2,
+        "10": 1,
+        "75": 1,
+        "277": 1,
+        "95": 1
+      },
+      "observer_errors": [],
+      "control": "Copied original Toulon round2 slot; actual end-turn and confirmation; no clock, game data or implementation patch"
+    },
+    "restoration": {
+      "protected_files": 6,
+      "all_restored": true,
+      "original_stopped": true,
+      "observer_stopped": true,
+      "server_pid": 26365,
+      "temporary_fixture_removed": true,
+      "forward_removed": 27068
+    },
+    "limitation": "Read-only cadence observation, not an original performance benchmark or complete original AI equivalence"
+  },
+  "change": "Remove extra 100ms/animationRate delay; continue ready AI on next frame; cancel the same callback at menu/pause/background boundaries",
+  "unchanged": {
+    "changed": [
+      "classes.dex"
+    ],
+    "unchanged_native_and_assets": 387
+  },
+  "visible_pair": {
+    "before": {
+      "startNs": 27536492969100,
+      "finishedNs": 27627461100200,
+      "firstReadyNs": 27627354983700,
+      "framesObserved": 4963,
+      "maxObserverGapNs": 114883100,
+      "initialRound": 2,
+      "playerCountry": 0,
+      "error": "",
+      "ordinaryTiming": true,
+      "phaseDurationsNs": {
+        "input_delivery": 114883100,
+        "submitted_transaction": 9871293900,
+        "scheduled_or_idle": 25563666100,
+        "presentation": 55312171500,
+        "prompt_wait": 106116500
+      },
+      "wallNs": 90968131100
+    },
+    "after": {
+      "startNs": 28338168205100,
+      "finishedNs": 28405263736700,
+      "firstReadyNs": 28405155263800,
+      "framesObserved": 3683,
+      "maxObserverGapNs": 108472900,
+      "initialRound": 2,
+      "playerCountry": 0,
+      "error": "",
+      "ordinaryTiming": true,
+      "phaseDurationsNs": {
+        "input_delivery": 40407300,
+        "submitted_transaction": 2731198000,
+        "scheduled_or_idle": 8575745300,
+        "presentation": 55639708100,
+        "prompt_wait": 108472900
+      },
+      "wallNs": 67095531600
+    },
+    "same_input": true,
+    "same_complete_career": true,
+    "ai_ticks_each": 388,
+    "measurement_inner_class_identical_sha256": "62453fb0014fec537e96a0e08216aa397927b4817bea1619c8d068378250bb02",
+    "notes": [
+      "One paired observation only; not before/after P95",
+      "Normal speed5, music0, sound0, gridfalse, API36/x86_64, landscape640x320",
+      "Frame-boundary phase totals are observed wall states, not CPU time",
+      "No matching Binder failure, ANR or crash in either measured window; process-shutdown warnings are outside it"
+    ]
+  },
+  "lifecycle": {
+    "paused_prefix": "D:\\Codex-EW4\\20261110\\runtime87\\lifecycle-background\\slot-a.ew4save",
+    "restored_pause_menu": true,
+    "no_background_advance": true,
+    "full_round_matches": true,
+    "old_schedule_result_matches": true,
+    "state": {
+      "slot": "@career",
+      "round": 3,
+      "countryId": 0,
+      "country": "法国",
+      "ai": false,
+      "prompt": 1,
+      "ended": -1,
+      "selected": -1,
+      "money": 424,
+      "industry": 154,
+      "food": 438,
+      "moves": [],
+      "targets": [],
+      "cards": [],
+      "tavern": [],
+      "eliminationPending": false,
+      "busy": false,
+      "visible": true,
+      "starting": false,
+      "aiPaused": false,
+      "dialogShowing": true,
+      "presenting": false,
+      "fastDisplay": false,
+      "shortenedAnimations": 0,
+      "shortenedAiDelays": 0
+    },
+    "performance_sample": false
+  },
+  "tool_negative": "Accelerated measurement request rejected before click; full career unchanged",
+  "preserved_failures": [
+    "Old owned observer binary absent; verified existing backups and fixture before continuing with a new owned service",
+    "First pause request explicitly disabled; same live turn inspected and subsequently paused; end-turn not replayed"
+  ],
+  "delivery": {
+    "apk": "D:\\Codex-EW4\\20261110\\runtime87\\build-final\\ew4-independent-dev.apk",
+    "apk_sha256": "b0e63b5832bcb2d978360b73dc59faf4dae4d6fd90b629bdf1a7aa5d6d1d9bd3",
+    "main": {
+      "apk_sha256": "b0e63b5832bcb2d978360b73dc59faf4dae4d6fd90b629bdf1a7aa5d6d1d9bd3",
+      "exact_installed_apk": true,
+      "protected_files": 46,
+      "all_unchanged": true,
+      "original_load_ui_visible": true,
+      "no_battle_entry_or_grant": true
+    },
+    "qa_identity": {
+      "source_apk_sha256": "b0e63b5832bcb2d978360b73dc59faf4dae4d6fd90b629bdf1a7aa5d6d1d9bd3",
+      "instrumentation": "UiPlaythroughProbe",
+      "test_only": false,
+      "target_package": "org.ew4.rebuild.aiperf68",
+      "test_apk_sha256": "3a0e1df87a72ab67686e8dfb966afba64426570bc1556f6255085a814c18f3b7",
+      "qa_apk_sha256": "3a7b7b262bb40ca28700e23e1b7552c794808974eba8ede07912e4413e0d4e05",
+      "unchanged_executable_and_asset_entries": 388,
+      "same_complete_payload": true
+    },
+    "build_source_hashes_verified": 141,
+    "arm64": "built only",
+    "public_release": false
+  },
+  "pending": {
+    "performance_batch": "20 ordinary runs in existing QA; check actual process and batch-status.json before further input",
+    "process_file": "D:\\Codex-EW4\\20261110\\runtime87\\batch-process.json",
+    "status_file": "D:\\Codex-EW4\\20261110\\runtime87\\batch-status.json",
+    "qa_restoration": "Pending batch completion; 11 records protected in qa-protection.json; do not restore during an active run",
+    "formal_limits": [
+      "P95 not reported yet",
+      "No physical target qualification or Owner threshold/signoff",
+      "Whole M4/goal remains incomplete"
+    ]
+  },
+  "evidence_sha256": {
+    "input.json": "7aa0d7a6fac05f119699feafdb09f74bc1ed011b8e3365f252aee3712c54cc04",
+    "qa-protection.json": "f26285224793e2f0b9088ceafe988fe4517b5bd3602586b3eb3bbadacdcc53cb",
+    "payload-diff.json": "0f28927c58b76e4bac412d0ca1e1f6ba5b63177d0333468c3d7fee4e877db998",
+    "ui-final/identity.json": "d990673e86913d32641720a7bb6cd3a1a7ecc8e43c14804286e0fac78cf67052",
+    "ui-probe/identity.json": "e0ad75c0549fa335466f92d3cece9c537cb23b246c402a37b9fa7468e4c2f726",
+    "original/input.json": "7c1987b8bce65689fb54b74fc04ba0db5c76a6b535b9b97ff23de1af5d8a74e1",
+    "original/events.jsonl": "c786e2000974d6de62352b6722974dafbc0763508cf818c6f17f3936a54deaac",
+    "original/cadence-summary.json": "7d5980311678faf418ca0d826a5a68932f693efd31d991df97546be149218bed",
+    "original/cadence-disassembly.txt": "8061432b79608f8f91f10578b88964c6a50f3bf7c899b19d989e9dcfab5fc54e",
+    "original/prepare-recovery.json": "43cac1c03c7321e11124f17b73db1078e119526bbf3d8c297a4a462cb6589d2a",
+    "original/restoration.json": "6dc09b7a762f49e82cc733f303c3d50f48b250c6e1f21e55627c5d4b4cd32b66",
+    "original/observe.js": "24be2b2db1e7cc484e65c58468ba080df47a321df5a18842569dd42d1c3f3809",
+    "original/observe.py": "280ba8e21389166e6bd885a7e5a023b3c32bc82036f2ebddfad639cd04ac9128",
+    "original/after-original-ai.png": "a0010258ec764b79b7a17ae3f97edd3afc43702ef4db285f5704cd987d8e942a",
+    "pilot/measurement.json": "3391a29972dea4e53764c0d3435482854c73aa187d6814ced0e2080f2d5234fe",
+    "pilot/result.json": "a368965c5962b18bb8f4a249705e58421dd4f7115f98929e4b52fb0d3cd54785",
+    "pilot/gfx.txt": "8bd8c7a37038b4a80e57bc88416acdbb721f79d4602cd7efb1a93c3193c2e1b4",
+    "pilot/accelerated-measurement-rejected.txt": "6cbc6949079cc9976d7cf1f93f3b49399b9fec21f88611f99f9924fb552ee748",
+    "pilot-system-errors.json": "e29faadc33aae80baacde9a48b5120f837b06373768715fdd4336d8d08103ca6",
+    "after-first/measurement.json": "dbb6cbcf67c77819639b1102da04ea2909a4f8979c2c1c158d89eac1fe0624eb",
+    "after-first/result.json": "fc6b675c2ef7e10fff51c95e4a4eda3e3c7cfa6396e5c55816bf15729593d75b",
+    "after-first/gfx.txt": "92ef72eec52472f6509c1f4f26f0751b5770d2c63e6bc74f8fc64464b1f5cf00",
+    "after-first/system-errors.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "lifecycle/result.json": "e2408d686688e5e5486cb7ac7729f83c64bc355f985a0ae9ec8fd233fe53efa8",
+    "lifecycle/after-rejected-click.json": "c7b100ff8df69d4c895a01f2e6903f6399e3401bdcdaaa646a435701b2695234",
+    "lifecycle/accepted-pause.json": "bbbd5d4ba5a24fba408069d279e03af3e2b1713da3105ff82fb71f87b1b7da16",
+    "lifecycle/instrumentation.log": "eef5b36adf9a990770a4eed583f5038f92e8d7ae481b678cfd76306a77e2df56",
+    "main-result.json": "cafcd12c7288abaee7931202287c94dcd6a9fdab29a47ebcf589f6f74d194a0e",
+    "main-protected-before.json": "c9a958eb4ef34435bdf8d71d237a84302e8f243204eb82f9205068a3e38d81d7",
+    "main-protected-after.json": "c9a958eb4ef34435bdf8d71d237a84302e8f243204eb82f9205068a3e38d81d7",
+    "main-original-load.png": "cbf0e655d4dcf4066fbb25de7be62a7b1a4213d37b6d84c5fed776c9a0e7f817",
+    "build-final/build-manifest.json": "dd443ece9a236689379408bd98ef30ab83e7455afd97fdb64b86190dbfcccbfe",
+    "measure.py": "dcdea6c1e5ee37298f393583c8655efda51396480e2dd2089d240aa6272a1ead",
+    "lifecycle.py": "e57e21372c8d0e2b0089829df0ebba5f2c4405ee42e2d1ad6969848fc443efec",
+    "resume_lifecycle.py": "25878272c7a7dba7ef0833b155a3049a814180cff8404c938d3c643c786fd303",
+    "pilot/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "pilot/negative-state-unchanged.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "pilot/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "after-first/entry-compare.log": "5fe87fa77ac16b9bd08d68097f20f249718c3f72eeefaa4e2b8b16133c47180b",
+    "after-first/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "lifecycle/paused-prefix.log": "9db050f46b8ea8c8e8bf15825a67440d9676c19e702c81ae65fc1906093fa29b",
+    "lifecycle/background-still.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "lifecycle/complete-state-compare.log": "483447adfd04bfcf622a41915ff5700a494b893334a7e75721741d007c9aa1ea",
+    "lifecycle/old-schedule-same-result.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede"
+  }
+}

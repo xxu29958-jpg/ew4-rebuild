@@ -417,7 +417,7 @@ public final class MainActivity extends Activity {
         }
         boolean previousPause = aiPaused;
         aiPaused = true;
-        handler.removeCallbacks(aiStep);
+        map.removeCallbacks(aiStep);
         map.discardPresentation();
         if (hud != null)
             hud.setPaused(true);
@@ -689,12 +689,14 @@ public final class MainActivity extends Activity {
         });
     }
     private void scheduleAI() {
-        handler.removeCallbacks(aiStep);
+        map.removeCallbacks(aiStep);
         if (!visible || busy || map.presenting() || aiPaused ||
             !(snapshot.optBoolean("ai") || snapshot.optBoolean("eliminationPending")) ||
             snapshot.optInt("prompt") != 0 || snapshot.optInt("ended", -1) >= 0)
             return;
-        handler.postDelayed(aiStep, displayedOptions == null ? 100 : Math.round(100 / displayedOptions.animationRate(true)));
+        // The original scene advances ready AI on the next frame; action
+        // presentation already owns its timed wait. Do not add a per-step delay.
+        map.postOnAnimation(aiStep);
     }
     private void error(String message) {
         pendingTutorial = null;
@@ -944,7 +946,7 @@ public final class MainActivity extends Activity {
             return;
         }
         aiPaused = true;
-        handler.removeCallbacks(aiStep);
+        map.removeCallbacks(aiStep);
         map.discardPresentation();
         if (hud != null)
             hud.setPaused(true);
@@ -1117,7 +1119,7 @@ public final class MainActivity extends Activity {
             return;
         boolean previousPause = aiPaused;
         aiPaused = true;
-        handler.removeCallbacks(aiStep);
+        map.removeCallbacks(aiStep);
         map.discardPresentation();
         if (hud != null)
             hud.setPaused(true);
@@ -1154,7 +1156,7 @@ public final class MainActivity extends Activity {
         }
         boolean previousPause = aiPaused;
         aiPaused = true;
-        handler.removeCallbacks(aiStep);
+        map.removeCallbacks(aiStep);
         if (hud != null) hud.setPaused(true);
         readSavedGames(mode, data -> {
             try {
@@ -1478,6 +1480,7 @@ public final class MainActivity extends Activity {
         if (outcomePresentation != null) outcomePresentation.foreground(false);
         if (audio != null)
             audio.foreground(false);
+        map.removeCallbacks(aiStep);
         map.discardPresentation();
         handler.removeCallbacksAndMessages(null);
         super.onPause();

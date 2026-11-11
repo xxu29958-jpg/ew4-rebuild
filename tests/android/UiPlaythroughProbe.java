@@ -20,6 +20,96 @@ public final class UiPlaythroughProbe extends Instrumentation {
     private Handler timingHandler;
     private Runnable timingPump;
     private long shortenedAnimations, shortenedAiDelays;
+    private RoundMeasurement roundMeasurement;
+
+    /** Read-only frame observer. All fields except the click timestamp live on the UI thread. */
+    private final class RoundMeasurement implements Choreographer.FrameCallback {
+        final int round, country;
+        final Field snapshotField, busyField, visibleField, pausedField, presentationField;
+        final Object map;
+        final Method presenting;
+        final JSONArray transitions = new JSONArray();
+        volatile long start;
+        long previous, maxGap, firstReady, finished;
+        int frames, readyFrames;
+        String phase = "input_delivery", error = "";
+        final Map<String, Long> durations = new LinkedHashMap<>();
+
+        RoundMeasurement() throws Exception {
+            if (fastDisplay || shortenedAnimations != 0 || shortenedAiDelays != 0)
+                throw new IOException("Ordinary timing requires an unaccelerated session");
+            snapshotField = accessible(activity, "snapshot");
+            busyField = accessible(activity, "busy");
+            visibleField = accessible(activity, "visible");
+            pausedField = accessible(activity, "aiPaused");
+            map = field(activity, "map");
+            presentationField = accessible(map, "actionPresentation");
+            presenting = map.getClass().getDeclaredMethod("presenting");
+            presenting.setAccessible(true);
+            JSONObject snapshot = (JSONObject)snapshotField.get(activity);
+            if (busyField.getBoolean(activity) || !(Boolean)visibleField.get(activity) ||
+                    (Boolean)presenting.invoke(map) || snapshot.optBoolean("ai") ||
+                    snapshot.optInt("prompt") != 0 || snapshot.optInt("ended", -1) >= 0)
+                throw new IOException("Measurement requires a ready human turn");
+            round = snapshot.getInt("round");
+            country = snapshot.getInt("countryId");
+        }
+
+        @Override public void doFrame(long frameTimeNanos) {
+            if (finished != 0 || start == 0) return;
+            long now = SystemClock.elapsedRealtimeNanos();
+            try {
+                long elapsed = now - (previous == 0 ? start : previous);
+                durations.put(phase, durations.getOrDefault(phase, 0L) + elapsed);
+                maxGap = Math.max(maxGap, elapsed);
+                previous = now;
+                ++frames;
+                JSONObject snapshot = (JSONObject)snapshotField.get(activity);
+                boolean busy = busyField.getBoolean(activity);
+                boolean animating = (Boolean)presenting.invoke(map);
+                if (!visibleField.getBoolean(activity) || pausedField.getBoolean(activity) || fastDisplay)
+                    throw new IOException("Measurement interrupted or accelerated");
+                boolean ready = snapshot.optInt("round") == round + 1 &&
+                    snapshot.optInt("countryId", -1) == country && !snapshot.optBoolean("ai") &&
+                    !busy && !animating && snapshot.optInt("ended", -1) < 0;
+                String next = busy ? "submitted_transaction" : animating ? "presentation" :
+                    snapshot.optInt("prompt") != 0 ? "prompt_wait" : "scheduled_or_idle";
+                if (!next.equals(phase)) {
+                    transitions.put(new JSONObject().put("atNs", now - start).put("phase", next)
+                        .put("round", snapshot.optInt("round")).put("country", snapshot.optInt("countryId"))
+                        .put("prompt", snapshot.optInt("prompt"))
+                        .put("actionAnimation", presentationField.get(map) != null));
+                    phase = next;
+                }
+                if (ready) {
+                    if (readyFrames++ == 0) firstReady = now;
+                    if (readyFrames >= 2) finished = now;
+                } else { readyFrames = 0; firstReady = 0; }
+                if (now - start > 10L * 60 * 1000000000)
+                    throw new IOException("Measurement timed out; inspect current process before resuming");
+            } catch (Throwable failure) {
+                error = android.util.Log.getStackTraceString(failure);
+                finished = now;
+            }
+            if (finished == 0) Choreographer.getInstance().postFrameCallback(this);
+        }
+
+        JSONObject report() throws Exception {
+            JSONObject result = new JSONObject().put("startNs", start).put("finishedNs", finished)
+                .put("firstReadyNs", firstReady).put("framesObserved", frames).put("maxObserverGapNs", maxGap)
+                .put("initialRound", round).put("playerCountry", country).put("error", error)
+                .put("ordinaryTiming", !fastDisplay && shortenedAnimations == 0 && shortenedAiDelays == 0)
+                .put("phaseDurationsNs", new JSONObject(durations));
+            if (finished != 0) result.put("wallNs", finished - start).put("transitions", transitions);
+            return result;
+        }
+    }
+
+    private static Field accessible(Object target, String name) throws Exception {
+        Field value = target.getClass().getDeclaredField(name);
+        value.setAccessible(true);
+        return value;
+    }
     private static Object field(Object target, String name) throws Exception {
         Field value = target.getClass().getDeclaredField(name);
         value.setAccessible(true);
@@ -109,6 +199,17 @@ public final class UiPlaythroughProbe extends Instrumentation {
             return result.put("state", state());
         }
         if (op.equals("state")) return result.put("state", state());
+        if (op.equals("round-report")) {
+            Throwable[] failure = {null};
+            runOnMainSync(() -> {
+                try {
+                    if (roundMeasurement == null) throw new IOException("No measured click in this session");
+                    result.put("measurement", roundMeasurement.report());
+                } catch (Throwable e) { failure[0] = e; }
+            });
+            if (failure[0] != null) throw new IOException("Cannot read round measurement", failure[0]);
+            return result;
+        }
         if (op.equals("screenshot")) {
             String name = command.getString("name");
             if (!name.matches("[a-zA-Z0-9_-]+")) throw new IOException("Invalid screenshot name");
@@ -149,7 +250,23 @@ public final class UiPlaythroughProbe extends Instrumentation {
                 AccessibilityNodeInfo node = matches.get(0);
                 if (!node.isEnabled() || !node.isClickable()) throw new IOException("Control disabled: " + text);
                 result.put("clicked", describe(node));
+                if (command.optBoolean("measureRound")) {
+                    if (!text.equals("结束回合") || prefix)
+                        throw new IOException("Only an exact end-turn control can start measurement");
+                    Throwable[] failure = {null};
+                    runOnMainSync(() -> {
+                        try {
+                            if (roundMeasurement != null)
+                                throw new IOException("A session can measure only one round");
+                            roundMeasurement = new RoundMeasurement();
+                        } catch (Throwable e) { failure[0] = e; }
+                    });
+                    if (failure[0] != null) throw new IOException("Cannot start round measurement", failure[0]);
+                    roundMeasurement.start = SystemClock.elapsedRealtimeNanos();
+                }
                 if (!node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) throw new IOException("Click rejected: " + text);
+                if (command.optBoolean("measureRound"))
+                    runOnMainSync(() -> Choreographer.getInstance().postFrameCallback(roundMeasurement));
                 return result;
             }
             if (op.equals("swipe")) {
@@ -225,6 +342,13 @@ public final class UiPlaythroughProbe extends Instrumentation {
                 Files.write(temporary.toPath(), reply.toString().getBytes("UTF-8"));
                 Files.move(temporary.toPath(), response.toPath(), StandardCopyOption.REPLACE_EXISTING);
                 if (command.getString("op").equals("stop")) {
+                    runOnMainSync(() -> {
+                        if (roundMeasurement != null && roundMeasurement.finished == 0) {
+                            Choreographer.getInstance().removeFrameCallback(roundMeasurement);
+                            roundMeasurement.error = "Stopped before measured round completed";
+                            roundMeasurement.finished = SystemClock.elapsedRealtimeNanos();
+                        }
+                    });
                     configureTiming(false);
                     result.putLong("shortenedAnimations", shortenedAnimations);
                     result.putLong("shortenedAiDelays", shortenedAiDelays);
