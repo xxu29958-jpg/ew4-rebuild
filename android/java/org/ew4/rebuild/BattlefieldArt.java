@@ -331,11 +331,24 @@ final class BattlefieldArt {
         String atlas = uiAtlas(name);
         JSONArray rect = catalog.getJSONObject("atlases").getJSONObject(atlas).getJSONArray(name);
         int x = rect.getInt(0), y = rect.getInt(1), w = rect.getInt(2), h = rect.getInt(3);
+        // These two sprites include a nine-pixel drop shadow. Window bounds
+        // describe the opaque panel, not that shadow: stretching the whole
+        // sprite puts the title and controls over a transparent, inset edge.
+        boolean title = name.equals("form_title.png");
+        if (title || name.equals("form_back.png")) {
+            x += 9;
+            y += 9;
+            w -= 18;
+            h = title ? 23 : h - 18;
+            border = title ? 2 : 1;
+        }
         int edge = Math.min(border, Math.min(w, h) / 2);
+        float horizontalEdge = Math.min(edge, bounds.width() / 2);
+        float verticalEdge = Math.min(edge, bounds.height() / 2);
         int[] xs = {x, x + edge, x + w - edge, x + w};
         int[] ys = {y, y + edge, y + h - edge, y + h};
-        float[] dx = {bounds.left, bounds.left + edge, bounds.right - edge, bounds.right};
-        float[] dy = {bounds.top, bounds.top + edge, bounds.bottom - edge, bounds.bottom};
+        float[] dx = {bounds.left, bounds.left + horizontalEdge, bounds.right - horizontalEdge, bounds.right};
+        float[] dy = {bounds.top, bounds.top + verticalEdge, bounds.bottom - verticalEdge, bounds.bottom};
         paint.setAlpha(255);
         for (int row = 0; row < 3; row++)
             for (int col = 0; col < 3; col++) {
@@ -343,6 +356,10 @@ final class BattlefieldArt {
                 destination.set(dx[col], dy[row], dx[col + 1], dy[row + 1]);
                 canvas.drawBitmap(bitmap(atlas), source, destination, paint);
             }
+        if (title && bounds.width() >= 160 && bounds.height() >= 20) {
+            uiNatural(canvas, "common_pattern.png", bounds.left + 27, bounds.top + (bounds.height() - 12) / 2);
+            uiNatural(canvas, "common_pattern.png", bounds.right - 38, bounds.top + (bounds.height() - 12) / 2);
+        }
     }
 
     float textWidth(String font, String text) { return typography.layout(font, text, 0)[0]; }

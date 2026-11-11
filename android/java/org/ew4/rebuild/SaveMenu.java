@@ -60,7 +60,7 @@ final class SaveMenu extends Dialog {
         add(new RectF(0, 0, width, height), "", c -> {
             art.uiBox(c, "form_back.png", new RectF(0, 0, width, height), 18);
             art.uiBox(c, "form_title.png", new RectF(0, 0, width, 23), 12);
-            centered(c, "font_text_3", saving ? "保存游戏" : "读取游戏", 5, width, Color.WHITE);
+            centered(c, "font_text_4", saving ? "保存游戏" : "读取游戏", 3, width, Color.WHITE);
         }, null, true);
         add(new RectF(0, 0, 23, 23), "关闭存档窗口",
             c -> art.uiNatural(c, "button_close.png", 0, 0), this::dismiss, true);
@@ -71,6 +71,8 @@ final class SaveMenu extends Dialog {
                 art.uiImage(c, a.getString("name"), bounds(a));
             }
             centered(c, "font_text_2", "自动保存", 24, 114, Color.DKGRAY);
+            art.uiTinted(c, "common_pattern.png", new RectF(7, 23, 18, 35), Color.DKGRAY);
+            art.uiTinted(c, "common_pattern.png", new RectF(96, 23, 107, 35), Color.DKGRAY);
             art.uiNatural(c, "pattern_stage_intro.png", 37, 165);
         }, null, true);
         JSONArray slots = data.getJSONArray("slots");
@@ -150,5 +152,8 @@ final class SaveMenu extends Dialog {
     @Override public void show() {
         super.show();
         getWindow().setLayout(Math.round(width * scale), Math.round((height + (history == null ? 0 : 24)) * scale));
+        WindowManager.LayoutParams placement = getWindow().getAttributes();
+        placement.y = history == null ? 0 : Math.round(12 * scale);
+        getWindow().setAttributes(placement);
     }
 }

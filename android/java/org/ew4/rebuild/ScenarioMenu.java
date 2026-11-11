@@ -86,11 +86,11 @@ final class ScenarioMenu extends Dialog {
         page = new Page(getContext(), background);
         page.setContentDescription(title);
         setContentView(page);
+        page.put(new Surface(640, 23, c -> {
+                     art.uiBox(c, "form_title.png", new RectF(0, 0, 640, 23), 10);
+                     centered(c, "font_text_4", title, 0, 3, 640, Color.WHITE);
+                 }), new RectF(0, 0, 640, 23));
         button("返回", new RectF(0, 0, 23, 23), c -> art.uiNatural(c, "button_back.png", 0, 0), () -> back.run());
-        page.put(new Surface(200, 23, c -> {
-                     art.uiBox(c, "form_title.png", new RectF(0, 0, 200, 23), 10);
-                     centered(c, "font_text_3", title, 0, 4, 200, Color.WHITE);
-                 }), new RectF(220, 0, 420, 23));
     }
 
     private void loadButton(int mode) {

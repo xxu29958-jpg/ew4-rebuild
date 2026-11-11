@@ -207,7 +207,7 @@ final class HeadquartersMenu extends Dialog {
     private void card(Canvas c, JSONArray row) throws Exception {
         art.portrait(c, row.optInt(0), new RectF(0, 0, 78, 78));
         art.uiNatural(c, "general_nameboard.png", 0, 78);
-        centered(c, "font_text_2", name.apply(row.optInt(0)), 0, 80, 78, Color.DKGRAY);
+        centered(c, "font_text_2", name.apply(row.optInt(0)), 0, 80, 78, Color.WHITE);
         if (row.optInt(1) > 0)
             art.uiImage(c, "rank_" + row.optInt(1) + ".png", new RectF(1, 1, 22, 22));
         if (row.optInt(2) > 0)
@@ -262,10 +262,7 @@ final class HeadquartersMenu extends Dialog {
                 // Original full-screen windows have opaque parchment and a
                 // solid title band, not the inset border of a small dialog.
                 c.drawColor(0xffebe6e1);
-                Paint band = new Paint();
-                band.setColor(0xff404040);
-                c.drawRect(0, 0, pageWidth, 21, band);
-                art.uiImage(c, "common_boldline.png", new RectF(0, 21, pageWidth, 23));
+                art.uiBox(c, "form_title.png", new RectF(0, 0, pageWidth, titleHeight), 12);
             } else {
                 art.uiBox(c, "form_back.png", new RectF(0, 0, pageWidth, pageHeight), 18);
                 art.uiBox(c, "form_title.png", new RectF(0, 0, pageWidth, titleHeight), 12);

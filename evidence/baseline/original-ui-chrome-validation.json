@@ -1,0 +1,90 @@
+{
+  "phase": 86,
+  "date": "2026-11-11",
+  "scope": "Original UI atlas panels, full-width title bars and commander nameboards",
+  "parent_commit": "995de249ca3179050ff39df374a64fb9bffe8195",
+  "apk": "D:\\Codex-EW4\\20261110\\runtime86\\build-final\\ew4-independent-dev.apk",
+  "apk_sha256": "ea8ff30ef14cefd136af2b080f6bf53596550d460ba5f7f1f5b70a3e6c1421bc",
+  "evidence_root": "D:\\Codex-EW4\\20261110\\runtime86",
+  "implementation": [
+    "Crop shadow margins out of panel bounds before nine-slice drawing",
+    "Restore full-width original title band and ornaments",
+    "Restore academy nameboards and white labels",
+    "Keep save form centered independently of history footer"
+  ],
+  "qa": {
+    "serial": "emulator-5586",
+    "avd": "EW4AudioQA_20261110",
+    "package": "org.ew4.rebuild.aiperf68",
+    "payload_identity": {
+      "source_apk_sha256": "ea8ff30ef14cefd136af2b080f6bf53596550d460ba5f7f1f5b70a3e6c1421bc",
+      "instrumentation": "UiPlaythroughProbe",
+      "test_only": false,
+      "target_package": "org.ew4.rebuild.aiperf68",
+      "test_apk_sha256": "567ac4995dfb6304ed291387fde707943e35ff7647812cb504ea1b9330a37f61",
+      "qa_apk_sha256": "deaa8f5f805f322eaceac153f621453061981a74a582ef12f485f3422892327c",
+      "unchanged_executable_and_asset_entries": 388,
+      "same_complete_payload": true
+    },
+    "flows": [
+      "main -> campaign -> load -> close -> back",
+      "main -> conquest -> load -> auto-slot -> battlefield",
+      "pause -> save -> manual slot 1",
+      "headquarters -> academy -> 4-general tab -> return",
+      "headquarters -> local grants -> return",
+      "settings -> cancel",
+      "cold start -> load list preserves manual slot 1",
+      "history footer -> historical archive list -> back"
+    ],
+    "state_assertions": [
+      "music-entry-test --entry: full career equality after real load",
+      "campaign-completion-test --compare same: full career equality after real save"
+    ],
+    "final_candidate_reuse": {
+      "save_and_entry_compiled_consumers_unchanged": true,
+      "changed_classes_since_flow_build": [
+        "org/ew4/rebuild/AcademyMenu.class",
+        "org/ew4/rebuild/HeadquartersMenu.class"
+      ]
+    },
+    "restoration": {
+      "restored": 10,
+      "removed_new_test_files": [
+        "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/conquest/1/slot.lock",
+        "/data/user/0/org.ew4.rebuild.aiperf68/files/battle-slots/conquest/1/slot-a.ew4save"
+      ],
+      "stopped": true
+    }
+  },
+  "reuse": {
+    "unchanged_assets_and_native_libraries": 387,
+    "only_runtime_code_change": "classes.dex",
+    "previous_apk": "runtime84/build-main",
+    "candidate_sha256": "ea8ff30ef14cefd136af2b080f6bf53596550d460ba5f7f1f5b70a3e6c1421bc"
+  },
+  "main": {
+    "apk_sha256": "ea8ff30ef14cefd136af2b080f6bf53596550d460ba5f7f1f5b70a3e6c1421bc",
+    "exact_installed_apk": true,
+    "protected_files": 46,
+    "all_unchanged": true,
+    "original_load_ui_visible": true,
+    "no_battle_entry_or_grant": true
+  },
+  "limitations": [
+    "Visual checks on 640x320 x86_64 emulator; ARM64 built only",
+    "Not pixel-perfect verification of every screen",
+    "Remaining RNG lifecycle and save migration gaps tracked by existing Issues #3 and #1; whole Goal remains active"
+  ],
+  "screenshots": [
+    "main-original-load.png",
+    "campaign.png",
+    "conquest.png",
+    "hq.png",
+    "final-academy.png",
+    "final-academy-four.png",
+    "grants.png",
+    "options.png",
+    "pause.png",
+    "save.png"
+  ]
+}

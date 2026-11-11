@@ -92,14 +92,14 @@ final class AcademyMenu extends Dialog {
                                     " 刷新积分 " + points);
         surface(null, 0, 0, 640, 320, true, c -> {
             art.uiBox(c, "form_back.png", new RectF(0, 0, 640, 320), 18);
-            art.uiBox(c, "form_title.png", new RectF(220, 0, 420, 23), 10);
-            center(c, "font_text_3", "招募将领", 220, 4, 200, Color.WHITE);
+            art.uiBox(c, "form_title.png", new RectF(0, 0, 640, 23), 10);
+            center(c, "font_text_4", "招募将领", 0, 3, 640, Color.WHITE);
             art.uiBox(c, "gray_board.png", new RectF(0, 93, 640, 245), 8);
             art.uiBox(c, "framebox_thin.png", new RectF(0, 93, 640, 245), 4);
             art.uiNatural(c, "medals.png", 450, 5);
-            art.text(c, "font_char_2", Integer.toString(hq.optInt("medals")), 468, 6, Color.DKGRAY);
+            art.text(c, "font_char_2", Integer.toString(hq.optInt("medals")), 468, 6, Color.WHITE);
             art.uiNatural(c, "badges.png", 550, 5);
-            art.text(c, "font_char_2", Integer.toString(hq.optInt("badges")), 568, 6, Color.DKGRAY);
+            art.text(c, "font_char_2", Integer.toString(hq.optInt("badges")), 568, 6, Color.WHITE);
             art.uiImage(c, "button_lottery_generals.png", new RectF(82 + group * 156, 36, 240 + group * 156, 94));
             art.uiNatural(c, "pattern_bg_bottom.png", 230, 303);
         }, null);
@@ -120,9 +120,10 @@ final class AcademyMenu extends Dialog {
             String label = name.apply(id);
             surface("候选 " + label, start + i * 92, 110, 78, 98, true, c -> {
                 art.portrait(c, id, new RectF(0, 0, 78, 78));
+                art.uiNatural(c, "general_nameboard.png", 0, 78);
                 if (selected == slot)
-                    art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 78, 78), 4);
-                center(c, "font_text_2", label, 0, 80, 78, Color.DKGRAY);
+                    art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 78, 98), 4);
+                center(c, "font_text_2", label, 0, 80, 78, Color.WHITE);
             }, () -> { selected = slot; render(); });
         }
         if (selected >= 0) {

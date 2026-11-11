@@ -1,5 +1,15 @@
 # 原版战场界面与肖像接入
 
+## phase86复用原版窗口与标题
+
+按Owner再次确认的D015，继续复用冻结图集。`form_back.png`与`form_title.png`含9像素阴影边缘，旧通用九宫格将其当成窗口内部区域，造成弹窗内缩和标题发虚；现在从不透明面板区域取样并保留原边线。标题恢复原装饰，战役/征服/军校使用640宽通栏；军校将领补回原名牌底板，军校与总部姓名改回白字。保存窗口主体按原352×235居中，历史副本入口仍可操作，且不再把主体向上挤。
+
+5586隔离包实际通过主菜单、战役、征服、读取、总部、军校切页、本地领取、设置取消、暂停/保存和历史副本往返。真实读取后`music-entry-test --entry`整份生涯相等，真实保存后完整生涯未变；最终候选仅补改军校/总部两个显示类，相同编译后的读写消费者资格复用。冷启动仍显示手动槽。既有387项资源/两ABI库与phase84完全相同，未变更C++规则或素材来源。
+
+最终APK：`D:/Codex-EW4/20261110/runtime86/build-final/ew4-independent-dev.apk`，SHA256 `ea8ff30ef14cefd136af2b080f6bf53596550d460ba5f7f1f5b70a3e6c1421bc`；QA完整388条游戏载荷与主包相同。已升级5582并打开原读取窗，46份保护文件字节保持；5586的10份原记录已恢复并停止。本次显示核对为640×320 x86_64模拟器，ARM64仅构建，不声明所有界面逐像素一致或全游戏完成。证据：[original-ui-chrome-validation.json](../evidence/baseline/original-ui-chrome-validation.json)。
+
+以下为phase34历史资格。
+
 2026-11-10，继续执行 D009。原版资源栏、战场按钮、字体、将领头像已进入独立运行时；当前仍未达到整套原版界面/动画验收。唯一缺陷账本为 [Issue #3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3)。
 
 最终开发 APK：`work/ew4-runtime/instrumented-34/build-v5/ew4-independent-dev.apk`，SHA-256 `88a535e7cb565aa98acdb1f77dd863f1969336cc9348b27843074899c397b8c6`。x86_64 在 EW4M0_20261110 / emulator-5582 验证；ARM64 仅构建。没有公开发布。
