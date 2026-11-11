@@ -1,0 +1,204 @@
+{
+  "schema": "ew4-display-snapshot-validation/v1",
+  "base_commit": "52e3a3fb8e0a1f1f07f25d7d2b61ffdcdb61856a",
+  "qualification": "Incremental display transport built, tested on isolated Android, and installed on main emulator. Not whole-game or full-visible-turn P95 acceptance.",
+  "apk_sha256": "d019c0ca2229b8f254fe79bbaf87dbd391d6ce355d1df7da36cb3bf1cf57ea8d",
+  "qa_identity": {
+    "source_apk_sha256": "d019c0ca2229b8f254fe79bbaf87dbd391d6ce355d1df7da36cb3bf1cf57ea8d",
+    "qa_apk_sha256": "13922e3ec075f150049e3da71a2e6844b7cfbcd1fdfb479fbe310b20fef1461e",
+    "unchanged_executable_and_asset_entries": 388,
+    "same_complete_payload": true
+  },
+  "changed_compiled_sources": [
+    "android\\java\\org\\ew4\\rebuild\\MainActivity.java",
+    "android\\java\\org\\ew4\\rebuild\\DisplaySnapshot.java",
+    "android\\native_game.cpp"
+  ],
+  "source_hashes": {
+    "android\\java\\org\\ew4\\rebuild\\MainActivity.java": "a4d93236d6550e5235ace61e2d4409616f35a10b225c9495d59473b975df1119",
+    "android\\java\\org\\ew4\\rebuild\\DisplaySnapshot.java": "4cc6068f416b51e3a5cf7045f3f251f11152fe6294358d2bf8e57f27e2246986",
+    "android\\native_game.cpp": "113654233e1831038958db4856c85070219887fbcd21660d99a3866ced4b51ff"
+  },
+  "unchanged_asset_count": 385,
+  "rule_and_persistence_sources_unchanged": true,
+  "device": {
+    "serial": "emulator-5586",
+    "avd": "EW4AudioQA_20261110",
+    "api": 36,
+    "abi": "x86_64",
+    "viewport": [
+      640,
+      320
+    ],
+    "renderer": "swiftshader_indirect"
+  },
+  "fixture": {
+    "source": "D:\\Codex-EW4\\20261110\\runtime66\\main-after-entry\\files\\career\\slot-a.ew4save",
+    "sha256": "41c2322563eec26bc814eb5e703522ccfe0ada25847c9ec21bb7a5d60a8a6021",
+    "use": "read-only source, isolated data copy"
+  },
+  "performance": {
+    "france-native-baseline20": {
+      "count": 20,
+      "median_ms": 27592.953049999996,
+      "p95_ms": 28830.4803,
+      "steps": [
+        400
+      ],
+      "median_components_ms": [
+        259.79640000000006,
+        3930.7866499999986,
+        23385.557249999998
+      ],
+      "median_encoded_chars": 92895121.0
+    },
+    "france-compact20": {
+      "count": 20,
+      "median_ms": 1108.2640000000001,
+      "p95_ms": 1167.4943,
+      "steps": [
+        400
+      ],
+      "median_components_ms": [
+        190.495,
+        239.49815000000007,
+        673.8828999999997
+      ],
+      "median_encoded_chars": 5899512.0
+    },
+    "final_display_matches_baseline_except_transient_presentation_sequence": true,
+    "final_complete_authoritative_state_equal": true
+  },
+  "equivalence": {
+    "france_steps": 400,
+    "america_rounds": [
+      201,
+      202
+    ],
+    "america_steps": 548,
+    "america_initial_real_acknowledgements": 1,
+    "all_steps_match_full_snapshot": true,
+    "protocol_checks": [
+      "patch_without_baseline_rejected",
+      "stale_revision_rejected",
+      "wrong_session_rejected",
+      "wrong_tile_identity_rejected",
+      "duplicate_index_rejected",
+      "incomplete_full_rejected",
+      "patch_correct_and_old_snapshot_immutable",
+      "empty_patch_preserves_rows",
+      "full_resync_replaces_rows",
+      "no_battle_clears_baseline"
+    ],
+    "native_transition_checks": [
+      "lost_packet_full_resync",
+      "new_receiver_full_snapshot",
+      "new_map_full_snapshot",
+      "resume_previous_map"
+    ]
+  },
+  "visible_ui": {
+    "same_france_round_completed": true,
+    "final_complete_state_equal_to_jni_and_baseline": true,
+    "cold_restart_complete_state_equal_except_expected_entry_rng": true,
+    "observation": {
+      "observed_until_native_round3_s": 101.09400000004098,
+      "poll_interval_s": 5,
+      "speed_setting": 5,
+      "animation_rate": 2,
+      "includes_visible_animations": true
+    },
+    "scope": "One real visible round at original speed setting5; approximate observed time includes up to5s polling. No baseline full-visible-round comparison/P95 claimed."
+  },
+  "main_protection": {
+    "installed_apk_sha256": "d019c0ca2229b8f254fe79bbaf87dbd391d6ce355d1df7da36cb3bf1cf57ea8d",
+    "before_and_menu_complete_state_equal": true,
+    "continued_state_expected_entry_only": true,
+    "protected_files": {
+      "files/independent-saves/campaign1_01.btl-1794289508659255/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/campaign1_01.btl-1794289508659255/slot-a.ew4save": "86d538272a6e64ed0efd4e676bd2aeb1d5f3f84690602892248478c190813b16",
+      "files/independent-saves/campaign1_01.btl-1794289508659255/slot-b.ew4save": "7d13286515ec7f0161d7cb9b50febb8147351da6a0ba3f63a15409a30d35537e",
+      "files/independent-saves/conquest1.btl-1794289806628804/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/conquest1.btl-1794289806628804/slot-a.ew4save": "f9d20b3068862b527c3dc742fd84254ab071dad7c6bd74518315ac26dc502c0f",
+      "files/independent-saves/conquest1.btl-1794289806628804/slot-b.ew4save": "0a5d148fe84965906c628b8d84dc8a35b5d4668872df017dbdb1a3649fa01c34",
+      "files/independent-saves/conquest1.btl-1794289806628804/format-v1-generation-9.ew4save": "df3c5908fb34d93c7cdd1cc5730fbfeb7ec8ad6646b63ac57b5eebe800370404",
+      "files/independent-saves/conquest1.btl-1794289806628804/format-v1-generation-10.ew4save": "0a5d148fe84965906c628b8d84dc8a35b5d4668872df017dbdb1a3649fa01c34",
+      "files/independent-saves/campaign1_01.btl-1794290322523675/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/campaign1_01.btl-1794290322523675/slot-a.ew4save": "fa7c1aa48f8f01addeef07ace9307faf69f4bf8ed4cd249e052aa70ac28df258",
+      "files/independent-saves/campaign1_01.btl-1794290322523675/slot-b.ew4save": "ad1423e11362b613e92c3dc05dfb01d2e937e2f6f9c48c9f1de4ff643cdc0f4e",
+      "files/independent-saves/diagnostic-card46/slot-a.ew4save": "212e868954199aeb5c43d11d47e284aa12a81afa765013096d27ee9526bf388e",
+      "files/independent-saves/diagnostic-card46/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/diagnostic-card46/slot-b.ew4save": "ae8d0cb593565f77503cce21a7cbd57bb146e2b6f6648c96283627cd0d9c8067",
+      "files/independent-saves/campaign1_01.btl-hq-qualification/slot-b.ew4save": "1d7cdf665fa2a30fa95bf7c3a55d7750a93d18579efeaef95c9e7951d0a0d0b7",
+      "files/independent-saves/campaign1_01.btl-hq-qualification/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/campaign1_01.btl-hq-qualification/slot-a.ew4save": "0d1380f0151c75fac3648c4ece68af6bbb12f6e958603d45abdc6ac38dfd08c7",
+      "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot-a.ew4save": "a06d6d136b1c467d25552bf7d5f95ecb850a5dd1345bc92273961054f155df8f",
+      "files/independent-saves/campaign1_01.btl-1794294475459248-archive-10/slot-b.ew4save": "3eecbd829334642c1e199b5944555dc17c50919407cea573b5b1050925547cb1",
+      "files/career/slot.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "files/career/format-v1-generation-15.ew4save": "4d6bfe2d864a3b6787f82f92629a731b2bb86d9f1589c92962bf0b125a5ec987",
+      "files/career/format-v1-generation-16.ew4save": "38148dfedcd9904dde4eadc9fc445cbdc0546c3cfc638702ee411750d9d61f6c",
+      "files/career/format-v2-generation-19.ew4save": "052acb205ffc586e39fea8755242c566d5509ee38cfc628da4724984d2bbbb99",
+      "files/career/format-v2-generation-20.ew4save": "0b285f227d7900cefd4ef18ced0525a3b5c3b5b124786012ce52ee22a34fb26d",
+      "files/career/format-v3-generation-25.ew4save": "2baf251435c36e46d8742c70f08bc2ffe18745d43c96c8aa5dd955901a292429",
+      "files/career/format-v3-generation-26.ew4save": "7faa25aa7afe7d6ede64916e2e5a38adb60b6b2f197ccf84b0f122da4a7ca50f",
+      "files/career/format-v4-generation-81.ew4save": "eafae9f6ed48760c93e031f014c04dcd5d960bdd7486fd41cb7fb48e6e9d1f05",
+      "files/career/format-v4-generation-80.ew4save": "665d6437ea36bddedd33ee396def171fff221e35c7ccc23a70a9d01d62743e5d",
+      "files/career/format-v5-generation-105.ew4save": "0d18f796c5264a30a205a241cf5b176a73117aab3cad5b1d2f74803c15a3ec64",
+      "files/career/format-v5-generation-106.ew4save": "b4d0a1c2d7b942a36f9b5c0d172b834667a4c6a087bf2b9c6e0f09a3b2966bbb",
+      "files/career/format-v6-generation-177.ew4save": "9ecfa8017b3290cec8900373912894f91e8dfdeb0dee5ac32d6be46fc5f19ef5",
+      "files/career/format-v6-generation-178.ew4save": "93429814f4250f0754c95cd5db607859fadb6bcc944780e6d60ac3b37125e1a4",
+      "files/career/format-v7-generation-185.ew4save": "cace2dba1b9cf60a47212afb3bff98ad1b955f94de6951c0fcc7183b8e2d6d0d",
+      "files/career/format-v7-generation-184.ew4save": "c7a2ecdef52ef6ba2829789068b430ccd36bae3117fd71462622730ff53faeaf",
+      "files/career/format-v8-generation-193.ew4save": "729cd26a2bef847f3627f79ab91b638fa07e76ab599b0f029d60d8cb8129b734",
+      "files/career/format-v8-generation-194.ew4save": "e06ead707207e7a97329d3da44bd5277af389cf9223f64d1f43c712e16e3e81b",
+      "files/career/format-v9-generation-213.ew4save": "ce34f2256597bbd030b51275d18d28503a80d4826175ba808a6a09adf109c939",
+      "files/career/format-v9-generation-212.ew4save": "f3db34406ac8b583a5e8826de23871360fdeb9c8094db8d005524f6f0f6ad295"
+    },
+    "historical_save_count": 24,
+    "original_saves": "e4e1a28fa8fee579daa8daee04c49aacedc63e8974e2d66b105d6d33cd7e5b51  /data/user/0/com.easytech.ew4/game3.sav\n878b7f159a9bbf1270f76976392c3c6f3fdc420ed502f142ea71b6fda6c356c6  /data/user/0/com.easytech.ew4/game5.sav\n316bbf814bd1a45d6682568b3f131992fbd524b006ee654531b96b654072f84d  /data/user/0/com.easytech.ew4/game6.sav\n",
+    "original_stopped": true,
+    "options_unchanged": true,
+    "theme": "legacy; original technical samples available as optional theme",
+    "main_pid": "31609"
+  },
+  "qa_shutdown": true,
+  "failures_retained": [
+    "Baseline UI idle dump timed out during animation; no valid full-visible-round baseline timing.",
+    "America201 fixture starts with prompt1; strict ready-player assertion rejected it. Final probe acknowledges via nativeAction(3), records it outside measured round, and compares its snapshot."
+  ],
+  "limits": [
+    "No real arm64 device run; both ABI builds only.",
+    "No full visible-turn P95 threshold/Owner acceptance.",
+    "No completed natural full conquest.",
+    "Formal Claude art remains pending."
+  ],
+  "private_evidence_root": "D:\\Codex-EW4\\20261110\\runtime68",
+  "evidence_sha256": {
+    "build-v1/build-manifest.json": "9694c4017730efa77c56f843f520dca934d400a68cb4c4779cec7ba78305e7c9",
+    "france-seed.json": "e2006fbe057ef86b16e718f88b47721b443f4c83dcf8ff235fee6ddb03dbfcd2",
+    "france-native-pilot.json": "aacfbc6793dbb85165f8a5bdf191e51308262c4e099d0b67d52dbdd45e424069",
+    "native-baseline-hotspots.txt": "52944ef06368d69dfc62a03706077e16e0cb6f54586ee121bf771a21287f67ee",
+    "france-native-baseline20.json": "b2ce4e3ebf63ee8fe779fb897d0d4628d643c4c05f5539271facbf379247510c",
+    "france-compact20.json": "5c82ff41d959262b5a0f83e154b1c71d68986d85199a3ff620d7faf0237b839f",
+    "france-compact-verify.json": "395c44bfe8b1f180d6d8aa6fbbce9f9b05468c6e683492d7a868b33dcd3268db",
+    "america201-compact-verify.json": "bced5c02905b5c6bd79e268c8e804c36610f165fa9be119e8facad0e0f1edc80",
+    "france-final-state-match.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "ui-full-state-match.log": "50defb353478512bc96be4a88bde92cb3d55d66b8207d360ad06f4c71b04eede",
+    "ui-cold-state-match.log": "fa19567b788b17adfc291234300d1dd58b6a4d658c6cdd6717da21fd7e9b67b3",
+    "compact-ui-live-logcat.txt": "dec5fcd67f6e4475f00abc94977da9c8f95770c745ed3629b61b7b0ece3451e8",
+    "compact-ui-live-time.json": "e96a387497e253138a21e3b13e3a83e2547024dc08ef0183cffc588a2511dea5",
+    "compact-ui-player3.png": "eb09b645417690a59bc42693c9447e2c32660bf3cc8deee1aae5b0a5898bf15b",
+    "compact-cold-round3.xml": "71e077566413cebf61b20aa5cd006d7ef6dfecef9883e4c2b8ecbee31bcdff24",
+    "main-battle-settled.png": "8c1b3354af9eb785170ed3668050aef4da2f03ebc413057f02d79bd61c8ac7f6",
+    "protection-final.json": "168c7605527f9bc1cece67161ee3caea19faea0c6dcc1d18c534bf0a55277546",
+    "qa-installed-hash.txt": "fb01d89caece521a6fdfa8c3d2302e008c75bcfa4fdfd9296c462b6546e384ff"
+  },
+  "test_source_sha256": {
+    "tests/android/AiRoundProbe.java": "60f14721f201d800cbd433e0989940158f41598b24ce7a9b18914e0ff87454af",
+    "tests/android/SnapshotChecks.java": "94772e57c284fa24fdeb2eb8b029d30a34847d03064bcb910edf453787fec94a",
+    "tools/build_android_display_probe.py": "70c4b927c3b25ff66dfb6b02e94260d7a1bcf1a0b95f630769a7b89cb63d0d2b"
+  },
+  "unchanged_rule_asset_count": 107,
+  "unused_duplicate_qa_apks_removed_bytes": 132316808
+}

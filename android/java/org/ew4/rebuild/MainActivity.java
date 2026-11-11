@@ -25,6 +25,8 @@ public final class MainActivity extends Activity {
     private static native String nativePromotion(int id, int kind);
     private static native String nativeRegroup(int id, int donor, boolean atHome);
     private static native String nativeSnapshot();
+    private static native String nativeDisplaySnapshot(long previousRevision);
+    private final DisplaySnapshot displaySnapshot = new DisplaySnapshot();
     private static native String nativeItem(int action, int a, int b);
     private static native String nativeConquest(int action, int value);
     private static native String nativeCampaignComplete();
@@ -590,7 +592,7 @@ public final class MainActivity extends Activity {
                 if (failure.isEmpty() && guideTarget != null)
                     failure =
                         nativeTutorial(guideTarget.equals("area") ? "area" : "ui", guideTarget, guideRow);
-                data = new JSONObject(nativeSnapshot());
+                data = displaySnapshot.apply(nativeDisplaySnapshot(displaySnapshot.revision()));
                 if (prepareBattle && data.has("slot") && map.art != null)
                     map.art.prepareAnimations(data);
             } catch (Throwable e) {

@@ -7,6 +7,7 @@
 #include "runtime/battle_messages.hpp"
 #include "runtime/achievements.hpp"
 #include <algorithm>
+#include <array>
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
 #include <chrono>
@@ -106,28 +107,81 @@ std::string label(const std::string &key) {
     const auto found = strings.find(key);
     return found == strings.end() ? key : found->second;
 }
+using VisualTile = std::array<int, 25>;
+VisualTile visual_tile_values(const runtime::GameState &s, int id, int facing = -1) {
+    const auto &t = s.position.tiles.at(id);
+    const auto *unit = t.unit ? &*t.unit : nullptr;
+    return {id, t.terrain_id, t.country ? *t.country : -1,
+        t.country ? s.position.countries.at(*t.country).relationship_group : 5,
+        unit ? static_cast<int>(catalog.definitions.armies.at(unit->definition_index).category) : -1,
+        unit ? unit->strength : 0, unit ? unit->maximum_strength : 0,
+        unit ? unit->movement : 0, unit && unit->attack_blocked ? 1 : 0,
+        t.construction ? t.construction->type : -1, t.construction ? t.construction->level : 0,
+        unit && unit->commander ? unit->commander->definition_id : -1, t.objective,
+        t.vegetation, t.fire, unit ? unit->morale : 0, unit ? unit->morale_duration : 0,
+        unit ? catalog.definitions.armies.at(unit->definition_index).type : -1,
+        unit ? catalog.definitions.armies.at(unit->definition_index).grade : 0,
+        facing >= 0 ? facing : (unit && unit->facing_positive ? 1 : 0),
+        unit && unit->transported ? 1 : 0, t.construction ? t.construction->capital_id : -1,
+        unit && unit->attack_available_cached ? 1 : 0, unit ? unit->fire : 0,
+        unit ? unit->veteran_level : 0};
+}
+void write_visual_tile(std::ostream &out, const VisualTile &values) {
+    out << '[';
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (i) out << ',';
+        out << values[i];
+    }
+    out << ']';
+}
 std::string visual_tile(const runtime::GameState &s, int id, int facing = -1) {
     if (id < 0 || id >= static_cast<int>(s.position.tiles.size()))
         return "null";
-    const auto &t = s.position.tiles.at(id);
     std::ostringstream out;
-    const auto *unit = t.unit ? &*t.unit : nullptr;
-    out << '[' << id << ',' << t.terrain_id << ',' << (t.country ? *t.country : -1) << ','
-        << (t.country ? s.position.countries.at(*t.country).relationship_group : 5) << ','
-        << (unit ? static_cast<int>(catalog.definitions.armies.at(unit->definition_index).category) : -1) << ','
-        << (unit ? unit->strength : 0) << ',' << (unit ? unit->maximum_strength : 0) << ','
-        << (unit ? unit->movement : 0) << ',' << (unit && unit->attack_blocked ? 1 : 0) << ','
-        << (t.construction ? t.construction->type : -1) << ',' << (t.construction ? t.construction->level : 0)
-        << ',' << (unit && unit->commander ? unit->commander->definition_id : -1) << ',' << t.objective << ','
-        << t.vegetation << ',' << t.fire << ',' << (unit ? unit->morale : 0) << ','
-        << (unit ? unit->morale_duration : 0) << ','
-        << (unit ? catalog.definitions.armies.at(unit->definition_index).type : -1) << ','
-        << (unit ? catalog.definitions.armies.at(unit->definition_index).grade : 0) << ','
-        << (facing >= 0 ? facing : (unit && unit->facing_positive ? 1 : 0)) << ','
-        << (unit && unit->transported ? 1 : 0) << ',' << (t.construction ? t.construction->capital_id : -1) << ','
-        << (unit && unit->attack_available_cached ? 1 : 0) << ',' << (unit ? unit->fire : 0) << ','
-        << (unit ? unit->veteran_level : 0) << ']';
+    write_visual_tile(out, visual_tile_values(s, id, facing));
     return out.str();
+}
+// A disposable display transport cache; no authoritative state or save fields.
+struct DisplayTiles {
+    std::uint64_t revision = 0;
+    std::string session;
+    int width = 0;
+    std::vector<VisualTile> rows;
+} display_tiles;
+
+void write_display_tiles(std::ostream &out, const runtime::GameState &s,
+                         std::optional<std::uint64_t> previous_revision) {
+    std::vector<VisualTile> rows;
+    rows.reserve(s.position.tiles.size());
+    for (std::size_t id = 0; id < s.position.tiles.size(); ++id)
+        if (s.position.tiles[id].active)
+            rows.push_back(visual_tile_values(s, static_cast<int>(id)));
+    const auto &session = game ? current_slot : career->battle_slot;
+    const bool full = !previous_revision || *previous_revision == 0 ||
+        *previous_revision != display_tiles.revision || session != display_tiles.session ||
+        s.position.grid.width != display_tiles.width || rows.size() != display_tiles.rows.size() ||
+        !std::equal(rows.begin(), rows.end(), display_tiles.rows.begin(),
+                    [](const VisualTile &a, const VisualTile &b) { return a[0] == b[0]; });
+    if (previous_revision)
+        out << ",\"tileBaseRevision\":" << (full ? 0 : display_tiles.revision)
+            << ",\"tileRevision\":" << display_tiles.revision + 1 << ",\"tileCount\":" << rows.size();
+    out << (full ? ",\"tiles\":[" : ",\"tileUpdates\":[");
+    bool first = true;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (!full && rows[i] == display_tiles.rows[i]) continue;
+        if (!first) out << ',';
+        first = false;
+        if (!full) out << '[' << i << ',';
+        write_visual_tile(out, rows[i]);
+        if (!full) out << ']';
+    }
+    // The caller closes the array before the next display field.
+    if (previous_revision) {
+        ++display_tiles.revision;
+        display_tiles.session = session;
+        display_tiles.width = s.position.grid.width;
+        display_tiles.rows = std::move(rows);
+    }
 }
 // The inspection window consumes the same commander fields as HQ details,
 // but does not grant ownership, deployment or promotion permission.
@@ -1142,7 +1196,7 @@ std::string campaigns_json() {
     return out.str() + ']';
 }
 } // namespace
-extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSnapshot(JNIEnv *env, jclass) {
+static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previous_revision) {
     try {
         const auto headquarters = headquarters_json();
         if (!game && (!career || !career->battle))
@@ -1319,17 +1373,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
             first_country = false;
             out << json_quote(std::to_string(id)) << ':' << json_quote(visual_country.army_country_name);
         }
-        out << "},\"promptText\":" << json_quote(prompt) << ",\"tiles\":[";
+        out << "},\"promptText\":" << json_quote(prompt);
+        write_display_tiles(out, s, previous_revision);
         bool first = true;
-        for (std::size_t id = 0; id < s.position.tiles.size(); ++id) {
-            const auto &t = s.position.tiles[id];
-            if (!t.active)
-                continue;
-            if (!first)
-                out << ',';
-            first = false;
-            out << visual_tile(s, static_cast<int>(id));
-        }
         auto list = [&](const char *name, const std::vector<int> &ids) {
             out << "],\"" << name << "\":[";
             for (std::size_t i = 0; i < ids.size(); ++i) {
@@ -1426,6 +1472,14 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSna
         __android_log_print(ANDROID_LOG_ERROR, "EW4Rebuild", "snapshot: %s", error.what());
         return env->NewStringUTF(("{\"error\":" + json_quote(error.what()) + '}').c_str());
     }
+}
+
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSnapshot(JNIEnv *env, jclass) {
+    return display_snapshot(env, std::nullopt);
+}
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeDisplaySnapshot(
+    JNIEnv *env, jclass, jlong previous_revision) {
+    return display_snapshot(env, static_cast<std::uint64_t>(previous_revision));
 }
 
 extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeTutorial(JNIEnv *env, jclass,
