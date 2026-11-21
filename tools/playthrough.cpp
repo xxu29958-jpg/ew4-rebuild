@@ -179,7 +179,8 @@ BattleRuleset read_ruleset(std::string_view value) {
 
 void duel(const fs::path& assets, const content::CombatCatalog& catalog, const std::string& scenario,
           int human_country, std::uint32_t seed, AiPolicy human_policy, AiPolicy opposition, BattleRuleset ruleset,
-          bool world_domination, const fs::path& directory = {}, int limit = 0) {
+          bool world_domination, const fs::path& directory = {}, int limit = 0,
+          const std::string& tuning = "standard", const std::string& changes = {}) {
     auto battle = content::load_scenario_setup(scenario,human_country,[&](const auto& file){return tools::read_file(assets/file);});
     if (world_domination) content::set_world_domination(battle);
     const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(scenario, battle.header)));
@@ -203,7 +204,7 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
         record.emplace(directory, scenario, human_country, seed,
                        human_policy == AiPolicy::local ? "local" : human_policy == AiPolicy::enhanced ? "enhanced" : "classic",
                        opposition == AiPolicy::local ? "local" : opposition == AiPolicy::enhanced ? "enhanced" : "classic", world_domination,
-                       ruleset == BattleRuleset::steady, limit, game.content_id);
+                       ruleset == BattleRuleset::steady, limit, game.content_id, tuning, changes);
         record->checkpoint(game,catalog.definitions,"initial.ew4save");
         record->snapshot(game,catalog.definitions);
     }
@@ -225,7 +226,9 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
             continue;
         }
         if (runtime::present_country_elimination(game)) continue;
-        const auto& current = game.position.countries.at(game.turn.current_country);
+        const int acting_country = game.turn.current_country;
+        const auto next_identity = game.position.next_unit_identity;
+        const auto& current = game.position.countries.at(acting_country);
         if (current.ai_controlled) {
             const auto start = tools::DuelRecord::Clock::now();
             const bool planning = !game.ai.submitted;
@@ -249,6 +252,7 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
             if (record && (action.kind == "move" || action.kind == "attack")) record->observe_cities(game,steps);
             if (action.kind == "end") ignored.clear();
         }
+        if (record) record->observe_recruitment(acting_country,next_identity,game.position.next_unit_identity);
     }
     } catch (const std::exception& error) {
         if (record) {
@@ -276,17 +280,24 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
 }
 // Replay committed human commands from the initial save. The enemy planner must
 // independently reproduce each command and both random streams in the final save.
-void replay_observation(const fs::path& assets, const content::CombatCatalog& catalog, const fs::path& folder) {
+void replay_observation(const fs::path& assets, content::CombatCatalog& catalog, const fs::path& folder) {
     const auto pack = text(assets/"content-id.txt");
-    const auto& defs = catalog.definitions;
-    auto game = persistence::decode_game_save(tools::read_file(folder/"initial.ew4save"),pack,defs).state;
-    const auto expected = persistence::decode_game_save(tools::read_file(folder/"final.ew4save"),pack,defs).state;
+    auto& defs = catalog.definitions;
     std::ifstream meta(folder/"experiment.tsv"), actions(folder/"commands.tsv");
     std::string header, scenario, home, away;
     unsigned seed;
     int seat;
     require(bool(std::getline(meta,header)) && bool(meta>>scenario>>seat>>seed>>home>>away),"Invalid experiment");
     const auto home_policy = read_policy(home), away_policy = read_policy(away);
+    int domination,steady,limit;
+    std::string content,tuning = "standard";
+    require(bool(meta >> domination >> steady >> limit >> content) && content==pack,"Experiment content differs");
+    if (header.ends_with("\ttuning")) require(bool(meta >> tuning),"Missing experiment parameter");
+    const auto changes = tools::apply_balance_trial(defs,tuning);
+    if (!changes.empty() || fs::exists(folder/"catalog-changes.tsv"))
+        require(changes==text(folder/"catalog-changes.tsv"),"Source or candidate catalog values differ");
+    auto game = persistence::decode_game_save(tools::read_file(folder/"initial.ew4save"),pack,defs).state;
+    const auto expected = persistence::decode_game_save(tools::read_file(folder/"final.ew4save"),pack,defs).state;
     const int side = game.position.countries.at(seat).relationship_group;
     require(bool(std::getline(actions,header)), "Missing command log");
     int step=0, round=0, country=-1;
@@ -342,7 +353,7 @@ int main(int argc, char **argv) {
         const std::string mode = argv[1];
         const fs::path assets = argv[2];
         std::istringstream input(text(assets / "combat-catalog.txt"));
-        const auto catalog = content::read_combat_catalog(input);
+        auto catalog = content::read_combat_catalog(input);
         if (mode == "compare-world-saves") {
             require(argc == 5,"compare-world-saves assets before.ew4save after.ew4save");
             const auto pack = text(assets/"content-id.txt");
@@ -372,14 +383,16 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (mode == "observe") {
-            require(argc == 12, "observe assets scenario country seed player-policy enemy-policy rules objectives|domination rounds new-directory");
+            require(argc == 12 || argc == 13, "observe assets scenario country seed player-policy enemy-policy rules objectives|domination rounds new-directory [parameter=percent]");
             const std::string victory = argv[9];
             require(victory == "objectives" || victory == "domination", "Unknown victory mode");
             const auto seed = std::stoull(argv[5]);
             const int limit = std::stoi(argv[10]);
             require(seed <= UINT32_MAX && limit >= 1, "Expected uint32 seed and positive round count");
+            const std::string tuning = argc == 13 ? argv[12] : "standard";
+            const auto changes = tools::apply_balance_trial(catalog.definitions,tuning);
             duel(assets,catalog,argv[3],std::stoi(argv[4]),static_cast<std::uint32_t>(seed),read_policy(argv[6]),
-                 read_policy(argv[7]),read_ruleset(argv[8]),victory=="domination",argv[11],limit);
+                 read_policy(argv[7]),read_ruleset(argv[8]),victory=="domination",argv[11],limit,tuning,changes);
             return 0;
         }
         if (mode == "duel") {

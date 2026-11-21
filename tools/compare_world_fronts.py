@@ -2,7 +2,9 @@
 import argparse
 import csv
 import itertools
+import hashlib
 import json
+import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -19,19 +21,41 @@ def main():
     parser.add_argument("--rounds", type=int, default=30)
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--victory", choices=["domination", "objectives"], default="domination")
+    parser.add_argument("--trials", nargs="+", default=["standard"],
+                        help="standard or one catalog change per case, such as recruit-gold=125")
     args = parser.parse_args()
+    for trial in args.trials:
+        if trial != "standard" and not re.fullmatch(r"(?:recruit-gold|city-tax|farm-food)=(?:[0-9]{1,3}|1000)",trial):
+            parser.error(f"Invalid trial {trial!r}")
     args.output.mkdir(parents=True, exist_ok=False)
+    def digest(path):
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream,"sha256").hexdigest()
+
+    provenance = {
+        "executable_sha256": digest(args.executable),
+        "catalog_sha256": digest(args.assets/"combat-catalog.txt"),
+        "content_id": (args.assets/"content-id.txt").read_text(encoding="utf-8").strip(),
+        "scenario": "world1805-v3.btl", "combat_rules": "steady", "victory": args.victory,
+        "seats": args.seats, "seeds": args.seeds, "policies": args.policies,
+        "trials": args.trials, "rounds": args.rounds,
+    }
+    (args.output/"batch.json").write_text(json.dumps(provenance,indent=2)+"\n",encoding="utf-8")
 
     def play(case):
-        seat, seed, policies = case
+        seat, seed, policies, trial = case
         home, away = policies.split(":")
         folder = args.output / f"{seat:02}-{seed}-{home}-{away}"
+        if trial != "standard":
+            folder = folder.with_name(folder.name+"-"+trial)
         cmd = [str(args.executable.resolve()), "observe", str(args.assets.resolve()), "world1805-v3.btl",
                str(seat), str(seed), home, away, "steady", args.victory, str(args.rounds), str(folder)]
+        if trial != "standard":
+            cmd.append(trial)
         result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
         folder.with_suffix(".log").write_text(result.stdout+result.stderr, encoding="utf-8")
         if result.returncode:
-            return [seat, seed, policies, "failed", "", "", "", "", "", ""]
+            return [seat, seed, policies, "failed", *[""]*6, trial, *[""]*6]
         end = json.loads(result.stdout.strip().splitlines()[-1])
         with (folder/"rounds.tsv").open(encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream,delimiter="\t"))
@@ -44,18 +68,23 @@ def main():
         for r in sorted(exchanges)[1:]:
             streak = 0 if exchanges[r] else streak+1
             longest = max(streak,longest)
+        orders = [(r["mission"],r["target"]) for r in seat_rows if r["target"] != "-1"]
+        final = seat_rows[-1]
         return [seat, seed, policies, "observed" if end["player_won"] is None else
                 "won" if end["player_won"] else "lost",end["round"],seat_rows[0]["cities"],seat_rows[-1]["cities"],
-                sum(exchanges.values()),longest,end["steps"]]
+                sum(exchanges.values()),longest,end["steps"],trial,
+                sum(int(r["units_created"]) for r in seat_rows),sum(int(r["units_removed"]) for r in seat_rows),
+                sum(left != right for left,right in zip(orders,orders[1:])),final["gold"],final["industry"],final["food"]]
 
-    cases = list(itertools.product(args.seats,args.seeds,args.policies))
+    cases = list(itertools.product(args.seats,args.seeds,args.policies,args.trials))
     if len(set(cases)) != len(cases):
         parser.error("Duplicate experiment")
     with ThreadPoolExecutor(max_workers=args.jobs) as pool, (args.output/"summary.tsv").open(
             "w",encoding="utf-8",newline="") as stream:
         writer = csv.writer(stream,delimiter="\t")
         writer.writerow(["seat","seed","policies","result","round","initial_cities","final_cities",
-                         "all_city_losses","longest_rounds_without_city_loss","steps"])
+                         "all_city_losses","longest_rounds_without_city_loss","steps","trial","seat_units_created",
+                         "seat_units_removed","seat_order_changes","final_gold","final_industry","final_food"])
         failed = False
         for row in pool.map(play,cases):
             writer.writerow(row)

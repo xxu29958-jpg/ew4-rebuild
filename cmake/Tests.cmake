@@ -459,6 +459,8 @@ if(BUILD_TESTING)
         add_test(NAME tactical-world-openings COMMAND tactical-conquest-test "${EW4_TACTICAL_ASSETS}")
         add_test(NAME tactical-front-replay COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/world_front_replay.py" "$<TARGET_FILE:ew4-playthrough>" "${EW4_TACTICAL_ASSETS}")
+        add_test(NAME tactical-balance-trial COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/world_balance_trial.py" "$<TARGET_FILE:ew4-playthrough>" "${EW4_TACTICAL_ASSETS}")
         add_test(NAME tactical-opening-menu COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/opening_menu.py" "${EW4_TACTICAL_ASSETS}")
     endif()

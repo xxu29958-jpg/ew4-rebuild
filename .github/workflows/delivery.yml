@@ -69,7 +69,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEW4_TACTICAL_ASSETS="$PWD/qualification"
           cmake --build build --target tactical-conquest-test ew4-playthrough --parallel 4
-          ctest --test-dir build -R '^tactical-(world-openings|opening-menu|front-replay)$' --no-tests=error --output-on-failure --timeout 540 --output-junit "$PWD/delivery/openings.xml"
+          ctest --test-dir build -R '^tactical-(world-openings|opening-menu|front-replay|balance-trial)$' --no-tests=error --output-on-failure --timeout 540 --output-junit "$PWD/delivery/openings.xml"
           printf '%s\n' "main=$GITHUB_SHA" "source=${CANDIDATE#candidate-}" "run=$GITHUB_RUN_ID" > delivery/build.txt
       - name: Install the signed APK and cold-resume a player save
         timeout-minutes: 15
