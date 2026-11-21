@@ -1,5 +1,6 @@
 """Move Nelson in the British 1805 opening, save, and cold-resume on a fresh AVD."""
 import hashlib
+import json
 import re
 import struct
 import subprocess
@@ -12,7 +13,7 @@ PACKAGE = "org.ew4.rebuild"
 HUD = "第 1 回合 大不列颠 金币 260 工业 115 粮食 400 玩家回合 重点 加的斯 · 敌军控制"
 
 
-def verify(serial, apk, evidence, supply_journey=False):
+def verify(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False):
     def adb(*args):
         return subprocess.check_output(["adb", "-s", serial, *args], timeout=60)
 
@@ -72,14 +73,10 @@ def verify(serial, apk, evidence, supply_journey=False):
             time.sleep(.4)
         raise RuntimeError(f"Expected {labels}; visible labels: {[s for s, _ in visible if s][:24]}")
 
-    def tap(result, *, back_if_clipped=False):
+    def tap(result):
         label, node = result
         left, top, right, bottom = map(int, re.findall(r"-?\d+", node.attrib["bounds"]))
         if right <= left or bottom <= top:
-            if back_if_clipped:
-                # Android Back also opens the pause menu on an immersive battlefield.
-                adb("shell", "input", "keyevent", "KEYCODE_BACK")
-                return
             raise RuntimeError(f"Cannot tap {label!r} with empty bounds {node.attrib['bounds']}")
         adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
@@ -99,6 +96,13 @@ def verify(serial, apk, evidence, supply_journey=False):
         if not copies:
             raise RuntimeError("The world save has no committed bank")
         (evidence/(name+".ew4save")).write_bytes(max(copies,key=lambda entry:entry[0])[1])
+
+    def begin_frames():
+        adb("shell","dumpsys","gfxinfo",PACKAGE,"reset")
+
+    def end_frames(name):
+        (evidence/(name+"-frames.txt")).write_bytes(adb("shell","dumpsys","gfxinfo",PACKAGE,"framestats"))
+        (evidence/(name+"-memory.txt")).write_bytes(adb("shell","dumpsys","meminfo",PACKAGE))
 
     def enter_world():
         adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
@@ -136,11 +140,16 @@ def verify(serial, apk, evidence, supply_journey=False):
         raise RuntimeError(f"Expected one new British campaign, observed {created}")
     slot = created.pop()
     # This move distinguishes a restored save from a fresh British opening with the same treasury.
-    moved_ship = "地块 13685 海军 兵力 306/306 移动 0 士气 0 纳尔逊 国家 1"
+    arrival = 13252 if turning else 13685
+    moved_ship = f"地块 {arrival} 海军 兵力 306/306 移动 0 士气 0 纳尔逊 国家 1"
     vacated_sea = "地块 13686 空地 国家 -1"
     tap(wait("地块 13686 海军 兵力 306/306 移动 3 士气 0 纳尔逊 国家 1"))
-    destination = "地块 13685 空地 国家 -1 可移动"
-    tap(wait(destination))
+    destination = f"地块 {arrival} 空地 国家 -1 可移动"
+    offer = wait(destination)
+    if field_report:
+        snapshot_save(slot,"sail-before")
+        begin_frames()
+    tap(offer)
     # The immersive window can change between the accessibility snapshot and
     # the injected touch. Repeat only while the *same* move is still offered.
     # A different selection or a ship on another cell must fail qualification.
@@ -153,8 +162,29 @@ def verify(serial, apk, evidence, supply_journey=False):
         tap((label,node))
     wait(moved_ship, prefix=True)
     wait(vacated_sea, prefix=True)
+    if field_report:
+        snapshot_save(slot,"sail-after")
+        end_frames("fleet")
+        process = adb("shell","pidof",PACKAGE).decode().strip()
+        events = adb("logcat","--pid",process,"-d","-s","EW4Presentation").decode(errors="replace")
+        (evidence/"fleet-log.txt").write_text(events,encoding="utf8")
+        if expect_motion:
+            rows=[json.loads(line[line.index("{"):]) for line in events.splitlines() if '"kind":"move"' in line]
+            move=next(row for row in rows if row["source"]==13686 and row["target"]==arrival)
+            def center(tile):
+                row,col=divmod(tile,216)
+                return (64*col-(32 if row%2==0 else 0),54*(row-1))
+            route=[center(tile) for tile in move["path"]]
+            track=move["track"]
+            if not move["actorId"] or tuple(track[0][:2])!=route[0] or tuple(track[-1][:2])!=route[-1]:
+                raise RuntimeError("Fleet animation endpoints differ from the committed move")
+            for x,y,_ in track:
+                if not any(abs(x-cx)<=32.1 and abs(y-cy)<=36.1-abs(x-cx)*18/32 for cx,cy in route):
+                    raise RuntimeError("Fleet crossed outside the committed hex path")
+            if turning and not any(abs(p[2])>.1 for p in track):
+                raise RuntimeError("The open-water maneuver did not turn")
     print("before save:", moved_ship, flush=True)
-    tap(wait("暂停"), back_if_clipped=True)
+    tap(wait("暂停"))
     tap(wait("保存"))
     wait("已保存", "从世界征服入口可以继续这盘棋。")
     snapshot_save(slot,"saved")
@@ -167,7 +197,7 @@ def verify(serial, apk, evidence, supply_journey=False):
     wait(vacated_sea, prefix=True)
     snapshot_save(slot,"loaded")
     print("after cold resume:", moved_ship, flush=True)
-    if not supply_journey:
+    if turning or (not supply_journey and not field_report):
         return
 
     adb("shell","am","force-stop",PACKAGE)
@@ -192,6 +222,54 @@ def verify(serial, apk, evidence, supply_journey=False):
     wait("骑炮牵引　第 2 回合完工",prefix=True)
     # Closing the supply report returns control to the same selected hex.
     adb("shell","input","keyevent","KEYCODE_BACK")
+    if field_report:
+        tap(wait("战区沙盘"))
+        tap(wait("乌尔姆 · ",prefix=True))
+        tap(wait("地块 6797 ",prefix=True))
+        target = wait("地块 6799 ",prefix=True)
+        if "可攻击" not in target[0]:
+            raise RuntimeError("Ulm is not a legal target for the French battery: "+target[0])
+        snapshot_save(french_slot,"shot-before")
+        if record_video:
+            remote = "/data/local/tmp/ew4-field-"+str(time.time_ns())+".mp4"
+            video=subprocess.Popen(["adb","-s",serial,"shell","screenrecord","--size","960x540",
+                                    "--time-limit","8",remote])
+        process = adb("shell","pidof",PACKAGE).decode().strip()
+        begin_frames()
+        tap(target)
+        # Read the real battle result before continuing any turn notices.
+        for _ in range(45):
+            log = adb("logcat","--pid",process,"-d","-t","240","-s","EW4Presentation","EW4Rebuild","EW4Art").decode(errors="replace")
+            if '"kind":"attack","source":6797,"target":6799' in log:
+                break
+            time.sleep(.3)
+        else:
+            raise RuntimeError("No artillery command settled on the displayed target")
+        snapshot_save(french_slot,"shot-after")
+        event=next(json.loads(line[line.index("{"):]) for line in reversed(log.splitlines())
+                   if '"kind":"attack","source":6797,"target":6799' in line)
+        sequence=event["sequence"]
+        for _ in range(110):
+            rendered=adb("logcat","--pid",process,"-d","-s","EW4Presentation").decode(errors="replace")
+            if f"finished sequence={sequence}" in rendered:
+                break
+            time.sleep(.3)
+        else:
+            raise RuntimeError("The displayed artillery command never returned control")
+        if expect_motion and (f"projectile sequence={sequence} " not in rendered or
+                              f"impact sequence={sequence} " not in rendered):
+            raise RuntimeError("No visible flight and impact for the committed command")
+        end_frames("artillery")
+        (evidence/"artillery-log.txt").write_bytes(adb("logcat","--pid",process,"-d","-s","EW4Presentation","EW4Rebuild","EW4Art"))
+        if record_video:
+            if video.wait(timeout=15)!=0:
+                raise RuntimeError("Device recording failed")
+            adb("pull",remote,str(evidence/"artillery.mp4"))
+            adb("shell","rm","-f",remote)
+        if not supply_journey:
+            return
+        tap(wait("战区沙盘"))
+        tap(wait("巴黎 · ",prefix=True))
     expected_notice = None
     watching_turn = True
     tap(wait("结束回合并快进电脑行动"))
@@ -205,7 +283,7 @@ def verify(serial, apk, evidence, supply_journey=False):
     tap(wait("地块 6797 ",prefix=True))
     tap(wait("城市军需与部队配发"))
     tap(wait("配发 骑炮牵引",prefix=True))
-    tap(wait("暂停"),back_if_clipped=True)
+    tap(wait("暂停"))
     tap(wait("保存"))
     wait("已保存","从世界征服入口可以继续这盘棋。")
     snapshot_save(french_slot,"shipment-before")
@@ -219,4 +297,6 @@ def verify(serial, apk, evidence, supply_journey=False):
 
 
 if __name__ == "__main__":
-    verify(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), "--supply" in sys.argv[4:])
+    verify(sys.argv[1],Path(sys.argv[2]),Path(sys.argv[3]),"--supply" in sys.argv[4:],
+           "--field-report" in sys.argv[4:],"--record" in sys.argv[4:],
+           "--turning" in sys.argv[4:],"--expect-motion" in sys.argv[4:])

@@ -21,7 +21,14 @@ final class BattlePresentation {
     private final float rate;
     private final long attackTime, counterTime;
     private final long[] actorClips, receiverClips;
-    private final JSONArray damage;
+    private final JSONArray damage, captured;
+    private final FieldMotion.Track track;
+    private final FieldMotion.Shot shot, returnShot;
+    private final long launch, counterLaunch;
+    private final Paint marks=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float roll;
+    private final FieldMotion.Pennant pennant=new FieldMotion.Pennant();
+    private static final String[] CLIPS = {"attack","reload","finish"};
 
     static int[] integers(JSONArray data) throws JSONException {
         if (data == null)
@@ -55,18 +62,23 @@ final class BattlePresentation {
             throw new JSONException("Committed movement has an invalid presentation path");
         actorClips = moving ? new long[3] : clips(actor, actorNation);
         receiverClips = !moving && counter ? clips(receiver, receiverNation) : new long[3];
-        attackTime = actorClips[0];
-        counterTime = receiverClips[0];
+        captured=event.optJSONArray("captured");
+        track=event.has("track") ? new FieldMotion.Track(event.getJSONArray("track")) : null;
+        shot=event.optJSONObject("shot")==null ? null : new FieldMotion.Shot(event.getJSONObject("shot"),sequence);
+        returnShot=event.optJSONObject("returnShot")==null ? null : new FieldMotion.Shot(event.getJSONObject("returnShot"),sequence);
         effects = moving ? null : new BattleEffects(art, audio, sequence);
         if (effects != null) {
-            effects.add(actor, actorNation, width, 0);
-            if (counter)
-                effects.add(receiver, receiverNation, width, attackTime);
+            launch=effects.add(actor,actorNation,width,0);
+            attackTime=shot==null ? actorClips[0] : launch+shot.flight;
+            counterLaunch=counter ? effects.add(receiver,receiverNation,width,attackTime) : 0;
+            counterTime=returnShot==null ? receiverClips[0] : counterLaunch+returnShot.flight;
             if (audio != null)
                 audio.beginAction();
+        } else {
+            launch=counterLaunch=attackTime=counterTime=0;
         }
-        long animationDuration = moving ? (path.length - 1) * 180L
-            : Math.max(Math.max(total(actorClips), attackTime + total(receiverClips)), effects.duration) + 650;
+        long animationDuration = moving ? (path.length-1)*180L + (captured!=null && captured.length()>0 ? 400 : 0)
+            : Math.max(Math.max(total(actorClips),attackTime+Math.max(counterTime,total(receiverClips))),effects.duration)+650;
         duration = cameraDelay + Math.max(1, (long)Math.ceil(animationDuration / rate));
         started = SystemClock.uptimeMillis() + cameraDelay;
         android.util.Log.i("EW4Presentation", "started sequence=" + sequence + " duration=" + duration + " rate=" + rate);
@@ -94,16 +106,40 @@ final class BattlePresentation {
         String kind = moving && time >= 0 ? "move" : "ready";
         long frameTime = Math.max(0, time);
         if (time >= 0 && clips != null) {
-            String[] names = {"attack", "reload", "finish"};
             for (int i = 0; i < clips.length; i++) {
                 if (frameTime < clips[i]) {
-                    kind = names[i];
+                    kind = CLIPS[i];
                     break;
                 }
                 frameTime -= clips[i];
             }
         }
+        int model=canvas.save();
+        if (world && time>=0) {
+            if (moving) {
+                canvas.rotate(roll);
+                if (unit[1]!=1) canvas.translate(0,-1.6f*(float)Math.abs(Math.sin(time/54.0)));
+            } else {
+                boolean primary=unit[0]==source;
+                FieldMotion.Shot firing=primary ? shot : returnShot;
+                long muzzle=primary ? launch : counterLaunch;
+                float facing=unit[19]!=0 ? 1f : -1f;
+                if (firing!=null) {
+                    float response=FieldMotion.spring(time-muzzle);
+                    canvas.translate(-facing*6*response,0);
+                    if (firing.broadside) canvas.rotate(-facing*5*response);
+                } else if (unit[4]<=1 && clips!=null && clips[0]>0 && time<clips[0]) {
+                    float charge=(float)Math.sin(Math.PI*time/clips[0]);
+                    canvas.translate(facing*charge*(unit[4]==1 ? 14 : 8),-1.5f*charge);
+                }
+            }
+        }
         art.unit(canvas, unit, nation, kind, frameTime);
+        if (track!=null && moving && time>=0 && unit[1]==1) {
+            int color=unit[2]==playerCountry ? 0xff80b6db : unit[3]==playerGroup ? 0xffa2c49b : 0xffdd8271;
+            pennant.draw(canvas,time,roll,unit[19]!=0 ? 1 : -1,color);
+        }
+        canvas.restoreToCount(model);
         art.unitStatus(canvas, unit, playerCountry, playerGroup, false, world);
         canvas.restoreToCount(saved);
     }
@@ -122,15 +158,36 @@ final class BattlePresentation {
         }
         long elapsed = Math.max(0, (long)((now - started) * rate));
         if (moving) {
-            float step = Math.min(path.length - 1.001f, elapsed / 180f);
-            int index = Math.max(0, (int)step);
+            float step = Math.min(path.length-1, elapsed/180f);
+            int index = Math.min(path.length-2,(int)step);
             float fraction = Math.max(0, Math.min(1, step - index));
             int from = path[index], to = path[index + 1];
             actor[1] = settled.get(fraction < .5f ? from : to)[1];
             if (x(from) != x(to))
                 actor[19] = x(to) > x(from) ? 1 : 0;
-            drawUnit(canvas, actor, actorNation, x(from) + (x(to) - x(from)) * fraction,
-                     y(from) + (y(to) - y(from)) * fraction, elapsed, null, playerCountry, playerGroup);
+            float phase=step/(path.length-1);
+            float px=track==null ? x(from)+(x(to)-x(from))*fraction : track.x(phase);
+            float py=track==null ? y(from)+(y(to)-y(from))*fraction : track.y(phase);
+            roll=track==null ? 0 : track.roll(phase);
+            if (track!=null && actor[1]==1 && phase>0 && phase<1) {
+                marks.setColor(0xaae4f2ef);
+                marks.setStrokeWidth(1.4f);
+                float tail=Math.max(0,phase-.12f/(path.length-1));
+                float dx=track.x(tail)-px, dy=track.y(tail)-py;
+                canvas.drawLine(px,py+3,px+dx-dy*.35f,py+3+dy+dx*.35f,marks);
+                canvas.drawLine(px,py+3,px+dx+dy*.35f,py+3+dy-dx*.35f,marks);
+            }
+            drawUnit(canvas, actor, actorNation, px,py,elapsed,null,playerCountry,playerGroup);
+            if (captured!=null && phase==1) {
+                marks.setStyle(Paint.Style.STROKE);
+                marks.setStrokeWidth(2);
+                marks.setColor(0xffe5c67d);
+                for (int i=0;i<captured.length();i++) {
+                    int tile=captured.getJSONArray(i).getInt(0);
+                    canvas.drawCircle(x(tile),y(tile),18+(elapsed-(path.length-1)*180)/32f,marks);
+                }
+                marks.setStyle(Paint.Style.FILL);
+            }
             return;
         }
         // Keep the struck unit available to perform its already-settled counterattack, even if it dies.
@@ -142,11 +199,23 @@ final class BattlePresentation {
         if (elapsed < defenderResolved || actorAlive)
             drawUnit(canvas, elapsed >= defenderResolved && actorAlive ? finalActor : actor, actorNation,
                      x(source), y(source), elapsed, actorClips, playerCountry, playerGroup);
-        if (elapsed < defenderResolved || receiverAlive)
-            drawUnit(canvas, elapsed >= defenderResolved && receiverAlive ? finalReceiver : receiver,
-                     receiverNation, x(target), y(target), counter ? elapsed - attackTime : -1,
+        if (elapsed < defenderResolved || receiverAlive) {
+            float recoil=0;
+            if (world && elapsed>=attackTime && receiverAlive) {
+                float direction=x(target)>=x(source) ? 1 : -1;
+                recoil=direction*FieldMotion.spring(elapsed-attackTime)*6;
+                if (finalReceiver[15]==-3 && receiver[15]!=-3) {
+                    float retreat=Math.min(1,(elapsed-attackTime)/600f);
+                    recoil+=direction*10*(float)Math.sin(Math.PI*retreat);
+                }
+            }
+            drawUnit(canvas, elapsed >= attackTime && receiverAlive ? finalReceiver : receiver,
+                     receiverNation, x(target)+recoil, y(target), counter ? elapsed - attackTime : -1,
                      counter ? receiverClips : null, playerCountry, playerGroup);
+        }
         effects.draw(canvas, elapsed);
+        if (shot!=null) shot.draw(canvas,elapsed-launch,receiver[1]==1);
+        if (returnShot!=null) returnShot.draw(canvas,elapsed-attackTime-counterLaunch,actor[1]==1);
         if (receiver.length>4 && receiver[4]>=0 && !receiverAlive)
             aftermath.draw(canvas,x(target),y(target),elapsed-defenderResolved,receiver[1]==1);
         if (counter && actor[4]>=0 && !actorAlive)
@@ -154,6 +223,7 @@ final class BattlePresentation {
         for (int i = 0; damage != null && i < damage.length(); i++) {
             JSONArray step = damage.getJSONArray(i);
             int tile = step.getInt(0), amount = step.getInt(1);
+            if (amount<=0) continue;
             long at = tile == source ? defenderResolved : attackTime;
             long age = elapsed - at;
             if (age < 0 || age > 650)

@@ -151,6 +151,17 @@ public final class MainActivity extends Activity {
                     left=cut.getSafeInsetLeft();right=cut.getSafeInsetRight();
                     top=cut.getSafeInsetTop();bottom=cut.getSafeInsetBottom();
                 }
+                // A three-button navigation strip can still clip touch exploration in immersive mode.
+                if (Build.VERSION.SDK_INT >= 30) {
+                    Insets navigation = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars());
+                    left = Math.max(left, navigation.left);
+                    right = Math.max(right, navigation.right);
+                    bottom = Math.max(bottom, navigation.bottom);
+                } else {
+                    left = Math.max(left, insets.getStableInsetLeft());
+                    right = Math.max(right, insets.getStableInsetRight());
+                    bottom = Math.max(bottom, insets.getStableInsetBottom());
+                }
                 if(Build.VERSION.SDK_INT>=31){
                     for(int pos=0;pos<4;pos++){
                         RoundedCorner corner=insets.getRoundedCorner(pos);
