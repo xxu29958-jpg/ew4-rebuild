@@ -40,6 +40,13 @@ int landing_objective(const CombatSnapshot& board, int group, int convoy, const 
 }
 }
 
+bool targets_hostile_fleet(const CombatSnapshot& board,int country,const FrontOrder& order) {
+    if (order.target < 0 || order.mission != FrontMission::advance) return false;
+    const auto& site=board.tiles.at(order.target);
+    return site.terrain_id==1 && site.unit && !site.construction &&
+           hostile(board.countries.at(country).relationship_group,group_of(board,site));
+}
+
 void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                 const FrontOrder& previous, FrontOrder& next) {
     if (next.target < 0 || next.mission != FrontMission::advance) return;
@@ -47,7 +54,7 @@ void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinit
     const bool sea_target = objective.terrain_id == 1;
     const bool continuing = previous.target == next.target && (previous.expedition_transport || previous.expedition_ship);
     if (sea_target) {
-        if (!objective.unit || objective.construction) return;
+        if (!targets_hostile_fleet(board,country,next)) return;
     } else if ((next.approach <= 22 && !continuing) || !has_coast(board,next.target)) {
         return;
     }

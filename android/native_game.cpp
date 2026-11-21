@@ -1,4 +1,5 @@
 #include "rules/field_supply.hpp"
+#include "rules/ai_coastal.hpp"
 #include "career_snapshot.hpp"
 #include "presentation/battle_motion.hpp"
 #include "content/scenario_map.hpp"
@@ -1533,7 +1534,14 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 out << '[' << json_quote(label("name_" + nation.name)) << ','
                     << static_cast<int>(order.mission) << ',' << order.target << ',' << order.sector
                     << ',' << order.issued_round << ',' << (reserve_tile>=0 ? order.reserve_city : -1)
-                    << ',' << reserve_tile << ',' << transport_tile << ',' << ship_tile << ']';
+                    << ',' << reserve_tile << ',' << transport_tile << ',' << ship_tile;
+                if (targets_hostile_fleet(s.position,id,order)) {
+                    const auto& target=s.position.tiles.at(order.target);
+                    const auto& flag=s.position.countries.at(*target.country);
+                    const auto category=catalog.definitions.armies.at(target.unit->definition_index).category;
+                    out << ',' << json_quote(label("name_"+flag.name) + (category==ArmyCategory::navy ? "舰队" : "运输船"));
+                }
+                out << ']';
             }
             out << ']';
         }
