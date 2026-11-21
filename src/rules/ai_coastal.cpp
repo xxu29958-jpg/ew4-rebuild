@@ -91,6 +91,24 @@ std::optional<CoastalAssignment> coastal_assignment(
     const auto& nation = board.countries.at(country);
     const bool expedition = unit.identity && unit.identity == (ship ? front.expedition_ship : front.expedition_transport);
     int target = front.target;
+    if (!ship && origin.terrain_id == 1 && front.expedition_ship && targets_hostile_fleet(board,country,front)) {
+        // A troop transport approaching the same ship can occupy the only
+        // tile from which its escort could fire. Stage just beyond the enemy
+        // ship's reach, or disembark if a legal shore tile is available.
+        const auto& enemy = *board.tiles[target].unit;
+        const int range = defs.armies.at(enemy.definition_index).maximum_range;
+        const auto exposed = [&](int tile) {
+            return board.tiles[tile].terrain_id == 1 && board.grid.distance(tile,target) <= range;
+        };
+        if (std::none_of(landings.begin(),landings.end(),exposed)) return {};
+        int destination = source;
+        for (int tile : landings) {
+            if (exposed(tile)) continue;
+            if (exposed(destination) || (board.tiles[destination].terrain_id == 1 && board.tiles[tile].terrain_id != 1))
+                destination = tile;
+        }
+        return CoastalAssignment{target,destination};
+    }
     if (!expedition) {
         int partner = -1, nearest = 9;
         for (int tile : nation.territory_order) {
