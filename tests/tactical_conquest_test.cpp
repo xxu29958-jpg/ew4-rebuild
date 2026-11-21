@@ -145,10 +145,7 @@ void test_fast_forward(runtime::GameState game,const CombatDefinitions& defs) {
            "Fast-forward failed to return control to the player");
 }
 
-// A coastal fragment of the world rules: one stranded British fort, a stocked treasury,
-// empty coast and a French ship. The only difference on the second branch is a player move.
-void test_isolated_coast(const CombatDefinitions& defs) {
-    constexpr int width = 26, rows = 5, shore = width, ship_origin = 3*width+17, approach = 3*width+14;
+runtime::GameState two_country_field(int width, int rows, std::vector<int> centers) {
     runtime::GameState initial{};
     auto& board = initial.position;
     board.grid = {width,rows};
@@ -157,7 +154,9 @@ void test_isolated_coast(const CombatDefinitions& defs) {
     initial.battle.game_mode = 2;
     initial.battle.victory_mode = 1;
     initial.battle.round_limit = 100;
-    initial.battle.command_centers = {shore,ship_origin};
+    initial.battle.command_centers = std::move(centers);
+    initial.content_id="two-country-world";
+    initial.turn.current_country=0;
     board.ruleset = BattleRuleset::steady;
     board.countries.emplace(0,CombatCountrySnapshot{1,false,0});
     board.countries.emplace(1,CombatCountrySnapshot{2,true,0});
@@ -166,6 +165,26 @@ void test_isolated_coast(const CombatDefinitions& defs) {
         nation.survival_mode = 2;
         nation.resources = {2000,2000,2000};
     }
+    return initial;
+}
+
+void station_unit(CombatSnapshot& board,const CombatDefinitions& defs,int country,int tile,int army) {
+    change_territory_owner(board,tile,country);
+    const auto profile = find_army(defs,board.countries.at(country).army_country_name,army,0);
+    expect(profile,"Missing army definition for the field scenario");
+    const auto& type=defs.armies.at(profile->definition_index);
+    CombatUnitSnapshot unit{profile->definition_index,type.base_strength,type.base_strength,0,0,0,{}};
+    unit.identity=allocate_unit_identity(board);
+    unit.movement=type.movement;
+    board.tiles[tile].unit=unit;
+}
+
+// A coastal fragment of the world rules: one stranded British fort, a stocked treasury,
+// empty coast and a French ship. The only difference on the second branch is a player move.
+void test_isolated_coast(const CombatDefinitions& defs) {
+    constexpr int width = 26, rows = 5, shore = width, ship_origin = 3*width+17, approach = 3*width+14;
+    auto initial=two_country_field(width,rows,{shore,ship_origin});
+    auto& board=initial.position;
     for (int id=0; id<width*rows; ++id) {
         auto& tile=board.tiles[id];
         tile.active=true;
@@ -173,19 +192,8 @@ void test_isolated_coast(const CombatDefinitions& defs) {
         tile.movement_cost=1;
         if (tile.terrain_id == 0 && id%width < 14) change_territory_owner(board,id,1);
     }
-    auto station = [&](int country,int tile,int army) {
-        change_territory_owner(board,tile,country);
-        const auto profile = find_army(defs,board.countries.at(country).army_country_name,army,0);
-        expect(profile,"Missing coastal fixture unit");
-        const auto& type=defs.armies.at(profile->definition_index);
-        CombatUnitSnapshot unit{profile->definition_index,type.base_strength,type.base_strength,0,0,0,{}};
-        unit.identity=allocate_unit_identity(board);
-        unit.movement=type.movement;
-        board.tiles[tile].unit=unit;
-    };
-    station(0,ship_origin,15);
-    station(1,shore,21);
-    initial.turn.current_country=0;
+    station_unit(board,defs,0,ship_origin,15);
+    station_unit(board,defs,1,shore,21);
     begin_battle_turn(board,defs,initial.battle,initial.turn,initial.battle_random);
     auto invaded=initial;
     acknowledge(invaded,defs);
@@ -215,6 +223,67 @@ void test_isolated_coast(const CombatDefinitions& defs) {
               << active.position.next_unit_identity-initial.position.next_unit_identity << ", treasury "
               << active.position.countries.at(1).resources.money << ", unapproached treasury "
               << quiet.position.countries.at(1).resources.money << '\n';
+}
+
+// Real dispatch, a player's intervening march, the opposing turn, and eventual issue.
+void test_interrupted_convoy(const CombatDefinitions& defs) {
+    constexpr int width=13, depot=2*width, gun=depot+10, link=depot+6, raider=width+6, city=depot+12;
+    auto opening=two_country_field(width,5,{depot,city});
+    auto& board=opening.position;
+    for (int id=0;id<board.grid.tile_count();++id) {
+        auto& tile=board.tiles[id];
+        tile.active=true;
+        tile.terrain_id=(id/width==2 || id==raider) ? 0 : 1;
+        tile.movement_cost=1;
+        if (id/width==2) change_territory_owner(board,id,id<city ? 1 : 0);
+    }
+    board.tiles[depot].construction=ConstructionSnapshot{0,3};
+    board.tiles[city].construction=ConstructionSnapshot{0,2};
+    board.countries.at(1).resources={0,0,300};
+    board.countries.at(1).army_technology.fill(-1);
+    station_unit(board,defs,0,raider,0);
+    board.tiles[raider].unit->strength=1;
+    station_unit(board,defs,1,depot+4,4);
+    station_unit(board,defs,1,gun,10);
+    board.tiles[gun].unit->behavior=3;
+    const auto recipient=board.tiles[gun].unit->identity;
+    constexpr auto carriage=OrdnanceId::gribeauval_carriage;
+    ++board.depots[depot].stock.at(static_cast<int>(carriage));
+    expect(dispatch_equipment(board,defs,1,gun,carriage),"Expected a legal convoy to the field battery");
+    begin_battle_turn(board,defs,opening.battle,opening.turn,opening.battle_random);
+    acknowledge(opening,defs);
+    auto cut=opening, open=opening;
+    move(cut,defs,raider,link);
+    auto enemy_turn=[&](runtime::GameState& game) {
+        advance_battle_turn(game.position,defs,game.battle,game.turn,game.battle_random);
+        acknowledge(game,defs);
+        expect(game.turn.current_country==1,"Expected the supplying country's turn");
+        runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+    };
+    enemy_turn(open);
+    enemy_turn(cut);
+    expect(open.position.consignments.at(0).tile!=depot && open.position.countries.at(1).front.mission!=FrontMission::restore_supply,
+           "Unopposed cargo must advance without a restoration order");
+    expect(cut.position.consignments.at(0).tile==depot && interrupted_link(cut.position,cut.position.consignments.at(0))==link &&
+           cut.position.countries.at(1).front.mission==FrontMission::restore_supply &&
+           cut.position.countries.at(1).front.target==link,"The player's cut must halt the shipment and redirect the enemy");
+    auto bytes=persistence::encode_game_save(cut,1,defs);
+    auto resumed=persistence::decode_game_save(bytes,cut.content_id,defs).state;
+    expect(resumed==cut,"Cold restore lost the blocked route or the outstanding relief order");
+    bool reopened=false,issued=false;
+    for (int i=0;i<350 && !resumed.battle.player_won && !issued;++i) {
+        if (resumed.turn.prompt!=TurnPrompt::none) acknowledge(resumed,defs);
+        else if (resumed.turn.current_country==0)
+            advance_battle_turn(resumed.position,defs,resumed.battle,resumed.turn,resumed.battle_random);
+        else runtime::advance_computer_play(resumed,defs,AiPolicy::enhanced);
+        reopened |= resumed.position.tiles[link].country==1;
+        for (int id:resumed.position.countries.at(1).territory_order) {
+            const auto& unit=resumed.position.tiles[id].unit;
+            if (unit && unit->identity==recipient && unit->equipment==carriage) issued=true;
+        }
+    }
+    expect(reopened && issued && resumed.position.consignments.empty(),
+           "The relief order must restore control and deliver the original cargo to its recipient");
 }
 
 void test_qing_investment(runtime::GameState opening, const CombatDefinitions& defs) {
@@ -568,6 +637,7 @@ int main(int argc, char** argv) {
         std::ifstream stream(assets / "combat-catalog.txt");
         const auto catalog = content::read_combat_catalog(stream);
         test_isolated_coast(catalog.definitions);
+        test_interrupted_convoy(catalog.definitions);
         const auto scenario = reference::read_battle_data(tools::read_file(assets / content::world_conquest_file),
                                                           reference::PayloadKind::scenario);
         const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(

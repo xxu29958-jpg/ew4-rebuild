@@ -1596,8 +1596,15 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 }
                 if (tile.unit)
                     for (const auto& cargo:s.position.consignments)
-                        if (cargo.recipient==tile.unit->identity)
-                            summary << ordnance_spec(cargo.item).name_zh << " 运输中，现位于地块 " << cargo.tile << "　";
+                        if (cargo.recipient==tile.unit->identity) {
+                            summary << ordnance_spec(cargo.item).name_zh << " 运输中，现位于地块 " << cargo.tile;
+                            if (cargo.waiting_for_route) {
+                                summary << "，通路受阻";
+                                const int cut=interrupted_link(s.position,cargo);
+                                if (cut>=0) summary << "，上次运路在地块 " << cut << " 被截断";
+                            }
+                            summary << "　";
+                        }
                 out << json_quote(summary.str()) << ",\"orders\":[";
                 bool first=true;
                 for (auto item:field_equipment) {

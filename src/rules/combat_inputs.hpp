@@ -155,7 +155,7 @@ struct CombatUnitSnapshot {
     // Retired version-10 action flags are consumed by the save codec.
 };
 
-enum class FrontMission { advance, defend, regroup };
+enum class FrontMission { advance, defend, regroup, restore_supply };
 struct FrontOrder {
     bool operator==(const FrontOrder&) const = default;
     FrontMission mission = FrontMission::advance;
@@ -254,6 +254,9 @@ struct Consignment {
     int country, tile, destination;
     std::uint64_t recipient;
     OrdnanceId item;
+    // Remembers the convoy's last legal itinerary for reporting a cut. Travel always replans.
+    std::vector<int> last_route{};
+    bool waiting_for_route = false;
     bool operator==(const Consignment&) const = default;
 };
 struct CombatSnapshot {

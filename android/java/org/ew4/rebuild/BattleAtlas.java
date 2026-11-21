@@ -40,7 +40,7 @@ final class BattleAtlas {
             Button reports = button(bar,"战区军情",true);
             reports.setOnClickListener(v -> {
                 PopupMenu list = new PopupMenu(host,reports);
-                String[] missions = {"进军","防守","休整"};
+                String[] missions = {"进军","防守","休整","疏通补给"};
                 for (int i=0; i<orders.length(); ++i) {
                     JSONArray row = orders.optJSONArray(i);
                     int target = row.optInt(2);

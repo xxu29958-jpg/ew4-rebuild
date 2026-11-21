@@ -58,7 +58,7 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
             (order.target < 0 ? order.sector == -1 : order.sector >= 0 &&
              static_cast<std::size_t>(order.sector) < s.battle.command_centers.size()) &&
             (order.mission == FrontMission::advance || order.mission == FrontMission::defend ||
-             order.mission == FrontMission::regroup), "Invalid saved theater order");
+             order.mission == FrontMission::regroup || order.mission == FrontMission::restore_supply), "Invalid saved theater order");
         require_save_state(id == ordinal++, "Saved countries must retain record order");
         require_save_state(std::isfinite(country.defense_bonus) && std::isfinite(country.income_multiplier),
                 "Non-finite country value");
@@ -88,10 +88,17 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         require_save_state(depot.production==OrdnanceId::none ? depot.ready_round==0 :
             field_item(depot.production) && depot.ready_round>0,"Invalid manufacturing order");
     }
-    for (const auto& cargo:p.consignments)
+    for (const auto& cargo:p.consignments) {
         require_save_state(!s.battle.command_centers.empty() && p.countries.contains(cargo.country) &&
             cargo.tile>=0 && cargo.tile<p.grid.tile_count() && cargo.destination>=0 && cargo.destination<p.grid.tile_count() &&
             cargo.recipient>0 && recipients.insert(cargo.recipient).second && field_item(cargo.item),"Invalid supply shipment");
+        const auto& route=cargo.last_route;
+        require_save_state(route.size()<=p.tiles.size() && (route.empty() || route.front()==cargo.tile),
+                           "Invalid supply itinerary origin or length");
+        for (std::size_t i=0;i<route.size();++i)
+            require_save_state(route[i]>=0 && route[i]<p.grid.tile_count() && p.tiles[route[i]].active &&
+                               (i==0 || p.grid.distance(route[i-1],route[i])==1),"Invalid supply itinerary step");
+    }
     std::set<std::uint64_t> identities;
     for (const auto &tile : p.tiles)
         if (tile.unit) {
