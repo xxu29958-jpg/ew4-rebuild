@@ -242,6 +242,16 @@ AiCommandResult settle_ai_command(CombatSnapshot &position, const CombatDefiniti
         throw std::invalid_argument(
             "AI command cannot settle outside its active country or while awaiting a prompt");
     }
+    // Movement and combat already stage the board, headquarters and both random streams.
+    // A restored pending order may still need its country flag applied transactionally.
+    const auto command = *execution.submitted;
+    const bool board_action = command.kind == AiCommandKind::move || command.kind == AiCommandKind::attack ||
+                              command.kind == AiCommandKind::steady_attack;
+    if (board_action && position.countries.at(command.country).last_command_instant == command.instant) {
+        auto result = execute(position, definitions, battle, headquarters, command, battle_random, platform_random);
+        execution.submitted.reset();
+        return result;
+    }
     auto next = position;
     auto next_battle = battle;
     auto next_headquarters = headquarters;

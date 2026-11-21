@@ -3,6 +3,7 @@
 #include "file_bytes.hpp"
 #include "duel_record.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/ai_engagement.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/trade.hpp"
 #include "persistence/game_save.hpp"
@@ -215,6 +216,7 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
     int steps = 0, round_start_step = 0, observed_round = game.battle.round;
     try {
     while (!game.battle.player_won && (!record || game.battle.round <= limit)) {
+        if (record) record->country_boundary(game.battle.round,game.turn.current_country,steps);
         if (game.battle.round != observed_round) {
             if (record) {
                 record->finish_round(observed_round);
@@ -274,6 +276,7 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
         throw;
     }
     if (record) {
+        record->country_boundary(game.battle.round,-1,steps);
         record->finish_round(observed_round);
         record->snapshot(game,catalog.definitions,&advisor_order);
         record->checkpoint(game,catalog.definitions,"final.ew4save");
@@ -282,6 +285,54 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
     std::cout << "{\"player_won\":" << (game.battle.player_won ? (*game.battle.player_won ? "true" : "false") : "null")
               << ",\"round\":" << game.battle.round << ",\"steps\":" << steps << "}\n";
 }
+// Measure a single real saved position repeatedly. Each planning sample receives the
+// same front and random state; output timing never enters the command executor.
+void profile_world(const runtime::GameState& saved, const CombatDefinitions& defs, int country, int samples) {
+    require(!saved.battle.command_centers.empty() && samples>=5 && samples<=10000,
+            "Expected an 1805 board and 5..10000 samples");
+    auto game=saved;
+    review_front(game.position,defs,game.battle,country);
+    const auto request=first_ai_unit(game.position,country);
+    require(request.has_value(),"Saved country has no ready unit to profile");
+    const auto& order=game.position.countries.at(country).front;
+    const auto source=request->source;
+    std::cout << "board_tiles\t" << game.position.grid.tile_count() << "\nround\t" << game.battle.round
+              << "\ncountry\t" << country << "\nunit_tile\t" << source << "\nfront\t" << order.target
+              << "\ntile_array_bytes\t" << game.position.tiles.size()*sizeof(CombatTileSnapshot)
+              << "\nmetric\tsamples\tp50_ns\tp95_ns\tchecksum\n";
+    auto measure=[&](const char* name,auto operation) {
+        std::vector<long long> times;
+        times.reserve(samples);
+        std::uint64_t checksum=0;
+        for (int i=-3;i<samples;++i) {
+            const auto start=std::chrono::steady_clock::now();
+            const auto value=operation();
+            const auto stop=std::chrono::steady_clock::now();
+            if (i<0) continue;
+            times.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(stop-start).count());
+            checksum+=static_cast<std::uint64_t>(value);
+        }
+        std::sort(times.begin(),times.end());
+        std::cout << name << '\t' << samples << '\t' << times[(samples-1)/2] << '\t'
+                  << times[(95*samples+99)/100-1] << '\t' << checksum << '\n';
+    };
+    measure("copy_destroy_position",[&]{
+        auto copy=game.position;
+        return copy.tiles.at(source).unit->strength;
+    });
+    measure("reachable_cells",[&]{return query_movement(game.position,defs,source,{country,true,-1}).destinations.size();});
+    measure("nearby_threat",[&]{return ai_nearby_threat(game.position,defs,source,game.bounds);});
+    measure("unit_engagement",[&]{
+        const auto plan=plan_ai_engagement(game.position,defs,country,game.bounds,*request,order.target<0?nullptr:&order);
+        return plan ? static_cast<int>(plan->kind) : 0;
+    });
+    measure("country_decision",[&]{
+        auto rng=game.platform_random;
+        const auto plan=plan_ai_action(game.position,defs,game.battle,country,game.bounds,rng,AiPolicy::enhanced);
+        return plan ? static_cast<int>(plan->kind) : 0;
+    });
+}
+
 // Replay committed human commands from the initial save. The enemy planner must
 // independently reproduce each command and both random streams in the final save.
 void replay_observation(const fs::path& assets, content::CombatCatalog& catalog, const fs::path& folder) {
@@ -358,6 +409,12 @@ int main(int argc, char **argv) {
         const fs::path assets = argv[2];
         std::istringstream input(text(assets / "combat-catalog.txt"));
         auto catalog = content::read_combat_catalog(input);
+        if (mode == "profile-world") {
+            require(argc==6,"profile-world ASSETS SAVE COUNTRY SAMPLES");
+            auto saved=persistence::decode_game_save(tools::read_file(argv[3]),text(assets/"content-id.txt"),catalog.definitions);
+            profile_world(saved.state,catalog.definitions,std::stoi(argv[4]),std::stoi(argv[5]));
+            return 0;
+        }
         if (mode == "compare-world-saves") {
             require(argc == 5,"compare-world-saves assets before.ew4save after.ew4save");
             const auto pack = text(assets/"content-id.txt");
