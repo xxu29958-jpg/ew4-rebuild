@@ -1,5 +1,16 @@
 # 构建与取证工具
 
+### 在安装版检查整套兵模
+
+用随 APK 生成的 assets 目录配置 `EW4_TACTICAL_ASSETS`，构建 `world-force-review`。下列示例将大清和海地的重骑、重炮和护卫舰部署在相同的海岸地形，在专用模拟器上点开部队信息。省略 `--inspect` 可只保存地图画面、格号、单位读数和 APK 摘要。把所有国家代号传入即可逐国留图。
+
+```sh
+build/world-force-review qualification review-saves
+python3 tests/android_force_review.py emulator-5554 delivery/ew4-independent-dev.apk review-saves device/formations chi hai --inspect 7 11 15
+```
+
+在正常开局验证骑兵时，`play_android_country.sh cavalry` 从国家选择进入英国，使用豪恩斯洛骑兵营的实际报价购买轻骑兵，保存后重启，再与 Headless 的同一购买命令比对。海岸陈列存档只写入测试模拟器内新建的存档槽。
+
 ## 合并与私有 APK 交付
 
 向 main 提交 PR 时，Game CI 在干净的 Ubuntu 运行器上执行不带私有样本的整套 CTest，并独立编译 Android 的 arm64-v8a、x86_64 和 Java/DEX。两国两城的测试通过实际剧本加载器选国，分别启动新进程从磁盘续玩，两国资金逐回合核对。原版对照和实机体验使用项目已有的独立验收流程。合并前核对最新 PR 提交的两项检查和目标 main，使用 `python .github/scripts/merge_green.py <PR号> --merge`。该命令验证同一 PR、head、main 基线及两项成功作业，合并后回读父提交与文件树；去掉 `--merge` 可只读检查。main 收到合并后重新构建和运行。

@@ -22,6 +22,18 @@ final class BattlefieldArt {
     private final Path capPath = new Path();
     private final Paint capInk = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final HashMap<String,CampaignInfantry> infantry = new HashMap<>();
+    private final HashMap<String,CampaignForces> serviceModels = new HashMap<>();
+    CampaignForces forces(String country,boolean world) throws JSONException {
+        if (!world || country.isEmpty()) return null;
+        JSONObject models=catalog.optJSONObject("campaignForces");
+        if (models==null || !models.getJSONObject("regions").has(country)) return null;
+        CampaignForces force=serviceModels.get(country);
+        if (force==null) {
+            force=new CampaignForces(this,models,country);
+            serviceModels.put(country,force);
+        }
+        return force;
+    }
     CampaignInfantry infantryFigure(String country,int type,boolean world) throws JSONException,IOException {
         if (!world || type<0 || type>2) return null;
         JSONObject rosters=catalog.optJSONObject("campaignInfantry");
@@ -108,7 +120,15 @@ final class BattlefieldArt {
         return GameOptions.fromJson(catalog.getJSONObject("optionsDefaults"));
     }
 
-    private Bitmap bitmap(String name) throws IOException {
+    Bitmap figureCutout(String key,String sheet,Rect source) throws IOException {
+        Bitmap piece=bitmaps.get(key);
+        if (piece==null) {
+            piece=Bitmap.createBitmap(bitmap(sheet),source.left,source.top,source.width(),source.height());
+            bitmaps.put(key,piece);
+        }
+        return piece;
+    }
+    Bitmap bitmap(String name) throws IOException {
         Bitmap result = bitmaps.get(name);
         if (result == null) {
             String file = catalog.optJSONObject("textures").optString(name, name + ".png");
@@ -626,6 +646,8 @@ final class BattlefieldArt {
     void formationPortrait(Canvas canvas, int army, int grade, String nation, RectF box,boolean world) throws JSONException,IOException {
         CampaignInfantry figure=infantryFigure(nation,army,world);
         if (figure!=null) { figure.portrait(canvas,army,grade,box); return; }
+        CampaignForces force=forces(nation,world);
+        if (force!=null) { force.portrait(canvas,army,grade,box); return; }
         JSONObject unit=unitDefinition(army,grade,nation);
         if (unit==null) throw new IOException("缺少编队模型 "+army+"/"+grade+"/"+nation);
         JSONObject clip=motion(unit,true,"ready");
@@ -798,20 +820,26 @@ final class BattlefieldArt {
                          float screenX, float screenY,boolean world)
         throws JSONException, IOException {
         furniture.grounding(canvas,tile);
-        boolean fixedFort=tile[17]>=18 && tile[17]<=21 && !embarked(tile);
-        if (fixedFort) illustrations.emplacement(canvas,tile[17],false);
-        if (embarked(tile) && tile.length>27 && tile[27]!=0) {
-            furniture.lakeFerry(canvas,tile[19]!=0);
+        boolean transport=embarked(tile);
+        CampaignForces force=forces(country,world);
+        if (transport && tile.length>27 && tile[27]!=0 && force!=null) {
+            force.lakeFerry(canvas,tile[17],tile[19]!=0);
             return true;
         }
-        if (embarked(tile))
-            return sprite(canvas, "buildings", "transportship" + (tile[19] != 0 ? "1" : "2") + ".png", 0, 0);
-        CampaignInfantry figure=infantryFigure(country,tile[17],world);
+        CampaignInfantry figure=transport ? null : infantryFigure(country,tile[17],world);
         if (figure!=null) {
             figure.draw(canvas,tile[17],tile[18],tile[19]!=0,kind,elapsed,
                         kind.equals("attack") ? effectTimeline(tile,country) : null);
             return true;
         }
+        if (force!=null) {
+            force.draw(canvas,transport ? CampaignForces.TRANSPORT : tile[17],tile[18],tile[19]!=0,kind,elapsed);
+            return true;
+        }
+        if (transport)
+            return sprite(canvas,"buildings","transportship"+(tile[19]!=0 ? "1" : "2")+".png",0,0);
+        boolean fixedFort=tile[17]>=18 && tile[17]<=21;
+        if (fixedFort) illustrations.emplacement(canvas,tile[17],false);
         if (kind.equals("move"))
             kind = "ready";
         JSONObject unit = unitDefinition(tile, country);

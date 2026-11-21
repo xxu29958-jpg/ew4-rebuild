@@ -64,9 +64,9 @@ final class BattlePresentation {
         receiverNation = receiver.length == 0 ? "" : countries.optString(Integer.toString(receiver[2]));
         if (!moving && world && x(source)!=x(target)) {
             int direction=x(target)>x(source) ? 1 : 0;
-            if (art.infantryFigure(actorNation,actor[17],world)!=null)
+            if (actor[17]<14 && art.forces(actorNation,world)!=null)
                 actor[19]=direction;
-            aimCounter=counter && art.infantryFigure(receiverNation,receiver[17],world)!=null;
+            aimCounter=counter && receiver[17]<14 && art.forces(receiverNation,world)!=null;
             if (aimCounter)
                 receiver[19]=1-direction;
         }

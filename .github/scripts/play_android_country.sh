@@ -46,6 +46,13 @@ case "$country" in
         compare_command shot-before shot-after attack 6797 6799
         cp "$evidence"/*-frames.txt "$evidence"/*-memory.txt "$evidence"/{artillery-log.txt,field-battery-equipped.png,player-turns.json} delivery/
         ;;
+    cavalry)
+        play --cavalry
+        compare_command recruit-before recruit-after card 5055 17
+        compare_saves recruit-saved recruit-loaded
+        python3 tests/android_delivery_opening.py --compare-muster "$evidence/british-horse-muster.rgb" "$evidence/british-heavy-horse-muster.rgb"
+        cp "$evidence"/british-*.png delivery/
+        ;;
     qing)
         play --development
         compare_command reform-before reform-after reform 19410 2
