@@ -8,7 +8,7 @@ from pathlib import Path
 
 def run(executable, assets, directory):
     subprocess.run([executable,"observe",assets,"world1805-v3.btl","1","1805",
-                    "enhanced","enhanced","steady","domination","3",directory],check=True)
+                    "enhanced","enhanced","steady","domination","6",directory],check=True)
     with (directory/"rounds.tsv").open(encoding="utf8") as stream:
         rows = list(csv.DictReader(stream,delimiter="\t"))
     countries = {r["seat"] for r in rows if int(r["target"]) >= 0}
@@ -18,6 +18,30 @@ def run(executable, assets, directory):
         raise AssertionError("No front order continued across turns")
     if not any(int(r["city_losses"]) > 0 for r in rows):
         raise AssertionError("Expected city control to change in this opening")
+    # Follow the two real units through accepted commands, independent of their
+    # route and the AI's scores. Verify the city actually changed hands.
+    transport, escort, havana = 20115, 19034, 19248
+    supporting_fire = landed = False
+    with (directory/"commands.tsv").open(encoding="utf8") as stream:
+        for cmd in csv.DictReader(stream,delimiter="\t"):
+            if cmd["seat"] != "1":
+                continue
+            source, target = int(cmd["source"]), int(cmd["target"])
+            if cmd["kind"] == "attack" and source == escort and target == havana:
+                supporting_fire = True
+            if cmd["kind"] == "move":
+                if source == escort:
+                    escort = target
+                elif source == transport:
+                    transport = target
+                    if target == havana and supporting_fire:
+                        landed = True
+                        break
+    with (directory/"cities.tsv").open(encoding="utf8") as stream:
+        captured = any(int(row["tile"]) == havana and row["new_seat"] == "1" and int(row["step"]) > 0
+                       for row in csv.DictReader(stream,delimiter="\t"))
+    if not (landed and captured):
+        raise AssertionError("The British Caribbean expedition failed to support a landing and take Havana")
     replay = [executable,"replay-observation",assets,directory]
     subprocess.run(replay,check=True)
     trace = directory/"commands.tsv"
