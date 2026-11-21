@@ -173,7 +173,7 @@ ew4-playthrough replay-observation ASSETS RUN
 python tools/compare_world_fronts.py EXE ASSETS BATCH --seats 0 1 11 31 10 2 --seeds 1805 1812 --policies enhanced:local local:enhanced --rounds 180
 ```
 
-`experiment.tsv` 保留输入，`commands.tsv` 记录结算的电脑命令与玩家输入，`rounds.tsv` 记录回合边界观察，`timing.tsv` 单列规划与结算耗时。首尾局面含两条随机流。回放从起始存档重放玩家输入，电脑逐次重新规划，最后比较完整局面。执行失败保留现场和原因。设备存档比较命令 `compare-world-saves ASSETS SAVED LOADED` 核实冷启动后的新一代存档。设备行动可使用 `compare-world-command ASSETS BEFORE AFTER move|attack SOURCE TARGET` 重放整条已提交命令，比较结算及随机流。`tests/android_delivery_opening.py SERIAL APK EVIDENCE --supply --field-report --expect-motion` 通过游戏菜单打通英国行军、法国生产与炮击、配发和冷恢复。可用 `--turning` 选择三步转舵航线，`--record` 保存乌尔姆炮击录屏。
+`experiment.tsv` 保留输入，`commands.tsv` 记录结算的电脑命令与玩家输入，`rounds.tsv` 记录回合边界观察，`timing.tsv` 单列规划与结算耗时。首尾局面含两条随机流。回放从起始存档重放玩家输入，电脑逐次重新规划，最后比较完整局面。执行失败保留现场和原因。设备存档比较命令 `compare-world-saves ASSETS SAVED LOADED` 核实冷启动后的新一代存档。设备行动可使用 `compare-world-command ASSETS BEFORE AFTER move|attack SOURCE TARGET` 重放整条已提交命令，比较结算及随机流。`tests/android_delivery_opening.py SERIAL APK EVIDENCE --supply --field-report --expect-motion` 通过游戏菜单打通英国行军、法国生产与炮击、配发和冷恢复。可用 `--turning` 选择三步转舵航线，`--record` 保存乌尔姆炮击录屏。`--development` 单独从大清开局在广州投资海运，冷启动后核对国库与路线等级。主机可以用 `compare-world-command ASSETS BEFORE AFTER reform CITY TRACK` 将同一笔投资与设备完整状态比较。
 
 同一局面的实验可在 `observe` 的输出目录参数后指定 `recruit-gold=125`、`farm-food=125` 或 `city-tax=125`。数值为原目录值的百分比，只在该推演进程生效。城市税也包括目录中的首都税。回放时使用原始资源目录，按实验记录重建候选值，并核对 `catalog-changes.tsv` 的原值、候选值与完整战果。现行价格使用 `standard`。
 

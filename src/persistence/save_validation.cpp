@@ -13,7 +13,7 @@ namespace {
 using namespace rules;
 bool command_kind(AiCommandKind kind) {
     return kind == AiCommandKind::steady_attack || kind == AiCommandKind::move || kind == AiCommandKind::attack || kind == AiCommandKind::card ||
-           kind == AiCommandKind::commander || kind == AiCommandKind::trade || kind == AiCommandKind::manufacture || kind == AiCommandKind::dispatch;
+           kind == AiCommandKind::commander || kind == AiCommandKind::trade || kind == AiCommandKind::reform || kind == AiCommandKind::manufacture || kind == AiCommandKind::dispatch;
 }
 } // namespace
 
@@ -49,6 +49,8 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                            "Invalid strategic theater center");
     int ordinal = 0;
     for (const auto &[id, country] : p.countries) {
+        for (int level : country.reforms)
+            require_save_state(level <= maximum_reform_level,"Invalid national reform level");
         const auto& order = country.front;
         require_save_state(order.reviewed_round >= order.issued_round && order.issued_round >= 0 &&
             order.reviewed_round <= s.battle.round && order.approach >= -1 && order.stalled >= 0 &&
@@ -162,6 +164,9 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         const auto &command = *s.ai.submitted;
         require_save_state(command_kind(command.kind) && !command.instant && command.country == s.turn.current_country,
                 "Invalid saved submitted AI command");
+        if (command.kind==AiCommandKind::reform)
+            require_save_state(command.card>=0 && command.card<static_cast<int>(reform_tracks.size()) &&
+                               !s.battle.command_centers.empty(),"Invalid pending national reform");
         if (command.kind==AiCommandKind::trade)
             require_save_state(command.card>=0 && command.card<8 && !s.battle.command_centers.empty(),
                                "Invalid pending market order");

@@ -45,7 +45,7 @@ struct OrdnanceSpec {
         {OrdnanceId::pontoon_wagon, OrdnanceDomain::infantry, 8, 16, 2, 0, 20, 12, 1, 0, "高筒行军靴", "本队及邻格免除渡河与山地行军惩戒"},
         {OrdnanceId::rifled_carbine, OrdnanceDomain::infantry, 9, 28, 3, 0, 26, 18, 2, 0, "骑兵手枪组", "林地/山地/城镇交火 +18%，隐蔽与防护提升"},
         {OrdnanceId::heavy_cuirass, OrdnanceDomain::cavalry, 10, 26, 2, 0, 24, 16, 1, 1, "镀金胸甲", "正面冲击防御 +18%，冲锋 +12%"},
-        {OrdnanceId::copper_sheathing, OrdnanceDomain::navy, 11, 42, 3, 0, 30, 20, 2, 0, "舰船推进器", "远洋损耗免疫，封锁耐力 +2 轮"},
+        {OrdnanceId::copper_sheathing, OrdnanceDomain::navy, 11, 42, 3, 0, 30, 20, 2, 0, "船底铜皮", "远洋损耗免疫，封锁耐力 +2 轮"},
         {OrdnanceId::congreve_rocket, OrdnanceDomain::artillery, 12, 37, 2, 2, 32, 22, 2, 1, "混合火药火箭", "命中造成格内及邻敌士气震荡（需军械改革Lv2）"},
     }};
     const std::size_t idx = static_cast<std::size_t>(id);

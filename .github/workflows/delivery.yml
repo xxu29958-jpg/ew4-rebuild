@@ -118,7 +118,10 @@ jobs:
           build/ew4-playthrough compare-world-saves qualification device/shipment-before.ew4save device/shipment-resumed.ew4save
           build/ew4-playthrough compare-world-command qualification device/sail-before.ew4save device/sail-after.ew4save move 13686 13685
           build/ew4-playthrough compare-world-command qualification device/shot-before.ew4save device/shot-after.ew4save attack 6797 6799
-          cp device/opening.png device/resumed.png device/*-frames.txt device/*-memory.txt device/artillery-log.txt delivery/
+          python3 tests/android_delivery_opening.py "$serial" delivery/ew4-independent-dev.apk device/qing --development
+          build/ew4-playthrough compare-world-command qualification device/qing/reform-before.ew4save device/qing/reform-after.ew4save reform 19410 2
+          build/ew4-playthrough compare-world-saves qualification device/qing/reform-saved.ew4save device/qing/reform-loaded.ew4save
+          cp device/opening.png device/resumed.png device/*-frames.txt device/*-memory.txt device/artillery-log.txt device/qing/qing-development.png delivery/
       - name: Keep device failure evidence
         if: failure() && hashFiles('device/**') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

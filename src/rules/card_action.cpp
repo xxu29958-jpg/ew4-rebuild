@@ -99,14 +99,19 @@ CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatD
         tile.unit->movement = 0;
         tile.unit->attack_blocked = true;
         tile.unit->veteran_level = std::max(owner.army_technology.at(army.type), 0);
+        const auto track = army.category == ArmyCategory::navy ? ReformTrack::navy_transport :
+                           army.category == ArmyCategory::fort ? ReformTrack::ordnance_fort : ReformTrack::army_org;
+        if (int level = owner.reform_level(track))
+            tile.unit->veteran_level = std::min(5,tile.unit->veteran_level + level);
         if (card.kind == CardKind::fortress) {
             tile.unit->fort_cooldown = card.build_rounds;
             tile.installation.reset();
             owner.turn_flag78 = true;
         } else {
-            tile.unit->transported = (army.category == ArmyCategory::infantry && owner.transport_technology > 0)
-                || (army.category == ArmyCategory::cavalry && owner.transport_technology > 1)
-                || (army.category == ArmyCategory::artillery && owner.transport_technology > 2);
+            const int transport = std::max(owner.transport_technology,owner.reform_level(ReformTrack::navy_transport));
+            tile.unit->transported = (army.category == ArmyCategory::infantry && transport > 0)
+                || (army.category == ArmyCategory::cavalry && transport > 1)
+                || (army.category == ArmyCategory::artillery && transport > 2);
         }
     } else if (card.kind == CardKind::installation) {
         if (card_id < 41 || card_id > 43) throw std::invalid_argument("Unclassified installation card");

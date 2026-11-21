@@ -149,6 +149,45 @@ std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatD
     return market ? market : farm;
 }
 
+std::optional<AiPlan> front_development(const CombatSnapshot& board,const CombatDefinitions& defs,
+                                        int country,const FrontOrder& order) {
+    const auto& nation = board.countries.at(country);
+    // Keep next turn's provisions and a recruitment budget available.
+    if (nation.resources.money < 150 || nation.resources.industry < 50) return {};
+    const int upkeep=country_food_consumption(board,defs,country);
+    if (nation.resources.food < upkeep) return {};
+    int city = -1, ports = 0, ships = 0, ground = 0, workshops = 0;
+    for (int id : nation.territory_order) {
+        const auto& site = board.tiles[id];
+        if (site.construction) {
+            if (site.construction->type == 0 && site.fire == 0 && city < 0) city = id;
+            ports += site.construction->type == 3;
+            workshops += site.construction->type == 2;
+        }
+        if (!site.unit) continue;
+        const auto category = defs.armies.at(site.unit->definition_index).category;
+        ships += category == ArmyCategory::navy;
+        ground += category != ArmyCategory::fort && category != ArmyCategory::navy;
+    }
+    if (city < 0) return {};
+    const std::array demand{
+        ground + (order.mission == FrontMission::defend ? 4 : 0),
+        3*workshops + static_cast<int>(nation.territory_order.size()>100),
+        2*ports + ships,
+        order.mission == FrontMission::regroup || nation.resources.food < 2*upkeep ? 12 : 3};
+    int best = 0;
+    std::optional<AiPlan> plan;
+    for (auto track : reform_tracks) {
+        const int key = static_cast<int>(track), level = nation.reform_level(track);
+        if (!can_develop(board,country,city,track)) continue;
+        const auto cost = reform_cost(level+1);
+        if (nation.resources.money-cost.money < 120 || nation.resources.industry-cost.industry < 40) continue;
+        const int value = std::min(24,demand[key])/(level+1);
+        if (value>best) { best=value; plan=AiPlan{key,city,city,city,AiPlanKind::reform}; }
+    }
+    return plan;
+}
+
 std::optional<AiPlan> front_equipment(const CombatSnapshot& board,const CombatDefinitions& defs,
                                       int country,const FrontOrder& order) {
     const auto& nation=board.countries.at(country);

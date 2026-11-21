@@ -153,7 +153,10 @@ public final class MainActivity extends Activity {
                 }
                 // A three-button navigation strip can still clip touch exploration in immersive mode.
                 if (Build.VERSION.SDK_INT >= 30) {
-                    Insets navigation = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars());
+                    // Decor can consume the dispatched insets even while the accessibility window
+                    // still ends at the navigation strip. Read unconsumed window metrics.
+                    Insets navigation = getWindowManager().getCurrentWindowMetrics().getWindowInsets()
+                        .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars());
                     left = Math.max(left, navigation.left);
                     right = Math.max(right, navigation.right);
                     bottom = Math.max(bottom, navigation.bottom);
@@ -161,6 +164,19 @@ public final class MainActivity extends Activity {
                     left = Math.max(left, insets.getStableInsetLeft());
                     right = Math.max(right, insets.getStableInsetRight());
                     bottom = Math.max(bottom, insets.getStableInsetBottom());
+                }
+                if (Build.VERSION.SDK_INT <= 30 && getResources().getConfiguration().orientation ==
+                    android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+                    // UiAutomator on Android 11 clips its accessible screen to Display.getSize()
+                    // even for a full-width immersive window. Keep the HUD inside that viewport.
+                    Point usable = new Point();
+                    getWindowManager().getDefaultDisplay().getSize(usable);
+                    Point physical = new Point();
+                    getWindowManager().getDefaultDisplay().getRealSize(physical);
+                    int strip = Math.max(0,physical.x-usable.x);
+                    if (getWindowManager().getDefaultDisplay().getRotation()==Surface.ROTATION_270)
+                        left=Math.max(left,strip);
+                    else right=Math.max(right,strip);
                 }
                 if(Build.VERSION.SDK_INT>=31){
                     for(int pos=0;pos<4;pos++){
@@ -218,6 +234,25 @@ public final class MainActivity extends Activity {
         return values == null ? fallback : values.optString(key, fallback);
     }
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private void chooseDevelopment(JSONArray routes) {
+        String[] effects = {"新募陆军初始经验每级增加一等", "军械每级节省一成工业，新建要塞初始经验提高",
+            "新舰经验提高，海上配发更快，逐级为新募步兵、骑兵、炮兵配船",
+            "每级在本国回合增加 10 金、6 工业、6 粮"};
+        String[] labels = new String[routes.length()];
+        for (int i=0;i<labels.length;i++) {
+            JSONArray route=routes.optJSONArray(i);
+            labels[i]=route.optString(1)+"　"+effects[route.optInt(0)];
+        }
+        GameDialog.choices(this,map.art,tutorialScale(),"国家发展",labels,index -> {
+            JSONArray route=routes.optJSONArray(index);
+            if (route.optInt(2)==0) {
+                GameDialog.message(this,map.art,tutorialScale(),"国家发展",
+                    "当前无法投资。请检查国库余额、所在城市及路线等级。","返回",null,null);
+                return;
+            }
+            submit(() -> nativeAction(15,route.optInt(0)),false,null);
+        });
+    }
     private void hideSystemBars() {
         if (Build.VERSION.SDK_INT >= 30 && getWindow().getInsetsController() != null) {
             getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
@@ -436,15 +471,22 @@ public final class MainActivity extends Activity {
             if (supply == null) return;
             JSONArray orders = supply.optJSONArray("orders");
             String status = supply.optString("status");
-            if (orders.length() == 0) {
+            JSONArray development = supply.optJSONArray("development");
+            int offset = development == null ? 0 : 1;
+            if (orders.length() + offset == 0) {
                 String message = status.isEmpty() ? "请在本国有生产能力的城市或港口制造军械，再从有可用库存的陆路或港口向匹配部队配发。" : status;
                 GameDialog.message(this,map.art,tutorialScale(),"军需",message,"返回",null,null);
                 return;
             }
-            String[] choices = new String[orders.length()];
-            for (int i=0;i<choices.length;i++) choices[i]=orders.optJSONArray(i).optString(2);
+            String[] choices = new String[orders.length()+offset];
+            if (development != null) choices[0]="国家发展";
+            for (int i=0;i<orders.length();i++) choices[i+offset]=orders.optJSONArray(i).optString(2);
             GameDialog.choices(this,map.art,tutorialScale(),status.isEmpty() ? "军需订单" : status,choices,index -> {
-                JSONArray order=orders.optJSONArray(index);
+                if (development != null && index == 0) {
+                    chooseDevelopment(development);
+                    return;
+                }
+                JSONArray order=orders.optJSONArray(index-offset);
                 submit(() -> nativeAction(order.optInt(0),order.optInt(1)),false,null);
             });
         } else if (action.equals("operations")) {

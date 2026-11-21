@@ -145,6 +145,35 @@ void test_fast_forward(runtime::GameState game,const CombatDefinitions& defs) {
            "Fast-forward failed to return control to the player");
 }
 
+void test_qing_investment(runtime::GameState opening, const CombatDefinitions& defs) {
+    constexpr int qing = 11, guangzhou = 19410;
+    acknowledge(opening,defs);
+    const auto saved=persistence::encode_game_save(opening,1,defs);
+    auto navy=persistence::decode_game_save(saved,opening.content_id,defs).state;
+    auto army=persistence::decode_game_save(saved,opening.content_id,defs).state;
+    expect(develop_country(navy.position,qing,guangzhou,ReformTrack::navy_transport) &&
+           develop_country(army.position,qing,guangzhou,ReformTrack::army_org),"Qing city could not invest in both routes");
+    const auto funds=navy.position.countries.at(qing).resources;
+    expect(funds==ResourceAmounts{120,50,490} && funds==army.position.countries.at(qing).resources,
+           "A national investment must compete for the same opening budget");
+    expect(!develop_country(navy.position,qing,guangzhou,ReformTrack::navy_transport) &&
+           navy.position.countries.at(qing).resources==funds,"Unaffordable second reform charged the treasury");
+    int site=-1;
+    for (int id:navy.position.countries.at(qing).territory_order)
+        if (can_play_card(navy.position,defs,qing,0,id)) { site=id; break; }
+    expect(site>=0,"Qing needs a working recruitment city after investing");
+    // Resume both alternatives before using the standard infantry recruitment card.
+    auto recruit=[&](runtime::GameState& game) {
+        auto data=persistence::encode_game_save(game,2,defs);
+        auto next=persistence::decode_game_save(data,game.content_id,defs).state;
+        expect(execute_card_purchase(next.position,defs,qing,0,site).recruited,"Qing deployment failed after recovery");
+        return *next.position.tiles[site].unit;
+    };
+    auto seaborne=recruit(navy), trained=recruit(army);
+    expect(seaborne.transported && !trained.transported && trained.veteran_level==seaborne.veteran_level+1,
+           "Choosing naval transport or army organization must change the deployed Qing unit");
+}
+
 void test_field_supply(runtime::GameState game,const CombatDefinitions& defs) {
     acknowledge(game,defs);
     constexpr int paris=6572, battery=6797, target=6799;
@@ -492,6 +521,7 @@ int main(int argc, char** argv) {
                 test_river_approach(game,catalog.definitions,5716,1);  // Mainz
                 test_river_approach(game,catalog.definitions,6370,1);  // Regensburg
             }
+            if (i == 11) test_qing_investment(game,catalog.definitions);
             if (i == 1) test_overseas(game,catalog.definitions);
             const auto name=game.position.countries.at(i).name;
             try {

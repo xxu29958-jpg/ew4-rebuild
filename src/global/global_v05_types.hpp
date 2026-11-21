@@ -1,12 +1,15 @@
 #pragma once
 
 #include "rules/ordnance.hpp"
+#include "rules/reform.hpp"
 #include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 namespace ew4::global {
+using rules::ReformTrack;
+using rules::reform_track_name_zh;
 using rules::OrdnanceId;
 using rules::OrdnanceDomain;
 using rules::OrdnanceSpec;
@@ -35,13 +38,6 @@ enum class ConsumableId : std::uint8_t {
     sapper_petard = 3,
     field_ambulance = 4,
     abatis_timber = 5,
-};
-
-enum class ReformTrack : std::uint8_t {
-    army_org = 0,
-    ordnance_fort = 1,
-    navy_transport = 2,
-    admin_mob = 3,
 };
 
 enum class NavalMission : std::uint8_t {
@@ -128,17 +124,6 @@ struct ConsumableSpec {
     }};
     const std::size_t idx = static_cast<std::size_t>(id);
     return kSpecs[idx < kSpecs.size() ? idx : 0];
-}
-
-[[nodiscard]] inline const char* reform_track_name_zh(ReformTrack t) {
-    static constexpr std::array<const char*, 4> kNames{
-        "陆军组织改革",
-        "军械与筑城改革",
-        "海军与远洋运输改革",
-        "行政与战时动员改革",
-    };
-    const std::size_t idx = static_cast<std::size_t>(t);
-    return idx < kNames.size() ? kNames[idx] : "";
 }
 
 [[nodiscard]] inline const char* naval_mission_name_zh(NavalMission m) {

@@ -46,6 +46,7 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         if (auto provisions = front_provisions(position,definitions,country)) return provisions;
         if (auto supply = front_equipment(position,definitions,country,order)) return supply;
         if (auto purchase = front_recruitment(position,definitions,country,order)) return purchase;
+        if (auto investment = front_development(position,definitions,country,order)) return investment;
     }
     if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
         if (!enhanced) return plan;
@@ -53,7 +54,8 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             (position.grid.distance(plan->intermediate,order.target) > 12 && plan->card < 44));
         if (!protect_budget) {
             if (plan->kind == AiPlanKind::move_card) {
-                if (!reserve_ai_garrison(position, definitions, plan->source)) return plan;
+                const bool city_holder = directing && order.mission == FrontMission::defend && plan->source == order.target;
+                if (!city_holder && !reserve_ai_garrison(position, definitions, plan->source)) return plan;
             } else if (can_play_card(position, definitions, country, plan->card, plan->intermediate)) return plan;
         }
     }
