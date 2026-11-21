@@ -59,6 +59,8 @@ public:
         open(rows_, "rounds.tsv");
         open(commands_, "commands.tsv");
         open(cities_,"cities.tsv");
+        open(isolated_,"isolated-forces.tsv");
+        isolated_ << "round\tseat\tcountry\tunit_id\ttile\tarmy_type\tstrength\n";
         cities_ << "round\ttile\tprevious_seat\tnew_seat\theld_since\tstep\n";
         open(timing_, "timing.tsv");
         open(country_time_, "country-turns.tsv");
@@ -130,8 +132,11 @@ public:
         } else observe_cities(game,0);
         for (const auto& [id, country] : p.countries) {
             int cities=0, ports=0, units=0, ships=0, strength=0, flags=0, stock=0, work=0, equipped=0;
+            bool has_recruitment_site = false;
             for (int i : country.territory_order) {
                 const auto& t = p.tiles.at(i);
+                if (t.construction && t.construction->type >= 0 && t.construction->type <= 3)
+                    has_recruitment_site = true;
                 const auto markers = rules::battle_objective_markers(t);
                 flags += markers.area + markers.unit;
                 cities += t.construction && t.construction->type == 0;
@@ -145,6 +150,14 @@ public:
                 ++units;
                 strength += t.unit->strength;
                 ships += defs.armies.at(t.unit->definition_index).category == rules::ArmyCategory::navy;
+            }
+            if (!has_recruitment_site && units > 0) {
+                for (int tile : country.territory_order) {
+                    const auto& unit = p.tiles[tile].unit;
+                    if (unit) isolated_ << game.battle.round << '\t' << id << '\t' << country.name << '\t'
+                                       << unit->identity << '\t' << tile << '\t'
+                                       << defs.armies.at(unit->definition_index).type << '\t' << unit->strength << '\n';
+                }
             }
             const auto previous = unit_count_.find(id);
             const int created = created_[id];
@@ -167,6 +180,7 @@ public:
         losses_.clear();
         cities_.flush();
         rows_.flush();
+        isolated_.flush();
     }
     void finish_round(int round) {
         timing_ << round << '\t' << planning_.size() << '\t' << percentile(planning_) << '\t'
@@ -205,7 +219,7 @@ private:
         return *it;
     }
     std::filesystem::path directory_;
-    std::ofstream rows_, commands_, timing_, cities_, country_time_;
+    std::ofstream rows_, commands_, timing_, cities_, country_time_, isolated_;
     int timed_round_=-1, timed_country_=-1, first_step_=0;
     Clock::time_point country_start_;
     int seat_;

@@ -182,10 +182,8 @@ BattleRuleset read_ruleset(std::string_view value) {
     throw std::invalid_argument("Use classic or steady for the combat rules");
 }
 
-void duel(const fs::path& assets, const content::CombatCatalog& catalog, const std::string& scenario,
-          int human_country, std::uint32_t seed, AiPolicy human_policy, AiPolicy opposition, BattleRuleset ruleset,
-          bool world_domination, const fs::path& directory = {}, int limit = 0,
-          const std::string& tuning = "standard", const std::string& changes = {}) {
+runtime::GameState start_duel(const fs::path& assets, const content::CombatCatalog& catalog, const std::string& scenario,
+                              int human_country, std::uint32_t seed, BattleRuleset ruleset, bool world_domination) {
     auto battle = content::load_scenario_setup(scenario,human_country,[&](const auto& file){return tools::read_file(assets/file);});
     if (world_domination) content::set_world_domination(battle);
     const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(scenario, battle.header)));
@@ -197,19 +195,26 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
         runtime::prepare_battle_entry_random(game);
         runtime::select_battle_music(game);
     }
+    return game;
+}
+
+void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, const std::string& scenario,
+               std::uint32_t advisor_seed, AiPolicy human_policy, AiPolicy opposition, const fs::path& directory,
+               int limit, const std::string& tuning, const std::string& changes) {
     const auto human = std::find_if(game.position.countries.begin(), game.position.countries.end(),
         [](const auto& entry) { return !entry.second.ai_controlled; });
     require(human != game.position.countries.end(), "Duel needs one playable country");
     const int friendly_group = human->second.relationship_group;
-    PlatformRandom advisor(seed);
+    PlatformRandom advisor(advisor_seed);
     FrontOrder advisor_order;
     std::set<int> ignored;
     std::optional<tools::DuelRecord> record;
     if (!directory.empty()) {
-        record.emplace(directory, scenario, human_country, seed,
+        record.emplace(directory, scenario, human->first, advisor_seed,
                        human_policy == AiPolicy::local ? "local" : human_policy == AiPolicy::enhanced ? "enhanced" : "classic",
-                       opposition == AiPolicy::local ? "local" : opposition == AiPolicy::enhanced ? "enhanced" : "classic", world_domination,
-                       ruleset == BattleRuleset::steady, limit, game.content_id, tuning, changes);
+                       opposition == AiPolicy::local ? "local" : opposition == AiPolicy::enhanced ? "enhanced" : "classic",
+                       scenario == content::world_conquest_file && game.battle.victory_mode != 0,
+                       game.position.ruleset == BattleRuleset::steady, limit, game.content_id, tuning, changes);
         record->checkpoint(game,catalog.definitions,"initial.ew4save");
         record->snapshot(game,catalog.definitions);
     }
@@ -285,6 +290,14 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
     std::cout << "{\"player_won\":" << (game.battle.player_won ? (*game.battle.player_won ? "true" : "false") : "null")
               << ",\"round\":" << game.battle.round << ",\"steps\":" << steps << "}\n";
 }
+void duel(const fs::path& assets, const content::CombatCatalog& catalog, const std::string& scenario,
+          int human_country, std::uint32_t seed, AiPolicy human_policy, AiPolicy opposition, BattleRuleset ruleset,
+          bool world_domination, const fs::path& directory = {}, int limit = 0,
+          const std::string& tuning = "standard", const std::string& changes = {}) {
+    auto game = start_duel(assets,catalog,scenario,human_country,seed,ruleset,world_domination);
+    play_duel(std::move(game),catalog,scenario,seed,human_policy,opposition,directory,limit,tuning,changes);
+}
+
 // Measure a single real saved position repeatedly. Each planning sample receives the
 // same front and random state; output timing never enters the command executor.
 void profile_world(const runtime::GameState& saved, const CombatDefinitions& defs, int country, int samples) {
@@ -443,6 +456,18 @@ int main(int argc, char **argv) {
         if (mode == "replay-observation") {
             require(argc == 4,"replay-observation assets experiment-directory");
             replay_observation(assets,catalog,argv[3]);
+            return 0;
+        }
+        if (mode == "resume-world") {
+            require(argc == 9,"resume-world assets save advisor-seed player-policy enemy-policy additional-rounds new-directory");
+            auto game = persistence::decode_game_save(tools::read_file(argv[3]),text(assets/"content-id.txt"),catalog.definitions).state;
+            const auto seed = std::stoull(argv[4]);
+            const int rounds = std::stoi(argv[7]);
+            require(!game.battle.command_centers.empty() && !game.battle.player_won && seed <= UINT32_MAX &&
+                    rounds > 0 && rounds <= game.battle.round_limit,"Expected a live world save, uint32 advisor seed and a valid round count");
+            const int last_round = std::min(game.battle.round_limit,game.battle.round + rounds - 1);
+            play_duel(std::move(game),catalog,content::world_conquest_file,static_cast<std::uint32_t>(seed),
+                      read_policy(argv[5]),read_policy(argv[6]),argv[8],last_round,"standard",{});
             return 0;
         }
         if (mode == "observe") {
