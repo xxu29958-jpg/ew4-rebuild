@@ -50,7 +50,9 @@ case "$country" in
         play --development
         compare_command reform-before reform-after reform 19410 2
         compare_saves reform-saved reform-loaded
-        cp "$evidence"/{qing-development.png,qing-muster.png,qing-muster.json} delivery/
+        compare_command move-before move-after move 19410 19628
+        compare_command attack-before attack-after attack 19628 19844
+        cp "$evidence"/{qing-development.png,qing-muster.png,qing-muster.json,qing-move.mp4,qing-attack.mp4} delivery/
         ;;
     haiti)
         play --haiti

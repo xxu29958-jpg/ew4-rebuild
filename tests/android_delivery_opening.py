@@ -332,6 +332,48 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         tap(wait("国家发展"))
         wait("行政与战时动员改革  1级",prefix=True)
         print("Qing naval development paid, saved and available after cold resume", flush=True)
+        adb("shell","am","force-stop",PACKAGE)
+        enter_world()
+        tap(wait("读取世界征服"))
+        tap(wait("继续 · ",prefix=True))
+        wait("第 1 回合 大清 金币 45 工业 25 粮食 490 玩家回合",prefix=True)
+        process=adb("shell","pidof",PACKAGE).decode().strip()
+        for kind,source,destination,hint in (("move",19410,19628,"可移动"),("attack",19628,19844,"可攻击")):
+            choice=wait(f"地块 {destination} ",prefix=True)
+            if hint not in choice[0]:
+                tap(wait(f"地块 {source} ",prefix=True))
+                choice=wait(f"地块 {destination} ",prefix=True)
+            if hint not in choice[0]:
+                raise RuntimeError(f"The Qing formation cannot {kind} here: {choice[0]}")
+            snapshot_save(qing_slot,kind+"-before")
+            remote=f"/data/local/tmp/ew4-qing-{kind}-{time.time_ns()}.mp4"
+            recording=subprocess.Popen(["adb","-s",serial,"shell","screenrecord","--size","960x540","--time-limit","10",remote])
+            try:
+                time.sleep(1)
+                tap(choice)
+                signature=f'"kind":"{kind}","source":{source},"target":{destination}'
+                sequence=None
+                for _ in range(180):
+                    log=game_events(process)
+                    if sequence is None:
+                        line=next((s for s in log.splitlines() if signature in s),None)
+                        if line:
+                            sequence=json.loads(line[line.index("{"):])["sequence"]
+                    if sequence is not None and f"finished sequence={sequence}" in log:
+                        break
+                    time.sleep(.3)
+                else:
+                    raise RuntimeError(f"Qing {kind} did not complete on the battlefield")
+                snapshot_save(qing_slot,kind+"-after")
+                recording.wait(timeout=25)
+                if recording.returncode:
+                    raise RuntimeError(f"Android could not record the Qing {kind}")
+                adb("pull",remote,str(evidence/("qing-"+kind+".mp4")))
+            finally:
+                if recording.poll() is None:
+                    recording.terminate()
+                    recording.wait(timeout=10)
+        print("The Guangzhou infantry marched to the delta and exchanged fire with the British fleet",flush=True)
         return
     if not france_only:
         tap(wait("英国"))
