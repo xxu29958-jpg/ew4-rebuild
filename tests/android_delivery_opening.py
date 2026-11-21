@@ -34,7 +34,7 @@ def verify(serial, apk, evidence, *args, **options):
         play_journey(serial,apk,evidence,*args,**options)
 
 
-def play_journey(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False, arrival=False, animated=False):
+def play_journey(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False, arrival=False, animated=False, haiti=False, france_only=False):
     def adb(*args):
         return subprocess.check_output(["adb", "-s", serial, *args], timeout=60)
 
@@ -181,6 +181,44 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
     adb("shell","am","force-stop",PACKAGE)
     enter_world()
     previous_slots = world_slots()
+    if haiti:
+        tap(wait("海地",scroll=True))
+        tap(wait("部署重点"))
+        tap(wait("守住 太子港"))
+        expected_notice="你的回合 第 1 回合 经济 85 工业 35 粮食补给 230 消耗 0"
+        deploy_world("海地")
+        created=world_slots()-previous_slots
+        if len(created)!=1:
+            raise RuntimeError("Expected one new Haitian campaign")
+        slot=created.pop()
+        tap(wait("地块 20992 莱凯 建筑",prefix=True))
+        tap(wait("招募步兵"))
+        quote=wait("民兵 编队 1 金币 ",prefix=True)
+        price=re.search(r"金币 (\d+) 工业 (\d+)",quote[0])
+        if not price:
+            raise RuntimeError("Missing militia quotation: "+quote[0])
+        if quote[1].get("selected") != "true":
+            tap(quote)
+        snapshot_save(slot,"recruit-before")
+        tap(wait("确认购买"))
+        header=f"第 1 回合 海地 金币 {85-int(price[1])} 工业 {35-int(price[2])} "
+        wait(header,prefix=True)
+        unit=wait("地块 20992 莱凯 步兵 兵力 ",prefix=True)[0]
+        snapshot_save(slot,"recruit-after")
+        tap(wait("暂停"))
+        tap(wait("保存"))
+        wait("已保存","从世界征服入口可以继续这盘棋。")
+        snapshot_save(slot,"recruit-saved")
+        adb("shell","am","force-stop",PACKAGE)
+        enter_world()
+        tap(wait("读取世界征服"))
+        tap(wait("继续 · ",prefix=True))
+        wait(header,prefix=True)
+        wait(unit)
+        snapshot_save(slot,"recruit-loaded")
+        (evidence/"haiti-militia.png").write_bytes(adb("exec-out","screencap","-p"))
+        print("Haitian paid recruitment after cold resume:",unit,flush=True)
+        return
     if development:
         tap(wait("大清",scroll=True))
         tap(wait("部署重点"))
@@ -217,79 +255,80 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         (evidence/"qing-development.png").write_bytes(adb("exec-out","screencap","-p"))
         print("Qing naval development paid, saved and available after cold resume", flush=True)
         return
-    tap(wait("英国"))
-    tap(wait("部署重点"))
-    tap(wait("争夺 加的斯"))
-    deploy_world("大不列颠")
-    verify_field("opening")
-    created = world_slots() - previous_slots
-    if len(created) != 1:
-        raise RuntimeError(f"Expected one new British campaign, observed {created}")
-    slot = created.pop()
-    # This move distinguishes a restored save from a fresh British opening with the same treasury.
-    ship_destination = 13252 if turning else 13685
-    moved_ship = f"地块 {ship_destination} 海军 兵力 306/306 移动 0 士气 0 纳尔逊 国家 1"
-    vacated_sea = "地块 13686 空地 国家 -1"
-    tap(wait("地块 13686 海军 兵力 306/306 移动 3 士气 0 纳尔逊 国家 1"))
-    destination = f"地块 {ship_destination} 空地 国家 -1 可移动"
-    offer = wait(destination)
-    if field_report:
-        snapshot_save(slot,"sail-before")
-        begin_frames()
-    tap(offer)
-    # The immersive window can change between the accessibility snapshot and
-    # the injected touch. Repeat only while the *same* move is still offered.
-    # A different selection or a ship on another cell must fail qualification.
-    for _ in range(2):
-        time.sleep(2)
-        label, node = wait(moved_ship, destination, prefix=True)
-        if label.startswith(moved_ship):
-            break
-        print("Destination still empty and reachable, re-reading the offered move", node.get("bounds"), flush=True)
-        tap((label,node))
-    wait(moved_ship, prefix=True)
-    wait(vacated_sea, prefix=True)
-    if field_report:
-        snapshot_save(slot,"sail-after")
-        end_frames("fleet")
-        process = adb("shell","pidof",PACKAGE).decode().strip()
-        events = game_events(process)
-        (evidence/"fleet-log.txt").write_text(events,encoding="utf8")
-        if expect_motion:
-            rows=[json.loads(line[line.index("{"):]) for line in events.splitlines() if '"kind":"move"' in line]
-            move=next(row for row in rows if row["source"]==13686 and row["target"]==ship_destination)
-            def center(tile):
-                row,col=divmod(tile,216)
-                return (64*col-(32 if row%2==0 else 0),54*(row-1))
-            route=[center(tile) for tile in move["path"]]
-            track=move["track"]
-            if not move["actorId"] or tuple(track[0][:2])!=route[0] or tuple(track[-1][:2])!=route[-1]:
-                raise RuntimeError("Fleet animation endpoints differ from the committed move")
-            for x,y,_ in track:
-                if not any(abs(x-cx)<=32.1 and abs(y-cy)<=36.1-abs(x-cx)*18/32 for cx,cy in route):
-                    raise RuntimeError("Fleet crossed outside the committed hex path")
-            if turning and not any(abs(p[2])>.1 for p in track):
-                raise RuntimeError("The open-water maneuver did not turn")
-    print("before save:", moved_ship, flush=True)
-    tap(wait("暂停"))
-    tap(wait("保存"))
-    wait("已保存", "从世界征服入口可以继续这盘棋。")
-    snapshot_save(slot,"saved")
-    adb("shell", "am", "force-stop", PACKAGE)
-    enter_world()
-    tap(wait("读取世界征服"))
-    tap(wait("继续 · ", prefix=True))
-    verify_field("resumed")
-    wait(moved_ship, prefix=True)
-    wait(vacated_sea, prefix=True)
-    snapshot_save(slot,"loaded")
-    print("after cold resume:", moved_ship, flush=True)
-    if turning or (not supply_journey and not field_report):
-        return
+    if not france_only:
+        tap(wait("英国"))
+        tap(wait("部署重点"))
+        tap(wait("争夺 加的斯"))
+        deploy_world("大不列颠")
+        verify_field("opening")
+        created = world_slots() - previous_slots
+        if len(created) != 1:
+            raise RuntimeError(f"Expected one new British campaign, observed {created}")
+        slot = created.pop()
+        # This move distinguishes a restored save from a fresh British opening with the same treasury.
+        ship_destination = 13252 if turning else 13685
+        moved_ship = f"地块 {ship_destination} 海军 兵力 306/306 移动 0 士气 0 纳尔逊 国家 1"
+        vacated_sea = "地块 13686 空地 国家 -1"
+        tap(wait("地块 13686 海军 兵力 306/306 移动 3 士气 0 纳尔逊 国家 1"))
+        destination = f"地块 {ship_destination} 空地 国家 -1 可移动"
+        offer = wait(destination)
+        if field_report:
+            snapshot_save(slot,"sail-before")
+            begin_frames()
+        tap(offer)
+        # The immersive window can change between the accessibility snapshot and
+        # the injected touch. Repeat only while the *same* move is still offered.
+        # A different selection or a ship on another cell must fail qualification.
+        for _ in range(2):
+            time.sleep(2)
+            label, node = wait(moved_ship, destination, prefix=True)
+            if label.startswith(moved_ship):
+                break
+            print("Destination still empty and reachable, re-reading the offered move", node.get("bounds"), flush=True)
+            tap((label,node))
+        wait(moved_ship, prefix=True)
+        wait(vacated_sea, prefix=True)
+        if field_report:
+            snapshot_save(slot,"sail-after")
+            end_frames("fleet")
+            process = adb("shell","pidof",PACKAGE).decode().strip()
+            events = game_events(process)
+            (evidence/"fleet-log.txt").write_text(events,encoding="utf8")
+            if expect_motion:
+                rows=[json.loads(line[line.index("{"):]) for line in events.splitlines() if '"kind":"move"' in line]
+                move=next(row for row in rows if row["source"]==13686 and row["target"]==ship_destination)
+                def center(tile):
+                    row,col=divmod(tile,216)
+                    return (64*col-(32 if row%2==0 else 0),54*(row-1))
+                route=[center(tile) for tile in move["path"]]
+                track=move["track"]
+                if not move["actorId"] or tuple(track[0][:2])!=route[0] or tuple(track[-1][:2])!=route[-1]:
+                    raise RuntimeError("Fleet animation endpoints differ from the committed move")
+                for x,y,_ in track:
+                    if not any(abs(x-cx)<=32.1 and abs(y-cy)<=36.1-abs(x-cx)*18/32 for cx,cy in route):
+                        raise RuntimeError("Fleet crossed outside the committed hex path")
+                if turning and not any(abs(p[2])>.1 for p in track):
+                    raise RuntimeError("The open-water maneuver did not turn")
+        print("before save:", moved_ship, flush=True)
+        tap(wait("暂停"))
+        tap(wait("保存"))
+        wait("已保存", "从世界征服入口可以继续这盘棋。")
+        snapshot_save(slot,"saved")
+        adb("shell", "am", "force-stop", PACKAGE)
+        enter_world()
+        tap(wait("读取世界征服"))
+        tap(wait("继续 · ", prefix=True))
+        verify_field("resumed")
+        wait(moved_ship, prefix=True)
+        wait(vacated_sea, prefix=True)
+        snapshot_save(slot,"loaded")
+        print("after cold resume:", moved_ship, flush=True)
+        if turning or (not supply_journey and not field_report):
+            return
 
-    adb("shell","am","force-stop",PACKAGE)
-    enter_world()
-    previous_slots = world_slots()
+        adb("shell","am","force-stop",PACKAGE)
+        enter_world()
+        previous_slots = world_slots()
     tap(wait("法国"))
     tap(wait("部署重点"))
     tap(wait("守住 巴黎"))
@@ -431,4 +470,4 @@ if __name__ == "__main__":
     verify(sys.argv[1],Path(sys.argv[2]),evidence,"--supply" in sys.argv[4:],
            "--field-report" in sys.argv[4:],"--record" in sys.argv[4:],
            "--turning" in sys.argv[4:],"--expect-motion" in sys.argv[4:], "--development" in sys.argv[4:],
-           "--arrival" in sys.argv[4:], "--animated" in sys.argv[4:])
+           "--arrival" in sys.argv[4:], "--animated" in sys.argv[4:], "--haiti" in sys.argv[4:], "--france" in sys.argv[4:])
