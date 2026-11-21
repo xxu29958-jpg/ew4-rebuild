@@ -52,6 +52,10 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         for (int level : country.reforms)
             require_save_state(level <= maximum_reform_level,"Invalid national reform level");
         const auto& order = country.front;
+        require_save_state(order.reserve_city >= -1 && order.reserve_city < p.grid.tile_count() &&
+            (order.reserve_city==-1 ? order.reserve_unit==0 :
+                order.target>=0 && order.reserve_unit>0 && (p.next_unit_identity==0 || order.reserve_unit<p.next_unit_identity)),
+            "Invalid saved reserve assignment");
         require_save_state(order.reviewed_round >= order.issued_round && order.issued_round >= 0 &&
             order.reviewed_round <= s.battle.round && order.approach >= -1 && order.stalled >= 0 &&
             order.stalled <= order.reviewed_round && order.target >= -1 && order.target < p.grid.tile_count() &&

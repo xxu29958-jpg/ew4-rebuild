@@ -1519,9 +1519,17 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 if (order.target < 0 || nation.territory_order.empty()) continue;
                 if (!first) out << ',';
                 first = false;
+                int reserve_tile=-1;
+                if (order.reserve_unit && s.position.tiles.at(order.reserve_city).country==id) {
+                    for (int tile : nation.territory_order) {
+                        const auto& unit=s.position.tiles[tile].unit;
+                        if (unit && unit->identity==order.reserve_unit) { reserve_tile=tile; break; }
+                    }
+                }
                 out << '[' << json_quote(label("name_" + nation.name)) << ','
                     << static_cast<int>(order.mission) << ',' << order.target << ',' << order.sector
-                    << ',' << order.issued_round << ']';
+                    << ',' << order.issued_round << ',' << (reserve_tile>=0 ? order.reserve_city : -1)
+                    << ',' << reserve_tile << ']';
             }
             out << ']';
         }

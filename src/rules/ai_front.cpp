@@ -32,6 +32,52 @@ bool still_valid(const CombatSnapshot& board, const FrontOrder& order, int count
     if (order.mission != FrontMission::advance) return site.country == country;
     return (site.construction || site.unit) && hostile(board.countries.at(country).relationship_group, group_of(board,site));
 }
+
+// Keep the main operation moving while one available formation covers an exposed city.
+void assign_reserve(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
+                    const std::vector<Force>& forces, const std::vector<int>& sites,
+                    const FrontOrder& prior, FrontOrder& order) {
+    if (order.target < 0) return;
+    const int group=board.countries.at(country).relationship_group;
+    int best=0;
+    for (int city : sites) {
+        const auto& site=board.tiles[city];
+        if (site.country!=country || !site.construction || site.construction->type!=0 ||
+            board.grid.distance(city,order.target)<4) continue;
+        bool holding=site.unit && prior.reserve_city==city && prior.reserve_unit==site.unit->identity;
+        if (site.unit && !holding && std::int64_t{site.unit->strength}*2>site.unit->maximum_strength) continue;
+        int threat=0;
+        for (const auto& foe : forces) {
+            if (foe.group==group || foe.category==ArmyCategory::navy || foe.category==ArmyCategory::fort) continue;
+            int distance=board.grid.distance(foe.tile,city);
+            if (distance<=3) threat+=4-distance;
+        }
+        if (!threat) continue;
+        for (const auto& force : forces) {
+            if (force.group!=group || force.category==ArmyCategory::navy || force.category==ArmyCategory::fort) continue;
+            const auto& origin=board.tiles[force.tile];
+            const auto& unit=*origin.unit;
+            const bool committed=prior.reserve_city==city && prior.reserve_unit==unit.identity;
+            const int distance=board.grid.distance(force.tile,city);
+            if (!unit.identity || origin.terrain_id==1 || std::int64_t{unit.strength}*2<unit.maximum_strength ||
+                distance>10 || board.grid.distance(force.tile,order.target)<=3 ||
+                (holding && force.tile!=city) || (force.tile==city && !holding) ||
+                (force.tile!=city && reserve_ai_garrison(board,defs,force.tile))) continue;
+            const int score=75+4*site.construction->level+(site.objective==1?24:0)+
+                (site.construction->capital_id>=0?22:0)+6*std::min(5,threat)-5*distance+(committed?30:0);
+            if (score<=best) continue;
+            // A reserve on another island or across an impassable approach cannot cover the city.
+            if (distance>0) {
+                const int movement=defs.armies.at(unit.definition_index).movement;
+                const auto reach=query_movement(board,defs,force.tile,{country,true,3*movement});
+                if (reach.path_to(city).empty()) continue;
+            }
+            best=score;
+            order.reserve_city=city;
+            order.reserve_unit=unit.identity;
+        }
+    }
+}
 } // namespace
 
 void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const BattleRulesContext& battle, int country) {
@@ -143,6 +189,7 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
     }
     next.issued_round = order.target == next.target && order.mission == next.mission ? order.issued_round : battle.round;
     next.reviewed_round = battle.round;
+    assign_reserve(board,defs,country,forces,sites,order,next);
     order = next;
 }
 
