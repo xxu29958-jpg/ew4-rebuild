@@ -277,6 +277,54 @@ void test_moving_fleet_objective(const CombatDefinitions& defs) {
     throw std::runtime_error("The fleet did not pass the shoal and damage the player's relocated ship after resuming");
 }
 
+void test_crowded_fleet_approach(const CombatDefinitions& defs) {
+    constexpr int width=17, target=5*width+11, escort=target-5;
+    auto game=two_country_field(width,11,{escort,target});
+    auto& board=game.position;
+    for (auto& tile:board.tiles) {
+        tile.active=true;
+        tile.terrain_id=1;
+        tile.movement_cost=1;
+    }
+    for (auto& [id,nation]:board.countries) nation.resources={0,0,4000};
+    station_unit(board,defs,0,target,16);
+    station_unit(board,defs,1,escort,17);
+    const auto ship=board.tiles[escort].unit->identity;
+    for (int tile=0;tile<board.grid.tile_count();++tile) {
+        const int range=board.grid.distance(tile,target);
+        if (range==0 || range>2) continue;
+        station_unit(board,defs,1,tile,0);
+        board.tiles[tile].unit->transported=true;
+    }
+    std::set<int> vacated;
+    begin_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+    for (int step=0;step<3000 && game.battle.round<=10 && !game.battle.player_won;++step) {
+        if (game.turn.prompt!=TurnPrompt::none) acknowledge(game,defs);
+        else if (game.turn.current_country==0)
+            advance_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+        else {
+            const auto tick=runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+            if (!tick.action) continue;
+            const auto& command=tick.action->command;
+            if (command.kind==AiCommandKind::move && board.grid.distance(command.source,target)<=2 &&
+                board.grid.distance(command.target,target)>2) {
+                const auto& moved=board.tiles[command.target].unit;
+                if (moved && moved->transported) vacated.insert(command.source);
+            }
+            if (command.target!=target || !vacated.contains(command.source) ||
+                !std::holds_alternative<AttackResult>(tick.action->action)) continue;
+            const auto& actor=board.tiles[command.source].unit;
+            const auto damage=std::get<AttackResult>(tick.action->action).main_damage.damage_to_defender;
+            if (actor && actor->identity==ship && damage>0) {
+                std::cout<<"Escort fired from a transport's vacated hex in round "<<game.battle.round
+                         <<" for "<<damage<<" damage\n";
+                return;
+            }
+        }
+    }
+    throw std::runtime_error("The escort never fired from an approach vacated by a transport");
+}
+
 void test_overseas_expedition(const CombatDefinitions& defs,int ship_type) {
     constexpr int width=40, rows=15, landing=11*width+35, embarkation=11*width+2, fleet=10*width+3;
     auto game=two_country_field(width,rows,{embarkation,landing});
@@ -813,6 +861,7 @@ int main(int argc, char** argv) {
         test_overseas_expedition(catalog.definitions,15);
         test_overseas_expedition(catalog.definitions,17);
         test_moving_fleet_objective(catalog.definitions);
+        test_crowded_fleet_approach(catalog.definitions);
         test_interrupted_convoy(catalog.definitions);
         test_reserve_response(catalog.definitions);
         const auto scenario = reference::read_battle_data(tools::read_file(assets / content::world_conquest_file),
