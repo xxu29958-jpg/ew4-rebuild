@@ -41,9 +41,12 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
     if (!position.countries.contains(country) || country_is_defeated(position, country)) return {};
     const bool enhanced = uses_enhanced_ai(policy, battle.game_mode);
     const auto& order = position.countries.at(country).front;
-    const bool directing = policy == AiPolicy::enhanced && !battle.command_centers.empty() && order.target >= 0;
-    if (directing) {
+    const bool world_command = policy == AiPolicy::enhanced && !battle.command_centers.empty();
+    const bool directing = world_command && order.target >= 0;
+    if (world_command) {
         if (auto provisions = front_provisions(position,definitions,country)) return provisions;
+    }
+    if (directing) {
         if (auto supply = front_equipment(position,definitions,country,order)) return supply;
         if (auto purchase = front_recruitment(position,definitions,country,order)) return purchase;
         if (auto investment = front_development(position,definitions,country,order)) return investment;
@@ -52,7 +55,12 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         if (!enhanced) return plan;
         const bool protect_budget = directing && (order.mission == FrontMission::regroup ||
             (position.grid.distance(plan->intermediate,order.target) > 12 && plan->card < 44));
-        if (!protect_budget) {
+        // Without a front, an isolated nation can still build a fort where enemy forces are active.
+        // Empty coastline alone supplies neither revenue nor a reason to spend its treasury.
+        const bool idle_fort = world_command && !directing && plan->kind == AiPlanKind::card &&
+            definitions.cards.at(plan->card).kind == CardKind::fortress &&
+            ai_nearby_threat(position,definitions,plan->intermediate,bounds) == 0;
+        if (!protect_budget && !idle_fort) {
             if (plan->kind == AiPlanKind::move_card) {
                 const bool city_holder = directing && order.mission == FrontMission::defend && plan->source == order.target;
                 if (!city_holder && !reserve_ai_garrison(position, definitions, plan->source)) return plan;

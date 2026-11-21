@@ -25,7 +25,7 @@ bool still_valid(const CombatSnapshot& board, const FrontOrder& order, int count
     if (order.target < 0) return false;
     const auto& site = board.tiles.at(order.target);
     if (order.mission != FrontMission::advance) return site.country == country;
-    return hostile(board.countries.at(country).relationship_group, group_of(board,site));
+    return (site.construction || site.unit) && hostile(board.countries.at(country).relationship_group, group_of(board,site));
 }
 } // namespace
 
@@ -44,6 +44,13 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
     std::vector<int> sector_ports(battle.command_centers.size());
     for (const auto& [id, other] : board.countries) {
         if (id != country && !hostile(nation.relationship_group, other.relationship_group)) continue;
+        // In full conquest a force may survive the loss of its recruitment sites.
+        // Its surviving units are real objectives and can move or disappear between orders.
+        const bool isolated_enemy = id != country && battle.victory_mode != 0 &&
+            std::none_of(other.territory_order.begin(), other.territory_order.end(), [&](int hex) {
+                const auto& building = board.tiles[hex].construction;
+                return building && building->type >= 0 && building->type <= 3;
+            });
         for (int tile : other.territory_order) {
             const auto& t = board.tiles[tile];
             if (t.unit) {
@@ -56,6 +63,8 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
                 sites.push_back(tile);
                 if (id == country && t.construction->type == 3)
                     ++sector_ports[nearest_sector(board.grid,battle.command_centers,tile)];
+            } else if (isolated_enemy && t.unit) {
+                sites.push_back(tile);
             }
         }
     }
@@ -76,20 +85,23 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
                 if (distance <= 6) ++local;
             } else if (distance <= 3) ++enemies;
         }
-        const bool capital = site.construction->capital_id >= 0;
+        const bool capital = site.construction && site.construction->capital_id >= 0;
         // Retaining a contested target secures its production across the opponent's turn.
         // When the threat leaves, the same city releases its field force for the next order.
-        const bool contested_target = ours && order.target == tile && site.construction->type != 4 &&
+        const bool contested_target = ours && order.target == tile && site.construction && site.construction->type != 4 &&
             (order.mission == FrontMission::advance || order.mission == FrontMission::defend);
         const bool threatened = enemies > 0 && (contested_target ||
             ((capital || site.objective == 1) && enemies+1 >= local/2));
         if (ours && !threatened && !shortage) continue;
         const bool food_target = shortage && !ours && nearest<=6 && tile_income(site,defs).food>0 && local>=enemies;
-        if (!ours && shortage && !food_target) continue;
+        const bool isolated_force = !site.construction && site.unit;
+        if (!ours && shortage && !food_target && !(isolated_force && nearest <= 3)) continue;
         if (!ours && nearest == board.grid.tile_count()) continue;
         const auto mission = !ours ? FrontMission::advance : threatened ? FrontMission::defend : FrontMission::regroup;
         int score = 12*std::min(local,6) - 5*std::min(nearest,100) +
-                    (capital ? 36 : 0) + (site.objective == 1 ? 75 : 0) + 4*site.construction->level;
+                    (capital ? 36 : 0) + (site.objective == 1 ? 75 : 0);
+        if (site.construction) score += 4*site.construction->level;
+        else if (isolated_force && nearest <= 12) score += 42;
         if (food_target) score += std::min(75,3*tile_income(site,defs).food);
         if (mission == FrontMission::defend) score += 75 + 8*std::min(enemies,6);
         if (contested_target && threatened) score += 28;

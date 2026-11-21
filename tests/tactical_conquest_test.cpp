@@ -145,6 +145,78 @@ void test_fast_forward(runtime::GameState game,const CombatDefinitions& defs) {
            "Fast-forward failed to return control to the player");
 }
 
+// A coastal fragment of the world rules: one stranded British fort, a stocked treasury,
+// empty coast and a French ship. The only difference on the second branch is a player move.
+void test_isolated_coast(const CombatDefinitions& defs) {
+    constexpr int width = 26, rows = 5, shore = width, ship_origin = 3*width+17, approach = 3*width+14;
+    runtime::GameState initial{};
+    auto& board = initial.position;
+    board.grid = {width,rows};
+    board.tiles.resize(width*rows);
+    initial.bounds = {0,0,width,rows};
+    initial.battle.game_mode = 2;
+    initial.battle.victory_mode = 1;
+    initial.battle.round_limit = 100;
+    initial.battle.command_centers = {shore,ship_origin};
+    board.ruleset = BattleRuleset::steady;
+    board.countries.emplace(0,CombatCountrySnapshot{1,false,0});
+    board.countries.emplace(1,CombatCountrySnapshot{2,true,0});
+    for (auto& [id,nation] : board.countries) {
+        nation.name = nation.army_country_name = id == 0 ? "fra" : "gbr";
+        nation.survival_mode = 2;
+        nation.resources = {2000,2000,2000};
+    }
+    for (int id=0; id<width*rows; ++id) {
+        auto& tile=board.tiles[id];
+        tile.active=true;
+        tile.terrain_id=id/width<2 ? 0 : 1;
+        tile.movement_cost=1;
+        if (tile.terrain_id == 0 && id%width < 14) change_territory_owner(board,id,1);
+    }
+    auto station = [&](int country,int tile,int army) {
+        change_territory_owner(board,tile,country);
+        const auto profile = find_army(defs,board.countries.at(country).army_country_name,army,0);
+        expect(profile,"Missing coastal fixture unit");
+        const auto& type=defs.armies.at(profile->definition_index);
+        CombatUnitSnapshot unit{profile->definition_index,type.base_strength,type.base_strength,0,0,0,{}};
+        unit.identity=allocate_unit_identity(board);
+        unit.movement=type.movement;
+        board.tiles[tile].unit=unit;
+    };
+    station(0,ship_origin,15);
+    station(1,shore,21);
+    initial.turn.current_country=0;
+    begin_battle_turn(board,defs,initial.battle,initial.turn,initial.battle_random);
+    auto invaded=initial;
+    acknowledge(invaded,defs);
+    move(invaded,defs,ship_origin,approach);
+    auto play = [&](runtime::GameState game) {
+        for (int step=0; game.battle.round<=40 && !game.battle.player_won; ++step) {
+            expect(step<5000,"Coast defense did not release the turn");
+            if (game.turn.prompt!=TurnPrompt::none) acknowledge(game,defs);
+            else if (game.turn.current_country==0)
+                advance_battle_turn(game.position,defs,game.battle,game.turn,game.battle_random);
+            else runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+        }
+        return game;
+    };
+    const auto quiet=play(initial), active=play(invaded);
+    expect(quiet.position.next_unit_identity==initial.position.next_unit_identity,
+           "A country with no recruitment sites spent its reserve on an empty coastline");
+    expect(active.position.next_unit_identity>initial.position.next_unit_identity &&
+           active.position.countries.at(1).resources.money<quiet.position.countries.at(1).resources.money,
+           "A player sailing into the coastal pocket failed to draw funded defense");
+    bool gun_in_range=false;
+    for (int tile : active.position.countries.at(1).territory_order)
+        if (tile!=shore && active.position.tiles[tile].unit && active.position.grid.distance(tile,approach)<=4)
+            gun_in_range=true;
+    expect(gun_in_range,"Coastal fort was funded away from the player's fleet");
+    std::cout << "Coast defense after the player's approach: new forts "
+              << active.position.next_unit_identity-initial.position.next_unit_identity << ", treasury "
+              << active.position.countries.at(1).resources.money << ", unapproached treasury "
+              << quiet.position.countries.at(1).resources.money << '\n';
+}
+
 void test_qing_investment(runtime::GameState opening, const CombatDefinitions& defs) {
     constexpr int qing = 11, guangzhou = 19410;
     acknowledge(opening,defs);
@@ -495,6 +567,7 @@ int main(int argc, char** argv) {
         const std::filesystem::path assets = argv[1];
         std::ifstream stream(assets / "combat-catalog.txt");
         const auto catalog = content::read_combat_catalog(stream);
+        test_isolated_coast(catalog.definitions);
         const auto scenario = reference::read_battle_data(tools::read_file(assets / content::world_conquest_file),
                                                           reference::PayloadKind::scenario);
         const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(
