@@ -71,14 +71,17 @@ jobs:
           cmake --build build --target tactical-conquest-test ew4-playthrough --parallel 4
           ctest --test-dir build -R '^tactical-(world-openings|opening-menu|front-replay|balance-trial)$' --no-tests=error --output-on-failure --timeout 540 --output-junit "$PWD/delivery/openings.xml"
           printf '%s\n' "main=$GITHUB_SHA" "source=${CANDIDATE#candidate-}" "run=$GITHUB_RUN_ID" > delivery/build.txt
-      - name: Install the signed APK and cold-resume a player save
-        timeout-minutes: 15
+      - name: Boot the isolated Android player device
+        id: device
+        timeout-minutes: 8
         run: |
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           image='system-images;android-30;google_apis;x86_64'
           export ANDROID_USER_HOME="$RUNNER_TEMP/ew4-android"
           export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          printf '%s\n' "ANDROID_USER_HOME=$ANDROID_USER_HOME" "ANDROID_EMULATOR_HOME=$ANDROID_EMULATOR_HOME" "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           mkdir -p "$ANDROID_AVD_HOME" device
           "$sdk/sdkmanager" emulator platform-tools "$image"
           avd="$ANDROID_AVD_HOME/EW4_delivery.avd"
@@ -93,15 +96,6 @@ jobs:
             -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 3072 > device/emulator.log 2>&1 &
           serial=emulator-5554
           emulator_pid=$!
-          close_device() {
-            if [[ $? -ne 0 ]]; then
-              timeout 20 adb -s "$serial" exec-out screencap -p > device/failure.png || true
-              timeout 10 adb -s "$serial" logcat -d -s EW4Rebuild EW4Presentation AndroidRuntime > device/game.log || true
-            fi
-            timeout 5 adb -s "$serial" logcat -d -b crash > device/crash.log || true
-            timeout 5 adb -s "$serial" emu kill || true
-          }
-          trap close_device EXIT
           deadline=$((SECONDS + 240))
           until [[ "$(timeout 4 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
             if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
@@ -113,16 +107,27 @@ jobs:
           done
           adb -s "$serial" shell wm dismiss-keyguard
           adb -s "$serial" shell settings put secure immersive_mode_confirmations confirmed
-          python3 tests/android_delivery_opening.py "$serial" delivery/ew4-independent-dev.apk device --supply --field-report --expect-motion --arrival
-          build/ew4-playthrough compare-world-saves qualification device/saved.ew4save device/loaded.ew4save
-          build/ew4-playthrough compare-world-saves qualification device/shipment-before.ew4save device/shipment-resumed.ew4save
-          build/ew4-playthrough compare-world-saves qualification device/shipment-delivered.ew4save device/shipment-delivered-loaded.ew4save
-          build/ew4-playthrough compare-world-command qualification device/sail-before.ew4save device/sail-after.ew4save move 13686 13685
-          build/ew4-playthrough compare-world-command qualification device/shot-before.ew4save device/shot-after.ew4save attack 6797 6799
-          python3 tests/android_delivery_opening.py "$serial" delivery/ew4-independent-dev.apk device/qing --development
-          build/ew4-playthrough compare-world-command qualification device/qing/reform-before.ew4save device/qing/reform-after.ew4save reform 19410 2
-          build/ew4-playthrough compare-world-saves qualification device/qing/reform-saved.ew4save device/qing/reform-loaded.ew4save
-          cp device/opening.png device/resumed.png device/*-frames.txt device/*-memory.txt device/artillery-log.txt device/field-battery-equipped.png device/player-turns.json device/qing/qing-development.png delivery/
+      - name: Sail the British fleet and cold-resume its position
+        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
+        timeout-minutes: 15
+        run: bash .github/scripts/play_android_country.sh britain
+      - name: Manufacture and deliver to the French field battery
+        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
+        timeout-minutes: 15
+        run: bash .github/scripts/play_android_country.sh france
+      - name: Fund Qing naval development and restore it
+        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
+        timeout-minutes: 15
+        run: bash .github/scripts/play_android_country.sh qing
+      - name: Recruit militia from Haiti's opening treasury
+        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
+        timeout-minutes: 15
+        run: bash .github/scripts/play_android_country.sh haiti
+      - name: Close the player device
+        if: always() && hashFiles('device/emulator.log') != ''
+        run: |
+          timeout 5 adb -s emulator-5554 logcat -d -b crash > device/crash.log || true
+          timeout 5 adb -s emulator-5554 emu kill || true
       - name: Keep device failure evidence
         if: failure() && hashFiles('device/**') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

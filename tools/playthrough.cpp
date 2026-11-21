@@ -439,15 +439,15 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (mode == "compare-world-command") {
-            require(argc==8,"compare-world-command assets before.ew4save after.ew4save move|attack|reform source target-or-track");
+            require(argc==8,"compare-world-command assets before.ew4save after.ew4save move|attack|reform|card source target-or-choice");
             const std::string action=argv[5];
-            require(action=="move" || action=="attack" || action=="reform","Expected a settled player move, attack or reform");
+            require(action=="move" || action=="attack" || action=="reform" || action=="card","Expected a settled player move, attack, reform or card purchase");
             const auto pack=text(assets/"content-id.txt");
             auto before=persistence::decode_game_save(tools::read_file(argv[3]),pack,catalog.definitions);
             const auto after=persistence::decode_game_save(tools::read_file(argv[4]),pack,catalog.definitions);
             require(after.generation>before.generation,"The command did not produce a committed generation");
             const int source=std::stoi(argv[6]), selection=std::stoi(argv[7]);
-            if (action=="reform") apply(before.state,catalog.definitions,{action,source,source,selection});
+            if (action=="reform" || action=="card") apply(before.state,catalog.definitions,{action,source,source,selection});
             else apply(before.state,catalog.definitions,{action,source,selection});
             require(before.state==after.state,"Displayed command differs from its headless settlement");
             std::cout<<"Displayed "<<action<<" and headless command match, including complete state and both RNGs\n";
