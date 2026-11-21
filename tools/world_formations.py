@@ -12,6 +12,7 @@ class Regular:
     grade: int = 1
     behavior: int = 0
     transport: bool = False
+    commander: str | None = None
 
 
 @dataclass(frozen=True)
@@ -47,9 +48,14 @@ class FormationCatalog:
     def __init__(self, source):
         self.source = source
         self.scenarios = {}
+        self.officers = {}
+        for entry in ET.parse(source/"def_commander.xml").getroot():
+            key = entry.get("country"), entry.get("name")
+            officer_id = int(entry.get("id"))
+            self.officers[key] = min(officer_id, self.officers.get(key, officer_id))
         self.profiles = {e.get("name"): e for e in ET.parse(source/"def_army.xml").getroot()}
 
-    def record(self, army_country, unit):
+    def record(self, tag, army_country, unit):
         if isinstance(unit, Original):
             if unit.scenario not in self.scenarios:
                 self.scenarios[unit.scenario] = scenario_officers(self.source/unit.scenario)
@@ -67,7 +73,8 @@ class FormationCatalog:
         record = bytearray(32)
         struct.pack_into("<bbhh", record, 2, unit.kind, unit.grade, hp, hp)
         record[13] = int(stats.get("movement"))
-        struct.pack_into("<h",record,16,-1)
+        commander = self.officers[tag, unit.commander] if unit.commander else -1
+        struct.pack_into("<h",record,16,commander)
         record[20] = unit.behavior
         record[22] = int(unit.transport)
         record[25] = 1
@@ -85,7 +92,7 @@ def deploy_formations(source, countries, tags, deployments, terrain, ocean, owne
         owner = tags.index(tag)
         army_country = countries[owner][40:56].split(b"\0")[0].decode()
         for index, deployment in enumerate(orders):
-            record = catalog.record(army_country, deployment.unit)
+            record = catalog.record(tag, army_country, deployment.unit)
             navy = 14 <= record[2] <= 17
             if deployment.embarked and (navy or not record[22]):
                 raise ValueError(f"Embarked {tag} army needs transport equipment")

@@ -14,6 +14,7 @@
 #include "runtime/product_grants.hpp"
 #include "runtime/tutorial.hpp"
 #include "runtime/battle_messages.hpp"
+#include "rules/ai_front.hpp"
 #include "runtime/achievements.hpp"
 #include <algorithm>
 #include <array>
@@ -113,7 +114,19 @@ std::string label(const std::string &key) {
     const auto found = strings.find(key);
     return found == strings.end() ? key : found->second;
 }
-using VisualTile = std::array<int, 27>;
+const std::string& uniform_nation(const runtime::GameState& s, const CombatCountrySnapshot& country) {
+    return s.battle.command_centers.empty() ? country.army_country_name : country.name;
+}
+// Older campaigns can already have a transported land unit on a lake. Keep its
+// location and orders, and use the new chart to distinguish it from an ocean convoy.
+bool inland_transport(const runtime::GameState& state, int id, const CombatTileSnapshot& tile) {
+    if (state.battle.command_centers.empty() || tile.terrain_id != 1 || !tile.unit || !tile.unit->transported)
+        return false;
+    static const auto water_chart = reference::read_world_map(read_asset("global/world1805.bin"));
+    return state.position.grid.width == water_chart.width && state.position.grid.height == water_chart.height &&
+           water_chart.cells.at(id)[9] == std::byte{63};
+}
+using VisualTile = std::array<int, 28>;
 VisualTile visual_tile_values(const runtime::GameState &s, int id, int facing = -1) {
     const auto &t = s.position.tiles.at(id);
     const auto *unit = t.unit ? &*t.unit : nullptr;
@@ -131,7 +144,7 @@ VisualTile visual_tile_values(const runtime::GameState &s, int id, int facing = 
         facing >= 0 ? facing : (unit && unit->facing_positive ? 1 : 0),
         unit && unit->transported ? 1 : 0, t.construction ? t.construction->capital_id : -1,
         unit && unit->attack_available_cached ? 1 : 0, unit ? unit->fire : 0,
-        unit ? unit->veteran_level : 0, markers.unit, t.installation.value_or(-1)};
+        unit ? unit->veteran_level : 0, markers.unit, t.installation.value_or(-1), inland_transport(s,id,t) ? 1 : 0};
 }
 void write_visual_tile(std::ostream &out, const VisualTile &values) {
     out << '[';
@@ -904,8 +917,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
         log_position("resume");
     });
 }
-extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAction(JNIEnv *env, jclass,
-                                                                                    jint action, jint value) {
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeBattleAction(JNIEnv *env, jclass, jint action, jint value,
+        jint left, jint top, jint right, jint bottom, jint focus) {
     return guarded(env, [&] {
         if (action == 0) {
             persist();
@@ -1061,38 +1074,52 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             movement_undo.reset();
             notice=action==11 ? "军械已开工" : "已受理配发";
         } else if (action == 5) {
-            if (s.turn.prompt != TurnPrompt::none || s.battle.player_won)
-                return;
-            if (runtime::pending_country_elimination(s)) {
-                auto candidate = s;
-                runtime::present_country_elimination(candidate);
-                commit_battle_state(std::move(candidate));
-                presentation_event = "null";
-                log_position("country-eliminated");
-                return;
-            }
-            if (human())
-                return;
+            const bool regional = right >= left && bottom >= top && !s.battle.command_centers.empty();
+            const auto& grid = s.position.grid;
+            const int sector = regional && focus >= 0 && focus < grid.tile_count()
+                ? nearest_sector(grid,s.battle.command_centers,focus) : -1;
+            const auto watched = [&](int tile) {
+                const auto center = field_motion::map_center(tile,grid.width);
+                return (center.x >= left && center.x <= right && center.y >= top && center.y <= bottom) ||
+                    (sector >= 0 && nearest_sector(grid,s.battle.command_centers,tile) == sector);
+            };
+            presentation_event = "null";
             movement_undo.reset();
-            std::optional<VisualActors> actors;
-            if (s.ai.submitted) {
-                const auto& command = *s.ai.submitted;
-                if (command.kind == AiCommandKind::move || command.kind == AiCommandKind::attack ||
-                    command.kind == AiCommandKind::steady_attack)
-                    actors = capture_actors(s, command.source, command.target, command.kind != AiCommandKind::move);
-            }
-            auto tick = runtime::advance_computer_play(s, catalog.definitions,
-                value == 1 ? AiPolicy::enhanced : AiPolicy::classic);
-            if (tick.action) {
-                const auto& settled = *tick.action;
-                if (auto move = std::get_if<MovementResult>(&settled.action)) present_movement(*actors, *move, s.position);
-                if (auto attack = std::get_if<AttackResult>(&settled.action)) present_attack(*actors, *attack);
-                if (auto purchase = std::get_if<CardPurchaseResult>(&settled.action); purchase && !purchase->purchased) {
-                    notice = "敌军购买被规则拒绝，继续行动";
-                    __android_log_print(ANDROID_LOG_INFO, "EW4Rebuild",
-                        "AI purchase rejected country=%d card=%d target=%d",
-                        settled.command.country, settled.command.card, settled.command.target);
+            for (int i=0; i<(regional ? 48 : 1); ++i) {
+                if (s.turn.prompt != TurnPrompt::none || s.battle.player_won) break;
+                if (runtime::pending_country_elimination(s)) {
+                    auto candidate = s;
+                    runtime::present_country_elimination(candidate);
+                    commit_battle_state(std::move(candidate));
+                    log_position("country-eliminated");
+                    return;
                 }
+                if (human()) break;
+                std::optional<VisualActors> actors;
+                if (s.ai.submitted) {
+                    const auto& command = *s.ai.submitted;
+                    if (command.kind == AiCommandKind::move || command.kind == AiCommandKind::attack ||
+                        command.kind == AiCommandKind::steady_attack)
+                        actors = capture_actors(s, command.source, command.target, command.kind != AiCommandKind::move);
+                }
+                auto tick = runtime::advance_computer_play(s, catalog.definitions,
+                    value == 1 ? AiPolicy::enhanced : AiPolicy::classic);
+                if (tick.action) {
+                    const auto& settled = *tick.action;
+                    if (auto move = std::get_if<MovementResult>(&settled.action);
+                        move && actors && (!regional || std::any_of(move->path.begin(),move->path.end(),watched)))
+                        present_movement(*actors,*move,s.position);
+                    if (auto attack = std::get_if<AttackResult>(&settled.action);
+                        attack && actors && (!regional || watched(actors->source) || watched(actors->target)))
+                        present_attack(*actors,*attack);
+                    if (auto purchase = std::get_if<CardPurchaseResult>(&settled.action); purchase && !purchase->purchased) {
+                        notice = "敌军购买被规则拒绝，继续行动";
+                        __android_log_print(ANDROID_LOG_INFO, "EW4Rebuild",
+                            "AI purchase rejected country=%d card=%d target=%d",
+                            settled.command.country, settled.command.card, settled.command.target);
+                    }
+                }
+                if (presentation_event != "null") break;
             }
             log_position("ai-step");
             if (human() || s.battle.player_won || s.turn.prompt != TurnPrompt::none) {
@@ -1423,7 +1450,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     [&](const auto &entry) { return entry.second.army_type == army.type && entry.second.grade == army.grade; });
                 const auto owner = s.position.tiles.at(selected).country.value();
                 out << ",\"unitInfo\":{\"type\":" << army.type << ",\"grade\":" << army.grade
-                    << ",\"armyCountry\":" << json_quote(s.position.countries.at(owner).army_country_name)
+                    << ",\"armyCountry\":" << json_quote(uniform_nation(s,s.position.countries.at(owner)))
                     << ",\"attackMin\":" << damage.minimum_attack << ",\"attackMax\":" << damage.maximum_attack
                     << ",\"maximumStrength\":" << unit->maximum_strength << ",\"consumption\":"
                     << (commander_has_skill(catalog.definitions, *unit, 22) ? 0 : army.consumption)
@@ -1557,7 +1584,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
             if (!first_country)
                 out << ',';
             first_country = false;
-            out << json_quote(std::to_string(id)) << ':' << json_quote(visual_country.army_country_name);
+            out << json_quote(std::to_string(id)) << ':' << json_quote(uniform_nation(s,visual_country));
         }
         out << "},\"promptText\":" << json_quote(prompt);
         write_display_tiles(out, s, previous_revision);
@@ -1668,7 +1695,9 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                         label << reform_track_name_zh(track) << "  " << level << "级";
                         if (level<maximum_reform_level) label << " → " << level+1 << "级  金 " << cost.money << " 工 " << cost.industry;
                         out << '[' << key << ',' << json_quote(label.str()) << ','
-                            << can_develop(s.position,s.turn.current_country,selected,track) << ']';
+                            << can_develop(s.position,s.turn.current_country,selected,track) << ','
+                            << json_quote(reform_track_name_zh(track)) << ',' << level << ',' << cost.money << ','
+                            << cost.industry << ',' << maximum_reform_level << ']';
                     }
                     out << ']';
                 }

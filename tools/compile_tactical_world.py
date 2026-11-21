@@ -18,6 +18,7 @@ from world_formations import deploy_formations
 from world_economy import SECONDARY_FARMS, add_economic_districts
 import world_regional_powers as regional
 from world_precipitation import refine_dry_terrain
+from world_lowlands import refine_lowlands
 from world_geography import FocalProjection
 from world_national_openings import BORDER_COMMANDS, STARTS
 from world_sovereignty import administration
@@ -255,9 +256,12 @@ def compile_world(source, geography, target):
     starts = [{"label":briefing,"tile":focus[i],"country":tag} for i,(tag,_,_,briefing) in enumerate(COUNTRIES)]
     from danube_crossings import add_crossings
     mainz_crossing=add_crossings(projection,WIDTH,HEIGHT,terrain,rivers,bridges)
+    from world_waterways import add_chart_rivers
+    add_chart_rivers(projection,WIDTH,HEIGHT,terrain,rivers,bridges)
     apply_bridges()
     add_economic_districts(projection, WIDTH, HEIGHT, TAGS, terrain, owners, buildings, armies,
                            site_owner, names, settlements, anchor, adjacent, ocean)
+    refine_lowlands(terrain, projection, WIDTH, HEIGHT, buildings)
     directory = target/"global"
     directory.mkdir()
     from operation_theatres import THEATRES
@@ -303,13 +307,15 @@ def compile_world(source, geography, target):
     visual_cells = []
     map_bytes = bytearray(struct.pack("<4I",0x45415359,1,WIDTH,HEIGHT))
     variants = [len(group) for group in ET.parse(source/"def_mapterrain.xml").getroot()]
+    navigable = ocean_tiles(terrain)
     for tile, kind in enumerate(terrain):
         # Forest density in the classic loader depends on the secondary layer.
         secondary = 0 if 2 <= kind <= 6 else 11
         variant = ((tile*2654435761) >> 15) % variants[kind]
         cell = [kind,variant,0,0,secondary,0,0,0]
         visual_cells.append(cell + [rivers[tile], bridges[tile]])
-        map_bytes.extend(bytes(cell + [rivers[tile],0,0,0]))
+        sea_barriers = 63 if kind == 1 and tile not in navigable else 0
+        map_bytes.extend(bytes(cell + [rivers[tile],sea_barriers,0,0]))
     records = np.asarray(visual_cells,dtype=np.uint8).reshape(HEIGHT,WIDTH,10)
     render_surface(directory/"relief",records[:,:,0],records[:,:,8],records,source/"def_mapterrain.xml",
                    directory/"landscape.png")

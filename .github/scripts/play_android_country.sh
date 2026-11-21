@@ -50,13 +50,15 @@ case "$country" in
         play --development
         compare_command reform-before reform-after reform 19410 2
         compare_saves reform-saved reform-loaded
-        cp "$evidence/qing-development.png" delivery/
+        compare_command move-before move-after move 19410 19628
+        compare_command attack-before attack-after attack 19628 19844
+        cp "$evidence"/{qing-development.png,qing-muster.png,qing-muster.json,qing-move.mp4,qing-attack.mp4} delivery/
         ;;
     haiti)
         play --haiti
         compare_command recruit-before recruit-after card 20992 0
         compare_saves recruit-saved recruit-loaded
-        cp "$evidence/haiti-militia.png" delivery/
+        cp "$evidence"/{haiti-militia.png,haiti-muster.png,haiti-muster.json} delivery/
         ;;
     *) echo "Unknown player journey: $country" >&2; exit 2 ;;
 esac

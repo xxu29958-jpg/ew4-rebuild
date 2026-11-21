@@ -43,7 +43,10 @@ public final class MainActivity extends Activity {
     private static native String nativeSavedGames(int mode);
     private static native String nativeSaveBattle(int index, long expectedGeneration);
     private static native String nativeCaptureViewport(long scene, float x, float y, float scale);
-    private static native String nativeAction(int action, int value);
+    private static native String nativeBattleAction(int action, int value, int left, int top, int right, int bottom, int focus);
+    private static String nativeAction(int action, int value) {
+        return nativeBattleAction(action,value,0,0,-1,-1,-1);
+    }
     private static native String nativeTutorial(String event, String target, int value);
     private static native String nativeAcademy(int group, int slot, int id, int currency);
     // Owner-approved offline grants; this is not a payment callback.
@@ -102,7 +105,19 @@ public final class MainActivity extends Activity {
             snapshot.optInt("prompt") == 0) {
             final int aiPolicy = options.enhancedAi ? 1 : 0;
             final int action = fastEnemyTurn ? 14 : 5;
-            submit(() -> nativeAction(action, aiPolicy), true);
+            if (action == 5 && WorldConquestMenu.isWorld(snapshot.optString("session")) && map.getWidth() > 0) {
+                // Keep the player's camera fixed as the observation area, even while an animation pans away.
+                final float x = map.aiViewSaved ? map.playerViewX : map.offsetX;
+                final float y = map.aiViewSaved ? map.playerViewY : map.offsetY;
+                final float zoom = (map.aiViewSaved ? map.playerViewRadius : map.radius) / 36f;
+                final int left = (int)Math.floor(-x/zoom)-32, top = (int)Math.floor(-y/zoom)-36;
+                final int right = (int)Math.ceil((map.getWidth()-x)/zoom)+32;
+                final int bottom = (int)Math.ceil((map.getHeight()-y)/zoom)+36;
+                final int focus = getPreferences(0).getInt("priority:" + lastSlot,-1);
+                submit(() -> nativeBattleAction(action,aiPolicy,left,top,right,bottom,focus),true);
+            } else {
+                submit(() -> nativeAction(action,aiPolicy),true);
+            }
         }
     };
     private interface NativeCall {
@@ -240,15 +255,9 @@ public final class MainActivity extends Activity {
     }
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private void chooseDevelopment(JSONArray routes) {
-        String[] effects = {"新募陆军初始经验每级增加一等", "军械每级节省一成工业，新建要塞初始经验提高",
-            "新舰经验提高，海上配发更快，逐级为新募步兵、骑兵、炮兵配船",
-            "每级在本国回合增加 10 金、6 工业、6 粮"};
-        String[] labels = new String[routes.length()];
-        for (int i=0;i<labels.length;i++) {
-            JSONArray route=routes.optJSONArray(i);
-            labels[i]=route.optString(1)+"　"+effects[route.optInt(0)];
-        }
-        GameDialog.choices(this,map.art,tutorialScale(),"国家发展",labels,index -> {
+        String[] effects = {"首级开放城市征轻骑，逐级提升新兵经验","制造军械节省工业，新建要塞经验提高",
+            "提高新舰经验和配发速度，逐级为陆军配船","每回合增收 10 金、6 工业、6 粮"};
+        GameDialog.development(this,map.art,tutorialScale(),routes,effects,index -> {
             JSONArray route=routes.optJSONArray(index);
             if (route.optInt(2)==0) {
                 GameDialog.message(this,map.art,tutorialScale(),"国家发展",
@@ -2191,12 +2200,12 @@ public final class MainActivity extends Activity {
                     String nation = visualCountries.optString(Integer.toString(t[2]), "");
                     if (t[4] >= 0 && (!presenting() || !actionPresentation.replaces(t[0]))) {
                         canvas.scale(formationScale,formationScale);
-                        if (!art.unit(canvas, t, nation, elapsed, formationScale * radius / 36, x(t[0]), y(t[0]))) {
+                        if (!art.unit(canvas, t, nation, elapsed, formationScale * radius / 36, x(t[0]), y(t[0]), world)) {
                             paint.setColor(Color.MAGENTA);
                             paint.setTextSize(20);
                             canvas.drawText("?", 0, 0, paint);
                         }
-                        art.unitStatus(canvas, t, playerCountry, playerGroup, t[0] == selected, world);
+                        art.unitStatus(canvas, t, playerCountry, playerGroup, t[0] == selected, world, nation);
                     }
                     canvas.restoreToCount(tileSave);
                     if (!presenting()) {

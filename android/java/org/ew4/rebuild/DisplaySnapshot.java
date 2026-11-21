@@ -4,7 +4,7 @@ import org.json.*;
 
 /** Reassembles immutable display rows; C++ remains the only game-state authority. */
 final class DisplaySnapshot {
-    private static final int TILE_FIELDS = 27;
+    private static final int TILE_FIELDS = 28;
     private long revision;
     private String session = "";
     private int width;

@@ -18,6 +18,22 @@ final class BattlefieldArt {
     private final AssetManager assets;
     private final JSONObject catalog;
     private final JSONObject atlasDensity;
+    private final RectF capBox = new RectF();
+    private final Path capPath = new Path();
+    private final Paint capInk = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final HashMap<String,CampaignInfantry> infantry = new HashMap<>();
+    CampaignInfantry infantryFigure(String country,int type,boolean world) throws JSONException,IOException {
+        if (!world || type<0 || type>2) return null;
+        JSONObject rosters=catalog.optJSONObject("campaignInfantry");
+        JSONObject layout=rosters==null ? null : rosters.optJSONObject(country);
+        if (layout==null || (layout.getBoolean("lineOnly") && type!=1)) return null;
+        CampaignInfantry figure=infantry.get(country);
+        if (figure==null) {
+            figure=new CampaignInfantry(bitmap("infantry-"+country),layout);
+            infantry.put(country,figure);
+        }
+        return figure;
+    }
     private final FieldTypography letters = new FieldTypography();
     final FieldChrome chrome;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -607,7 +623,9 @@ final class BattlefieldArt {
         return null;
     }
     private final HashMap<String,RectF> portraitBounds=new HashMap<>();
-    void formationPortrait(Canvas canvas, int army, int grade, String nation, RectF box) throws JSONException,IOException {
+    void formationPortrait(Canvas canvas, int army, int grade, String nation, RectF box,boolean world) throws JSONException,IOException {
+        CampaignInfantry figure=infantryFigure(nation,army,world);
+        if (figure!=null) { figure.portrait(canvas,army,grade,box); return; }
         JSONObject unit=unitDefinition(army,grade,nation);
         if (unit==null) throw new IOException("缺少编队模型 "+army+"/"+grade+"/"+nation);
         JSONObject clip=motion(unit,true,"ready");
@@ -615,11 +633,12 @@ final class BattlefieldArt {
         Animation sheet=animation(unit.getString("resource"));
         String name=clip.getString("name");
         int index=sheet.names.get(name);
-        String key=sheet.resource+"/"+name;
+        CampaignUniform kit=CampaignUniform.forArmy(nation,army);
+        String key=sheet.resource+"/"+name+"/"+kit;
         RectF bounds=portraitBounds.get(key);
         if (bounds==null) {
             bounds=new RectF();
-            sheet.measure(index,0,new Matrix(),bounds,0);
+            sheet.measure(index,0,new Matrix(),bounds,0,kit);
             if (bounds.isEmpty()) throw new IOException("编队图像为空 "+name);
             portraitBounds.put(key,bounds);
         }
@@ -628,7 +647,7 @@ final class BattlefieldArt {
         canvas.translate(box.centerX(),box.centerY());
         canvas.scale(fit,fit);
         canvas.translate(-bounds.centerX(),-bounds.centerY());
-        sheet.draw(canvas,index,0,1,0);
+        sheet.draw(canvas,index,0,1,0,kit);
         canvas.restoreToCount(saved);
     }
 
@@ -760,26 +779,39 @@ final class BattlefieldArt {
         return (long)Math.ceil(animation.lengths[index] * 1000d / animation.fps);
     }
     boolean unit(Canvas canvas, int[] tile, String country, long elapsed, float displayScale,
-                 float screenX, float screenY)
+                 float screenX, float screenY, boolean world)
         throws JSONException, IOException {
         // Compose enlarged formations at source resolution. Camera translation
         // must not generate a different cache entry for each fractional pixel.
         float scale = displayScale * .5f;
         return unit(canvas, tile, country, "ready", elapsed, Math.min(2,scale),
-                    screenX, screenY);
+                    screenX, screenY, world);
     }
     boolean unit(Canvas canvas, int[] tile, String country, String kind, long elapsed)
         throws JSONException, IOException {
-        return unit(canvas, tile, country, kind, elapsed, 0, 0, 0);
+        return unit(canvas, tile, country, kind, elapsed, 0, 0, 0, false);
+    }
+    boolean unit(Canvas canvas,int[] tile,String country,String kind,long elapsed,boolean world) throws JSONException,IOException {
+        return unit(canvas,tile,country,kind,elapsed,0,0,0,world);
     }
     private boolean unit(Canvas canvas, int[] tile, String country, String kind, long elapsed, float cachedScale,
-                         float screenX, float screenY)
+                         float screenX, float screenY,boolean world)
         throws JSONException, IOException {
         furniture.grounding(canvas,tile);
         boolean fixedFort=tile[17]>=18 && tile[17]<=21 && !embarked(tile);
         if (fixedFort) illustrations.emplacement(canvas,tile[17],false);
+        if (embarked(tile) && tile.length>27 && tile[27]!=0) {
+            furniture.lakeFerry(canvas,tile[19]!=0);
+            return true;
+        }
         if (embarked(tile))
             return sprite(canvas, "buildings", "transportship" + (tile[19] != 0 ? "1" : "2") + ".png", 0, 0);
+        CampaignInfantry figure=infantryFigure(country,tile[17],world);
+        if (figure!=null) {
+            figure.draw(canvas,tile[17],tile[18],tile[19]!=0,kind,elapsed,
+                        kind.equals("attack") ? effectTimeline(tile,country) : null);
+            return true;
+        }
         if (kind.equals("move"))
             kind = "ready";
         JSONObject unit = unitDefinition(tile, country);
@@ -804,6 +836,7 @@ final class BattlefieldArt {
         float frame = elapsed * animation.fps / 1000f;
         if (!kind.equals("ready"))
             frame = Math.min(frame, animation.lengths[index] - 1);
+        CampaignUniform kit=CampaignUniform.forArmy(country,tile[17]);
         int fortLayer=fixedFort ? settlements.beginFort(canvas) : -1;
         int saved = canvas.save();
         canvas.scale(.5f, .5f);
@@ -821,9 +854,9 @@ final class BattlefieldArt {
         phaseY -= (float)Math.floor(phaseY);
         if (cachedScale==1) {phaseX=0;phaseY=0;}
         if(cachedScale>0 && android.os.Build.VERSION.SDK_INT>=29 && canvas.isHardwareAccelerated()) {
-            animation.drawReadyNode(canvas,index,frame);
-        } else if(cachedScale<=0 || !animation.drawCached(canvas,index,frame,cachedScale,phaseX,phaseY)) {
-            animation.draw(canvas,index,frame,1,0);
+            animation.drawReadyNode(canvas,index,frame,kit);
+        } else if(cachedScale<=0 || !animation.drawCached(canvas,index,frame,cachedScale,phaseX,phaseY,kit)) {
+            animation.draw(canvas,index,frame,1,0,kit);
         }
         canvas.restoreToCount(saved);
         if (fixedFort) {
@@ -862,14 +895,15 @@ final class BattlefieldArt {
         }
     }
 
-    void unitStatus(Canvas canvas, int[] tile, int playerCountry, int playerGroup, boolean selected, boolean world)
+    void unitStatus(Canvas canvas, int[] tile, int playerCountry, int playerGroup, boolean selected, boolean world, String nation)
             throws JSONException, IOException {
         int saved = canvas.save();
         try {
             if (world) {
                 float scale = selected || tile[25] != 0 ? .96f : .82f;
                 canvas.scale(scale,scale,-20,15);
-
+                standardBounds.set(-40,15,-27,23);
+                flag(canvas,nation,standardBounds);
             }
             unitBadge(canvas,tile,playerCountry,playerGroup,world);
         } finally {
@@ -894,6 +928,7 @@ final class BattlefieldArt {
         final float[] originsX, originsY;
         final String[] spriteNames;
         final JSONArray[] spriteRects;
+        final boolean[] headgear;
 
         final class Element {
             final Matrix matrix = new Matrix();
@@ -941,6 +976,7 @@ final class BattlefieldArt {
             originsX = new float[count];
             originsY = new float[count];
             spriteNames = new String[count];
+            headgear = new boolean[count];
             spriteRects = new JSONArray[count];
             JSONObject atlas = catalog.getJSONObject("atlases").getJSONObject(resource);
             for (int i = 0; i < count; ++i) {
@@ -953,6 +989,7 @@ final class BattlefieldArt {
                 originsX[i] = (float)item.getDouble(1);
                 originsY[i] = (float)item.getDouble(2);
                 spriteNames[i] = name + ".png";
+                headgear[i] = CampaignUniform.headgear(name);
                 spriteRects[i] = atlas.optJSONArray(spriteNames[i]);
                 JSONArray rows = item.getJSONArray(5);
                 layers[i] = new Key[rows.length()][];
@@ -965,12 +1002,12 @@ final class BattlefieldArt {
             }
         }
 
-        private RenderNode[][] readyNodes;
+        private final EnumMap<CampaignUniform,RenderNode[][]> readyKits = new EnumMap<>(CampaignUniform.class);
         @android.annotation.TargetApi(29)
-        void drawReadyNode(Canvas canvas,int index,float time) throws JSONException,IOException {
+        void drawReadyNode(Canvas canvas,int index,float time,CampaignUniform kit) throws JSONException,IOException {
             int count=Math.max(1,lengths[index]);
             int frame=Math.max(0,(int)time%count);
-            if(readyNodes==null)readyNodes=new RenderNode[lengths.length][];
+            RenderNode[][] readyNodes=readyKits.computeIfAbsent(kit,k -> new RenderNode[lengths.length][]);
             if(readyNodes[index]==null)readyNodes[index]=new RenderNode[count];
             RenderNode node=readyNodes[index][frame];
             if(node==null || !node.hasDisplayList()){
@@ -980,21 +1017,21 @@ final class BattlefieldArt {
                 RecordingCanvas recording=node.beginRecording();
                 try {
                     recording.translate(256,256);
-                    draw(recording,index,frame,1,0);
+                    draw(recording,index,frame,1,0,kit);
                 } finally {node.endRecording();}
                 readyNodes[index][frame]=node;
             }
             canvas.drawRenderNode(node);
         }
-        boolean drawCached(Canvas canvas, int index, float time, float scale, float phaseX, float phaseY)
+        boolean drawCached(Canvas canvas, int index, float time, float scale, float phaseX, float phaseY, CampaignUniform kit)
             throws JSONException, IOException {
             int frame = Math.max(0, (int)time % Math.max(1, lengths[index]));
-            String key = resource + ":" + index + ":" + frame + ":" + Float.floatToIntBits(scale) +
+            String key = resource + ":" + kit + ":" + index + ":" + frame + ":" + Float.floatToIntBits(scale) +
                 ":" + Float.floatToIntBits(phaseX) + ":" + Float.floatToIntBits(phaseY);
             UnitFrame cached = unitFrames.get(key);
             if (cached == null) {
                 RectF bounds = new RectF();
-                measure(index, frame, new Matrix(), bounds, 0);
+                measure(index, frame, new Matrix(), bounds, 0, kit);
                 if (bounds.isEmpty())
                     return false;
                 // Compose at display resolution so fine parts undergo their
@@ -1012,7 +1049,7 @@ final class BattlefieldArt {
                 Canvas composed = new Canvas(bitmap);
                 composed.translate(phaseX - left, phaseY - top);
                 composed.scale(scale, scale);
-                draw(composed, index, frame, 1, 0);
+                draw(composed, index, frame, 1, 0, kit);
                 cached = new UnitFrame(bitmap, new RectF((left - phaseX) / scale, (top - phaseY) / scale,
                     (left + width - phaseX) / scale, (top + height - phaseY) / scale));
                 unitFrames.put(key, cached);
@@ -1021,7 +1058,7 @@ final class BattlefieldArt {
             return true;
         }
 
-        private void measure(int index, float time, Matrix parent, RectF bounds, int depth)
+        private void measure(int index, float time, Matrix parent, RectF bounds, int depth, CampaignUniform kit)
             throws JSONException, IOException {
             if (depth > 32)
                 throw new IOException("Animation recursion: " + resource);
@@ -1047,6 +1084,7 @@ final class BattlefieldArt {
                         if (rect != null) {
                             RectF part = new RectF(originsX[index], originsY[index],
                                 originsX[index] + rect.getInt(2), originsY[index] + rect.getInt(3));
+                            if (kit!=CampaignUniform.STOCK && headgear[index]) kit.headBounds(part);
                             transform.mapRect(part);
                             bounds.union(part);
                         }
@@ -1054,7 +1092,7 @@ final class BattlefieldArt {
                         float childTime = element.mode == 2 ? element.start : frame - chosen.frame + element.start;
                         if (element.mode == 1)
                             childTime = Math.min(childTime, lengths[child] - 1);
-                        measure(child, childTime, transform, bounds, depth + 1);
+                        measure(child, childTime, transform, bounds, depth + 1, kit);
                     }
                 }
             }
@@ -1063,7 +1101,7 @@ final class BattlefieldArt {
         // Definitions and transform matrices are immutable. Decode them once
         // on the loading worker instead of allocating a Matrix and float array
         // for every part of every visible unit on every rendered frame.
-        void draw(Canvas canvas, int index, float time, float alpha, int depth) throws JSONException, IOException {
+        void draw(Canvas canvas, int index, float time, float alpha, int depth, CampaignUniform kit) throws JSONException, IOException {
             if (depth > 32)
                 throw new IOException("Animation recursion: " + resource);
             int length = Math.max(1, lengths[index]);
@@ -1086,7 +1124,14 @@ final class BattlefieldArt {
                     float childAlpha = alpha * element.alpha;
                     if (child == -1) {
                         JSONArray rect = spriteRects[index];
-                        if (rect != null)
+                        if (rect != null && kit!=CampaignUniform.STOCK && headgear[index]) {
+                            float x=originsX[index], y=originsY[index];
+                            capBox.set(x,y,x+rect.getInt(2),y+rect.getInt(3));
+                            kit.headBounds(capBox);
+                            int layer=childAlpha<1 ? canvas.saveLayerAlpha(capBox,(int)(255*childAlpha)) : -1;
+                            kit.drawCap(canvas,capBox,capInk,capPath);
+                            if (layer>=0) canvas.restoreToCount(layer);
+                        } else if (rect != null)
                             sprite(canvas, resource, rect, originsX[index], originsY[index], childAlpha);
                         else
                             missing(resource + ":" + spriteNames[index]);
@@ -1094,7 +1139,7 @@ final class BattlefieldArt {
                         float childTime = element.mode == 2 ? element.start : frame - chosen.frame + element.start;
                         if (element.mode == 1)
                             childTime = Math.min(childTime, lengths[child] - 1);
-                        draw(canvas, child, childTime, childAlpha, depth + 1);
+                        draw(canvas, child, childTime, childAlpha, depth + 1, kit);
                     }
                     canvas.restoreToCount(saved);
                 }

@@ -59,3 +59,25 @@
 ## 矢量制版
 
 首批六张生成原画分为 25 份可独立编辑的 SVG：主菜单扉画 1 份、城镇 18 份、地图纹样 4 份、军令册封面与帆舰版画 2 份。每份 SVG 由实心色块及曲线路径构成。城镇在构建中转换为 Android VectorDrawable，由战场按镜头比例绘制。地理底图和大面积界面底图使用从这些矢量稿导出的纹样与印版，运行时与地理数据、国界、文字和点击区域组合。修改 SVG 后可执行 python tools/campaign_print_assets.py --render 重新制版。普通构建验证矢量稿和制版产物的内容摘要。
+
+## 1805 年的军马、河岸与部队服饰
+
+开局新增七处能补充军马的地点。英国豪恩斯洛是 1793 年设立的骑兵营，西班牙科尔多瓦是皇家马厩，普鲁士特拉克嫩、葡萄牙阿尔特、瑞典斯特伦斯霍尔姆是马匹繁育机构。清朝察哈尔是跨越大片土地的官牧区，日本盛冈藩的御野包括多处牧场。地图将一处机构或一组牧场压缩到一个可操作格。等级是游戏折算，史料只支持机构的年代、地点和职能。[Historic England 豪恩斯洛考古区报告](https://historicengland.org.uk/content/docs/planning/apa-hounslow-2023-pdf/) · [科尔多瓦市旅游部门](https://www.turismodecordoba.org/caballerizas-reales/) · [特拉克嫩协会](https://www.trakehner-verband.de/verband/jubilaeumsjahr/mythos-der-elchschaufel/) · [Alter Real](https://alterreal.pt/quem-somos/) · [瑞典国家房地产局](https://www.sfv.se/vara-fastigheter/sverige/vastmanlands-lan/stromsholms-ridskola) · [察哈尔牧政研究](https://austriaca.at/0xc1aa500e_0x001e1cff.pdf) · [岩手县立图书馆](https://www.library.pref.iwate.jp/kids/kids_kyoudo/kyoudo_06.pdf)
+
+法国勒潘马场在革命期间停办，1806 年重开，因此未作为 1805 年新设点。缺少已建模马场的国家仍可用国库资金改革陆军组织，再从本国城市单独付费征募初级轻骑。马场可以供应更高等级的骑兵。按照 MDA 将机制与玩家体验联系起来，这里用三种实际操作检验战略选择：把同一笔预算用于改革、直接在已有马场补充骑兵，或继续购买步兵。设施的历史存在、设施等级和规则价格分别记录。[勒潘国家马场教学档案](https://www.haras-national-du-pin.com/userfiles/fiches_pedago_4eme_3eme_hnp.pdf) · [Hunicke、LeBlanc、Zubek，MDA](https://users.cs.northwestern.edu/~hunicke/pubs/MDA.pdf)
+
+河网从 Natural Earth 河流中心线投影到相邻陆格之间，沿用原有的渡河停步规则。另取较详细的永定河、伏尔塔瓦河。黄河下游按 1855 年北徙前经徐州、清口、云梯关的南道概括。卢沟桥只匹配永定河的河岸边，巴黎新桥匹配塞纳河，伦敦桥匹配泰晤士河。数字表示地图规则边的覆盖程度。地形以高程起伏、已定位的农业区及有名称的草原修正，全球 1805 年林地范围还有待考证。[Natural Earth 1:50m](https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-rivers-lake-centerlines/) · [Natural Earth 1:10m](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-rivers-lake-centerlines/) · [淮安地方史资料](https://zx.huaian.gov.cn/col/14169_262675/art/17619264/1763431376876EdbHABVd.html) · [北京丰台卢沟桥史](https://www.bjft.gov.cn/fengtaibao/html/2023-03/03/content_9505_15862436.htm) · [伦敦博物馆桥史](https://www.londonmuseum.org.uk/collections/london-stories/london-bridge/) · [巴黎市政桥名档案](https://opendata.paris.fr/explore/dataset/denominations-emprises-voies-actuelles/table/?q=Pont+Neuf)
+
+### 1805 年战场步兵的造型依据
+
+游戏为下列八支军队绘制整身待命、迈步、换步、举枪四个姿势。图像为依据资料生成并整理的游戏美术。一个兵模代表一个有据可查的装束实例。队列人数、人物比例和动作衔接按六角格的显示尺度调整。
+
+| 游戏部队 | 轮廓与考据依据 |
+| --- | --- |
+| 大清普通步兵 | William Alexander 在使团访华期间观察的舟山兵，宽檐斗笠、长衣、宽裤和裹腿在站立和迈步时均可辨认。该例用于普通步兵，八旗和地方营伍另有不同装束。[Wellcome Collection，L0051929](https://wellcomecollection.org/works/rxhmdn7a) · [《The Costume of China》，1805](https://www.fulcrum.org/concern/file_sets/zk51vk26r) |
+| 海地普通步兵 | Rainsford 1805 年著作卷首 Barlow 版画右侧的士兵，取短军衣、浅色裤、深护腿、帽饰与羽饰。原版画为单色，军衣与饰边配色属美术推定。[原书卷首图，第 12 页](https://www.haiti-now.org/wp-content/uploads/2017/05/1805-An-historical-account-of-the-black-empire-of-Hayti-comprehending-a-view-of-the-principal-transactions-in-the-revolution-of-Saint-Domingo-with-its-antient-and-modern-state.-Part-1.pdf#page=12) · [美国国会图书馆书目](https://www.loc.gov/item/02012395/) |
+| 法国、英国线列步兵 | 法国采用改用筒帽前的双角帽、蓝上衣和浅色翻襟。英国采用红上衣、白色交叉背带和当期的直筒高帽。两国分别绘制队服、全身轮廓和动作。[法国陆军博物馆](https://actualites.musee-armee.fr/evenements/le-campement-de-la-grande-armee-episode-1-sequiper/) · [Fondation Napoléon](https://www.napoleon.org/histoire-des-2-empires/articles/le-paquetage-du-fantassin-napoleonien) · [Fort York 关于英军步兵帽的考证](https://fortyorkfoundation.ca/newsletter/to-top-it-all-off-british-line-infantry-headdress-in-the-war-of-1812/) |
+| 奥地利、巴伐利亚线列步兵 | 奥地利选德语区线列步兵的白军衣和 1798 式带脊头盔。巴伐利亚用浅蓝军衣及 1800 年开始装备的 Raupenhelm，省略 1806 年王国徽章。[德国国家博物馆 W1531](https://19jh.gnm.de/wisski/navigate/5093/view) · [Baird 关于奥军的博士论文](https://etheses.whiterose.ac.uk/id/eprint/31909/1/Baird_204038989_ThesisClean.pdf) · [巴伐利亚陆军博物馆](https://www.armeemuseum.de/en/180-objekt-raupenhelm.html) |
+| 德川幕府、朝鲜王朝普通步兵 | 江户枪足轻采用浅阵笠、轻甲和草鞋。朝鲜士兵取普通军人的低檐毡帽、长褂、束带和窄袖。服饰的形制据馆藏及研究，军衣配色作棋盘尺度概括。[大都会艺术博物馆阵笠 2018.833.15](https://www.metmuseum.org/art/collection/search/27593) · [韩国国立民俗博物馆](https://folkency.nfm.go.kr/en/topic/detail/7033) · [据 1790 年《军服图》研究朝鲜后期士兵服饰](https://kci.go.kr/kciportal/landing/article.kci?arti_id=ART002424241) |
+
+马拉塔轻骑与旁遮普精锐骑兵沿用原有骑乘动作，分别绘制营地骑手的缠巾和 Akali 的高裹深蓝头巾。地图的小旗始终显示部队实际所属国家。[James Forbes 骑手图，耶鲁馆藏目录](https://ead-pdfs.library.yale.edu/11734.pdf) · [Anglo Sikh Museum](https://www.anglosikhmuseum.com/akali-turban/)

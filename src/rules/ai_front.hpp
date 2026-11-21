@@ -3,6 +3,7 @@
 #include "rules/battle_outcome.hpp"
 
 namespace ew4::rules {
+int nearest_sector(const HexGrid& grid, const std::vector<int>& centers, int tile);
 void review_front(CombatSnapshot& board, const CombatDefinitions& definitions,
                   const BattleRulesContext& battle, int country);
 std::optional<AiPlan> front_development(const CombatSnapshot& board, const CombatDefinitions& defs,

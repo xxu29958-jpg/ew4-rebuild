@@ -22,6 +22,8 @@ final class BattlePresentation {
     private final long attackTime, counterTime;
     private final long[] actorClips, receiverClips;
     private final JSONArray damage, captured;
+    private boolean aimCounter;
+    private int[] counterFormation;
     private final FieldMotion.Track track;
     private final FieldMotion.Shot shot, returnShot;
     private final long launch, counterLaunch;
@@ -60,6 +62,14 @@ final class BattlePresentation {
         damage = event.optJSONArray("damage");
         actorNation = countries.optString(Integer.toString(actor[2]));
         receiverNation = receiver.length == 0 ? "" : countries.optString(Integer.toString(receiver[2]));
+        if (!moving && world && x(source)!=x(target)) {
+            int direction=x(target)>x(source) ? 1 : 0;
+            if (art.infantryFigure(actorNation,actor[17],world)!=null)
+                actor[19]=direction;
+            aimCounter=counter && art.infantryFigure(receiverNation,receiver[17],world)!=null;
+            if (aimCounter)
+                receiver[19]=1-direction;
+        }
         if (moving && (path.length < 2 || path[0] != source || path[path.length - 1] != target))
             throw new JSONException("Committed movement has an invalid presentation path");
         actorClips = moving ? new long[3] : clips(actor, actorNation);
@@ -143,13 +153,13 @@ final class BattlePresentation {
                 }
             }
         }
-        art.unit(canvas, unit, nation, kind, frameTime);
+        art.unit(canvas, unit, nation, kind, frameTime, world);
         if (track!=null && moving && time>=0 && unit[1]==1) {
             int color=unit[2]==playerCountry ? 0xff80b6db : unit[3]==playerGroup ? 0xffa2c49b : 0xffdd8271;
             pennant.draw(canvas,time,roll,unit[19]!=0 ? 1 : -1,color);
         }
         canvas.restoreToCount(model);
-        art.unitStatus(canvas, unit, playerCountry, playerGroup, false, world);
+        art.unitStatus(canvas, unit, playerCountry, playerGroup, false, world, nation);
         canvas.restoreToCount(saved);
     }
 
@@ -223,7 +233,15 @@ final class BattlePresentation {
                     recoil+=direction*10*(float)Math.sin(Math.PI*retreat);
                 }
             }
-            drawUnit(canvas, elapsed >= attackTime && receiverAlive ? finalReceiver : receiver,
+            int[] displayed=elapsed>=attackTime && receiverAlive ? finalReceiver : receiver;
+            if (aimCounter && displayed==finalReceiver && elapsed<defenderResolved && displayed[19]!=receiver[19]) {
+                if (counterFormation==null) {
+                    counterFormation=displayed.clone();
+                    counterFormation[19]=receiver[19];
+                }
+                displayed=counterFormation;
+            }
+            drawUnit(canvas, displayed,
                      receiverNation, x(target)+recoil, y(target), counter ? elapsed - attackTime : -1,
                      counter ? receiverClips : null, playerCountry, playerGroup);
         }

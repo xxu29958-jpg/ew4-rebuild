@@ -93,7 +93,7 @@ final class BattleInspection extends Dialog {
                 " 编队 " + (grade + 1) + " 兵力上限 " + unit.getInt("maximumStrength") +
                 " 耗粮 " + unit.getInt("consumption") + " 射程 " + unit.getInt("range") +
                 " 基础移动 " + unit.getInt("movement");
-            add(description, 2, 30, 325, 155, true, c -> drawUnit(c, unit, type, grade), null);
+            add(description, 2, 30, 325, 155, true, c -> drawUnit(c, unit, type, grade, WorldConquestMenu.isWorld(state.optString("session"))), null);
             JSONArray commander = unit.optJSONArray("commander");
             if (commander != null) {
                 int id = commander.getInt(0);
@@ -106,8 +106,8 @@ final class BattleInspection extends Dialog {
         setContentView(panel);
     }
 
-    private void drawUnit(Canvas c, JSONObject unit, int type, int grade) throws Exception {
-        art.formationPortrait(c,type,grade,unit.getString("armyCountry"),new RectF(7,8,71,54));
+    private void drawUnit(Canvas c, JSONObject unit, int type, int grade, boolean world) throws Exception {
+        art.formationPortrait(c,type,grade,unit.getString("armyCountry"),new RectF(7,8,71,54),world);
         int tint = grade == 0 ? Color.rgb(100, 100, 100) : grade == 1 ? Color.rgb(47, 110, 149) : Color.rgb(65, 139, 56);
         art.uiTinted(c, "build_frame.png", new RectF(3, 6, 75, 71), tint);
         String marker = art.technologyIcon(type).replace("recruit_", "recruitmarker_").replace("build_", "buildmarker_");

@@ -500,6 +500,17 @@ def stage_presentation(source, target, additional_visuals=None):
         metadata['worldPoliticalNames']={tag:briefing.split(' · ')[0] for tag,_,_,briefing in COUNTRIES}
     from restore_miniatures import package
     package(source,target,metadata,record)
+    if additional_visuals:
+        figures=Path(__file__).resolve().parents[1]/"artwork/campaign-field/figures"
+        metadata["campaignInfantry"]={}
+        for country in ("chi","hai","fra","gbr","aus","bav","jap","kor"):
+            layout=json.loads((figures/(country+".json")).read_text(encoding="ascii"))
+            layout["lineOnly"]=country in ("fra","gbr","aus","bav")
+            metadata["campaignInfantry"][country]=layout
+            for extension in (".json",".png"):
+                path=figures/(country+extension)
+                inputs["project/artwork/campaign-field/figures/"+path.name]=hashlib.sha256(path.read_bytes()).hexdigest()
+            shutil.copyfile(figures/(country+".png"),target/("infantry-"+country+".png"))
     landmarks=Path(__file__).resolve().parents[1]/"artwork/campaign-field/landmarks.png"
     capitals=landmarks.with_name("capitals.png")
     shutil.copyfile(capitals,target/"field-capitals.png")

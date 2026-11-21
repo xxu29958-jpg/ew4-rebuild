@@ -1,4 +1,5 @@
 #include "rules/ai_production.hpp"
+#include <algorithm>
 
 namespace ew4::rules {
 AiProductionAvailability ai_production_availability(const CombatSnapshot& position,
@@ -13,6 +14,7 @@ AiProductionAvailability ai_production_availability(const CombatSnapshot& positi
         if (building!=255) {
             if (building>=0 && building<=3 && (!unit || (unit->movement>0 && unit->morale!=-3))) {
                 const auto& recruits=definitions.construction_recruits.at(building).at(tile.construction->level-1);
+                if (city_remounts(country,tile)) result.recruitment[6] = std::max(result.recruitment[6],0);
                 for (const auto& recruit : recruits) {
                     const int type=recruit.army_type;
                     const bool belongs=(building==0 && type>=0 && type<=5) || (building==1 && type>=10 && type<=13)

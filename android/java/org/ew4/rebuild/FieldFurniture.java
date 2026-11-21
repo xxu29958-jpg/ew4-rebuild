@@ -12,6 +12,22 @@ final class FieldFurniture {
         if (t[9] == 3 || (t[9] == 0 && t[10] >= 2)) return 2;
         return 1;
     }
+    void lakeFerry(Canvas canvas, boolean facingRight) {
+        int save=canvas.save();
+        if (!facingRight) canvas.scale(-1,1);
+        Path hull=new Path();
+        hull.moveTo(-18,-2); hull.quadTo(-12,7,10,6); hull.lineTo(20,-3);
+        hull.quadTo(1,1,-18,-2); hull.close();
+        ink.setStyle(Paint.Style.FILL); ink.setColor(0xff503c2d); canvas.drawPath(hull,ink);
+        ink.setStrokeCap(Paint.Cap.ROUND);ink.setStrokeWidth(2.2f);ink.setColor(0xffb99d64);
+        canvas.drawLine(-15,-2,17,-3,ink);
+        for (int x=-8;x<=8;x+=8) {
+            ink.setColor(0xff344b5b);canvas.drawRoundRect(x-2,-8,x+2,-2,1,1,ink);
+            ink.setColor(0xffcfb58e);canvas.drawCircle(x,-9,1.7f,ink);
+            ink.setColor(0xff9e8358);canvas.drawLine(x+1,-4,x+8,8,ink);
+        }
+        canvas.restoreToCount(save);
+    }
     void contact(Canvas c,float x,float y,float w,float h) {
         int save=c.save(); c.translate(x,y); c.scale(w,h);
         ink.setStyle(Paint.Style.FILL); ink.setColor(Color.WHITE); ink.setShader(shade);

@@ -179,6 +179,29 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         header=wait(f"第 1 回合 {country} ",prefix=True,player=True,opening=True)[0]
         print("Opening notice acknowledged, player controls ready:",header,flush=True)
 
+    def record_militia(country, quote):
+        # Crop bounds come from the real recruit control. The inset excludes the
+        # card border, grade, treasury and price, which can differ by country.
+        left, top, right, bottom = map(int,re.findall(r"-?\d+",quote[1].get("bounds")))
+        sx,sy = (right-left)/72,(bottom-top)/65
+        area = [round(left+7*sx),round(top+4*sy),round(left+57*sx),round(top+51*sy)]
+        (evidence/(country+"-muster.png")).write_bytes(adb("exec-out","screencap","-p"))
+        (evidence/(country+"-muster.json")).write_text(json.dumps({"offer":quote[0],"portrait":area},
+            ensure_ascii=False),encoding="utf8")
+        raw=adb("exec-out","screencap")
+        width,height,fmt=struct.unpack_from("<3I",raw)
+        start=len(raw)-width*height*4
+        if fmt not in (1,2) or start not in (12,16):
+            raise RuntimeError(f"Unsupported Android screenshot {width}x{height} format {fmt}, header {start}")
+        sample=bytearray()
+        for row in range(48):
+            y=int(area[1]+(row+.5)*(area[3]-area[1])/48)
+            for col in range(48):
+                x=int(area[0]+(col+.5)*(area[2]-area[0])/48)
+                pixel=start+4*(y*width+x)
+                sample.extend(raw[pixel:pixel+3])
+        (evidence/(country+"-muster.rgb")).write_bytes(sample)
+
     def verify_field(name):
         wait(HUD)
         wait("战场地图", prefix=True)
@@ -238,6 +261,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         tap(wait("地块 20992 莱凯 建筑",prefix=True))
         tap(wait("招募步兵"))
         quote=wait("民兵 编队 1 金币 ",prefix=True)
+        record_militia("haiti",quote)
         price=re.search(r"金币 (\d+) 工业 (\d+)",quote[0])
         if not price:
             raise RuntimeError("Missing militia quotation: "+quote[0])
@@ -269,6 +293,10 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         tap(wait("守住 广州"))
         expected_notice="你的回合 第 1 回合 经济 195 工业 75 粮食补给 490 消耗 0"
         deploy_world("大清")
+        tap(wait("地块 19408 梧州 建筑",prefix=True))
+        tap(wait("招募步兵"))
+        record_militia("qing",wait("民兵 编队 1 金币 ",prefix=True))
+        tap(wait("关闭招募部队"))
         tap(wait("地块 19410 ",prefix=True))
         created=world_slots()-previous_slots
         if len(created)!=1:
@@ -297,7 +325,55 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         tap(wait("国家发展"))
         wait("海军与远洋运输改革  1级",prefix=True)
         (evidence/"qing-development.png").write_bytes(adb("exec-out","screencap","-p"))
+        tap(wait("行政与战时动员改革  0级",prefix=True))
+        wait("第 1 回合 大清 金币 45 工业 25 粮食 490 玩家回合",prefix=True)
+        tap(wait("地块 19410 ",prefix=True))
+        tap(wait("城市军需与部队配发"))
+        tap(wait("国家发展"))
+        wait("行政与战时动员改革  1级",prefix=True)
         print("Qing naval development paid, saved and available after cold resume", flush=True)
+        adb("shell","am","force-stop",PACKAGE)
+        enter_world()
+        tap(wait("读取世界征服"))
+        tap(wait("继续 · ",prefix=True))
+        wait("第 1 回合 大清 金币 45 工业 25 粮食 490 玩家回合",prefix=True)
+        process=adb("shell","pidof",PACKAGE).decode().strip()
+        for kind,source,destination,hint in (("move",19410,19628,"可移动"),("attack",19628,19844,"可攻击")):
+            choice=wait(f"地块 {destination} ",prefix=True)
+            if hint not in choice[0]:
+                tap(wait(f"地块 {source} ",prefix=True))
+                choice=wait(f"地块 {destination} ",prefix=True)
+            if hint not in choice[0]:
+                raise RuntimeError(f"The Qing formation cannot {kind} here: {choice[0]}")
+            snapshot_save(qing_slot,kind+"-before")
+            remote=f"/data/local/tmp/ew4-qing-{kind}-{time.time_ns()}.mp4"
+            recording=subprocess.Popen(["adb","-s",serial,"shell","screenrecord","--size","960x540","--time-limit","10",remote])
+            try:
+                time.sleep(1)
+                tap(choice)
+                signature=f'"kind":"{kind}","source":{source},"target":{destination}'
+                sequence=None
+                for _ in range(180):
+                    log=game_events(process)
+                    if sequence is None:
+                        line=next((s for s in log.splitlines() if signature in s),None)
+                        if line:
+                            sequence=json.loads(line[line.index("{"):])["sequence"]
+                    if sequence is not None and f"finished sequence={sequence}" in log:
+                        break
+                    time.sleep(.3)
+                else:
+                    raise RuntimeError(f"Qing {kind} did not complete on the battlefield")
+                snapshot_save(qing_slot,kind+"-after")
+                recording.wait(timeout=25)
+                if recording.returncode:
+                    raise RuntimeError(f"Android could not record the Qing {kind}")
+                adb("pull",remote,str(evidence/("qing-"+kind+".mp4")))
+            finally:
+                if recording.poll() is None:
+                    recording.terminate()
+                    recording.wait(timeout=10)
+        print("The Guangzhou infantry marched to the delta and exchanged fire with the British fleet",flush=True)
         return
     if not france_only:
         tap(wait("英国"))
@@ -510,6 +586,19 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--compare-muster":
+        # Both screenshots come from independent first-turn campaigns on the
+        # same device. Compare just the troops, excluding flags, text and cost.
+        a,b=(Path(file).read_bytes() for file in sys.argv[2:4])
+        if len(a)!=48*48*3 or len(b)!=len(a):
+            raise ValueError("Incomplete first-grade militia portraits")
+        for name,start,end in (("head and shoulders",0,24),("coat and trousers",24,48)):
+            pairs=[max(abs(a[i+c]-b[i+c]) for c in range(3)) for i in range(start*48*3,end*48*3,3)]
+            changed=sum(delta>24 for delta in pairs)
+            if changed < len(pairs)*.035:
+                raise ValueError(f"Qing and Haitian militia have indistinguishable {name}: {changed}/{len(pairs)} pixels")
+            print(f"Visible difference in {name}: {changed}/{len(pairs)}")
+        sys.exit(0)
     evidence=Path(sys.argv[3])
     verify(sys.argv[1],Path(sys.argv[2]),evidence,"--supply" in sys.argv[4:],
            "--field-report" in sys.argv[4:],"--record" in sys.argv[4:],

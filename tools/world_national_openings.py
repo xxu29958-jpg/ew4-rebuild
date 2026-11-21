@@ -25,20 +25,20 @@ class NationalStart:
     architecture: str = "european"
 
 
-def infantry(lon,lat):
-    return Deployment(lon,lat,Regular(1))
+def infantry(lon,lat,commander=None):
+    return Deployment(lon,lat,Regular(1,commander=commander))
 
 
-def cavalry(lon,lat):
-    return Deployment(lon,lat,Regular(6))
+def cavalry(lon,lat,commander=None):
+    return Deployment(lon,lat,Regular(6,commander=commander))
 
 
-def artillery(lon,lat):
-    return Deployment(lon,lat,Regular(10))
+def artillery(lon,lat,commander=None):
+    return Deployment(lon,lat,Regular(10,commander=commander))
 
 
-def frigate(lon,lat):
-    return Deployment(lon,lat,Regular(15,0))
+def frigate(lon,lat,commander=None):
+    return Deployment(lon,lat,Regular(15,0,commander=commander))
 
 
 def marines(lon,lat):
@@ -49,19 +49,19 @@ STARTS = (
     NationalStart("koi",11,"意大利王国",1,"italy","#759664",(145, 65, 305),"从波河平原向亚得里亚海沿岸推进",
         (("米兰",9.19,45.46),("博洛尼亚",11.34,44.49),("曼托瓦",10.79,45.16)),("罗马","安科纳"),
         (("波河中游农田",10.4,45.04),("伦巴第稻田",8.9,45.27)),
-        (infantry(11.35,44.49),artillery(11.6,44.28),cavalry(10.2,45.03),infantry(9.19,45.46))),
+        (infantry(11.35,44.49),artillery(11.6,44.28),cavalry(10.2,45.03),infantry(9.19,45.46,"Eugene"))),
     NationalStart("bav",12,"巴伐利亚",1,"danube","#6ba5bd",(115, 55, 280),"用多瑙河沿岸粮仓支援东进",
         (("慕尼黑",11.58,48.14),("因戈尔施塔特",11.42,48.77),("兰茨胡特",12.15,48.54)),("乌尔姆","维也纳"),
         (("伊萨尔河农庄",11.85,48.4),("多瑙河谷农庄",12.63,48.88)),
-        (infantry(11.67,48.05),artillery(12.05,48.25),cavalry(11.21,48.55))),
+        (infantry(11.67,48.05,"Deroy"),artillery(12.05,48.25),cavalry(11.21,48.55,"Wrede"))),
     NationalStart("den",14,"丹麦—挪威",1,"baltic","#ad6075",(150, 60, 285),"用舰队控制松德海峡",
         (("哥本哈根",12.57,55.68),("克里斯蒂安尼亚",10.75,59.91),("奥胡斯",10.20,56.16)),("哥德堡","斯德哥尔摩"),
         (("西兰岛农田",11.82,55.44),("日德兰农田",9.35,56.17)),
-        (frigate(12.65,55.9),marines(12.35,56.0),infantry(12.57,55.68),infantry(10.75,59.91))),
+        (frigate(12.65,55.9,"Fischer"),marines(12.35,56.0),infantry(12.57,55.68),infantry(10.75,59.91))),
     NationalStart("nap",15,"那不勒斯王国",2,"italy","#a18abd",(135, 50, 300),"以西西里为后方，争夺半岛港口",
         (("那不勒斯",14.27,40.85),("巴勒莫",13.36,38.12),("巴里",16.87,41.12)),("博洛尼亚","曼托瓦"),
         (("坎帕尼亚农田",14.35,41.03),("普利亚农田",15.62,41.31)),
-        (frigate(13.9,40.85),marines(13.7,40.9),infantry(14.27,40.85),artillery(13.36,38.12))),
+        (frigate(13.9,40.85),marines(13.7,40.9),infantry(14.27,40.85,"Nunziante"),artillery(13.36,38.12))),
     NationalStart("che",16,"瑞士邦联",1,"danube","#b86e65",(95, 60, 245),"守住高原城镇，向东控制山口",
         (("伯尔尼",7.45,46.95),("苏黎世",8.54,47.38),("卢塞恩",8.31,47.05)),("乌尔姆","布尔诺"),
         (("阿勒河谷农田",7.24,47.04),("图尔高农田",9.05,47.55)),
@@ -69,11 +69,11 @@ STARTS = (
     NationalStart("per",18,"恺加波斯",2,"persia","#947aaf",(135, 55, 330),"从扎格罗斯山口进入两河流域",
         (("德黑兰",51.39,35.69),("伊斯法罕",51.68,32.65),("大不里士",46.29,38.08)),("巴格达","大马士革"),
         (("加兹温农田",50.0,36.25),("扎因代河农田",51.52,32.53)),
-        (cavalry(45.63,34.47),infantry(46.2,34.3),artillery(47.1,34.3),infantry(51.39,35.69)),"persian"),
+        (cavalry(45.63,34.47,"Mirza"),infantry(46.2,34.3),artillery(47.1,34.3),infantry(51.39,35.69)),"persian"),
     NationalStart("mar",19,"摩洛哥",2,"atlantic","#ae725b",(105, 40, 275),"从直布罗陀南岸牵制伊比利亚舰队",
         (("非斯",-5.0,34.04),("马拉喀什",-8.0,31.63),("丹吉尔",-5.81,35.77)),("加的斯","塞维利亚"),
         (("塞布河农田",-5.6,34.44),("豪兹平原农田",-7.84,31.53)),
-        (frigate(-5.72,35.96),marines(-5.99,35.93),cavalry(-5.65,35.58),infantry(-5.0,34.04)),"maghreb"),
+        (frigate(-5.72,35.96),marines(-5.99,35.93),cavalry(-5.65,35.58),infantry(-5.0,34.04,"Slimane")),"maghreb"),
     NationalStart("jap",20,"德川幕府",2,"pacific","#b97686",(165, 85, 355),"从九州出航，控制对马海峡",
         (("江户",139.75,35.68),("大坂",135.5,34.68),("长崎",129.87,32.75)),("釜山","汉城"),
         (("关东农田",139.65,36.11),("筑后农田",130.48,33.22)),
@@ -97,7 +97,7 @@ STARTS = (
     NationalStart("egy",27,"埃及行省",2,"nile","#c1a46c",(130, 50, 400),"以尼罗河粮仓支持东地中海作战",
         (("开罗",31.24,30.04),("亚历山大港",29.91,31.2),("达米埃塔",31.81,31.42)),("大马士革","阿勒颇"),
         (("尼罗河三角洲农田",30.95,30.81),("法尤姆农田",30.84,29.31)),
-        (infantry(32.31,31.05),cavalry(33.71,31.06),artillery(31.24,30.04),frigate(30.1,31.65)),"ottoman"),
+        (infantry(32.31,31.05),cavalry(33.71,31.06),artillery(31.24,30.04,"Mehemet.A"),frigate(30.1,31.65)),"ottoman"),
     NationalStart("alg",28,"阿尔及尔摄政",1,"maghreb","#9d8163",(120, 40, 250),"从奥兰出击，争夺马格里布沿岸据点",
         (("阿尔及尔",3.06,36.75),("奥兰",-0.64,35.7),("君士坦丁",6.61,36.37)),("非斯","丹吉尔"),
         (("米提贾农田",2.8,36.52),("谢利夫河谷农田",1.33,36.15)),

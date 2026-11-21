@@ -203,7 +203,8 @@ struct ProductionPlanner {
     }
     std::optional<int> recruit_card(int target, bool navy) {
         const auto& tile = position.tiles.at(target);
-        const auto& recruits = definitions.construction_recruits.at(tile.construction->type).at(tile.construction->level - 1);
+        auto recruits = definitions.construction_recruits.at(tile.construction->type).at(tile.construction->level - 1);
+        if (city_remounts(country(),tile)) recruits.push_back({6,0});
         std::vector<int> candidates;
         for (const auto& recruit : recruits) {
             if (country().army_technology.at(recruit.army_type) < 0) continue;
