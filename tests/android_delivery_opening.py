@@ -1,4 +1,5 @@
 """Play and resume a British 1805 opening on the delivery job's fresh AVD."""
+import hashlib
 import re
 import subprocess
 import sys
@@ -7,7 +8,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 PACKAGE = "org.ew4.rebuild"
-HUD = "第 1 回合 英国 金币 260 工业 115 粮食 400 玩家回合"
+HUD = "第 1 回合 大不列颠 金币 260 工业 115 粮食 400 玩家回合"
 
 
 def verify(serial, apk, evidence):
@@ -27,7 +28,13 @@ def verify(serial, apk, evidence):
             if start >= 0 and end >= start:
                 xml = raw[start:end + len(b"</hierarchy>")]
                 (evidence / "last-window.xml").write_bytes(xml)
-                nodes = [node for node in ET.fromstring(xml).iter("node") if node.get("package") == PACKAGE]
+                window = list(ET.fromstring(xml).iter("node"))
+                # A fresh English AVD shows Android's immersive-mode introduction once.
+                system = {node.get("text"): node for node in window if node.get("package") == "com.android.systemui"}
+                if "Viewing full screen" in system and "Got it" in system:
+                    tap(("Got it", system["Got it"]))
+                    continue
+                nodes = [node for node in window if node.get("package") == PACKAGE]
                 visible = [(node.get("content-desc") or node.get("text") or "", node) for node in nodes]
                 for label in labels:
                     for actual, node in visible:
@@ -59,7 +66,12 @@ def verify(serial, apk, evidence):
         (evidence / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
         print(f"{name}: {HUD}", flush=True)
 
-    print(adb("install", str(apk)).decode(), flush=True)
+    print(adb("install", "-r", str(apk)).decode(), flush=True)
+    installed = adb("shell", "pm", "path", PACKAGE).decode().strip().removeprefix("package:")
+    installed_hash = adb("shell", "sha256sum", installed).decode().split()[0]
+    with apk.open("rb") as stream:
+        if installed_hash != hashlib.file_digest(stream, "sha256").hexdigest():
+            raise RuntimeError("Installed package differs from the signed candidate")
     activity = adb("shell", "cmd", "package", "resolve-activity", "--brief", PACKAGE).decode()
     if PACKAGE + "/.MainActivity" not in activity:
         raise RuntimeError("Installed APK has no launchable MainActivity: " + activity)
