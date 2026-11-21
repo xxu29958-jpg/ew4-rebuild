@@ -26,6 +26,13 @@ compare_command() {
     build/ew4-playthrough compare-world-command qualification "$evidence/$before.ew4save" "$evidence/$after.ew4save" "$@"
 }
 case "$country" in
+    finale)
+        build/world-final-turn-fixture qualification "$evidence"
+        play --final-turn
+        compare_saves expected-result displayed-result
+        compare_saves expected-result restored-result
+        cp "$evidence/conquest-result.png" delivery/
+        ;;
     britain)
         play --expect-motion
         compare_saves saved loaded

@@ -34,7 +34,7 @@ def verify(serial, apk, evidence, *args, **options):
         play_journey(serial,apk,evidence,*args,**options)
 
 
-def play_journey(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False, arrival=False, animated=False, haiti=False, france_only=False):
+def play_journey(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False, arrival=False, animated=False, haiti=False, france_only=False, final_turn=False):
     def adb(*args):
         return subprocess.check_output(["adb", "-s", serial, *args], timeout=60)
 
@@ -180,6 +180,36 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         raise RuntimeError("Installed APK has no launchable MainActivity: " + activity)
     adb("shell","am","force-stop",PACKAGE)
     enter_world()
+    if final_turn:
+        expected_notice = None
+        watching_turn = True
+        slot = "world1805-v3.btl-"+str(time.time_ns()//1000)
+        folder = "files/independent-saves/"+slot
+        staging = "/data/local/tmp/ew4-final-"+slot+".ew4save"
+        initial = evidence/"last-round.ew4save"
+        adb("shell","run-as",PACKAGE,"mkdir","-p","files/independent-saves")
+        adb("shell","run-as",PACKAGE,"mkdir",folder)
+        adb("push",str(initial),staging)
+        adb("shell","chmod","644",staging)
+        adb("shell","run-as",PACKAGE,"cp",staging,folder+"/slot-a.ew4save")
+        installed = adb("shell","run-as",PACKAGE,"sha256sum",folder+"/slot-a.ew4save").decode().split()[0]
+        if installed!=hashlib.sha256(initial.read_bytes()).hexdigest():
+            raise RuntimeError("The device fixture differs from the headless starting position")
+        adb("shell","rm","-f",staging)
+        tap(wait("读取世界征服"))
+        tap(wait("继续 · ",prefix=True))
+        control=wait("结束回合并快进电脑行动")
+        tap(control)
+        wait("征服战败",seconds=360)
+        snapshot_save(slot,"displayed-result")
+        (evidence/"conquest-result.png").write_bytes(adb("exec-out","screencap","-p"))
+        adb("shell","am","force-stop",PACKAGE)
+        enter_world()
+        tap(wait("读取世界征服"))
+        tap(wait("继续 · ",prefix=True))
+        wait("征服战败")
+        snapshot_save(slot,"restored-result")
+        return
     previous_slots = world_slots()
     if haiti:
         tap(wait("海地",scroll=True))
@@ -470,4 +500,5 @@ if __name__ == "__main__":
     verify(sys.argv[1],Path(sys.argv[2]),evidence,"--supply" in sys.argv[4:],
            "--field-report" in sys.argv[4:],"--record" in sys.argv[4:],
            "--turning" in sys.argv[4:],"--expect-motion" in sys.argv[4:], "--development" in sys.argv[4:],
-           "--arrival" in sys.argv[4:], "--animated" in sys.argv[4:], "--haiti" in sys.argv[4:], "--france" in sys.argv[4:])
+           "--arrival" in sys.argv[4:], "--animated" in sys.argv[4:], "--haiti" in sys.argv[4:], "--france" in sys.argv[4:],
+           "--final-turn" in sys.argv[4:])
