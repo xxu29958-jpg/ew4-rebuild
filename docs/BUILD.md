@@ -2,7 +2,7 @@
 
 ## 合并与私有 APK 交付
 
-向 main 提交 PR 时，Game CI 在干净的 Ubuntu 运行器上执行不带私有样本的整套 CTest，并独立编译 Android 的 arm64-v8a、x86_64 和 Java/DEX。两国两城的测试通过实际剧本加载器选国，分别启动新进程从磁盘续玩，两国资金逐回合核对。原版对照和实机体验使用项目已有的独立验收流程。合并前核对最新 PR 提交的两项检查和目标 main，使用 `gh pr merge <PR> --merge --match-head-commit <PR提交>`。main 收到合并后重新构建和运行。
+向 main 提交 PR 时，Game CI 在干净的 Ubuntu 运行器上执行不带私有样本的整套 CTest，并独立编译 Android 的 arm64-v8a、x86_64 和 Java/DEX。两国两城的测试通过实际剧本加载器选国，分别启动新进程从磁盘续玩，两国资金逐回合核对。原版对照和实机体验使用项目已有的独立验收流程。合并前核对最新 PR 提交的两项检查和目标 main，使用 `python .github/scripts/merge_green.py <PR号> --merge`。该命令验证同一 PR、head、main 基线及两项成功作业，合并后回读父提交与文件树；去掉 `--merge` 可只读检查。main 收到合并后重新构建和运行。
 
 1805 开发 APK 在本地用下文的正式打包入口和开发签名生成。先完成安装与玩法验收，记下本次源码的完整提交号及构建收据中的 APK SHA-256。在私有仓库把已验收文件作为草稿附件，以该源码提交为目标，并保留文件名 `ew4-independent-dev.apk`。
 

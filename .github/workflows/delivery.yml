@@ -51,7 +51,7 @@ jobs:
           sha256sum --check SHA256SUMS
       - name: Verify package and extract scenario inputs
         run: |
-          sdkmanager 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
           sdk="$ANDROID_HOME/build-tools/36.0.0"
           "$sdk/apksigner" verify --verbose --print-certs delivery/ew4-independent-dev.apk > signature.txt
           grep -Fx 'Signer #1 certificate SHA-256 digest: a0da47aaf9c23cb9e2f282cda31bf0efd930d0eb2b689f0473cb3854e41d5fa3' signature.txt
