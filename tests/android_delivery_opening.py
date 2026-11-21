@@ -43,9 +43,15 @@ def verify(serial, apk, evidence):
             time.sleep(.4)
         raise RuntimeError(f"Expected {labels}; visible labels: {[s for s, _ in visible if s][:24]}")
 
-    def tap(result):
-        _, node = result
+    def tap(result, *, back_if_clipped=False):
+        label, node = result
         left, top, right, bottom = map(int, re.findall(r"-?\d+", node.attrib["bounds"]))
+        if right <= left or bottom <= top:
+            if back_if_clipped:
+                # Android Back also opens the pause menu on an immersive battlefield.
+                adb("shell", "input", "keyevent", "KEYCODE_BACK")
+                return
+            raise RuntimeError(f"Cannot tap {label!r} with empty bounds {node.attrib['bounds']}")
         adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
     def enter_world():
@@ -79,7 +85,7 @@ def verify(serial, apk, evidence):
     tap(wait("英国"))
     tap(wait("战区目标"))
     verify_field("opening")
-    tap(wait("暂停"))
+    tap(wait("暂停"), back_if_clipped=True)
     tap(wait("保存"))
     wait("已保存", "从世界征服入口可以继续这盘棋。")
     adb("shell", "am", "force-stop", PACKAGE)
