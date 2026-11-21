@@ -225,6 +225,68 @@ void test_isolated_coast(const CombatDefinitions& defs) {
               << quiet.position.countries.at(1).resources.money << '\n';
 }
 
+void test_rebuild_after_losing_field_army(const CombatDefinitions& defs) {
+    constexpr int width=26, rows=7, rear=3*width+2, market=3*width+12;
+    constexpr int cavalry=3*width+18, approach=3*width+16;
+    auto opening=two_country_field(width,rows,{rear,market,cavalry});
+    opening.platform_random=PlatformRandom(2);
+    auto& board=opening.position;
+    for (int id=0;id<width*rows;++id) {
+        auto& tile=board.tiles[id];
+        tile.active=true;
+        tile.terrain_id=0;
+        tile.movement_cost=1;
+        change_territory_owner(board,id,id%width<16 ? 1 : 0);
+    }
+    board.tiles[rear].construction=ConstructionSnapshot{0,1};
+    board.tiles[market].construction=ConstructionSnapshot{0,1};
+    board.tiles[market-1].construction=ConstructionSnapshot{4,2};
+    station_unit(board,defs,0,cavalry,6);
+    board.countries.at(1).resources={100,0,40};
+    begin_battle_turn(board,defs,opening.battle,opening.turn,opening.battle_random);
+    acknowledge(opening,defs);
+
+    enum class Choice { wait, advance, empty_treasury, existing_purchase };
+    for (const auto choice : {Choice::wait,Choice::advance,Choice::empty_treasury,Choice::existing_purchase}) {
+        auto game=opening;
+        // At this seed normal production already orders a militia in the rear city.
+        if (choice==Choice::existing_purchase) game.platform_random=PlatformRandom(1);
+        if (choice==Choice::advance) {
+            execute_movement(game.position,defs,0,cavalry,approach,game.battle,game.battle_random,
+                             game.platform_random,true,&game.headquarters);
+            expect(game.position.tiles[approach].unit.has_value(),"French cavalry did not approach the market");
+        }
+        if (choice==Choice::empty_treasury) game.position.countries.at(1).resources.money=0;
+        advance_battle_turn(game.position,defs,game.battle,game.turn,game.battle_random);
+        acknowledge(game,defs);
+        const int expected=choice==Choice::advance || choice==Choice::existing_purchase ? rear : market;
+        bool recruited=false;
+        for (int step=0;game.turn.current_country==1 && !game.battle.player_won;++step) {
+            expect(step<100,"Recovering country failed to return the turn");
+            if (game.turn.prompt!=TurnPrompt::none) { acknowledge(game,defs); continue; }
+            const auto before=game.position.countries.at(1).resources;
+            const auto tick=runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+            if (!tick.action || !std::holds_alternative<CardPurchaseResult>(tick.action->action)) continue;
+            const auto& purchase=std::get<CardPurchaseResult>(tick.action->action);
+            if (!purchase.recruited) continue;
+            const auto& nation=game.position.countries.at(1);
+            expect(!recruited && choice!=Choice::empty_treasury && tick.action->command.target==expected,
+                   "Recruitment failed to move from the productive market when its approach was threatened");
+            if (choice!=Choice::existing_purchase)
+                expect(nation.front.mission==FrontMission::regroup && nation.front.target==expected,
+                       "The purchased recovery force had no theater order for its city");
+            expect(nation.resources.money==before.money-60 && game.position.tiles[expected].unit->strength==60,
+                   "Recovery did not spend the treasury on one actual militia");
+            const auto bytes=persistence::encode_game_save(game,1,defs);
+            auto restored=persistence::decode_game_save(bytes,game.content_id,defs).state;
+            expect(restored==game,"Recovery order, treasury or recruited unit changed on reload");
+            game=std::move(restored);
+            recruited=true;
+        }
+        expect(recruited==(choice!=Choice::empty_treasury),"An affordable recovery turn or its budget limit was lost");
+    }
+}
+
 void test_moving_fleet_objective(const CombatDefinitions& defs) {
     constexpr int width=40, rows=15, hunter=11*width+3, original=11*width+35, destination=original+2;
     auto game=two_country_field(width,rows,{hunter,original});
@@ -275,6 +337,31 @@ void test_moving_fleet_objective(const CombatDefinitions& defs) {
         }
     }
     throw std::runtime_error("The fleet did not pass the shoal and damage the player's relocated ship after resuming");
+}
+
+void test_rebuild_from_last_port(const CombatDefinitions& defs) {
+    constexpr int width=18, rows=3, port=width+1, enemy=width+16;
+    auto game=two_country_field(width,rows,{port,enemy});
+    auto& board=game.position;
+    for (auto& tile : board.tiles) { tile.active=true; tile.terrain_id=1; tile.movement_cost=1; }
+    change_territory_owner(board,port,1);
+    board.tiles[port].construction=ConstructionSnapshot{3,2};
+    station_unit(board,defs,0,enemy,15);
+    board.countries.at(1).resources={400,150,120};
+    begin_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+    acknowledge(game,defs);
+    advance_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+    acknowledge(game,defs);
+    const auto treasury=board.countries.at(1).resources;
+    for (int step=0;game.turn.current_country==1 && !game.battle.player_won;++step) {
+        expect(step<120,"Last-port recovery failed to return control to the player");
+        if (game.turn.prompt!=TurnPrompt::none) acknowledge(game,defs);
+        else runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+    }
+    const auto& fleet=board.tiles[port].unit;
+    expect(fleet && defs.armies.at(fleet->definition_index).category==ArmyCategory::navy &&
+           board.countries.at(1).resources.money<treasury.money,
+           "A solvent island with only its harbour could not pay for a fleet");
 }
 
 void test_crowded_fleet_approach(const CombatDefinitions& defs) {
@@ -922,6 +1009,8 @@ int main(int argc, char** argv) {
         test_interrupted_convoy(catalog.definitions);
         test_reserve_response(catalog.definitions);
         test_besieged_garrison_rotation(catalog.definitions);
+        test_rebuild_after_losing_field_army(catalog.definitions);
+        test_rebuild_from_last_port(catalog.definitions);
         const auto scenario = reference::read_battle_data(tools::read_file(assets / content::world_conquest_file),
                                                           reference::PayloadKind::scenario);
         const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(

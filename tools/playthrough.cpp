@@ -80,6 +80,7 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
                                     planning.platform_random);
         }
         if (!plan) return finish({});
+        if (prior_order && plan->new_front) *prior_order = *plan->new_front;
         Advice answer{"", plan->source, plan->intermediate, plan->card};
         switch (plan->kind) {
         case AiPlanKind::card: answer.kind = "card"; return finish(answer);
@@ -348,7 +349,8 @@ void profile_world(const runtime::GameState& saved, const CombatDefinitions& def
 
 // Replay committed human commands from the initial save. The enemy planner must
 // independently reproduce each command and both random streams in the final save.
-void replay_observation(const fs::path& assets, content::CombatCatalog& catalog, const fs::path& folder) {
+void replay_observation(const fs::path& assets, content::CombatCatalog& catalog, const fs::path& folder,
+                        int before_step, const fs::path& output) {
     const auto pack = text(assets/"content-id.txt");
     auto& defs = catalog.definitions;
     std::ifstream meta(folder/"experiment.tsv"), actions(folder/"commands.tsv");
@@ -380,11 +382,17 @@ void replay_observation(const fs::path& assets, content::CombatCatalog& catalog,
     };
     bool has = next();
     const int total = std::stoi(text(folder/"steps.txt"));
+    std::optional<runtime::GameState> checkpoint;
+    if (!output.empty()) {
+        require(before_step >= 1 && before_step <= total,"Checkpoint step outside the recorded game");
+        require(!fs::exists(output),"Checkpoint directory already exists");
+    }
     // The rule clock can advance through 999 turns, each with all 32 countries.
     // A total-cap would reject valid long replays; use the same per-round bound as recording.
     require(total >= 0 && static_cast<long long>(total) <=
             1000000LL * (expected.battle.round-game.battle.round+1), "Invalid step count");
     for (int i=1; i<=total; ++i) {
+        if (i == before_step) checkpoint = game;
         const bool recorded = has && step == i;
         require(!has || step>=i,"Recorded command order changed");
         if (recorded)
@@ -411,6 +419,11 @@ void replay_observation(const fs::path& assets, content::CombatCatalog& catalog,
         if (recorded) has = next();
     }
     require(!has && game==expected,"Replayed authoritative state or random streams differ");
+    if (checkpoint) {
+        require(fs::create_directory(output),"Checkpoint directory already exists");
+        tools::write_checkpoint(output/"checkpoint.partial",*checkpoint,defs);
+        fs::rename(output/"checkpoint.partial",output/"checkpoint.ew4save");
+    }
     std::cout << "Replayed " << total << " steps, complete state and both random streams match\n";
 }
 } // namespace
@@ -454,8 +467,15 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (mode == "replay-observation") {
-            require(argc == 4,"replay-observation assets experiment-directory");
-            replay_observation(assets,catalog,argv[3]);
+            require(argc == 4 || (argc == 7 && std::string_view(argv[4]) == "--before-step" && *argv[6]),
+                    "replay-observation assets experiment-directory [--before-step step new-directory]");
+            int before_step = 0;
+            if (argc == 7) {
+                std::size_t parsed = 0;
+                before_step = std::stoi(argv[5],&parsed);
+                require(parsed == std::string_view(argv[5]).size(),"Invalid checkpoint step");
+            }
+            replay_observation(assets,catalog,argv[3],before_step,argc == 7 ? argv[6] : "");
             return 0;
         }
         if (mode == "resume-world") {

@@ -46,6 +46,16 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
     return receipt.str();
 }
 
+inline void write_checkpoint(const std::filesystem::path& path, const runtime::GameState& game,
+                             const rules::CombatDefinitions& defs) {
+    const auto data = persistence::encode_game_save(game,1,defs);
+    std::ofstream file;
+    file.exceptions(std::ios::badbit | std::ios::failbit);
+    file.open(path,std::ios::binary);
+    file.write(reinterpret_cast<const char*>(data.data()),static_cast<std::streamsize>(data.size()));
+    file.close();
+}
+
 // Measurements observe committed game state; their clocks and files never feed the AI.
 class DuelRecord {
 public:
@@ -199,11 +209,7 @@ public:
         round_start_ = Clock::now();
     }
     void checkpoint(const runtime::GameState& game, const rules::CombatDefinitions& defs, const char* filename) {
-        const auto data = persistence::encode_game_save(game,1,defs);
-        std::ofstream file;
-        file.exceptions(std::ios::badbit | std::ios::failbit);
-        file.open(directory_/filename,std::ios::binary);
-        file.write(reinterpret_cast<const char*>(data.data()),static_cast<std::streamsize>(data.size()));
+        write_checkpoint(directory_/filename,game,defs);
     }
     void complete(int steps) {
         std::ofstream file;

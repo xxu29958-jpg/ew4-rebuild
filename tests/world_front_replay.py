@@ -56,7 +56,10 @@ def run(executable, assets, directory):
     if not (landed and captured):
         raise AssertionError("The British Caribbean expedition failed to support a landing and take Havana")
     replay = [executable,"replay-observation",assets,directory]
-    subprocess.run(replay,check=True)
+    opening = directory/"playable-opening"
+    subprocess.run([*replay,"--before-step","1",opening],check=True)
+    if (opening/"checkpoint.ew4save").read_bytes() != (directory/"initial.ew4save").read_bytes():
+        raise AssertionError("Starting from step one changed the saved game")
     trace = directory/"commands.tsv"
     lines = trace.read_text().splitlines()
     for i, line in enumerate(lines[1:],1):
@@ -68,9 +71,12 @@ def run(executable, assets, directory):
     else:
         raise AssertionError("No settled enemy move in the world turn")
     trace.write_text("\n".join(lines)+"\n")
-    rejected = subprocess.run(replay,capture_output=True,text=True)
+    bad_checkpoint = directory/"invalid-replay"
+    rejected = subprocess.run([*replay,"--before-step","1",bad_checkpoint],capture_output=True,text=True)
     if rejected.returncode == 0 or "AI command differs" not in rejected.stderr:
         raise AssertionError("The substituted enemy move was not identified")
+    if bad_checkpoint.exists():
+        raise AssertionError("Exported a playable save from a rejected replay")
 
 
 if __name__ == "__main__":

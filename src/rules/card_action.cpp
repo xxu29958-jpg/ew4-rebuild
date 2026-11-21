@@ -70,6 +70,12 @@ bool can_play_card(const CombatSnapshot& position, const CombatDefinitions& defi
         && can_afford_card(position.countries.at(country), definitions, card, target_tile(position, target));
 }
 
+bool recruit_has_transport(const CombatCountrySnapshot& country, ArmyCategory category) {
+    const int level = std::max(country.transport_technology,country.reform_level(ReformTrack::navy_transport));
+    return (category == ArmyCategory::infantry && level > 0) || (category == ArmyCategory::cavalry && level > 1)
+        || (category == ArmyCategory::artillery && level > 2);
+}
+
 CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatDefinitions& definitions,
                                          int country_id, int card_id, int target) {
     const auto& country = position.countries.at(country_id);
@@ -108,10 +114,7 @@ CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatD
             tile.installation.reset();
             owner.turn_flag78 = true;
         } else {
-            const int transport = std::max(owner.transport_technology,owner.reform_level(ReformTrack::navy_transport));
-            tile.unit->transported = (army.category == ArmyCategory::infantry && transport > 0)
-                || (army.category == ArmyCategory::cavalry && transport > 1)
-                || (army.category == ArmyCategory::artillery && transport > 2);
+            tile.unit->transported = recruit_has_transport(owner,army.category);
         }
     } else if (card.kind == CardKind::installation) {
         if (card_id < 41 || card_id > 43) throw std::invalid_argument("Unclassified installation card");
