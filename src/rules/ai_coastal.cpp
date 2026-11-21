@@ -43,9 +43,14 @@ int landing_objective(const CombatSnapshot& board, int group, int convoy, const 
 void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                 const FrontOrder& previous, FrontOrder& next) {
     if (next.target < 0 || next.mission != FrontMission::advance) return;
+    const auto& objective = board.tiles[next.target];
+    const bool sea_target = objective.terrain_id == 1;
     const bool continuing = previous.target == next.target && (previous.expedition_transport || previous.expedition_ship);
-    if (next.approach <= 22 && !continuing) return;
-    if (board.tiles[next.target].terrain_id == 1 || !has_coast(board,next.target)) return;
+    if (sea_target) {
+        if (!objective.unit || objective.construction) return;
+    } else if ((next.approach <= 22 && !continuing) || !has_coast(board,next.target)) {
+        return;
+    }
     int ship_cost = std::numeric_limits<int>::max(), transport_cost = ship_cost;
     for (int id : board.countries.at(country).territory_order) {
         const auto& site = board.tiles[id];
@@ -53,7 +58,7 @@ void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinit
         const auto& unit = *site.unit;
         const auto category = defs.armies.at(unit.definition_index).category;
         const bool ship = category == ArmyCategory::navy;
-        if ((!ship && !unit.transported) || category == ArmyCategory::fort || unit.identity == 0 ||
+        if ((!ship && (sea_target || !unit.transported)) || category == ArmyCategory::fort || unit.identity == 0 ||
             unit.identity == next.reserve_unit || unit.morale == -3 || std::int64_t{unit.strength}*2 < unit.maximum_strength ||
             reserve_ai_garrison(board,defs,id)) continue;
         int cost = 3 * board.grid.distance(id,next.target);
