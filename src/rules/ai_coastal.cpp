@@ -1,6 +1,6 @@
 #include "rules/ai_coastal.hpp"
 #include "rules/ai_allegiance.hpp"
-
+#include "rules/ai_garrison.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -40,6 +40,33 @@ int landing_objective(const CombatSnapshot& board, int group, int convoy, const 
 }
 }
 
+void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
+                                const FrontOrder& previous, FrontOrder& next) {
+    if (next.target < 0 || next.mission != FrontMission::advance) return;
+    const bool continuing = previous.target == next.target && (previous.expedition_transport || previous.expedition_ship);
+    if (next.approach <= 22 && !continuing) return;
+    if (board.tiles[next.target].terrain_id == 1 || !has_coast(board,next.target)) return;
+    int ship_cost = std::numeric_limits<int>::max(), transport_cost = ship_cost;
+    for (int id : board.countries.at(country).territory_order) {
+        const auto& site = board.tiles[id];
+        if (!site.unit) continue;
+        const auto& unit = *site.unit;
+        const auto category = defs.armies.at(unit.definition_index).category;
+        const bool ship = category == ArmyCategory::navy;
+        if ((!ship && !unit.transported) || category == ArmyCategory::fort || unit.identity == 0 ||
+            unit.identity == next.reserve_unit || unit.morale == -3 || std::int64_t{unit.strength}*2 < unit.maximum_strength ||
+            reserve_ai_garrison(board,defs,id)) continue;
+        int cost = 3 * board.grid.distance(id,next.target);
+        if (!ship && site.terrain_id != 1) cost += 4;
+        if (continuing && unit.identity == (ship ? previous.expedition_ship : previous.expedition_transport)) cost -= 24;
+        int& best = ship ? ship_cost : transport_cost;
+        if (cost >= best) continue;
+        best = cost;
+        if (ship) next.expedition_ship = unit.identity;
+        else next.expedition_transport = unit.identity;
+    }
+}
+
 std::optional<CoastalAssignment> coastal_assignment(
     const CombatSnapshot& board, const CombatDefinitions& defs, int country,
     int source, const FrontOrder& front, std::span<const int> landings) {
@@ -50,19 +77,23 @@ std::optional<CoastalAssignment> coastal_assignment(
     if (!ship && (!unit.transported || army.category == ArmyCategory::fort)) return {};
     if (front.mission != FrontMission::advance && board.grid.distance(source,front.target) <= 12) return {};
     const auto& nation = board.countries.at(country);
-    int partner = -1, nearest = 9;
-    for (int tile : nation.territory_order) {
-        const auto& other = board.tiles[tile];
-        if (tile == source || !other.unit) continue;
-        const auto kind = defs.armies.at(other.unit->definition_index).category;
-        if (ship ? (!other.unit->transported || kind == ArmyCategory::navy || kind == ArmyCategory::fort)
-                 : kind != ArmyCategory::navy) continue;
-        const int d = board.grid.distance(source,tile);
-        if (d < nearest) { nearest = d; partner = tile; }
+    const bool expedition = unit.identity && unit.identity == (ship ? front.expedition_ship : front.expedition_transport);
+    int target = front.target;
+    if (!expedition) {
+        int partner = -1, nearest = 9;
+        for (int tile : nation.territory_order) {
+            const auto& other = board.tiles[tile];
+            if (tile == source || !other.unit) continue;
+            const auto kind = defs.armies.at(other.unit->definition_index).category;
+            if (ship ? (!other.unit->transported || kind == ArmyCategory::navy || kind == ArmyCategory::fort)
+                     : kind != ArmyCategory::navy) continue;
+            const int d = board.grid.distance(source,tile);
+            if (d < nearest) { nearest = d; partner = tile; }
+        }
+        if (partner < 0) return {};
+        target = landing_objective(board,nation.relationship_group,ship ? partner : source,front);
+        if (target < 0 || board.grid.distance(source,target) > 18) return {};
     }
-    if (partner < 0) return {};
-    const int target = landing_objective(board,nation.relationship_group,ship ? partner : source,front);
-    if (target < 0 || board.grid.distance(source,target) > 18) return {};
     // A ship holds a firing tile while the other unit moves ashore. The
     // occupying unit can enter the city itself after the garrison is gone.
     const bool occupied = board.tiles[target].unit.has_value();
@@ -74,9 +105,10 @@ std::optional<CoastalAssignment> coastal_assignment(
         return id == target;
     };
     if (on_station(source)) return CoastalAssignment{target,source};
+    if (landings.size() <= 1) return {};
     // Work backwards from every usable approach. Start each edge at its real
     // departure hex so coast restrictions use the same entry side as movement.
-    const int radius = board.grid.distance(source,target) + 4;
+    const int radius = board.grid.distance(source,target) + (expedition ? 18 : 4);
     std::queue<int> frontier;
     std::vector<int> distance(board.tiles.size(),-1);
     const auto seed = [&](int tile) {
@@ -111,7 +143,8 @@ std::optional<CoastalAssignment> coastal_assignment(
             if (next < 0 || distance[next] >= 0 || !board.tiles[next].active ||
                 board.grid.distance(next,target) > radius) continue;
             if (ship && board.tiles[next].terrain_id != 1) continue;
-            if (board.tiles[next].unit && next != source) continue;
+            if (board.tiles[next].unit && next != source &&
+                (!expedition || group_of(board,board.tiles[next]) != nation.relationship_group)) continue;
             if (movement_entry_cost(board,defs,here,edge,army.category,unit.transported,false,movement) < 0) continue;
             distance[next] = distance[here]+1;
             frontier.push(next);

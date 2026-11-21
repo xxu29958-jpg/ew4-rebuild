@@ -47,20 +47,17 @@ final class BattleAtlas {
                     String area = areaNames.optString(Integer.toString(target),"地块 "+target);
                     String sector = book.optJSONArray("regions").optJSONObject(row.optInt(3)).optString("name");
                     String label = row.optString(0)+" · "+sector+" · "+missions[row.optInt(1)]+" "+area+" · 第 "+row.optInt(4)+" 回合下令";
-                    list.getMenu().add(0,i,i,label);
+                    focusItem(list,label,target);
                     int reserveCity=row.optInt(5,-1);
                     if (reserveCity>=0) {
                         String city=areaNames.optString(Integer.toString(reserveCity),"地块 "+reserveCity);
                         String action=row.optInt(6)==reserveCity ? "预备队驻守 " : "预备队增援 ";
-                        list.getMenu().add(1,i+orders.length(),i,row.optString(0)+" · "+action+city);
+                        focusItem(list,row.optString(0)+" · "+action+city,reserveCity);
                     }
+                    int transport=row.optInt(7,-1), ship=row.optInt(8,-1);
+                    if (transport>=0) focusItem(list,row.optString(0)+" · 登陆部队前往 "+area,transport);
+                    if (ship>=0) focusItem(list,row.optString(0)+" · 远征舰队前往 "+area,ship);
                 }
-                list.setOnMenuItemClickListener(item -> {
-                    dialog.dismiss();
-                    int index=item.getItemId()%orders.length();
-                    focus.accept(orders.optJSONArray(index).optInt(item.getGroupId()==1 ? 5 : 2));
-                    return true;
-                });
                 list.show();
             });
         }
@@ -94,6 +91,13 @@ final class BattleAtlas {
         dialog.show();
         View screen=host.getWindow().getDecorView();
         dialog.getWindow().setLayout(Math.round(Math.min(screen.getWidth()*.86f,screen.getHeight()*1.75f)),Math.round(screen.getHeight()*.79f));
+    }
+    private void focusItem(PopupMenu menu,String label,int tile) {
+        menu.getMenu().add(label).setOnMenuItemClickListener(item -> {
+            dialog.dismiss();
+            focus.accept(tile);
+            return true;
+        });
     }
     private Button button(LinearLayout row,String label,boolean dark){
         Button b=new Button(host);b.setText(label);b.setAllCaps(false);b.setSingleLine(true);b.setPadding(3,0,3,0);
