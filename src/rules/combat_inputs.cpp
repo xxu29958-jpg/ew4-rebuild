@@ -127,6 +127,13 @@ DamageDirectionInput direction(const CombatSnapshot& position, const CombatDefin
         && !commander_has_skill(definitions, source, 17) && !commander_has_item_function(definitions, source, 12)) {
         result.multiplier *= 0.8f;
     }
+    if (source.equipment == OrdnanceId::gribeauval_carriage) result.multiplier *= 1.14f;
+    if (source.equipment == OrdnanceId::siege_mortar && (target_tile.construction || target_definition.category == ArmyCategory::fort))
+        result.multiplier *= 1.45f;
+    if (source.equipment == OrdnanceId::rifled_carbine && (source_tile.vegetation || source_tile.construction))
+        result.multiplier *= 1.18f;
+    if (source.equipment == OrdnanceId::heavy_cuirass) result.multiplier *= 1.12f;
+    if (target.equipment == OrdnanceId::heavy_cuirass) result.multiplier *= .82f;
     if (target_definition.category == ArmyCategory::navy && commander_has_skill(definitions, target, 16)) {
         result.multiplier *= 0.9f;
     }

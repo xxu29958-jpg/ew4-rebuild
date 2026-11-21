@@ -1,3 +1,4 @@
+#include "rules/field_supply.hpp"
 #include "career_snapshot.hpp"
 #include "content/scenario_map.hpp"
 #include "display_json.hpp"
@@ -806,6 +807,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
         if (name.starts_with(std::string(world_conquest_file) + "-")) {
             if (candidate.battle.command_centers.empty())
                 runtime::prepare_world_command(candidate,asset_text("global/command-centers.txt"));
+            else if (loaded.saved->format_version < 12)
+                runtime::enable_world_markets(candidate);
             music = runtime::resumed_world_music(candidate);
         } else {
             runtime::prepare_battle_entry_random(candidate);
@@ -947,6 +950,26 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             movement_undo.reset();
             notice = "购买完成";
             log_position("player-card");
+        } else if (action == 14) {
+            if (s.battle.command_centers.empty()) throw std::runtime_error("此模式使用逐步行动");
+            movement_undo.reset();
+            presentation = "null";
+            runtime::advance_computer_batch(s,catalog.definitions,value==1 ? AiPolicy::enhanced : AiPolicy::classic,12);
+            notice = human() ? "你的回合" : "电脑回合快进";
+            log_position("ai-fast-forward");
+        } else if (action == 11 || action == 12) {
+            player_gate();
+            if (s.battle.command_centers.empty() || selected<0 || value<=0 || value>=8)
+                throw std::runtime_error("请选择世界征服中的本国据点或部队");
+            auto candidate=s;
+            const auto item=static_cast<OrdnanceId>(value);
+            const bool accepted=action==11
+                ? order_manufacture(candidate.position,candidate.turn.current_country,selected,item,candidate.battle.round)
+                : dispatch_equipment(candidate.position,catalog.definitions,candidate.turn.current_country,selected,item);
+            if (!accepted) throw std::runtime_error("军需订单未成交，请检查库存、资源和运输通路");
+            commit_battle_state(std::move(candidate));
+            movement_undo.reset();
+            notice=action==11 ? "军械已开工" : "已受理配发";
         } else if (action == 5) {
             if (s.turn.prompt != TurnPrompt::none || s.battle.player_won)
                 return;
@@ -1471,7 +1494,56 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
             if (i) out << ',';
             out << steady_targets[i];
         }
-        out << "],\"cards\":[";
+        out << ']';
+        if (!s.battle.command_centers.empty() && selected>=0 && human() &&
+            s.turn.prompt==TurnPrompt::none && !s.battle.player_won && s.position.tiles[selected].country==s.turn.current_country) {
+            const auto& tile=s.position.tiles[selected];
+            const auto depot=s.position.depots.find(selected);
+            if (tile.unit || tile.construction || depot!=s.position.depots.end()) {
+                out << ",\"supply\":{\"status\":";
+                std::ostringstream summary;
+                if (tile.unit && tile.unit->equipment!=OrdnanceId::none)
+                    summary << "装备 " << ordnance_spec(tile.unit->equipment).name_zh << "　";
+                if (depot!=s.position.depots.end()) {
+                    if (depot->second.production!=OrdnanceId::none)
+                        summary << ordnance_spec(depot->second.production).name_zh << "　第 " << depot->second.ready_round << " 回合完工　";
+                    for (auto item:field_equipment)
+                        if (int n=depot->second.stock[static_cast<int>(item)]; n>0)
+                            summary << ordnance_spec(item).name_zh << " 库存 " << n << "　";
+                }
+                if (tile.unit)
+                    for (const auto& cargo:s.position.consignments)
+                        if (cargo.recipient==tile.unit->identity)
+                            summary << ordnance_spec(cargo.item).name_zh << " 运输中，现位于地块 " << cargo.tile << "　";
+                out << json_quote(summary.str()) << ",\"orders\":[";
+                bool first=true;
+                for (auto item:field_equipment) {
+                    const auto& spec=ordnance_spec(item);
+                    if (can_manufacture(s.position,s.turn.current_country,selected,item)) {
+                        if (!first) out << ',';
+                        first=false;
+                        std::ostringstream description;
+                        description << "制造 " << spec.name_zh << "　金 " << spec.cost_money << " 工 " << spec.cost_industry
+                                    << "　" << spec.build_rounds << " 回合";
+                        out << "[11," << static_cast<int>(item) << ',' << json_quote(description.str()) << ']';
+                    }
+                    if (!tile.unit || tile.unit->equipment!=OrdnanceId::none ||
+                        !fits_field_unit(item,catalog.definitions.armies.at(tile.unit->definition_index).category)) continue;
+                    if (std::any_of(s.position.consignments.begin(),s.position.consignments.end(),
+                                    [&](const auto& c){return c.recipient==tile.unit->identity;})) continue;
+                    const auto path=find_supply_route(s.position,s.turn.current_country,selected,item);
+                    if (path.empty()) continue;
+                    if (!first) out << ',';
+                    first=false;
+                    std::ostringstream description;
+                    description << "配发 " << spec.name_zh << "　出库地块 " << path.front() << "　"
+                                << ((path.size()-1+3)/4) << " 回合运程";
+                    out << "[12," << static_cast<int>(item) << ',' << json_quote(description.str()) << ']';
+                }
+                out << "]}";
+            }
+        }
+        out << ",\"cards\":[";
         first = true;
         if (selected >= 0 && human() && s.turn.prompt == TurnPrompt::none && !s.battle.player_won) {
             for (const auto &[id, card] : catalog.definitions.cards) {

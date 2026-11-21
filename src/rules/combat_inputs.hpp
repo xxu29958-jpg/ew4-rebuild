@@ -1,4 +1,5 @@
 #pragma once
+#include "rules/ordnance.hpp"
 
 #include "rules/damage.hpp"
 #include "rules/hex_grid.hpp"
@@ -149,6 +150,7 @@ struct CombatUnitSnapshot {
     // Runtime object identity, preserved by movement and snapshots. Zero means
     // an unassigned synthetic/import object; production creators allocate it.
     std::uint64_t identity = 0;
+    OrdnanceId equipment = OrdnanceId::none;
     // Retired version-10 action flags are consumed by the save codec.
 };
 
@@ -239,12 +241,26 @@ struct CombatTileSnapshot {
 // a const view; unit progression changes the owned unit directly. There is no
 // separate UI/AI/save copy. Attack and movement use this same owned state;
 // complete country/round scheduling remains separate.
+struct Arsenal {
+    std::array<int,8> stock{};
+    OrdnanceId production = OrdnanceId::none;
+    int ready_round = 0;
+    bool operator==(const Arsenal&) const = default;
+};
+struct Consignment {
+    int country, tile, destination;
+    std::uint64_t recipient;
+    OrdnanceId item;
+    bool operator==(const Consignment&) const = default;
+};
 struct CombatSnapshot {
     bool operator==(const CombatSnapshot&) const = default;
     HexGrid grid;
     std::vector<CombatTileSnapshot> tiles;
     std::map<std::int32_t, CombatCountrySnapshot> countries;
     std::uint64_t next_unit_identity = 1;
+    std::map<int,Arsenal> depots{};
+    std::vector<Consignment> consignments{};
     BattleRuleset ruleset = BattleRuleset::classic;
 };
 

@@ -5,6 +5,9 @@
 namespace ew4::rules {
 void review_front(CombatSnapshot& board, const CombatDefinitions& definitions,
                   const BattleRulesContext& battle, int country);
+std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatDefinitions& defs,int country);
+std::optional<AiPlan> front_equipment(const CombatSnapshot& board, const CombatDefinitions& definitions,
+                                      int country,const FrontOrder& order);
 std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const CombatDefinitions& definitions,
                                         int country, const FrontOrder& order);
 } // namespace ew4::rules

@@ -92,4 +92,14 @@ rules::AiTickResult advance_computer_play(GameState& game, const rules::CombatDe
         present_action_dialogue(game, definitions, *attack);
     return tick;
 }
+int advance_computer_batch(GameState& game,const rules::CombatDefinitions& defs,rules::AiPolicy policy,int limit) {
+    int steps=0;
+    while (steps<limit && !game.battle.player_won && game.turn.prompt==rules::TurnPrompt::none) {
+        if (present_country_elimination(game)) break;
+        if (!game.position.countries.at(game.turn.current_country).ai_controlled) break;
+        advance_computer_play(game,defs,policy);
+        ++steps;
+    }
+    return steps;
+}
 } // namespace ew4::runtime

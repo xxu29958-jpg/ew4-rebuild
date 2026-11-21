@@ -1,0 +1,16 @@
+#pragma once
+#include "rules/combat_inputs.hpp"
+
+namespace ew4::rules {
+inline constexpr std::array field_equipment{OrdnanceId::gribeauval_carriage,OrdnanceId::siege_mortar,
+    OrdnanceId::rifled_carbine,OrdnanceId::heavy_cuirass,OrdnanceId::copper_sheathing};
+bool fits_field_unit(OrdnanceId item, ArmyCategory category);
+bool can_manufacture(const CombatSnapshot& board, int country, int tile, OrdnanceId item);
+bool order_manufacture(CombatSnapshot& board, int country, int tile, OrdnanceId item, int round);
+// Returns a route from a friendly stockpile to this unit. Hostile control or a missing
+// port breaks the chain. No money is charged for supplies that are already in stock.
+std::vector<int> find_supply_route(const CombatSnapshot& board, int country, int target, OrdnanceId item);
+bool dispatch_equipment(CombatSnapshot& board, const CombatDefinitions& defs, int country, int target,
+                        OrdnanceId item);
+void settle_field_supply(CombatSnapshot& board, const CombatDefinitions& defs, int country, int round);
+} // namespace ew4::rules

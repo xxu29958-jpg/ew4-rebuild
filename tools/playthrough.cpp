@@ -3,6 +3,8 @@
 #include "file_bytes.hpp"
 #include "duel_record.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/field_supply.hpp"
+#include "rules/trade.hpp"
 #include "persistence/game_save.hpp"
 #include "rules/commander_assignment.hpp"
 #include "runtime/battle_messages.hpp"
@@ -37,7 +39,7 @@ struct Advice {
 };
 Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
               std::set<int> &ignored, PlatformRandom *advisor_random = nullptr,
-              AiPolicy policy = AiPolicy::enhanced) {
+              AiPolicy policy = AiPolicy::enhanced, FrontOrder* prior_order = nullptr) {
     auto planning = state;
     // Optional variation belongs only to the human command search. The actual
     // battle, combat random stream and enemy planner retain their saved state.
@@ -51,7 +53,12 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
         auto &unit = planning.position.tiles.at(tile).unit;
         if (unit) { unit->movement = 0; unit->attack_blocked = true; }
     }
-    if (policy == AiPolicy::enhanced) review_front(planning.position,defs,planning.battle,country);
+    if (policy == AiPolicy::enhanced) {
+        auto& order=planning.position.countries.at(country).front;
+        if (prior_order) order=*prior_order;
+        review_front(planning.position,defs,planning.battle,country);
+        if (prior_order) *prior_order=order;
+    }
     // AI tavern admission intentionally ignores the human medal price. Advice
     // must instead select an offer the player can actually buy at this moment.
     for (auto &tavern : planning.battle.taverns) {
@@ -75,6 +82,9 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
         Advice answer{"", plan->source, plan->intermediate, plan->card};
         switch (plan->kind) {
         case AiPlanKind::card: answer.kind = "card"; return finish(answer);
+        case AiPlanKind::trade: answer.kind="trade"; return finish(answer);
+        case AiPlanKind::manufacture: answer.kind="manufacture"; return finish(answer);
+        case AiPlanKind::dispatch: answer.kind="dispatch"; return finish(answer);
         case AiPlanKind::commander: {
             for (const auto &tavern : state.battle.taverns)
                 if (tavern.tile == plan->source)
@@ -117,6 +127,16 @@ void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice
             game.headquarters, game.battle_random, game.platform_random);
         require(result.status == AttackStatus::applied, "Forecast attack rejected");
         runtime::present_action_dialogue(game, defs, result);
+    } else if (advice.kind == "trade") {
+        require(execute_trade(game.position,game.turn.current_country,advice.target,game.battle.game_mode,advice.card),
+                "Market trade rejected");
+    } else if (advice.kind == "manufacture" || advice.kind == "dispatch") {
+        const auto item=static_cast<OrdnanceId>(advice.card);
+        require(!game.battle.command_centers.empty(),"Field supply requires a world conquest");
+        const bool accepted = advice.kind=="manufacture"
+            ? order_manufacture(game.position,game.turn.current_country,advice.target,item,game.battle.round)
+            : dispatch_equipment(game.position,defs,game.turn.current_country,advice.target,item);
+        require(accepted,"Field supply command rejected");
     } else if (advice.kind == "card") {
         require(execute_card_purchase(game.position, defs, game.turn.current_country,
                                        advice.card, advice.target).purchased, "Forecast purchase rejected");
@@ -176,6 +196,7 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
     require(human != game.position.countries.end(), "Duel needs one playable country");
     const int friendly_group = human->second.relationship_group;
     PlatformRandom advisor(seed);
+    FrontOrder advisor_order;
     std::set<int> ignored;
     std::optional<tools::DuelRecord> record;
     if (!directory.empty()) {
@@ -215,7 +236,7 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
                 }
             }
         } else {
-            const auto action = advise(game, catalog.definitions, ignored, &advisor, human_policy);
+            const auto action = advise(game, catalog.definitions, ignored, &advisor, human_policy, &advisor_order);
             if (record) record->command(steps,game.battle.round,game.turn.current_country,action.kind,
                                         action.source,action.target,action.card,action.offer);
             apply(game, catalog.definitions, action);

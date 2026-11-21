@@ -1,4 +1,5 @@
 #include "rules/country_turn.hpp"
+#include "rules/field_supply.hpp"
 #include "rules/attack_targets.hpp"
 #include "rules/resources.hpp"
 
@@ -104,6 +105,7 @@ int country_food_consumption(const CombatSnapshot& position, const CombatDefinit
     int total = 0;
     for (int id : position.countries.at(country_id).territory_order) {
         const auto& unit = position.tiles.at(static_cast<std::size_t>(id)).unit;
+        if (unit) total = add_word(total,ordnance_spec(unit->equipment).extra_food_draw);
         if (unit && !commander_has_skill(definitions,*unit,22)) {
             total = add_word(total,definitions.armies.at(unit->definition_index).consumption);
         }
@@ -119,6 +121,7 @@ CountryTurnStart begin_country_turn(CombatSnapshot& position, const CombatDefini
     if (next.ruleset == BattleRuleset::steady) country.last_food_paid = 0;
     country.turn_started = true;
     country.turn_flag78 = false;
+    if (!next.depots.empty() || !next.consignments.empty()) settle_field_supply(next,definitions,country_id,round);
     if (round > 1) {
         result.income = country_income(next,definitions,country_id);
         country.resources.money = adjust_resource_balance(country.resources.money,result.income.money);

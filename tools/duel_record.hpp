@@ -28,7 +28,7 @@ public:
              << scenario << '\t' << seat << '\t' << seed << '\t' << home << '\t' << away << '\t'
              << domination << '\t' << steady << '\t' << limit << '\t' << content << '\n';
         rows_ << "round\tseat\tcountry\tgold\tindustry\tfood\ttiles\tcities\tports\tunits\tships"
-                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\n";
+                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\n";
         commands_ << "step\tround\tseat\tkind\tsource\ttarget\tcard\toffer\n";
         timing_ << "round\tplanning_ticks\tplanning_p95_us\tsettlements\tsettle_p95_us\telapsed_ms\n";
     }
@@ -62,14 +62,19 @@ public:
             city_owner_[i] = owner;
         }
         for (const auto& [id, country] : p.countries) {
-            int cities=0, ports=0, units=0, ships=0, strength=0, flags=0;
+            int cities=0, ports=0, units=0, ships=0, strength=0, flags=0, stock=0, work=0, equipped=0;
             for (int i : country.territory_order) {
                 const auto& t = p.tiles.at(i);
                 const auto markers = rules::battle_objective_markers(t);
                 flags += markers.area + markers.unit;
                 cities += t.construction && t.construction->type == 0;
                 ports += t.construction && t.construction->type == 3;
+                if (auto depot=p.depots.find(i); depot!=p.depots.end()) {
+                    stock+=std::accumulate(depot->second.stock.begin(),depot->second.stock.end(),0);
+                    work+=depot->second.production!=rules::OrdnanceId::none;
+                }
                 if (!t.unit) continue;
+                equipped+=t.unit->equipment!=rules::OrdnanceId::none;
                 ++units;
                 strength += t.unit->strength;
                 ships += defs.armies.at(t.unit->definition_index).category == rules::ArmyCategory::navy;
@@ -80,7 +85,9 @@ public:
                   << cities << '\t' << ports << '\t' << units << '\t' << ships << '\t' << strength << '\t'
                   << std::accumulate(country.kills_by_type.begin(),country.kills_by_type.end(),0) << '\t'
                   << flags << '\t' << gains[id] << '\t' << losses[id] << '\t' << static_cast<int>(country.front.mission) << '\t' << country.front.sector << '\t'
-                  << country.front.target << '\t' << country.front.issued_round << '\n';
+                  << country.front.target << '\t' << country.front.issued_round << '\t' << stock << '\t' << work << '\t'
+                  << std::count_if(p.consignments.begin(),p.consignments.end(),[&](const auto& c){return c.country==id;})
+                  << '\t' << equipped << '\n';
         }
         rows_.flush();
     }

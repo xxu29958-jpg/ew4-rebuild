@@ -214,6 +214,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
             bool retired_counter = false, retired_attack = false;
             a(retired_counter, retired_attack);
         }
+        if (a.version >= 12) a(s.equipment);
     } else if constexpr (std::is_same_v<V, ResourceAmounts>)
         a(s.money, s.industry, s.food);
     else if constexpr (std::is_same_v<V, CombatCountrySnapshot>) {
@@ -231,6 +232,8 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         if (a.version >= 10) a(s.last_food_paid);
         if (a.version >= 11) a(s.front.mission,s.front.target,s.front.sector,s.front.issued_round,s.front.reviewed_round,s.front.approach,s.front.stalled);
     }
+    else if constexpr (std::is_same_v<V, Arsenal>) a(s.stock,s.production,s.ready_round);
+    else if constexpr (std::is_same_v<V, Consignment>) a(s.country,s.tile,s.destination,s.recipient,s.item);
     else if constexpr (std::is_same_v<V, ConstructionSnapshot>)
         a(s.type, s.level, s.capital_id, s.used, s.facility);
     else if constexpr (std::is_same_v<V, CombatTileSnapshot>)
@@ -239,6 +242,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
     else if constexpr (std::is_same_v<V, CombatSnapshot>) {
         a(s.grid.width, s.grid.height, s.tiles, s.countries, s.next_unit_identity);
         if (a.version >= 10) a(s.ruleset);
+        if (a.version >= 12) a(s.depots,s.consignments);
     }
     else if constexpr (std::is_same_v<V, TriggerEventSnapshot>)
         a(s.id, s.trigger_kind, s.effect, s.condition_word, s.dialogue_id, s.target_tile, s.country_name,
@@ -433,7 +437,9 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 16)
+    if (version >= 17)
+        battle_schema = 12;
+    else if (version >= 16)
         battle_schema = 11;
     else if (version >= 15)
         battle_schema = 10;

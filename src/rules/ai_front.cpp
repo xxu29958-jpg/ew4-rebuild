@@ -1,4 +1,6 @@
 #include "rules/ai_front.hpp"
+#include "rules/field_supply.hpp"
+#include "rules/trade.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/card_action.hpp"
@@ -33,6 +35,9 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
     auto& order = nation.front;
     const bool valid = still_valid(board,order,country);
     if (battle.round == order.reviewed_round && (valid || order.target < 0)) return;
+    const int upkeep = country_food_consumption(board,defs,country);
+    const bool shortage = nation.morale_pressure > 0 ||
+        nation.resources.food + country_income(board,defs,country).food < upkeep;
     std::vector<Force> forces;
     std::vector<int> sites;
     std::vector<int> sector_strength(battle.command_centers.size());
@@ -47,15 +52,13 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
                 if (id == country && category != ArmyCategory::fort)
                     ++sector_strength[nearest_sector(board.grid,battle.command_centers,tile)];
             }
-            if (t.construction && t.construction->type != 4) {
+            if (t.construction && (t.construction->type != 4 || shortage)) {
                 sites.push_back(tile);
                 if (id == country && t.construction->type == 3)
                     ++sector_ports[nearest_sector(board.grid,battle.command_centers,tile)];
             }
         }
     }
-    const bool shortage = nation.morale_pressure > 0 ||
-        nation.resources.food < country_food_consumption(board,defs,country);
     int best = std::numeric_limits<int>::min();
     FrontOrder next;
     for (int tile : sites) {
@@ -76,11 +79,13 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
         const bool capital = site.construction->capital_id >= 0;
         const bool threatened = enemies > 0 && (capital || site.objective == 1) && enemies+1 >= local/2;
         if (ours && !threatened && !shortage) continue;
-        if (!ours && shortage) continue;
+        const bool food_target = shortage && !ours && nearest<=6 && tile_income(site,defs).food>0 && local>=enemies;
+        if (!ours && shortage && !food_target) continue;
         if (!ours && nearest == board.grid.tile_count()) continue;
         const auto mission = !ours ? FrontMission::advance : threatened ? FrontMission::defend : FrontMission::regroup;
         int score = 12*std::min(local,6) - 5*std::min(nearest,100) +
                     (capital ? 36 : 0) + (site.objective == 1 ? 75 : 0) + 4*site.construction->level;
+        if (food_target) score += std::min(75,3*tile_income(site,defs).food);
         if (mission == FrontMission::defend) score += 75 + 8*std::min(enemies,6);
         if (mission == FrontMission::advance) score -= 7*enemies;
         score += 2*std::min(sector_strength[sector],8);
@@ -102,6 +107,84 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
     next.issued_round = order.target == next.target && order.mission == next.mission ? order.issued_round : battle.round;
     next.reviewed_round = battle.round;
     order = next;
+}
+
+std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatDefinitions& defs,
+                                       int country) {
+    const auto& nation=board.countries.at(country);
+    const int upkeep=country_food_consumption(board,defs,country);
+    if (nation.resources.food>=2*upkeep || upkeep==0) return {};
+    const int income=country_income(board,defs,country).food;
+    const int deficit=2*upkeep-income-nation.resources.food;
+    if (deficit<=0) return {};
+    std::optional<AiPlan> market, farm;
+    int price=std::numeric_limits<int>::max(), extra=0;
+    for (int id:nation.territory_order) {
+        const auto& t=board.tiles[id];
+        if (!t.construction) continue;
+        if (market_available(board,country,id,2)) {
+            for (int offer : {deficit>=100 ? 3 : 2,2}) {
+                const auto quote=quote_trade(board,country,id,offer);
+                if (!quote.affordable || quote.cost.money>=price ||
+                    (market && market->card==3 && offer==2)) continue;
+                market=AiPlan{offer,id,id,id,AiPlanKind::trade};
+                price=quote.cost.money;
+                break;
+            }
+        }
+        if (t.construction->type!=4 || !can_play_card(board,defs,country,44,id)) continue;
+        auto improved=t;
+        ++improved.construction->level;
+        const int gain=tile_income(improved,defs).food-tile_income(t,defs).food;
+        if (gain>extra) { extra=gain; farm=AiPlan{44,id,id,id,AiPlanKind::card}; }
+    }
+    // With rations for the next turn, expand permanent income before repeated imports.
+    if (farm && nation.resources.food+income>=upkeep && income<upkeep) return farm;
+    return market ? market : farm;
+}
+
+std::optional<AiPlan> front_equipment(const CombatSnapshot& board,const CombatDefinitions& defs,
+                                      int country,const FrontOrder& order) {
+    const auto& nation=board.countries.at(country);
+    if (order.target<0) return {};
+    // Equip the closest compatible field unit. One pending shipment or production order supplies
+    // demand; watch the live depot and recipient again before spending on another batch.
+    int recipient=-1, distance=17;
+    for (int id:nation.territory_order) {
+        const auto& unit=board.tiles[id].unit;
+        if (!unit || unit->equipment!=OrdnanceId::none || unit->strength<unit->maximum_strength/2) continue;
+        if (defs.armies.at(unit->definition_index).category==ArmyCategory::fort) continue;
+        const int range=board.grid.distance(id,order.target);
+        if (range>=distance) continue;
+        if (std::any_of(board.consignments.begin(),board.consignments.end(),
+                        [&](const auto& c){return c.recipient==unit->identity;})) continue;
+        recipient=id;
+        distance=range;
+    }
+    if (recipient<0) return {};
+    const auto& unit=*board.tiles[recipient].unit;
+    const auto category=defs.armies.at(unit.definition_index).category;
+    for (auto item:field_equipment) {
+        if (!fits_field_unit(item,category)) continue;
+        const int key=static_cast<int>(item);
+        if (!find_supply_route(board,country,recipient,item).empty())
+            return AiPlan{key,recipient,recipient,recipient,AiPlanKind::dispatch};
+        if (order.mission==FrontMission::regroup || nation.resources.food<country_food_consumption(board,defs,country))
+            continue;
+        const auto& spec=ordnance_spec(item);
+        if (nation.resources.money<2*spec.cost_money || nation.resources.industry<2*spec.cost_industry) continue;
+        int workshop=-1, march=13;
+        for (int id:nation.territory_order) {
+            auto depot=board.depots.find(id);
+            if (depot!=board.depots.end() && (depot->second.production==item || depot->second.stock[key]>0))
+                return {};
+            if (!can_manufacture(board,country,id,item)) continue;
+            const int d=board.grid.distance(id,recipient);
+            if (d<march) { workshop=id; march=d; }
+        }
+        if (workshop>=0) return AiPlan{key,workshop,workshop,workshop,AiPlanKind::manufacture};
+    }
+    return {};
 }
 
 std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const CombatDefinitions& defs,

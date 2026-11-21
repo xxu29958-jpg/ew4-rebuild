@@ -74,6 +74,15 @@ std::string resumed_world_music(const GameState& game) {
 std::string select_battle_music(GameState &game) {
     return battle_music(game.platform_random);
 }
+void enable_world_markets(GameState& state) {
+    // Capitals and established ports are trading hubs in the 1805 game economy.
+    // Preserve other scenario facilities and all prices, ownership and purchasing rules.
+    for (auto& tile:state.position.tiles) {
+        if (!tile.construction || tile.construction->facility!=0) continue;
+        auto& site=*tile.construction;
+        if ((site.type==0 && site.capital_id>=0) || (site.type==3 && site.level>=2)) site.facility=1;
+    }
+}
 void prepare_world_command(GameState& state, std::string_view centers) {
     std::istringstream input{std::string(centers)};
     std::vector<int> result;
@@ -85,6 +94,7 @@ void prepare_world_command(GameState& state, std::string_view centers) {
     }
     if (!input.eof() || result.size() != 19) throw std::invalid_argument("Expected the 19 world theaters");
     state.battle.command_centers = std::move(result);
+    enable_world_markets(state);
 }
 
 void prepare_battle_entry_random(GameState &game) {

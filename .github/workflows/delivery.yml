@@ -95,7 +95,8 @@ jobs:
           emulator_pid=$!
           close_device() {
             if [[ $? -ne 0 ]]; then
-              timeout 5 adb -s "$serial" exec-out screencap -p > device/failure.png || true
+              timeout 20 adb -s "$serial" exec-out screencap -p > device/failure.png || true
+              timeout 10 adb -s "$serial" logcat -d -s EW4Rebuild EW4Presentation AndroidRuntime > device/game.log || true
             fi
             timeout 5 adb -s "$serial" logcat -d -b crash > device/crash.log || true
             timeout 5 adb -s "$serial" emu kill || true
@@ -112,8 +113,9 @@ jobs:
           done
           adb -s "$serial" shell wm dismiss-keyguard
           adb -s "$serial" shell settings put secure immersive_mode_confirmations confirmed
-          python3 tests/android_delivery_opening.py "$serial" delivery/ew4-independent-dev.apk device
+          python3 tests/android_delivery_opening.py "$serial" delivery/ew4-independent-dev.apk device --supply
           build/ew4-playthrough compare-world-saves qualification device/saved.ew4save device/loaded.ew4save
+          build/ew4-playthrough compare-world-saves qualification device/shipment-before.ew4save device/shipment-resumed.ew4save
           cp device/opening.png device/resumed.png delivery/
       - name: Keep device failure evidence
         if: failure() && hashFiles('device/**') != ''
