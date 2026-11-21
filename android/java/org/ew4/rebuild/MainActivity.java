@@ -1805,8 +1805,17 @@ public final class MainActivity extends Activity {
         int width = 1, selected = -1, country = 0, playerCountry = -1, playerGroup = -1;
         long presentationSequence;
         BattlePresentation actionPresentation;
-        final Runnable presentationFinished = () -> {
+        final Runnable presentationFinished = this::finishPresentation;
+        private void finishPresentation() {
             if (actionPresentation != null) {
+                if (visible && isShown() && !starting && homeMenu==null && !tiles.isEmpty() && artFailure.isEmpty()) {
+                    long remaining=actionPresentation.remainingDisplayTime();
+                    if (remaining>0) {
+                        invalidate();
+                        handler.postDelayed(presentationFinished,remaining);
+                        return;
+                    }
+                }
                 android.util.Log.i("EW4Presentation", "finished sequence=" + actionPresentation.sequence);
                 actionPresentation.stop();
             }
@@ -1819,7 +1828,7 @@ public final class MainActivity extends Activity {
                 error(failure.getMessage());
             }
             scheduleAI();
-        };
+        }
         boolean presenting() { return actionPresentation != null; }
         void discardPresentation() {
             if (cameraAnimation != null)
