@@ -165,6 +165,8 @@ struct FrontOrder {
     int reviewed_round = 0;
     int approach = -1; // Best distance by a unit able to occupy the objective.
     int stalled = 0;
+    int reserve_city = -1;
+    std::uint64_t reserve_unit = 0;
 };
 struct CombatCountrySnapshot {
     bool operator==(const CombatCountrySnapshot&) const = default;

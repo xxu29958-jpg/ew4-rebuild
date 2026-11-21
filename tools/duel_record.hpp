@@ -76,7 +76,7 @@ public:
             parameters << changes;
         }
         rows_ << "round\tseat\tcountry\tgold\tindustry\tfood\ttiles\tcities\tports\tunits\tships"
-                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\tunits_created\tunits_removed\tdefeated\n";
+                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\tunits_created\tunits_removed\tdefeated\treserve_city\treserve_unit\treserve_tile\n";
         commands_ << "step\tround\tseat\tkind\tsource\ttarget\tcard\toffer\n";
         timing_ << "round\tplanning_ticks\tplanning_p95_us\tsettlements\tsettle_p95_us\telapsed_ms\n";
     }
@@ -165,6 +165,12 @@ public:
             unit_count_[id] = units;
             const auto& funds = country.resources;
             const auto& order = id == seat_ && advisor_order ? *advisor_order : country.front;
+            int reserve_tile=-1;
+            if (order.reserve_unit!=0)
+                for (int tile : country.territory_order) {
+                    const auto& unit=p.tiles[tile].unit;
+                    if (unit && unit->identity==order.reserve_unit) { reserve_tile=tile; break; }
+                }
             rows_ << game.battle.round << '\t' << id << '\t' << country.name << '\t' << funds.money << '\t'
                   << funds.industry << '\t' << funds.food << '\t' << country.territory_order.size() << '\t'
                   << cities << '\t' << ports << '\t' << units << '\t' << ships << '\t' << strength << '\t'
@@ -173,7 +179,8 @@ public:
                   << order.target << '\t' << order.issued_round << '\t' << stock << '\t' << work << '\t'
                   << std::count_if(p.consignments.begin(),p.consignments.end(),[&](const auto& c){return c.country==id;})
                   << '\t' << equipped << '\t' << created << '\t' << removed
-                  << '\t' << rules::country_is_defeated(p,id) << '\n';
+                  << '\t' << rules::country_is_defeated(p,id) << '\t' << order.reserve_city << '\t'
+                  << order.reserve_unit << '\t' << reserve_tile << '\n';
         }
         created_.clear();
         gains_.clear();

@@ -42,7 +42,18 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     const auto& origin = position.tiles.at(source);
     const auto& unit = origin.unit.value();
     const auto& owner = position.countries.at(country);
-    const bool directed = order && !reserve_ai_garrison(position,definitions,source);
+    const bool garrison=order && reserve_ai_garrison(position,definitions,source);
+    FrontOrder relief_order;
+    const bool reserve = order && order->reserve_unit!=0 && order->reserve_unit==unit.identity &&
+        order->reserve_city>=0 && position.tiles.at(order->reserve_city).country==country &&
+        (!garrison || source==order->reserve_city);
+    if (reserve) {
+        relief_order=*order;
+        relief_order.target=order->reserve_city;
+        relief_order.mission=FrontMission::defend;
+        order=&relief_order;
+    }
+    const bool directed = order && !garrison;
     const bool can_move = permits(request, AiCategory::tactical_move);
     const bool can_attack = permits(request, AiCategory::attack) && unit.morale != -3;
     const bool can_wait = permits(request, AiCategory::wait);
@@ -60,7 +71,18 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         position.grid.distance(source,order->target) <= 12;
     const auto guard = holding ? assign_city_guard(position,definitions,country,order->target) : CityGuard{};
     const bool covers_city = source == guard.holder;
-    const bool relieves_city = source == guard.relief;
+    const bool relieves_city = reserve || source == guard.relief;
+    int relief_waypoint=-1;
+    if (reserve && can_move && !covers_city && unit.movement>0) {
+        const auto& army=definitions.armies.at(unit.definition_index);
+        const auto march=query_movement(position,definitions,source,{country,true,3*army.movement});
+        const auto route=march.path_to(order->target);
+        for (auto step=route.rbegin();step!=route.rend();++step) {
+            if (std::find(landings.begin(),landings.end(),*step)==landings.end()) continue;
+            relief_waypoint=*step;
+            break;
+        }
+    }
     if (covers_city) {
         // A designated holder fires from inside the city. Only relinquish the hex to a
         // ready replacement when the occupying formation needs to recover.
@@ -147,6 +169,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                 const int new_gap = std::max(0,position.grid.distance(landing,order->target)-range);
                 position_gain += 16*(old_gap-new_gap);
                 if (landing == order->target) position_gain += 64;
+                if (landing == relief_waypoint) position_gain += 32;
             }
             if (earns_income) {
                 const bool will_own = tile.country == country || !tile.country || hostile(owner.relationship_group, group);

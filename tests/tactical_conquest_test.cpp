@@ -286,6 +286,60 @@ void test_interrupted_convoy(const CombatDefinitions& defs) {
            "The relief order must restore control and deliver the original cargo to its recipient");
 }
 
+void test_reserve_response(const CombatDefinitions& defs) {
+    constexpr int width=25, row=3*width;
+    constexpr int city=row+6, field=row+10, objective=row+20, raider=row+1;
+    auto initial=two_country_field(width,7,{city,objective});
+    auto& board=initial.position;
+    for (int tile=0;tile<board.grid.tile_count();++tile) {
+        auto& site=board.tiles[tile];
+        site.active=true;
+        site.terrain_id=0;
+        site.movement_cost=1;
+        change_territory_owner(board,tile,tile%width>=5 && tile%width<20 ? 1 : 0);
+    }
+    board.tiles[city].construction=ConstructionSnapshot{0,2};
+    board.tiles[objective].construction=ConstructionSnapshot{0,4};
+    board.tiles[objective].objective=1;
+    for (auto& [id,nation]:board.countries) {
+        nation.resources={0,0,300};
+        nation.army_technology.fill(-1);
+    }
+    station_unit(board,defs,0,raider,6);
+    station_unit(board,defs,0,objective,0);
+    station_unit(board,defs,1,field,6);
+    station_unit(board,defs,1,objective-1,0);
+    station_unit(board,defs,1,objective-2,10);
+    const auto reserve=board.tiles[field].unit->identity;
+    const int defenders=board.tiles[objective].unit->strength;
+    begin_battle_turn(board,defs,initial.battle,initial.turn,initial.battle_random);
+    acknowledge(initial,defs);
+    auto threatened=initial;
+    move(threatened,defs,raider,row+4);
+    auto play_enemy=[&](runtime::GameState game) {
+        advance_battle_turn(game.position,defs,game.battle,game.turn,game.battle_random);
+        acknowledge(game,defs);
+        for (int step=0;game.turn.current_country==1 && !game.battle.player_won;++step) {
+            expect(step<120,"Reserve duty did not return the turn to the player");
+            if (game.turn.prompt!=TurnPrompt::none) acknowledge(game,defs);
+            else runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+            if (step==0) {
+                auto bytes=persistence::encode_game_save(game,1,defs);
+                game=persistence::decode_game_save(bytes,game.content_id,defs).state;
+            }
+        }
+        return game;
+    };
+    const auto quiet=play_enemy(initial), defended=play_enemy(threatened);
+    expect(!quiet.position.tiles[city].unit || quiet.position.tiles[city].unit->identity!=reserve,
+           "An unthreatened rear city drew the field reserve");
+    const auto& guard=defended.position.tiles[city].unit;
+    expect(guard && guard->identity==reserve,"The player's approach did not bring the rear reserve into the city");
+    const auto& front=defended.position.tiles[objective];
+    expect(front.country==1 || (front.unit && front.unit->strength<defenders),
+           "Sending the reserve cancelled the army's main operation");
+}
+
 void test_qing_investment(runtime::GameState opening, const CombatDefinitions& defs) {
     constexpr int qing = 11, guangzhou = 19410;
     acknowledge(opening,defs);
@@ -638,6 +692,7 @@ int main(int argc, char** argv) {
         const auto catalog = content::read_combat_catalog(stream);
         test_isolated_coast(catalog.definitions);
         test_interrupted_convoy(catalog.definitions);
+        test_reserve_response(catalog.definitions);
         const auto scenario = reference::read_battle_data(tools::read_file(assets / content::world_conquest_file),
                                                           reference::PayloadKind::scenario);
         const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(

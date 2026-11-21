@@ -63,7 +63,10 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         if (!protect_budget && !idle_fort) {
             if (plan->kind == AiPlanKind::move_card) {
                 const bool city_holder = directing && order.mission == FrontMission::defend && plan->source == order.target;
-                if (!city_holder && !reserve_ai_garrison(position, definitions, plan->source)) return plan;
+                const auto& unit=position.tiles.at(plan->source).unit;
+                const bool reserve=directing && unit && order.reserve_unit!=0 && unit->identity==order.reserve_unit &&
+                    position.tiles.at(order.reserve_city).country==country;
+                if (!city_holder && !reserve && !reserve_ai_garrison(position, definitions, plan->source)) return plan;
             } else if (can_play_card(position, definitions, country, plan->card, plan->intermediate)) return plan;
         }
     }
