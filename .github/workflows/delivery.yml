@@ -23,7 +23,7 @@ jobs:
       contents: write
       actions: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 43
     env:
       CXX: clang++
       CANDIDATE: ${{ inputs.candidate }}
@@ -68,7 +68,7 @@ jobs:
       - name: Play all 32 openings from the candidate
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEW4_TACTICAL_ASSETS="$PWD/qualification"
-          cmake --build build --target tactical-conquest-test ew4-playthrough --parallel 4
+          cmake --build build --target tactical-conquest-test ew4-playthrough world-final-turn-fixture --parallel 4
           ctest --test-dir build -R '^tactical-(world-openings|opening-menu|front-replay|balance-trial)$' --no-tests=error --output-on-failure --timeout 540 --output-junit "$PWD/delivery/openings.xml"
           printf '%s\n' "main=$GITHUB_SHA" "source=${CANDIDATE#candidate-}" "run=$GITHUB_RUN_ID" > delivery/build.txt
       - name: Boot the isolated Android player device
@@ -123,6 +123,10 @@ jobs:
         if: ${{ !cancelled() && steps.device.outcome == 'success' }}
         timeout-minutes: 15
         run: bash .github/scripts/play_android_country.sh haiti
+      - name: Fast-forward the last world turn and cold-resume the result
+        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
+        timeout-minutes: 8
+        run: bash .github/scripts/play_android_country.sh finale
       - name: Close the player device
         if: always() && hashFiles('device/emulator.log') != ''
         run: |

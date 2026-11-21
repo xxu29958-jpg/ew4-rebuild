@@ -1026,7 +1026,13 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             if (s.battle.command_centers.empty()) throw std::runtime_error("此模式使用逐步行动");
             movement_undo.reset();
             presentation_event = "null";
-            runtime::advance_computer_batch(s,catalog.definitions,value==1 ? AiPolicy::enhanced : AiPolicy::classic,12);
+            auto next = s;
+            runtime::advance_computer_batch(next,catalog.definitions,value==1 ? AiPolicy::enhanced : AiPolicy::classic,12);
+            if (next.battle.player_won || next.turn.prompt != TurnPrompt::none ||
+                !next.position.countries.at(next.turn.current_country).ai_controlled)
+                commit_battle_state(std::move(next));
+            else
+                s = std::move(next);
             notice = human() ? "你的回合" : "电脑回合快进";
             log_position("ai-fast-forward");
         } else if (action == 15) {
