@@ -4,6 +4,7 @@ import org.json.*;
 
 /** Reassembles immutable display rows; C++ remains the only game-state authority. */
 final class DisplaySnapshot {
+    private static final int TILE_FIELDS = 27;
     private long revision;
     private String session = "";
     private int width;
@@ -33,7 +34,7 @@ final class DisplaySnapshot {
             int previousId = -1;
             for (int i = 0; i < count; i++) {
                 JSONArray row = next.getJSONArray(i);
-                if (row.length() != 25 || row.getInt(0) <= previousId)
+                if (row.length() != TILE_FIELDS || row.getInt(0) <= previousId)
                     throw new JSONException("Invalid display tile row");
                 previousId = row.getInt(0);
             }
@@ -50,7 +51,7 @@ final class DisplaySnapshot {
                 if (update.length() != 2) throw new JSONException("Invalid display tile update");
                 int index = update.getInt(0);
                 JSONArray row = update.getJSONArray(1);
-                if (index <= previousIndex || index >= count || row.length() != 25 ||
+                if (index <= previousIndex || index >= count || row.length() != TILE_FIELDS ||
                     row.getInt(0) != tiles.getJSONArray(index).getInt(0))
                     throw new JSONException("Display tile identity mismatch");
                 next.put(index, row);

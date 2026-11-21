@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.ew4.rebuild.qa.formations">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
+    <application android:label="EW4 编制回归"/>
+    <instrumentation android:name="org.ew4.rebuild.FormationProbe" android:targetPackage="org.ew4.rebuild"/>
+</manifest>

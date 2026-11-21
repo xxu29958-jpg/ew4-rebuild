@@ -16,6 +16,7 @@ final class BattleEffects {
     private final BattlefieldArt art;
     private final BattleAudio audio;
     private final long sequence;
+    private float scale=1;
     private final ArrayList<Cue> cues = new ArrayList<>();
     long duration;
 
@@ -26,6 +27,7 @@ final class BattleEffects {
     }
 
     void add(int[] unit, String nation, int width, long start) throws JSONException, IOException {
+        scale=art.tacticalOcean(width)?BattlefieldArt.WORLD_FORMATION_SCALE:1;
         JSONArray timeline = art.effectTimeline(unit, nation);
         float[] anchor = art.effectAnchor(unit, nation);
         long originalDuration = art.originalEffectDuration();
@@ -85,6 +87,7 @@ final class BattleEffects {
             }
             int saved = canvas.save();
             canvas.translate(cue.worldX, cue.worldY);
+            canvas.scale(scale,scale);
             if (cue.originalDuration > 0 && age < cue.originalDuration)
                 art.originalEffect(canvas, age, cue.x * .5f, cue.y * .5f);
             canvas.scale(.5f, .5f);

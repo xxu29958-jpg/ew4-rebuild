@@ -6,8 +6,12 @@ original SO/DEX/JAR files are never traversed into the application package.
 from pathlib import Path
 import struct
 import argparse, hashlib, json, os, shutil, subprocess, xml.etree.ElementTree as ET, zipfile
+from compile_tactical_world import SCENARIO as WORLD_SCENARIO, compile_world
+from profile_assets import stage_profile_assets
 from presentation_assets import stage_presentation
+from classic_scenarios import classic_scenario_paths
 from art_assets import stage_artwork
+from campaign_print_assets import compile_towns, verify_print
 from apk_archive import APK_ENTRY_TIME, assemble_apk
 
 parser = argparse.ArgumentParser()
@@ -19,6 +23,7 @@ parser.add_argument('--keystore', type=Path, required=True)
 parser.add_argument('--art-production', type=Path)
 parser.add_argument('--art-manifest', type=Path)
 parser.add_argument('--application-id', default='org.ew4.rebuild')
+parser.add_argument('--with-global-expansion', action='store_true', help='Include the non-original 1805 global map')
 parser.add_argument('--sdk', type=Path, default=Path(os.environ['LOCALAPPDATA'])/'Android/Sdk')
 parser.add_argument('--cmake', type=Path, default=Path('C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'))
 parser.add_argument('--ninja', type=Path, help='Defaults to the Ninja bundled beside the selected CMake')
@@ -59,7 +64,7 @@ for line in (assets/'strings.ini').read_text(encoding='utf-8').splitlines():
         key,value=line.split('=',1); strings[key]=value
 entries={element.attrib['file']:element.attrib for element in ET.parse(args.assets/'def_battlelist.xml').getroot() if 'file' in element.attrib}
 scenarios=[]
-for path in sorted(args.assets.glob('*.btl')):
+for path in classic_scenario_paths(args.assets, entries):
     stage(path,path.name)
     entry=entries.get(path.name,{})
     key=entry.get('name',path.stem)
@@ -92,101 +97,8 @@ for index in (1, 2):
     tutorial_compiled[name] = hashlib.sha256((assets/name).read_bytes()).hexdigest()
 (out/'tutorial-sources.json').write_text(json.dumps(tutorial_sources, indent=2))
 
-# Supplemental profile rules are bound separately so existing battle saves
-# retain their original content identity. Not an original academy offer roll.
-recruits = [(int(e.attrib['id']), int(e.attrib['price']))
-            for e in ET.parse(args.assets/'def_commander.xml').getroot()
-            if e.attrib.get('drawlots') == '1' and 'price' in e.attrib]
-recruitment = 'EW4-RECRUITMENT 1 '+str(len(recruits))+'\n'+''.join(f'{i} {p}\n' for i,p in recruits)
-(assets/'recruitment.txt').write_text(recruitment, encoding='ascii')
-profile_id = hashlib.sha256(recruitment.encode('ascii')).hexdigest()
-(assets/'profile-content-id.txt').write_text(profile_id, encoding='ascii')
-
-# The original academy also draws unpriced high-star commanders, sold for badges.
-# Preserve the old recruitment identity for existing profiles.
-badge_prices = [0, 0, 0, 3, 3, 4, 6, 8]
-academy_rows = []
-for e in ET.parse(args.assets/'def_commander.xml').getroot():
-    if e.get('drawlots') != '1':
-        continue
-    star = int(e.get('star'))
-    if not 1 <= star <= len(badge_prices):
-        raise ValueError('Unverified academy star price: '+str(star))
-    academy_rows.append((int(e.get('id')), star, int(e.get('price', '0')), badge_prices[star-1]))
-academy_rows.sort()
-academy = 'EW4-ACADEMY 1 '+str(len(academy_rows))+'\n'+''.join(' '.join(map(str,row))+'\n' for row in academy_rows)
-(assets/'academy.txt').write_text(academy, encoding='ascii')
-academy_id = hashlib.sha256(academy.encode('ascii')).hexdigest()
-(assets/'academy-content-id.txt').write_text(academy_id, encoding='ascii')
-
-# Campaign progress has its own immutable data identity. Battle assets and the
-# already deployed recruitment identity remain byte-for-byte compatible.
-campaign_rows = []
-campaign_titles = {}
-for entry in entries.values():
-    if not entry['file'].startswith('campaign'):
-        continue
-    line, mission = (int(n)-1 for n in entry['name'].split(' zone '))
-    countries = entry.get('countries', '-').split(',')
-    for alternate, key in enumerate(['file', 'file2']):
-        if key not in entry:
-            continue
-        filename = entry[key]
-        header = struct.unpack('<18i', (args.assets/filename).read_bytes()[:72])
-        campaign_rows.append(f"{filename} {line} {mission} {entry.get('hide','0')} {alternate} "
-                             f"{int(len(countries)>1)} {header[12]} {header[13]} {countries[alternate]}")
-        campaign_titles[filename] = strings.get('name_'+entry['name'],filename)
-campaign_text = 'EW4-CAMPAIGNS 1 '+str(len(campaign_rows))+'\n'+'\n'.join(campaign_rows)+'\n'
-(assets/'campaigns.txt').write_text(campaign_text, encoding='ascii')
-campaign_id = hashlib.sha256(campaign_text.encode('ascii')).hexdigest()
-(assets/'campaign-content-id.txt').write_text(campaign_id, encoding='ascii')
-
-# Campaign technology has a separate identity; upgrading an existing career
-# preserves its original byte backups and initializes only this previously absent state.
-technology_prices = [[0, 3, 6, 12], [1, 4, 7, 13], [2, 5, 8, 14], [3, 6, 9, 15], [4, 7, 10, 16], [8, 9, 12, 18], [0, 4, 8, 15], [3, 6, 10, 17], [6, 8, 12, 19], [9, 10, 14, 21], [0, 5, 10, 18], [4, 7, 12, 20], [7, 9, 14, 22], [10, 11, 16, 24], [0, 6, 12, 21], [5, 8, 14, 23], [8, 10, 16, 25], [11, 12, 18, 27], [0, 12, 18, 22], [6, 15, 20, 25], [12, 20, 25, 30], [0, 10, 16, 20], [0, 8, 16, 24], [0, 15, 25, 35], [0, 12, 20, 30], [0, 8, 12, 16]]
-technology_levels = [[0] * 26 for _ in range(6)]
-seen = set()
-for zone in ET.parse(args.assets/'def_warzonetech.xml').getroot():
-    line = int(zone.get('id'))
-    for entry in zone:
-        key = (line, int(entry.get('id')))
-        if key in seen or not 0 <= key[0] < 6 or not 0 <= key[1] < 26:
-            raise ValueError('Invalid campaign technology definition')
-        seen.add(key)
-        technology_levels[key[0]][key[1]] = int(entry.get('level'))
-if len(seen) != 156:
-    raise ValueError('Incomplete campaign technology baseline')
-technology_text = 'EW4-TECHNOLOGY-CATALOG 1\n' + ''.join(
-    ' '.join(map(str,row))+'\n' for row in technology_levels + technology_prices)
-(assets/'technology.txt').write_text(technology_text, encoding='ascii')
-(assets/'technology-content-id.txt').write_text(hashlib.sha256(technology_text.encode('ascii')).hexdigest(), encoding='ascii')
-
-# The six real selection entries use their filename number as the original
-# SelConquest index. Continent comes from the referenced map definition.
-continents = {'europe': 0, 'america': 1, 'asia': 2}
-map_continents = {int(e.attrib['id']): continents[e.attrib['continent']]
-                  for e in ET.parse(args.assets/'def_map.xml').getroot()}
-conquest_rows = []
-for index in range(6):
-    filename = f'conquest{index+1}.btl'
-    header = struct.unpack('<18i', (args.assets/filename).read_bytes()[:72])
-    conquest_rows.append(f'{filename} {index} {map_continents[header[1]]}')
-princesses = sorted((e.attrib for e in ET.parse(args.assets/'def_princess.xml').getroot()), key=lambda e:int(e['id']))
-conquest_text = 'EW4-CONQUESTS 1 6\n'+'\n'.join(conquest_rows)+'\n'+''.join(
-    f"{p['id']} {p['commanderid']} {continents[p['continent']]} {p['reignyears']}\n" for p in princesses)
-(assets/'conquests.txt').write_text(conquest_text, encoding='ascii')
-conquest_id = hashlib.sha256(conquest_text.encode('ascii')).hexdigest()
-(assets/'conquest-content-id.txt').write_text(conquest_id, encoding='ascii')
-
-# Presentation labels do not change rule data or invalidate an existing save.
-# Keep their hashes in the build receipt separately from the rule content ID.
-item_entries = [e.attrib for e in ET.parse(args.assets/'def_item.xml').getroot()]
-item_text = 'EW4-ITEMS 1 '+str(len(item_entries))+'\n'+''.join(
-    f"{e['id']} {e['price']} {e.get('consumable','0')} {e.get('flag','0')}\n"
-    for e in sorted(item_entries, key=lambda e:int(e['id'])))
-(assets/'items.txt').write_text(item_text, encoding='ascii')
-item_id = hashlib.sha256(item_text.encode('ascii')).hexdigest()
-(assets/'item-content-id.txt').write_text(item_id, encoding='ascii')
+profile_assets, campaign_titles, item_entries = stage_profile_assets(args.assets, assets, entries, strings)
+profile_id = profile_assets['recruitment.txt']
 labels = {'cards': {}, 'commanders': {}, 'scenarios': campaign_titles, 'campaignLines': {}, 'items': {}}
 for e in item_entries:
     labels['items'][e['id']] = strings.get('name_'+e['name'], e['name'])
@@ -206,9 +118,19 @@ for item in scenarios:
     file = item['file']
     if file.startswith('conquest'):
         labels['scenarios'][file] = strings['text_conquest_age_'+Path(file).stem.removeprefix('conquest')]
+verify_print()
+from board_surface import classic_surface
+for board in ("europe","america"):
+    classic_surface(assets/(board+".bin"),assets/"relief"/board,args.assets/"def_mapterrain.xml")
+world_visuals = None
+if args.with_global_expansion:
+    world_visuals = compile_world(args.assets, repo/'assets_global/global_world_768x384.ewg3', assets)
+    labels['scenarios'][WORLD_SCENARIO] = '1805 世界征服'
 (assets/'ui-labels.json').write_text(json.dumps(labels,ensure_ascii=False),encoding='utf-8')
 presentation = {'ui-labels.json': hashlib.sha256((assets/'ui-labels.json').read_bytes()).hexdigest()}
-visual_receipt = stage_presentation(args.assets, assets/'visual')
+visual_receipt = stage_presentation(args.assets, assets/'visual', world_visuals)
+shutil.copyfile(repo/'docs/TERRAIN-SOURCES.txt',assets/'visual/terrain-sources.txt')
+presentation['visual/terrain-sources.txt']=hashlib.sha256((assets/'visual/terrain-sources.txt').read_bytes()).hexdigest()
 presentation.update({'visual/'+name: digest for name,digest in visual_receipt['outputs'].items()})
 (out/'presentation-manifest.json').write_text(json.dumps(visual_receipt,ensure_ascii=False,indent=2),encoding='utf-8')
 artwork_receipt = None
@@ -216,6 +138,31 @@ if args.art_production:
     artwork_receipt = stage_artwork(args.art_production, args.art_manifest, assets/'artwork')
     presentation.update({'artwork/' + name: digest for name, digest in artwork_receipt['files'].items()})
 
+world_files = {WORLD_SCENARIO, 'global/settlements.json', 'global/map-credits.txt', 'global/landscape.png', 'global/world1805.bin', 'global/opening.json', 'global/overview.png', 'global/coast.png', 'global/territories.png'}
+if args.with_global_expansion:
+    from operation_theatres import THEATRES
+    from world_tactical_1805 import COUNTRIES
+    world_files.update(f'global/1805-{i}.btl' for i in range(1,len(COUNTRIES)))
+    world_files.update(('global/operations/index.json','global/operations/live.json'))
+    world_files.update(f'global/operations/live-{region}.png' for region in THEATRES)
+    chart_index=json.loads((assets/"global/operations/index.json").read_text(encoding="utf8"))
+    world_files.update("global/operations/"+name+".png" for name in chart_index["sheets"].values())
+    physical=json.loads((assets/'global/relief/index.json').read_text())
+    world_files.update(('global/relief/index.json','global/relief/land-mask.png','global/relief/structure-anchors.json'))
+    step=physical['step']
+    for y in range(0,physical['height'],step):
+        for x in range(0,physical['width'],step):
+            world_files.add(f'global/relief/{x//step}-{y//step}.jpg')
+    for name in sorted(world_files):
+        presentation[name] = hashlib.sha256((assets/name).read_bytes()).hexdigest()
+
+for board in ("europe","america"):
+    root = assets/"relief"/board
+    index = json.loads((root/"index.json").read_text())
+    step = index["step"]
+    names = ["index.json","land-mask.png","structure-anchors.json"]+[f"{x//step}-{y//step}.jpg" for y in range(0,index["height"],step) for x in range(0,index["width"],step)]
+    for name in names:
+        presentation[f"relief/{board}/{name}"] = hashlib.sha256((root/name).read_bytes()).hexdigest()
 libraries=[]
 # Keep the qualified NDK Release defaults (-g, -O3, -DNDEBUG). Canonical
 # debug paths remove build-directory identity without changing __FILE__ or code.
@@ -228,6 +175,7 @@ for abi,target in [('x86_64','android-x86_64'),('arm64-v8a','android-arm64')]:
          '-DCMAKE_TOOLCHAIN_FILE:FILEPATH='+str(ndk/'build/cmake/android.toolchain.cmake'),
          '-DANDROID_ABI='+abi,'-DANDROID_PLATFORM=android-26','-DANDROID_STL=c++_static',
          '-DCMAKE_BUILD_TYPE=Release','-DBUILD_TESTING=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
+         '-DEW4_WITH_GLOBAL_EXPANSION=OFF',
          '-DCMAKE_CXX_FLAGS:STRING='+native_flags,'-DCMAKE_CXX_FLAGS_RELEASE:STRING='],
         'configure-'+abi)
     run([cmake,'--build',args.build_root/target,'--target','ew4_android','-j','4'],'native-'+abi)
@@ -249,7 +197,14 @@ for activity in manifest_tree.getroot().find('application').findall('activity'):
         activity.set(key, 'org.ew4.rebuild' + activity.get(key))
 application_manifest = out/'AndroidManifest.xml'
 manifest_tree.write(application_manifest, encoding='utf-8', xml_declaration=True)
-run([bt/'aapt2.exe','link','-o',out/'base.apk','--manifest',application_manifest,'-I',android,'-A',assets,'-0','wav','-0','mp3','--auto-add-overlay'],'aapt2')
+resource_args = []
+if args.with_global_expansion:
+    vector_dir = out/'vector-res'
+    compile_towns(vector_dir)
+    flat = out/'settlement-res.zip'
+    run([bt/'aapt2.exe','compile','--dir',vector_dir,'-o',flat],'compile-settlement-vectors')
+    resource_args = ['-R',flat]
+run([bt/'aapt2.exe','link',*resource_args,'-o',out/'base.apk','--manifest',application_manifest,'-I',android,'-A',assets,'-0','wav','-0','mp3','-0','ewg3','--auto-add-overlay'],'aapt2')
 assemble_apk(out/'base.apk', out/'unsigned.apk',
              [*libraries, *((path, path.name) for path in sorted(dex.glob('classes*.dex')))])
 run([bt/'zipalign.exe','-f','-p','4',out/'unsigned.apk',out/'aligned.apk'],'zipalign')
@@ -262,11 +217,17 @@ run([jdk/'java.exe','-jar',bt/'lib/apksigner.jar','sign','--ks',args.keystore,'-
 run([jdk/'java.exe','-jar',bt/'lib/apksigner.jar','verify','--verbose',apk],'verify-signature')
 with zipfile.ZipFile(apk) as archive:
     names=archive.namelist()
+    expected_global = {'assets/'+name for name in world_files} if args.with_global_expansion else set()
+    actual_global = {name for name in names if name=='assets/'+WORLD_SCENARIO or
+                     (name.startswith('assets/global/') and not name.endswith('/'))}
+    if actual_global != expected_global:
+        raise ValueError('Packaged tactical conquest assets differ from selected edition')
     assert sorted(n for n in names if n.endswith('.so'))==sorted(name for _,name in libraries)
     assert all(not n.startswith('assets/') or not n.endswith(('.so','.dex','.jar')) for n in names)
     assert archive.testzip() is None
-source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',*sorted((repo/'android').glob('*.cpp')),*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__),repo/'tools/presentation_assets.py']
-receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':{'recruitment.txt':profile_id,'campaigns.txt':campaign_id,'items.txt':item_id,'conquests.txt':conquest_id,'academy.txt':academy_id,'technology.txt':hashlib.sha256(technology_text.encode('ascii')).hexdigest()},'assets':copied,'presentation':presentation,
+source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',*sorted((repo/'android').glob('*.cpp')),*sorted((repo/'android').glob('*.hpp')),*sorted((repo/'cmake').glob('*.cmake')),*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__),repo/'tools/presentation_assets.py']
+receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':profile_assets,'assets':copied,'presentation':presentation,
+         'edition':'classic-with-global-expansion' if args.with_global_expansion else 'classic',
          'sources':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files},
          'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},
          'original_executable_content':'Excluded by data allowlist and final ZIP/dependency inspection',
@@ -281,7 +242,7 @@ receipt['native_build'] = {'ndk_version': '26.3.11579264', 'api': 26, 'stl': 'c+
                           'ndk_properties': (ndk/'source.properties').read_text(encoding='utf-8')}
 receipt['archive'] = {'entry_time': APK_ENTRY_TIME, 'entry_order': 'lexicographic',
                       'payload_compression_types_preserved': True, 'deflate_level': 9}
-for path in (repo/'tools/art_assets.py', repo/'tools/apk_archive.py', repo/'artwork/bindings.json'):
+for path in (*sorted(p for p in (repo/'artwork/campaign-field').rglob('*') if p.is_file()), *sorted((repo/'artwork/miniatures').glob('*')),repo/'tools/danube_crossings.py', repo/'tools/compile_field_plates.py',repo/'tools/settlement_footprint.py',repo/'tools/restore_miniatures.py', *sorted((repo/'artwork/field').glob('*')), repo/'tools/trace_field_art.py', *sorted((repo/'assets_global/terrain-detail').glob('*.png')), repo/'tools/prepare_regional_relief.py', repo/'tools/board_surface.py', repo/'tools/board_landforms.py', repo/'tools/board_geography.py', repo/'tools/board_rivers.py', repo/'tools/world_operations.py', repo/'tools/operation_theatres.py', repo/'tools/world_physical.py', repo/'assets_global/physical-shores.json.gz', repo/'assets_global/physical-land.jpg', repo/'assets_global/terrain-heights.png', repo/'artwork/relief/landforms.png', repo/'tools/compile_tactical_world.py', repo/'tools/world_formations.py',repo/'tools/world_regional_powers.py',repo/'tools/world_economy.py',repo/'assets_global/districts_1805.csv',repo/'tools/world_national_openings.py',repo/'tools/world_sovereignty.py',repo/'tools/world_precipitation.py',repo/'assets_global/annual-rainfall.png', repo/'tools/world_settlements.py', repo/'tools/world_landscape.py', repo/'tools/world_print.py', repo/'assets_global/cartography_materials.jpg', repo/'tools/campaign_print_assets.py', repo/'artwork/print/production.json', repo/'artwork/frontispiece.jpg', repo/'artwork/campaign_print.jpg', repo/'docs/HISTORICAL-CITIES-1805.md', repo/'assets_global/earth_shading_50m.jpg', repo/'assets_global/chart_rivers.json', repo/'assets_global/settlements_1805.csv', repo/'tools/world_overview.py', repo/'tools/world_coast.py', repo/'tools/world_tactical_1805.py', repo/'tools/world_geography.py', repo/'tools/art_assets.py', repo/'tools/apk_archive.py', repo/'tools/profile_assets.py', repo/'tools/classic_scenarios.py', repo/'artwork/bindings.json'):
     receipt['sources'][path.relative_to(repo).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
 (out/'build-manifest.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2),encoding='utf-8')
 # Keep the signed, verified APK and its receipt; failed builds retain their

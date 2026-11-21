@@ -14,12 +14,40 @@ final class BattleHud extends FrameLayout {
     }
     private final BattlefieldArt art;
     private final Actions actions;
-    private final Icon pause, next, start, headquarters, undo, confirm;
+    private final Icon pause, next, start, headquarters, undo, confirm, operations;
+    private final FieldChrome chrome=new FieldChrome();
     private final ArrayList<Icon> dock = new ArrayList<>();
     private JSONObject state = new JSONObject();
     private float scale = 1;
+    private int[] legendOwners=new int[0];
+    private int[] inspected;
+    void territoryKey(int[] owners) {
+        if(!Arrays.equals(legendOwners,owners)){legendOwners=owners;invalidate();}
+    }
+    private void countryLegend(Canvas canvas) throws Exception {
+        PoliticalMap map=art.politics(state.getString("session"));
+        float x=174, limit=Math.min(324,getWidth()/scale-92);
+        for(int owner:legendOwners) {
+            if (owner < 0 || inspected != null) continue;
+            PoliticalMap.Nation n=map.nation(owner);
+            float width=25+n.name.length()*12;
+            if(x+width>limit)break;
+            chrome.panel(canvas,x,2,width,20,true);
+            chrome.swatch(canvas,x+4,6,13,12,n.color);
+            chrome.text(canvas,n.name,x+21,16.4f,11.8f,FieldChrome.INK,false);
+            x+=width+2;
+        }
+        if(inspected!=null){
+            int owner=inspected[2];
+            PoliticalMap.Nation n=map.nation(owner);
+            String name=owner<0&&inspected[1]==1?"公海":n.name;
+            chrome.panel(canvas,1,79,108,19,true);chrome.swatch(canvas,6,84,12,9,n.color);
+            chrome.text(canvas,"归属  "+name,23,92,10.5f,FieldChrome.INK,false);
+        }
+    }
     private String failure = "";
     private boolean aiPaused, animating;
+    private String orderHint="";
     private int previewCard = -1, previewTile = -1;
     private float previewX, previewY;
 
@@ -74,6 +102,7 @@ final class BattleHud extends FrameLayout {
         this.art = art;
         this.actions = actions;
         setWillNotDraw(false);
+        operations=icon("button_operations.png","战区沙盘","operations","");
         pause = icon("button_pause.png", "暂停", "pause", "");
         next = icon("button_round.png", "结束回合", "结束回合", "");
         undo = icon("button_return.png", "撤销移动", "undo", "");
@@ -129,7 +158,20 @@ final class BattleHud extends FrameLayout {
 
     void update(JSONObject data, int[] selected, boolean busy) {
         state = data;
+        inspected=selected;
         boolean battle = data.has("slot"), ai = data.optBoolean("ai"), locked = busy || animating;
+        JSONObject counterattackPreviews = data.optJSONObject("counterattackPreviews");
+        JSONArray moves=data.optJSONArray("moves");
+        boolean canMove=moves!=null && moves.length()>0;
+        boolean canFight=counterattackPreviews!=null && counterattackPreviews.length()>0;
+        orderHint="";
+        if(!locked && !ai){
+            if(canMove && canFight)orderHint="长按预览路线或反击";
+            else if(canMove)orderHint="长按可达格查看路线";
+            else if(canFight)orderHint="长按敌军查看反击";
+        }
+        operations.setVisibility(battle && WorldConquestMenu.isWorld(data.optString("session")) ? VISIBLE : GONE);
+        operations.setEnabled(!locked && !ai);
         next.setVisibility(battle ? VISIBLE : GONE);
         undo.setVisibility(battle && data.optBoolean("undo") ? VISIBLE : GONE);
         undo.setEnabled(!locked && !ai);
@@ -183,7 +225,8 @@ final class BattleHud extends FrameLayout {
         refreshPreview(locked || ai);
         setContentDescription(battle ? "第 " + data.optInt("round") + " 回合 " + data.optString("country") +
                                            " 金币 " + data.optInt("money") + " 工业 " + data.optInt("industry") +
-                                           " 粮食 " + data.optInt("food") + (ai ? " 敌军行动中" : " 玩家回合")
+                                           " 粮食 " + data.optInt("food") + (ai ? " 敌军行动中" : " 玩家回合") +
+                                           (orderHint.isEmpty() ? "" : " "+orderHint)
                                      : "选择关卡开始游戏");
         requestLayout();
         invalidate();
@@ -200,20 +243,24 @@ final class BattleHud extends FrameLayout {
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         scale = Math.min(getWidth() / 480f, getHeight() / 320f);
         float side = 37 * scale;
+        float minTouch=44*getResources().getDisplayMetrics().density;
+        side=Math.max(side,minTouch);
+        place(operations,getWidth()-2*side,0,side,side);
         place(pause, getWidth() - side, 0, side, side);
         place(next, getWidth() - side, getHeight() - side, side, side);
         place(undo, 0, getHeight() - side, side, side);
         place(start, getWidth() / 2f - 80 * scale, getHeight() / 2f - 40 * scale, 160 * scale, 35 * scale);
         place(headquarters, getWidth() / 2f - 80 * scale, getHeight() / 2f + 10 * scale, 160 * scale, 35 * scale);
-        float x = (getWidth() - dock.size() * 35 * scale) / 2;
+        float spacing=Math.max(35*scale,Math.min(minTouch,(getWidth()-2*side)/Math.max(1,dock.size())));
+        float x = (getWidth() - dock.size() * spacing) / 2;
         for (Icon icon : dock) {
-            place(icon, x, getHeight() - 33 * scale, 33 * scale, 33 * scale);
+            place(icon,x,getHeight()-spacing,spacing-1,spacing);
             if (icon.getVisibility() == INVISIBLE) {
-                place(confirm, x, getHeight() - 33 * scale, 33 * scale, 33 * scale);
+                place(confirm,x,getHeight()-spacing,spacing-1,spacing);
                 previewX = x / scale - 33;
                 previewY = getHeight() / scale - 88;
             }
-            x += 35 * scale;
+            x += spacing;
         }
     }
 
@@ -225,18 +272,18 @@ final class BattleHud extends FrameLayout {
         int saved = canvas.save();
         canvas.scale(scale, scale);
         try {
-            art.uiBox(canvas, "board_resources.png", new RectF(0, 0, 165, 23), 10);
+            chrome.panel(canvas,1,1,168,23,false);
             String[] keys = {"money", "industry", "food"};
             for (String key : keys) {
                 JSONObject image = art.hudElement("image_" + key), text = art.hudElement("text_" + key);
                 int x = image.getInt("x"), y = image.getInt("y");
-                art.uiImage(canvas, image.getString("name"), new RectF(x, y, x + 21, y + 21));
-                art.text(canvas, "font_char_3", Integer.toString(state.optInt(key)), text.getInt("x"), 2,
-                         Color.WHITE);
+                chrome.symbol(canvas,key,x+2,3,17,FieldChrome.BRASS);
+                chrome.text(canvas,Integer.toString(state.optInt(key)),text.getInt("x"),17,13,FieldChrome.PAPER,false);
             }
+            countryLegend(canvas);
             JSONArray tileInfo = state.optJSONArray("tileInfo");
             if (tileInfo != null) {
-                art.uiBox(canvas, "board_terrain_info.png", new RectF(0, 31, 110, 79), 8);
+                chrome.panel(canvas,1,31,108,47,false);
                 boolean food = tileInfo.optInt(2) > 0;
                 String[] icons = {food ? "food" : "money", "industry", "dfs_all", "dfs_artillery"};
                 String[] values = {Integer.toString(tileInfo.optInt(food ? 2 : 0)),
@@ -244,22 +291,22 @@ final class BattleHud extends FrameLayout {
                                    tileInfo.optInt(4) + "%"};
                 for (int i = 0; i < 4; ++i) {
                     int x = i < 2 ? 2 : 48, y = i % 2 == 0 ? 34 : 57;
-                    art.uiNatural(canvas, "marker_" + icons[i] + ".png", x, y);
-                    art.text(canvas, "font_char_2", values[i], x + 18, y + 3, Color.WHITE);
+                    chrome.symbol(canvas,icons[i],x+1,y,17,FieldChrome.BRASS);
+                    chrome.text(canvas,values[i],x+20,y+14,10.5f,FieldChrome.PAPER,false);
                 }
             }
+
             if (!dock.isEmpty()) {
                 float width = dock.size() * 35, x = (getWidth() / scale - width) / 2;
-                art.uiBox(canvas, "board_buttons.png",
-                          new RectF(x - 7, getHeight() / scale - 11, x + width + 7, getHeight() / scale), 4);
+                chrome.panel(canvas,x-4,getHeight()/scale-7,width+8,7,false);
             }
             JSONArray quote = card(previewCard);
             if (previewCard >= 0 && quote != null) {
                 int preview = canvas.save();
                 canvas.translate(previewX, previewY);
-                art.uiImage(canvas, "board_button.png", new RectF(14, 8, 98, 64));
-                art.uiImage(canvas, "marker_money.png", new RectF(14, 8, 32, 26));
-                art.uiImage(canvas, quote.optInt(5) > 0 ? "marker_food.png" : "marker_industry.png", new RectF(15, 29, 33, 47));
+                chrome.panel(canvas,14,8,84,56,true);
+                chrome.symbol(canvas,"money",14,8,18,FieldChrome.INK);
+                chrome.symbol(canvas,quote.optInt(5)>0?"food":"industry",15,29,18,FieldChrome.INK);
                 String money = Integer.toString(quote.optInt(3));
                 art.text(canvas, "font_text_4", money, 32 + (50 - art.textWidth("font_text_4", money)) / 2, 9,
                     state.optInt("money") >= quote.optInt(3) ? Color.DKGRAY : Color.RED);
@@ -289,11 +336,13 @@ final class BattleHud extends FrameLayout {
     static final class Icon extends View {
         final BattlefieldArt art;
         final String image, text;
-        final Paint feedback = new Paint();
+
+        final String symbol;
         Icon(Context context, BattlefieldArt art, String image, String label, String text) {
             super(context);
             this.art = art;
             this.image = image;
+            symbol=image.replace("button_","").replace(".png","");
             this.text = text;
             setContentDescription(label);
             setFocusable(true);
@@ -319,24 +368,7 @@ final class BattleHud extends FrameLayout {
             canvas.scale(scale, scale);
             RectF bounds = new RectF(0, 0, getWidth() / scale, getHeight() / scale);
             try {
-                String state = !isEnabled() ? "disabled" : isPressed() ? "pressed" : isSelected() ? "selected" : "normal";
-                boolean original = art.originalUi(canvas, image, bounds, state);
-                if (text.isEmpty() && !original)
-                    art.uiImage(canvas, image, bounds);
-                else if (!text.isEmpty()) {
-                    if (!original)
-                        art.uiBox(canvas, image, bounds, 8);
-                    art.text(canvas, "font_text_3", text,
-                             (bounds.width() - art.textWidth("font_text_3", text)) / 2, 10, Color.WHITE);
-                }
-                if (!original && (isPressed() || !isEnabled())) {
-                    feedback.setColor(isEnabled() ? 0x55ffffff : 0x77000000);
-                    canvas.drawRect(bounds, feedback);
-                }
-            } catch (Exception error) {
-                feedback.setColor(Color.MAGENTA);
-                canvas.drawRect(bounds, feedback);
-                android.util.Log.e("EW4Hud", "Button render failed: " + image, error);
+                art.chrome.control(canvas,symbol,text,bounds,isEnabled(),isPressed());
             } finally {
                 canvas.restoreToCount(saved);
             }

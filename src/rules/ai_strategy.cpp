@@ -1,6 +1,7 @@
 #include "rules/ai_strategy.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <stdexcept>
 
 namespace ew4::rules {
@@ -58,6 +59,7 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
     MovementSearch naval_reach;
     if (navy) naval_reach = query_movement(position,definitions,source,{active_country,false,1000000});
     std::vector<AiCandidate> result;
+    std::optional<std::vector<std::int32_t>> reachable_destinations;
     for (const auto& [country_id,country] : position.countries) {
         if (country.relationship_group == 4 || country.relationship_group == 5
             || country.relationship_group == active.relationship_group) continue;
@@ -105,10 +107,12 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
             throw std::domain_error("Original strategic AI divides by zero for movement below two");
         }
         candidate.score /= target_distance / movement_divisor + 1;
-        MovementSearch movement;
-        if (unit.movement > 0 && unit.morale != -3) movement = query_movement(position,definitions,source,{active_country,true,-1});
+        if (unit.movement <= 0 || unit.morale == -3) continue;
+        if (!reachable_destinations) {
+            reachable_destinations = query_movement(position, definitions, source, {active_country, true, -1}).destinations;
+        }
         int landing = -1, nearest = 100000;
-        for (const int id : movement.destinations) {
+        for (const int id : *reachable_destinations) {
             const auto& tile = position.tiles.at(id);
             if (tile.unit || tile.fire > 0) continue;
             if (tile.country && origin.country && tile.country != origin.country

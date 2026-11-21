@@ -136,7 +136,7 @@ def battle_area_names(data, names, world_tile_count, filename):
     return result
 
 
-def stage_presentation(source, target):
+def stage_presentation(source, target, additional_visuals=None):
     target.mkdir(exist_ok=False)
     inputs = {}
 
@@ -147,7 +147,19 @@ def stage_presentation(source, target):
         record(source / name)
         shutil.copyfile(source / name, target / name)
 
-    metadata = {'armyNames': ARMY_NAMES, 'atlases': {}, 'motions': {}, 'maps': {}, 'buildingStyles': {},
+    print_plate = Path(__file__).resolve().parents[1]/"artwork/campaign_print.jpg"
+    shutil.copyfile(print_plate,target/"campaign-print.jpg")
+    inputs["project/artwork/campaign_print.jpg"] = hashlib.sha256(print_plate.read_bytes()).hexdigest()
+    field_art = Path(__file__).resolve().parents[1]/"artwork/field/plates.png"
+    shutil.copyfile(field_art,target/"field-plates.png")
+    inputs["project/artwork/field/plates.png"] = hashlib.sha256(field_art.read_bytes()).hexdigest()
+    terrain_plate = Path(__file__).resolve().parents[1]/"assets_global/cartography_materials.jpg"
+    shutil.copyfile(terrain_plate,target/"map-print.jpg")
+    inputs["project/assets_global/cartography_materials.jpg"] = hashlib.sha256(terrain_plate.read_bytes()).hexdigest()
+    front = print_plate.with_name("frontispiece.jpg")
+    shutil.copyfile(front,target/"frontispiece.jpg")
+    inputs["project/artwork/frontispiece.jpg"] = hashlib.sha256(front.read_bytes()).hexdigest()
+    metadata = {'settlementArt': {}, 'armyNames': ARMY_NAMES, 'atlases': {}, 'motions': {}, 'maps': {}, 'buildingStyles': {},
                 'areaNames': {}, 'countryColors': {}, 'countryFlags': {}, 'fonts': {}, 'textures': {}}
     world_tile_counts = {}
     # Preserve 64-pixel source cells and their 1-pixel filtering gutter.
@@ -170,7 +182,7 @@ def stage_presentation(source, target):
         record(world_path)
         world_data = world_path.read_bytes()
         _, _, grid_width, grid_height = struct.unpack_from('<4i', world_data)
-        cells = [list(world_data[i:i+8]) for i in range(16, len(world_data), 12)]
+        cells = [list(world_data[i:i+9])+[0] for i in range(16, len(world_data), 12)]
         if len(cells) != grid_width * grid_height:
             raise ValueError('World visual cell count mismatch')
         world_tile_counts[map_id] = len(cells)
@@ -185,6 +197,12 @@ def stage_presentation(source, target):
         start = 72 + header[6] * 180 + header[4] * header[5]
         metadata['areaNames'][path.name] = battle_area_names(
             data, area_names, world_tile_counts[header[1]], path.name)
+        bridges = {}
+        for i in range(header[7]):
+            entry = data[start+i*16:start+(i+1)*16]
+            bridge = entry[12] | entry[13] | entry[14]
+            if bridge: bridges[str(struct.unpack_from("<h",entry)[0])] = bridge
+        metadata.setdefault("scenarioBridges", {})[path.name] = bridges
         metadata['buildingStyles'][path.name] = {
             str(struct.unpack_from('<h', data, start + i*16)[0]): data[start + i*16+7]
             for i in range(header[7]) if data[start + i*16+4] != 255}
@@ -364,6 +382,9 @@ def stage_presentation(source, target):
     record(source / 'zh_CN.lproj/stringtable_cn.ini')
     strings = dict(line.split('=', 1) for line in (source / 'zh_CN.lproj/stringtable_cn.ini').read_text(
         encoding='utf-8-sig').splitlines() if '=' in line)
+    aliases={'chi':'大清','mhr':'马拉塔','fr':'法方','gb':'英方','de':'德方'}
+    metadata['politicalNames']={tag:(aliases[tag] if tag in aliases else strings['name_'+tag])
+                                for group in metadata['countryFlags'].values() for tag in group}
     metadata['conquestResultForm'] = form_data(next(e for e in forms if e.get('id') == 'form_complete'))
     metadata['outcomeForms'] = {
         name: form_data(next(e for e in forms if e.get('id') == name))
@@ -408,6 +429,8 @@ def stage_presentation(source, target):
         str(i): {'image': f'skill_{i+1:02}.png', 'name': strings[f'name_skill_{i+1:02}'],
                  'description': strings[f'desc_skill_{i+1:02}']}
         for i in range(40)}
+    for index in (7, 11, 13):
+        metadata['headquartersSkills'][str(index)]['description'] += '。对应兵种主动攻击可选求稳，收窄伤害波动。'
     for record_data in [*metadata['headquartersItems'].values(), *metadata['headquartersSkills'].values()]:
         if record_data['image'] not in metadata['atlases']['image_ui']:
             raise ValueError('Missing headquarters icon: ' + record_data['image'])
@@ -468,6 +491,29 @@ def stage_presentation(source, target):
     for form in metadata['selectionForms'].values():
         check_form(form)
     check_form(form_data(next(e for e in forms if e.get('id') == 'form_achivement')))
+    for section, entries in (additional_visuals or {}).items():
+        if metadata[section].keys() & entries.keys():
+            raise ValueError(f'Expansion would replace classic {section}')
+        metadata[section].update(entries)
+    if additional_visuals:
+        from world_tactical_1805 import COUNTRIES
+        metadata['worldPoliticalNames']={tag:briefing.split(' · ')[0] for tag,_,_,briefing in COUNTRIES}
+    from restore_miniatures import package
+    package(source,target,metadata,record)
+    landmarks=Path(__file__).resolve().parents[1]/"artwork/campaign-field/landmarks.png"
+    capitals=landmarks.with_name("capitals.png")
+    shutil.copyfile(capitals,target/"field-capitals.png")
+    shutil.copyfile(capitals.with_name("commands.png"),target/"field-commands.png")
+    shutil.copyfile(capitals.with_name("city_stages.png"),target/"city-stages.png")
+    inputs["project/artwork/campaign-field/capitals.png"]=hashlib.sha256(capitals.read_bytes()).hexdigest()
+    outskirts=landmarks.with_name("outskirts.png")
+    shutil.copyfile(outskirts,target/"outskirts.png")
+    inputs["project/artwork/campaign-field/outskirts.png"]=hashlib.sha256(outskirts.read_bytes()).hexdigest()
+    woods=landmarks.with_name("woods.png")
+    shutil.copyfile(woods,target/"field-woods.png")
+    inputs["project/artwork/campaign-field/woods.png"]=hashlib.sha256(woods.read_bytes()).hexdigest()
+    shutil.copyfile(landmarks,target/"landmarks.png")
+    inputs["project/artwork/campaign-field/landmarks.png"]=hashlib.sha256(landmarks.read_bytes()).hexdigest()
     (target / 'catalog.json').write_text(json.dumps(metadata, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     return {'inputs': inputs, 'missing_animation_leaves': missing_leaves,
             'outputs': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(target.iterdir())}}

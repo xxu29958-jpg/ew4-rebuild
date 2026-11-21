@@ -14,10 +14,31 @@ import java.util.concurrent.*;
 import org.json.*;
 
 public final class MainActivity extends Activity {
+    private WorldConquestMenu worldMenu;
+    private JSONObject battleAtlasData;
+    static boolean hasGlobalExpansion(android.content.Context context) {
+        try (java.io.InputStream ignored = context.getAssets().open("global/opening.json")) {
+            return true;
+        } catch (java.io.IOException missing) {
+            return false;
+        }
+    }
+    static String lastWorldSlot(android.content.Context context) {
+        while (!(context instanceof Activity) && context instanceof android.content.ContextWrapper)
+            context = ((android.content.ContextWrapper)context).getBaseContext();
+        if (!(context instanceof Activity)) return "";
+        Activity activity = (Activity)context;
+        String recent = activity.getPreferences(0).getString("lastSlot", "");
+        if (!WorldConquestMenu.isWorld(recent) || !hasGlobalExpansion(context)) return "";
+        return new java.io.File(context.getFilesDir(), "independent-saves/" + recent).isDirectory() ? recent : "";
+    }
     static { System.loadLibrary("ew4_android"); }
     private static native String nativeInitialize(AssetManager assets, String files);
     private static native String nativeCountries(String file);
-    private static native String nativeStart(String file, int player, boolean development);
+    private static native String nativeStartMode(String file, int player, boolean development, boolean domination);
+    private static String nativeStart(String file, int player, boolean development) {
+        return nativeStartMode(file, player, development, false);
+    }
     private static native String nativeResume(String slot);
     private static native String nativeSavedGames(int mode);
     private static native String nativeSaveBattle(int index, long expectedGeneration);
@@ -77,8 +98,10 @@ public final class MainActivity extends Activity {
     private final Runnable aiStep = () -> {
         if (visible && !busy && !map.presenting() && !aiPaused &&
             (snapshot.optBoolean("ai") || snapshot.optBoolean("eliminationPending")) &&
-            snapshot.optInt("prompt") == 0)
-            submit(() -> nativeAction(5, 0), true);
+            snapshot.optInt("prompt") == 0) {
+            final int aiPolicy = options.enhancedAi ? 1 : 0;
+            submit(() -> nativeAction(5, aiPolicy), true);
+        }
     };
     private interface NativeCall {
         String run();
@@ -105,7 +128,10 @@ public final class MainActivity extends Activity {
         try {
             scenarios = new JSONArray(readTextAsset("scenarios.json"));
             labels = new JSONObject(readTextAsset("ui-labels.json"));
-            map.art = new BattlefieldArt(getAssets());
+            map.art = new BattlefieldArt(this);
+            if (hasGlobalExpansion(this))
+                worldMenu = new WorldConquestMenu(this,new JSONArray(readTextAsset("global/opening.json")),
+                        new JSONObject(readTextAsset("global/operations/index.json")),map.art.campaignPrint);
             boolean originalTheme = getIntent().getBooleanExtra("original_art", getPreferences(0).getBoolean("originalArt", false));
             if (originalTheme && !map.art.hasOriginalArt()) {
                 originalTheme = false;
@@ -115,7 +141,30 @@ public final class MainActivity extends Activity {
             }
             map.art.useOriginalArt(originalTheme);
             hud = new BattleHud(this, map.art, this::hudAction);
-            root.addView(hud, new FrameLayout.LayoutParams(-1, -1));
+            root.addView(hud, new FrameLayout.LayoutParams(-1,-1));
+            root.setOnApplyWindowInsetsListener((view,insets)->{
+                int left=0,top=0,right=0,bottom=0;
+                if(Build.VERSION.SDK_INT>=28 && insets.getDisplayCutout()!=null){
+                    DisplayCutout cut=insets.getDisplayCutout();
+                    left=cut.getSafeInsetLeft();right=cut.getSafeInsetRight();
+                    top=cut.getSafeInsetTop();bottom=cut.getSafeInsetBottom();
+                }
+                if(Build.VERSION.SDK_INT>=31){
+                    for(int pos=0;pos<4;pos++){
+                        RoundedCorner corner=insets.getRoundedCorner(pos);
+                        if(corner==null)continue;
+                        int margin=(int)Math.ceil(corner.getRadius()*.30);
+                        if(pos==0||pos==3)left=Math.max(left,margin);else right=Math.max(right,margin);
+                        if(pos<2)top=Math.max(top,margin);else bottom=Math.max(bottom,margin);
+                    }
+                }
+                FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)hud.getLayoutParams();
+                if(lp.leftMargin!=left||lp.topMargin!=top||lp.rightMargin!=right||lp.bottomMargin!=bottom){
+                    lp.setMargins(left,top,right,bottom);hud.setLayoutParams(lp);
+                }
+                return insets;
+            });
+            root.requestApplyInsets();
             tutorialOverlay = new TutorialOverlay(this, map.art, true);
             root.addView(tutorialOverlay, new FrameLayout.LayoutParams(-1, -1));
             hud.update(snapshot, null, false);
@@ -364,7 +413,12 @@ public final class MainActivity extends Activity {
         performHudAction(action);
     }
     private void performHudAction(String action) {
-        if (action.equals("pause"))
+        if (action.equals("operations")) {
+            try {
+                if(battleAtlasData==null)battleAtlasData=new JSONObject(readTextAsset("global/operations/live.json"));
+                new BattleAtlas(this,battleAtlasData,labels.getJSONObject("commanders"),map.tiles,map.playerCountry,map.playerGroup,map::focusTile);
+            } catch(Exception failure){error("战区图无法打开："+failure.getMessage());}
+        } else if (action.equals("pause"))
             showBattleMenu();
         else if (action.equals("undo"))
             submit(() -> nativeAction(8, 0), false);
@@ -460,7 +514,8 @@ public final class MainActivity extends Activity {
             layout.topMargin = Math.round((50 + i * 38) * scale);
             button.setEnabled(!label.equals("保存") || snapshot.has("slot"));
             button.setOnClickListener(v -> {
-                resumeOnClose[0] = false;
+                resumeOnClose[0] = WorldConquestMenu.isWorld(snapshot.optString("session")) &&
+                        (label.equals("视野") || label.equals("保存"));
                 dialog.dismiss();
                 if (label.equals("继续")) {
                     aiPaused = false;
@@ -468,17 +523,25 @@ public final class MainActivity extends Activity {
                         hud.setPaused(false);
                     scheduleAI();
                 } else if (label.equals("保存")) {
-                    showSavedGames(snapshot.optInt("gameMode"), true);
+                    if (WorldConquestMenu.isWorld(snapshot.optString("session"))) {
+                        submit(() -> nativeAction(0, 0), false, () -> GameDialog.message(this, map.art,
+                                tutorialScale(), "已保存", "从世界征服入口可以继续这盘棋。", "继续", null, null));
+                    } else {
+                        showSavedGames(snapshot.optInt("gameMode"), true);
+                    }
                 } else if (label.equals("退出教程")) {
                     exitTutorial();
                 } else if (label.equals("设定")) {
                     showOptions(this::showBattleMenu);
                 } else if (label.equals("视野")) {
-                    GameDialog.choices(this, map.art, tutorialScale(), "视野", map.art.hasOriginalArt()
-                                      ? new String[] {"定位己方部队", "缩小", "放大", "使用原创主题", "使用经典主题"}
-                                      : new String[] {"定位己方部队", "缩小", "放大"},
+                    ArrayList<String> options = new ArrayList<>(Arrays.asList("定位己方部队", "缩小", "放大"));
+                    if (map.art.hasOriginalArt()) Collections.addAll(options, "使用原创主题", "使用经典主题");
+                    if (WorldConquestMenu.isWorld(snapshot.optString("session"))) options.add("定位城市与港口");
+                    GameDialog.choices(this, map.art, tutorialScale(), "视野", options.toArray(new String[0]),
                                   index -> {
-                                      if (index == 0)
+                                      if (options.get(index).equals("定位城市与港口"))
+                                          map.chooseWorldSite();
+                                      else if (index == 0)
                                           map.focusUnit();
                                       else if (index < 3)
                                           map.zoomBy(index == 1 ? .8f : 1.25f);
@@ -486,7 +549,7 @@ public final class MainActivity extends Activity {
                                           boolean original = index == 3;
                                           map.art.useOriginalArt(original);
                                           getPreferences(0).edit().putBoolean("originalArt", original).apply();
-                                          map.backgroundDirty = true;
+                                          map.background.invalidate();
                                           map.invalidate();
                                           hud.invalidate();
                                       }
@@ -728,7 +791,7 @@ public final class MainActivity extends Activity {
         }
         snapshot = next;
         lastSlot = next.getString("slot");
-        if (!next.has("tutorial"))
+        if (!starting && !next.has("tutorial"))
             getPreferences(0).edit().putString("lastSlot", lastSlot).apply();
         status.setText("第 " + next.getInt("round") + " 回合　" + next.getString("country") + "　金币 " +
                        next.getInt("money") + "　工业 " + next.getInt("industry") + "　粮食 " +
@@ -762,6 +825,13 @@ public final class MainActivity extends Activity {
             status.append(next.getInt("ended") == 1 ? "　胜利" : "　战败");
             JSONObject result = next.optJSONObject("campaignResult");
             String session = next.optString("session");
+            if (WorldConquestMenu.isWorld(session) && visible && !dialogShowing && !shownResult.equals(session)) {
+                shownResult = session;
+                boolean won = next.getInt("ended") == 1;
+                GameDialog.message(this, map.art, tutorialScale(), won ? "征服胜利" : "征服战败",
+                        "1805 世界征服 · 第 " + next.optInt("round") + " 回合", "返回主菜单", this::showMainMenu, null);
+                return;
+            }
             if (result != null) {
                 String summary = "本次 " + result.optInt("stars") + " 星 · 历史最佳 " +
                                  Math.max(result.optInt("stars"), result.optInt("previousBest")) + " 星 · 获得 " +
@@ -968,6 +1038,7 @@ public final class MainActivity extends Activity {
             public void load(int mode) { showSavedGames(mode, false); }
             public void error(String message) { MainActivity.this.error(message); }
             public void home(String action) { homeAction(action); }
+            public void world(ScenarioMenu menu) { showWorldConquest(menu); }
         });
         dialogShowing = true;
         homeMenu.setOnDismissListener(d -> {
@@ -996,9 +1067,11 @@ public final class MainActivity extends Activity {
         case "notice-read":
             getPreferences(0).edit().putBoolean("instructionsRead", true).apply();
             break;
-        case "continue":
-            resumeBattle("@career");
+        case "continue": {
+            String recent = lastWorldSlot(this);
+            resumeBattle(recent.isEmpty() ? "@career" : recent);
             break;
+        }
         case "hq":
             showHeadquarters();
             break;
@@ -1074,7 +1147,7 @@ public final class MainActivity extends Activity {
         displayedOptions = next;
         if (audio != null)
             audio.volumes(next.music, next.sound);
-        map.backgroundDirty = true;
+        map.background.invalidate();
         map.invalidate();
     }
 
@@ -1139,6 +1212,7 @@ public final class MainActivity extends Activity {
             public void load(int mode) { showSavedGames(mode, false); }
             public void error(String message) { MainActivity.this.error(message); }
             public void home(String action) { homeAction(action); }
+            public void world(ScenarioMenu menu) { showWorldConquest(menu); }
         });
         dialogShowing = true;
         menu.setOnDismissListener(d -> {
@@ -1222,6 +1296,29 @@ public final class MainActivity extends Activity {
                 } catch (JSONException e) { error(e.getMessage()); }
             });
         });
+    }
+    private void showWorldConquest(ScenarioMenu menu) {
+        try {
+            menu.worldCountries(worldMenu, (country, domination) -> {
+                aiPaused = false;
+                submit(() -> nativeStartMode(WorldConquestMenu.SCENARIO, country, false, domination), true, () -> {
+                    String label = worldMenu.openings.optJSONObject(country).optString("label");
+                    String title = label.split(" · ")[0] + (domination ? " · 全图" : " · 战区");
+                    getPreferences(0).edit().putString(snapshot.optString("slot"), title).apply();
+                    menu.dismiss();
+                    handler.post(() -> {
+                        aiPaused = false;
+                        if (hud != null) hud.setPaused(false);
+                        renderAfterMessage();
+                    });
+                });
+            }, () -> worldMenu.savedGames(this,map.art,tutorialScale(),slot -> {
+                if (menu != homeMenu) menu.dismiss();
+                resumeBattle(slot);
+            }));
+        } catch (Exception error) {
+            error("读取世界征服失败：" + error.getMessage());
+        }
     }
     private void showHistoricalGames() {
         java.io.File directory = new java.io.File(getFilesDir(), "independent-saves");
@@ -1546,7 +1643,17 @@ public final class MainActivity extends Activity {
         }
         String publish() { return nativeCaptureViewport(scene, x, y, scale); }
     }
-    private final class MapView extends View {
+    private final class MapView extends View implements BattlefieldAccessibility.Tiles {
+        private final BattlefieldAccessibility accessibility = new BattlefieldAccessibility(this, this);
+        @Override public Iterable<Integer> ids() { return tiles.keySet(); }
+        @Override public boolean visible(int id) { return tiles.containsKey(id) && shown(id); }
+        @Override public boolean hasPreview(int id) { return moves.contains(id) || counterattackPreviews.has(Integer.toString(id)); }
+        @Override public String description(int id) { return "地块 " + id + " " + describe(tiles.get(id)); }
+        @Override public Rect tileBounds(int id) {
+            int half = (int)(radius * .7f);
+            return new Rect((int)x(id) - half, (int)y(id) - half, (int)x(id) + half, (int)y(id) + half);
+        }
+
         TreeMap<Integer, int[]> tiles = new TreeMap<>();
         final HashSet<Integer> moves = new HashSet<>(), targets = new HashSet<>();
         final Paint paint = new Paint(3);
@@ -1554,11 +1661,30 @@ public final class MainActivity extends Activity {
         BattlefieldArt art;
         JSONObject visualCountries = new JSONObject();
         JSONObject areaNames = new JSONObject();
+        private final FieldOrders orders = new FieldOrders();
+        JSONObject counterattackPreviews = new JSONObject();
+        final java.util.HashSet<Integer> steadyTargets = new java.util.HashSet<>();
         String artFailure = "";
-        Bitmap background;
-        Bitmap areaLabels;
-        boolean backgroundDirty = true;
-        float backgroundX, backgroundY, backgroundRadius;
+        final BattlefieldBackground background = new BattlefieldBackground();
+        int[][] overlays = new int[0][];
+        private int keyLeft=Integer.MIN_VALUE,keyTop,keyRight,keyBottom;
+        private void updateTerritoryKey(Rect clip) {
+            int left=Math.floorDiv(clip.left,64),right=Math.floorDiv(clip.right,64);
+            int top=Math.floorDiv(clip.top,54),bottom=Math.floorDiv(clip.bottom,54);
+            if(left==keyLeft && right==keyRight && top==keyTop && bottom==keyBottom)return;
+            keyLeft=left;keyRight=right;keyTop=top;keyBottom=bottom;
+            Map<Integer,Integer> counts=new HashMap<>();
+            for(int row=Math.max(0,top+1);row<=bottom+1;row++){
+                for(int col=Math.max(0,left);col<=Math.min(width-1,right+1);col++){
+                    int[] t=tiles.get(row*width+col);
+                    if(t!=null && (t[1]!=1||t[9]==3))counts.merge(t[2],1,Integer::sum);
+                }
+            }
+            ArrayList<Integer> owners=new ArrayList<>(counts.keySet());
+            owners.sort((a,b)->Integer.compare(counts.get(b),counts.get(a)));
+            int[] ids=new int[owners.size()];for(int i=0;i<ids.length;i++)ids[i]=owners.get(i);
+            if(hud!=null)hud.territoryKey(ids);
+        }
         final long animationStart = SystemClock.uptimeMillis();
         float radius = 20, offsetX, offsetY, downX, downY, lastX, lastY;
         android.animation.ValueAnimator cameraAnimation;
@@ -1603,10 +1729,20 @@ public final class MainActivity extends Activity {
         boolean moved, needsInitialView = true;
         int[] bounds = {0, 0, 1, 1};
         final ScaleGestureDetector scale;
+        final GestureDetector longPress;
+        int pressedSource = -1;
+        boolean openedPreview;
         MapView(Context context) {
             super(context);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
             setFocusable(true);
+            longPress = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
+                @Override public boolean onDown(MotionEvent event) { return true; }
+                @Override public void onLongPress(MotionEvent event) {
+                    if (!moved && pressedSource >= 0 && pressedSource == selected)
+                        openedPreview = previewOrder(hit(event.getX(), event.getY()));
+                }
+            });
             scale = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override
                 public boolean onScale(ScaleGestureDetector d) {
@@ -1619,12 +1755,18 @@ public final class MainActivity extends Activity {
         void update(JSONObject data, boolean newMap) throws JSONException {
             JSONObject nextCountries = data.getJSONObject("visualCountries");
             JSONObject nextAreaNames = art.areaNames(data.getString("session"));
-            backgroundDirty |= newMap || width != data.getInt("width") ||
-                !visualCountries.toString().equals(nextCountries.toString()) || areaNames != nextAreaNames;
+            if (newMap || width != data.getInt("width") ||
+                !visualCountries.toString().equals(nextCountries.toString()) || areaNames != nextAreaNames) background.invalidate();
             areaNames = nextAreaNames;
             width = data.getInt("width");
             visualCountries = nextCountries;
             selected = data.getInt("selected");
+            counterattackPreviews = data.getJSONObject("counterattackPreviews");
+            orders.load(data.getJSONArray("moveParents"));
+            steadyTargets.clear();
+            JSONArray steady = data.optJSONArray("steadyTargets");
+            if (steady != null)
+                for (int i = 0; i < steady.length(); i++) steadyTargets.add(steady.getInt(i));
             country = data.getInt("countryId");
             playerCountry = data.getInt("playerCountry");
             playerGroup = data.getInt("playerGroup");
@@ -1633,7 +1775,7 @@ public final class MainActivity extends Activity {
                 bounds[i] = b.getInt(i);
             TreeMap<Integer, int[]> nextTiles = new TreeMap<>();
             JSONArray values = data.getJSONArray("tiles");
-            backgroundDirty |= tiles.size() != values.length();
+            if (tiles.size() != values.length()) background.invalidate();
             for (int i = 0; i < values.length(); i++) {
                 JSONArray a = values.getJSONArray(i);
                 int[] t = new int[a.length()];
@@ -1642,17 +1784,26 @@ public final class MainActivity extends Activity {
                 int[] previous = tiles.get(t[0]);
                 // The background consumes ownership, building kind/level and
                 // capital identity. Units, selection and prompts are overlays.
-                backgroundDirty |= previous == null || previous[2] != t[2] || previous[9] != t[9] ||
-                    previous[10] != t[10] || previous[21] != t[21];
+                if (previous == null || previous[2] != t[2] || previous[9] != t[9] ||
+                    previous[10] != t[10] || previous[21] != t[21] || previous[12]!=t[12] || previous[26]!=t[26] || previous[13]!=t[13] || (previous[4]<0)!=(t[4]<0)) background.invalidate();
                 nextTiles.put(t[0], t);
             }
             tiles = nextTiles;
+            keyLeft=Integer.MIN_VALUE;
             moves.clear();
             targets.clear();
             for (int i = 0; i < data.getJSONArray("moves").length(); i++)
                 moves.add(data.getJSONArray("moves").getInt(i));
             for (int i = 0; i < data.getJSONArray("targets").length(); i++)
                 targets.add(data.getJSONArray("targets").getInt(i));
+            orders.setDestinations(moves,targets,width);
+            ArrayList<int[]> visibleSymbols=new ArrayList<>();
+            for(int[] t:tiles.values()){
+                int id=t[0];
+                if(t[4]>=0 || t[12]==1 || id==selected || moves.contains(id) || targets.contains(id))
+                    visibleSymbols.add(t);
+            }
+            overlays=visibleSymbols.toArray(new int[0][]);
             if (newMap) {
                 discardPresentation();
                 aiViewSaved = false;
@@ -1705,6 +1856,10 @@ public final class MainActivity extends Activity {
         float x(int id) { return offsetX + BattlefieldArt.worldX(id, width) * radius / 36; }
         float y(int id) { return offsetY + BattlefieldArt.worldY(id, width) * radius / 36; }
         int playerFocusTile() {
+            if (WorldConquestMenu.isWorld(snapshot.optString("session")) && worldMenu != null) {
+                JSONObject opening = worldMenu.openings.optJSONObject(playerCountry);
+                if (opening != null && tiles.containsKey(opening.optInt("tile"))) return opening.optInt("tile");
+            }
             int unit = -1, territory = -1;
             for (int[] tile : tiles.values()) {
                 if (tile[2] != playerCountry)
@@ -1749,6 +1904,25 @@ public final class MainActivity extends Activity {
         }
         void focusUnit() {
             int id = tiles.containsKey(selected) ? selected : playerFocusTile();
+            focusTile(id);
+        }
+        void chooseWorldSite() {
+            ArrayList<Integer> sites = new ArrayList<>();
+            ArrayList<String> labels = new ArrayList<>();
+            for (int[] tile : tiles.values()) {
+                String name = areaNames.optString(Integer.toString(tile[0]));
+                if (name.isEmpty()) continue;
+                sites.add(tile[0]);
+                String owner = tile[2] < 0 || tile[3] == 4 || tile[3] == 5 ? "中立" : (tile[3] == playerGroup ? "友方" : "敌方");
+                labels.add(name + " · " + owner + (tile[12] != 0 ? "目标旗" : ""));
+            }
+            String[] options = labels.toArray(new String[0]);
+            String[] terms = new String[options.length];
+            for (int i=0; i<terms.length; i++) terms[i] = options[i] + " " + sites.get(i);
+            GameDialog.choices(MainActivity.this, art, tutorialScale(), "定位城市与港口",
+                    options, terms, i -> focusTile(sites.get(i)));
+        }
+        void focusTile(int id) {
             if (id >= 0) {
                 radius = 36 * tutorialScale();
                 needsInitialView = false;
@@ -1796,113 +1970,22 @@ public final class MainActivity extends Activity {
             String[] names = {"步兵", "骑兵", "炮兵", "海军", "要塞"};
             String areaName = areaNames.optString(Integer.toString(t[0]));
             return (areaName.isEmpty() ? "" : areaName + " ") + (t[4] >= 0
-                        ? names[t[4]] + " 兵力 " + t[5] + "/" + t[6] + " 移动 " + t[7] + " 士气 " + t[15] +
+                        ? (BattlefieldArt.embarked(t) ? "运输船上的" : "") + names[t[4]] + " 兵力 " + t[5] + "/" + t[6] + " 移动 " + t[7] + " 士气 " + t[15] +
                               (t[8] != 0 ? " 本回合不可攻击" : "") +
                               (t[11] >= 0 ? " " + label("commanders", Integer.toString(t[11]), "将领 " + t[11])
                                           : "")
                     : t[9] >= 0 ? "建筑 " + t[10] + " 级"
                                 : "空地") +
-                " 国家 " + t[2] + (moves.contains(t[0]) ? " 可移动" : "") +
+                " 国家 " + t[2] + (t[12] == 1 ? " 目标地块" : "") +
+                (t[25] == 1 ? " 目标部队" : "") + (moves.contains(t[0]) ? " 可移动" : "") +
                 (targets.contains(t[0]) ? " 可攻击" : "");
-        }
-        private void tileShape(float px, float py) {
-            hex.reset();
-            hex.moveTo(px, py - 36);
-            hex.lineTo(px + 32, py - 18);
-            hex.lineTo(px + 32, py + 18);
-            hex.lineTo(px, py + 36);
-            hex.lineTo(px - 32, py + 18);
-            hex.lineTo(px - 32, py - 18);
-            hex.close();
-        }
-        private void ensureBackground() throws Exception {
-            if (background == null || background.getWidth() != getWidth() ||
-                background.getHeight() != getHeight()) {
-                background = Bitmap.createBitmap(getWidth(), getHeight(), Bitmap.Config.ARGB_8888);
-                areaLabels = Bitmap.createBitmap(getWidth(), getHeight(), Bitmap.Config.ARGB_8888);
-                backgroundDirty = true;
-            }
-            if (!backgroundDirty && backgroundX == offsetX && backgroundY == offsetY && backgroundRadius == radius)
-                return;
-            Canvas canvas = new Canvas(background);
-            canvas.drawColor(0xff446889);
-            canvas.translate(offsetX, offsetY);
-            canvas.scale(radius / 36, radius / 36);
-            Rect clip = canvas.getClipBounds();
-            paint.setStyle(Paint.Style.FILL);
-            paint.setAntiAlias(false);
-            paint.setShader(art.ground);
-            for (int[] t : tiles.values()) {
-                float px = BattlefieldArt.worldX(t[0], width), py = BattlefieldArt.worldY(t[0], width);
-                if (px < clip.left - 40 || px > clip.right + 40 || py < clip.top - 40 || py > clip.bottom + 40)
-                    continue;
-                tileShape(px, py);
-                paint.setColorFilter(null);
-                paint.setColor(Color.WHITE);
-                if (!art.originalGround(canvas, t[0], width))
-                    canvas.drawPath(hex, paint);
-                paint.setShader(null);
-                paint.setColor(art.countryColor(snapshot.optString("session"), t[2]));
-                canvas.drawPath(hex, paint);
-                paint.setShader(art.ground);
-            }
-            paint.setShader(null);
-            paint.setColorFilter(null);
-            paint.setAntiAlias(true);
-            art.coast(canvas, width);
-            for (int[] t : tiles.values()) {
-                float px = BattlefieldArt.worldX(t[0], width), py = BattlefieldArt.worldY(t[0], width);
-                if (px < clip.left - 150 || px > clip.right + 150 || py < clip.top - 150 || py > clip.bottom + 150)
-                    continue;
-                int tileSave = canvas.save();
-                canvas.translate(px, py);
-                art.terrain(canvas, t[0], width);
-                art.building(canvas, t, snapshot.optString("session"));
-                String nation = art.countryFlag(snapshot.optString("session"), t[2],
-                                                visualCountries.optString(Integer.toString(t[2]), ""));
-                if (t[9] >= 0 && !nation.isEmpty()) {
-                    art.sprite(canvas, "buildings", "flagpole.png", -15, -27);
-                    art.sprite(canvas, "buildings", nation + "1.png", -15, -27);
-                }
-                canvas.restoreToCount(tileSave);
-            }
-            if (displayedOptions != null && displayedOptions.grid && radius / 36 >= .5f) {
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(1);
-                paint.setColor(0x553b3323);
-                for (int id : tiles.keySet()) {
-                    tileShape(BattlefieldArt.worldX(id, width), BattlefieldArt.worldY(id, width));
-                    canvas.drawPath(hex, paint);
-                }
-                paint.setStyle(Paint.Style.FILL);
-            }
-            // Labels stay at the source font size while their map anchors move
-            // and zoom. Cache this separate overlay with the camera/background.
-            areaLabels.eraseColor(Color.TRANSPARENT);
-            Canvas labelCanvas = new Canvas(areaLabels);
-            for (int id : tiles.keySet()) {
-                String name = areaNames.optString(Integer.toString(id));
-                if (name.isEmpty())
-                    continue;
-                float[] layout = art.textLayout("font_city", name, 0);
-                float labelX = x(id) - layout[0] / 2;
-                float labelY = y(id) + 30 * radius / 36;
-                if (labelX + layout[0] < 0 || labelX > getWidth() ||
-                    labelY < -20 || labelY > getHeight())
-                    continue;
-                art.text(labelCanvas, layout, labelX, labelY, Color.WHITE);
-            }
-            backgroundX = offsetX;
-            backgroundY = offsetY;
-            backgroundRadius = radius;
-            backgroundDirty = false;
         }
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             canvas.drawColor(0xff446889);
             if (tiles.isEmpty() || art == null || starting || homeMenu != null || !visible ||
-                (busy && background == null))
+                (busy && !background.hasTerrain()))
                 return;
             if (needsInitialView)
                 initializeView();
@@ -1910,16 +1993,22 @@ public final class MainActivity extends Activity {
             try {
                 android.os.Trace.beginSection("EW4 map background");
                 try {
-                    ensureBackground();
+                    background.prepare(getWidth(), getHeight(), width, offsetX, offsetY, radius, art, tiles,
+                                       snapshot.optString("session"), visualCountries, areaNames,
+                                       displayedOptions != null && displayedOptions.grid, paint, hex);
                 } finally {
                     android.os.Trace.endSection();
                 }
-                canvas.drawBitmap(background, 0, 0, null);
+                background.drawTerrain(canvas);
                 canvas.translate(offsetX, offsetY);
                 canvas.scale(radius / 36, radius / 36);
                 Rect clip = canvas.getClipBounds();
+                updateTerritoryKey(clip);
+                if (!presenting()) orders.drawReach(canvas);
                 long elapsed = SystemClock.uptimeMillis() - animationStart;
-                for (int[] t : tiles.values()) {
+                boolean world = art.tacticalOcean(width);
+                float formationScale = world ? BattlefieldArt.WORLD_FORMATION_SCALE : 1;
+                for (int[] t : overlays) {
                     float px = BattlefieldArt.worldX(t[0], width), py = BattlefieldArt.worldY(t[0], width);
                     if (px < clip.left - 150 || px > clip.right + 150 || py < clip.top - 150 ||
                         py > clip.bottom + 150)
@@ -1928,21 +2017,20 @@ public final class MainActivity extends Activity {
                     canvas.translate(px, py);
                     String nation = visualCountries.optString(Integer.toString(t[2]), "");
                     if (t[4] >= 0 && (!presenting() || !actionPresentation.replaces(t[0]))) {
-                        if (!art.unit(canvas, t, nation, elapsed, radius / 36, x(t[0]), y(t[0]))) {
+                        canvas.scale(formationScale,formationScale);
+                        if (!art.unit(canvas, t, nation, elapsed, formationScale * radius / 36, x(t[0]), y(t[0]))) {
                             paint.setColor(Color.MAGENTA);
                             paint.setTextSize(20);
                             canvas.drawText("?", 0, 0, paint);
                         }
-                        art.unitStatus(canvas, t, playerCountry, playerGroup, t[0] == selected);
+                        art.unitStatus(canvas, t, playerCountry, playerGroup, t[0] == selected, world);
                     }
                     canvas.restoreToCount(tileSave);
                     if (!presenting()) {
-                        if (moves.contains(t[0]))
-                            art.sprite(canvas, "buildings", "move.png", px, py);
                         if (targets.contains(t[0]))
-                            art.sprite(canvas, "buildings", "attack.png", px, py);
+                            orders.attackTarget(canvas,px,py);
                         if (t[0] == selected) {
-                            tileShape(px, py);
+                            BattlefieldBackground.tileShape(hex, px, py);
                             paint.setStyle(Paint.Style.STROKE);
                             paint.setStrokeWidth(2);
                             paint.setColor(0xffffdd64);
@@ -1951,15 +2039,20 @@ public final class MainActivity extends Activity {
                         }
                     }
                     if (t[12] == 1) {
-                        paint.setColor(0xffffd55a);
-                        canvas.drawCircle(px - 18, py - 14, 4, paint);
+                        paint.setColor(0xff745f3d);
+                        canvas.drawCircle(px-18,py-14,3.8f,paint);
+                        paint.setColor(0xffead4a0);
+                        canvas.drawCircle(px-18,py-14,2.8f,paint);
+                        paint.setColor(0xff795e37);
+                        canvas.drawLine(px-19,py-13,px-17,py-15,paint);
                     }
                 }
+                if (!presenting()) orders.draw(canvas);
                 if (presenting())
                     actionPresentation.draw(canvas, tiles, playerCountry, playerGroup);
                 canvas.restoreToCount(saved);
                 saved = canvas.save();
-                canvas.drawBitmap(areaLabels, 0, 0, null);
+                background.drawLabels(canvas);
             } catch (Exception failure) {
                 if (artFailure.isEmpty()) {
                     artFailure = failure.toString();
@@ -1986,13 +2079,36 @@ public final class MainActivity extends Activity {
             }
             return found;
         }
-        void clickTile(int id) {
+        @Override public void clickTile(int id) {
             if (!busy && !presenting() && id >= 0)
                 guided("area", id, () -> submit(() -> nativeAction(1, id), false));
+        }
+        @Override public boolean previewOrder(int target) {
+            if (busy || presenting()) return false;
+            if (moves.contains(target) && orders.preview(target,width)) {
+                announceForAccessibility("行军路线 · "+orders.steps()+" 格");
+                invalidate();
+                return true;
+            }
+            String message = counterattackPreviews.optString(Integer.toString(target));
+            if (message.isEmpty() || busy || !visible || starting || presenting() || dialogShowing ||
+                tutorialState() != null || homeMenu != null || !targets.contains(target))
+                return false;
+            GameDialog preview = GameDialog.message(MainActivity.this, art, tutorialScale(), "交战预览",
+                                                     message, "返回战场", null, null);
+            if (steadyTargets.contains(target)) {
+                final int source = selected;
+                preview.onLongAccept("返回战场，长按求稳攻击", () -> {
+                    if (!busy && selected == source && steadyTargets.contains(target))
+                        submit(() -> nativeAction(10, target), false);
+                });
+            }
+            return true;
         }
         @Override
         public boolean onTouchEvent(android.view.MotionEvent e) {
             scale.onTouchEvent(e);
+            longPress.onTouchEvent(e);
             switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (cameraAnimation != null)
@@ -2000,6 +2116,12 @@ public final class MainActivity extends Activity {
                 downX = lastX = e.getX();
                 downY = lastY = e.getY();
                 moved = false;
+                openedPreview = false;
+                pressedSource = busy || presenting() ? -1 : selected;
+                return true;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                moved = true;
+                pressedSource = -1;
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (!scale.isInProgress() && e.getPointerCount() == 1) {
@@ -2015,7 +2137,7 @@ public final class MainActivity extends Activity {
                 }
                 return true;
             case MotionEvent.ACTION_UP:
-                if (!moved && !scale.isInProgress()) {
+                if (!moved && !openedPreview && !scale.isInProgress()) {
                     performClick();
                     clickTile(hit(e.getX(), e.getY()));
                 }
@@ -2031,61 +2153,7 @@ public final class MainActivity extends Activity {
         }
         @Override
         public AccessibilityNodeProvider getAccessibilityNodeProvider() {
-            return new AccessibilityNodeProvider() {
-                @Override
-                public AccessibilityNodeInfo createAccessibilityNodeInfo(int virtualId) {
-                    AccessibilityNodeInfo node = AccessibilityNodeInfo.obtain();
-                    node.setPackageName(getPackageName());
-                    node.setEnabled(true);
-                    node.setVisibleToUser(true);
-                    int[] loc = new int[2];
-                    getLocationOnScreen(loc);
-                    if (virtualId == View.NO_ID) {
-                        node.setSource(MapView.this);
-                        node.setClassName("android.view.ViewGroup");
-                        node.setContentDescription("战场地图");
-                        node.setBoundsInScreen(
-                            new Rect(loc[0], loc[1], loc[0] + getWidth(), loc[1] + getHeight()));
-                        for (int id : tiles.keySet())
-                            if (shown(id))
-                                node.addChild(MapView.this, id + 1);
-                        return node;
-                    }
-                    int id = virtualId - 1;
-                    int[] tile = tiles.get(id);
-                    if (tile == null || !shown(id))
-                        return null;
-                    node.setSource(MapView.this, virtualId);
-                    node.setParent(MapView.this);
-                    node.setClassName("android.widget.Button");
-                    node.setClickable(true);
-                    node.addAction(AccessibilityNodeInfo.ACTION_CLICK);
-                    node.setContentDescription("地块 " + id + " " + describe(tile));
-                    int r = (int)(radius * .7f);
-                    Rect local = new Rect((int)x(id) - r, (int)y(id) - r, (int)x(id) + r, (int)y(id) + r);
-                    node.setBoundsInParent(local);
-                    local.offset(loc[0], loc[1]);
-                    node.setBoundsInScreen(local);
-                    return node;
-                }
-                @Override
-                public boolean performAction(int virtualId, int action, Bundle args) {
-                    if (action == AccessibilityNodeInfo.ACTION_CLICK && virtualId > 0) {
-                        clickTile(virtualId - 1);
-                        return true;
-                    }
-                    return false;
-                }
-                @Override
-                public java.util.List<AccessibilityNodeInfo> findAccessibilityNodeInfosByText(String query,
-                                                                                              int id) {
-                    ArrayList<AccessibilityNodeInfo> result = new ArrayList<>();
-                    for (int tile : tiles.keySet())
-                        if (shown(tile) && ("地块 " + tile + " " + describe(tiles.get(tile))).contains(query))
-                            result.add(createAccessibilityNodeInfo(tile + 1));
-                    return result;
-                }
-            };
+            return accessibility;
         }
     }
 }

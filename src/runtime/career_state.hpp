@@ -58,6 +58,11 @@ struct CommanderTarget {
 // Reserve or the current human country's deployed commander, with no pending
 // prompt/submitted AI command. One authoritative commander object is returned.
 CommanderTarget editable_commander(CareerState &career, int id);
+struct CommanderView {
+    const rules::CommanderSnapshot *commander = nullptr;
+    const rules::CombatUnitSnapshot *unit = nullptr;
+};
+CommanderView editable_commander(const CareerState &career, int id);
 bool promote_commander(CareerState &career, int id, rules::CommanderPromotion promotion);
 // The original exposes regroup outside SceneGame. Suspended deployed units
 // use the resulting HQ commander or lose the consumed commander immediately.

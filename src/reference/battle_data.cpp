@@ -163,6 +163,14 @@ SavedBattle read_saved_battle(std::span<const std::byte> bytes) {
     return {header, read_battle_data(bytes.subspan(save_header_size), PayloadKind::saved_game)};
 }
 
+const char* classic_world_map_filename(std::int32_t map_id) {
+    switch (map_id) {
+    case 1: return "europe.bin";
+    case 2: return "america.bin";
+    default: throw DataFormatError("Unknown original world map ID: " + std::to_string(map_id));
+    }
+}
+
 WorldMap read_world_map(std::span<const std::byte> bytes) {
     if (bytes.size() < 16) throw DataFormatError("Truncated world map header: need 16 bytes");
     if (binary::u32(bytes, 0) != 0x45415359u) throw DataFormatError("World map signature mismatch: expected YSAE");

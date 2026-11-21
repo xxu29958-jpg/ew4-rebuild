@@ -1,4 +1,5 @@
 #include "rules/movement_action.hpp"
+#include "rules/battle_outcome.hpp"
 #include "content/combat_position.hpp"
 #include "file_bytes.hpp"
 
@@ -85,12 +86,18 @@ void embedded() {
             position.tiles[source].unit = CombatUnitSnapshot{0,100,100,0,0,0,{}};
             position.tiles[source].unit->movement = 6;
             position.tiles[source].unit->facing_positive = initial;
+                position.tiles[source].objective = 1;
+                position.tiles[source].unit->objective = 1;
             BattleRulesContext battle{1,1,22,1,{}};
             BattleRandom random;
             PlatformRandom platform;
             const auto moved = execute_movement(position, definitions(), 0, source, target,
                                                 battle, random, platform, instant);
             require(moved.status == MovementStatus::applied, "Facing fixture movement rejected");
+                const auto origin_markers = battle_objective_markers(position.tiles[source]);
+                const auto destination_markers = battle_objective_markers(position.tiles[target]);
+                require(origin_markers.area && !origin_markers.unit && !destination_markers.area && destination_markers.unit,
+                        "Ground objective must stay at origin and army objective must follow movement");
             const bool expected = instant ? initial : direction == 0 || direction == 1 || direction == 5;
             require(position.tiles[target].unit->facing_positive == expected,
                     "Animated/instant movement facing differs");

@@ -1,0 +1,239 @@
+#include "persistence/game_save.hpp"
+#include "persistence/save_limits.hpp"
+#include "persistence/save_validation.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <set>
+
+namespace ew4::persistence {
+namespace {
+using namespace rules;
+bool command_kind(AiCommandKind kind) {
+    return kind == AiCommandKind::steady_attack || kind == AiCommandKind::move || kind == AiCommandKind::attack || kind == AiCommandKind::card ||
+           kind == AiCommandKind::commander;
+}
+} // namespace
+
+void validate_game_state(const runtime::GameState &s, const CombatDefinitions &definitions) {
+    try {
+        validate_commander_ownership(s.position, s.headquarters);
+    } catch (const std::exception &error) {
+        throw SaveError(SaveErrorKind::invalid_state, error.what());
+    }
+    require_save_state(!s.content_id.empty() && s.content_id.size() <= 4096, "Save requires a content manifest identity");
+    const auto check_commander = [&](const CommanderSnapshot &c) {
+        require_save_state(definitions.commanders.contains(c.definition_id), "Saved commander definition missing");
+        require_save_state(c.rank >= 0 && c.rank <= 14 && c.nobility_rank >= 0 && c.nobility_rank <= 9 &&
+                    c.active_skill_count >= 0 && c.active_skill_count <= 4,
+                "Invalid saved commander progression");
+    };
+    for (const auto &[id, c] : s.headquarters.reserve_commanders) {
+        (void)id;
+        check_commander(c);
+    }
+    const auto &p = s.position;
+    require_save_state(p.ruleset == BattleRuleset::classic ||
+            (p.ruleset == BattleRuleset::steady && offline_battle_rules(s.battle.game_mode) == BattleRuleset::steady),
+            "Invalid combat rules for saved battle mode");
+    require_save_state(p.grid.width > 0 && p.grid.height > 0 &&
+                static_cast<std::int64_t>(p.grid.width) * p.grid.height <= maximum_elements,
+            "Save grid dimensions exceed supported limits");
+    validate_territory_order(p);
+    require_save_state(!p.countries.empty() && p.countries.size() <= 256, "Invalid saved country count");
+    int ordinal = 0;
+    for (const auto &[id, country] : p.countries) {
+        require_save_state(id == ordinal++, "Saved countries must retain record order");
+        require_save_state(std::isfinite(country.defense_bonus) && std::isfinite(country.income_multiplier),
+                "Non-finite country value");
+        require_save_state(!country.last_food_paid || *country.last_food_paid >= 0, "Negative saved ration total");
+        require_save_state(!country.headquarters_deployment_capacity || *country.headquarters_deployment_capacity <= 6,
+                "Saved headquarters deployment capacity exceeds original maximum");
+        if (country.headquarters_deployments) {
+            const auto& deployed = *country.headquarters_deployments;
+            require_save_state(deployed.size() <= CombatCountrySnapshot::headquarters_deployment_limit,
+                    "Saved headquarters deployment list exceeds battle limit");
+            std::set<int> unique_commanders;
+            for (int commander : deployed)
+                require_save_state(definitions.commanders.contains(commander) && unique_commanders.insert(commander).second,
+                        "Missing or duplicate commander in saved headquarters deployment list");
+        }
+    }
+    std::set<std::uint64_t> identities;
+    for (const auto &tile : p.tiles)
+        if (tile.unit) {
+            const auto &unit = *tile.unit;
+            require_save_state(unit.identity != 0 && identities.insert(unit.identity).second,
+                    "Missing or duplicate saved unit identity");
+            require_save_state(p.next_unit_identity == 0 || unit.identity < p.next_unit_identity,
+                    "Saved unit allocator would reuse an identity");
+            require_save_state(unit.definition_index < definitions.armies.size(),
+                    "Saved unit references missing army content");
+            require_save_state(unit.strength >= 0 && unit.maximum_strength > 0 &&
+                        unit.strength <= unit.maximum_strength && unit.veteran_level >= 0 &&
+                        unit.veteran_level <= 5,
+                    "Invalid saved unit strength or veteran level");
+            if (unit.commander)
+                check_commander(*unit.commander);
+        }
+    require_save_state(s.battle.game_mode == 1 || s.battle.game_mode == 2 || s.battle.game_mode == 4,
+            "Independent saves currently support offline modes only");
+    require_save_state(p.countries.contains(s.turn.current_country), "Saved active country missing");
+    require_save_state(s.turn.prompt == TurnPrompt::none || s.turn.prompt == TurnPrompt::round_notice ||
+                s.turn.prompt == TurnPrompt::dialogue || s.turn.prompt == TurnPrompt::country_eliminated ||
+                s.turn.prompt == TurnPrompt::commander_quote,
+            "Unknown saved turn prompt");
+    require_save_state((s.turn.prompt == TurnPrompt::dialogue) == s.turn.dialogue.has_value(),
+            "Saved dialogue prompt is inconsistent");
+    require_save_state((s.turn.prompt == TurnPrompt::commander_quote) == s.turn.quote.has_value(),
+            "Saved commander quote prompt is inconsistent");
+    if (s.turn.quote) {
+        const auto &quote = *s.turn.quote;
+        require_save_state(quote_variant_count(quote.kind) > 0 &&
+                    p.countries.contains(quote.country) && definitions.commanders.contains(quote.commander) &&
+                    quote.variant >= 1 && quote.variant <= quote_variant_count(quote.kind) && !s.ai.submitted,
+                "Invalid saved commander quote");
+    }
+    require_save_state((s.turn.prompt == TurnPrompt::country_eliminated) == s.turn.eliminated_country.has_value(),
+            "Saved country elimination prompt is inconsistent");
+    if (s.turn.eliminated_country) {
+        const auto country = p.countries.find(*s.turn.eliminated_country);
+        require_save_state(country != p.countries.end() && country->second.elimination_reported &&
+                    country->second.territory_order.empty() && country->second.relationship_group != 4 &&
+                    !s.battle.player_won && !s.ai.submitted,
+                "Saved elimination does not describe a reported, idle country");
+    }
+    require_save_state(s.bounds.left >= 0 && s.bounds.top >= 0 && s.bounds.right <= p.grid.width &&
+                s.bounds.bottom <= p.grid.height && s.bounds.left < s.bounds.right &&
+                s.bounds.top < s.bounds.bottom,
+            "Saved AI bounds outside map");
+    for (const auto &tavern : s.battle.taverns) {
+        require_save_state(tavern.count >= 0 && tavern.count <= 5, "Invalid saved tavern offer count");
+        p.grid.require_tile(tavern.tile);
+    }
+    if (s.item_shops) {
+        std::set<int> locations;
+        for (const auto &shop : *s.item_shops) {
+            p.grid.require_tile(shop.tile);
+            require_save_state(p.tiles.at(shop.tile).active && locations.insert(shop.tile).second,
+                    "Invalid or duplicate saved battle shop location");
+            for (const auto &offer : shop.offers)
+                require_save_state((offer.item == -1 && offer.quantity == 0) ||
+                            (definitions.items.contains(offer.item) && offer.quantity >= 0 && offer.quantity <= 1),
+                        "Invalid saved battle shop offer");
+        }
+    }
+    if (s.ai.submitted) {
+        const auto &command = *s.ai.submitted;
+        require_save_state(command_kind(command.kind) && !command.instant && command.country == s.turn.current_country,
+                "Invalid saved submitted AI command");
+        p.grid.require_tile(command.source);
+        p.grid.require_tile(command.target);
+    }
+    if (s.ai.followup)
+        require_save_state(s.ai.followup->kind == AiCommandKind::attack || s.ai.followup->kind == AiCommandKind::card,
+                "Invalid saved AI continuation kind");
+}
+
+void validate_viewport(const std::optional<BattleViewport> &viewport) {
+    if (!viewport) return;
+    require_save_state(std::isfinite(viewport->x) && std::isfinite(viewport->y) &&
+                std::isfinite(viewport->scale) && viewport->scale > 0,
+            "Invalid saved battle viewport");
+}
+void validate_career_state(const runtime::CareerState &s, const CombatDefinitions &definitions) {
+    require_save_state(!s.content_id.empty() && !s.profile_content_id.empty(), "Career requires both content identities");
+    require_save_state(s.badges >= 0 && s.unlocked_commander_slots >= 0 && s.unlocked_commander_slots <= 12,
+            "Invalid career balance or commander slots");
+    require_save_state(s.battle.has_value() == !s.battle_slot.empty(), "Career battle identity mismatch");
+    try {
+        runtime::validate_item_inventory(s, definitions);
+        runtime::validate_academy(s, definitions);
+        runtime::validate_campaign_technology(s);
+    } catch (const std::exception &e) {
+        throw SaveError(SaveErrorKind::invalid_state, e.what());
+    }
+    if (s.campaign) {
+        require_save_state(!s.campaign->content_id.empty(), "Invalid campaign identity");
+        for (const auto &line : s.campaign->lines)
+            for (const auto &mission : line)
+                require_save_state(mission.best_stars >= 0 && mission.best_stars <= 5, "Invalid campaign best stars");
+    }
+    require_save_state(s.active_campaign_file.empty() || (s.campaign && s.battle && s.battle->battle.game_mode == 1),
+            "Tracked campaign requires progress and a campaign battle");
+    if (s.campaign_result) {
+        const auto &result = *s.campaign_result;
+        require_save_state(!s.active_campaign_file.empty() && s.battle->battle.player_won &&
+                    result.round == s.battle->battle.round && result.stars >= 0 && result.stars <= 5 &&
+                    result.previous_best >= 0 && result.previous_best <= 5 && result.awarded_medals >= 0 &&
+                    result.awarded_medals <= 50 && (result.stars > 0) == *s.battle->battle.player_won &&
+                    (result.stars > 0 || result.awarded_medals == 0),
+                "Invalid campaign settlement receipt");
+        if (result.completion) {
+            const auto &award = *result.completion;
+            require_save_state(result.stars > 0 && (award.medals == 0 || award.medals == 50) &&
+                        award.badges >= 0 && award.badges <= 1 && award.refreshes >= 0 && award.refreshes <= 1,
+                    "Invalid campaign completion receipt");
+        }
+    }
+    if (s.conquest) {
+        require_save_state(!s.conquest->content_id.empty(), "Invalid conquest identity");
+        for (int score : s.conquest->best_scores)
+            require_save_state(score >= 0 && score <= 1000, "Invalid conquest best score");
+        for (const auto &countries : s.conquest->completed_countries) {
+            require_save_state(countries.size() <= 7 &&
+                        std::set<std::string>(countries.begin(), countries.end()).size() == countries.size(),
+                    "Invalid conquest country records");
+            for (const auto &name : countries)
+                require_save_state(!name.empty() && name.size() <= 7, "Invalid completed country");
+        }
+        for (int i = 0; i < 8; ++i)
+            require_save_state(!s.conquest->princess_claimed[i] || s.conquest->princess_unlocked[i],
+                    "Claimed locked princess");
+    }
+    require_save_state(s.active_conquest_file.empty() ||
+                (s.conquest && s.battle && s.battle->battle.game_mode == 2 && s.active_campaign_file.empty()),
+            "Tracked conquest requires progress and a conquest battle");
+    if (s.conquest_result) {
+        const auto &r = *s.conquest_result;
+        require_save_state(!s.active_conquest_file.empty() && s.battle->battle.player_won &&
+                    r.round == s.battle->battle.round && r.source_continent >= 0 && r.source_continent <= 1 &&
+                    r.normal_score >= 0 && r.normal_score <= 1000 && r.asia_score >= 0 && r.asia_score <= 1000 &&
+                    r.unlocked_princess >= -1 && r.unlocked_princess < 8 &&
+                    (r.selected_continent == -1 || r.selected_continent == r.source_continent ||
+                     r.selected_continent == 2) &&
+                    (r.normal_score > 0) == *s.battle->battle.player_won &&
+                    (!r.asia_score || (*s.battle->battle.player_won &&
+                                       runtime::conquest_asia_available(r.round, r.source_continent))) &&
+                    (r.selected_continent != -1 || (r.asia_score > 0 && r.unlocked_princess == -1)) &&
+                    (r.selected_continent != 2 || r.asia_score > 0) &&
+                    (r.unlocked_princess == -1 || s.conquest->princess_unlocked[r.unlocked_princess]),
+                "Invalid conquest settlement receipt");
+        if (r.selected_continent >= 0)
+            require_save_state(s.conquest->best_scores[r.selected_continent] >=
+                        (r.selected_continent == 2 ? r.asia_score : r.normal_score),
+                    "Conquest receipt exceeds recorded best");
+    }
+    const auto &hq = s.battle ? s.battle->headquarters : s.idle_headquarters;
+    require_save_state(hq.medals >= 0 && hq.commander_roster.size() <= static_cast<std::size_t>(s.unlocked_commander_slots),
+            "Invalid career medals or roster capacity");
+    if (s.battle) {
+        require_save_state(s.idle_headquarters == HeadquartersState{}, "Career has two headquarters authorities");
+        require_save_state(s.battle->content_id == s.content_id, "Career battle content mismatch");
+        validate_game_state(*s.battle, definitions);
+    } else {
+        try {
+            validate_commander_ownership({}, hq);
+        } catch (const std::exception &error) {
+            throw SaveError(SaveErrorKind::invalid_state, error.what());
+        }
+        for (const auto &[id, commander] : hq.reserve_commanders) {
+            require_save_state(definitions.commanders.contains(id) && commander.rank >= 0 && commander.rank <= 14 &&
+                        commander.nobility_rank >= 0 && commander.nobility_rank <= 9 &&
+                        commander.active_skill_count >= 0 && commander.active_skill_count <= 4,
+                    "Invalid career reserve commander");
+        }
+    }
+}
+} // namespace ew4::persistence

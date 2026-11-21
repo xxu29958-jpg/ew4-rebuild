@@ -3,6 +3,7 @@
 #include "persistence/game_save.hpp"
 #include "rules/commander_assignment.hpp"
 #include "runtime/new_game.hpp"
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <sstream>

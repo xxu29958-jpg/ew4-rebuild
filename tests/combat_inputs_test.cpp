@@ -194,6 +194,43 @@ void effects_and_boundaries() {
     require(rejected && random.state() == saved_random, "Unknown item became zero or changed RNG");
 }
 
+void counterattack_previews() {
+    auto data = definitions();
+    auto state = position();
+    place(state, 2702, 1, 0, {0, 181, 216, 0, 0, 0, std::nullopt});
+    place(state, 2703, 2, 0, {1, 1, 125, 0, 0, 0, std::nullopt});
+    const auto check = [&](CounterattackStatus reason) {
+        const auto original_tiles = state.tiles;
+        BattleRandom skipped_preview(83);
+        const auto skipped = calculate_combat(state, data, 2702, 2703, skipped_preview);
+        for (int i = 0; i < 3; ++i)
+            require(counterattack_status(state, data, 2702, 2703) == reason, "Wrong counterattack explanation");
+        BattleRandom after_preview(83);
+        const auto result = calculate_combat(state, data, 2702, 2703, after_preview);
+        require((result.counterattack_rolls.count > 0) == (reason == CounterattackStatus::available),
+                "Preview and settled counterattack disagree");
+        require(after_preview.state() == skipped_preview.state() && result.damage_to_defender == skipped.damage_to_defender
+                && result.damage_to_attacker == skipped.damage_to_attacker && state.tiles == original_tiles,
+                "Reading a preview changed the position, combat damage or random state");
+    };
+    check(CounterattackStatus::available);
+    data.armies[1].minimum_range = 2;
+    data.armies[1].maximum_range = 2;
+    check(CounterattackStatus::out_of_range);
+    data.armies[1].minimum_range = 1;
+    state.tiles[2703].unit->morale = -3;
+    check(CounterattackStatus::broken_morale);
+    state.tiles[2703].unit->morale = 0;
+    state.tiles[2703].unit->definition_index = 2;
+    state.tiles[2703].unit->fort_cooldown = 1;
+    check(CounterattackStatus::fort_cooling);
+    data.armies[2].type = 13;
+    check(CounterattackStatus::rocket_exchange);
+    state.tiles[2703].unit->definition_index = 1;
+    data.armies[0].type = 13;
+    check(CounterattackStatus::rocket_exchange);
+}
+
 void geometry() {
     const HexGrid map{79, 68};
     require(map.neighbors(0) == std::array<int, 6>{1, 79, -1, -1, -1, -1}, "Original corner neighbors changed");
@@ -214,6 +251,7 @@ int main(int argc, char** argv) {
         if (argc > 3) throw std::invalid_argument("Usage: combat-inputs-test [private-query-fixture [combat-catalog]]");
         original_cases();
         effects_and_boundaries();
+        counterattack_previews();
         geometry();
         if (argc >= 2) verify_query_fixture(argv[1], argc == 3 ? argv[2] : nullptr);
         std::cout << "PASS: definition-to-damage exchanges, active effects, defenses, counter eligibility and geometry\n";

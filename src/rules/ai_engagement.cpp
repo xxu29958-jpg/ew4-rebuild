@@ -1,0 +1,188 @@
+#include "rules/ai_engagement.hpp"
+#include "rules/ai_combat_forecast.hpp"
+#include "rules/ai_allegiance.hpp"
+#include "rules/ai_garrison.hpp"
+#include "rules/attack_targets.hpp"
+#include "rules/unit_turn.hpp"
+#include "rules/country_turn.hpp"
+
+#include <algorithm>
+#include <cstdint>
+
+namespace ew4::rules {
+
+namespace {
+
+bool permits(const AiUnitRequest& request, AiCategory category) {
+    return std::find(request.categories.begin(), request.categories.end(), category) != request.categories.end();
+}
+
+struct NearbyEnemy {
+    int tile;
+    int minimum_range;
+    int maximum_range;
+    std::optional<int> supporting_damage{};
+};
+
+int hostile_fire_lanes(const HexGrid& grid, int tile, const std::vector<NearbyEnemy>& enemies) {
+    int count = 0;
+    for (const auto& enemy : enemies) {
+        const int distance = grid.distance(tile, enemy.tile);
+        if (distance >= enemy.minimum_range && distance <= enemy.maximum_range) ++count;
+    }
+    return count;
+}
+
+} // namespace
+
+std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                        int country, AiSearchBounds bounds, const AiUnitRequest& request) {
+    const int source = request.source;
+    const auto& origin = position.tiles.at(source);
+    const auto& unit = origin.unit.value();
+    const auto& owner = position.countries.at(country);
+    const bool can_move = permits(request, AiCategory::tactical_move);
+    const bool can_attack = permits(request, AiCategory::attack) && unit.morale != -3;
+    const bool can_wait = permits(request, AiCategory::wait);
+    if (!can_move && !can_attack) return {};
+    const bool wounded = std::int64_t{unit.strength} * 100 <= std::int64_t{unit.maximum_strength} * 35;
+    std::vector<int> landings{source};
+    if (can_move) {
+        const auto movement = query_movement(position, definitions, source, {country, true, -1});
+        for (int tile : movement.destinations)
+            if (!position.tiles[tile].unit) landings.push_back(tile);
+    }
+    int radius = 0;
+    for (int tile : landings) radius = std::max(radius, position.grid.distance(source, tile));
+    int weapon_range = 1;
+    for (const auto& army : definitions.armies) weapon_range = std::max(weapon_range, army.maximum_range);
+    radius += weapon_range;
+    const int width = position.grid.width, x = source % width, y = source / width;
+    std::vector<NearbyEnemy> enemies;
+    for (int row = std::max(bounds.top, y-radius); row < std::min(bounds.bottom, y+radius+1); ++row) {
+        for (int col = std::max(bounds.left, x-radius); col < std::min(bounds.right, x+radius+1); ++col) {
+            const int id = row * width + col;
+            const auto& tile = position.tiles.at(id);
+            if (!tile.unit || !hostile(owner.relationship_group, group_of(position, tile))) continue;
+            const auto& enemy = definitions.armies.at(tile.unit->definition_index);
+            enemies.push_back({id, enemy.minimum_range, enemy.maximum_range});
+        }
+    }
+    const int initial_pressure = hostile_fire_lanes(position.grid, source, enemies);
+    const int guard_value = threatened_objective(position, definitions, source);
+    const bool can_recover = wounded && owner.morale_pressure == 0 && !unit.attack_blocked && unit.fort_cooldown <= 0;
+    const auto recovery = [&](int tile) {
+        if (!can_recover || position.tiles[tile].fire > 0) return 0;
+        return std::min(unit.maximum_strength - unit.strength, construction_supply(position.tiles[tile], definitions));
+    };
+    const AiPlan wait{-1, source, source, -1, AiPlanKind::move_or_wait};
+    const bool earns_income = unit.commander && commander_income_multiplier(unit, definitions) > 1;
+    const int income_here = earns_income ? garrison_income(origin, unit, owner, definitions) : 0;
+    const int origin_supply = recovery(source);
+    std::optional<AiPlan> best;
+    int best_score = 0;
+    if (guard_value > 0 || (can_wait && (origin_supply > 0 || income_here > 0))) {
+        best = wait;
+        best_score = 2 * origin_supply;
+    }
+    const auto consider = [&](int score, const AiPlan& plan) {
+        if (score > best_score) {
+            best_score = score;
+            best = plan;
+        }
+    };
+    std::optional<CombatSnapshot> projected;
+    bool encountered = false;
+    for (int landing : landings) {
+        const bool moving = landing != source;
+        const auto& tile = position.tiles[landing];
+        const int group = group_of(position, tile);
+        const int danger = moving ? hostile_fire_lanes(position.grid, landing, enemies) : initial_pressure;
+        const int exposure_gain = initial_pressure - danger;
+        int position_gain = 0;
+        if (moving) {
+            if (!tile.country || hostile(owner.relationship_group, group))
+                position_gain = objective_value(tile);
+            else if (tile.country == country)
+                position_gain = threatened_objective(position, definitions, landing);
+            position_gain -= guard_value;
+            if (earns_income) {
+                const bool will_own = tile.country == country || !tile.country || hostile(owner.relationship_group, group);
+                const int income_there = will_own ? garrison_income(tile, unit, owner, definitions) : 0;
+                position_gain += income_there - income_here;
+            }
+            if (position_gain > 0)
+                consider(position_gain - 5 * danger, {-1, source, landing, -1, AiPlanKind::move_or_wait});
+            if (wounded && group == owner.relationship_group && exposure_gain >= 0) {
+                const int supply = recovery(landing);
+                if (supply > origin_supply || exposure_gain > 0)
+                    consider(position_gain + 16 * exposure_gain + supply * 2 - 1,
+                             {-1, source, landing, -1, AiPlanKind::move_or_wait});
+            }
+        }
+        if (!can_attack) continue;
+        bool relocated = false;
+        for (auto& enemy : enemies) {
+            if (!attack_range_allows(position, definitions, source, landing, enemy.tile)) continue;
+            encountered = true;
+            if (moving && !relocated) {
+                // The same scratch board serves all firing tiles of this unit.
+                // Resolve terrain, range, splash direction and adjacent auras at arrival.
+                if (!projected) projected = position;
+                std::swap(projected->tiles[source].unit, projected->tiles[landing].unit);
+                projected->tiles[landing].country = country;
+                relocated = true;
+            }
+            const auto& firing_board = relocated ? *projected : position;
+            if (!enemy.supporting_damage)
+                enemy.supporting_damage = ready_support_damage(position, definitions, country, source, enemy.tile);
+            const int value = exchange_value(firing_board, definitions, landing, enemy.tile,
+                                             owner.relationship_group, *enemy.supporting_damage);
+            const int initiative = wounded ? 8 : 24;
+            const int score = initiative + value + position_gain + 5 * std::clamp(exposure_gain, -3, 3);
+            if (moving)
+                consider(score, {-1, source, landing, enemy.tile, AiPlanKind::move_attack});
+            else
+                consider(score, {-1, source, enemy.tile, -1, AiPlanKind::attack});
+        }
+        if (relocated) {
+            std::swap(projected->tiles[source].unit, projected->tiles[landing].unit);
+            projected->tiles[landing].country = tile.country;
+        }
+    }
+    // A free economic commander can also set out for an empty friendly building
+    // just beyond this turn's reach. Recheck the route and occupancy every turn.
+    if (!best && !encountered && can_move && earns_income && income_here == 0 &&
+        guard_value == 0 && unit.movement > 0) {
+        const auto march = query_movement(position, definitions, source, {country, true, 2 * unit.movement});
+        for (int destination : march.destinations) {
+            const auto& site = position.tiles[destination];
+            if (site.country != country || !site.construction || site.unit) continue;
+            if (std::find(landings.begin(), landings.end(), destination) != landings.end()) continue;
+            const int income = garrison_income(site, unit, owner, definitions);
+            if (income <= 0) continue;
+            const auto path = march.path_to(destination);
+            for (auto step = path.rbegin(); step != path.rend(); ++step) {
+                if (*step == source || std::find(landings.begin(), landings.end(), *step) == landings.end())
+                    continue;
+                const int danger = hostile_fire_lanes(position.grid, *step, enemies);
+                if (danger == 0) consider(income, {-1, source, *step, -1, AiPlanKind::move_or_wait});
+                break;
+            }
+        }
+    }
+    if (!best && encountered && can_wait) return wait;
+    if (best && (best->kind == AiPlanKind::attack || best->kind == AiPlanKind::move_attack)) {
+        const bool moving = best->kind == AiPlanKind::move_attack;
+        const int landing = moving ? best->intermediate : source;
+        const int target = moving ? best->destination : best->intermediate;
+        if (moving) {
+            std::swap(projected->tiles[source].unit, projected->tiles[landing].unit);
+            projected->tiles[landing].country = country;
+        }
+        if (auto opening = better_opening_shot(position, moving ? *projected : position, definitions,
+                                              country, source, landing, target)) return opening;
+    }
+    return best;
+}
+} // namespace ew4::rules

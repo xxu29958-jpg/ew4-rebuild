@@ -1,0 +1,608 @@
+{
+  "apk_sha256": "e86d2b043964e2885d566d21a127eb640a64a48b3cd7eb550974baaef32f9815",
+  "signer_sha256": "a0da47aaf9c23cb9e2f282cda31bf0efd930d0eb2b689f0473cb3854e41d5fa3",
+  "host_tests": 79,
+  "samples_per_comparison": 65536,
+  "damage_comparisons": [
+    "variant 0 normal 27.5001 steady 27.4985 range 14..42",
+    "variant 1 normal 30.2506 steady 30.2509 range 15..43",
+    "variant 2 normal 24.8453 steady 24.8449 range 14..42",
+    "variant 3 normal 20.185 steady 20.1877 range 11..32"
+  ],
+  "android": {
+    "普通": {
+      "preview": "守军会反击。双方按交火前的兵力计算，即使这次击灭守军，攻击方也会承受反击。\n求稳伤害 21–34。长按下方返回战场可求稳攻击，轻点返回。",
+      "before": 165,
+      "after": 127,
+      "reloaded": 127,
+      "event": {
+        "sequence": 1,
+        "kind": "attack",
+        "source": 2784,
+        "target": 2783,
+        "actor": [
+          2784,
+          4,
+          0,
+          1,
+          0,
+          124,
+          124,
+          9,
+          0,
+          -1,
+          0,
+          1,
+          0,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          1,
+          0,
+          0,
+          0
+        ],
+        "receiver": [
+          2783,
+          4,
+          1,
+          2,
+          0,
+          165,
+          165,
+          6,
+          0,
+          0,
+          6,
+          -1,
+          1,
+          2,
+          0,
+          0,
+          0,
+          4,
+          2,
+          1,
+          0,
+          -1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "steady": false,
+        "counter": true,
+        "damage": [
+          [
+            2784,
+            36
+          ],
+          [
+            2783,
+            38
+          ]
+        ]
+      }
+    },
+    "求稳": {
+      "preview": "守军会反击。双方按交火前的兵力计算，即使这次击灭守军，攻击方也会承受反击。\n求稳伤害 21–34。长按下方返回战场可求稳攻击，轻点返回。",
+      "before": 165,
+      "after": 132,
+      "reloaded": 132,
+      "event": {
+        "sequence": 1,
+        "kind": "attack",
+        "source": 2784,
+        "target": 2783,
+        "actor": [
+          2784,
+          4,
+          0,
+          1,
+          0,
+          124,
+          124,
+          9,
+          0,
+          -1,
+          0,
+          1,
+          0,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          1,
+          0,
+          0,
+          0
+        ],
+        "receiver": [
+          2783,
+          4,
+          1,
+          2,
+          0,
+          165,
+          165,
+          6,
+          0,
+          0,
+          6,
+          -1,
+          1,
+          2,
+          0,
+          0,
+          0,
+          4,
+          2,
+          1,
+          0,
+          -1,
+          0,
+          0,
+          0,
+          0
+        ],
+        "steady": true,
+        "counter": true,
+        "damage": [
+          [
+            2784,
+            36
+          ],
+          [
+            2783,
+            33
+          ]
+        ]
+      }
+    }
+  },
+  "opening_round_checks": 95,
+  "duel_seed": 1815,
+  "enhanced_ai_campaigns": {
+    "campaign1_01": {
+      "player_won": true,
+      "round": 9,
+      "steps": 340
+    },
+    "campaign1_02": {
+      "player_won": true,
+      "round": 19,
+      "steps": 931
+    },
+    "campaign1_03": {
+      "player_won": true,
+      "round": 23,
+      "steps": 1254
+    },
+    "campaign1_04": {
+      "player_won": false,
+      "round": 39,
+      "steps": 1459
+    },
+    "campaign1_05": {
+      "player_won": false,
+      "round": 41,
+      "steps": 1893
+    },
+    "campaign1_06": {
+      "player_won": false,
+      "round": 12,
+      "steps": 943
+    },
+    "campaign1_07": {
+      "player_won": false,
+      "round": 18,
+      "steps": 1809
+    },
+    "campaign1_08": {
+      "player_won": false,
+      "round": 13,
+      "steps": 1274
+    },
+    "campaign1_09": {
+      "player_won": false,
+      "round": 18,
+      "steps": 1503
+    },
+    "campaign1_10": {
+      "player_won": false,
+      "round": 9,
+      "steps": 860
+    },
+    "campaign1_11": {
+      "player_won": false,
+      "round": 7,
+      "steps": 642
+    },
+    "campaign1_12": {
+      "player_won": false,
+      "round": 41,
+      "steps": 5455
+    },
+    "campaign1_13": {
+      "player_won": false,
+      "round": 2,
+      "steps": 180
+    },
+    "campaign1_14": {
+      "player_won": false,
+      "round": 14,
+      "steps": 2385
+    },
+    "campaign1_15": {
+      "player_won": false,
+      "round": 13,
+      "steps": 1731
+    },
+    "campaign1_16": {
+      "player_won": false,
+      "round": 31,
+      "steps": 3257
+    },
+    "campaign1_17": {
+      "player_won": false,
+      "round": 7,
+      "steps": 931
+    },
+    "campaign1_18": {
+      "player_won": false,
+      "round": 25,
+      "steps": 3314
+    },
+    "campaign2_01": {
+      "player_won": false,
+      "round": 16,
+      "steps": 974
+    },
+    "campaign2_02": {
+      "player_won": false,
+      "round": 23,
+      "steps": 1118
+    },
+    "campaign2_03": {
+      "player_won": false,
+      "round": 26,
+      "steps": 1594
+    },
+    "campaign2_04": {
+      "player_won": false,
+      "round": 31,
+      "steps": 2904
+    },
+    "campaign2_05": {
+      "player_won": false,
+      "round": 35,
+      "steps": 3668
+    },
+    "campaign2_06": {
+      "player_won": false,
+      "round": 6,
+      "steps": 473
+    },
+    "campaign2_07": {
+      "player_won": false,
+      "round": 20,
+      "steps": 733
+    },
+    "campaign2_08": {
+      "player_won": false,
+      "round": 13,
+      "steps": 1619
+    },
+    "campaign2_09": {
+      "player_won": false,
+      "round": 25,
+      "steps": 2525
+    },
+    "campaign2_10": {
+      "player_won": false,
+      "round": 13,
+      "steps": 1283
+    },
+    "campaign2_11": {
+      "player_won": false,
+      "round": 33,
+      "steps": 1537
+    },
+    "campaign2_12": {
+      "player_won": false,
+      "round": 18,
+      "steps": 1666
+    },
+    "campaign2_13": {
+      "player_won": false,
+      "round": 21,
+      "steps": 2673
+    },
+    "campaign2_14": {
+      "player_won": false,
+      "round": 16,
+      "steps": 1722
+    },
+    "campaign2_15": {
+      "player_won": false,
+      "round": 19,
+      "steps": 3003
+    },
+    "campaign2_16": {
+      "player_won": false,
+      "round": 12,
+      "steps": 1424
+    },
+    "campaign2_17": {
+      "player_won": false,
+      "round": 22,
+      "steps": 2974
+    },
+    "campaign3_01": {
+      "player_won": false,
+      "round": 6,
+      "steps": 675
+    },
+    "campaign3_02": {
+      "player_won": false,
+      "round": 15,
+      "steps": 2175
+    },
+    "campaign3_03": {
+      "player_won": false,
+      "round": 13,
+      "steps": 2147
+    },
+    "campaign3_04": {
+      "player_won": false,
+      "round": 4,
+      "steps": 536
+    },
+    "campaign3_05": {
+      "player_won": false,
+      "round": 10,
+      "steps": 1119
+    },
+    "campaign3_06": {
+      "player_won": false,
+      "round": 16,
+      "steps": 3298
+    },
+    "campaign3_07": {
+      "player_won": false,
+      "round": 12,
+      "steps": 1880
+    },
+    "campaign3_08": {
+      "player_won": false,
+      "round": 17,
+      "steps": 2793
+    },
+    "campaign3_08b": {
+      "player_won": false,
+      "round": 11,
+      "steps": 1662
+    },
+    "campaign3_09": {
+      "player_won": false,
+      "round": 14,
+      "steps": 1343
+    },
+    "campaign3_10": {
+      "player_won": false,
+      "round": 20,
+      "steps": 2121
+    },
+    "campaign3_11": {
+      "player_won": false,
+      "round": 17,
+      "steps": 1929
+    },
+    "campaign3_12": {
+      "player_won": false,
+      "round": 35,
+      "steps": 4566
+    },
+    "campaign3_13": {
+      "player_won": false,
+      "round": 19,
+      "steps": 2809
+    },
+    "campaign3_14": {
+      "player_won": false,
+      "round": 18,
+      "steps": 1964
+    },
+    "campaign3_15": {
+      "player_won": false,
+      "round": 13,
+      "steps": 1815
+    },
+    "campaign4_01": {
+      "player_won": false,
+      "round": 31,
+      "steps": 1521
+    },
+    "campaign4_02": {
+      "player_won": false,
+      "round": 18,
+      "steps": 2099
+    },
+    "campaign4_03": {
+      "player_won": false,
+      "round": 14,
+      "steps": 1846
+    },
+    "campaign4_04": {
+      "player_won": false,
+      "round": 31,
+      "steps": 2309
+    },
+    "campaign4_05": {
+      "player_won": false,
+      "round": 26,
+      "steps": 1310
+    },
+    "campaign4_06": {
+      "player_won": false,
+      "round": 24,
+      "steps": 2674
+    },
+    "campaign4_07": {
+      "player_won": false,
+      "round": 10,
+      "steps": 712
+    },
+    "campaign4_08": {
+      "player_won": false,
+      "round": 10,
+      "steps": 728
+    },
+    "campaign4_09": {
+      "player_won": false,
+      "round": 14,
+      "steps": 1024
+    },
+    "campaign4_10": {
+      "player_won": false,
+      "round": 17,
+      "steps": 1985
+    },
+    "campaign4_10b": {
+      "player_won": false,
+      "round": 19,
+      "steps": 2409
+    },
+    "campaign4_11": {
+      "player_won": false,
+      "round": 12,
+      "steps": 879
+    },
+    "campaign4_12": {
+      "player_won": false,
+      "round": 24,
+      "steps": 1962
+    },
+    "campaign4_13": {
+      "player_won": false,
+      "round": 14,
+      "steps": 1618
+    },
+    "campaign5_01": {
+      "player_won": false,
+      "round": 5,
+      "steps": 436
+    },
+    "campaign5_02": {
+      "player_won": false,
+      "round": 15,
+      "steps": 1124
+    },
+    "campaign5_03": {
+      "player_won": false,
+      "round": 21,
+      "steps": 1363
+    },
+    "campaign5_04": {
+      "player_won": false,
+      "round": 17,
+      "steps": 913
+    },
+    "campaign5_05": {
+      "player_won": false,
+      "round": 4,
+      "steps": 296
+    },
+    "campaign5_06": {
+      "player_won": false,
+      "round": 17,
+      "steps": 1328
+    },
+    "campaign5_07": {
+      "player_won": false,
+      "round": 11,
+      "steps": 747
+    },
+    "campaign5_08": {
+      "player_won": false,
+      "round": 6,
+      "steps": 545
+    },
+    "campaign5_09": {
+      "player_won": false,
+      "round": 10,
+      "steps": 707
+    },
+    "campaign5_10": {
+      "player_won": false,
+      "round": 8,
+      "steps": 687
+    },
+    "campaign5_11": {
+      "player_won": false,
+      "round": 7,
+      "steps": 534
+    },
+    "campaign6_01": {
+      "player_won": false,
+      "round": 22,
+      "steps": 2036
+    },
+    "campaign6_02": {
+      "player_won": false,
+      "round": 10,
+      "steps": 901
+    },
+    "campaign6_03": {
+      "player_won": false,
+      "round": 8,
+      "steps": 791
+    },
+    "campaign6_04": {
+      "player_won": false,
+      "round": 16,
+      "steps": 1007
+    },
+    "campaign6_05": {
+      "player_won": false,
+      "round": 9,
+      "steps": 549
+    },
+    "campaign6_06": {
+      "player_won": false,
+      "round": 12,
+      "steps": 654
+    },
+    "campaign6_07": {
+      "player_won": false,
+      "round": 7,
+      "steps": 764
+    },
+    "campaign6_08": {
+      "player_won": false,
+      "round": 12,
+      "steps": 788
+    },
+    "campaign6_09": {
+      "player_won": false,
+      "round": 7,
+      "steps": 350
+    },
+    "campaign6_10": {
+      "player_won": false,
+      "round": 8,
+      "steps": 851
+    }
+  }
+}

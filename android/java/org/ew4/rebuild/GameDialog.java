@@ -4,6 +4,11 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.graphics.RectF;
 import android.view.View;
 import android.view.Window;
@@ -19,6 +24,7 @@ final class GameDialog extends Dialog {
     private final float scale;
     private final FrameLayout panel;
     private final int height;
+    private View acceptButton;
     private static final int WIDTH = 300;
 
     private GameDialog(Context context, BattlefieldArt art, float scale, String title, int height) {
@@ -32,8 +38,8 @@ final class GameDialog extends Dialog {
         panel = new FrameLayout(context);
         panel.setContentDescription(title);
         place(surface(null, c -> {
-            art.uiBox(c, "form_back.png", new RectF(0, 0, WIDTH, height), 18);
-            art.uiBox(c, "form_title.png", new RectF(0, 0, WIDTH, 28), 12);
+            chrome.panel(c,0,0,WIDTH,height,true);
+            chrome.panel(c,1,1,WIDTH-2,27,false);
             float titleWidth = art.textWidth("font_text_3", title);
             // Keep long historical titles inside the original title ornaments.
             float titleScale = Math.min(1, 210 / Math.max(1, titleWidth));
@@ -48,20 +54,25 @@ final class GameDialog extends Dialog {
 
     static GameDialog message(Context context, BattlefieldArt art, float scale, String title,
                               String message, String accept, Runnable action, String cancel) {
-        float[] text = art.textLayout("font_text_3", message, 252);
-        // Layout element 1 is a line count; use the existing 15px font line step.
-        int textHeight = (int)Math.ceil(text[1] * 15 + 3);
+        TextPaint ink=new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        ink.setColor(0xff313b39);
+        ink.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
+        ink.setTextSize(13);
+        StaticLayout text=StaticLayout.Builder.obtain(message,0,message.length(),ink,252)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false)
+                .setLineSpacing(2f,1f).build();
+        int textHeight=text.getHeight();
         int bodyHeight = Math.max(40, Math.min(150, textHeight));
         int height = 110 + bodyHeight;
         GameDialog dialog = new GameDialog(context, art, scale, title, height);
-        View content = dialog.surface(message, c -> art.text(c, text, 0, 0, Color.DKGRAY));
+        View content = dialog.surface(message, text::draw);
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(true);
         scroll.addView(content, new ScrollView.LayoutParams(-1, dialog.pixels(Math.max(bodyHeight, textHeight))));
         dialog.place(scroll, 24, 40, 252, bodyHeight);
         // form_messagebox: 300x150, confirm/cancel at (50,100)/(175,100).
         int buttonWidth = accept.length() > 5 || cancel != null && cancel.length() > 5 ? 115 : 75;
-        dialog.button(accept, cancel == null ? (WIDTH - buttonWidth) / 2 : 50 - (buttonWidth - 75) / 2,
+        dialog.acceptButton = dialog.button(accept, cancel == null ? (WIDTH - buttonWidth) / 2 : 50 - (buttonWidth - 75) / 2,
                       height - 50, buttonWidth, action);
         if (cancel != null)
             dialog.button(cancel, 175 - (buttonWidth - 75) / 2, height - 50, buttonWidth, null);
@@ -71,6 +82,11 @@ final class GameDialog extends Dialog {
 
     static GameDialog choices(Context context, BattlefieldArt art, float scale, String title,
                               String[] labels, IntConsumer action) {
+        return choices(context,art,scale,title,labels,null,action);
+    }
+
+    static GameDialog choices(Context context, BattlefieldArt art, float scale, String title,
+                              String[] labels, String[] terms, IntConsumer action) {
         int bodyHeight = Math.min(190, Math.max(38, labels.length * 38));
         GameDialog dialog = new GameDialog(context, art, scale, title, 80 + bodyHeight);
         LinearLayout rows = new LinearLayout(context);
@@ -94,11 +110,39 @@ final class GameDialog extends Dialog {
         }
         ScrollView scroll = new ScrollView(context);
         scroll.addView(rows);
-        dialog.place(scroll, 12, 32, 276, bodyHeight);
+        int searchHeight = terms == null ? 0 : 32;
+        dialog.place(scroll,12,32+searchHeight,276,bodyHeight-searchHeight);
+        if (terms != null) {
+            android.widget.EditText search = new android.widget.EditText(context);
+            search.setSingleLine(true);
+            search.setHint("搜索城名或地块编号");
+            search.setContentDescription("搜索城名或地块编号");
+            search.setTextColor(Color.DKGRAY);
+            search.setHintTextColor(0xff675d4a);
+            search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,dialog.pixels(13));
+            search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                    | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+            search.addTextChangedListener(new android.text.TextWatcher() {
+                public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+                public void afterTextChanged(android.text.Editable s) {}
+                public void onTextChanged(CharSequence s,int start,int before,int count) {
+                    String query = s.toString().trim();
+                    for (int i=0; i<terms.length; i++)
+                        rows.getChildAt(i).setVisibility(terms[i].contains(query) ? View.VISIBLE : View.GONE);
+                    scroll.scrollTo(0,0);
+                }
+            });
+            dialog.panel.setFocusableInTouchMode(true);
+            dialog.panel.requestFocus();
+            dialog.place(search,18,30,264,searchHeight);
+            dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        }
         dialog.button("返回", 112, bodyHeight + 40, 75, null);
         dialog.show();
         return dialog;
     }
+
+    private final FieldChrome chrome=new FieldChrome();
 
     private int pixels(float value) { return Math.round(value * scale); }
 
@@ -131,13 +175,23 @@ final class GameDialog extends Dialog {
         panel.addView(view, layout);
     }
 
-    private void button(String label, int x, int y, int width, Runnable action) {
+    void onLongAccept(String description, Runnable action) {
+        acceptButton.setContentDescription(description);
+        acceptButton.setOnLongClickListener(view -> {
+            dismiss();
+            action.run();
+            return true;
+        });
+    }
+
+    private View button(String label, int x, int y, int width, Runnable action) {
         BattleHud.Icon button = new BattleHud.Icon(getContext(), art, "btn_common_blue.png", label, label);
         button.setOnClickListener(v -> {
             dismiss();
             if (action != null) action.run();
         });
         place(button, x, y, width, 30);
+        return button;
     }
 
     @Override public void show() {

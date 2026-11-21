@@ -4,8 +4,15 @@
 
 #include <array>
 #include <cstdint>
+#include "rules/steady_attack.hpp"
 
 namespace ew4::rules {
+
+enum class BattleRuleset { classic, steady };
+
+constexpr BattleRuleset offline_battle_rules(int mode, BattleRuleset preferred = BattleRuleset::steady) {
+    return (mode == 1 || mode == 2) ? preferred : BattleRuleset::classic;
+}
 
 // Immutable calculation inputs, NOT a second owner of unit state. Definition,
 // active-skill, equipment, adjacency and terrain consumers must resolve these
@@ -24,6 +31,7 @@ struct DamageUnitInput {
     std::int32_t adjacent_attack = 0;
     std::int32_t adjacent_defense = 0;
     bool use_full_strength_rolls = false; // Infantry skill 15 or item function 4.
+    bool has_steady_skill = false;
     bool has_skill_31 = false;
     bool has_skill_32 = false;
 };
@@ -41,6 +49,7 @@ struct DamageExchangeInput {
     bool counterattack_eligible = false;
     DamageDirectionInput attack;
     DamageDirectionInput counterattack;
+    BattleRuleset ruleset = BattleRuleset::classic;
 };
 
 struct DamageRolls {
@@ -57,11 +66,9 @@ struct DamageResult {
     bool defender_reduces_damage_to_one = false;
     DamageRolls attack_rolls;
     DamageRolls counterattack_rolls;
+    bool steady = false;
 };
 
-// Frozen data has grades 0..2. Invalid/unrepresentable inputs throw; RNG remains
-// unchanged on failure. No strength is deducted here: both damages use the same
-// pre-exchange snapshot, even when one side will die during application.
 std::int32_t damage_roll_count(const DamageUnitInput& unit);
 DamageResult calculate_damage(const DamageExchangeInput& input, BattleRandom& random);
 

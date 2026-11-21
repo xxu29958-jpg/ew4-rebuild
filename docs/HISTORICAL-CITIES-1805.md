@@ -1,0 +1,61 @@
+# 1805 世界征服的城镇与地图
+
+## 1805 年秋的城市与财政
+
+本剧本以 1805 年 10 月 1 日为行政归属的切面。军事部署、两大阵营和可选战争目标沿用征服玩法。计数单位是开局即能由玩家征税的城市格。另有港口、工坊、马场、粮区与只在图上标出的城镇。维也纳、米兰与热那亚分别由奥地利、意大利王国与法国控制。法国的比利时诸城、莱茵左岸、都灵与热那亚属于当时的直接统治区。佛罗伦萨属伊特鲁里亚王国，日惹有自己的宫廷，两处均不向相邻玩家上缴城市收入。瑞典保有芬兰的奥布、瓦萨和乌莱奥堡。美国已接管新奥尔良和圣路易斯。开普敦直到 1806 年才转归英国。[意大利国家档案](https://sias-archivi.cultura.gov.it/cgi-bin/pagina.pl?Chiave=81&RicProgetto=as&TipoPag=contesto) · [热那亚兼并与意大利边界敕令](https://www.napoleon.org/en/history-of-the-two-empires/timelines/napoleons-consecration-and-coronation-in-milan-26-may-1805/) · [路易斯安那移交记录](https://www.nps.gov/articles/u-s-takes-possession-of-louisiana.htm) · [芬兰历史](https://finland.fi/life-society/main-outlines-of-finnish-history/) · [日惹宫城](https://whc.unesco.org/en/list/1671) · [开普行政沿革](https://sahistory.org.za/article/batavian-republic-1803-1806)
+
+地图分别选取人口中心、行政驻地、市场与港口。Chandler 数据的 AD_1800 列记录有估计值的城镇，收录密度因地区而异。补充城镇用历史地图和区域地志定位，人口栏留空。伊犁惠远和吉林乌拉分别按旧城落点。高知、松山保留在四国岛的总图标注，棋盘上可用的陆格容不下两座独立计税城市。受投影压缩，偏远地区一个格子可代表一片腹地。区划修正集中在有明确记录的城市及相邻内陆地带；全图边界仍为近似。[城市资料与数据缺口](https://pmc.ncbi.nlm.nih.gov/articles/PMC4896125/) · [哈佛与复旦 CHGIS](https://gis.harvard.edu/china-historical-gis) · [俄国同期地图](https://www.loc.gov/item/2018693890/) · [1804 年地图集](https://www.davidrumsey.com/luna/servlet/view/all/what/World%2BAtlas/when/1804) · [朝鲜地志](https://www.nl.go.kr/EN/contents/EN31201000000.do)
+
+城市等级影响本格征税和招募。英属印度公司辖区、西属美洲各财政区、日本各藩、清朝西北驻防等只把部分资源折入玩家当期可用的国库。实现采用现有城市等级上限；没有重建藩库、跨洋结算和汇兑时间。等级是剧本参数。人口、城名与归属三个字段独立保留。例如江户、大坂沿用中央城市待遇，金泽、鹿儿岛保留各自的城市与招募地点，按藩城等级开局。苏州织造、图拉兵工、备前窑、波托西矿业等另设可争夺的生产区。工业通用于军需生产，工坊图标也包括纺织与矿冶。[德川大名的财政与收支研究](https://www.jstage.jst.go.jp/article/jrbh/41/0/41_3/_html/-char/en) · [东印度公司收支研究](https://www.sciencedirect.com/science/article/pii/S0014498305000859) · [苏州织造署旧址](https://english.suzhou.gov.cn/szsenglish/szgshg/201611/21f8ff31146443c8bb796eb3017bfc29.shtml) · [波托西](https://whc.unesco.org/en/list/420)
+
+采用 Dormans 的资源流分析，分别记录初始储备、城市税收、工业、粮食和驻军消耗，比较城市照常征收、地方留用和丢失生产区三种情形。测试在实际 C++ 规则上执行。玩家之间的地理差异有意保留，城市数和短局模拟均不能给出整局胜率。[Dormans，Simulating Mechanics to Study Emergence in Games](https://cdn.aaai.org/ojs/12477/12477-52-16005-1-2-20201228.pdf)
+
+初版城镇目录收录 174 处。32 国剧本在这一目录上补充各国首府、区域城镇和生产区。选国图按经纬度落点。216 × 150 格的世界战场用城市、港口和生产设施格表示各地据点。城市与本城的港区只计一座城市。田地继续按田地处理。
+
+新增国家采用 1.00 的常规收入系数。大清采用 0.85，美国在本剧本采用 1.00。引擎用该系数结算金与工业，粮食照原有地块与驻军规则结算。Sng 与 Moriguchi 对清朝和德川时期的比较指出，人口和产出增长没有等比例进入清廷财政。0.85 是实测过的剧本折算值，不能解读成历史税率。对照先禁用地方留用，再与旧版、调整前和调整后的固定种子对局比较，保留同一疆域和城址下的开局结果。[清日财政能力研究](https://gcoe.ier.hit-u.ac.jp/english/research/discussion/2008/gde12-284.html) · [Jaffe 等关于受限策略对照的研究](https://ojs.aaai.org/index.php/AIIDE/article/view/12513)
+
+## 城镇依据
+
+| 资料 | 在游戏中的用途与限度 |
+| --- | --- |
+| [Meredith Reba、Femke Reitsma、Karen C. Seto 发布的 Chandler 城市人口表](https://figshare.com/articles/dataset/Chandler_Population_Data/2059494) 及[研究说明](https://pmc.ncbi.nlm.nih.gov/articles/PMC4896125/) | 取约 1800 年的城市位置、地名和人口量级。原估计出自 Tertius Chandler, *Four Thousand Years of Urban Growth*, 1987。数据依据 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用。本项目节选城市、翻译地名、舍入坐标并对下列条目补订。人口估计决定地图标注次序。 |
+| [美国人口普查局，1800 年普查](https://www.census.gov/programs-surveys/decennial-census/decade/decennial-facts.1800.html) | 用当年普查的城市口径校订纽约 60,515 人、费城 41,220 人、巴尔的摩 26,514 人、波士顿 24,937 人和查尔斯顿 18,824 人。 |
+| [洪堡《新西班牙王国政治论》，1811 年英译本第二卷](https://darwin-online.org.uk/converted/Ancillary/BeagleLibrary/1811_Humboldt_A787.02.html) | 参照新西班牙考察记载，补入墨西哥湾的韦拉克鲁斯与太平洋岸的阿卡普尔科。两港的人口栏留空。 |
+| [Arrowsmith 与 Lewis《新汇通用地图集》，1804 年奥地利图](https://www.davidrumsey.com/maps1150088-31612.html)、[俄国图](https://www.davidrumsey.com/luna/servlet/detail/RUMSEY~8~1~31611~1150087) | 对照中欧与俄国城镇的时代地理背景。旧资料中的布吕恩、伦贝格、普雷斯堡分别对应今天的布尔诺、利沃夫、布拉迪斯拉发。 |
+| [俄国总统图书馆的迁都记录](https://www.prlib.ru/history/619516)、[阿姆斯特丹市档案馆](https://www.amsterdam.nl/stadsarchief/canon/windows/26/)、[海牙市档案馆城市史](https://haagsgemeentearchief.nl/images/PDF_bestanden/Publicaties/THE_BRIEFEST_HISTORY_OF_THE_HAGUE_2024_TOEGANKELIJK.pdf) | 1805 俄国政府驻圣彼得堡，巴达维亚共和国政府驻海牙。旧剧本的莫斯科与阿姆斯特丹继续作为城市，世界征服新局采用对应政府驻地。 |
+| [新加坡国家文物局关于槟榔屿的馆刊](https://www.nhb.gov.sg/~/media/nhb/files/resources/publications/muse%20sg/bemuse_v4_issue1-vol4_issue1_exploring_the_world_through_artefacts.pdf)、[Raffles, The History of Java](https://www.gutenberg.org/cache/epub/49843/pg49843-images.html) | 区分槟榔屿与城镇乔治市、爪哇与巴达维亚的港区。 |
+
+逐城表在 assets_global/settlements_1805.csv。source_name 保留资料中的检索名。人口空栏表示未采录，不能解释成零人口。部分原剧本据点沿用已有锚点与功能。选取范围优先覆盖六个参战国、开局战区、海外据点和资料收录的大城市。各地史料覆盖程度不同，这份名单用于征服剧本，不能充当全球城市普查。
+
+## 战场换算
+
+同一区域有城址竞争一格时，先落实政府驻地与有依据的港口，再按人口量级分配附近可用格。新增城市优先使用本格或相邻格，并设 150 公里上限。已有部队、城市与桥梁的位置受到保护。京都与大坂、金斯敦与皇家港等近邻在实地的距离往往小于一格；选国图保留实际地理关系。点地图放大，拖动查看同一地区，再点一次回到总览。
+
+城市的阵营颜色、经济产出及胜利目标由 32 国征服剧本确定。部分城镇由中立地方势力控制。图面设色表现游戏中的实际控制范围。战役部队取自经典剧本的数据，属于跨年借用；地方城图是区域建筑风貌插画。地图中没有为每座城考证每幢建筑或完整复原 1805 年逐日国界。
+
+## 32 国的开局经济
+
+逐地的补充数据在 assets_global/districts_1805.csv。新增城市以 Chandler 的 AD_1800 列为据，记录原检索名、约 1800 年的人口与坐标。武昌汉口合用原表 Wuhan 的区域估数。战役尺度下，相邻集镇可以合用一处据点。补充地区在已有部队和旧据点就位后择格，港口须连接海洋且邻接本国陆地。压缩较大的区域按一个当地格宽择位，允许的地理偏移最高 225 公里。
+
+工业包括矿冶、手工业和军需生产。粮食是能交给军队使用的供给。1 至 3 级农田每回合分别出产 5、15、40 粮。首回合用国库储备，次回合起按持有的地块结算，军队驻留也要吃粮。国库、设施等级和招募费用均为游戏单位。ScenarioDistrict 表示依托当地城镇或地貌设定的征服剧本产区。各国轮流行动、技术与经济将领会影响结算。
+
+大运河沿线的漕粮、瑞典的铁、挪威的铜和新西班牙的矿业分别落实在可易手的格子上。工业设施在战棋中兼作炮兵生产点。马拉塔和锡克另有马场，可在马场招骑兵。[大运河](https://whc.unesco.org/en/list/1443/) · [恩厄尔斯贝里](https://whc.unesco.org/en/list/556/) · [勒罗斯](https://whc.unesco.org/en/list/55/) · [瓜纳华托](https://whc.unesco.org/en/list/482/) · [巴希奥农业](https://sic.cultura.gob.mx/ficha.php?table=fondo_editorial&table_id=2850) · [铁桥峡谷](https://whc.unesco.org/en/list/371/) · [厄尔士山矿区](https://whc.unesco.org/en/list/1478/)
+
+设计检验沿用 MDA 对规则与实际局势的区分。在同一张棋盘测量首回合能买什么、守军的粮食消耗、易手后的收益转移，以及等待收入后是否能转投其他兵种。大国同时支撑多线军队，小国的开局侧重一项能持续经营的优势。两者的国库和产区由此分开调节。[Hunicke、LeBlanc、Zubek 的 MDA 论文](https://www.cs.northwestern.edu/~hunicke/pubs/MDA.pdf)
+
+## 制图与美术
+
+地形晕渲采用 Natural Earth 的 [1:50m Shaded Relief](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/)，河流取自 [1:50m Rivers and Lake Centerlines](https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-rivers-lake-centerlines/)。Natural Earth 数据为公有领域。河流线只表达地理位置，渡河与桥梁沿战场规则处理。
+
+普通城市和港口按地区选用 18 款建筑插画，涉及清代街市、江户町屋、朝鲜韩屋、爪哇木屋、奥斯曼商旅院、萨赫勒土筑聚落、殖民港埠等。首都、兵工厂、马厩和农田沿用其专属图形。底图使用另行生成的铜版纸纹、水纹、丘陵线刻和树丛。军令册封面和帆舰版画用于界面。文字、城名、旗帜、部队、经济数字、操作按钮和地块控制权由游戏实时绘制。
+
+
+## 战役尺度与渡口
+
+从巴黎到土伦相距 15 格，经典欧洲同一段为 14 格。各地农业区按规模使用原版农田各等级的收入，供养扩图后需要连续行军的开局部队。玩家长按目的地可查看实际行军路线。各国的战区图保留开局目标与部队位置。
+
+美因茨浮桥和雷根斯堡石桥各占一条可从两岸通行的格边。位置按世界棋盘尺度概括。渡河消耗沿用战役规则。[美因茨市桥史](https://www-aufbau.mainz.de/angebote-entdecken/zu-gast-in-mainz/sehenswertes/theodor-heuss-bruecke) · [雷根斯堡石桥](https://tourismus.regensburg.de/en/experience-discover/sightseeing-unesco-world-heritage/stone-bridge)
+
+## 矢量制版
+
+首批六张生成原画分为 25 份可独立编辑的 SVG：主菜单扉画 1 份、城镇 18 份、地图纹样 4 份、军令册封面与帆舰版画 2 份。每份 SVG 由实心色块及曲线路径构成。城镇在构建中转换为 Android VectorDrawable，由战场按镜头比例绘制。地理底图和大面积界面底图使用从这些矢量稿导出的纹样与印版，运行时与地理数据、国界、文字和点击区域组合。修改 SVG 后可执行 python tools/campaign_print_assets.py --render 重新制版。普通构建验证矢量稿和制版产物的内容摘要。

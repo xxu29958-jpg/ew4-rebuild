@@ -300,7 +300,7 @@ bool sell_battle_shop_item(CareerState &c, const ItemCatalog &data, int tile, in
     if (!can_open_battle_shop(c, tile) || !data.items.contains(item)) return false;
     return sell_at_price(c, data, item, quote_battle_shop_item(c, data, tile, item).sell_price);
 }
-bool can_equip_item(CareerState &c, const rules::CombatDefinitions &defs, const ItemCatalog &data, int id, int item) {
+bool can_equip_item(const CareerState &c, const rules::CombatDefinitions &defs, const ItemCatalog &data, int id, int item) {
     require_catalog(c, data);
     const auto record = data.items.find(item);
     const int slot = bank_slot(c.inventory, item);
@@ -330,7 +330,7 @@ bool equip_item(CareerState &c, const rules::CombatDefinitions &defs, const Item
     update_unit(c, target, defs);
     return true;
 }
-bool can_unequip_item(CareerState &c, const ItemCatalog &data, int id, int slot) {
+bool can_unequip_item(const CareerState &c, const ItemCatalog &data, int id, int slot) {
     require_catalog(c, data);
     auto target = editable_commander(c, id);
     if (!target.commander || slot < 0 || slot >= 2)

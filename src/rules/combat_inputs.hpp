@@ -127,7 +127,7 @@ struct CombatUnitSnapshot {
     // begin_unit_turn resets it; country/round scheduling remains separate.
     bool attack_blocked = false;
     // Unspent damage toward the next veteran level (+0x38, saved army +8).
-    // Calculated damage is credited, including damage beyond the target's HP.
+    // The original awards computed damage, including overkill.
     std::int32_t damage_experience = 0;
     // Original +0x3c/+0x40/+0x48. Effective morale is intentionally cached:
     // setting an unchanged neighborhood does not refresh it in the original.
@@ -149,6 +149,7 @@ struct CombatUnitSnapshot {
     // Runtime object identity, preserved by movement and snapshots. Zero means
     // an unassigned synthetic/import object; production creators allocate it.
     std::uint64_t identity = 0;
+    // Retired version-10 action flags are consumed by the save codec.
 };
 
 struct CombatCountrySnapshot {
@@ -192,6 +193,8 @@ struct CombatCountrySnapshot {
     // Original +0x174 / country record +172, capped at six by its reader.
     // This configured capacity is separate from the list of previously used IDs.
     std::optional<std::int32_t> headquarters_deployment_capacity{6};
+    // Actual food debited (after income and limited by stock) on the last turn start.
+    std::optional<int> last_food_paid{};
 };
 struct ConstructionSnapshot {
     bool operator==(const ConstructionSnapshot&) const = default;
@@ -230,6 +233,7 @@ struct CombatSnapshot {
     std::vector<CombatTileSnapshot> tiles;
     std::map<std::int32_t, CombatCountrySnapshot> countries;
     std::uint64_t next_unit_identity = 1;
+    BattleRuleset ruleset = BattleRuleset::classic;
 };
 
 std::uint64_t allocate_unit_identity(CombatSnapshot& position);
@@ -244,6 +248,9 @@ float tile_defense_reduction(const CombatSnapshot& position, const CombatDefinit
                              bool ignore_construction);
 DamageUnitInput resolve_damage_unit(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                     std::int32_t tile);
+enum class CounterattackStatus { available, rocket_exchange, broken_morale, fort_cooling, out_of_range };
+CounterattackStatus counterattack_status(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                        std::int32_t attacker, std::int32_t defender);
 DamageExchangeInput resolve_damage_exchange(const CombatSnapshot& position,
                                             const CombatDefinitions& definitions,
                                             std::int32_t attacker, std::int32_t defender);

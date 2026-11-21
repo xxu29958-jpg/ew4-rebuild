@@ -6,6 +6,7 @@
 namespace ew4::rules {
 
 std::int32_t commander_strength_bonus(const CombatUnitSnapshot& unit);
+std::int32_t construction_supply(const CombatTileSnapshot& tile, const CombatDefinitions& definitions);
 std::int32_t commander_nobility_recovery(std::int32_t rank);
 std::int32_t commander_movement_bonus(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions);
 void restore_unit_strength(CombatUnitSnapshot& unit, std::int32_t amount);

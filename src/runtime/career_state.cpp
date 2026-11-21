@@ -128,7 +128,9 @@ void start_career_battle(CareerState &career, GameState next, std::string slot) 
     career.active_conquest_file.clear();
     career.conquest_result.reset();
 }
-CommanderTarget editable_commander(CareerState &c, int id) {
+namespace {
+template <class Target, class Career>
+Target find_editable_commander(Career &c, int id) {
     if (!rules::owns_commander(headquarters(c), id))
         return {};
     auto &reserve = headquarters(c).reserve_commanders;
@@ -145,6 +147,14 @@ CommanderTarget editable_commander(CareerState &c, int id) {
                 return {&*tile.unit->commander, &*tile.unit};
     }
     return {};
+}
+} // namespace
+
+CommanderTarget editable_commander(CareerState &career, int id) {
+    return find_editable_commander<CommanderTarget>(career, id);
+}
+CommanderView editable_commander(const CareerState &career, int id) {
+    return find_editable_commander<CommanderView>(career, id);
 }
 bool promote_commander(CareerState &career, int id, rules::CommanderPromotion promotion) {
     const auto target = editable_commander(career, id);

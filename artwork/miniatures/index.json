@@ -1,0 +1,158 @@
+{
+  "model": "realesr-animevideov3",
+  "scale": 4,
+  "tool_sha256": "07e49f7cbb4ede01ae4dd4c399d3a7e5846e3d2085c3128eff881e55cb7b1a0c",
+  "weights": {
+    "realesr-animevideov3-x4.bin": "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d",
+    "realesr-animevideov3-x4.param": "850a248e7c14c27e5bd8cf7265113a9441036a7db63963bb8aa5169d788a435e"
+  },
+  "atlases": {
+    "army_armoredcar": {
+      "density": 3,
+      "parts": 109,
+      "source_png": "55f80f519b18f648ba36681e2c80957248cbc9534021037068d1606c41b077f8",
+      "source_xml": "e330c7479e27a45df9ddc28cf3bcc1725ef6cb09d533205522c2a6f01a737083",
+      "sha256": "2aae0ddbc3d434c28b5860bb313aeb3b2d649593ba439028f9f7cb4a7b6b579e"
+    },
+    "army_artillery": {
+      "density": 3,
+      "parts": 157,
+      "source_png": "17da6aa99612055f2ad153a9fd4c3e07f9647d102a0f88e8dad27c5d3e6e75bc",
+      "source_xml": "ba9700ce23bdbed1f99a33fca528018290d3d8d76aafa2660ed9c75032874252",
+      "sha256": "2e7195ffdebe8fecfdc3319165545e85e09978025b1c2a34f8c1aa241e877444"
+    },
+    "army_fort": {
+      "density": 3,
+      "parts": 6,
+      "source_png": "8ddb65b7d98dc9cec93853913c2f94be504c8841585a243fccd9b932c5e36132",
+      "source_xml": "8a900b1daa5949509c5861b69bf66ad6d3fec93f0aff0ee811c416a22a25d5e0",
+      "sha256": "1ef219875159703a6248fea5dd37cfbf88d92cf0bcaac25668095d6a4f204cc1"
+    },
+    "army_grenadier": {
+      "density": 3,
+      "parts": 129,
+      "source_png": "853b22981421f9a730bb90cf9236acee51e0ad3d1cf9f688e92970e1219a98f3",
+      "source_xml": "2072a834e85738416334f31bcc5cce939f55097d299ae4f8e3b874044d3a0294",
+      "sha256": "a74ac0b01db71b6dfe0b222f62168f4e73ec329312d345ba83850ada28e13499"
+    },
+    "army_guards": {
+      "density": 3,
+      "parts": 188,
+      "source_png": "6a4bd8c864dfb083ce98ede7a241f454da21e389181924520cba861a52cdd71f",
+      "source_xml": "fc33fd9bf2dd14f1beb27b7bdf40d7c4d3e4e5550fe87f25271a5a01c3cee694",
+      "sha256": "87652d1921fcadf50d120e92270abcc43d0cbd8e365f0d60661fa4de1f64936e"
+    },
+    "army_guardscavalry": {
+      "density": 3,
+      "parts": 181,
+      "source_png": "528cfa1ac6c769806ffc93b348c025cadc7e524ed1d83edc4081bb697355024c",
+      "source_xml": "fa35a0efa9fb0f62ef3bee633458383741e9e0d6909ca6724e9569a8a30a21d2",
+      "sha256": "49a1396dabcf6655a10309f1166ce99764d542c9268ddf93f060beb103668eef"
+    },
+    "army_heavycavalry": {
+      "density": 3,
+      "parts": 124,
+      "source_png": "50feec2d7a154f18e174fa0cbf37469874b1e2d504e7859c92237cab26f5a00b",
+      "source_xml": "46cc8d240b7a34ea3ea35723e0eec21b2f492e9de6210fc255124940a42ea9e6",
+      "sha256": "9c6c8c7d18fb6db673d94b6da63c7af16c7d674d6c76f7eaeb326127114fb253"
+    },
+    "army_lightcavalry": {
+      "density": 3,
+      "parts": 159,
+      "source_png": "14a7cfb0f1a2fcddedcc6c9dadd7a5f4c9ec2140b34fa06157a38a2b15b11b61",
+      "source_xml": "b8ed5514eb521d228ee5dc0e1fefb9b61b94d97b5de9174d81e81d045c759e23",
+      "sha256": "839e3b57076428bce1f048b1e2c210fd8284bf8b80e4b390221ee89bf6c88ea9"
+    },
+    "army_lightinfantry": {
+      "density": 3,
+      "parts": 151,
+      "source_png": "fde68c77fe1ec1464eec643d444eb72d01a858b756aac50ff29236ac9fe20cff",
+      "source_xml": "d07e4775547726021eca97afa8f2c11d0eecc9acd227d67f6744ef279a5ca15a",
+      "sha256": "07067a5ae287664a95b23e8d083b8adedbf8db22f6431eac01b2b232bd6aa181"
+    },
+    "army_lineinfantry": {
+      "density": 3,
+      "parts": 114,
+      "source_png": "6d14254984c494a6a260b4869978b6eed1402a440ec645f39c8cb6936b3ff7ef",
+      "source_xml": "4abdd1a1042f1eff9dcf8eca56291ab850d7f12b4695ac437c16881919cac447",
+      "sha256": "df603dc3acfdde8679625c8941b1637fa7de27dd02de4fa4f5701c038028f52a"
+    },
+    "army_militia": {
+      "density": 3,
+      "parts": 163,
+      "source_png": "c773cac47baf7b71ed9db6d7c8d4cf2eca0a6b0a42628fa2b149f210f2e5cc88",
+      "source_xml": "329f9265ed9a0e7f0236600dd0ed74c6c953f3fb9bc8fcf59ef4d73e0a8df4c7",
+      "sha256": "906c39ede6536ec202b52480bf2629033c5485fc94777b0e2cd10e52b89e6422"
+    },
+    "army_ship": {
+      "density": 3,
+      "parts": 14,
+      "source_png": "9f2213efbeda6127636e918640e7c55777b9aea033ee08a38a1635bfabdb19c6",
+      "source_xml": "e6dc8757c61b1b82c08ffd24cece494cdf81ae6b9fdfc0f321051b017b85e391",
+      "sha256": "ca70fdc7b70c8463b26e22ca9c6463343458ab8a79b92efc1d38341422b6819e"
+    },
+    "tiles": {
+      "density": 2,
+      "parts": 58,
+      "source_png": "dee69d898e06dd2f5dfb4a456410b22a06207cc1601109cc8c1ff4ad812f69d5",
+      "source_xml": "8a39863559daa97292d483b577c6b199db53387dd00664eb9ab3f41adcde0b41",
+      "sha256": "bed46c3484087a9319b2591737941fb0784f16ca53477038dc44c2399c66c905"
+    },
+    "buildings": {
+      "density": 2,
+      "parts": 292,
+      "source_png": "da864a4d2a32af3857bfd75aa426290da82e510dad31257bef40d910f51b27a0",
+      "source_xml": "f07eb819fdcb9f92b1bd62afbb72311888d51b91feac26eb2137c74db66908ca",
+      "sha256": "ebe9539c256d9e93d5ace9d8838d0abef8a2742f8891a282a8926a6436d349be"
+    },
+    "commandermark": {
+      "density": 2,
+      "parts": 209,
+      "source_png": "b69dc06aff4536a253cf6f204556304a6fb02caf26adda39d801d95ecfff3ff3",
+      "source_xml": "d08ac00146bbd2ffb036872d7adbf0311865f7b07b2a68cea33c47a10d2937e9",
+      "sha256": "b7852a90311bacaf56c6811b42c5c47651d032837b950fe30f45f18f9c3b7ae3"
+    },
+    "eff": {
+      "density": 2,
+      "parts": 33,
+      "source_png": "8b5f2796fece178fd3f0cfaa10a26dc6edd718b469f7319de31b0afd5d73c4a4",
+      "source_xml": "8cea639a6a4fb08b83843242379ccc9e810784427ea9056d8f36b1b63393bbc2",
+      "sha256": "bc74fbea1ef67f76ad466fc977c951af70670ab47c676d09b8962aa28f3341f5"
+    },
+    "image_ui": {
+      "density": 2,
+      "parts": 445,
+      "source_png": "ac2b365559469519e9dd607baf42d80504039755e0c85388136bd3aa0d73af15",
+      "source_xml": "5bb3e5b48b0c3ee98cdbb491fcea9971eb2cf907abf6f955d17313f297370ec5",
+      "sha256": "cd551d990ec4bc8d411434712cbb5783195c5d5c0cc709804a7f61411235733c"
+    },
+    "image_recruit": {
+      "density": 2,
+      "parts": 32,
+      "source_png": "85b429337239b9332bb6065b73fc2537281bcd879919a86af1adbe750ab168c7",
+      "source_xml": "638faf8cb59d75a77732ada3b08dc8b54930c0154a95b829afb8c79eef805477",
+      "sha256": "5f968b330fd608bbf78380e87b207a5797d047118368a92e6ee13633c529ef1a"
+    },
+    "image_recruit2": {
+      "density": 2,
+      "parts": 28,
+      "source_png": "a6d7392d159070b5646105751c4739f459d9f0484cbb424def448b4f35f196a6",
+      "source_xml": "4e217f0bcb9fb10200e073fea84f67503fa6e66dcda7261f8e55dc608e244009",
+      "sha256": "6ee97718800c9562a0a2033f06bcdbd65407e07f6e2bd4af248c91e4ff1b4f7d"
+    },
+    "image_recruit3": {
+      "density": 2,
+      "parts": 15,
+      "source_png": "09d500c35b2684e2e7418cf76d1c48bdd9bc1fd322dcbf64643b45265915d735",
+      "source_xml": "bb708067c17d292ed032294a80514d1308396af3b56bf372986cf5eb89d1f6bd",
+      "sha256": "12049573a1c5e5f43e8688c1d140d683113f7599918c00242e1ab3e7a20c07bd"
+    },
+    "image_complete_hd": {
+      "density": 2,
+      "parts": 8,
+      "source_png": "2a974bece5e293de11617ec86756d370912b453215ed4a9caea02081bde308b9",
+      "source_xml": "2669df7c1580d301263402fad58067caf5d94a47217b3472a9f2637bbdd9dc0d",
+      "sha256": "ea74bfd9e35c8aabb863cabc1cc664bbda2ca5a17eecae1f8ba6abc98525611a"
+    }
+  }
+}

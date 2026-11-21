@@ -17,6 +17,7 @@ final class BattlePresentation {
     private final BattleEffects effects;
     private final String actorNation, receiverNation;
     private final int width;
+    private final boolean world;
     private final float rate;
     private final long attackTime, counterTime;
     private final long[] actorClips, receiverClips;
@@ -37,6 +38,7 @@ final class BattlePresentation {
         this.art = art;
         this.audio = audio;
         this.width = width;
+        world = art.tacticalOcean(width);
         this.rate = rate;
         sequence = event.getLong("sequence");
         source = event.getInt("source");
@@ -74,6 +76,7 @@ final class BattlePresentation {
         return new long[] {Math.max(1, art.motionDuration(unit, nation, "attack")),
                            art.motionDuration(unit, nation, "reload"), art.motionDuration(unit, nation, "finish")};
     }
+    private final FieldAftermath aftermath=new FieldAftermath();
     private long total(long[] clips) { return clips[0] + clips[1] + clips[2]; }
     void stop() {
         if (audio != null)
@@ -87,6 +90,7 @@ final class BattlePresentation {
                           int playerCountry, int playerGroup) throws JSONException, IOException {
         int saved = canvas.save();
         canvas.translate(x, y);
+        if (world) canvas.scale(BattlefieldArt.WORLD_FORMATION_SCALE,BattlefieldArt.WORLD_FORMATION_SCALE);
         String kind = moving && time >= 0 ? "move" : "ready";
         long frameTime = Math.max(0, time);
         if (time >= 0 && clips != null) {
@@ -100,7 +104,7 @@ final class BattlePresentation {
             }
         }
         art.unit(canvas, unit, nation, kind, frameTime);
-        art.unitStatus(canvas, unit, playerCountry, playerGroup, false);
+        art.unitStatus(canvas, unit, playerCountry, playerGroup, false, world);
         canvas.restoreToCount(saved);
     }
 
@@ -122,6 +126,7 @@ final class BattlePresentation {
             int index = Math.max(0, (int)step);
             float fraction = Math.max(0, Math.min(1, step - index));
             int from = path[index], to = path[index + 1];
+            actor[1] = settled.get(fraction < .5f ? from : to)[1];
             if (x(from) != x(to))
                 actor[19] = x(to) > x(from) ? 1 : 0;
             drawUnit(canvas, actor, actorNation, x(from) + (x(to) - x(from)) * fraction,
@@ -142,6 +147,10 @@ final class BattlePresentation {
                      receiverNation, x(target), y(target), counter ? elapsed - attackTime : -1,
                      counter ? receiverClips : null, playerCountry, playerGroup);
         effects.draw(canvas, elapsed);
+        if (receiver.length>4 && receiver[4]>=0 && !receiverAlive)
+            aftermath.draw(canvas,x(target),y(target),elapsed-defenderResolved,receiver[1]==1);
+        if (counter && actor[4]>=0 && !actorAlive)
+            aftermath.draw(canvas,x(source),y(source),elapsed-defenderResolved,actor[1]==1);
         for (int i = 0; damage != null && i < damage.length(); i++) {
             JSONArray step = damage.getJSONArray(i);
             int tile = step.getInt(0), amount = step.getInt(1);

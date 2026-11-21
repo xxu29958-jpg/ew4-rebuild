@@ -23,7 +23,7 @@ final class OptionsMenu extends Dialog {
     private final GameOptions original;
     private GameOptions draft;
     private boolean committed;
-    private View grid;
+    private View grid, aiPolicy;
     private final View[] speeds = new View[5];
 
     OptionsMenu(Context context, BattlefieldArt art, float scale, GameOptions options,
@@ -36,8 +36,8 @@ final class OptionsMenu extends Dialog {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         panel = new FrameLayout(context);
-        add(null, 0, 0, 360, 218, c -> {
-            art.uiBox(c, "form_back.png", new RectF(0, 0, 360, 218), 18);
+        add(null, 0, 0, 360, 293, c -> {
+            art.uiBox(c, "form_back.png", new RectF(0, 0, 360, 293), 18);
             art.uiBox(c, "form_title.png", new RectF(0, 0, 360, 28), 12);
             centered(c, "font_text_3", "游戏设定", 0, 7, 360, Color.WHITE);
             centered(c, "font_text_2", "音  乐", 32, 35, 120, Color.DKGRAY);
@@ -49,6 +49,8 @@ final class OptionsMenu extends Dialog {
             art.uiNatural(c, "speed_bar.png", 205, 124);
             art.uiImage(c, "common_boldline.png", new RectF(5, 160, 355, 161));
             centered(c, "font_text_2", "地图网格", 32, 180, 120, Color.DKGRAY);
+            art.uiImage(c, "common_boldline.png", new RectF(5, 212, 355, 213));
+            centered(c, "font_text_2", "电脑战术", 32, 226, 120, Color.DKGRAY);
         }, null);
         add("取消设置", 4, 3, 23, 23, c -> art.uiNatural(c, "button_close.png", 0, 0), this::dismiss);
         add("保存设置", 327, 0, 30, 30, c -> art.uiNatural(c, "button_ok_noshadow.png", 0, 0), () -> {
@@ -64,11 +66,21 @@ final class OptionsMenu extends Dialog {
             speeds[i] = add("游戏速度 " + speed, 218 + i * 20, 125, 20, 15, c -> {
                 if (draft.speed >= speed)
                     art.uiNatural(c, "speed_brick.png", 0, 0);
-            }, () -> change(new GameOptions(draft.music, draft.sound, speed, draft.grid)));
+            }, () -> change(new GameOptions(draft.music, draft.sound, speed, draft.grid, draft.enhancedAi)));
         }
         grid = add("地图网格", 258, 180, 19, 19,
                    c -> art.uiNatural(c, draft.grid ? "grid_box_tick.png" : "grid_box.png", 0, 0),
-                   () -> change(new GameOptions(draft.music, draft.sound, draft.speed, !draft.grid)));
+                   () -> change(new GameOptions(draft.music, draft.sound, draft.speed, !draft.grid, draft.enhancedAi)));
+        aiPolicy = add("电脑战术", 205, 217, 120, 35, c -> {
+            art.uiBox(c, "btn_common_blue.png", new RectF(0, 3, 120, 32), 7);
+            centered(c, "font_text_2", draft.enhancedAi ? "增强" : "经典", 0, 9, 120, Color.WHITE);
+        }, () -> change(new GameOptions(draft.music, draft.sound, draft.speed, draft.grid, !draft.enhancedAi)));
+        add("查看战斗规则", 94, 254, 172, 32, c -> {
+            art.uiBox(c, "btn_common_blue.png", new RectF(0, 1, 172, 30), 7);
+            centered(c, "font_text_2", "查看战斗规则", 0, 7, 172, Color.WHITE);
+        }, () -> GameDialog.message(context, art, scale, "战役和征服规则",
+            "点按目标正常进攻。步兵战术、机动、弹道分别让步兵、骑兵、炮兵可选求稳。长按目标查看范围，再长按返回战场确认求稳。"
+            + "\\n求稳收窄伤害，均值保持。反击、城内恢复和旗帜支援照原版结算。", "返回设定", null, null));
         change(draft);
         setContentView(panel);
         setOnKeyListener((d, key, event) -> {
@@ -127,8 +139,8 @@ final class OptionsMenu extends Dialog {
             int value() { return music ? draft.music : draft.sound; }
             void update(int value) {
                 value = Math.max(0, Math.min(100, value));
-                change(music ? new GameOptions(value, draft.sound, draft.speed, draft.grid)
-                             : new GameOptions(draft.music, value, draft.speed, draft.grid));
+                change(music ? new GameOptions(value, draft.sound, draft.speed, draft.grid, draft.enhancedAi)
+                             : new GameOptions(draft.music, value, draft.speed, draft.grid, draft.enhancedAi));
                 setContentDescription((music ? "音乐音量 " : "音效音量 ") + value);
                 invalidate();
             }
@@ -184,6 +196,8 @@ final class OptionsMenu extends Dialog {
         draft = next;
         if (grid != null)
             grid.setContentDescription("地图网格 " + (draft.grid ? "开启" : "关闭"));
+        if (aiPolicy != null)
+            aiPolicy.setContentDescription("电脑战术 " + (draft.enhancedAi ? "增强" : "经典"));
         for (int i = 0; i < speeds.length; ++i)
             if (speeds[i] != null)
                 speeds[i].setSelected(draft.speed == i + 1);
@@ -202,7 +216,7 @@ final class OptionsMenu extends Dialog {
     @Override
     public void show() {
         super.show();
-        getWindow().setLayout(Math.round(360 * scale), Math.round(218 * scale));
+        getWindow().setLayout(Math.round(360 * scale), Math.round(293 * scale));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
                                                          View.SYSTEM_UI_FLAG_FULLSCREEN |
                                                          View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);

@@ -1,0 +1,1013 @@
+{
+  "edition": "1805 vector, Android, 2026-11-19",
+  "apk_sha256": "cb925eb61a5a0229ce3a7a28ba3c4955446ac76f53cb00a74c8acb19b99da483",
+  "bridge_sha256": "dda64bdca94ff4f77781102f7fcc9773e153730f580a01d2027e5bb2aace059e",
+  "art_archive_sha256": "98eb86892ee26f11175d8c86513293c5bc41ba3443f5ddd1b3a4fb256a9e4fbe",
+  "native_tests": 82,
+  "byte_identical_classic_scenarios": 101,
+  "world_centres": 174,
+  "distinct_named_sites": 158,
+  "atlas_only": 16,
+  "normal_cities_and_ports_with_vector_art": 145,
+  "on_device_styles_verified": 18,
+  "generated_plates": 6,
+  "individual_masters": 25,
+  "raw_to_runtime_byte_identical": true,
+  "world_atlas_visible_labels": 110,
+  "campaign_conquest_fixed_seed_outcomes": [
+    {
+      "scenario": "campaign1_01.btl",
+      "seconds": 0.3,
+      "player_won": true,
+      "round": 9,
+      "steps": 351
+    },
+    {
+      "scenario": "campaign1_02.btl",
+      "seconds": 0.7,
+      "player_won": true,
+      "round": 22,
+      "steps": 1043
+    },
+    {
+      "scenario": "campaign1_02b.btl",
+      "seconds": 0.8,
+      "player_won": false,
+      "round": 21,
+      "steps": 1192
+    },
+    {
+      "scenario": "campaign1_03.btl",
+      "seconds": 1.0,
+      "player_won": false,
+      "round": 36,
+      "steps": 1508
+    },
+    {
+      "scenario": "campaign1_04.btl",
+      "seconds": 0.7,
+      "player_won": false,
+      "round": 39,
+      "steps": 1551
+    },
+    {
+      "scenario": "campaign1_05.btl",
+      "seconds": 0.8,
+      "player_won": false,
+      "round": 35,
+      "steps": 1711
+    },
+    {
+      "scenario": "campaign1_06.btl",
+      "seconds": 1.3,
+      "player_won": false,
+      "round": 35,
+      "steps": 2407
+    },
+    {
+      "scenario": "campaign1_07.btl",
+      "seconds": 1.1,
+      "player_won": false,
+      "round": 19,
+      "steps": 1982
+    },
+    {
+      "scenario": "campaign1_08.btl",
+      "seconds": 0.8,
+      "player_won": false,
+      "round": 13,
+      "steps": 1339
+    },
+    {
+      "scenario": "campaign1_09.btl",
+      "seconds": 0.7,
+      "player_won": false,
+      "round": 14,
+      "steps": 1182
+    },
+    {
+      "scenario": "campaign1_10.btl",
+      "seconds": 0.4,
+      "player_won": false,
+      "round": 7,
+      "steps": 667
+    },
+    {
+      "scenario": "campaign1_11.btl",
+      "seconds": 0.8,
+      "player_won": false,
+      "round": 13,
+      "steps": 1126
+    },
+    {
+      "scenario": "campaign1_13.btl",
+      "seconds": 0.0,
+      "player_won": false,
+      "round": 1,
+      "steps": 35
+    },
+    {
+      "scenario": "campaign1_14.btl",
+      "seconds": 1.4,
+      "player_won": false,
+      "round": 14,
+      "steps": 2245
+    },
+    {
+      "scenario": "campaign1_12.btl",
+      "seconds": 2.5,
+      "player_won": false,
+      "round": 32,
+      "steps": 4444
+    },
+    {
+      "scenario": "campaign1_15.btl",
+      "seconds": 1.8,
+      "player_won": false,
+      "round": 20,
+      "steps": 2916
+    },
+    {
+      "scenario": "campaign1_16.btl",
+      "seconds": 1.7,
+      "player_won": false,
+      "round": 25,
+      "steps": 2734
+    },
+    {
+      "scenario": "campaign1_17.btl",
+      "seconds": 0.6,
+      "player_won": false,
+      "round": 9,
+      "steps": 1217
+    },
+    {
+      "scenario": "campaign2_01.btl",
+      "seconds": 0.6,
+      "player_won": true,
+      "round": 13,
+      "steps": 792
+    },
+    {
+      "scenario": "campaign2_02.btl",
+      "seconds": 0.5,
+      "player_won": true,
+      "round": 14,
+      "steps": 813
+    },
+    {
+      "scenario": "campaign1_18.btl",
+      "seconds": 1.5,
+      "player_won": false,
+      "round": 23,
+      "steps": 3196
+    },
+    {
+      "scenario": "campaign2_03.btl",
+      "seconds": 0.6,
+      "player_won": true,
+      "round": 18,
+      "steps": 1312
+    },
+    {
+      "scenario": "campaign2_04.btl",
+      "seconds": 1.6,
+      "player_won": false,
+      "round": 31,
+      "steps": 3153
+    },
+    {
+      "scenario": "campaign2_06.btl",
+      "seconds": 0.7,
+      "player_won": false,
+      "round": 21,
+      "steps": 1427
+    },
+    {
+      "scenario": "campaign2_05.btl",
+      "seconds": 1.9,
+      "player_won": false,
+      "round": 35,
+      "steps": 3673
+    },
+    {
+      "scenario": "campaign2_07.btl",
+      "seconds": 0.5,
+      "player_won": false,
+      "round": 19,
+      "steps": 843
+    },
+    {
+      "scenario": "campaign2_08.btl",
+      "seconds": 1.4,
+      "player_won": false,
+      "round": 20,
+      "steps": 2389
+    },
+    {
+      "scenario": "campaign2_10.btl",
+      "seconds": 0.8,
+      "player_won": false,
+      "round": 14,
+      "steps": 1401
+    },
+    {
+      "scenario": "campaign2_09.btl",
+      "seconds": 2.2,
+      "player_won": false,
+      "round": 34,
+      "steps": 3346
+    },
+    {
+      "scenario": "campaign2_11.btl",
+      "seconds": 1.0,
+      "player_won": false,
+      "round": 33,
+      "steps": 1782
+    },
+    {
+      "scenario": "campaign2_12.btl",
+      "seconds": 1.2,
+      "player_won": false,
+      "round": 24,
+      "steps": 1967
+    },
+    {
+      "scenario": "campaign2_13.btl",
+      "seconds": 1.4,
+      "player_won": false,
+      "round": 21,
+      "steps": 2547
+    },
+    {
+      "scenario": "campaign2_14.btl",
+      "seconds": 0.8,
+      "player_won": false,
+      "round": 13,
+      "steps": 1379
+    },
+    {
+      "scenario": "campaign2_16.btl",
+      "seconds": 1.1,
+      "player_won": false,
+      "round": 18,
+      "steps": 2131
+    },
+    {
+      "scenario": "campaign2_15.btl",
+      "seconds": 2.0,
+      "player_won": false,
+      "round": 25,
+      "steps": 3972
+    },
+    {
+      "scenario": "campaign3_01.btl",
+      "seconds": 0.4,
+      "player_won": false,
+      "round": 6,
+      "steps": 711
+    },
+    {
+      "scenario": "campaign2_17.btl",
+      "seconds": 1.7,
+      "player_won": false,
+      "round": 22,
+      "steps": 3089
+    },
+    {
+      "scenario": "campaign3_02.btl",
+      "seconds": 0.9,
+      "player_won": false,
+      "round": 12,
+      "steps": 1652
+    },
+    {
+      "scenario": "campaign3_04.btl",
+      "seconds": 0.6,
+      "player_won": false,
+      "round": 9,
+      "steps": 1214
+    },
+    {
+      "scenario": "campaign3_03.btl",
+      "seconds": 1.3,
+      "player_won": false,
+      "round": 17,
+      "steps": 2738
+    },
+    {
+      "scenario": "campaign3_05.btl",
+      "seconds": 1.0,
+      "player_won": false,
+      "round": 14,
+      "steps": 1508
+    },
+    {
+      "scenario": "campaign3_06.btl",
+      "seconds": 1.3,
+      "player_won": false,
+      "round": 11,
+      "steps": 2134
+    },
+    {
+      "scenario": "campaign3_07.btl",
+      "seconds": 1.6,
+      "player_won": false,
+      "round": 17,
+      "steps": 2733
+    },
+    {
+      "scenario": "campaign3_08.btl",
+      "seconds": 1.9,
+      "player_won": false,
+      "round": 20,
+      "steps": 3192
+    },
+    {
+      "scenario": "campaign3_08b.btl",
+      "seconds": 1.3,
+      "player_won": false,
+      "round": 15,
+      "steps": 2141
+    },
+    {
+      "scenario": "campaign3_09.btl",
+      "seconds": 0.9,
+      "player_won": false,
+      "round": 16,
+      "steps": 1685
+    },
+    {
+      "scenario": "campaign3_10.btl",
+      "seconds": 0.7,
+      "player_won": false,
+      "round": 13,
+      "steps": 1364
+    },
+    {
+      "scenario": "campaign3_11.btl",
+      "seconds": 1.0,
+      "player_won": false,
+      "round": 15,
+      "steps": 1578
+    },
+    {
+      "scenario": "campaign3_12.btl",
+      "seconds": 2.2,
+      "player_won": false,
+      "round": 35,
+      "steps": 4269
+    },
+    {
+      "scenario": "campaign3_14.btl",
+      "seconds": 0.8,
+      "player_won": false,
+      "round": 16,
+      "steps": 1790
+    },
+    {
+      "scenario": "campaign3_13.btl",
+      "seconds": 2.5,
+      "player_won": false,
+      "round": 41,
+      "steps": 4820
+    },
+    {
+      "scenario": "campaign3_15.btl",
+      "seconds": 0.6,
+      "player_won": false,
+      "round": 8,
+      "steps": 1086
+    },
+    {
+      "scenario": "campaign4_01.btl",
+      "seconds": 1.0,
+      "player_won": false,
+      "round": 31,
+      "steps": 1504
+    },
+    {
+      "scenario": "campaign4_02.btl",
+      "seconds": 1.2,
+      "player_won": false,
+      "round": 18,
+      "steps": 2043
+    },
+    {
+      "scenario": "campaign4_03.btl",
+      "seconds": 1.0,
+      "player_won": false,
+      "round": 13,
+      "steps": 1758
+    },
+    {
+      "scenario": "campaign4_04.btl",
+      "seconds": 1.4,
+      "player_won": false,
+      "round": 31,
+      "steps": 2242
+    },
+    {
+      "scenario": "campaign4_05.btl",
+      "seconds": 1.1,
+      "player_won": false,
+      "round": 26,
+      "steps": 1456
+    },
+    {
+      "scenario": "campaign4_07.btl",
+      "seconds": 0.7,
+      "player_won": false,
+      "round": 17,
+      "steps": 1066
+    },
+    {
+      "scenario": "campaign4_08.btl",
+      "seconds": 0.5,
+      "player_won": false,
+      "round": 10,
+      "steps": 730
+    },
+    {
+      "scenario": "campaign4_06.btl",
+      "seconds": 1.7,
+      "player_won": false,
+      "round": 24,
+      "steps": 2625
+    },
+    {
+      "scenario": "campaign4_09.btl",
+      "seconds": 1.2,
+      "player_won": false,
+      "round": 30,
+      "steps": 2194
+    },
+    {
+      "scenario": "campaign4_10.btl",
+      "seconds": 1.0,
+      "player_won": false,
+      "round": 15,
+      "steps": 1820
+    },
+    {
+      "scenario": "campaign4_11.btl",
+      "seconds": 0.5,
+      "player_won": false,
+      "round": 11,
+      "steps": 870
+    },
+    {
+      "scenario": "campaign4_10b.btl",
+      "seconds": 1.1,
+      "player_won": false,
+      "round": 17,
+      "steps": 2146
+    },
+    {
+      "scenario": "campaign4_13.btl",
+      "seconds": 0.5,
+      "player_won": false,
+      "round": 7,
+      "steps": 842
+    },
+    {
+      "scenario": "campaign5_01.btl",
+      "seconds": 0.2,
+      "player_won": false,
+      "round": 5,
+      "steps": 444
+    },
+    {
+      "scenario": "campaign4_12.btl",
+      "seconds": 1.1,
+      "player_won": false,
+      "round": 28,
+      "steps": 2204
+    },
+    {
+      "scenario": "campaign5_02.btl",
+      "seconds": 0.5,
+      "player_won": false,
+      "round": 11,
+      "steps": 1003
+    },
+    {
+      "scenario": "campaign5_03.btl",
+      "seconds": 0.4,
+      "player_won": false,
+      "round": 14,
+      "steps": 947
+    },
+    {
+      "scenario": "campaign5_04.btl",
+      "seconds": 0.3,
+      "player_won": false,
+      "round": 12,
+      "steps": 662
+    },
+    {
+      "scenario": "campaign5_05.btl",
+      "seconds": 0.2,
+      "player_won": false,
+      "round": 6,
+      "steps": 520
+    },
+    {
+      "scenario": "campaign5_07.btl",
+      "seconds": 0.3,
+      "player_won": false,
+      "round": 10,
+      "steps": 682
+    },
+    {
+      "scenario": "campaign5_06.btl",
+      "seconds": 0.5,
+      "player_won": false,
+      "round": 15,
+      "steps": 1112
+    },
+    {
+      "scenario": "campaign5_08.btl",
+      "seconds": 0.2,
+      "player_won": false,
+      "round": 4,
+      "steps": 348
+    },
+    {
+      "scenario": "campaign5_09.btl",
+      "seconds": 0.3,
+      "player_won": false,
+      "round": 7,
+      "steps": 538
+    },
+    {
+      "scenario": "campaign5_10.btl",
+      "seconds": 0.4,
+      "player_won": false,
+      "round": 9,
+      "steps": 749
+    },
+    {
+      "scenario": "campaign5_11.btl",
+      "seconds": 0.5,
+      "player_won": false,
+      "round": 13,
+      "steps": 1099
+    },
+    {
+      "scenario": "campaign6_02.btl",
+      "seconds": 0.4,
+      "player_won": false,
+      "round": 9,
+      "steps": 789
+    },
+    {
+      "scenario": "campaign6_01.btl",
+      "seconds": 1.0,
+      "player_won": false,
+      "round": 22,
+      "steps": 2176
+    },
+    {
+      "scenario": "campaign6_03.btl",
+      "seconds": 0.4,
+      "player_won": false,
+      "round": 6,
+      "steps": 595
+    },
+    {
+      "scenario": "campaign6_05.btl",
+      "seconds": 0.3,
+      "player_won": false,
+      "round": 9,
+      "steps": 518
+    },
+    {
+      "scenario": "campaign6_04.btl",
+      "seconds": 0.6,
+      "player_won": false,
+      "round": 13,
+      "steps": 878
+    },
+    {
+      "scenario": "campaign6_06.btl",
+      "seconds": 0.4,
+      "player_won": false,
+      "round": 15,
+      "steps": 734
+    },
+    {
+      "scenario": "campaign6_07.btl",
+      "seconds": 0.4,
+      "player_won": false,
+      "round": 5,
+      "steps": 585
+    },
+    {
+      "scenario": "campaign6_09.btl",
+      "seconds": 0.2,
+      "player_won": false,
+      "round": 7,
+      "steps": 345
+    },
+    {
+      "scenario": "campaign6_10.btl",
+      "seconds": 0.5,
+      "player_won": false,
+      "round": 7,
+      "steps": 759
+    },
+    {
+      "scenario": "campaign6_08.btl",
+      "seconds": 0.7,
+      "player_won": false,
+      "round": 20,
+      "steps": 1416
+    },
+    {
+      "scenario": "conquest2.btl",
+      "seconds": 14.4,
+      "player_won": false,
+      "round": 98,
+      "steps": 32696
+    },
+    {
+      "scenario": "conquest1.btl",
+      "seconds": 24.0,
+      "player_won": false,
+      "round": 93,
+      "steps": 45866
+    },
+    {
+      "scenario": "conquest4.btl",
+      "seconds": 26.8,
+      "player_won": false,
+      "round": 88,
+      "steps": 50133
+    },
+    {
+      "scenario": "conquest3.btl",
+      "seconds": 39.3,
+      "player_won": false,
+      "round": 119,
+      "steps": 77820
+    },
+    {
+      "scenario": "conquest6.btl",
+      "seconds": 67.2,
+      "player_won": true,
+      "round": 345,
+      "steps": 137969
+    },
+    {
+      "scenario": "conquest5.btl",
+      "seconds": 142.0,
+      "player_won": false,
+      "round": 1000,
+      "steps": 360037
+    }
+  ],
+  "objective_autoplay": [
+    {
+      "country": 0,
+      "seed": 1805,
+      "player_won": false,
+      "round": 20,
+      "steps": 1324
+    },
+    {
+      "country": 1,
+      "seed": 1805,
+      "player_won": false,
+      "round": 181,
+      "steps": 20083
+    },
+    {
+      "country": 2,
+      "seed": 1805,
+      "player_won": true,
+      "round": 37,
+      "steps": 2649
+    },
+    {
+      "country": 3,
+      "seed": 1805,
+      "player_won": false,
+      "round": 181,
+      "steps": 15566
+    },
+    {
+      "country": 4,
+      "seed": 1805,
+      "player_won": true,
+      "round": 15,
+      "steps": 1159
+    },
+    {
+      "country": 5,
+      "seed": 1805,
+      "player_won": false,
+      "round": 181,
+      "steps": 17495
+    },
+    {
+      "country": 0,
+      "seed": 1806,
+      "player_won": false,
+      "round": 15,
+      "steps": 1088
+    },
+    {
+      "country": 1,
+      "seed": 1806,
+      "player_won": false,
+      "round": 181,
+      "steps": 19263
+    },
+    {
+      "country": 2,
+      "seed": 1806,
+      "player_won": true,
+      "round": 6,
+      "steps": 557
+    },
+    {
+      "country": 3,
+      "seed": 1806,
+      "player_won": false,
+      "round": 181,
+      "steps": 16228
+    },
+    {
+      "country": 4,
+      "seed": 1806,
+      "player_won": false,
+      "round": 151,
+      "steps": 15932
+    },
+    {
+      "country": 5,
+      "seed": 1806,
+      "player_won": false,
+      "round": 11,
+      "steps": 874
+    },
+    {
+      "country": 0,
+      "seed": 42,
+      "player_won": false,
+      "round": 25,
+      "steps": 1631
+    },
+    {
+      "country": 1,
+      "seed": 42,
+      "player_won": true,
+      "round": 84,
+      "steps": 6003
+    },
+    {
+      "country": 2,
+      "seed": 42,
+      "player_won": true,
+      "round": 5,
+      "steps": 463
+    },
+    {
+      "country": 3,
+      "seed": 42,
+      "player_won": false,
+      "round": 181,
+      "steps": 15838
+    },
+    {
+      "country": 4,
+      "seed": 42,
+      "player_won": true,
+      "round": 25,
+      "steps": 1595
+    },
+    {
+      "country": 5,
+      "seed": 42,
+      "player_won": false,
+      "round": 181,
+      "steps": 14299
+    }
+  ],
+  "domination_autoplay": [
+    {
+      "country": 0,
+      "player_won": false,
+      "round": 1000,
+      "steps": 212163
+    },
+    {
+      "country": 1,
+      "player_won": false,
+      "round": 1000,
+      "steps": 168382
+    },
+    {
+      "country": 2,
+      "player_won": false,
+      "round": 1000,
+      "steps": 198458
+    },
+    {
+      "country": 3,
+      "player_won": false,
+      "round": 1000,
+      "steps": 165914
+    },
+    {
+      "country": 4,
+      "player_won": false,
+      "round": 1000,
+      "steps": 127836
+    },
+    {
+      "country": 5,
+      "player_won": false,
+      "round": 1000,
+      "steps": 200652
+    }
+  ],
+  "both_tutorials_completed": true,
+  "protected_ui_career_slots_restored": true,
+  "combat_from_android": {
+    "普通": {
+      "before": 165,
+      "after": 127,
+      "reloaded": 127,
+      "counter": true
+    },
+    "求稳": {
+      "before": 165,
+      "after": 132,
+      "reloaded": 132,
+      "counter": true
+    }
+  },
+  "timing": {
+    "environment": "EW4AudioQA_20261110, API 36, x86_64, 640x320, normal speed 5",
+    "seed_sha256": "ac7853f1c96dcc6df40d1543f64cc3c19d9cfdfa4f29435754d25c0c4e999550",
+    "p95": 124.2564663,
+    "median": 123.39188745,
+    "min": 123.0083306,
+    "max": 124.2907542,
+    "within_130_seconds": true,
+    "old_388_step_gate_passed": false,
+    "classic_saved_replay_ticks": 388,
+    "current_saved_replay_ticks": 387,
+    "current_vs_legacy_cold_entry_strength": {
+      "gbr": 1,
+      "hre": 1,
+      "pru": 2
+    },
+    "samples": [
+      {
+        "sample": 1,
+        "seconds": 124.2564663,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 2,
+        "seconds": 123.8985068,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 3,
+        "seconds": 123.8432334,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 4,
+        "seconds": 124.2142992,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 5,
+        "seconds": 124.2907542,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 6,
+        "seconds": 123.7981682,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 7,
+        "seconds": 124.0346695,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 8,
+        "seconds": 124.2378989,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 9,
+        "seconds": 124.1390012,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 10,
+        "seconds": 123.0413069,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 11,
+        "seconds": 123.3337523,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 12,
+        "seconds": 123.0220426,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 13,
+        "seconds": 123.2848766,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 14,
+        "seconds": 123.28355,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 15,
+        "seconds": 123.3790708,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 16,
+        "seconds": 123.4047041,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 17,
+        "seconds": 123.2249848,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 18,
+        "seconds": 123.2254142,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 19,
+        "seconds": 123.0083306,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      },
+      {
+        "sample": 20,
+        "seconds": 123.065601,
+        "ai_ticks": 387,
+        "career_match": true,
+        "filtered_errors": 0
+      }
+    ]
+  },
+  "physical_arm64_verified": false,
+  "whole_game_owner_accepted": false
+}

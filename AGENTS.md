@@ -14,7 +14,7 @@
 
 机制证据须区分原始数据、反编译、运行实测、推断、已实现及未验证。不能从 XML 数量认定可访问功能数，也不能把研究版发放或既有报告直接当原版行为。
 
-私有仓库：https://github.com/xxu29958-jpg/ew4-rebuild 。该仓库 GitHub Issues 是唯一缺陷账本。STATUS 只记录里程碑、证据、下一步及 issue 链接，不建立第二套缺陷状态。当前已有独立 Android 开发切片，入口与实际资格见 `docs/ANDROID-INTEGRATION.md`；完整游戏未验收，未接 CI。
+私有仓库：https://github.com/xxu29958-jpg/ew4-rebuild 。该仓库 GitHub Issues 是唯一缺陷账本。STATUS 只记录里程碑、证据、下一步及 issue 链接，不建立第二套缺陷状态。独立 Android 开发版入口见 `docs/ANDROID-INTEGRATION.md`。PR 和 main 的 Game CI、私有 APK 交付入口见 `docs/BUILD.md`。完整游戏仍待验收。
 
 不启用周期扫描、自动合并、自动公开发布或子代理。M4 完成及 Owner 签收前不得宣布项目完成。
 

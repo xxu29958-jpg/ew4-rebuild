@@ -1,5 +1,9 @@
+#include "career_snapshot.hpp"
+#include "content/scenario_map.hpp"
+#include "display_json.hpp"
 #include "persistence/save_store.hpp"
 #include "persistence/battle_slots.hpp"
+#include "rules/battle_outcome.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/trade.hpp"
 #include "rules/unit_turn.hpp"
@@ -22,6 +26,7 @@
 
 namespace {
 using namespace ew4;
+using namespace ew4::android_ui;
 using namespace rules;
 namespace fs = std::filesystem;
 AAssetManager *assets = nullptr;
@@ -85,6 +90,10 @@ std::string asset_text(const std::string &name) {
     const auto bytes = read_asset(name);
     return {reinterpret_cast<const char *>(bytes.data()), bytes.size()};
 }
+using content::world_conquest_file;
+reference::WorldMap scenario_world(const reference::BattleData& battle, const std::string& file) {
+    return reference::read_world_map(read_asset(content::scenario_map_file(file, battle.header)));
+}
 bool restore_battle_content(runtime::GameState& state, const std::string& slot) {
     if (state.item_shops && std::none_of(state.position.countries.begin(), state.position.countries.end(),
                      [](const auto& entry) {
@@ -94,48 +103,32 @@ bool restore_battle_content(runtime::GameState& state, const std::string& slot) 
     if (suffix == std::string::npos || slot.find_first_of("/\\") != std::string::npos)
         throw std::runtime_error("旧进度缺少可核对的初始关卡，原存档已保留");
     const auto initial = reference::read_battle_data(read_asset(slot.substr(0, suffix + 4)), reference::PayloadKind::scenario);
-    const auto world = reference::read_world_map(read_asset(initial.header.map_id() == 1 ? "europe.bin" : "america.bin"));
+    const auto world = scenario_world(initial, slot.substr(0, suffix + 4));
     return runtime::restore_initial_battle_content(state, initial, world, catalog);
-}
-std::string json_quote(std::string_view value) {
-    std::string result = "\"";
-    for (const unsigned char c : value) {
-        if (c == '"' || c == '\\') {
-            result += '\\';
-            result += static_cast<char>(c);
-        } else if (c == '\n')
-            result += "\\n";
-        else if (c == '\r')
-            result += "\\r";
-        else if (c == '\t')
-            result += "\\t";
-        else if (c >= 32)
-            result += static_cast<char>(c);
-    }
-    return result + '"';
 }
 std::string label(const std::string &key) {
     const auto found = strings.find(key);
     return found == strings.end() ? key : found->second;
 }
-using VisualTile = std::array<int, 25>;
+using VisualTile = std::array<int, 27>;
 VisualTile visual_tile_values(const runtime::GameState &s, int id, int facing = -1) {
     const auto &t = s.position.tiles.at(id);
     const auto *unit = t.unit ? &*t.unit : nullptr;
+    const auto markers = battle_objective_markers(t);
     return {id, t.terrain_id, t.country ? *t.country : -1,
         t.country ? s.position.countries.at(*t.country).relationship_group : 5,
         unit ? static_cast<int>(catalog.definitions.armies.at(unit->definition_index).category) : -1,
         unit ? unit->strength : 0, unit ? unit->maximum_strength : 0,
         unit ? unit->movement : 0, unit && unit->attack_blocked ? 1 : 0,
         t.construction ? t.construction->type : -1, t.construction ? t.construction->level : 0,
-        unit && unit->commander ? unit->commander->definition_id : -1, t.objective,
+        unit && unit->commander ? unit->commander->definition_id : -1, markers.area,
         t.vegetation, t.fire, unit ? unit->morale : 0, unit ? unit->morale_duration : 0,
         unit ? catalog.definitions.armies.at(unit->definition_index).type : -1,
         unit ? catalog.definitions.armies.at(unit->definition_index).grade : 0,
         facing >= 0 ? facing : (unit && unit->facing_positive ? 1 : 0),
         unit && unit->transported ? 1 : 0, t.construction ? t.construction->capital_id : -1,
         unit && unit->attack_available_cached ? 1 : 0, unit ? unit->fire : 0,
-        unit ? unit->veteran_level : 0};
+        unit ? unit->veteran_level : 0, markers.unit, t.installation.value_or(-1)};
 }
 void write_visual_tile(std::ostream &out, const VisualTile &values) {
     out << '[';
@@ -145,6 +138,21 @@ void write_visual_tile(std::ostream &out, const VisualTile &values) {
     }
     out << ']';
 }
+const char* counterattack_message(CounterattackStatus status) {
+    switch (status) {
+    case CounterattackStatus::available:
+        return "守军会反击。双方按交火前的兵力计算，即使这次击灭守军，攻击方也会承受反击。";
+    case CounterattackStatus::rocket_exchange:
+        return "守军无法反击。本次交火有火箭炮参战。";
+    case CounterattackStatus::broken_morale:
+        return "守军无法反击。守军士气已经溃散。";
+    case CounterattackStatus::fort_cooling:
+        return "守军无法反击。炮台还在冷却。";
+    case CounterattackStatus::out_of_range:
+        return "守军无法反击。攻击方不在射程内。";
+    }
+    throw std::logic_error("Unknown counterattack status");
+}
 std::string visual_tile(const runtime::GameState &s, int id, int facing = -1) {
     if (id < 0 || id >= static_cast<int>(s.position.tiles.size()))
         return "null";
@@ -153,6 +161,11 @@ std::string visual_tile(const runtime::GameState &s, int id, int facing = -1) {
     return out.str();
 }
 // A disposable display transport cache; no authoritative state or save fields.
+const std::string& active_battle_session() {
+    if (tutorial) return tutorial->scenario_file;
+    return game ? current_slot : career->battle_slot;
+}
+
 struct DisplayTiles {
     std::uint64_t revision = 0;
     std::string session;
@@ -167,7 +180,7 @@ void write_display_tiles(std::ostream &out, const runtime::GameState &s,
     for (std::size_t id = 0; id < s.position.tiles.size(); ++id)
         if (s.position.tiles[id].active)
             rows.push_back(visual_tile_values(s, static_cast<int>(id)));
-    const auto &session = game ? current_slot : career->battle_slot;
+    const auto &session = active_battle_session();
     const bool full = !previous_revision || *previous_revision == 0 ||
         *previous_revision != display_tiles.revision || session != display_tiles.session ||
         s.position.grid.width != display_tiles.width || rows.size() != display_tiles.rows.size() ||
@@ -255,6 +268,7 @@ void present_attack(const VisualActors &actors, const AttackResult &result) {
     if (result.status != AttackStatus::applied)
         return;
     auto out = visual_begin(actors, "attack");
+    out << ",\"steady\":" << (result.main_damage.steady ? "true" : "false");
     out << ",\"counter\":" << (result.main_damage.counterattack_rolls.count > 0 ? "true" : "false")
         << ",\"damage\":[";
     for (std::size_t i = 0; i < result.damage_steps.size(); ++i) {
@@ -359,7 +373,7 @@ void commit_battle_state(runtime::GameState next) {
         career_generation = written;
     }
 }
-std::vector<int> moves() {
+MovementSearch selected_movement() {
     const auto &s = state();
     if (selected < 0 || !human() || s.turn.prompt != TurnPrompt::none || s.battle.player_won)
         return {};
@@ -367,8 +381,7 @@ std::vector<int> moves() {
     if (tile.country != s.turn.current_country || !tile.unit || tile.unit->movement <= 0 ||
         tile.unit->morale == -3)
         return {};
-    return query_movement(s.position, catalog.definitions, selected, {s.turn.current_country, true, -1})
-        .destinations;
+    return query_movement(s.position, catalog.definitions, selected, {s.turn.current_country, true, -1});
 }
 std::vector<int> targets() {
     const auto &s = state();
@@ -477,6 +490,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
                                                     : "总部进度已加载";
         battle_music.clear();
         music_sequence = 0;
+        scenarios.clear();
+        if (auto* expansion = AAssetManager_open(assets, world_conquest_file, AASSET_MODE_UNKNOWN)) {
+            scenarios.insert(world_conquest_file);
+            AAsset_close(expansion);
+        }
         std::istringstream index(asset_text("scenario-files.txt"));
         for (std::string line; std::getline(index, line);) {
             if (!line.empty() && line.back() == '\r')
@@ -513,19 +531,20 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeCou
         return env->NewStringUTF("[]");
     }
 }
-extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeStart(JNIEnv *env, jclass,
+extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeStartMode(JNIEnv *env, jclass,
                                                                                    jstring filename, jint player,
-                                                                                   jboolean development) {
+                                                                                   jboolean development, jboolean domination) {
     return guarded(env, [&] {
         const auto name = utf(env, filename);
         if (!scenarios.contains(name))
             throw std::runtime_error("Unknown scenario");
         if (name.starts_with("multiplay"))
             throw std::runtime_error("联机模式尚未接入");
-        const auto battle = reference::read_battle_data(read_asset(name), reference::PayloadKind::scenario);
-        const auto world =
-            reference::read_world_map(read_asset(battle.header.map_id() == 1 ? "europe.bin" : "america.bin"));
-        const int mode = name.starts_with("conquest") ? 2 : name.starts_with("tutorial") ? 4 : 1;
+        auto battle = content::load_scenario_setup(name,player,[](const auto& file){return read_asset(file);});
+        if (domination) content::set_world_domination(battle);
+        const auto world = scenario_world(battle, name);
+        const bool is_world = name == world_conquest_file;
+        const int mode = (is_world || name.starts_with("conquest")) ? 2 : name.starts_with("tutorial") ? 4 : 1;
         const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
         const auto incoming_random = session_random();
         const runtime::CampaignTechnologyLevels* levels = nullptr;
@@ -540,6 +559,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             std::istringstream script(
                 asset_text(name == "tutorials1.btl" ? "tutorial1.txt" : "tutorial2.txt"));
             auto guide = runtime::Tutorial::read(script);
+            guide.scenario_file = name;
             int selection = -1;
             runtime::prepare_battle_entry_random(next);
             const auto music = runtime::select_battle_music(next);
@@ -568,10 +588,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
         }
         if (tutorial)
             throw std::runtime_error("请先退出教程");
-        if (development) {
+        if (development || is_world) {
             if (game || career)
                 persist();
             fs::create_directories(saves / slot);
+            if (is_world) runtime::prepare_battle_entry_random(next);
             const auto music = runtime::select_battle_music(next);
             const auto written = persistence::save_game(saves / slot, next, catalog.definitions, 0);
             game = std::move(next);
@@ -584,6 +605,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             movement_undo.reset();
             presentation = "null";
             notice = "内容试玩 · 单独保存，不计入总部战役成绩";
+            if (is_world) notice = domination ? "1805 世界征服 · 消灭全部敌对国家" : "1805 世界征服 · 占领敌方全部目标旗";
             return;
         }
         if (!career)
@@ -763,6 +785,10 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
         if (name.empty() || name.find('/') != std::string::npos || name.find('\\') != std::string::npos ||
             name.find("..") != std::string::npos)
             throw std::runtime_error("Invalid save slot");
+        if (name.starts_with("world1805-v1.btl-") || name.starts_with("world1805-v2.btl-"))
+            throw std::runtime_error("此进度属于旧尺寸世界。请从 1805 全球征服选择国家开启大战场。");
+        if (name.starts_with(std::string(world_conquest_file) + "-") && !scenarios.contains(world_conquest_file))
+            throw std::runtime_error("此进度需要 1805 世界征服扩展");
         // Save before reading: reopening the same historical slot must load
         // the newly published generation, not retain a stale writer token.
         if (game || (career && career->battle))
@@ -840,21 +866,23 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             log_position("player-trade");
             return;
         }
-        if (action == 1) {
+        if (action == 1 || action == 10) {
             s.position.grid.require_tile(value);
-            const auto attacks = targets(), destinations = moves();
-            if (std::find(attacks.begin(), attacks.end(), value) != attacks.end()) {
+            const auto attacks = targets(), destinations = selected_movement().destinations;
+            const bool attacking = std::find(attacks.begin(), attacks.end(), value) != attacks.end();
+            if (action == 10 && !attacking) throw std::runtime_error("求稳目标已不可攻击");
+            if (attacking) {
                 player_gate();
                 const auto actors = capture_actors(s, selected, value, true);
                 auto candidate = s;
                 const auto result = execute_attack(candidate.position, catalog.definitions,
-                    {candidate.turn.current_country, selected, value, false}, candidate.battle,
+                    {candidate.turn.current_country, selected, value, false, action == 10}, candidate.battle,
                     candidate.headquarters, candidate.battle_random, candidate.platform_random);
                 if (result.status != AttackStatus::applied)
                     throw std::runtime_error("此攻击尚无法结算，原局面已保留");
                 runtime::present_action_dialogue(candidate, catalog.definitions, result);
                 commit_battle_state(std::move(candidate));
-                notice = "攻击：造成 " + std::to_string(result.main_damage.damage_to_defender) + "，反击 " +
+                notice = std::string(result.main_damage.steady ? "求稳攻击：造成 " : "攻击：造成 ") + std::to_string(result.main_damage.damage_to_defender) + "，反击 " +
                          std::to_string(result.main_damage.damage_to_attacker);
                 movement_undo.reset();
                 present_attack(actors, result);
@@ -926,7 +954,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             if (s.ai.submitted) {
                 const auto command = *s.ai.submitted;
                 const auto actors =
-                    capture_actors(s, command.source, command.target, command.kind == AiCommandKind::attack);
+                    capture_actors(s, command.source, command.target, command.kind == AiCommandKind::attack || command.kind == AiCommandKind::steady_attack);
                 const auto settled = settle_ai_command(s.position, catalog.definitions, s.battle, s.turn,
                                                        s.headquarters, s.ai, s.battle_random, s.platform_random);
                 if (const auto *move = std::get_if<MovementResult>(&settled.action)) {
@@ -945,7 +973,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
                 }
             } else {
                 advance_ai_tick(s.position, catalog.definitions, s.battle, s.turn, s.headquarters, s.ai, s.bounds,
-                                s.battle_random, s.platform_random, false);
+                                s.battle_random, s.platform_random, false,
+                                value == 1 ? AiPolicy::enhanced : AiPolicy::classic);
             }
             log_position("ai-step");
             if (human() || s.battle.player_won || s.turn.prompt != TurnPrompt::none) {
@@ -1180,276 +1209,12 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeCon
         notice = action == 1 ? "公主已加入总部并保存" : "征服结果已保存";
     });
 }
-namespace {
-std::string conquest_json() {
-    if (!career || !career->conquest)
-        return "null";
-    const auto &p = *career->conquest;
-    std::ostringstream out;
-    out << "{\"scores\":[" << p.best_scores[0] << ',' << p.best_scores[1] << ',' << p.best_scores[2]
-        << "],\"princesses\":[";
-    for (int i = 0; i < 8; ++i) {
-        if (i)
-            out << ',';
-        const auto &d = conquests.princesses[i];
-        out << '[' << i << ',' << d.commander << ',' << d.continent << ',' << d.threshold << ','
-            << p.princess_unlocked[i] << ',' << p.princess_claimed[i] << ','
-            << (!game && runtime::can_claim_princess(*career, conquests, i)) << ']';
-    }
-    out << "],\"countries\":[";
-    bool first = true;
-    for (const auto &[file, d] : conquests.scenarios) {
-        if (!first)
-            out << ',';
-        first = false;
-        out << "{\"file\":" << json_quote(file) << ",\"names\":[";
-        for (std::size_t i = 0; i < p.completed_countries[d.index].size(); ++i) {
-            if (i)
-                out << ',';
-            out << json_quote(label("name_" + p.completed_countries[d.index][i]));
-        }
-        out << "]}";
-    }
-    return out.str() + "]}";
-}
-std::string headquarters_json() {
-    if (!career)
-        return "null";
-    const auto &hq = runtime::headquarters(*career);
-    const auto achievements = runtime::career_achievements(*career, campaigns);
-    std::ostringstream out;
-    out << "{\"medals\":" << hq.medals << ",\"badges\":" << career->badges
-        << ",\"slots\":" << career->unlocked_commander_slots << ",\"legacy\":" << (game ? "true" : "false")
-        << ",\"generation\":" << career_generation
-        << ",\"achievements\":{\"stars\":[" << achievements.earned_stars << ',' << achievements.available_stars
-        << "],\"military\":[" << achievements.military_level << ',' << achievements.military_score
-        << "],\"nobility\":[" << achievements.nobility_level << ',' << achievements.nobility_score << "]}"
-        << ",\"deployment\":";
-    const CombatCountrySnapshot* deployment_country = nullptr;
-    if (career->battle)
-        for (const auto& [id, country] : career->battle->position.countries)
-            if (!country.ai_controlled) {
-                deployment_country = &country;
-                break;
-            }
-    if (deployment_country && deployment_country->headquarters_deployments &&
-        deployment_country->headquarters_deployment_capacity) {
-        const auto& used = *deployment_country->headquarters_deployments;
-        out << "{\"limit\":" << std::max(0, *deployment_country->headquarters_deployment_capacity) << ",\"used\":[";
-        for (std::size_t i = 0; i < used.size(); ++i) {
-            if (i) out << ',';
-            out << used[i];
-        }
-        out << "]}";
-    } else {
-        out << "null";
-    }
-    out << ",\"grants\":[";
-    const auto &products = runtime::product_grants();
-    for (std::size_t i = 0; i < products.size(); ++i) {
-        if (i) out << ',';
-        out << '[' << i << ',' << static_cast<int>(products[i].kind) << ',' << products[i].quantity << ','
-            << (!game && runtime::can_grant_product(*career, static_cast<int>(i))) << ']';
-    }
-    out << "],\"roster\":[";
-    bool first = true;
-    for (int id : hq.commander_roster) {
-        const CommanderSnapshot *commander = nullptr;
-        int tile_id = -1;
-        const auto reserve = hq.reserve_commanders.find(id);
-        if (reserve != hq.reserve_commanders.end())
-            commander = &reserve->second;
-        else if (career->battle) {
-            const auto &tiles = career->battle->position.tiles;
-            for (std::size_t i = 0; i < tiles.size(); ++i)
-                if (tiles[i].unit && tiles[i].unit->commander && tiles[i].unit->commander->headquarters_owned &&
-                    tiles[i].unit->commander->definition_id == id) {
-                    commander = &*tiles[i].unit->commander;
-                    tile_id = static_cast<int>(i);
-                    break;
-                }
-        }
-        if (!commander)
-            throw std::runtime_error("总部将领状态缺失");
-        if (!first)
-            out << ',';
-        first = false;
-        out << '[' << id << ',' << commander->rank << ',' << commander->nobility_rank << ','
-            << commander->rank_experience << ',' << commander->nobility_experience << ',' << tile_id << ','
-            << commander->items[0] << ',' << commander->items[1];
-        for (auto kind : {CommanderPromotion::rank, CommanderPromotion::nobility, CommanderPromotion::maximum})
-            out << ',' << commander_promotion_cost(*commander, kind);
-        out << ',' << (!game && runtime::editable_commander(*career, id).commander != nullptr);
-        CombatUnitSnapshot preview{};
-        preview.commander = *commander;
-        out << ',' << commander_strength_bonus(preview);
-        preview.commander->rank = std::min(14, commander->rank + 1);
-        out << ',' << commander_strength_bonus(preview) << ','
-            << commander_nobility_recovery(commander->nobility_rank) << ','
-            << commander_nobility_recovery(std::min(9, commander->nobility_rank + 1)) << ",[";
-        for (std::size_t i = 0; i < commander->abilities.size(); ++i) {
-            if (i) out << ',';
-            out << commander->abilities[i];
-        }
-        out << "]," << commander->training << ",[";
-        const auto &skills = catalog.definitions.commanders.at(id).skills;
-        for (int i = 0; i < commander->active_skill_count; ++i) {
-            if (i) out << ',';
-            out << skills[i];
-        }
-        out << "]," << (!game && runtime::can_deploy_commander(*career, selected, id)) << ",[";
-        bool first_item = true;
-        for (const auto &slot : career->inventory.slots)
-            if (!game && runtime::can_equip_item(*career, catalog.definitions, items, id, slot.item)) {
-                if (!first_item) out << ',';
-                first_item = false;
-                out << slot.item;
-            }
-        out << "],[" << (!game && runtime::can_unequip_item(*career, items, id, 0)) << ','
-            << (!game && runtime::can_unequip_item(*career, items, id, 1)) << "],[";
-        bool first_donor = true;
-        if (!game)
-            for (int donor : hq.commander_roster)
-                if (const auto merged = runtime::preview_regroup(*career, catalog.definitions, id, donor)) {
-                    if (!first_donor) out << ',';
-                    first_donor = false;
-                    CombatUnitSnapshot unit{};
-                    unit.commander = *merged;
-                    out << '[' << donor << ',' << merged->rank << ',' << merged->nobility_rank << ','
-                        << merged->rank_experience << ',' << merged->nobility_experience << ','
-                        << commander_strength_bonus(unit) << ','
-                        << commander_nobility_recovery(merged->nobility_rank) << ",[";
-                    for (std::size_t i = 0; i < merged->abilities.size(); ++i) {
-                        if (i) out << ',';
-                        out << merged->abilities[i];
-                    }
-                    out << "]]";
-                }
-        out << "]]";
-    }
-    out << "],\"refreshPoints\":" << hq.refresh_progress << ",\"academy\":[";
-    if (career->academy)
-        for (int group = 0; group < 3; ++group) {
-            if (group) out << ',';
-            out << '[';
-            for (int slot = 0; slot < 6 - 2 * group; ++slot) {
-                if (slot) out << ',';
-                const auto &offer = career->academy->groups[group][slot];
-                out << '[' << offer.commander << ',' << offer.medals << ',' << offer.badges << ','
-                    << runtime::academy_purchase_available(*career, academy, group, slot, offer.commander,
-                                                           runtime::AcademyCurrency::medals) << ','
-                    << runtime::academy_purchase_available(*career, academy, group, slot, offer.commander,
-                                                           runtime::AcademyCurrency::badges) << ']';
-            }
-            out << ']';
-        }
-    out << "],\"technology\":[";
-    if (career->technology)
-        for (int line = 0; line < 6; ++line) {
-            if (line) out << ',';
-            out << '[';
-            for (int type = 0; type < 26; ++type) {
-                if (type) out << ',';
-                const int level = career->technology->levels[line][type];
-                const auto cost = runtime::campaign_technology_price(technology, type, level);
-                const bool allowed = !game && cost && career->inventory.slots[0].quantity >= *cost &&
-                    runtime::campaign_line_unlocked(*career->campaign, campaigns, line);
-                out << '[' << level << ',' << cost.value_or(-1) << ',' << allowed << ']';
-            }
-            out << ']';
-        }
-    out << "],\"stars\":" << career->inventory.slots[0].quantity;
-    out << ",\"inventory\":[";
-    first = true;
-    for (const auto &slot : career->inventory.slots)
-        if (slot.quantity > 0) {
-            if (!first)
-                out << ',';
-            first = false;
-            const auto &item = items.items.at(slot.item);
-            out << '[' << slot.item << ',' << slot.quantity << ',' << item.price * 60 / 100 << ','
-                << item.consumable << ']';
-        }
-    out << "],\"inventorySlots\":[";
-    first = true;
-    for (const auto &slot : career->inventory.slots) {
-        if (!first) out << ',';
-        first = false;
-        out << '[' << slot.item << ',' << slot.quantity << ','
-            << (slot.item < 0 ? 0 : items.items.at(slot.item).price * 60 / 100) << ']';
-    }
-    out << "],\"shop\":[";
-    first = true;
-    for (int i = 0; i < 14; ++i) {
-        const auto &offer = career->inventory.shop[i];
-        if (offer.item < 0)
-            continue;
-        if (!first)
-            out << ',';
-        first = false;
-        out << '[' << i << ',' << offer.item << ',' << items.items.at(offer.item).price << ','
-            << runtime::shop_item_available(*career, items, i) << ','
-            << (!game && runtime::can_buy_item(*career, items, i)) << ']';
-    }
-    out << "]}";
-    return out.str();
-}
-std::string campaigns_json() {
-    if (!career || !career->campaign)
-        return "[]";
-    std::ostringstream out;
-    out << '[';
-    bool first = true;
-    for (const auto &[file, entry] : campaigns.scenarios) {
-        const auto &progress = career->campaign->lines[entry.line][entry.mission];
-        if (!first)
-            out << ',';
-        first = false;
-        out << "{\"file\":" << json_quote(file) << ",\"line\":" << entry.line << ",\"mission\":" << entry.mission
-            << ",\"stars\":" << progress.best_stars << ",\"hidden\":" << (progress.hidden ? "true" : "false")
-            << ",\"available\":" << (runtime::campaign_available(*career, campaigns, file) ? "true" : "false")
-            << ",\"lineUnlocked\":"
-            << (runtime::campaign_line_unlocked(*career->campaign, campaigns, entry.line) ? "true" : "false")
-            << ",\"country\":" << json_quote(entry.country == "-" ? "" : label("name_" + entry.country)) << '}';
-    }
-    return out.str() + ']';
-}
-std::string battle_shop_json() {
-    if (!career || game || !runtime::can_open_battle_shop(*career, selected)) return "null";
-    std::ostringstream out;
-    const auto &tile = career->battle->position.tiles.at(selected);
-    const int commander = tile.unit && tile.unit->commander ? tile.unit->commander->definition_id : -1;
-    out << "{\"tile\":" << selected << ",\"commander\":" << commander << ",\"shop\":[";
-    const auto &stock = runtime::battle_shop_offers(*career, selected);
-    bool first = true;
-    for (int i = 0; i < 14; ++i) {
-        if (stock[i].item < 0) continue;
-        const auto quote = runtime::quote_battle_shop_item(*career, items, selected, stock[i].item);
-        if (!first) out << ',';
-        first = false;
-        out << '[' << i << ',' << stock[i].item << ',' << quote.buy_price << ','
-            << runtime::battle_shop_item_available(*career, items, selected, i) << ','
-            << runtime::can_buy_battle_shop_item(*career, items, selected, i) << ',' << quote.buy_discount << ']';
-    }
-    out << "],\"inventorySlots\":[";
-    first = true;
-    for (const auto &slot : career->inventory.slots) {
-        if (!first) out << ',';
-        first = false;
-        const auto quote = slot.item < 0 ? runtime::BattleShopQuote{} :
-            runtime::quote_battle_shop_item(*career, items, selected, slot.item);
-        out << '[' << slot.item << ',' << slot.quantity << ',' << quote.sell_price << ',' << quote.sell_bonus << ']';
-    }
-    out << "]}";
-    return out.str();
-}
-} // namespace
 static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previous_revision) {
     try {
-        const auto headquarters = headquarters_json();
+        const auto headquarters = headquarters_json(career, game.has_value(), selected, career_generation, catalog.definitions, academy, items, campaigns, technology);
         if (!game && (!career || !career->battle))
-            return env->NewStringUTF(("{\"headquarters\":" + headquarters + ",\"campaigns\":" + campaigns_json() +
-                                      ",\"conquest\":" + conquest_json() + ",\"notice\":" + json_quote(notice) +
+            return env->NewStringUTF(("{\"headquarters\":" + headquarters + ",\"campaigns\":" + campaigns_json(career, campaigns, label) +
+                                      ",\"conquest\":" + conquest_json(career, conquests, game.has_value(), label) + ",\"notice\":" + json_quote(notice) +
                                       "}")
                                          .c_str());
         const auto &s = state();
@@ -1463,9 +1228,9 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 << ",\"scale\":" << viewport->scale << '}';
         } else out << "null";
         out << ",\"music\":" << json_quote(battle_music) << ",\"musicSequence\":" << music_sequence
-            << ",\"headquarters\":" << headquarters << ",\"campaigns\":" << campaigns_json()
-            << ",\"conquest\":" << conquest_json()
-            << ",\"session\":" << json_quote(game ? current_slot : career->battle_slot)
+            << ",\"headquarters\":" << headquarters << ",\"campaigns\":" << campaigns_json(career, campaigns, label)
+            << ",\"conquest\":" << conquest_json(career, conquests, game.has_value(), label)
+            << ",\"session\":" << json_quote(active_battle_session())
             << ",\"slot\":" << json_quote(current_slot) << ",\"round\":" << s.battle.round
             << ",\"country\":" << json_quote(label("name_" + country.name))
             << ",\"gameMode\":" << s.battle.game_mode
@@ -1538,7 +1303,9 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 const auto damage = resolve_damage_unit(s.position, catalog.definitions, selected);
                 const auto card = std::find_if(catalog.definitions.cards.begin(), catalog.definitions.cards.end(),
                     [&](const auto &entry) { return entry.second.army_type == army.type && entry.second.grade == army.grade; });
+                const auto owner = s.position.tiles.at(selected).country.value();
                 out << ",\"unitInfo\":{\"type\":" << army.type << ",\"grade\":" << army.grade
+                    << ",\"armyCountry\":" << json_quote(s.position.countries.at(owner).army_country_name)
                     << ",\"attackMin\":" << damage.minimum_attack << ",\"attackMax\":" << damage.maximum_attack
                     << ",\"maximumStrength\":" << unit->maximum_strength << ",\"consumption\":"
                     << (commander_has_skill(catalog.definitions, *unit, 22) ? 0 : army.consumption)
@@ -1583,8 +1350,8 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
         if (s.turn.prompt == TurnPrompt::round_notice || s.battle.player_won) {
             const auto income = s.battle.round == 1 ? country.resources
                 : country_income(s.position, catalog.definitions, s.turn.current_country);
-            const int consumed = s.battle.round == 1 ? 0
-                : country_food_consumption(s.position, catalog.definitions, s.turn.current_country);
+            const int consumed = country.last_food_paid.value_or(s.battle.round == 1 ? 0
+                : country_food_consumption(s.position, catalog.definitions, s.turn.current_country));
             const std::string session = game ? current_slot : career->battle_slot;
             const auto file = session.substr(0, session.find(".btl") + 4);
             const auto scenario = campaigns.scenarios.find(file);
@@ -1642,8 +1409,39 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 out << ids[i];
             }
         };
-        list("moves", moves());
-        list("targets", targets());
+        const auto movement = selected_movement();
+        list("moves", movement.destinations);
+        const auto attackable = targets();
+        list("targets", attackable);
+        std::vector<int> steady_targets;
+        out << "],\"moveParents\":[";
+        for (std::size_t i = 0; i < movement.nodes.size(); ++i) {
+            if (i) out << ',';
+            const auto &node = movement.nodes[i];
+            out << '[' << node.tile << ',' << node.parent << ']';
+        }
+        out << "],\"counterattackPreviews\":{";
+        if (!tutorial) {
+            for (std::size_t i = 0; i < attackable.size(); ++i) {
+                if (i) out << ',';
+                const int defender = attackable[i];
+                const auto status = counterattack_status(s.position, catalog.definitions, selected, defender);
+                std::string message = counterattack_message(status);
+                const auto exchange = resolve_damage_exchange(s.position, catalog.definitions, selected, defender);
+                if (auto profile = steady_attack_profile(exchange)) {
+                    steady_targets.push_back(defender);
+                    message += "\n求稳伤害 " + std::to_string(profile->minimum) + " 至 " + std::to_string(profile->maximum);
+                    if (exchange.defender.has_skill_32) message += "，防御战术发动时为1";
+                    message += "。长按「返回战场」执行求稳攻击，轻点返回。";
+                }
+                out << json_quote(std::to_string(defender)) << ':' << json_quote(message);
+            }
+        }
+        out << "},\"steadyTargets\":[";
+        for (std::size_t i = 0; i < steady_targets.size(); ++i) {
+            if (i) out << ',';
+            out << steady_targets[i];
+        }
         out << "],\"cards\":[";
         first = true;
         if (selected >= 0 && human() && s.turn.prompt == TurnPrompt::none && !s.battle.player_won) {
@@ -1668,7 +1466,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 out << ']';
             }
         }
-        out << "],\"battleShop\":" << battle_shop_json() << ",\"trades\":[";
+        out << "],\"battleShop\":" << battle_shop_json(career, game.has_value(), selected, items) << ",\"trades\":[";
         if (human() && s.turn.prompt == TurnPrompt::none && !s.battle.player_won &&
             market_available(s.position, s.turn.current_country, selected, s.battle.game_mode)) {
             for (int offer = 0; offer < 8; ++offer) {

@@ -89,6 +89,7 @@ struct WorldMap {
 // lengths before allocating records and preserve all unclassified bytes.
 BattleData read_battle_data(std::span<const std::byte> bytes, PayloadKind kind);
 SavedBattle read_saved_battle(std::span<const std::byte> bytes);
+const char* classic_world_map_filename(std::int32_t map_id);
 WorldMap read_world_map(std::span<const std::byte> bytes);
 
 // Separate cross-file audit. This reports references inconsistent with the frozen

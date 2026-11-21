@@ -12,6 +12,17 @@ def read_rows(path):
     return [line.split("\t") for line in path.read_text().splitlines() if line]
 
 
+def submission(kind, group, source, target, instant, rng, card, offer):
+    fields = dict(kind=kind, relationship_group=group, source=source, target=target, instant=instant, battle_rng=rng)
+    if kind == 4:
+        fields["card"] = card
+    elif kind == 9:
+        fields["offer"] = offer
+    elif kind not in (1, 3):
+        raise ValueError(f"Unsupported AI submission {kind}")
+    return fields
+
+
 def validate(events_path, replay):
     messages = [json.loads(line) for line in events_path.read_text(encoding="utf8").splitlines()]
     errors = [message for message in messages if message.get("type") == "error"]
@@ -40,6 +51,10 @@ def validate(events_path, replay):
         counts.append(dict(boundary=name, keys=len(actual), values=sum(map(len, actual.values()))))
     if last["fields"]["round"][0] != first["fields"]["round"][0] + 1:
         raise ValueError("Original did not complete exactly one round")
+    player = int(first["fields"]["current"][0])
+    if last["fields"]["current"] != first["fields"]["current"] or any(
+            int(position["fields"][f"country/{player}/flags"][2]) != 0 for position in positions):
+        raise ValueError("Witness must return to the same human country")
     start, finish = events.index(first), events.index(last)
     interval = events[start + 1:finish]
     commands = [event for event in interval if event.get("event") == "submit"]
@@ -48,20 +63,24 @@ def validate(events_path, replay):
         kind, card, source, target, offer = event["command"]
         if kind == 5:
             continue  # Country advance, separate from the AI action sequence.
-        if kind not in (1, 3):
-            raise ValueError("This witness needs a comparator for command " + str(kind))
-        # Card/offer are unused stack contents for move/attack. The original
-        # observer records relationship groups, not country record ordinals.
-        original.append([kind, event["country"], source, target, event["instant"], int(event["battleRandom"])])
+        original.append(submission(kind, event["country"], source, target, event["instant"],
+                                   int(event["battleRandom"]), card, offer))
     actual = []
-    for row in read_rows(replay / "commands.tsv"):
-        if row[0] != "command":
+    records = read_rows(replay / "commands.tsv")
+    if not records or records[0] != ["EW4-SUBMISSIONS", "2"]:
+        raise ValueError("Recreate the C++ replay to capture relationship groups at submission (format 2)")
+    for row in records[1:]:
+        if row[0] != "command" or len(row) != 10:
             raise ValueError("Invalid command record")
-        country, kind, card, source, target, offer, instant, rng = map(int, row[1:])
-        group = first["fields"][f"country/{country}/flags"][0]
-        actual.append([kind, group, source, target, instant, rng])
-    if not original or actual != original:
-        raise ValueError("AI submission sequence differs")
+        country, group, kind, card, source, target, offer, instant, rng = map(int, row[1:])
+        if f"country/{country}/flags" not in first["fields"]:
+            raise ValueError(f"Unknown submitting country ordinal {country}")
+        actual.append(submission(kind, group, source, target, instant, rng, card, offer))
+    if len(original) != len(actual):
+        raise ValueError(f"AI submission count differs: original {len(original)}, C++ {len(actual)}")
+    for index, (expected, observed) in enumerate(zip(original, actual), start=1):
+        if expected != observed:
+            raise ValueError(f"AI submission {index} differs: original {expected}, C++ {observed}")
     if any(event.get("event") == "platform_seed" for event in interval):
         raise ValueError("Observed platform reseed requires explicit replay support")
     draws = [event["value"] for event in interval if event.get("event") == "platform_draw"]
@@ -74,7 +93,8 @@ def validate(events_path, replay):
         raise ValueError("Platform random consumption differs")
     return dict(passed=True, snapshots=counts, ai_commands=len(original), platform_draws=len(draws),
                 command_fields=["kind", "relationship_group", "source", "target", "instant", "battle_rng"],
-                scope="Observed battlefield/country fields and one natural original AI round; not all game state or all scenarios")
+                kind_specific_fields={"4": "card", "9": "offer"},
+                scope="Observed fields and submissions for one witnessed human-to-human round; original country is a relationship group, not a unique actor; not all game state")
 
 
 if __name__ == "__main__":

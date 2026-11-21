@@ -75,6 +75,12 @@ void restore_battle_entry_units(GameState& game, const rules::CombatDefinitions&
     auto position = game.position;
     for (auto& [id, country] : position.countries)
         rules::reconcile_headquarters_deployments(country, game.headquarters);
+    if (position.ruleset == rules::BattleRuleset::steady) {
+        // Independent saves already contain resolved commanders and unit actions.
+        // Detaching and reattaching a wounded general here rounds its HP down on every load.
+        game.position = std::move(position);
+        return;
+    }
     for (auto& tile : position.tiles) {
         if (!tile.unit) continue;
         auto& unit = *tile.unit;
@@ -92,19 +98,20 @@ void restore_battle_entry_units(GameState& game, const rules::CombatDefinitions&
 }
 GameState new_game(const reference::BattleData &battle, const reference::WorldMap &world,
                    const content::CombatCatalog &catalog, std::string content_id, int mode, int chosen_country,
-                   std::uint32_t seed, const CampaignTechnologyLevels *technology) {
+                   std::uint32_t seed, const CampaignTechnologyLevels *technology, rules::BattleRuleset ruleset) {
     return new_game(battle, world, catalog, std::move(content_id), mode, chosen_country,
                     GameRandom{rules::BattleRandom(std::bit_cast<std::int32_t>(seed)),
-                               rules::PlatformRandom(seed)}, technology);
+                               rules::PlatformRandom(seed)}, technology, ruleset);
 }
 GameState new_game(const reference::BattleData &battle, const reference::WorldMap &world,
                    const content::CombatCatalog &catalog, std::string content_id, int mode, int chosen_country,
-                   GameRandom random, const CampaignTechnologyLevels *technology) {
+                   GameRandom random, const CampaignTechnologyLevels *technology, rules::BattleRuleset ruleset) {
     if (mode != 1 && mode != 2 && mode != 4)
         throw std::invalid_argument("Only offline scenario modes are supported");
     GameState next;
     next.content_id = std::move(content_id);
     next.position = content::initialize_combat_snapshot(battle, world, catalog);
+    next.position.ruleset = rules::offline_battle_rules(mode, ruleset);
     next.item_shops = initial_item_shops(battle, next.position, catalog.definitions);
     next.battle = content::initialize_battle_rules(battle, mode, 1);
     if (mode == 2) {

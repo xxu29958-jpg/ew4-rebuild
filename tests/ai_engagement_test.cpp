@@ -1,0 +1,225 @@
+#include "rules/ai_engagement.hpp"
+#include "rules/attack_action.hpp"
+#include "rules/movement_action.hpp"
+#include "rules/unit_turn.hpp"
+
+#include <iostream>
+#include <stdexcept>
+
+namespace {
+using namespace ew4::rules;
+
+void require(bool value, const char* message) {
+    if (!value) throw std::runtime_error(message);
+}
+
+CombatDefinitions definitions() {
+    CombatDefinitions d;
+    d.armies = {{0, ArmyCategory::infantry, 0, 12, 12, 0, 1, 1, 100, 3},
+                {10, ArmyCategory::artillery, 0, 12, 12, 2, 1, 2, 100, 3},
+                {6, ArmyCategory::cavalry, 0, 12, 12, 1, 1, 1, 100, 3},
+                {13, ArmyCategory::artillery, 0, 12, 12, 2, 1, 3, 100, 2}};
+    d.terrain_type_by_id[0] = 0;
+    d.terrain_movement[0] = 1;
+    d.terrain_penalties[0] = {0,0,0};
+    d.construction_avoid[0] = {0};
+    d.construction_supply[0] = {15};
+    return d;
+}
+
+CombatSnapshot line(int border) {
+    CombatSnapshot p{{9,1}, std::vector<CombatTileSnapshot>(9), {}};
+    p.countries.emplace(0, CombatCountrySnapshot{1,true,0});
+    p.countries.emplace(1, CombatCountrySnapshot{2,false,0});
+    for (auto& [id, country] : p.countries) { (void)id; country.survival_mode = 1; }
+    for (int i = 0; i < 9; ++i) {
+        const int owner = i < border ? 0 : 1;
+        p.tiles[i].active = true;
+        p.tiles[i].movement_cost = 1;
+        p.tiles[i].country = owner;
+        p.countries.at(owner).territory_order.push_back(i);
+    }
+    return p;
+}
+
+void place(CombatSnapshot& p, int tile, std::size_t type, int hp, int move = 0) {
+    p.tiles[tile].unit = CombatUnitSnapshot{type,hp,100,0,0,0,{}};
+    p.tiles[tile].unit->movement = move;
+    p.tiles[tile].unit->identity = allocate_unit_identity(p);
+}
+
+AiPlan decide(const CombatSnapshot& p, const CombatDefinitions& d) {
+    const auto request = first_ai_unit(p, 0);
+    require(request.has_value(), "No eligible unit in the engagement fixture");
+    const auto before = p;
+    auto plan = plan_ai_engagement(p, d, 0, {0,0,9,1}, *request);
+    require(p == before, "AI forecast mutated the live position");
+    require(plan.has_value(), "Expected a tactical decision");
+    return *plan;
+}
+
+void economic_garrison(CombatDefinitions d) {
+    auto p=line(9);
+    place(p,3,0,100,2);
+    auto& unit=*p.tiles[3].unit;
+    d.commanders[19]={{24,-1,-1,-1}};
+    unit.commander=CommanderSnapshot{19,{},1,{-1,-1}};
+    d.construction_income[0]={{0,0,15}};
+    p.tiles[4].construction=ConstructionSnapshot{0,1};
+    const auto plan=decide(p,d);
+    require(plan.source==3 && plan.intermediate==4 && plan.kind==AiPlanKind::move_or_wait,
+            "Economic commander overlooked staffed income");
+    auto marching=p;
+    marching.tiles[7].construction=marching.tiles[4].construction;
+    marching.tiles[4].construction.reset();
+    const auto first_leg=decide(marching,d);
+    require(first_leg.kind==AiPlanKind::move_or_wait && first_leg.intermediate==5,
+            "Missed first leg of two-turn march to productive garrison");
+    p.tiles[4].unit=unit;
+    p.tiles[3].unit.reset();
+    require(reserve_ai_garrison(p,d,4) && decide(p,d).intermediate==4,"Vacated productive garrison");
+}
+void artillery_and_garrison(const CombatDefinitions& d) {
+    auto p = line(4);
+    place(p,3,1,100,2);
+    place(p,4,0,100);
+    auto plan = decide(p,d);
+    require(plan.kind == AiPlanKind::move_attack && plan.intermediate == 2 && plan.destination == 4,
+            "Artillery did not step out of the infantry counterattack range");
+    BattleRulesContext battle{1,2,20,1,{}};
+    BattleRandom war(7);
+    PlatformRandom platform(11);
+    HeadquartersState headquarters;
+    auto settled = p;
+    require(execute_movement(settled,d,0,3,2,battle,war,platform,false,&headquarters).status == MovementStatus::applied,
+            "Artillery firing position was unreachable");
+    const auto shot = execute_attack(settled,d,{0,2,4,false},battle,headquarters,war,platform);
+    require(shot.status == AttackStatus::applied && shot.main_damage.damage_to_attacker == 0 &&
+            shot.main_damage.damage_to_defender > 0, "Safe firing plan did not produce a safe shot");
+    p.tiles[3].objective = 1;
+    plan = decide(p,d);
+    require(plan.kind == AiPlanKind::attack && plan.intermediate == 4, "Garrison abandoned the threatened objective");
+    p.tiles[3].objective = 0;
+    p.tiles[3].unit->behavior = 3;
+    p.tiles[3].unit->pending_behavior = 1;
+    p.tiles[3].unit->behavior_round = 8;
+    plan = decide(p,d);
+    require(plan.kind == AiPlanKind::attack && plan.source == 3, "Guard marched before the scripted round");
+}
+
+void cavalry_and_rockets(const CombatDefinitions& d) {
+    auto p = line(4);
+    place(p,4,0,15);
+    place(p,2,0,100);
+    change_territory_owner(p,2,1);
+    place(p,3,2,100);
+    const auto plan = decide(p,d);
+    require(plan.kind == AiPlanKind::attack && plan.intermediate == 4, "Cavalry ignored a finish it could exploit");
+    BattleRulesContext battle{1,2,20,1,{}};
+    BattleRandom war(7);
+    PlatformRandom platform(11);
+    HeadquartersState hq;
+    const auto shot = execute_attack(p,d,{0,3,4,false},battle,hq,war,platform);
+    require(shot.status == AttackStatus::applied && !p.tiles[4].unit && !p.tiles[3].unit->attack_blocked,
+            "Cavalry forecast did not result in a retained attack");
+    require(decide(p,d).intermediate == 2, "Cavalry did not use the second engagement");
+
+    p = line(5);
+    change_territory_owner(p,1,1);
+    place(p,3,3,100);
+    place(p,0,0,100);
+    p.tiles[0].unit->attack_blocked = true;
+    place(p,1,0,100);
+    place(p,5,0,100);
+    place(p,6,0,100);
+    const auto rocket = decide(p,d);
+    require(rocket.kind == AiPlanKind::attack && rocket.intermediate == 5,
+            "Rocket battery missed the enemy pair or chose a friendly splash");
+    const auto salvo = execute_attack(p,d,{0,3,5,false},battle,hq,war,platform);
+    require(salvo.side_tile == 6 && salvo.side_damage > 0 && p.tiles[0].unit->strength == 100,
+            "Rocket impact differed from the planned line of fire");
+}
+
+void supply_and_capture(const CombatDefinitions& d) {
+    auto p = line(4);
+    place(p,3,0,15,1);
+    place(p,4,0,100);
+    p.tiles[2].construction = ConstructionSnapshot{0,1};
+    auto plan = decide(p,d);
+    require(plan.kind == AiPlanKind::move_or_wait && plan.intermediate == 2,
+            "Wounded unit did not leave the adjacent enemy for a supplied friendly town");
+    BattleRandom war(7);
+    PlatformRandom platform(11);
+    BattleRulesContext battle{1,2,20,1,{}};
+    require(execute_movement(p,d,0,3,2,battle,war,platform,false).status == MovementStatus::applied,
+            "Retreat failed in the movement executor");
+    plan = decide(p,d);
+    require(plan.kind == AiPlanKind::move_or_wait && plan.intermediate == 2, "Wounded unit did not rest");
+    auto shortage = p;
+    shortage.countries.at(0).morale_pressure = 2;
+    require(!plan_ai_engagement(shortage,d,0,{0,0,9,1},first_ai_unit(shortage,0).value()),
+            "An unsupplied country was promised recovery");
+    finish_tile_turn(p,d,2,war);
+    require(p.tiles[2].unit->strength == 30, "Refuge did not provide its real 15 HP of supply");
+    p = line(3);
+    place(p,2,0,100,2);
+    place(p,8,0,100);
+    p.tiles[4].objective = 1;
+    plan = decide(p,d);
+    require(plan.kind == AiPlanKind::move_or_wait && plan.intermediate == 4, "Open enemy objective was ignored");
+}
+
+void coordinated_fire(const CombatDefinitions& d) {
+    auto p = line(5);
+    change_territory_owner(p,2,1);
+    change_territory_owner(p,7,0);
+    place(p,4,1,100);
+    place(p,2,0,90);
+    place(p,6,0,90);
+    place(p,7,0,100);
+    p.tiles[7].unit->attack_blocked = true;
+    require(decide(p,d).intermediate == 2, "An exhausted ally was counted for a follow-up");
+    p.tiles[7].unit->attack_blocked = false;
+    require(decide(p,d).intermediate == 6, "Battery did not soften the enemy its infantry could finish");
+    BattleRulesContext battle{1,2,20,1,{}};
+    BattleRandom war(7);
+    PlatformRandom platform(11);
+    HeadquartersState hq;
+    require(execute_attack(p,d,{0,4,6,false},battle,hq,war,platform).status == AttackStatus::applied &&
+            p.tiles[6].unit, "The first unit's shot should leave a surviving target");
+    const auto finish = decide(p,d);
+    require(finish.source == 7 && finish.intermediate == 6, "Infantry did not complete the combined attack");
+    require(execute_attack(p,d,{0,7,6,false},battle,hq,war,platform).status == AttackStatus::applied &&
+            !p.tiles[6].unit, "Combined fire failed to remove the target using two real attacks");
+
+    p = line(4);
+    change_territory_owner(p,6,0);
+    place(p,3,2,100);
+    place(p,4,0,90);
+    place(p,6,1,100);
+    const auto volley = decide(p,d);
+    require(volley.source == 6 && volley.intermediate == 4, "Cavalry went first despite ready supporting artillery");
+    require(execute_attack(p,d,{0,6,4,false},battle,hq,war,platform).status == AttackStatus::applied,
+            "Supporting battery could not execute the opening shot");
+    require(decide(p,d).source == 3, "Cavalry did not resume after the supporting shot");
+    require(execute_attack(p,d,{0,3,4,false},battle,hq,war,platform).status == AttackStatus::applied &&
+            !p.tiles[4].unit && !p.tiles[3].unit->attack_blocked, "Out-of-order volley lost the cavalry follow-up");
+}
+} // namespace
+
+int main() {
+    try {
+        const auto d = definitions();
+        economic_garrison(d);
+        artillery_and_garrison(d);
+        cavalry_and_rockets(d);
+        supply_and_capture(d);
+        coordinated_fire(d);
+        std::cout << "Firing range, objective garrison, scripted guard, cavalry follow-up, coordinated fire, rocket splash, "
+                     "withdrawal, real supply, shortage and objective capture passed\n";
+    } catch (const std::exception& failure) {
+        std::cerr << failure.what() << '\n';
+        return 1;
+    }
+    return 0;
+}

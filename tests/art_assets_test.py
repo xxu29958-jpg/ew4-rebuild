@@ -25,7 +25,7 @@ class ArtStagingTests(unittest.TestCase):
     def test_complete_batch_matches_runtime_files(self):
         report = stage_artwork(self.production, self.production / 'samples/manifest.json', self.destination)
         self.assertEqual(report['validation']['asset_count'], 27)
-        self.assertEqual(report['bindings']['bindings']['unit/1'], 'units.infantry.line')
+        self.assertEqual(report['bindings']['bindings']['preview/unit/1'], 'units.infantry.line')
         self.assertEqual(report['bindings']['deferred'], {})
         for relative, digest in report['files'].items():
             self.assertEqual(hashlib.sha256((self.destination / relative).read_bytes()).hexdigest(), digest)
@@ -51,7 +51,7 @@ class ArtStagingTests(unittest.TestCase):
             shutil.copyfile(self.production / 'samples' / item['file'], target)
         report = stage_artwork(production, batch / 'manifest.json', self.destination)
         self.assertEqual(set(report['bindings']['bindings']), {'ui/form_back.png', 'ui/board_resources.png'})
-        self.assertIn('unit/1', report['bindings']['deferred'])
+        self.assertIn('preview/unit/1', report['bindings']['deferred'])
 
     def test_failed_validation_never_stages(self):
         production = Path(self.temp.name) / 'production'
