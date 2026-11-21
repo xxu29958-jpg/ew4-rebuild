@@ -8,6 +8,9 @@ struct CoastalAssignment {
     int destination;
 };
 
+void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
+                                const FrontOrder& previous, FrontOrder& next);
+
 // Choose a shared island objective and one legal move for this unit.
 // Ports and cities are read from the live board, including changes of control.
 std::optional<CoastalAssignment> coastal_assignment(

@@ -167,6 +167,8 @@ struct FrontOrder {
     int stalled = 0;
     int reserve_city = -1;
     std::uint64_t reserve_unit = 0;
+    std::uint64_t expedition_transport = 0;
+    std::uint64_t expedition_ship = 0;
 };
 struct CombatCountrySnapshot {
     bool operator==(const CombatCountrySnapshot&) const = default;

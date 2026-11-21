@@ -52,6 +52,12 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         for (int level : country.reforms)
             require_save_state(level <= maximum_reform_level,"Invalid national reform level");
         const auto& order = country.front;
+        for (auto assigned : {order.expedition_transport,order.expedition_ship})
+            if (assigned) require_save_state(order.target>=0 && order.mission==FrontMission::advance &&
+                assigned!=order.reserve_unit && (p.next_unit_identity==0 || assigned<p.next_unit_identity),
+                "Invalid saved expedition assignment");
+        require_save_state(!order.expedition_ship || order.expedition_ship!=order.expedition_transport,
+                           "A ship cannot also carry the expedition's ground formation");
         require_save_state(order.reserve_city >= -1 && order.reserve_city < p.grid.tile_count() &&
             (order.reserve_city==-1 ? order.reserve_unit==0 :
                 order.target>=0 && order.reserve_unit>0 && (p.next_unit_identity==0 || order.reserve_unit<p.next_unit_identity)),

@@ -76,7 +76,7 @@ public:
             parameters << changes;
         }
         rows_ << "round\tseat\tcountry\tgold\tindustry\tfood\ttiles\tcities\tports\tunits\tships"
-                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\tunits_created\tunits_removed\tdefeated\treserve_city\treserve_unit\treserve_tile\n";
+                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\tunits_created\tunits_removed\tdefeated\treserve_city\treserve_unit\treserve_tile\texpedition_transport\ttransport_tile\texpedition_ship\tship_tile\n";
         commands_ << "step\tround\tseat\tkind\tsource\ttarget\tcard\toffer\n";
         timing_ << "round\tplanning_ticks\tplanning_p95_us\tsettlements\tsettle_p95_us\telapsed_ms\n";
     }
@@ -131,6 +131,8 @@ public:
             }
         } else observe_cities(game,0);
         for (const auto& [id, country] : p.countries) {
+            const auto& order = id == seat_ && advisor_order ? *advisor_order : country.front;
+            int reserve_tile=-1, transport_tile=-1, ship_tile=-1;
             int cities=0, ports=0, units=0, ships=0, strength=0, flags=0, stock=0, work=0, equipped=0;
             bool has_recruitment_site = false;
             for (int i : country.territory_order) {
@@ -146,6 +148,11 @@ public:
                     work+=depot->second.production!=rules::OrdnanceId::none;
                 }
                 if (!t.unit) continue;
+                if (t.unit->identity) {
+                    if (t.unit->identity==order.reserve_unit) reserve_tile=i;
+                    if (t.unit->identity==order.expedition_transport) transport_tile=i;
+                    if (t.unit->identity==order.expedition_ship) ship_tile=i;
+                }
                 equipped+=t.unit->equipment!=rules::OrdnanceId::none;
                 ++units;
                 strength += t.unit->strength;
@@ -164,13 +171,6 @@ public:
             const int removed = previous == unit_count_.end() ? 0 : previous->second + created - units;
             unit_count_[id] = units;
             const auto& funds = country.resources;
-            const auto& order = id == seat_ && advisor_order ? *advisor_order : country.front;
-            int reserve_tile=-1;
-            if (order.reserve_unit!=0)
-                for (int tile : country.territory_order) {
-                    const auto& unit=p.tiles[tile].unit;
-                    if (unit && unit->identity==order.reserve_unit) { reserve_tile=tile; break; }
-                }
             rows_ << game.battle.round << '\t' << id << '\t' << country.name << '\t' << funds.money << '\t'
                   << funds.industry << '\t' << funds.food << '\t' << country.territory_order.size() << '\t'
                   << cities << '\t' << ports << '\t' << units << '\t' << ships << '\t' << strength << '\t'
@@ -180,7 +180,8 @@ public:
                   << std::count_if(p.consignments.begin(),p.consignments.end(),[&](const auto& c){return c.country==id;})
                   << '\t' << equipped << '\t' << created << '\t' << removed
                   << '\t' << rules::country_is_defeated(p,id) << '\t' << order.reserve_city << '\t'
-                  << order.reserve_unit << '\t' << reserve_tile << '\n';
+                  << order.reserve_unit << '\t' << reserve_tile << '\t' << order.expedition_transport
+                  << '\t' << transport_tile << '\t' << order.expedition_ship << '\t' << ship_tile << '\n';
         }
         created_.clear();
         gains_.clear();

@@ -233,6 +233,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         if (a.version >= 13) a(s.reforms);
         if (a.version >= 11) a(s.front.mission,s.front.target,s.front.sector,s.front.issued_round,s.front.reviewed_round,s.front.approach,s.front.stalled);
         if (a.version >= 15) a(s.front.reserve_city,s.front.reserve_unit);
+        if (a.version >= 16) a(s.front.expedition_transport,s.front.expedition_ship);
     }
     else if constexpr (std::is_same_v<V, Arsenal>) a(s.stock,s.production,s.ready_round);
     else if constexpr (std::is_same_v<V, Consignment>) {
@@ -442,7 +443,9 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 20)
+    if (version >= 21)
+        battle_schema = 16;
+    else if (version >= 20)
         battle_schema = 15;
     else if (version >= 19)
         battle_schema = 14;

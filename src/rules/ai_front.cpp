@@ -1,4 +1,5 @@
 #include "rules/ai_front.hpp"
+#include "rules/ai_coastal.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/trade.hpp"
 #include "rules/ai_allegiance.hpp"
@@ -190,6 +191,7 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
     next.issued_round = order.target == next.target && order.mission == next.mission ? order.issued_round : battle.round;
     next.reviewed_round = battle.round;
     assign_reserve(board,defs,country,forces,sites,order,next);
+    assign_overseas_expedition(board,defs,country,order,next);
     order = next;
 }
 

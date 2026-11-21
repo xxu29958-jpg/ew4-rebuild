@@ -225,6 +225,73 @@ void test_isolated_coast(const CombatDefinitions& defs) {
               << quiet.position.countries.at(1).resources.money << '\n';
 }
 
+void test_overseas_expedition(const CombatDefinitions& defs,int ship_type) {
+    constexpr int width=40, rows=15, landing=11*width+35, embarkation=11*width+2, fleet=10*width+3;
+    auto game=two_country_field(width,rows,{embarkation,landing});
+    auto& board=game.position;
+    for (int id=0;id<board.grid.tile_count();++id) {
+        auto& tile=board.tiles[id];
+        // A northward passage is the only legal way around the shoal between the coasts.
+        tile.active=id%width!=18 || id/width<=1;
+        tile.movement_cost=1;
+        tile.terrain_id=id%width<=2 || id%width>=35 ? 0 : 1;
+        if (tile.terrain_id==0) change_territory_owner(board,id,id%width<=2 ? 1 : 0);
+    }
+    if (ship_type==17) board.tiles[landing].construction=ConstructionSnapshot{0,2};
+    for (auto& [id,nation]:board.countries) {
+        nation.resources={0,0,4000};
+        nation.army_technology.fill(-1);
+    }
+    station_unit(board,defs,1,embarkation,0);
+    board.tiles[embarkation].unit->transported=true;
+    station_unit(board,defs,1,fleet,ship_type);
+    station_unit(board,defs,0,landing,21);
+    const auto soldier=board.tiles[embarkation].unit->identity;
+    const auto ship=board.tiles[fleet].unit->identity;
+    begin_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+    bool resumed=false,ship_fired=false,landed=false;
+    for (int step=0;step<3500 && game.battle.round<=40 && !game.battle.player_won;++step) {
+        if (game.turn.prompt!=TurnPrompt::none) acknowledge(game,defs);
+        else if (game.turn.current_country==0) {
+            advance_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+        }
+        else {
+            const auto tick=runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+            if (tick.action && tick.action->command.target==landing && std::holds_alternative<AttackResult>(tick.action->action)) {
+                const auto& shot=std::get<AttackResult>(tick.action->action);
+                const auto& actor=board.tiles[tick.action->command.source].unit;
+                if (shot.main_damage.damage_to_defender>0 && actor && actor->identity==ship) ship_fired=true;
+            }
+        }
+        bool crossed=false;
+        for (int tile:board.countries.at(1).territory_order) {
+            const auto& unit=board.tiles[tile].unit;
+            if (!unit || unit->identity!=soldier) continue;
+            if (board.tiles[tile].terrain_id==1 && tile%width>=12) crossed=true;
+            if (board.tiles[tile].terrain_id!=1 && tile%width>=35) landed=true;
+        }
+        const auto& city=board.tiles[landing];
+        if (city.country==1 && city.unit && city.unit->identity==soldier) break;
+        if (!resumed && crossed) {
+            const auto bytes=persistence::encode_game_save(game,1,defs);
+            auto restored=persistence::decode_game_save(bytes,game.content_id,defs).state;
+            expect(restored==game,"Cold restore lost the expedition in transit");
+            game=std::move(restored);
+            resumed=true;
+        }
+    }
+    const auto& occupied=board.tiles[landing];
+    std::cout << "Expedition ship " << ship_type << " round " << game.battle.round << ", mid-ocean restore " << resumed
+              << ", fleet fired on shore " << ship_fired << ", landing occupied "
+              << (occupied.country==1 && occupied.unit && occupied.unit->identity==soldier) << '\n';
+    expect(resumed,"The embarked formation failed to cross open water and resume its voyage");
+    expect(ship_fired,"The assigned fleet failed to fire on the defended shore");
+    expect(landed,"The original embarked formation failed to land on the defended island");
+    if (ship_type==17)
+        expect(occupied.country==1 && occupied.unit && occupied.unit->identity==soldier,
+               "The original embarked formation failed to occupy the city after the heavy fleet attacked");
+}
+
 // Real dispatch, a player's intervening march, the opposing turn, and eventual issue.
 void test_interrupted_convoy(const CombatDefinitions& defs) {
     constexpr int width=13, depot=2*width, gun=depot+10, link=depot+6, raider=width+6, city=depot+12;
@@ -691,6 +758,8 @@ int main(int argc, char** argv) {
         std::ifstream stream(assets / "combat-catalog.txt");
         const auto catalog = content::read_combat_catalog(stream);
         test_isolated_coast(catalog.definitions);
+        test_overseas_expedition(catalog.definitions,15);
+        test_overseas_expedition(catalog.definitions,17);
         test_interrupted_convoy(catalog.definitions);
         test_reserve_response(catalog.definitions);
         const auto scenario = reference::read_battle_data(tools::read_file(assets / content::world_conquest_file),
