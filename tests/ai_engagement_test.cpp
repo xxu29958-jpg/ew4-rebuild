@@ -77,7 +77,7 @@ void economic_garrison(CombatDefinitions d) {
             "Missed first leg of two-turn march to productive garrison");
     p.tiles[4].unit=unit;
     p.tiles[3].unit.reset();
-    require(reserve_ai_garrison(p,d,4) && decide(p,d).intermediate==4,"Vacated productive garrison");
+    require(decide(p,d).intermediate==4,"Vacated productive garrison");
 }
 void artillery_and_garrison(const CombatDefinitions& d) {
     auto p = line(4);

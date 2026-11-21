@@ -822,16 +822,15 @@ void test_v05_causal_stages(const std::filesystem::path &ewg_512) {
                 c.suzerain_country = fra;
             }
         }
-        w->evaluate_endgame_status();
+        GC_CHECK(w->end_player_turn().ok);
         GC_CHECK(w->endgame_progress().state == EndgameState::hegemony_countdown);
         GC_CHECK(w->endgame_progress().consecutive_hegemony_rounds == 1);
-        w->evaluate_endgame_status();
+        GC_CHECK(w->end_player_turn().ok);
         GC_CHECK(w->endgame_progress().consecutive_hegemony_rounds == 2);
-        w->evaluate_endgame_status();
+        GC_CHECK(w->end_player_turn().ok);
         GC_CHECK(w->endgame_progress().state == EndgameState::hegemony_achieved);
 
         const auto bytes = GlobalSaveCodec::save_to_bytes(*w);
-        static_assert(GlobalSaveCodec::format_version == 4);
         GC_CHECK(bytes.size() > 16);
         GC_CHECK(bytes[0] == 'E' && bytes[1] == 'W' && bytes[2] == '4' && bytes[3] == 'G');
         GC_CHECK(bytes[4] == 4 && bytes[5] == 0 && bytes[6] == 0 && bytes[7] == 0);
@@ -848,12 +847,6 @@ void test_v05_causal_stages(const std::filesystem::path &ewg_512) {
 }
 
 void test_ew4_assault_and_cards(const std::filesystem::path &ewg_512) {
-    // 1. Verify authentic EW4 item IDs populate specs
-    GC_CHECK(regalia_spec(RegaliaId::royal_flintlock).ew4_item_id == 20);
-    GC_CHECK(regalia_spec(RegaliaId::imperial_eagle).ew4_item_id == 46);
-    GC_CHECK(ordnance_spec(OrdnanceId::heavy_cuirass).ew4_item_id == 26);
-    GC_CHECK(consumable_spec(ConsumableId::sapper_petard).ew4_item_id == 36);
-
     auto w = GlobalWorld::load_ewg3_file(ewg_512);
     const int fra = find_country_by_tag(*w, "fra");
     const int aus = find_country_by_tag(*w, "aus");

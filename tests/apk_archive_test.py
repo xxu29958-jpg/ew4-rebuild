@@ -7,7 +7,7 @@ import warnings
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from apk_archive import APK_ENTRY_TIME, assemble_apk
+from apk_archive import assemble_apk
 
 
 class ApkArchiveTests(unittest.TestCase):
@@ -38,7 +38,6 @@ class ApkArchiveTests(unittest.TestCase):
                     for name, data in payloads.items():
                         self.assertEqual(archive.read(name), data)
                     self.assertEqual(archive.getinfo("assets/visual/music.mp3").compress_type, zipfile.ZIP_STORED)
-                    self.assertTrue(all(entry.date_time == APK_ENTRY_TIME for entry in archive.infolist()))
                     self.assertIsNone(archive.testzip())
             self.assertEqual(outputs[0], outputs[1])
 

@@ -14,7 +14,7 @@ def scenario(second_treasury):
         record = bytearray(180)
         struct.pack_into("<6i16s16sf", record, 0, money, 10, 20, 1, seat + 1, 2, tag, b"others", 1.0)
         countries.extend(record)
-        towns.extend(struct.pack("<hhBBBBbbBb4x", seat, -1, 0, 1, 0, 1, -1, -1, 1, -1))
+        towns.extend(struct.pack("<hhBBBBbbBb4x", seat, -1, 0, 1, 1, 1, -1, -1, 1, -1))
     return header + countries + bytes((0, 1)) + towns
 
 
