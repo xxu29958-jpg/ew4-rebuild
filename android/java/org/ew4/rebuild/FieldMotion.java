@@ -42,6 +42,11 @@ final class FieldMotion {
             hit=data.getBoolean("hit");
             broadside=data.getBoolean("broadside");
         }
+        long drawableTime(long elapsed,long launch) {
+            if (!displayed) return Math.min(elapsed,launch+Math.max(1,flight/2));
+            if (!arrived) return Math.min(elapsed,launch+flight);
+            return elapsed;
+        }
         void draw(Canvas c,long age,boolean water) {
             if (age<0 || age>flight+260) return;
             float f=Math.min(1,(float)age/flight);
@@ -53,7 +58,7 @@ final class FieldMotion {
                 c.drawLine(track.x(tail),track.y(tail),x,y,paint);
                 paint.setColor(0xff392d21);
                 c.drawCircle(x,y,2.5f,paint);
-                if (!displayed) {
+                if (!displayed && age>0) {
                     android.util.Log.i("EW4Presentation","projectile sequence="+sequence+" frame="+age+" flight="+flight);
                     displayed=true;
                 }

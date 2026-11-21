@@ -1,4 +1,5 @@
 """Move Nelson in the British 1805 opening, save, and cold-resume on a fresh AVD."""
+from contextlib import contextmanager
 import hashlib
 import json
 import re
@@ -12,14 +13,41 @@ from pathlib import Path
 PACKAGE = "org.ew4.rebuild"
 HUD = "第 1 回合 大不列颠 金币 260 工业 115 粮食 400 玩家回合 重点 加的斯 · 敌军控制"
 
+@contextmanager
+def capture_game_log(serial, evidence):
+    avd=subprocess.check_output(["adb","-s",serial,"emu","avd","name"], timeout=30).decode().splitlines()
+    if not avd or avd[0].strip() != "EW4_delivery":
+        raise RuntimeError("This journey requires its disposable EW4_delivery AVD")
+    evidence.mkdir(parents=True, exist_ok=True)
+    with (evidence/"presentation-session.log").open("wb") as output:
+        logging=subprocess.Popen(["adb","-s",serial,"logcat","-T","1","-v","threadtime","-s",
+                                  "EW4Presentation","EW4Rebuild","EW4Art"],stdout=output)
+        try:
+            yield
+        finally:
+            logging.terminate()
+            logging.wait(timeout=15)
 
-def verify(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False, arrival=False, animated=False):
+
+def verify(serial, apk, evidence, *args, **options):
+    with capture_game_log(serial,evidence):
+        play_journey(serial,apk,evidence,*args,**options)
+
+
+def play_journey(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False, arrival=False, animated=False):
     def adb(*args):
         return subprocess.check_output(["adb", "-s", serial, *args], timeout=60)
 
-    if adb("emu", "avd", "name").decode().splitlines()[0].strip() != "EW4_delivery":
-        raise RuntimeError("This test requires its disposable EW4_delivery AVD")
-    evidence.mkdir(parents=True, exist_ok=True)
+    def game_events(process):
+        # Read the live stream for this launch. A busy emulator can rotate a
+        # small system ring before a screenshot or a save has been copied.
+        lines=(evidence/"presentation-session.log").read_text(encoding="utf8",errors="replace").splitlines()
+        selected=[]
+        for line in lines:
+            fields=line.split(None,4)
+            if len(fields)>=4 and fields[2]==process:
+                selected.append(line)
+        return "\n".join(selected)
 
     expected_notice = "你的回合 第 1 回合 经济 260 工业 115 粮食补给 400 消耗 0"
     watching_turn = False
@@ -212,7 +240,7 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
         snapshot_save(slot,"sail-after")
         end_frames("fleet")
         process = adb("shell","pidof",PACKAGE).decode().strip()
-        events = adb("logcat","--pid",process,"-d","-s","EW4Presentation").decode(errors="replace")
+        events = game_events(process)
         (evidence/"fleet-log.txt").write_text(events,encoding="utf8")
         if expect_motion:
             rows=[json.loads(line[line.index("{"):]) for line in events.splitlines() if '"kind":"move"' in line]
@@ -285,7 +313,7 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
         tap(target)
         # Read the real battle result before continuing any turn notices.
         for _ in range(45):
-            log = adb("logcat","--pid",process,"-d","-t","240","-s","EW4Presentation","EW4Rebuild","EW4Art").decode(errors="replace")
+            log = game_events(process)
             if '"kind":"attack","source":6797,"target":6799' in log:
                 break
             time.sleep(.3)
@@ -296,7 +324,7 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
                    if '"kind":"attack","source":6797,"target":6799' in line)
         sequence=event["sequence"]
         for _ in range(110):
-            rendered=adb("logcat","--pid",process,"-d","-s","EW4Presentation").decode(errors="replace")
+            rendered=game_events(process)
             if f"finished sequence={sequence}" in rendered:
                 break
             time.sleep(.3)
@@ -306,7 +334,7 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
                               f"impact sequence={sequence} " not in rendered):
             raise RuntimeError("No visible flight and impact for the committed command")
         end_frames("artillery")
-        (evidence/"artillery-log.txt").write_bytes(adb("logcat","--pid",process,"-d","-s","EW4Presentation","EW4Rebuild","EW4Art"))
+        (evidence/"artillery-log.txt").write_text(rendered, encoding="utf8")
         if record_video:
             if video.wait(timeout=15)!=0:
                 raise RuntimeError("Device recording failed")
@@ -319,7 +347,7 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
     expected_notice = None
     watching_turn = True
     tap(wait("结束回合并快进电脑行动"))
-    wait("第 2 回合 ",prefix=True,seconds=300)
+    wait("第 2 回合 法国 ",prefix=True,seconds=300,player=True)
     tap(wait("地块 6572 ",prefix=True))
     tap(wait("城市军需与部队配发"))
     wait("骑炮牵引 库存 1",prefix=True)
@@ -355,7 +383,22 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
             if cargo.startswith("装备"):
                 if not turns:
                     raise RuntimeError("The shipment arrived before another turn elapsed")
+                tap(wait("暂停"))
+                tap(wait("保存"))
+                wait("已保存","从世界征服入口可以继续这盘棋。")
                 snapshot_save(french_slot,"shipment-delivered")
+                adb("shell","am","force-stop",PACKAGE)
+                enter_world()
+                tap(wait("读取世界征服"))
+                tap(wait("继续 · ",prefix=True))
+                wait(f"第 {round_number} 回合 法国 ",prefix=True,player=True)
+                snapshot_save(french_slot,"shipment-delivered-loaded")
+                tap(wait("战区沙盘"))
+                tap(wait("乌尔姆 · ",prefix=True))
+                tap(wait("地块 6797 ",prefix=True))
+                tap(wait("城市军需与部队配发"))
+                wait("装备 骑炮牵引",prefix=True)
+                (evidence/"field-battery-equipped.png").write_bytes(adb("exec-out","screencap","-p"))
                 print(f"Battery equipped on round {round_number}: {cargo}",flush=True)
                 break
             control = wait(action)
@@ -371,7 +414,8 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
 
 
 if __name__ == "__main__":
-    verify(sys.argv[1],Path(sys.argv[2]),Path(sys.argv[3]),"--supply" in sys.argv[4:],
+    evidence=Path(sys.argv[3])
+    verify(sys.argv[1],Path(sys.argv[2]),evidence,"--supply" in sys.argv[4:],
            "--field-report" in sys.argv[4:],"--record" in sys.argv[4:],
            "--turning" in sys.argv[4:],"--expect-motion" in sys.argv[4:], "--development" in sys.argv[4:],
            "--arrival" in sys.argv[4:], "--animated" in sys.argv[4:])

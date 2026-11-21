@@ -800,6 +800,7 @@ public final class MainActivity extends Activity {
                         status.setText("总部 · 选择关卡开始作战");
                         detail.setText(next.optString("notice"));
                         map.tiles.clear();
+                        map.renderedRows = null;
                         map.invalidate();
                         if (hud != null)
                             hud.update(next, null, false);
@@ -1764,7 +1765,8 @@ public final class MainActivity extends Activity {
             return new Rect((int)x(id) - half, (int)y(id) - half, (int)x(id) + half, (int)y(id) + half);
         }
 
-        TreeMap<Integer, int[]> tiles = new TreeMap<>();
+        final TreeMap<Integer, int[]> tiles = new TreeMap<>();
+        private JSONArray renderedRows;
         final HashSet<Integer> moves = new HashSet<>(), targets = new HashSet<>();
         final Paint paint = new Paint(3);
         final Path hex = new Path();
@@ -1803,8 +1805,17 @@ public final class MainActivity extends Activity {
         int width = 1, selected = -1, country = 0, playerCountry = -1, playerGroup = -1;
         long presentationSequence;
         BattlePresentation actionPresentation;
-        final Runnable presentationFinished = () -> {
+        final Runnable presentationFinished = this::finishPresentation;
+        private void finishPresentation() {
             if (actionPresentation != null) {
+                if (visible && isShown() && !starting && homeMenu==null && !tiles.isEmpty() && artFailure.isEmpty()) {
+                    long remaining=actionPresentation.remainingDisplayTime();
+                    if (remaining>0) {
+                        invalidate();
+                        handler.postDelayed(presentationFinished,remaining);
+                        return;
+                    }
+                }
                 android.util.Log.i("EW4Presentation", "finished sequence=" + actionPresentation.sequence);
                 actionPresentation.stop();
             }
@@ -1817,7 +1828,7 @@ public final class MainActivity extends Activity {
                 error(failure.getMessage());
             }
             scheduleAI();
-        };
+        }
         boolean presenting() { return actionPresentation != null; }
         void discardPresentation() {
             if (cameraAnimation != null)
@@ -1862,6 +1873,37 @@ public final class MainActivity extends Activity {
                 }
             });
         }
+        private void updateTiles(JSONArray rows, boolean newMap) throws JSONException {
+            boolean replace = newMap || renderedRows == null || tiles.size() != rows.length();
+            if (!replace && rows == renderedRows) return;
+            ArrayList<int[]> changes = new ArrayList<>();
+            ArrayList<Integer> removed = new ArrayList<>();
+            // DisplaySnapshot keeps unchanged rows immutable across commands. Decode all
+            // changes before publishing so a malformed packet cannot leave half a map.
+            for (int i = 0; i < rows.length(); i++) {
+                JSONArray row = rows.getJSONArray(i);
+                JSONArray previous = replace ? null : renderedRows.getJSONArray(i);
+                if (row == previous) continue;
+                int[] values = new int[row.length()];
+                for (int j = 0; j < values.length; j++) values[j] = row.getInt(j);
+                if (previous != null && previous.getInt(0) != values[0]) removed.add(previous.getInt(0));
+                changes.add(values);
+            }
+            if (replace) tiles.clear();
+            for (int id : removed) tiles.remove(id);
+            if (replace || !removed.isEmpty()) background.invalidate();
+            for (int[] tile : changes) {
+                int[] old = tiles.put(tile[0], tile);
+                if (old == null || old[2] != tile[2] || old[9] != tile[9] || old[10] != tile[10] ||
+                    old[21] != tile[21] || old[12] != tile[12] || old[26] != tile[26] ||
+                    old[13] != tile[13] || (old[4] < 0) != (tile[4] < 0)) {
+                    if (old == null || tile[9] >= 0 || old[9] >= 0 || areaNames.has(Integer.toString(tile[0])))
+                        background.invalidate();
+                    else background.invalidateFieldTile(tile[0],width);
+                }
+            }
+            renderedRows = rows;
+        }
         void update(JSONObject data, boolean newMap) throws JSONException {
             JSONObject nextCountries = data.getJSONObject("visualCountries");
             JSONObject nextAreaNames = art.areaNames(data.getString("session"));
@@ -1883,22 +1925,7 @@ public final class MainActivity extends Activity {
             JSONArray b = data.getJSONArray("bounds");
             for (int i = 0; i < 4; i++)
                 bounds[i] = b.getInt(i);
-            TreeMap<Integer, int[]> nextTiles = new TreeMap<>();
-            JSONArray values = data.getJSONArray("tiles");
-            if (tiles.size() != values.length()) background.invalidate();
-            for (int i = 0; i < values.length(); i++) {
-                JSONArray a = values.getJSONArray(i);
-                int[] t = new int[a.length()];
-                for (int j = 0; j < t.length; j++)
-                    t[j] = a.getInt(j);
-                int[] previous = tiles.get(t[0]);
-                // The background consumes ownership, building kind/level and
-                // capital identity. Units, selection and prompts are overlays.
-                if (previous == null || previous[2] != t[2] || previous[9] != t[9] ||
-                    previous[10] != t[10] || previous[21] != t[21] || previous[12]!=t[12] || previous[26]!=t[26] || previous[13]!=t[13] || (previous[4]<0)!=(t[4]<0)) background.invalidate();
-                nextTiles.put(t[0], t);
-            }
-            tiles = nextTiles;
+            updateTiles(data.getJSONArray("tiles"), newMap);
             keyLeft=Integer.MIN_VALUE;
             moves.clear();
             targets.clear();

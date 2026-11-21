@@ -42,9 +42,12 @@ final class DisplaySnapshot {
             if (tiles == null || base != revision || count != tiles.length() ||
                 !session.equals(nextSession) || width != nextWidth)
                 throw new JSONException("Display tile baseline mismatch");
-            next = new JSONArray();
-            for (int i = 0; i < count; i++) next.put(tiles.getJSONArray(i));
             JSONArray updates = data.getJSONArray("tileUpdates");
+            next = tiles;
+            if (updates.length() != 0) {
+                next = new JSONArray();
+                for (int i = 0; i < count; i++) next.put(tiles.getJSONArray(i));
+            }
             int previousIndex = -1;
             for (int i = 0; i < updates.length(); i++) {
                 JSONArray update = updates.getJSONArray(i);

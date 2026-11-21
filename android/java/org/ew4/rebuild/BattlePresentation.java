@@ -25,6 +25,8 @@ final class BattlePresentation {
     private final FieldMotion.Track track;
     private final FieldMotion.Shot shot, returnShot;
     private final long launch, counterLaunch;
+    private final long endTime;
+    private long deferredTime;
     private final Paint marks=new Paint(Paint.ANTI_ALIAS_FLAG);
     private float roll;
     private final FieldMotion.Pennant pennant=new FieldMotion.Pennant();
@@ -81,6 +83,7 @@ final class BattlePresentation {
             : Math.max(Math.max(total(actorClips),attackTime+Math.max(counterTime,total(receiverClips))),effects.duration)+650;
         duration = cameraDelay + Math.max(1, (long)Math.ceil(animationDuration / rate));
         started = SystemClock.uptimeMillis() + cameraDelay;
+        endTime = started + duration - cameraDelay;
         android.util.Log.i("EW4Presentation", "started sequence=" + sequence + " duration=" + duration + " rate=" + rate);
     }
 
@@ -95,6 +98,12 @@ final class BattlePresentation {
             audio.stop();
     }
     boolean replaces(int tile) { return tile == source || tile == target; }
+    long remainingDisplayTime() {
+        long remaining=endTime+(long)Math.ceil(deferredTime/(double)rate)-SystemClock.uptimeMillis();
+        if ((shot!=null && !shot.arrived) || (returnShot!=null && !returnShot.arrived))
+            return Math.max(24,remaining);
+        return Math.max(0,remaining);
+    }
     private float x(int tile) { return BattlefieldArt.worldX(tile, width); }
     private float y(int tile) { return BattlefieldArt.worldY(tile, width); }
 
@@ -156,7 +165,12 @@ final class BattlePresentation {
                          playerCountry, playerGroup);
             return;
         }
-        long elapsed = Math.max(0, (long)((now - started) * rate));
+        long requested=Math.max(0,(long)((now-started)*rate)-deferredTime);
+        long elapsed=shot==null ? requested : shot.drawableTime(requested,launch);
+        if (returnShot!=null) elapsed=returnShot.drawableTime(elapsed,attackTime+counterLaunch);
+        // Preserve a visible flight and impact across slow frames. Units, effects,
+        // damage text and the answering shot all follow this presentation clock.
+        deferredTime+=requested-elapsed;
         if (moving) {
             float step = Math.min(path.length-1, elapsed/180f);
             int index = Math.min(path.length-2,(int)step);
