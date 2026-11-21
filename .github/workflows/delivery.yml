@@ -93,7 +93,14 @@ jobs:
             -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 3072 > device/emulator.log 2>&1 &
           serial=emulator-5554
           emulator_pid=$!
-          trap 'timeout 5 adb -s "$serial" logcat -d -b crash > device/crash.log || true; timeout 5 adb -s "$serial" emu kill || true' EXIT
+          close_device() {
+            if [[ $? -ne 0 ]]; then
+              timeout 5 adb -s "$serial" exec-out screencap -p > device/failure.png || true
+            fi
+            timeout 5 adb -s "$serial" logcat -d -b crash > device/crash.log || true
+            timeout 5 adb -s "$serial" emu kill || true
+          }
+          trap close_device EXIT
           deadline=$((SECONDS + 240))
           until [[ "$(timeout 4 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
             if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
