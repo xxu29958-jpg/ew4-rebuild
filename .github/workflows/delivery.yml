@@ -68,8 +68,8 @@ jobs:
       - name: Play all 32 openings from the candidate
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEW4_TACTICAL_ASSETS="$PWD/qualification"
-          cmake --build build --target tactical-conquest-test --parallel 4
-          ctest --test-dir build -R '^tactical-(world-openings|opening-menu)$' --no-tests=error --output-on-failure --timeout 540 --output-junit "$PWD/delivery/openings.xml"
+          cmake --build build --target tactical-conquest-test ew4-playthrough --parallel 4
+          ctest --test-dir build -R '^tactical-(world-openings|opening-menu|front-replay)$' --no-tests=error --output-on-failure --timeout 540 --output-junit "$PWD/delivery/openings.xml"
           printf '%s\n' "main=$GITHUB_SHA" "source=${CANDIDATE#candidate-}" "run=$GITHUB_RUN_ID" > delivery/build.txt
       - name: Install the signed APK and cold-resume a player save
         timeout-minutes: 15
@@ -113,6 +113,7 @@ jobs:
           adb -s "$serial" shell wm dismiss-keyguard
           adb -s "$serial" shell settings put secure immersive_mode_confirmations confirmed
           python3 tests/android_delivery_opening.py "$serial" delivery/ew4-independent-dev.apk device
+          build/ew4-playthrough compare-world-saves qualification device/saved.ew4save device/loaded.ew4save
           cp device/opening.png device/resumed.png delivery/
       - name: Keep device failure evidence
         if: failure() && hashFiles('device/**') != ''

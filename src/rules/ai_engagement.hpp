@@ -8,6 +8,6 @@ namespace ew4::rules {
 // A local combat, objective or recovery decision. Without an engagement the
 // caller continues the original long-range and transport planner.
 std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                                        int country, AiSearchBounds bounds, const AiUnitRequest& request);
+                                        int country, AiSearchBounds bounds, const AiUnitRequest& request, const FrontOrder* order = nullptr);
 
 } // namespace ew4::rules

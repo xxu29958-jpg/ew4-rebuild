@@ -5,9 +5,9 @@
 
 namespace ew4::rules {
 
-enum class AiPolicy { classic, enhanced };
+enum class AiPolicy { classic, enhanced, local }; // local preserves the pre-front enhanced planner for experiments.
 inline bool uses_enhanced_ai(AiPolicy policy, int game_mode) {
-    return policy == AiPolicy::enhanced && (game_mode == 1 || game_mode == 2);
+    return policy != AiPolicy::classic && (game_mode == 1 || game_mode == 2);
 }
 
 std::optional<AiPlan> plan_ai_commander(const CombatSnapshot& position, const CombatDefinitions& definitions,

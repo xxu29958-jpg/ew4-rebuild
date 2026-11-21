@@ -2,6 +2,10 @@
 #include "runtime/game_state.hpp"
 
 namespace ew4::runtime {
+// Submit or settle one computer decision through the same queued path for
+// Android and headless play. The caller handles elimination prompts first.
+rules::AiTickResult advance_computer_play(GameState& game, const rules::CombatDefinitions& definitions,
+                                         rules::AiPolicy policy);
 std::string commander_quote_text_key(const rules::CommanderQuoteRequest& quote);
 // Normal battle updates report one eliminated country before the next AI
 // action, including idle human turns. The caller saves before publishing.

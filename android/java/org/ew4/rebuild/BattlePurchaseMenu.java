@@ -13,6 +13,7 @@ import org.json.*;
 final class BattlePurchaseMenu extends Dialog {
     private interface Drawing { void draw(Canvas canvas) throws Exception; }
     private final BattlefieldArt art;
+    private final FieldChrome chrome = new FieldChrome();
     private final MainActivity owner;
     private final float scale;
     private final String group;
@@ -116,6 +117,25 @@ final class BattlePurchaseMenu extends Dialog {
         return null;
     }
     private JSONArray currentQuote() { return rowCards.isEmpty() ? null : quote(rowCards.get(selected) + grades[selected]); }
+
+    static String budget(JSONObject state, JSONArray quote) {
+        if (quote == null) return "此地无法购买";
+        JSONObject forecast = quote.optJSONObject(quote.length()-1);
+        if (forecast == null) return "未取得报价";
+        if (quote.optInt(6) != 0) {
+            JSONArray balance = forecast.optJSONArray("remaining");
+            return "购后 金 " + balance.optInt(0) + " · 工 " + balance.optInt(1) + " · 粮 " + balance.optInt(2);
+        }
+        ArrayList<String> reasons = new ArrayList<>();
+        String[] keys = {"money", "industry", "food"}, names = {"金币", "工业", "粮食"};
+        for (int i=0; i<keys.length; i++) {
+            int missing = quote.optInt(3+i) - state.optInt(keys[i]);
+            if (missing > 0) reasons.add(names[i] + "差 " + missing);
+        }
+        int cooldown = forecast.optInt("cooldown");
+        if (cooldown > 0) reasons.add("冷却 " + cooldown + " 回合");
+        return reasons.isEmpty() ? "暂不可购买" : android.text.TextUtils.join(" · ", reasons);
+    }
     private void select(int row) {
         if (busy) return;
         if (selected == row) {
@@ -152,7 +172,10 @@ final class BattlePurchaseMenu extends Dialog {
             }
             rows.get(i).invalidate();
         }
-        if (confirm != null) confirm.setEnabled(!busy && currentQuote() != null && currentQuote().optInt(6) != 0);
+        if (confirm != null) {
+            confirm.setEnabled(!busy && currentQuote() != null && currentQuote().optInt(6) != 0);
+            panel.getChildAt(0).setContentDescription(budget(state,currentQuote()));
+        }
         panel.getChildAt(0).invalidate();
     }
     private String tradeLabel(JSONArray q) {
@@ -188,10 +211,12 @@ final class BattlePurchaseMenu extends Dialog {
         art.text(c, "font_text_2", name,
             descriptionX + (width - 2 - descriptionX - art.textWidth("font_text_2", name)) / 2, top + 3, Color.DKGRAY);
         int clip = c.save();
-        c.clipRect(descriptionX + 2, top + 19, width - 4, height - 5);
+        c.clipRect(descriptionX + 2, top + 19, width - 4, height - 22);
         art.text(c, art.textLayout("font_text_1", definition.optString("description"), width - descriptionX - 6),
             descriptionX + 2, top + 19, Color.DKGRAY);
         c.restoreToCount(clip);
+        String cost = budget(state, q);
+        chrome.text(c,cost,descriptionX+5,height-8,11,FieldChrome.INK,false);
         if (width > 400) {
             art.uiBox(c, "common_lineframe_bold.png", new RectF(2, 109, 154, 181), 3);
             if (q != null && q.length() >= 13) {

@@ -81,7 +81,8 @@ final class BattleHud extends FrameLayout {
         confirm.setEnabled(!locked && previewCard >= 0 && quote.optInt(6) != 0);
         if (previewCard >= 0)
             confirm.setContentDescription("确认" + (previewCard == 44 ? "建筑升级" : previewCard == 45 ? "训练" : "运输船") +
-                " 金币 " + quote.optInt(3) + " 工业 " + quote.optInt(4) + " 粮食 " + quote.optInt(5));
+                " 金币 " + quote.optInt(3) + " 工业 " + quote.optInt(4) + " 粮食 " + quote.optInt(5)
+                + " " + BattlePurchaseMenu.budget(state,quote));
         for (Icon icon : dock) {
             String action = (String) icon.getTag();
             boolean replace = previewCard == 44 && action.equals("upgrade") || previewCard == 45 && action.equals("training") ||
@@ -227,6 +228,7 @@ final class BattleHud extends FrameLayout {
                                            " 金币 " + data.optInt("money") + " 工业 " + data.optInt("industry") +
                                            " 粮食 " + data.optInt("food") + (ai ? " 敌军行动中" : " 玩家回合") +
                                            (orderHint.isEmpty() ? "" : " "+orderHint)
+                                           + (data.has("priorityStatus") ? " 重点 " + data.optString("priorityStatus") : "")
                                      : "选择关卡开始游戏");
         requestLayout();
         invalidate();
@@ -281,6 +283,11 @@ final class BattleHud extends FrameLayout {
                 chrome.text(canvas,Integer.toString(state.optInt(key)),text.getInt("x"),17,13,FieldChrome.PAPER,false);
             }
             countryLegend(canvas);
+            if (state.has("priorityStatus")) {
+                String goal = "重点 " + state.getString("priorityStatus");
+                chrome.panel(canvas,1,99,Math.min(228,goal.length()*12+12),19,false);
+                chrome.text(canvas,goal,6,113,11.5f,FieldChrome.PAPER,false);
+            }
             JSONArray tileInfo = state.optJSONArray("tileInfo");
             if (tileInfo != null) {
                 chrome.panel(canvas,1,31,108,47,false);
@@ -316,6 +323,9 @@ final class BattleHud extends FrameLayout {
                     state.optInt(quote.optInt(5) > 0 ? "food" : "industry") >= secondary ? Color.DKGRAY : Color.RED);
                 art.uiImage(canvas, "common_line_hor.png", new RectF(14, 28, 82, 29));
                 canvas.restoreToCount(preview);
+                String balance = BattlePurchaseMenu.budget(state,quote);
+                chrome.panel(canvas,1,119,balance.length()*10+10,18,true);
+                chrome.text(canvas,balance,5,132,11,FieldChrome.INK,false);
             }
             if (state.optBoolean("ai")) {
                 String text = state.optString("country") + (aiPaused ? "  暂停" : "  >>>");

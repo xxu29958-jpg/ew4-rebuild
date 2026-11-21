@@ -416,7 +416,12 @@ public final class MainActivity extends Activity {
         if (action.equals("operations")) {
             try {
                 if(battleAtlasData==null)battleAtlasData=new JSONObject(readTextAsset("global/operations/live.json"));
-                new BattleAtlas(this,battleAtlasData,labels.getJSONObject("commanders"),map.tiles,map.playerCountry,map.playerGroup,map::focusTile);
+                new BattleAtlas(this,battleAtlasData,labels.getJSONObject("commanders"),map.tiles,map.playerCountry,map.playerGroup,
+                    snapshot.optJSONArray("fronts"),map.areaNames,map::focusTile, tile -> {
+                        getPreferences(0).edit().putInt("priority:" + snapshot.optString("slot"), tile).apply();
+                        renderAfterMessage();
+                        if (tile >= 0) map.focusTile(tile);
+                    });
             } catch(Exception failure){error("战区图无法打开："+failure.getMessage());}
         } else if (action.equals("pause"))
             showBattleMenu();
@@ -797,6 +802,16 @@ public final class MainActivity extends Activity {
                        next.getInt("money") + "　工业 " + next.getInt("industry") + "　粮食 " +
                        next.getInt("food") + (next.getBoolean("ai") ? "　敌军行动中" : "　玩家回合"));
         map.update(next, reentered || !previous.equals(next.optString("session", lastSlot)));
+        if (worldMenu != null && WorldConquestMenu.isWorld(next.getString("session"))) {
+            int id = getPreferences(0).getInt("priority:" + lastSlot, -1);
+            JSONObject goal = id < 0 ? null : WorldConquestMenu.priorityGoal(worldMenu.goals(map.playerCountry), id);
+            if (goal != null) {
+                String status = goal.getString("name") + " · " + WorldConquestMenu.control(map.tiles.get(id), map.playerCountry, map.playerGroup);
+                next.put("priorityStatus", status);
+            } else {
+                next.remove("priorityStatus");
+            }
+        }
         if (audio != null && !starting && homeMenu == null)
             audio.scene(next.optString("session", lastSlot), next.optInt("ended", -1),
                         next.optString("music"), next.optLong("musicSequence"));
@@ -829,7 +844,9 @@ public final class MainActivity extends Activity {
                 shownResult = session;
                 boolean won = next.getInt("ended") == 1;
                 GameDialog.message(this, map.art, tutorialScale(), won ? "征服胜利" : "征服战败",
-                        "1805 世界征服 · 第 " + next.optInt("round") + " 回合", "返回主菜单", this::showMainMenu, null);
+                        "第 " + next.optInt("round") + " 回合 · " + BattleMessage.mission(next)
+                        + (next.has("priorityStatus") ? "\n重点 " + next.optString("priorityStatus") : ""),
+                        "返回主菜单", this::showMainMenu, null);
                 return;
             }
             if (result != null) {
@@ -1299,17 +1316,19 @@ public final class MainActivity extends Activity {
     }
     private void showWorldConquest(ScenarioMenu menu) {
         try {
-            menu.worldCountries(worldMenu, (country, domination) -> {
+            menu.worldCountries(worldMenu, (country, domination, priority) -> {
                 aiPaused = false;
                 submit(() -> nativeStartMode(WorldConquestMenu.SCENARIO, country, false, domination), true, () -> {
                     String label = worldMenu.openings.optJSONObject(country).optString("label");
                     String title = label.split(" · ")[0] + (domination ? " · 全图" : " · 战区");
-                    getPreferences(0).edit().putString(snapshot.optString("slot"), title).apply();
+                    String slot = snapshot.optString("slot");
+                    getPreferences(0).edit().putString(slot, title).putInt("priority:" + slot, priority).apply();
                     menu.dismiss();
                     handler.post(() -> {
                         aiPaused = false;
                         if (hud != null) hud.setPaused(false);
                         renderAfterMessage();
+                        if (priority >= 0) map.focusTile(priority);
                     });
                 });
             }, () -> worldMenu.savedGames(this,map.art,tutorialScale(),slot -> {

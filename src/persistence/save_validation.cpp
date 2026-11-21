@@ -42,8 +42,20 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
             "Save grid dimensions exceed supported limits");
     validate_territory_order(p);
     require_save_state(!p.countries.empty() && p.countries.size() <= 256, "Invalid saved country count");
+    std::set<int> centers;
+    for (int tile : s.battle.command_centers)
+        require_save_state(tile >= 0 && tile < p.grid.tile_count() && centers.insert(tile).second,
+                           "Invalid strategic theater center");
     int ordinal = 0;
     for (const auto &[id, country] : p.countries) {
+        const auto& order = country.front;
+        require_save_state(order.reviewed_round >= order.issued_round && order.issued_round >= 0 &&
+            order.reviewed_round <= s.battle.round && order.approach >= -1 && order.stalled >= 0 &&
+            order.stalled <= order.reviewed_round && order.target >= -1 && order.target < p.grid.tile_count() &&
+            (order.target < 0 ? order.sector == -1 : order.sector >= 0 &&
+             static_cast<std::size_t>(order.sector) < s.battle.command_centers.size()) &&
+            (order.mission == FrontMission::advance || order.mission == FrontMission::defend ||
+             order.mission == FrontMission::regroup), "Invalid saved theater order");
         require_save_state(id == ordinal++, "Saved countries must retain record order");
         require_save_state(std::isfinite(country.defense_bonus) && std::isfinite(country.income_multiplier),
                 "Non-finite country value");

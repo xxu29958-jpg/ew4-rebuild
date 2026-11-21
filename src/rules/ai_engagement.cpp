@@ -36,11 +36,12 @@ int hostile_fire_lanes(const HexGrid& grid, int tile, const std::vector<NearbyEn
 } // namespace
 
 std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                                        int country, AiSearchBounds bounds, const AiUnitRequest& request) {
+                                        int country, AiSearchBounds bounds, const AiUnitRequest& request, const FrontOrder* order) {
     const int source = request.source;
     const auto& origin = position.tiles.at(source);
     const auto& unit = origin.unit.value();
     const auto& owner = position.countries.at(country);
+    const bool directed = order && !reserve_ai_garrison(position,definitions,source);
     const bool can_move = permits(request, AiCategory::tactical_move);
     const bool can_attack = permits(request, AiCategory::attack) && unit.morale != -3;
     const bool can_wait = permits(request, AiCategory::wait);
@@ -106,6 +107,14 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             else if (tile.country == country)
                 position_gain = threatened_objective(position, definitions, landing);
             position_gain -= guard_value;
+            if (directed) {
+                const int before = position.grid.distance(source,order->target);
+                const int after = position.grid.distance(landing,order->target);
+                // Nearby units converge. Distant garrisons and unrelated overseas commands keep local initiative.
+                if (before <= 22 && after < before)
+                    position_gain += (before-after) * (order->mission == FrontMission::defend ? 14 : 10);
+                if (before <= 6 && after > before) position_gain -= 10*(after-before);
+            }
             if (earns_income) {
                 const bool will_own = tile.country == country || !tile.country || hostile(owner.relationship_group, group);
                 const int income_there = will_own ? garrison_income(tile, unit, owner, definitions) : 0;

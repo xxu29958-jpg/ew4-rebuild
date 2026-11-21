@@ -57,6 +57,13 @@ bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& def
     throw std::invalid_argument("Unclassified card kind");
 }
 
+ResourceAmounts balance_after_card(ResourceAmounts balance, int card, const ResourceAmounts& cost) {
+    balance.money = adjust_resource_balance(balance.money, -cost.money);
+    if (card == 45) balance.food = adjust_resource_balance(balance.food, -cost.food);
+    else balance.industry = adjust_resource_balance(balance.industry, -cost.industry);
+    return balance;
+}
+
 bool can_play_card(const CombatSnapshot& position, const CombatDefinitions& definitions,
                    int country, int card, int target) {
     return can_place_card(position, definitions, country, card, target)
@@ -118,9 +125,7 @@ CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatD
     } else {
         throw std::invalid_argument("Unclassified card purchase effect");
     }
-    owner.resources.money = adjust_resource_balance(owner.resources.money, -cost.money);
-    if (card_id == 45) owner.resources.food = adjust_resource_balance(owner.resources.food, -cost.food);
-    else owner.resources.industry = adjust_resource_balance(owner.resources.industry, -cost.industry);
+    owner.resources = balance_after_card(owner.resources, card_id, cost);
     position = std::move(changed);
     return {true, cost, recruited};
 }

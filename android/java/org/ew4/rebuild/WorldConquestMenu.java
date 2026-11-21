@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.function.Consumer;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 import org.json.JSONException;
 
 final class WorldConquestMenu {
@@ -29,9 +30,28 @@ final class WorldConquestMenu {
         return session.startsWith(SCENARIO + "-");
     }
 
-    interface OpeningAction { void start(int country, boolean domination); }
+    interface OpeningAction { void start(int country, boolean domination, int priority); }
 
-    void draw(Canvas canvas, BattlefieldArt art, int country) throws Exception {
+    JSONArray goals(int country) throws JSONException {
+        return openings.getJSONObject(country).getJSONArray("objectives");
+    }
+
+    static JSONObject priorityGoal(JSONArray goals, int tile) throws JSONException {
+        for (int i = 0; i < goals.length(); i++) {
+            JSONObject goal = goals.getJSONObject(i);
+            if (goal.getInt("tile") == tile) return goal;
+        }
+        return null;
+    }
+
+    static String control(int[] tile, int player, int group) {
+        if (tile == null) return "归属未知";
+        if (tile[2] == player) return "本国控制";
+        if (tile[2] < 0) return "中立";
+        return tile[3] == group ? "友军控制" : "敌军控制";
+    }
+
+    void draw(Canvas canvas, BattlefieldArt art, int country, int priority) throws Exception {
         canvas.drawColor(WorldAtlasArt.PAPER);
         atlas.fill(canvas,4,26,476,246,WorldAtlasArt.EDGE);
         chart.draw(canvas,country);
@@ -69,7 +89,10 @@ final class WorldConquestMenu {
             java.util.ArrayList<String> names = new java.util.ArrayList<>();
             for (int i=0; i<targets.length(); i++) {
                 org.json.JSONObject target = targets.getJSONObject(i);
-                if (target.getBoolean("defend") == defend) names.add(target.getString("name"));
+                if (target.getBoolean("defend") == defend) {
+                    String name = target.getString("name");
+                    names.add(target.getInt("tile") == priority ? "★" + name : name);
+                }
             }
             type.setColor(defend ? CampaignOperationsMap.DEFEND : CampaignOperationsMap.CAPTURE);
             canvas.drawCircle(left+3,307.5f,2.3f,type);

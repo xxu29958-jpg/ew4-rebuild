@@ -229,6 +229,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         if (a.version >= 8) a(s.headquarters_deployment_capacity);
         else if constexpr (std::is_same_v<Archive, Reader>) s.headquarters_deployment_capacity.reset();
         if (a.version >= 10) a(s.last_food_paid);
+        if (a.version >= 11) a(s.front.mission,s.front.target,s.front.sector,s.front.issued_round,s.front.reviewed_round,s.front.approach,s.front.stalled);
     }
     else if constexpr (std::is_same_v<V, ConstructionSnapshot>)
         a(s.type, s.level, s.capital_id, s.used, s.facility);
@@ -246,10 +247,11 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         a(s.commander, s.money, s.industry, s.medals, s.available_round);
     else if constexpr (std::is_same_v<V, TavernSnapshot>)
         a(s.tile, s.offers, s.count);
-    else if constexpr (std::is_same_v<V, BattleRulesContext>)
+    else if constexpr (std::is_same_v<V, BattleRulesContext>) {
         a(s.game_mode, s.round, s.round_limit, s.victory_mode, s.player_won, s.events, s.collected_medals,
           s.taverns);
-    else if constexpr (std::is_same_v<V, BattleTurnCursor>) {
+        if (a.version >= 11) a(s.command_centers);
+    } else if constexpr (std::is_same_v<V, BattleTurnCursor>) {
         a(s.current_country, s.prompt, s.dialogue);
         if (a.version >= 3)
             a(s.eliminated_country);
@@ -431,7 +433,9 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 15)
+    if (version >= 16)
+        battle_schema = 11;
+    else if (version >= 15)
         battle_schema = 10;
     else if (version >= 13)
         battle_schema = 8;

@@ -1,3 +1,4 @@
+#include <sstream>
 #include "runtime/new_game.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/morale.hpp"
@@ -63,9 +64,29 @@ bool restore_initial_battle_content(GameState& game, const reference::BattleData
     }
     return true;
 }
-std::string select_battle_music(GameState &game) {
-    return "battle" + std::to_string(game.platform_random.draw(4) + 1) + ".mp3";
+static std::string battle_music(rules::PlatformRandom& random) {
+    return "battle" + std::to_string(random.draw(4) + 1) + ".mp3";
 }
+std::string resumed_world_music(const GameState& game) {
+    auto visual = game.platform_random;
+    return battle_music(visual);
+}
+std::string select_battle_music(GameState &game) {
+    return battle_music(game.platform_random);
+}
+void prepare_world_command(GameState& state, std::string_view centers) {
+    std::istringstream input{std::string(centers)};
+    std::vector<int> result;
+    for (int tile; input >> tile;) {
+        if (tile < 0 || tile >= state.position.grid.tile_count() ||
+            std::find(result.begin(),result.end(),tile) != result.end())
+            throw std::invalid_argument("Invalid 1805 theater center");
+        result.push_back(tile);
+    }
+    if (!input.eof() || result.size() != 19) throw std::invalid_argument("Expected the 19 world theaters");
+    state.battle.command_centers = std::move(result);
+}
+
 void prepare_battle_entry_random(GameState &game) {
     game.platform_random.draw(24);
     const auto seed = static_cast<std::uint32_t>(game.platform_random.next());

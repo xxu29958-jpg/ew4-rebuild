@@ -3,8 +3,11 @@
 #include "content/combat_position.hpp"
 #include "runtime/campaign_technology.hpp"
 #include "runtime/game_state.hpp"
+#include <string_view>
 
 namespace ew4::runtime {
+std::string resumed_world_music(const GameState& game);
+void prepare_world_command(GameState& state, std::string_view centers);
 struct GameRandom {
     rules::BattleRandom battle;
     rules::PlatformRandom platform;

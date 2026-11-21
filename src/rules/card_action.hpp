@@ -16,6 +16,7 @@ struct CardPurchaseResult {
     ResourceAmounts cost{}; // Quoted price; original setters separately clamp stored balances.
     bool recruited = false;
 };
+ResourceAmounts balance_after_card(ResourceAmounts balance, int card, const ResourceAmounts& cost);
 
 // Settled purchase effects, matching original 58ff0 with instantaneous creation.
 // Submitted commands recheck resources and placement, but the original does NOT

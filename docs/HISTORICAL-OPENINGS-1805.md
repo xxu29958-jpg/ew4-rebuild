@@ -135,3 +135,9 @@
 - [Reba 等论文，地域收录及观测年份的缺口](https://pmc.ncbi.nlm.nih.gov/articles/PMC4896125/)
 - [以资源流和反馈观察规则效果](https://cdn.aaai.org/ojs/12477/12477-52-16005-1-2-20201228.pdf)
 - [Jaffe 等，用受限行为与标准玩法比较机制的作用](https://ojs.aaai.org/index.php/AIIDE/article/view/12513)
+
+## 从国力差异到可玩的选择
+
+海地可以先征步兵争夺邻近据点，也可以为港口留钱，较早造船。英国可以先保卫伦敦，也可追踪加的斯；战区夺旗和全图灭国各有自己的终局。购买前给出结余与短缺，战区图和回合报告反映已结算的归属。玩家能在下一道命令前看见上一步的代价。机制、局势变化和玩家感受应逐层检验。先记录决策造成的局势差异，再观察人类玩家能否读懂、预判与反制。[Hunicke、LeBlanc 与 Zubek，MDA](https://users.cs.northwestern.edu/~hunicke/pubs/MDA.pdf) · [Sweetser 与 Wyeth，GameFlow](https://doi.org/10.1145/1077246.1077253)
+
+同局面对照可以交换双方电脑策略，记录同一城市多次易手、各国所余兵力和财政、连续没有城池失守的回合数。此前的海地实验还限制了前三回合的购买次序。这两种比较能回答不同问题，仍需由真人尝试相同开局来检验可读性与可玩性。[Jaffe 等，分析限制策略对游戏平衡的影响](https://ojs.aaai.org/index.php/AIIDE/article/view/12513)
