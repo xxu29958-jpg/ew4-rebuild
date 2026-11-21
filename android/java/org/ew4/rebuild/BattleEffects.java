@@ -26,12 +26,13 @@ final class BattleEffects {
         this.sequence = sequence;
     }
 
-    void add(int[] unit, String nation, int width, long start) throws JSONException, IOException {
+    long add(int[] unit, String nation, int width, long start) throws JSONException, IOException {
         scale=art.tacticalOcean(width)?BattlefieldArt.WORLD_FORMATION_SCALE:1;
         JSONArray timeline = art.effectTimeline(unit, nation);
         float[] anchor = art.effectAnchor(unit, nation);
         long originalDuration = art.originalEffectDuration();
         Random random = new Random(sequence * 1000003L + unit[0]);
+        long firstCue = Long.MAX_VALUE;
         for (int i = 0; i < timeline.length(); i++) {
             JSONObject event = timeline.getJSONObject(i);
             Cue cue = new Cue();
@@ -42,6 +43,7 @@ final class BattleEffects {
             cue.y = anchor[1] + (float)event.getDouble("y");
             cue.sound = event.getString("sound");
             String effect = event.getString("name");
+            if (!effect.isEmpty() || !cue.sound.isEmpty()) firstCue=Math.min(firstCue,cue.at-start);
             if (!effect.isEmpty() && originalDuration > 0) {
                 cue.originalDuration = originalDuration;
                 duration = Math.max(duration, cue.at + originalDuration);
@@ -71,6 +73,7 @@ final class BattleEffects {
             cues.add(cue);
         }
         Log.i("EW4Effects", "sequence=" + sequence + " tile=" + unit[0] + " cues=" + timeline.length());
+        return firstCue == Long.MAX_VALUE ? 0 : firstCue;
     }
 
     void draw(Canvas canvas, long elapsed) throws JSONException, IOException {

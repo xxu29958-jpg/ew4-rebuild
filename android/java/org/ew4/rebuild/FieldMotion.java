@@ -1,0 +1,122 @@
+package org.ew4.rebuild;
+
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import org.json.*;
+
+/** Screen coordinates sampled from an already committed map command. */
+final class FieldMotion {
+    static final class Track {
+        private final float[] x, y, roll;
+        Track(JSONArray data) throws JSONException {
+            if (data.length()<2) throw new JSONException("Incomplete movement track");
+            x=new float[data.length()]; y=new float[x.length]; roll=new float[x.length];
+            for (int i=0;i<x.length;i++) {
+                JSONArray point=data.getJSONArray(i);
+                x[i]=(float)point.getDouble(0);
+                y[i]=(float)point.getDouble(1);
+                roll[i]=(float)point.getDouble(2);
+            }
+        }
+        private float sample(float[] data,float phase) {
+            float at=Math.max(0,Math.min(1,phase))*(data.length-1);
+            int i=Math.min(data.length-2,(int)at);
+            return data[i]+(data[i+1]-data[i])*(at-i);
+        }
+        float x(float f) {return sample(x,f);}
+        float y(float f) {return sample(y,f);}
+        float roll(float f) {return sample(roll,f);}
+    }
+
+    static final class Shot {
+        final Track track;
+        final int flight;
+        final boolean hit, broadside;
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final long sequence;
+        boolean displayed, arrived;
+        Shot(JSONObject data,long sequence) throws JSONException {
+            this.sequence=sequence;
+            track=new Track(data.getJSONArray("track"));
+            flight=data.getInt("flight");
+            hit=data.getBoolean("hit");
+            broadside=data.getBoolean("broadside");
+        }
+        void draw(Canvas c,long age,boolean water) {
+            if (age<0 || age>flight+260) return;
+            float f=Math.min(1,(float)age/flight);
+            float x=track.x(f), y=track.y(f);
+            if (age<flight) {
+                float tail=Math.max(0,f-.065f);
+                paint.setColor(0xb8e4c18a);
+                paint.setStrokeWidth(1.8f);
+                c.drawLine(track.x(tail),track.y(tail),x,y,paint);
+                paint.setColor(0xff392d21);
+                c.drawCircle(x,y,2.5f,paint);
+                if (!displayed) {
+                    android.util.Log.i("EW4Presentation","projectile sequence="+sequence+" frame="+age+" flight="+flight);
+                    displayed=true;
+                }
+                if (broadside) {
+                    float spread=3.5f*(float)Math.sin(Math.PI*f);
+                    c.drawCircle(x-spread,y+spread,1.5f,paint);
+                    c.drawCircle(x+spread,y+spread,1.5f,paint);
+                }
+                return;
+            }
+            float decay=1-(age-flight)/260f;
+            paint.setColor(water ? 0xffe3f4f6 : hit ? 0xffffbd71 : 0xffbba681);
+            paint.setAlpha((int)(180*decay));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1+2*decay);
+            c.drawCircle(x,y,3+10*(1-decay),paint);
+            paint.setStyle(Paint.Style.FILL);
+            if (!arrived) {
+                android.util.Log.i("EW4Presentation","impact sequence="+sequence+" age="+age+" hit="+hit);
+                arrived=true;
+            }
+        }
+    }
+    static float spring(long age) {
+        if (age < 0 || age > 510) return 0;
+        double phase=age/80.0;
+        return (float)(Math.exp(-.72*phase)*Math.sin(1.85*phase));
+    }
+    // A four-point cloth strip. Fixed visual ticks give the same folds when
+    // frames are skipped. The pole and all displacements stay in sprite space.
+    static final class Pennant {
+        final float[] x={0,-3,-6,-9}, y={0,0,0,0}, oldX=x.clone(), oldY=y.clone();
+        final android.graphics.Path cloth=new android.graphics.Path();
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        long tick;
+        void draw(Canvas canvas,long elapsed,float roll,int facing,int color) {
+            long target=elapsed/20;
+            if (target-tick>32) tick=target-32;
+            while (tick<target) {
+                ++tick;
+                for (int i=1;i<x.length;i++) {
+                    float px=x[i],py=y[i];
+                    x[i]+=(px-oldX[i])*.86f-.38f;
+                    y[i]+=(py-oldY[i])*.86f+(float)Math.sin(tick*.31f-i*.8f)*.36f+roll*.012f;
+                    oldX[i]=px;oldY[i]=py;
+                }
+                for (int i=1;i<x.length;i++) {
+                    float dx=x[i]-x[i-1],dy=y[i]-y[i-1];
+                    float length=(float)Math.hypot(dx,dy);
+                    if (length>.001f) {x[i]=x[i-1]+dx*3/length;y[i]=y[i-1]+dy*3/length;}
+                }
+            }
+            int save=canvas.save();
+            canvas.scale(facing,1);
+            canvas.translate(-3,-26);
+            paint.setColor(0xff62482e);paint.setStrokeWidth(1.2f);
+            canvas.drawLine(0,0,0,10,paint);
+            cloth.rewind();cloth.moveTo(0,0);
+            for (int i=1;i<x.length;i++) cloth.lineTo(x[i],y[i]);
+            cloth.lineTo(x[1],y[1]+3.5f);cloth.lineTo(0,4);cloth.close();
+            paint.setColor(color);canvas.drawPath(cloth,paint);
+            canvas.restoreToCount(save);
+        }
+    }
+    private FieldMotion() {}
+}

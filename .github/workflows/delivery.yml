@@ -113,10 +113,12 @@ jobs:
           done
           adb -s "$serial" shell wm dismiss-keyguard
           adb -s "$serial" shell settings put secure immersive_mode_confirmations confirmed
-          python3 tests/android_delivery_opening.py "$serial" delivery/ew4-independent-dev.apk device --supply
+          python3 tests/android_delivery_opening.py "$serial" delivery/ew4-independent-dev.apk device --supply --field-report --expect-motion
           build/ew4-playthrough compare-world-saves qualification device/saved.ew4save device/loaded.ew4save
           build/ew4-playthrough compare-world-saves qualification device/shipment-before.ew4save device/shipment-resumed.ew4save
-          cp device/opening.png device/resumed.png delivery/
+          build/ew4-playthrough compare-world-command qualification device/sail-before.ew4save device/sail-after.ew4save move 13686 13685
+          build/ew4-playthrough compare-world-command qualification device/shot-before.ew4save device/shot-after.ew4save attack 6797 6799
+          cp device/opening.png device/resumed.png device/*-frames.txt device/*-memory.txt device/artillery-log.txt delivery/
       - name: Keep device failure evidence
         if: failure() && hashFiles('device/**') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

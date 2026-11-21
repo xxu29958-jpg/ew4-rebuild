@@ -107,7 +107,7 @@ target_link_libraries(ew4-playthrough PRIVATE ew4_runtime ew4_persistence)
 add_executable(ew4-compare-reference-round tools/compare_reference_round.cpp)
 target_link_libraries(ew4-compare-reference-round PRIVATE ew4_runtime)
 
-add_library(ew4_presentation STATIC src/presentation/bitmap_text.cpp)
+add_library(ew4_presentation STATIC src/presentation/bitmap_text.cpp src/presentation/battle_motion.cpp)
 target_include_directories(ew4_presentation PUBLIC src)
 target_compile_features(ew4_presentation PUBLIC cxx_std_20)
 ew4_strict_warnings(ew4_presentation)
