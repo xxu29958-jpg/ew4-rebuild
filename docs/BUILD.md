@@ -182,3 +182,5 @@ python tools/compare_world_fronts.py EXECUTABLE ASSETS OUTPUT --seats 0 31 --see
 ```
 
 `batch.json` 记录实际可执行文件和数值目录的摘要。逐回合表列出真实新增部队与离开棋盘的部队，后者包括灭国移除。营垒也占用一个部队位置。汇总按玩家席位记录国库、生产、损失和改令次数，超过观察窗口的对局保留为进行中。
+
+每场批量试验的 `endgame.json` 列出最后 50 个实际推演回合中哪些城市反复易手、多少城最后更换了控制国，以及终局没有城市的部队所属国家在此期间实际行军和攻击的次数。可以对已结束的观察目录重新选取窗口，例如 `python tools/world_endgame.py OBSERVATION --window 65`。终局快照可能属于下一回合。缺少灭国标记的早期记录会将存活国数标为 `null`。

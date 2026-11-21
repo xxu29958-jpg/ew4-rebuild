@@ -8,6 +8,7 @@ import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from world_endgame import endgame_report
 
 
 def main():
@@ -57,6 +58,11 @@ def main():
         if result.returncode:
             return [seat, seed, policies, "failed", *[""]*6, trial, *[""]*6]
         end = json.loads(result.stdout.strip().splitlines()[-1])
+        report = endgame_report(folder)
+        if report["observed_steps"] != end["steps"] or report["final_snapshot_round"] != end["round"]:
+            raise ValueError(f"Final game record disagrees with the completed run in {folder}")
+        report["player_won"] = end["player_won"]
+        (folder/"endgame.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
         with (folder/"rounds.tsv").open(encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream,delimiter="\t"))
         seat_rows = [r for r in rows if int(r["seat"]) == seat]
