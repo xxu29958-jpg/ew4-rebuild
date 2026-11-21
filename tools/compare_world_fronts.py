@@ -59,6 +59,8 @@ def main():
             return [seat, seed, policies, "failed", *[""]*6, trial, *[""]*6]
         end = json.loads(result.stdout.strip().splitlines()[-1])
         report = endgame_report(folder)
+        if report["observed_steps"] != end["steps"] or report["final_snapshot_round"] != end["round"]:
+            raise ValueError(f"Final game record disagrees with the completed run in {folder}")
         report["player_won"] = end["player_won"]
         (folder/"endgame.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
         with (folder/"rounds.tsv").open(encoding="utf-8") as stream:

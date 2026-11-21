@@ -16,6 +16,7 @@ def endgame_report(folder, window=50):
         raise ValueError("The observation window must be positive")
     if not (folder / "final.ew4save").is_file():
         raise ValueError(f"Missing final game save in {folder}")
+    steps = int((folder / "steps.txt").read_text(encoding="utf-8").strip())
     played = [int(row["round"]) for row in records(folder / "timing.tsv")]
     if not played:
         raise ValueError(f"No played rounds in {folder}")
@@ -59,6 +60,7 @@ def endgame_report(folder, window=50):
                         "ports": int(row["ports"]), "gold": int(row["gold"]), "food": int(row["food"]),
                         "marches": actions[seat]["marches"], "attacks": actions[seat]["attacks"]})
     return {
+        "observed_steps": steps,
         "first_played_round": first_round, "last_played_round": last_round, "final_snapshot_round": final_round,
         "countries_holding_cities": sum(int(r["cities"]) > 0 for r in seats.values()),
         "surviving_countries": (sum(int(r["defeated"]) == 0 for r in seats.values())
