@@ -272,7 +272,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         tap(wait("地块 13686 海军 兵力 306/306 移动 3 士气 0 纳尔逊 国家 1"))
         destination = f"地块 {ship_destination} 空地 国家 -1 可移动"
         offer = wait(destination)
-        if field_report:
+        if field_report or expect_motion:
             snapshot_save(slot,"sail-before")
             begin_frames()
         tap(offer)
@@ -288,7 +288,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
             tap((label,node))
         wait(moved_ship, prefix=True)
         wait(vacated_sea, prefix=True)
-        if field_report:
+        if field_report or expect_motion:
             snapshot_save(slot,"sail-after")
             end_frames("fleet")
             process = adb("shell","pidof",PACKAGE).decode().strip()
