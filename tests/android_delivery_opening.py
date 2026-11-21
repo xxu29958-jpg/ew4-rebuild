@@ -188,6 +188,19 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         (evidence/(country+"-muster.png")).write_bytes(adb("exec-out","screencap","-p"))
         (evidence/(country+"-muster.json")).write_text(json.dumps({"offer":quote[0],"portrait":area},
             ensure_ascii=False),encoding="utf8")
+        raw=adb("exec-out","screencap")
+        width,height,fmt=struct.unpack_from("<3I",raw)
+        start=len(raw)-width*height*4
+        if fmt not in (1,2) or start not in (12,16):
+            raise RuntimeError(f"Unsupported Android screenshot {width}x{height} format {fmt}, header {start}")
+        sample=bytearray()
+        for row in range(48):
+            y=int(area[1]+(row+.5)*(area[3]-area[1])/48)
+            for col in range(48):
+                x=int(area[0]+(col+.5)*(area[2]-area[0])/48)
+                pixel=start+4*(y*width+x)
+                sample.extend(raw[pixel:pixel+3])
+        (evidence/(country+"-muster.rgb")).write_bytes(sample)
 
     def verify_field(name):
         wait(HUD)
@@ -531,6 +544,19 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--compare-muster":
+        # Both screenshots come from independent first-turn campaigns on the
+        # same device. Compare just the troops, excluding flags, text and cost.
+        a,b=(Path(file).read_bytes() for file in sys.argv[2:4])
+        if len(a)!=48*48*3 or len(b)!=len(a):
+            raise ValueError("Incomplete first-grade militia portraits")
+        for name,start,end in (("head and shoulders",0,24),("coat and trousers",24,48)):
+            pairs=[max(abs(a[i+c]-b[i+c]) for c in range(3)) for i in range(start*48*3,end*48*3,3)]
+            changed=sum(delta>24 for delta in pairs)
+            if changed < len(pairs)*.035:
+                raise ValueError(f"Qing and Haitian militia have indistinguishable {name}: {changed}/{len(pairs)} pixels")
+            print(f"Visible difference in {name}: {changed}/{len(pairs)}")
+        sys.exit(0)
     evidence=Path(sys.argv[3])
     verify(sys.argv[1],Path(sys.argv[2]),evidence,"--supply" in sys.argv[4:],
            "--field-report" in sys.argv[4:],"--record" in sys.argv[4:],

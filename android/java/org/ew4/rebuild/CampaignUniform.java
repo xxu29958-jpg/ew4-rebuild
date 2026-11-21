@@ -22,11 +22,35 @@ enum CampaignUniform {
         }
     }
 
-    static boolean headgear(String name) {
-        return name.contains("帽") || name.contains("hat");
+    enum Part {
+        HEADGEAR, FACE, JACKET, SLEEVE, BREECHES, HAND, OTHER;
+
+        static Part from(String sprite) {
+            String name = sprite.toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("hat") || name.contains("帽")) return HEADGEAR;
+            if (name.contains("face") || name.contains("脸")) return FACE;
+            if (name.contains("coat") || name.contains("衣服")) return JACKET;
+            if (name.contains("thigh") || name.contains("hip") || name.contains("大腿")) return BREECHES;
+            if (name.contains("arm upper") || name.contains("arm low") || name.contains("袖")) return SLEEVE;
+            if (name.contains("hand") || name.contains("手部")) return HAND;
+            return OTHER;
+        }
     }
 
-    void headBounds(RectF rect) {
+    boolean hasPlate(Part part) {
+        return (this == ZHOUSHAN || this == HAITI_PRIVATE) && (part == Part.JACKET || part == Part.FACE);
+    }
+
+    void fitPart(Part part, RectF rect) {
+        if (this == STOCK) return;
+        if (part == Part.HEADGEAR) headBounds(rect);
+        if (part == Part.JACKET && this == ZHOUSHAN) {
+            rect.inset(-.055f * rect.width(),0);
+            rect.bottom += .40f * rect.height();
+        }
+    }
+
+    private void headBounds(RectF rect) {
         boolean wrapped = this == AKALI || this == MARATHA_RIDER;
         float width = Math.max(rect.width(),rect.height()) * (wrapped ? .86f : 1.14f);
         float height = width * (this == JINGASA ? .41f : this == AKALI || this == HAITI_PRIVATE ? 1.12f : .59f);

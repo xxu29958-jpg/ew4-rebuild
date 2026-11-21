@@ -21,10 +21,41 @@ final class BattlefieldArt {
     private final RectF capBox = new RectF();
     private final Path capPath = new Path();
     private final Paint capInk = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Rect dressRegion = new Rect();
     private final ColorMatrixColorFilter qingTunic = new ColorMatrixColorFilter(new float[]{
         .21f,.48f,.08f,0,14, .24f,.52f,.1f,0,17, .26f,.54f,.12f,0,18, 0,0,0,1,0});
     private final ColorMatrixColorFilter bavarianCoat = new ColorMatrixColorFilter(new float[]{
         .13f,.28f,.05f,0,18, .21f,.44f,.09f,0,28, .25f,.54f,.10f,0,45, 0,0,0,1,0});
+    // Warm grey breeches below the Qing coat and light trousers in the Haitian print.
+    private final ColorMatrixColorFilter qingBreeches = clothShade(.84f,.70f,.68f,45);
+    private final ColorMatrixColorFilter haitiTrousers = clothShade(.90f,.85f,.73f,73);
+    private final ColorMatrixColorFilter haitiSleeves = clothShade(.46f,.41f,.32f,26);
+    private final ColorMatrixColorFilter haitiHands = clothShade(.44f,.36f,.26f,17);
+
+    private static ColorMatrixColorFilter clothShade(float r,float g,float b,int lift) {
+        return new ColorMatrixColorFilter(new float[]{
+            r*.30f,r*.59f,r*.11f,0,lift*r, g*.30f,g*.59f,g*.11f,0,lift*g,
+            b*.30f,b*.59f,b*.11f,0,lift*b, 0,0,0,1,0});
+    }
+
+    private ColorFilter clothFilter(CampaignUniform kit,CampaignUniform.Part part) {
+        switch (kit) {
+            case ZHOUSHAN:
+                if (part==CampaignUniform.Part.BREECHES) return qingBreeches;
+                if (part==CampaignUniform.Part.SLEEVE) return qingTunic;
+                break;
+            case HAITI_PRIVATE:
+                if (part==CampaignUniform.Part.BREECHES) return haitiTrousers;
+                if (part==CampaignUniform.Part.SLEEVE) return haitiSleeves;
+                if (part==CampaignUniform.Part.HAND) return haitiHands;
+                break;
+            case BAVARIAN_LINE:
+                if (part==CampaignUniform.Part.JACKET || part==CampaignUniform.Part.SLEEVE) return bavarianCoat;
+                break;
+            default: break;
+        }
+        return null;
+    }
     private final FieldTypography letters = new FieldTypography();
     final FieldChrome chrome;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -908,7 +939,7 @@ final class BattlefieldArt {
         final float[] originsX, originsY;
         final String[] spriteNames;
         final JSONArray[] spriteRects;
-        final boolean[] hats, coats;
+        final CampaignUniform.Part[] parts;
 
         final class Element {
             final Matrix matrix = new Matrix();
@@ -956,8 +987,7 @@ final class BattlefieldArt {
             originsX = new float[count];
             originsY = new float[count];
             spriteNames = new String[count];
-            hats = new boolean[count];
-            coats = new boolean[count];
+            parts = new CampaignUniform.Part[count];
             spriteRects = new JSONArray[count];
             JSONObject atlas = catalog.getJSONObject("atlases").getJSONObject(resource);
             for (int i = 0; i < count; ++i) {
@@ -970,8 +1000,7 @@ final class BattlefieldArt {
                 originsX[i] = (float)item.getDouble(1);
                 originsY[i] = (float)item.getDouble(2);
                 spriteNames[i] = name + ".png";
-                hats[i] = CampaignUniform.headgear(name);
-                coats[i] = name.contains("coat") || name.contains("衣服");
+                parts[i] = CampaignUniform.Part.from(name);
                 spriteRects[i] = atlas.optJSONArray(spriteNames[i]);
                 JSONArray rows = item.getJSONArray(5);
                 layers[i] = new Key[rows.length()][];
@@ -1066,7 +1095,7 @@ final class BattlefieldArt {
                         if (rect != null) {
                             RectF part = new RectF(originsX[index], originsY[index],
                                 originsX[index] + rect.getInt(2), originsY[index] + rect.getInt(3));
-                            if (kit!=CampaignUniform.STOCK && hats[index]) kit.headBounds(part);
+                            kit.fitPart(parts[index],part);
                             transform.mapRect(part);
                             bounds.union(part);
                         }
@@ -1106,19 +1135,26 @@ final class BattlefieldArt {
                     float childAlpha = alpha * element.alpha;
                     if (child == -1) {
                         JSONArray rect = spriteRects[index];
-                        if (rect != null && kit!=CampaignUniform.STOCK && hats[index]) {
+                        CampaignUniform.Part part = parts[index];
+                        if (rect != null && kit!=CampaignUniform.STOCK &&
+                            (part==CampaignUniform.Part.HEADGEAR || kit.hasPlate(part))) {
                             float x=originsX[index], y=originsY[index];
                             capBox.set(x,y,x+rect.getInt(2),y+rect.getInt(3));
-                            kit.headBounds(capBox);
-                            int layer=childAlpha<1 ? canvas.saveLayerAlpha(capBox,(int)(255*childAlpha)) : -1;
-                            kit.drawCap(canvas,capBox,kit==CampaignUniform.ZHOUSHAN ? bitmap("zhoushan-cap") : null,
-                                        capInk,capPath);
-                            if (layer>=0) canvas.restoreToCount(layer);
-                        } else if (rect != null) {
-                            if (coats[index]) {
-                                if (kit == CampaignUniform.ZHOUSHAN) paint.setColorFilter(qingTunic);
-                                if (kit == CampaignUniform.BAVARIAN_LINE) paint.setColorFilter(bavarianCoat);
+                            kit.fitPart(part,capBox);
+                            if (part == CampaignUniform.Part.HEADGEAR) {
+                                int layer=childAlpha<1 ? canvas.saveLayerAlpha(capBox,(int)(255*childAlpha)) : -1;
+                                kit.drawCap(canvas,capBox,kit==CampaignUniform.ZHOUSHAN ? bitmap("zhoushan-cap") : null,
+                                            capInk,capPath);
+                                if (layer>=0) canvas.restoreToCount(layer);
+                            } else {
+                                int column = part == CampaignUniform.Part.FACE ? 128 : 0;
+                                int row = kit == CampaignUniform.ZHOUSHAN ? 0 : 128;
+                                dressRegion.set(column,row,column+128,row+128);
+                                paint.setAlpha(Math.min(255,Math.round(255*childAlpha)));
+                                canvas.drawBitmap(bitmap("campaign-dress"),dressRegion,capBox,paint);
                             }
+                        } else if (rect != null) {
+                            paint.setColorFilter(clothFilter(kit,part));
                             sprite(canvas, resource, rect, originsX[index], originsY[index], childAlpha);
                             paint.setColorFilter(null);
                         } else

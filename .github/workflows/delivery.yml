@@ -123,6 +123,8 @@ jobs:
         if: ${{ !cancelled() && steps.device.outcome == 'success' }}
         timeout-minutes: 15
         run: bash .github/scripts/play_android_country.sh haiti
+      - name: Distinguish Qing and Haitian troops in the recruitment menu
+        run: python3 tests/android_delivery_opening.py --compare-muster device/qing/qing-muster.rgb device/haiti/haiti-muster.rgb
       - name: Fast-forward the last world turn and cold-resume the result
         if: ${{ !cancelled() && steps.device.outcome == 'success' }}
         timeout-minutes: 8
