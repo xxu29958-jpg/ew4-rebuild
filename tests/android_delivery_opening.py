@@ -179,6 +179,16 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         header=wait(f"第 1 回合 {country} ",prefix=True,player=True,opening=True)[0]
         print("Opening notice acknowledged, player controls ready:",header,flush=True)
 
+    def record_militia(country, quote):
+        # Crop bounds come from the real recruit control. The inset excludes the
+        # card border, grade, treasury and price, which can differ by country.
+        left, top, right, bottom = map(int,re.findall(r"-?\d+",quote[1].get("bounds")))
+        sx,sy = (right-left)/72,(bottom-top)/65
+        area = [round(left+7*sx),round(top+4*sy),round(left+57*sx),round(top+51*sy)]
+        (evidence/(country+"-muster.png")).write_bytes(adb("exec-out","screencap","-p"))
+        (evidence/(country+"-muster.json")).write_text(json.dumps({"offer":quote[0],"portrait":area},
+            ensure_ascii=False),encoding="utf8")
+
     def verify_field(name):
         wait(HUD)
         wait("战场地图", prefix=True)
@@ -238,6 +248,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         tap(wait("地块 20992 莱凯 建筑",prefix=True))
         tap(wait("招募步兵"))
         quote=wait("民兵 编队 1 金币 ",prefix=True)
+        record_militia("haiti",quote)
         price=re.search(r"金币 (\d+) 工业 (\d+)",quote[0])
         if not price:
             raise RuntimeError("Missing militia quotation: "+quote[0])
@@ -269,6 +280,10 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         tap(wait("守住 广州"))
         expected_notice="你的回合 第 1 回合 经济 195 工业 75 粮食补给 490 消耗 0"
         deploy_world("大清")
+        tap(wait("地块 19408 梧州 建筑",prefix=True))
+        tap(wait("招募步兵"))
+        record_militia("qing",wait("民兵 编队 1 金币 ",prefix=True))
+        tap(wait("关闭招募部队"))
         tap(wait("地块 19410 ",prefix=True))
         created=world_slots()-previous_slots
         if len(created)!=1:
@@ -297,6 +312,12 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         tap(wait("国家发展"))
         wait("海军与远洋运输改革  1级",prefix=True)
         (evidence/"qing-development.png").write_bytes(adb("exec-out","screencap","-p"))
+        tap(wait("行政与战时动员改革  0级",prefix=True))
+        wait("第 1 回合 大清 金币 45 工业 25 粮食 490 玩家回合",prefix=True)
+        tap(wait("地块 19410 ",prefix=True))
+        tap(wait("城市军需与部队配发"))
+        tap(wait("国家发展"))
+        wait("行政与战时动员改革  1级",prefix=True)
         print("Qing naval development paid, saved and available after cold resume", flush=True)
         return
     if not france_only:

@@ -28,6 +28,7 @@ bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& def
     switch (card.kind) {
     case CardKind::recruit: {
         if (tile->unit || !tile->construction || country.army_technology.at(card.army_type) < 0) return false;
+        if (card.army_type == 6 && card.grade == 0 && city_remounts(country,*tile)) return true;
         const auto& building = *tile->construction;
         const auto& recruits = definitions.construction_recruits.at(building.type).at(building.level - 1);
         return std::any_of(recruits.begin(), recruits.end(), [&](const auto& recruit) {

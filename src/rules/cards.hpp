@@ -4,6 +4,9 @@
 
 namespace ew4::rules {
 
+// Reformed urban recruiting offices can obtain basic mounts on the local market.
+bool city_remounts(const CombatCountrySnapshot& country, const CombatTileSnapshot& tile);
+
 std::optional<int> army_card(const CombatDefinitions& definitions, int army_type, int grade);
 // Null target is the original target -1. Cost/affordability do not authorize
 // placement or apply effects; callers must also check the card's actual action.

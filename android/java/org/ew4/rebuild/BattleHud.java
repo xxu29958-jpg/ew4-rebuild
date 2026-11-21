@@ -15,7 +15,7 @@ final class BattleHud extends FrameLayout {
     private final BattlefieldArt art;
     private final Actions actions;
     private final Icon pause, next, start, headquarters, undo, confirm, operations;
-    private final android.widget.Button supply, fastTurn;
+    private final Icon supply, fastTurn;
     private final FieldChrome chrome=new FieldChrome();
     private final ArrayList<Icon> dock = new ArrayList<>();
     private JSONObject state = new JSONObject();
@@ -27,7 +27,20 @@ final class BattleHud extends FrameLayout {
     }
     private void countryLegend(Canvas canvas) throws Exception {
         PoliticalMap map=art.politics(state.getString("session"));
-        float x=174, limit=Math.min(324,getWidth()/scale-92);
+        float x=174;
+        float limit=Math.min(384,(getWidth()-3*Math.max(37*scale,44*getResources().getDisplayMetrics().density))/scale-3);
+        if (state.has("priorityStatus")) {
+            String name=state.getString("priorityStatus").split(" · ",2)[0];
+            float w=Math.min(20+name.length()*12,limit-x);
+            if (w>=30) {
+                chrome.panel(canvas,x,2,w,20,false);
+                int clip=canvas.save();
+                canvas.clipRect(x+2,2,x+w-2,22);
+                chrome.text(canvas,"★ "+name,x+3,16,11,FieldChrome.PAPER,false);
+                canvas.restoreToCount(clip);
+                x+=w+2;
+            }
+        }
         for(int owner:legendOwners) {
             if (owner < 0 || inspected != null) continue;
             PoliticalMap.Nation n=map.nation(owner);
@@ -104,25 +117,8 @@ final class BattleHud extends FrameLayout {
         this.art = art;
         this.actions = actions;
         setWillNotDraw(false);
-        fastTurn=new android.widget.Button(context);
-        fastTurn.setText("快进");
-        fastTurn.setTextSize(12);
-        fastTurn.setMinWidth(0);
-        fastTurn.setMinimumWidth(0);
-        fastTurn.setPadding(0,0,0,0);
-        fastTurn.setContentDescription("结束回合并快进电脑行动");
-        fastTurn.setOnClickListener(v -> actions.run("fastTurn"));
-        addView(fastTurn);
-        supply=new android.widget.Button(context);
-        supply.setText("军需");
-        supply.setTextSize(12);
-        supply.setAllCaps(false);
-        supply.setMinWidth(0);
-        supply.setMinimumWidth(0);
-        supply.setPadding(0,0,0,0);
-        supply.setContentDescription("城市军需与部队配发");
-        supply.setOnClickListener(v -> actions.run("supply"));
-        addView(supply);
+        fastTurn=icon("button_round.png","结束回合并快进电脑行动","fastTurn","快进");
+        supply=icon("button_operations.png","城市军需与部队配发","supply","军需");
         operations=icon("button_operations.png","战区沙盘","operations","");
         pause = icon("button_pause.png", "暂停", "pause", "");
         next = icon("button_round.png", "结束回合", "结束回合", "");
@@ -309,11 +305,6 @@ final class BattleHud extends FrameLayout {
                 chrome.text(canvas,Integer.toString(state.optInt(key)),text.getInt("x"),17,13,FieldChrome.PAPER,false);
             }
             countryLegend(canvas);
-            if (state.has("priorityStatus")) {
-                String goal = "重点 " + state.getString("priorityStatus");
-                chrome.panel(canvas,1,99,Math.min(228,goal.length()*12+12),19,false);
-                chrome.text(canvas,goal,6,113,11.5f,FieldChrome.PAPER,false);
-            }
             JSONArray tileInfo = state.optJSONArray("tileInfo");
             if (tileInfo != null) {
                 chrome.panel(canvas,1,31,108,47,false);

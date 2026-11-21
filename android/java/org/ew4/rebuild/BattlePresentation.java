@@ -149,7 +149,7 @@ final class BattlePresentation {
             pennant.draw(canvas,time,roll,unit[19]!=0 ? 1 : -1,color);
         }
         canvas.restoreToCount(model);
-        art.unitStatus(canvas, unit, playerCountry, playerGroup, false, world);
+        art.unitStatus(canvas, unit, playerCountry, playerGroup, false, world, nation);
         canvas.restoreToCount(saved);
     }
 

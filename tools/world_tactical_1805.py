@@ -67,17 +67,17 @@ DEPLOYMENTS = {
         Deployment(8.4,48.4,Original("conquest3.btl",20105)),       # Napoleon, heavy artillery
         Deployment(8.3,49.2,Original("campaign1_07.btl",20202)),    # Davout's artillery
         Deployment(8.2,47.8,Regular(6)), Deployment(2.1,48.8,Regular(1,0,3)),
-        Deployment(10.14,48.46,Regular(2)),  # Light infantry on the Elchingen approach.
+        Deployment(10.14,48.46,Regular(2,commander="Ney")),  # Light infantry on the Elchingen approach.
         Deployment(-5,48.1,Regular(15,0)),
         Deployment(-7,36.4,Original("conquest3.btl",7702)),        # Villeneuve
         Deployment(57.5,-20.2,Regular(15,0)),
         Deployment(3,48.3,Original("conquest3.btl",501)),          # Lannes, guards cavalry
-        Deployment(6.6,47.8,Regular(1)), Deployment(7.4,48.1,Regular(3)),
+        Deployment(6.6,47.8,Regular(1)), Deployment(7.4,48.1,Regular(3,commander="Soult")),
         Deployment(58,-20.2,Regular(2,1,transport=True),embarked=True),
     ],
     "gbr": [
         Deployment(-8.2,36.2,Original("conquest1.btl",401)),       # Nelson, battleship
-        Deployment(-8.8,35.3,Regular(15,0)), Deployment(-1,51.4,Regular(1,1,3)),
+        Deployment(-8.8,35.3,Regular(15,0,commander="Collingwood")), Deployment(-1,51.4,Regular(1,1,3)),
         Deployment(-76.8,18,Regular(1,0,3)), Deployment(-81.45,23.65,Regular(15,0)),
         Deployment(104,-0.7,Regular(15,0)), Deployment(102,2,Regular(1,1,3)),
         Deployment(80.27,13.08,Original("conquest3.btl",302)),     # Wellesley, economic skill in Madras
@@ -86,7 +86,7 @@ DEPLOYMENTS = {
     ],
     "aus": [
         Deployment(10,48.4,Original("campaign1_07.btl",7901)),     # Leiberich, holds Ulm
-        Deployment(11,48,Regular(10)), Deployment(12.1,48.5,Regular(6)),
+        Deployment(11,48,Regular(10)), Deployment(12.1,48.5,Regular(6,commander="Kienmayer")),
         Deployment(14,47.6,Original("conquest1.btl",901)),         # Archduke Charles
         Deployment(16.4,48.2,Regular(1,0,3)), Deployment(13.2,48.3,Regular(1)),
     ],
@@ -100,7 +100,7 @@ DEPLOYMENTS = {
     "rus": [
         Deployment(16.9,49.5,Original("conquest3.btl",702)),       # Kutuzov
         Deployment(17.7,49.8,Original("conquest1.btl",1901)),     # Bagration
-        Deployment(19,50,Regular(10)), Deployment(30.5,50.4,Regular(1)),
+        Deployment(19,50,Regular(10,commander="Buxhoeveden")), Deployment(30.5,50.4,Regular(1)),
         Deployment(37.62,55.75,Original("conquest3.btl",2701)),    # Alexander I, holds Moscow
         Deployment(12.15,48.2,Regular(6)),
     ],

@@ -11,18 +11,18 @@
 #include <tuple>
 
 namespace ew4::rules {
-namespace {
-struct Force {
-    int tile;
-    int group;
-    ArmyCategory category;
-};
 int nearest_sector(const HexGrid& grid, const std::vector<int>& centers, int tile) {
     const auto closest = std::min_element(centers.begin(), centers.end(), [&](int a, int b) {
         return grid.distance(tile,a) < grid.distance(tile,b);
     });
     return static_cast<int>(closest-centers.begin());
 }
+namespace {
+struct Force {
+    int tile;
+    int group;
+    ArmyCategory category;
+};
 bool still_valid(const CombatSnapshot& board, const FrontOrder& order, int country) {
     if (order.target < 0) return false;
     const auto& site = board.tiles.at(order.target);

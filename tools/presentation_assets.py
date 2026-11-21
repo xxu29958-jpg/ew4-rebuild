@@ -500,6 +500,9 @@ def stage_presentation(source, target, additional_visuals=None):
         metadata['worldPoliticalNames']={tag:briefing.split(' · ')[0] for tag,_,_,briefing in COUNTRIES}
     from restore_miniatures import package
     package(source,target,metadata,record)
+    cap = Path(__file__).resolve().parents[1]/"artwork/campaign-field/zhoushan-cap.png"
+    shutil.copyfile(cap,target/cap.name)
+    inputs["project/artwork/campaign-field/"+cap.name] = hashlib.sha256(cap.read_bytes()).hexdigest()
     landmarks=Path(__file__).resolve().parents[1]/"artwork/campaign-field/landmarks.png"
     capitals=landmarks.with_name("capitals.png")
     shutil.copyfile(capitals,target/"field-capitals.png")

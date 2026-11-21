@@ -59,3 +59,18 @@
 ## 矢量制版
 
 首批六张生成原画分为 25 份可独立编辑的 SVG：主菜单扉画 1 份、城镇 18 份、地图纹样 4 份、军令册封面与帆舰版画 2 份。每份 SVG 由实心色块及曲线路径构成。城镇在构建中转换为 Android VectorDrawable，由战场按镜头比例绘制。地理底图和大面积界面底图使用从这些矢量稿导出的纹样与印版，运行时与地理数据、国界、文字和点击区域组合。修改 SVG 后可执行 python tools/campaign_print_assets.py --render 重新制版。普通构建验证矢量稿和制版产物的内容摘要。
+
+## 1805 年的军马、河岸与部队服饰
+
+开局新增七处能补充军马的地点。英国豪恩斯洛是 1793 年设立的骑兵营，西班牙科尔多瓦是皇家马厩，普鲁士特拉克嫩、葡萄牙阿尔特、瑞典斯特伦斯霍尔姆是马匹繁育机构。清朝察哈尔是跨越大片土地的官牧区，日本盛冈藩的御野包括多处牧场。地图将一处机构或一组牧场压缩到一个可操作格。等级是游戏折算，史料只支持机构的年代、地点和职能。[Historic England 豪恩斯洛考古区报告](https://historicengland.org.uk/content/docs/planning/apa-hounslow-2023-pdf/) · [科尔多瓦市旅游部门](https://www.turismodecordoba.org/caballerizas-reales/) · [特拉克嫩协会](https://www.trakehner-verband.de/verband/jubilaeumsjahr/mythos-der-elchschaufel/) · [Alter Real](https://alterreal.pt/quem-somos/) · [瑞典国家房地产局](https://www.sfv.se/vara-fastigheter/sverige/vastmanlands-lan/stromsholms-ridskola) · [察哈尔牧政研究](https://austriaca.at/0xc1aa500e_0x001e1cff.pdf) · [岩手县立图书馆](https://www.library.pref.iwate.jp/kids/kids_kyoudo/kyoudo_06.pdf)
+
+法国勒潘马场在革命期间停办，1806 年重开，因此未作为 1805 年新设点。缺少已建模马场的国家仍可用国库资金改革陆军组织，再从本国城市单独付费征募初级轻骑。马场可以供应更高等级的骑兵。按照 MDA 将机制与玩家体验联系起来，这里用三种实际操作检验战略选择：把同一笔预算用于改革、直接在已有马场补充骑兵，或继续购买步兵。设施的历史存在、设施等级和规则价格分别记录。[勒潘国家马场教学档案](https://www.haras-national-du-pin.com/userfiles/fiches_pedago_4eme_3eme_hnp.pdf) · [Hunicke、LeBlanc、Zubek，MDA](https://users.cs.northwestern.edu/~hunicke/pubs/MDA.pdf)
+
+河网从 Natural Earth 河流中心线投影到相邻陆格之间，沿用原有的渡河停步规则。另取较详细的永定河、伏尔塔瓦河。黄河下游按 1855 年北徙前经徐州、清口、云梯关的南道概括。卢沟桥只匹配永定河的河岸边，巴黎新桥匹配塞纳河，伦敦桥匹配泰晤士河。数字表示地图规则边的覆盖程度。地形以高程起伏、已定位的农业区及有名称的草原修正，全球 1805 年林地范围还有待考证。[Natural Earth 1:50m](https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-rivers-lake-centerlines/) · [Natural Earth 1:10m](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-rivers-lake-centerlines/) · [淮安地方史资料](https://zx.huaian.gov.cn/col/14169_262675/art/17619264/1763431376876EdbHABVd.html) · [北京丰台卢沟桥史](https://www.bjft.gov.cn/fengtaibao/html/2023-03/03/content_9505_15862436.htm) · [伦敦博物馆桥史](https://www.londonmuseum.org.uk/collections/london-stories/london-bridge/) · [巴黎市政桥名档案](https://opendata.paris.fr/explore/dataset/denominations-emprises-voies-actuelles/table/?q=Pont+Neuf)
+
+清军普通步兵以 William Alexander 所绘舟山士兵为一例。帽部图像取自 Wellcome Collection，L0051929，经裁切、去底、缩放并适配行军姿势，衣色参照图版。该衍生图随游戏按 CC BY 4.0 署名使用。一个地点的图像只支持这种装束实例，八旗、绿营、近卫与不同地区的骑兵仍需分兵种考证。[William Alexander 图版及 Wellcome Collection 馆藏](https://wellcomecollection.org/works/rxhmdn7a) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+江户时期普通步兵的阵笠轮廓据大都会艺术博物馆藏品 2018.833.15（18 世纪末至 19 世纪初），朝鲜步兵参照战笠。马拉塔轻骑采用缠巾外形，旁遮普精锐骑兵采用 Akali 的高裹深蓝头巾。后者据利兹皇家军械馆 XXVIA.60，由 Anglo Sikh Museum 编目。轮廓为棋盘尺度的简化绘制。将这些服饰用于特定游戏兵种属于美术转译，不代表一国所有部队的统一服制。[大都会艺术博物馆阵笠](https://www.metmuseum.org/art/collection/search/27593) · [韩国国立民俗博物馆](https://folkency.nfm.go.kr/en/topic/detail/7168) · [孟买管区志](https://archive.org/details/gazetteerofbomba18mumb) · [Anglo Sikh Museum](https://www.anglosikhmuseum.com/akali-turban/)
+
+
+海地普通步兵的短檐帽、帽前圆饰与向后斜伸的羽饰参照 Marcus Rainsford 在 1805 年出版的《An Historical Account of the Black Empire of Hayti》卷首版画，由 Inigo Barlow 据原画雕刻。版画描绘作者与一名士兵交谈，未提供全军服色表。巴伐利亚线列步兵采用当地 1800 年开始装备的 Raupenhelm 脊盔和浅蓝军衣。1806 年馆藏品上的王国徽章未移植到 1805 年的部队。棋盘兵力标志旁的小旗表示所属国家。[Rainsford 原书与卷首图，第 12 页](https://www.haiti-now.org/wp-content/uploads/2017/05/1805-An-historical-account-of-the-black-empire-of-Hayti-comprehending-a-view-of-the-principal-transactions-in-the-revolution-of-Saint-Domingo-with-its-antient-and-modern-state.-Part-1.pdf#page=12) · [巴伐利亚陆军博物馆，脊盔](https://www.armeemuseum.de/en/180-objekt-raupenhelm.html) · [巴伐利亚陆军博物馆之友会，第 6 期](https://www.freundeskreis-armeemuseum.de/app/download/8692728/Kaskett_6.pdf)

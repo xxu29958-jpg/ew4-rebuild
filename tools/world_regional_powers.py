@@ -50,16 +50,16 @@ CITY_OWNERS = {city:tag for tag,places in {
 INDEPENDENT = {"海得拉巴","勒克瑙","斋浦尔","喀布尔","布哈拉","汉堡","突尼斯",
                "佛罗伦萨","日惹","卡诺","卡齐纳","塞古"}
 
-def foot(x,y):return Deployment(x,y,Regular(1))
-def horse(x,y):return Deployment(x,y,Regular(6))
+def foot(x,y,commander=None):return Deployment(x,y,Regular(1,commander=commander))
+def horse(x,y,commander=None):return Deployment(x,y,Regular(6,commander=commander))
 def guns(x,y):return Deployment(x,y,Regular(10))
 def ship(x,y):return Deployment(x,y,Regular(15,0))
 DEPLOYMENTS = {
-    "pru":[foot(13.41,52.52),horse(14.5,53.7),guns(13.2,52.4),ship(14.35,54.1),foot(20.51,54.71)],
+    "pru":[foot(13.41,52.52),horse(14.5,53.7,"Blucher"),guns(13.2,52.4),ship(14.35,54.1),foot(20.51,54.71)],
     "tur":[foot(28.98,41.0),guns(27.8,41.3),horse(29.4,41.13),ship(30.1,42.3),foot(27.14,38.42)],
     "usa":[foot(-77.04,38.91),guns(-76.4,39.2),horse(-75.4,40.1),ship(-74.05,39.2),ship(-75.0,34.8)],
-    "por":[ship(-9.45,38.72),foot(-9.13,38.72),guns(-8.4,38.9),horse(-7.4,38.7),foot(-43.17,-22.9)],
-    "swe":[ship(14.0,54.2),foot(18.06,59.33),guns(12.1,57.65),horse(13.6,55.9),ship(18.8,59.3)],
+    "por":[ship(-9.45,38.72),foot(-9.13,38.72,"Andrade"),guns(-8.4,38.9),horse(-7.4,38.7),foot(-43.17,-22.9)],
+    "swe":[ship(14.0,54.2),foot(18.06,59.33,"Dobeln"),guns(12.1,57.65),horse(13.6,55.9),ship(18.8,59.3)],
     "chi":[foot(113.26,23.13),ship(113.8,22.1),guns(113.3,22.9),foot(116.4,39.91),horse(117.2,39.1),foot(119.3,26.1)],
     "mhr":[horse(75.5,19.6),foot(79.09,21.15),guns(75.2,19.2),horse(78.17,26.22),foot(74.2,18.9)],
 }

@@ -4,6 +4,11 @@
 #include <stdexcept>
 
 namespace ew4::rules {
+
+bool city_remounts(const CombatCountrySnapshot& country, const CombatTileSnapshot& tile) {
+    return tile.construction && tile.construction->type == 0 && tile.fire == 0 &&
+           country.reform_level(ReformTrack::army_org) > 0;
+}
 std::optional<int> army_card(const CombatDefinitions& definitions, int army_type, int grade) {
     if (army_type<0 || army_type>=22 || grade<0 || grade>=3) throw std::invalid_argument("Army card lookup outside original bounds");
     // The original lookup uses a fixed type/grade -> card ID table (1b6240),

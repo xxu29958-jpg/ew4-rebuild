@@ -757,6 +757,27 @@ void test_rhine(runtime::GameState game, const CombatDefinitions& defs) {
     expect(game.position.tiles[6797].unit->behavior == 0, "Napoleonic reserve must release on round four");
 }
 
+void test_lake_transport(runtime::GameState game, const CombatDefinitions& defs) {
+    acknowledge(game,defs);
+    constexpr int shore = 7229, lake = 7230, transport = 46;
+    const int player = game.turn.current_country;
+    auto& board = game.position;
+    expect(can_play_card(board,defs,player,transport,shore) &&
+           execute_card_purchase(board,defs,player,transport,shore).purchased &&
+           board.tiles.at(shore).unit->transported, "The Swiss battery must first acquire transport");
+    const auto before = persistence::encode_game_save(game,1,defs);
+    const auto blocked = execute_movement(board,defs,player,shore,lake,game.battle,
+                                          game.battle_random,game.platform_random,false,&game.headquarters);
+    expect(blocked.status == MovementStatus::unreachable && persistence::encode_game_save(game,1,defs) == before,
+           "A transport purchase must not open Lake Constance or spend a move on rejection");
+    const auto march = query_movement(board,defs,shore,{player});
+    const auto land = std::find_if(march.destinations.begin(),march.destinations.end(),[&](int dest) {
+        return board.tiles.at(dest).terrain_id != 1;
+    });
+    expect(land != march.destinations.end(),"The battery must retain a legal land route");
+    move(game,defs,shore,*land);
+}
+
 void test_overseas(runtime::GameState game, const CombatDefinitions& defs) {
     acknowledge(game,defs);
     const auto& madras = game.position.tiles[22836];
@@ -888,6 +909,47 @@ void test_opening_economy(const runtime::GameState& game, const CombatDefinition
         }
     }
     expect(choices.size() >= 2, "Need at least two affordable troop types on unoccupied sites");
+    auto remount = game;
+    int stable = -1;
+    for (int tile : country.territory_order) {
+        const auto& site = position.tiles.at(tile);
+        if (site.construction && site.construction->type == 2 && !site.unit) {
+            stable = tile;
+            break;
+        }
+    }
+    if (stable < 0) {
+        // A country without a standing establishment can fund a remount
+        // service. The reform and the first mounted formation are separate purchases.
+        stable = expected.city_tile;
+        expect(!can_place_card(remount.position,definitions,player,17,stable),
+               "An ordinary city must not offer cavalry before army reform");
+        const auto before = remount.position.countries.at(player).resources;
+        expect(develop_country(remount.position,player,stable,ReformTrack::army_org),
+               "A country without a stud must be able to fund an army reform");
+        const auto& after = remount.position.countries.at(player).resources;
+        expect(after.money == before.money-75 && after.industry == before.industry-25 &&
+               can_place_card(remount.position,definitions,player,17,stable) &&
+               !can_place_card(remount.position,definitions,player,18,stable),
+               "Paid local remounts must unlock basic light cavalry only");
+    }
+    bool mounted = false;
+    for (int turn = 0; turn < 4 && !mounted; ++turn) {
+        for (const auto& [card, offer] : definitions.cards) {
+            if (offer.army_type != 6 || !can_play_card(remount.position,definitions,player,card,stable)) continue;
+            const auto before = remount.position.countries.at(player).resources;
+            const auto order = execute_card_purchase(remount.position,definitions,player,card,stable);
+            const auto& unit = remount.position.tiles.at(stable).unit;
+            const auto& after = remount.position.countries.at(player).resources;
+            expect(order.recruited && unit && definitions.armies.at(unit->definition_index).category == ArmyCategory::cavalry &&
+                   after.money == before.money - order.cost.money && after.industry == before.industry - order.cost.industry,
+                   "Recruiting light cavalry must put a mounted unit on the board and debit the national treasury");
+            mounted = true;
+            break;
+        }
+        if (!mounted) next_player_turn(remount,definitions,player);
+    }
+    expect(mounted, "Opening income must support a paid cavalry order within four national turns");
     expect(grain_tile >= 0, "Need an exposed productive grain district");
     auto retained_farm = game;
     auto lost_farm = game;
@@ -1036,9 +1098,13 @@ int main(int argc, char** argv) {
                 test_rhine(game,catalog.definitions);
                 test_river_approach(game,catalog.definitions,5716,1);  // Mainz
                 test_river_approach(game,catalog.definitions,6370,1);  // Regensburg
+                test_river_approach(game,catalog.definitions,6571,0);  // Pont Neuf, Seine
+                test_river_approach(game,catalog.definitions,5056,2);  // Old London Bridge, Thames
+                test_river_approach(game,catalog.definitions,11853,0); // Lugou Bridge, Yongding
             }
             if (i == 11) test_qing_investment(game,catalog.definitions);
             if (i == 1) test_overseas(game,catalog.definitions);
+            if (game.position.countries.at(i).name == "che") test_lake_transport(game,catalog.definitions);
             const auto name=game.position.countries.at(i).name;
             try {
                 test_opening_economy(game, catalog.definitions, i, fiscal.at(name));

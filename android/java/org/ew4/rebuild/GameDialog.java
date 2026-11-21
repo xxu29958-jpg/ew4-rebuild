@@ -80,6 +80,37 @@ final class GameDialog extends Dialog {
         return dialog;
     }
 
+    static void development(android.app.Activity host, BattlefieldArt art, float scale, org.json.JSONArray routes,
+                            String[] effects, IntConsumer choose) {
+        int rowHeight=44, height=74+routes.length()*rowHeight;
+        View screen=host.getWindow().getDecorView();
+        float fit=Math.min(scale,Math.min((screen.getWidth()-12f)/WIDTH,(screen.getHeight()-12f)/height));
+        GameDialog dialog=new GameDialog(host,art,fit,"国家发展",height);
+        for (int i=0;i<routes.length();i++) {
+            final int index=i;
+            org.json.JSONArray route=routes.optJSONArray(i);
+            String effect=effects[route.optInt(0)];
+            int level=route.optInt(4);
+            boolean capped=level>=route.optInt(7);
+            String title=route.optString(3)+"   "+level+(capped ? " 级" : " → "+(level+1)+" 级");
+            String price=capped ? "已满级" : "金 "+route.optInt(5)+"   工 "+route.optInt(6);
+            View row=dialog.surface(route.optString(1)+"　"+effect,c -> {
+                int ink=route.optInt(2)==0 ? 0xff655e52 : FieldChrome.INK;
+                dialog.chrome.text(c,title,4,15,12,ink,false);
+                TextPaint cost=new TextPaint(Paint.ANTI_ALIAS_FLAG);
+                cost.setTextSize(12);cost.setColor(ink);cost.setTextAlign(Paint.Align.RIGHT);
+                c.drawText(price,272,15,cost);
+                dialog.chrome.text(c,effect,4,33,10.8f,FieldChrome.INK,false);
+                cost.setColor(0xffb5a684);c.drawLine(3,43,273,43,cost);
+            });
+            row.setFocusable(true);
+            row.setOnClickListener(v->{dialog.dismiss(); choose.accept(index);});
+            dialog.place(row,12,31+i*rowHeight,276,rowHeight);
+        }
+        dialog.button("返回",(WIDTH-75)/2,height-36,75,null);
+        dialog.show();
+    }
+
     static GameDialog choices(Context context, BattlefieldArt art, float scale, String title,
                               String[] labels, IntConsumer action) {
         return choices(context,art,scale,title,labels,null,action);
