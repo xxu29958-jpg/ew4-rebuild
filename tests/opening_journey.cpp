@@ -1,6 +1,7 @@
 #include "content/scenario_map.hpp"
 #include "file_bytes.hpp"
 #include "persistence/save_store.hpp"
+#include "rules/trade.hpp"
 #include "runtime/new_game.hpp"
 #include <iostream>
 
@@ -33,6 +34,13 @@ void play(const std::string& phase, const fs::path& assets, const fs::path& slot
                game.position.countries.at(1 - seat).ai_controlled, "Wrong player at start");
         expect(country.resources == rules::ResourceAmounts{treasury, 10, 20},
                "Selected opening supplied the wrong treasury or charged turn one");
+        rules::acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
+        expect(!rules::execute_trade(game.position, seat, 1 - seat, game.battle.game_mode, 0),
+               "An enemy market accepted the player's order");
+        expect(!rules::execute_trade(game.position, seat, seat, game.battle.game_mode, 3),
+               "An unaffordable food order was accepted");
+        expect(rules::execute_trade(game.position, seat, seat, game.battle.game_mode, 0),
+               "Could not buy two industry for 30 gold at the home market");
         expect(persistence::save_game(slot, game, defs, 0) == 1, "Opening did not reach disk");
         return;
     }
@@ -41,14 +49,15 @@ void play(const std::string& phase, const fs::path& assets, const fs::path& slot
     expect(loaded.saved && loaded.saved->generation == 1, "Missing opening save");
     auto& game = loaded.saved->state;
     expect(game.turn.current_country == seat && game.battle.round == 1 &&
-           game.turn.prompt == rules::TurnPrompt::round_notice, "Lost selected player or turn notice");
-    rules::acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
+           game.turn.prompt == rules::TurnPrompt::none, "Resume replayed the turn notice or switched players");
+    expect(game.position.countries.at(seat).resources == rules::ResourceAmounts{treasury - 30, 12, 20},
+           "Accepted trade was lost, duplicated, or a rejected trade charged the player");
     for (int i = 0; i < 2; ++i) {
         rules::advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
     }
     expect(game.turn.current_country == seat && game.battle.round == 2 && !game.battle.player_won.has_value(),
            "Expected the second player turn in an ongoing conquest");
-    expect(game.position.countries.at(seat).resources == rules::ResourceAmounts{treasury + 7, 12, 23},
+    expect(game.position.countries.at(seat).resources == rules::ResourceAmounts{treasury - 23, 14, 23},
            "Town income was lost or paid twice over save/resume");
 }
 }

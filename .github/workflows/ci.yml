@@ -25,6 +25,8 @@ jobs:
         with:
           persist-credentials: false
       - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEW4_WITH_GLOBAL_EXPANSION=ON
+      - name: Lint module dependencies
+        run: cmake -P cmake/CheckSourceDependencies.cmake
       - run: cmake --build build --parallel 4
       - run: git rev-parse HEAD > build/tested-commit.txt
       - run: ctest --test-dir build --parallel 2 --timeout 180 --no-tests=error --output-on-failure --output-junit results.xml

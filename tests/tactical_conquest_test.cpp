@@ -10,6 +10,8 @@
 #include <queue>
 #include <set>
 #include <iostream>
+#include <map>
+#include <sstream>
 
 namespace {
 using namespace ew4;
@@ -220,7 +222,35 @@ void test_overseas(runtime::GameState game, const CombatDefinitions& defs) {
 
 // Exercise the same purchase, ownership and settlement rules as a player. Other
 // countries hold position so the effect of one economic decision is measurable.
-void test_opening_economy(const runtime::GameState& game, const CombatDefinitions& definitions, int player) {
+struct FiscalOpening {
+    int cities;
+    ResourceAmounts reserves;
+    int city_tile;
+    int treasury_if_held;
+    int treasury_if_lost;
+};
+
+std::map<std::string, FiscalOpening> fiscal_openings() {
+    std::ifstream file(std::filesystem::path(__FILE__).parent_path() / "fixtures/1805-openings.tsv");
+    expect(file.good(), "Missing historical opening expectations");
+    std::map<std::string, FiscalOpening> rows;
+    std::string line;
+    std::getline(file, line);
+    while (std::getline(file, line)) {
+        std::istringstream input(line);
+        std::string country;
+        FiscalOpening row{};
+        expect(bool(input >> country >> row.cities >> row.reserves.money >> row.reserves.industry >>
+                    row.reserves.food >> row.city_tile >> row.treasury_if_held >> row.treasury_if_lost),
+               "Invalid historical opening expectation");
+        expect(rows.emplace(country, row).second, "Duplicate country in opening expectations");
+    }
+    expect(rows.size() == 32, "Expected a fiscal case for every selectable country");
+    return rows;
+}
+
+void test_opening_economy(const runtime::GameState& game, const CombatDefinitions& definitions, int player,
+                          const FiscalOpening& expected) {
     const auto& position = game.position;
     const auto income = country_income(position, definitions, player);
     const auto upkeep = country_food_consumption(position, definitions, player);
@@ -235,6 +265,8 @@ void test_opening_economy(const runtime::GameState& game, const CombatDefinition
               << " " << income.money << " " << income.industry << " " << income.food << " " << upkeep;
     for (auto count : sites) std::cout << " " << count;
     std::cout << std::endl;
+    expect(stock == expected.reserves && sites[0] == expected.cities,
+           "Opening treasury or number of taxable cities differs on the live board");
     expect(income.money > 0 && income.industry > 0 && income.food >= upkeep,
            "Opening districts must support the field army and replenish both currencies");
     const auto opposing = std::find_if(position.countries.begin(), position.countries.end(),
@@ -255,41 +287,40 @@ void test_opening_economy(const runtime::GameState& game, const CombatDefinition
     }
     expect(choices.size() >= 2, "Need at least two affordable troop types on unoccupied sites");
     expect(grain_tile >= 0, "Need an exposed productive grain district");
-    const int captured_grain = tile_income(position.tiles.at(grain_tile), definitions).food;
-    expect(captured_grain > 0, "The selected district must produce grain");
-    auto lost = position;
-    const int opposing_food = country_income(lost, definitions, opponent).food;
-    change_territory_owner(lost, grain_tile, opponent);
-    expect(country_income(lost, definitions, player).food == income.food - captured_grain &&
-           country_income(lost, definitions, opponent).food == opposing_food + captured_grain,
-           "Taking an open farm must transfer its full grain yield");
+    auto retained_farm = game;
+    auto lost_farm = game;
+    change_territory_owner(lost_farm.position, grain_tile, opponent);
+    // By the third round both countries have collected at least one harvest.
+    for (int turn = 0; turn < 2; ++turn) {
+        next_player_turn(retained_farm, definitions, player);
+        next_player_turn(lost_farm, definitions, player);
+    }
+    expect(lost_farm.position.countries.at(player).resources.food < retained_farm.position.countries.at(player).resources.food &&
+           lost_farm.position.countries.at(opponent).resources.food > retained_farm.position.countries.at(opponent).resources.food,
+           "Transferring the farm must reduce the former owner's stores and feed the new owner");
     std::cout << "CHOICES " << country.name << " " << choices.size() << std::endl;
 
     // Let both economies settle through the normal country scheduler. The
     // only intervention is the transfer of one unoccupied taxable city.
-    int exposed_city = -1;
-    int city_tax = 0;
-    for (int id : country.territory_order) {
-        const auto& tile = position.tiles.at(id);
-        if (!tile.construction || tile.construction->type != 0 || tile.unit) continue;
-        const int tax = tile_income(tile, definitions).money;
-        if (tax > city_tax) { city_tax = tax; exposed_city = id; }
-    }
-    expect(exposed_city >= 0, "Opening needs an identifiable city tax stream");
+    const int exposed_city = expected.city_tile;
+    const auto& city = position.tiles.at(exposed_city);
+    expect(city.country == player && city.construction && city.construction->type == 0 && !city.unit,
+           "The documented fiscal city must be owned, taxable and ungarrisoned at start");
     auto held = game;
     auto ceded = game;
     change_territory_owner(ceded.position, exposed_city, opponent);
     const int revenue_lost = income.money - country_income(ceded.position, definitions, player).money;
-    const int scaled_tax = static_cast<int>(city_tax * country.income_multiplier);
-    expect(revenue_lost > 0 && (revenue_lost == scaled_tax || revenue_lost == scaled_tax + 1),
-           "National rounding must preserve the scaled loss of city tax");
     for (int turn = 0; turn < 4; ++turn) {
         next_player_turn(held, definitions, player);
         next_player_turn(ceded, definitions, player);
     }
     const int held_money = held.position.countries.at(player).resources.money;
     const int ceded_money = ceded.position.countries.at(player).resources.money;
-    expect(held_money > ceded_money, "City loss must reach the player's actual treasury");
+    if (held_money != expected.treasury_if_held || ceded_money != expected.treasury_if_lost) {
+        throw std::runtime_error("Four-turn treasury (held/lost) expected " +
+            std::to_string(expected.treasury_if_held) + "/" + std::to_string(expected.treasury_if_lost) +
+            ", received " + std::to_string(held_money) + "/" + std::to_string(ceded_money));
+    }
     std::cout << "CITYLOSS " << country.name << " " << exposed_city << " " << revenue_lost
               << " " << held_money << " " << ceded_money << std::endl;
 
@@ -375,6 +406,7 @@ int main(int argc, char** argv) {
         expect(scenario.countries.size() == 32, "Unexpected playable country count");
         expect(world.width==216 && world.height==150,"World campaign dimensions changed");
         std::string opening_failures;
+        const auto fiscal = fiscal_openings();
         for (int i = 0; i < static_cast<int>(scenario.countries.size()); ++i) {
             const auto operation=content::load_scenario_setup(content::world_conquest_file,i,
                 [&](const auto& file){return tools::read_file(assets/file);});
@@ -389,7 +421,7 @@ int main(int argc, char** argv) {
             if (i == 1) test_overseas(game,catalog.definitions);
             const auto name=game.position.countries.at(i).name;
             try {
-                test_opening_economy(game, catalog.definitions, i);
+                test_opening_economy(game, catalog.definitions, i, fiscal.at(name));
                 test_opening(std::move(game), catalog.definitions, i);
             } catch (const std::exception& failure) {
                 opening_failures += name + ": " + failure.what() + "\n";

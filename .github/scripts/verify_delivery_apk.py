@@ -7,6 +7,7 @@ from zipfile import ZipFile
 def extract_openings(apk, destination):
     libraries = {f"lib/{abi}/libew4_android.so" for abi in ("arm64-v8a", "x86_64")}
     inputs = ["combat-catalog.txt", "world1805-v3.btl", "global/world1805.bin",
+              "global/opening.json", "global/settlements.json",
               *(f"global/1805-{seat}.btl" for seat in range(1, 32))]
     with ZipFile(apk) as archive:
         names = archive.namelist()
