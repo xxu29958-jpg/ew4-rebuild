@@ -3,6 +3,7 @@
 #include "rules/battle_outcome.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/movement.hpp"
+#include <algorithm>
 
 namespace ew4::rules {
 
@@ -46,6 +47,29 @@ int threatened_objective(const CombatSnapshot& position, const CombatDefinitions
                                 {*neighbor.country, false, -1}) >= 0) return value;
     }
     return 0;
+}
+
+CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                            int country, int target) {
+    const auto& city = position.tiles.at(target);
+    CityGuard guard;
+    if (city.country != country || !city.construction || city.terrain_id == 1) return guard;
+    if (city.unit) guard.holder = target;
+    int best = 0;
+    for (int tile : position.countries.at(country).territory_order) {
+        const auto& site = position.tiles[tile];
+        if (tile == target || !site.unit || site.terrain_id == 1) continue;
+        const auto& unit = *site.unit;
+        const auto category = definitions.armies.at(unit.definition_index).category;
+        const int distance = position.grid.distance(tile,target);
+        if (distance > 12 || category == ArmyCategory::fort || category == ArmyCategory::navy ||
+            std::int64_t{unit.strength} * 2 < unit.maximum_strength || reserve_ai_garrison(position,definitions,tile)) continue;
+        // A depleted or immobile occupying unit can still receive relief. Prefer a healthy,
+        // nearby field unit. Its task persists even after it spends its movement this turn.
+        const int priority = 100 - 6*distance + static_cast<int>(std::int64_t{20}*unit.strength/std::max(1,unit.maximum_strength));
+        if (priority > best) { best = priority; guard.relief = tile; }
+    }
+    return guard;
 }
 
 bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile) {

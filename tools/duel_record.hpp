@@ -3,18 +3,57 @@
 #include "persistence/game_save.hpp"
 #include <algorithm>
 #include <chrono>
+#include <charconv>
+#include <limits>
+#include <sstream>
 #include <filesystem>
 #include <fstream>
 #include <numeric>
 
 namespace ew4::tools {
+// The experiment operates on the executable's own parsed catalog in this process.
+inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::string_view trial) {
+    if (trial == "standard") return {};
+    const auto split = trial.find('=');
+    if (split == trial.npos) throw std::invalid_argument("Expected parameter=percent");
+    const auto key = trial.substr(0,split);
+    const auto number = trial.substr(split+1);
+    int percent = 0;
+    const auto [end,error] = std::from_chars(number.data(),number.data()+number.size(),percent);
+    if (error != std::errc{} || end != number.data()+number.size() || percent < 0 || percent > 1000)
+        throw std::invalid_argument("Experiment percentage must be an integer between 0 and 1000");
+    std::ostringstream receipt;
+    receipt << "catalog_field\tid\tlevel\toriginal\tcandidate\n";
+    auto scale = [&](std::string_view field, int id, int level, int& value) {
+        const auto adjusted = (static_cast<std::int64_t>(value)*percent + 50)/100;
+        if (adjusted > std::numeric_limits<int>::max()) throw std::overflow_error("Trial exceeds the catalog field");
+        receipt << field << '\t' << id << '\t' << level << '\t' << value << '\t' << adjusted << '\n';
+        value = static_cast<int>(adjusted);
+    };
+    if (key == "recruit-gold") {
+        for (auto& [id,card] : defs.cards)
+            if (card.kind == rules::CardKind::recruit) scale("cards.money",id,card.grade,card.money);
+    } else if (key == "city-tax" || key == "farm-food") {
+        const bool tax = key == "city-tax";
+        const int building = tax ? 0 : 4;
+        auto& levels = defs.construction_income.at(building);
+        for (std::size_t i=0; i<levels.size(); ++i)
+            scale(tax ? "construction_income.money" : "construction_income.food",building,
+                  static_cast<int>(i+1), tax ? levels[i].money : levels[i].food);
+        if (tax)
+            for (auto& [id,value] : defs.capital_tax) scale("capital_tax",id,0,value);
+    } else throw std::invalid_argument("Unknown experiment parameter");
+    return receipt.str();
+}
+
 // Measurements observe committed game state; their clocks and files never feed the AI.
 class DuelRecord {
 public:
     using Clock = std::chrono::steady_clock;
     DuelRecord(const std::filesystem::path& directory, const std::string& scenario, int seat,
                unsigned seed, const std::string& home, const std::string& away, bool domination,
-               bool steady, int limit, const std::string& content) : directory_(directory), seat_(seat) {
+               bool steady, int limit, const std::string& content,
+               const std::string& tuning, const std::string& changes) : directory_(directory), seat_(seat) {
         if (!std::filesystem::create_directory(directory))
             throw std::runtime_error("Experiment output must be a new directory");
         open(rows_, "rounds.tsv");
@@ -24,17 +63,25 @@ public:
         open(timing_, "timing.tsv");
         std::ofstream meta;
         open(meta, "experiment.tsv");
-        meta << "scenario\tseat\tseed\tplayer_policy\tenemy_policy\tdomination\tsteady\tobservation_rounds\tcontent\n"
+        meta << "scenario\tseat\tseed\tplayer_policy\tenemy_policy\tdomination\tsteady\tobservation_rounds\tcontent\ttuning\n"
              << scenario << '\t' << seat << '\t' << seed << '\t' << home << '\t' << away << '\t'
-             << domination << '\t' << steady << '\t' << limit << '\t' << content << '\n';
+             << domination << '\t' << steady << '\t' << limit << '\t' << content << '\t' << tuning << '\n';
+        if (!changes.empty()) {
+            std::ofstream parameters;
+            open(parameters,"catalog-changes.tsv");
+            parameters << changes;
+        }
         rows_ << "round\tseat\tcountry\tgold\tindustry\tfood\ttiles\tcities\tports\tunits\tships"
-                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\n";
+                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\tunits_created\tunits_removed\tdefeated\n";
         commands_ << "step\tround\tseat\tkind\tsource\ttarget\tcard\toffer\n";
         timing_ << "round\tplanning_ticks\tplanning_p95_us\tsettlements\tsettle_p95_us\telapsed_ms\n";
     }
     void command(int step, int round, int seat, const std::string& kind, int source, int target, int card, int offer) {
         commands_ << step << '\t' << round << '\t' << seat << '\t' << kind << '\t' << source << '\t'
                   << target << '\t' << card << '\t' << offer << '\n';
+    }
+    void observe_recruitment(int country, std::uint64_t before, std::uint64_t after) {
+        if (before != after) ++created_[country]; // One committed card creates one unit, including a fortress.
     }
     void timed(bool planning, Clock::time_point start) {
         (planning ? planning_ : settlements_).push_back(
@@ -84,6 +131,10 @@ public:
                 strength += t.unit->strength;
                 ships += defs.armies.at(t.unit->definition_index).category == rules::ArmyCategory::navy;
             }
+            const auto previous = unit_count_.find(id);
+            const int created = created_[id];
+            const int removed = previous == unit_count_.end() ? 0 : previous->second + created - units;
+            unit_count_[id] = units;
             const auto& funds = country.resources;
             const auto& order = id == seat_ && advisor_order ? *advisor_order : country.front;
             rows_ << game.battle.round << '\t' << id << '\t' << country.name << '\t' << funds.money << '\t'
@@ -93,8 +144,10 @@ public:
                   << flags << '\t' << gains_[id] << '\t' << losses_[id] << '\t' << static_cast<int>(order.mission) << '\t' << order.sector << '\t'
                   << order.target << '\t' << order.issued_round << '\t' << stock << '\t' << work << '\t'
                   << std::count_if(p.consignments.begin(),p.consignments.end(),[&](const auto& c){return c.country==id;})
-                  << '\t' << equipped << '\n';
+                  << '\t' << equipped << '\t' << created << '\t' << removed
+                  << '\t' << rules::country_is_defeated(p,id) << '\n';
         }
+        created_.clear();
         gains_.clear();
         losses_.clear();
         cities_.flush();
@@ -140,7 +193,7 @@ private:
     std::ofstream rows_, commands_, timing_, cities_;
     int seat_;
     std::vector<int> city_tiles_, city_owner_, held_since_;
-    std::map<int,int> gains_, losses_;
+    std::map<int,int> gains_, losses_, created_, unit_count_;
     std::vector<long long> planning_, settlements_;
     Clock::time_point round_start_ = Clock::now();
 };

@@ -77,7 +77,12 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
             } else if (distance <= 3) ++enemies;
         }
         const bool capital = site.construction->capital_id >= 0;
-        const bool threatened = enemies > 0 && (capital || site.objective == 1) && enemies+1 >= local/2;
+        // Retaining a contested target secures its production across the opponent's turn.
+        // When the threat leaves, the same city releases its field force for the next order.
+        const bool contested_target = ours && order.target == tile && site.construction->type != 4 &&
+            (order.mission == FrontMission::advance || order.mission == FrontMission::defend);
+        const bool threatened = enemies > 0 && (contested_target ||
+            ((capital || site.objective == 1) && enemies+1 >= local/2));
         if (ours && !threatened && !shortage) continue;
         const bool food_target = shortage && !ours && nearest<=6 && tile_income(site,defs).food>0 && local>=enemies;
         if (!ours && shortage && !food_target) continue;
@@ -87,6 +92,7 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
                     (capital ? 36 : 0) + (site.objective == 1 ? 75 : 0) + 4*site.construction->level;
         if (food_target) score += std::min(75,3*tile_income(site,defs).food);
         if (mission == FrontMission::defend) score += 75 + 8*std::min(enemies,6);
+        if (contested_target && threatened) score += 28;
         if (mission == FrontMission::advance) score -= 7*enemies;
         score += 2*std::min(sector_strength[sector],8);
         if (site.terrain_id == 1) score += 3*std::min(sector_ports[sector],3);

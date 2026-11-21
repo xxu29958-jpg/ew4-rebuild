@@ -56,6 +56,11 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     }
     const auto coastal = directed ? coastal_assignment(position,definitions,country,source,*order,landings)
                                  : std::nullopt;
+    const bool holding = order && order->mission == FrontMission::defend &&
+        position.grid.distance(source,order->target) <= 12;
+    const auto guard = holding ? assign_city_guard(position,definitions,country,order->target) : CityGuard{};
+    const bool covers_city = source == guard.holder;
+    const bool relieves_city = source == guard.relief;
     int radius = 0;
     for (int tile : landings) radius = std::max(radius, position.grid.distance(source, tile));
     int weapon_range = 1;
@@ -73,7 +78,8 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         }
     }
     const int initial_pressure = hostile_fire_lanes(position.grid, source, enemies);
-    const int guard_value = threatened_objective(position, definitions, source);
+    const int guard_value = std::max(covers_city ? 100 : 0,
+                                     threatened_objective(position, definitions, source));
     const bool can_recover = wounded && owner.morale_pressure == 0 && !unit.attack_blocked && unit.fort_cooldown <= 0;
     const auto recovery = [&](int tile) {
         if (!can_recover || position.tiles[tile].fire > 0) return 0;
@@ -121,6 +127,14 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                     position_gain += (before-after) * (order->mission == FrontMission::defend ? 14 : 10);
                 if (before <= 6 && after > before) position_gain -= 10*(after-before);
             }
+            if (relieves_city) {
+                // Cover a still-occupied city from outside its hex. A vacant city needs the relief inside.
+                const int range = guard.holder < 0 ? 0 : std::max(1,definitions.armies.at(unit.definition_index).maximum_range);
+                const int old_gap = std::max(0,position.grid.distance(source,order->target)-range);
+                const int new_gap = std::max(0,position.grid.distance(landing,order->target)-range);
+                position_gain += 16*(old_gap-new_gap);
+                if (landing == order->target) position_gain += 64;
+            }
             if (earns_income) {
                 const bool will_own = tile.country == country || !tile.country || hostile(owner.relationship_group, group);
                 const int income_there = will_own ? garrison_income(tile, unit, owner, definitions) : 0;
@@ -155,7 +169,10 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                                              owner.relationship_group, *enemy.supporting_damage);
             const int initiative = wounded ? 8 : 24;
             const int objective_fire = coastal && enemy.tile == coastal->objective ? 36 : 0;
-            const int score = initiative + value + position_gain + objective_fire + 5 * std::clamp(exposure_gain, -3, 3);
+            const int defense_fire = (covers_city || relieves_city) &&
+                position.grid.distance(enemy.tile,order->target) == 1 ? 24 : 0;
+            const int score = initiative + value + position_gain + objective_fire + defense_fire
+                            + 5 * std::clamp(exposure_gain, -3, 3);
             if (moving)
                 consider(score, {-1, source, landing, enemy.tile, AiPlanKind::move_attack});
             else
