@@ -51,11 +51,13 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
 
     expected_notice = "你的回合 第 1 回合 经济 260 工业 115 粮食补给 400 消耗 0"
     watching_turn = False
-    def wait(*labels, prefix=False, seconds=90, scroll=False, player=False, opening=False):
+    def wait(*labels, prefix=False, seconds=90, scroll=False, player=False, opening=False,
+             fast_forward_from=None):
         deadline = time.monotonic() + seconds
         visible = []
         notice_tapped = False
         acknowledged = False
+        turn_taps = 0
         while time.monotonic() < deadline:
             raw = adb("exec-out", "uiautomator", "dump", "/dev/tty")
             start, end = raw.find(b"<?xml"), raw.find(b"</hierarchy>")
@@ -108,6 +110,20 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
                             continue
                         if actual == label or (prefix and actual.startswith(label)):
                             return actual, node
+                if fast_forward_from is not None and any(
+                    s.startswith(fast_forward_from) and " 玩家回合" in s for s in controls
+                ):
+                    # A restored board can appear before a round notice owns the window.
+                    # Retry a lost touch only while the original player still owns this turn.
+                    action = "结束回合并快进电脑行动"
+                    if all(name in controls and controls[name].get("enabled") == "true"
+                           for name in ("结束回合", action)):
+                        if turn_taps >= 2:
+                            raise RuntimeError(f"Two enabled fast-forward taps left {fast_forward_from} unchanged")
+                        turn_taps += 1
+                        print(f"Fast-forward tap {turn_taps} from {fast_forward_from}", flush=True)
+                        tap((action, controls[action]))
+                        continue
                 if scroll:
                     pane=next((n for n in nodes if n.get("scrollable")=="true"),None)
                     if pane is None:
@@ -198,9 +214,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         adb("shell","rm","-f",staging)
         tap(wait("读取世界征服"))
         tap(wait("继续 · ",prefix=True))
-        control=wait("结束回合并快进电脑行动")
-        tap(control)
-        wait("征服战败",seconds=360)
+        wait("征服战败",seconds=360,fast_forward_from="第 180 回合 法国 ")
         snapshot_save(slot,"displayed-result")
         (evidence/"conquest-result.png").write_bytes(adb("exec-out","screencap","-p"))
         adb("shell","am","force-stop",PACKAGE)
