@@ -1,4 +1,4 @@
-"""Play and resume a British 1805 opening on the delivery job's fresh AVD."""
+"""Move Nelson in the British 1805 opening, save, and cold-resume on a fresh AVD."""
 import hashlib
 import re
 import subprocess
@@ -85,6 +85,14 @@ def verify(serial, apk, evidence):
     tap(wait("英国"))
     tap(wait("战区目标"))
     verify_field("opening")
+    # This move distinguishes a restored save from a fresh British opening with the same treasury.
+    moved_ship = "地块 13685 海军 兵力 306/306 移动 0 士气 0 纳尔逊 国家 1"
+    vacated_sea = "地块 13686 空地 国家 -1"
+    tap(wait("地块 13686 海军 兵力 306/306 移动 3 士气 0 纳尔逊 国家 1"))
+    tap(wait("地块 13685 空地 国家 -1 可移动"))
+    wait(moved_ship, prefix=True)
+    wait(vacated_sea, prefix=True)
+    print("before save:", moved_ship, flush=True)
     tap(wait("暂停"), back_if_clipped=True)
     tap(wait("保存"))
     wait("已保存", "从世界征服入口可以继续这盘棋。")
@@ -93,6 +101,9 @@ def verify(serial, apk, evidence):
     tap(wait("读取世界征服"))
     tap(wait("继续 · ", prefix=True))
     verify_field("resumed")
+    wait(moved_ship, prefix=True)
+    wait(vacated_sea, prefix=True)
+    print("after cold resume:", moved_ship, flush=True)
 
 
 if __name__ == "__main__":
