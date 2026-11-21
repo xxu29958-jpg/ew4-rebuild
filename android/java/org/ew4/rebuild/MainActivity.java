@@ -143,7 +143,12 @@ public final class MainActivity extends Activity {
             }
             map.art.useOriginalArt(originalTheme);
             hud = new BattleHud(this, map.art, this::hudAction);
-            root.addView(hud, new FrameLayout.LayoutParams(-1,-1));
+            FrameLayout.LayoutParams hudBounds=new FrameLayout.LayoutParams(-1,-1);
+            // Shell accessibility uses the non-immersive display width on legacy Android.
+            // Reserve the system rail before attaching the HUD, even when decor consumes all insets.
+            int legacyRail=legacyHudRail();
+            hudBounds.rightMargin=legacyRail;
+            root.addView(hud,hudBounds);
             root.setOnApplyWindowInsetsListener((view,insets)->{
                 int left=0,top=0,right=0,bottom=0;
                 if(Build.VERSION.SDK_INT>=28 && insets.getDisplayCutout()!=null){
@@ -173,10 +178,10 @@ public final class MainActivity extends Activity {
                     getWindowManager().getDefaultDisplay().getSize(usable);
                     Point physical = new Point();
                     getWindowManager().getDefaultDisplay().getRealSize(physical);
-                    int strip = Math.max(0,physical.x-usable.x);
+                    int strip = Math.max(legacyRail,physical.x-usable.x);
+                    right=Math.max(right,strip);
                     if (getWindowManager().getDefaultDisplay().getRotation()==Surface.ROTATION_270)
                         left=Math.max(left,strip);
-                    else right=Math.max(right,strip);
                 }
                 if(Build.VERSION.SDK_INT>=31){
                     for(int pos=0;pos<4;pos++){
@@ -835,6 +840,14 @@ public final class MainActivity extends Activity {
             });
         });
     }
+    private int legacyHudRail() {
+        if (Build.VERSION.SDK_INT > 30 || getResources().getConfiguration().orientation !=
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE) return 0;
+        int dimension=getResources().getIdentifier("navigation_bar_width","dimen","android");
+        int standardWidth=Math.round(48*getResources().getDisplayMetrics().density);
+        return dimension==0 ? standardWidth : Math.max(standardWidth,getResources().getDimensionPixelSize(dimension));
+    }
+
     private void scheduleAI() {
         map.removeCallbacks(aiStep);
         if (!visible || busy || map.presenting() || aiPaused ||

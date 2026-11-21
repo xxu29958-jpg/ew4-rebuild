@@ -124,13 +124,23 @@ bool dispatch_equipment(CombatSnapshot& board,const CombatDefinitions& defs,int 
     if (!unit || unit->equipment!=OrdnanceId::none || !fits_field_unit(item,defs.armies.at(unit->definition_index).category))
         return false;
     for (const auto& cargo:board.consignments) if (cargo.recipient==unit->identity) return false;
-    const auto path=find_supply_route(board,country,target,item);
+    auto path=find_supply_route(board,country,target,item);
     if (path.empty()) return false;
+    const int depot=path.front();
     if (path.size()==1) unit->equipment=item;
-    else board.consignments.push_back({country,path.front(),target,unit->identity,item});
-    --board.depots.at(path.front()).stock[static_cast<int>(item)];
+    else board.consignments.push_back({country,depot,target,unit->identity,item,std::move(path)});
+    --board.depots.at(depot).stock[static_cast<int>(item)];
     return true;
 }
+int interrupted_link(const CombatSnapshot& board, const Consignment& cargo) {
+    if (!cargo.waiting_for_route) return -1;
+    const int group = board.countries.at(cargo.country).relationship_group;
+    for (int tile : cargo.last_route) {
+        if (hostile(group,group_of(board,board.tiles.at(tile)))) return tile;
+    }
+    return -1;
+}
+
 void settle_field_supply(CombatSnapshot& board,const CombatDefinitions& defs,int country,int round) {
     for (auto& [id,depot]:board.depots) {
         if (depot.production==OrdnanceId::none || board.tiles[id].country!=country || round<depot.ready_round)
@@ -153,7 +163,8 @@ void settle_field_supply(CombatSnapshot& board,const CombatDefinitions& defs,int
         if (destination<0) return unload();
         cargo.destination=destination;
         const auto route=delivery_path(board,country,destination,[&](int id){return id==cargo.tile;});
-        if (route.empty()) return false;
+        cargo.waiting_for_route=route.empty();
+        if (cargo.waiting_for_route) return false;
         std::size_t step=std::min<std::size_t>(route.size()-1,4);
         const int shipping=board.countries.at(country).reform_level(ReformTrack::navy_transport);
         for (int extra=0; extra<shipping && step+1<route.size(); ++extra) {
@@ -161,7 +172,10 @@ void settle_field_supply(CombatSnapshot& board,const CombatDefinitions& defs,int
             ++step;
         }
         cargo.tile=route[step];
-        if (cargo.tile!=destination) return false;
+        if (cargo.tile!=destination) {
+            cargo.last_route.assign(route.begin()+step,route.end());
+            return false;
+        }
         auto& unit=*board.tiles[destination].unit;
         if (unit.equipment!=OrdnanceId::none || !fits_field_unit(cargo.item,defs.armies.at(unit.definition_index).category))
             return unload();

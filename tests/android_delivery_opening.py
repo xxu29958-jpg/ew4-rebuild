@@ -13,7 +13,7 @@ PACKAGE = "org.ew4.rebuild"
 HUD = "第 1 回合 大不列颠 金币 260 工业 115 粮食 400 玩家回合 重点 加的斯 · 敌军控制"
 
 
-def verify(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False):
+def verify(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False, arrival=False, animated=False):
     def adb(*args):
         return subprocess.check_output(["adb", "-s", serial, *args], timeout=60)
 
@@ -23,7 +23,7 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
 
     expected_notice = "你的回合 第 1 回合 经济 260 工业 115 粮食补给 400 消耗 0"
     watching_turn = False
-    def wait(*labels, prefix=False, seconds=90, scroll=False):
+    def wait(*labels, prefix=False, seconds=90, scroll=False, player=False):
         deadline = time.monotonic() + seconds
         visible = []
         notice_tapped = False
@@ -68,6 +68,8 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
                 notice_tapped = False
                 for label in labels:
                     for actual, node in visible:
+                        if player and " 玩家回合" not in actual:
+                            continue
                         if actual == label or (prefix and actual.startswith(label)):
                             return actual, node
                 if scroll:
@@ -184,11 +186,11 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
         raise RuntimeError(f"Expected one new British campaign, observed {created}")
     slot = created.pop()
     # This move distinguishes a restored save from a fresh British opening with the same treasury.
-    arrival = 13252 if turning else 13685
-    moved_ship = f"地块 {arrival} 海军 兵力 306/306 移动 0 士气 0 纳尔逊 国家 1"
+    ship_destination = 13252 if turning else 13685
+    moved_ship = f"地块 {ship_destination} 海军 兵力 306/306 移动 0 士气 0 纳尔逊 国家 1"
     vacated_sea = "地块 13686 空地 国家 -1"
     tap(wait("地块 13686 海军 兵力 306/306 移动 3 士气 0 纳尔逊 国家 1"))
-    destination = f"地块 {arrival} 空地 国家 -1 可移动"
+    destination = f"地块 {ship_destination} 空地 国家 -1 可移动"
     offer = wait(destination)
     if field_report:
         snapshot_save(slot,"sail-before")
@@ -214,7 +216,7 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
         (evidence/"fleet-log.txt").write_text(events,encoding="utf8")
         if expect_motion:
             rows=[json.loads(line[line.index("{"):]) for line in events.splitlines() if '"kind":"move"' in line]
-            move=next(row for row in rows if row["source"]==13686 and row["target"]==arrival)
+            move=next(row for row in rows if row["source"]==13686 and row["target"]==ship_destination)
             def center(tile):
                 row,col=divmod(tile,216)
                 return (64*col-(32 if row%2==0 else 0),54*(row-1))
@@ -338,9 +340,38 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
     wait("第 2 回合 ",prefix=True)
     snapshot_save(french_slot,"shipment-resumed")
     print("French order manufactured, dispatched to the battery and cold resumed",flush=True)
+    if arrival:
+        # The shipment follows this battery by identity while the other countries take real turns.
+        action = "结束回合" if animated else "结束回合并快进电脑行动"
+        turns = []
+        for round_number in range(2, 12):
+            tap(wait("战区沙盘"))
+            tap(wait("乌尔姆 · ",prefix=True))
+            tap(wait("地块 6797 ",prefix=True))
+            tap(wait("城市军需与部队配发"))
+            cargo = wait("骑炮牵引 运输中","装备 骑炮牵引",prefix=True)[0]
+            (evidence/f"shipment-round-{round_number}.txt").write_text(cargo,encoding="utf8")
+            adb("shell","input","keyevent","KEYCODE_BACK")
+            if cargo.startswith("装备"):
+                if not turns:
+                    raise RuntimeError("The shipment arrived before another turn elapsed")
+                snapshot_save(french_slot,"shipment-delivered")
+                print(f"Battery equipped on round {round_number}: {cargo}",flush=True)
+                break
+            control = wait(action)
+            begin_frames()
+            start = time.monotonic()
+            tap(control)
+            header = wait(f"第 {round_number+1} 回合 法国 ",prefix=True,seconds=1800 if animated else 300,player=True)[0]
+            turns.append({"round":round_number,"mode":action,"wall_seconds":time.monotonic()-start,"returned_to":header})
+            end_frames(f"world-round-{round_number}")
+            (evidence/"player-turns.json").write_text(json.dumps(turns,ensure_ascii=False,indent=2),encoding="utf8")
+        else:
+            raise RuntimeError("The dispatched carriage did not reach the French battery")
 
 
 if __name__ == "__main__":
     verify(sys.argv[1],Path(sys.argv[2]),Path(sys.argv[3]),"--supply" in sys.argv[4:],
            "--field-report" in sys.argv[4:],"--record" in sys.argv[4:],
-           "--turning" in sys.argv[4:],"--expect-motion" in sys.argv[4:], "--development" in sys.argv[4:])
+           "--turning" in sys.argv[4:],"--expect-motion" in sys.argv[4:], "--development" in sys.argv[4:],
+           "--arrival" in sys.argv[4:], "--animated" in sys.argv[4:])

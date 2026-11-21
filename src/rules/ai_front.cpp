@@ -24,6 +24,11 @@ int nearest_sector(const HexGrid& grid, const std::vector<int>& centers, int til
 bool still_valid(const CombatSnapshot& board, const FrontOrder& order, int country) {
     if (order.target < 0) return false;
     const auto& site = board.tiles.at(order.target);
+    if (order.mission == FrontMission::restore_supply) {
+        return std::any_of(board.consignments.begin(),board.consignments.end(),[&](const Consignment& cargo) {
+            return cargo.country==country && interrupted_link(board,cargo)==order.target;
+        });
+    }
     if (order.mission != FrontMission::advance) return site.country == country;
     return (site.construction || site.unit) && hostile(board.countries.at(country).relationship_group, group_of(board,site));
 }
@@ -68,6 +73,14 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
             }
         }
     }
+    std::map<int,int> interrupted;
+    for (const auto& cargo : board.consignments) {
+        if (cargo.country!=country) continue;
+        const int link=interrupted_link(board,cargo);
+        if (link>=0) ++interrupted[link];
+    }
+    for (const auto& [link,count] : interrupted)
+        if (std::find(sites.begin(),sites.end(),link)==sites.end()) sites.push_back(link);
     int best = std::numeric_limits<int>::min();
     FrontOrder next;
     for (int tile : sites) {
@@ -94,14 +107,19 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
             ((capital || site.objective == 1) && enemies+1 >= local/2));
         if (ours && !threatened && !shortage) continue;
         const bool food_target = shortage && !ours && nearest<=6 && tile_income(site,defs).food>0 && local>=enemies;
-        const bool isolated_force = !site.construction && site.unit;
-        if (!ours && shortage && !food_target && !(isolated_force && nearest <= 3)) continue;
+        const auto blocked=interrupted.find(tile);
+        const bool close_to_convoy=blocked!=interrupted.end() && nearest<=12 && local>0;
+        const bool isolated_force = !site.construction && site.unit && blocked==interrupted.end();
+        if (!ours && shortage && !food_target && !close_to_convoy && !(isolated_force && nearest <= 3)) continue;
+        if (blocked!=interrupted.end() && !close_to_convoy && !site.construction && !site.unit) continue;
         if (!ours && nearest == board.grid.tile_count()) continue;
-        const auto mission = !ours ? FrontMission::advance : threatened ? FrontMission::defend : FrontMission::regroup;
+        const auto mission = close_to_convoy ? FrontMission::restore_supply : !ours ? FrontMission::advance :
+                             threatened ? FrontMission::defend : FrontMission::regroup;
         int score = 12*std::min(local,6) - 5*std::min(nearest,100) +
                     (capital ? 36 : 0) + (site.objective == 1 ? 75 : 0);
         if (site.construction) score += 4*site.construction->level;
         else if (isolated_force && nearest <= 12) score += 42;
+        if (close_to_convoy) score += 75 + 12*std::min(blocked->second,3) - 7*enemies;
         if (food_target) score += std::min(75,3*tile_income(site,defs).food);
         if (mission == FrontMission::defend) score += 75 + 8*std::min(enemies,6);
         if (contested_target && threatened) score += 28;
@@ -112,7 +130,8 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
         if (valid && order.target == tile && order.mission == mission) {
             stalled = nearest < order.approach ? 0 : order.stalled + (battle.round != order.reviewed_round);
             score += battle.round-order.issued_round < 4 ? 60 : 22;
-            if (mission == FrontMission::advance) score -= 10*std::min(stalled,12);
+            if (mission == FrontMission::advance || mission == FrontMission::restore_supply)
+                score -= 10*std::min(stalled,12);
         }
         if (score <= best) continue;
         best = score;

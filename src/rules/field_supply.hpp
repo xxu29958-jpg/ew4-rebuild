@@ -15,5 +15,6 @@ bool order_manufacture(CombatSnapshot& board, int country, int tile, OrdnanceId 
 std::vector<int> find_supply_route(const CombatSnapshot& board, int country, int target, OrdnanceId item);
 bool dispatch_equipment(CombatSnapshot& board, const CombatDefinitions& defs, int country, int target,
                         OrdnanceId item);
+int interrupted_link(const CombatSnapshot& board, const Consignment& cargo);
 void settle_field_supply(CombatSnapshot& board, const CombatDefinitions& defs, int country, int round);
 } // namespace ew4::rules
