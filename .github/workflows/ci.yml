@@ -1,0 +1,64 @@
+name: Game CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  host:
+    name: Game rules and player journeys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEW4_WITH_GLOBAL_EXPANSION=ON
+      - run: cmake --build build --parallel 4
+      - run: ctest --test-dir build --parallel 2 --timeout 180 --no-tests=error --output-on-failure --output-junit results.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() && hashFiles('build/results.xml') != '' }}
+        with:
+          name: game-test-results
+          path: build/results.xml
+
+  android:
+    name: Android game code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install pinned Android toolchain
+        run: sdkmanager 'ndk;26.3.11579264' 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Build native game for phone and emulator
+        run: |
+          for abi in arm64-v8a x86_64; do
+            cmake -S . -B "build/$abi" -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/26.3.11579264/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE:STRING= \
+              -DBUILD_TESTING=OFF -DEW4_WITH_GLOBAL_EXPANSION=OFF
+            cmake --build "build/$abi" --target ew4_android --parallel 4
+          done
+      - name: Compile activities and convert to Android DEX
+        run: |
+          mkdir -p build/classes build/dex
+          platform="$ANDROID_HOME/platforms/android-36/android.jar"
+          find android/java -name '*.java' | sort > build/sources.txt
+          javac -encoding UTF-8 --release 8 -classpath "$platform" -d build/classes @build/sources.txt
+          jar --create --file build/classes.jar -C build/classes .
+          "$ANDROID_HOME/build-tools/36.0.0/d8" --min-api 26 --lib "$platform" --output build/dex build/classes.jar
+          test -s build/dex/classes.dex

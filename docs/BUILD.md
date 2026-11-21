@@ -1,5 +1,18 @@
 # 构建与取证工具
 
+## 合并与私有 APK 交付
+
+向 main 提交 PR 时，Game CI 在干净的 Ubuntu 运行器上执行不带私有样本的整套 CTest，并独立编译 Android 的 arm64-v8a、x86_64 和 Java/DEX。两国两城的测试通过实际剧本加载器选国，分别启动新进程从磁盘续玩，两国资金逐回合核对。原版对照和实机体验使用项目已有的独立验收流程。合并前核对最新 PR 提交的两项检查和目标 main，使用 `gh pr merge <PR> --merge --match-head-commit <PR提交>`。main 收到合并后重新构建和运行。
+
+1805 开发 APK 在本地用下文的正式打包入口和开发签名生成。先完成安装与玩法验收，记下本次源码的完整提交号及构建收据中的 APK SHA-256。在私有仓库把已验收文件作为草稿附件，以该源码提交为目标，并保留文件名 `ew4-independent-dev.apk`。
+
+```sh
+gh release create candidate-<源码提交> --draft --target <源码提交> --title "1805 Android candidate" --notes-file <本次验收说明> <目录>/ew4-independent-dev.apk
+gh workflow run delivery.yml --ref main -f candidate=candidate-<源码提交> -f apk_sha256=<收据中的SHA256>
+```
+
+Private Android delivery 要求当前 main 的推送 CI 已成功，核对草稿目标、游戏源文件、APK 摘要、开发签名、包名及两个 ABI。它从这个 APK 取出地图和 32 份开局，使用同版 C++ 游戏规则验证选国、收支、招募、存读档与剧本胜负。通过后可在该次 Actions 运行下载含 APK、SHA256SUMS、源码和测试结果的私有交付包，保留 14 天。草稿附件、签名密钥、本地样本与玩家存档分别保管。
+
 当前可构建独立 Android 开发 APK 和 C++ 规则/持久化工具，未达到最终发行资格。游戏逻辑使用 C++20，Android展示使用系统API，没有链接原厂库。最新目录为v7；下文各历史阶段的测试数量和旧输入版本只适用于其对应记录。
 
 当前目录格式为v7。旧文内v3/v4及48项CTest属于当时国家经济阶段；当前phase104配置为36项CTest，另有真实资产、Android界面和完整生涯检查。国家测试入口与历史资格见[COUNTRY-TURN.md](COUNTRY-TURN.md)。当前交付和证据版本见[交付审阅](DELIVERY-REVIEW.md)，不要把某一配置的测试数量当作全游戏完成度。

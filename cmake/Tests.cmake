@@ -1,4 +1,10 @@
 if(BUILD_TESTING)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_executable(opening-journey-test tests/opening_journey.cpp)
+    target_include_directories(opening-journey-test PRIVATE tools)
+    target_link_libraries(opening-journey-test PRIVATE ew4_persistence)
+    add_test(NAME conquest-select-save-resume-income COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/opening_journey.py" $<TARGET_FILE:opening-journey-test>)
     add_test(NAME source-module-dependencies COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckSourceDependencies.cmake")
     add_executable(product-grant-test tests/product_grant_test.cpp)
     target_include_directories(product-grant-test PRIVATE tools)

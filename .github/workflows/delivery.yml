@@ -1,0 +1,73 @@
+name: Private Android delivery
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Private draft tag (candidate- followed by the full source commit)
+        type: string
+        required: true
+      apk_sha256:
+        description: SHA-256 from the signed build receipt
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  qualify:
+    name: Qualify and deliver signed 1805 APK
+    if: github.ref == 'refs/heads/main' && github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CXX: clang++
+      CANDIDATE: ${{ inputs.candidate }}
+      APK_SHA256: ${{ inputs.apk_sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind the private draft to tested game sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$CANDIDATE" =~ ^candidate-([a-f0-9]{40})$ ]]
+          source_sha="${BASH_REMATCH[1]}"
+          [[ "$APK_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$GITHUB_SHA" -f branch=main -f event=push -F per_page=1 \
+            --jq '.workflow_runs[0].conclusion' | grep -Fx success
+          test "$(gh release view "$CANDIDATE" --json isDraft,targetCommitish --jq 'if .isDraft then .targetCommitish else "" end')" = "$source_sha"
+          git merge-base --is-ancestor "$source_sha" HEAD
+          git diff --exit-code "$source_sha" HEAD -- . ':!docs/BUILD.md' ':!tests' ':!.github' ':!AGENTS.md' ':!cmake/Tests.cmake'
+          mkdir delivery
+          gh release download "$CANDIDATE" --pattern ew4-independent-dev.apk --dir delivery
+          cd delivery
+          printf '%s  ew4-independent-dev.apk\n' "$APK_SHA256" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Verify package and extract scenario inputs
+        run: |
+          sdkmanager 'build-tools;36.0.0'
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          "$sdk/apksigner" verify --verbose --print-certs delivery/ew4-independent-dev.apk > signature.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: a0da47aaf9c23cb9e2f282cda31bf0efd930d0eb2b689f0473cb3854e41d5fa3' signature.txt
+          "$sdk/aapt" dump badging delivery/ew4-independent-dev.apk > badging.txt
+          grep -q "^package: name='org.ew4.rebuild' " badging.txt
+          python3 .github/scripts/verify_delivery_apk.py delivery/ew4-independent-dev.apk qualification
+      - name: Play all 32 openings from the candidate
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEW4_TACTICAL_ASSETS="$PWD/qualification"
+          cmake --build build --target tactical-conquest-test --parallel 4
+          ctest --test-dir build -R '^tactical-world-openings$' --no-tests=error --output-on-failure --timeout 540 --output-junit "$PWD/delivery/openings.xml"
+          printf '%s\n' "main=$GITHUB_SHA" "source=${CANDIDATE#candidate-}" "run=$GITHUB_RUN_ID" > delivery/build.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ew4-1805-android-${{ github.sha }}
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
