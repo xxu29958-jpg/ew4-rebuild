@@ -82,6 +82,7 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
         Advice answer{"", plan->source, plan->intermediate, plan->card};
         switch (plan->kind) {
         case AiPlanKind::card: answer.kind = "card"; return finish(answer);
+        case AiPlanKind::reform: answer.kind="reform"; return finish(answer);
         case AiPlanKind::trade: answer.kind="trade"; return finish(answer);
         case AiPlanKind::manufacture: answer.kind="manufacture"; return finish(answer);
         case AiPlanKind::dispatch: answer.kind="dispatch"; return finish(answer);
@@ -127,6 +128,9 @@ void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice
             game.headquarters, game.battle_random, game.platform_random);
         require(result.status == AttackStatus::applied, "Forecast attack rejected");
         runtime::present_action_dialogue(game, defs, result);
+    } else if (advice.kind == "reform") {
+        require(!game.battle.command_centers.empty() && develop_country(game.position,game.turn.current_country,
+                advice.target,static_cast<ReformTrack>(advice.card)),"National development rejected");
     } else if (advice.kind == "trade") {
         require(execute_trade(game.position,game.turn.current_country,advice.target,game.battle.game_mode,advice.card),
                 "Market trade rejected");
@@ -365,14 +369,16 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (mode == "compare-world-command") {
-            require(argc==8,"compare-world-command assets before.ew4save after.ew4save move|attack source target");
+            require(argc==8,"compare-world-command assets before.ew4save after.ew4save move|attack|reform source target-or-track");
             const std::string action=argv[5];
-            require(action=="move" || action=="attack","Expected a settled move or attack");
+            require(action=="move" || action=="attack" || action=="reform","Expected a settled player move, attack or reform");
             const auto pack=text(assets/"content-id.txt");
             auto before=persistence::decode_game_save(tools::read_file(argv[3]),pack,catalog.definitions);
             const auto after=persistence::decode_game_save(tools::read_file(argv[4]),pack,catalog.definitions);
             require(after.generation>before.generation,"The command did not produce a committed generation");
-            apply(before.state,catalog.definitions,{action,std::stoi(argv[6]),std::stoi(argv[7])});
+            const int source=std::stoi(argv[6]), selection=std::stoi(argv[7]);
+            if (action=="reform") apply(before.state,catalog.definitions,{action,source,source,selection});
+            else apply(before.state,catalog.definitions,{action,source,selection});
             require(before.state==after.state,"Displayed command differs from its headless settlement");
             std::cout<<"Displayed "<<action<<" and headless command match, including complete state and both RNGs\n";
             return 0;

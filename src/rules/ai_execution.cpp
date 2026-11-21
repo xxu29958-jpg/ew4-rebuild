@@ -52,6 +52,9 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
     case AiCommandKind::card:
         return {command,
                 execute_card_purchase(position, definitions, command.country, command.card, command.target)};
+    case AiCommandKind::reform:
+        return {command, SupplyResult{!battle.command_centers.empty() && develop_country(position,
+            command.country,command.target,static_cast<ReformTrack>(command.card))}};
     case AiCommandKind::trade:
         return {command,SupplyResult{execute_trade(position,command.country,command.target,battle.game_mode,command.card)}};
     case AiCommandKind::manufacture:
@@ -148,6 +151,9 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
         submit({kind, cursor.current_country, plan.card, source, target, 0, instant});
     };
     switch (plan.kind) {
+    case AiPlanKind::reform:
+        command(AiCommandKind::reform,plan.source,plan.intermediate);
+        break;
     case AiPlanKind::trade:
         command(AiCommandKind::trade,plan.source,plan.intermediate);
         break;

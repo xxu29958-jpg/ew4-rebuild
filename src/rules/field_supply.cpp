@@ -60,6 +60,28 @@ bool fits_field_unit(OrdnanceId item, ArmyCategory category) {
            (domain==OrdnanceDomain::navy && category==ArmyCategory::navy) ||
            (domain==OrdnanceDomain::infantry && category==ArmyCategory::infantry);
 }
+bool can_develop(const CombatSnapshot& board, int country, int tile, ReformTrack track) {
+    if (tile<0 || tile>=board.grid.tile_count() || static_cast<std::size_t>(track)>=reform_tracks.size()) return false;
+    const auto& city=board.tiles[tile];
+    if (city.country!=country || !city.construction || city.construction->type!=0 || city.fire>0) return false;
+    const auto& nation=board.countries.at(country);
+    const int level=nation.reform_level(track);
+    const auto cost=reform_cost(level+1);
+    return level<maximum_reform_level && nation.resources.money>=cost.money && nation.resources.industry>=cost.industry;
+}
+bool develop_country(CombatSnapshot& board, int country, int tile, ReformTrack track) {
+    if (!can_develop(board,country,tile,track)) return false;
+    auto& nation=board.countries.at(country);
+    const auto cost=reform_cost(nation.reform_level(track)+1);
+    nation.resources.money-=cost.money;
+    nation.resources.industry-=cost.industry;
+    ++nation.reforms[static_cast<std::size_t>(track)];
+    return true;
+}
+int field_industry_cost(const CombatCountrySnapshot& nation, OrdnanceId item) {
+    const int percent=100-10*nation.reform_level(ReformTrack::ordnance_fort);
+    return (ordnance_spec(item).cost_industry*percent+99)/100;
+}
 bool can_manufacture(const CombatSnapshot& board, int country, int tile, OrdnanceId item) {
     if (!supported(item) || tile<0 || tile>=board.grid.tile_count()) return false;
     const auto& t=board.tiles[tile];
@@ -71,7 +93,7 @@ bool can_manufacture(const CombatSnapshot& board, int country, int tile, Ordnanc
     const auto it=board.depots.find(tile);
     if (it!=board.depots.end() && it->second.production!=OrdnanceId::none) return false;
     const auto funds=board.countries.at(country).resources;
-    return funds.money>=spec.cost_money && funds.industry>=spec.cost_industry;
+    return funds.money>=spec.cost_money && funds.industry>=field_industry_cost(board.countries.at(country),item);
 }
 bool order_manufacture(CombatSnapshot& board,int country,int tile,OrdnanceId item,int round) {
     if (!can_manufacture(board,country,tile,item)) return false;
@@ -81,7 +103,7 @@ bool order_manufacture(CombatSnapshot& board,int country,int tile,OrdnanceId ite
     depot.production=item;
     depot.ready_round=round+spec.build_rounds;
     funds.money-=spec.cost_money;
-    funds.industry-=spec.cost_industry;
+    funds.industry-=field_industry_cost(board.countries.at(country),item);
     return true;
 }
 std::vector<int> find_supply_route(const CombatSnapshot& board, int country, int target, OrdnanceId item) {
@@ -132,7 +154,13 @@ void settle_field_supply(CombatSnapshot& board,const CombatDefinitions& defs,int
         cargo.destination=destination;
         const auto route=delivery_path(board,country,destination,[&](int id){return id==cargo.tile;});
         if (route.empty()) return false;
-        cargo.tile=route[std::min<std::size_t>(route.size()-1,4)];
+        std::size_t step=std::min<std::size_t>(route.size()-1,4);
+        const int shipping=board.countries.at(country).reform_level(ReformTrack::navy_transport);
+        for (int extra=0; extra<shipping && step+1<route.size(); ++extra) {
+            if (board.tiles[route[step]].terrain_id!=1 || board.tiles[route[step+1]].terrain_id!=1) break;
+            ++step;
+        }
+        cargo.tile=route[step];
         if (cargo.tile!=destination) return false;
         auto& unit=*board.tiles[destination].unit;
         if (unit.equipment!=OrdnanceId::none || !fits_field_unit(cargo.item,defs.armies.at(unit.definition_index).category))

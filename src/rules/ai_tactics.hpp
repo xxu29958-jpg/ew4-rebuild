@@ -23,7 +23,7 @@ struct AiCandidate {
     bool operator==(const AiCandidate&) const = default;
 };
 enum class AiPlanKind { card = 0x10010, move_or_wait = 0x10020, attack = 0x10030,
-                        move_attack = 0x10040, move_card = 0x10050, commander = 0x10060, manufacture = 0x10070, dispatch = 0x10080, trade = 0x10090 };
+                        move_attack = 0x10040, move_card = 0x10050, commander = 0x10060, manufacture = 0x10070, dispatch = 0x10080, trade = 0x10090, reform = 0x100a0 };
 struct AiPlan {
     int card = -1;
     int source = -1;

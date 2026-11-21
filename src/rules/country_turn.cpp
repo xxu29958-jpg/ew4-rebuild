@@ -98,6 +98,10 @@ ResourceAmounts country_income(const CombatSnapshot& position, const CombatDefin
     result.money = add_word(scale_income(result.money,country.income_multiplier),technology_income(country.income_technology.money,20));
     result.industry = add_word(scale_income(result.industry,country.income_multiplier),technology_income(country.income_technology.industry,10));
     result.food = add_word(result.food,technology_income(country.income_technology.food,10));
+    const int administration = country.reform_level(ReformTrack::admin_mob);
+    result.money = add_word(result.money,technology_income(administration,10));
+    result.industry = add_word(result.industry,technology_income(administration,6));
+    result.food = add_word(result.food,technology_income(administration,6));
     return result;
 }
 

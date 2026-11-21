@@ -574,7 +574,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
             if (!line.empty())
                 scenarios.insert(line);
         }
-        std::istringstream text(asset_text("strings.ini"));
+        std::istringstream text(asset_text("strings.ini")+"\n"+asset_text("nation-names.ini"));
         for (std::string line; std::getline(text, line);) {
             if (!line.empty() && line.back() == '\r')
                 line.pop_back();
@@ -1028,6 +1028,18 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             runtime::advance_computer_batch(s,catalog.definitions,value==1 ? AiPolicy::enhanced : AiPolicy::classic,12);
             notice = human() ? "你的回合" : "电脑回合快进";
             log_position("ai-fast-forward");
+        } else if (action == 15) {
+            player_gate();
+            if (s.battle.command_centers.empty() || value<0 || value>=static_cast<int>(reform_tracks.size()))
+                throw std::runtime_error("请选择世界征服中的国家发展路线");
+            auto candidate=s;
+            const auto track=static_cast<ReformTrack>(value);
+            if (!develop_country(candidate.position,candidate.turn.current_country,selected,track))
+                throw std::runtime_error("发展未成交，请检查城市、国库与当前等级");
+            commit_battle_state(std::move(candidate));
+            movement_undo.reset();
+            notice=std::string(reform_track_name_zh(track))+"已生效";
+            log_position("national-development");
         } else if (action == 11 || action == 12) {
             player_gate();
             if (s.battle.command_centers.empty() || selected<0 || value<=0 || value>=8)
@@ -1441,7 +1453,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
         }
         else if (s.turn.eliminated_country) {
             const auto &eliminated = s.position.countries.at(*s.turn.eliminated_country);
-            prompt = label("name_" + eliminated.army_country_name);
+            prompt = label("name_" + (s.battle.command_centers.empty() ? eliminated.army_country_name : eliminated.name));
             out << ",\"eliminatedCountry\":{\"id\":" << *s.turn.eliminated_country
                 << ",\"name\":" << json_quote(prompt)
                 << ",\"flag\":" << json_quote(eliminated.army_country_name) << '}';
@@ -1507,7 +1519,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 if (order.target < 0 || nation.territory_order.empty()) continue;
                 if (!first) out << ',';
                 first = false;
-                out << '[' << json_quote(label("name_" + nation.army_country_name)) << ','
+                out << '[' << json_quote(label("name_" + nation.name)) << ','
                     << static_cast<int>(order.mission) << ',' << order.target << ',' << order.sector
                     << ',' << order.issued_round << ']';
             }
@@ -1594,7 +1606,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                         if (!first) out << ',';
                         first=false;
                         std::ostringstream description;
-                        description << "制造 " << spec.name_zh << "　金 " << spec.cost_money << " 工 " << spec.cost_industry
+                        description << "制造 " << spec.name_zh << "　金 " << spec.cost_money << " 工 " << field_industry_cost(s.position.countries.at(s.turn.current_country),item)
                                     << "　" << spec.build_rounds << " 回合";
                         out << "[11," << static_cast<int>(item) << ',' << json_quote(description.str()) << ']';
                     }
@@ -1608,10 +1620,26 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     first=false;
                     std::ostringstream description;
                     description << "配发 " << spec.name_zh << "　出库地块 " << path.front() << "　"
-                                << ((path.size()-1+3)/4) << " 回合运程";
+                                << (path.size()-1) << " 格路程";
                     out << "[12," << static_cast<int>(item) << ',' << json_quote(description.str()) << ']';
                 }
-                out << "]}";
+                out << ']';
+                if (tile.construction && tile.construction->type==0 && tile.country==s.turn.current_country) {
+                    out << ",\"development\":[";
+                    const auto& nation=s.position.countries.at(s.turn.current_country);
+                    for (auto track:reform_tracks) {
+                        const int key=static_cast<int>(track), level=nation.reform_level(track);
+                        const auto cost=reform_cost(level+1);
+                        if (key) out << ',';
+                        std::ostringstream label;
+                        label << reform_track_name_zh(track) << "  " << level << "级";
+                        if (level<maximum_reform_level) label << " → " << level+1 << "级  金 " << cost.money << " 工 " << cost.industry;
+                        out << '[' << key << ',' << json_quote(label.str()) << ','
+                            << can_develop(s.position,s.turn.current_country,selected,track) << ']';
+                    }
+                    out << ']';
+                }
+                out << '}';
             }
         }
         out << ",\"cards\":[";

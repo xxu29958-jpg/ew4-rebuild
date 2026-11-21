@@ -13,7 +13,7 @@ PACKAGE = "org.ew4.rebuild"
 HUD = "第 1 回合 大不列颠 金币 260 工业 115 粮食 400 玩家回合 重点 加的斯 · 敌军控制"
 
 
-def verify(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False):
+def verify(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False):
     def adb(*args):
         return subprocess.check_output(["adb", "-s", serial, *args], timeout=60)
 
@@ -23,7 +23,7 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
 
     expected_notice = "你的回合 第 1 回合 经济 260 工业 115 粮食补给 400 消耗 0"
     watching_turn = False
-    def wait(*labels, prefix=False, seconds=90):
+    def wait(*labels, prefix=False, seconds=90, scroll=False):
         deadline = time.monotonic() + seconds
         visible = []
         notice_tapped = False
@@ -70,6 +70,14 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
                     for actual, node in visible:
                         if actual == label or (prefix and actual.startswith(label)):
                             return actual, node
+                if scroll:
+                    pane=next((n for n in nodes if n.get("scrollable")=="true"),None)
+                    if pane is None:
+                        raise RuntimeError("Missing scrollable country list")
+                    left,top,right,bottom=map(int,re.findall(r"-?\d+",pane.get("bounds")))
+                    x=(left+right)//2
+                    adb("shell","input","swipe",str(x),str((top+3*bottom)//4),
+                        str(x),str((3*top+bottom)//4),"470")
             time.sleep(.4)
         raise RuntimeError(f"Expected {labels}; visible labels: {[s for s, _ in visible if s][:24]}")
 
@@ -130,6 +138,42 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
     adb("shell","am","force-stop",PACKAGE)
     enter_world()
     previous_slots = world_slots()
+    if development:
+        tap(wait("大清",scroll=True))
+        tap(wait("部署重点"))
+        tap(wait("守住 广州"))
+        expected_notice="你的回合 第 1 回合 经济 195 工业 75 粮食补给 490 消耗 0"
+        tap(wait("战区目标"))
+        tap(wait("地块 19410 ",prefix=True))
+        created=world_slots()-previous_slots
+        if len(created)!=1:
+            raise RuntimeError("Expected one new Qing campaign")
+        qing_slot=created.pop()
+        snapshot_save(qing_slot,"reform-before")
+        tap(wait("城市军需与部队配发"))
+        tap(wait("国家发展"))
+        tap(wait("海军与远洋运输改革  0级",prefix=True))
+        treasury=wait("第 1 回合 ",prefix=True)[0]
+        if "大清 金币 120 工业 50 粮食 490" not in treasury:
+            raise RuntimeError("Qing naval investment was not paid from the common treasury: "+treasury)
+        snapshot_save(qing_slot,"reform-after")
+        tap(wait("暂停"))
+        tap(wait("保存"))
+        wait("已保存","从世界征服入口可以继续这盘棋。")
+        snapshot_save(qing_slot,"reform-saved")
+        adb("shell","am","force-stop",PACKAGE)
+        enter_world()
+        tap(wait("读取世界征服"))
+        tap(wait("继续 · ",prefix=True))
+        wait("第 1 回合 大清 金币 120 工业 50 粮食 490 玩家回合",prefix=True)
+        snapshot_save(qing_slot,"reform-loaded")
+        tap(wait("地块 19410 ",prefix=True))
+        tap(wait("城市军需与部队配发"))
+        tap(wait("国家发展"))
+        wait("海军与远洋运输改革  1级",prefix=True)
+        (evidence/"qing-development.png").write_bytes(adb("exec-out","screencap","-p"))
+        print("Qing naval development paid, saved and available after cold resume", flush=True)
+        return
     tap(wait("英国"))
     tap(wait("部署重点"))
     tap(wait("争夺 加的斯"))
@@ -299,4 +343,4 @@ def verify(serial, apk, evidence, supply_journey=False, field_report=False, reco
 if __name__ == "__main__":
     verify(sys.argv[1],Path(sys.argv[2]),Path(sys.argv[3]),"--supply" in sys.argv[4:],
            "--field-report" in sys.argv[4:],"--record" in sys.argv[4:],
-           "--turning" in sys.argv[4:],"--expect-motion" in sys.argv[4:])
+           "--turning" in sys.argv[4:],"--expect-motion" in sys.argv[4:], "--development" in sys.argv[4:])

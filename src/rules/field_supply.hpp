@@ -4,6 +4,9 @@
 namespace ew4::rules {
 inline constexpr std::array field_equipment{OrdnanceId::gribeauval_carriage,OrdnanceId::siege_mortar,
     OrdnanceId::rifled_carbine,OrdnanceId::heavy_cuirass,OrdnanceId::copper_sheathing};
+bool can_develop(const CombatSnapshot& board, int country, int tile, ReformTrack track);
+bool develop_country(CombatSnapshot& board, int country, int tile, ReformTrack track);
+int field_industry_cost(const CombatCountrySnapshot& nation, OrdnanceId item);
 bool fits_field_unit(OrdnanceId item, ArmyCategory category);
 bool can_manufacture(const CombatSnapshot& board, int country, int tile, OrdnanceId item);
 bool order_manufacture(CombatSnapshot& board, int country, int tile, OrdnanceId item, int round);

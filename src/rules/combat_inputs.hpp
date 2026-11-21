@@ -1,5 +1,6 @@
 #pragma once
 #include "rules/ordnance.hpp"
+#include "rules/reform.hpp"
 
 #include "rules/damage.hpp"
 #include "rules/hex_grid.hpp"
@@ -209,6 +210,8 @@ struct CombatCountrySnapshot {
     // Actual food debited (after income and limited by stock) on the last turn start.
     std::optional<int> last_food_paid{};
     FrontOrder front{};
+    std::array<std::uint8_t, reform_tracks.size()> reforms{};
+    int reform_level(ReformTrack track) const { return reforms.at(static_cast<std::size_t>(track)); }
 };
 struct ConstructionSnapshot {
     bool operator==(const ConstructionSnapshot&) const = default;

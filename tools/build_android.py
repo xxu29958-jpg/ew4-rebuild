@@ -123,9 +123,15 @@ from board_surface import classic_surface
 for board in ("europe","america"):
     classic_surface(assets/(board+".bin"),assets/"relief"/board,args.assets/"def_mapterrain.xml")
 world_visuals = None
+nation_labels = []
 if args.with_global_expansion:
     world_visuals = compile_world(args.assets, repo/'assets_global/global_world_768x384.ewg3', assets)
     labels['scenarios'][WORLD_SCENARIO] = '1805 世界征服'
+    for opening in json.loads((assets/'global/opening.json').read_text(encoding='utf8')):
+        key = 'name_'+opening['country']
+        if key not in strings:
+            nation_labels.append(key+'='+opening['label'].split(' · ',1)[0])
+(assets/'nation-names.ini').write_text('\n'.join(nation_labels)+'\n',encoding='utf8')
 (assets/'ui-labels.json').write_text(json.dumps(labels,ensure_ascii=False),encoding='utf-8')
 presentation = {'ui-labels.json': hashlib.sha256((assets/'ui-labels.json').read_bytes()).hexdigest()}
 visual_receipt = stage_presentation(args.assets, assets/'visual', world_visuals)

@@ -61,6 +61,19 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     const auto guard = holding ? assign_city_guard(position,definitions,country,order->target) : CityGuard{};
     const bool covers_city = source == guard.holder;
     const bool relieves_city = source == guard.relief;
+    if (covers_city) {
+        // A designated holder fires from inside the city. Only relinquish the hex to a
+        // ready replacement when the occupying formation needs to recover.
+        bool relief_ready = false;
+        if (wounded && guard.relief >= 0) {
+            const auto& relief = *position.tiles[guard.relief].unit;
+            if (relief.movement > 0 && relief.morale != -3 && position.grid.distance(source,guard.relief) == 1) {
+                const auto reach=query_movement(position,definitions,guard.relief,{country,true,-1});
+                relief_ready=reach.path_to(source).size()==2;
+            }
+        }
+        if (!relief_ready) landings.resize(1);
+    }
     int radius = 0;
     for (int tile : landings) radius = std::max(radius, position.grid.distance(source, tile));
     int weapon_range = 1;

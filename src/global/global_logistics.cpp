@@ -418,12 +418,12 @@ ActionResult GlobalWorld::advance_reform(std::int32_t country_id, ReformTrack tr
     }
     auto &country = countries_[static_cast<std::size_t>(country_id)];
     const std::size_t idx = static_cast<std::size_t>(track);
-    if (country.reforms[idx] >= 3) {
+    if (idx >= country.reforms.size()) return {false, "bad_track", "改革路线无效", 0};
+    if (country.reforms[idx] >= rules::maximum_reform_level) {
         return {false, "max_reform", "该改革路线已达最高 Lv.3", 3};
     }
     const std::int32_t next_lvl = country.reforms[idx] + 1;
-    const std::int32_t m_cost = 75 * next_lvl;
-    const std::int32_t i_cost = 25 * next_lvl;
+    const auto [m_cost,i_cost] = rules::reform_cost(next_lvl);
     if (country.money < m_cost || country.industry < i_cost) {
         return {false, "no_resources", "财政或工业积分不足以推进下一阶段国家改革", 0};
     }
