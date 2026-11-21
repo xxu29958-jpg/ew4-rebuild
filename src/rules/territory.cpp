@@ -1,4 +1,5 @@
 #include "rules/territory.hpp"
+#include "rules/ai_allegiance.hpp"
 #include <algorithm>
 #include <stdexcept>
 #include <string>
@@ -34,6 +35,14 @@ std::optional<TerritoryChange> change_territory_owner(CombatSnapshot& position, 
     const TerritoryChange change{id,tile.country,owner};
     if (tile.country) std::erase(position.countries.at(*tile.country).territory_order,id);
     tile.country = owner;
+    if (owner && !position.consignments.empty()) {
+        const int new_group = position.countries.at(*owner).relationship_group;
+        std::erase_if(position.consignments,[&](const Consignment& cargo) {
+            if (cargo.tile != id || !hostile(position.countries.at(cargo.country).relationship_group,new_group)) return false;
+            ++position.depots[id].stock.at(static_cast<int>(cargo.item));
+            return true;
+        });
+    }
     if (owner) position.countries.at(*owner).territory_order.push_back(id);
     return change;
 }

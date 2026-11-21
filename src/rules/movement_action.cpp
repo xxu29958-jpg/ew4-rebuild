@@ -223,6 +223,9 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     settled_unit.attack_available_cached = !attack_targets(next, definitions, destination).empty();
     const auto arrival_morale = update_neighbor_morale(next, definitions, destination);
     result.morale_changes.insert(result.morale_changes.end(), arrival_morale.begin(), arrival_morale.end());
+    // An intercepted consignment has changed into local stock. Like taking
+    // a city, this commits a consequence outside the movement undo record.
+    if (next.consignments.size() != position.consignments.size()) undo_allowed = false;
     validate_territory_order(next);
     position = std::move(next);
     battle = std::move(next_battle);

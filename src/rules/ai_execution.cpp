@@ -1,5 +1,7 @@
 #include "rules/ai_execution.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/field_supply.hpp"
+#include "rules/trade.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/ai_combat_forecast.hpp"
 
@@ -50,6 +52,14 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
     case AiCommandKind::card:
         return {command,
                 execute_card_purchase(position, definitions, command.country, command.card, command.target)};
+    case AiCommandKind::trade:
+        return {command,SupplyResult{execute_trade(position,command.country,command.target,battle.game_mode,command.card)}};
+    case AiCommandKind::manufacture:
+        return {command, SupplyResult{!battle.command_centers.empty() && order_manufacture(
+            position,command.country,command.target,static_cast<OrdnanceId>(command.card),battle.round)}};
+    case AiCommandKind::dispatch:
+        return {command, SupplyResult{!battle.command_centers.empty() && dispatch_equipment(
+            position,definitions,command.country,command.target,static_cast<OrdnanceId>(command.card))}};
     case AiCommandKind::commander:
         return {command, CommanderPurchaseResult{execute_tavern_purchase(
                              position, definitions, battle, headquarters, command.target, command.offer)}};
@@ -138,6 +148,14 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
         submit({kind, cursor.current_country, plan.card, source, target, 0, instant});
     };
     switch (plan.kind) {
+    case AiPlanKind::trade:
+        command(AiCommandKind::trade,plan.source,plan.intermediate);
+        break;
+    case AiPlanKind::manufacture:
+    case AiPlanKind::dispatch:
+        command(plan.kind == AiPlanKind::manufacture ? AiCommandKind::manufacture : AiCommandKind::dispatch,
+                plan.source,plan.intermediate);
+        break;
     case AiPlanKind::card:
         command(AiCommandKind::card, plan.source, plan.intermediate);
         break;

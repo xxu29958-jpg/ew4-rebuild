@@ -42,8 +42,11 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
     const bool enhanced = uses_enhanced_ai(policy, battle.game_mode);
     const auto& order = position.countries.at(country).front;
     const bool directing = policy == AiPolicy::enhanced && !battle.command_centers.empty() && order.target >= 0;
-    if (directing)
+    if (directing) {
+        if (auto provisions = front_provisions(position,definitions,country)) return provisions;
+        if (auto supply = front_equipment(position,definitions,country,order)) return supply;
         if (auto purchase = front_recruitment(position,definitions,country,order)) return purchase;
+    }
     if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
         if (!enhanced) return plan;
         const bool protect_budget = directing && (order.mission == FrontMission::regroup ||

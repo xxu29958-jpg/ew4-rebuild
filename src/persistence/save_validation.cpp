@@ -1,3 +1,4 @@
+#include "rules/field_supply.hpp"
 #include "persistence/game_save.hpp"
 #include "persistence/save_limits.hpp"
 #include "persistence/save_validation.hpp"
@@ -12,7 +13,7 @@ namespace {
 using namespace rules;
 bool command_kind(AiCommandKind kind) {
     return kind == AiCommandKind::steady_attack || kind == AiCommandKind::move || kind == AiCommandKind::attack || kind == AiCommandKind::card ||
-           kind == AiCommandKind::commander;
+           kind == AiCommandKind::commander || kind == AiCommandKind::trade || kind == AiCommandKind::manufacture || kind == AiCommandKind::dispatch;
 }
 } // namespace
 
@@ -72,6 +73,23 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                         "Missing or duplicate commander in saved headquarters deployment list");
         }
     }
+    const auto field_item = [](OrdnanceId id) {
+        return std::find(field_equipment.begin(),field_equipment.end(),id) != field_equipment.end();
+    };
+    std::set<std::uint64_t> recipients;
+    for (const auto& [tile,depot]:p.depots) {
+        require_save_state(tile>=0 && tile<p.grid.tile_count() && !s.battle.command_centers.empty(),
+                           "Invalid field depot location");
+        for (int i=0;i<8;++i)
+            require_save_state(depot.stock[i]>=0 && depot.stock[i]<=100000 &&
+                (depot.stock[i]==0 || field_item(static_cast<OrdnanceId>(i))),"Invalid field depot inventory");
+        require_save_state(depot.production==OrdnanceId::none ? depot.ready_round==0 :
+            field_item(depot.production) && depot.ready_round>0,"Invalid manufacturing order");
+    }
+    for (const auto& cargo:p.consignments)
+        require_save_state(!s.battle.command_centers.empty() && p.countries.contains(cargo.country) &&
+            cargo.tile>=0 && cargo.tile<p.grid.tile_count() && cargo.destination>=0 && cargo.destination<p.grid.tile_count() &&
+            cargo.recipient>0 && recipients.insert(cargo.recipient).second && field_item(cargo.item),"Invalid supply shipment");
     std::set<std::uint64_t> identities;
     for (const auto &tile : p.tiles)
         if (tile.unit) {
@@ -80,6 +98,10 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                     "Missing or duplicate saved unit identity");
             require_save_state(p.next_unit_identity == 0 || unit.identity < p.next_unit_identity,
                     "Saved unit allocator would reuse an identity");
+            require_save_state(unit.equipment==OrdnanceId::none || (!s.battle.command_centers.empty() &&
+                 unit.definition_index<definitions.armies.size() &&
+                 fits_field_unit(unit.equipment,definitions.armies[unit.definition_index].category)),
+                 "Incompatible unit equipment");
             require_save_state(unit.definition_index < definitions.armies.size(),
                     "Saved unit references missing army content");
             require_save_state(unit.strength >= 0 && unit.maximum_strength > 0 &&
@@ -140,6 +162,12 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         const auto &command = *s.ai.submitted;
         require_save_state(command_kind(command.kind) && !command.instant && command.country == s.turn.current_country,
                 "Invalid saved submitted AI command");
+        if (command.kind==AiCommandKind::trade)
+            require_save_state(command.card>=0 && command.card<8 && !s.battle.command_centers.empty(),
+                               "Invalid pending market order");
+        if (command.kind==AiCommandKind::manufacture || command.kind==AiCommandKind::dispatch)
+            require_save_state(command.card>0 && command.card<8 && field_item(static_cast<OrdnanceId>(command.card)) &&
+                !s.battle.command_centers.empty(),"Invalid pending field supply order");
         p.grid.require_tile(command.source);
         p.grid.require_tile(command.target);
     }

@@ -10,7 +10,7 @@
 
 namespace ew4::rules {
 
-enum class AiCommandKind { move = 1, attack = 3, card = 4, commander = 9, steady_attack = 10 };
+enum class AiCommandKind { move = 1, attack = 3, card = 4, commander = 9, steady_attack = 10, manufacture = 11, dispatch = 12, trade = 13 };
 struct AiCommand {
     bool operator==(const AiCommand&) const = default;
     AiCommandKind kind;
@@ -39,7 +39,8 @@ struct AiExecutionState {
 struct CommanderPurchaseResult {
     bool purchased;
 };
-using AiActionResult = std::variant<MovementResult, AttackResult, CardPurchaseResult, CommanderPurchaseResult>;
+struct SupplyResult { bool accepted; };
+using AiActionResult = std::variant<MovementResult, AttackResult, CardPurchaseResult, CommanderPurchaseResult, SupplyResult>;
 struct AiCommandResult {
     AiCommand command;
     AiActionResult action;

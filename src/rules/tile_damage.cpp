@@ -53,6 +53,8 @@ TileDamageResult settle_damage(CombatSnapshot& position, const CombatDefinitions
     }
     if (!return_headquarters_commander(*tile.unit,headquarters))
         return {TileDamageStatus::headquarters_lifecycle_required};
+    if (victim.equipment != OrdnanceId::none)
+        ++position.depots[input.tile].stock[static_cast<int>(victim.equipment)];
     tile.unit.reset();
     result.died = true;
     result.deferred_visual_removal = !immediate;

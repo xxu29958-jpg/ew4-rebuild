@@ -4,6 +4,9 @@
 #include "persistence/game_save.hpp"
 #include "runtime/new_game.hpp"
 #include "rules/country_turn.hpp"
+#include "rules/field_supply.hpp"
+#include "rules/trade.hpp"
+#include "runtime/battle_messages.hpp"
 #include <algorithm>
 #include <array>
 #include <fstream>
@@ -120,6 +123,70 @@ void test_river_approach(runtime::GameState game,const CombatDefinitions& defs,i
         bank.bridge_edges={};
         expect(arrival()==0,"An unbridged river must expend the march");
     }
+}
+
+void test_fast_forward(runtime::GameState game,const CombatDefinitions& defs) {
+    acknowledge(game,defs);
+    advance_battle_turn(game.position,defs,game.battle,game.turn,game.battle_random);
+    acknowledge(game,defs);
+    auto show=game;
+    for (int phase=0;phase<120;++phase) {
+        if (game.turn.prompt!=TurnPrompt::none) { acknowledge(game,defs); acknowledge(show,defs); }
+        if (!game.position.countries.at(game.turn.current_country).ai_controlled || game.battle.player_won) break;
+        const auto count=runtime::advance_computer_batch(game,defs,AiPolicy::enhanced,12);
+        for (int step=0;step<count;++step) {
+            expect(!runtime::present_country_elimination(show),"Animated play found an earlier elimination");
+            runtime::advance_computer_play(show,defs,AiPolicy::enhanced);
+        }
+        if (game.turn.prompt==TurnPrompt::country_eliminated) runtime::present_country_elimination(show);
+        expect(game==show,"Fast-forward changed the world or one of its random streams");
+    }
+    expect(game.battle.round>1 && !game.position.countries.at(game.turn.current_country).ai_controlled,
+           "Fast-forward failed to return control to the player");
+}
+
+void test_field_supply(runtime::GameState game,const CombatDefinitions& defs) {
+    acknowledge(game,defs);
+    constexpr int paris=6572, battery=6797, target=6799;
+    constexpr auto carriage=OrdnanceId::gribeauval_carriage;
+    auto& board=game.position;
+    auto trade=board;
+    const auto before_trade=trade.countries.at(0).resources;
+    expect(execute_trade(trade,0,paris,2,2),"The French capital must allow the player to buy provisions");
+    expect(trade.countries.at(0).resources.food==before_trade.food+50 &&
+           trade.countries.at(0).resources.money<before_trade.money,"Food imports must be paid from the treasury");
+    const auto funds=board.countries.at(0).resources;
+    expect(order_manufacture(board,0,paris,carriage,game.battle.round),"Paris could not accept a real production order");
+    expect(!order_manufacture(board,0,paris,carriage,game.battle.round),"Paris charged twice for the same workshop");
+    expect(board.countries.at(0).resources.money==funds.money-22 && board.countries.at(0).resources.industry==funds.industry-14,
+           "Manufacture must debit national money and industry exactly once");
+    expect(!dispatch_equipment(board,defs,0,battery,carriage),"Unfinished equipment reached the field");
+    next_player_turn(game,defs,0);
+    expect(dispatch_equipment(board,defs,0,battery,carriage) && board.depots.at(paris).stock[1]==0 &&
+           board.consignments.size()==1 && !dispatch_equipment(board,defs,0,battery,carriage),
+           "Completed stock must enter exactly one shipment");
+    auto intercepted=game;
+    change_territory_owner(intercepted.position,paris,2);
+    expect(intercepted.position.consignments.empty() && intercepted.position.depots.at(paris).stock[1]==1 &&
+           !dispatch_equipment(intercepted.position,defs,0,battery,carriage),
+           "Taking the depot must transfer the consignment there and cut the former owner's supply");
+    const auto saved=persistence::encode_game_save(game,1,defs);
+    auto resumed=persistence::decode_game_save(saved,game.content_id,defs).state;
+    for (int turn=0;turn<12 && !game.position.consignments.empty();++turn) {
+        next_player_turn(game,defs,0);
+        next_player_turn(resumed,defs,0);
+    }
+    expect(resumed==game && board.consignments.empty() && board.tiles[battery].unit->equipment==carriage,
+           "The same unit must receive the same equipment after reload");
+    auto ordinary=game;
+    ordinary.position.tiles[battery].unit->equipment=OrdnanceId::none;
+    fire(ordinary,defs,battery,target);
+    fire(game,defs,battery,target);
+    auto survivors=[&](const runtime::GameState& g) {
+        const auto& unit=g.position.tiles[target].unit;
+        return unit ? unit->strength : 0;
+    };
+    expect(survivors(game)<survivors(ordinary),"The issued equipment must change an actual engagement");
 }
 
 void test_rhine(runtime::GameState game, const CombatDefinitions& defs) {
@@ -414,6 +481,13 @@ int main(int argc, char** argv) {
             std::cout << "Checking " << game.position.countries.at(i).name << std::endl;
             test_historical_cities(game);
             if (i == 0) {
+                auto supply_game=game;
+                std::ifstream orders(assets/"global/command-centers.txt");
+                std::ostringstream centers;
+                centers << orders.rdbuf();
+                runtime::prepare_world_command(supply_game,centers.str());
+                test_fast_forward(supply_game,catalog.definitions);
+                test_field_supply(std::move(supply_game),catalog.definitions);
                 test_rhine(game,catalog.definitions);
                 test_river_approach(game,catalog.definitions,5716,1);  // Mainz
                 test_river_approach(game,catalog.definitions,6370,1);  // Regensburg

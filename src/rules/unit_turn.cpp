@@ -97,6 +97,8 @@ UnitTurnRefresh begin_unit_turn(CombatUnitSnapshot& unit, const CombatDefinition
     auto next = unit;
     const auto& army = definitions.armies.at(unit.definition_index);
     next.movement = army.movement;
+    if (next.movement > 0 && (unit.equipment == OrdnanceId::gribeauval_carriage ||
+        unit.equipment == OrdnanceId::copper_sheathing)) ++next.movement;
     if (next.movement > 0) next.movement = add_word(next.movement,commander_movement_bonus(unit,definitions));
     const auto maximum = add_word(army.base_strength,commander_strength_bonus(unit));
     if (maximum <= 0 || unit.maximum_strength <= 0) {

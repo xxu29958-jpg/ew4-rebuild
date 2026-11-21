@@ -95,12 +95,14 @@ public final class MainActivity extends Activity {
     private String shownOutcomeTalk = "";
     private String shownVictory = "";
     private volatile String lifecycleSaveError = "";
+    private boolean fastEnemyTurn;
     private final Runnable aiStep = () -> {
         if (visible && !busy && !map.presenting() && !aiPaused &&
             (snapshot.optBoolean("ai") || snapshot.optBoolean("eliminationPending")) &&
             snapshot.optInt("prompt") == 0) {
             final int aiPolicy = options.enhancedAi ? 1 : 0;
-            submit(() -> nativeAction(5, aiPolicy), true);
+            final int action = fastEnemyTurn ? 14 : 5;
+            submit(() -> nativeAction(action, aiPolicy), true);
         }
     };
     private interface NativeCall {
@@ -413,7 +415,28 @@ public final class MainActivity extends Activity {
         performHudAction(action);
     }
     private void performHudAction(String action) {
-        if (action.equals("operations")) {
+        if (action.equals("fastTurn")) {
+            fastEnemyTurn = true;
+            aiPaused = false;
+            hud.setPaused(false);
+            toolbar("结束回合");
+        } else if (action.equals("supply")) {
+            JSONObject supply = snapshot.optJSONObject("supply");
+            if (supply == null) return;
+            JSONArray orders = supply.optJSONArray("orders");
+            String status = supply.optString("status");
+            if (orders.length() == 0) {
+                String message = status.isEmpty() ? "请在本国有生产能力的城市或港口制造军械，再从有可用库存的陆路或港口向匹配部队配发。" : status;
+                GameDialog.message(this,map.art,tutorialScale(),"军需",message,"返回",null,null);
+                return;
+            }
+            String[] choices = new String[orders.length()];
+            for (int i=0;i<choices.length;i++) choices[i]=orders.optJSONArray(i).optString(2);
+            GameDialog.choices(this,map.art,tutorialScale(),status.isEmpty() ? "军需订单" : status,choices,index -> {
+                JSONArray order=orders.optJSONArray(index);
+                submit(() -> nativeAction(order.optInt(0),order.optInt(1)),false,null);
+            });
+        } else if (action.equals("operations")) {
             try {
                 if(battleAtlasData==null)battleAtlasData=new JSONObject(readTextAsset("global/operations/live.json"));
                 new BattleAtlas(this,battleAtlasData,labels.getJSONObject("commanders"),map.tiles,map.playerCountry,map.playerGroup,
@@ -438,6 +461,7 @@ public final class MainActivity extends Activity {
             submit(() -> nativeAction(4, card), false, () -> hud.clearPreview());
         }
         else if (action.equals("结束回合")) {
+            fastEnemyTurn = false;
             aiPaused = false;
             if (hud != null)
                 hud.setPaused(false);
@@ -632,6 +656,7 @@ public final class MainActivity extends Activity {
     }
     private void submit(NativeCall call, boolean runAI) { submit(call, runAI, null); }
     private void resumeBattle(String slot) {
+        fastEnemyTurn = false;
         // Keep the original menu available until the loaded battle is saved.
         // Failure must not expose a battle whose entry conversion was rejected.
         aiPaused = true;

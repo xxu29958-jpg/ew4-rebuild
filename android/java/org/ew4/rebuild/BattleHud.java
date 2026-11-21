@@ -15,6 +15,7 @@ final class BattleHud extends FrameLayout {
     private final BattlefieldArt art;
     private final Actions actions;
     private final Icon pause, next, start, headquarters, undo, confirm, operations;
+    private final android.widget.Button supply, fastTurn;
     private final FieldChrome chrome=new FieldChrome();
     private final ArrayList<Icon> dock = new ArrayList<>();
     private JSONObject state = new JSONObject();
@@ -103,6 +104,25 @@ final class BattleHud extends FrameLayout {
         this.art = art;
         this.actions = actions;
         setWillNotDraw(false);
+        fastTurn=new android.widget.Button(context);
+        fastTurn.setText("快进");
+        fastTurn.setTextSize(12);
+        fastTurn.setMinWidth(0);
+        fastTurn.setMinimumWidth(0);
+        fastTurn.setPadding(0,0,0,0);
+        fastTurn.setContentDescription("结束回合并快进电脑行动");
+        fastTurn.setOnClickListener(v -> actions.run("fastTurn"));
+        addView(fastTurn);
+        supply=new android.widget.Button(context);
+        supply.setText("军需");
+        supply.setTextSize(12);
+        supply.setAllCaps(false);
+        supply.setMinWidth(0);
+        supply.setMinimumWidth(0);
+        supply.setPadding(0,0,0,0);
+        supply.setContentDescription("城市军需与部队配发");
+        supply.setOnClickListener(v -> actions.run("supply"));
+        addView(supply);
         operations=icon("button_operations.png","战区沙盘","operations","");
         pause = icon("button_pause.png", "暂停", "pause", "");
         next = icon("button_round.png", "结束回合", "结束回合", "");
@@ -173,6 +193,10 @@ final class BattleHud extends FrameLayout {
         }
         operations.setVisibility(battle && WorldConquestMenu.isWorld(data.optString("session")) ? VISIBLE : GONE);
         operations.setEnabled(!locked && !ai);
+        supply.setVisibility(battle && data.has("supply") ? VISIBLE : GONE);
+        supply.setEnabled(!locked && !ai);
+        fastTurn.setVisibility(battle && WorldConquestMenu.isWorld(data.optString("session")) && !ai ? VISIBLE : GONE);
+        fastTurn.setEnabled(!locked);
         next.setVisibility(battle ? VISIBLE : GONE);
         undo.setVisibility(battle && data.optBoolean("undo") ? VISIBLE : GONE);
         undo.setEnabled(!locked && !ai);
@@ -247,6 +271,8 @@ final class BattleHud extends FrameLayout {
         float side = 37 * scale;
         float minTouch=44*getResources().getDisplayMetrics().density;
         side=Math.max(side,minTouch);
+        place(fastTurn,getWidth()-side,getHeight()-2*side,side,side);
+        place(supply,getWidth()-3*side,0,side,side);
         place(operations,getWidth()-2*side,0,side,side);
         place(pause, getWidth() - side, 0, side, side);
         place(next, getWidth() - side, getHeight() - side, side, side);
