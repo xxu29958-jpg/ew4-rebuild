@@ -3,6 +3,7 @@
 #include "rules/battle_outcome.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/movement.hpp"
+#include "rules/unit_turn.hpp"
 #include <algorithm>
 
 namespace ew4::rules {
@@ -50,7 +51,7 @@ int threatened_objective(const CombatSnapshot& position, const CombatDefinitions
 }
 
 CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                            int country, int target) {
+                            int country, int target, bool must_arrive_now) {
     const auto& city = position.tiles.at(target);
     CityGuard guard;
     if (city.country != country || !city.construction || city.terrain_id == 1) return guard;
@@ -67,9 +68,54 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
         // A depleted or immobile occupying unit can still receive relief. Prefer a healthy,
         // nearby field unit. Its task persists even after it spends its movement this turn.
         const int priority = 100 - 6*distance + static_cast<int>(std::int64_t{20}*unit.strength/std::max(1,unit.maximum_strength));
-        if (priority > best) { best = priority; guard.relief = tile; }
+        if (priority <= best) continue;
+        if (must_arrive_now) {
+            if (unit.movement <= 0 || unit.morale == -3 || unit.behavior < 0 || unit.behavior > 2 ||
+                (city.unit && unit.strength <= city.unit->strength)) continue;
+            // Friendly occupied cells can be traversed. The city becomes a legal destination
+            // once the holder leaves; the next command checks the resulting board again.
+            if (query_movement(position,definitions,tile,{country,true,-1}).path_to(target).empty()) continue;
+        }
+        best = priority;
+        guard.relief = tile;
     }
     return guard;
+}
+
+std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                           int country, int city, AiSearchBounds bounds) {
+    const auto& stronghold = position.tiles.at(city);
+    if (stronghold.country != country || !stronghold.construction) return {};
+    const auto& holder = stronghold.unit;
+    // Regular 1805 garrisons have a standing hold order (3). The theater may
+    // rotate one out after heavy losses. Timed scenario orders stay in force.
+    if (holder && (std::int64_t{holder->strength} * 100 > std::int64_t{holder->maximum_strength} * 35 ||
+                   holder->movement <= 0 || holder->morale == -3 || holder->behavior < 0 || holder->behavior > 3 ||
+                   holder->behavior_round > 0 ||
+                   definitions.armies.at(holder->definition_index).category == ArmyCategory::fort)) return {};
+    if (!threatened_objective(position, definitions, city)) return {};
+    const auto guard = assign_city_guard(position,definitions,country,city,true);
+    if (guard.relief < 0) return {};
+    if (!holder) return AiPlan{-1,guard.relief,city,-1,AiPlanKind::move_or_wait};
+
+    const auto retreat = query_movement(position,definitions,city,{country,true,-1});
+    const int siege_pressure = ai_nearby_threat(position,definitions,city,bounds);
+    int best = 0;
+    int shelter = -1;
+    for (int tile : retreat.destinations) {
+        const auto& site = position.tiles[tile];
+        if (site.country != country || site.terrain_id == 1 || site.fire > 0) continue;
+        const int pressure = ai_nearby_threat(position,definitions,tile,bounds);
+        if (pressure >= siege_pressure) continue;
+        const int recovery = std::min(holder->maximum_strength-holder->strength,construction_supply(site,definitions));
+        const int value = siege_pressure - pressure + 2 * recovery;
+        if (value > best) {
+            best = value;
+            shelter = tile;
+        }
+    }
+    if (shelter < 0) return {};
+    return AiPlan{-1,city,shelter,-1,AiPlanKind::move_or_wait};
 }
 
 bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile) {

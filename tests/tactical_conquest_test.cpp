@@ -507,6 +507,63 @@ void test_reserve_response(const CombatDefinitions& defs) {
            "Sending the reserve cancelled the army's main operation");
 }
 
+void test_besieged_garrison_rotation(const CombatDefinitions& defs) {
+    constexpr int width=15, rows=7, city=3*width+6, cavalry=city+3;
+    auto opening=two_country_field(width,rows,{city});
+    auto& board=opening.position;
+    for (int tile=0;tile<board.grid.tile_count();++tile) {
+        auto& site=board.tiles[tile];
+        site.active=true;
+        site.terrain_id=0;
+        site.movement_cost=1;
+        change_territory_owner(board,tile,tile%width<6 ? 0 : 1);
+    }
+    board.tiles[city].construction=ConstructionSnapshot{0,2};
+    board.tiles[city].objective=1;
+    for (auto& [id,nation]:board.countries) {
+        nation.resources={0,0,300};
+        nation.army_technology.fill(-1);
+    }
+    station_unit(board,defs,0,city-1,0);
+    station_unit(board,defs,1,city,0);
+    station_unit(board,defs,1,cavalry,6);
+    board.tiles[city].unit->behavior=3;
+    const auto replacement=board.tiles[cavalry].unit->identity;
+    const auto wounded=board.tiles[city].unit->identity;
+    opening.turn.current_country=1;
+    begin_battle_turn(board,defs,opening.battle,opening.turn,opening.battle_random);
+    acknowledge(opening,defs);
+    board.tiles[city].unit->strength=board.tiles[city].unit->maximum_strength/4;
+
+    enum class Relief { available, across_water, scripted_hold };
+    for (auto relief : {Relief::available,Relief::across_water,Relief::scripted_hold}) {
+        auto game=opening;
+        if (relief==Relief::across_water)
+            for (int row=0;row<rows;++row) game.position.tiles[row*width+8].terrain_id=1;
+        if (relief==Relief::scripted_hold) game.position.tiles[city].unit->behavior_round=game.battle.round+2;
+        bool withdrew=false;
+        for (int step=0;game.turn.current_country==1 && !game.battle.player_won;++step) {
+            expect(step<100,"City relief did not return the turn to the player");
+            if (game.turn.prompt!=TurnPrompt::none) { acknowledge(game,defs); continue; }
+            const auto tick=runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+            if (tick.action && tick.action->command.kind==AiCommandKind::move && tick.action->command.source==city) {
+                expect(relief==Relief::available,"The wounded holder left without a route or before its scripted release");
+                const auto& shelter=game.position.tiles[tick.action->command.target];
+                expect(!game.position.tiles[city].unit && shelter.unit && shelter.unit->identity==wounded,
+                       "Relief displaced the garrison without a settled withdrawal");
+                withdrew=true;
+                auto bytes=persistence::encode_game_save(game,1,defs);
+                game=persistence::decode_game_save(bytes,game.content_id,defs).state;
+            }
+        }
+        const auto& guard=game.position.tiles[city].unit;
+        if (relief==Relief::available)
+            expect(withdrew && guard && guard->identity==replacement,
+                   "The approaching cavalry did not relieve the wounded city garrison after reload");
+        else expect(guard && guard->identity==wounded,"The city lost its assigned garrison during its own turn");
+    }
+}
+
 void test_qing_investment(runtime::GameState opening, const CombatDefinitions& defs) {
     constexpr int qing = 11, guangzhou = 19410;
     acknowledge(opening,defs);
@@ -864,6 +921,7 @@ int main(int argc, char** argv) {
         test_crowded_fleet_approach(catalog.definitions);
         test_interrupted_convoy(catalog.definitions);
         test_reserve_response(catalog.definitions);
+        test_besieged_garrison_rotation(catalog.definitions);
         const auto scenario = reference::read_battle_data(tools::read_file(assets / content::world_conquest_file),
                                                           reference::PayloadKind::scenario);
         const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(

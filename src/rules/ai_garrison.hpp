@@ -1,5 +1,5 @@
 #pragma once
-#include "rules/combat_inputs.hpp"
+#include "rules/ai_tactics.hpp"
 
 namespace ew4::rules {
 
@@ -13,7 +13,9 @@ struct CityGuard {
     int relief = -1;
 };
 CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                            int country, int target);
+                            int country, int target, bool must_arrive_now = false);
+std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                           int country, int city, AiSearchBounds bounds);
 bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile);
 
 } // namespace ew4::rules

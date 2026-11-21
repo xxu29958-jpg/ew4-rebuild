@@ -47,6 +47,9 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         if (auto provisions = front_provisions(position,definitions,country)) return provisions;
     }
     if (directing) {
+        if (order.mission == FrontMission::defend) {
+            if (auto relief = relieve_besieged_city(position,definitions,country,order.target,bounds)) return relief;
+        }
         if (auto supply = front_equipment(position,definitions,country,order)) return supply;
         if (auto purchase = front_recruitment(position,definitions,country,order)) return purchase;
         if (auto investment = front_development(position,definitions,country,order)) return investment;
