@@ -1969,12 +1969,16 @@ public final class MainActivity extends Activity {
                         long cameraDelay = 0;
                         if (computer && !needsInitialView) {
                             int from = event.getInt("source"), to = event.getInt("target");
-                            float centerX = (BattlefieldArt.worldX(from, width) +
-                                             BattlefieldArt.worldX(to, width)) / 2f;
-                            float centerY = (BattlefieldArt.worldY(from, width) +
-                                             BattlefieldArt.worldY(to, width)) / 2f;
-                            cameraDelay = panTo(getWidth() / 2f - centerX * radius / 36,
-                                                getHeight() / 2f - centerY * radius / 36);
+                            if (art.tacticalOcean(width)) {
+                                cameraDelay = followWorldAction(from, to, event.optJSONArray("path"));
+                            } else {
+                                float centerX = (BattlefieldArt.worldX(from, width) +
+                                                 BattlefieldArt.worldX(to, width)) / 2f;
+                                float centerY = (BattlefieldArt.worldY(from, width) +
+                                                 BattlefieldArt.worldY(to, width)) / 2f;
+                                cameraDelay = panTo(getWidth() / 2f - centerX * radius / 36,
+                                                    getHeight() / 2f - centerY * radius / 36);
+                            }
                         }
                         actionPresentation = new BattlePresentation(art, audio, event, visualCountries, width,
                                                                     rate, cameraDelay);
@@ -2066,6 +2070,38 @@ public final class MainActivity extends Activity {
                 panTo(getWidth() / 2f - BattlefieldArt.worldX(id, width) * radius / 36,
                       getHeight() / 2f - BattlefieldArt.worldY(id, width) * radius / 36);
             }
+        }
+        long followWorldAction(int from, int to, JSONArray path) throws JSONException {
+            if (cameraAnimation != null)
+                cameraAnimation.cancel();
+            // Include bends in the commanded route, formations, and the HUD at the screen edges.
+            float left = Math.min(x(from), x(to)), right = Math.max(x(from), x(to));
+            float top = Math.min(y(from), y(to)), bottom = Math.max(y(from), y(to));
+            for (int i = 0; path != null && i < path.length(); i++) {
+                int tile = path.getInt(i);
+                left = Math.min(left, x(tile));
+                right = Math.max(right, x(tile));
+                top = Math.min(top, y(tile));
+                bottom = Math.max(bottom, y(tile));
+            }
+            float hudScale = Math.min(getWidth() / 480f, getHeight() / 320f);
+            float side = Math.max(radius * 1.4f, 55 * hudScale);
+            float vertical = Math.max(radius * 1.8f, 64 * hudScale);
+            boolean underReport = left < 229 * hudScale + radius && top < 118 * hudScale + radius;
+            if (!underReport && left >= side && right <= getWidth() - side &&
+                top >= vertical && bottom <= getHeight() - vertical)
+                return 0;
+
+            float dx = getWidth() / 2f - (left + right) / 2f;
+            float dy = getHeight() / 2f - (top + bottom) / 2f;
+            // Distant theaters have disjoint viewports. Put the camera on the new action immediately.
+            if (Math.abs(dx) >= getWidth() || Math.abs(dy) >= getHeight()) {
+                offsetX += dx;
+                offsetY += dy;
+                invalidate();
+                return 0;
+            }
+            return panTo(offsetX + dx, offsetY + dy);
         }
         long panTo(float toX, float toY) {
             if (cameraAnimation != null)
