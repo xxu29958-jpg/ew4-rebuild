@@ -12,4 +12,6 @@ std::optional<AiPlan> front_equipment(const CombatSnapshot& board, const CombatD
                                       int country,const FrontOrder& order);
 std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const CombatDefinitions& definitions,
                                         int country, const FrontOrder& order);
+std::optional<AiPlan> recover_field_army(const CombatSnapshot& board, const CombatDefinitions& definitions,
+                                       const BattleRulesContext& battle, int country, AiSearchBounds bounds);
 } // namespace ew4::rules

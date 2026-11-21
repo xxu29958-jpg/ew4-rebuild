@@ -147,6 +147,7 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
         return result;
     }
     const auto plan = *result.plan;
+    if (plan.new_front) position.countries.at(cursor.current_country).front = *plan.new_front;
     const auto command = [&](AiCommandKind kind, int source, int target) {
         submit({kind, cursor.current_country, plan.card, source, target, 0, instant});
     };

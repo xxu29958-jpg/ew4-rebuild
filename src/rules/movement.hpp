@@ -35,6 +35,9 @@ struct MovementSearch {
 // Friendly units may be crossed; check_units excludes occupied destinations.
 MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,
                               std::int32_t source, const MovementQuery& query);
+// Forecast the same march from an unoccupied origin with a prospective formation.
+MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                              std::int32_t source, const CombatUnitSnapshot& unit, const MovementQuery& query);
 
 // Original tile entry cost; -1 means blocked. entry_direction is the edge on
 // the destination, opposite the direction travelled from its predecessor.

@@ -30,6 +30,7 @@ struct AiPlan {
     int intermediate = -1;
     int destination = -1;
     AiPlanKind kind = AiPlanKind::move_or_wait;
+    std::optional<FrontOrder> new_front{};
 };
 
 // First eligible unit in the authoritative territory order, not the best unit

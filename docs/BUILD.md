@@ -170,8 +170,11 @@ AI分步执行：`ai-execution-test`验证排队/单次结算及失败保留；`
 ```text
 ew4-playthrough observe ASSETS world1805-v3.btl 1 1805 enhanced local steady domination 30 RUN
 ew4-playthrough replay-observation ASSETS RUN
+ew4-playthrough replay-observation ASSETS RUN --before-step 4381 NEW_DIRECTORY
 python tools/compare_world_fronts.py EXE ASSETS BATCH --seats 0 1 11 31 10 2 --seeds 1805 1812 --policies enhanced:local local:enhanced --rounds 180
 ```
+
+`--before-step` 的步号从 1 开始，包含电脑结算和提示推进等无玩家指令的步骤。完整回放与终局相符后，`NEW_DIRECTORY/checkpoint.ew4save` 保存指定步骤执行前的局面，可用作 Android 世界征服存档或 `resume-world` 的起点。
 
 `experiment.tsv` 保留输入，`commands.tsv` 记录结算的电脑命令与玩家输入，`rounds.tsv` 记录回合边界观察，`timing.tsv` 单列规划与结算耗时。首尾局面含两条随机流。回放从起始存档重放玩家输入，电脑逐次重新规划，最后比较完整局面。执行失败保留现场和原因。设备存档比较命令 `compare-world-saves ASSETS SAVED LOADED` 核实冷启动后的新一代存档。设备行动可使用 `compare-world-command ASSETS BEFORE AFTER move|attack SOURCE TARGET` 重放整条已提交命令，比较结算及随机流。`tests/android_delivery_opening.py SERIAL APK EVIDENCE --supply --field-report --expect-motion` 通过游戏菜单打通英国行军、法国生产与炮击、配发和冷恢复。可用 `--turning` 选择三步转舵航线，`--record` 保存乌尔姆炮击录屏。`--development` 单独从大清开局在广州投资海运，冷启动后核对国库与路线等级。主机可以用 `compare-world-command ASSETS BEFORE AFTER reform CITY TRACK` 将同一笔投资与设备完整状态比较。
 

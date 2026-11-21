@@ -8,6 +8,7 @@
 #include "rules/country_turn.hpp"
 #include <algorithm>
 #include <limits>
+#include <tuple>
 
 namespace ew4::rules {
 namespace {
@@ -32,6 +33,32 @@ bool still_valid(const CombatSnapshot& board, const FrontOrder& order, int count
     }
     if (order.mission != FrontMission::advance) return site.country == country;
     return (site.construction || site.unit) && hostile(board.countries.at(country).relationship_group, group_of(board,site));
+}
+
+struct RecoveryRecruit {
+    int card;
+    std::size_t definition_index;
+};
+
+std::optional<RecoveryRecruit> recovery_recruit(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                               int country, int site, std::int64_t provisions) {
+    const auto& town = board.tiles[site];
+    if (!town.construction || town.fire > 0) return {};
+    const auto& nation = board.countries.at(country);
+    std::optional<RecoveryRecruit> best;
+    std::pair<int,int> best_price;
+    for (const auto& [id,card] : defs.cards) {
+        if (card.kind != CardKind::recruit || !can_play_card(board,defs,country,id,site)) continue;
+        const auto* profile = find_army(defs,nation.army_country_name,card.army_type,card.grade);
+        if (!profile || defs.armies.at(profile->definition_index).consumption > provisions) continue;
+        const auto cost = card_cost(defs,id,&town);
+        const auto price = std::pair{cost.money,cost.industry};
+        if (!best || price < best_price) {
+            best = RecoveryRecruit{id,profile->definition_index};
+            best_price = price;
+        }
+    }
+    return best;
 }
 
 // Keep the main operation moving while one available formation covers an exposed city.
@@ -80,6 +107,50 @@ void assign_reserve(const CombatSnapshot& board, const CombatDefinitions& defs, 
     }
 }
 } // namespace
+
+// With no field force left, compare the domestic production a new formation can cover.
+// The two-turn movement budget estimates its reach once recruitment finishes.
+std::optional<AiPlan> recover_field_army(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                        const BattleRulesContext& battle, int country, AiSearchBounds bounds) {
+    const auto& nation = board.countries.at(country);
+    if (nation.morale_pressure > 0 || std::any_of(nation.territory_order.begin(),nation.territory_order.end(),
+        [&](int tile) { return board.tiles[tile].unit.has_value(); })) return {};
+    const auto provisions = std::int64_t{nation.resources.food} + country_income(board,defs,country).food;
+    std::tuple<bool,std::int64_t,int> best;
+    std::optional<AiPlan> plan;
+    for (int site : nation.territory_order) {
+        const auto recruit = recovery_recruit(board,defs,country,site,provisions);
+        if (!recruit) continue;
+        const auto& army = defs.armies.at(recruit->definition_index);
+        CombatUnitSnapshot unit{};
+        unit.definition_index = recruit->definition_index;
+        unit.transported = recruit_has_transport(nation,army.category);
+        const auto march = query_movement(board,defs,site,unit,{country,true,2*army.movement});
+        std::int64_t revenue = 0;
+        for (const auto& step : march.nodes) {
+            const auto& tile = board.tiles[step.tile];
+            if (tile.country != country || !tile.construction) continue;
+            const auto income = tile_income(tile,defs);
+            revenue += std::int64_t{income.money} + income.industry + income.food;
+        }
+        const int pressure = ai_nearby_threat(board,defs,site,bounds);
+        const auto score = std::tuple{pressure == 0,revenue,-pressure};
+        if (!plan || score > best) {
+            best = score;
+            plan = AiPlan{recruit->card,site,site,site,AiPlanKind::card};
+        }
+    }
+    if (plan) {
+        auto& order = plan->new_front.emplace();
+        order.target = plan->intermediate;
+        order.mission = FrontMission::regroup;
+        order.sector = nearest_sector(board.grid,battle.command_centers,order.target);
+        order.issued_round = battle.round;
+        order.reviewed_round = battle.round;
+        order.approach = 0;
+    }
+    return plan;
+}
 
 void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const BattleRulesContext& battle, int country) {
     if (battle.command_centers.empty()) return;

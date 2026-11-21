@@ -78,7 +78,10 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
     if (auto plan = plan_ai_commander(position, definitions, battle, country)) return plan;
     if (enhanced) {
         const auto unit = first_ai_unit(position, country);
-        if (!unit) return {};
+        if (!unit) {
+            if (world_command) return recover_field_army(position,definitions,battle,country,bounds);
+            return {};
+        }
         if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, directing ? &order : nullptr)) return plan;
     }
     auto strategic = plan_ai_unit(position, definitions, country, bounds, random);

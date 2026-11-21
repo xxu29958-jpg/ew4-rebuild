@@ -10,6 +10,7 @@ bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& def
 // Player selection gate: both original queries must succeed.
 bool can_play_card(const CombatSnapshot& position, const CombatDefinitions& definitions,
                    int country, int card, int target);
+bool recruit_has_transport(const CombatCountrySnapshot& country, ArmyCategory category);
 
 struct CardPurchaseResult {
     bool purchased = false;

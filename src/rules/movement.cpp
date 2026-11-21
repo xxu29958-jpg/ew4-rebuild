@@ -44,9 +44,14 @@ std::int32_t movement_entry_cost(const CombatSnapshot& position, const CombatDef
 MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,
                               std::int32_t source, const MovementQuery& query) {
     const auto& origin = checked_tile(position, source);
+    if (!origin.unit) return {};
+    return query_movement(position,definitions,source,*origin.unit,query);
+}
+
+MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                              std::int32_t source, const CombatUnitSnapshot& unit, const MovementQuery& query) {
+    const auto& origin = checked_tile(position, source);
     MovementSearch result;
-    if (!origin.unit) return result;
-    const auto& unit = *origin.unit;
     const auto category = definitions.armies.at(unit.definition_index).category;
     const bool geography = commander_has_skill(definitions, unit, 1)
                            || commander_has_item_function(definitions, unit, 0);
