@@ -51,10 +51,11 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
 
     expected_notice = "你的回合 第 1 回合 经济 260 工业 115 粮食补给 400 消耗 0"
     watching_turn = False
-    def wait(*labels, prefix=False, seconds=90, scroll=False, player=False):
+    def wait(*labels, prefix=False, seconds=90, scroll=False, player=False, opening=False):
         deadline = time.monotonic() + seconds
         visible = []
         notice_tapped = False
+        acknowledged = False
         while time.monotonic() < deadline:
             raw = adb("exec-out", "uiautomator", "dump", "/dev/tty")
             start, end = raw.find(b"<?xml"), raw.find(b"</hierarchy>")
@@ -83,6 +84,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
                         else:
                             tap(("继续回合", controls["继续回合"]))
                         notice_tapped = True
+                        acknowledged = True
                     continue
                 if watching_turn and "确认国家灭亡" in controls:
                     tap(("确认国家灭亡",controls["确认国家灭亡"]))
@@ -95,6 +97,12 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
                         continue
                 notice_tapped = False
                 for label in labels:
+                    # The map is drawn while the round notice or a native command still owns input.
+                    # End Turn is enabled by the HUD only when control has returned to the player.
+                    if opening or label.startswith("地块 "):
+                        end_turn = controls.get("结束回合")
+                        if end_turn is None or end_turn.get("enabled") != "true" or (opening and not acknowledged):
+                            continue
                     for actual, node in visible:
                         if player and " 玩家回合" not in actual:
                             continue
@@ -150,6 +158,11 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
             first = wait("1805 全球征服")
         tap(first)
 
+    def deploy_world(country):
+        tap(wait("战区目标"))
+        header=wait(f"第 1 回合 {country} ",prefix=True,player=True,opening=True)[0]
+        print("Opening notice acknowledged, player controls ready:",header,flush=True)
+
     def verify_field(name):
         wait(HUD)
         wait("战场地图", prefix=True)
@@ -173,7 +186,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         tap(wait("部署重点"))
         tap(wait("守住 广州"))
         expected_notice="你的回合 第 1 回合 经济 195 工业 75 粮食补给 490 消耗 0"
-        tap(wait("战区目标"))
+        deploy_world("大清")
         tap(wait("地块 19410 ",prefix=True))
         created=world_slots()-previous_slots
         if len(created)!=1:
@@ -207,7 +220,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
     tap(wait("英国"))
     tap(wait("部署重点"))
     tap(wait("争夺 加的斯"))
-    tap(wait("战区目标"))
+    deploy_world("大不列颠")
     verify_field("opening")
     created = world_slots() - previous_slots
     if len(created) != 1:
@@ -281,7 +294,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
     tap(wait("部署重点"))
     tap(wait("守住 巴黎"))
     expected_notice = "你的回合 第 1 回合 经济 210 工业 110 粮食补给 430 消耗 0"
-    tap(wait("战区目标"))
+    deploy_world("法国")
     tap(wait("地块 6572 ",prefix=True))
     created = world_slots()-previous_slots
     if len(created) != 1:
