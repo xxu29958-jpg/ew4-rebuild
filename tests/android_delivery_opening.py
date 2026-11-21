@@ -1,0 +1,81 @@
+"""Play and resume a British 1805 opening on the delivery job's fresh AVD."""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+PACKAGE = "org.ew4.rebuild"
+HUD = "第 1 回合 英国 金币 260 工业 115 粮食 400 玩家回合"
+
+
+def verify(serial, apk, evidence):
+    def adb(*args):
+        return subprocess.check_output(["adb", "-s", serial, *args], timeout=60)
+
+    if adb("emu", "avd", "name").decode().splitlines()[0].strip() != "EW4_delivery":
+        raise RuntimeError("This test requires its disposable EW4_delivery AVD")
+    evidence.mkdir(parents=True, exist_ok=True)
+
+    def wait(*labels, prefix=False):
+        deadline = time.monotonic() + 90
+        visible = []
+        while time.monotonic() < deadline:
+            raw = adb("exec-out", "uiautomator", "dump", "/dev/tty")
+            start, end = raw.find(b"<?xml"), raw.find(b"</hierarchy>")
+            if start >= 0 and end >= start:
+                xml = raw[start:end + len(b"</hierarchy>")]
+                (evidence / "last-window.xml").write_bytes(xml)
+                nodes = [node for node in ET.fromstring(xml).iter("node") if node.get("package") == PACKAGE]
+                visible = [(node.get("content-desc") or node.get("text") or "", node) for node in nodes]
+                for label in labels:
+                    for actual, node in visible:
+                        if actual == label or (prefix and actual.startswith(label)):
+                            return actual, node
+            time.sleep(.4)
+        raise RuntimeError(f"Expected {labels}; visible labels: {[s for s, _ in visible if s][:24]}")
+
+    def tap(result):
+        _, node = result
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", node.attrib["bounds"]))
+        adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+
+    def enter_world():
+        adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+        first = wait("1805 全球征服", "进入主菜单")
+        if first[0] == "进入主菜单":
+            tap(first)
+            first = wait("1805 全球征服")
+        tap(first)
+
+    def verify_field(name):
+        # A restored turn may still have its round notice awaiting acknowledgement.
+        first = wait("继续回合", HUD)
+        if first[0] == "继续回合":
+            tap(first)
+        wait(HUD)
+        wait("战场地图", prefix=True)
+        (evidence / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
+        print(f"{name}: {HUD}", flush=True)
+
+    print(adb("install", str(apk)).decode(), flush=True)
+    activity = adb("shell", "cmd", "package", "resolve-activity", "--brief", PACKAGE).decode()
+    if PACKAGE + "/.MainActivity" not in activity:
+        raise RuntimeError("Installed APK has no launchable MainActivity: " + activity)
+    enter_world()
+    tap(wait("英国"))
+    tap(wait("战区目标"))
+    verify_field("opening")
+    tap(wait("暂停"))
+    tap(wait("保存"))
+    wait("已保存", "从世界征服入口可以继续这盘棋。")
+    adb("shell", "am", "force-stop", PACKAGE)
+    enter_world()
+    tap(wait("读取世界征服"))
+    tap(wait("继续 · ", prefix=True))
+    verify_field("resumed")
+
+
+if __name__ == "__main__":
+    verify(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))
