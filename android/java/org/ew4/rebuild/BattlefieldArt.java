@@ -1092,7 +1092,7 @@ final class BattlefieldArt {
                     int child = reference.child;
                     if (child == -1) {
                         JSONArray rect = spriteRects[index];
-                        if (rect != null) {
+                        if (rect != null && !kit.coveredByPaintedHead(parts[index])) {
                             RectF part = new RectF(originsX[index], originsY[index],
                                 originsX[index] + rect.getInt(2), originsY[index] + rect.getInt(3));
                             kit.fitPart(parts[index],part);
@@ -1136,6 +1136,10 @@ final class BattlefieldArt {
                     if (child == -1) {
                         JSONArray rect = spriteRects[index];
                         CampaignUniform.Part part = parts[index];
+                        if (kit.coveredByPaintedHead(part)) {
+                            canvas.restoreToCount(saved);
+                            continue;
+                        }
                         if (rect != null && kit!=CampaignUniform.STOCK &&
                             (part==CampaignUniform.Part.HEADGEAR || kit.hasPlate(part))) {
                             float x=originsX[index], y=originsY[index];
@@ -1143,8 +1147,7 @@ final class BattlefieldArt {
                             kit.fitPart(part,capBox);
                             if (part == CampaignUniform.Part.HEADGEAR) {
                                 int layer=childAlpha<1 ? canvas.saveLayerAlpha(capBox,(int)(255*childAlpha)) : -1;
-                                kit.drawCap(canvas,capBox,kit==CampaignUniform.ZHOUSHAN ? bitmap("zhoushan-cap") : null,
-                                            capInk,capPath);
+                                kit.drawCap(canvas,capBox,capInk,capPath);
                                 if (layer>=0) canvas.restoreToCount(layer);
                             } else {
                                 int column = part == CampaignUniform.Part.FACE ? 128 : 0;
