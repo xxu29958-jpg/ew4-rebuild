@@ -1,22 +1,41 @@
 """Compare the same French opening under two recruitment budgets and replay the candidate."""
 import csv
+import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
 
-def play(executable, assets, folder, trial):
-    subprocess.run([executable, "observe", assets, "world1805-v3.btl", "0", "1805",
-                    "enhanced", "local", "steady", "domination", "3", folder, trial], check=True)
+def check_control_report(folder):
     with (folder/"rounds.tsv").open(encoding="utf8") as rows:
-        return [row for row in csv.DictReader(rows, delimiter="\t") if row["seat"] == "0"]
+        history = list(csv.DictReader(rows, delimiter="\t"))
+    report = json.loads((folder/"endgame.json").read_text(encoding="utf8"))
+    if report["first_played_round"] != 1 or report["last_played_round"] != 3 or report["player_won"] is not None:
+        raise AssertionError("The three-round observation must remain an unfinished campaign")
+    opening = {int(r["seat"]): int(r["cities"]) for r in history if r["round"] == "1"}
+    final = {int(r["seat"]): int(r["cities"]) for r in history if r["round"] == str(report["final_snapshot_round"])}
+    if not report["city_history"]:
+        raise AssertionError("No city transfers were reported for the French offensive")
+    for site in report["city_history"]:
+        before, after = site["owners"][0], site["owners"][-1]
+        if before >= 0:
+            opening[before] -= 1
+        if after >= 0:
+            opening[after] += 1
+    if opening != final:
+        raise AssertionError("City ownership changes do not explain the holdings of all 32 countries")
+    return [r for r in history if r["seat"] == "0"]
 
 
 def verify(executable, assets, root):
-    baseline, candidate = root/"standard", root/"dearer"
-    normal = play(executable, assets, baseline, "standard")
-    dearer = play(executable, assets, candidate, "recruit-gold=125")
+    runner = Path(__file__).resolve().parents[1]/"tools"/"compare_world_fronts.py"
+    batch = root/"trials"
+    subprocess.run([sys.executable, runner, executable, assets, batch, "--seats", "0", "--seeds", "1805",
+                    "--policies", "enhanced:local", "--rounds", "3", "--trials", "standard", "recruit-gold=125",
+                    "--jobs", "1"], check=True)
+    baseline, candidate = batch/"00-1805-enhanced-local", batch/"00-1805-enhanced-local-recruit-gold=125"
+    normal, dearer = check_control_report(baseline), check_control_report(candidate)
     if (baseline/"initial.ew4save").read_bytes() != (candidate/"initial.ew4save").read_bytes():
         raise AssertionError("The price experiment changed the starting board or random streams")
     if sum(int(r["units_created"]) for r in normal) <= sum(int(r["units_created"]) for r in dearer):
