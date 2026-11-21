@@ -61,6 +61,8 @@ public:
         open(cities_,"cities.tsv");
         cities_ << "round\ttile\tprevious_seat\tnew_seat\theld_since\tstep\n";
         open(timing_, "timing.tsv");
+        open(country_time_, "country-turns.tsv");
+        country_time_ << "round\tcountry\tfirst_step\tnext_step\telapsed_us\n";
         std::ofstream meta;
         open(meta, "experiment.tsv");
         meta << "scenario\tseat\tseed\tplayer_policy\tenemy_policy\tdomination\tsteady\tobservation_rounds\tcontent\ttuning\n"
@@ -79,6 +81,19 @@ public:
     void command(int step, int round, int seat, const std::string& kind, int source, int target, int card, int offer) {
         commands_ << step << '\t' << round << '\t' << seat << '\t' << kind << '\t' << source << '\t'
                   << target << '\t' << card << '\t' << offer << '\n';
+    }
+    void country_boundary(int round, int country, int step) {
+        if (round==timed_round_ && country==timed_country_) return;
+        const auto now=Clock::now();
+        if (timed_country_>=0) {
+            country_time_ << timed_round_ << '\t' << timed_country_ << '\t' << first_step_ << '\t'
+                          << step << '\t' << std::chrono::duration_cast<std::chrono::microseconds>(now-country_start_).count()
+                          << '\n';
+        }
+        timed_round_=round;
+        timed_country_=country;
+        first_step_=step;
+        country_start_=now;
     }
     void observe_recruitment(int country, std::uint64_t before, std::uint64_t after) {
         if (before != after) ++created_[country]; // One committed card creates one unit, including a fortress.
@@ -190,7 +205,9 @@ private:
         return *it;
     }
     std::filesystem::path directory_;
-    std::ofstream rows_, commands_, timing_, cities_;
+    std::ofstream rows_, commands_, timing_, cities_, country_time_;
+    int timed_round_=-1, timed_country_=-1, first_step_=0;
+    Clock::time_point country_start_;
     int seat_;
     std::vector<int> city_tiles_, city_owner_, held_since_;
     std::map<int,int> gains_, losses_, created_, unit_count_;
