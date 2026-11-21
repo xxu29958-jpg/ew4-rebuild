@@ -207,15 +207,19 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
         record->checkpoint(game,catalog.definitions,"initial.ew4save");
         record->snapshot(game,catalog.definitions);
     }
-    int steps = 0, observed_round = game.battle.round;
+    int steps = 0, round_start_step = 0, observed_round = game.battle.round;
     try {
     while (!game.battle.player_won && (!record || game.battle.round <= limit)) {
-        if (record && game.battle.round != observed_round) {
-            record->finish_round(observed_round);
-            record->snapshot(game,catalog.definitions);
+        if (game.battle.round != observed_round) {
+            if (record) {
+                record->finish_round(observed_round);
+                record->snapshot(game,catalog.definitions,&advisor_order);
+            }
+            round_start_step = steps;
             observed_round = game.battle.round;
         }
-        require(++steps <= 1000000, "Duel did not finish");
+        ++steps;
+        require(steps-round_start_step <= 1000000, "Duel stopped advancing within a round");
         if (game.turn.prompt != TurnPrompt::none) {
             acknowledge_turn_prompt(game.position, catalog.definitions, game.battle, game.turn, game.battle_random);
             continue;
@@ -231,6 +235,8 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
                 record->timed(planning,start);
                 if (tick.action) {
                     const auto& c = tick.action->command;
+                    if (c.kind == AiCommandKind::move || c.kind == AiCommandKind::attack || c.kind == AiCommandKind::steady_attack)
+                        record->observe_cities(game,steps);
                     record->command(steps,game.battle.round,c.country,std::to_string(static_cast<int>(c.kind)),
                                     c.source,c.target,c.card,c.offer);
                 }
@@ -240,6 +246,7 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
             if (record) record->command(steps,game.battle.round,game.turn.current_country,action.kind,
                                         action.source,action.target,action.card,action.offer);
             apply(game, catalog.definitions, action);
+            if (record && (action.kind == "move" || action.kind == "attack")) record->observe_cities(game,steps);
             if (action.kind == "end") ignored.clear();
         }
     }
@@ -260,7 +267,7 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
     }
     if (record) {
         record->finish_round(observed_round);
-        record->snapshot(game,catalog.definitions);
+        record->snapshot(game,catalog.definitions,&advisor_order);
         record->checkpoint(game,catalog.definitions,"final.ew4save");
         record->complete(steps);
     }
@@ -294,7 +301,10 @@ void replay_observation(const fs::path& assets, const content::CombatCatalog& ca
     };
     bool has = next();
     const int total = std::stoi(text(folder/"steps.txt"));
-    require(total >= 0 && total <= 1000000,"Invalid step count");
+    // The rule clock can advance through 999 turns, each with all 32 countries.
+    // A total-cap would reject valid long replays; use the same per-round bound as recording.
+    require(total >= 0 && static_cast<long long>(total) <=
+            1000000LL * (expected.battle.round-game.battle.round+1), "Invalid step count");
     for (int i=1; i<=total; ++i) {
         const bool recorded = has && step == i;
         require(!has || step>=i,"Recorded command order changed");

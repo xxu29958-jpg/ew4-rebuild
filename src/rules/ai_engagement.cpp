@@ -1,4 +1,5 @@
 #include "rules/ai_engagement.hpp"
+#include "rules/ai_coastal.hpp"
 #include "rules/ai_combat_forecast.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_garrison.hpp"
@@ -53,6 +54,8 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         for (int tile : movement.destinations)
             if (!position.tiles[tile].unit) landings.push_back(tile);
     }
+    const auto coastal = directed ? coastal_assignment(position,definitions,country,source,*order,landings)
+                                 : std::nullopt;
     int radius = 0;
     for (int tile : landings) radius = std::max(radius, position.grid.distance(source, tile));
     int weapon_range = 1;
@@ -82,9 +85,9 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     const int origin_supply = recovery(source);
     std::optional<AiPlan> best;
     int best_score = 0;
-    if (guard_value > 0 || (can_wait && (origin_supply > 0 || income_here > 0))) {
+    if ((coastal && coastal->destination == source && can_wait) || guard_value > 0 || (can_wait && (origin_supply > 0 || income_here > 0))) {
         best = wait;
-        best_score = 2 * origin_supply;
+        best_score = 2 * origin_supply + (coastal && coastal->destination == source ? 20 : 0);
     }
     const auto consider = [&](int score, const AiPlan& plan) {
         if (score > best_score) {
@@ -107,7 +110,10 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             else if (tile.country == country)
                 position_gain = threatened_objective(position, definitions, landing);
             position_gain -= guard_value;
-            if (directed) {
+            if (coastal) {
+                if (landing == coastal->destination) position_gain += 52;
+                if (coastal->destination == source) position_gain -= 20;
+            } else if (directed) {
                 const int before = position.grid.distance(source,order->target);
                 const int after = position.grid.distance(landing,order->target);
                 // Nearby units converge. Distant garrisons and unrelated overseas commands keep local initiative.
@@ -148,7 +154,8 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             const int value = exchange_value(firing_board, definitions, landing, enemy.tile,
                                              owner.relationship_group, *enemy.supporting_damage);
             const int initiative = wounded ? 8 : 24;
-            const int score = initiative + value + position_gain + 5 * std::clamp(exposure_gain, -3, 3);
+            const int objective_fire = coastal && enemy.tile == coastal->objective ? 36 : 0;
+            const int score = initiative + value + position_gain + objective_fire + 5 * std::clamp(exposure_gain, -3, 3);
             if (moving)
                 consider(score, {-1, source, landing, enemy.tile, AiPlanKind::move_attack});
             else
