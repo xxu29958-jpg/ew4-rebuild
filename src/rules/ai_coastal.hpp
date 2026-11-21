@@ -8,6 +8,8 @@ struct CoastalAssignment {
     int destination;
 };
 
+bool targets_hostile_fleet(const CombatSnapshot& board,int country,const FrontOrder& order);
+
 void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                 const FrontOrder& previous, FrontOrder& next);
 

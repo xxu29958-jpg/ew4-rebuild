@@ -46,7 +46,9 @@ final class BattleAtlas {
                     int target = row.optInt(2);
                     String area = areaNames.optString(Integer.toString(target),"地块 "+target);
                     String sector = book.optJSONArray("regions").optJSONObject(row.optInt(3)).optString("name");
-                    String label = row.optString(0)+" · "+sector+" · "+missions[row.optInt(1)]+" "+area+" · 第 "+row.optInt(4)+" 回合下令";
+                    String hostileFleet = row.optString(9);
+                    String objective = hostileFleet.isEmpty() ? missions[row.optInt(1)]+" "+area : "追击"+hostileFleet;
+                    String label = row.optString(0)+" · "+sector+" · "+objective+" · 第 "+row.optInt(4)+" 回合下令";
                     focusItem(list,label,target);
                     int reserveCity=row.optInt(5,-1);
                     if (reserveCity>=0) {
@@ -56,7 +58,10 @@ final class BattleAtlas {
                     }
                     int transport=row.optInt(7,-1), ship=row.optInt(8,-1);
                     if (transport>=0) focusItem(list,row.optString(0)+" · 登陆部队前往 "+area,transport);
-                    if (ship>=0) focusItem(list,row.optString(0)+" · 远征舰队前往 "+area,ship);
+                    if (ship>=0) {
+                        String task = hostileFleet.isEmpty() ? "远征舰队前往 "+area : "舰队追击"+hostileFleet;
+                        focusItem(list,row.optString(0)+" · "+task,ship);
+                    }
                 }
                 list.show();
             });

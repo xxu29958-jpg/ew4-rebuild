@@ -225,6 +225,58 @@ void test_isolated_coast(const CombatDefinitions& defs) {
               << quiet.position.countries.at(1).resources.money << '\n';
 }
 
+void test_moving_fleet_objective(const CombatDefinitions& defs) {
+    constexpr int width=40, rows=15, hunter=11*width+3, original=11*width+35, destination=original+2;
+    auto game=two_country_field(width,rows,{hunter,original});
+    auto& board=game.position;
+    for (int id=0;id<board.grid.tile_count();++id) {
+        auto& tile=board.tiles[id];
+        tile.active=id%width!=18 || id/width<=1;
+        tile.terrain_id=1;
+        tile.movement_cost=1;
+    }
+    for (auto& [id,nation]:board.countries) nation.resources={0,0,4000};
+    station_unit(board,defs,0,original,15);
+    station_unit(board,defs,1,hunter,17);
+    const auto pursuer=board.tiles[hunter].unit->identity;
+    begin_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+    bool relocated=false, crossed=false;
+    for (int step=0;step<3500 && game.battle.round<=40 && !game.battle.player_won;++step) {
+        if (game.turn.prompt!=TurnPrompt::none) {
+            acknowledge(game,defs);
+        } else if (game.turn.current_country==0) {
+            if (!relocated && game.battle.round>=3) {
+                move(game,defs,original,destination);
+                relocated=true;
+            }
+            advance_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+        } else {
+            const auto tick=runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+            if (!tick.action) continue;
+            const auto& command=tick.action->command;
+            if (command.kind==AiCommandKind::move) {
+                const auto& unit=board.tiles[command.target].unit;
+                if (!crossed && unit && unit->identity==pursuer && command.target%width>=19) {
+                    const auto bytes=persistence::encode_game_save(game,1,defs);
+                    game=persistence::decode_game_save(bytes,game.content_id,defs).state;
+                    crossed=true;
+                }
+            }
+            if (relocated && crossed && command.target==destination &&
+                std::holds_alternative<AttackResult>(tick.action->action)) {
+                const auto& actor=board.tiles[command.source].unit;
+                const int damage=std::get<AttackResult>(tick.action->action).main_damage.damage_to_defender;
+                if (actor && actor->identity==pursuer && damage>0) {
+                    std::cout << "Resumed fleet reached the relocated ship in round " << game.battle.round
+                              << " and dealt " << damage << " damage\n";
+                    return;
+                }
+            }
+        }
+    }
+    throw std::runtime_error("The fleet did not pass the shoal and damage the player's relocated ship after resuming");
+}
+
 void test_overseas_expedition(const CombatDefinitions& defs,int ship_type) {
     constexpr int width=40, rows=15, landing=11*width+35, embarkation=11*width+2, fleet=10*width+3;
     auto game=two_country_field(width,rows,{embarkation,landing});
@@ -760,6 +812,7 @@ int main(int argc, char** argv) {
         test_isolated_coast(catalog.definitions);
         test_overseas_expedition(catalog.definitions,15);
         test_overseas_expedition(catalog.definitions,17);
+        test_moving_fleet_objective(catalog.definitions);
         test_interrupted_convoy(catalog.definitions);
         test_reserve_response(catalog.definitions);
         const auto scenario = reference::read_battle_data(tools::read_file(assets / content::world_conquest_file),
