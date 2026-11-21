@@ -13,11 +13,19 @@ final class BattlefieldBackground {
     }
     private Bitmap background, areaLabels;
     private boolean dirty = true;
+    private final Rect cachedWorldBounds = new Rect();
     private float backgroundX, backgroundY, backgroundRadius, drawX, drawY;
     private int padX,padY;
 
     boolean hasTerrain() { return background != null; }
     void invalidate() { dirty = true; }
+    void invalidateFieldTile(int id, int width) {
+        // The cache includes camera overscan. Border strokes and title placement
+        // also read nearby hexes. City anchors and names invalidate independently.
+        if (dirty) return;
+        int x = (int)BattlefieldArt.worldX(id,width), y = (int)BattlefieldArt.worldY(id,width);
+        if (cachedWorldBounds.intersects(x-150,y-150,x+150,y+150)) dirty = true;
+    }
     void drawTerrain(Canvas canvas) { canvas.drawBitmap(background, drawX, drawY, null); }
     void drawLabels(Canvas canvas) { canvas.drawBitmap(areaLabels, drawX, drawY, null); }
 
@@ -196,6 +204,7 @@ final class BattlefieldBackground {
                 labelCanvas.drawText(name,labelX,labelY,cityType);
             }
         }
+        cachedWorldBounds.set(clip);
         dirty = false;
     }
 }
