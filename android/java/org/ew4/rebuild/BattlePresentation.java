@@ -143,7 +143,7 @@ final class BattlePresentation {
                 }
             }
         }
-        art.unit(canvas, unit, nation, kind, frameTime);
+        art.unit(canvas, unit, nation, kind, frameTime, world);
         if (track!=null && moving && time>=0 && unit[1]==1) {
             int color=unit[2]==playerCountry ? 0xff80b6db : unit[3]==playerGroup ? 0xffa2c49b : 0xffdd8271;
             pennant.draw(canvas,time,roll,unit[19]!=0 ? 1 : -1,color);

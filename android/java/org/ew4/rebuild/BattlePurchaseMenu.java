@@ -242,7 +242,7 @@ final class BattlePurchaseMenu extends Dialog {
         JSONArray q = quote(rowCards.get(row) + grades[row]);
         if (card.getString("type").equals("recruit")) {
             String nation=state.getJSONObject("visualCountries").getString(Integer.toString(state.getInt("countryId")));
-            art.formationPortrait(c,army,q==null?0:q.getInt(2),nation,new RectF(7,4,65,52));
+            art.formationPortrait(c,army,q==null?0:q.getInt(2),nation,new RectF(7,4,65,52),WorldConquestMenu.isWorld(state.optString("session")));
         } else {
             art.uiImage(c,image,new RectF(0,0,72,65));
         }

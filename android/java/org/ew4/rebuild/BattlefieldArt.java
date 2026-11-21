@@ -21,40 +21,18 @@ final class BattlefieldArt {
     private final RectF capBox = new RectF();
     private final Path capPath = new Path();
     private final Paint capInk = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private final Rect dressRegion = new Rect();
-    private final ColorMatrixColorFilter qingTunic = new ColorMatrixColorFilter(new float[]{
-        .21f,.48f,.08f,0,14, .24f,.52f,.1f,0,17, .26f,.54f,.12f,0,18, 0,0,0,1,0});
-    private final ColorMatrixColorFilter bavarianCoat = new ColorMatrixColorFilter(new float[]{
-        .13f,.28f,.05f,0,18, .21f,.44f,.09f,0,28, .25f,.54f,.10f,0,45, 0,0,0,1,0});
-    // Warm grey breeches below the Qing coat and light trousers in the Haitian print.
-    private final ColorMatrixColorFilter qingBreeches = clothShade(.84f,.70f,.68f,45);
-    private final ColorMatrixColorFilter haitiTrousers = clothShade(.90f,.85f,.73f,73);
-    private final ColorMatrixColorFilter haitiSleeves = clothShade(.46f,.41f,.32f,26);
-    private final ColorMatrixColorFilter haitiHands = clothShade(.44f,.36f,.26f,17);
-
-    private static ColorMatrixColorFilter clothShade(float r,float g,float b,int lift) {
-        return new ColorMatrixColorFilter(new float[]{
-            r*.30f,r*.59f,r*.11f,0,lift*r, g*.30f,g*.59f,g*.11f,0,lift*g,
-            b*.30f,b*.59f,b*.11f,0,lift*b, 0,0,0,1,0});
-    }
-
-    private ColorFilter clothFilter(CampaignUniform kit,CampaignUniform.Part part) {
-        switch (kit) {
-            case ZHOUSHAN:
-                if (part==CampaignUniform.Part.BREECHES) return qingBreeches;
-                if (part==CampaignUniform.Part.SLEEVE) return qingTunic;
-                break;
-            case HAITI_PRIVATE:
-                if (part==CampaignUniform.Part.BREECHES) return haitiTrousers;
-                if (part==CampaignUniform.Part.SLEEVE) return haitiSleeves;
-                if (part==CampaignUniform.Part.HAND) return haitiHands;
-                break;
-            case BAVARIAN_LINE:
-                if (part==CampaignUniform.Part.JACKET || part==CampaignUniform.Part.SLEEVE) return bavarianCoat;
-                break;
-            default: break;
+    private final HashMap<String,CampaignInfantry> infantry = new HashMap<>();
+    CampaignInfantry infantryFigure(String country,int type,boolean world) throws JSONException,IOException {
+        if (!world || type<0 || type>2) return null;
+        JSONObject rosters=catalog.optJSONObject("campaignInfantry");
+        JSONObject layout=rosters==null ? null : rosters.optJSONObject(country);
+        if (layout==null || (layout.getBoolean("lineOnly") && type!=1)) return null;
+        CampaignInfantry figure=infantry.get(country);
+        if (figure==null) {
+            figure=new CampaignInfantry(bitmap("infantry-"+country),layout);
+            infantry.put(country,figure);
         }
-        return null;
+        return figure;
     }
     private final FieldTypography letters = new FieldTypography();
     final FieldChrome chrome;
@@ -645,7 +623,9 @@ final class BattlefieldArt {
         return null;
     }
     private final HashMap<String,RectF> portraitBounds=new HashMap<>();
-    void formationPortrait(Canvas canvas, int army, int grade, String nation, RectF box) throws JSONException,IOException {
+    void formationPortrait(Canvas canvas, int army, int grade, String nation, RectF box,boolean world) throws JSONException,IOException {
+        CampaignInfantry figure=infantryFigure(nation,army,world);
+        if (figure!=null) { figure.portrait(canvas,army,grade,box); return; }
         JSONObject unit=unitDefinition(army,grade,nation);
         if (unit==null) throw new IOException("缺少编队模型 "+army+"/"+grade+"/"+nation);
         JSONObject clip=motion(unit,true,"ready");
@@ -799,20 +779,23 @@ final class BattlefieldArt {
         return (long)Math.ceil(animation.lengths[index] * 1000d / animation.fps);
     }
     boolean unit(Canvas canvas, int[] tile, String country, long elapsed, float displayScale,
-                 float screenX, float screenY)
+                 float screenX, float screenY, boolean world)
         throws JSONException, IOException {
         // Compose enlarged formations at source resolution. Camera translation
         // must not generate a different cache entry for each fractional pixel.
         float scale = displayScale * .5f;
         return unit(canvas, tile, country, "ready", elapsed, Math.min(2,scale),
-                    screenX, screenY);
+                    screenX, screenY, world);
     }
     boolean unit(Canvas canvas, int[] tile, String country, String kind, long elapsed)
         throws JSONException, IOException {
-        return unit(canvas, tile, country, kind, elapsed, 0, 0, 0);
+        return unit(canvas, tile, country, kind, elapsed, 0, 0, 0, false);
+    }
+    boolean unit(Canvas canvas,int[] tile,String country,String kind,long elapsed,boolean world) throws JSONException,IOException {
+        return unit(canvas,tile,country,kind,elapsed,0,0,0,world);
     }
     private boolean unit(Canvas canvas, int[] tile, String country, String kind, long elapsed, float cachedScale,
-                         float screenX, float screenY)
+                         float screenX, float screenY,boolean world)
         throws JSONException, IOException {
         furniture.grounding(canvas,tile);
         boolean fixedFort=tile[17]>=18 && tile[17]<=21 && !embarked(tile);
@@ -823,6 +806,12 @@ final class BattlefieldArt {
         }
         if (embarked(tile))
             return sprite(canvas, "buildings", "transportship" + (tile[19] != 0 ? "1" : "2") + ".png", 0, 0);
+        CampaignInfantry figure=infantryFigure(country,tile[17],world);
+        if (figure!=null) {
+            figure.draw(canvas,tile[17],tile[18],tile[19]!=0,kind,elapsed,
+                        kind.equals("attack") ? effectTimeline(tile,country) : null);
+            return true;
+        }
         if (kind.equals("move"))
             kind = "ready";
         JSONObject unit = unitDefinition(tile, country);
@@ -939,7 +928,7 @@ final class BattlefieldArt {
         final float[] originsX, originsY;
         final String[] spriteNames;
         final JSONArray[] spriteRects;
-        final CampaignUniform.Part[] parts;
+        final boolean[] headgear;
 
         final class Element {
             final Matrix matrix = new Matrix();
@@ -987,7 +976,7 @@ final class BattlefieldArt {
             originsX = new float[count];
             originsY = new float[count];
             spriteNames = new String[count];
-            parts = new CampaignUniform.Part[count];
+            headgear = new boolean[count];
             spriteRects = new JSONArray[count];
             JSONObject atlas = catalog.getJSONObject("atlases").getJSONObject(resource);
             for (int i = 0; i < count; ++i) {
@@ -1000,7 +989,7 @@ final class BattlefieldArt {
                 originsX[i] = (float)item.getDouble(1);
                 originsY[i] = (float)item.getDouble(2);
                 spriteNames[i] = name + ".png";
-                parts[i] = CampaignUniform.Part.from(name);
+                headgear[i] = CampaignUniform.headgear(name);
                 spriteRects[i] = atlas.optJSONArray(spriteNames[i]);
                 JSONArray rows = item.getJSONArray(5);
                 layers[i] = new Key[rows.length()][];
@@ -1092,10 +1081,10 @@ final class BattlefieldArt {
                     int child = reference.child;
                     if (child == -1) {
                         JSONArray rect = spriteRects[index];
-                        if (rect != null && !kit.coveredByPaintedHead(parts[index])) {
+                        if (rect != null) {
                             RectF part = new RectF(originsX[index], originsY[index],
                                 originsX[index] + rect.getInt(2), originsY[index] + rect.getInt(3));
-                            kit.fitPart(parts[index],part);
+                            if (kit!=CampaignUniform.STOCK && headgear[index]) kit.headBounds(part);
                             transform.mapRect(part);
                             bounds.union(part);
                         }
@@ -1135,32 +1124,16 @@ final class BattlefieldArt {
                     float childAlpha = alpha * element.alpha;
                     if (child == -1) {
                         JSONArray rect = spriteRects[index];
-                        CampaignUniform.Part part = parts[index];
-                        if (kit.coveredByPaintedHead(part)) {
-                            canvas.restoreToCount(saved);
-                            continue;
-                        }
-                        if (rect != null && kit!=CampaignUniform.STOCK &&
-                            (part==CampaignUniform.Part.HEADGEAR || kit.hasPlate(part))) {
+                        if (rect != null && kit!=CampaignUniform.STOCK && headgear[index]) {
                             float x=originsX[index], y=originsY[index];
                             capBox.set(x,y,x+rect.getInt(2),y+rect.getInt(3));
-                            kit.fitPart(part,capBox);
-                            if (part == CampaignUniform.Part.HEADGEAR) {
-                                int layer=childAlpha<1 ? canvas.saveLayerAlpha(capBox,(int)(255*childAlpha)) : -1;
-                                kit.drawCap(canvas,capBox,capInk,capPath);
-                                if (layer>=0) canvas.restoreToCount(layer);
-                            } else {
-                                int column = part == CampaignUniform.Part.FACE ? 128 : 0;
-                                int row = kit == CampaignUniform.ZHOUSHAN ? 0 : 128;
-                                dressRegion.set(column,row,column+128,row+128);
-                                paint.setAlpha(Math.min(255,Math.round(255*childAlpha)));
-                                canvas.drawBitmap(bitmap("campaign-dress"),dressRegion,capBox,paint);
-                            }
-                        } else if (rect != null) {
-                            paint.setColorFilter(clothFilter(kit,part));
+                            kit.headBounds(capBox);
+                            int layer=childAlpha<1 ? canvas.saveLayerAlpha(capBox,(int)(255*childAlpha)) : -1;
+                            kit.drawCap(canvas,capBox,capInk,capPath);
+                            if (layer>=0) canvas.restoreToCount(layer);
+                        } else if (rect != null)
                             sprite(canvas, resource, rect, originsX[index], originsY[index], childAlpha);
-                            paint.setColorFilter(null);
-                        } else
+                        else
                             missing(resource + ":" + spriteNames[index]);
                     } else {
                         float childTime = element.mode == 2 ? element.start : frame - chosen.frame + element.start;

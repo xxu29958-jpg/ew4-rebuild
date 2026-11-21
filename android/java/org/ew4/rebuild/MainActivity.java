@@ -2200,7 +2200,7 @@ public final class MainActivity extends Activity {
                     String nation = visualCountries.optString(Integer.toString(t[2]), "");
                     if (t[4] >= 0 && (!presenting() || !actionPresentation.replaces(t[0]))) {
                         canvas.scale(formationScale,formationScale);
-                        if (!art.unit(canvas, t, nation, elapsed, formationScale * radius / 36, x(t[0]), y(t[0]))) {
+                        if (!art.unit(canvas, t, nation, elapsed, formationScale * radius / 36, x(t[0]), y(t[0]), world)) {
                             paint.setColor(Color.MAGENTA);
                             paint.setTextSize(20);
                             canvas.drawText("?", 0, 0, paint);
