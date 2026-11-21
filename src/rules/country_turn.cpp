@@ -116,6 +116,7 @@ CountryTurnStart begin_country_turn(CombatSnapshot& position, const CombatDefini
     auto next = position;
     auto& country = next.countries.at(country_id);
     CountryTurnStart result;
+    if (next.ruleset == BattleRuleset::steady) country.last_food_paid = 0;
     country.turn_started = true;
     country.turn_flag78 = false;
     if (round > 1) {
@@ -124,7 +125,9 @@ CountryTurnStart begin_country_turn(CombatSnapshot& position, const CombatDefini
         country.resources.industry = adjust_resource_balance(country.resources.industry,result.income.industry);
         country.resources.food = adjust_resource_balance(country.resources.food,result.income.food);
         result.food_consumed = country_food_consumption(next,definitions,country_id);
+        const int food_before = country.resources.food;
         consume_food(country,result.food_consumed);
+        if (next.ruleset == BattleRuleset::steady) country.last_food_paid = food_before - country.resources.food;
     }
     // Never hold an iterator into territory_order while expansion appends to it.
     for (std::size_t cursor = 0; cursor < country.territory_order.size(); ++cursor) {

@@ -1,0 +1,2334 @@
+{
+  "package_sha256": "391f4f1fead4499d5db17dd70d92f95f6801809d8fbf890cc67ee97b79e03ab9",
+  "original_reference": {
+    "version": "Android 1.4.50 (27)",
+    "native_x86_64_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+    "toulon": {
+      "passed": true,
+      "snapshots": [
+        {
+          "boundary": "before",
+          "keys": 644,
+          "values": 2765
+        },
+        {
+          "boundary": "after",
+          "keys": 638,
+          "values": 2717
+        }
+      ],
+      "ai_commands": 9,
+      "platform_draws": 72,
+      "command_fields": [
+        "kind",
+        "relationship_group",
+        "source",
+        "target",
+        "instant",
+        "battle_rng"
+      ],
+      "kind_specific_fields": {
+        "4": "card",
+        "9": "offer"
+      },
+      "scope": "Observed fields and submissions for one witnessed human-to-human round; original country is a relationship group, not a unique actor; not all game state"
+    }
+  },
+  "base_data": {
+    "campaigns.txt": "5aab960f0943520ee9bb12032e23a833e7ff23a64d257575530ffd45d5ebf80a",
+    "combat-catalog.txt": "7924f0c89492d9445d62d08bf680c44c06ce55a2f7c69e21ccfe58f6a45f0664",
+    "conquest2.btl": "c9517fb6c272ff4d97616fe180c1cf8fbd8f044e04f372f993aaa9dbb0326506",
+    "campaign1_01.btl": "83b048a7c0856dc2a0fa2c86bc740e4829f62ddea600b16e1bc38858052d883d",
+    "campaign1_17.btl": "3b84a91e748821498532c188db6b2086d0edd737ae8f89cbfdf6b5fd0f52b947",
+    "campaign2_07.btl": "b7aa3ef0b9926d83764a19ada0837fbf395e04b8260ffb7b03e88e3a8d71220e"
+  },
+  "engagement_matrix": {
+    "toulon": "archived France round 2 to round 3",
+    "america": "controlled scenario-derived France round 2, platform seed 1775 and zero prior draws",
+    "units": "HP losses capped at current strength; kills are complete units in the attacking or defending role during each exchange",
+    "totals": {
+      "toulon": {
+        "classic": {
+          "attacks": 4,
+          "loss_attacker": 74,
+          "loss_defender": 122,
+          "countered": 3,
+          "attacker_killed": 1,
+          "defender_killed": 1,
+          "side_loss": 0
+        },
+        "enhanced": {
+          "attacks": 3,
+          "loss_attacker": 81,
+          "loss_defender": 82,
+          "countered": 2,
+          "attacker_killed": 0,
+          "defender_killed": 1,
+          "side_loss": 0
+        }
+      },
+      "america": {
+        "classic": {
+          "attacks": 362,
+          "loss_attacker": 5431,
+          "loss_defender": 6872,
+          "countered": 263,
+          "attacker_killed": 3,
+          "defender_killed": 13,
+          "side_loss": 0
+        },
+        "enhanced": {
+          "attacks": 439,
+          "loss_attacker": 5912,
+          "loss_defender": 8485,
+          "countered": 326,
+          "attacker_killed": 0,
+          "defender_killed": 20,
+          "side_loss": 0
+        }
+      }
+    },
+    "rounds": [
+      {
+        "scenario": "toulon",
+        "seed": 1,
+        "policy": "classic",
+        "attacks": 4,
+        "loss_attacker": 74,
+        "loss_defender": 122,
+        "countered": 3,
+        "attacker_killed": 1,
+        "defender_killed": 1,
+        "side_loss": 0
+      },
+      {
+        "scenario": "toulon",
+        "seed": 1,
+        "policy": "enhanced",
+        "attacks": 3,
+        "loss_attacker": 81,
+        "loss_defender": 82,
+        "countered": 2,
+        "attacker_killed": 0,
+        "defender_killed": 1,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 1,
+        "policy": "classic",
+        "attacks": 45,
+        "loss_attacker": 693,
+        "loss_defender": 863,
+        "countered": 33,
+        "attacker_killed": 0,
+        "defender_killed": 1,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 1,
+        "policy": "enhanced",
+        "attacks": 54,
+        "loss_attacker": 703,
+        "loss_defender": 1063,
+        "countered": 40,
+        "attacker_killed": 0,
+        "defender_killed": 2,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 2,
+        "policy": "classic",
+        "attacks": 44,
+        "loss_attacker": 631,
+        "loss_defender": 879,
+        "countered": 31,
+        "attacker_killed": 0,
+        "defender_killed": 2,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 2,
+        "policy": "enhanced",
+        "attacks": 55,
+        "loss_attacker": 760,
+        "loss_defender": 1041,
+        "countered": 41,
+        "attacker_killed": 0,
+        "defender_killed": 2,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 3,
+        "policy": "classic",
+        "attacks": 47,
+        "loss_attacker": 744,
+        "loss_defender": 883,
+        "countered": 35,
+        "attacker_killed": 1,
+        "defender_killed": 2,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 3,
+        "policy": "enhanced",
+        "attacks": 54,
+        "loss_attacker": 670,
+        "loss_defender": 1075,
+        "countered": 40,
+        "attacker_killed": 0,
+        "defender_killed": 3,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 4,
+        "policy": "classic",
+        "attacks": 44,
+        "loss_attacker": 583,
+        "loss_defender": 832,
+        "countered": 31,
+        "attacker_killed": 0,
+        "defender_killed": 2,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 4,
+        "policy": "enhanced",
+        "attacks": 52,
+        "loss_attacker": 717,
+        "loss_defender": 1065,
+        "countered": 38,
+        "attacker_killed": 0,
+        "defender_killed": 2,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 5,
+        "policy": "classic",
+        "attacks": 45,
+        "loss_attacker": 704,
+        "loss_defender": 844,
+        "countered": 33,
+        "attacker_killed": 0,
+        "defender_killed": 1,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 5,
+        "policy": "enhanced",
+        "attacks": 55,
+        "loss_attacker": 774,
+        "loss_defender": 1055,
+        "countered": 41,
+        "attacker_killed": 0,
+        "defender_killed": 3,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 6,
+        "policy": "classic",
+        "attacks": 45,
+        "loss_attacker": 659,
+        "loss_defender": 885,
+        "countered": 33,
+        "attacker_killed": 1,
+        "defender_killed": 1,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 6,
+        "policy": "enhanced",
+        "attacks": 57,
+        "loss_attacker": 818,
+        "loss_defender": 1098,
+        "countered": 43,
+        "attacker_killed": 0,
+        "defender_killed": 3,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 7,
+        "policy": "classic",
+        "attacks": 47,
+        "loss_attacker": 750,
+        "loss_defender": 863,
+        "countered": 35,
+        "attacker_killed": 1,
+        "defender_killed": 2,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 7,
+        "policy": "enhanced",
+        "attacks": 56,
+        "loss_attacker": 773,
+        "loss_defender": 1038,
+        "countered": 42,
+        "attacker_killed": 0,
+        "defender_killed": 3,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 8,
+        "policy": "classic",
+        "attacks": 45,
+        "loss_attacker": 667,
+        "loss_defender": 823,
+        "countered": 32,
+        "attacker_killed": 0,
+        "defender_killed": 2,
+        "side_loss": 0
+      },
+      {
+        "scenario": "america",
+        "seed": 8,
+        "policy": "enhanced",
+        "attacks": 56,
+        "loss_attacker": 697,
+        "loss_defender": 1050,
+        "countered": 41,
+        "attacker_killed": 0,
+        "defender_killed": 2,
+        "side_loss": 0
+      }
+    ]
+  },
+  "paired_duels": {
+    "definition": "AI chooses and executes legal moves for the player country. Other countries in its relationship group use its policy. Opposition uses the other policy. Original scenario objectives determine the outcome.",
+    "columns": [
+      "scenario",
+      "seed",
+      "player_policy",
+      "opposing_policy",
+      "player_won",
+      "final_round",
+      "simulation_steps"
+    ],
+    "four_seeds_three_maps": {
+      "summary": {
+        "games": 24,
+        "seeds": [
+          1,
+          1775,
+          1809,
+          2026
+        ],
+        "scenarios": 3,
+        "enhanced_wins": 12,
+        "classic_wins": 12,
+        "enhanced_won_both_sides": 0,
+        "classic_won_both_sides": 0,
+        "same_scenario_side_won_both": 12
+      },
+      "records": [
+        [
+          "campaign1_01",
+          1,
+          "classic",
+          "enhanced",
+          true,
+          6,
+          230
+        ],
+        [
+          "campaign1_01",
+          1,
+          "enhanced",
+          "classic",
+          true,
+          9,
+          335
+        ],
+        [
+          "campaign1_01",
+          1775,
+          "classic",
+          "enhanced",
+          true,
+          6,
+          228
+        ],
+        [
+          "campaign1_01",
+          1775,
+          "enhanced",
+          "classic",
+          true,
+          12,
+          420
+        ],
+        [
+          "campaign1_01",
+          1809,
+          "classic",
+          "enhanced",
+          true,
+          6,
+          229
+        ],
+        [
+          "campaign1_01",
+          1809,
+          "enhanced",
+          "classic",
+          true,
+          6,
+          235
+        ],
+        [
+          "campaign1_01",
+          2026,
+          "classic",
+          "enhanced",
+          true,
+          8,
+          312
+        ],
+        [
+          "campaign1_01",
+          2026,
+          "enhanced",
+          "classic",
+          true,
+          8,
+          315
+        ],
+        [
+          "campaign1_17",
+          1,
+          "classic",
+          "enhanced",
+          false,
+          11,
+          1503
+        ],
+        [
+          "campaign1_17",
+          1,
+          "enhanced",
+          "classic",
+          false,
+          8,
+          1027
+        ],
+        [
+          "campaign1_17",
+          1775,
+          "classic",
+          "enhanced",
+          false,
+          13,
+          1748
+        ],
+        [
+          "campaign1_17",
+          1775,
+          "enhanced",
+          "classic",
+          false,
+          12,
+          1564
+        ],
+        [
+          "campaign1_17",
+          1809,
+          "classic",
+          "enhanced",
+          false,
+          11,
+          1491
+        ],
+        [
+          "campaign1_17",
+          1809,
+          "enhanced",
+          "classic",
+          false,
+          9,
+          1182
+        ],
+        [
+          "campaign1_17",
+          2026,
+          "classic",
+          "enhanced",
+          false,
+          13,
+          1716
+        ],
+        [
+          "campaign1_17",
+          2026,
+          "enhanced",
+          "classic",
+          false,
+          8,
+          1056
+        ],
+        [
+          "campaign2_07",
+          1,
+          "classic",
+          "enhanced",
+          false,
+          17,
+          844
+        ],
+        [
+          "campaign2_07",
+          1,
+          "enhanced",
+          "classic",
+          false,
+          12,
+          617
+        ],
+        [
+          "campaign2_07",
+          1775,
+          "classic",
+          "enhanced",
+          false,
+          18,
+          824
+        ],
+        [
+          "campaign2_07",
+          1775,
+          "enhanced",
+          "classic",
+          false,
+          21,
+          786
+        ],
+        [
+          "campaign2_07",
+          1809,
+          "classic",
+          "enhanced",
+          false,
+          10,
+          557
+        ],
+        [
+          "campaign2_07",
+          1809,
+          "enhanced",
+          "classic",
+          false,
+          35,
+          1229
+        ],
+        [
+          "campaign2_07",
+          2026,
+          "classic",
+          "enhanced",
+          false,
+          25,
+          953
+        ],
+        [
+          "campaign2_07",
+          2026,
+          "enhanced",
+          "classic",
+          false,
+          12,
+          595
+        ]
+      ]
+    },
+    "single_seed_full_campaign_catalogue": {
+      "summary": {
+        "games": 172,
+        "seeds": [
+          1815
+        ],
+        "scenarios": 86,
+        "enhanced_wins": 91,
+        "classic_wins": 81,
+        "enhanced_won_both_sides": 5,
+        "classic_won_both_sides": 0,
+        "same_scenario_side_won_both": 81
+      },
+      "records": [
+        [
+          "campaign1_01",
+          1815,
+          "classic",
+          "enhanced",
+          true,
+          6,
+          238
+        ],
+        [
+          "campaign1_01",
+          1815,
+          "enhanced",
+          "classic",
+          true,
+          9,
+          342
+        ],
+        [
+          "campaign1_02",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          31,
+          1548
+        ],
+        [
+          "campaign1_02",
+          1815,
+          "enhanced",
+          "classic",
+          true,
+          18,
+          957
+        ],
+        [
+          "campaign1_03",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          9,
+          653
+        ],
+        [
+          "campaign1_03",
+          1815,
+          "enhanced",
+          "classic",
+          true,
+          21,
+          1007
+        ],
+        [
+          "campaign1_04",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          10,
+          645
+        ],
+        [
+          "campaign1_04",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          20,
+          1125
+        ],
+        [
+          "campaign1_05",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          28,
+          1516
+        ],
+        [
+          "campaign1_05",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          41,
+          1756
+        ],
+        [
+          "campaign1_06",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          6,
+          507
+        ],
+        [
+          "campaign1_06",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          17,
+          1260
+        ],
+        [
+          "campaign1_07",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          14,
+          1627
+        ],
+        [
+          "campaign1_07",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          22,
+          2277
+        ],
+        [
+          "campaign1_08",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          12,
+          1244
+        ],
+        [
+          "campaign1_08",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          13,
+          1301
+        ],
+        [
+          "campaign1_09",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          18,
+          1600
+        ],
+        [
+          "campaign1_09",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          17,
+          1466
+        ],
+        [
+          "campaign1_10",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          19,
+          1819
+        ],
+        [
+          "campaign1_10",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          11,
+          937
+        ],
+        [
+          "campaign1_11",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          8,
+          728
+        ],
+        [
+          "campaign1_11",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          9,
+          809
+        ],
+        [
+          "campaign1_12",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          38,
+          5694
+        ],
+        [
+          "campaign1_12",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          41,
+          4943
+        ],
+        [
+          "campaign1_13",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          6,
+          861
+        ],
+        [
+          "campaign1_13",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          2,
+          181
+        ],
+        [
+          "campaign1_14",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          14,
+          2508
+        ],
+        [
+          "campaign1_14",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          19,
+          3331
+        ],
+        [
+          "campaign1_15",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          14,
+          1928
+        ],
+        [
+          "campaign1_15",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          15,
+          1953
+        ],
+        [
+          "campaign1_16",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          21,
+          2368
+        ],
+        [
+          "campaign1_16",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          27,
+          2835
+        ],
+        [
+          "campaign1_17",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          15,
+          1958
+        ],
+        [
+          "campaign1_17",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          5,
+          718
+        ],
+        [
+          "campaign1_18",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          25,
+          3328
+        ],
+        [
+          "campaign1_18",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          22,
+          2834
+        ],
+        [
+          "campaign2_01",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          16,
+          970
+        ],
+        [
+          "campaign2_01",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          16,
+          950
+        ],
+        [
+          "campaign2_02",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          23,
+          1106
+        ],
+        [
+          "campaign2_02",
+          1815,
+          "enhanced",
+          "classic",
+          true,
+          9,
+          540
+        ],
+        [
+          "campaign2_03",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          26,
+          1880
+        ],
+        [
+          "campaign2_03",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          26,
+          1619
+        ],
+        [
+          "campaign2_04",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          31,
+          2938
+        ],
+        [
+          "campaign2_04",
+          1815,
+          "enhanced",
+          "classic",
+          true,
+          30,
+          2823
+        ],
+        [
+          "campaign2_05",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          30,
+          3749
+        ],
+        [
+          "campaign2_05",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          35,
+          3742
+        ],
+        [
+          "campaign2_06",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          26,
+          1953
+        ],
+        [
+          "campaign2_06",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          26,
+          1725
+        ],
+        [
+          "campaign2_07",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          12,
+          638
+        ],
+        [
+          "campaign2_07",
+          1815,
+          "enhanced",
+          "classic",
+          true,
+          33,
+          897
+        ],
+        [
+          "campaign2_08",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          22,
+          2683
+        ],
+        [
+          "campaign2_08",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          30,
+          3341
+        ],
+        [
+          "campaign2_09",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          15,
+          1663
+        ],
+        [
+          "campaign2_09",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          21,
+          1903
+        ],
+        [
+          "campaign2_10",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          12,
+          1308
+        ],
+        [
+          "campaign2_10",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          16,
+          1493
+        ],
+        [
+          "campaign2_11",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          18,
+          1229
+        ],
+        [
+          "campaign2_11",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          33,
+          1815
+        ],
+        [
+          "campaign2_12",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          15,
+          1464
+        ],
+        [
+          "campaign2_12",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          41,
+          2823
+        ],
+        [
+          "campaign2_13",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          22,
+          2943
+        ],
+        [
+          "campaign2_13",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          22,
+          2290
+        ],
+        [
+          "campaign2_14",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          14,
+          1565
+        ],
+        [
+          "campaign2_14",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          19,
+          1769
+        ],
+        [
+          "campaign2_15",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          20,
+          3663
+        ],
+        [
+          "campaign2_15",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          28,
+          4333
+        ],
+        [
+          "campaign2_16",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          20,
+          2593
+        ],
+        [
+          "campaign2_16",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          14,
+          1709
+        ],
+        [
+          "campaign2_17",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          18,
+          2573
+        ],
+        [
+          "campaign2_17",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          26,
+          3164
+        ],
+        [
+          "campaign3_01",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          7,
+          710
+        ],
+        [
+          "campaign3_01",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          5,
+          593
+        ],
+        [
+          "campaign3_02",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          16,
+          2311
+        ],
+        [
+          "campaign3_02",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          24,
+          2975
+        ],
+        [
+          "campaign3_03",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          8,
+          1212
+        ],
+        [
+          "campaign3_03",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          14,
+          2186
+        ],
+        [
+          "campaign3_04",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          15,
+          2008
+        ],
+        [
+          "campaign3_04",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          6,
+          805
+        ],
+        [
+          "campaign3_05",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          13,
+          1449
+        ],
+        [
+          "campaign3_05",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          14,
+          1453
+        ],
+        [
+          "campaign3_06",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          19,
+          4317
+        ],
+        [
+          "campaign3_06",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          12,
+          2310
+        ],
+        [
+          "campaign3_07",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          12,
+          1905
+        ],
+        [
+          "campaign3_07",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          12,
+          1808
+        ],
+        [
+          "campaign3_08",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          21,
+          3579
+        ],
+        [
+          "campaign3_08",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          23,
+          3671
+        ],
+        [
+          "campaign3_08b",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          17,
+          2765
+        ],
+        [
+          "campaign3_08b",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          20,
+          2678
+        ],
+        [
+          "campaign3_09",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          18,
+          1941
+        ],
+        [
+          "campaign3_09",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          24,
+          2317
+        ],
+        [
+          "campaign3_10",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          15,
+          1604
+        ],
+        [
+          "campaign3_10",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          20,
+          2199
+        ],
+        [
+          "campaign3_11",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          17,
+          1886
+        ],
+        [
+          "campaign3_11",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          14,
+          1477
+        ],
+        [
+          "campaign3_12",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          26,
+          3614
+        ],
+        [
+          "campaign3_12",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          35,
+          3814
+        ],
+        [
+          "campaign3_13",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          15,
+          2173
+        ],
+        [
+          "campaign3_13",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          19,
+          2588
+        ],
+        [
+          "campaign3_14",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          17,
+          1939
+        ],
+        [
+          "campaign3_14",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          19,
+          2068
+        ],
+        [
+          "campaign3_15",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          13,
+          1826
+        ],
+        [
+          "campaign3_15",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          9,
+          1188
+        ],
+        [
+          "campaign4_01",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          31,
+          1737
+        ],
+        [
+          "campaign4_01",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          31,
+          1508
+        ],
+        [
+          "campaign4_02",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          16,
+          1915
+        ],
+        [
+          "campaign4_02",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          19,
+          2129
+        ],
+        [
+          "campaign4_03",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          16,
+          2137
+        ],
+        [
+          "campaign4_03",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          23,
+          3199
+        ],
+        [
+          "campaign4_04",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          31,
+          2269
+        ],
+        [
+          "campaign4_04",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          31,
+          2259
+        ],
+        [
+          "campaign4_05",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          26,
+          1479
+        ],
+        [
+          "campaign4_05",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          26,
+          1177
+        ],
+        [
+          "campaign4_06",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          25,
+          2801
+        ],
+        [
+          "campaign4_06",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          31,
+          3218
+        ],
+        [
+          "campaign4_07",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          8,
+          526
+        ],
+        [
+          "campaign4_07",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          9,
+          572
+        ],
+        [
+          "campaign4_08",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          12,
+          875
+        ],
+        [
+          "campaign4_08",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          6,
+          412
+        ],
+        [
+          "campaign4_09",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          12,
+          862
+        ],
+        [
+          "campaign4_09",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          15,
+          965
+        ],
+        [
+          "campaign4_10",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          18,
+          2132
+        ],
+        [
+          "campaign4_10",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          11,
+          1250
+        ],
+        [
+          "campaign4_10b",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          19,
+          2874
+        ],
+        [
+          "campaign4_10b",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          18,
+          2213
+        ],
+        [
+          "campaign4_11",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          12,
+          916
+        ],
+        [
+          "campaign4_11",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          9,
+          658
+        ],
+        [
+          "campaign4_12",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          28,
+          2182
+        ],
+        [
+          "campaign4_12",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          19,
+          1432
+        ],
+        [
+          "campaign4_13",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          15,
+          1909
+        ],
+        [
+          "campaign4_13",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          15,
+          1833
+        ],
+        [
+          "campaign5_01",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          11,
+          995
+        ],
+        [
+          "campaign5_01",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          4,
+          315
+        ],
+        [
+          "campaign5_02",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          8,
+          757
+        ],
+        [
+          "campaign5_02",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          2,
+          198
+        ],
+        [
+          "campaign5_03",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          15,
+          1045
+        ],
+        [
+          "campaign5_03",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          11,
+          764
+        ],
+        [
+          "campaign5_04",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          35,
+          1771
+        ],
+        [
+          "campaign5_04",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          10,
+          644
+        ],
+        [
+          "campaign5_05",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          7,
+          573
+        ],
+        [
+          "campaign5_05",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          11,
+          1024
+        ],
+        [
+          "campaign5_06",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          16,
+          1248
+        ],
+        [
+          "campaign5_06",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          18,
+          1189
+        ],
+        [
+          "campaign5_07",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          9,
+          592
+        ],
+        [
+          "campaign5_07",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          9,
+          608
+        ],
+        [
+          "campaign5_08",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          9,
+          855
+        ],
+        [
+          "campaign5_08",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          9,
+          851
+        ],
+        [
+          "campaign5_09",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          16,
+          1269
+        ],
+        [
+          "campaign5_09",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          12,
+          850
+        ],
+        [
+          "campaign5_10",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          7,
+          591
+        ],
+        [
+          "campaign5_10",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          6,
+          493
+        ],
+        [
+          "campaign5_11",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          12,
+          1096
+        ],
+        [
+          "campaign5_11",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          10,
+          775
+        ],
+        [
+          "campaign6_01",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          19,
+          1790
+        ],
+        [
+          "campaign6_01",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          22,
+          1749
+        ],
+        [
+          "campaign6_02",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          12,
+          1051
+        ],
+        [
+          "campaign6_02",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          11,
+          947
+        ],
+        [
+          "campaign6_03",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          9,
+          962
+        ],
+        [
+          "campaign6_03",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          8,
+          760
+        ],
+        [
+          "campaign6_04",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          8,
+          599
+        ],
+        [
+          "campaign6_04",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          9,
+          680
+        ],
+        [
+          "campaign6_05",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          8,
+          463
+        ],
+        [
+          "campaign6_05",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          7,
+          334
+        ],
+        [
+          "campaign6_06",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          10,
+          554
+        ],
+        [
+          "campaign6_06",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          10,
+          515
+        ],
+        [
+          "campaign6_07",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          9,
+          965
+        ],
+        [
+          "campaign6_07",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          9,
+          950
+        ],
+        [
+          "campaign6_08",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          15,
+          1092
+        ],
+        [
+          "campaign6_08",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          13,
+          876
+        ],
+        [
+          "campaign6_09",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          8,
+          429
+        ],
+        [
+          "campaign6_09",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          6,
+          298
+        ],
+        [
+          "campaign6_10",
+          1815,
+          "classic",
+          "enhanced",
+          false,
+          12,
+          1371
+        ],
+        [
+          "campaign6_10",
+          1815,
+          "enhanced",
+          "classic",
+          false,
+          10,
+          1102
+        ]
+      ]
+    }
+  },
+  "smoke": {
+    "host_checks": 78,
+    "offline_openings": 95,
+    "rejected_opening_purchases": 0,
+    "passive_full_games": [
+      {
+        "file": "campaign1_01.btl",
+        "status": "PASS",
+        "ticks": "627",
+        "milliseconds": "1430",
+        "detail": "new game, modeled state and finish, final round=23, rejected purchases=0, player_won=0"
+      },
+      {
+        "file": "campaign1_12.btl",
+        "status": "PASS",
+        "ticks": "4593",
+        "milliseconds": "5730",
+        "detail": "new game, modeled state and finish, final round=36, rejected purchases=0, player_won=0"
+      },
+      {
+        "file": "campaign1_17.btl",
+        "status": "PASS",
+        "ticks": "983",
+        "milliseconds": "1398",
+        "detail": "new game, modeled state and finish, final round=8, rejected purchases=0, player_won=0"
+      },
+      {
+        "file": "campaign2_07.btl",
+        "status": "PASS",
+        "ticks": "1805",
+        "milliseconds": "2276",
+        "detail": "new game, modeled state and finish, final round=35, rejected purchases=0, player_won=0"
+      },
+      {
+        "file": "conquest2.btl",
+        "status": "PASS",
+        "ticks": "12968",
+        "milliseconds": "7279",
+        "detail": "new game, modeled state and finish, final round=40, rejected purchases=0, player_won=0"
+      }
+    ]
+  },
+  "android_equal_save_comparison": {
+    "package_sha256": "391f4f1fead4499d5db17dd70d92f95f6801809d8fbf890cc67ee97b79e03ab9",
+    "avd": "EW4CorePreview_20261118",
+    "modes": {
+      "enhanced": {
+        "hud_tiles_sha256": "ca7a3a7d157a68f8659943f363ad129c947b51e5236ba2f02da6cc26fab1d5a4",
+        "hud_visible_tiles": 43,
+        "round2": "你的回合 第 2 回合 经济 106 工业 17 粮食补给 125 消耗 86",
+        "orders": [
+          {
+            "kind": "attack",
+            "source": 3185,
+            "target": 3104,
+            "counter": true,
+            "damage": [
+              [
+                3185,
+                72
+              ],
+              [
+                3104,
+                66
+              ]
+            ]
+          },
+          {
+            "kind": "move",
+            "source": 2779,
+            "target": 2781
+          },
+          {
+            "kind": "attack",
+            "source": 2781,
+            "target": 2783,
+            "counter": false,
+            "damage": [
+              [
+                2781,
+                0
+              ],
+              [
+                2783,
+                28
+              ]
+            ]
+          },
+          {
+            "kind": "move",
+            "source": 3648,
+            "target": 3568
+          },
+          {
+            "kind": "move",
+            "source": 3653,
+            "target": 3654
+          }
+        ],
+        "saved_after": {
+          "files/career/slot-a.ew4save": "c476b658a7fe6c8b2eee2c836cb88ec25ae42f7aae569e1dd3edf17e32d085bc",
+          "files/career/slot-b.ew4save": "f182306c6804c6303d94e673614d76653c880984d5ae590ee2781f94348c719e"
+        },
+        "saved_setting": true
+      },
+      "classic": {
+        "hud_tiles_sha256": "ca7a3a7d157a68f8659943f363ad129c947b51e5236ba2f02da6cc26fab1d5a4",
+        "hud_visible_tiles": 43,
+        "round2": "你的回合 第 2 回合 经济 106 工业 17 粮食补给 125 消耗 86",
+        "orders": [
+          {
+            "kind": "move",
+            "source": 2464,
+            "target": 2623
+          },
+          {
+            "kind": "attack",
+            "source": 2623,
+            "target": 2703,
+            "counter": true,
+            "damage": [
+              [
+                2623,
+                73
+              ],
+              [
+                2703,
+                33
+              ]
+            ]
+          },
+          {
+            "kind": "attack",
+            "source": 3185,
+            "target": 3104,
+            "counter": true,
+            "damage": [
+              [
+                3185,
+                13
+              ],
+              [
+                3104,
+                51
+              ]
+            ]
+          },
+          {
+            "kind": "move",
+            "source": 2779,
+            "target": 2781
+          },
+          {
+            "kind": "attack",
+            "source": 2781,
+            "target": 2783,
+            "counter": false,
+            "damage": [
+              [
+                2781,
+                0
+              ],
+              [
+                2783,
+                42
+              ]
+            ]
+          },
+          {
+            "kind": "move",
+            "source": 3336,
+            "target": 3179
+          },
+          {
+            "kind": "attack",
+            "source": 3179,
+            "target": 3100,
+            "counter": true,
+            "damage": [
+              [
+                3179,
+                30
+              ],
+              [
+                3100,
+                6
+              ]
+            ]
+          },
+          {
+            "kind": "move",
+            "source": 3648,
+            "target": 3568
+          },
+          {
+            "kind": "move",
+            "source": 3653,
+            "target": 3654
+          }
+        ],
+        "saved_after": {
+          "files/career/slot-a.ew4save": "aa36f7584f70f9b5a59106b1c18b27be2ed97fb4cfc0acf6bf543bfc2677e08c",
+          "files/career/slot-b.ew4save": "f182306c6804c6303d94e673614d76653c880984d5ae590ee2781f94348c719e"
+        },
+        "saved_setting": false
+      }
+    },
+    "legacy_options_default_and_cancel": true,
+    "initial_slots": {
+      "files/career/slot-a.ew4save": "663fdb9b334c40677fc64db1cae88fe097e8e764793ce0e45dd7616cd929860b",
+      "files/career/slot-b.ew4save": "8c9a1a22713d3d76385882ed1d677fa31fd4ec6083fadd707156c3ce6a06298e"
+    }
+  }
+}

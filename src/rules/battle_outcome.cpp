@@ -4,6 +4,11 @@
 #include <utility>
 
 namespace ew4::rules {
+
+BattleObjectiveMarkers battle_objective_markers(const CombatTileSnapshot& tile) {
+    return {tile.objective == 1, tile.unit.has_value() && tile.unit->objective == 1};
+}
+
 namespace {
 bool defeated(const CombatSnapshot& position, const CombatCountrySnapshot& country) {
     const bool units_sustain_country = country.survival_mode == 1 || country.survival_mode == 2;
@@ -19,8 +24,9 @@ int objectives(const CombatSnapshot& position, const CombatCountrySnapshot& coun
     int result = 0;
     for (const int id : country.territory_order) {
         const auto& tile = position.tiles.at(static_cast<std::size_t>(id));
-        if (tile.objective == 1) ++result;
-        if (tile.unit && tile.unit->objective == 1) ++result;
+        const auto markers = battle_objective_markers(tile);
+        if (markers.area) ++result;
+        if (markers.unit) ++result;
     }
     return result;
 }

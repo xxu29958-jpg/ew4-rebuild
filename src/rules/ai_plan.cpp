@@ -1,4 +1,6 @@
 #include "rules/ai_plan.hpp"
+#include "rules/ai_engagement.hpp"
+#include "rules/card_action.hpp"
 #include "rules/commander_assignment.hpp"
 
 #include <algorithm>
@@ -34,10 +36,26 @@ std::optional<AiPlan> plan_ai_commander(const CombatSnapshot& position, const Co
 
 std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                    const BattleRulesContext& battle, int country, AiSearchBounds bounds,
-                                   PlatformRandom& random) {
+                                   PlatformRandom& random, AiPolicy policy) {
     if (!position.countries.contains(country) || country_is_defeated(position, country)) return {};
-    if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) return plan;
+    const bool enhanced = uses_enhanced_ai(policy, battle.game_mode);
+    if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
+        if (!enhanced) return plan;
+        if (plan->kind == AiPlanKind::move_card) {
+            if (!reserve_ai_garrison(position, definitions, plan->source)) return plan;
+        } else if (can_play_card(position, definitions, country, plan->card, plan->intermediate)) return plan;
+    }
     if (auto plan = plan_ai_commander(position, definitions, battle, country)) return plan;
-    return plan_ai_unit(position, definitions, country, bounds, random);
+    if (enhanced) {
+        const auto unit = first_ai_unit(position, country);
+        if (!unit) return {};
+        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit)) return plan;
+    }
+    auto strategic = plan_ai_unit(position, definitions, country, bounds, random);
+    if (enhanced && strategic && strategic->kind == AiPlanKind::move_card &&
+        strategic->source == strategic->intermediate &&
+        !can_play_card(position, definitions, country, strategic->card, strategic->destination))
+        return AiPlan{-1, strategic->source, strategic->source, -1, AiPlanKind::move_or_wait};
+    return strategic;
 }
 } // namespace ew4::rules

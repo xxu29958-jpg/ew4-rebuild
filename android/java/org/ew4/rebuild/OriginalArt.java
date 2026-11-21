@@ -17,7 +17,6 @@ final class OriginalArt {
     private final RectF destination = new RectF();
     final JSONObject theme;
     final String themeId;
-    private final JSONObject animationStates;
 
     static OriginalArt optional(AssetManager manager) throws Exception {
         if (!Arrays.asList(manager.list("artwork")).contains("manifest.json"))
@@ -79,7 +78,6 @@ final class OriginalArt {
             entries.put(id, new Asset(definition, bitmap));
         }
         JSONObject mapping = json(manager, "bindings.json");
-        animationStates = mapping.getJSONObject("animation_states");
         require(mapping.getInt("version") == 1 && themeId.equals(mapping.getString("theme_id")),
                 "Artwork binding identity mismatch");
         JSONObject active = mapping.getJSONObject("bindings");
@@ -97,7 +95,6 @@ final class OriginalArt {
     List<String> identifiers() { return new ArrayList<>(entries.keySet()); }
     JSONObject definition(String id) throws IOException { return asset(id).definition; }
     String binding(String slot) { return bindings.get(slot); }
-    String motion(String internalState) throws JSONException { return animationStates.getString(internalState); }
     private Asset asset(String id) throws IOException {
         Asset entry = entries.get(id);
         if (entry == null)

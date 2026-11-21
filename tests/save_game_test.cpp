@@ -213,13 +213,16 @@ void codec() {
     for (std::size_t i = 0; i < sizeof(expected_view); ++i)
         require(std::to_integer<unsigned>(viewed_bytes[viewed_bytes.size() - 17 + i]) == expected_view[i],
                 "Viewport wire representation differs from literal oracle");
-    auto old_bytes = bytes;
-    old_bytes.erase(old_bytes.end() - 5); // Version 8 ends before optional view metadata.
-    put32(old_bytes, 8, 8);
-    repair_crc(old_bytes);
+    // Frozen by the previous codec from this synthetic state, before reaction flags existed.
+    const auto old_bytes = tools::read_file(fs::path(__FILE__).parent_path() / "fixtures/populated-v8.ew4fixture");
     const auto old_view = decode_game_save(old_bytes, content_id, d);
-    require(old_view.state == source && !old_view.viewport && old_view.format_version == 8,
+    auto upgraded = source;
+    upgraded.position.ruleset = BattleRuleset::steady;
+    require(old_view.state == upgraded && !old_view.viewport && old_view.format_version == 8,
             "Old battle acquired a fabricated view or lost game state");
+    upgraded.ai.submitted = AiCommand{AiCommandKind::steady_attack, 0, -1, 0, 2};
+    require(decode_game_save(encode_game_save(upgraded, 8, d), content_id, d).state == upgraded,
+            "Reopening the battle restored a reaction or allowed rest after attacking");
     for (float invalid : {0.f, -1.f, std::numeric_limits<float>::infinity(),
                            std::numeric_limits<float>::quiet_NaN()}) {
         rejects([&] { encode_game_save(source, 7, d, BattleViewport{1, 2, invalid}); },

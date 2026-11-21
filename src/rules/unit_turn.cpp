@@ -42,14 +42,14 @@ std::int32_t adjacent_recovery(const CombatSnapshot& position, const CombatDefin
     return total;
 }
 
+} // namespace
+
 std::int32_t construction_supply(const CombatTileSnapshot& tile, const CombatDefinitions& definitions) {
     if (!tile.construction || tile.construction->level <= 0) return 0;
     const auto& levels = definitions.construction_supply.at(tile.construction->type);
     const auto index = static_cast<std::size_t>(tile.construction->level - 1);
     return index < levels.size() ? levels[index] : 0;
 }
-
-} // namespace
 
 std::int32_t commander_strength_bonus(const CombatUnitSnapshot& unit) {
     if (!unit.commander) return 0;

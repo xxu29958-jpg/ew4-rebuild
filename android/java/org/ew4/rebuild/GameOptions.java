@@ -5,23 +5,24 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import org.json.*;
 
-/** Device presentation preferences, separate from authoritative C++ career/battle saves. */
+/** Player settings. The committed AI choice applies when the next order is planned. */
 final class GameOptions {
     final int music, sound, speed;
-    final boolean grid;
+    final boolean grid, enhancedAi;
 
-    GameOptions(int music, int sound, int speed, boolean grid) {
+    GameOptions(int music, int sound, int speed, boolean grid, boolean enhancedAi) {
         if (music < 0 || music > 100 || sound < 0 || sound > 100 || speed < 1 || speed > 5)
             throw new IllegalArgumentException("Invalid game options");
         this.music = music;
         this.sound = sound;
         this.speed = speed;
         this.grid = grid;
+        this.enhancedAi = enhancedAi;
     }
 
     static GameOptions fromJson(JSONObject data) throws JSONException {
         return new GameOptions(data.getInt("music"), data.getInt("sound"), data.getInt("speed"),
-                               data.getBoolean("grid"));
+                               data.getBoolean("grid"), !data.has("enhancedAi") || data.getBoolean("enhancedAi"));
     }
 
     static GameOptions load(File directory, GameOptions defaults) throws IOException, JSONException {
@@ -36,7 +37,7 @@ final class GameOptions {
 
     void save(File directory) throws IOException, JSONException {
         JSONObject data = new JSONObject().put("version", 1).put("music", music).put("sound", sound)
-                              .put("speed", speed).put("grid", grid);
+                              .put("speed", speed).put("grid", grid).put("enhancedAi", enhancedAi);
         File pending = new File(directory, "options.pending");
         try (FileOutputStream output = new FileOutputStream(pending)) {
             output.write(data.toString().getBytes(StandardCharsets.UTF_8));

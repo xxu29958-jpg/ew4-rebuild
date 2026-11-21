@@ -51,6 +51,9 @@ int next_player_round(runtime::GameState &state, const CombatDefinitions &defini
                             state.platform_random.state() == before.platform_random.state(),
                         "Rejected purchase changed authoritative game state");
                 if (rejections++ == 0) {
+                    std::cerr << failure_path.filename().string() << " rejected card " << result.command.card
+                              << " at " << result.command.target << " for country " << result.command.country
+                              << " in round " << state.battle.round << '\n';
                     const auto bytes = persistence::encode_game_save(before, 1, definitions);
                     std::ofstream failure(failure_path, std::ios::binary);
                     failure.write(reinterpret_cast<const char *>(bytes.data()),
@@ -63,7 +66,7 @@ int next_player_round(runtime::GameState &state, const CombatDefinitions &defini
         } else {
             (void)report_next_elimination(state.position, state.battle, false);
             advance_ai_tick(state.position, definitions, state.battle, state.turn, state.headquarters, state.ai,
-                            state.bounds, state.battle_random, state.platform_random, false);
+                            state.bounds, state.battle_random, state.platform_random, false, AiPolicy::enhanced);
         }
     }
     require(state.battle.player_won || state.battle.round == starting_round + 1,

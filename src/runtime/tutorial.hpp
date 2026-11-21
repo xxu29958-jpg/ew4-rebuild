@@ -13,6 +13,7 @@ struct TutorialCommand {
     bool operator==(const TutorialCommand &) const = default;
 };
 struct Tutorial {
+    std::string scenario_file;
     std::vector<TutorialCommand> commands;
     std::size_t cursor = 0;
     int text = -1, focus = -1;

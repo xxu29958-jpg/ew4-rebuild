@@ -10,7 +10,7 @@
 
 namespace ew4::rules {
 
-enum class AiCommandKind { move = 1, attack = 3, card = 4, commander = 9 };
+enum class AiCommandKind { move = 1, attack = 3, card = 4, commander = 9, steady_attack = 10 };
 struct AiCommand {
     bool operator==(const AiCommand&) const = default;
     AiCommandKind kind;
@@ -68,7 +68,7 @@ struct AiTickResult {
 AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &definitions,
                              BattleRulesContext &battle, BattleTurnCursor &cursor, HeadquartersState &headquarters,
                              AiExecutionState &execution, AiSearchBounds bounds, BattleRandom &battle_random,
-                             PlatformRandom &platform_random, bool instant);
+                             PlatformRandom &platform_random, bool instant, AiPolicy policy = AiPolicy::classic);
 
 AiCommandResult settle_ai_command(CombatSnapshot &position, const CombatDefinitions &definitions,
                                   BattleRulesContext &battle, const BattleTurnCursor &cursor,

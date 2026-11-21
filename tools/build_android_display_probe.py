@@ -42,7 +42,9 @@ if not args.test_only:
         raise ValueError('Source must be the independent app or its explicit artwork QA variant')
     manifest.getroot().set('package', qa_package)
     manifest.write(out/'qa.xml', encoding='utf-8', xml_declaration=True)
-    run('qa-link',[bt/'aapt2.exe','link','-o',out/'qa-base.apk','--manifest',out/'qa.xml','-I',android])
+    drawables = build/'settlement-res.zip'
+    resource_args = ['-R',drawables,'--auto-add-overlay'] if drawables.is_file() else []
+    run('qa-link',[bt/'aapt2.exe','link',*resource_args,'-o',out/'qa-base.apk','--manifest',out/'qa.xml','-I',android])
     run('qa-identity',[bt/'aapt2.exe','dump','badging',out/'qa-base.apk'])
     assert "package: name='"+qa_package+"'" in (out/'qa-identity.log').read_text(), 'QA package identity differs'
     with zipfile.ZipFile(build/'ew4-independent-dev.apk') as source,zipfile.ZipFile(out/'qa-base.apk','a') as target:
@@ -50,8 +52,17 @@ if not args.test_only:
             if entry.filename.startswith('assets/') or entry.filename.endswith(('.so','.dex')):target.writestr(entry,source.read(entry))
     sign('qa')
     with zipfile.ZipFile(build/'ew4-independent-dev.apk') as source,zipfile.ZipFile(out/'qa.apk') as qa:
-        names=[name for name in source.namelist() if name.startswith('assets/') or name.endswith(('.so','.dex'))]
+        names=[name for name in source.namelist() if name.startswith(('assets/','res/')) or name.endswith(('.so','.dex'))]
         assert all(source.read(name)==qa.read(name) for name in names)
+        if 'resources.arsc' in source.namelist():
+            table = source.read('resources.arsc')
+            probe_table = qa.read('resources.arsc')
+            if probe_table != table:
+                # Android stores the owning package in a 128-character UTF-16 field.
+                source_owner = source_package.encode('utf-16le').ljust(256, b'\0')
+                probe_owner = qa_package.encode('utf-16le').ljust(256, b'\0')
+                assert probe_table.count(probe_owner) == 1
+                assert probe_table.replace(probe_owner, source_owner, 1) == table, 'Resource IDs or paths differ'
 (out/'classes').mkdir();(out/'dex').mkdir()
 test_class='ProductGrantProbe' if args.product_grants else 'UnitFrameProbe' if args.unit_frames else 'UiPlaythroughProbe' if args.ui_driver else 'AiRoundProbe'
 sources=[root/(test_class+'.java')] if args.ui_driver or args.product_grants or args.unit_frames else [root/'AiRoundProbe.java',root/'SnapshotChecks.java']

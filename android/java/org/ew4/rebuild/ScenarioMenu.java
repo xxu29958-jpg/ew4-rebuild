@@ -16,6 +16,7 @@ final class ScenarioMenu extends Dialog {
         void load(int mode);
         void error(String message);
         void home(String action);
+        void world(ScenarioMenu menu);
     }
     private interface Drawing {
         void draw(Canvas canvas) throws Exception;
@@ -80,6 +81,10 @@ final class ScenarioMenu extends Dialog {
     }
 
     private void begin(String title, Drawing background, Runnable backAction) {
+        begin(title,background,backAction,null);
+    }
+
+    private void begin(String title, Drawing background, Runnable backAction, WorldAtlasArt atlas) {
         showingAchievements = false;
         loading = false;
         back = backAction;
@@ -87,10 +92,17 @@ final class ScenarioMenu extends Dialog {
         page.setContentDescription(title);
         setContentView(page);
         page.put(new Surface(640, 23, c -> {
-                     art.uiBox(c, "form_title.png", new RectF(0, 0, 640, 23), 10);
+                       if (atlas != null) {
+                           atlas.heading(c);
+                           return;
+                       }
+                       art.uiBox(c, "form_title.png", new RectF(0, 0, 640, 23), 10);
                      centered(c, "font_text_4", title, 0, 3, 640, Color.WHITE);
                  }), new RectF(0, 0, 640, 23));
-        button("返回", new RectF(0, 0, 23, 23), c -> art.uiNatural(c, "button_back.png", 0, 0), () -> back.run());
+        button("返回", new RectF(0, 0, 23, 23), c -> {
+            if (atlas != null) atlas.back(c);
+            else art.uiNatural(c,"button_back.png",0,0);
+        }, () -> back.run());
     }
 
     private void loadButton(int mode) {
@@ -116,20 +128,9 @@ final class ScenarioMenu extends Dialog {
 
     private void mainBackground(Canvas c) throws Exception {
         JSONObject form = art.selectionForm("form_mainmenu");
-        for (String id : new String[] {"bg1", "bg2"}) {
-            JSONObject a = child(form, id);
-            int saved = c.save();
-            c.translate((float)a.optDouble("x"), (float)a.optDouble("y"));
-            c.rotate((float)a.optDouble("rot", 0));
-            c.scale((float)a.optDouble("hscale", 1), (float)a.optDouble("vscale", 1));
-            int x = a.getInt("tx"), y = a.getInt("ty");
-            art.texture(c, a.getString("texture"), new Rect(x, y, x + a.getInt("tw"), y + a.getInt("th")),
-                        new RectF(0, 0, a.getInt("w"), a.getInt("h")));
-            c.restoreToCount(saved);
-        }
+        art.campaignPrint.frontispiece(c,new RectF(0,0,640,320));
         JSONObject title = child(form, "image_title");
-        art.mainTitle(c, (float)title.getDouble("x"), (float)title.getDouble("y"),
-                      (float)title.getDouble("scale"));
+        art.campaignPrint.title(c,(float)title.getDouble("x"),(float)title.getDouble("y"));
     }
 
     void home(boolean instructions) {
@@ -162,8 +163,7 @@ final class ScenarioMenu extends Dialog {
                 button(name, rect,
                        c
                        -> {
-                           art.uiImage(c, a.getString("frm1"), new RectF(0, 0, rect.width(), rect.height()));
-                           centered(c, "font_text_4", name, 0, 7, rect.width(), Color.WHITE);
+                           art.campaignPrint.menuEntry(c,name,new RectF(0,0,rect.width(),rect.height()),false);
                        },
                        () -> {
                            if (action == 0)
@@ -177,16 +177,25 @@ final class ScenarioMenu extends Dialog {
             JSONObject achievement = child(art.selectionForm("form_mainmenu"), "btn_achi");
             button("成就与统治记录", bounds(achievement),
                    c -> art.uiNatural(c, achievement.getString("frm1"), 0, 0), this::achievements);
-            if (state.has("slot"))
+            if (state.has("slot") || !MainActivity.lastWorldSlot(page.getContext()).isEmpty())
                 button("继续游戏", new RectF(524, 8, 632, 35),
                        c
                        -> {
-                           art.uiBox(c, "btn_common_blue.png", new RectF(0, 0, 108, 27), 8);
-                           centered(c, "font_text_3", "继续游戏", 0, 6, 108, Color.WHITE);
+                           art.campaignPrint.menuEntry(c,"继续游戏",new RectF(0,0,108,27),true);
                        },
                        () -> {
                            actions.home("continue");
                        });
+            if (MainActivity.hasGlobalExpansion(getContext())) {
+                button("1805 全球征服", new RectF(492, 42, 632, 70),
+                   c
+                   -> {
+                       art.campaignPrint.menuEntry(c,"1805 全球征服",new RectF(0,0,140,28),true);
+                   },
+                   () -> {
+                       actions.world(this);
+                   });
+            }
         } catch (Exception failure) {
             actions.error(failure.getMessage());
         }
@@ -353,6 +362,18 @@ final class ScenarioMenu extends Dialog {
                        });
                 completedCountries(file, cardBounds);
             }
+            if (MainActivity.hasGlobalExpansion(getContext())) {
+                button("1805 全球征服 · 世界剧本", new RectF(204, 278, 436, 308),
+                   c
+                   -> {
+                       art.uiBox(c, "btn_common_blue.png", new RectF(0, 0, 232, 30), 8);
+                       centered(c, "font_text_3", "1805 全球征服 (新世界地图)", 0, 7, 232,
+                                Color.rgb(252, 232, 168));
+                   },
+                   () -> {
+                       actions.world(this);
+                   });
+            }
         } catch (Exception failure) {
             actions.error(failure.getMessage());
         }
@@ -476,6 +497,88 @@ final class ScenarioMenu extends Dialog {
         }
     }
 
+    void worldCountries(WorldConquestMenu world, WorldConquestMenu.OpeningAction start,
+                        Runnable loadWorld) throws JSONException {
+        int[] selected = {0};
+        world.chart.reset();
+        begin("1805 世界征服", c -> world.draw(c,art,selected[0]), this::conquests,world.atlas);
+        operationsChart(world.chart);
+        button("读取世界征服",new RectF(540,0,640,23),world.atlas::load,loadWorld);
+        button("战区目标",new RectF(480,298,560,320),c -> world.atlas.command(c,"战区目标",false),
+               () -> start.start(selected[0],false));
+        button("开始征服",new RectF(560,298,640,320),c -> world.atlas.command(c,"全图征服",true),
+               () -> start.start(selected[0],true));
+        JSONArray names = new JSONArray();
+        for (int i=0; i<world.openings.length(); i++)
+            names.put(world.openings.getJSONObject(i).getString("label").split(" · ")[0]);
+        countryRows(WorldConquestMenu.SCENARIO,names,selected,world.atlas);
+    }
+
+    private void operationsChart(CampaignOperationsMap chart) {
+        Surface view = button("军团与战区图",CampaignOperationsMap.FRAME,c -> {},() -> {
+            chart.toggle(.5f,.5f);
+            page.background.invalidate();
+        });
+        view.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY, lastX, lastY;
+            boolean dragging;
+            public boolean onTouch(View target, MotionEvent event) {
+                float x=event.getX(), y=event.getY();
+                switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX=lastX=x; downY=lastY=y; dragging=false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (Math.hypot(x-downX,y-downY)>ViewConfiguration.get(target.getContext()).getScaledTouchSlop())
+                        dragging=true;
+                    if (dragging && chart.detailed()) {
+                        chart.pan((x-lastX)/target.getWidth(),(y-lastY)/target.getHeight());
+                        page.background.invalidate();
+                    }
+                    lastX=x; lastY=y;
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (!dragging) chart.toggle(x/target.getWidth(),y/target.getHeight());
+                    page.background.invalidate();
+                    return true;
+                default: return true;
+                }
+            }
+        });
+    }
+
+    private void countryRows(String file, JSONArray countries, int[] selected, WorldAtlasArt atlas) throws JSONException {
+        boolean world = atlas != null;
+        ArrayList<Surface> rows = new ArrayList<>();
+        for (int i = 0; i < countries.length(); ++i) {
+            final int index = i;
+            String title = countries.getString(i), flag = art.countryFlag(file, i, "");
+            Surface row = new Surface(160, world ? 45 : 47, c -> {
+                if (world) {
+                    atlas.country(c,art,flag,title,selected[0] == index);
+                    return;
+                }
+                art.uiImage(c, "button_choosestage_conquest.png", new RectF(0, 0, 160, 45));
+                art.flag(c, flag, new RectF(12, 14, 38, 29));
+                centered(c, "font_text_2", title, 42, 16, 110, Color.DKGRAY);
+                if (selected[0] == index)
+                    art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 160, 45), 8);
+            });
+            row.setContentDescription(title);
+            row.setOnClickListener(v -> {
+                selected[0] = index;
+                page.background.invalidate();
+                for (int n = 0; n < rows.size(); ++n) {
+                    rows.get(n).setSelected(n == index);
+                    rows.get(n).invalidate();
+                }
+            });
+            rows.add(row);
+        }
+        page.list(rows, world ? new RectF(480, 23, 640, 298) : new RectF(482, 23, 642, 298));
+        rows.get(0).performClick();
+    }
+
     void countries(String file, JSONArray countries) {
         loading = false;
         if (!isShowing())
@@ -490,29 +593,7 @@ final class ScenarioMenu extends Dialog {
                        dismiss();
                        actions.start(file, selected[0]);
                    });
-            ArrayList<Surface> rows = new ArrayList<>();
-            for (int i = 0; i < countries.length(); ++i) {
-                final int index = i;
-                String title = countries.getString(i), flag = art.countryFlag(file, i, "");
-                Surface row = new Surface(160, 47, c -> {
-                    art.uiImage(c, "button_choosestage_conquest.png", new RectF(0, 0, 160, 45));
-                    art.flag(c, flag, new RectF(12, 14, 38, 29));
-                    centered(c, "font_text_2", title, 42, 16, 110, Color.DKGRAY);
-                    if (selected[0] == index)
-                        art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 160, 45), 8);
-                });
-                row.setContentDescription(title);
-                row.setOnClickListener(v -> {
-                    selected[0] = index;
-                    for (int n = 0; n < rows.size(); ++n) {
-                        rows.get(n).setSelected(n == index);
-                        rows.get(n).invalidate();
-                    }
-                });
-                rows.add(row);
-            }
-            page.list(rows, new RectF(482, 23, 642, 298));
-            rows.get(0).performClick();
+            countryRows(file,countries,selected,null);
         } catch (Exception failure) {
             conquests();
             actions.error(failure.getMessage());

@@ -10,6 +10,7 @@ struct AttackCommand {
     std::int32_t source;
     std::int32_t target;
     bool instant = false;
+    bool steady = false;
 };
 enum class AttackStatus { applied, inactive_tile, no_unit, wrong_country, illegal_target, headquarters_commander_required };
 struct AttackDamageStep {
@@ -38,6 +39,8 @@ struct AttackResult {
     std::optional<std::int32_t> diplomacy_notice{};
     std::optional<CommanderQuoteRequest> diplomacy_quote{};
 };
+int rocket_splash_tile(const HexGrid& grid, int source, int target);
+int rocket_splash_damage(int damage);
 // Command validation, preparation and settlement in one atomic transition.
 // HQ progression and return to reserve use the same owned state. Unregistered
 // HQ references are rejected atomically rather than discarding commander data.

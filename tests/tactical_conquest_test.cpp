@@ -1,0 +1,422 @@
+#include "content/combat_catalog.hpp"
+#include "content/scenario_map.hpp"
+#include "file_bytes.hpp"
+#include "persistence/game_save.hpp"
+#include "runtime/new_game.hpp"
+#include "rules/country_turn.hpp"
+#include <algorithm>
+#include <array>
+#include <fstream>
+#include <queue>
+#include <set>
+#include <iostream>
+
+namespace {
+using namespace ew4;
+using namespace rules;
+void expect(bool condition, const char* problem) {
+    if (!condition) throw std::runtime_error(problem);
+}
+
+void test_objectives(runtime::GameState game, int player, bool win) {
+    auto& position = game.position;
+    const int group = position.countries.at(player).relationship_group;
+    int recipient = player;
+    if (!win) {
+        for (const auto& [id, country] : position.countries)
+            if (country.relationship_group != group) { recipient = id; break; }
+    }
+    for (int id = 0; id < position.grid.tile_count(); ++id) {
+        const auto& tile = position.tiles.at(id);
+        if (!battle_objective_markers(tile).area) continue;
+        const bool allied = position.countries.at(*tile.country).relationship_group == group;
+        if (allied != win) change_territory_owner(position, id, recipient);
+    }
+    expect(refresh_battle_result(position, game.battle) && game.battle.player_won == win,
+           "Taking or losing the final coalition flag must settle the scenario");
+}
+
+void acknowledge(runtime::GameState& game, const CombatDefinitions& defs) {
+    while (game.turn.prompt != TurnPrompt::none)
+        acknowledge_turn_prompt(game.position,defs,game.battle,game.turn,game.battle_random);
+}
+
+// In this controlled route other countries hold position. The normal scheduler
+// still charges food, grants income, recovers units and applies reserve orders.
+void next_player_turn(runtime::GameState& game, const CombatDefinitions& defs, int player) {
+    do {
+        acknowledge(game,defs);
+        advance_battle_turn(game.position,defs,game.battle,game.turn,game.battle_random);
+    } while (game.turn.current_country != player);
+    acknowledge(game,defs);
+}
+
+void move(runtime::GameState& game, const CombatDefinitions& defs, int source, int destination) {
+    const auto result = execute_movement(game.position,defs,game.turn.current_country,source,destination,
+        game.battle,game.battle_random,game.platform_random,false,&game.headquarters);
+    if(result.status!=MovementStatus::applied)
+        throw std::runtime_error("Movement rejected from "+std::to_string(source)+" to "+std::to_string(destination)+" status="+std::to_string(static_cast<int>(result.status))+
+                                 " food="+std::to_string(game.position.countries.at(game.turn.current_country).resources.food));
+}
+
+void fire(runtime::GameState& game, const CombatDefinitions& defs, int source, int target) {
+    const auto result = execute_attack(game.position,defs,{game.turn.current_country,source,target},game.battle,
+                                       game.headquarters,game.battle_random,game.platform_random);
+    expect(result.status == AttackStatus::applied, "Expected legal fire on the live map");
+}
+
+void test_historical_cities(const runtime::GameState& game) {
+    const auto& tiles = game.position.tiles;
+    const auto expect_city = [&](int id, std::optional<int> country, int kind, int capital) {
+        const auto& tile = tiles.at(id);
+        expect(tile.country == country && tile.construction && tile.construction->type == kind &&
+               tile.construction->capital_id == capital, "Incorrect 1805 settlement or allegiance");
+    };
+    expect_city(2074, 4, 0, 9);       // Saint Petersburg
+    expect_city(3375, 4, 0, -1);      // Moscow
+    expect_city(4847, 5, 0, 2);      // The Hague
+    expect_city(4848, 5, 0, -1);     // Amsterdam
+    expect_city(19604, 1, 0, -1);     // Calcutta
+    expect_city(20321, 3, 3, -1);     // Veracruz
+    expect_city(11272, 8, 0, -1);     // New York, United States
+    expect_city(9393, std::nullopt, 0, -1);  // Florence, Kingdom of Etruria
+    expect_city(26752, std::nullopt, 0, -1); // Yogyakarta court
+    expect_city(1849, 10, 0, -1);           // Abo, still in the Swedish realm
+    expect_city(16435, 8, 0, -1);           // New Orleans after the 1803 transfer
+    expect_city(29926, 5, 0, -1);           // Cape under the Batavian administration
+    expect_city(8089, 0, 0, -1);            // Geneva, French department of Leman
+    expect_city(17650, 1, 0, -1);           // Delhi after the Company's victory in 1803
+    expect(tiles.at(13812).construction->level == 2 &&
+           tiles.at(14460).construction->level > 2,
+           "Domain revenue at Kanazawa and the Osaka treasury must stay distinct");
+    const auto& grid=game.position.grid;
+    expect(grid.distance(6572,9817)==15 && grid.distance(6572,8304)==8,
+           "France must retain campaign-scale distances from Paris to Toulon and Lyon");
+}
+
+// Compare the same one-step march with and without the scenario bridge.
+void test_river_approach(runtime::GameState game,const CombatDefinitions& defs,int from,int side) {
+    auto& p=game.position;
+    const int to=p.grid.neighbors(from).at(side);
+    const auto foot=p.tiles.at(6800).unit;
+    expect(foot.has_value(),"Missing infantry for the bridge approach");
+    for (const auto [source,target]:{std::pair{from,to},std::pair{to,from}}) {
+        auto survey=p;
+        for (int tile=0;tile<survey.grid.tile_count();++tile)
+            if (tile!=source && tile!=target) survey.tiles.at(tile).terrain_id=1;
+        survey.tiles.at(source).unit=foot;
+        survey.tiles.at(source).unit->transported=false;
+        auto& bank=survey.tiles.at(target);
+        bank.unit.reset();
+        auto arrival=[&] {
+            const auto search=query_movement(survey,defs,source,{game.turn.current_country,false,12});
+            const auto landing=std::find_if(search.nodes.begin(),search.nodes.end(),[&](const auto& n){return n.tile==target;});
+            expect(landing!=search.nodes.end(),"Expected a legal march to the opposite bank");
+            return landing->remaining;
+        };
+        expect(arrival()>0,"The built bridge must preserve marching range");
+        bank.bridge_edges={};
+        expect(arrival()==0,"An unbridged river must expend the march");
+    }
+}
+
+void test_rhine(runtime::GameState game, const CombatDefinitions& defs) {
+    acknowledge(game,defs);
+    auto& battery = *game.position.tiles[6797].unit;
+    expect(battery.commander->definition_id == 20105 && battery.behavior == 3 && battery.behavior_round == 4,
+           "Napoleon must enter with his original 1806 battery and reserve orders");
+    const auto first = game.position.tiles[6799].unit->strength;
+    fire(game,defs,6797,6799);
+    const auto after_guns = game.position.tiles[6799].unit->strength;
+    expect(after_guns < first,"Artillery must weaken the garrison");
+    // Move the light infantry into firing position and engage the same garrison.
+    bool supported = false;
+    const auto formation_tiles = game.position.countries.at(0).territory_order;
+    for (int id : formation_tiles) {
+        const auto& tile = game.position.tiles[id];
+        if (!tile.unit || defs.armies.at(tile.unit->definition_index).category != ArmyCategory::infantry)
+            continue;
+        const auto routes = query_movement(game.position,defs,id,{0});
+        for (int dest : routes.destinations) {
+            if (!attack_range_allows(game.position,defs,id,dest,6799)) continue;
+            move(game,defs,id,dest);
+            fire(game,defs,dest,6799);
+            supported = true;
+            break;
+        }
+        if (supported) break;
+    }
+    expect(supported, "Infantry must be able to follow the battery against Ulm");
+    const auto& defender = game.position.tiles[6799].unit;
+    expect(!defender || defender->strength < after_guns,"Second attack must settle against the weakened defender");
+    for (int round = 2; round <= 4; ++round) next_player_turn(game,defs,0);
+    expect(game.position.tiles[6797].unit->behavior == 0, "Napoleonic reserve must release on round four");
+}
+
+void test_overseas(runtime::GameState game, const CombatDefinitions& defs) {
+    acknowledge(game,defs);
+    const auto& madras = game.position.tiles[22836];
+    expect(madras.unit && madras.unit->commander->definition_id == 302 && madras.construction,
+           "Wellesley's original guard must govern Madras");
+    auto empty = madras;
+    empty.unit.reset();
+    expect(tile_income(madras,defs).money > tile_income(empty,defs).money, "Original economic skill must raise revenue");
+    auto& board = game.position;
+    const int transport = 20115, landfall = 19466, approach = 19465, havana = 19248;
+    const auto unit_id = board.tiles[transport].unit->identity;
+    expect(board.tiles[transport].terrain_id == 1 && board.tiles[transport].unit->transported,
+           "Caribbean infantry must be embarked on entry");
+    auto sail = [&](int source,int destination) {
+        std::vector<int> distance(board.tiles.size(),-1);
+        std::queue<int> frontier;
+        distance.at(destination)=0;frontier.push(destination);
+        while(!frontier.empty()){
+            int current=frontier.front();frontier.pop();
+            for(int n:board.grid.neighbors(current)){
+                if(n<0 || distance[n]>=0 || board.tiles[n].terrain_id!=1)continue;
+                if(n!=source && board.tiles[n].unit)continue;
+                distance[n]=distance[current]+1;frontier.push(n);
+            }
+        }
+        int voyages=0;
+        while(source!=destination && voyages<30){
+            if(board.tiles.at(source).unit->movement<=0)next_player_turn(game,defs,1);
+            int closest=source;
+            for(int n:query_movement(board,defs,source,{1}).destinations){
+                if(distance[n]>=0 && distance[n]<distance[closest])closest=n;
+            }
+            expect(closest!=source,"The Caribbean route must give the convoy a legal approach");
+            move(game,defs,source,closest);source=closest;++voyages;
+        }
+        expect(source==destination,"The convoy did not arrive");
+        return voyages;
+    };
+    const int legs=sail(transport,landfall);
+    std::cout<<"Convoy arrived after "<<legs<<" moves with "<<board.countries.at(1).resources.food<<" food"<<std::endl;
+    expect(legs>=2,"Jamaica and Cuba must allow multiple turns at sea");
+    expect(board.tiles[landfall].terrain_id != 1 && board.tiles[landfall].unit->identity == unit_id &&
+           board.tiles[landfall].unit->movement == 0, "Landing must preserve the army and spend its movement");
+    next_player_turn(game,defs,1);
+    move(game,defs,landfall,approach);
+    const int escort=19034;
+    const int station=19032;
+    expect(attack_range_allows(board,defs,escort,station,havana),"Anchorage must cover the objective");
+    sail(escort,station);
+    std::cout<<"Escort on station with "<<board.countries.at(1).resources.food<<" food"<<std::endl;
+    for (int i=0; i<8 && board.tiles[havana].unit; ++i) {
+        fire(game,defs,station,havana);
+        if (board.tiles[havana].unit) fire(game,defs,approach,havana);
+        next_player_turn(game,defs,1);
+    }
+    expect(!board.tiles[havana].unit,"Naval and infantry fire should clear the defended objective");
+    const auto old_income = country_income(board,defs,1);
+    move(game,defs,approach,havana);
+    expect(board.tiles[havana].country == 1 && board.tiles[havana].unit->identity == unit_id &&
+           country_income(board,defs,1).money > old_income.money, "Taking Havana must transfer the city and its income");
+    const auto save = persistence::encode_game_save(game,2,defs);
+    const auto reload = persistence::decode_game_save(save,game.content_id,defs);
+    expect(reload.state.position == board && reload.state.battle == game.battle, "Captured city and landed infantry must survive reload");
+}
+
+// Exercise the same purchase, ownership and settlement rules as a player. Other
+// countries hold position so the effect of one economic decision is measurable.
+void test_opening_economy(const runtime::GameState& game, const CombatDefinitions& definitions, int player) {
+    const auto& position = game.position;
+    const auto income = country_income(position, definitions, player);
+    const auto upkeep = country_food_consumption(position, definitions, player);
+    const auto& country = position.countries.at(player);
+    const auto& stock = country.resources;
+    std::array<int,5> sites{};
+    for (int id : country.territory_order) {
+        const auto& building = position.tiles.at(id).construction;
+        if (building) ++sites.at(building->type);
+    }
+    std::cout << "ECON " << country.name << " " << stock.money << " " << stock.industry << " " << stock.food
+              << " " << income.money << " " << income.industry << " " << income.food << " " << upkeep;
+    for (auto count : sites) std::cout << " " << count;
+    std::cout << std::endl;
+    expect(income.money > 0 && income.industry > 0 && income.food >= upkeep,
+           "Opening districts must support the field army and replenish both currencies");
+    const auto opposing = std::find_if(position.countries.begin(), position.countries.end(),
+        [&](const auto& other) { return other.second.relationship_group != country.relationship_group; });
+    expect(opposing != position.countries.end(), "Missing opposing coalition");
+    const int opponent = opposing->first;
+    int grain_tile = -1;
+    std::set<int> choices;
+    for (int tile : country.territory_order) {
+        const auto& site = position.tiles.at(tile);
+        if (site.unit || !site.construction) continue;
+        if (site.construction->type == 4 && (grain_tile < 0 ||
+            site.construction->level > position.tiles.at(grain_tile).construction->level)) grain_tile = tile;
+        for (const auto& [card, offer] : definitions.cards) {
+            if (offer.kind == CardKind::recruit && can_play_card(position, definitions, player, card, tile))
+                choices.insert(offer.army_type);
+        }
+    }
+    expect(choices.size() >= 2, "Need at least two affordable troop types on unoccupied sites");
+    expect(grain_tile >= 0, "Need an exposed productive grain district");
+    const int captured_grain = tile_income(position.tiles.at(grain_tile), definitions).food;
+    expect(captured_grain > 0, "The selected district must produce grain");
+    auto lost = position;
+    const int opposing_food = country_income(lost, definitions, opponent).food;
+    change_territory_owner(lost, grain_tile, opponent);
+    expect(country_income(lost, definitions, player).food == income.food - captured_grain &&
+           country_income(lost, definitions, opponent).food == opposing_food + captured_grain,
+           "Taking an open farm must transfer its full grain yield");
+    std::cout << "CHOICES " << country.name << " " << choices.size() << std::endl;
+
+    // Let both economies settle through the normal country scheduler. The
+    // only intervention is the transfer of one unoccupied taxable city.
+    int exposed_city = -1;
+    int city_tax = 0;
+    for (int id : country.territory_order) {
+        const auto& tile = position.tiles.at(id);
+        if (!tile.construction || tile.construction->type != 0 || tile.unit) continue;
+        const int tax = tile_income(tile, definitions).money;
+        if (tax > city_tax) { city_tax = tax; exposed_city = id; }
+    }
+    expect(exposed_city >= 0, "Opening needs an identifiable city tax stream");
+    auto held = game;
+    auto ceded = game;
+    change_territory_owner(ceded.position, exposed_city, opponent);
+    const int revenue_lost = income.money - country_income(ceded.position, definitions, player).money;
+    const int scaled_tax = static_cast<int>(city_tax * country.income_multiplier);
+    expect(revenue_lost > 0 && (revenue_lost == scaled_tax || revenue_lost == scaled_tax + 1),
+           "National rounding must preserve the scaled loss of city tax");
+    for (int turn = 0; turn < 4; ++turn) {
+        next_player_turn(held, definitions, player);
+        next_player_turn(ceded, definitions, player);
+    }
+    const int held_money = held.position.countries.at(player).resources.money;
+    const int ceded_money = ceded.position.countries.at(player).resources.money;
+    expect(held_money > ceded_money, "City loss must reach the player's actual treasury");
+    std::cout << "CITYLOSS " << country.name << " " << exposed_city << " " << revenue_lost
+              << " " << held_money << " " << ceded_money << std::endl;
+
+    const auto recruit_at_site = [&](runtime::GameState& trial, int card) {
+        for (int tile : trial.position.countries.at(player).territory_order) {
+            if (can_play_card(trial.position, definitions, player, card, tile))
+                return execute_card_purchase(trial.position, definitions, player, card, tile).recruited;
+        }
+        return false;
+    };
+    auto trial = game;
+    if (country.name == "gbr") {
+        expect(recruit_at_site(trial, 34), "British naval budget must fund an opening frigate");
+    } else if (country.name == "hai") {
+        expect(!recruit_at_site(trial, 33), "Haiti must initially choose between infantry and saving for a ship");
+        next_player_turn(trial, definitions, player);
+        expect(recruit_at_site(trial, 33), "Saving one turn must let Haiti build a light warship");
+        auto infantry_first = game;
+        expect(recruit_at_site(infantry_first, 0), "Haiti needs a viable first-turn infantry alternative");
+        next_player_turn(infantry_first, definitions, player);
+        expect(!recruit_at_site(infantry_first, 33), "Raising infantry must delay the ship purchase");
+        next_player_turn(infantry_first, definitions, player);
+        expect(recruit_at_site(infantry_first, 33), "Infantry first must allow ship construction on turn three");
+    } else if (country.name == "swe") {
+        expect(recruit_at_site(trial, 25), "Swedish ironworking district must support an opening gun battery");
+    } else if (country.name == "sik" || country.name == "mhr") {
+        expect(recruit_at_site(trial, 17), "The cavalry start must be able to purchase a mounted unit");
+    }
+}
+
+void test_opening(runtime::GameState game, const CombatDefinitions& definitions, int player) {
+    auto& position = game.position;
+    expect(game.turn.current_country == player && !position.countries.at(player).ai_controlled, "Wrong starting country");
+    expect(!refresh_battle_result(position, game.battle), "Conquest finished on entry");
+    test_objectives(game, player, true);
+    test_objectives(game, player, false);
+    int flags = 0;
+    for (const auto& tile : position.tiles)
+        if (battle_objective_markers(tile).area) ++flags;
+    expect(flags == 4, "Each operation has two friendly and two enemy flags");
+    bool movement = false, contact = false, recruited = false;
+    for (int id : position.countries.at(player).territory_order) {
+        const auto& tile = position.tiles.at(id);
+        if (tile.unit) {
+            const auto moves = query_movement(position, definitions, id, {player});
+            movement |= !moves.destinations.empty();
+            for (const auto& [other, country] : position.countries) {
+                if (country.relationship_group == position.countries.at(player).relationship_group) continue;
+                for (int target : country.territory_order) {
+                    if (position.tiles.at(target).unit && position.grid.distance(id, target) <= 4) contact = true;
+                }
+            }
+        } else if (tile.construction && !recruited) {
+            for (const auto& [card, def] : definitions.cards) {
+                if (def.army_type < 0 || !can_play_card(position, definitions, player, card, id)) continue;
+                auto trial = position;
+                const auto result = execute_card_purchase(trial, definitions, player, card, id);
+                recruited = result.recruited && trial.tiles.at(id).unit.has_value();
+                if (recruited) break;
+            }
+        }
+    }
+    expect(movement && contact, "Country needs a mobile force and an opposing formation within four hexes");
+    expect(country_income(position,definitions,player).food>=55,
+           "A campaign-scale starting country must have productive rural districts");
+    expect(recruited, "Country needs an affordable opening recruitment site");
+    auto bytes = persistence::encode_game_save(game, 1, definitions);
+    auto loaded = persistence::decode_game_save(bytes, game.content_id, definitions);
+    expect(loaded.state.position == position && loaded.state.turn == game.turn, "World position changed on reload");
+}
+}
+
+int main(int argc, char** argv) {
+    try {
+        expect(argc == 2, "Pass the staged Android world assets directory");
+        const std::filesystem::path assets = argv[1];
+        std::ifstream stream(assets / "combat-catalog.txt");
+        const auto catalog = content::read_combat_catalog(stream);
+        const auto scenario = reference::read_battle_data(tools::read_file(assets / content::world_conquest_file),
+                                                          reference::PayloadKind::scenario);
+        const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(
+            content::world_conquest_file, scenario.header)));
+        expect(scenario.countries.size() == 32, "Unexpected playable country count");
+        expect(world.width==216 && world.height==150,"World campaign dimensions changed");
+        std::string opening_failures;
+        for (int i = 0; i < static_cast<int>(scenario.countries.size()); ++i) {
+            const auto operation=content::load_scenario_setup(content::world_conquest_file,i,
+                [&](const auto& file){return tools::read_file(assets/file);});
+            auto game = runtime::new_game(operation,world,catalog,"world-test",2,i,1805);
+            std::cout << "Checking " << game.position.countries.at(i).name << std::endl;
+            test_historical_cities(game);
+            if (i == 0) {
+                test_rhine(game,catalog.definitions);
+                test_river_approach(game,catalog.definitions,5716,1);  // Mainz
+                test_river_approach(game,catalog.definitions,6370,1);  // Regensburg
+            }
+            if (i == 1) test_overseas(game,catalog.definitions);
+            const auto name=game.position.countries.at(i).name;
+            try {
+                test_opening_economy(game, catalog.definitions, i);
+                test_opening(std::move(game), catalog.definitions, i);
+            } catch (const std::exception& failure) {
+                opening_failures += name + ": " + failure.what() + "\n";
+            }
+            auto full = operation;
+            content::set_world_domination(full);
+            auto domination = runtime::new_game(full,world,catalog,"world-test",2,i,1805);
+            expect(domination.battle.round_limit == 999 && domination.battle.victory_mode == 1,
+                   "Full conquest must use original elimination rules");
+            expect(!refresh_battle_result(domination.position, domination.battle), "Full conquest ended on entry");
+            for (const auto& tile : domination.position.tiles)
+                expect(!battle_objective_markers(tile).area, "Local objective leaked into full conquest");
+            const auto player_group = domination.position.countries.at(i).relationship_group;
+            for (auto& [id, country] : domination.position.countries) {
+                if (country.relationship_group == player_group) continue;
+                for (int tile : country.territory_order) {
+                    domination.position.tiles.at(tile).unit.reset();
+                    domination.position.tiles.at(tile).construction.reset();
+                }
+            }
+            expect(refresh_battle_result(domination.position, domination.battle) && domination.battle.player_won == true,
+                   "Eliminating the last opposing country must finish full conquest");
+        }
+        if (!opening_failures.empty()) throw std::runtime_error(opening_failures);
+    } catch (const std::exception& failure) {
+        std::cerr << failure.what() << '\n';
+        return 1;
+    }
+}
+

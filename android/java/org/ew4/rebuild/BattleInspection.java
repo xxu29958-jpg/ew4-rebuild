@@ -107,7 +107,7 @@ final class BattleInspection extends Dialog {
     }
 
     private void drawUnit(Canvas c, JSONObject unit, int type, int grade) throws Exception {
-        art.uiNatural(c, art.technologyIcon(type), 3, 7);
+        art.formationPortrait(c,type,grade,unit.getString("armyCountry"),new RectF(7,8,71,54));
         int tint = grade == 0 ? Color.rgb(100, 100, 100) : grade == 1 ? Color.rgb(47, 110, 149) : Color.rgb(65, 139, 56);
         art.uiTinted(c, "build_frame.png", new RectF(3, 6, 75, 71), tint);
         String marker = art.technologyIcon(type).replace("recruit_", "recruitmarker_").replace("build_", "buildmarker_");

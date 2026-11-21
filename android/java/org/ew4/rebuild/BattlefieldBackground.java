@@ -1,0 +1,201 @@
+package org.ew4.rebuild;
+
+import android.graphics.*;
+import java.util.Map;
+import org.json.JSONObject;
+
+final class BattlefieldBackground {
+    private static final Paint cityType=new Paint(Paint.ANTI_ALIAS_FLAG);
+    static {
+        cityType.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        cityType.setTextAlign(Paint.Align.CENTER);
+        cityType.setStrokeJoin(Paint.Join.ROUND);
+    }
+    private Bitmap background, areaLabels;
+    private boolean dirty = true;
+    private float backgroundX, backgroundY, backgroundRadius, drawX, drawY;
+    private int padX,padY;
+
+    boolean hasTerrain() { return background != null; }
+    void invalidate() { dirty = true; }
+    void drawTerrain(Canvas canvas) { canvas.drawBitmap(background, drawX, drawY, null); }
+    void drawLabels(Canvas canvas) { canvas.drawBitmap(areaLabels, drawX, drawY, null); }
+
+    static void tileShape(Path hex, float px, float py) {
+        hex.reset();
+        hex.moveTo(px, py - 36);
+        hex.lineTo(px + 32, py - 18);
+        hex.lineTo(px + 32, py + 18);
+        hex.lineTo(px, py + 36);
+        hex.lineTo(px - 32, py + 18);
+        hex.lineTo(px - 32, py - 18);
+        hex.close();
+    }
+    private static final int[] DX={32,32,0,-32,-32,0,32}, DY={-18,18,36,18,-18,-36,-18};
+
+    static int neighbor(int id,int side,int width) {
+        int row=id/width, col=id%width, offset=row&1;
+        int nc=col+(side==0?1:side==3?-1:side==1||side==5?offset:offset-1);
+        int nr=row+(side==1||side==2?1:side==4||side==5?-1:0);
+        return nc<0 || nc>=width || nr<0 ? -1 : nr*width+nc;
+    }
+
+    static void appendSide(Path path,float x,float y,int side) {
+        path.moveTo(x+DX[side],y+DY[side]);
+        path.lineTo(x+DX[side+1],y+DY[side+1]);
+    }
+    private void boundaries(Canvas c,Map<Integer,int[]> tiles,int width,Rect clip,
+                            PoliticalMap countries,float zoom,boolean grid,boolean borders,Paint pen) throws Exception {
+        float fade=Math.max(0,Math.min(1,(zoom-.42f)/.71f));
+        for(int[] t:tiles.values()) {
+            int id=t[0];
+            float x=BattlefieldArt.worldX(id,width),y=BattlefieldArt.worldY(id,width);
+            if(x<clip.left-34 || x>clip.right+34 || y<clip.top-38 || y>clip.bottom+38)continue;
+            for(int side=0;side<6;side++) {
+                int[] n=tiles.get(neighbor(id,side,width));
+                float ax=x+DX[side],ay=y+DY[side], bx=x+DX[side+1],by=y+DY[side+1];
+                if(t[1]!=1 && n!=null && n[1]!=1 && t[2]!=n[2]) {
+                    if (!borders) continue;
+                    int tint=countries.nation(t[2]).color;
+                    if(t[2]>=0 && Color.alpha(tint)>0) {
+                        float innerX = (x-(ax+bx)/2)/32, innerY = (y-(ay+by)/2)/32;
+                        LinearGradient fadeIn = new LinearGradient((ax+bx)/2,(ay+by)/2,
+                            (ax+bx)/2+innerX*10,(ay+by)/2+innerY*10,
+                            new int[]{(tint & 0xffffff)|0xb3000000,(tint & 0xffffff)|0x55000000,tint & 0xffffff},
+                            new float[]{0,.48f,1},Shader.TileMode.CLAMP);
+                        Path band = new Path();
+                        band.moveTo(ax,ay);
+                        band.lineTo(bx,by);
+                        band.lineTo(x+.69f*(bx-x),y+.69f*(by-y));
+                        band.lineTo(x+.69f*(ax-x),y+.69f*(ay-y));
+                        band.close();
+                        pen.setColor(Color.WHITE);
+                        pen.setShader(fadeIn);
+                        c.drawPath(band,pen);
+                        pen.setShader(null);
+                    }
+                    if(id<n[0]) {pen.setColor(0xff524a3b);pen.setStrokeWidth(1.8f);c.drawLine(ax,ay,bx,by,pen);
+                        pen.setColor(0xfff6e9c4);pen.setStrokeWidth(.72f);c.drawLine(ax,ay,bx,by,pen);}
+                } else if(grid && fade>0 && (n==null||id<n[0])) {
+                    pen.setColor(0xff665f50);
+                    pen.setAlpha(Math.round((t[1]==1?16:38)*fade));pen.setStrokeWidth(.66f);
+                    c.drawLine(ax,ay,bx,by,pen);
+                }
+            }
+        }
+        pen.setColor(Color.WHITE);
+    }
+
+    void prepare(int viewWidth, int viewHeight, int width, float offsetX, float offsetY, float radius,
+                 BattlefieldArt art, Map<Integer, int[]> tiles, String session, JSONObject visualCountries,
+                 JSONObject areaNames, boolean showGrid, Paint paint, Path hex) throws Exception {
+        padX=Math.min(viewWidth/4,560);padY=Math.min(viewHeight/5,240);
+        int fullWidth=viewWidth+2*padX,fullHeight=viewHeight+2*padY;
+        if(background==null || background.getWidth()!=fullWidth || background.getHeight()!=fullHeight) {
+            background=Bitmap.createBitmap(fullWidth,fullHeight,Bitmap.Config.ARGB_8888);
+            areaLabels=Bitmap.createBitmap(fullWidth,fullHeight,Bitmap.Config.ARGB_8888);
+            dirty=true;
+        }
+        drawX=offsetX-backgroundX-padX; drawY=offsetY-backgroundY-padY;
+        if(!dirty && backgroundRadius==radius && Math.abs(drawX+padX)<=padX && Math.abs(drawY+padY)<=padY)return;
+        backgroundX=offsetX;backgroundY=offsetY;backgroundRadius=radius;
+        drawX=-padX;drawY=-padY;offsetX+=padX;offsetY+=padY;
+        Canvas canvas = new Canvas(background);
+        canvas.drawColor(0xff446889);
+        canvas.translate(offsetX, offsetY);
+        canvas.scale(radius / 36, radius / 36);
+        Rect clip = canvas.getClipBounds();
+        paint.setStyle(Paint.Style.FILL);
+        paint.setAntiAlias(false);
+        boolean tacticalOcean = art.tacticalOcean(width);
+        art.drawLandscape(canvas,width);
+        paint.setShader(null);
+        paint.setAntiAlias(true);
+        float zoom=radius/(36*Math.min(viewWidth/640f,viewHeight/320f));
+        PoliticalMap countries=art.politics(session);
+        art.washTerritory(canvas,tiles,width,clip,countries);
+        if (showGrid) boundaries(canvas,tiles,width,clip,countries,zoom,true,false,paint);
+        int borderLayer=canvas.saveLayer(clip.left,clip.top,clip.right,clip.bottom,null);
+        boundaries(canvas,tiles,width,clip,countries,zoom,false,true,paint);
+        Paint coastMask=new Paint(Paint.FILTER_BITMAP_FLAG);
+        coastMask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+        art.clipToLand(canvas,coastMask);
+        canvas.restoreToCount(borderLayer);
+        int titles=canvas.save();
+        canvas.translate(-offsetX*36/radius,-offsetY*36/radius);
+        canvas.scale(36/radius,36/radius);canvas.translate(padX,padY);
+        countries.titles(canvas,tiles,width,offsetX-padX,offsetY-padY,radius,viewWidth,viewHeight);
+        canvas.restoreToCount(titles);
+        for (int[] tile : tiles.values()) {
+            if (tile[1] == 1) continue;
+            float x = BattlefieldArt.worldX(tile[0],width), y = BattlefieldArt.worldY(tile[0],width);
+            if (!clip.intersects((int)x-66,(int)y-80,(int)x+66,(int)y+64)) continue;
+            int save = canvas.save();
+            canvas.translate(x,y);
+            art.terrain(canvas,tile[0],width);
+            if (tile[26] >= 0) art.installation(canvas,tile[26],x,y);
+            canvas.restoreToCount(save);
+        }
+        art.drawCrossings(canvas,width,session);
+        for (int[] t : tiles.values()) {
+            float px = BattlefieldArt.worldX(t[0], width), py = BattlefieldArt.worldY(t[0], width);
+            if (px < clip.left - 150 || px > clip.right + 150 || py < clip.top - 150 || py > clip.bottom + 150)
+                continue;
+            int tileSave = canvas.save();
+            canvas.translate(px, py);
+            if(t[9]>=0) {
+                org.json.JSONArray shore = art.structureAnchor(t[0]);
+                int dx=0,dy=0;
+                if (shore != null) {
+                    dx = shore.getInt(0);
+                    dy = shore.getInt(1);
+                    if (t[9] == 3) art.furniture.mooring(canvas,dx,dy);
+                    canvas.translate(dx,dy);
+                }
+                int tier=FieldFurniture.tier(t);
+                float scale=tier==3?.94f:tier==2?.87f:.76f;
+                if(t[9]!=0 && t[9]!=3)scale=.86f;
+                art.settlement(canvas,t,session,width,px+dx,py+dy,scale,dx,dy);
+                String nation=art.countryFlag(session,t[2],visualCountries.optString(Integer.toString(t[2]),""));
+                if(!nation.isEmpty() && t[2]>=0) {
+                    if(tier==1 || (tier==2 && zoom<.82f)) {
+                        if (t[9] == 0 || t[9] == 3) art.furniture.ownershipSeal(canvas,countries.nation(t[2]).color);
+                    } else {
+                        // Plant the pole at the outer wall of the printed block.
+                        canvas.translate((tier==3?-35:-25)*scale,2*scale);
+                        float flagScale=tier==3?.63f:.45f;
+                        canvas.scale(flagScale,flagScale);
+                        art.sprite(canvas,"buildings","flagpole.png",0,-20);
+                        art.fieldStandard(canvas,nation);
+                    }
+                }
+            }
+            canvas.restoreToCount(tileSave);
+        }
+        // Labels stay at the source font size while their map anchors move
+        // and zoom. Cache this separate overlay with the camera/background.
+        areaLabels.eraseColor(Color.TRANSPARENT);
+        Canvas labelCanvas = new Canvas(areaLabels);
+        if (tacticalOcean) {
+            WorldCityLabels.draw(labelCanvas,art,areaNames,tiles,width,offsetX,offsetY,radius,viewHeight,zoom);
+        } else {
+            for (int id : tiles.keySet()) {
+                String name = areaNames.optString(Integer.toString(id));
+                if (name.isEmpty())
+                    continue;
+                org.json.JSONArray shore = art.structureAnchor(id);
+                float dx=shore==null?0:shore.getInt(0), dy=shore==null?0:shore.getInt(1);
+                float labelX = offsetX + (BattlefieldArt.worldX(id,width)+dx)*radius/36;
+                float labelY = offsetY + (BattlefieldArt.worldY(id,width)+dy+32)*radius/36;
+                float size = Math.max(13,Math.min(viewHeight/37f,radius*.62f));
+                if(labelX < -radius || labelX > fullWidth+radius || labelY < -size || labelY > fullHeight+size)continue;
+                cityType.setTextSize(size);
+                cityType.setStyle(Paint.Style.STROKE);cityType.setStrokeWidth(size*.17f);cityType.setColor(0xff493e32);
+                labelCanvas.drawText(name,labelX,labelY,cityType);
+                cityType.setStyle(Paint.Style.FILL);cityType.setColor(0xfffff2d3);
+                labelCanvas.drawText(name,labelX,labelY,cityType);
+            }
+        }
+        dirty = false;
+    }
+}

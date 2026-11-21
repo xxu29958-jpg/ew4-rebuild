@@ -1,0 +1,85 @@
+{
+  "boards": {
+    "europe.bin": {
+      "cells": 5372,
+      "tiles": 80,
+      "scenarios": 84
+    },
+    "america.bin": {
+      "cells": 4180,
+      "tiles": 63,
+      "scenarios": 17
+    },
+    "global/world1805.bin": {
+      "cells": 6720,
+      "tiles": 105,
+      "scenarios": 2
+    }
+  },
+  "sheets": 42,
+  "formations": 24,
+  "units": 48,
+  "unchanged_from_previous_apk": {
+    ".bin": 3,
+    ".btl": 108,
+    ".so": 2
+  },
+  "apk_sha256": "5d2cff6e40406253b2456e59a2e1aa4706ae03ab3b36348d41160faa02b658ff",
+  "previous_apk_sha256": "cb925eb61a5a0229ce3a7a28ba3c4955446ac76f53cb00a74c8acb19b99da483",
+  "emulator": "EW4CorePreview_20261118",
+  "installed_package": "org.ew4.rebuild",
+  "screenshots": [
+    "america-resumed.png",
+    "austria-operations.png",
+    "batavia.png",
+    "britain-operations.png",
+    "cadiz.png",
+    "classic-america.png",
+    "classic-toulon.png",
+    "dutch-operations.png",
+    "france-operations.png",
+    "java-theatre-from-world.png",
+    "java.png",
+    "return-rhine.png",
+    "russia-operations.png",
+    "spain-operations.png",
+    "ulm.png",
+    "world-theatres.png",
+    "zoom-pan.png"
+  ],
+  "scenarios": {
+    "classic_europe": 84,
+    "classic_america": 17,
+    "world_current_starts": 6
+  },
+  "verified_actions": [
+    "Six opening charts; world and regional chart navigation; map magnification and pan",
+    "Napoleon attacked Ulm; replay readback 290 to 239",
+    "Batavia port located through the city search; British fleet at its starting cell",
+    "Toulon campaign opened; moved a unit and undid the move",
+    "American 1775 conquest opened; force-stop and resume retained the observed unit"
+  ],
+  "physical_phone_tested": false,
+  "repeat_build": {
+    "fresh_native_cache": true,
+    "isolated_source_copy": true,
+    "apk_bytes_identical": true
+  },
+  "rendered_charts_checked_against_png": [
+    "fra-danube",
+    "gbr-atlantic",
+    "aus-danube",
+    "spa-atlantic",
+    "rus-danube",
+    "ned-java",
+    "fra-world",
+    "fra-java",
+    "fra-danube"
+  ],
+  "terrain_validation": {
+    "original_centres_checked": 16272,
+    "all_chunk_dimensions_and_decoding_checked": 248,
+    "regenerated_shoreline_rings_match": true,
+    "regenerated_height_field_matches": true
+  }
+}

@@ -148,6 +148,10 @@ void payload_tests() {
 }
 
 void world_tests() {
+    require(std::string_view(classic_world_map_filename(1)) == "europe.bin", "Europe map binding changed");
+    require(std::string_view(classic_world_map_filename(2)) == "america.bin", "America map binding changed");
+    reject([]{ classic_world_map_filename(0); }, "world map ID: 0");
+    reject([]{ classic_world_map_filename(3); }, "world map ID: 3");
     std::vector<std::byte> bytes(40, std::byte{0x6d});
     word(bytes, 0, 0x45415359);
     word(bytes, 4, 1);

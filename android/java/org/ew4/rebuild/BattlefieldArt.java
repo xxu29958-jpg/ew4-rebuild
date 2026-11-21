@@ -13,19 +13,26 @@ import org.json.*;
 
 /** Presentation only: no rule changes, random draws or writes to the game state. */
 final class BattlefieldArt {
+    private final SettlementLandscape settlements;
+    final FieldFurniture furniture = new FieldFurniture();
     private final AssetManager assets;
     private final JSONObject catalog;
+    private final JSONObject atlasDensity;
+    private final FieldTypography letters = new FieldTypography();
+    final FieldChrome chrome;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    static final float WORLD_FORMATION_SCALE = .90f;
     private final Paint health = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint particlePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private final Paint unitFramePaint = new Paint();
+    private final Paint unitFramePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final PorterDuffXfermode additive = new PorterDuffXfermode(PorterDuff.Mode.ADD);
     private final Rect source = new Rect();
     private final RectF destination = new RectF();
     private final java.util.concurrent.ConcurrentHashMap<String, Animation> animations =
         new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile boolean prewarmActive = false;
     private final Set<String> reported = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private final LruCache<String, Bitmap> bitmaps = new LruCache<String, Bitmap>(48 * 1024 * 1024) {
+    private final LruCache<String, Bitmap> bitmaps = new LruCache<String, Bitmap>(88 * 1024 * 1024) {
         @Override
         protected int sizeOf(String key, Bitmap bitmap) {
             return bitmap.getAllocationByteCount();
@@ -46,29 +53,28 @@ final class BattlefieldArt {
             return frame.bitmap.getAllocationByteCount();
         }
     };
-    final BitmapShader ground;
     private final BitmapText typography;
     private final OriginalArt originalArt;
+    private final FieldIllustrations illustrations;
+    final CampaignPrint campaignPrint;
+    private final HistoricalSettlementArt settlementArt;
     private boolean originalEnabled;
 
-    BattlefieldArt(AssetManager assets) throws IOException, JSONException {
-        this.assets = assets;
+    BattlefieldArt(android.content.Context context) throws IOException, JSONException {
+        this.assets = context.getAssets();
         catalog = json("catalog.json");
+        atlasDensity = catalog.getJSONObject("atlasDensity");
+        settlements = new SettlementLandscape(bitmap("outskirts"));
+        chrome=new FieldChrome(bitmap("field-commands"));
+        illustrations = new FieldIllustrations(bitmap("field-plates"),bitmap("landmarks"),bitmap("field-capitals"),bitmap("field-woods"),bitmap("city-stages"));
         typography = new BitmapText(assets);
+        campaignPrint = new CampaignPrint(assets);
+        JSONObject artSites = catalog.getJSONObject("settlementArt").optJSONObject(WorldConquestMenu.SCENARIO);
+        settlementArt = new HistoricalSettlementArt(context,artSites == null ? new JSONObject() : artSites);
         try {
             originalArt = OriginalArt.optional(assets);
         } catch (Exception failure) {
             throw new IOException("Original artwork package failed: " + failure.getMessage(), failure);
-        }
-        try (InputStream input = assets.open("visual/map_pt.pkm")) {
-            ETC1Util.ETC1Texture texture = ETC1Util.createTexture(input);
-            int width = texture.getWidth(), height = texture.getHeight();
-            ByteBuffer pixels = ByteBuffer.allocateDirect(width * height * 2).order(ByteOrder.nativeOrder());
-            ETC1.decodeImage(texture.getData(), pixels, width, height, 2, width * 2);
-            Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565);
-            pixels.position(0);
-            bitmap.copyPixelsFromBuffer(pixels);
-            ground = new BitmapShader(bitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
         }
     }
 
@@ -123,19 +129,56 @@ final class BattlefieldArt {
     private String originalBinding(String slot) {
         return originalEnabled ? originalArt.binding(slot) : null;
     }
-    private String originalMotion(String kind) throws JSONException {
-        return originalArt.motion(kind);
+    private static final int[] EDGE_X = {32,32,0,-32,-32,0,32};
+    private static final int[] EDGE_Y = {-18,18,36,18,-18,-36,-18};
+    void drawCrossings(Canvas canvas,int width,String session) throws JSONException, IOException {
+        JSONObject map=catalog.getJSONObject("maps").getJSONObject(Integer.toString(width));
+        JSONArray cells=map.getJSONArray("cells");
+        JSONObject crossings=catalog.getJSONObject("scenarioBridges").optJSONObject(scenario(session));
+        Rect clip=canvas.getClipBounds();
+        int firstRow=Math.max(0,Math.floorDiv(clip.top,54)-1);
+        int lastRow=Math.min(cells.length()/width-1,Math.floorDiv(clip.bottom,54)+3);
+        int firstCol=Math.max(0,Math.floorDiv(clip.left,64)-1);
+        int lastCol=Math.min(width-1,Math.floorDiv(clip.right,64)+2);
+        for (int row=firstRow; row<=lastRow; row++) {
+            for (int col=firstCol; col<=lastCol; col++) {
+                int tile=row*width+col;
+                int bits=crossings==null ? cells.getJSONArray(tile).optInt(9,0) : crossings.optInt(String.valueOf(tile));
+                for (int edge=0;edge<6;edge++) {
+                    if ((bits & (1<<edge))==0) continue;
+                    float x=worldX(tile,width), y=worldY(tile,width);
+                    if (edge>=3) {
+                        int adjacentCol=col+(edge==3?-1:edge==4?(row%2)-1:row%2);
+                        int adjacentRow=row+(edge==3?0:-1);
+                        if(adjacentRow>=0 && adjacentCol>=0 && adjacentCol<width) {
+                            int other=adjacentRow*width+adjacentCol;
+                            int otherBits=crossings==null?cells.getJSONArray(other).optInt(9,0):crossings.optInt(String.valueOf(other));
+                            if((otherBits & (1<<(edge-3)))!=0)continue;
+                        }
+                    }
+                    float midX=x+(EDGE_X[edge]+EDGE_X[edge+1])*.5f;
+                    float midY=y+(EDGE_Y[edge]+EDGE_Y[edge+1])*.5f;
+                    JSONArray mainz=map.optJSONArray("mainzBridge");
+                    boolean pontoon=mainz!=null && tile==mainz.getInt(0) && edge==mainz.getInt(1);
+                    illustrations.bridge(canvas,midX,midY,edge%3,pontoon);
+                }
+            }
+        }
     }
-    boolean originalGround(Canvas canvas, int id, int width) throws JSONException, IOException {
-        if (!originalEnabled)
-            return false;
-        JSONArray cell = catalog.getJSONObject("maps").getJSONObject(Integer.toString(width))
-                            .getJSONArray("cells").getJSONArray(id);
-        String resource = originalBinding("terrain/" + cell.getInt(0));
-        if (resource == null)
-            return false;
-        originalArt.draw(canvas, resource, "still", 0, worldX(id, width), worldY(id, width), 1, false);
-        return true;
+
+    private BoardReliefTiles physicalMap;
+
+    private int reliefColumns;
+    void drawLandscape(Canvas canvas,int columns) throws IOException {
+        if (physicalMap == null || columns != reliefColumns) {
+            physicalMap = new BoardReliefTiles(assets,columns);
+            reliefColumns=columns;
+        }
+        physicalMap.draw(canvas);
+    }
+
+    boolean tacticalOcean(int width) throws JSONException {
+        return catalog.getJSONObject("maps").getJSONObject(Integer.toString(width)).getInt("id") == 1805;
     }
     boolean originalUi(Canvas canvas, String name, RectF bounds, String state) throws IOException, JSONException {
         String resource = originalBinding("ui/" + name);
@@ -165,14 +208,46 @@ final class BattlefieldArt {
         return catalog.getJSONObject("areaNames").getJSONObject(scenario(session));
     }
 
-    int countryColor(String session, int country) throws JSONException {
-        JSONArray colors = catalog.getJSONObject("countryColors").optJSONArray(scenario(session));
-        if (country < 0 || colors == null || country >= colors.length())
-            return Color.TRANSPARENT;
-        JSONArray rgba = colors.getJSONArray(country);
-        return Color.argb(rgba.getInt(3), rgba.getInt(0), rgba.getInt(1), rgba.getInt(2));
+    private PoliticalMap currentPolitics;
+    private String politicalScenario="";
+    PoliticalMap politics(String session) throws JSONException {
+        String scenario=scenario(session);
+        if(!scenario.equals(politicalScenario) || currentPolitics==null) {
+            JSONObject names=new JSONObject(catalog.getJSONObject("politicalNames").toString());
+            if(WorldConquestMenu.isWorld(session)) names=catalog.getJSONObject("worldPoliticalNames");
+            currentPolitics=new PoliticalMap(catalog.getJSONObject("countryFlags").getJSONArray(scenario),
+                catalog.getJSONObject("countryColors").getJSONArray(scenario),names);
+            politicalScenario=scenario;
+        }
+        return currentPolitics;
+    }
+    void clipToLand(Canvas c,Paint mask) throws IOException { physicalMap.mask(c,mask); }
+
+    JSONArray structureAnchor(int tile) throws IOException { return physicalMap.structureAnchor(tile); }
+
+    void terrain(Canvas canvas, int id, int width) throws JSONException,IOException {
+        JSONArray cells = catalog.getJSONObject("maps").getJSONObject(Integer.toString(width)).getJSONArray("cells");
+        JSONArray cell=cells.getJSONArray(id);
+        // Preserve the distinctive original cactus in arid terrain. Other vegetation
+        // and ridges are printed with the coast mask from these same two map records.
+        for (int slot=0;slot<=4;slot+=4) {
+            if (cell.getInt(slot)!=2) continue;
+            String name=catalog.getJSONArray("terrain").getJSONArray(2).getString(cell.getInt(slot+1));
+            sprite(canvas,"tiles",name,(byte)cell.getInt(slot+2),(byte)cell.getInt(slot+3));
+        }
     }
 
+    void installation(Canvas canvas,int kind,float wx,float wy) throws JSONException,IOException {
+        int layer=settlements.begin(canvas,physicalMap.soil(wx,wy));
+        settlements.obstacle(canvas,kind,false);
+        illustrations.installation(canvas,kind);
+        settlements.obstacle(canvas,kind,true);
+        canvas.restoreToCount(layer);
+    }
+
+    void washTerritory(Canvas c,Map<Integer,int[]> tiles,int width,Rect clip,PoliticalMap countries) throws IOException {
+        countries.wash(c,tiles,width,clip,physicalMap);
+    }
     String countryFlag(String session, int country, String fallback) throws JSONException {
         JSONArray flags = catalog.getJSONObject("countryFlags").optJSONArray(scenario(session));
         return flags == null ? fallback : flags.optString(country, fallback);
@@ -180,7 +255,7 @@ final class BattlefieldArt {
 
     void commanderMark(Canvas canvas, int id, float x, float y) throws JSONException, IOException {
         String name = catalog.getJSONObject("commanders").getString(Integer.toString(id));
-        sprite(canvas, "commandermark", "board_smallgenerals.png", x, y);
+        illustrations.commanderFrame(canvas,x,y);
         sprite(canvas, "commandermark", name, x, y - 25);
     }
 
@@ -244,9 +319,11 @@ final class BattlefieldArt {
         return catalog.getJSONObject("selectionCountryFlags").getJSONObject(file).getString(country);
     }
 
-    void texture(Canvas canvas, String name, Rect crop, RectF bounds) throws IOException {
+    void texture(Canvas canvas, String name, Rect region, RectF bounds) throws IOException {
         paint.setAlpha(255);
-        canvas.drawBitmap(bitmap(name), crop, bounds, paint);
+        if(region==null){canvas.drawBitmap(bitmap(name),null,bounds,paint);return;}
+        crop(name,region.left,region.top,region.right,region.bottom);
+        canvas.drawBitmap(bitmap(name),source,bounds,paint);
     }
 
     JSONObject homeText() throws JSONException { return catalog.getJSONObject("homeText"); }
@@ -260,7 +337,10 @@ final class BattlefieldArt {
     }
     void naturalTexture(Canvas canvas, String name, float x, float y) throws IOException {
         paint.setAlpha(255);
-        canvas.drawBitmap(bitmap(name), x, y, paint);
+        Bitmap image=bitmap(name);
+        int density=atlasDensity.optInt(name,1);
+        destination.set(x,y,x+image.getWidth()/(float)density,y+image.getHeight()/(float)density);
+        canvas.drawBitmap(image,null,destination,paint);
     }
     String conquestResultText(String name) throws JSONException {
         return catalog.getJSONObject("conquestResultText").getString(name);
@@ -290,7 +370,14 @@ final class BattlefieldArt {
                 new RectF(x, y, x + r.getInt(2) * scale, y + r.getInt(3) * scale));
     }
 
+    private final ScenarioStandards standards=new ScenarioStandards();
+    void fieldStandard(Canvas canvas,String tag) throws JSONException,IOException {
+        standardBounds.set(0,-43,31,-24);
+        if(!standards.draw(canvas,tag,standardBounds))sprite(canvas,"buildings",tag+"1.png",0,-20);
+    }
+    private final RectF standardBounds=new RectF();
     void flag(Canvas canvas, String name, RectF bounds) throws JSONException, IOException {
+        if(standards.draw(canvas,name,bounds))return;
         drawRegion(canvas, "image_flag_hd",
                    catalog.getJSONObject("atlases").getJSONObject("image_flag_hd").getJSONArray(name + "1.png"),
                    bounds);
@@ -308,10 +395,14 @@ final class BattlefieldArt {
         throw new JSONException("Missing original UI image " + name);
     }
 
+    private void crop(String atlas,int left,int top,int right,int bottom) {
+        int density = atlasDensity.optInt(atlas,1);
+        source.set(left*density,top*density,right*density,bottom*density);
+    }
     private void drawRegion(Canvas canvas, String atlas, JSONArray rect, RectF bounds)
         throws JSONException, IOException {
         int x = rect.getInt(0), y = rect.getInt(1);
-        source.set(x, y, x + rect.getInt(2), y + rect.getInt(3));
+        crop(atlas,x,y,x+rect.getInt(2),y+rect.getInt(3));
         paint.setAlpha(255);
         canvas.drawBitmap(bitmap(atlas), source, bounds, paint);
     }
@@ -319,6 +410,7 @@ final class BattlefieldArt {
     void uiImage(Canvas canvas, String name, RectF bounds) throws JSONException, IOException {
         if (originalUi(canvas, name, bounds, "normal"))
             return;
+        if(chrome.image(canvas,name,bounds))return;
         String atlas = uiAtlas(name);
         drawRegion(canvas, atlas, catalog.getJSONObject("atlases").getJSONObject(atlas).getJSONArray(name),
                    bounds);
@@ -332,6 +424,15 @@ final class BattlefieldArt {
     void uiBox(Canvas canvas, String name, RectF bounds, int border) throws JSONException, IOException {
         if (originalUi(canvas, name, bounds, "normal"))
             return;
+        if(chrome.image(canvas,name,bounds))return;
+        if (name.equals("form_back.png")) {
+            campaignPrint.paper(canvas,bounds);
+            return;
+        }
+        if (name.equals("form_title.png") || name.equals("board_resources.png") || name.equals("board_terrain_info.png") || name.equals("board_buttons.png")) {
+            campaignPrint.cover(canvas,bounds);
+            return;
+        }
         String atlas = uiAtlas(name);
         JSONArray rect = catalog.getJSONObject("atlases").getJSONObject(atlas).getJSONArray(name);
         int x = rect.getInt(0), y = rect.getInt(1), w = rect.getInt(2), h = rect.getInt(3);
@@ -356,7 +457,7 @@ final class BattlefieldArt {
         paint.setAlpha(255);
         for (int row = 0; row < 3; row++)
             for (int col = 0; col < 3; col++) {
-                source.set(xs[col], ys[row], xs[col + 1], ys[row + 1]);
+                crop(atlas,xs[col],ys[row],xs[col+1],ys[row+1]);
                 destination.set(dx[col], dy[row], dx[col + 1], dy[row + 1]);
                 canvas.drawBitmap(bitmap(atlas), source, destination, paint);
             }
@@ -375,51 +476,7 @@ final class BattlefieldArt {
     }
 
     void text(Canvas canvas, float[] layout, float x, float y, int color) throws IOException {
-        paint.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
-        paint.setColor(color);
-        paint.setAlpha(255);
-        try {
-            for (int i = 2; i < layout.length; i += 8) {
-                int font = (int)layout[i];
-                float px = x + layout[i + 6], py = y + layout[i + 7];
-                if (font < 0) {
-                    char code = (char)layout[i + 1];
-                    missing("font:" + code);
-                    paint.setTextSize(14);
-                    canvas.drawText(Character.toString(code), px, py + 14, paint);
-                    continue;
-                }
-                int gx = (int)layout[i + 2], gy = (int)layout[i + 3];
-                int w = (int)layout[i + 4], h = (int)layout[i + 5];
-                source.set(gx, gy, gx + w, gy + h);
-                destination.set(px, py, px + w, py + h);
-                canvas.drawBitmap(bitmap(typography.names[font]), source, destination, paint);
-            }
-        } finally {
-            paint.setColorFilter(null);
-        }
-    }
-
-    void coast(Canvas canvas, int width) throws JSONException, IOException {
-        paint.setAntiAlias(false);
-        JSONObject map = catalog.getJSONObject("maps").getJSONObject(Integer.toString(width));
-        int columns = map.getInt("columns"), rows = (map.getInt("height") + 61) / 62;
-        JSONArray indices = map.getJSONArray("indices");
-        Rect clip = canvas.getClipBounds();
-        for (int row = Math.max(0, clip.top / 62); row < Math.min(rows, clip.bottom / 62 + 1); row++) {
-            for (int col = Math.max(0, clip.left / 62); col < Math.min(columns, clip.right / 62 + 1); col++) {
-                int id = indices.getInt(row * columns + col);
-                if (id < 0)
-                    continue;
-                int x = (id % 4) * 64 + 1, y = ((id % 16) / 4) * 64 + 1;
-                source.set(x, y, x + 62, y + 62);
-                destination.set(col * 62, row * 62, (col + 1) * 62, (row + 1) * 62);
-                paint.setAlpha(255);
-                canvas.drawBitmap(bitmap("map" + map.getInt("id") + "_" + (id / 16 + 1)), source, destination,
-                                  paint);
-            }
-        }
-        paint.setAntiAlias(true);
+        letters.draw(canvas,layout,x,y,color);
     }
 
     boolean sprite(Canvas canvas, String atlas, String name, float x, float y) throws JSONException, IOException {
@@ -434,9 +491,31 @@ final class BattlefieldArt {
     private boolean sprite(Canvas canvas, String atlas, JSONArray rect, float x, float y, float alpha)
         throws JSONException, IOException {
         int left = rect.getInt(0), top = rect.getInt(1), width = rect.getInt(2), height = rect.getInt(3);
-        source.set(left, top, left + width, top + height);
+        crop(atlas,left,top,left+width,top+height);
         destination.set(x, y, x + width, y + height);
         paint.setAlpha(Math.max(0, Math.min(255, (int)(alpha * 255))));
+        canvas.drawBitmap(bitmap(atlas), source, destination, paint);
+        return true;
+    }
+
+    boolean spriteCentered(Canvas canvas, String atlas, String name, RectF dst)
+        throws JSONException, IOException {
+        JSONArray rect = catalog.getJSONObject("atlases").getJSONObject(atlas).optJSONArray(name);
+        if (rect == null) {
+            return false;
+        }
+        int left = rect.getInt(0), top = rect.getInt(1), width = rect.getInt(2), height = rect.getInt(3);
+        if (width <= 0 || height <= 0) {
+            return false;
+        }
+        float fit = Math.min(dst.width() / width, dst.height() / height);
+        float dw = width * fit;
+        float dh = height * fit;
+        float cx = dst.centerX();
+        float cy = dst.centerY();
+        crop(atlas,left,top,left+width,top+height);
+        destination.set(cx - dw * 0.5f, cy - dh * 0.5f, cx + dw * 0.5f, cy + dh * 0.5f);
+        paint.setAlpha(255);
         canvas.drawBitmap(bitmap(atlas), source, destination, paint);
         return true;
     }
@@ -446,53 +525,65 @@ final class BattlefieldArt {
             Log.w("EW4Art", "Unresolved original presentation: " + key);
     }
 
-    void terrain(Canvas canvas, int id, int width) throws JSONException, IOException {
-        JSONArray cell = catalog.getJSONObject("maps")
-                             .getJSONObject(Integer.toString(width))
-                             .getJSONArray("cells")
-                             .getJSONArray(id);
-        JSONArray types = catalog.getJSONArray("terrain");
-        for (int offset : new int[] {0, 4}) {
-            int type = cell.getInt(offset), variant = cell.getInt(offset + 1);
-            if (type <= 1 || type == 11)
-                continue;
-            // Visual offsets are signed bytes in the frozen twelve-byte world cell.
-            float x = (byte)cell.getInt(offset + 2), y = (byte)cell.getInt(offset + 3);
-            sprite(canvas, "tiles", types.getJSONArray(type).getString(variant), x, y);
+    void settlement(Canvas canvas,int[] tile,String session,int width,float wx,float wy,float scale,
+                    int shoreX,int shoreY) throws JSONException,IOException {
+        String style="";
+        if (tacticalOcean(width)) {
+            JSONObject sites=catalog.getJSONObject("settlementArt").optJSONObject(WorldConquestMenu.SCENARIO);
+            if (sites!=null) style=sites.optString(Integer.toString(tile[0]));
+        } else {
+            JSONObject styles=catalog.getJSONObject("buildingStyles").optJSONObject(scenario(session));
+            if (styles!=null && styles.optInt(Integer.toString(tile[0]),1)!=1) style="regional";
         }
+        int saved=canvas.save();
+        canvas.scale(scale,scale);
+        int soil=physicalMap.soil(wx,wy);
+        settlements.courtyard(canvas,physicalMap,wx,wy,scale,soil,tile[9]);
+        int layer=settlements.begin(canvas,soil);
+        settlements.behind(canvas,physicalMap,tile,wx,wy,scale,style,width==55,shoreX,shoreY);
+        furniture.contact(canvas,2.6f,11,20,4.5f);
+        building(canvas,tile,session);
+        settlements.foreground(canvas,physicalMap,tile,wx,wy,scale);
+        canvas.restoreToCount(layer);
+        canvas.restoreToCount(saved);
     }
 
-    void building(Canvas canvas, int[] tile, String session) throws JSONException, IOException {
+    private void building(Canvas canvas, int[] tile, String session) throws JSONException, IOException {
         if (tile[9] < 0)
             return;
+        if (tile[21] < 0 && illustrations.facility(canvas,tile[9],tile[10])) return;
         String slot = tile[21] >= 0 ? "capital/" + tile[10] : "building/" + tile[9] + "/" + tile[10];
         String original = originalBinding(slot);
         if (original != null) {
             originalArt.draw(canvas, original, "still", 0, 0, 0, 1, false);
             return;
         }
+        String site = areaNames(session).optString(Integer.toString(tile[0]));
+        if (illustrations.landmark(canvas,site,tile[9],tile[10])) return;
+        if (tile[9]==3) illustrations.harborTrees(canvas,site,tile[0]);
+        if (session.startsWith(WorldConquestMenu.SCENARIO + "-")
+                && settlementArt.draw(canvas,tile)) return;
+        if (tile[21]>=0) {
+            illustrations.capital(canvas,tile[21]);
+            return;
+        }
         int end = session.indexOf(".btl");
         JSONObject styles =
             end < 0 ? null : catalog.getJSONObject("buildingStyles").optJSONObject(session.substring(0, end + 4));
         int style = styles == null ? 1 : styles.optInt(Integer.toString(tile[0]), 1);
-        String name;
-        if (tile[21] >= 0)
-            name = catalog.getJSONObject("capitals").getString(Integer.toString(tile[21]));
-        else if (tile[9] == 3)
-            name = "port_" + style + ".png";
-        else if (tile[9] == 4)
-            name = "farm_" + style + "_lv" + tile[10] + ".png";
-        else
-            name = new String[] {"city", "factory", "stable"}[tile[9]] + (style == 1 ? "_west_lv" : "_east_lv") +
-                   tile[10] + ".png";
-        sprite(canvas, "buildings", name, 0, 0);
+        if (style==1) {
+            illustrations.town(canvas,tile[9],tile[10]);
+        } else settlementArt.classicVariant(canvas,tile);
     }
 
     private JSONObject unitDefinition(int[] tile, String country) throws JSONException {
-        String type = catalog.getJSONArray("armyNames").getString(tile[17]);
+        return unitDefinition(tile[17], tile[18], country);
+    }
+    private JSONObject unitDefinition(int army, int grade, String country) throws JSONException {
+        String type = catalog.getJSONArray("armyNames").getString(army);
         JSONObject all = catalog.getJSONObject("motions");
         for (String key :
-             new String[] {type + " " + country + " " + (tile[18] + 1), type + " " + (tile[18] + 1), type}) {
+             new String[] {type + " " + country + " " + (grade + 1), type + " " + (grade + 1), type}) {
             JSONObject found = all.optJSONObject(key);
             if (found != null)
                 return found;
@@ -501,22 +592,55 @@ final class BattlefieldArt {
         return null;
     }
     private JSONObject motion(JSONObject unit, int[] tile, String kind) throws JSONException {
+        return motion(unit,tile[19]!=0,kind);
+    }
+
+    private JSONObject motion(JSONObject unit, boolean right, String kind) throws JSONException {
         JSONArray motions = unit.getJSONArray("motions");
         for (int i = 0; i < motions.length(); i++) {
             JSONObject candidate = motions.getJSONObject(i);
             String direction = candidate.optString("dir", "all");
             if (candidate.getString("type").equals(kind) &&
-                (direction.equals("all") || direction.equals(tile[19] != 0 ? "right" : "left")))
+                (direction.equals("all") || direction.equals(right ? "right" : "left")))
                 return candidate;
         }
         return null;
+    }
+    private final HashMap<String,RectF> portraitBounds=new HashMap<>();
+    void formationPortrait(Canvas canvas, int army, int grade, String nation, RectF box) throws JSONException,IOException {
+        JSONObject unit=unitDefinition(army,grade,nation);
+        if (unit==null) throw new IOException("缺少编队模型 "+army+"/"+grade+"/"+nation);
+        JSONObject clip=motion(unit,true,"ready");
+        if (clip==null) throw new IOException("缺少编队待机动作 "+army+"/"+grade+"/"+nation);
+        Animation sheet=animation(unit.getString("resource"));
+        String name=clip.getString("name");
+        int index=sheet.names.get(name);
+        String key=sheet.resource+"/"+name;
+        RectF bounds=portraitBounds.get(key);
+        if (bounds==null) {
+            bounds=new RectF();
+            sheet.measure(index,0,new Matrix(),bounds,0);
+            if (bounds.isEmpty()) throw new IOException("编队图像为空 "+name);
+            portraitBounds.put(key,bounds);
+        }
+        float fit=Math.min(box.width()/bounds.width(),box.height()/bounds.height());
+        int saved=canvas.save();
+        canvas.translate(box.centerX(),box.centerY());
+        canvas.scale(fit,fit);
+        canvas.translate(-bounds.centerX(),-bounds.centerY());
+        sheet.draw(canvas,index,0,1,0);
+        canvas.restoreToCount(saved);
+    }
+
+    static boolean embarked(int[] tile) {
+        return tile[1] == 1 && tile[20] != 0;
     }
     JSONArray soundFiles() throws JSONException { return catalog.getJSONArray("sounds"); }
     JSONArray particles(String name) throws JSONException {
         return catalog.getJSONObject("particles").getJSONArray(name);
     }
     JSONArray effectTimeline(int[] tile, String country) throws JSONException {
-        if (tile.length == 0 || tile[20] != 0)
+        if (tile.length == 0 || embarked(tile))
             return new JSONArray();
         JSONObject unit = unitDefinition(tile, country);
         JSONObject clip = unit == null ? null : motion(unit, tile, "attack");
@@ -537,7 +661,7 @@ final class BattlefieldArt {
         throws JSONException, IOException {
         JSONArray rect = catalog.getJSONObject("atlases").getJSONObject("eff").getJSONArray(name);
         int left = rect.getInt(0), top = rect.getInt(1), w = rect.getInt(2), h = rect.getInt(3);
-        source.set(left, top, left + w, top + h);
+        crop("eff",left,top,left+w,top+h);
         float x = -(float)rect.getDouble(4) * width / w, y = -(float)rect.getDouble(5) * height / h;
         destination.set(x, y, x + width, y + height);
         particlePaint.setAlpha(Color.alpha(color));
@@ -548,10 +672,62 @@ final class BattlefieldArt {
     private Animation animation(String resource) throws JSONException, IOException {
         Animation found = animations.get(resource);
         if (found == null) {
-            found = new Animation(resource, json(resource + ".json"));
-            animations.put(resource, found);
+            Animation created = new Animation(resource, json(resource + ".json"));
+            Animation existing = animations.putIfAbsent(resource, created);
+            found = existing != null ? existing : created;
         }
         return found;
+    }
+
+    /**
+     * Parses immutable animation definitions off the main UI thread so first-frame map rendering
+     * never blocks the main looper waiting on JSON decoding.
+     */
+    void prewarmAllAnimationsAsync() {
+        JSONObject units = catalog.optJSONObject("units");
+        if (units == null) {
+            return;
+        }
+        final ArrayList<String> resources = new ArrayList<>();
+        HashSet<String> seen = new HashSet<>();
+        Iterator<String> keys = units.keys();
+        while (keys.hasNext()) {
+            JSONObject u = units.optJSONObject(keys.next());
+            if (u != null) {
+                String res = u.optString("resource", "");
+                if (!res.isEmpty() && animations.get(res) == null && seen.add(res)) {
+                    resources.add(res);
+                }
+            }
+        }
+        if (resources.isEmpty()) {
+            return;
+        }
+        prewarmActive = true;
+        final int workers = Math.min(2, resources.size());
+        final java.util.concurrent.atomic.AtomicInteger remaining = new java.util.concurrent.atomic.AtomicInteger(workers);
+        for (int w = 0; w < workers; ++w) {
+            final int startIdx = w;
+            Thread t = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        for (int i = startIdx; i < resources.size(); i += workers) {
+                            try {
+                                animation(resources.get(i));
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    } finally {
+                        if (remaining.decrementAndGet() <= 0) {
+                            prewarmActive = false;
+                        }
+                    }
+                }
+            }, "ew4-anim-prewarm-" + w);
+            t.setDaemon(true);
+            t.start();
+        }
     }
     // Parse immutable animation definitions on the worker before publishing a
     // battle snapshot. Canvas, Paint and bitmap decoding remain UI-owned.
@@ -571,11 +747,8 @@ final class BattlefieldArt {
         }
     }
     long motionDuration(int[] tile, String country, String kind) throws JSONException, IOException {
-        if (tile[20] != 0)
+        if (embarked(tile))
             return 0;
-        String original = originalBinding("unit/" + tile[17]);
-        if (original != null)
-            return originalArt.duration(original, originalMotion(kind));
         JSONObject unit = unitDefinition(tile, country);
         JSONObject clip = unit == null ? null : motion(unit, tile, kind);
         if (clip == null)
@@ -589,10 +762,10 @@ final class BattlefieldArt {
     boolean unit(Canvas canvas, int[] tile, String country, long elapsed, float displayScale,
                  float screenX, float screenY)
         throws JSONException, IOException {
-        // Keep the original component rendering when enlarged beyond its source
-        // resolution. Facing and unit offsets remain outside the frame cache.
+        // Compose enlarged formations at source resolution. Camera translation
+        // must not generate a different cache entry for each fractional pixel.
         float scale = displayScale * .5f;
-        return unit(canvas, tile, country, "ready", elapsed, scale > 0 && scale <= 1 ? scale : 0,
+        return unit(canvas, tile, country, "ready", elapsed, Math.min(2,scale),
                     screenX, screenY);
     }
     boolean unit(Canvas canvas, int[] tile, String country, String kind, long elapsed)
@@ -602,13 +775,11 @@ final class BattlefieldArt {
     private boolean unit(Canvas canvas, int[] tile, String country, String kind, long elapsed, float cachedScale,
                          float screenX, float screenY)
         throws JSONException, IOException {
-        if (tile[20] != 0)
+        furniture.grounding(canvas,tile);
+        boolean fixedFort=tile[17]>=18 && tile[17]<=21 && !embarked(tile);
+        if (fixedFort) illustrations.emplacement(canvas,tile[17],false);
+        if (embarked(tile))
             return sprite(canvas, "buildings", "transportship" + (tile[19] != 0 ? "1" : "2") + ".png", 0, 0);
-        String original = originalBinding("unit/" + tile[17]);
-        if (original != null) {
-            originalArt.draw(canvas, original, originalMotion(kind), elapsed, 0, 0, 1, tile[19] == 0);
-            return true;
-        }
         if (kind.equals("move"))
             kind = "ready";
         JSONObject unit = unitDefinition(tile, country);
@@ -622,13 +793,18 @@ final class BattlefieldArt {
         }
         if (clip == null)
             return false;
-        Animation animation = animation(unit.getString("resource"));
+        String animRes = unit.getString("resource");
+        if (prewarmActive && animations.get(animRes) == null) {
+            return false;
+        }
+        Animation animation = animation(animRes);
         Integer index = animation.names.get(clip.getString("name"));
         if (index == null)
             throw new JSONException("Missing motion " + clip.getString("name"));
         float frame = elapsed * animation.fps / 1000f;
         if (!kind.equals("ready"))
             frame = Math.min(frame, animation.lengths[index] - 1);
+        int fortLayer=fixedFort ? settlements.beginFort(canvas) : -1;
         int saved = canvas.save();
         canvas.scale(.5f, .5f);
         boolean mirrored = clip.optString("dir", "all").equals("all") && tile[19] == 0;
@@ -643,21 +819,63 @@ final class BattlefieldArt {
         float phaseY = screenY + cachedScale * unitY;
         phaseX -= (float)Math.floor(phaseX);
         phaseY -= (float)Math.floor(phaseY);
-        if (cachedScale <= 0 || !animation.drawCached(canvas, index, frame, cachedScale, phaseX, phaseY))
-            animation.draw(canvas, index, frame, 1, 0);
+        if (cachedScale==1) {phaseX=0;phaseY=0;}
+        if(cachedScale>0 && android.os.Build.VERSION.SDK_INT>=29 && canvas.isHardwareAccelerated()) {
+            animation.drawReadyNode(canvas,index,frame);
+        } else if(cachedScale<=0 || !animation.drawCached(canvas,index,frame,cachedScale,phaseX,phaseY)) {
+            animation.draw(canvas,index,frame,1,0);
+        }
         canvas.restoreToCount(saved);
+        if (fixedFort) {
+            canvas.restoreToCount(fortLayer);
+            illustrations.emplacement(canvas,tile[17],true);
+        }
         return true;
     }
-    void unitStatus(Canvas canvas, int[] tile, int playerCountry, int playerGroup, boolean selected)
-        throws JSONException, IOException {
+    private void unitBadge(Canvas canvas, int[] tile, int playerCountry, int playerGroup, boolean world)
+            throws JSONException, IOException {
         String color = tile[2] == playerCountry ? "blue" : tile[3] == playerGroup ? "green" : "red";
-        sprite(canvas, "buildings", "hpbar_" + color + ".png", -20, 15);
-        health.setColor(0xff68d936);
+        health.setStyle(Paint.Style.FILL);
+        health.setColor(0xff504835);canvas.drawCircle(-20,15,10.8f,health);
+        health.setColor(0xffd6bc86);canvas.drawCircle(-20,15,10.1f,health);
+        health.setColor(color.equals("blue") ? 0xff236bb3 : color.equals("green") ? 0xff29824b : 0xffb53632);
+        canvas.drawCircle(-20,15,9.1f,health);
+        health.setColor(0xff72d645);
         health.setStyle(Paint.Style.STROKE);
-        health.setStrokeWidth(2.5f);
+        health.setStrokeWidth(3.0f);
         float portion = tile[6] <= 0 ? 0 : Math.max(0, Math.min(1, tile[5] / (float)tile[6]));
         canvas.drawArc(-29, 6, -11, 24, -90, 360 * portion, false, health);
-        sprite(canvas, "buildings", "mark_unit_" + (tile[20] != 0 ? 18 : tile[17]) + ".png", -20, 15);
+        sprite(canvas, "buildings", "mark_unit_" + (embarked(tile) ? 18 : tile[17]) + ".png", -20, 15);
+        if(tile[2]==playerCountry && (tile[7]>0 || tile[22]!=0 && tile[8]==0)) {
+            health.setStyle(Paint.Style.FILL);
+            health.setColor(0xff695738);canvas.drawCircle(-12,8,3.4f,health);
+            health.setColor(0xffffcf55);canvas.drawCircle(-12,8,2.4f,health);
+        }
+        if (tile[25] != 0) {
+            health.setStyle(Paint.Style.STROKE);
+            health.setColor(0xff382510);
+            health.setStrokeWidth(3.5f);
+            canvas.drawCircle(-20, 15, 12, health);
+            health.setColor(0xffffd56a);
+            health.setStrokeWidth(1.5f);
+            canvas.drawCircle(-20, 15, 12, health);
+        }
+    }
+
+    void unitStatus(Canvas canvas, int[] tile, int playerCountry, int playerGroup, boolean selected, boolean world)
+            throws JSONException, IOException {
+        int saved = canvas.save();
+        try {
+            if (world) {
+                float scale = selected || tile[25] != 0 ? .96f : .82f;
+                canvas.scale(scale,scale,-20,15);
+
+            }
+            unitBadge(canvas,tile,playerCountry,playerGroup,world);
+        } finally {
+            if (world) paint.setColorFilter(null);
+            canvas.restoreToCount(saved);
+        }
         if (selected) {
             String strength = Integer.toString(tile[5]);
             text(canvas, "font_char_3", strength, -textWidth("font_char_3", strength) / 2, 17, Color.WHITE);
@@ -730,8 +948,10 @@ final class BattlefieldArt {
                 String name = item.getString(0);
                 names.put(name, i);
                 lengths[i] = item.getInt(4);
-                originsX[i] = -(float)item.getDouble(1);
-                originsY[i] = -(float)item.getDouble(2);
+                // BILE stores the upper-left of the cropped leaf in its local coordinates.
+                // A negative x places the near gun wheel to the left of its attachment.
+                originsX[i] = (float)item.getDouble(1);
+                originsY[i] = (float)item.getDouble(2);
                 spriteNames[i] = name + ".png";
                 spriteRects[i] = atlas.optJSONArray(spriteNames[i]);
                 JSONArray rows = item.getJSONArray(5);
@@ -745,6 +965,27 @@ final class BattlefieldArt {
             }
         }
 
+        private RenderNode[][] readyNodes;
+        @android.annotation.TargetApi(29)
+        void drawReadyNode(Canvas canvas,int index,float time) throws JSONException,IOException {
+            int count=Math.max(1,lengths[index]);
+            int frame=Math.max(0,(int)time%count);
+            if(readyNodes==null)readyNodes=new RenderNode[lengths.length][];
+            if(readyNodes[index]==null)readyNodes[index]=new RenderNode[count];
+            RenderNode node=readyNodes[index][frame];
+            if(node==null || !node.hasDisplayList()){
+                node=new RenderNode(resource);
+                node.setPosition(-256,-256,256,256);
+                node.setClipToBounds(false);
+                RecordingCanvas recording=node.beginRecording();
+                try {
+                    recording.translate(256,256);
+                    draw(recording,index,frame,1,0);
+                } finally {node.endRecording();}
+                readyNodes[index][frame]=node;
+            }
+            canvas.drawRenderNode(node);
+        }
         boolean drawCached(Canvas canvas, int index, float time, float scale, float phaseX, float phaseY)
             throws JSONException, IOException {
             int frame = Math.max(0, (int)time % Math.max(1, lengths[index]));
@@ -861,3 +1102,4 @@ final class BattlefieldArt {
         }
     }
 }
+

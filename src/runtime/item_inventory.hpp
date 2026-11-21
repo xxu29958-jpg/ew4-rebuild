@@ -48,8 +48,8 @@ bool can_buy_battle_shop_item(const CareerState &, const ItemCatalog &, int tile
 bool buy_battle_shop_item(CareerState &, const ItemCatalog &, int tile, int offer);
 bool sell_battle_shop_item(CareerState &, const ItemCatalog &, int tile, int item);
 // Eligibility and execution share the same rules; queries do not change state.
-bool can_equip_item(CareerState &, const rules::CombatDefinitions &, const ItemCatalog &, int commander, int item);
-bool can_unequip_item(CareerState &, const ItemCatalog &, int commander, int slot);
+bool can_equip_item(const CareerState &, const rules::CombatDefinitions &, const ItemCatalog &, int commander, int item);
+bool can_unequip_item(const CareerState &, const ItemCatalog &, int commander, int slot);
 bool equip_item(CareerState &, const rules::CombatDefinitions &, const ItemCatalog &, int commander, int item);
 bool unequip_item(CareerState &, const rules::CombatDefinitions &, const ItemCatalog &, int commander, int slot);
 bool can_use_inventory_item(const CareerState &, const rules::CombatDefinitions &, int tile, int item);

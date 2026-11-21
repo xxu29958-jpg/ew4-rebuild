@@ -17,9 +17,8 @@ bool local_country(const CombatCountrySnapshot& country,int mode) {
     return !country.ai_controlled && (mode != 3 || country.local_player);
 }
 bool faces_positive(const HexGrid& grid,int source,int target) {
-    const int source_x = source % grid.width;
-    const int target_x = target % grid.width;
-    return source_x < target_x || (source_x == target_x && source / grid.width >= target / grid.width);
+    const int delta_x = grid.wrapped_column_delta(source, target);
+    return delta_x > 0 || (delta_x == 0 && source / grid.width >= target / grid.width);
 }
 int kill_value(const CombatUnitSnapshot& unit,const CombatDefinitions& definitions) {
     return (definitions.armies.at(unit.definition_index).grade + 1) * (unit.commander ? 2 : 1);
@@ -73,20 +72,20 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
     const int attacking_general = attacker.commander ? attacker.commander->definition_id : -1;
     const int defending_general = defender.commander ? defender.commander->definition_id : -1;
     if (attack_type.type == 13) {
-        const auto neighbors = position.grid.neighbors(command.target);
-        const int side = neighbors[attacker.facing_positive ? 0 : 3];
+        const int side = rocket_splash_tile(position.grid, command.source, command.target);
         if (side >= 0 && position.tiles.at(static_cast<std::size_t>(side)).unit) {
             result.side_tile = side;
             const auto side_exchange = calculate_combat(position,definitions,command.source,side,random);
-            const int damage = side_exchange.damage_to_defender;
-            if (damage > 0) {
-                const auto scaled = std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(damage) * 40u);
-                result.side_damage = std::max(1,scaled / 100);
-            }
+            result.side_damage = rocket_splash_damage(side_exchange.damage_to_defender);
         }
     }
     const auto exchange = resolve_damage_exchange(position,definitions,command.source,command.target);
-    result.main_damage = calculate_damage(exchange,random);
+    std::optional<SteadyAttack> profile;
+    if (command.steady) {
+        profile = steady_attack_profile(exchange);
+        if (!profile) return {AttackStatus::illegal_target};
+    }
+    result.main_damage = calculate_damage(exchange,random,profile ? &*profile : nullptr);
     const int dealt = result.main_damage.damage_to_defender;
     const int counter = result.main_damage.damage_to_attacker;
     const auto damage_tile = [&](int id,int damage,int country,int general) {
@@ -197,6 +196,16 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
 }
 }
 
+int rocket_splash_tile(const HexGrid& grid, int source, int target) {
+    return grid.neighbors(target)[faces_positive(grid, source, target) ? 0 : 3];
+}
+
+int rocket_splash_damage(int damage) {
+    if (damage <= 0) return 0;
+    const auto scaled = std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(damage) * 40u);
+    return std::max(1, scaled / 100);
+}
+
 AttackResult execute_attack(CombatSnapshot& position,const CombatDefinitions& definitions,
                             const AttackCommand& command,BattleRulesContext& battle,
                             HeadquartersState& headquarters,BattleRandom& random,PlatformRandom& platform) {
@@ -213,8 +222,7 @@ AttackResult execute_attack(CombatSnapshot& position,const CombatDefinitions& de
     if (std::find(targets.begin(),targets.end(),command.target) == targets.end()) return {AttackStatus::illegal_target};
     std::vector<int> participants{command.source,command.target};
     if (definitions.armies.at(origin.unit->definition_index).type == 13) {
-        const int direction = faces_positive(position.grid,command.source,command.target) ? 0 : 3;
-        const int id = position.grid.neighbors(command.target)[direction];
+        const int id = rocket_splash_tile(position.grid, command.source, command.target);
         if (id >= 0) participants.push_back(id);
     }
     for (int id : participants) {

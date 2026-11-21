@@ -1,4 +1,5 @@
 #include "content/combat_catalog.hpp"
+#include "content/scenario_map.hpp"
 #include "file_bytes.hpp"
 #include "persistence/game_save.hpp"
 #include "rules/commander_assignment.hpp"
@@ -33,7 +34,8 @@ struct Advice {
     int source = -1, target = -1, card = -1, offer = -1;
 };
 Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
-              std::set<int> &ignored, PlatformRandom *advisor_random = nullptr) {
+              std::set<int> &ignored, PlatformRandom *advisor_random = nullptr,
+              AiPolicy policy = AiPolicy::enhanced) {
     auto planning = state;
     // Optional variation belongs only to the human command search. The actual
     // battle, combat random stream and enemy planner retain their saved state.
@@ -58,7 +60,7 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
     }
     for (std::size_t attempt = 0; attempt <= planning.position.tiles.size(); ++attempt) {
         auto plan = plan_ai_action(planning.position, defs, planning.battle, country,
-                                   planning.bounds, planning.platform_random);
+                                   planning.bounds, planning.platform_random, policy);
         if (plan && plan->kind == AiPlanKind::card) {
             auto trial = state;
             if (!execute_card_purchase(trial.position, defs, country, plan->card,
@@ -134,7 +136,7 @@ void print_advice(const Advice &advice, const std::set<int> &ignored) {
     }
     std::cout << "]}\n";
 }
-void computer_step(runtime::GameState &game, const CombatDefinitions &defs) {
+void computer_step(runtime::GameState &game, const CombatDefinitions &defs, AiPolicy policy = AiPolicy::enhanced) {
     if (runtime::present_country_elimination(game)) return;
     if (game.ai.submitted) {
         const auto result = settle_ai_command(game.position, defs, game.battle, game.turn,
@@ -145,20 +147,92 @@ void computer_step(runtime::GameState &game, const CombatDefinitions &defs) {
             runtime::present_action_dialogue(game, defs, *attack);
     } else {
         advance_ai_tick(game.position, defs, game.battle, game.turn, game.headquarters,
-            game.ai, game.bounds, game.battle_random, game.platform_random, false);
+            game.ai, game.bounds, game.battle_random, game.platform_random, false, policy);
     }
+}
+
+AiPolicy read_policy(std::string_view value) {
+    if (value == "classic") return AiPolicy::classic;
+    if (value == "enhanced") return AiPolicy::enhanced;
+    throw std::invalid_argument("Use classic or enhanced for the AI policy");
+}
+
+BattleRuleset read_ruleset(std::string_view value) {
+    if (value == "classic") return BattleRuleset::classic;
+    if (value == "steady" || value == "revised") return BattleRuleset::steady;
+    throw std::invalid_argument("Use classic or steady for the combat rules");
+}
+
+void duel(const fs::path& assets, const content::CombatCatalog& catalog, const std::string& scenario,
+          int human_country, std::uint32_t seed, AiPolicy human_policy, AiPolicy opposition, BattleRuleset ruleset,
+          bool world_domination) {
+    auto battle = content::load_scenario_setup(scenario,human_country,[&](const auto& file){return tools::read_file(assets/file);});
+    if (world_domination) content::set_world_domination(battle);
+    const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(scenario, battle.header)));
+    const int mode = scenario == content::world_conquest_file || scenario.starts_with("conquest") ? 2 : 1;
+    auto game = runtime::new_game(battle, world, catalog, text(assets / "content-id.txt"), mode, human_country, seed,
+                                  nullptr, ruleset);
+    const auto human = std::find_if(game.position.countries.begin(), game.position.countries.end(),
+        [](const auto& entry) { return !entry.second.ai_controlled; });
+    require(human != game.position.countries.end(), "Duel needs one playable country");
+    const int friendly_group = human->second.relationship_group;
+    PlatformRandom advisor(seed);
+    std::set<int> ignored;
+    int steps = 0;
+    while (!game.battle.player_won) {
+        require(++steps <= 1000000, "Duel did not finish");
+        if (game.turn.prompt != TurnPrompt::none) {
+            acknowledge_turn_prompt(game.position, catalog.definitions, game.battle, game.turn, game.battle_random);
+            continue;
+        }
+        if (runtime::present_country_elimination(game)) continue;
+        const auto& current = game.position.countries.at(game.turn.current_country);
+        if (current.ai_controlled) {
+            computer_step(game, catalog.definitions, current.relationship_group == friendly_group ? human_policy : opposition);
+        } else {
+            const auto action = advise(game, catalog.definitions, ignored, &advisor, human_policy);
+            apply(game, catalog.definitions, action);
+            if (action.kind == "end") ignored.clear();
+        }
+    }
+    std::cout << "{\"player_won\":" << (*game.battle.player_won ? "true" : "false")
+              << ",\"round\":" << game.battle.round << ",\"steps\":" << steps << "}\n";
 }
 } // namespace
 
 int main(int argc, char **argv) {
     try {
-        require(argc >= 4, "Usage: ew4-playthrough advise assets career [ignored tiles] | start assets career scenario country seed new-output.ew4save | forecast assets career new-directory max-round [lean [advisor-seed|passive]] | replay assets career player-actions.tsv new-output.ew4save");
+        require(argc >= 4, "Usage: ew4-playthrough duel assets scenario country seed player-policy enemy-policy [classic|steady [domination]] | advise assets career [ignored tiles] | start assets career scenario country seed new-output.ew4save | forecast assets career new-directory max-round [lean [advisor-seed|passive]] | replay assets career player-actions.tsv new-output.ew4save [AI-policy [combat-rules]] | verify-prefix|verify-resumed assets career checkpoint [AI-policy [combat-rules]]");
         const std::string mode = argv[1];
         const fs::path assets = argv[2];
         std::istringstream input(text(assets / "combat-catalog.txt"));
         const auto catalog = content::read_combat_catalog(input);
-        auto career = persistence::decode_career_save(tools::read_file(argv[3]),
-            text(assets / "content-id.txt"), text(assets / "profile-content-id.txt"), catalog.definitions).state;
+        if (mode == "duel") {
+            require(argc >= 8 && argc <= 10, "Expected scenario, country, seed, both AI policies, optional classic/steady rules and optional domination");
+            const auto edition = argc >= 9 ? read_ruleset(argv[8]) : BattleRuleset::steady;
+            const bool world_domination = argc == 10;
+            if (world_domination) require(std::string_view(argv[9]) == "domination", "Use domination for full-world conquest");
+            const auto seed = std::stoull(argv[5]);
+            require(seed <= UINT32_MAX, "Duel seed must fit uint32");
+            duel(assets, catalog, argv[3], std::stoi(argv[4]), static_cast<std::uint32_t>(seed),
+                 read_policy(argv[6]), read_policy(argv[7]), edition, world_domination);
+            return 0;
+        }
+        const bool verify = mode == "verify-prefix" || mode == "verify-resumed";
+        const auto open_career = [&](const char* path) {
+            auto saved = persistence::decode_career_save(tools::read_file(path), text(assets / "content-id.txt"),
+                text(assets / "profile-content-id.txt"), catalog.definitions);
+            if (saved.state.battle && (mode == "replay" || verify)) {
+                auto& source = *saved.state.battle;
+                const int rules_argument = verify ? 6 : 7;
+                if (argc > rules_argument)
+                    source.position.ruleset = offline_battle_rules(source.battle.game_mode, read_ruleset(argv[rules_argument]));
+                else if (saved.format_version < 15)
+                    source.position.ruleset = BattleRuleset::classic; // Existing historical traces predate changed rules.
+            }
+            return std::move(saved.state);
+        };
+        auto career = open_career(argv[3]);
         require(career.battle.has_value(), "Current battle required");
         auto &game = *career.battle;
         const auto &defs = catalog.definitions;
@@ -180,7 +254,7 @@ int main(int argc, char **argv) {
             const auto initial = reference::read_battle_data(
                 tools::read_file(assets/career.battle_slot.substr(0, suffix+4)), reference::PayloadKind::scenario);
             const auto world = reference::read_world_map(
-                tools::read_file(assets/(initial.header.map_id()==1 ? "europe.bin" : "america.bin")));
+                tools::read_file(assets / reference::classic_world_map_filename(initial.header.map_id())));
             runtime::restore_initial_battle_content(game, initial, world, catalog);
         }
         std::set<int> ignored;
@@ -197,7 +271,7 @@ int main(int argc, char **argv) {
             const auto battle = reference::read_battle_data(tools::read_file(assets / name),
                                                             reference::PayloadKind::scenario);
             const auto world = reference::read_world_map(
-                tools::read_file(assets / (battle.header.map_id() == 1 ? "europe.bin" : "america.bin")));
+                tools::read_file(assets / reference::classic_world_map_filename(battle.header.map_id())));
             const runtime::CampaignTechnologyLevels *technology = nullptr;
             if (campaign && career.technology)
                 technology = &career.technology->levels.at(campaigns.scenarios.at(name).line);
@@ -216,9 +290,11 @@ int main(int argc, char **argv) {
             std::cout << "Host-only normal start: " << name << "; not an Android menu or playthrough result\n";
             return 0;
         }
-        if (mode == "replay" && argc == 6) {
+        if (mode == "replay" && argc >= 6 && argc <= 8) {
             // Reconstruct the actions actually accepted by the UI. The result
             // stays on the host and must never replace the installed career.
+            // Historical transcripts predate the selectable tactics setting.
+            const auto policy = argc >= 7 ? read_policy(argv[6]) : AiPolicy::classic;
             const fs::path output = argv[5];
             require(!fs::exists(output), "Replay output must be new");
             std::ifstream actions(argv[4]);
@@ -230,7 +306,7 @@ int main(int argc, char **argv) {
                     require(tick < 10000, "Replay AI did not reach a player or prompt");
                     if (runtime::present_country_elimination(game) ||
                         !game.position.countries.at(game.turn.current_country).ai_controlled) break;
-                    computer_step(game, defs);
+                    computer_step(game, defs, policy);
                 }
             };
             int count = 0;
@@ -268,9 +344,9 @@ int main(int argc, char **argv) {
             std::cout << "Host-only replay: " << count << " actions, round " << game.battle.round << '\n';
             return 0;
         }
-        if ((mode == "verify-prefix" || mode == "verify-resumed") && argc == 5) {
-            const auto actual = persistence::decode_career_save(tools::read_file(argv[4]),
-                career.content_id, career.profile_content_id, defs).state;
+        if (verify && argc >= 5 && argc <= 7) {
+            const auto policy = argc >= 6 ? read_policy(argv[5]) : AiPolicy::classic;
+            const auto actual = open_career(argv[4]);
             require(actual.battle.has_value(), "Continuation requires a saved battle");
             if (mode == "verify-prefix")
                 advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
@@ -302,7 +378,7 @@ int main(int argc, char **argv) {
                 }
                 if (game.battle.player_won || game.turn.prompt != TurnPrompt::none ||
                     !game.position.countries.at(game.turn.current_country).ai_controlled) break;
-                computer_step(game, defs);
+                computer_step(game, defs, policy);
             }
             auto expected_profile = career;
             auto actual_profile = actual;

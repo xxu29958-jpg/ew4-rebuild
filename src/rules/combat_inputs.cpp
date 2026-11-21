@@ -226,7 +226,8 @@ DamageUnitInput resolve_damage_unit(const CombatSnapshot& position, const Combat
     if (category < 3) {
         constexpr std::array<int, 3> minimum_skills{13, 11, 7};
         constexpr std::array<int, 3> maximum_skills{12, 10, 8};
-        if (commander_has_skill(definitions, unit, minimum_skills[category])) result.minimum_attack = checked_sum(std::int64_t{result.minimum_attack} + 1);
+        result.has_steady_skill = commander_has_skill(definitions, unit, minimum_skills[category]);
+        if (result.has_steady_skill) result.minimum_attack = checked_sum(std::int64_t{result.minimum_attack} + 1);
         if (commander_has_skill(definitions, unit, maximum_skills[category])) result.maximum_attack = checked_sum(std::int64_t{result.maximum_attack} + 1);
     }
     result.morale = unit.morale;
@@ -243,22 +244,30 @@ DamageUnitInput resolve_damage_unit(const CombatSnapshot& position, const Combat
     return result;
 }
 
+CounterattackStatus counterattack_status(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                        std::int32_t attacker, std::int32_t defender) {
+    if (attacker == defender) throw std::invalid_argument("An exchange requires distinct tiles");
+    const auto& attacking_type = army(definitions, unit_at(position, attacker));
+    const auto& defending_unit = unit_at(position, defender);
+    const auto& defending_type = army(definitions, defending_unit);
+    if (attacking_type.type == 13 || defending_type.type == 13) return CounterattackStatus::rocket_exchange;
+    if (defending_unit.morale == -3) return CounterattackStatus::broken_morale;
+    if (defending_type.category == ArmyCategory::fort && defending_unit.fort_cooldown > 0)
+        return CounterattackStatus::fort_cooling;
+    const auto distance = position.grid.distance(attacker, defender);
+    if (distance < defending_type.minimum_range || distance > defending_type.maximum_range)
+        return CounterattackStatus::out_of_range;
+    return CounterattackStatus::available;
+}
+
 DamageExchangeInput resolve_damage_exchange(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                             std::int32_t attacker, std::int32_t defender) {
-    if (attacker == defender) throw std::invalid_argument("An exchange requires distinct tiles");
-    const auto& attacking_unit = unit_at(position, attacker);
-    const auto& defending_unit = unit_at(position, defender);
-    const auto& attacking_type = army(definitions, attacking_unit);
-    const auto& defending_type = army(definitions, defending_unit);
-    const auto distance = position.grid.distance(attacker, defender);
     DamageExchangeInput input;
+    input.ruleset = position.ruleset;
+    input.counterattack_eligible = counterattack_status(position, definitions, attacker, defender)
+                                == CounterattackStatus::available;
     input.attacker = resolve_damage_unit(position, definitions, attacker);
     input.defender = resolve_damage_unit(position, definitions, defender);
-    input.counterattack_eligible = distance >= defending_type.minimum_range && distance <= defending_type.maximum_range;
-    if (attacking_type.type == 13 || defending_type.type == 13 || defending_unit.morale == -3
-        || (defending_type.category == ArmyCategory::fort && defending_unit.fort_cooldown > 0)) {
-        input.counterattack_eligible = false;
-    }
     input.attack = direction(position, definitions, attacker, defender, false);
     if (input.counterattack_eligible) input.counterattack = direction(position, definitions, defender, attacker, true);
     return input;

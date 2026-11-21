@@ -2,6 +2,13 @@
 #include "rules/territory.hpp"
 
 namespace ew4::rules {
+
+struct BattleObjectiveMarkers {
+    bool area;
+    bool unit;
+};
+
+BattleObjectiveMarkers battle_objective_markers(const CombatTileSnapshot& tile);
 struct TriggerEventSnapshot {
     bool operator==(const TriggerEventSnapshot&) const = default;
     std::int32_t id = -1;

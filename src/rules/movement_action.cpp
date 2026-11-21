@@ -130,14 +130,14 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     auto moving = std::move(*next.tiles.at(static_cast<std::size_t>(source)).unit);
     if (!instant) {
         // Original animated movement publishes facing for every path segment.
-        // Screen X includes the odd-row half-cell offset. Equal X retains the
-        // previous direction; the instant movement entry never runs this writer.
-        const auto screen_x = [&](int tile) {
-            return 2LL * (tile % next.grid.width) + ((tile / next.grid.width) & 1);
-        };
+        // Screen X includes the odd-row half-cell offset while respecting East-West
+        // wraparound on cylindrical grids.
         for (std::size_t step = 1; step < path.size(); ++step) {
-            const auto from = screen_x(path[step - 1]), to = screen_x(path[step]);
-            if (from != to) moving.facing_positive = to > from;
+            const int prev = path[step - 1];
+            const int curr = path[step];
+            const auto dx_half = 2LL * next.grid.wrapped_column_delta(prev, curr)
+                + ((curr / next.grid.width) & 1) - ((prev / next.grid.width) & 1);
+            if (dx_half != 0) moving.facing_positive = dx_half > 0;
         }
     }
     auto& departure = next.tiles.at(static_cast<std::size_t>(source));

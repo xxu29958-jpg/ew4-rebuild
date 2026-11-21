@@ -1,0 +1,2088 @@
+{
+  "original": "EW4 Android 1.4.50 (27)",
+  "reference_x86_64_sha256": "9bad696c7f3b2aa943e778cd11255eebf2c1c492ccc747383f9559f287b26b2b",
+  "apk_sha256": "0461e0d91bd4c4c4aca1b974741dd98a2a9a05061baa0ce6ea016a013b3588e7",
+  "signer_sha256": "a0da47aaf9c23cb9e2f282cda31bf0efd930d0eb2b689f0473cb3854e41d5fa3",
+  "changed_runtime_entries": [
+    "assets/visual/catalog.json",
+    "classes.dex",
+    "lib/arm64-v8a/libew4_android.so",
+    "lib/x86_64/libew4_android.so"
+  ],
+  "fixed_rule_examples": [
+    "Full strength fixed attack 50: classic counter 50, revised counter 40; second counter 0. Against 15 remaining: classic counter 20, revised counter 0 and experience 15.",
+    "Same fixed 50 hit: supported attack 62, dug-in defense 37, both 46; locked skills 50.",
+    "40 strength: adjacent depot 47, level-two local depot 64, burned depot/shortage/active cavalry 40.",
+    "An eight-ration unit at half strength now requires six; with six food, shortage falls from 1 to 0."
+  ],
+  "desktop_tests": 79,
+  "classic_reference_check": {
+    "passed": true,
+    "snapshots": [
+      {
+        "boundary": "before",
+        "keys": 644,
+        "values": 2765
+      },
+      {
+        "boundary": "after",
+        "keys": 638,
+        "values": 2717
+      }
+    ],
+    "ai_commands": 9,
+    "platform_draws": 72,
+    "command_fields": [
+      "kind",
+      "relationship_group",
+      "source",
+      "target",
+      "instant",
+      "battle_rng"
+    ],
+    "kind_specific_fields": {
+      "4": "card",
+      "9": "offer"
+    },
+    "scope": "Observed fields and submissions for one witnessed human-to-human round; original country is a relationship group, not a unique actor; not all game state"
+  },
+  "scenario_round_checks": [
+    {
+      "phase": "round",
+      "count": 95,
+      "examples": []
+    },
+    {
+      "phase": "finish",
+      "count": 1,
+      "examples": [
+        {
+          "file": "campaign1_01.btl",
+          "status": "PASS",
+          "ticks": "684",
+          "milliseconds": "1602",
+          "detail": "new game, modeled state and finish, final round=23, rejected purchases=0, player_won=0"
+        }
+      ]
+    },
+    {
+      "phase": "finish",
+      "count": 1,
+      "examples": [
+        {
+          "file": "campaign1_12.btl",
+          "status": "PASS",
+          "ticks": "4126",
+          "milliseconds": "6523",
+          "detail": "new game, modeled state and finish, final round=33, rejected purchases=0, player_won=0"
+        }
+      ]
+    },
+    {
+      "phase": "finish",
+      "count": 1,
+      "examples": [
+        {
+          "file": "campaign1_17.btl",
+          "status": "PASS",
+          "ticks": "1116",
+          "milliseconds": "1691",
+          "detail": "new game, modeled state and finish, final round=9, rejected purchases=0, player_won=0"
+        }
+      ]
+    },
+    {
+      "phase": "finish",
+      "count": 1,
+      "examples": [
+        {
+          "file": "campaign2_07.btl",
+          "status": "PASS",
+          "ticks": "766",
+          "milliseconds": "1276",
+          "detail": "new game, modeled state and finish, final round=12, rejected purchases=0, player_won=0"
+        }
+      ]
+    },
+    {
+      "phase": "finish",
+      "count": 1,
+      "examples": [
+        {
+          "file": "conquest2.btl",
+          "status": "PASS",
+          "ticks": "13765",
+          "milliseconds": "11607",
+          "detail": "new game, modeled state and finish, final round=44, rejected purchases=0, player_won=0"
+        }
+      ]
+    }
+  ],
+  "duel_conditions": "Same country, map, random seed 1815 and enhanced AI on both sides; only the combat rules change.",
+  "duel_summary": {
+    "classic": {
+      "games": 86,
+      "chosen_side_wins": 5,
+      "mean_final_round": 16.988372093023255
+    },
+    "revised": {
+      "games": 86,
+      "chosen_side_wins": 5,
+      "mean_final_round": 15.976744186046512
+    }
+  },
+  "duels": [
+    {
+      "scenario": "campaign1_01",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": true,
+      "round": 9,
+      "steps": 344
+    },
+    {
+      "scenario": "campaign1_01",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": true,
+      "round": 9,
+      "steps": 337
+    },
+    {
+      "scenario": "campaign1_02",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": true,
+      "round": 21,
+      "steps": 985
+    },
+    {
+      "scenario": "campaign1_02",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": true,
+      "round": 9,
+      "steps": 529
+    },
+    {
+      "scenario": "campaign1_03",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": true,
+      "round": 20,
+      "steps": 1117
+    },
+    {
+      "scenario": "campaign1_03",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": true,
+      "round": 15,
+      "steps": 916
+    },
+    {
+      "scenario": "campaign1_04",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": true,
+      "round": 36,
+      "steps": 1459
+    },
+    {
+      "scenario": "campaign1_04",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 39,
+      "steps": 1542
+    },
+    {
+      "scenario": "campaign1_05",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 41,
+      "steps": 1860
+    },
+    {
+      "scenario": "campaign1_05",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 33,
+      "steps": 1555
+    },
+    {
+      "scenario": "campaign1_06",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 35,
+      "steps": 2249
+    },
+    {
+      "scenario": "campaign1_06",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 7,
+      "steps": 582
+    },
+    {
+      "scenario": "campaign1_07",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 5,
+      "steps": 556
+    },
+    {
+      "scenario": "campaign1_07",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 12,
+      "steps": 1209
+    },
+    {
+      "scenario": "campaign1_08",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 8,
+      "steps": 860
+    },
+    {
+      "scenario": "campaign1_08",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 4,
+      "steps": 389
+    },
+    {
+      "scenario": "campaign1_09",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 10,
+      "steps": 920
+    },
+    {
+      "scenario": "campaign1_09",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 19,
+      "steps": 1538
+    },
+    {
+      "scenario": "campaign1_10",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 12,
+      "steps": 1119
+    },
+    {
+      "scenario": "campaign1_10",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 10,
+      "steps": 890
+    },
+    {
+      "scenario": "campaign1_11",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 7,
+      "steps": 665
+    },
+    {
+      "scenario": "campaign1_11",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 7,
+      "steps": 612
+    },
+    {
+      "scenario": "campaign1_12",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 41,
+      "steps": 5282
+    },
+    {
+      "scenario": "campaign1_12",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 33,
+      "steps": 4126
+    },
+    {
+      "scenario": "campaign1_13",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 2,
+      "steps": 182
+    },
+    {
+      "scenario": "campaign1_13",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 1,
+      "steps": 34
+    },
+    {
+      "scenario": "campaign1_14",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 13,
+      "steps": 2105
+    },
+    {
+      "scenario": "campaign1_14",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 11,
+      "steps": 1687
+    },
+    {
+      "scenario": "campaign1_15",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 15,
+      "steps": 2079
+    },
+    {
+      "scenario": "campaign1_15",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 10,
+      "steps": 1226
+    },
+    {
+      "scenario": "campaign1_16",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 30,
+      "steps": 3114
+    },
+    {
+      "scenario": "campaign1_16",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 21,
+      "steps": 2451
+    },
+    {
+      "scenario": "campaign1_17",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 11,
+      "steps": 1441
+    },
+    {
+      "scenario": "campaign1_17",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 8,
+      "steps": 1091
+    },
+    {
+      "scenario": "campaign1_18",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 21,
+      "steps": 2862
+    },
+    {
+      "scenario": "campaign1_18",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 19,
+      "steps": 2484
+    },
+    {
+      "scenario": "campaign2_01",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 16,
+      "steps": 980
+    },
+    {
+      "scenario": "campaign2_01",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 16,
+      "steps": 959
+    },
+    {
+      "scenario": "campaign2_02",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 23,
+      "steps": 1025
+    },
+    {
+      "scenario": "campaign2_02",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": true,
+      "round": 11,
+      "steps": 650
+    },
+    {
+      "scenario": "campaign2_03",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": true,
+      "round": 17,
+      "steps": 1284
+    },
+    {
+      "scenario": "campaign2_03",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 26,
+      "steps": 1709
+    },
+    {
+      "scenario": "campaign2_04",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 31,
+      "steps": 3068
+    },
+    {
+      "scenario": "campaign2_04",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 31,
+      "steps": 3026
+    },
+    {
+      "scenario": "campaign2_05",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 35,
+      "steps": 3724
+    },
+    {
+      "scenario": "campaign2_05",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 35,
+      "steps": 3569
+    },
+    {
+      "scenario": "campaign2_06",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 13,
+      "steps": 947
+    },
+    {
+      "scenario": "campaign2_06",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 26,
+      "steps": 1644
+    },
+    {
+      "scenario": "campaign2_07",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 29,
+      "steps": 954
+    },
+    {
+      "scenario": "campaign2_07",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 11,
+      "steps": 590
+    },
+    {
+      "scenario": "campaign2_08",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 37,
+      "steps": 3624
+    },
+    {
+      "scenario": "campaign2_08",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": true,
+      "round": 24,
+      "steps": 2341
+    },
+    {
+      "scenario": "campaign2_09",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 14,
+      "steps": 1666
+    },
+    {
+      "scenario": "campaign2_09",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 20,
+      "steps": 1943
+    },
+    {
+      "scenario": "campaign2_10",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 14,
+      "steps": 1506
+    },
+    {
+      "scenario": "campaign2_10",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 12,
+      "steps": 1176
+    },
+    {
+      "scenario": "campaign2_11",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 12,
+      "steps": 747
+    },
+    {
+      "scenario": "campaign2_11",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 33,
+      "steps": 1786
+    },
+    {
+      "scenario": "campaign2_12",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 41,
+      "steps": 2951
+    },
+    {
+      "scenario": "campaign2_12",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 30,
+      "steps": 2070
+    },
+    {
+      "scenario": "campaign2_13",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 18,
+      "steps": 1914
+    },
+    {
+      "scenario": "campaign2_13",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 15,
+      "steps": 1688
+    },
+    {
+      "scenario": "campaign2_14",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 18,
+      "steps": 1809
+    },
+    {
+      "scenario": "campaign2_14",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 16,
+      "steps": 1548
+    },
+    {
+      "scenario": "campaign2_15",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 27,
+      "steps": 4489
+    },
+    {
+      "scenario": "campaign2_15",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 24,
+      "steps": 3554
+    },
+    {
+      "scenario": "campaign2_16",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 16,
+      "steps": 1942
+    },
+    {
+      "scenario": "campaign2_16",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 9,
+      "steps": 1088
+    },
+    {
+      "scenario": "campaign2_17",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 23,
+      "steps": 3323
+    },
+    {
+      "scenario": "campaign2_17",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 27,
+      "steps": 3361
+    },
+    {
+      "scenario": "campaign3_01",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 6,
+      "steps": 675
+    },
+    {
+      "scenario": "campaign3_01",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 5,
+      "steps": 539
+    },
+    {
+      "scenario": "campaign3_02",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 14,
+      "steps": 1977
+    },
+    {
+      "scenario": "campaign3_02",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 16,
+      "steps": 2138
+    },
+    {
+      "scenario": "campaign3_03",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 11,
+      "steps": 1771
+    },
+    {
+      "scenario": "campaign3_03",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 9,
+      "steps": 1457
+    },
+    {
+      "scenario": "campaign3_04",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 7,
+      "steps": 997
+    },
+    {
+      "scenario": "campaign3_04",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 7,
+      "steps": 1027
+    },
+    {
+      "scenario": "campaign3_05",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 10,
+      "steps": 1100
+    },
+    {
+      "scenario": "campaign3_05",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 11,
+      "steps": 1138
+    },
+    {
+      "scenario": "campaign3_06",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 21,
+      "steps": 4215
+    },
+    {
+      "scenario": "campaign3_06",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 10,
+      "steps": 1907
+    },
+    {
+      "scenario": "campaign3_07",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 12,
+      "steps": 2008
+    },
+    {
+      "scenario": "campaign3_07",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 13,
+      "steps": 1974
+    },
+    {
+      "scenario": "campaign3_08",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 19,
+      "steps": 3020
+    },
+    {
+      "scenario": "campaign3_08",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 18,
+      "steps": 2744
+    },
+    {
+      "scenario": "campaign3_08b",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 12,
+      "steps": 1724
+    },
+    {
+      "scenario": "campaign3_08b",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 22,
+      "steps": 2896
+    },
+    {
+      "scenario": "campaign3_09",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 21,
+      "steps": 2046
+    },
+    {
+      "scenario": "campaign3_09",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 19,
+      "steps": 2015
+    },
+    {
+      "scenario": "campaign3_10",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 16,
+      "steps": 1662
+    },
+    {
+      "scenario": "campaign3_10",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 14,
+      "steps": 1539
+    },
+    {
+      "scenario": "campaign3_11",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 14,
+      "steps": 1604
+    },
+    {
+      "scenario": "campaign3_11",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 15,
+      "steps": 1581
+    },
+    {
+      "scenario": "campaign3_12",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 35,
+      "steps": 4218
+    },
+    {
+      "scenario": "campaign3_12",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 29,
+      "steps": 3815
+    },
+    {
+      "scenario": "campaign3_13",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 23,
+      "steps": 3225
+    },
+    {
+      "scenario": "campaign3_13",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 17,
+      "steps": 2315
+    },
+    {
+      "scenario": "campaign3_14",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 17,
+      "steps": 1814
+    },
+    {
+      "scenario": "campaign3_14",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 16,
+      "steps": 1751
+    },
+    {
+      "scenario": "campaign3_15",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 8,
+      "steps": 1110
+    },
+    {
+      "scenario": "campaign3_15",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 17,
+      "steps": 2254
+    },
+    {
+      "scenario": "campaign4_01",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 31,
+      "steps": 1494
+    },
+    {
+      "scenario": "campaign4_01",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 31,
+      "steps": 1551
+    },
+    {
+      "scenario": "campaign4_02",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 18,
+      "steps": 2097
+    },
+    {
+      "scenario": "campaign4_02",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 17,
+      "steps": 1918
+    },
+    {
+      "scenario": "campaign4_03",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 12,
+      "steps": 1537
+    },
+    {
+      "scenario": "campaign4_03",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 15,
+      "steps": 2041
+    },
+    {
+      "scenario": "campaign4_04",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 31,
+      "steps": 2116
+    },
+    {
+      "scenario": "campaign4_04",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 31,
+      "steps": 2210
+    },
+    {
+      "scenario": "campaign4_05",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 26,
+      "steps": 1392
+    },
+    {
+      "scenario": "campaign4_05",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 26,
+      "steps": 1391
+    },
+    {
+      "scenario": "campaign4_06",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 32,
+      "steps": 3072
+    },
+    {
+      "scenario": "campaign4_06",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 25,
+      "steps": 2701
+    },
+    {
+      "scenario": "campaign4_07",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 7,
+      "steps": 481
+    },
+    {
+      "scenario": "campaign4_07",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 9,
+      "steps": 603
+    },
+    {
+      "scenario": "campaign4_08",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 10,
+      "steps": 701
+    },
+    {
+      "scenario": "campaign4_08",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 10,
+      "steps": 652
+    },
+    {
+      "scenario": "campaign4_09",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 6,
+      "steps": 418
+    },
+    {
+      "scenario": "campaign4_09",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 6,
+      "steps": 431
+    },
+    {
+      "scenario": "campaign4_10",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 21,
+      "steps": 2410
+    },
+    {
+      "scenario": "campaign4_10",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 12,
+      "steps": 1420
+    },
+    {
+      "scenario": "campaign4_10b",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 22,
+      "steps": 2590
+    },
+    {
+      "scenario": "campaign4_10b",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 23,
+      "steps": 2829
+    },
+    {
+      "scenario": "campaign4_11",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 11,
+      "steps": 799
+    },
+    {
+      "scenario": "campaign4_11",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 13,
+      "steps": 904
+    },
+    {
+      "scenario": "campaign4_12",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 24,
+      "steps": 1840
+    },
+    {
+      "scenario": "campaign4_12",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 27,
+      "steps": 2067
+    },
+    {
+      "scenario": "campaign4_13",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 14,
+      "steps": 1786
+    },
+    {
+      "scenario": "campaign4_13",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 11,
+      "steps": 1256
+    },
+    {
+      "scenario": "campaign5_01",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 5,
+      "steps": 450
+    },
+    {
+      "scenario": "campaign5_01",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 4,
+      "steps": 348
+    },
+    {
+      "scenario": "campaign5_02",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 5,
+      "steps": 500
+    },
+    {
+      "scenario": "campaign5_02",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 8,
+      "steps": 726
+    },
+    {
+      "scenario": "campaign5_03",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 13,
+      "steps": 903
+    },
+    {
+      "scenario": "campaign5_03",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 20,
+      "steps": 1192
+    },
+    {
+      "scenario": "campaign5_04",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 9,
+      "steps": 579
+    },
+    {
+      "scenario": "campaign5_04",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 33,
+      "steps": 2017
+    },
+    {
+      "scenario": "campaign5_05",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 4,
+      "steps": 296
+    },
+    {
+      "scenario": "campaign5_05",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 8,
+      "steps": 673
+    },
+    {
+      "scenario": "campaign5_06",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 16,
+      "steps": 1228
+    },
+    {
+      "scenario": "campaign5_06",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 15,
+      "steps": 1089
+    },
+    {
+      "scenario": "campaign5_07",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 10,
+      "steps": 685
+    },
+    {
+      "scenario": "campaign5_07",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 10,
+      "steps": 672
+    },
+    {
+      "scenario": "campaign5_08",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 7,
+      "steps": 677
+    },
+    {
+      "scenario": "campaign5_08",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 8,
+      "steps": 711
+    },
+    {
+      "scenario": "campaign5_09",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 13,
+      "steps": 953
+    },
+    {
+      "scenario": "campaign5_09",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 7,
+      "steps": 548
+    },
+    {
+      "scenario": "campaign5_10",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 6,
+      "steps": 506
+    },
+    {
+      "scenario": "campaign5_10",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 6,
+      "steps": 463
+    },
+    {
+      "scenario": "campaign5_11",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 12,
+      "steps": 1099
+    },
+    {
+      "scenario": "campaign5_11",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 19,
+      "steps": 1846
+    },
+    {
+      "scenario": "campaign6_01",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 22,
+      "steps": 2055
+    },
+    {
+      "scenario": "campaign6_01",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 12,
+      "steps": 1192
+    },
+    {
+      "scenario": "campaign6_02",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 11,
+      "steps": 985
+    },
+    {
+      "scenario": "campaign6_02",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 12,
+      "steps": 1018
+    },
+    {
+      "scenario": "campaign6_03",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 14,
+      "steps": 1491
+    },
+    {
+      "scenario": "campaign6_03",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 8,
+      "steps": 769
+    },
+    {
+      "scenario": "campaign6_04",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 9,
+      "steps": 673
+    },
+    {
+      "scenario": "campaign6_04",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 9,
+      "steps": 664
+    },
+    {
+      "scenario": "campaign6_05",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 9,
+      "steps": 529
+    },
+    {
+      "scenario": "campaign6_05",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 8,
+      "steps": 437
+    },
+    {
+      "scenario": "campaign6_06",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 12,
+      "steps": 648
+    },
+    {
+      "scenario": "campaign6_06",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 13,
+      "steps": 646
+    },
+    {
+      "scenario": "campaign6_07",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 8,
+      "steps": 889
+    },
+    {
+      "scenario": "campaign6_07",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 7,
+      "steps": 732
+    },
+    {
+      "scenario": "campaign6_08",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 26,
+      "steps": 1768
+    },
+    {
+      "scenario": "campaign6_08",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 25,
+      "steps": 1639
+    },
+    {
+      "scenario": "campaign6_09",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 9,
+      "steps": 439
+    },
+    {
+      "scenario": "campaign6_09",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 9,
+      "steps": 439
+    },
+    {
+      "scenario": "campaign6_10",
+      "seed": 1815,
+      "edition": "classic",
+      "player_won": false,
+      "round": 9,
+      "steps": 998
+    },
+    {
+      "scenario": "campaign6_10",
+      "seed": 1815,
+      "edition": "revised",
+      "player_won": false,
+      "round": 6,
+      "steps": 604
+    }
+  ],
+  "matched_rounds": [
+    {
+      "map": "toulon",
+      "seed": 1,
+      "edition": "classic",
+      "attacks": 3,
+      "countered": 2,
+      "loss_attacker": 81,
+      "loss_defender": 82,
+      "attacker_killed": 0,
+      "defender_killed": 1
+    },
+    {
+      "map": "toulon",
+      "seed": 1,
+      "edition": "revised",
+      "attacks": 3,
+      "countered": 1,
+      "loss_attacker": 22,
+      "loss_defender": 99,
+      "attacker_killed": 0,
+      "defender_killed": 1
+    },
+    {
+      "map": "america",
+      "seed": 1,
+      "edition": "classic",
+      "attacks": 54,
+      "countered": 40,
+      "loss_attacker": 703,
+      "loss_defender": 1063,
+      "attacker_killed": 0,
+      "defender_killed": 2
+    },
+    {
+      "map": "america",
+      "seed": 1,
+      "edition": "revised",
+      "attacks": 57,
+      "countered": 33,
+      "loss_attacker": 688,
+      "loss_defender": 1359,
+      "attacker_killed": 0,
+      "defender_killed": 4
+    },
+    {
+      "map": "america",
+      "seed": 2,
+      "edition": "classic",
+      "attacks": 55,
+      "countered": 41,
+      "loss_attacker": 760,
+      "loss_defender": 1041,
+      "attacker_killed": 0,
+      "defender_killed": 2
+    },
+    {
+      "map": "america",
+      "seed": 2,
+      "edition": "revised",
+      "attacks": 54,
+      "countered": 33,
+      "loss_attacker": 705,
+      "loss_defender": 1301,
+      "attacker_killed": 0,
+      "defender_killed": 5
+    },
+    {
+      "map": "america",
+      "seed": 3,
+      "edition": "classic",
+      "attacks": 54,
+      "countered": 40,
+      "loss_attacker": 670,
+      "loss_defender": 1075,
+      "attacker_killed": 0,
+      "defender_killed": 3
+    },
+    {
+      "map": "america",
+      "seed": 3,
+      "edition": "revised",
+      "attacks": 54,
+      "countered": 33,
+      "loss_attacker": 634,
+      "loss_defender": 1322,
+      "attacker_killed": 0,
+      "defender_killed": 5
+    },
+    {
+      "map": "america",
+      "seed": 4,
+      "edition": "classic",
+      "attacks": 52,
+      "countered": 38,
+      "loss_attacker": 717,
+      "loss_defender": 1065,
+      "attacker_killed": 0,
+      "defender_killed": 2
+    },
+    {
+      "map": "america",
+      "seed": 4,
+      "edition": "revised",
+      "attacks": 57,
+      "countered": 34,
+      "loss_attacker": 686,
+      "loss_defender": 1325,
+      "attacker_killed": 0,
+      "defender_killed": 4
+    },
+    {
+      "map": "america",
+      "seed": 5,
+      "edition": "classic",
+      "attacks": 55,
+      "countered": 41,
+      "loss_attacker": 774,
+      "loss_defender": 1055,
+      "attacker_killed": 0,
+      "defender_killed": 3
+    },
+    {
+      "map": "america",
+      "seed": 5,
+      "edition": "revised",
+      "attacks": 58,
+      "countered": 34,
+      "loss_attacker": 686,
+      "loss_defender": 1431,
+      "attacker_killed": 0,
+      "defender_killed": 4
+    },
+    {
+      "map": "america",
+      "seed": 6,
+      "edition": "classic",
+      "attacks": 57,
+      "countered": 43,
+      "loss_attacker": 818,
+      "loss_defender": 1098,
+      "attacker_killed": 0,
+      "defender_killed": 3
+    },
+    {
+      "map": "america",
+      "seed": 6,
+      "edition": "revised",
+      "attacks": 58,
+      "countered": 35,
+      "loss_attacker": 739,
+      "loss_defender": 1332,
+      "attacker_killed": 0,
+      "defender_killed": 4
+    },
+    {
+      "map": "america",
+      "seed": 7,
+      "edition": "classic",
+      "attacks": 56,
+      "countered": 42,
+      "loss_attacker": 773,
+      "loss_defender": 1038,
+      "attacker_killed": 0,
+      "defender_killed": 3
+    },
+    {
+      "map": "america",
+      "seed": 7,
+      "edition": "revised",
+      "attacks": 56,
+      "countered": 34,
+      "loss_attacker": 713,
+      "loss_defender": 1358,
+      "attacker_killed": 0,
+      "defender_killed": 5
+    },
+    {
+      "map": "america",
+      "seed": 8,
+      "edition": "classic",
+      "attacks": 56,
+      "countered": 41,
+      "loss_attacker": 697,
+      "loss_defender": 1050,
+      "attacker_killed": 0,
+      "defender_killed": 2
+    },
+    {
+      "map": "america",
+      "seed": 8,
+      "edition": "revised",
+      "attacks": 57,
+      "countered": 35,
+      "loss_attacker": 727,
+      "loss_defender": 1342,
+      "attacker_killed": 0,
+      "defender_killed": 6
+    }
+  ],
+  "ordinary_android_update_and_attack": {
+    "before": {
+      "a": "663fdb9b334c40677fc64db1cae88fe097e8e764793ce0e45dd7616cd929860b",
+      "b": "8c9a1a22713d3d76385882ed1d677fa31fd4ec6083fadd707156c3ce6a06298e"
+    },
+    "v14_generations": {
+      "a": [
+        14,
+        33
+      ],
+      "b": [
+        14,
+        32
+      ]
+    },
+    "variants": {
+      "classic": {
+        "sha256": "391f4f1fead4499d5db17dd70d92f95f6801809d8fbf890cc67ee97b79e03ab9",
+        "hp_before": [
+          [
+            216,
+            216
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        "hp_after": [
+          [
+            195,
+            216
+          ],
+          [
+            50,
+            125
+          ]
+        ],
+        "preview": "守军会反击。双方按交火前的兵力计算，即使这次击灭守军，攻击方也会承受反击。",
+        "presentation": {
+          "sequence": 2,
+          "kind": "attack",
+          "source": 2544,
+          "target": 2464,
+          "actor": [
+            2544,
+            1,
+            0,
+            1,
+            3,
+            216,
+            216,
+            0,
+            0,
+            -1,
+            0,
+            2401,
+            0,
+            0,
+            0,
+            0,
+            0,
+            15,
+            0,
+            0,
+            0,
+            -1,
+            1,
+            0,
+            1,
+            0
+          ],
+          "receiver": [
+            2464,
+            1,
+            1,
+            2,
+            3,
+            125,
+            125,
+            3,
+            1,
+            -1,
+            0,
+            -1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            14,
+            0,
+            1,
+            0,
+            -1,
+            1,
+            0,
+            0,
+            0
+          ],
+          "counter": true,
+          "damage": [
+            [
+              2544,
+              21
+            ],
+            [
+              2464,
+              75
+            ]
+          ]
+        }
+      },
+      "revised": {
+        "sha256": "0461e0d91bd4c4c4aca1b974741dd98a2a9a05061baa0ce6ea016a013b3588e7",
+        "hp_before": [
+          [
+            216,
+            216
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        "hp_after": [
+          [
+            197,
+            216
+          ],
+          [
+            45,
+            125
+          ]
+        ],
+        "preview": "守军若存活，按受击后的兵力反击。反击后须等本国下次回合才能再次还击。",
+        "presentation": {
+          "sequence": 2,
+          "kind": "attack",
+          "source": 2544,
+          "target": 2464,
+          "actor": [
+            2544,
+            1,
+            0,
+            1,
+            3,
+            216,
+            216,
+            0,
+            0,
+            -1,
+            0,
+            2401,
+            0,
+            0,
+            0,
+            0,
+            0,
+            15,
+            0,
+            0,
+            0,
+            -1,
+            1,
+            0,
+            1,
+            0
+          ],
+          "receiver": [
+            2464,
+            1,
+            1,
+            2,
+            3,
+            125,
+            125,
+            3,
+            1,
+            -1,
+            0,
+            -1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            14,
+            0,
+            1,
+            0,
+            -1,
+            1,
+            0,
+            0,
+            0
+          ],
+          "survivorCounter": true,
+          "coordinatedStrike": false,
+          "entrenchedDefense": false,
+          "counter": true,
+          "damage": [
+            [
+              2464,
+              80
+            ],
+            [
+              2544,
+              19
+            ]
+          ]
+        }
+      }
+    },
+    "resumed_hit_and_second_round": "你的回合 第 2 回合 经济 97 工业 14 粮食补给 125 消耗 85"
+  },
+  "controlled_android_two_attacks": {
+    "locations": {
+      "first": 2784,
+      "second": 2863,
+      "target": 2783,
+      "attack_general": 2,
+      "defense_general": 7
+    },
+    "first_preview": "守军若存活，按受击后的兵力反击。反击后须等本国下次回合才能再次还击。\n攻击战术生效，夹击增伤25%。\n防御战术生效，守军减伤25%。",
+    "first_order": {
+      "sequence": 1,
+      "kind": "attack",
+      "source": 2784,
+      "target": 2783,
+      "actor": [
+        2784,
+        4,
+        0,
+        1,
+        0,
+        114,
+        114,
+        9,
+        0,
+        -1,
+        0,
+        2,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        -1,
+        1,
+        0,
+        0,
+        0
+      ],
+      "receiver": [
+        2783,
+        4,
+        1,
+        2,
+        0,
+        219,
+        219,
+        9,
+        0,
+        0,
+        6,
+        7,
+        1,
+        2,
+        0,
+        0,
+        0,
+        4,
+        2,
+        1,
+        0,
+        -1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "survivorCounter": true,
+      "coordinatedStrike": true,
+      "entrenchedDefense": true,
+      "counter": true,
+      "damage": [
+        [
+          2783,
+          23
+        ],
+        [
+          2784,
+          61
+        ]
+      ]
+    },
+    "after_restart_preview": "守军已用过反击。直到本国下次回合开始，后续攻击都不会遭到还击。\n防御战术生效，守军减伤25%。",
+    "next_order": {
+      "sequence": 1,
+      "kind": "attack",
+      "source": 2863,
+      "target": 2783,
+      "actor": [
+        2863,
+        4,
+        0,
+        1,
+        0,
+        60,
+        60,
+        6,
+        0,
+        -1,
+        0,
+        -1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        -1,
+        1,
+        0,
+        0,
+        0
+      ],
+      "receiver": [
+        2783,
+        4,
+        1,
+        2,
+        0,
+        196,
+        219,
+        9,
+        0,
+        0,
+        6,
+        7,
+        1,
+        2,
+        0,
+        0,
+        0,
+        4,
+        2,
+        1,
+        0,
+        -1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "survivorCounter": true,
+      "coordinatedStrike": false,
+      "entrenchedDefense": true,
+      "counter": false,
+      "damage": [
+        [
+          2783,
+          9
+        ]
+      ]
+    },
+    "controlled_fixture_sha256": "a5ef83998ebb3d173cd21bfddb823180b21790cd8c8cb2a48b354cbea485004b"
+  }
+}
