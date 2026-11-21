@@ -38,8 +38,21 @@ def run(executable, assets, directory):
                         landed = True
                         break
     with (directory/"cities.tsv").open(encoding="utf8") as stream:
-        captured = any(int(row["tile"]) == havana and row["new_seat"] == "1" and int(row["step"]) > 0
-                       for row in csv.DictReader(stream,delimiter="\t"))
+        transfers = list(csv.DictReader(stream,delimiter="\t"))
+    captured = any(int(row["tile"]) == havana and row["new_seat"] == "1" and int(row["step"]) > 0
+                   for row in transfers)
+    # Follow ownership through two complete opponent rounds, including captures reversed
+    # between round reports. In this opening France used to leave Ulm on its next order.
+    ulm = [row for row in transfers if row["tile"] == "6799"]
+    capture = next((r for r in ulm if r["previous_seat"] == "2" and r["new_seat"] == "0"),None)
+    if capture is None:
+        raise AssertionError("France never took the defended city of Ulm")
+    acquired = int(capture["round"])
+    observed = max(int(row["round"]) for row in rows)
+    lost = any(int(r["step"]) > int(capture["step"]) and int(r["round"]) <= acquired+2
+               and r["new_seat"] != "0" for r in ulm)
+    if observed <= acquired+2 or lost:
+        raise AssertionError("The French front failed to retain Ulm through the next two rounds")
     if not (landed and captured):
         raise AssertionError("The British Caribbean expedition failed to support a landing and take Havana")
     replay = [executable,"replay-observation",assets,directory]
