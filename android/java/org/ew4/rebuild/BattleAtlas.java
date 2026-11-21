@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.function.IntConsumer;
 import org.json.*;
 
-/** A read-only view of the current board. The only output is a camera destination. */
+/** Operations map for inspecting committed orders and choosing a focus on the live board. */
 final class BattleAtlas {
     private final Activity host;
     private final JSONObject book,commanders;
@@ -25,7 +25,8 @@ final class BattleAtlas {
     private Bitmap paper;
     private final float[] lon,lat;
     private final Button regions;
-    BattleAtlas(Activity host,JSONObject book,JSONObject commanders,Map<Integer,int[]> tiles,int player,int group,IntConsumer focus) throws Exception {
+    BattleAtlas(Activity host,JSONObject book,JSONObject commanders,Map<Integer,int[]> tiles,int player,int group,
+                JSONArray orders, JSONObject areaNames, IntConsumer focus, IntConsumer priority) throws Exception {
         this.host=host;this.book=book;this.commanders=commanders;this.tiles=tiles;this.player=player;this.group=group;this.focus=focus;
         JSONArray positions=book.getJSONArray("locations");
         lon=new float[positions.length()];lat=new float[positions.length()];
@@ -35,6 +36,44 @@ final class BattleAtlas {
         bar=new LinearLayout(host);bar.setBackgroundColor(FieldChrome.INK);body.addView(bar);
         regions=button(bar,"切换战区",true);regions.setContentDescription("切换战区");
         regions.setOnClickListener(v->choose());
+        if (orders != null && orders.length() > 0) {
+            Button reports = button(bar,"战区军情",true);
+            reports.setOnClickListener(v -> {
+                PopupMenu list = new PopupMenu(host,reports);
+                String[] missions = {"进军","防守","休整"};
+                for (int i=0; i<orders.length(); ++i) {
+                    JSONArray row = orders.optJSONArray(i);
+                    int target = row.optInt(2);
+                    String area = areaNames.optString(Integer.toString(target),"地块 "+target);
+                    String sector = book.optJSONArray("regions").optJSONObject(row.optInt(3)).optString("name");
+                    String label = row.optString(0)+" · "+sector+" · "+missions[row.optInt(1)]+" "+area+" · 第 "+row.optInt(4)+" 回合下令";
+                    list.getMenu().add(0,i,i,label);
+                }
+                list.setOnMenuItemClickListener(item -> {
+                    dialog.dismiss();
+                    focus.accept(orders.optJSONArray(item.getItemId()).optInt(2));
+                    return true;
+                });
+                list.show();
+            });
+        }
+        Button track = button(bar,"更换重点",true);
+        JSONArray localGoals = book.getJSONArray("goals").getJSONArray(player);
+        track.setOnClickListener(v -> {
+            PopupMenu choices = new PopupMenu(host, track);
+            for (int i=0; i<localGoals.length(); i++) {
+                JSONObject goal = localGoals.optJSONObject(i);
+                choices.getMenu().add(0, i+1, i, goal.optString("name"));
+            }
+            choices.getMenu().add(0, 0, localGoals.length(), "取消关注");
+            choices.setOnMenuItemClickListener(item -> {
+                int index = item.getItemId() - 1;
+                dialog.dismiss();
+                priority.accept(index < 0 ? -1 : localGoals.optJSONObject(index).optInt("tile",-1));
+                return true;
+            });
+            choices.show();
+        });
         button(bar,"定位战区",true).setOnClickListener(v->{dialog.dismiss();focus.accept(nearest(470,222));});
         button(bar,"返回战场",true).setOnClickListener(v->dialog.dismiss());
         chart=new Chart();chart.setContentDescription("战区态势图，轻点定位");body.addView(chart,new LinearLayout.LayoutParams(-1,0,1));

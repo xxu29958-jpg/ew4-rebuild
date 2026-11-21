@@ -42,6 +42,7 @@ add_library(ew4_rules STATIC
     src/rules/commander_assignment.cpp
     src/rules/commander_progression.cpp
     src/rules/headquarters.cpp
+    src/rules/ai_front.cpp
     src/rules/ai_plan.cpp
     src/rules/ai_execution.cpp
     src/rules/movement.cpp

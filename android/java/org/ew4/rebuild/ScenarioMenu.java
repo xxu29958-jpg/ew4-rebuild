@@ -500,14 +500,33 @@ final class ScenarioMenu extends Dialog {
     void worldCountries(WorldConquestMenu world, WorldConquestMenu.OpeningAction start,
                         Runnable loadWorld) throws JSONException {
         int[] selected = {0};
+        android.util.SparseIntArray priorities = new android.util.SparseIntArray();
         world.chart.reset();
-        begin("1805 世界征服", c -> world.draw(c,art,selected[0]), this::conquests,world.atlas);
+        begin("1805 世界征服", c -> world.draw(c,art,selected[0],priorities.get(selected[0],-1)), this::conquests,world.atlas);
         operationsChart(world.chart);
+        button("部署重点", new RectF(398,0,478,23),
+               c -> world.atlas.text(c,"部署重点",12,16,11.5f,WorldAtlasArt.PAPER,false), () -> {
+            try {
+                int seat = selected[0];
+                JSONArray goals = world.goals(seat);
+                String[] choices = new String[goals.length() + 1];
+                choices[0] = "从主力位置开始";
+                for (int i = 0; i < goals.length(); i++) {
+                    JSONObject goal = goals.getJSONObject(i);
+                    choices[i+1] = (goal.getBoolean("defend") ? "守住 " : "争夺 ") + goal.getString("name");
+                }
+                GameDialog.choices(getContext(), art, Math.min(page.getWidth()/640f, page.getHeight()/320f),
+                    "选择开局关注地点", choices, i -> {
+                        priorities.put(seat, i == 0 ? -1 : goals.optJSONObject(i-1).optInt("tile",-1));
+                        page.background.invalidate();
+                    });
+            } catch (JSONException e) { throw new IllegalStateException("读取战区目标失败", e); }
+        });
         button("读取世界征服",new RectF(540,0,640,23),world.atlas::load,loadWorld);
         button("战区目标",new RectF(480,298,560,320),c -> world.atlas.command(c,"战区目标",false),
-               () -> start.start(selected[0],false));
+               () -> start.start(selected[0],false,priorities.get(selected[0],-1)));
         button("开始征服",new RectF(560,298,640,320),c -> world.atlas.command(c,"全图征服",true),
-               () -> start.start(selected[0],true));
+               () -> start.start(selected[0],true,priorities.get(selected[0],-1)));
         JSONArray names = new JSONArray();
         for (int i=0; i<world.openings.length(); i++)
             names.put(world.openings.getJSONObject(i).getString("label").split(" · ")[0]);

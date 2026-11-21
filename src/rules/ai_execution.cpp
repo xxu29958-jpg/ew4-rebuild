@@ -1,4 +1,5 @@
 #include "rules/ai_execution.hpp"
+#include "rules/ai_front.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/ai_combat_forecast.hpp"
 
@@ -126,6 +127,7 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
         }
     }
 
+    if (policy == AiPolicy::enhanced) review_front(position,definitions,battle,cursor.current_country);
     result.plan = plan_ai_action(position, definitions, battle, cursor.current_country, bounds, platform, policy);
     if (!result.plan) {
         advance();

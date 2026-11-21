@@ -1,6 +1,7 @@
 """Move Nelson in the British 1805 opening, save, and cold-resume on a fresh AVD."""
 import hashlib
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -8,7 +9,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 PACKAGE = "org.ew4.rebuild"
-HUD = "第 1 回合 大不列颠 金币 260 工业 115 粮食 400 玩家回合"
+HUD = "第 1 回合 大不列颠 金币 260 工业 115 粮食 400 玩家回合 重点 加的斯 · 敌军控制"
 
 
 def verify(serial, apk, evidence):
@@ -40,7 +41,8 @@ def verify(serial, apk, evidence):
                 controls = dict(visible)
                 if "继续回合" in controls:
                     notice = "你的回合 第 1 回合 经济 260 工业 115 粮食补给 400 消耗 0"
-                    if notice not in controls:
+                    objective = next((s for s in controls if re.fullmatch(r"争夺目标 · 我方阵营 [1-9]\d*   敌方阵营 [1-9]\d*",s)),None)
+                    if notice not in controls or not objective:
                         raise RuntimeError(f"Unexpected round notice: {list(controls)}")
                     if controls["继续回合"].get("enabled") == "true":
                         if notice_tapped:
@@ -70,6 +72,23 @@ def verify(serial, apk, evidence):
             raise RuntimeError(f"Cannot tap {label!r} with empty bounds {node.attrib['bounds']}")
         adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
+    def world_slots():
+        directory = "files/independent-saves"
+        names = adb("shell","run-as",PACKAGE,"ls",directory).decode().splitlines()
+        return {s.strip() for s in names if re.fullmatch(r"world1805-v3\.btl-\d+", s.strip())}
+
+    def snapshot_save(slot, name):
+        directory = "files/independent-saves/" + slot
+        files = adb("shell","run-as",PACKAGE,"ls",directory).decode().split()
+        copies = []
+        for bank in ("slot-a.ew4save","slot-b.ew4save"):
+            if bank in files:
+                data = adb("exec-out","run-as",PACKAGE,"cat",directory+"/"+bank)
+                copies.append((struct.unpack_from("<Q",data,12)[0],data))
+        if not copies:
+            raise RuntimeError("The world save has no committed bank")
+        (evidence/(name+".ew4save")).write_bytes(max(copies,key=lambda entry:entry[0])[1])
+
     def enter_world():
         adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
         first = wait("1805 全球征服", "进入主菜单")
@@ -93,10 +112,18 @@ def verify(serial, apk, evidence):
     activity = adb("shell", "cmd", "package", "resolve-activity", "--brief", PACKAGE).decode()
     if PACKAGE + "/.MainActivity" not in activity:
         raise RuntimeError("Installed APK has no launchable MainActivity: " + activity)
+    adb("shell","am","force-stop",PACKAGE)
     enter_world()
+    previous_slots = world_slots()
     tap(wait("英国"))
+    tap(wait("部署重点"))
+    tap(wait("争夺 加的斯"))
     tap(wait("战区目标"))
     verify_field("opening")
+    created = world_slots() - previous_slots
+    if len(created) != 1:
+        raise RuntimeError(f"Expected one new British campaign, observed {created}")
+    slot = created.pop()
     # This move distinguishes a restored save from a fresh British opening with the same treasury.
     moved_ship = "地块 13685 海军 兵力 306/306 移动 0 士气 0 纳尔逊 国家 1"
     vacated_sea = "地块 13686 空地 国家 -1"
@@ -108,6 +135,7 @@ def verify(serial, apk, evidence):
     tap(wait("暂停"), back_if_clipped=True)
     tap(wait("保存"))
     wait("已保存", "从世界征服入口可以继续这盘棋。")
+    snapshot_save(slot,"saved")
     adb("shell", "am", "force-stop", PACKAGE)
     enter_world()
     tap(wait("读取世界征服"))
@@ -115,6 +143,7 @@ def verify(serial, apk, evidence):
     verify_field("resumed")
     wait(moved_ship, prefix=True)
     wait(vacated_sea, prefix=True)
+    snapshot_save(slot,"loaded")
     print("after cold resume:", moved_ship, flush=True)
 
 

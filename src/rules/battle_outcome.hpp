@@ -46,8 +46,16 @@ struct BattleRulesContext {
     std::vector<TriggerEventSnapshot> events{};
     std::int32_t collected_medals = 0; // Original CollectMedal battle property.
     std::vector<TavernSnapshot> taverns{};
+    std::vector<int> command_centers{}; // Tactical map cells in operations-atlas order.
 };
 bool country_is_defeated(const CombatSnapshot& position, std::int32_t country);
+struct BattleStanding {
+    int player_group = 0, local_group = 0;
+    int human_total = 0, ai_total = 0;
+    std::array<int,4> human{}, ai{}, objectives{};
+    int opponents(const std::array<int,4>& counts, int group) const;
+};
+BattleStanding battle_standing(const CombatSnapshot& position);
 std::int32_t country_objective_count(const CombatSnapshot& position, std::int32_t country);
 struct CountryDefeatResult {
     std::vector<std::int32_t> removed_units{};

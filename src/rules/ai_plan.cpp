@@ -1,4 +1,5 @@
 #include "rules/ai_plan.hpp"
+#include "rules/ai_front.hpp"
 #include "rules/ai_engagement.hpp"
 #include "rules/card_action.hpp"
 #include "rules/commander_assignment.hpp"
@@ -39,17 +40,25 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                                    PlatformRandom& random, AiPolicy policy) {
     if (!position.countries.contains(country) || country_is_defeated(position, country)) return {};
     const bool enhanced = uses_enhanced_ai(policy, battle.game_mode);
+    const auto& order = position.countries.at(country).front;
+    const bool directing = policy == AiPolicy::enhanced && !battle.command_centers.empty() && order.target >= 0;
+    if (directing)
+        if (auto purchase = front_recruitment(position,definitions,country,order)) return purchase;
     if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
         if (!enhanced) return plan;
-        if (plan->kind == AiPlanKind::move_card) {
-            if (!reserve_ai_garrison(position, definitions, plan->source)) return plan;
-        } else if (can_play_card(position, definitions, country, plan->card, plan->intermediate)) return plan;
+        const bool protect_budget = directing && (order.mission == FrontMission::regroup ||
+            (position.grid.distance(plan->intermediate,order.target) > 12 && plan->card < 44));
+        if (!protect_budget) {
+            if (plan->kind == AiPlanKind::move_card) {
+                if (!reserve_ai_garrison(position, definitions, plan->source)) return plan;
+            } else if (can_play_card(position, definitions, country, plan->card, plan->intermediate)) return plan;
+        }
     }
     if (auto plan = plan_ai_commander(position, definitions, battle, country)) return plan;
     if (enhanced) {
         const auto unit = first_ai_unit(position, country);
         if (!unit) return {};
-        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit)) return plan;
+        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, directing ? &order : nullptr)) return plan;
     }
     auto strategic = plan_ai_unit(position, definitions, country, bounds, random);
     if (enhanced && strategic && strategic->kind == AiPlanKind::move_card &&

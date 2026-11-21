@@ -18,7 +18,13 @@ ATTR = "{"+ANDROID_NS+"}"
 
 def digest_files():
     files = sorted(SOURCES.glob("*.svg")) + [ROOT/name for name in PREVIEWS]
-    return {path.relative_to(ROOT).as_posix():hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
+    digests = {}
+    for path in files:
+        data = path.read_bytes()
+        if path.suffix == ".svg":
+            data = data.replace(b"\r\n", b"\n")
+        digests[path.relative_to(ROOT).as_posix()] = hashlib.sha256(data).hexdigest()
+    return digests
 
 
 def verify_print():

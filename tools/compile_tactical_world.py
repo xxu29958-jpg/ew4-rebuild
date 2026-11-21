@@ -260,6 +260,9 @@ def compile_world(source, geography, target):
                            site_owner, names, settlements, anchor, adjacent, ocean)
     directory = target/"global"
     directory.mkdir()
+    from operation_theatres import THEATRES
+    centers = [anchor(lon, lat) for _, lon, lat, _ in THEATRES.values()]
+    (directory/"command-centers.txt").write_text(" ".join(map(str, centers))+"\n",encoding="ascii")
     render_overview(geography.with_name("global_relief_768x384.png"),directory/"overview.png",
                     (WIDTH,HEIGHT),owners,TAGS,projection)
     render_coast(directory/"coast.png", WIDTH, HEIGHT, terrain)
@@ -284,7 +287,7 @@ def compile_world(source, geography, target):
         starts[player]["seas"] = [[name,*chart_point(lon,lat)]
                                  for name,lon,lat in (("大西洋",-23,-18),("印度洋",72,-25),
                                                       ("太平洋",-129,-16))]
-        starts[player]["objectives"] = [{"name": name, "point": exact_points.get(name,marker(site_ids[name])), "defend": name in defend}
+        starts[player]["objectives"] = [{"name": name, "tile": site_ids[name], "point": exact_points.get(name,marker(site_ids[name])), "defend": name in defend}
                                        for name in (*defend, *capture)]
         flags = {site_ids[name] for name in (*defend, *capture)}
         group = COUNTRIES[player][1]

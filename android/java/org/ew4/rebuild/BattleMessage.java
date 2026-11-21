@@ -24,6 +24,15 @@ final class BattleMessage extends Dialog {
     void draw(Canvas canvas) throws Exception;
   }
 
+  static String mission(JSONObject state) {
+    JSONObject report = state.optJSONObject("battleReport");
+    if (report == null || !report.has("enemyCountries")) return "";
+    if (report.optInt("mode") == 3 || report.optInt("victoryMode") != 0)
+      return "消灭敌对国家 · 剩余 " + report.optInt("enemyCountries") + " 国";
+    return "争夺目标 · 我方阵营 " + report.optInt("alliedObjectives")
+        + "   敌方阵营 " + report.optInt("enemyObjectives");
+  }
+
   BattleMessage(MainActivity owner, BattlefieldArt art, float scale,
                 JSONObject state, IntFunction<String> commanderName,
                 String battleName, Runnable proceed, Runnable exit)
@@ -52,7 +61,10 @@ final class BattleMessage extends Dialog {
                            : "form_roundturn";
     JSONObject layout = art.battleMessageForm(form).getJSONObject("attributes");
     width = layout.getInt("w");
-    height = layout.getInt("h");
+    String mission = talk || elimination ? "" : mission(state);
+    String priority = state.optString("priorityStatus");
+    int footer = mission.isEmpty() ? 0 : priority.isEmpty() ? 20 : 38;
+    height = layout.getInt("h") + footer;
     requestWindowFeature(Window.FEATURE_NO_TITLE);
     getWindow().setBackgroundDrawableResource(android.R.color.transparent);
     if (talk) {
@@ -100,6 +112,15 @@ final class BattleMessage extends Dialog {
         else
           drawRound(c);
       }, null);
+      if (footer > 0) {
+        add(mission, 4, height-footer, width-8, 18,
+            c -> centered(c,"font_text_2",mission,0,1,width-8,Color.DKGRAY), null);
+        if (!priority.isEmpty()) {
+          String tracked = "重点 " + priority;
+          add(tracked,4,height-20,width-8,18,
+              c -> centered(c,"font_text_2",tracked,0,1,width-8,Color.DKGRAY),null);
+        }
+      }
       if (result) {
         boolean won = state.optInt("ended") == 1;
         button(won ? "继续战役" : "重新开始战役", won ? "继续" : "重新开始",
@@ -166,8 +187,9 @@ final class BattleMessage extends Dialog {
     line(c, 3, 167, 314, 1);
     for (int x : new int[] {4, 111, 217})
       line(c, x, 45, x == 111 ? 97 : 100, 1);
-    centered(c, "font_text_2", "经济", 4, 30, 100, Color.DKGRAY);
-    centered(c, "font_text_2", "粮食补给", 217, 30, 100, Color.DKGRAY);
+    boolean opening = state.getInt("round") == 1;
+    centered(c, "font_text_2", opening ? "开局储备" : "本轮收入", 4, 30, 100, Color.DKGRAY);
+    centered(c, "font_text_2", opening ? "开局粮食" : "粮食补给", 217, 30, 100, Color.DKGRAY);
     boolean campaign = report.optInt("mode") == 1;
     centered(c, "font_text_2", "回合", 111, 30, campaign ? 56 : 97,
              Color.DKGRAY);

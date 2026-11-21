@@ -152,6 +152,17 @@ struct CombatUnitSnapshot {
     // Retired version-10 action flags are consumed by the save codec.
 };
 
+enum class FrontMission { advance, defend, regroup };
+struct FrontOrder {
+    bool operator==(const FrontOrder&) const = default;
+    FrontMission mission = FrontMission::advance;
+    int target = -1;
+    int sector = -1;
+    int issued_round = 0;
+    int reviewed_round = 0;
+    int approach = -1; // Best distance by a unit able to occupy the objective.
+    int stalled = 0;
+};
 struct CombatCountrySnapshot {
     bool operator==(const CombatCountrySnapshot&) const = default;
     // Original country +0 / serialized country +16. Several distinct countries
@@ -195,6 +206,7 @@ struct CombatCountrySnapshot {
     std::optional<std::int32_t> headquarters_deployment_capacity{6};
     // Actual food debited (after income and limited by stock) on the last turn start.
     std::optional<int> last_food_paid{};
+    FrontOrder front{};
 };
 struct ConstructionSnapshot {
     bool operator==(const ConstructionSnapshot&) const = default;

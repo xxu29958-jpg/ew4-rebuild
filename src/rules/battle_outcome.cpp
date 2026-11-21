@@ -63,62 +63,62 @@ CountryDefeatResult transfer_defeated_country(CombatSnapshot& position, int coun
     position = std::move(next);
     return result;
 }
-bool refresh_battle_result(const CombatSnapshot& position, BattleRulesContext& context) {
+int BattleStanding::opponents(const std::array<int,4>& counts, int group) const {
+    int total = 0;
+    for (int side = 1; side <= 3; ++side)
+        if (side != group) total += counts[side];
+    return total;
+}
+
+BattleStanding battle_standing(const CombatSnapshot& position) {
     validate_territory_order(position);
-    const auto finish = [&](bool won) {
-        context.player_won = won;
-        return true;
-    };
-    if ((context.game_mode == 1 || context.game_mode == 2) && context.round > context.round_limit) {
-        return finish(false);
-    }
-    std::array<int,4> human{}, ai{}, goals{};
-    int human_total = 0;
-    int ai_total = 0;
-    int last_human_group = 0;
-    int local_group = 0;
+    BattleStanding standing;
     // Country IDs are record ordinals; do not reorder by relationship group.
     for (const auto& [id,country] : position.countries) {
         (void)id;
         const int group = country.relationship_group;
         const bool alive = !defeated(position, country);
         if (!country.ai_controlled) {
-            last_human_group = group; // Includes eliminated human countries.
-            if (context.game_mode == 3 && country.local_player) local_group = group;
-            if (alive) ++human_total;
+            standing.player_group = group; // Includes eliminated human countries.
+            if (country.local_player) standing.local_group = group;
+            if (alive) ++standing.human_total;
         } else if (alive) {
-            ++ai_total;
+            ++standing.ai_total;
         }
         if (alive && group >= 1 && group <= 3) {
             const auto index = static_cast<std::size_t>(group);
-            if (country.ai_controlled) ++ai[index];
-            else ++human[index];
-            goals[index] += objectives(position, country);
+            if (country.ai_controlled) ++standing.ai[index];
+            else ++standing.human[index];
+            standing.objectives[index] += objectives(position, country);
         }
     }
+    return standing;
+}
+bool refresh_battle_result(const CombatSnapshot& position, BattleRulesContext& context) {
+    const auto finish = [&](bool won) {
+        context.player_won = won;
+        return true;
+    };
+    if ((context.game_mode == 1 || context.game_mode == 2) && context.round > context.round_limit) {
+        validate_territory_order(position);
+        return finish(false);
+    }
+    const auto standing = battle_standing(position);
     if (context.game_mode == 3) {
+        const int local_group = standing.local_group;
         if (local_group < 1 || local_group > 3) return finish(false);
-        if (human[static_cast<std::size_t>(local_group)] == 0) return finish(false);
-        for (int group = 1; group <= 3; ++group) {
-            if (group != local_group && human[static_cast<std::size_t>(group)] > 0) return false;
-        }
+        if (standing.human[local_group] == 0) return finish(false);
+        if (standing.opponents(standing.human, local_group) > 0) return false;
         return finish(true);
     }
-    if (human_total == 0) return finish(false);
-    if (ai_total == 0) return finish(true);
+    if (standing.human_total == 0) return finish(false);
+    if (standing.ai_total == 0) return finish(true);
+    const int last_human_group = standing.player_group;
     if (last_human_group < 1 || last_human_group > 3) return false;
-    int opposing_ai = 0;
-    int opposing_goals = 0;
-    for (int group = 1; group <= 3; ++group) {
-        if (group != last_human_group) {
-            opposing_ai += ai[static_cast<std::size_t>(group)];
-            opposing_goals += goals[static_cast<std::size_t>(group)];
-        }
-    }
-    if (opposing_ai == 0) return finish(true);
+    if (standing.opponents(standing.ai,last_human_group) == 0) return finish(true);
     if (context.victory_mode != 0) return false;
-    if (opposing_goals == 0) return finish(true);
-    if (goals[static_cast<std::size_t>(last_human_group)] == 0) return finish(false);
+    if (standing.opponents(standing.objectives,last_human_group) == 0) return finish(true);
+    if (standing.objectives[last_human_group] == 0) return finish(false);
     return false;
 }
 } // namespace ew4::rules

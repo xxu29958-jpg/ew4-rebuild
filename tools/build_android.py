@@ -138,7 +138,7 @@ if args.art_production:
     artwork_receipt = stage_artwork(args.art_production, args.art_manifest, assets/'artwork')
     presentation.update({'artwork/' + name: digest for name, digest in artwork_receipt['files'].items()})
 
-world_files = {WORLD_SCENARIO, 'global/settlements.json', 'global/map-credits.txt', 'global/landscape.png', 'global/world1805.bin', 'global/opening.json', 'global/overview.png', 'global/coast.png', 'global/territories.png'}
+world_files = {WORLD_SCENARIO, 'global/settlements.json', 'global/map-credits.txt', 'global/landscape.png', 'global/world1805.bin', 'global/opening.json', 'global/command-centers.txt', 'global/overview.png', 'global/coast.png', 'global/territories.png'}
 if args.with_global_expansion:
     from operation_theatres import THEATRES
     from world_tactical_1805 import COUNTRIES

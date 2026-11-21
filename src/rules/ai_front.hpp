@@ -1,0 +1,10 @@
+#pragma once
+#include "rules/ai_tactics.hpp"
+#include "rules/battle_outcome.hpp"
+
+namespace ew4::rules {
+void review_front(CombatSnapshot& board, const CombatDefinitions& definitions,
+                  const BattleRulesContext& battle, int country);
+std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const CombatDefinitions& definitions,
+                                        int country, const FrontOrder& order);
+} // namespace ew4::rules

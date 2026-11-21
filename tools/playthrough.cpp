@@ -1,6 +1,8 @@
 #include "content/combat_catalog.hpp"
 #include "content/scenario_map.hpp"
 #include "file_bytes.hpp"
+#include "duel_record.hpp"
+#include "rules/ai_front.hpp"
 #include "persistence/game_save.hpp"
 #include "rules/commander_assignment.hpp"
 #include "runtime/battle_messages.hpp"
@@ -49,6 +51,7 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
         auto &unit = planning.position.tiles.at(tile).unit;
         if (unit) { unit->movement = 0; unit->attack_blocked = true; }
     }
+    if (policy == AiPolicy::enhanced) review_front(planning.position,defs,planning.battle,country);
     // AI tavern admission intentionally ignores the human medal price. Advice
     // must instead select an offer the player can actually buy at this moment.
     for (auto &tavern : planning.battle.taverns) {
@@ -138,23 +141,14 @@ void print_advice(const Advice &advice, const std::set<int> &ignored) {
 }
 void computer_step(runtime::GameState &game, const CombatDefinitions &defs, AiPolicy policy = AiPolicy::enhanced) {
     if (runtime::present_country_elimination(game)) return;
-    if (game.ai.submitted) {
-        const auto result = settle_ai_command(game.position, defs, game.battle, game.turn,
-            game.headquarters, game.ai, game.battle_random, game.platform_random);
-        if (const auto *move = std::get_if<MovementResult>(&result.action))
-            runtime::present_action_dialogue(game, defs, *move);
-        if (const auto *attack = std::get_if<AttackResult>(&result.action))
-            runtime::present_action_dialogue(game, defs, *attack);
-    } else {
-        advance_ai_tick(game.position, defs, game.battle, game.turn, game.headquarters,
-            game.ai, game.bounds, game.battle_random, game.platform_random, false, policy);
-    }
+    runtime::advance_computer_play(game, defs, policy);
 }
 
 AiPolicy read_policy(std::string_view value) {
     if (value == "classic") return AiPolicy::classic;
     if (value == "enhanced") return AiPolicy::enhanced;
-    throw std::invalid_argument("Use classic or enhanced for the AI policy");
+    if (value == "local") return AiPolicy::local;
+    throw std::invalid_argument("Use classic, local or enhanced for the AI policy");
 }
 
 BattleRuleset read_ruleset(std::string_view value) {
@@ -165,21 +159,41 @@ BattleRuleset read_ruleset(std::string_view value) {
 
 void duel(const fs::path& assets, const content::CombatCatalog& catalog, const std::string& scenario,
           int human_country, std::uint32_t seed, AiPolicy human_policy, AiPolicy opposition, BattleRuleset ruleset,
-          bool world_domination) {
+          bool world_domination, const fs::path& directory = {}, int limit = 0) {
     auto battle = content::load_scenario_setup(scenario,human_country,[&](const auto& file){return tools::read_file(assets/file);});
     if (world_domination) content::set_world_domination(battle);
     const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(scenario, battle.header)));
     const int mode = scenario == content::world_conquest_file || scenario.starts_with("conquest") ? 2 : 1;
     auto game = runtime::new_game(battle, world, catalog, text(assets / "content-id.txt"), mode, human_country, seed,
                                   nullptr, ruleset);
+    if (scenario == content::world_conquest_file) {
+        runtime::prepare_world_command(game,text(assets/"global/command-centers.txt"));
+        runtime::prepare_battle_entry_random(game);
+        runtime::select_battle_music(game);
+    }
     const auto human = std::find_if(game.position.countries.begin(), game.position.countries.end(),
         [](const auto& entry) { return !entry.second.ai_controlled; });
     require(human != game.position.countries.end(), "Duel needs one playable country");
     const int friendly_group = human->second.relationship_group;
     PlatformRandom advisor(seed);
     std::set<int> ignored;
-    int steps = 0;
-    while (!game.battle.player_won) {
+    std::optional<tools::DuelRecord> record;
+    if (!directory.empty()) {
+        record.emplace(directory, scenario, human_country, seed,
+                       human_policy == AiPolicy::local ? "local" : human_policy == AiPolicy::enhanced ? "enhanced" : "classic",
+                       opposition == AiPolicy::local ? "local" : opposition == AiPolicy::enhanced ? "enhanced" : "classic", world_domination,
+                       ruleset == BattleRuleset::steady, limit, game.content_id);
+        record->checkpoint(game,catalog.definitions,"initial.ew4save");
+        record->snapshot(game,catalog.definitions);
+    }
+    int steps = 0, observed_round = game.battle.round;
+    try {
+    while (!game.battle.player_won && (!record || game.battle.round <= limit)) {
+        if (record && game.battle.round != observed_round) {
+            record->finish_round(observed_round);
+            record->snapshot(game,catalog.definitions);
+            observed_round = game.battle.round;
+        }
         require(++steps <= 1000000, "Duel did not finish");
         if (game.turn.prompt != TurnPrompt::none) {
             acknowledge_turn_prompt(game.position, catalog.definitions, game.battle, game.turn, game.battle_random);
@@ -188,15 +202,106 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
         if (runtime::present_country_elimination(game)) continue;
         const auto& current = game.position.countries.at(game.turn.current_country);
         if (current.ai_controlled) {
-            computer_step(game, catalog.definitions, current.relationship_group == friendly_group ? human_policy : opposition);
+            const auto start = tools::DuelRecord::Clock::now();
+            const bool planning = !game.ai.submitted;
+            const auto tick = runtime::advance_computer_play(game, catalog.definitions,
+                current.relationship_group == friendly_group ? human_policy : opposition);
+            if (record) {
+                record->timed(planning,start);
+                if (tick.action) {
+                    const auto& c = tick.action->command;
+                    record->command(steps,game.battle.round,c.country,std::to_string(static_cast<int>(c.kind)),
+                                    c.source,c.target,c.card,c.offer);
+                }
+            }
         } else {
             const auto action = advise(game, catalog.definitions, ignored, &advisor, human_policy);
+            if (record) record->command(steps,game.battle.round,game.turn.current_country,action.kind,
+                                        action.source,action.target,action.card,action.offer);
             apply(game, catalog.definitions, action);
             if (action.kind == "end") ignored.clear();
         }
     }
-    std::cout << "{\"player_won\":" << (*game.battle.player_won ? "true" : "false")
+    } catch (const std::exception& error) {
+        if (record) {
+            std::ostringstream reason;
+            reason << error.what() << " at step " << steps << " round " << game.battle.round
+                   << " country " << game.turn.current_country;
+            if (game.ai.submitted) {
+                const auto& c = *game.ai.submitted;
+                reason << " pending " << static_cast<int>(c.kind) << " source " << c.source
+                       << " target " << c.target << " card " << c.card;
+            }
+            record->failure(reason.str());
+            record->checkpoint(game,catalog.definitions,"failure.ew4save");
+        }
+        throw;
+    }
+    if (record) {
+        record->finish_round(observed_round);
+        record->snapshot(game,catalog.definitions);
+        record->checkpoint(game,catalog.definitions,"final.ew4save");
+        record->complete(steps);
+    }
+    std::cout << "{\"player_won\":" << (game.battle.player_won ? (*game.battle.player_won ? "true" : "false") : "null")
               << ",\"round\":" << game.battle.round << ",\"steps\":" << steps << "}\n";
+}
+// Replay committed human commands from the initial save. The enemy planner must
+// independently reproduce each command and both random streams in the final save.
+void replay_observation(const fs::path& assets, const content::CombatCatalog& catalog, const fs::path& folder) {
+    const auto pack = text(assets/"content-id.txt");
+    const auto& defs = catalog.definitions;
+    auto game = persistence::decode_game_save(tools::read_file(folder/"initial.ew4save"),pack,defs).state;
+    const auto expected = persistence::decode_game_save(tools::read_file(folder/"final.ew4save"),pack,defs).state;
+    std::ifstream meta(folder/"experiment.tsv"), actions(folder/"commands.tsv");
+    std::string header, scenario, home, away;
+    unsigned seed;
+    int seat;
+    require(bool(std::getline(meta,header)) && bool(meta>>scenario>>seat>>seed>>home>>away),"Invalid experiment");
+    const auto home_policy = read_policy(home), away_policy = read_policy(away);
+    const int side = game.position.countries.at(seat).relationship_group;
+    require(bool(std::getline(actions,header)), "Missing command log");
+    int step=0, round=0, country=-1;
+    Advice command;
+    const auto next = [&]() {
+        std::string line;
+        if (!std::getline(actions,line)) return false;
+        std::istringstream row(line);
+        require(bool(row >> step >> round >> country >> command.kind >> command.source >> command.target
+                         >> command.card >> command.offer),"Invalid recorded command");
+        return true;
+    };
+    bool has = next();
+    const int total = std::stoi(text(folder/"steps.txt"));
+    require(total >= 0 && total <= 1000000,"Invalid step count");
+    for (int i=1; i<=total; ++i) {
+        const bool recorded = has && step == i;
+        require(!has || step>=i,"Recorded command order changed");
+        if (recorded)
+            require(round==game.battle.round && country==game.turn.current_country,"Command turn mismatch");
+        if (game.turn.prompt != TurnPrompt::none) {
+            require(!recorded,"Unexpected command during a prompt");
+            acknowledge_turn_prompt(game.position,defs,game.battle,game.turn,game.battle_random);
+        } else if (runtime::present_country_elimination(game)) {
+            require(!recorded,"Unexpected command during an elimination");
+        } else if (game.position.countries.at(game.turn.current_country).ai_controlled) {
+            const int group = game.position.countries.at(game.turn.current_country).relationship_group;
+            const auto tick = runtime::advance_computer_play(game,defs,group==side ? home_policy : away_policy);
+            require(tick.action.has_value()==recorded,"AI settlement timing differs");
+            if (tick.action) {
+                const auto& c = tick.action->command;
+                require(command.kind==std::to_string(static_cast<int>(c.kind)) && command.source==c.source &&
+                        command.target==c.target && command.card==c.card && command.offer==c.offer,
+                        "AI command differs from recorded play");
+            }
+        } else {
+            require(recorded,"Missing player command");
+            apply(game,defs,command);
+        }
+        if (recorded) has = next();
+    }
+    require(!has && game==expected,"Replayed authoritative state or random streams differ");
+    std::cout << "Replayed " << total << " steps, complete state and both random streams match\n";
 }
 } // namespace
 
@@ -207,6 +312,32 @@ int main(int argc, char **argv) {
         const fs::path assets = argv[2];
         std::istringstream input(text(assets / "combat-catalog.txt"));
         const auto catalog = content::read_combat_catalog(input);
+        if (mode == "compare-world-saves") {
+            require(argc == 5,"compare-world-saves assets before.ew4save after.ew4save");
+            const auto pack = text(assets/"content-id.txt");
+            const auto before = persistence::decode_game_save(tools::read_file(argv[3]),pack,catalog.definitions);
+            const auto after = persistence::decode_game_save(tools::read_file(argv[4]),pack,catalog.definitions);
+            require(after.generation > before.generation,"Expected a newly written resume generation");
+            require(before.state == after.state,"World state, pending command or random stream changed on resume");
+            std::cout << "Restored board, resources, theater orders, command queue and both random streams match\n";
+            return 0;
+        }
+        if (mode == "replay-observation") {
+            require(argc == 4,"replay-observation assets experiment-directory");
+            replay_observation(assets,catalog,argv[3]);
+            return 0;
+        }
+        if (mode == "observe") {
+            require(argc == 12, "observe assets scenario country seed player-policy enemy-policy rules objectives|domination rounds new-directory");
+            const std::string victory = argv[9];
+            require(victory == "objectives" || victory == "domination", "Unknown victory mode");
+            const auto seed = std::stoull(argv[5]);
+            const int limit = std::stoi(argv[10]);
+            require(seed <= UINT32_MAX && limit >= 1, "Expected uint32 seed and positive round count");
+            duel(assets,catalog,argv[3],std::stoi(argv[4]),static_cast<std::uint32_t>(seed),read_policy(argv[6]),
+                 read_policy(argv[7]),read_ruleset(argv[8]),victory=="domination",argv[11],limit);
+            return 0;
+        }
         if (mode == "duel") {
             require(argc >= 8 && argc <= 10, "Expected scenario, country, seed, both AI policies, optional classic/steady rules and optional domination");
             const auto edition = argc >= 9 ? read_ruleset(argv[8]) : BattleRuleset::steady;

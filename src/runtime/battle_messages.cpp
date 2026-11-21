@@ -77,4 +77,19 @@ void present_action_dialogue(GameState &state,
   }
   if (result.diplomacy_quote) request(state, definitions, *result.diplomacy_quote);
 }
+rules::AiTickResult advance_computer_play(GameState& game, const rules::CombatDefinitions& definitions,
+                                         rules::AiPolicy policy) {
+    if (!game.ai.submitted)
+        return rules::advance_ai_tick(game.position, definitions, game.battle, game.turn, game.headquarters,
+                                      game.ai, game.bounds, game.battle_random, game.platform_random, false, policy);
+    rules::AiTickResult tick;
+    tick.status = rules::AiTickStatus::executed;
+    tick.action = rules::settle_ai_command(game.position, definitions, game.battle, game.turn,
+                                           game.headquarters, game.ai, game.battle_random, game.platform_random);
+    if (auto move = std::get_if<rules::MovementResult>(&tick.action->action))
+        present_action_dialogue(game, definitions, *move);
+    if (auto attack = std::get_if<rules::AttackResult>(&tick.action->action))
+        present_action_dialogue(game, definitions, *attack);
+    return tick;
+}
 } // namespace ew4::runtime

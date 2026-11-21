@@ -592,7 +592,10 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             if (game || career)
                 persist();
             fs::create_directories(saves / slot);
-            if (is_world) runtime::prepare_battle_entry_random(next);
+            if (is_world) {
+                runtime::prepare_world_command(next, asset_text("global/command-centers.txt"));
+                runtime::prepare_battle_entry_random(next);
+            }
             const auto music = runtime::select_battle_music(next);
             const auto written = persistence::save_game(saves / slot, next, catalog.definitions, 0);
             game = std::move(next);
@@ -799,9 +802,16 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
                                                                       : "没有可恢复进度");
         auto candidate = std::move(loaded.saved->state);
         restore_battle_content(candidate, name);
-        runtime::prepare_battle_entry_random(candidate);
-        runtime::restore_battle_entry_units(candidate, catalog.definitions);
-        const auto music = runtime::select_battle_music(candidate);
+        std::string music;
+        if (name.starts_with(std::string(world_conquest_file) + "-")) {
+            if (candidate.battle.command_centers.empty())
+                runtime::prepare_world_command(candidate,asset_text("global/command-centers.txt"));
+            music = runtime::resumed_world_music(candidate);
+        } else {
+            runtime::prepare_battle_entry_random(candidate);
+            runtime::restore_battle_entry_units(candidate, catalog.definitions);
+            music = runtime::select_battle_music(candidate);
+        }
         const auto written = persistence::save_game(saves / name, candidate, catalog.definitions,
                                                     loaded.saved->generation, {}, loaded.saved->viewport);
         game = std::move(candidate);
@@ -951,30 +961,25 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeAct
             if (human())
                 return;
             movement_undo.reset();
+            std::optional<VisualActors> actors;
             if (s.ai.submitted) {
-                const auto command = *s.ai.submitted;
-                const auto actors =
-                    capture_actors(s, command.source, command.target, command.kind == AiCommandKind::attack || command.kind == AiCommandKind::steady_attack);
-                const auto settled = settle_ai_command(s.position, catalog.definitions, s.battle, s.turn,
-                                                       s.headquarters, s.ai, s.battle_random, s.platform_random);
-                if (const auto *move = std::get_if<MovementResult>(&settled.action)) {
-                    runtime::present_action_dialogue(s, catalog.definitions, *move);
-                    present_movement(actors, *move);
-                } else if (const auto *attack = std::get_if<AttackResult>(&settled.action)) {
-                    runtime::present_action_dialogue(s, catalog.definitions, *attack);
-                    present_attack(actors, *attack);
-                }
-                if (const auto *purchase = std::get_if<CardPurchaseResult>(&settled.action);
-                    purchase && !purchase->purchased) {
+                const auto& command = *s.ai.submitted;
+                if (command.kind == AiCommandKind::move || command.kind == AiCommandKind::attack ||
+                    command.kind == AiCommandKind::steady_attack)
+                    actors = capture_actors(s, command.source, command.target, command.kind != AiCommandKind::move);
+            }
+            auto tick = runtime::advance_computer_play(s, catalog.definitions,
+                value == 1 ? AiPolicy::enhanced : AiPolicy::classic);
+            if (tick.action) {
+                const auto& settled = *tick.action;
+                if (auto move = std::get_if<MovementResult>(&settled.action)) present_movement(*actors, *move);
+                if (auto attack = std::get_if<AttackResult>(&settled.action)) present_attack(*actors, *attack);
+                if (auto purchase = std::get_if<CardPurchaseResult>(&settled.action); purchase && !purchase->purchased) {
                     notice = "敌军购买被规则拒绝，继续行动";
                     __android_log_print(ANDROID_LOG_INFO, "EW4Rebuild",
-                                        "AI purchase rejected country=%d card=%d target=%d",
-                                        settled.command.country, settled.command.card, settled.command.target);
+                        "AI purchase rejected country=%d card=%d target=%d",
+                        settled.command.country, settled.command.card, settled.command.target);
                 }
-            } else {
-                advance_ai_tick(s.position, catalog.definitions, s.battle, s.turn, s.headquarters, s.ai, s.bounds,
-                                s.battle_random, s.platform_random, false,
-                                value == 1 ? AiPolicy::enhanced : AiPolicy::classic);
             }
             log_position("ai-step");
             if (human() || s.battle.player_won || s.turn.prompt != TurnPrompt::none) {
@@ -1359,7 +1364,17 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 : s.battle.game_mode == 1
                     ? reference::read_battle_data(read_asset(file), reference::PayloadKind::scenario).header.words[13]
                     : 0;
-            out << ",\"battleReport\":{\"file\":" << json_quote(file) << ",\"mode\":" << s.battle.game_mode
+            const auto standing = battle_standing(s.position);
+            const bool local_match = s.battle.game_mode == 3;
+            const int group = local_match ? standing.local_group : standing.player_group;
+            out << ",\"battleReport\":{\"file\":" << json_quote(file) << ",\"mode\":" << s.battle.game_mode;
+            if (group >= 1 && group <= 3) {
+                out << ",\"victoryMode\":" << s.battle.victory_mode
+                    << ",\"alliedObjectives\":" << standing.objectives[group]
+                    << ",\"enemyObjectives\":" << standing.opponents(standing.objectives,group)
+                    << ",\"enemyCountries\":" << standing.opponents(local_match ? standing.human : standing.ai,group);
+            }
+            out
                 << ",\"roundLimit\":" << s.battle.round_limit << ",\"fiveStarRound\":"
                 << five_star_round
                 << ",\"collectedMedals\":" << s.battle.collected_medals
@@ -1390,6 +1405,20 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 player_group = candidate.relationship_group;
             }
         out << ",\"playerCountry\":" << player_country << ",\"playerGroup\":" << player_group;
+        if (!s.battle.command_centers.empty()) {
+            out << ",\"fronts\":[";
+            bool first = true;
+            for (const auto& [id,nation] : s.position.countries) {
+                const auto& order = nation.front;
+                if (order.target < 0 || nation.territory_order.empty()) continue;
+                if (!first) out << ',';
+                first = false;
+                out << '[' << json_quote(label("name_" + nation.army_country_name)) << ','
+                    << static_cast<int>(order.mission) << ',' << order.target << ',' << order.sector
+                    << ',' << order.issued_round << ']';
+            }
+            out << ']';
+        }
         out << ",\"visualCountries\":{";
         bool first_country = true;
         for (const auto &[id, visual_country] : s.position.countries) {
@@ -1463,7 +1492,9 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     out << ',' << army.minimum_attack << ',' << army.maximum_attack << ',' << army.base_strength
                         << ',' << army.consumption << ',' << army.maximum_range << ',' << army.movement;
                 }
-                out << ']';
+                const auto remaining = balance_after_card(country.resources, id, price);
+                out << ",{\"remaining\":[" << remaining.money << ',' << remaining.industry << ',' << remaining.food
+                    << "],\"cooldown\":" << country.card_cooldowns.at(id) << "}]";
             }
         }
         out << "],\"battleShop\":" << battle_shop_json(career, game.has_value(), selected, items) << ",\"trades\":[";

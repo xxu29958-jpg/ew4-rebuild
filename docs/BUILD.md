@@ -162,3 +162,15 @@ AI分步执行：`ai-execution-test`验证排队/单次结算及失败保留；`
 
 
 跨关卡总部：`career-test <新证据目录>`检查招募/部署/保存/中断/换关；`career-test --assets <staged-assets>`检查真实目录与土伦→征服携带。构建工具另生成`recruitment.txt`和独立profile内容哈希，保持battle content ID不变，并绑定全部src源码。最新APK、实装范围与未还原的军校候选规则见[CAREER-INTEGRATION](CAREER-INTEGRATION.md)。
+
+## 1805 战区实验与回放
+
+在已生成的私有 APK 资源目录上执行。输出选用新目录。实验以新进场的随机状态起步，观察到指定回合或终局。多国对照中的 `local` 使用既有局部增强 AI，`enhanced` 启用国家战区计划。
+
+```text
+ew4-playthrough observe ASSETS world1805-v3.btl 1 1805 enhanced local steady domination 30 RUN
+ew4-playthrough replay-observation ASSETS RUN
+python tools/compare_world_fronts.py EXE ASSETS BATCH --seats 0 1 11 31 10 2 --seeds 1805 1812 --policies enhanced:local local:enhanced --rounds 180
+```
+
+`experiment.tsv` 保留输入，`commands.tsv` 记录结算的电脑命令与玩家输入，`rounds.tsv` 记录回合边界观察，`timing.tsv` 单列规划与结算耗时。首尾局面含两条随机流。回放从起始存档重放玩家输入，电脑逐次重新规划，最后比较完整局面。执行失败保留现场和原因。设备存档比较命令 `compare-world-saves ASSETS SAVED LOADED` 核实冷启动后的新一代存档。
