@@ -22,6 +22,7 @@ def verify(serial, apk, evidence):
     def wait(*labels, prefix=False):
         deadline = time.monotonic() + 90
         visible = []
+        notice_tapped = False
         while time.monotonic() < deadline:
             raw = adb("exec-out", "uiautomator", "dump", "/dev/tty")
             start, end = raw.find(b"<?xml"), raw.find(b"</hierarchy>")
@@ -36,6 +37,21 @@ def verify(serial, apk, evidence):
                     continue
                 nodes = [node for node in window if node.get("package") == PACKAGE]
                 visible = [(node.get("content-desc") or node.get("text") or "", node) for node in nodes]
+                controls = dict(visible)
+                if "继续回合" in controls:
+                    notice = "你的回合 第 1 回合 经济 260 工业 115 粮食补给 400 消耗 0"
+                    if notice not in controls:
+                        raise RuntimeError(f"Unexpected round notice: {list(controls)}")
+                    if controls["继续回合"].get("enabled") == "true":
+                        if notice_tapped:
+                            # This modal has one focusable control. Use keyboard navigation if
+                            # an immersive window transition swallowed the first touch.
+                            adb("shell", "input", "keyevent", "KEYCODE_TAB", "KEYCODE_ENTER")
+                        else:
+                            tap(("继续回合", controls["继续回合"]))
+                        notice_tapped = True
+                    continue
+                notice_tapped = False
                 for label in labels:
                     for actual, node in visible:
                         if actual == label or (prefix and actual.startswith(label)):
@@ -63,10 +79,6 @@ def verify(serial, apk, evidence):
         tap(first)
 
     def verify_field(name):
-        # A restored turn may still have its round notice awaiting acknowledgement.
-        first = wait("继续回合", HUD)
-        if first[0] == "继续回合":
-            tap(first)
         wait(HUD)
         wait("战场地图", prefix=True)
         (evidence / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
