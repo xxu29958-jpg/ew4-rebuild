@@ -48,10 +48,17 @@ final class BattleAtlas {
                     String sector = book.optJSONArray("regions").optJSONObject(row.optInt(3)).optString("name");
                     String label = row.optString(0)+" · "+sector+" · "+missions[row.optInt(1)]+" "+area+" · 第 "+row.optInt(4)+" 回合下令";
                     list.getMenu().add(0,i,i,label);
+                    int reserveCity=row.optInt(5,-1);
+                    if (reserveCity>=0) {
+                        String city=areaNames.optString(Integer.toString(reserveCity),"地块 "+reserveCity);
+                        String action=row.optInt(6)==reserveCity ? "预备队驻守 " : "预备队增援 ";
+                        list.getMenu().add(1,i+orders.length(),i,row.optString(0)+" · "+action+city);
+                    }
                 }
                 list.setOnMenuItemClickListener(item -> {
                     dialog.dismiss();
-                    focus.accept(orders.optJSONArray(item.getItemId()).optInt(2));
+                    int index=item.getItemId()%orders.length();
+                    focus.accept(orders.optJSONArray(index).optInt(item.getGroupId()==1 ? 5 : 2));
                     return true;
                 });
                 list.show();
