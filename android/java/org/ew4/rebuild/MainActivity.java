@@ -543,9 +543,10 @@ public final class MainActivity extends Activity {
             });
         } else if (action.equals("operations")) {
             try {
-                String directory = menuForSession(snapshot.optString("session")).directory;
-                JSONObject battleAtlasData = new JSONObject(readTextAsset(directory+"/operations/live.json"));
-                new BattleAtlas(this,directory,battleAtlasData,labels.getJSONObject("commanders"),map.tiles,map.playerCountry,map.playerGroup,
+                WorldConquestMenu activeMap = menuForSession(snapshot.optString("session"));
+                if (activeMap.liveAtlas == null)
+                    activeMap.liveAtlas = new JSONObject(readTextAsset(activeMap.directory+"/operations/live.json"));
+                new BattleAtlas(this,activeMap.directory,activeMap.liveAtlas,labels.getJSONObject("commanders"),map.tiles,map.playerCountry,map.playerGroup,
                     snapshot.optJSONArray("fronts"),map.areaNames,map::focusTile, tile -> {
                         getPreferences(0).edit().putInt("priority:" + snapshot.optString("slot"), tile).apply();
                         renderAfterMessage();

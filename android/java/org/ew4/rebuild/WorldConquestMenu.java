@@ -17,6 +17,7 @@ final class WorldConquestMenu {
     static final String THEATER = "world1805-theater.btl";
     final String scenario;
     final String directory;
+    JSONObject liveAtlas;
     final JSONArray openings;
     final CampaignOperationsMap chart;
     final WorldAtlasArt atlas;
