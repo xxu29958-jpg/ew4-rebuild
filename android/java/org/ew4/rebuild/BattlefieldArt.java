@@ -819,6 +819,11 @@ final class BattlefieldArt {
     private boolean unit(Canvas canvas, int[] tile, String country, String kind, long elapsed, float cachedScale,
                          float screenX, float screenY,boolean world)
         throws JSONException, IOException {
+        return unit(canvas,tile,country,kind,elapsed,cachedScale,screenX,screenY,world,null);
+    }
+    boolean unit(Canvas canvas, int[] tile, String country, String kind, long elapsed, float cachedScale,
+                 float screenX, float screenY,boolean world,FieldMotion.Files spacing)
+        throws JSONException, IOException {
         furniture.grounding(canvas,tile);
         boolean transport=embarked(tile);
         CampaignForces force=forces(country,world);
@@ -831,11 +836,11 @@ final class BattlefieldArt {
         int files=CampaignForces.visibleCount(type,tile[18],tile[5],tile[6]);
         if (figure!=null) {
             figure.draw(canvas,type,files,tile[19]!=0,kind,elapsed,
-                        kind.equals("attack") ? effectTimeline(tile,country) : null);
+                        kind.equals("attack") ? effectTimeline(tile,country) : null,spacing);
             return true;
         }
         if (force!=null) {
-            force.draw(canvas,type,tile[18],files,tile[19]!=0,kind,elapsed);
+            force.draw(canvas,type,tile[18],files,tile[19]!=0,kind,elapsed,spacing);
             return true;
         }
         if (transport)

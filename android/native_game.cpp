@@ -311,9 +311,8 @@ void present_movement(const VisualActors &actors, const MovementResult &result, 
         }
         const bool at_sea = board.tiles.at(result.path.front()).terrain_id == 1 ||
                             board.tiles.at(result.path.back()).terrain_id == 1;
-        const float bend = !at_sea ? 0.f : actors.hull==14 ? .24f : actors.hull==15 ? .32f : .4f;
         out << ",\"track\":";
-        write_track(out,field_motion::movement_track(path,bend));
+        write_track(out,field_motion::movement_track(path,at_sea ? actors.hull : -1));
         out << ",\"captured\":[";
         bool first = true;
         for (const auto& change : result.territory_changes) {

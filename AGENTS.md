@@ -1,6 +1,6 @@
 # EW4 独立重建执行入口
 
-新玩法施工与阶段验收见 [新引擎与三求解器合同 V2.0](docs/ENGINE-SOLVERS-V2.md)。
+《1805》新玩法施工与阶段验收从 [战区指挥官合同 V3.2](docs/THEATER-COMMAND-V3.2.md) 进入。先以真实城池、退路和增援时间建立战区纵深，再接玩家战区、地方工业与后台协同。沿用 [V2.0](docs/ENGINE-SOLVERS-V2.md) 的权威规则、三类求解器、Headless 和 Android 交付要求。旧条款的适用范围见 [D021](docs/DECISIONS.md#d021)；各项实际依赖与证据见 [STATUS](docs/STATUS.md)。
 
 1805 论文与设计参考库在 Owner 本机 `D:/Codex-EW4/ew4-1805-knowledge-base`。按任务从 `TOPICS.md` 选题，在库根执行 `python search_kb.py "关键词" --full`，用 `text/` 页码核对原文。设计结论注明文献编号、页码及改变了哪项玩家选择。参考价格、历史开局和真实对局结果各自注明来源。源码构建与 CI 均可脱离本机资料库运行。
 

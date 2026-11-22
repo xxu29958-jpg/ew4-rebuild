@@ -60,11 +60,15 @@ final class CampaignInfantry {
     }
 
     void draw(Canvas canvas,int type,int count,boolean right,String motion,long time,JSONArray cues) throws JSONException {
+        draw(canvas,type,count,right,motion,time,cues,null);
+    }
+    void draw(Canvas canvas,int type,int count,boolean right,String motion,long time,JSONArray cues,FieldMotion.Files files) throws JSONException {
         int saved=canvas.save();
         if (!right) canvas.scale(-1,1);
         for (int i=count-1;i>=0;--i) {
             int pose=0;
-            float x=footX(i,type,count),y=footY(i);
+            float x=files==null ? footX(i,type,count) : files.x[i];
+            float y=files==null ? footY(i) : files.y[i];
             if (motion.equals("move")) {
                 long step=(time+i*65)%640;
                 if (step<226) pose=1;
