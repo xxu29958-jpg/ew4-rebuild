@@ -1,6 +1,7 @@
 #include "rules/ai_engagement.hpp"
 #include "rules/attack_action.hpp"
 #include "rules/movement_action.hpp"
+#include "rules/trade.hpp"
 #include "rules/unit_turn.hpp"
 
 #include <iostream>
@@ -48,11 +49,11 @@ void place(CombatSnapshot& p, int tile, std::size_t type, int hp, int move = 0) 
     p.tiles[tile].unit->identity = allocate_unit_identity(p);
 }
 
-AiPlan decide(const CombatSnapshot& p, const CombatDefinitions& d) {
+AiPlan decide(const CombatSnapshot& p, const CombatDefinitions& d, const FrontOrder* order = nullptr) {
     const auto request = first_ai_unit(p, 0);
     require(request.has_value(), "No eligible unit in the engagement fixture");
     const auto before = p;
-    auto plan = plan_ai_engagement(p, d, 0, {0,0,9,1}, *request);
+    auto plan = plan_ai_engagement(p, d, 0, {0,0,9,1}, *request, order);
     require(p == before, "AI forecast mutated the live position");
     require(plan.has_value(), "Expected a tactical decision");
     return *plan;
@@ -105,6 +106,49 @@ void artillery_and_garrison(const CombatDefinitions& d) {
     p.tiles[3].unit->behavior_round = 8;
     plan = decide(p,d);
     require(plan.kind == AiPlanKind::attack && plan.source == 3, "Guard marched before the scripted round");
+}
+
+void last_grain_market(CombatDefinitions d) {
+    d.armies[1].consumption=10;
+    d.construction_income[0]={{0,0,0}};
+    FrontOrder order;
+    order.target=4;
+    enum class Supply { dependent, other_market, stocked };
+    for (auto supply : {Supply::dependent,Supply::other_market,Supply::stocked}) {
+        auto p=line(4);
+        place(p,3,1,100,2);
+        place(p,4,0,100,2);
+        p.tiles[3].construction=ConstructionSnapshot{0,1};
+        p.tiles[3].construction->facility=1;
+        if (supply==Supply::other_market) p.tiles[0].construction=p.tiles[3].construction;
+        p.countries.at(0).resources={60,0,supply==Supply::stocked ? 50 : 5};
+        BattleRulesContext battle{1,2,20,1,{}};
+        BattleRandom war(7);
+        PlatformRandom platform(11);
+        HeadquartersState headquarters;
+        const auto plan=decide(p,d,&order);
+        int gun=3;
+        if (plan.kind==AiPlanKind::move_attack) {
+            gun=plan.intermediate;
+            require(execute_movement(p,d,0,3,gun,battle,war,platform,false,&headquarters).status==MovementStatus::applied,
+                    "The gun's firing position was unreachable");
+        }
+        const int target=plan.kind==AiPlanKind::move_attack ? plan.destination : plan.intermediate;
+        require((plan.kind==AiPlanKind::attack || plan.kind==AiPlanKind::move_attack) &&
+                execute_attack(p,d,{0,gun,target,false},battle,headquarters,war,platform).status==AttackStatus::applied,
+                "The market garrison failed to engage the approaching infantry");
+        const auto raid=execute_movement(p,d,1,4,3,battle,war,platform,false,&headquarters);
+        require((raid.status==MovementStatus::applied)==(supply!=Supply::dependent),
+                "The army failed to weigh loss of its grain market against its other supplies");
+        if (supply==Supply::stocked) {
+            require(!execute_trade(p,0,3,2,2) && p.countries.at(0).resources.food==50,
+                    "A well-supplied force must retain its stock after giving up the market");
+            continue;
+        }
+        const int shop=supply==Supply::other_market ? 0 : 3;
+        require(execute_trade(p,0,shop,2,2) && p.countries.at(0).resources.food==55 &&
+                p.countries.at(0).resources.money==30,"The army could not buy its next ration shipment");
+    }
 }
 
 void cavalry_and_rockets(const CombatDefinitions& d) {
@@ -212,6 +256,7 @@ int main() {
         const auto d = definitions();
         economic_garrison(d);
         artillery_and_garrison(d);
+        last_grain_market(d);
         cavalry_and_rockets(d);
         supply_and_capture(d);
         coordinated_fire(d);

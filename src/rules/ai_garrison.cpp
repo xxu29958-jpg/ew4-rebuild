@@ -3,6 +3,7 @@
 #include "rules/battle_outcome.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/movement.hpp"
+#include "rules/trade.hpp"
 #include "rules/unit_turn.hpp"
 #include <algorithm>
 
@@ -51,9 +52,21 @@ bool enemy_can_enter(const CombatSnapshot& position, const CombatDefinitions& de
 }
 } // namespace
 
-int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile) {
-    const int value = objective_value(position.tiles.at(tile));
-    return value && enemy_can_enter(position,definitions,tile) ? value : 0;
+int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile, bool world_front) {
+    const auto& site = position.tiles.at(tile);
+    const int value = objective_value(site);
+    if (value) return enemy_can_enter(position,definitions,tile) ? value : 0;
+    if (!world_front || !site.country || !market_available(position,*site.country,tile,2) ||
+        !enemy_can_enter(position,definitions,tile)) return 0;
+    const int country = *site.country;
+    const auto& nation = position.countries.at(country);
+    const int upkeep = country_food_consumption(position,definitions,country);
+    // A stocked army can release the garrison for its normal four-turn operation.
+    if (nation.resources.food >= 4LL*upkeep || country_income(position,definitions,country).food >= upkeep) return 0;
+    for (int other : nation.territory_order)
+        if (other != tile && market_available(position,country,other,2)) return 0;
+    // Losing the sole place to import grain would expose the whole field army.
+    return 125;
 }
 
 CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefinitions& definitions,
@@ -71,7 +84,7 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
         const auto category = definitions.armies.at(unit.definition_index).category;
         const int distance = position.grid.distance(tile,target);
         if (distance > 12 || category == ArmyCategory::fort || category == ArmyCategory::navy ||
-            std::int64_t{unit.strength} * 2 < unit.maximum_strength || reserve_ai_garrison(position,definitions,tile)) continue;
+            std::int64_t{unit.strength} * 2 < unit.maximum_strength || reserve_ai_garrison(position,definitions,tile,true)) continue;
         // A depleted or immobile occupying unit can still receive relief. Prefer a healthy,
         // nearby field unit. Its task persists even after it spends its movement this turn.
         const int priority = 100 - 6*distance + static_cast<int>(std::int64_t{20}*unit.strength/std::max(1,unit.maximum_strength));
@@ -100,7 +113,9 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
                    holder->movement <= 0 || holder->morale == -3 || holder->behavior < 0 || holder->behavior > 3 ||
                    holder->behavior_round > 0 ||
                    definitions.armies.at(holder->definition_index).category == ArmyCategory::fort)) return {};
-    if ((!assigned_reserve && !objective_value(stronghold)) || !enemy_can_enter(position,definitions,city)) return {};
+    const bool threatened = assigned_reserve ? enemy_can_enter(position,definitions,city)
+                                             : threatened_objective(position,definitions,city,true) > 0;
+    if (!threatened) return {};
     const auto guard = assign_city_guard(position,definitions,country,city,true,assigned_reserve);
     if (guard.relief < 0) return {};
     if (!holder) return AiPlan{-1,guard.relief,city,-1,AiPlanKind::move_or_wait};
@@ -125,10 +140,10 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
     return AiPlan{-1,city,shelter,-1,AiPlanKind::move_or_wait};
 }
 
-bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile) {
+bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile, bool world_front) {
     const auto& unit = position.tiles.at(tile).unit;
     if (!unit) return false;
-    if (unit->behavior == 3 || threatened_objective(position, definitions, tile) > 0) return true;
+    if (unit->behavior == 3 || threatened_objective(position, definitions, tile, world_front) > 0) return true;
     const auto& origin = position.tiles.at(tile);
     return origin.country && unit->commander && commander_income_multiplier(*unit, definitions) > 1 &&
            garrison_income(origin, *unit, position.countries.at(*origin.country), definitions) > 0;

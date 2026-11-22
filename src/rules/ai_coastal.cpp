@@ -67,7 +67,7 @@ void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinit
         const bool ship = category == ArmyCategory::navy;
         if ((!ship && (sea_target || !unit.transported)) || category == ArmyCategory::fort || unit.identity == 0 ||
             unit.identity == next.reserve_unit || unit.morale == -3 || std::int64_t{unit.strength}*2 < unit.maximum_strength ||
-            reserve_ai_garrison(board,defs,id)) continue;
+            reserve_ai_garrison(board,defs,id,true)) continue;
         int cost = 3 * board.grid.distance(id,next.target);
         if (!ship && site.terrain_id != 1) cost += 4;
         if (continuing && unit.identity == (ship ? previous.expedition_ship : previous.expedition_transport)) cost -= 24;

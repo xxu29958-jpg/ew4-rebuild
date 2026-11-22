@@ -6,7 +6,7 @@ namespace ew4::rules {
 int garrison_income(const CombatTileSnapshot& tile, const CombatUnitSnapshot& unit,
                     const CombatCountrySnapshot& country, const CombatDefinitions& definitions);
 int objective_value(const CombatTileSnapshot& tile);
-int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile);
+int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile, bool world_front);
 // Named by tile so that a casualty or a move immediately changes the available relief.
 struct CityGuard {
     int holder = -1;
@@ -18,6 +18,6 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
 std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                            int country, int city, AiSearchBounds bounds,
                                            std::uint64_t assigned_reserve = 0);
-bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile);
+bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile, bool world_front);
 
 } // namespace ew4::rules
