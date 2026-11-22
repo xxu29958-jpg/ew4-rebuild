@@ -152,6 +152,7 @@ struct CombatUnitSnapshot {
     // an unassigned synthetic/import object; production creators allocate it.
     std::uint64_t identity = 0;
     OrdnanceId equipment = OrdnanceId::none;
+    int command_sector = -1;
     // Retired version-10 action flags are consumed by the save codec.
 };
 
@@ -272,7 +273,15 @@ struct CombatSnapshot {
     std::map<int,Arsenal> depots{};
     std::vector<Consignment> consignments{};
     BattleRuleset ruleset = BattleRuleset::classic;
+    int player_sector = -1;
+    std::vector<std::uint8_t> geographic_sectors{};
+    bool delegated_turn = false;
 };
+
+bool computer_turn(const CombatSnapshot& board, int country);
+bool commands_sector(const CombatSnapshot& board, int country, int sector);
+bool commands_unit(const CombatSnapshot& board, int country, int tile);
+bool commands_site(const CombatSnapshot& board, int country, int tile);
 
 std::uint64_t allocate_unit_identity(CombatSnapshot& position);
 

@@ -63,7 +63,7 @@ bool fits_field_unit(OrdnanceId item, ArmyCategory category) {
 bool can_develop(const CombatSnapshot& board, int country, int tile, ReformTrack track) {
     if (tile<0 || tile>=board.grid.tile_count() || static_cast<std::size_t>(track)>=reform_tracks.size()) return false;
     const auto& city=board.tiles[tile];
-    if (city.country!=country || !city.construction || city.construction->type!=0 || city.fire>0) return false;
+    if (!commands_site(board,country,tile) || !city.construction || city.construction->type!=0 || city.fire>0) return false;
     const auto& nation=board.countries.at(country);
     const int level=nation.reform_level(track);
     const auto cost=reform_cost(level+1);
@@ -86,7 +86,7 @@ bool can_manufacture(const CombatSnapshot& board, int country, int tile, Ordnanc
     if (!supported(item) || tile<0 || tile>=board.grid.tile_count()) return false;
     const auto& t=board.tiles[tile];
     const auto& spec=ordnance_spec(item);
-    if (t.country!=country || !t.construction || t.construction->level<spec.required_arsenal ||
+    if (!commands_site(board,country,tile) || !t.construction || t.construction->level<spec.required_arsenal ||
         t.construction->type==4 || t.fire>0) return false;
     if (spec.domain==OrdnanceDomain::navy && !port(t)) return false;
     if (spec.domain!=OrdnanceDomain::navy && port(t)) return false;
@@ -121,7 +121,7 @@ std::vector<int> find_supply_route(const CombatSnapshot& board, int country, int
 bool dispatch_equipment(CombatSnapshot& board,const CombatDefinitions& defs,int country,int target,OrdnanceId item) {
     if (target<0 || target>=board.grid.tile_count()) return false;
     auto& unit=board.tiles[target].unit;
-    if (!unit || unit->equipment!=OrdnanceId::none || !fits_field_unit(item,defs.armies.at(unit->definition_index).category))
+    if (!commands_unit(board,country,target) || unit->equipment!=OrdnanceId::none || !fits_field_unit(item,defs.armies.at(unit->definition_index).category))
         return false;
     for (const auto& cargo:board.consignments) if (cargo.recipient==unit->identity) return false;
     auto path=find_supply_route(board,country,target,item);

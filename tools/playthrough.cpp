@@ -54,7 +54,7 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
         auto &unit = planning.position.tiles.at(tile).unit;
         if (unit) { unit->movement = 0; unit->attack_blocked = true; }
     }
-    if (policy == AiPolicy::enhanced) {
+    if (policy == AiPolicy::enhanced && planning.position.player_sector < 0) {
         auto& order=planning.position.countries.at(country).front;
         if (prior_order) order=*prior_order;
         review_front(planning.position,defs,planning.battle,country);
@@ -119,6 +119,10 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
     throw std::runtime_error("Advice did not converge");
 }
 void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice &advice) {
+    if (game.position.player_sector >= 0)
+        require(!computer_turn(game.position, game.turn.current_country) && !game.ai.submitted &&
+                !game.battle.player_won && game.turn.prompt == TurnPrompt::none,
+                "Player command outside the commander's turn");
     if (advice.kind == "move") {
         const auto result = execute_movement(game.position, defs, game.turn.current_country,
             advice.source, advice.target, game.battle, game.battle_random, game.platform_random, false, &game.headquarters);
@@ -193,6 +197,8 @@ runtime::GameState start_duel(const fs::path& assets, const content::CombatCatal
                                   nullptr, ruleset);
     if (content::world_scenario(scenario)) {
         runtime::prepare_world_command(game,text(assets/content::world_asset_directory(scenario)/"command-centers.txt"));
+        if (scenario == content::theater_conquest_file)
+            runtime::assign_theater_commands(game,text(assets/"theater/command-roster.txt"));
         runtime::prepare_battle_entry_random(game);
         runtime::select_battle_music(game);
     }
@@ -241,7 +247,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
         const int acting_country = game.turn.current_country;
         const auto next_identity = game.position.next_unit_identity;
         const auto& current = game.position.countries.at(acting_country);
-        if (current.ai_controlled) {
+        if (computer_turn(game.position, game.turn.current_country)) {
             const auto start = tools::DuelRecord::Clock::now();
             const bool planning = !game.ai.submitted;
             const auto tick = runtime::advance_computer_play(game, catalog.definitions,
@@ -402,7 +408,7 @@ void replay_observation(const fs::path& assets, content::CombatCatalog& catalog,
             acknowledge_turn_prompt(game.position,defs,game.battle,game.turn,game.battle_random);
         } else if (runtime::present_country_elimination(game)) {
             require(!recorded,"Unexpected command during an elimination");
-        } else if (game.position.countries.at(game.turn.current_country).ai_controlled) {
+        } else if (computer_turn(game.position, game.turn.current_country)) {
             const int group = game.position.countries.at(game.turn.current_country).relationship_group;
             const auto tick = runtime::advance_computer_play(game,defs,group==side ? home_policy : away_policy);
             require(tick.action.has_value()==recorded,"AI settlement timing differs");
@@ -444,17 +450,23 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
     fs::create_directories(output);
     std::ofstream trace(output/"observations.tsv");
     trace.exceptions(std::ios::failbit|std::ios::badbit);
-    trace<<"frame\tround\ttile\tidentity\tstrength\tequipment\tin_transit\tstock\tmoney\tindustry\tfood\n";
+    trace<<"frame\tround\ttile\tidentity\tstrength\tequipment\tin_transit\tstock\tmoney\tindustry\tfood\tunit_sector\tplayer_sector\tdelegated\tpending_from\tpending_to\n";
+    const auto step_computer = [&] {
+        if (game.turn.prompt != TurnPrompt::none)
+            acknowledge_turn_prompt(game.position,defs,game.battle,game.turn,game.battle_random);
+        else if (computer_turn(game.position, game.turn.current_country))
+            computer_step(game,defs);
+        else throw std::runtime_error("Already at a player command");
+    };
     const auto ready=[&] {
         for (int tick=0;tick<200000 && !game.battle.player_won;++tick) {
-            if (game.turn.prompt!=TurnPrompt::none)
-                acknowledge_turn_prompt(game.position,defs,game.battle,game.turn,game.battle_random);
-            else if (game.turn.current_country==seat) return;
-            else computer_step(game,defs);
+            if (game.turn.prompt == TurnPrompt::none && game.turn.current_country == seat &&
+                !computer_turn(game.position, seat)) return;
+            step_computer();
         }
         throw std::runtime_error("Scene did not return to its player");
     };
-    ready();
+    if (!game.position.delegated_turn) ready();
     int line_number=0;
     for (std::string line;std::getline(commands,line);) {
         ++line_number;
@@ -462,8 +474,12 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
         std::string op,extra;
         if (!(words>>op) || op.starts_with("#")) continue;
         try {
-            if (op=="next") {
+            if (op=="next" || op=="end") {
                 apply(game,defs,{"end"});
+                if (op=="next") ready();
+            } else if (op=="step") {
+                step_computer();
+            } else if (op=="ready") {
                 ready();
             } else if (op=="frame") {
                 std::string name;
@@ -483,7 +499,10 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
                 trace<<name<<'\t'<<game.battle.round<<'\t'<<tile<<'\t'<<id<<'\t'<<(cell.unit ? cell.unit->strength : 0)
                      <<'\t'<<(cell.unit ? static_cast<int>(cell.unit->equipment) : 0)<<'\t'<<cargo<<'\t'
                      <<(arsenal==game.position.depots.end() ? 0 : arsenal->second.stock.at(static_cast<int>(OrdnanceId::gribeauval_carriage)))
-                     <<'\t'<<funds.money<<'\t'<<funds.industry<<'\t'<<funds.food<<'\n';
+                     <<'\t'<<funds.money<<'\t'<<funds.industry<<'\t'<<funds.food
+                     <<'\t'<<(cell.unit ? cell.unit->command_sector : -1)<<'\t'<<game.position.player_sector
+                     <<'\t'<<game.position.delegated_turn<<'\t'<<(game.ai.submitted ? game.ai.submitted->source : -1)
+                     <<'\t'<<(game.ai.submitted ? game.ai.submitted->target : -1)<<'\n';
             } else {
                 int source,argument;
                 require(bool(words>>source>>argument),"Expected a player command and two integers");
@@ -710,7 +729,7 @@ int main(int argc, char **argv) {
                 for (int tick = 0; !game.battle.player_won && game.turn.prompt == TurnPrompt::none; ++tick) {
                     require(tick < 10000, "Replay AI did not reach a player or prompt");
                     if (runtime::present_country_elimination(game) ||
-                        !game.position.countries.at(game.turn.current_country).ai_controlled) break;
+                        !computer_turn(game.position, game.turn.current_country)) break;
                     computer_step(game, defs, policy);
                 }
             };
@@ -732,7 +751,7 @@ int main(int argc, char **argv) {
                     acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
                 } else {
                     require(!game.battle.player_won && game.turn.prompt == TurnPrompt::none &&
-                            !game.position.countries.at(country).ai_controlled,
+                            !computer_turn(game.position, country),
                             "Trace action requires an active human turn");
                     require(bool(row >> action.source >> action.target >> action.card >> action.offer),
                             "Trace action lacks arguments");
@@ -782,7 +801,7 @@ int main(int argc, char **argv) {
                     return 0;
                 }
                 if (game.battle.player_won || game.turn.prompt != TurnPrompt::none ||
-                    !game.position.countries.at(game.turn.current_country).ai_controlled) break;
+                    !computer_turn(game.position, game.turn.current_country)) break;
                 computer_step(game, defs, policy);
             }
             auto expected_profile = career;
@@ -821,7 +840,7 @@ int main(int argc, char **argv) {
         }
         if (mode == "advise") {
             require(!game.battle.player_won && game.turn.prompt == TurnPrompt::none &&
-                    !game.position.countries.at(game.turn.current_country).ai_controlled,
+                    !computer_turn(game.position, game.turn.current_country),
                     "Advice requires an active human turn without a prompt");
             for (int i = 4; i < argc; ++i) ignored.insert(std::stoi(argv[i]));
             const auto advice = advise(game, defs, ignored);
@@ -873,7 +892,7 @@ int main(int argc, char **argv) {
             }
             if (game.battle.player_won || game.battle.round > max_round) break;
             if (game.turn.prompt == TurnPrompt::round_notice &&
-                !game.position.countries.at(game.turn.current_country).ai_controlled &&
+                !computer_turn(game.position, game.turn.current_country) &&
                 previous_player_round != game.battle.round) {
                 previous_player_round = game.battle.round;
                 if (every_round_checkpoint) save("player-round-" + std::to_string(previous_player_round));
@@ -883,7 +902,7 @@ int main(int argc, char **argv) {
                 acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
             } else if (runtime::present_country_elimination(game)) {
                 trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << "\telimination\n";
-            } else if (!game.position.countries.at(game.turn.current_country).ai_controlled) {
+            } else if (!computer_turn(game.position, game.turn.current_country)) {
                 const auto advice = passive_player ? Advice{} :
                     advise(game, defs, ignored, advisor_random ? &*advisor_random : nullptr);
                 trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << '\t'

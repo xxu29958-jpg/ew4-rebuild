@@ -12,7 +12,7 @@ bool market_available(const CombatSnapshot& position, int country, int target, i
         static_cast<std::size_t>(target) >= position.tiles.size())
         return false;
     const auto& tile = position.tiles.at(target);
-    return tile.active && tile.country == country && tile.construction && tile.construction->facility == 1;
+    return tile.active && commands_site(position, country, target) && tile.construction && tile.construction->facility == 1;
 }
 
 TradeQuote quote_trade(const CombatSnapshot& position, int country, int target, int offer) {

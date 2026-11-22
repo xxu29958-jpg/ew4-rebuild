@@ -28,6 +28,8 @@ std::uint64_t identity_at(const CombatSnapshot &position, int id) {
 AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
                         HeadquartersState &headquarters, const AiCommand &command, BattleRandom &random,
                         PlatformRandom &platform) {
+    if (position.delegated_turn && !commands_unit(position, command.country, command.source))
+        throw std::invalid_argument("Command source outside delegated theater");
     position.countries.at(command.country).last_command_instant = command.instant;
     switch (command.kind) {
     case AiCommandKind::move: {
@@ -83,7 +85,7 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
     if (execution.submitted)
         return {AiTickStatus::awaiting_command, true};
     const auto country = position.countries.find(cursor.current_country);
-    if (country == position.countries.end() || !country->second.ai_controlled)
+    if (country == position.countries.end() || !computer_turn(position, cursor.current_country))
         return {};
 
     AiTickResult result;
@@ -107,7 +109,7 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
         result.turn = advance_battle_turn(position, definitions, battle, cursor, random);
         result.status = AiTickStatus::country_advanced;
         const auto next = position.countries.find(cursor.current_country);
-        result.continue_ai = next == position.countries.end() || next->second.ai_controlled;
+        result.continue_ai = next == position.countries.end() || computer_turn(position, cursor.current_country);
     };
     if (country->second.territory_order.empty() || country->second.relationship_group == 4) {
         advance();
@@ -140,9 +142,10 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
         }
     }
 
-    if (policy == AiPolicy::enhanced) review_front(position,definitions,battle,cursor.current_country);
+    if (!position.delegated_turn && policy == AiPolicy::enhanced) review_front(position,definitions,battle,cursor.current_country);
     result.plan = plan_ai_action(position, definitions, battle, cursor.current_country, bounds, platform, policy);
     if (!result.plan) {
+        if (position.delegated_turn) execution.followup.reset();
         advance();
         return result;
     }

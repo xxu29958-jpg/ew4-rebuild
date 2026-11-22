@@ -215,6 +215,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
             a(retired_counter, retired_attack);
         }
         if (a.version >= 12) a(s.equipment);
+        if (a.version >= 18) a(s.command_sector);
     } else if constexpr (std::is_same_v<V, ResourceAmounts>)
         a(s.money, s.industry, s.food);
     else if constexpr (std::is_same_v<V, CombatCountrySnapshot>) {
@@ -249,6 +250,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         a(s.grid.width, s.grid.height, s.tiles, s.countries, s.next_unit_identity);
         if (a.version >= 10) a(s.ruleset);
         if (a.version >= 12) a(s.depots,s.consignments);
+        if (a.version >= 18) a(s.player_sector, s.geographic_sectors, s.delegated_turn);
     }
     else if constexpr (std::is_same_v<V, TriggerEventSnapshot>)
         a(s.id, s.trigger_kind, s.effect, s.condition_word, s.dialogue_id, s.target_tile, s.country_name,
@@ -374,7 +376,8 @@ SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view ex
     std::uint32_t version;
     Reader header(bytes.subspan(8, 4));
     header(version);
-    if (version < 1 || version > format_version)
+    // The private concurrent-theaters experiment owns battle 17 and career 22.
+    if (version < 1 || version == 17 || version > format_version)
         throw SaveError(SaveErrorKind::incompatible, "Unsupported independent save version");
     std::uint32_t expected_crc;
     Reader trailer(bytes.last(4));
@@ -433,7 +436,7 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     std::uint32_t version;
     Reader header(bytes.subspan(8, 4));
     header(version);
-    if (version < 1 || version > current_career_format)
+    if (version < 1 || version == 22 || version > current_career_format)
         throw SaveError(SaveErrorKind::incompatible, "Unsupported independent career version");
     std::uint32_t expected_crc;
     Reader trailer(bytes.last(4));
@@ -443,7 +446,9 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 21)
+    if (version >= 23)
+        battle_schema = 18;
+    else if (version >= 21)
         battle_schema = 16;
     else if (version >= 20)
         battle_schema = 15;

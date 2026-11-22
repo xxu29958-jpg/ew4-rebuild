@@ -217,7 +217,7 @@ AttackResult execute_attack(CombatSnapshot& position,const CombatDefinitions& de
     const auto& target = position.tiles.at(static_cast<std::size_t>(command.target));
     if (!origin.active || !target.active) return {AttackStatus::inactive_tile};
     if (!origin.unit || !target.unit) return {AttackStatus::no_unit};
-    if (origin.country != command.active_country) return {AttackStatus::wrong_country};
+    if (!commands_unit(position, command.active_country, command.source)) return {AttackStatus::wrong_country};
     const auto targets = attack_targets(position,definitions,command.source);
     if (std::find(targets.begin(),targets.end(),command.target) == targets.end()) return {AttackStatus::illegal_target};
     std::vector<int> participants{command.source,command.target};

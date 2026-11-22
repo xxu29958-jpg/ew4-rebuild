@@ -269,6 +269,22 @@ def compile_world(source, geography, target, *, theater=False, render=True):
     from operation_theatres import THEATRES
     centers = [anchor(lon, lat) for _, lon, lat, _ in THEATRES.values()]
     (directory/"command-centers.txt").write_text(" ".join(map(str, centers))+"\n",encoding="ascii")
+    if theater:
+        from operation_theatres import HOME, CORPS
+        sectors = list(THEATRES)
+        commands = [" ".join(str(sectors.index(home)) for home in HOME)]
+        for country, tag in enumerate(TAGS):
+            assigned = set()
+            for _, region, _, members, _ in CORPS[tag]:
+                for member in members:
+                    tile = roster[tag][member]
+                    if tile in assigned:
+                        raise ValueError(f"Duplicate opening command at {tile}")
+                    assigned.add(tile)
+                    commands.append(f"{country} {tile} {sectors.index(region)}")
+            if assigned != set(roster[tag]):
+                raise ValueError(f"Incomplete command roster for {tag}")
+        (directory/"command-roster.txt").write_text("\n".join(commands)+"\n", encoding="ascii")
     if render:
         render_overview(geography.with_name("global_relief_768x384.png"),directory/"overview.png",
                     (WIDTH,HEIGHT),owners,TAGS,projection)
@@ -286,6 +302,8 @@ def compile_world(source, geography, target, *, theater=False, render=True):
     if render:
         build_operations(directory,roster,armies,marker,site_ids,exact_points,WIDTH*HEIGHT)
     for player, tag in enumerate(TAGS):
+        if theater:
+            starts[player]["commandName"] = THEATRES[HOME[player]][0]
         starts[player]["focus"] = marker(focus[player])
         starts[player]["commander"] = struct.unpack_from("<h",armies[focus[player]],16)[0]
         starts[player]["cities"] = sum(buildings[t][4] == 0 for t, owner in site_owner.items() if owner == player)

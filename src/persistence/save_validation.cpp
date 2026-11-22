@@ -43,6 +43,18 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
             "Save grid dimensions exceed supported limits");
     validate_territory_order(p);
     require_save_state(!p.countries.empty() && p.countries.size() <= 256, "Invalid saved country count");
+    const auto valid_sector = [&](int sector) {
+        return sector >= 0 && static_cast<std::size_t>(sector) < s.battle.command_centers.size();
+    };
+    if (p.player_sector == -1) {
+        require_save_state(p.geographic_sectors.empty() && !p.delegated_turn, "Unexpected theater data");
+    } else {
+        require_save_state(valid_sector(p.player_sector) && p.geographic_sectors.size() == p.tiles.size() &&
+            std::all_of(p.geographic_sectors.begin(), p.geographic_sectors.end(), valid_sector),
+            "Invalid saved theater geography");
+        require_save_state(!p.delegated_turn || !p.countries.at(s.turn.current_country).ai_controlled,
+            "Delegated command outside player country's turn");
+    }
     std::set<int> centers;
     for (int tile : s.battle.command_centers)
         require_save_state(tile >= 0 && tile < p.grid.tile_count() && centers.insert(tile).second,
@@ -113,6 +125,8 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
     for (const auto &tile : p.tiles)
         if (tile.unit) {
             const auto &unit = *tile.unit;
+            require_save_state(p.player_sector < 0 ? unit.command_sector == -1 : valid_sector(unit.command_sector),
+                "Invalid saved unit theater");
             require_save_state(unit.identity != 0 && identities.insert(unit.identity).second,
                     "Missing or duplicate saved unit identity");
             require_save_state(p.next_unit_identity == 0 || unit.identity < p.next_unit_identity,
@@ -192,6 +206,15 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                 !s.battle.command_centers.empty(),"Invalid pending field supply order");
         p.grid.require_tile(command.source);
         p.grid.require_tile(command.target);
+        if (p.player_sector >= 0) {
+            require_save_state(computer_turn(p,command.country), "Pending AI command during direct command");
+            if (p.delegated_turn) {
+                const bool formation_order = command.kind == AiCommandKind::move || command.kind == AiCommandKind::attack ||
+                    command.kind == AiCommandKind::steady_attack;
+                require_save_state(formation_order && commands_unit(p,command.country,command.source),
+                    "Pending order outside delegated formation command");
+            }
+        }
     }
     if (s.ai.followup)
         require_save_state(s.ai.followup->kind == AiCommandKind::attack || s.ai.followup->kind == AiCommandKind::card,

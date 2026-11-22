@@ -96,7 +96,7 @@ int advance_computer_batch(GameState& game,const rules::CombatDefinitions& defs,
     int steps=0;
     while (steps<limit && !game.battle.player_won && game.turn.prompt==rules::TurnPrompt::none) {
         if (present_country_elimination(game)) break;
-        if (!game.position.countries.at(game.turn.current_country).ai_controlled) break;
+        if (!rules::computer_turn(game.position, game.turn.current_country)) break;
         advance_computer_play(game,defs,policy);
         ++steps;
     }

@@ -129,6 +129,7 @@ bool can_purchase_tavern_commander(const CombatSnapshot& position, const BattleR
     position.grid.require_tile(target);
     const auto& tile = position.tiles.at(target);
     if (!tile.construction || !tile.unit || tile.construction->facility != 3 || !tile.country) return false;
+    if (!commands_unit(position, *tile.country, target)) return false;
     const auto found = std::find_if(battle.taverns.begin(), battle.taverns.end(),
         [target](const auto& tavern) { return tavern.tile == target; });
     if (found == battle.taverns.end()) return false;

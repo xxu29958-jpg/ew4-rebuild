@@ -49,7 +49,7 @@ int land_score(const CombatSnapshot& position, int source, int target, int diffe
 std::optional<AiUnitRequest> first_ai_unit(const CombatSnapshot& position, int country) {
     for (const int id : position.countries.at(country).territory_order) {
         const auto& tile = tile_at(position,id);
-        if (!tile.unit) continue;
+        if (!commands_unit(position, country, id)) continue;
         const auto& unit = *tile.unit;
         const bool can_move = unit.movement > 0 && unit.morale != -3;
         const bool can_attack = unit.fort_cooldown <= 0 && !unit.attack_blocked;

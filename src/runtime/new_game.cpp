@@ -1,4 +1,5 @@
 #include <sstream>
+#include "rules/ai_front.hpp"
 #include "runtime/new_game.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/morale.hpp"
@@ -83,6 +84,35 @@ void enable_world_markets(GameState& state) {
         if ((site.type==0 && site.capital_id>=0) || (site.type==3 && site.level>=2)) site.facility=1;
     }
 }
+void assign_theater_commands(GameState& state, std::string_view roster) {
+    auto& board = state.position;
+    const auto& centers = state.battle.command_centers;
+    if (centers.empty() || board.player_sector >= 0) throw std::invalid_argument("Expected a new theater opening");
+    std::istringstream input{std::string(roster)};
+    const auto valid_sector = [&](int sector) { return sector >= 0 && static_cast<size_t>(sector) < centers.size(); };
+    for (const auto& [id, country] : board.countries) {
+        int home;
+        if (!(input >> home) || !valid_sector(home)) throw std::invalid_argument("Invalid home theater");
+        if (!country.ai_controlled) board.player_sector = home;
+    }
+    if (board.player_sector < 0) throw std::invalid_argument("Theater opening has no human commander");
+    int country, tile, sector;
+    while (input >> country) {
+        if (!(input >> tile >> sector) || !valid_sector(sector)) throw std::invalid_argument("Invalid corps roster");
+        board.grid.require_tile(tile);
+        auto& cell = board.tiles.at(tile);
+        if (!cell.unit || cell.country != country || cell.unit->command_sector >= 0)
+            throw std::invalid_argument("Corps roster disagrees with opening army");
+        cell.unit->command_sector = sector;
+    }
+    if (!input.eof()) throw std::invalid_argument("Invalid corps roster entry");
+    for (int i = 0; i < board.grid.tile_count(); ++i) {
+        if (board.tiles[i].unit && board.tiles[i].unit->command_sector < 0)
+            throw std::invalid_argument("Opening unit has no theater");
+        board.geographic_sectors.push_back(static_cast<std::uint8_t>(rules::nearest_sector(board.grid, centers, i)));
+    }
+}
+
 void prepare_world_command(GameState& state, std::string_view centers) {
     std::istringstream input{std::string(centers)};
     std::vector<int> result;

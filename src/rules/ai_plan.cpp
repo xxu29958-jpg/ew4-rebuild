@@ -39,6 +39,15 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                                    const BattleRulesContext& battle, int country, AiSearchBounds bounds,
                                    PlatformRandom& random, AiPolicy policy) {
     if (!position.countries.contains(country) || country_is_defeated(position, country)) return {};
+    if (position.player_sector >= 0 && !position.countries.at(country).ai_controlled) {
+        const auto unit = first_ai_unit(position, country);
+        if (!unit) return {};
+        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit)) return plan;
+        auto plan = plan_ai_unit(position, definitions, country, bounds, random, true);
+        if (!plan || plan->kind == AiPlanKind::move_card)
+            return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
+        return plan;
+    }
     const bool enhanced = uses_enhanced_ai(policy, battle.game_mode);
     const auto& order = position.countries.at(country).front;
     const bool world_command = policy == AiPolicy::enhanced && !battle.command_centers.empty();

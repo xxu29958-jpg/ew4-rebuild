@@ -405,7 +405,7 @@ void log_tutorial_state() {
 }
 bool human() {
     const auto &s = state();
-    return !s.position.countries.at(s.turn.current_country).ai_controlled;
+    return !computer_turn(s.position, s.turn.current_country);
 }
 void player_gate() {
     const auto &s = state();
@@ -468,7 +468,7 @@ MovementSearch selected_movement() {
     if (selected < 0 || !human() || s.turn.prompt != TurnPrompt::none || s.battle.player_won)
         return {};
     const auto &tile = s.position.tiles.at(selected);
-    if (tile.country != s.turn.current_country || !tile.unit || tile.unit->movement <= 0 ||
+    if (!commands_unit(s.position,s.turn.current_country,selected) || tile.unit->movement <= 0 ||
         tile.unit->morale == -3)
         return {};
     return query_movement(s.position, catalog.definitions, selected, {s.turn.current_country, true, -1});
@@ -476,7 +476,7 @@ MovementSearch selected_movement() {
 std::vector<int> targets() {
     const auto &s = state();
     if (selected < 0 || !human() || s.turn.prompt != TurnPrompt::none || s.battle.player_won ||
-        s.position.tiles.at(selected).country != s.turn.current_country)
+        !commands_unit(s.position,s.turn.current_country,selected))
         return {};
     return attack_targets(s.position, catalog.definitions, selected);
 }
@@ -686,6 +686,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             fs::create_directories(saves / slot);
             if (is_world) {
                 runtime::prepare_world_command(next, asset_text(std::string(content::world_asset_directory(name))+"/command-centers.txt"));
+                if (name == content::theater_conquest_file)
+                    runtime::assign_theater_commands(next, asset_text("theater/command-roster.txt"));
                 runtime::prepare_battle_entry_random(next);
             }
             const auto music = runtime::select_battle_music(next);
@@ -895,6 +897,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             throw std::runtime_error(loaded.interrupted_write_present ? "上次写入未完成，没有已提交进度"
                                                                       : "没有可恢复进度");
         auto candidate = std::move(loaded.saved->state);
+        if (candidate.position.player_sector >= 0 && scenario != content::theater_conquest_file)
+            throw std::runtime_error("战区指挥进度与地图不符");
         restore_battle_content(candidate, name);
         std::string music;
         if (content::world_scenario(scenario)) {
@@ -1050,7 +1054,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeBat
             auto next = s;
             runtime::advance_computer_batch(next,catalog.definitions,value==1 ? AiPolicy::enhanced : AiPolicy::classic,12);
             if (next.battle.player_won || next.turn.prompt != TurnPrompt::none ||
-                !next.position.countries.at(next.turn.current_country).ai_controlled)
+                !computer_turn(next.position, next.turn.current_country))
                 commit_battle_state(std::move(next));
             else
                 s = std::move(next);
@@ -1389,7 +1393,11 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
             << ",\"gameMode\":" << s.battle.game_mode
             << ",\"countryId\":" << s.turn.current_country << ",\"money\":" << country.resources.money
             << ",\"industry\":" << country.resources.industry << ",\"food\":" << country.resources.food
-            << ",\"ai\":" << (country.ai_controlled ? "true" : "false")
+            << ",\"delegatedTurn\":" << (s.position.delegated_turn ? "true" : "false")
+            << ",\"playerSector\":" << s.position.player_sector
+            << ",\"selectedUnitSector\":" << (selected >= 0 && s.position.tiles.at(selected).unit
+                    ? s.position.tiles.at(selected).unit->command_sector : -1)
+            << ",\"ai\":" << (computer_turn(s.position, s.turn.current_country) ? "true" : "false")
             << ",\"eliminationPending\":" << (runtime::pending_country_elimination(s) ? "true" : "false")
             << ",\"undo\":" << (movement_undo && selected == movement_undo->destination && human() &&
                                   s.turn.prompt == TurnPrompt::none && !s.battle.player_won ? "true" : "false")

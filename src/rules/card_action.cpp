@@ -25,6 +25,9 @@ bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& def
     const auto& card = definitions.cards.at(card_id);
     const auto* tile = target_tile(position, target);
     if (!tile || !tile->active || tile->country != country_id) return false;
+    const bool site_order = card.kind == CardKind::recruit || card.kind == CardKind::fortress || card_id == 44;
+    if (site_order ? !commands_site(position, country_id, target) : !commands_unit(position, country_id, target))
+        return false;
     switch (card.kind) {
     case CardKind::recruit: {
         if (tile->unit || !tile->construction || country.army_technology.at(card.army_type) < 0) return false;
@@ -97,6 +100,7 @@ CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatD
         const auto& army = definitions.armies.at(profile->definition_index);
         CombatUnitSnapshot unit{profile->definition_index, army.base_strength, army.base_strength, 0, 0, 0, {}};
         unit.identity = allocate_unit_identity(changed);
+        if (changed.player_sector >= 0) unit.command_sector = changed.geographic_sectors.at(target);
         unit.movement = army.movement;
         unit.attack_available_cached = true;
         tile.unit = unit;

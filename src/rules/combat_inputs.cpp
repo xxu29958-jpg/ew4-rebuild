@@ -8,6 +8,25 @@
 
 namespace ew4::rules {
 
+bool computer_turn(const CombatSnapshot& board, int country) {
+    return board.countries.at(country).ai_controlled || board.delegated_turn;
+}
+
+bool commands_sector(const CombatSnapshot& board, int country, int sector) {
+    if (board.player_sector < 0 || board.countries.at(country).ai_controlled) return true;
+    return (sector == board.player_sector) != board.delegated_turn;
+}
+
+bool commands_unit(const CombatSnapshot& board, int country, int tile) {
+    const auto& cell = board.tiles.at(tile);
+    return cell.country == country && cell.unit && commands_sector(board, country, cell.unit->command_sector);
+}
+
+bool commands_site(const CombatSnapshot& board, int country, int tile) {
+    return board.tiles.at(tile).country == country && (board.player_sector < 0 ||
+        commands_sector(board, country, board.geographic_sectors.at(tile)));
+}
+
 std::uint64_t allocate_unit_identity(CombatSnapshot& position) {
     if (position.next_unit_identity == 0) throw std::overflow_error("Unit identities exhausted");
     return position.next_unit_identity++;

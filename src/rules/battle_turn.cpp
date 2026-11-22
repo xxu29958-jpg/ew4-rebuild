@@ -127,10 +127,15 @@ BattleTurnAdvance advance_battle_turn(CombatSnapshot& position, const CombatDefi
                                       BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random) {
     validate_cursor(position,battle,cursor);
     if (battle.player_won || cursor.prompt != TurnPrompt::none) throw std::invalid_argument("Battle turn cannot advance while ended or awaiting presentation");
+    if (position.player_sector >= 0 && !computer_turn(position, cursor.current_country)) {
+        position.delegated_turn = true;
+        return {};
+    }
     auto next = position;
     auto next_battle = battle;
     auto next_cursor = cursor;
     auto next_random = random;
+    next.delegated_turn = false;
     finish_country_turn(next,definitions,next_cursor.current_country,next_random);
     const int count = static_cast<int>(next.countries.size());
     BattleTurnAdvance result;

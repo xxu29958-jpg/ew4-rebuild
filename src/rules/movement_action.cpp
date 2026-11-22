@@ -110,7 +110,7 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     const auto& target = position.tiles.at(static_cast<std::size_t>(destination));
     if (!origin.active || !target.active) return {MovementStatus::inactive_tile};
     if (!origin.unit) return {MovementStatus::no_unit};
-    if (origin.country != active_country) return {MovementStatus::wrong_country};
+    if (!commands_unit(position, active_country, source)) return {MovementStatus::wrong_country};
     if (origin.unit->movement <= 0) return {MovementStatus::exhausted};
     if (origin.unit->morale == -3) return {MovementStatus::panic};
     if (target.unit) return {MovementStatus::occupied};

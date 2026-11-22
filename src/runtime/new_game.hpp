@@ -8,6 +8,7 @@
 namespace ew4::runtime {
 std::string resumed_world_music(const GameState& game);
 void enable_world_markets(GameState& state);
+void assign_theater_commands(GameState& state, std::string_view roster);
 void prepare_world_command(GameState& state, std::string_view centers);
 struct GameRandom {
     rules::BattleRandom battle;
