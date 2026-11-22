@@ -216,6 +216,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         }
         if (a.version >= 12) a(s.equipment);
         if (a.version >= 18) a(s.command_sector);
+        if (a.version >= 19) a(s.turns_isolated, s.supply_cost, s.industrial_replacements);
     } else if constexpr (std::is_same_v<V, ResourceAmounts>)
         a(s.money, s.industry, s.food);
     else if constexpr (std::is_same_v<V, CombatCountrySnapshot>) {
@@ -235,6 +236,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         if (a.version >= 11) a(s.front.mission,s.front.target,s.front.sector,s.front.issued_round,s.front.reviewed_round,s.front.approach,s.front.stalled);
         if (a.version >= 15) a(s.front.reserve_city,s.front.reserve_unit);
         if (a.version >= 16) a(s.front.expedition_transport,s.front.expedition_ship);
+        if (a.version >= 19) a(s.sector_budgets, s.support_sector, s.support_grant);
     }
     else if constexpr (std::is_same_v<V, Arsenal>) a(s.stock,s.production,s.ready_round);
     else if constexpr (std::is_same_v<V, Consignment>) {
@@ -243,14 +245,17 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
     }
     else if constexpr (std::is_same_v<V, ConstructionSnapshot>)
         a(s.type, s.level, s.capital_id, s.used, s.facility);
-    else if constexpr (std::is_same_v<V, CombatTileSnapshot>)
+    else if constexpr (std::is_same_v<V, CombatTileSnapshot>) {
         a(s.active, s.terrain_id, s.vegetation, s.country, s.construction, s.installation, s.unit, s.movement_cost,
           s.fire, s.river_edges, s.sea_blocked_edges, s.bridge_edges, s.objective, s.capture_event);
+        if (a.version >= 19) a(s.industry_disrupted);
+    }
     else if constexpr (std::is_same_v<V, CombatSnapshot>) {
         a(s.grid.width, s.grid.height, s.tiles, s.countries, s.next_unit_identity);
         if (a.version >= 10) a(s.ruleset);
         if (a.version >= 12) a(s.depots,s.consignments);
         if (a.version >= 18) a(s.player_sector, s.geographic_sectors, s.delegated_turn);
+        if (a.version >= 19) a(s.city_industry);
     }
     else if constexpr (std::is_same_v<V, TriggerEventSnapshot>)
         a(s.id, s.trigger_kind, s.effect, s.condition_word, s.dialogue_id, s.target_tile, s.country_name,
@@ -446,7 +451,9 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 23)
+    if (version >= 24)
+        battle_schema = 19;
+    else if (version >= 23)
         battle_schema = 18;
     else if (version >= 21)
         battle_schema = 16;

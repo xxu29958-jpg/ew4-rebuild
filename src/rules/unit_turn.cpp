@@ -100,6 +100,8 @@ UnitTurnRefresh begin_unit_turn(CombatUnitSnapshot& unit, const CombatDefinition
     if (next.movement > 0 && (unit.equipment == OrdnanceId::gribeauval_carriage ||
         unit.equipment == OrdnanceId::copper_sheathing)) ++next.movement;
     if (next.movement > 0) next.movement = add_word(next.movement,commander_movement_bonus(unit,definitions));
+    if (unit.turns_isolated >= 2 && next.movement > 1)
+        next.movement = std::max(1, next.movement - std::min(unit.turns_isolated - 1, 3));
     const auto maximum = add_word(army.base_strength,commander_strength_bonus(unit));
     if (maximum <= 0 || unit.maximum_strength <= 0) {
         throw std::invalid_argument("Unit turn requires a positive strength definition and previous maximum");
@@ -136,12 +138,12 @@ void finish_tile_turn(CombatSnapshot& position, const CombatDefinitions& definit
     position.grid.require_tile(id);
     auto next = position.tiles.at(static_cast<std::size_t>(id));
     auto next_random = random;
-    const auto supply = construction_supply(next,definitions);
+    const auto supply = next.industry_disrupted ? 0 : construction_supply(next,definitions);
     if (next.unit) {
         if (!next.country) throw std::invalid_argument("Unit turn tile lacks country");
         auto& unit = *next.unit;
         const auto& country = position.countries.at(*next.country);
-        if (country.morale_pressure == 0) {
+        if (country.morale_pressure == 0 && unit.turns_isolated < 2) {
             const bool resting = (unit.fort_cooldown <= 0 && !unit.attack_blocked) || unit.recovery_requested;
             if (resting) {
                 restore_unit_strength(unit,supply);

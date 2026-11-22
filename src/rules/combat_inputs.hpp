@@ -153,6 +153,9 @@ struct CombatUnitSnapshot {
     std::uint64_t identity = 0;
     OrdnanceId equipment = OrdnanceId::none;
     int command_sector = -1;
+    int turns_isolated = 0;
+    int supply_cost = -1;
+    int industrial_replacements = 0;
     // Retired version-10 action flags are consumed by the save codec.
 };
 
@@ -215,6 +218,10 @@ struct CombatCountrySnapshot {
     // Actual food debited (after income and limited by stock) on the last turn start.
     std::optional<int> last_food_paid{};
     FrontOrder front{};
+    // Earmarked shares of the country's balance. Food upkeep is paid nationally.
+    std::map<int,ResourceAmounts> sector_budgets{};
+    int support_sector = -1;
+    ResourceAmounts support_grant{};
     std::array<std::uint8_t, reform_tracks.size()> reforms{};
     int reform_level(ReformTrack track) const { return reforms.at(static_cast<std::size_t>(track)); }
 };
@@ -243,6 +250,7 @@ struct CombatTileSnapshot {
     std::array<std::uint8_t, 3> bridge_edges{}; // Overlay bytes12..14.
     std::int32_t objective = 0; // Overlay byte10; blocks incidental expansion.
     std::int32_t capture_event = -1; // Overlay signed byte11.
+    bool industry_disrupted = false;
 };
 
 // Value representation of the authoritative position. Query functions receive
@@ -276,8 +284,12 @@ struct CombatSnapshot {
     int player_sector = -1;
     std::vector<std::uint8_t> geographic_sectors{};
     bool delegated_turn = false;
+    bool city_industry = false;
 };
 
+int site_sector(const CombatSnapshot& board, int tile);
+ResourceAmounts sector_funds(const CombatSnapshot& board, int country, int sector);
+void book_sector_transaction(CombatSnapshot& board, int country, int sector, ResourceAmounts before);
 bool computer_turn(const CombatSnapshot& board, int country);
 bool commands_sector(const CombatSnapshot& board, int country, int sector);
 bool commands_unit(const CombatSnapshot& board, int country, int tile);

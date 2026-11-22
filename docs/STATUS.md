@@ -1,5 +1,14 @@
 # 当前状态
 
+## 2026-11-22 M1 收口：战区工业抽象、陆海联军补给与 D022 合同校准
+
+在 `feature/theater-city-industry`（承接 PR #68、`feature/theater-danube-depth` #69 与 `feature/theater-command-authority` #70 `cdc6e2a`）完成 M1 收口并写入 [D022](DECISIONS.md#d022) 校准（修正 V3.2 §11.2/§11.3 的多预备队口径、确认开发期不保护旧开发档且严格隔离原版 `com.easytech.ew4`、并行推进全图区域纵深、实验参数不固化及取消额外等待审批门槛）。
+
+- **代码与规则收口**：[ai_production_plan.cpp](../src/rules/ai_production_plan.cpp) 与 [ai_strategy.cpp](../src/rules/ai_strategy.cpp) 改按单位/建筑所属战区核对 `sector_funds` 预算与卡牌权限；[field_supply.cpp](../src/rules/field_supply.cpp) 的 `settle_theater_support` 支持陆地与海洋航道联系（当前初始实验参数：陆 8 / 海 16、敌舰封锁 `+3`、陆地接敌 `+2`，按后续实验数据持续校准）、同阵营盟国港口中继（成本 `1`、`sources = -1` 不占用盟友或本国工业）与易手后 `industry_disrupted` 隔离；[save_validation.cpp](../src/persistence/save_validation.cpp) 校验对应联系成本上限；[steady_battle_test.cpp](../tests/steady_battle_test.cpp) 新增 `sea_allied_and_sector_budgets`；新增跨场景回归 [theater_city_industry.py](../tests/theater_city_industry.py)。
+- **主机与脚本验证**：`D:\Codex-EW4\20261110\visual-rc-20261119\host`（Ninja Release）**89/89 项 CTest** 全部通过；`python tests/theater_danube_depth.py`、`python tests/theater_command_authority.py` 与 `python tests/theater_city_industry.py`（输出至 `D:\Codex-EW4\20261110\v32-milestone1-p2-20261122\{danube,authority,industry,industry-apk}`）全部通过（法国巴黎募兵扣款/冷读/退出现役实物军械拒绝、旧图 `world1805-v3.btl` 军械兼容、海地 `seat 31` 莱凯 `20992` 开局）。
+- **Android 签名包与模拟机验证（物理实机尚未实测）**：生成开发签名 APK `D:\Codex-EW4\20261110\v32-milestone1-p2-20261122\apk\ew4-independent-dev.apk`（SHA-256 `f4c02d827032f5ef61f8414f84a081223da035c9cfc14c95f369055b4cd4c14a`，`content-id` `ba726e210ceca4c9a63a05f24eefe2c49f1940f5e1c80b9ca3db8ae90d6369fd`），仅在 `emulator-5608`（`EW4_delivery`，API 36 x86_64）运行 `device-proof.py` 通过：`menu-france.png`（138 金币 / 61 工业 / 430 粮食、`你的直属部队`、`军需`）、`supply-dialog.png`（`本区可用 金币 78 工业 61　本轮国家拨付 金币 14 工业 4　本回合结束时结算补给`）、`recruit-live.png` 与冷重启 `recruit-cold.png` 一致、`compare-world-saves` 确认整盘棋盘/财政/命令队列/双路随机源逐字段相等、`android-runtime.log` 为空。**物理实机尚未实测**。
+- **下一步**：按 M2（`feature/theater-joint-tree`）实现多预备队跨战区联合协调树、动态评分、有限对抗推演与 §11.2 垂直切片，并同步推进全图纵深批次 1（莱茵—低地、北意—阿尔卑斯）。
+
 ## 2026-11-22 玩家战区和本国友军的回合交接
 
 新战区开局由同一份军团编成表确定军队归属。地理战区决定新建部队的归属，既有军队移动时保留自己的指挥关系。[P01, pp.1–2] 讨论分组决策可能漏掉组间影响。本阶段把命令归属分开，移动、占领、战斗、国家财政及双方随机数仍在同一局面上结算。

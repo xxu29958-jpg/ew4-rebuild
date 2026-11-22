@@ -35,6 +35,8 @@ std::optional<TerritoryChange> change_territory_owner(CombatSnapshot& position, 
     const TerritoryChange change{id,tile.country,owner};
     if (tile.country) std::erase(position.countries.at(*tile.country).territory_order,id);
     tile.country = owner;
+    if (position.city_industry && tile.construction && tile.construction->type != 255)
+        tile.industry_disrupted = true;
     if (owner && !position.consignments.empty()) {
         const int new_group = position.countries.at(*owner).relationship_group;
         std::erase_if(position.consignments,[&](const Consignment& cargo) {

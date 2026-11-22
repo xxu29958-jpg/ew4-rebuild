@@ -413,7 +413,7 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
         for (int card : {0, 18, 27, 33}) {
             if (!can_play_card(board,defs,country,card,tile)) continue;
             const auto price = card_cost(defs,card,&t);
-            const auto remaining = balance_after_card(nation.resources,card,price);
+            const auto remaining = balance_after_card(sector_funds(board,country,site_sector(board,tile)),card,price);
             if (order.mission == FrontMission::advance && remaining.money < price.money/2) continue;
             const int score = 80 - 4*distance - 8*stationed + (tile == target ? 24 : 0)
                             + (order.mission == FrontMission::advance && stationed > 0 && card != 0 ? 12 : 0);

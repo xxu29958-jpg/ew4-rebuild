@@ -190,6 +190,7 @@ final class BattleHud extends FrameLayout {
         operations.setVisibility(battle && WorldConquestMenu.isWorld(data.optString("session")) ? VISIBLE : GONE);
         operations.setEnabled(!locked && !ai);
         supply.setVisibility(battle && data.has("supply") ? VISIBLE : GONE);
+        supply.setContentDescription(data.optBoolean("cityIndustry") ? "战区工业与补给" : "城市军需与部队配发");
         supply.setEnabled(!locked && !ai);
         fastTurn.setVisibility(battle && WorldConquestMenu.isWorld(data.optString("session")) && !ai ? VISIBLE : GONE);
         fastTurn.setEnabled(!locked);
@@ -247,6 +248,7 @@ final class BattleHud extends FrameLayout {
         setContentDescription(battle ? "第 " + data.optInt("round") + " 回合 " + data.optString("country") +
                                            " 金币 " + data.optInt("money") + " 工业 " + data.optInt("industry") +
                                            " 粮食 " + data.optInt("food") + (ai ? " 敌军行动中" : " 玩家回合") +
+                                           (data.has("commandCaption") ? " " + data.optString("commandCaption") : "") +
                                            (orderHint.isEmpty() ? "" : " "+orderHint)
                                            + (data.has("priorityStatus") ? " 重点 " + data.optString("priorityStatus") : "")
                                      : "选择关卡开始游戏");
@@ -305,6 +307,10 @@ final class BattleHud extends FrameLayout {
                 chrome.text(canvas,Integer.toString(state.optInt(key)),text.getInt("x"),17,13,FieldChrome.PAPER,false);
             }
             countryLegend(canvas);
+            if (state.has("commandCaption")) {
+                chrome.panel(canvas, 102, 26, 114, 18, false);
+                chrome.text(canvas, state.optString("commandCaption"), 159, 39, 10, FieldChrome.PAPER, true);
+            }
             JSONArray tileInfo = state.optJSONArray("tileInfo");
             if (tileInfo != null) {
                 chrome.panel(canvas,1,31,108,47,false);

@@ -687,7 +687,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             if (is_world) {
                 runtime::prepare_world_command(next, asset_text(std::string(content::world_asset_directory(name))+"/command-centers.txt"));
                 if (name == content::theater_conquest_file)
-                    runtime::assign_theater_commands(next, asset_text("theater/command-roster.txt"));
+                    runtime::assign_theater_commands(next, asset_text("theater/command-roster.txt"),catalog.definitions);
                 runtime::prepare_battle_entry_random(next);
             }
             const auto music = runtime::select_battle_music(next);
@@ -1377,6 +1377,8 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
         const auto &s = state();
         const auto &country = s.position.countries.at(s.turn.current_country);
         std::ostringstream out;
+        const auto funds = s.position.city_industry && !country.ai_controlled
+            ? sector_funds(s.position,s.turn.current_country,s.position.player_sector) : country.resources;
         const auto &viewport = game ? game_viewport : career_viewport;
         out << "{\"viewport\":";
         if (viewport) {
@@ -1391,8 +1393,9 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
             << ",\"slot\":" << json_quote(current_slot) << ",\"round\":" << s.battle.round
             << ",\"country\":" << json_quote(label("name_" + country.name))
             << ",\"gameMode\":" << s.battle.game_mode
-            << ",\"countryId\":" << s.turn.current_country << ",\"money\":" << country.resources.money
-            << ",\"industry\":" << country.resources.industry << ",\"food\":" << country.resources.food
+            << ",\"cityIndustry\":" << (s.position.city_industry ? "true" : "false")
+            << ",\"countryId\":" << s.turn.current_country << ",\"money\":" << funds.money
+            << ",\"industry\":" << funds.industry << ",\"food\":" << funds.food
             << ",\"delegatedTurn\":" << (s.position.delegated_turn ? "true" : "false")
             << ",\"playerSector\":" << s.position.player_sector
             << ",\"selectedUnitSector\":" << (selected >= 0 && s.position.tiles.at(selected).unit
@@ -1654,6 +1657,21 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
             if (tile.unit || tile.construction || depot!=s.position.depots.end()) {
                 out << ",\"supply\":{\"status\":";
                 std::ostringstream summary;
+                if (s.position.city_industry) {
+                    const int sector = tile.unit ? tile.unit->command_sector : site_sector(s.position,selected);
+                    const auto local = sector_funds(s.position,s.turn.current_country,sector);
+                    summary << "本区可用 金币 " << local.money << " 工业 " << local.industry;
+                    if (country.support_sector == sector)
+                        summary << "　本轮国家拨付 金币 " << country.support_grant.money << " 工业 " << country.support_grant.industry;
+                    if (tile.industry_disrupted) summary << "　设施易手，等待恢复生产";
+                    if (tile.unit) {
+                        const auto& unit = *tile.unit;
+                        if (unit.supply_cost >= 0) summary << "　上回合有补给，通路成本 " << unit.supply_cost;
+                        else if (unit.turns_isolated) summary << "　失联已达 " << unit.turns_isolated << " 回合";
+                        else summary << "　本回合结束时结算补给";
+                        if (unit.industrial_replacements) summary << "　工业补员 " << unit.industrial_replacements;
+                    }
+                }
                 if (tile.unit && tile.unit->equipment!=OrdnanceId::none)
                     summary << "装备 " << ordnance_spec(tile.unit->equipment).name_zh << "　";
                 if (depot!=s.position.depots.end()) {
@@ -1676,7 +1694,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                         }
                 out << json_quote(summary.str()) << ",\"orders\":[";
                 bool first=true;
-                for (auto item:field_equipment) {
+                if (!s.position.city_industry) for (auto item:field_equipment) {
                     const auto& spec=ordnance_spec(item);
                     if (can_manufacture(s.position,s.turn.current_country,selected,item)) {
                         if (!first) out << ',';
@@ -1700,7 +1718,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     out << "[12," << static_cast<int>(item) << ',' << json_quote(description.str()) << ']';
                 }
                 out << ']';
-                if (tile.construction && tile.construction->type==0 && tile.country==s.turn.current_country) {
+                if (!s.position.city_industry && tile.construction && tile.construction->type==0 && tile.country==s.turn.current_country) {
                     out << ",\"development\":[";
                     const auto& nation=s.position.countries.at(s.turn.current_country);
                     for (auto track:reform_tracks) {
@@ -1741,7 +1759,9 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     out << ',' << army.minimum_attack << ',' << army.maximum_attack << ',' << army.base_strength
                         << ',' << army.consumption << ',' << army.maximum_range << ',' << army.movement;
                 }
-                const auto remaining = balance_after_card(country.resources, id, price);
+                const int paying_sector = s.position.tiles[selected].unit && id != 44 ?
+                    s.position.tiles[selected].unit->command_sector : site_sector(s.position,selected);
+                const auto remaining = balance_after_card(sector_funds(s.position,s.turn.current_country,paying_sector), id, price);
                 out << ",{\"remaining\":[" << remaining.money << ',' << remaining.industry << ',' << remaining.food
                     << "],\"cooldown\":" << country.card_cooldowns.at(id) << "}]";
             }

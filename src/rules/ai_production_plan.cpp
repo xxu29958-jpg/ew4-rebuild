@@ -131,15 +131,16 @@ struct ProductionPlanner {
             }
             const auto& building = *tile.construction;
             const auto price = card_cost(definitions, 44, &tile);
+            const auto funds = sector_funds(position, country_id, site_sector(position, id));
             if (building.used || building.level >= definitions.construction_maximum_level.at(building.type)
-                || country().resources.money < price.money || country().resources.industry < price.industry) continue;
+                || funds.money < price.money || funds.industry < price.industry) continue;
             if (building.type < 0 || building.type > 4) continue;
             candidates.push_back(id);
             weight += building.type < 3 ? 3 : building.type == 3 ? 2 : 1;
         }
         if (candidates.empty() || random.draw(100) > (weight < 10 ? 20 : weight < 20 ? 30 : weight < 30 ? 40 : weight < 40 ? 50 : 60)) return {};
         const int target = candidates.at(random.draw(static_cast<int>(candidates.size())));
-        if (!can_afford_card(country(), definitions, 44) || !can_place_card(position, definitions, country_id, 44, target)) return {};
+        if (!can_play_card(position, definitions, country_id, 44, target)) return {};
         return card_plan(44, target, false);
     }
     std::optional<AiPlan> fortress() {

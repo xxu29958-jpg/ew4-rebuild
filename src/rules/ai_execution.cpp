@@ -5,6 +5,7 @@
 #include "rules/commander_assignment.hpp"
 #include "rules/ai_combat_forecast.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace ew4::rules {
@@ -172,9 +173,19 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
     case AiPlanKind::attack:
         command(AiCommandKind::attack, plan.source, plan.intermediate);
         break;
-    case AiPlanKind::commander:
-        command(AiCommandKind::commander, plan.source, plan.intermediate);
+    case AiPlanKind::commander: {
+        int offer = 0;
+        if (position.city_industry) {
+            const auto tavern = std::find_if(battle.taverns.begin(),battle.taverns.end(),
+                [&](const auto& site) { return site.tile == plan.intermediate; });
+            if (tavern == battle.taverns.end()) throw std::logic_error("No tavern for planned commander");
+            while (offer < tavern->count &&
+                !can_purchase_tavern_commander(position,battle,headquarters,plan.intermediate,offer)) ++offer;
+            if (offer >= tavern->count) throw std::logic_error("No funded commander offer");
+        }
+        submit({AiCommandKind::commander, cursor.current_country, plan.card, plan.source, plan.intermediate, offer, instant});
         break;
+    }
     case AiPlanKind::move_or_wait:
         if (plan.source != plan.intermediate)
             command(AiCommandKind::move, plan.source, plan.intermediate);

@@ -2,6 +2,7 @@
 #include "rules/ai_allegiance.hpp"
 #include <algorithm>
 #include <queue>
+#include "rules/unit_turn.hpp"
 
 namespace ew4::rules {
 namespace {
@@ -63,18 +64,22 @@ bool fits_field_unit(OrdnanceId item, ArmyCategory category) {
 bool can_develop(const CombatSnapshot& board, int country, int tile, ReformTrack track) {
     if (tile<0 || tile>=board.grid.tile_count() || static_cast<std::size_t>(track)>=reform_tracks.size()) return false;
     const auto& city=board.tiles[tile];
+    if (board.city_industry && !computer_turn(board,country)) return false;
     if (!commands_site(board,country,tile) || !city.construction || city.construction->type!=0 || city.fire>0) return false;
     const auto& nation=board.countries.at(country);
     const int level=nation.reform_level(track);
     const auto cost=reform_cost(level+1);
-    return level<maximum_reform_level && nation.resources.money>=cost.money && nation.resources.industry>=cost.industry;
+    const auto funds = sector_funds(board,country,site_sector(board,tile));
+    return level<maximum_reform_level && funds.money>=cost.money && funds.industry>=cost.industry;
 }
 bool develop_country(CombatSnapshot& board, int country, int tile, ReformTrack track) {
     if (!can_develop(board,country,tile,track)) return false;
     auto& nation=board.countries.at(country);
     const auto cost=reform_cost(nation.reform_level(track)+1);
+    const auto before = nation.resources;
     nation.resources.money-=cost.money;
     nation.resources.industry-=cost.industry;
+    book_sector_transaction(board,country,site_sector(board,tile),before);
     ++nation.reforms[static_cast<std::size_t>(track)];
     return true;
 }
@@ -83,7 +88,7 @@ int field_industry_cost(const CombatCountrySnapshot& nation, OrdnanceId item) {
     return (ordnance_spec(item).cost_industry*percent+99)/100;
 }
 bool can_manufacture(const CombatSnapshot& board, int country, int tile, OrdnanceId item) {
-    if (!supported(item) || tile<0 || tile>=board.grid.tile_count()) return false;
+    if (board.city_industry || !supported(item) || tile<0 || tile>=board.grid.tile_count()) return false;
     const auto& t=board.tiles[tile];
     const auto& spec=ordnance_spec(item);
     if (!commands_site(board,country,tile) || !t.construction || t.construction->level<spec.required_arsenal ||
@@ -107,7 +112,7 @@ bool order_manufacture(CombatSnapshot& board,int country,int tile,OrdnanceId ite
     return true;
 }
 std::vector<int> find_supply_route(const CombatSnapshot& board, int country, int target, OrdnanceId item) {
-    if (!supported(item) || target<0 || target>=board.grid.tile_count() || board.tiles[target].country!=country)
+    if (board.city_industry || !supported(item) || target<0 || target>=board.grid.tile_count() || board.tiles[target].country!=country)
         return {};
     const auto index=static_cast<std::size_t>(item);
     const auto has_stock=[&](int tile) {
@@ -139,6 +144,116 @@ int interrupted_link(const CombatSnapshot& board, const Consignment& cargo) {
         if (hostile(group,group_of(board,board.tiles.at(tile)))) return tile;
     }
     return -1;
+}
+
+void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs, int country) {
+    auto& nation = board.countries.at(country);
+    // Bounded multi-source search. Distance and remaining workshop capacity belong to
+    // this settlement only. No goods are created on capture or carried by the unit.
+    constexpr int land_limit = 8;
+    constexpr int sea_limit = 16;
+    std::vector<int> costs(board.tiles.size(), sea_limit + 1);
+    std::vector<int> sources(board.tiles.size(), -1);
+    std::vector<bool> screened(board.tiles.size());
+    for (const auto& [enemy, opponent] : board.countries) {
+        if (!hostile(nation.relationship_group, opponent.relationship_group)) continue;
+        for (int id : opponent.territory_order) {
+            const auto& origin = board.tiles[id];
+            if (!origin.unit || origin.unit->morale == -3 || origin.unit->fort_cooldown > 0 ||
+                origin.unit->transported) continue;
+            const auto& army = defs.armies.at(origin.unit->definition_index);
+            if (army.minimum_range > 1 || army.maximum_range < 1) continue;
+            for (int neighbor : board.grid.neighbors(id))
+                if (neighbor >= 0 && (origin.terrain_id == 1) == (board.tiles[neighbor].terrain_id == 1))
+                    screened[neighbor] = true;
+        }
+    }
+    std::map<int,int> capacity;
+    std::array<std::vector<int>, sea_limit + 1> layers;
+    for (int id : nation.territory_order) {
+        const auto& tile = board.tiles[id];
+        if (!tile.construction || tile.construction->type >= 4 || tile.industry_disrupted || tile.fire > 0) continue;
+        costs[id] = 0;
+        sources[id] = id;
+        capacity[id] = tile.construction->level;
+        layers[0].push_back(id);
+    }
+    for (const auto& [other_country, ally] : board.countries) {
+        if (other_country == country || nation.relationship_group == 4 || nation.relationship_group == 5 ||
+            hostile(nation.relationship_group, ally.relationship_group) ||
+            ally.relationship_group != nation.relationship_group) continue;
+        for (int id : ally.territory_order) {
+            const auto& tile = board.tiles[id];
+            if (!tile.construction || tile.construction->type >= 4 || tile.industry_disrupted || tile.fire > 0) continue;
+            if (costs[id] <= 1) continue;
+            costs[id] = 1;
+            sources[id] = -1;
+            layers[1].push_back(id);
+        }
+    }
+    for (int cost = 0; cost < sea_limit; ++cost) {
+        for (int id : layers[cost]) {
+            if (costs[id] != cost) continue;
+            const auto neighbors = board.grid.neighbors(id);
+            for (int edge = 0; edge < 6; ++edge) {
+                const int to = neighbors[edge];
+                if (to < 0 || !passable(board,nation.relationship_group,id,to,edge)) continue;
+                const auto& tile = board.tiles[to];
+                if (tile.fire > 0 || (tile.country && group_of(board,tile) != nation.relationship_group)) continue;
+                int next = cost + 1;
+                int limit = sea_limit;
+                if (tile.terrain_id == 1) {
+                    next += screened[to] ? 3 : 0;
+                } else {
+                    limit = land_limit;
+                    const int crossing = board.tiles[id].river_edges & (1u << edge);
+                    const auto& bridges = board.tiles[id].bridge_edges;
+                    const bool bridged = (bridges[0] | bridges[1] | bridges[2]) & (1u << edge);
+                    next += (crossing && !bridged) + (tile.terrain_id >= 2 && tile.terrain_id <= 6) +
+                        (screened[to] ? 2 : 0);
+                }
+                const bool prefer_own = next == costs[to] && sources[to] < 0 && sources[id] >= 0;
+                if (next > limit || (!prefer_own && next >= costs[to])) continue;
+                if (prefer_own) {
+                    sources[to] = sources[id];
+                } else {
+                    costs[to] = next;
+                    sources[to] = sources[id];
+                    layers[next].push_back(to);
+                }
+            }
+        }
+    }
+    for (int id : nation.territory_order) {
+        auto& tile = board.tiles[id];
+        if (!tile.unit) continue;
+        auto& unit = *tile.unit;
+        unit.industrial_replacements = 0;
+        const int limit = tile.terrain_id == 1 ? sea_limit : land_limit;
+        unit.supply_cost = costs[id] <= limit ? costs[id] : -1;
+        if (unit.supply_cost < 0) {
+            unit.turns_isolated = std::min(unit.turns_isolated + 1, 4);
+            continue;
+        }
+        unit.turns_isolated = 0;
+        if (sources[id] < 0) continue;
+        if (nation.morale_pressure || (!unit.recovery_requested && (unit.attack_blocked || unit.fort_cooldown > 0))) continue;
+        // Units resting on a functioning facility retain the original station recovery.
+        // Replacement from a workshop is for troops in the field and consumes its budget.
+        if (!tile.industry_disrupted && construction_supply(tile,defs) > 0) continue;
+        const int missing = unit.maximum_strength - unit.strength;
+        auto& available = capacity.at(sources[id]);
+        const auto funds = sector_funds(board,country,unit.command_sector);
+        const int used = std::min({available, (missing + 2)/3, funds.industry});
+        if (used <= 0) continue;
+        const int before = unit.strength;
+        restore_unit_strength(unit, std::min(used * 3, missing));
+        unit.industrial_replacements = unit.strength - before;
+        const auto before_spending = nation.resources;
+        nation.resources.industry -= used;
+        book_sector_transaction(board,country,unit.command_sector,before_spending);
+        available -= used;
+    }
 }
 
 void settle_field_supply(CombatSnapshot& board,const CombatDefinitions& defs,int country,int round) {

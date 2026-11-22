@@ -30,10 +30,12 @@ std::vector<int> nearby_tiles(const CombatSnapshot& position, int source,
     }
     return result;
 }
-bool can_afford_transport(const CombatCountrySnapshot& country, const AiStrategyContext& context) {
+bool can_afford_transport(const CombatSnapshot& board, int country_id, int sector, const AiStrategyContext& context) {
     // Original affordability with target -1: no general discount or food cost.
-    return country.card_cooldowns[46] <= 0 && country.resources.money >= context.transport_money_price
-        && country.resources.industry >= context.transport_industry_price && country.resources.food >= 0;
+    const auto& country = board.countries.at(country_id);
+    const auto funds = sector_funds(board, country_id, sector);
+    return country.card_cooldowns[46] <= 0 && funds.money >= context.transport_money_price
+        && funds.industry >= context.transport_industry_price && funds.food >= 0;
 }
 
 bool can_stage_march(const CombatSnapshot& board, std::optional<int> owner, int from, int to,
@@ -222,7 +224,7 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
             if (context.transport_availability > 0) {
                 nearby = nearby_tiles(position,landing,bounds,1,true);
                 if (!nearby.empty()) candidate.second = landing;
-            } else if (can_afford_transport(active,context)) {
+            } else if (can_afford_transport(position, active_country, unit.command_sector, context)) {
                 const int roll = random.draw(100);
                 nearby = nearby_tiles(position,landing,bounds,1,true);
                 if (!nearby.empty() && roll > 50) candidate.second = landing;

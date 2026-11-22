@@ -8,6 +8,31 @@
 
 namespace ew4::rules {
 
+int site_sector(const CombatSnapshot& board, int tile) {
+    return board.geographic_sectors.empty() ? -1 : board.geographic_sectors.at(tile);
+}
+
+ResourceAmounts sector_funds(const CombatSnapshot& board, int country, int sector) {
+    const auto& nation = board.countries.at(country);
+    if (!board.city_industry) return nation.resources;
+    auto funds = ResourceAmounts{0, 0, nation.resources.food};
+    const auto found = nation.sector_budgets.find(sector);
+    if (found != nation.sector_budgets.end()) {
+        funds.money = found->second.money;
+        funds.industry = found->second.industry;
+    }
+    return funds;
+}
+
+void book_sector_transaction(CombatSnapshot& board, int country, int sector, ResourceAmounts before) {
+    if (!board.city_industry) return;
+    auto& nation = board.countries.at(country);
+    auto& budget = nation.sector_budgets[sector];
+    budget.money += nation.resources.money - before.money;
+    budget.industry += nation.resources.industry - before.industry;
+    if (budget.money < 0 || budget.industry < 0) throw std::logic_error("Theater budget overdrawn");
+}
+
 bool computer_turn(const CombatSnapshot& board, int country) {
     return board.countries.at(country).ai_controlled || board.delegated_turn;
 }

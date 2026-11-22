@@ -55,6 +55,21 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         require_save_state(!p.delegated_turn || !p.countries.at(s.turn.current_country).ai_controlled,
             "Delegated command outside player country's turn");
     }
+    if (p.city_industry)
+        require_save_state(p.player_sector >= 0 && p.depots.empty() && p.consignments.empty(),
+            "Unexpected physical stores in a city industry game");
+    for (const auto& tile : p.tiles) {
+        if (tile.industry_disrupted)
+            require_save_state(p.city_industry && tile.construction && tile.construction->type <= 4,
+                "Disruption requires a captured facility");
+        if (!tile.unit) continue;
+        const auto& unit = *tile.unit;
+        require_save_state(unit.turns_isolated >= 0 && unit.turns_isolated <= 4 && unit.supply_cost >= -1 &&
+            unit.supply_cost <= (tile.terrain_id == 1 ? 16 : 8) && unit.industrial_replacements >= 0 &&
+            (!p.city_industry || unit.equipment == OrdnanceId::none), "Invalid unit industry or supply status");
+        if (!p.city_industry) require_save_state(unit.turns_isolated == 0 && unit.supply_cost == -1 &&
+            unit.industrial_replacements == 0, "Unexpected theater supply in a legacy battle");
+    }
     std::set<int> centers;
     for (int tile : s.battle.command_centers)
         require_save_state(tile >= 0 && tile < p.grid.tile_count() && centers.insert(tile).second,
@@ -63,6 +78,17 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
     for (const auto &[id, country] : p.countries) {
         for (int level : country.reforms)
             require_save_state(level <= maximum_reform_level,"Invalid national reform level");
+        ResourceAmounts earmarked{};
+        for (const auto& [sector, budget] : country.sector_budgets) {
+            require_save_state(p.city_industry && valid_sector(sector) && budget.food == 0 && budget.money >= 0 &&
+                budget.industry >= 0 && budget.money <= 9999 && budget.industry <= 9999, "Invalid sector balance");
+            earmarked.money += budget.money;
+            earmarked.industry += budget.industry;
+        }
+        if (p.city_industry) require_save_state(earmarked.money <= country.resources.money &&
+            earmarked.industry <= country.resources.industry, "Sector balances exceed national holdings");
+        require_save_state(country.support_sector == -1 || (p.city_industry && valid_sector(country.support_sector)),
+            "Invalid national support recipient");
         const auto& order = country.front;
         for (auto assigned : {order.expedition_transport,order.expedition_ship})
             if (assigned) require_save_state(order.target>=0 && order.mission==FrontMission::advance &&

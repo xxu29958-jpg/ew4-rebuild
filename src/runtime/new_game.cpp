@@ -84,9 +84,10 @@ void enable_world_markets(GameState& state) {
         if ((site.type==0 && site.capital_id>=0) || (site.type==3 && site.level>=2)) site.facility=1;
     }
 }
-void assign_theater_commands(GameState& state, std::string_view roster) {
+void assign_theater_commands(GameState& state, std::string_view roster, const rules::CombatDefinitions& definitions) {
     auto& board = state.position;
     const auto& centers = state.battle.command_centers;
+    board.city_industry = true;
     if (centers.empty() || board.player_sector >= 0) throw std::invalid_argument("Expected a new theater opening");
     std::istringstream input{std::string(roster)};
     const auto valid_sector = [&](int sector) { return sector >= 0 && static_cast<size_t>(sector) < centers.size(); };
@@ -111,6 +112,8 @@ void assign_theater_commands(GameState& state, std::string_view roster) {
             throw std::invalid_argument("Opening unit has no theater");
         board.geographic_sectors.push_back(static_cast<std::uint8_t>(rules::nearest_sector(board.grid, centers, i)));
     }
+    for (const auto& [country,nation] : board.countries)
+        rules::allocate_theater_income(board,definitions,country,nation.resources,true);
 }
 
 void prepare_world_command(GameState& state, std::string_view centers) {

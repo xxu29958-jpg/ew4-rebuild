@@ -118,7 +118,12 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     const bool can_recover = wounded && owner.morale_pressure == 0 && !unit.attack_blocked && unit.fort_cooldown <= 0;
     const auto recovery = [&](int tile) {
         if (!can_recover || position.tiles[tile].fire > 0) return 0;
-        return std::min(unit.maximum_strength - unit.strength, construction_supply(position.tiles[tile], definitions));
+        const auto& site = position.tiles[tile];
+        if (site.industry_disrupted) return 0;
+        const int station = construction_supply(site, definitions);
+        if (position.city_industry && unit.turns_isolated > 0 && site.country == country && station > 0)
+            return std::min(unit.maximum_strength - unit.strength, station) + 3 * unit.turns_isolated;
+        return std::min(unit.maximum_strength - unit.strength, station);
     };
     const AiPlan wait{-1, source, source, -1, AiPlanKind::move_or_wait};
     const bool earns_income = unit.commander && commander_income_multiplier(unit, definitions) > 1;

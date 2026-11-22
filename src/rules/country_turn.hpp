@@ -11,6 +11,9 @@ ResourceAmounts country_income(const CombatSnapshot& position, const CombatDefin
 std::int32_t country_food_consumption(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                       std::int32_t country);
 
+void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& definitions, int country,
+                             ResourceAmounts credited, bool opening);
+
 struct CountryTurnStart {
     ResourceAmounts income{};
     std::int32_t food_consumed = 0;

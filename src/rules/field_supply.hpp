@@ -16,5 +16,6 @@ std::vector<int> find_supply_route(const CombatSnapshot& board, int country, int
 bool dispatch_equipment(CombatSnapshot& board, const CombatDefinitions& defs, int country, int target,
                         OrdnanceId item);
 int interrupted_link(const CombatSnapshot& board, const Consignment& cargo);
+void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& definitions, int country);
 void settle_field_supply(CombatSnapshot& board, const CombatDefinitions& defs, int country, int round);
 } // namespace ew4::rules

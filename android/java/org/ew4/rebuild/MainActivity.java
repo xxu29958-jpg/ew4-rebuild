@@ -945,7 +945,8 @@ public final class MainActivity extends Activity {
             getPreferences(0).edit().putString("lastSlot", lastSlot).apply();
         String phase = next.optBoolean("delegatedTurn") ? "　本国其他战区行动中" :
                 next.getBoolean("ai") ? "　电脑回合" : "　玩家回合";
-        status.setText("第 " + next.getInt("round") + " 回合　" + next.getString("country") + "　金币 " +
+        status.setText("第 " + next.getInt("round") + " 回合　" + next.getString("country") +
+                       (next.optBoolean("cityIndustry") && !next.getBoolean("ai") ? "　战区金币 " : "　金币 ") +
                        next.getInt("money") + "　工业 " + next.getInt("industry") + "　粮食 " +
                        next.getInt("food") + phase);
         map.update(next, reentered || !previous.equals(next.optString("session", lastSlot)));
@@ -964,20 +965,20 @@ public final class MainActivity extends Activity {
                         next.optString("music"), next.optLong("musicSequence"));
         int selected = next.getInt("selected");
         int[] tile = map.tiles.get(selected);
+        if (next.optInt("playerSector", -1) >= 0 && map.playerCountry >= 0) {
+            JSONObject opening = menuForSession(next.getString("session")).openings.getJSONObject(map.playerCountry);
+            String caption = "你指挥" + opening.getString("commandName");
+            if (tile != null && tile[2] == map.playerCountry && next.optInt("selectedUnitSector", -1) >= 0)
+                caption = next.getInt("selectedUnitSector") == next.getInt("playerSector")
+                        ? "你的直属部队" : "其他战区指挥";
+            if (next.optBoolean("delegatedTurn")) caption = "本国其他战区行动中";
+            next.put("commandCaption", caption);
+        }
         if (hud != null)
             hud.update(next, tile, false);
         String info = next.optString("notice");
-        if (next.optInt("playerSector", -1) >= 0 && selected < 0 && map.playerCountry >= 0) {
-            JSONObject opening = menuForSession(next.getString("session")).openings.getJSONObject(map.playerCountry);
-            info = "你指挥" + opening.getString("commandName") + "　" + info;
-        }
         if (tile != null)
             info = "地块 " + selected + "　" + map.describe(tile) + "　" + info;
-        if (next.optInt("playerSector", -1) >= 0 && tile != null && tile[2] == map.playerCountry &&
-                next.optInt("selectedUnitSector", -1) >= 0) {
-            info += next.getInt("selectedUnitSector") == next.getInt("playerSector")
-                    ? "　你的直属部队" : "　其他战区指挥";
-        }
         if (!next.optString("commanderInfo").isEmpty())
             info += "　" + next.optString("commanderInfo");
         detail.setText(info);

@@ -17,6 +17,16 @@ std::optional<AiPlan> plan_ai_commander(const CombatSnapshot& position, const Co
             [id](const auto& tavern) { return tavern.tile == id; });
         if (found == battle.taverns.end() || ready_tavern_offers(*found, battle.round) == 0) continue;
         if (!tile.unit || tile.unit->commander) continue;
+        if (position.city_industry) {
+            const auto funds = sector_funds(position,country,tile.unit->command_sector);
+            bool affordable = false;
+            for (int i=0; i<found->count; ++i) {
+                const auto& offer = found->offers[i];
+                affordable |= offer.available_round <= battle.round && offer.money <= funds.money &&
+                              offer.industry <= funds.industry;
+            }
+            if (!affordable) continue;
+        }
         const auto category = definitions.armies.at(tile.unit->definition_index).category;
         int minimum;
         if (tile.terrain_id == 1) {
@@ -65,7 +75,9 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             if (auto relief = relieve_besieged_city(position,definitions,country,order.reserve_city,bounds,order.reserve_unit))
                 return relief;
         }
-        if (auto supply = front_equipment(position,definitions,country,order)) return supply;
+        if (!position.city_industry) {
+            if (auto supply = front_equipment(position,definitions,country,order)) return supply;
+        }
         if (auto purchase = front_recruitment(position,definitions,country,order)) return purchase;
         if (auto investment = front_development(position,definitions,country,order)) return investment;
     }

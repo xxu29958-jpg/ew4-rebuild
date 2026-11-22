@@ -198,7 +198,7 @@ runtime::GameState start_duel(const fs::path& assets, const content::CombatCatal
     if (content::world_scenario(scenario)) {
         runtime::prepare_world_command(game,text(assets/content::world_asset_directory(scenario)/"command-centers.txt"));
         if (scenario == content::theater_conquest_file)
-            runtime::assign_theater_commands(game,text(assets/"theater/command-roster.txt"));
+            runtime::assign_theater_commands(game,text(assets/"theater/command-roster.txt"),catalog.definitions);
         runtime::prepare_battle_entry_random(game);
         runtime::select_battle_music(game);
     }
@@ -450,7 +450,7 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
     fs::create_directories(output);
     std::ofstream trace(output/"observations.tsv");
     trace.exceptions(std::ios::failbit|std::ios::badbit);
-    trace<<"frame\tround\ttile\tidentity\tstrength\tequipment\tin_transit\tstock\tmoney\tindustry\tfood\tunit_sector\tplayer_sector\tdelegated\tpending_from\tpending_to\n";
+    trace<<"frame\tround\ttile\tidentity\tstrength\tequipment\tin_transit\tstock\tmoney\tindustry\tfood\tunit_sector\tplayer_sector\tdelegated\tpending_from\tpending_to\tsector\tlocal_money\tlocal_industry\tgranted_sector\tgranted_money\tgranted_industry\tisolated\tlink_cost\treplacements\n";
     const auto step_computer = [&] {
         if (game.turn.prompt != TurnPrompt::none)
             acknowledge_turn_prompt(game.position,defs,game.battle,game.turn,game.battle_random);
@@ -502,7 +502,14 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
                      <<'\t'<<funds.money<<'\t'<<funds.industry<<'\t'<<funds.food
                      <<'\t'<<(cell.unit ? cell.unit->command_sector : -1)<<'\t'<<game.position.player_sector
                      <<'\t'<<game.position.delegated_turn<<'\t'<<(game.ai.submitted ? game.ai.submitted->source : -1)
-                     <<'\t'<<(game.ai.submitted ? game.ai.submitted->target : -1)<<'\n';
+                     <<'\t'<<(game.ai.submitted ? game.ai.submitted->target : -1);
+                const int sector = cell.unit ? cell.unit->command_sector : site_sector(game.position,tile);
+                const auto& nation = game.position.countries.at(seat);
+                const auto local = sector_funds(game.position,seat,sector);
+                trace<<'\t'<<sector<<'\t'<<local.money<<'\t'<<local.industry<<'\t'<<nation.support_sector
+                     <<'\t'<<nation.support_grant.money<<'\t'<<nation.support_grant.industry
+                     <<'\t'<<(cell.unit ? cell.unit->turns_isolated : 0)<<'\t'<<(cell.unit ? cell.unit->supply_cost : -1)
+                     <<'\t'<<(cell.unit ? cell.unit->industrial_replacements : 0)<<'\n';
             } else {
                 int source,argument;
                 require(bool(words>>source>>argument),"Expected a player command and two integers");
@@ -566,7 +573,8 @@ int main(int argc, char **argv) {
         }
         if (mode == "compare-world-saves") {
             const bool camera_copy=argc==6 && std::string_view(argv[5])=="--camera-copy";
-            require(argc == 5 || camera_copy,"compare-world-saves assets before.ew4save after.ew4save [--camera-copy]");
+            const bool same_checkpoint = argc == 6 && std::string_view(argv[5]) == "--same-checkpoint";
+            require(argc == 5 || camera_copy || same_checkpoint,"compare-world-saves assets before.ew4save after.ew4save [--camera-copy|--same-checkpoint]");
             const auto pack = text(assets/"content-id.txt");
             const auto before = persistence::decode_game_save(tools::read_file(argv[3]),pack,catalog.definitions);
             const auto after = persistence::decode_game_save(tools::read_file(argv[4]),pack,catalog.definitions);
@@ -574,6 +582,9 @@ int main(int argc, char **argv) {
                 require(after.generation==before.generation && after.viewport &&
                         after.viewport->scale==(before.viewport ? before.viewport->scale : 1),
                         "Camera copy lost its generation, viewport or zoom");
+            } else if (same_checkpoint) {
+                require(after.generation == before.generation && before.viewport == after.viewport,
+                        "Replay checkpoints have different generations or cameras");
             } else require(after.generation > before.generation,"Expected a newly written resume generation");
             require(before.state == after.state,"World state, pending command or random stream changed on resume");
             std::cout << "Restored board, resources, theater orders, command queue and both random streams match\n";
