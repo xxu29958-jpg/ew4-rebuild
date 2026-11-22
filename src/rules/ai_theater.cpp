@@ -147,8 +147,15 @@ void detail_theater_forces(const CombatSnapshot& board,const CombatDefinitions& 
                           const std::vector<TheaterOperation>& candidates) {
     // Austria and its enemies are varied independently. Its allies and neutrals
     // keep the baseline implementation. This selector exists only in this experiment.
+#ifdef _MSC_VER
+    char selection[3]{};
+    std::size_t count=0;
+    if (getenv_s(&count,selection,sizeof(selection),"EW4_THEATER_COMPARISON") || count!=3)
+        throw std::invalid_argument("Expected two policy bits");
+#else
     const auto* selection=std::getenv("EW4_THEATER_COMPARISON");
     if (!selection || std::string_view(selection).size()!=2) throw std::invalid_argument("Expected two policy bits");
+#endif
     const bool changed=country==2 ? selection[0]=='1' :
         hostile(board.countries.at(2).relationship_group,board.countries.at(country).relationship_group) && selection[1]=='1';
     (changed ? new_detail : old_detail)(board,defs,country,round,previous,national,candidates);
