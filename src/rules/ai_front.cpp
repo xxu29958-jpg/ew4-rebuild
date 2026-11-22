@@ -297,7 +297,16 @@ std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatD
     }
     // With rations for the next turn, expand permanent income before repeated imports.
     if (farm && nation.resources.food+income>=upkeep && income<upkeep) return farm;
-    return market ? market : farm;
+    if (market || farm) return market ? market : farm;
+    // An isolated army can still fund domestic grain through a surviving city.
+    // The income is credited by the next country turn, so the present shortage still applies.
+    if (nation.resources.food+income < upkeep) {
+        for (int city : nation.territory_order) {
+            if (can_develop(board,country,city,ReformTrack::admin_mob))
+                return AiPlan{static_cast<int>(ReformTrack::admin_mob),city,city,city,AiPlanKind::reform};
+        }
+    }
+    return {};
 }
 
 std::optional<AiPlan> front_development(const CombatSnapshot& board,const CombatDefinitions& defs,
