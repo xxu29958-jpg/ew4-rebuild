@@ -11,7 +11,7 @@ import java.util.Map;
 import org.json.JSONObject;
 
 final class WorldCityLabels {
-    static void draw(Canvas canvas, BattlefieldArt art, JSONObject names, Map<Integer,int[]> tiles, int columns,
+    static void draw(Canvas canvas, BattlefieldArt art, JSONObject names, Map<Integer,int[]> tiles, Iterable<int[]> visible, int columns,
                      float offsetX, float offsetY, float radius,int viewportHeight,float zoom) throws java.io.IOException {
         Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
         pen.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -29,7 +29,7 @@ final class WorldCityLabels {
             return order != 0 ? order : Integer.compare(a[0],b[0]);
         });
         ArrayList<RectF> occupied = new ArrayList<>();
-        for(int[] t:tiles.values()) {
+        for(int[] t:visible) {
             if(t[4]<0)continue;
             float ux=offsetX+BattlefieldArt.worldX(t[0],columns)*radius/36;
             float uy=offsetY+BattlefieldArt.worldY(t[0],columns)*radius/36;

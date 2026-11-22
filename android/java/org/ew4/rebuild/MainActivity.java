@@ -1936,12 +1936,23 @@ public final class MainActivity extends Activity {
             if (replace || !removed.isEmpty()) background.invalidate();
             for (int[] tile : changes) {
                 int[] old = tiles.put(tile[0], tile);
-                if (old == null || old[2] != tile[2] || old[9] != tile[9] || old[10] != tile[10] ||
+                if (old == null) {
+                    background.invalidate();
+                    continue;
+                }
+                if (old[1] != tile[1] || (old[2] != tile[2] && (tile[1] != 1 || tile[9] >= 0)) ||
+                    old[9] != tile[9] || old[10] != tile[10] ||
                     old[21] != tile[21] || old[12] != tile[12] || old[26] != tile[26] ||
-                    old[13] != tile[13] || (old[4] < 0) != (tile[4] < 0)) {
-                    if (old == null || tile[9] >= 0 || old[9] >= 0 || areaNames.has(Integer.toString(tile[0])))
-                        background.invalidate();
-                    else background.invalidateFieldTile(tile[0],width);
+                    old[13] != tile[13]) {
+                    background.invalidateFieldTile(tile[0],width,true);
+                    // A coastal city's label may be displaced from its board
+                    // hex. Reconsider label placement even outside terrain overscan.
+                    if (tile[9]>=0 || old[9]>=0 || areaNames.has(Integer.toString(tile[0])))
+                        background.invalidateLabels();
+                } else if ((old[4] < 0) != (tile[4] < 0)) {
+                    // A ship or city garrison can obscure a label. Only open, owned
+                    // land is also eligible for the country's title painted on the terrain.
+                    background.invalidateFieldTile(tile[0],width,tile[1]!=1 && tile[2]>=0 && tile[9]<0);
                 }
             }
             renderedRows = rows;
