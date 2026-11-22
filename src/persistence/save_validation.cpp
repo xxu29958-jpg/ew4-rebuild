@@ -52,12 +52,12 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         for (int level : country.reforms)
             require_save_state(level <= maximum_reform_level,"Invalid national reform level");
         const auto& order = country.front;
-        std::set<int> sectors{order.sector};
+        std::set<int> targets{order.target};
         std::set<std::uint64_t> assigned_units{0,order.reserve_unit,order.expedition_ship,order.expedition_transport};
         for (const auto& op : order.operations) {
             require_save_state(order.target>=0 && op.target>=0 && op.target<p.grid.tile_count() &&
                 op.target!=order.target && op.sector>=0 && static_cast<std::size_t>(op.sector)<centers.size() &&
-                sectors.insert(op.sector).second && op.issued_round>0 && op.issued_round<=order.reviewed_round &&
+                targets.insert(op.target).second && op.issued_round>0 && op.issued_round<=order.reviewed_round &&
                 (op.mission==FrontMission::advance || op.mission==FrontMission::defend),
                 "Invalid additional theater objective");
             for (auto identity : {op.line,op.wing})

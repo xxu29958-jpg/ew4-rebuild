@@ -42,7 +42,7 @@ void detail_theater_forces(const CombatSnapshot& board,const CombatDefinitions& 
                           const std::vector<TheaterOperation>& candidates) {
     const auto& nation=board.countries.at(country);
     std::set<std::uint64_t> busy{0,national.reserve_unit,national.expedition_ship,national.expedition_transport};
-    std::set<int> sectors{national.sector};
+    std::vector<int> assigned_targets{national.target};
     if (candidates.empty()) return;
     std::vector<int> available;
     for (int tile : nation.territory_order) {
@@ -56,8 +56,9 @@ void detail_theater_forces(const CombatSnapshot& board,const CombatDefinitions& 
         available.push_back(tile);
     }
     for (auto op : candidates) {
-        if (sectors.contains(op.sector) || board.grid.distance(op.target,national.target)<9 ||
-            op.target==national.reserve_city) continue;
+        if (op.target==national.reserve_city || std::any_of(assigned_targets.begin(),assigned_targets.end(),[&](int other) {
+            return board.grid.distance(op.target,other)<5;
+        })) continue;
         const auto prior=std::find_if(previous.operations.begin(),previous.operations.end(),[&](const auto& old) {
             return old.target==op.target && old.mission==op.mission;
         });
@@ -69,7 +70,9 @@ void detail_theater_forces(const CombatSnapshot& board,const CombatDefinitions& 
                 if (busy.contains(u.identity) || u.identity==op.line) continue;
                 const auto& army=defs.armies.at(u.definition_index);
                 const int distance=board.grid.distance(tile,op.target);
-                if (distance>8 || distance+3>=board.grid.distance(tile,national.target)) continue;
+                if (distance>8 || std::any_of(assigned_targets.begin(),assigned_targets.end(),[&](int other) {
+                    return distance+2>=board.grid.distance(tile,other);
+                })) continue;
                 const bool same=prior!=previous.operations.end() && u.identity==(wing?prior->wing:prior->line);
                 const int score=8*same - 3*distance + (wing ? army.movement : 4*army.maximum_range);
                 int& best=wing ? wing_score : line_score;
@@ -81,7 +84,7 @@ void detail_theater_forces(const CombatSnapshot& board,const CombatDefinitions& 
         if (!op.line || !op.wing) continue;
         op.issued_round=prior==previous.operations.end() ? round : prior->issued_round;
         national.operations.push_back(op);
-        sectors.insert(op.sector);
+        assigned_targets.push_back(op.target);
         busy.insert(op.line);
         busy.insert(op.wing);
     }

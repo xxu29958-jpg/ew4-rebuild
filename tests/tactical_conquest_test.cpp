@@ -852,9 +852,9 @@ void test_national_investment(const CombatDefinitions& defs) {
     }
 }
 
-void test_simultaneous_operations(const CombatDefinitions& defs) {
+void test_simultaneous_operations(const CombatDefinitions& defs,bool same_region) {
     constexpr int width=39, west=3*width+5, east=3*width+33;
-    auto game=two_country_field(width,7,{west,east});
+    auto game=two_country_field(width,7,same_region ? std::vector<int>{west} : std::vector<int>{west,east});
     auto& board=game.position;
     for (auto& site : board.tiles) { site.active=true; site.movement_cost=1; }
     for (int id=0;id<board.grid.tile_count();++id) {
@@ -886,7 +886,7 @@ void test_simultaneous_operations(const CombatDefinitions& defs) {
         const auto& orders=board.countries.at(1).front;
         if (!saved_op && orders.target==west && !orders.operations.empty()) {
             saved_op=orders.operations.front();
-            expect(saved_op->target==east && saved_op->sector==1 && saved_op->line!=saved_op->wing,
+            expect(saved_op->target==east && saved_op->sector==(same_region ? 0 : 1) && saved_op->line!=saved_op->wing,
                    "Separate armies did not receive the second objective");
             const auto bytes=persistence::encode_game_save(game,1,defs);
             game=persistence::decode_game_save(bytes,game.content_id,defs).state;
@@ -1452,7 +1452,8 @@ int main(int argc, char** argv) {
         test_interrupted_convoy(catalog.definitions);
         test_army_cut_off_from_grain(catalog.definitions);
         test_reserve_response(catalog.definitions);
-        test_simultaneous_operations(catalog.definitions);
+        test_simultaneous_operations(catalog.definitions,false);
+        test_simultaneous_operations(catalog.definitions,true);
         test_national_investment(catalog.definitions);
         test_specialist_equipment(catalog.definitions);
         test_besieged_garrison_rotation(catalog.definitions);
