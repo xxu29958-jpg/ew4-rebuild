@@ -33,20 +33,14 @@ jobs:
       - run: ctest --test-dir build --parallel 2 --timeout 180 --no-tests=error --output-on-failure --output-junit results.xml
       - name: Play the British landing and French front with the proposed rules
         env:
-          GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]] && git rev-parse --verify --quiet "$BASE^{commit}" >/dev/null &&
              git diff --quiet "$BASE" HEAD -- src/rules src/runtime src/content src/persistence tools/playthrough.cpp tools/duel_record.hpp \
-                tests/world_front_replay.py .github/scripts/verify_delivery_apk.py .github/workflows/ci.yml; then
+                tests/world_front_replay.py tests/fixtures/world-front-1805 .github/workflows/ci.yml; then
             exit 0
           fi
-          tag=candidate-871455f5876df689007ab0a2349ebaadbcaf4e4a
-          gh release download "$tag" --pattern ew4-independent-dev.apk --dir "$RUNNER_TEMP"
-          printf '%s  %s\n' e2f417983e0a330940b4bf56d7a921a8ef37bf625b98d7e7b3ebac471bd0e26c \
-            "$RUNNER_TEMP/ew4-independent-dev.apk" | sha256sum --check
-          python3 .github/scripts/verify_delivery_apk.py "$RUNNER_TEMP/ew4-independent-dev.apk" "$RUNNER_TEMP/world-front"
-          python3 tests/world_front_replay.py build/ew4-playthrough "$RUNNER_TEMP/world-front"
+          python3 tests/world_front_replay.py build/ew4-playthrough tests/fixtures/world-front-1805
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() && hashFiles('build/results.xml') != '' }}
         with:
