@@ -160,6 +160,8 @@ if args.with_global_expansion:
                  "command-centers.txt", "overview.png", "coast.png", "territories.png",
                  "operations/index.json", "operations/live.json", "relief/index.json",
                  "relief/land-mask.png", "relief/structure-anchors.json"}
+        if scenario == THEATER_SCENARIO:
+            files.add("command-roster.txt")
         files.update(f"1805-{i}.btl" for i in range(1,len(COUNTRIES)))
         files.update(f"operations/live-{region}.png" for region in THEATRES)
         chart = json.loads((assets/folder/"operations/index.json").read_text(encoding="utf8"))
