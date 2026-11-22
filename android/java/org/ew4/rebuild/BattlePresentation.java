@@ -31,6 +31,8 @@ final class BattlePresentation {
     private long deferredTime;
     private final Paint marks=new Paint(Paint.ANTI_ALIAS_FLAG);
     private float roll;
+    private final FieldMotion.Files files=new FieldMotion.Files();
+    private float obstacleX,obstacleY,clearance,retreat;
     private final FieldMotion.Pennant pennant=new FieldMotion.Pennant();
     private static final String[] CLIPS = {"attack","reload","finish"};
 
@@ -153,7 +155,12 @@ final class BattlePresentation {
                 }
             }
         }
-        art.unit(canvas, unit, nation, kind, frameTime, world);
+        int type=unit[17];
+        if (world && unit[1]!=1 && (type<5 || (type>=6 && type<=8)) && (clearance>0 || retreat>0)) {
+            int count=CampaignForces.visibleCount(type,unit[18],unit[5],unit[6]);
+            files.place(type,count,obstacleX,obstacleY,clearance,retreat);
+            art.unit(canvas,unit,nation,kind,frameTime,0,0,0,world,files);
+        } else art.unit(canvas, unit, nation, kind, frameTime, world);
         if (track!=null && moving && time>=0 && unit[1]==1) {
             int color=unit[2]==playerCountry ? 0xff80b6db : unit[3]==playerGroup ? 0xffa2c49b : 0xffdd8271;
             pennant.draw(canvas,time,roll,unit[19]!=0 ? 1 : -1,color);
@@ -165,7 +172,10 @@ final class BattlePresentation {
 
     void draw(Canvas canvas, Map<Integer, int[]> settled, int playerCountry, int playerGroup)
         throws JSONException, IOException {
-        long now = SystemClock.uptimeMillis();
+        drawAt(canvas,settled,playerCountry,playerGroup,SystemClock.uptimeMillis());
+    }
+    void drawAt(Canvas canvas,Map<Integer,int[]> settled,int playerCountry,int playerGroup,long now)
+        throws JSONException, IOException {
         if (now < started) {
             // Show the command's initial participants while the camera arrives.
             // Settlement already happened; never replay it after this display wait.
@@ -193,6 +203,19 @@ final class BattlePresentation {
             float px=track==null ? x(from)+(x(to)-x(from))*fraction : track.x(phase);
             float py=track==null ? y(from)+(y(to)-y(from))*fraction : track.y(phase);
             roll=track==null ? 0 : track.roll(phase);
+            clearance=0;
+            if (track!=null && actor[1]!=1 && phase>0 && phase<1) {
+                // Friendly occupied hexes are traversable. Separate the individual
+                // figures around the formation actually standing on this part of the route.
+                int crossing=fraction<.5f ? from : to;
+                int[] occupant=settled.get(crossing);
+                if (crossing!=source && crossing!=target && occupant!=null && occupant[4]>=0) {
+                    float scale=BattlefieldArt.WORLD_FORMATION_SCALE;
+                    obstacleX=(x(crossing)-px)/scale*(actor[19]!=0 ? 1 : -1);
+                    obstacleY=(y(crossing)-py)/scale+4;
+                    clearance=(occupant[4]==1 ? 19 : 15)*Math.max(0,1-2*Math.abs(step-Math.round(step)));
+                }
+            }
             if (track!=null && actor[1]==1 && phase>0 && phase<1) {
                 marks.setColor(0xaae4f2ef);
                 marks.setStrokeWidth(1.4f);
@@ -241,9 +264,13 @@ final class BattlePresentation {
                 }
                 displayed=counterFormation;
             }
+            if (world && receiverAlive && finalReceiver[15]==-3 && receiver[15]!=-3 &&
+                elapsed>=defenderResolved && elapsed<defenderResolved+600)
+                retreat=(float)Math.sin(Math.PI*(elapsed-defenderResolved)/600);
             drawUnit(canvas, displayed,
                      receiverNation, x(target)+recoil, y(target), counter ? elapsed - attackTime : -1,
                      counter ? receiverClips : null, playerCountry, playerGroup);
+            retreat=0;
         }
         effects.draw(canvas, elapsed);
         if (shot!=null) shot.draw(canvas,elapsed-launch,receiver[1]==1);
