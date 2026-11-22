@@ -1,4 +1,5 @@
 #include "rules/ai_engagement.hpp"
+#include "rules/ai_theater.hpp"
 #include "rules/ai_coastal.hpp"
 #include "rules/ai_combat_forecast.hpp"
 #include "rules/ai_allegiance.hpp"
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 
 namespace ew4::rules {
 
@@ -44,6 +46,34 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     const auto& owner = position.countries.at(country);
     const bool garrison=order && reserve_ai_garrison(position,definitions,source,true);
     FrontOrder relief_order;
+    const TheaterOperation* task=nullptr;
+    int flank=-1;
+    if (order && !garrison && unit.identity) {
+        for (const auto& op : order->operations) {
+            if ((unit.identity!=op.line && unit.identity!=op.wing) || !theater_target_live(position,country,op)) continue;
+            task=&op;
+            relief_order.target=op.target;
+            relief_order.sector=op.sector;
+            relief_order.mission=op.mission;
+            order=&relief_order;
+            if (op.mission==FrontMission::advance && unit.identity==op.wing && position.tiles[op.target].unit) {
+                const auto line=std::find_if(owner.territory_order.begin(),owner.territory_order.end(),[&](int id) {
+                    return position.tiles[id].unit && position.tiles[id].unit->identity==op.line;
+                });
+                if (line!=owner.territory_order.end()) {
+                    int best=std::numeric_limits<int>::min();
+                    for (int id : position.grid.neighbors(op.target)) {
+                        if (id<0) continue;
+                        const auto& tile=position.tiles[id];
+                        if (!tile.active || tile.terrain_id==1 || tile.fire>0 || (id!=source && tile.unit)) continue;
+                        const int score=3*position.grid.distance(*line,id)-position.grid.distance(source,id);
+                        if (score>best) { best=score; flank=id; }
+                    }
+                }
+            }
+            break;
+        }
+    }
     const bool reserve = order && order->reserve_unit!=0 && order->reserve_unit==unit.identity &&
         order->reserve_city>=0 && position.tiles.at(order->reserve_city).country==country &&
         (!garrison || source==order->reserve_city);
@@ -65,7 +95,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         for (int tile : movement.destinations)
             if (!position.tiles[tile].unit) landings.push_back(tile);
     }
-    const auto coastal = directed ? coastal_assignment(position,definitions,country,source,*order,landings)
+    const auto coastal = directed && !task ? coastal_assignment(position,definitions,country,source,*order,landings)
                                  : std::nullopt;
     const bool holding = order && order->mission == FrontMission::defend &&
         position.grid.distance(source,order->target) <= 12;
@@ -113,6 +143,9 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         }
     }
     const int initial_pressure = hostile_fire_lanes(position.grid, source, enemies);
+    const bool landing_party=coastal && unit.transported &&
+        definitions.armies.at(unit.definition_index).category!=ArmyCategory::navy &&
+        position.tiles[coastal->objective].unit && position.tiles[coastal->objective].terrain_id!=1;
     const int guard_value = std::max(covers_city ? 100 : 0,
                                      threatened_objective(position, definitions, source, order != nullptr));
     const bool can_recover = wounded && owner.morale_pressure == 0 && !unit.attack_blocked && unit.fort_cooldown <= 0;
@@ -126,7 +159,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     const int origin_supply = recovery(source);
     std::optional<AiPlan> best;
     int best_score = 0;
-    if ((coastal && coastal->destination == source && can_wait) || guard_value > 0 || (can_wait && (origin_supply > 0 || income_here > 0))) {
+    if ((coastal && (coastal->destination == source || landing_party) && can_wait) || guard_value > 0 || (can_wait && (origin_supply > 0 || income_here > 0))) {
         best = wait;
         best_score = 2 * origin_supply + (coastal && coastal->destination == source ? 20 : 0);
     }
@@ -154,6 +187,10 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             if (coastal) {
                 if (landing == coastal->destination) position_gain += 52;
                 if (coastal->destination == source) position_gain -= 20;
+                // Once ashore the escort cannot occupy the objective if the
+                // landing party dies. Prefer an approach covered by fewer
+                // independent enemy batteries, especially after taking losses.
+                if (landing_party) position_gain += exposure_gain*(wounded ? 46 : 24);
             } else if (directed) {
                 const int before = position.grid.distance(source,order->target);
                 const int after = position.grid.distance(landing,order->target);
@@ -161,6 +198,11 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                 if (before <= 22 && after < before)
                     position_gain += (before-after) * (order->mission == FrontMission::defend ? 14 : 10);
                 if (before <= 6 && after > before) position_gain -= 10*(after-before);
+                if (task) {
+                    if (flank>=0)
+                        position_gain+=14*(position.grid.distance(source,flank)-position.grid.distance(landing,flank));
+                    if (landing==task->target && !tile.unit) position_gain+=60;
+                }
             }
             if (relieves_city) {
                 // Cover a still-occupied city from outside its hex. A vacant city needs the relief inside.
@@ -211,7 +253,9 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             const int objective_fire = coastal && enemy.tile == coastal->objective ? 36 : 0;
             const int defense_fire = (covers_city || relieves_city) &&
                 position.grid.distance(enemy.tile,order->target) == 1 ? 24 : 0;
-            const int score = initiative + value + position_gain + objective_fire + defense_fire
+            const int assigned_fire=task && (enemy.tile==task->target ||
+                (task->mission==FrontMission::defend && position.grid.distance(enemy.tile,task->target)==1)) ? 36 : 0;
+            const int score = initiative + value + position_gain + objective_fire + defense_fire + assigned_fire
                             + 5 * std::clamp(exposure_gain, -3, 3);
             if (moving)
                 consider(score, {-1, source, landing, enemy.tile, AiPlanKind::move_attack});

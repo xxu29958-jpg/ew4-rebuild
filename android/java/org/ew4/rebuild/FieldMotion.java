@@ -6,6 +6,36 @@ import org.json.*;
 
 /** Screen coordinates sampled from an already committed map command. */
 final class FieldMotion {
+    /** Individual foot anchors for a moving or breaking formation, in figure-local coordinates. */
+    static final class Files {
+        float[] x=new float[8], y=new float[8];
+        void place(int type,int count,float obstacleX,float obstacleY,float clearance,float retreat) {
+            if (count>x.length) {x=new float[count]; y=new float[count];}
+            for (int i=0;i<count;i++) {
+                x[i]=CampaignForces.x(type,i,count);
+                y[i]=CampaignForces.y(type,i);
+                // The rear rank breaks away first. The status marker remains on the board hex.
+                x[i]-=retreat*(5+(i%3)*4);
+                y[i]+=retreat*((i%3)-1)*5;
+            }
+            if (clearance<=0) return;
+            float spacing=type>=6 ? 13 : 9;
+            for (int iteration=0;iteration<4;iteration++) for (int i=0;i<count;i++) {
+                for (int j=0;j<i;j++) {
+                    float dx=x[i]-x[j], dy=y[i]-y[j], distance=(float)Math.hypot(dx,dy);
+                    if (distance>=spacing) continue;
+                    if (distance<.001f) {dx=1;dy=0;distance=1;}
+                    float correction=(spacing-distance)/distance*.5f;
+                    x[i]+=dx*correction; y[i]+=dy*correction;
+                    x[j]-=dx*correction; y[j]-=dy*correction;
+                }
+                float dx=x[i]-obstacleX,dy=y[i]-obstacleY,distance=(float)Math.hypot(dx,dy);
+                if (distance>=clearance) continue;
+                if (distance<.001f) {dx=0;dy=i%2==0 ? 1 : -1;distance=1;}
+                x[i]+=dx*(clearance-distance)/distance; y[i]+=dy*(clearance-distance)/distance;
+            }
+        }
+    }
     static final class Track {
         private final float[] x, y, roll;
         Track(JSONArray data) throws JSONException {

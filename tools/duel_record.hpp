@@ -88,7 +88,7 @@ public:
             parameters << changes;
         }
         rows_ << "round\tseat\tcountry\tgold\tindustry\tfood\ttiles\tcities\tports\tunits\tships"
-                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\tunits_created\tunits_removed\tdefeated\treserve_city\treserve_unit\treserve_tile\texpedition_transport\ttransport_tile\texpedition_ship\tship_tile\n";
+                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\tunits_created\tunits_removed\tdefeated\treserve_city\treserve_unit\treserve_tile\texpedition_transport\ttransport_tile\texpedition_ship\tship_tile\tsector_operations\n";
         commands_ << "step\tround\tseat\tkind\tsource\ttarget\tcard\toffer\n";
         timing_ << "round\tplanning_ticks\tplanning_p95_us\tsettlements\tsettle_p95_us\telapsed_ms\n";
     }
@@ -193,7 +193,10 @@ public:
                   << '\t' << equipped << '\t' << created << '\t' << removed
                   << '\t' << rules::country_is_defeated(p,id) << '\t' << order.reserve_city << '\t'
                   << order.reserve_unit << '\t' << reserve_tile << '\t' << order.expedition_transport
-                  << '\t' << transport_tile << '\t' << order.expedition_ship << '\t' << ship_tile << '\n';
+                  << '\t' << transport_tile << '\t' << order.expedition_ship << '\t' << ship_tile << '\t';
+            for (const auto& op : order.operations)
+                rows_ << op.sector << ':' << op.target << ':' << op.issued_round << ':' << op.line << ':' << op.wing << ';';
+            rows_ << '\n';
         }
         created_.clear();
         gains_.clear();

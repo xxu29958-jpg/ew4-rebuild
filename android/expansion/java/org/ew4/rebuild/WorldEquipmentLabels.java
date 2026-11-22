@@ -9,7 +9,7 @@ final class WorldEquipmentLabels {
     static final int[] REG_EW4_IDS = {-1, 20, 29, 0, 46, 3, 6};
 
     static final String[] ORD_NAMES = {
-        "无", "骑炮牵引", "强力火药", "高筒行军靴", "骑兵手枪组", "镀金胸甲", "船底铜皮", "混合火药火箭"
+        "无", "骑炮牵引", "强力火药", "舟桥辎重车", "骑兵手枪组", "镀金胸甲", "船底铜皮", "混合火药火箭"
     };
     static final int[] ORD_EW4_IDS = {-1, 32, 36, 16, 28, 26, 42, 37};
     static final String[] ORD_COSTS = {

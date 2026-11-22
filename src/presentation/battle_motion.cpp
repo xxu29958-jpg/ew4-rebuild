@@ -13,9 +13,12 @@ Point map_center(int tile, int columns) {
     return {float((tile % columns)*64 - ((row%2 == 0) ? 32 : 0)),float((row-1)*54)};
 }
 
-std::vector<MotionSample> movement_track(std::span<const PathTile> path, float bend) {
+std::vector<MotionSample> movement_track(std::span<const PathTile> path, int hull) {
     if (path.empty()) return {};
-    bend = std::clamp(bend,0.f,.4f);
+    // Larger hulls start a wider arc earlier and take longer to settle.
+    const int hull_class=hull>=14 && hull<=17 ? hull-14 : 2;
+    const float bend=hull<0 ? 0.f : .22f+.06f*hull_class;
+    float heel=0,velocity=0;
     std::vector<MotionSample> result;
     const int last = static_cast<int>(path.size())-1;
     result.reserve(last*path_substeps+1);
@@ -36,7 +39,7 @@ std::vector<MotionSample> movement_track(std::span<const PathTile> path, float b
             sample.at = blend(blend(a,c,phase),blend(c,b,phase),phase);
             const float cross = (c.x-a.x)*(b.y-c.y)-(c.y-a.y)*(b.x-c.x);
             const float length = std::hypot(c.x-a.x,c.y-a.y)*std::hypot(b.x-c.x,b.y-c.y);
-            if (length>0) sample.roll = 6.f*cross/length*std::sin(3.14159265f*phase);
+            if (length>0) sample.roll = (7.f-hull_class)*cross/length*std::sin(3.14159265f*phase);
         }
         if (corner>0 && corner<last && path[corner].pass_side!=0 && std::abs(relative)<.35f) {
             const auto a = path[corner-1].center;
@@ -49,6 +52,9 @@ std::vector<MotionSample> movement_track(std::span<const PathTile> path, float b
                 sample.at.y+=(b.x-a.x)/length*shift;
             }
         }
+        velocity=.58f*velocity+(.42f-.06f*hull_class)*(sample.roll-heel);
+        heel+=velocity;
+        sample.roll=heel*std::min(1.f,(last*path_substeps-tick)/4.f);
         result.push_back(sample);
     }
     result.push_back({path.back().center,0});

@@ -156,6 +156,12 @@ struct CombatUnitSnapshot {
 };
 
 enum class FrontMission { advance, defend, regroup, restore_supply };
+struct TheaterOperation {
+    bool operator==(const TheaterOperation&) const = default;
+    FrontMission mission = FrontMission::advance;
+    int target = -1, sector = -1, issued_round = 0;
+    std::uint64_t line = 0, wing = 0;
+};
 struct FrontOrder {
     bool operator==(const FrontOrder&) const = default;
     FrontMission mission = FrontMission::advance;
@@ -169,6 +175,7 @@ struct FrontOrder {
     std::uint64_t reserve_unit = 0;
     std::uint64_t expedition_transport = 0;
     std::uint64_t expedition_ship = 0;
+    std::vector<TheaterOperation> operations{};
 };
 struct CombatCountrySnapshot {
     bool operator==(const CombatCountrySnapshot&) const = default;

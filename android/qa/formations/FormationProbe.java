@@ -6,6 +6,8 @@ import android.content.Context;
 import android.graphics.*;
 import android.os.Bundle;
 import java.io.*;
+import java.util.HashMap;
+import org.json.*;
 
 /** Runs the production battlefield painter on a deterministic fixture, outside the game APK. */
 public final class FormationProbe extends Instrumentation {
@@ -16,7 +18,12 @@ public final class FormationProbe extends Instrumentation {
     private BattlefieldArt art;
     private File output;
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-    @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
+    private boolean fieldMotion;
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        fieldMotion=args!=null && "true".equals(args.getString("fieldMotion"));
+        start();
+    }
 
     private int[] tile(int row,int grade,boolean full) {
         int[] t=new int[27];
@@ -87,6 +94,42 @@ public final class FormationProbe extends Instrumentation {
         }
         page.recycle();
     }
+    private Bitmap crossing(boolean occupied,int age) throws Exception {
+        int width=216, start=width+5, middle=start+1, end=start+2;
+        int[] actor=tile(0,2,true), vacant=actor.clone(), destination=actor.clone();
+        actor[0]=start; vacant[0]=middle; vacant[4]=-1; destination[0]=end;
+        int[] neighbor=vacant.clone();
+        if (occupied) {neighbor[4]=1;neighbor[17]=6;}
+        HashMap<Integer,int[]> board=new HashMap<>();
+        board.put(start,vacant); board.put(middle,neighbor); board.put(end,destination);
+        JSONArray track=new JSONArray();
+        for (int id=start;id<=end;id++)
+            track.put(new JSONArray().put(BattlefieldArt.worldX(id,width)).put(BattlefieldArt.worldY(id,width)).put(0));
+        JSONObject event=new JSONObject().put("sequence",1).put("source",start).put("target",end)
+            .put("kind","move").put("actor",new JSONArray(actor)).put("receiver",new JSONArray(vacant))
+            .put("path",new JSONArray().put(start).put(middle).put(end)).put("track",track);
+        BattlePresentation march=new BattlePresentation(art,null,event,new JSONObject().put("0","fra"),width,1,0);
+        Bitmap image=Bitmap.createBitmap(560,240,Bitmap.Config.ARGB_8888);
+        Canvas c=new Canvas(image);
+        c.drawColor(0xffece6d5); c.translate(280,160); c.scale(2.4f,2.4f);
+        c.translate(-BattlefieldArt.worldX(middle,width),-BattlefieldArt.worldY(middle,width));
+        march.drawAt(c,board,0,1,march.started+age);
+        return image;
+    }
+    private void verifyCrossing() throws Exception {
+        Bitmap open=crossing(false,180), occupied=crossing(true,180);
+        if (open.sameAs(occupied)) throw new IOException("The painted files passed through an occupied hex unchanged");
+        if (!crossing(false,360).sameAs(crossing(true,360)))
+            throw new IOException("Figure displacement persisted at the committed destination");
+        Bitmap page=Bitmap.createBitmap(560,480,Bitmap.Config.ARGB_8888);
+        Canvas c=new Canvas(page);
+        c.drawBitmap(open,0,0,null);c.drawBitmap(occupied,0,240,null);
+        label(c,"同一行军指令 · 通路空闲",16,28,20,0xff263f34);
+        label(c,"同一时刻 · 让行友军骑兵",16,268,20,0xff263f34);
+        try(FileOutputStream out=new FileOutputStream(new File(output,"crossing.png"))) {
+            if(!page.compress(Bitmap.CompressFormat.PNG,100,out)) throw new IOException("Could not save crossing frames");
+        }
+    }
     @Override public void onStart() {
         Bundle result=new Bundle();
         try {
@@ -95,6 +138,12 @@ public final class FormationProbe extends Instrumentation {
             output=new File(context.getCacheDir(),"formation-proof");
             if(!output.isDirectory() && !output.mkdir())throw new IOException("Cannot save proof");
             art=new BattlefieldArt(context);
+            if (fieldMotion) {
+                verifyCrossing();
+                result.putString("result","PASS crossing differs in transit and matches at destination");
+                finish(Activity.RESULT_OK,result);
+                return;
+            }
             sheet("ready","原版编制  ·  战场待机首帧");
             sheet("attack","原版编制  ·  战场进攻动作 40%");
             result.putString("result","PASS 10 formed units x 2 actions x full / 1 HP");

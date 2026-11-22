@@ -1,5 +1,6 @@
 #include "rules/field_supply.hpp"
 #include "rules/ai_coastal.hpp"
+#include "rules/ai_theater.hpp"
 #include "career_snapshot.hpp"
 #include "presentation/battle_motion.hpp"
 #include "content/scenario_map.hpp"
@@ -311,9 +312,8 @@ void present_movement(const VisualActors &actors, const MovementResult &result, 
         }
         const bool at_sea = board.tiles.at(result.path.front()).terrain_id == 1 ||
                             board.tiles.at(result.path.back()).terrain_id == 1;
-        const float bend = !at_sea ? 0.f : actors.hull==14 ? .24f : actors.hull==15 ? .32f : .4f;
         out << ",\"track\":";
-        write_track(out,field_motion::movement_track(path,bend));
+        write_track(out,field_motion::movement_track(path,at_sea ? actors.hull : -1));
         out << ",\"captured\":[";
         bool first = true;
         for (const auto& change : result.territory_changes) {
@@ -1575,6 +1575,23 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     out << ',' << json_quote(label("name_"+flag.name) + (category==ArmyCategory::navy ? "舰队" : "运输船"));
                 }
                 out << ']';
+                if (!order.operations.empty()) {
+                    std::map<std::uint64_t,int> locations;
+                    for (int tile : nation.territory_order) {
+                        const auto& unit=s.position.tiles[tile].unit;
+                        if (unit) locations.emplace(unit->identity,tile);
+                    }
+                    for (const auto& op : order.operations) {
+                        if (!theater_target_live(s.position,id,op)) continue;
+                        out << ",[" << json_quote(label("name_"+nation.name)) << ',' << static_cast<int>(op.mission)
+                            << ',' << op.target << ',' << op.sector << ',' << op.issued_round << ",-1,-1,-1,-1,\"\"";
+                        for (auto assigned : {op.line,op.wing}) {
+                            const auto tile=locations.find(assigned);
+                            out << ',' << (tile==locations.end() ? -1 : tile->second);
+                        }
+                        out << ']';
+                    }
+                }
             }
             out << ']';
         }
@@ -1689,7 +1706,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     const auto& nation=s.position.countries.at(s.turn.current_country);
                     for (auto track:reform_tracks) {
                         const int key=static_cast<int>(track), level=nation.reform_level(track);
-                        const auto cost=reform_cost(level+1);
+                        const auto cost=development_quote(s.position,s.turn.current_country,selected,track);
                         if (key) out << ',';
                         std::ostringstream label;
                         label << reform_track_name_zh(track) << "  " << level << "级";

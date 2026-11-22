@@ -808,6 +808,105 @@ void test_reserve_response(const CombatDefinitions& defs) {
            "An intact rear garrison must keep its city");
 }
 
+void test_national_investment(const CombatDefinitions& defs) {
+    constexpr int width=17, capital=3*width+6, port=capital+width+3, arsenal=capital+2;
+    for (bool maritime : {false,true}) {
+        auto game=two_country_field(width,7,{capital});
+        auto& board=game.position;
+        auto& nation=board.countries.at(1);
+        nation.name=nation.army_country_name=maritime ? "gbr" : "aus";
+        for (int tile=0;tile<board.grid.tile_count();++tile) {
+            board.tiles[tile].active=true;
+            board.tiles[tile].terrain_id=0;
+            board.tiles[tile].movement_cost=1;
+            change_territory_owner(board,tile,tile%width>=6 ? 1 : 0);
+        }
+        board.tiles[capital].construction=ConstructionSnapshot{0,3,1};
+        board.tiles[port].terrain_id=1;
+        board.tiles[port].construction=ConstructionSnapshot{3,2};
+        board.tiles[arsenal].construction=ConstructionSnapshot{1,2};
+        station_unit(board,defs,0,capital-2,0);
+        station_unit(board,defs,1,capital,0);
+        station_unit(board,defs,1,port,15);
+        nation.army_technology.fill(-1);
+        nation.resources={300,160,1000};
+        begin_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+        acknowledge(game,defs);
+        move(game,defs,capital-2,capital-1);
+        advance_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+        acknowledge(game,defs);
+        const auto track=maritime ? ReformTrack::navy_transport : ReformTrack::ordnance_fort;
+        bool invested=false;
+        for (int step=0;step<40 && game.turn.current_country==1;++step) {
+            const auto before=board.countries.at(1).resources;
+            const auto tick=runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+            if (!tick.action || tick.action->command.kind!=AiCommandKind::reform) continue;
+            const auto& paid=board.countries.at(1);
+            const auto cost=reform_cost(1);
+            expect(paid.reform_level(track)==1 && paid.resources.money==before.money-cost.money &&
+                   paid.resources.industry==before.industry-cost.industry,"Same-budget countries chose the wrong investment or price");
+            invested=true;
+            break;
+        }
+        expect(invested,"National policy failed to fund a real reform under pressure");
+    }
+}
+
+void test_simultaneous_operations(const CombatDefinitions& defs) {
+    constexpr int width=39, west=3*width+5, east=3*width+33;
+    auto game=two_country_field(width,7,{west,east});
+    auto& board=game.position;
+    for (auto& site : board.tiles) { site.active=true; site.movement_cost=1; }
+    for (int id=0;id<board.grid.tile_count();++id) {
+        board.tiles[id].terrain_id=0;
+        change_territory_owner(board,id,1);
+    }
+    for (auto& [seat,nation] : board.countries) nation.resources={0,0,1000};
+    for (int city : {west,east}) {
+        board.tiles[city].construction=ConstructionSnapshot{0,3};
+        station_unit(board,defs,0,city,1);
+        station_unit(board,defs,1,city+3,10);
+        station_unit(board,defs,1,city+4,6);
+    }
+    board.tiles[west].objective=1;
+    station_unit(board,defs,1,west+2,1);
+    const int west_hp=board.tiles[west].unit->strength,east_hp=board.tiles[east].unit->strength;
+    begin_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+    acknowledge(game,defs);
+    std::set<std::uint64_t> acted;
+    std::optional<TheaterOperation> saved_op;
+    for (int step=0;game.battle.round<=3 && !game.battle.player_won;++step) {
+        expect(step<400,"Two theaters did not settle");
+        if (game.turn.prompt!=TurnPrompt::none) { acknowledge(game,defs); continue; }
+        if (game.turn.current_country==0) {
+            advance_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+            continue;
+        }
+        const auto tick=runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+        const auto& orders=board.countries.at(1).front;
+        if (!saved_op && orders.target==west && !orders.operations.empty()) {
+            saved_op=orders.operations.front();
+            expect(saved_op->target==east && saved_op->sector==1 && saved_op->line!=saved_op->wing,
+                   "Separate armies did not receive the second objective");
+            const auto bytes=persistence::encode_game_save(game,1,defs);
+            game=persistence::decode_game_save(bytes,game.content_id,defs).state;
+            expect(board.countries.at(1).front.operations.front()==*saved_op,"Reload reassigned the two formations");
+        }
+        if (!tick.action) continue;
+        const auto& cmd=tick.action->command;
+        const bool move=cmd.kind==AiCommandKind::move;
+        if (!move && cmd.kind!=AiCommandKind::attack && cmd.kind!=AiCommandKind::steady_attack) continue;
+        const auto& actor=board.tiles[move?cmd.target:cmd.source].unit;
+        if (actor && board.grid.distance(cmd.target,east)<=3) acted.insert(actor->identity);
+    }
+    expect(saved_op && acted.contains(saved_op->line) && acted.contains(saved_op->wing),
+           "Both formations must act in the second theater");
+    const auto hurt=[&](int city,int hp) {
+        return board.tiles[city].country==1 || !board.tiles[city].unit || board.tiles[city].unit->strength<hp;
+    };
+    expect(hurt(west,west_hp) && hurt(east,east_hp),"One theater broke off before engaging its defender");
+}
+
 void test_besieged_garrison_rotation(const CombatDefinitions& defs) {
     constexpr int width=15, rows=7, city=3*width+6, cavalry=city+3;
     auto opening=two_country_field(width,rows,{city});
@@ -892,6 +991,70 @@ void test_qing_investment(runtime::GameState opening, const CombatDefinitions& d
     auto seaborne=recruit(navy), trained=recruit(army);
     expect(seaborne.transported && !trained.transported && trained.veteran_level==seaborne.veteran_level+1,
            "Choosing naval transport or army organization must change the deployed Qing unit");
+}
+
+void test_specialist_equipment(const CombatDefinitions& defs) {
+    constexpr int width=13, road=2*width, city=road+1, gun=road+7, enemy=gun+2;
+    constexpr auto bridge=OrdnanceId::pontoon_wagon, rockets=OrdnanceId::congreve_rocket;
+    auto game=two_country_field(width,5,{city,enemy});
+    auto& board=game.position;
+    for (int id=road;id<road+width;++id) {
+        board.tiles[id].active=true;
+        board.tiles[id].movement_cost=1;
+        change_territory_owner(board,id,id<enemy ? 0 : 1);
+    }
+    board.tiles[city].construction=ConstructionSnapshot{0,3};
+    board.tiles[enemy].construction=ConstructionSnapshot{0,3};
+    station_unit(board,defs,0,city,0);
+    station_unit(board,defs,0,city+1,6);
+    station_unit(board,defs,0,gun,10);
+    station_unit(board,defs,1,enemy,0);
+    station_unit(board,defs,1,enemy+1,0);
+    board.tiles[city+1].river_edges=1;
+    board.tiles[city+2].river_edges=1<<3;
+    begin_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+    acknowledge(game,defs);
+    const auto funds=board.countries.at(0).resources;
+    expect(!order_manufacture(board,0,city,rockets,game.battle.round) &&
+           board.countries.at(0).resources==funds,"Rocket manufacture charged before the reform");
+    expect(order_manufacture(board,0,city,bridge,game.battle.round),"Could not order bridging equipment");
+    next_player_turn(game,defs,0);
+    auto unassisted=game;
+    expect(dispatch_equipment(board,defs,0,city,bridge),"Could not equip the engineer detachment at its depot");
+    auto refused=execute_movement(unassisted.position,defs,0,city+1,city+3,unassisted.battle,
+        unassisted.battle_random,unassisted.platform_random,false,&unassisted.headquarters);
+    expect(refused.status==MovementStatus::unreachable,"The unaided formation marched through an unbridged river");
+    move(game,defs,city+1,city+3);
+    expect(develop_country(board,0,city,ReformTrack::ordnance_fort) &&
+           !order_manufacture(board,0,city,rockets,game.battle.round),"Rocket order bypassed the second reform");
+    board.tiles[road].construction=ConstructionSnapshot{1,2};
+    board.tiles[gun].construction=ConstructionSnapshot{0,2};
+    auto inland=board;
+    const auto treasury=board.countries.at(0).resources;
+    expect(develop_country(inland,0,gun,ReformTrack::ordnance_fort) &&
+           develop_country(board,0,city,ReformTrack::ordnance_fort),"Both cities must be able to fund the reform");
+    const auto& direct=inland.countries.at(0).resources;
+    const auto& local=board.countries.at(0).resources;
+    expect(direct.money==treasury.money-150 && direct.industry==treasury.industry-50 &&
+           local.money==treasury.money-120 && local.industry==treasury.industry-60,
+           "A neighbouring arsenal must substitute real local industry for gold");
+    expect(
+           order_manufacture(board,0,city,rockets,game.battle.round),"Rocket workshop failed at the reform boundary");
+    next_player_turn(game,defs,0);
+    next_player_turn(game,defs,0);
+    expect(dispatch_equipment(board,defs,0,gun,rockets),"Rockets did not leave stock for the field battery");
+    const auto save=persistence::encode_game_save(game,1,defs);
+    game=persistence::decode_game_save(save,game.content_id,defs).state;
+    for (int turn=0;turn<3 && !board.consignments.empty();++turn) next_player_turn(game,defs,0);
+    expect(board.tiles[gun].unit->equipment==rockets,"The shipment did not reach the battery after reload");
+    auto ordinary=game;
+    ordinary.position.tiles[gun].unit->equipment=OrdnanceId::none;
+    fire(ordinary,defs,gun,enemy);
+    fire(game,defs,gun,enemy);
+    for (int tile : {enemy,enemy+1})
+        expect(board.tiles[tile].unit && ordinary.position.tiles[tile].unit &&
+               board.tiles[tile].unit->morale==ordinary.position.tiles[tile].unit->morale-1,
+               "A rocket impact failed to shake a surviving hostile formation");
 }
 
 void test_field_supply(runtime::GameState game,const CombatDefinitions& defs) {
@@ -1289,6 +1452,9 @@ int main(int argc, char** argv) {
         test_interrupted_convoy(catalog.definitions);
         test_army_cut_off_from_grain(catalog.definitions);
         test_reserve_response(catalog.definitions);
+        test_simultaneous_operations(catalog.definitions);
+        test_national_investment(catalog.definitions);
+        test_specialist_equipment(catalog.definitions);
         test_besieged_garrison_rotation(catalog.definitions);
         test_rebuild_after_losing_field_army(catalog.definitions);
         test_rebuild_from_last_port(catalog.definitions);

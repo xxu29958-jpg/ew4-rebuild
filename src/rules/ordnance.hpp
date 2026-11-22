@@ -42,7 +42,7 @@ struct OrdnanceSpec {
         {OrdnanceId::none, OrdnanceDomain::any_land, -1, -1, 0, 0, 0, 0, 0, 0, "无战备装备", ""},
         {OrdnanceId::gribeauval_carriage, OrdnanceDomain::artillery, 6, 32, 2, 0, 22, 14, 1, 0, "骑炮牵引", "野战炮伤 +14%，机动 +1"},
         {OrdnanceId::siege_mortar, OrdnanceDomain::artillery, 7, 36, 3, 0, 34, 24, 2, 2, "强力火药", "对城塞与鹿砦破防 +45%，需额外粮耗"},
-        {OrdnanceId::pontoon_wagon, OrdnanceDomain::infantry, 8, 16, 2, 0, 20, 12, 1, 0, "高筒行军靴", "本队及邻格免除渡河与山地行军惩戒"},
+        {OrdnanceId::pontoon_wagon, OrdnanceDomain::infantry, 8, 16, 2, 0, 20, 12, 1, 0, "舟桥辎重车", "本队及在其邻格渡河的本国陆军可在同一次行军中越过河岸"},
         {OrdnanceId::rifled_carbine, OrdnanceDomain::infantry, 9, 28, 3, 0, 26, 18, 2, 0, "骑兵手枪组", "林地/山地/城镇交火 +18%，隐蔽与防护提升"},
         {OrdnanceId::heavy_cuirass, OrdnanceDomain::cavalry, 10, 26, 2, 0, 24, 16, 1, 1, "镀金胸甲", "正面冲击防御 +18%，冲锋 +12%"},
         {OrdnanceId::copper_sheathing, OrdnanceDomain::navy, 11, 42, 3, 0, 30, 20, 2, 0, "船底铜皮", "远洋损耗免疫，封锁耐力 +2 轮"},

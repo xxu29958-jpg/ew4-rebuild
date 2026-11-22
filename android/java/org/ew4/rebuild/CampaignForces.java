@@ -75,11 +75,11 @@ final class CampaignForces {
         int full=count(type,grade);
         return maximum>0 ? Math.max(1,Math.min(full,(int)Math.ceil((double)full*strength/maximum))) : full;
     }
-    private static float x(int type,int i,int count) {
+    static float x(int type,int i,int count) {
         if (type<5) return (i%3-1)*(type==2 ? 16 : 13)+(count>3 ? 5*(i/3)-2 : 0);
         return (i-(count-1)*.5f)*16;
     }
-    private static float y(int type,int i) {
+    static float y(int type,int i) {
         if (type<5) return 11-5*(i%3)-10*(i/3);
         return 9-i*6;
     }
@@ -135,12 +135,15 @@ final class CampaignForces {
     }
 
     void draw(Canvas canvas,int type,int grade,int count,boolean right,String motion,long time) throws IOException {
+        draw(canvas,type,grade,count,right,motion,time,null);
+    }
+    void draw(Canvas canvas,int type,int grade,int count,boolean right,String motion,long time,FieldMotion.Files files) throws IOException {
         Frame f=motion.equals("attack") || motion.equals("reload") ? action[type] : types[type];
         int saved=canvas.save();
         if (!right) canvas.scale(-1,1);
         boolean march=motion.equals("move");
         for (int i=count-1;i>=0;--i) {
-            float cx=x(type,i,count), feet=y(type,i);
+            float cx=files==null ? x(type,i,count) : files.x[i], feet=files==null ? y(type,i) : files.y[i];
             if (march && (type<5 || (type>=6 && type<=8))) {
                 double phase=time*(type<5 ? .018 : .022)+i*1.6;
                 stride(canvas,f,type,cx,feet,phase);

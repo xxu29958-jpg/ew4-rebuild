@@ -1,5 +1,6 @@
 #include "rules/attack_action.hpp"
 #include "rules/fire.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/commander_progression.hpp"
 #include "rules/morale.hpp"
 
@@ -165,6 +166,16 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
                           command.source,headquarters,result);
             if (random.draw(100) <= 34) position.tiles.at(static_cast<std::size_t>(id)).installation.reset();
         }
+    }
+    if (attacker.equipment==OrdnanceId::congreve_rocket && dealt>0) {
+        const auto shake=[&](int tile) {
+            if (tile<0) return;
+            auto& site=position.tiles[tile];
+            if (site.unit && hostile(attacker_country().relationship_group,group_of(position,site)))
+                add_morale(*site.unit,definitions,-1);
+        };
+        shake(command.target);
+        for (int id : position.grid.neighbors(command.target)) shake(id);
     }
     if (battle.game_mode != 3) {
         if (!command.instant) {

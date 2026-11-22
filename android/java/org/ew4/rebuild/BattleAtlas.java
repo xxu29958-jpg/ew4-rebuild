@@ -50,6 +50,12 @@ final class BattleAtlas {
                     String objective = hostileFleet.isEmpty() ? missions[row.optInt(1)]+" "+area : "追击"+hostileFleet;
                     String label = row.optString(0)+" · "+sector+" · "+objective+" · 第 "+row.optInt(4)+" 回合下令";
                     focusItem(list,label,target);
+                    if (row.length()>10) {
+                        int line=row.optInt(10,-1), wing=row.optInt(11,-1);
+                        boolean defending=row.optInt(1)==1;
+                        if (line>=0) focusItem(list,area+(defending ? " · 正面守备" : " · 正面牵制"),line);
+                        if (wing>=0) focusItem(list,area+(defending ? " · 侧翼支援" : " · 侧翼接近"),wing);
+                    }
                     int reserveCity=row.optInt(5,-1);
                     if (reserveCity>=0) {
                         String city=areaNames.optString(Integer.toString(reserveCity),"地块 "+reserveCity);
