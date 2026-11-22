@@ -80,13 +80,14 @@ final class WorldConquestMenu {
         if (briefing.length == 2)
             atlas.text(canvas,briefing[1],divider+9,267,12,WorldAtlasArt.INK,false);
         atlas.line(canvas,72,275,466,275,WorldAtlasArt.EDGE,.55f);
-        atlas.text(canvas,"全图征服",72,292,11.5f,WorldAtlasArt.INK,true);
-        atlas.text(canvas,"消灭全部敌对国家",132,292,11.5f,WorldAtlasArt.INK,false);
+        boolean theater = scenario.equals(THEATER);
+        atlas.text(canvas, theater ? "全球征服" : "全图征服", 72, 292, 11.5f, WorldAtlasArt.INK, true);
+        atlas.text(canvas, theater ? "跨海跨区消灭敌对势力" : "消灭全部敌对国家", 132, 292, 11.5f, WorldAtlasArt.INK, false);
         JSONArray reserves = opening.getJSONArray("reserves");
         String economy = opening.getInt("cities") + "城   金 " + reserves.getInt(0)
                 + "   工 " + reserves.getInt(1) + "   粮 " + reserves.getInt(2);
         atlas.text(canvas,economy,260,292,11.5f,WorldAtlasArt.INK,false);
-        atlas.text(canvas,"战区目标",72,311,11.5f,WorldAtlasArt.INK,true);
+        atlas.text(canvas, theater ? "霸权目标" : "战区目标", 72, 311, 11.5f, WorldAtlasArt.INK, true);
         type.setTypeface(Typeface.create("serif",Typeface.NORMAL));
         type.setTextSize(11.5f);
         float left = 132;

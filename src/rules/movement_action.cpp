@@ -204,8 +204,10 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
             defeated = true;
         }
         result.battle_ended = refresh_battle_result(next,next_battle);
-        if (result.battle_ended)
+        if (result.battle_ended) {
+            (void)settle_hegemony_achievement(next, next_battle);
             undo_allowed = false;
+        }
         if (!result.battle_ended && former_owner) {
             const bool event_executed = capture_event(next,definitions,destination,*former_owner,
                                                        active_country,next_battle,next_random,result);

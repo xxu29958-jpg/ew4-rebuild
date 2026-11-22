@@ -54,6 +54,12 @@ final class GameDialog extends Dialog {
 
     static GameDialog message(Context context, BattlefieldArt art, float scale, String title,
                               String message, String accept, Runnable action, String cancel) {
+        return message(context, art, scale, title, message, accept, action, cancel, null);
+    }
+
+    static GameDialog message(Context context, BattlefieldArt art, float scale, String title,
+                              String message, String accept, Runnable action, String cancel,
+                              Runnable cancelAction) {
         TextPaint ink=new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         ink.setColor(0xff313b39);
         ink.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
@@ -75,7 +81,7 @@ final class GameDialog extends Dialog {
         dialog.acceptButton = dialog.button(accept, cancel == null ? (WIDTH - buttonWidth) / 2 : 50 - (buttonWidth - 75) / 2,
                       height - 50, buttonWidth, action);
         if (cancel != null)
-            dialog.button(cancel, 175 - (buttonWidth - 75) / 2, height - 50, buttonWidth, null);
+            dialog.button(cancel, 175 - (buttonWidth - 75) / 2, height - 50, buttonWidth, cancelAction);
         dialog.show();
         return dialog;
     }

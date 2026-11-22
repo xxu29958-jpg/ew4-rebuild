@@ -310,4 +310,59 @@ std::vector<NationalHonorAward> evaluate_national_honors(CombatSnapshot& board, 
     return newly_awarded;
 }
 
+bool settle_hegemony_achievement(CombatSnapshot& board, BattleRulesContext& battle) {
+    if (battle.entry_mode != ConquestEntryMode::hegemony_objectives || !battle.hegemony.achieved ||
+        battle.hegemony.reward_settled) {
+        return false;
+    }
+    int player_country = -1;
+    for (const auto& [cid, country] : board.countries) {
+        if (!country.ai_controlled && !country.territory_order.empty()) {
+            player_country = cid;
+            break;
+        }
+    }
+    if (player_country < 0) return false;
+    const auto& nation = board.countries.at(player_country);
+    int player_commander_id = -1;
+    int best_rank = -1;
+    for (const int tile : nation.territory_order) {
+        const auto& u = board.tiles.at(static_cast<std::size_t>(tile)).unit;
+        if (!u || !u->commander) continue;
+        if (board.player_sector >= 0 && u->command_sector >= 0 && u->command_sector != board.player_sector) continue;
+        if (player_commander_id < 0 || u->commander->rank > best_rank) {
+            player_commander_id = u->commander->definition_id;
+            best_rank = u->commander->rank;
+        }
+    }
+    battle.hegemony.reward_settled = true;
+    const std::string award_id = "orig_hegemony_laurel";
+    const int achieved_round = battle.hegemony.achieved_round > 0 ? battle.hegemony.achieved_round : battle.round;
+    if (!has_honor(board, player_country, player_commander_id, award_id) &&
+        !has_country_honor(board, player_country, award_id)) {
+        board.national_honors.push_back(NationalHonorAward{
+            award_id,
+            "霸权桂冠",
+            HonorProvenance::game_original,
+            "《1805》原创霸权目标完成勋章",
+            achieved_round,
+            player_country,
+            player_commander_id,
+            "连续" + std::to_string(battle.hegemony.hold_rounds_required) + "回合稳固控制全部" +
+                std::to_string(battle.hegemony.required_tiles.size()) + "处战略要地",
+        });
+    }
+    (void)record_war_merit(board, MeritEntry{
+        achieved_round,
+        player_country,
+        player_commander_id,
+        0,
+        MeritEventKind::objective_captured,
+        battle.hegemony.required_tiles.empty() ? -1 : battle.hegemony.required_tiles.front(),
+        25,
+        "hegemony_victory:v" + std::to_string(battle.hegemony.goal_version),
+    });
+    return true;
+}
+
 } // namespace ew4::rules

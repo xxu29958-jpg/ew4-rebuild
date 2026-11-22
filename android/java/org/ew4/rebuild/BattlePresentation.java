@@ -147,11 +147,11 @@ final class BattlePresentation {
                 float facing=unit[19]!=0 ? 1f : -1f;
                 if (firing!=null) {
                     float response=FieldMotion.spring(time-muzzle);
-                    canvas.translate(-facing*6*response,0);
-                    if (firing.broadside) canvas.rotate(-facing*5*response);
+                    canvas.translate(-facing*6f*firing.recoil*response,0);
+                    if (firing.broadside) canvas.rotate(-facing*5f*firing.recoil*response);
                 } else if (unit[4]<=1 && clips!=null && clips[0]>0 && time<clips[0]) {
                     float charge=(float)Math.sin(Math.PI*time/clips[0]);
-                    canvas.translate(facing*charge*(unit[4]==1 ? 14 : 8),-1.5f*charge);
+                    canvas.translate(facing*charge*(unit[4]==1 ? 15f : 8f),-1.5f*charge);
                 }
             }
         }
@@ -161,7 +161,7 @@ final class BattlePresentation {
             files.place(type,count,obstacleX,obstacleY,clearance,retreat);
             art.unit(canvas,unit,nation,kind,frameTime,0,0,0,world,files);
         } else art.unit(canvas, unit, nation, kind, frameTime, world);
-        if (track!=null && moving && time>=0 && unit[1]==1) {
+        if (track!=null && moving && time>=0 && (unit[1]==1 || unit[11]>=0)) {
             int color=unit[2]==playerCountry ? 0xff80b6db : unit[3]==playerGroup ? 0xffa2c49b : 0xffdd8271;
             pennant.draw(canvas,time,roll,unit[19]!=0 ? 1 : -1,color);
         }

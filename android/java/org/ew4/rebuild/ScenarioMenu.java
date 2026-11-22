@@ -526,9 +526,12 @@ final class ScenarioMenu extends Dialog {
             } catch (JSONException e) { throw new IllegalStateException("读取战区目标失败", e); }
         });
         button("读取世界征服",new RectF(540,0,640,23),world.atlas::load,loadWorld);
-        button("战区目标",new RectF(480,298,560,320),c -> world.atlas.command(c,"战区目标",false),
+        boolean theater = world.scenario.equals(WorldConquestMenu.THEATER);
+        String hegemonyLabel = theater ? "霸权目标" : "战区目标";
+        String conquestLabel = theater ? "全球征服" : "全图征服";
+        button(hegemonyLabel,new RectF(480,298,560,320),c -> world.atlas.command(c,hegemonyLabel,false),
                () -> start.start(selected[0],false,priorities.get(selected[0],-1)));
-        button("开始征服",new RectF(560,298,640,320),c -> world.atlas.command(c,"全图征服",true),
+        button(theater ? "全球征服" : "开始征服",new RectF(560,298,640,320),c -> world.atlas.command(c,conquestLabel,true),
                () -> start.start(selected[0],true,priorities.get(selected[0],-1)));
         JSONArray names = new JSONArray();
         for (int i=0; i<world.openings.length(); i++)

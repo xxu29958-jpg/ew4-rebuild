@@ -28,7 +28,9 @@ std::vector<MotionSample> movement_track(std::span<const PathTile> path, int hul
         MotionSample sample{blend(path[step].center,path[step+1].center,fraction),0};
         const int corner = fraction<.5f ? step : step+1;
         const float relative = fraction + float(step-corner);
-        if (corner>0 && corner<last && std::abs(relative)<bend && path[corner-1].open_water &&
+        const bool near_port = corner > 0 && corner < last &&
+            (path[corner-1].port_berth || path[corner].port_berth || path[corner+1].port_berth);
+        if (corner>0 && corner<last && !near_port && std::abs(relative)<bend && path[corner-1].open_water &&
             path[corner].open_water && path[corner+1].open_water) {
             // Both cut points are less than half an edge from the center.
             // Their quadratic lies entirely inside the convex visited hex.
@@ -52,24 +54,46 @@ std::vector<MotionSample> movement_track(std::span<const PathTile> path, int hul
                 sample.at.y+=(b.x-a.x)/length*shift;
             }
         }
+        const bool step_berth = path[step].port_berth || path[step+1].port_berth;
+        if (step_berth) {
+            sample.roll = 0;
+            velocity *= .35f;
+            heel *= .35f;
+        }
         velocity=.58f*velocity+(.42f-.06f*hull_class)*(sample.roll-heel);
         heel+=velocity;
-        sample.roll=heel*std::min(1.f,(last*path_substeps-tick)/4.f);
+        const float dock_damp = step_berth ? 0.f : 1.f;
+        sample.roll=heel*dock_damp*std::min(1.f,(last*path_substeps-tick)/4.f);
         result.push_back(sample);
     }
     result.push_back({path.back().center,0});
     return result;
 }
 
-ShotMotion shot_track(Point from, Point to, bool hit, bool broadside) {
+ShotMotion shot_track(Point from, Point to, bool hit, ShotKind kind) {
     // Screen-space animation anchored at the muzzle and the settled target.
     const float side = to.x >= from.x ? 1.f : -1.f;
     from.x += side*8; from.y -= 14;
     to.y -= hit ? 10.f : 3.f;
     if (!hit) to.x += side*17;
     const float span = std::hypot(to.x-from.x,to.y-from.y);
-    const float height = std::clamp(span*(broadside ? .16f : .27f),8.f,44.f);
-    ShotMotion shot{{},static_cast<int>(std::clamp(210.f+span*1.25f,240.f,550.f))};
+    float height = 16.f;
+    int flight = 300;
+    float recoil = 1.0f;
+    if (kind == ShotKind::broadside) {
+        height = std::clamp(span*.15f, 7.f, 30.f);
+        flight = static_cast<int>(std::clamp(190.f + span*1.10f, 220.f, 480.f));
+        recoil = 0.85f;
+    } else if (kind == ShotKind::fort) {
+        height = std::clamp(span*.22f, 9.f, 38.f);
+        flight = static_cast<int>(std::clamp(210.f + span*1.20f, 240.f, 520.f));
+        recoil = 0.25f;
+    } else {
+        height = std::clamp(span*.30f, 10.f, 48.f);
+        flight = static_cast<int>(std::clamp(220.f + span*1.30f, 250.f, 560.f));
+        recoil = 1.0f;
+    }
+    ShotMotion shot{{}, flight, recoil};
     constexpr int frames = 16;
     for (int i=0;i<=frames;++i) {
         const float f = float(i)/frames;
@@ -78,5 +102,9 @@ ShotMotion shot_track(Point from, Point to, bool hit, bool broadside) {
         shot.samples.push_back({p,0});
     }
     return shot;
+}
+
+ShotMotion shot_track(Point from, Point to, bool hit, bool broadside) {
+    return shot_track(from, to, hit, broadside ? ShotKind::broadside : ShotKind::artillery);
 }
 } // namespace ew4::presentation

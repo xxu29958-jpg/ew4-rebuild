@@ -96,6 +96,73 @@ BattleStanding battle_standing(const CombatSnapshot& position) {
     }
     return standing;
 }
+void initialize_theater_hegemony(const CombatSnapshot& position, BattleRulesContext& context,
+                                 bool global_conquest, std::int32_t hold_rounds_required) {
+    if (global_conquest || context.victory_mode != 0) {
+        context.entry_mode = ConquestEntryMode::global_conquest;
+        context.hegemony = {};
+        return;
+    }
+    context.entry_mode = ConquestEntryMode::hegemony_objectives;
+    context.hegemony = {};
+    context.hegemony.goal_version = 1;
+    context.hegemony.hold_rounds_required = std::clamp(hold_rounds_required, 1, 20);
+    context.hegemony.hold_rounds_current = 0;
+    context.hegemony.last_checked_round = std::max(1, context.round);
+    for (int id = 0; id < static_cast<int>(position.tiles.size()); ++id) {
+        const auto& tile = position.tiles[static_cast<std::size_t>(id)];
+        if (tile.active && tile.objective == 1) {
+            context.hegemony.required_tiles.push_back(id);
+        }
+    }
+    context.hegemony.required_allies_or_controlled =
+        static_cast<std::int32_t>(context.hegemony.required_tiles.size());
+}
+
+HegemonyProgress evaluate_hegemony_progress(const CombatSnapshot& position, const BattleRulesContext& context) {
+    HegemonyProgress prog{};
+    const auto& h = context.hegemony;
+    prog.total = static_cast<std::int32_t>(h.required_tiles.size());
+    prog.hold_current = h.hold_rounds_current;
+    prog.hold_required = h.hold_rounds_required;
+    prog.achieved = h.achieved;
+    prog.achieved_round = h.achieved_round;
+    prog.continuing = h.continuing_after_victory;
+
+    std::vector<int> alive_humans;
+    for (const auto& [cid, country] : position.countries) {
+        if (!country.ai_controlled && !defeated(position, country)) {
+            alive_humans.push_back(cid);
+        }
+    }
+    for (const int tile_id : h.required_tiles) {
+        if (tile_id < 0 || tile_id >= static_cast<int>(position.tiles.size())) continue;
+        const auto& tile = position.tiles[static_cast<std::size_t>(tile_id)];
+        if (!tile.country) continue;
+        const int owner = *tile.country;
+        if (!position.countries.contains(owner) || defeated(position, position.countries.at(owner))) continue;
+        const bool on_human_side = std::any_of(alive_humans.begin(), alive_humans.end(), [&](int hid) {
+            return owner == hid || countries_allied(position, hid, owner);
+        });
+        if (on_human_side) ++prog.controlled;
+    }
+    prog.all_controlled = prog.total > 0 && prog.controlled >= prog.total;
+    return prog;
+}
+
+bool continue_after_hegemony_victory(const CombatSnapshot& position, BattleRulesContext& context) {
+    if (context.entry_mode != ConquestEntryMode::hegemony_objectives ||
+        !context.hegemony.achieved || !context.player_won.value_or(false) ||
+        context.hegemony.continuing_after_victory) {
+        return false;
+    }
+    if (battle_standing(position).human_total <= 0) return false;
+    context.hegemony.continuing_after_victory = true;
+    context.hegemony.reward_settled = true;
+    context.player_won.reset();
+    return true;
+}
+
 bool refresh_battle_result(const CombatSnapshot& position, BattleRulesContext& context) {
     const auto finish = [&](bool won) {
         context.player_won = won;
@@ -123,15 +190,46 @@ bool refresh_battle_result(const CombatSnapshot& position, BattleRulesContext& c
             if (!country.ai_controlled) alive_humans.push_back(id);
             else alive_ais.push_back(id);
         }
-        int hostile_ai = 0;
+        int hostile_or_truce_ai = 0;
         for (int ai_id : alive_ais) {
-            const bool at_war = std::any_of(alive_humans.begin(), alive_humans.end(), [&](int h) {
-                return countries_hostile(position, h, ai_id);
+            const bool active_opponent = std::any_of(alive_humans.begin(), alive_humans.end(), [&](int h) {
+                if (countries_hostile(position, h, ai_id)) return true;
+                const auto it = position.diplomacy.find(make_diplomatic_key(h, ai_id));
+                return it != position.diplomacy.end() && it->second.status == DiplomaticStatus::truce;
             });
-            if (at_war) ++hostile_ai;
+            if (active_opponent) ++hostile_or_truce_ai;
+        }
+        if (context.entry_mode == ConquestEntryMode::global_conquest ||
+            (context.entry_mode == ConquestEntryMode::hegemony_objectives &&
+             context.hegemony.continuing_after_victory)) {
+            if (hostile_or_truce_ai == 0) return finish(true);
+            return false;
+        }
+        if (context.entry_mode == ConquestEntryMode::hegemony_objectives) {
+            const auto prog = evaluate_hegemony_progress(position, context);
+            if (!prog.all_controlled) {
+                context.hegemony.hold_rounds_current = 0;
+                if (context.round > context.hegemony.last_checked_round) {
+                    context.hegemony.last_checked_round = context.round;
+                }
+                return false;
+            }
+            if (context.round > context.hegemony.last_checked_round) {
+                context.hegemony.hold_rounds_current =
+                    std::min(context.hegemony.hold_rounds_required, context.hegemony.hold_rounds_current + 1);
+                context.hegemony.last_checked_round = context.round;
+            }
+            if (context.hegemony.hold_rounds_current >= context.hegemony.hold_rounds_required) {
+                context.hegemony.achieved = true;
+                if (context.hegemony.achieved_round == 0) {
+                    context.hegemony.achieved_round = context.round;
+                }
+                return finish(true);
+            }
+            return false;
         }
         if (context.victory_mode != 0) {
-            if (hostile_ai == 0) return finish(true);
+            if (hostile_or_truce_ai == 0) return finish(true);
             return false;
         }
         int alliance_objectives = 0;

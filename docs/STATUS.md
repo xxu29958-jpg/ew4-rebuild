@@ -1,5 +1,15 @@
 # 当前状态
 
+## 2026-11-23 M4 收口与地图纵深批次 3：霸权目标/全球征服双入口、缩放分层显化、物理表现打磨与巴尔干—海峡—东亚 50 条走廊
+
+- **规则与存档（W5.1、`v22` / `v27`）**：在 `src/rules/battle_outcome.{hpp,cpp}`、`src/rules/commander_synergy.{hpp,cpp}` 及回合/移动/占地受损逻辑中实现 `ConquestEntryMode`（`classic`/`hegemony_objectives`/`global_conquest`）、`HegemonyObjectiveState`、`HegemonyProgress`、`initialize_theater_hegemony`、`evaluate_hegemony_progress`（盟友计入，休战不计入，回合中失守重置连续持有计数且不误判战败）、`continue_after_hegemony_victory` 及幂等成就 `"orig_hegemony_laurel"`（`霸权桂冠`，`game_original`，`settle_hegemony_achievement`）；`src/persistence/game_save.{hpp,cpp}` 与 `save_validation.cpp` 升级为 `v22` / `v27`（`version >= 27 -> 22`），在不破坏尾随偏移的前提下持久化 `entry_mode` 与 `hegemony`。
+- **Android 表现与 UI（W5.2、W5.3）**：`src/presentation/battle_motion.{hpp,cpp}`、`FieldMotion.java` 与 `BattlePresentation.java` 增加 `port_berth` 靠港压角阻尼、`ShotKind`（`artillery`/`broadside`/`fort`，`1.0 / 0.85 / 0.25`）弹道与后坐分层，以及陆上将领移动 `pennant` 飘动（零 RNG 耦合）；`android/native_game.cpp` 与 Java 层实现 `world1805-theater.btl` `"霸权目标"` / `"全球征服"` 双入口（保留 `world1805-v3.btl` 原标签）、`TheaterOverlay` 3 档缩放显化（`全球总览` `<0.72`、`战区视角` `0.72..1.32`、`近景作战` `>=1.32`）、`city_industry` 下过滤敌方私密 `fronts`、`friendlyDirectives`/`supportSectors`/`disruptedTiles`、`BattleAtlas` `"战报与荣誉"`（`commanderProfile` 的 `styleTag` / `meritPoints` / `honors`）及 `action == 16` 霸权胜利后继续全局游玩流程。
+- **地图纵深批次 3（W1 Batch 3）与验证证据**：
+  - `tests/theater_map_depth_batch3.py` 验证巴尔干—黎凡特—波斯、海峡—不列颠—北美—加勒比及东亚共 50 条纵深走廊（`batch3-depth-metrics.tsv`）、32 国账本及 6 组开局（`tur`/`gbr`/`usa`/`chi`/`jap`/`egy`）。
+  - MSVC `/W4 /WX` 主机构建 166 个目标零警告；CTest 全量 **92/92** 通过（含 `theater-hegemony-presentation`、`independent-save-codec`、`independent-save-store`、`tactical-world-openings`、`tactical-front-replay`、`tactical-balance-trial`、`tactical-opening-menu`、`global-conquest-invariants`）。
+  - `D:\Codex-EW4\20261110\v32-milestone4-20261122\suites\` 全部 **9/9** 套件通过（`danube`、`authority`、`industry`、`joint`、`batch1`、`diplomacy`、`batch2`、`hegemony`、`batch3`），且 `hegemony-apk` 校验通过。
+  - 签名开发包 `D:\Codex-EW4\20261110\v32-milestone4-20261122\apk\ew4-independent-dev.apk`（SHA-256 `ebb0820b8a0f35343cd23f6a8bc26efe8727bc6b805826c8cdac95a67d4cd158`，`content-id` `ba726e210ceca4c9a63a05f24eefe2c49f1940f5e1c80b9ca3db8ae90d6369fd`）在 `emulator-5608`（`EW4_delivery`, API 36 x86_64）通过 `device-proof-m4.py` 端到端实跑：已验收双入口菜单、3 档缩放提示、`战报与荣誉`、全球征服 HUD、霸权达成与继续游玩（`第 2 回合 法国 金币 350 工业 84 粮食 431 玩家回合 你指挥中欧战区 模式:霸权已成 · 全图 视野:战区`）、冷重启恢复与头戴版存档字节级一致对比（`compare-m4-cont-r2.txt` / `compare-m4-cold.txt`），`android-runtime.log` 零崩溃；**物理实机尚未实测**。
+
 ## 2026-11-23 M3 收口与地图纵深批次 2：`StrategyRandom`、动态外交/可信援外、将领协同与战功授勋、伊比利亚—东欧 23 条走廊
 
 在 `feature/theater-diplomacy-honors`（承接 M2 `feature/theater-joint-tree` `536a6f4`）完成 M3（V3.2 R14–R17、§5–§7）及全图纵深批次 2（伊比利亚与波兰—东普鲁士—西俄）：

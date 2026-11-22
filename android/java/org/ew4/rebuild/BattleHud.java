@@ -62,8 +62,48 @@ final class BattleHud extends FrameLayout {
     private String failure = "";
     private boolean aiPaused, animating;
     private String orderHint="";
+    private String zoomTier = "战区";
     private int previewCard = -1, previewTile = -1;
     private float previewX, previewY;
+
+    void setZoomTier(String tier) {
+        if (tier == null || tier.equals(zoomTier)) return;
+        zoomTier = tier;
+        refreshDescription();
+        invalidate();
+    }
+
+    private String modeBadgeText() {
+        String entryMode = state.optString("entryMode", "classic");
+        if ("hegemony".equals(entryMode)) {
+            JSONObject hegemony = state.optJSONObject("hegemony");
+            if (hegemony != null) {
+                if (hegemony.optBoolean("continuing")) return "霸权已成 · 全图";
+                return "霸权 " + hegemony.optInt("controlled") + "/" + hegemony.optInt("total")
+                    + " · " + hegemony.optInt("holdCurrent") + "/" + hegemony.optInt("holdRequired");
+            }
+            return "霸权目标";
+        }
+        if ("global_conquest".equals(entryMode)) return "全球征服";
+        return "";
+    }
+
+    private void refreshDescription() {
+        if (!state.has("slot")) {
+            setContentDescription("选择关卡开始游戏");
+            return;
+        }
+        boolean ai = state.optBoolean("ai");
+        String badge = modeBadgeText();
+        setContentDescription("第 " + state.optInt("round") + " 回合 " + state.optString("country")
+            + " 金币 " + state.optInt("money") + " 工业 " + state.optInt("industry")
+            + " 粮食 " + state.optInt("food") + (ai ? " 敌军行动中" : " 玩家回合")
+            + (state.has("commandCaption") ? " " + state.optString("commandCaption") : "")
+            + (badge.isEmpty() ? "" : " 模式:" + badge)
+            + (WorldConquestMenu.isWorld(state.optString("session")) ? " 视野:" + zoomTier : "")
+            + (orderHint.isEmpty() ? "" : " " + orderHint)
+            + (state.has("priorityStatus") ? " 重点 " + state.optString("priorityStatus") : ""));
+    }
 
     private JSONArray card(int id) {
         JSONArray cards = state.optJSONArray("cards");
@@ -245,13 +285,7 @@ final class BattleHud extends FrameLayout {
                 dock.add(icon);
             }
         refreshPreview(locked || ai);
-        setContentDescription(battle ? "第 " + data.optInt("round") + " 回合 " + data.optString("country") +
-                                           " 金币 " + data.optInt("money") + " 工业 " + data.optInt("industry") +
-                                           " 粮食 " + data.optInt("food") + (ai ? " 敌军行动中" : " 玩家回合") +
-                                           (data.has("commandCaption") ? " " + data.optString("commandCaption") : "") +
-                                           (orderHint.isEmpty() ? "" : " "+orderHint)
-                                           + (data.has("priorityStatus") ? " 重点 " + data.optString("priorityStatus") : "")
-                                     : "选择关卡开始游戏");
+        refreshDescription();
         requestLayout();
         invalidate();
     }
@@ -310,6 +344,11 @@ final class BattleHud extends FrameLayout {
             if (state.has("commandCaption")) {
                 chrome.panel(canvas, 102, 26, 114, 18, false);
                 chrome.text(canvas, state.optString("commandCaption"), 159, 39, 10, FieldChrome.PAPER, true);
+            }
+            String modeBadge = modeBadgeText();
+            if (!modeBadge.isEmpty()) {
+                chrome.panel(canvas, 219, 26, 118, 18, true);
+                chrome.text(canvas, modeBadge, 278, 39, 9.5f, FieldChrome.INK, true);
             }
             JSONArray tileInfo = state.optJSONArray("tileInfo");
             if (tileInfo != null) {

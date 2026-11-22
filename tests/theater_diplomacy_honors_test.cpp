@@ -356,8 +356,8 @@ void test_merit_idempotent_honors_and_v21_save() {
 
     const auto encoded = encode_game_save(s, 1, defs);
     const auto decoded = decode_game_save(encoded, s.content_id, defs);
-    expect(decoded.format_version == current_game_format && current_game_format == 21,
-           "Expected save schema version 21");
+    expect(decoded.format_version == current_game_format && current_game_format >= 21,
+           "Expected save schema version >= 21");
     expect(decoded.state == s, "v21 save/load roundtrip must match completely");
 
     // Negative validation checks: corrupted diplomacy key and duplicate merit fact_key.

@@ -312,10 +312,11 @@ void present_movement(const VisualActors &actors, const MovementResult &result, 
         std::vector<field_motion::PathTile> path;
         for (int id : result.path) {
             const auto& tile = board.tiles.at(id);
+            const bool port_berth = tile.construction && tile.construction->type == 3;
             const bool clear_water=tile.terrain_id==1 && tile.sea_blocked_edges==0 && !tile.construction;
             const int pass_side=tile.unit && tile.unit->identity!=actors.actor_id && (clear_water || tile.terrain_id!=1)
                 ? (actors.actor_id<tile.unit->identity ? -1 : 1) : 0;
-            path.push_back({field_motion::map_center(id,actors.width),clear_water,pass_side});
+            path.push_back({field_motion::map_center(id,actors.width),clear_water,pass_side,port_berth});
         }
         const bool at_sea = board.tiles.at(result.path.front()).terrain_id == 1 ||
                             board.tiles.at(result.path.back()).terrain_id == 1;
@@ -342,10 +343,13 @@ void write_shot(std::ostream& out,int from,int to,int width,ArmyCategory categor
         return;
     }
     const bool broadside = category == ArmyCategory::navy;
+    const auto kind = category == ArmyCategory::navy
+        ? field_motion::ShotKind::broadside
+        : (category == ArmyCategory::fort ? field_motion::ShotKind::fort : field_motion::ShotKind::artillery);
     const auto shot = field_motion::shot_track(field_motion::map_center(from,width),field_motion::map_center(to,width),
-                                              damage>0,broadside);
+                                              damage>0, kind);
     out << "{\"flight\":" << shot.flight_ms << ",\"hit\":" << (damage>0 ? "true" : "false")
-        << ",\"broadside\":" << (broadside ? "true" : "false") << ",\"track\":";
+        << ",\"broadside\":" << (broadside ? "true" : "false") << ",\"recoil\":" << shot.recoil << ",\"track\":";
     write_track(out,shot.samples);
     out << '}';
 }
@@ -1153,6 +1157,21 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeBat
             commit_battle_state(std::move(candidate));
             movement_undo.reset();
             notice = "将领已上阵";
+        } else if (action == 16) {
+            if (tutorial) throw std::runtime_error("教程模式不支持此操作");
+            auto candidate = s;
+            if (!rules::continue_after_hegemony_victory(candidate.position, candidate.battle))
+                throw std::runtime_error("当前无法在霸权胜利后继续游玩");
+            if (!candidate.position.countries.at(candidate.turn.current_country).turn_started) {
+                begin_battle_turn(candidate.position, catalog.definitions, candidate.battle, candidate.turn,
+                                  candidate.battle_random, &candidate.strategy_random);
+            }
+            commit_battle_state(std::move(candidate));
+            selected = -1;
+            movement_undo.reset();
+            presentation_event = "null";
+            notice = "已保留战果，继续向全球征服推进";
+            log_position("continue-hegemony");
         } else if (action == 7) {
             player_gate();
             if (game || !career)
@@ -1464,6 +1483,12 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 << ",\"selected\":" << r.selected_continent << ",\"unlocked\":"
                 << (r.unlocked_princess < 0 ? -1 : conquests.princesses[r.unlocked_princess].commander) << '}';
         }
+        int player_country = -1, player_group = -1;
+        for (const auto &[id, candidate] : s.position.countries)
+            if (!candidate.ai_controlled) {
+                player_country = id;
+                player_group = candidate.relationship_group;
+            }
         std::string prompt;
         if (selected >= 0) {
             const auto &unit = s.position.tiles.at(selected).unit;
@@ -1481,8 +1506,35 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     << ",\"range\":" << army.maximum_range << ",\"movement\":" << army.movement;
                 if (card != catalog.definitions.cards.end())
                     out << ",\"money\":" << card->second.money << ",\"industry\":" << card->second.industry;
-                if (unit->commander)
+                if (unit->commander) {
                     out << ",\"commander\":" << inspect_commander(*unit->commander, selected);
+                    const bool public_commander = !s.battle.command_centers.empty() && s.position.city_industry &&
+                        player_country >= 0 &&
+                        (owner == player_country || countries_allied(s.position, player_country, owner));
+                    if (public_commander) {
+                        const auto traits = resolve_commander_traits(catalog.definitions, *unit->commander);
+                        int merit_pts = 0;
+                        for (const auto& m : s.position.merit_ledger) {
+                            if (m.country == owner &&
+                                (m.commander_id == unit->commander->definition_id ||
+                                 (m.unit_identity != 0 && m.unit_identity == unit->identity))) {
+                                merit_pts += m.merit_points;
+                            }
+                        }
+                        out << ",\"commanderProfile\":{\"styleTag\":" << json_quote(traits.style_tag)
+                            << ",\"meritPoints\":" << merit_pts << ",\"honors\":[";
+                        bool first_hon = true;
+                        for (const auto& h : s.position.national_honors) {
+                            if (h.country == owner &&
+                                (h.commander_id == unit->commander->definition_id || h.commander_id == -1)) {
+                                if (!first_hon) out << ',';
+                                first_hon = false;
+                                out << json_quote(h.title + (h.provenance == HonorProvenance::historical ? "[史实]" : "[原创]"));
+                            }
+                        }
+                        out << "]}";
+                    }
+                }
                 out << '}';
             }
             if (unit && unit->commander) {
@@ -1562,19 +1614,37 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                         << ",\"left\":true,\"text\":" << json_quote(label(key)) << '}';
             }
         }
-        int player_country = -1, player_group = -1;
-        for (const auto &[id, candidate] : s.position.countries)
-            if (!candidate.ai_controlled) {
-                player_country = id;
-                player_group = candidate.relationship_group;
+        const char *entry_mode_str =
+            s.battle.entry_mode == ConquestEntryMode::hegemony_objectives ? "hegemony"
+            : s.battle.entry_mode == ConquestEntryMode::global_conquest ? "global_conquest"
+                                                                        : "classic";
+        out << ",\"playerCountry\":" << player_country << ",\"playerGroup\":" << player_group
+            << ",\"entryMode\":" << json_quote(entry_mode_str);
+        if (s.battle.entry_mode == ConquestEntryMode::hegemony_objectives) {
+            const auto prog = evaluate_hegemony_progress(s.position, s.battle);
+            out << ",\"hegemony\":{\"version\":" << s.battle.hegemony.goal_version
+                << ",\"controlled\":" << prog.controlled << ",\"total\":" << prog.total
+                << ",\"holdCurrent\":" << prog.hold_current << ",\"holdRequired\":" << prog.hold_required
+                << ",\"achieved\":" << (prog.achieved ? "true" : "false")
+                << ",\"achievedRound\":" << prog.achieved_round
+                << ",\"continuing\":" << (prog.continuing ? "true" : "false")
+                << ",\"tiles\":[";
+            for (std::size_t ti = 0; ti < s.battle.hegemony.required_tiles.size(); ++ti) {
+                if (ti) out << ',';
+                out << s.battle.hegemony.required_tiles[ti];
             }
-        out << ",\"playerCountry\":" << player_country << ",\"playerGroup\":" << player_group;
+            out << "]}";
+        }
         if (!s.battle.command_centers.empty()) {
             out << ",\"fronts\":[";
             bool first = true;
             for (const auto& [id,nation] : s.position.countries) {
                 const auto& order = nation.front;
                 if (order.target < 0 || nation.territory_order.empty()) continue;
+                if (s.position.city_industry && player_country >= 0 &&
+                    id != player_country && !countries_allied(s.position, player_country, id)) {
+                    continue; // Never leak enemy private plans or campaign intent.
+                }
                 if (!first) out << ',';
                 first = false;
                 int reserve_tile=-1, transport_tile=-1, ship_tile=-1;
@@ -1601,6 +1671,101 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 out << ']';
             }
             out << ']';
+            if (s.position.city_industry && player_country >= 0) {
+                out << ",\"friendlyDirectives\":[";
+                bool first_dir = true;
+                for (const auto& [id, nation] : s.position.countries) {
+                    if (nation.territory_order.empty()) continue;
+                    if (id != player_country && !countries_allied(s.position, player_country, id)) continue;
+                    const std::string cname = label("name_" + nation.name);
+                    auto emit_dir = [&](int sector, FrontMission mission, int target,
+                                        const std::vector<std::uint64_t>& reserves) {
+                        if (sector < 0 || static_cast<std::size_t>(sector) >= s.battle.command_centers.size()) return;
+                        int reserve_tile = -1;
+                        if (!reserves.empty()) {
+                            for (const int t : nation.territory_order) {
+                                const auto& u = s.position.tiles[static_cast<std::size_t>(t)].unit;
+                                if (!u || !u->identity) continue;
+                                if (std::find(reserves.begin(), reserves.end(), u->identity) != reserves.end()) {
+                                    reserve_tile = t;
+                                    break;
+                                }
+                            }
+                        } else if (nation.front.reserve_unit > 0 && nation.front.sector == sector) {
+                            for (const int t : nation.territory_order) {
+                                const auto& u = s.position.tiles[static_cast<std::size_t>(t)].unit;
+                                if (u && u->identity == nation.front.reserve_unit) {
+                                    reserve_tile = t;
+                                    break;
+                                }
+                            }
+                        }
+                        const int center_tile = s.battle.command_centers[static_cast<std::size_t>(sector)];
+                        const char* status = "committed";
+                        if (reserve_tile >= 0) {
+                            const int dest = target >= 0 ? target : center_tile;
+                            const bool at_sector = site_sector(s.position, reserve_tile) == sector ||
+                                                   s.position.grid.distance(reserve_tile, dest) <= 2;
+                            status = at_sector ? "arrived" : "in_transit";
+                        } else if (target >= 0) {
+                            for (const int t : nation.territory_order) {
+                                const auto& u = s.position.tiles[static_cast<std::size_t>(t)].unit;
+                                if (u && u->command_sector == sector &&
+                                    s.position.grid.distance(t, target) <= 2) {
+                                    status = "arrived";
+                                    break;
+                                }
+                            }
+                        }
+                        if (!first_dir) out << ',';
+                        first_dir = false;
+                        out << "{\"country\":" << id
+                            << ",\"countryName\":" << json_quote(cname)
+                            << ",\"sector\":" << sector
+                            << ",\"centerTile\":" << center_tile
+                            << ",\"mission\":" << static_cast<int>(mission)
+                            << ",\"target\":" << target
+                            << ",\"status\":" << json_quote(status)
+                            << ",\"reserveTile\":" << reserve_tile
+                            << ",\"supportSector\":" << nation.support_sector << '}';
+                    };
+                    if (!nation.theater_directives.empty()) {
+                        for (const auto& [sec_key, dir] : nation.theater_directives) {
+                            (void)sec_key;
+                            emit_dir(dir.sector, dir.mission, dir.target, dir.assigned_reserves);
+                        }
+                    } else if (nation.front.target >= 0) {
+                        emit_dir(nation.front.sector, nation.front.mission, nation.front.target, {});
+                    }
+                }
+                out << "],\"supportSectors\":[";
+                bool first_sup = true;
+                for (const auto& [id, nation] : s.position.countries) {
+                    if (nation.territory_order.empty() || nation.support_sector < 0) continue;
+                    if (id != player_country && !countries_allied(s.position, player_country, id)) continue;
+                    if (static_cast<std::size_t>(nation.support_sector) >= s.battle.command_centers.size()) continue;
+                    if (!first_sup) out << ',';
+                    first_sup = false;
+                    out << "{\"country\":" << id
+                        << ",\"countryName\":" << json_quote(label("name_" + nation.name))
+                        << ",\"sector\":" << nation.support_sector
+                        << ",\"centerTile\":" << s.battle.command_centers[static_cast<std::size_t>(nation.support_sector)]
+                        << ",\"money\":" << nation.support_grant.money
+                        << ",\"industry\":" << nation.support_grant.industry << '}';
+                }
+                out << "],\"disruptedTiles\":[";
+                bool first_dis = true;
+                for (int ti = 0; ti < s.position.grid.tile_count(); ++ti) {
+                    const auto& cell = s.position.tiles[static_cast<std::size_t>(ti)];
+                    if (!cell.industry_disrupted || !cell.country) continue;
+                    const int owner = *cell.country;
+                    if (owner != player_country && !countries_allied(s.position, player_country, owner)) continue;
+                    if (!first_dis) out << ',';
+                    first_dis = false;
+                    out << ti;
+                }
+                out << ']';
+            }
         }
         out << ",\"visualCountries\":{";
         bool first_country = true;

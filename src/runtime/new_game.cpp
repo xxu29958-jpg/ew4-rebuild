@@ -116,6 +116,7 @@ void assign_theater_commands(GameState& state, std::string_view roster, const ru
     for (const auto& [country,nation] : board.countries)
         rules::allocate_theater_income(board,definitions,country,nation.resources,true);
     rules::initialize_theater_diplomacy(board, definitions, state.battle, state.strategy_random);
+    rules::initialize_theater_hegemony(board, state.battle, state.battle.victory_mode != 0);
 }
 
 void prepare_world_command(GameState& state, std::string_view centers) {

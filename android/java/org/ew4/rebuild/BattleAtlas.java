@@ -27,7 +27,8 @@ final class BattleAtlas {
     private final float[] lon,lat;
     private final Button regions;
     BattleAtlas(Activity host,String directory,JSONObject book,JSONObject commanders,Map<Integer,int[]> tiles,int player,int group,
-                JSONArray orders, JSONObject areaNames, IntConsumer focus, IntConsumer priority) throws Exception {
+                JSONArray orders, JSONObject areaNames, JSONObject snapshot, BattlefieldArt art, float hudScale,
+                IntConsumer focus, IntConsumer priority) throws Exception {
         this.directory=directory;this.host=host;this.book=book;this.commanders=commanders;this.tiles=tiles;this.player=player;this.group=group;this.focus=focus;
         JSONArray positions=book.getJSONArray("locations");
         lon=new float[positions.length()];lat=new float[positions.length()];
@@ -37,6 +38,13 @@ final class BattleAtlas {
         bar=new LinearLayout(host);bar.setBackgroundColor(FieldChrome.INK);body.addView(bar);
         regions=button(bar,"切换战区",true);regions.setContentDescription("切换战区");
         regions.setOnClickListener(v->choose());
+        if (snapshot != null && snapshot.optBoolean("cityIndustry")) {
+            Button reportBtn = button(bar, "战报与荣誉", true);
+            reportBtn.setContentDescription("战报与荣誉");
+            reportBtn.setOnClickListener(v -> GameDialog.message(
+                host, art, hudScale, "战区战报与国家荣誉",
+                formatPublicReport(snapshot, areaNames), "返回", null, null));
+        }
         if (orders != null && orders.length() > 0) {
             Button reports = button(bar,"战区军情",true);
             reports.setOnClickListener(v -> {
@@ -98,6 +106,88 @@ final class BattleAtlas {
         View screen=host.getWindow().getDecorView();
         dialog.getWindow().setLayout(Math.round(Math.min(screen.getWidth()*.86f,screen.getHeight()*1.75f)),Math.round(screen.getHeight()*.79f));
     }
+    private static String formatPublicReport(JSONObject snapshot, JSONObject areaNames) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("【作战目标与模式】\n");
+        String entryMode = snapshot.optString("entryMode", "classic");
+        if ("hegemony".equals(entryMode)) {
+            JSONObject h = snapshot.optJSONObject("hegemony");
+            if (h != null) {
+                if (h.optBoolean("continuing")) {
+                    sb.append("• 模式：霸权已达成（第 ").append(h.optInt("achievedRound"))
+                      .append(" 回合），当前继续全球征服。\n");
+                } else {
+                    sb.append("• 模式：霸权目标 · 战略要地 ")
+                      .append(h.optInt("controlled")).append("/").append(h.optInt("total"))
+                      .append(" · 连续控制 ").append(h.optInt("holdCurrent")).append("/")
+                      .append(h.optInt("holdRequired")).append(" 回合\n");
+                }
+            }
+        } else if ("global_conquest".equals(entryMode)) {
+            sb.append("• 模式：全球征服（消灭全部敌对国家）\n");
+        }
+
+        JSONArray directives = snapshot.optJSONArray("friendlyDirectives");
+        if (directives != null && directives.length() > 0) {
+            sb.append("\n【友方战区协同与国家支援】\n");
+            String[] missions = {"进军", "防守", "休整", "疏通补给"};
+            for (int i = 0; i < directives.length() && i < 8; ++i) {
+                JSONObject d = directives.optJSONObject(i);
+                int mIdx = Math.max(0, Math.min(missions.length - 1, d.optInt("mission")));
+                String status = d.optString("status");
+                String stZh = "arrived".equals(status) ? "已到达"
+                            : "in_transit".equals(status) ? "增援在途" : "已承诺部署";
+                int target = d.optInt("target", -1);
+                String tName = target >= 0 ? areaNames.optString(Integer.toString(target), "地块 " + target) : "本区";
+                sb.append("• ").append(d.optString("countryName")).append("：")
+                  .append(missions[mIdx]).append(" ").append(tName).append(" · ").append(stZh).append("\n");
+            }
+        }
+        JSONArray supports = snapshot.optJSONArray("supportSectors");
+        if (supports != null && supports.length() > 0) {
+            for (int i = 0; i < supports.length(); ++i) {
+                JSONObject s = supports.optJSONObject(i);
+                sb.append("• ").append(s.optString("countryName")).append("国家重点拨付：金+")
+                  .append(s.optInt("money")).append(" 工+").append(s.optInt("industry")).append("\n");
+            }
+        }
+
+        JSONArray diplomacy = snapshot.optJSONArray("diplomacySummary");
+        if (diplomacy != null && diplomacy.length() > 0) {
+            sb.append("\n【外交与同盟关系】\n");
+            int shown = 0;
+            for (int i = 0; i < diplomacy.length(); ++i) {
+                JSONObject rel = diplomacy.optJSONObject(i);
+                String st = rel.optString("status");
+                int aidM = rel.optInt("aidMoney"), aidI = rel.optInt("aidIndustry");
+                if ("neutral".equals(st) && aidM == 0 && aidI == 0) continue;
+                String stZh = "war".equals(st) ? "交战" : "allied".equals(st) ? "同盟"
+                            : "truce".equals(st) ? "停战至R" + rel.optInt("expiresRound") : "通行";
+                sb.append("• ").append(rel.optString("name")).append("：").append(stZh)
+                  .append("（信赖 ").append(rel.optInt("trust")).append("）");
+                if (aidM > 0 || aidI > 0) sb.append(" 援助 金").append(aidM).append("/工").append(aidI);
+                sb.append("\n");
+                if (++shown >= 10) break;
+            }
+        }
+
+        sb.append("\n【国家荣誉与战功勋章】\n");
+        JSONArray honors = snapshot.optJSONArray("honors");
+        if (honors == null || honors.length() == 0) {
+            sb.append("• 尚无授勋记录；夺取要地、解救围城或履行同盟支援可获国家授勋。");
+        } else {
+            for (int i = 0; i < honors.length(); ++i) {
+                JSONObject h = honors.optJSONObject(i);
+                String tag = "historical".equals(h.optString("provenance")) ? "[史实]" : "[原创]";
+                sb.append("• ").append(tag).append(" ").append(h.optString("title"))
+                  .append("（R").append(h.optInt("roundAwarded")).append(" · ")
+                  .append(h.optString("countryName")).append("）\n  ")
+                  .append(h.optString("factSummary")).append("\n");
+            }
+        }
+        return sb.toString().trim();
+    }
+
     private void focusItem(PopupMenu menu,String label,int tile) {
         menu.getMenu().add(label).setOnMenuItemClickListener(item -> {
             dialog.dismiss();

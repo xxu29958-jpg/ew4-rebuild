@@ -3,11 +3,14 @@
 #include "file_bytes.hpp"
 #include "duel_record.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/battle_outcome.hpp"
+#include "rules/battle_turn.hpp"
 #include "rules/commander_synergy.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/ai_engagement.hpp"
 #include "rules/field_supply.hpp"
+#include "rules/territory.hpp"
 #include "rules/trade.hpp"
 #include "persistence/game_save.hpp"
 #include "rules/commander_assignment.hpp"
@@ -610,14 +613,16 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
         }
     };
     const auto ready=[&] {
+        if (game.battle.player_won) return;
         for (int tick=0;tick<200000 && !game.battle.player_won;++tick) {
             if (game.turn.prompt == TurnPrompt::none && game.turn.current_country == seat &&
                 !computer_turn(game.position, seat)) return;
             step_computer();
         }
+        if (game.battle.player_won) return;
         throw std::runtime_error("Scene did not return to its player");
     };
-    if (!game.position.delegated_turn) ready();
+    if (!game.position.delegated_turn && !game.battle.player_won) ready();
     int line_number=0;
     for (std::string line;std::getline(commands,line);) {
         ++line_number;
@@ -628,6 +633,14 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
             if (op=="next" || op=="end") {
                 apply(game,defs,{"end"});
                 if (op=="next") ready();
+            } else if (op == "continue-hegemony") {
+                require(continue_after_hegemony_victory(game.position, game.battle),
+                        "Cannot continue after hegemony victory");
+                if (!game.position.countries.at(game.turn.current_country).turn_started) {
+                    begin_battle_turn(game.position, defs, game.battle, game.turn,
+                                      game.battle_random, &game.strategy_random);
+                }
+                ready();
             } else if (op=="step") {
                 step_computer();
             } else if (op=="ready") {
@@ -747,6 +760,24 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
                     << (h.provenance == HonorProvenance::historical ? "historical" : "game_original") << '\t'
                     << h.source_note << '\t' << h.fact_summary << '\n';
         }
+        std::ofstream heg_out(output / "hegemony.tsv");
+        heg_out.exceptions(std::ios::failbit | std::ios::badbit);
+        heg_out << "round\tentry_mode\tcontrolled\ttotal\thold_current\thold_required\tachieved\tachieved_round\tcontinuing\treward_settled\tplayer_won\thonors_count\n";
+        const char* entry_label =
+            game.battle.entry_mode == ConquestEntryMode::hegemony_objectives ? "hegemony_objectives"
+            : game.battle.entry_mode == ConquestEntryMode::global_conquest ? "global_conquest"
+                                                                           : "classic";
+        const auto prog = evaluate_hegemony_progress(game.position, game.battle);
+        const int laurel_count = static_cast<int>(std::count_if(
+            game.position.national_honors.begin(), game.position.national_honors.end(),
+            [&](const NationalHonorAward& h) { return h.country == seat && h.award_id == "orig_hegemony_laurel"; }));
+        heg_out << game.battle.round << '\t' << entry_label << '\t' << prog.controlled << '\t' << prog.total << '\t'
+                << prog.hold_current << '\t' << prog.hold_required << '\t'
+                << (game.battle.hegemony.achieved ? 1 : 0) << '\t' << game.battle.hegemony.achieved_round << '\t'
+                << (game.battle.hegemony.continuing_after_victory ? 1 : 0) << '\t'
+                << (game.battle.hegemony.reward_settled ? 1 : 0) << '\t'
+                << (game.battle.player_won ? (*game.battle.player_won ? 1 : 0) : -1) << '\t'
+                << laurel_count << '\n';
     }
 }
 
@@ -769,19 +800,76 @@ int main(int argc, char **argv) {
             tools::write_checkpoint(output/"checkpoint.ew4save",source.state,catalog.definitions,camera,source.generation);
             return 0;
         }
+        if (mode == "make-hegemony-checkpoint") {
+            require(argc == 6, "make-hegemony-checkpoint ASSETS SEAT SEED OUTPUT.ew4save");
+            const int seat = std::stoi(argv[3]);
+            const auto seed = static_cast<std::uint32_t>(std::stoull(argv[4]));
+            auto game = start_duel(assets, catalog, content::theater_conquest_file, seat, seed, BattleRuleset::steady, false);
+            require(game.battle.entry_mode == ConquestEntryMode::hegemony_objectives &&
+                    !game.battle.hegemony.required_tiles.empty(),
+                    "Expected hegemony objectives on world1805-theater.btl");
+            const auto& nation = game.position.countries.at(seat);
+            const auto* inf_profile = find_army(catalog.definitions, nation.army_country_name, 0, 0);
+            const auto* ship_profile = find_army(catalog.definitions, nation.army_country_name, 14, 0);
+            require(inf_profile != nullptr, "Missing infantry definition for hegemony checkpoint garrison");
+            const int focus_tile = game.battle.hegemony.required_tiles.back();
+            for (const int obj_tile : game.battle.hegemony.required_tiles) {
+                const auto existing_owner = game.position.tiles.at(obj_tile).country;
+                if (existing_owner != seat) {
+                    auto& cur_obj = game.position.tiles.at(obj_tile);
+                    if (cur_obj.unit && (!cur_obj.unit->commander || !cur_obj.unit->commander->headquarters_owned)) {
+                        cur_obj.unit.reset();
+                    }
+                    for (int tid = 0; tid < game.position.grid.tile_count(); ++tid) {
+                        if (tid == obj_tile || game.position.grid.distance(tid, obj_tile) > 2) continue;
+                        auto& near_tile = game.position.tiles.at(tid);
+                        if (near_tile.unit && near_tile.country != seat) {
+                            near_tile.unit->strength = std::min(near_tile.unit->strength, 10);
+                        }
+                    }
+                    change_territory_owner(game.position, obj_tile, seat);
+                }
+                auto& obj_cell = game.position.tiles.at(obj_tile);
+                if (!obj_cell.unit) {
+                    const bool is_sea = obj_cell.terrain_id == 1 && obj_cell.construction && obj_cell.construction->type == 3;
+                    const auto* profile = (is_sea && ship_profile) ? ship_profile : inf_profile;
+                    CombatUnitSnapshot garrison{};
+                    garrison.definition_index = profile->definition_index;
+                    garrison.strength = 220;
+                    garrison.maximum_strength = 220;
+                    garrison.morale = 1;
+                    garrison.command_sector = site_sector(game.position, obj_tile);
+                    garrison.identity = game.position.next_unit_identity++;
+                    obj_cell.unit = garrison;
+                }
+            }
+            game.battle.hegemony.hold_rounds_current = std::max(0, game.battle.hegemony.hold_rounds_required - 1);
+            game.battle.hegemony.last_checked_round = std::max(1, game.battle.round);
+            persistence::validate_game_state(game, catalog.definitions);
+            const fs::path out_path(argv[5]);
+            if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
+            tools::write_checkpoint(out_path, game, catalog.definitions, camera_at(game.position.grid, focus_tile), 1);
+            return 0;
+        }
         if (mode=="world-scene") {
-            require(argc==7 || argc==8,"world-scene ASSETS SEAT SEED COMMANDS OUTPUT [WORLD-SCENARIO]");
-            const std::string scenario = argc==8 ? argv[7] : content::world_conquest_file;
+            require(argc==7 || argc==8 || (argc==9 && std::string_view(argv[8])=="domination"),
+                    "world-scene ASSETS SEAT SEED COMMANDS OUTPUT [WORLD-SCENARIO [domination]]");
+            const std::string scenario = argc>=8 ? argv[7] : content::world_conquest_file;
+            const bool domination = argc==9 && std::string_view(argv[8])=="domination";
             require(content::world_scenario(scenario),"Expected a world scenario");
             const auto seat=std::stoi(argv[3]);
-            auto game=start_duel(assets,catalog,scenario,seat,std::stoul(argv[4]),BattleRuleset::steady,false);
+            auto game=start_duel(assets,catalog,scenario,seat,std::stoul(argv[4]),BattleRuleset::steady,domination);
             replay_world_scene(std::move(game),catalog,seat,argv[5],argv[6]);
             return 0;
         }
         if (mode=="resume-world-scene") {
             require(argc==6,"resume-world-scene ASSETS SAVED-GAME COMMANDS OUTPUT");
             auto game=persistence::decode_game_save(tools::read_file(argv[3]),text(assets/"content-id.txt"),catalog.definitions).state;
-            int seat=game.turn.current_country;
+            int seat = -1;
+            for (const auto& [cid, nation] : game.position.countries) {
+                if (!nation.ai_controlled) { seat = cid; break; }
+            }
+            if (seat < 0) seat = game.turn.current_country;
             require(!game.battle.command_centers.empty() && !game.position.countries.at(seat).ai_controlled,
                     "Expected a world player checkpoint before a command");
             replay_world_scene(std::move(game),catalog,seat,argv[4],argv[5]);

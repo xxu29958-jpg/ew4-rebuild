@@ -288,10 +288,15 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         a(s.commander, s.money, s.industry, s.medals, s.available_round);
     else if constexpr (std::is_same_v<V, TavernSnapshot>)
         a(s.tile, s.offers, s.count);
+    else if constexpr (std::is_same_v<V, HegemonyObjectiveState>)
+        a(s.goal_version, s.required_tiles, s.hold_rounds_required, s.hold_rounds_current, s.last_checked_round,
+          s.required_allies_or_controlled, s.achieved, s.achieved_round, s.continuing_after_victory,
+          s.reward_settled);
     else if constexpr (std::is_same_v<V, BattleRulesContext>) {
         a(s.game_mode, s.round, s.round_limit, s.victory_mode, s.player_won, s.events, s.collected_medals,
           s.taverns);
         if (a.version >= 11) a(s.command_centers);
+        if (a.version >= 22) a(s.entry_mode, s.hegemony);
     } else if constexpr (std::is_same_v<V, BattleTurnCursor>) {
         a(s.current_country, s.prompt, s.dialogue);
         if (a.version >= 3)
@@ -486,7 +491,9 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 26)
+    if (version >= 27)
+        battle_schema = 22;
+    else if (version >= 26)
         battle_schema = 21;
     else if (version >= 25)
         battle_schema = 20;

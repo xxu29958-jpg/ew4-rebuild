@@ -83,6 +83,33 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
     for (int tile : s.battle.command_centers)
         require_save_state(tile >= 0 && tile < p.grid.tile_count() && centers.insert(tile).second,
                            "Invalid strategic theater center");
+    const int entry_code = static_cast<int>(s.battle.entry_mode);
+    require_save_state(entry_code >= 0 && entry_code <= 2, "Invalid saved conquest entry mode");
+    require_save_state(s.battle.entry_mode == ConquestEntryMode::classic || !s.battle.command_centers.empty(),
+                       "Non-classic entry mode requires world theater centers");
+    const auto& heg = s.battle.hegemony;
+    if (s.battle.entry_mode == ConquestEntryMode::hegemony_objectives) {
+        require_save_state(heg.goal_version >= 1 && heg.hold_rounds_required >= 1 && heg.hold_rounds_required <= 20 &&
+                               heg.hold_rounds_current >= 0 && heg.hold_rounds_current <= heg.hold_rounds_required &&
+                               heg.last_checked_round >= 0 &&
+                               heg.last_checked_round <= std::max(1, s.battle.round),
+                           "Invalid saved hegemony hold state");
+        require_save_state((!heg.achieved && heg.achieved_round == 0) ||
+                               (heg.achieved && heg.achieved_round >= 1 &&
+                                heg.achieved_round <= std::max(1, s.battle.round)),
+                           "Invalid saved hegemony achievement round");
+        require_save_state(!heg.continuing_after_victory || heg.achieved,
+                           "Continuing after hegemony victory requires achieved status");
+        std::set<int> req_tiles;
+        for (int tile : heg.required_tiles) {
+            require_save_state(tile >= 0 && tile < p.grid.tile_count() && p.tiles.at(tile).active &&
+                                   req_tiles.insert(tile).second,
+                               "Invalid or duplicate saved hegemony required tile");
+        }
+    } else {
+        require_save_state(!heg.achieved && !heg.continuing_after_victory,
+                           "Unexpected hegemony achievement outside hegemony entry mode");
+    }
     int ordinal = 0;
     for (const auto &[id, country] : p.countries) {
         for (int level : country.reforms)

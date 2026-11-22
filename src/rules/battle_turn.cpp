@@ -159,7 +159,10 @@ BattleTurnAdvance advance_battle_turn(CombatSnapshot& position, const CombatDefi
             next_cursor.current_country = 0;
             next_battle.round = std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(next_battle.round) + 1u);
             result.round_advanced = true;
-            if (refresh_battle_result(next,next_battle)) break;
+            if (refresh_battle_result(next, next_battle)) {
+                (void)settle_hegemony_achievement(next, next_battle);
+                break;
+            }
         }
         if (!next.countries.at(next_cursor.current_country).elimination_reported) break;
     }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "rules/battle_outcome.hpp"
 #include "rules/combat_inputs.hpp"
 
 #include <string>
@@ -32,5 +33,8 @@ bool record_war_merit(CombatSnapshot& board, MeritEntry entry);
 
 // Evaluates merit_ledger + state facts and issues any newly qualified, strictly idempotent NationalHonorAwards.
 std::vector<NationalHonorAward> evaluate_national_honors(CombatSnapshot& board, int country, int round);
+
+// Settles the idempotent hegemony victory laurel ("orig_hegemony_laurel") and merit entry once upon victory.
+bool settle_hegemony_achievement(CombatSnapshot& board, BattleRulesContext& battle);
 
 } // namespace ew4::rules
