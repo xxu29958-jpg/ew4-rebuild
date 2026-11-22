@@ -203,7 +203,11 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                 enemy.supporting_damage = ready_support_damage(position, definitions, country, source, enemy.tile);
             const int value = exchange_value(firing_board, definitions, landing, enemy.tile,
                                              owner.relationship_group, *enemy.supporting_damage);
-            const int initiative = wounded ? 8 : 24;
+            const bool diversion = coastal && unit.transported && origin.terrain_id == 1 && tile.terrain_id == 1 &&
+                definitions.armies.at(unit.definition_index).category != ArmyCategory::navy && enemy.tile != coastal->objective;
+            // A transport may take a profitable shot en route, but a side
+            // engagement must pay for its own losses before the landing.
+            const int initiative = diversion ? 0 : (wounded ? 8 : 24);
             const int objective_fire = coastal && enemy.tile == coastal->objective ? 36 : 0;
             const int defense_fire = (covers_city || relieves_city) &&
                 position.grid.distance(enemy.tile,order->target) == 1 ? 24 : 0;

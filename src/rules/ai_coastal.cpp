@@ -135,7 +135,13 @@ std::optional<CoastalAssignment> coastal_assignment(
         return id == target;
     };
     if (on_station(source)) return CoastalAssignment{target,source};
-    if (landings.size() <= 1) return {};
+    if (landings.size() <= 1) {
+        // The transport can still fire after spending its move. Keep its
+        // landing objective available when evaluating that remaining order.
+        if (!ship && unit.transported && origin.terrain_id == 1)
+            return CoastalAssignment{target,source};
+        return {};
+    }
     // Work backwards from every usable approach. Start each edge at its real
     // departure hex so coast restrictions use the same entry side as movement.
     const int radius = board.grid.distance(source,target) + (expedition ? 18 : 4);
