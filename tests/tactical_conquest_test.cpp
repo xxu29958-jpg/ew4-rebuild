@@ -287,6 +287,69 @@ void test_rebuild_after_losing_field_army(const CombatDefinitions& defs) {
     }
 }
 
+void test_field_march_through_a_pass(const CombatDefinitions& defs) {
+    constexpr int width=26, rows=7, camp=4*width+4, ford=3*width+4;
+    constexpr int siding=2*width+4, town=4*width+22;
+    auto game=two_country_field(width,rows,{camp,town});
+    auto& board=game.position;
+    board.countries.at(0).relationship_group=board.countries.at(1).relationship_group;
+    auto& enemy=board.countries.emplace(2,CombatCountrySnapshot{1,true,0}).first->second;
+    enemy.name=enemy.army_country_name="aus";
+    enemy.survival_mode=2;
+    for (auto& [id,nation]:board.countries) nation.resources={0,0,4000};
+    for (auto& tile:board.tiles) tile.active=false;
+    const auto open=[&](int id) {
+        board.tiles[id].active=true;
+        board.tiles[id].terrain_id=0;
+        board.tiles[id].movement_cost=1;
+        change_territory_owner(board,id,1);
+    };
+    // The blind end south of camp is as close to the town as the ford to the north.
+    for (int id:{camp,5*width+4,ford,siding,3*width+21,town}) open(id);
+    for (int col=5;col<=21;++col) open(2*width+col);
+    board.tiles[ford].river_edges=1U<<2; // entering from camp consumes the march
+    board.tiles[camp].river_edges=1U<<5;
+    change_territory_owner(board,town,2);
+    board.tiles[town].construction=ConstructionSnapshot{0,1};
+    station_unit(board,defs,0,ford,6);
+    station_unit(board,defs,1,camp,6);
+    const auto marcher=board.tiles[camp].unit->identity;
+    begin_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+    bool cleared=false, crossed=false;
+    for (int step=0;step<1200 && game.battle.round<=18 && !game.battle.player_won;++step) {
+        if (game.turn.prompt!=TurnPrompt::none) { acknowledge(game,defs); continue; }
+        if (game.turn.current_country!=1) {
+            if (game.turn.current_country==0 && !cleared && game.battle.round>=4) {
+                move(game,defs,ford,siding);
+                cleared=true;
+            }
+            advance_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+            continue;
+        }
+        const auto tick=runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+        if (!tick.action) continue;
+        const auto& cmd=tick.action->command;
+        if (cmd.kind!=AiCommandKind::move || cmd.source==cmd.target) continue;
+        const auto& unit=board.tiles[cmd.target].unit;
+        if (!unit || unit->identity!=marcher) continue;
+        expect(cleared,"The field army marched back and forth while its only ford was occupied");
+        if (!crossed) {
+            expect(cmd.source==camp && cmd.target==ford,"The army missed the reopened river crossing");
+            const auto bytes=persistence::encode_game_save(game,1,defs);
+            auto restored=persistence::decode_game_save(bytes,game.content_id,defs).state;
+            expect(restored==game,"The march or its random state changed at the ford on reload");
+            game=std::move(restored);
+            crossed=true;
+        }
+        if (cmd.target==town && board.tiles[town].country==1) {
+            std::cout << "The allied player cleared the ford on turn 4; the field army occupied the town on turn "
+                      << game.battle.round << '\n';
+            return;
+        }
+    }
+    throw std::runtime_error("The original field army never occupied the town beyond the reopened pass");
+}
+
 void test_fleet_reacts_to_a_coastal_raid(const CombatDefinitions& defs, bool home_port) {
     constexpr int width=48, rows=14, anchorage=width+4;
     constexpr int city=12*width+42, raider=6*width+19, coast=2*width+19;
@@ -1210,10 +1273,12 @@ void test_opening(runtime::GameState game, const CombatDefinitions& definitions,
 
 int main(int argc, char** argv) {
     try {
-        expect(argc == 2, "Pass the staged Android world assets directory");
+        const bool field_only=argc==3 && std::string_view(argv[2])=="--field-orders";
+        expect(argc == 2 || field_only, "Pass the world assets directory and optionally --field-orders");
         const std::filesystem::path assets = argv[1];
         std::ifstream stream(assets / "combat-catalog.txt");
         const auto catalog = content::read_combat_catalog(stream);
+        test_field_march_through_a_pass(catalog.definitions);
         test_isolated_coast(catalog.definitions);
         test_overseas_expedition(catalog.definitions,15);
         test_overseas_expedition(catalog.definitions,17);
@@ -1227,6 +1292,7 @@ int main(int argc, char** argv) {
         test_besieged_garrison_rotation(catalog.definitions);
         test_rebuild_after_losing_field_army(catalog.definitions);
         test_rebuild_from_last_port(catalog.definitions);
+        if (field_only) return 0;
         const auto scenario = reference::read_battle_data(tools::read_file(assets / content::world_conquest_file),
                                                           reference::PayloadKind::scenario);
         const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(
