@@ -570,18 +570,25 @@ void test_reserve_response(const CombatDefinitions& defs) {
     acknowledge(initial,defs);
     auto threatened=initial;
     move(threatened,defs,raider,row+4);
-    auto play_enemy=[&](runtime::GameState game) {
+    auto play_enemy=[&](runtime::GameState game, bool resume_handover=false) {
         advance_battle_turn(game.position,defs,game.battle,game.turn,game.battle_random);
         acknowledge(game,defs);
         for (int step=0;game.turn.current_country==1 && !game.battle.player_won;++step) {
             expect(step<120,"Reserve duty did not return the turn to the player");
             if (game.turn.prompt!=TurnPrompt::none) acknowledge(game,defs);
             else runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
-            if (step==0) {
+            const bool handover=resume_handover && !game.position.tiles[city].unit;
+            if (step==0 || handover) {
                 auto bytes=persistence::encode_game_save(game,1,defs);
                 game=persistence::decode_game_save(bytes,game.content_id,defs).state;
+                if (handover) {
+                    expect(game.position.countries.at(1).front.reserve_unit==reserve,
+                           "Cold restore lost the reserve assigned to the vacant city");
+                    resume_handover=false;
+                }
             }
         }
+        expect(!resume_handover,"The wounded garrison never evacuated before the replacement moved");
         return game;
     };
     const auto quiet=play_enemy(initial), defended=play_enemy(threatened);
@@ -592,6 +599,29 @@ void test_reserve_response(const CombatDefinitions& defs) {
     const auto& front=defended.position.tiles[objective];
     expect(front.country==1 || (front.unit && front.unit->strength<defenders),
            "Sending the reserve cancelled the army's main operation");
+
+    auto siege=initial;
+    station_unit(siege.position,defs,1,city,0);
+    auto& holder=*siege.position.tiles[city].unit;
+    holder.behavior=3;
+    holder.strength=1;
+    const auto veteran=holder.identity;
+    move(siege,defs,raider,city-1);
+    auto rotation=play_enemy(siege,true);
+    const auto& replacement=rotation.position.tiles[city].unit;
+    expect(replacement && replacement->identity==reserve,
+           "The named reserve must replace the badly wounded garrison of the secondary city");
+    expect(std::any_of(rotation.position.tiles.begin(),rotation.position.tiles.end(),[&](const auto& tile) {
+        return tile.country==1 && tile.unit && tile.unit->identity==veteran;
+    }),"The evacuated garrison must survive the handover");
+    const auto& offensive=rotation.position.tiles[objective];
+    expect(offensive.country==1 || (offensive.unit && offensive.unit->strength<defenders),
+           "Relieving the rear city abandoned the main offensive");
+
+    siege.position.tiles[city].unit->strength=siege.position.tiles[city].unit->maximum_strength;
+    const auto healthy=play_enemy(siege);
+    expect(healthy.position.tiles[city].unit && healthy.position.tiles[city].unit->identity==veteran,
+           "An intact rear garrison must keep its city");
 }
 
 void test_besieged_garrison_rotation(const CombatDefinitions& defs) {
