@@ -1,4 +1,5 @@
 #include "rules/ai_tactics.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/attack_targets.hpp"
 
 #include <algorithm>
@@ -14,10 +15,20 @@ int group(const CombatSnapshot& position, const CombatTileSnapshot& tile) {
     return tile.country ? position.countries.at(*tile.country).relationship_group : 5;
 }
 bool allied(const CombatSnapshot& position, int source, int target) {
+    if (uses_theater_diplomacy(position)) {
+        const auto& src = tile_at(position, source);
+        const auto& dst = tile_at(position, target);
+        return src.country && dst.country && countries_allied(position, *src.country, *dst.country);
+    }
     const int first = group(position,tile_at(position,source));
     return first != 5 && first == group(position,tile_at(position,target));
 }
 bool enemy(const CombatSnapshot& position, int source, int target) {
+    if (uses_theater_diplomacy(position)) {
+        const auto& src = tile_at(position, source);
+        const auto& dst = tile_at(position, target);
+        return src.country && tile_hostile_to(position, *src.country, dst);
+    }
     const int second = group(position,tile_at(position,target));
     return !allied(position,source,target) && second != 4 && second != 5;
 }

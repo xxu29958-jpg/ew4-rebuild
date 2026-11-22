@@ -26,6 +26,22 @@ bool passable(const CombatSnapshot& board, int group, int from, int to, int edge
     }
     return true;
 }
+bool passable_country(const CombatSnapshot& board, int country, int from, int to, int edge) {
+    if (!uses_theater_diplomacy(board)) {
+        return passable(board, board.countries.at(country).relationship_group, from, to, edge);
+    }
+    const auto& a = board.tiles[from];
+    const auto& b = board.tiles[to];
+    if (!b.active || (b.country && countries_hostile(board, country, *b.country))) return false;
+    const bool sea = b.terrain_id == 1, from_sea = a.terrain_id == 1;
+    if (sea && (b.sea_blocked_edges & (1u<<((edge+3)%6)))) return false;
+    if (from_sea && (a.sea_blocked_edges & (1u<<edge))) return false;
+    if (sea != from_sea) {
+        const auto& dock = sea ? b : a;
+        return port(dock) && dock.country && countries_share_supply_port(board, country, *dock.country);
+    }
+    return true;
+}
 // Search backwards from the unit so several warehouses compete by actual route length.
 template<typename Source>
 std::vector<int> delivery_path(const CombatSnapshot& board,int country,int target,Source source) {
@@ -139,9 +155,8 @@ bool dispatch_equipment(CombatSnapshot& board,const CombatDefinitions& defs,int 
 }
 int interrupted_link(const CombatSnapshot& board, const Consignment& cargo) {
     if (!cargo.waiting_for_route) return -1;
-    const int group = board.countries.at(cargo.country).relationship_group;
     for (int tile : cargo.last_route) {
-        if (hostile(group,group_of(board,board.tiles.at(tile)))) return tile;
+        if (tile_hostile_to(board, cargo.country, board.tiles.at(tile))) return tile;
     }
     return -1;
 }
@@ -156,7 +171,7 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
     std::vector<int> sources(board.tiles.size(), -1);
     std::vector<bool> screened(board.tiles.size());
     for (const auto& [enemy, opponent] : board.countries) {
-        if (!hostile(nation.relationship_group, opponent.relationship_group)) continue;
+        if (!countries_hostile(board, country, enemy)) continue;
         for (int id : opponent.territory_order) {
             const auto& origin = board.tiles[id];
             if (!origin.unit || origin.unit->morale == -3 || origin.unit->fort_cooldown > 0 ||
@@ -179,9 +194,7 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
         layers[0].push_back(id);
     }
     for (const auto& [other_country, ally] : board.countries) {
-        if (other_country == country || nation.relationship_group == 4 || nation.relationship_group == 5 ||
-            hostile(nation.relationship_group, ally.relationship_group) ||
-            ally.relationship_group != nation.relationship_group) continue;
+        if (other_country == country || !countries_share_supply_port(board, country, other_country)) continue;
         for (int id : ally.territory_order) {
             const auto& tile = board.tiles[id];
             if (!tile.construction || tile.construction->type >= 4 || tile.industry_disrupted || tile.fire > 0) continue;
@@ -197,9 +210,9 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
             const auto neighbors = board.grid.neighbors(id);
             for (int edge = 0; edge < 6; ++edge) {
                 const int to = neighbors[edge];
-                if (to < 0 || !passable(board,nation.relationship_group,id,to,edge)) continue;
+                if (to < 0 || !passable_country(board, country, id, to, edge)) continue;
                 const auto& tile = board.tiles[to];
-                if (tile.fire > 0 || (tile.country && group_of(board,tile) != nation.relationship_group)) continue;
+                if (tile.fire > 0 || (tile.country && !countries_can_pass(board, country, *tile.country))) continue;
                 int next = cost + 1;
                 int limit = sea_limit;
                 if (tile.terrain_id == 1) {
@@ -264,12 +277,11 @@ void settle_field_supply(CombatSnapshot& board,const CombatDefinitions& defs,int
         depot.production=OrdnanceId::none;
         depot.ready_round=0;
     }
-    const int group=board.countries.at(country).relationship_group;
     std::erase_if(board.consignments,[&](Consignment& cargo) {
         if (cargo.country!=country) return false;
         const auto unload=[&] { ++board.depots[cargo.tile].stock[static_cast<int>(cargo.item)]; return true; };
         // A captured convoy remains as equipment on that hex for its new controller.
-        if (hostile(group,group_of(board,board.tiles[cargo.tile]))) return unload();
+        if (tile_hostile_to(board, country, board.tiles[cargo.tile])) return unload();
         int destination=-1;
         for (int id:board.countries.at(country).territory_order) {
             const auto& unit=board.tiles[id].unit;

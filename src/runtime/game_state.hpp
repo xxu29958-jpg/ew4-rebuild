@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rules/ai_execution.hpp"
+#include "rules/strategy_random.hpp"
 #include "runtime/item_stock.hpp"
 #include <string>
 
@@ -20,6 +21,7 @@ struct GameState {
     rules::AiSearchBounds bounds{};
     rules::BattleRandom battle_random{};
     rules::PlatformRandom platform_random{};
+    rules::StrategyRandom strategy_random{};
     // Missing only in older independent saves, which could not trade here.
     // An initialized empty vector means this battle has no stocked shops.
     std::optional<std::vector<BattleItemShop>> item_shops = std::vector<BattleItemShop>{};
@@ -28,7 +30,8 @@ struct GameState {
         return content_id == other.content_id && position == other.position && battle == other.battle &&
                turn == other.turn && headquarters == other.headquarters && ai == other.ai &&
                bounds == other.bounds && battle_random.state() == other.battle_random.state() &&
-               platform_random.state() == other.platform_random.state() && item_shops == other.item_shops;
+               platform_random.state() == other.platform_random.state() &&
+               strategy_random.state() == other.strategy_random.state() && item_shops == other.item_shops;
     }
 };
 } // namespace ew4::runtime

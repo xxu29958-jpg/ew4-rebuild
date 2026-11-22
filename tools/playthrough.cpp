@@ -3,6 +3,8 @@
 #include "file_bytes.hpp"
 #include "duel_record.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/commander_synergy.hpp"
+#include "rules/theater_diplomacy.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/ai_engagement.hpp"
 #include "rules/field_supply.hpp"
@@ -155,7 +157,7 @@ void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice
         require(execute_tavern_purchase(game.position, defs, game.battle, game.headquarters,
                                         advice.target, advice.offer), "Forecast commander purchase rejected");
     } else if (advice.kind == "end") {
-        advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
+        advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random, &game.strategy_random);
     } else throw std::invalid_argument("Unknown advice");
 }
 void print_advice(const Advice &advice, const std::set<int> &ignored) {
@@ -480,23 +482,26 @@ void write_joint_header(std::ostream& out) {
     out << "record_kind\tevent\tround\tcountry\tcandidate_id\tlabel\tfeasible\tinfeasibility_reason\tchosen"
         << "\tfell_back\tfallback_reason\tnodes_evaluated\tbase_score\tadversary_kind\tadversary_sector"
         << "\tadversary_penalty\tcounter_mitigation\tcounter_sectors\tswitch_penalty\ttotal_score"
-        << "\tdirectives\treserves\tsupport_sector\tsupport_money\tsupport_industry\tmoney\tindustry\n";
+        << "\tdirectives\treserves\tsupport_sector\tsupport_money\tsupport_industry\tmoney\tindustry"
+        << "\tdoctrine\tcommander_attribution\n";
 }
 
 void write_joint_trace_rows(std::ostream& out, const CombatSnapshot& board, const JointDecisionTrace& trace,
                             const std::string& event_name) {
     if (trace.country < 0 || !board.countries.contains(trace.country)) return;
     const auto& nation = board.countries.at(trace.country);
-    auto write_common_tail = [&](const std::string& dirs, const std::string& res) {
+    auto write_common_tail = [&](const std::string& dirs, const std::string& res,
+                                 const std::string& doctrine, const std::string& attr) {
         out << '\t' << dirs << '\t' << res << '\t' << nation.support_sector << '\t'
             << nation.support_grant.money << '\t' << nation.support_grant.industry << '\t'
-            << nation.resources.money << '\t' << nation.resources.industry << '\n';
+            << nation.resources.money << '\t' << nation.resources.industry << '\t'
+            << doctrine << '\t' << attr << '\n';
     };
     if (trace.candidates.empty()) {
         out << "online_prediction\t" << event_name << '\t' << trace.round << '\t' << trace.country << '\t'
             << -1 << "\tnone\t0\t\t0\t" << (trace.fell_back_to_local ? 1 : 0) << '\t' << trace.fallback_reason << '\t'
             << trace.nodes_evaluated << "\t0\tnone\t-1\t0\t0\t\t0\t0";
-        write_common_tail("", "");
+        write_common_tail("", "", opening_doctrine_name(nation.opening_doctrine), "");
         return;
     }
     for (const auto& cand : trace.candidates) {
@@ -513,7 +518,9 @@ void write_joint_trace_rows(std::ostream& out, const CombatSnapshot& board, cons
             << cand.anticipated_counter.target_sector << '\t' << cand.adversary_penalty << '\t'
             << cand.counter_mitigation_bonus << '\t' << mit_sectors.str() << '\t' << cand.switch_penalty << '\t'
             << cand.total_score;
-        write_common_tail(format_directives(cand.directives), format_reserves(cand.directives));
+        write_common_tail(format_directives(cand.directives), format_reserves(cand.directives),
+                          cand.doctrine_tag.empty() ? opening_doctrine_name(nation.opening_doctrine) : cand.doctrine_tag,
+                          cand.commander_attribution);
     }
 }
 
@@ -549,7 +556,8 @@ void write_settled_joint_row(std::ostream& out, const CombatSnapshot& board, con
         << -1 << "\tsettled_state\t1\t\t1\t" << (dirs.empty() ? 1 : 0) << "\t\t0\t0\tnone\t-1\t0\t0\t\t0\t0\t"
         << format_directives(dirs) << '\t' << reserve_pos.str() << '\t' << nation.support_sector << '\t'
         << nation.support_grant.money << '\t' << nation.support_grant.industry << '\t'
-        << nation.resources.money << '\t' << nation.resources.industry << '\n';
+        << nation.resources.money << '\t' << nation.resources.industry << '\t'
+        << opening_doctrine_name(nation.opening_doctrine) << '\t' << '\n';
 }
 } // namespace
 
@@ -653,6 +661,44 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
                      <<'\t'<<nation.support_grant.money<<'\t'<<nation.support_grant.industry
                      <<'\t'<<(cell.unit ? cell.unit->turns_isolated : 0)<<'\t'<<(cell.unit ? cell.unit->supply_cost : -1)
                      <<'\t'<<(cell.unit ? cell.unit->industrial_replacements : 0)<<'\n';
+            } else if (op == "diplomacy") {
+                int a = -1, b = -1;
+                std::string st_name;
+                require(bool(words >> a >> b >> st_name), "Expected diplomacy A B STATUS [EXPIRES_ROUND]");
+                std::string maybe_exp;
+                int exp_round = 0;
+                if (words >> maybe_exp) {
+                    std::size_t parsed = 0;
+                    exp_round = std::stoi(maybe_exp, &parsed);
+                    require(parsed == maybe_exp.size(), "Invalid diplomacy expiry round");
+                } else {
+                    words.clear();
+                }
+                DiplomaticStatus st = DiplomaticStatus::neutral;
+                if (st_name == "war") st = DiplomaticStatus::war;
+                else if (st_name == "allied") st = DiplomaticStatus::allied;
+                else if (st_name == "military_access") st = DiplomaticStatus::military_access;
+                else if (st_name == "neutral") st = DiplomaticStatus::neutral;
+                else if (st_name == "truce") st = DiplomaticStatus::truce;
+                else throw std::runtime_error("Unknown diplomatic status");
+                require(apply_diplomatic_change(game.position, defs, &game.ai, a, b, st, game.battle.round,
+                                                "scene_directive", exp_round),
+                        "Diplomatic change rejected");
+            } else if (op == "aid") {
+                int donor = -1, rec = -1, money = 0, ind = 0;
+                require(bool(words >> donor >> rec >> money >> ind), "Expected aid DONOR RECIPIENT MONEY INDUSTRY [DURATION]");
+                std::string maybe_dur;
+                int duration = 1;
+                if (words >> maybe_dur) {
+                    std::size_t parsed = 0;
+                    duration = std::stoi(maybe_dur, &parsed);
+                    require(parsed == maybe_dur.size(), "Invalid diplomatic aid duration");
+                } else {
+                    words.clear();
+                }
+                require(grant_diplomatic_aid(game.position, donor, rec, ResourceAmounts{money, ind, 0},
+                                             game.battle.round, duration, "scene_aid"),
+                        "Diplomatic aid rejected");
             } else {
                 int source,argument;
                 require(bool(words>>source>>argument),"Expected a player command and two integers");
@@ -667,6 +713,39 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
             require(!(words>>extra),"Unexpected trailing scene argument");
         } catch(const std::exception& error) {
             throw std::runtime_error(script.string()+":"+std::to_string(line_number)+" "+line+": "+error.what());
+        }
+    }
+    {
+        std::ofstream doc_out(output / "doctrines.tsv");
+        doc_out.exceptions(std::ios::failbit | std::ios::badbit);
+        doc_out << "country\tname\tgroup\tdoctrine\tstrategic_bias_sector\tresources_money\tresources_industry\n";
+        for (const auto& [cid, nation] : game.position.countries) {
+            doc_out << cid << '\t' << (nation.name.empty() ? nation.army_country_name : nation.name) << '\t'
+                    << nation.relationship_group << '\t' << opening_doctrine_name(nation.opening_doctrine) << '\t'
+                    << nation.strategic_bias_sector << '\t' << nation.resources.money << '\t'
+                    << nation.resources.industry << '\n';
+        }
+        std::ofstream dip_out(output / "diplomacy-events.tsv");
+        dip_out.exceptions(std::ios::failbit | std::ios::badbit);
+        dip_out << "round\tactor_a\tactor_b\told_status\tnew_status\taid_money\taid_industry\treason\n";
+        for (const auto& ev : game.position.diplomatic_events) {
+            dip_out << ev.round << '\t' << ev.actor_a << '\t' << ev.actor_b << '\t'
+                    << diplomatic_status_name(ev.old_status) << '\t' << diplomatic_status_name(ev.new_status) << '\t'
+                    << ev.aid_transferred.money << '\t' << ev.aid_transferred.industry << '\t' << ev.reason << '\n';
+        }
+        std::ofstream hon_out(output / "honors.tsv");
+        hon_out.exceptions(std::ios::failbit | std::ios::badbit);
+        hon_out << "round\tcountry\tcountry_name\tcommander_id\taward_id\ttitle\tprovenance\tsource_note\tfact_summary\n";
+        for (const auto& h : game.position.national_honors) {
+            const std::string cname = game.position.countries.contains(h.country)
+                ? (game.position.countries.at(h.country).name.empty()
+                       ? game.position.countries.at(h.country).army_country_name
+                       : game.position.countries.at(h.country).name)
+                : "";
+            hon_out << h.round_awarded << '\t' << h.country << '\t' << cname << '\t' << h.commander_id << '\t'
+                    << h.award_id << '\t' << h.title << '\t'
+                    << (h.provenance == HonorProvenance::historical ? "historical" : "game_original") << '\t'
+                    << h.source_note << '\t' << h.fact_summary << '\n';
         }
     }
 }
@@ -946,7 +1025,8 @@ int main(int argc, char **argv) {
             const auto actual = open_career(argv[4]);
             require(actual.battle.has_value(), "Continuation requires a saved battle");
             if (mode == "verify-prefix")
-                advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
+                advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random,
+                                    &game.strategy_random);
             else {
                 // Match cold initialization and nativeResume for older careers:
                 // academy initialization also consumes the shared random stream.
@@ -993,7 +1073,8 @@ int main(int argc, char **argv) {
                       << " headquarters=" << (game.headquarters == actual.battle->headquarters)
                       << " ai=" << (game.ai == actual.battle->ai)
                       << " battle_rng=" << (game.battle_random.state() == actual.battle->battle_random.state())
-                      << " platform_rng=" << (game.platform_random.state() == actual.battle->platform_random.state()) << '\n';
+                      << " platform_rng=" << (game.platform_random.state() == actual.battle->platform_random.state())
+                      << " strategy_rng=" << (game.strategy_random.state() == actual.battle->strategy_random.state()) << '\n';
             throw std::runtime_error("Career is not the expected AI continuation");
         }
         if (mode == "inspect") {

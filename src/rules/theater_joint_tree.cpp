@@ -3,9 +3,11 @@
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/ai_garrison.hpp"
+#include "rules/commander_synergy.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/movement.hpp"
+#include "rules/theater_diplomacy.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -124,7 +126,7 @@ std::vector<ReserveUnit> collect_reserve_pool(const CombatSnapshot& board, const
 
     std::vector<int> enemy_tiles;
     for (const auto& [other_id, other] : board.countries) {
-        if (other_id == country || !hostile(nation.relationship_group, other.relationship_group)) continue;
+        if (!countries_hostile(board, country, other_id)) continue;
         for (int tile : other.territory_order) {
             const auto& cell = board.tiles[tile];
             if (!cell.unit) continue;
@@ -215,9 +217,8 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
 
     for (const auto& [id, other] : board.countries) {
         const bool is_self = (id == country);
-        const bool is_ally = !is_self && !hostile(nation.relationship_group, other.relationship_group) &&
-                             nation.relationship_group != 0 && other.relationship_group == nation.relationship_group;
-        if (!is_self && !is_ally && !hostile(nation.relationship_group, other.relationship_group)) continue;
+        const bool is_ally = !is_self && countries_allied(board, country, id);
+        if (!is_self && !is_ally && !countries_hostile(board, country, id)) continue;
         for (int tile : other.territory_order) {
             const auto& cell = board.tiles[tile];
             const int geo_sector = site_sector(board, tile);
@@ -512,7 +513,7 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
     }
 }
 
-void score_candidate_with_adversarial_lookahead(const CombatSnapshot& board, int country,
+void score_candidate_with_adversarial_lookahead(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                                 const std::vector<SectorData>& active_sectors,
                                                 const std::map<std::uint64_t, ReserveUnit>& by_id,
                                                 const JointSearchConfig& config, int& nodes_evaluated,
@@ -528,6 +529,8 @@ void score_candidate_with_adversarial_lookahead(const CombatSnapshot& board, int
     int base = 0;
     int switch_pen = 0;
     std::vector<OpponentResponse> responses;
+    std::vector<std::string> commander_notes;
+    cand.doctrine_tag = opening_doctrine_name(nation.opening_doctrine);
 
     // Bonus when AI sister theater actively aligns with or relieves pressure around a live player theater.
     int player_pressure_total = 0;
@@ -578,19 +581,73 @@ void score_candidate_with_adversarial_lookahead(const CombatSnapshot& board, int
         }
         base += std::min(25, sec.summary.supply_health / 4);
 
+        // Apply opening doctrine and persistent strategic-sector bias strictly on feasible candidates.
+        if (dir.sector == nation.strategic_bias_sector && dir.mission == FrontMission::advance) {
+            base += 10;
+        }
+        switch (nation.opening_doctrine) {
+        case OpeningDoctrine::balanced:
+            break;
+        case OpeningDoctrine::continental_push:
+            if (dir.mission == FrontMission::advance) base += 14;
+            else if (dir.mission == FrontMission::defend) base -= 4;
+            break;
+        case OpeningDoctrine::defensive_depth:
+            if (dir.mission == FrontMission::defend) base += 12;
+            else if (dir.mission == FrontMission::regroup) base += 8;
+            else if (dir.mission == FrontMission::advance && combined * 2 < foe * 5) base -= 6;
+            break;
+        case OpeningDoctrine::maritime_flank: {
+            const bool naval_axis = sec.has_naval_force || (has_target && board.tiles[dir.target].terrain_id == 1);
+            if (naval_axis) base += 14;
+            if (naval_axis && dir.mission == FrontMission::advance) base += 6;
+            break;
+        }
+        case OpeningDoctrine::coalition_support:
+            if (player_pressure_total > 0 || reserve_strength > 0) base += 10;
+            if (dir.mission == FrontMission::restore_supply || dir.mission == FrontMission::defend) base += 8;
+            break;
+        }
+
         // Hysteresis penalty for flipping valid existing commitments.
+        int dir_switch_pen = 0;
         if (const auto prev = nation.theater_directives.find(dir.sector); prev != nation.theater_directives.end()) {
             const auto& old = prev->second;
             if (old.target >= 0 && (old.mission != dir.mission || old.target != dir.target)) {
-                switch_pen += config.switch_hysteresis_base;
+                dir_switch_pen += config.switch_hysteresis_base;
             }
             for (const auto old_id : old.assigned_reserves) {
                 if (std::find(dir.assigned_reserves.begin(), dir.assigned_reserves.end(), old_id) ==
                     dir.assigned_reserves.end()) {
-                    switch_pen += config.switch_hysteresis_base / 2;
+                    dir_switch_pen += config.switch_hysteresis_base / 2;
                 }
             }
         }
+
+        // Integrate 5 separate, attributable, non-merged commander influences for this theater sector.
+        const auto syn = evaluate_sector_commander_synergy(board, defs, country, dir.sector);
+        if (syn.lead_commander_id >= 0) {
+            commander_notes.push_back("s" + std::to_string(dir.sector) + ":" + syn.attribution_summary);
+            const bool committed_reserve = !dir.assigned_reserves.empty();
+            if (dir.mission == FrontMission::advance) {
+                base += static_cast<int>(syn.traits.risk_appetite) * 5;
+                if (committed_reserve) base += static_cast<int>(syn.traits.concentration_bias) * 5;
+                base += syn.command_alignment / 2;
+            } else {
+                base += static_cast<int>(syn.traits.retreat_threshold) * 4 -
+                        static_cast<int>(syn.traits.risk_appetite) * 3;
+                base -= syn.command_alignment / 3;
+            }
+            base += committed_reserve ? -static_cast<int>(syn.traits.reserve_threshold) * 3
+                                      : static_cast<int>(syn.traits.reserve_threshold) * 2;
+            base += committed_reserve ? (syn.nobility_weight / 2) : (syn.nobility_weight / 4);
+            base += (dir.mission == FrontMission::defend ? syn.experience_stability / 2
+                                                         : syn.experience_stability / 4);
+            base += (dir.priority >= 60 || committed_reserve) ? (syn.merit_recognition / 2)
+                                                              : (syn.merit_recognition / 4);
+            dir_switch_pen = std::max(0, dir_switch_pen - syn.experience_stability / 2);
+        }
+        switch_pen += dir_switch_pen;
 
         // Generate feasible opponent responses (Reaction phase).
         if (sec.summary.enemy_threat > 0) {
@@ -645,6 +702,11 @@ void score_candidate_with_adversarial_lookahead(const CombatSnapshot& board, int
     cand.total_score = base - adv_pen + mitigation - switch_pen;
     if (!responses.empty()) cand.anticipated_counter = responses.front();
     cand.counter_mitigation_sectors = std::move(mitigation_sectors);
+    cand.commander_attribution.clear();
+    for (std::size_t i = 0; i < commander_notes.size(); ++i) {
+        if (i) cand.commander_attribution += ';';
+        cand.commander_attribution += commander_notes[i];
+    }
 }
 
 std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, const std::vector<ReserveUnit>& pool,
@@ -910,8 +972,8 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             break;
         }
         validate_candidate_feasibility(board, defs, country, by_id, reach_cache, config, cand);
-        score_candidate_with_adversarial_lookahead(board, country, sector_data, by_id, config, trace.nodes_evaluated,
-                                                   cand);
+        score_candidate_with_adversarial_lookahead(board, defs, country, sector_data, by_id, config,
+                                                   trace.nodes_evaluated, cand);
         if (cand.feasible && cand.total_score > best_score) {
             best_score = cand.total_score;
             best_id = cand.id;

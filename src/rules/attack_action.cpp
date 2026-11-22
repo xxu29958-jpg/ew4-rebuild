@@ -1,6 +1,8 @@
 #include "rules/attack_action.hpp"
-#include "rules/fire.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/commander_progression.hpp"
+#include "rules/commander_synergy.hpp"
+#include "rules/fire.hpp"
 #include "rules/morale.hpp"
 
 #include <algorithm>
@@ -130,6 +132,44 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
         credit_commander_kill(origin().unit ? &*origin().unit : nullptr,definitions,kill_value(defender,definitions),battle.game_mode);
         award_refresh(attacker_country(),battle.game_mode,kill_value(defender,definitions),attacking_country,
                       command.source,headquarters,result);
+        if (position.city_industry && countries_hostile(position, attacking_country, defending_country)) {
+            bool recorded = false;
+            if (defender.commander || defend_type.grade >= 2 || defender.maximum_strength >= 140) {
+                const int pts = defender.commander ? 16 : 10;
+                const std::string suffix = defender.identity > 0
+                    ? ("u" + std::to_string(defender.identity))
+                    : ("t" + std::to_string(command.target) + ":r" + std::to_string(battle.round));
+                if (record_war_merit(position, MeritEntry{
+                        battle.round, attacking_country, attacking_general, attacker.identity,
+                        MeritEventKind::major_victory, command.target, pts,
+                        "kill:" + std::to_string(attacking_country) + ":" + suffix})) {
+                    recorded = true;
+                }
+            }
+            int nearest_city = -1;
+            int best_dist = 3;
+            for (const int city_tile : attacker_country().territory_order) {
+                const auto& ct = position.tiles.at(static_cast<std::size_t>(city_tile));
+                if (!ct.construction || ct.construction->type != 0) continue;
+                if (ct.objective != 1 && ct.construction->capital_id < 0 && ct.construction->level < 2) continue;
+                const int dist = position.grid.distance(command.target, city_tile);
+                if (dist <= 2 && dist < best_dist) {
+                    best_dist = dist;
+                    nearest_city = city_tile;
+                }
+            }
+            if (nearest_city >= 0 &&
+                record_war_merit(position, MeritEntry{
+                    battle.round, attacking_country, attacking_general, attacker.identity,
+                    MeritEventKind::city_relieved, nearest_city, 15,
+                    "relief:" + std::to_string(attacking_country) + ":" + std::to_string(nearest_city) + ":r" +
+                        std::to_string(battle.round)})) {
+                recorded = true;
+            }
+            if (recorded) {
+                evaluate_national_honors(position, attacking_country, battle.round);
+            }
+        }
     } else {
         credit_experience(command.target,counter);
     }

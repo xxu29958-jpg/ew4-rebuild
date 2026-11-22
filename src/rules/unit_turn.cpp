@@ -1,4 +1,5 @@
 #include "rules/unit_turn.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/fire.hpp"
 #include "rules/morale.hpp"
 
@@ -29,13 +30,13 @@ std::int32_t recovery_items(const CombatUnitSnapshot& unit, const CombatDefiniti
 std::int32_t adjacent_recovery(const CombatSnapshot& position, const CombatDefinitions& definitions, int id) {
     const auto& source = position.tiles.at(static_cast<std::size_t>(id));
     if (!source.country || !source.unit) return 0;
-    const auto source_group = position.countries.at(*source.country).relationship_group;
+    const int src_country = *source.country;
     std::int32_t total = 0;
     for (const auto neighbor : position.grid.neighbors(id)) {
         if (neighbor < 0) continue;
         const auto& tile = position.tiles.at(static_cast<std::size_t>(neighbor));
         if (!tile.active || !tile.country || !tile.unit || !tile.unit->commander) continue;
-        if (position.countries.at(*tile.country).relationship_group == source_group) {
+        if (countries_allied(position, src_country, *tile.country)) {
             total = add_word(total,recovery_items(*tile.unit,definitions,13));
         }
     }

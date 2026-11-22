@@ -38,9 +38,8 @@ std::optional<TerritoryChange> change_territory_owner(CombatSnapshot& position, 
     if (position.city_industry && tile.construction && tile.construction->type != 255)
         tile.industry_disrupted = true;
     if (owner && !position.consignments.empty()) {
-        const int new_group = position.countries.at(*owner).relationship_group;
         std::erase_if(position.consignments,[&](const Consignment& cargo) {
-            if (cargo.tile != id || !hostile(position.countries.at(cargo.country).relationship_group,new_group)) return false;
+            if (cargo.tile != id || !countries_hostile(position, cargo.country, *owner)) return false;
             ++position.depots[id].stock.at(static_cast<int>(cargo.item));
             return true;
         });

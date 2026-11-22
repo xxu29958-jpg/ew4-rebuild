@@ -44,7 +44,7 @@ int ready_support_damage(const CombatSnapshot& position, const CombatDefinitions
         if (definitions.armies.at(ally->definition_index).type == 13) {
             const int side = rocket_splash_tile(position.grid, id, target);
             if (side >= 0 && position.tiles[side].unit &&
-                !hostile(owner.relationship_group, group_of(position, position.tiles[side]))) continue;
+                !tile_hostile_to(position, country, position.tiles[side])) continue;
         }
         const auto exchange = resolve_damage_exchange(position, definitions, id, target);
         const auto steady = preferred_ai_attack(exchange);
@@ -73,7 +73,11 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
         if (side >= 0 && position.tiles[side].unit) {
             side_unit = &*position.tiles[side].unit;
             splash = resolve_damage_exchange(position, definitions, from, side);
-            splash_weight = hostile(own_group, group_of(position, position.tiles[side])) ? 1 : -2;
+            const auto& origin = position.tiles[from];
+            const bool splash_hostile = (uses_theater_diplomacy(position) && origin.country)
+                ? tile_hostile_to(position, *origin.country, position.tiles[side])
+                : hostile(own_group, group_of(position, position.tiles[side]));
+            splash_weight = splash_hostile ? 1 : -2;
         }
     }
 

@@ -1,4 +1,5 @@
 #include "rules/attack_targets.hpp"
+#include "rules/ai_allegiance.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -48,6 +49,7 @@ std::vector<std::int32_t> attack_targets(const CombatSnapshot& position,
     if (!source_tile.unit || !attack_ready(*source_tile.unit)) return {};
     const auto& definition = definitions.armies.at(source_tile.unit->definition_index);
     const auto group = relationship_group(position, source_tile);
+    const int source_country = *source_tile.country;
     const auto width = position.grid.width;
     const auto height = position.grid.height;
     const std::int64_t radius = definition.maximum_range;
@@ -64,7 +66,11 @@ std::vector<std::int32_t> attack_targets(const CombatSnapshot& position,
             const auto distance = position.grid.distance(source, target);
             if (distance < definition.minimum_range || distance > definition.maximum_range) continue;
             const auto& tile = position.tiles.at(static_cast<std::size_t>(target));
-            if (tile.unit && relationship_group(position, tile) != group) result.push_back(target);
+            if (!tile.unit) continue;
+            const bool target_is_enemy = uses_theater_diplomacy(position)
+                                           ? (tile.country && countries_hostile(position, source_country, *tile.country))
+                                           : (relationship_group(position, tile) != group);
+            if (target_is_enemy) result.push_back(target);
         }
     }
     return result;

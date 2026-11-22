@@ -14,7 +14,7 @@ bool has_coast(const CombatSnapshot& board, int tile) {
     return false;
 }
 
-int landing_objective(const CombatSnapshot& board, int group, int convoy, const FrontOrder& front) {
+int landing_objective(const CombatSnapshot& board, int country, int convoy, const FrontOrder& front) {
     int best = -1, best_value = std::numeric_limits<int>::min();
     // Use the same point of reference for the ship and the embarked unit.
     const int width = board.grid.width;
@@ -28,7 +28,7 @@ int landing_objective(const CombatSnapshot& board, int group, int convoy, const 
             const int id = y*width+x;
             const auto& site = board.tiles[id];
             if (!site.active || !site.construction || site.construction->type != 0 ||
-                !hostile(group,group_of(board,site)) || !has_coast(board,id)) continue;
+                !tile_hostile_to(board, country, site) || !has_coast(board,id)) continue;
             const int distance = board.grid.distance(convoy,id);
             if (distance > radius) continue;
             const int value = (front.target == id ? 55 : 0) + (site.objective == 1 ? 18 : 0)
@@ -43,8 +43,7 @@ int landing_objective(const CombatSnapshot& board, int group, int convoy, const 
 bool targets_hostile_fleet(const CombatSnapshot& board,int country,const FrontOrder& order) {
     if (order.target < 0 || order.mission != FrontMission::advance) return false;
     const auto& site=board.tiles.at(order.target);
-    return site.terrain_id==1 && site.unit && !site.construction &&
-           hostile(board.countries.at(country).relationship_group,group_of(board,site));
+    return site.terrain_id==1 && site.unit && !site.construction && tile_hostile_to(board, country, site);
 }
 
 void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
@@ -121,7 +120,7 @@ std::optional<CoastalAssignment> coastal_assignment(
             if (d < nearest) { nearest = d; partner = tile; }
         }
         if (partner < 0) return {};
-        target = landing_objective(board,nation.relationship_group,ship ? partner : source,front);
+        target = landing_objective(board,country,ship ? partner : source,front);
         if (target < 0 || board.grid.distance(source,target) > 18) return {};
     }
     // A ship holds a firing tile while the other unit moves ashore. The
@@ -180,7 +179,9 @@ std::optional<CoastalAssignment> coastal_assignment(
                 board.grid.distance(next,target) > radius) continue;
             if (ship && board.tiles[next].terrain_id != 1) continue;
             if (board.tiles[next].unit && next != source &&
-                (!expedition || group_of(board,board.tiles[next]) != nation.relationship_group)) continue;
+                (!expedition || (uses_theater_diplomacy(board)
+                    ? (!board.tiles[next].country || !countries_allied(board, country, *board.tiles[next].country))
+                    : group_of(board,board.tiles[next]) != nation.relationship_group))) continue;
             if (movement_entry_cost(board,defs,here,edge,army.category,unit.transported,false,movement) < 0) continue;
             distance[next] = distance[here]+1;
             frontier.push(next);

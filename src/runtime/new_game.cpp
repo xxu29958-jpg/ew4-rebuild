@@ -3,6 +3,7 @@
 #include "runtime/new_game.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/morale.hpp"
+#include "rules/theater_diplomacy.hpp"
 #include "reference/binary.hpp"
 
 #include <algorithm>
@@ -114,6 +115,7 @@ void assign_theater_commands(GameState& state, std::string_view roster, const ru
     }
     for (const auto& [country,nation] : board.countries)
         rules::allocate_theater_income(board,definitions,country,nation.resources,true);
+    rules::initialize_theater_diplomacy(board, definitions, state.battle, state.strategy_random);
 }
 
 void prepare_world_command(GameState& state, std::string_view centers) {
@@ -165,7 +167,8 @@ GameState new_game(const reference::BattleData &battle, const reference::WorldMa
                    std::uint32_t seed, const CampaignTechnologyLevels *technology, rules::BattleRuleset ruleset) {
     return new_game(battle, world, catalog, std::move(content_id), mode, chosen_country,
                     GameRandom{rules::BattleRandom(std::bit_cast<std::int32_t>(seed)),
-                               rules::PlatformRandom(seed)}, technology, ruleset);
+                               rules::PlatformRandom(seed),
+                               rules::StrategyRandom(seed)}, technology, ruleset);
 }
 GameState new_game(const reference::BattleData &battle, const reference::WorldMap &world,
                    const content::CombatCatalog &catalog, std::string content_id, int mode, int chosen_country,
@@ -198,7 +201,9 @@ GameState new_game(const reference::BattleData &battle, const reference::WorldMa
                    battle.header.origin_y() + battle.header.height()};
     next.battle_random = random.battle;
     next.platform_random = random.platform;
-    rules::begin_battle_turn(next.position, catalog.definitions, next.battle, next.turn, next.battle_random);
+    next.strategy_random = random.strategy;
+    rules::begin_battle_turn(next.position, catalog.definitions, next.battle, next.turn, next.battle_random,
+                             &next.strategy_random);
     return next;
 }
 } // namespace ew4::runtime

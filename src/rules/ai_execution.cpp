@@ -76,7 +76,8 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
 
 AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
                   BattleTurnCursor &cursor, HeadquartersState &headquarters, AiExecutionState &execution,
-                  AiSearchBounds bounds, BattleRandom &random, PlatformRandom &platform, bool instant, AiPolicy policy) {
+                  AiSearchBounds bounds, BattleRandom &random, PlatformRandom &platform, bool instant, AiPolicy policy,
+                  StrategyRandom *strategy_random) {
     if (battle.game_mode != 1 && battle.game_mode != 2 && battle.game_mode != 4) {
         throw std::invalid_argument("AI execution supports offline modes 1, 2 and 4 only");
     }
@@ -108,7 +109,7 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
         }
     };
     const auto advance = [&] {
-        result.turn = advance_battle_turn(position, definitions, battle, cursor, random);
+        result.turn = advance_battle_turn(position, definitions, battle, cursor, random, strategy_random);
         result.status = AiTickStatus::country_advanced;
         const auto next = position.countries.find(cursor.current_country);
         result.continue_ai = next == position.countries.end() || computer_turn(position, cursor.current_country);
@@ -244,7 +245,8 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
 AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &definitions,
                              BattleRulesContext &battle, BattleTurnCursor &cursor, HeadquartersState &headquarters,
                              AiExecutionState &execution, AiSearchBounds bounds, BattleRandom &battle_random,
-                             PlatformRandom &platform_random, bool instant, AiPolicy policy) {
+                             PlatformRandom &platform_random, bool instant, AiPolicy policy,
+                             StrategyRandom *strategy_random) {
     auto next = position;
     auto next_battle = battle;
     auto next_cursor = cursor;
@@ -252,8 +254,9 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
     auto next_execution = execution;
     auto next_random = battle_random;
     auto next_platform = platform_random;
+    auto next_strategy = strategy_random ? *strategy_random : StrategyRandom{};
     auto result = tick(next, definitions, next_battle, next_cursor, next_headquarters, next_execution, bounds,
-                       next_random, next_platform, instant, policy);
+                       next_random, next_platform, instant, policy, strategy_random ? &next_strategy : nullptr);
     position = std::move(next);
     battle = std::move(next_battle);
     cursor = next_cursor;
@@ -261,6 +264,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
     execution = next_execution;
     battle_random = next_random;
     platform_random = next_platform;
+    if (strategy_random) *strategy_random = next_strategy;
     return result;
 }
 

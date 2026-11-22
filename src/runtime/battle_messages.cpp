@@ -81,7 +81,8 @@ rules::AiTickResult advance_computer_play(GameState& game, const rules::CombatDe
                                          rules::AiPolicy policy) {
     if (!game.ai.submitted)
         return rules::advance_ai_tick(game.position, definitions, game.battle, game.turn, game.headquarters,
-                                      game.ai, game.bounds, game.battle_random, game.platform_random, false, policy);
+                                      game.ai, game.bounds, game.battle_random, game.platform_random, false, policy,
+                                      &game.strategy_random);
     rules::AiTickResult tick;
     tick.status = rules::AiTickStatus::executed;
     tick.action = rules::settle_ai_command(game.position, definitions, game.battle, game.turn,

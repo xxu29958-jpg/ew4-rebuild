@@ -1,4 +1,5 @@
 #include "rules/combat_inputs.hpp"
+#include "rules/ai_allegiance.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -132,7 +133,11 @@ std::int32_t adjacent_bonus(const CombatSnapshot& position, const CombatDefiniti
         const auto& candidate = tile_at(position, neighbor);
         if (candidate.active && candidate.country && candidate.unit) {
             const auto& neighbor_owner = definition(position.countries, *candidate.country, "country");
-            if (neighbor_owner.relationship_group != owner.relationship_group) continue;
+            if (uses_theater_diplomacy(position)) {
+                if (!countries_allied(position, *tile.country, *candidate.country)) continue;
+            } else if (neighbor_owner.relationship_group != owner.relationship_group) {
+                continue;
+            }
             // The original aura consumers do not filter the item's target category.
             sum += equipment_bonus(definitions, *candidate.unit, function, std::nullopt);
         }

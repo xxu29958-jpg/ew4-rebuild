@@ -23,8 +23,12 @@ std::vector<int> nearby_tiles(const CombatSnapshot& position, int source,
             if (sea_only) {
                 if (tile.terrain_id == 1) result.push_back(id);
             } else {
-                const int group = tile.country ? position.countries.at(*tile.country).relationship_group : 5;
-                if (tile.unit && group != 4 && group != 5 && group != origin_group) result.push_back(id);
+                if (origin.country && uses_theater_diplomacy(position)) {
+                    if (tile.unit && tile_hostile_to(position, *origin.country, tile)) result.push_back(id);
+                } else {
+                    const int group = tile.country ? position.countries.at(*tile.country).relationship_group : 5;
+                    if (tile.unit && group != 4 && group != 5 && group != origin_group) result.push_back(id);
+                }
             }
         }
     }
@@ -43,8 +47,12 @@ bool can_stage_march(const CombatSnapshot& board, std::optional<int> owner, int 
     const auto& tile = board.tiles[to];
     if (tile.fire > 0 || tile.unit) return false;
     if (!owner || !tile.country || tile.country == owner) return true;
-    const int group = board.countries.at(*owner).relationship_group;
-    if (group == 5 || board.countries.at(*tile.country).relationship_group != group) return true;
+    if (uses_theater_diplomacy(board)) {
+        if (!countries_can_pass(board, *owner, *tile.country)) return true;
+    } else {
+        const int group = board.countries.at(*owner).relationship_group;
+        if (group == 5 || board.countries.at(*tile.country).relationship_group != group) return true;
+    }
     if (board.grid.distance(from,to) != 1) return false;
     if (!tile.construction) return true;
     const int type = tile.construction->type;
@@ -62,10 +70,9 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
     const auto& unit = *origin.unit;
     const auto& ship = defs.armies.at(unit.definition_index);
     const auto& grid = board.grid;
-    const int group = board.countries.at(country).relationship_group;
     std::vector<bool> station(board.tiles.size());
     for (const auto& [other,nation] : board.countries) {
-        if (!hostile(group,nation.relationship_group)) continue;
+        if (!countries_hostile(board, country, other)) continue;
         for (int target : nation.territory_order) {
             const auto& site = board.tiles[target];
             if (!site.unit) {
@@ -132,8 +139,10 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
     std::vector<int> first_steps;
     std::map<int,std::vector<std::int32_t>> onward_from;
     for (const auto& [country_id,country] : position.countries) {
-        if (country.relationship_group == 4 || country.relationship_group == 5
-            || country.relationship_group == active.relationship_group) continue;
+        if (uses_theater_diplomacy(position)
+                ? !countries_hostile(position, active_country, country_id)
+                : (country.relationship_group == 4 || country.relationship_group == 5
+                   || country.relationship_group == active.relationship_group)) continue;
         int best_target = -1, best_score = -10000000;
         for (const int id : country.territory_order) {
             if (id == source) continue;

@@ -13,6 +13,7 @@ void prepare_world_command(GameState& state, std::string_view centers);
 struct GameRandom {
     rules::BattleRandom battle;
     rules::PlatformRandom platform;
+    rules::StrategyRandom strategy{1};
 };
 // Live scene changes carry both streams. A fresh process starts BattleRandom
 // at 1; only the tutorial script explicitly seeds it again. Snapshots retain

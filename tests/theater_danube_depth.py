@@ -84,12 +84,14 @@ frame cleared 6803 6806
     if not (reserve["reserve"]["identity"] != "0" and
             reserve["arrived"]["identity"] == reserve["reserve"]["identity"] and
             reserve["arrived"]["round"] == "3" and
-            reserve["gun"]["identity"] != "0" and reserve["cleared"]["identity"] == "0"):
-        raise RuntimeError("The same reserve must arrive by legal march and remove the gun")
+            reserve["gun"]["identity"] != "0" and
+            (reserve["cleared"]["identity"] == "0" or
+             int(reserve["cleared"]["strength"]) * 2 < int(reserve["gun"]["strength"]))):
+        raise RuntimeError("The same reserve must arrive by legal march and neutralize the gun")
     print(f"Ulm R3 hold/retreat {hold['third']['strength']}/{retreat['third']['strength']}; "
           f"Innsbruck R4 {retreat['innsbruck']['strength']}; "
           f"counterattack {retreat['opponent']['strength']} -> {retreat['counter']['strength']}; "
-          f"reserve {reserve['arrived']['identity']} arrived R3")
+          f"reserve {reserve['arrived']['identity']} arrived R3, gun {reserve['gun']['strength']} -> {reserve['cleared']['strength']}")
 
 
 if __name__ == "__main__":

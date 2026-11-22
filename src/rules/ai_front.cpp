@@ -22,6 +22,7 @@ struct Force {
     int tile;
     int group;
     ArmyCategory category;
+    int country;
 };
 bool still_valid(const CombatSnapshot& board, const FrontOrder& order, int country) {
     if (order.target < 0) return false;
@@ -32,7 +33,7 @@ bool still_valid(const CombatSnapshot& board, const FrontOrder& order, int count
         });
     }
     if (order.mission != FrontMission::advance) return site.country == country;
-    return (site.construction || site.unit) && hostile(board.countries.at(country).relationship_group, group_of(board,site));
+    return (site.construction || site.unit) && tile_hostile_to(board, country, site);
 }
 
 struct RecoveryRecruit {
@@ -76,7 +77,9 @@ void assign_reserve(const CombatSnapshot& board, const CombatDefinitions& defs, 
         if (site.unit && !holding && std::int64_t{site.unit->strength}*2>site.unit->maximum_strength) continue;
         int threat=0;
         for (const auto& foe : forces) {
-            if (foe.group==group || foe.category==ArmyCategory::navy || foe.category==ArmyCategory::fort) continue;
+            const bool is_foe = uses_theater_diplomacy(board) ? countries_hostile(board, country, foe.country)
+                                                              : (foe.group != group);
+            if (!is_foe || foe.category == ArmyCategory::navy || foe.category == ArmyCategory::fort) continue;
             int distance=board.grid.distance(foe.tile,city);
             if (distance<=3) threat+=4-distance;
         }
@@ -166,7 +169,7 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
     std::vector<int> sector_strength(battle.command_centers.size());
     std::vector<int> sector_ports(battle.command_centers.size());
     for (const auto& [id, other] : board.countries) {
-        if (id != country && !hostile(nation.relationship_group, other.relationship_group)) continue;
+        if (id != country && !countries_hostile(board, country, id)) continue;
         // In full conquest a force may survive the loss of its recruitment sites.
         // Its surviving units are real objectives and can move or disappear between orders.
         const bool isolated_enemy = id != country && battle.victory_mode != 0 &&
@@ -178,7 +181,7 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
             const auto& t = board.tiles[tile];
             if (t.unit) {
                 const auto category = defs.armies.at(t.unit->definition_index).category;
-                forces.push_back({tile,other.relationship_group,category});
+                forces.push_back({tile,other.relationship_group,category,id});
                 if (id == country && category != ArmyCategory::fort)
                     ++sector_strength[nearest_sector(board.grid,battle.command_centers,tile)];
             }
@@ -208,7 +211,9 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
         int local = 0, enemies = 0, nearest = board.grid.tile_count();
         for (const auto& unit : forces) {
             const int distance = board.grid.distance(unit.tile,tile);
-            if (unit.group == nation.relationship_group) {
+            const bool is_ours = uses_theater_diplomacy(board) ? (unit.country == country)
+                                                               : (unit.group == nation.relationship_group);
+            if (is_ours) {
                 const bool can_occupy = unit.category != ArmyCategory::fort &&
                     (site.terrain_id == 1 ? unit.category == ArmyCategory::navy || board.tiles[unit.tile].unit->transported
                                          : unit.category != ArmyCategory::navy);

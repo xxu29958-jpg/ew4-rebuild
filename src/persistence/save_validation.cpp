@@ -29,6 +29,15 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         require_save_state(c.rank >= 0 && c.rank <= 14 && c.nobility_rank >= 0 && c.nobility_rank <= 9 &&
                     c.active_skill_count >= 0 && c.active_skill_count <= 4,
                 "Invalid saved commander progression");
+        if (c.traits) {
+            require_save_state(
+                c.traits->risk_appetite >= -2 && c.traits->risk_appetite <= 2 &&
+                c.traits->concentration_bias >= -2 && c.traits->concentration_bias <= 2 &&
+                c.traits->reserve_threshold >= -2 && c.traits->reserve_threshold <= 2 &&
+                c.traits->retreat_threshold >= -2 && c.traits->retreat_threshold <= 2 &&
+                c.traits->style_tag.size() <= 64,
+                "Invalid saved commander traits");
+        }
     };
     for (const auto &[id, c] : s.headquarters.reserve_commanders) {
         (void)id;
@@ -156,6 +165,63 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                 require_save_state(definitions.commanders.contains(commander) && unique_commanders.insert(commander).second,
                         "Missing or duplicate commander in saved headquarters deployment list");
         }
+        const int doctrine_code = static_cast<int>(country.opening_doctrine);
+        require_save_state(
+            doctrine_code >= 0 && doctrine_code <= 4 &&
+            country.doctrine_committed_round >= 0 &&
+            (country.doctrine_committed_round == 0 || country.doctrine_committed_round <= s.battle.round) &&
+            (country.strategic_bias_sector == -1 || (p.city_industry && valid_sector(country.strategic_bias_sector))),
+            "Invalid saved country opening doctrine");
+    }
+    const auto valid_dipl_status = [](DiplomaticStatus st) {
+        const int v = static_cast<int>(st);
+        return v >= 0 && v <= 4;
+    };
+    for (const auto& [pair_key, rel] : p.diplomacy) {
+        require_save_state(
+            pair_key.a >= 0 && pair_key.b > pair_key.a &&
+            p.countries.contains(pair_key.a) && p.countries.contains(pair_key.b),
+            "Invalid saved diplomacy pair key");
+        require_save_state(
+            valid_dipl_status(rel.status) &&
+            rel.since_round >= 0 && rel.since_round <= std::max(1, s.battle.round) &&
+            rel.expires_round >= 0 &&
+            rel.trust >= -100 && rel.trust <= 100 &&
+            rel.aid_commitment.money >= 0 && rel.aid_commitment.industry >= 0 && rel.aid_commitment.food == 0 &&
+            rel.aid_until_round >= 0,
+            "Invalid saved diplomacy relation");
+        require_save_state(
+            (rel.aid_donor == -1 && rel.aid_recipient == -1 &&
+             rel.aid_commitment.money == 0 && rel.aid_commitment.industry == 0) ||
+            (rel.aid_donor != rel.aid_recipient &&
+             (rel.aid_donor == pair_key.a || rel.aid_donor == pair_key.b) &&
+             (rel.aid_recipient == pair_key.a || rel.aid_recipient == pair_key.b)),
+            "Invalid saved diplomatic aid endpoints");
+    }
+    for (const auto& ev : p.diplomatic_events) {
+        require_save_state(
+            ev.round >= 0 &&
+            p.countries.contains(ev.actor_a) && p.countries.contains(ev.actor_b) && ev.actor_a != ev.actor_b &&
+            valid_dipl_status(ev.old_status) && valid_dipl_status(ev.new_status) &&
+            ev.aid_transferred.money >= 0 && ev.aid_transferred.industry >= 0 && ev.aid_transferred.food == 0,
+            "Invalid saved diplomatic event");
+    }
+    std::set<std::string> seen_merit_keys;
+    for (const auto& m : p.merit_ledger) {
+        const int mk = static_cast<int>(m.kind);
+        require_save_state(
+            m.round >= 0 && p.countries.contains(m.country) && mk >= 0 && mk <= 4 &&
+            m.merit_points > 0 && !m.fact_key.empty() && seen_merit_keys.insert(m.fact_key).second,
+            "Invalid or duplicate saved war merit entry");
+    }
+    std::set<std::tuple<int, int, std::string>> seen_honors;
+    for (const auto& h : p.national_honors) {
+        const int hp = static_cast<int>(h.provenance);
+        require_save_state(
+            !h.award_id.empty() && !h.title.empty() && !h.source_note.empty() &&
+            (hp == 0 || hp == 1) && h.round_awarded >= 0 && p.countries.contains(h.country) &&
+            seen_honors.emplace(h.country, h.commander_id, h.award_id).second,
+            "Invalid or duplicate saved national honor award");
     }
     const auto field_item = [](OrdnanceId id) {
         return std::find(field_equipment.begin(),field_equipment.end(),id) != field_equipment.end();

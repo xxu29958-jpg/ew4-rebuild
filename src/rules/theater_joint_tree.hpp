@@ -58,6 +58,8 @@ struct JointCandidate {
     int total_score = 0;
     OpponentResponse anticipated_counter{};
     std::vector<int> counter_mitigation_sectors{};
+    std::string doctrine_tag{};
+    std::string commander_attribution{};
 };
 
 struct JointDecisionTrace {

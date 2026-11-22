@@ -1,4 +1,5 @@
 #include "rules/field_supply.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/ai_coastal.hpp"
 #include "career_snapshot.hpp"
 #include "presentation/battle_motion.hpp"
@@ -8,6 +9,8 @@
 #include "persistence/battle_slots.hpp"
 #include "rules/battle_outcome.hpp"
 #include "rules/commander_assignment.hpp"
+#include "rules/commander_synergy.hpp"
+#include "rules/theater_diplomacy.hpp"
 #include "rules/trade.hpp"
 #include "rules/unit_turn.hpp"
 #include "runtime/new_game.hpp"
@@ -379,9 +382,9 @@ runtime::GameState &state() {
 }
 runtime::GameRandom session_random() {
     if (game)
-        return {game->battle_random, game->platform_random};
+        return {game->battle_random, game->platform_random, game->strategy_random};
     if (career && career->battle)
-        return {career->battle->battle_random, career->battle->platform_random};
+        return {career->battle->battle_random, career->battle->platform_random, career->battle->strategy_random};
     runtime::GameRandom result{idle_battle_random, rules::PlatformRandom{}};
     if (career)
         result.platform.restore(career->inventory.idle_random);
@@ -686,8 +689,10 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             fs::create_directories(saves / slot);
             if (is_world) {
                 runtime::prepare_world_command(next, asset_text(std::string(content::world_asset_directory(name))+"/command-centers.txt"));
-                if (name == content::theater_conquest_file)
+                if (name == content::theater_conquest_file) {
+                    if (!development) next.strategy_random.seed(static_cast<std::uint64_t>(stamp));
                     runtime::assign_theater_commands(next, asset_text("theater/command-roster.txt"),catalog.definitions);
+                }
                 runtime::prepare_battle_entry_random(next);
             }
             const auto music = runtime::select_battle_music(next);
@@ -1022,7 +1027,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeBat
             player_gate();
             auto candidate = s;
             advance_battle_turn(candidate.position, catalog.definitions, candidate.battle, candidate.turn,
-                               candidate.battle_random);
+                               candidate.battle_random, &candidate.strategy_random);
             commit_battle_state(std::move(candidate));
             selected = -1;
             movement_undo.reset();
@@ -1670,7 +1675,27 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                         else if (unit.turns_isolated) summary << "　失联已达 " << unit.turns_isolated << " 回合";
                         else summary << "　本回合结束时结算补给";
                         if (unit.industrial_replacements) summary << "　工业补员 " << unit.industrial_replacements;
+                        if (unit.commander) {
+                            const auto traits = resolve_commander_traits(catalog.definitions, *unit.commander);
+                            if (!traits.style_tag.empty()) summary << "　将风 " << traits.style_tag;
+                        }
                     }
+                    for (const auto& [pair_key, rel] : s.position.diplomacy) {
+                        (void)pair_key;
+                        if (rel.aid_until_round < s.battle.round ||
+                            (rel.aid_commitment.money <= 0 && rel.aid_commitment.industry <= 0)) continue;
+                        if (rel.aid_recipient == s.turn.current_country && s.position.countries.contains(rel.aid_donor)) {
+                            summary << "　受援(" << label("name_" + uniform_nation(s, s.position.countries.at(rel.aid_donor)))
+                                    << ") 金+" << rel.aid_commitment.money << " 工+" << rel.aid_commitment.industry;
+                        } else if (rel.aid_donor == s.turn.current_country && s.position.countries.contains(rel.aid_recipient)) {
+                            summary << "　援外(" << label("name_" + uniform_nation(s, s.position.countries.at(rel.aid_recipient)))
+                                    << ") 金-" << rel.aid_commitment.money << " 工-" << rel.aid_commitment.industry;
+                        }
+                    }
+                    const int honor_count = static_cast<int>(std::count_if(
+                        s.position.national_honors.begin(), s.position.national_honors.end(),
+                        [&](const NationalHonorAward& h) { return h.country == s.turn.current_country; }));
+                    if (honor_count > 0) summary << "　战功勋章 " << honor_count << " 枚";
                 }
                 if (tile.unit && tile.unit->equipment!=OrdnanceId::none)
                     summary << "装备 " << ordnance_spec(tile.unit->equipment).name_zh << "　";
@@ -1822,7 +1847,52 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     runtime::can_use_inventory_item(*career, catalog.definitions, selected, id))
                 << ']';
         }
-        out << "]}";
+        out << ']';
+        if (!s.battle.command_centers.empty() && s.position.city_industry) {
+            out << ",\"diplomacySummary\":[";
+            bool first_rel = true;
+            if (player_country >= 0) {
+                for (const auto& [other_id, other] : s.position.countries) {
+                    if (other_id == player_country || other.territory_order.empty()) continue;
+                    const auto rel_it = s.position.diplomacy.find(make_diplomatic_key(player_country, other_id));
+                    if (rel_it == s.position.diplomacy.end()) continue;
+                    const auto& rel = rel_it->second;
+                    if (!first_rel) out << ',';
+                    first_rel = false;
+                    out << "{\"country\":" << other_id
+                        << ",\"code\":" << json_quote(uniform_nation(s, other))
+                        << ",\"name\":" << json_quote(label("name_" + other.name))
+                        << ",\"status\":" << json_quote(diplomatic_status_name(rel.status))
+                        << ",\"sinceRound\":" << rel.since_round
+                        << ",\"expiresRound\":" << rel.expires_round
+                        << ",\"trust\":" << rel.trust
+                        << ",\"aidDonor\":" << rel.aid_donor
+                        << ",\"aidRecipient\":" << rel.aid_recipient
+                        << ",\"aidMoney\":" << rel.aid_commitment.money
+                        << ",\"aidIndustry\":" << rel.aid_commitment.industry
+                        << ",\"aidUntilRound\":" << rel.aid_until_round << '}';
+                }
+            }
+            out << "],\"honors\":[";
+            for (std::size_t i = 0; i < s.position.national_honors.size(); ++i) {
+                if (i) out << ',';
+                const auto& h = s.position.national_honors[i];
+                const std::string c_name = s.position.countries.contains(h.country)
+                    ? label("name_" + s.position.countries.at(h.country).name)
+                    : "";
+                out << "{\"awardId\":" << json_quote(h.award_id)
+                    << ",\"title\":" << json_quote(h.title)
+                    << ",\"provenance\":" << json_quote(h.provenance == HonorProvenance::historical ? "historical" : "game_original")
+                    << ",\"sourceNote\":" << json_quote(h.source_note)
+                    << ",\"roundAwarded\":" << h.round_awarded
+                    << ",\"country\":" << h.country
+                    << ",\"countryName\":" << json_quote(c_name)
+                    << ",\"commanderId\":" << h.commander_id
+                    << ",\"factSummary\":" << json_quote(h.fact_summary) << '}';
+            }
+            out << ']';
+        }
+        out << '}';
         return env->NewStringUTF(out.str().c_str());
     } catch (const std::exception &error) {
         __android_log_print(ANDROID_LOG_ERROR, "EW4Rebuild", "snapshot: %s", error.what());

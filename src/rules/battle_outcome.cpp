@@ -1,4 +1,6 @@
 #include "rules/battle_outcome.hpp"
+#include "rules/ai_allegiance.hpp"
+#include <algorithm>
 #include <array>
 #include <stdexcept>
 #include <utility>
@@ -113,6 +115,39 @@ bool refresh_battle_result(const CombatSnapshot& position, BattleRulesContext& c
     }
     if (standing.human_total == 0) return finish(false);
     if (standing.ai_total == 0) return finish(true);
+    if (uses_theater_diplomacy(position)) {
+        std::vector<int> alive_humans;
+        std::vector<int> alive_ais;
+        for (const auto& [id, country] : position.countries) {
+            if (defeated(position, country)) continue;
+            if (!country.ai_controlled) alive_humans.push_back(id);
+            else alive_ais.push_back(id);
+        }
+        int hostile_ai = 0;
+        for (int ai_id : alive_ais) {
+            const bool at_war = std::any_of(alive_humans.begin(), alive_humans.end(), [&](int h) {
+                return countries_hostile(position, h, ai_id);
+            });
+            if (at_war) ++hostile_ai;
+        }
+        if (context.victory_mode != 0) {
+            if (hostile_ai == 0) return finish(true);
+            return false;
+        }
+        int alliance_objectives = 0;
+        int unallied_objectives = 0;
+        for (const auto& [id, country] : position.countries) {
+            if (defeated(position, country)) continue;
+            const bool on_human_side = !country.ai_controlled || std::any_of(
+                alive_humans.begin(), alive_humans.end(), [&](int h) { return countries_allied(position, h, id); });
+            const int obj = objectives(position, country);
+            if (on_human_side) alliance_objectives += obj;
+            else unallied_objectives += obj;
+        }
+        if (unallied_objectives == 0) return finish(true);
+        if (alliance_objectives == 0) return finish(false);
+        return false;
+    }
     const int last_human_group = standing.player_group;
     if (last_human_group < 1 || last_human_group > 3) return false;
     if (standing.opponents(standing.ai,last_human_group) == 0) return finish(true);

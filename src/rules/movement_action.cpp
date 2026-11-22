@@ -1,8 +1,10 @@
 #include "rules/movement_action.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/attack_targets.hpp"
+#include "rules/commander_progression.hpp"
+#include "rules/commander_synergy.hpp"
 #include "rules/morale.hpp"
 #include "rules/trigger_effect.hpp"
-#include "rules/commander_progression.hpp"
 #include "rules/unit_turn.hpp"
 
 #include <algorithm>
@@ -210,6 +212,24 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
             if (next_battle.game_mode != 3 && !defeated) {
                 capture_followup(next,destination,*former_owner,active_country,event_executed,instant,
                                  next_battle.game_mode,next_random,next_platform,result);
+            }
+        }
+        if (next.city_industry && former_owner && countries_hostile(next, active_country, *former_owner)) {
+            const auto& dest_tile = next.tiles.at(static_cast<std::size_t>(destination));
+            if (dest_tile.construction &&
+                (dest_tile.objective == 1 || dest_tile.construction->capital_id >= 0 ||
+                 (dest_tile.construction->type == 0 && dest_tile.construction->level >= 2))) {
+                const int cap_points =
+                    dest_tile.construction->capital_id >= 0 ? 22 : (dest_tile.objective == 1 ? 18 : 12);
+                const int cmd_id =
+                    (dest_tile.unit && dest_tile.unit->commander) ? dest_tile.unit->commander->definition_id : -1;
+                const std::uint64_t unit_id = dest_tile.unit ? dest_tile.unit->identity : 0;
+                if (record_war_merit(next, MeritEntry{
+                        next_battle.round, active_country, cmd_id, unit_id, MeritEventKind::objective_captured,
+                        destination, cap_points,
+                        "cap:" + std::to_string(active_country) + ":" + std::to_string(destination)})) {
+                    evaluate_national_honors(next, active_country, next_battle.round);
+                }
             }
         }
     } else
