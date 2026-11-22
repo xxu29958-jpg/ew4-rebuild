@@ -53,7 +53,7 @@ int main(int argc,char** argv) {
         const auto world=ew4::reference::read_world_map(read(ew4::content::scenario_map_file(scenario,first.header)));
         int anchor=-1;
         std::ofstream cells(output/"cells.csv");
-        cells<<"country,type,tile\n";
+        cells<<"country,seat,type,tile\n";
         for (int seat=0;seat<static_cast<int>(first.countries.size());++seat) {
             const auto opening=ew4::content::load_scenario_setup(scenario,seat,read);
             auto game=ew4::runtime::new_game(opening,world,catalog,content.str(),2,seat,1805);
@@ -76,7 +76,7 @@ int main(int argc,char** argv) {
                 unit.transported=type==22;
                 ew4::rules::change_territory_owner(board,tile,seat);
                 board.tiles[tile].unit=unit;
-                cells<<country.name<<','<<type<<','<<tile<<'\n';
+                cells<<country.name<<','<<seat<<','<<type<<','<<tile<<'\n';
             }
             while (game.turn.prompt!=ew4::rules::TurnPrompt::none)
                 ew4::rules::acknowledge_turn_prompt(board,catalog.definitions,game.battle,game.turn,game.battle_random);

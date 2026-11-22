@@ -24,8 +24,13 @@ def review(serial, apk, saves, evidence, countries, inspect):
             return {}
         xml = data[start:end + len(b"</hierarchy>")]
         (folder/"window.xml").write_bytes(xml)
-        return {node.get("content-desc") or node.get("text"): node
-                for node in ET.fromstring(xml).iter("node") if node.get("package") == PACKAGE}
+        # The save menu rounds times to minutes. Several buttons can have
+        # the same caption; its first row is the newest committed directory.
+        controls = {}
+        for node in ET.fromstring(xml).iter("node"):
+            if node.get("package") == PACKAGE:
+                controls.setdefault(node.get("content-desc") or node.get("text"),node)
+        return controls
 
     def await_control(predicate):
         deadline = time.monotonic() + 45
@@ -67,18 +72,21 @@ def review(serial, apk, saves, evidence, countries, inspect):
             press(lambda label: label=="1805 全球征服")
         press(lambda label: label=="读取世界征服")
         press(lambda label: label.startswith("继续 · "))
-        await_control(lambda label: "玩家回合" in label)
+        banner,_=await_control(lambda label: "玩家回合" in label)
         controls = window()
         positions = {}
         for row in (row for row in cells if row["country"]==country):
             label = next((s for s in controls if s and s.startswith("地块 "+row["tile"]+" ") and "兵力 " in s),None)
             if not label:
                 raise RuntimeError(f"{country} type {row['type']} absent from visible board at {row['tile']}")
+            owner=re.search(r"国家 (\d+)\b",label)
+            if not owner or owner[1]!=row["seat"]:
+                raise RuntimeError(f"Wrong campaign for {country}: {banner}, {label}")
             positions[row["type"]] = {"tile":row["tile"],"label":label,"bounds":list(map(int,re.findall(r"-?\d+",controls[label].get("bounds"))))}
         if len(positions)!=23:
             raise RuntimeError("Incomplete review save for "+country)
         (folder/"board.png").write_bytes(adb("exec-out","screencap","-p"))
-        (folder/"visible.json").write_text(json.dumps({"apk":identity,"country":country,"units":positions},ensure_ascii=False),encoding="utf8")
+        (folder/"visible.json").write_text(json.dumps({"apk":identity,"country":country,"banner":banner,"units":positions},ensure_ascii=False),encoding="utf8")
         for role in inspect:
             tile = positions[str(role)]["tile"]
             press(lambda label: label.startswith("地块 "+tile+" "))
