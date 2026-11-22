@@ -1,5 +1,13 @@
 # 当前状态
 
+## 2026-11-22 从同一份维也纳存档检验守城决策
+
+按 [P07, p.2] 限制可选行动来检验决策作用，参考 [P04, pp.2–3] 用相同后续策略衡量不同选择。游戏中需要回答的问题是，奥地利能否用现有粮食换来足以保都的援军。此处比较的是 #66 衍生实验 `experiment/market-relief@60071ed` 的真实局面。[Jaffe 等，受限对弈](https://grail.cs.washington.edu/wp-content/uploads/2015/08/jaffe2012ecg.pdf) · [Churchill 与 Buro，备选行动比较](https://davechurchill.ca/publications/pdf/aiide15_churchill_prismata.pdf)
+
+种子 1815，双方增强策略的 48,516 步回放通过完整局面和两个随机源校验。从第 18,240 步前保存的第 16 回合局面分支，奥地利起始金 53、工 93、粮 1,201。卖 150 粮换 10 金后，维也纳确实有钱在附近征到一队 60 兵力的步兵。相同后续策略下，保留粮食与卖粮征兵都在第 17 回合失都，第 20 回合分别保有 10 和 11 座税城。把 29 兵力的守军换成 60 兵力的预备队，或分别掩护两个邻格，也都在第 17 回合失都。五个结果来自同一局面。[奥地利长局与原始比较 #46](https://github.com/xxu29958-jpg/ew4-rebuild/issues/46)
+
+用生成该局面的版本执行 `replay-observation --before-step` 导出合法存档，交给支持交易的 `resume-world-scene`。保留分支执行 `frame start 7460 6809`，动员分支在同一帧前执行 `trade 6809 6`、`card 7460 0`。比较 `observations.tsv` 的库存及单位身份，再以同一 `resume-world ASSETS start.ew4save 1815 enhanced enhanced 4 OUTPUT` 检查 `cities.tsv` 的首都易手及 `rounds.tsv` 的税城数。本机存档和指令在 `D:/Codex-EW4/20261110/concurrent-theaters-20261122/vienna-kb` 及同级 `vienna-*.txt`、`kb-*`。
+
 ## 2026-11-22 英国晚局地图绘制
 
 同一台 API 36 模拟器从英国第 263 回合纳尔逊开炮后的存档点普通「结束回合」。基线为 PR #64，候选只更换 Java 绘制代码。地图缓存按镜头覆盖的行列取格，保留相邻地块查询。舰船经过普通海格时只更新可能被遮挡的地名，陆地领属与城市建筑变化仍重绘对应区域。
