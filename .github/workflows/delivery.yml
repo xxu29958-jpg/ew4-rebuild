@@ -68,7 +68,7 @@ jobs:
       - name: Play all 32 openings from the candidate
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEW4_TACTICAL_ASSETS="$PWD/qualification"
-          cmake --build build --target tactical-conquest-test ew4-playthrough world-final-turn-fixture --parallel 4
+          cmake --build build --target tactical-conquest-test ew4-playthrough world-final-turn-fixture world-force-review --parallel 4
           ctest --test-dir build -R '^tactical-(world-openings|opening-menu|front-replay|balance-trial)$' --no-tests=error --output-on-failure --timeout 540 --output-junit "$PWD/delivery/openings.xml"
           printf '%s\n' "main=$GITHUB_SHA" "source=${CANDIDATE#candidate-}" "run=$GITHUB_RUN_ID" > delivery/build.txt
       - name: Boot the isolated Android player device
@@ -115,6 +115,10 @@ jobs:
         if: ${{ !cancelled() && steps.device.outcome == 'success' }}
         timeout-minutes: 15
         run: bash .github/scripts/play_android_country.sh france
+      - name: Recruit and cold-resume a British cavalry formation
+        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
+        timeout-minutes: 8
+        run: bash .github/scripts/play_android_country.sh cavalry
       - name: Fund Qing naval development and restore it
         if: ${{ !cancelled() && steps.device.outcome == 'success' }}
         timeout-minutes: 15
@@ -125,6 +129,16 @@ jobs:
         run: bash .github/scripts/play_android_country.sh haiti
       - name: Distinguish Qing and Haitian troops in the recruitment menu
         run: python3 tests/android_delivery_opening.py --compare-muster device/qing/qing-muster.rgb device/haiti/haiti-muster.rgb
+      - name: Inspect cavalry, artillery and frigates on the same coast
+        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
+        timeout-minutes: 6
+        run: |
+          build/world-force-review qualification device/review-saves
+          python3 tests/android_force_review.py emulator-5554 delivery/ew4-independent-dev.apk device/review-saves device/formations chi hai --inspect 7 11 15
+          for role in 7 11 15; do
+            python3 tests/android_delivery_opening.py --compare-muster "device/formations/chi/unit-$role.rgb" "device/formations/hai/unit-$role.rgb"
+          done
+          cp -r device/formations delivery/
       - name: Fast-forward the last world turn and cold-resume the result
         if: ${{ !cancelled() && steps.device.outcome == 'success' }}
         timeout-minutes: 8

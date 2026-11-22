@@ -81,3 +81,19 @@
 | 德川幕府、朝鲜王朝普通步兵 | 江户枪足轻采用浅阵笠、轻甲和草鞋。朝鲜士兵取普通军人的低檐毡帽、长褂、束带和窄袖。服饰的形制据馆藏及研究，军衣配色作棋盘尺度概括。[大都会艺术博物馆阵笠 2018.833.15](https://www.metmuseum.org/art/collection/search/27593) · [韩国国立民俗博物馆](https://folkency.nfm.go.kr/en/topic/detail/7033) · [据 1790 年《军服图》研究朝鲜后期士兵服饰](https://kci.go.kr/kciportal/landing/article.kci?arti_id=ART002424241) |
 
 马拉塔轻骑与旁遮普精锐骑兵沿用原有骑乘动作，分别绘制营地骑手的缠巾和 Akali 的高裹深蓝头巾。地图的小旗始终显示部队实际所属国家。[James Forbes 骑手图，耶鲁馆藏目录](https://ead-pdfs.library.yale.edu/11734.pdf) · [Anglo Sikh Museum](https://www.anglosikhmuseum.com/akali-turban/)
+
+### 世界征服的骑兵、炮组、舰队与驻防
+
+旧战局里已经登上内湖的部队使用低舷无桅渡船，乘员穿部队所属国的军衣。八种浅水舟形属于游戏对区域水运的美术概括。新部队仍按地图可通航水域登船。
+
+以上八国的四姿势步兵继续用于线列步兵。32 国各有五种步兵、三种骑兵、四种炮组、三种木造军舰和一种运输船的整身插画。看骑手的头盔、外衣、武备和鞍具区分轻骑、重骑、近卫骑兵。轻炮、重炮分别表现炮架和轮径，攻城炮与火箭队有各自的炮组轮廓。开火时切换到该兵种的动作。征募、地块详情和行军共用这些造型，守军穿本国军服。游戏保留三个编队等级和原有价格、兵科、编制与生产限制。
+
+| 取材范围 | 影响造型的资料与界限 |
+| --- | --- |
+| 大清、日本、朝鲜 | 英国使团画稿同时记录了清军骑射、战船和虎门炮台。江户阵笠和朝鲜军服见上表。朝鲜板屋船取高起战斗甲板和桨位，清代战船取高艉与硬帆。采集地点、舰型和用途决定参考价值。[马戛尔尼使团图册](https://searcharchives.bl.uk/catalog/040-003280428) · [韩国国立海洋博物馆](https://www.mmk.or.kr/mobile/eng/?folder=collection&idx=1154&page=view&type=search) · [韩国军事史研究](https://journal.kci.go.kr/imhc/archive/articleView?artiId=ART003219757) |
+| 海地、美国、英国、法国、西班牙、葡萄牙 | 加勒比海轻船取纵帆船体，法国与英国护卫舰取同时代船图的横帆、炮列与舷高。海地原书版画为单色，重骑、舰旗与阵地炮的具体配色属重建。美国采用早期共和国军装，葡萄牙采用改革前的双角帽轮廓。[海地 1805 年原书](https://www.loc.gov/item/02012395/) · [法国护卫舰原图](https://www.rmg.co.uk/collections/objects/rmgc-object-66624) · [1805 年护卫舰图](https://www.rmg.co.uk/collections/objects/rmgc-object-66307) · [美国陆军服装史](https://history.army.mil/html/museums/uniforms/survey_uwa.pdf) · [葡萄牙军服史料](https://www.arqnet.pt/exercito/evluninf.html) |
+| 巴达维亚、瑞典、丹麦－挪威、俄国、普鲁士、奥地利、巴伐利亚、萨克森、瑞士 | 各自选择一套地方军队轮廓。荷兰参考巴达维亚时期馆藏，瑞典参考 m/1802 军服。萨克森使用相邻年代图版。沿海舰队、群岛桨炮艇和内河货船分别绘制。[荷兰国家军事博物馆](https://collectie.nmm.nl/nl/collectie/?q=uniform&selected_facets=person_keyword_exact%3ABataafse+Leger+%281795-1806%29) · [瑞典国家军事史博物馆军服研究](https://sfhm.se/wp-content/uploads/2021/11/SFHM-skriftserie_Svenska-armens-uniformer-del2-Infanteriet.pdf) · [萨克森图版书目](https://catalogue.bnf.fr/ark:/12148/cb40357064z) · [瑞士军史研究](https://aseaa.ch/wp-content/uploads/2021/12/Revue_7.pdf) |
+| 意大利王国、那不勒斯、撒丁、教皇国、奥斯曼、阿尔及尔、摩洛哥、埃及、波斯 | 地中海舰种区分三角帆快船与深舷炮舰。奥斯曼新军和既有部队保留不同衣制。波斯骑兵取自早期卡扎尔军制，统一的近卫外观属游戏概括。同类炮在不同地区也可使用输入的炮架。[意大利王国军队研究](https://www.altaterradilavoro.com/wp-content/uploads/2021/02/Lesercito_del_Regno_dItalia_1805_1814.pdf) · [Shaw 对塞利姆三世新军的研究](https://psi424.cankaya.edu.tr/uploads/files/Shaw%2C%20The%20Nizam-i%20Cedid%20Army%20under%20Sultan%20Selim%20III%2C%201789-1807%20%281965-1966%29.pdf) · [《伊朗百科全书》卡扎尔军队](https://www.iranicaonline.org/articles/army-v/) · [纽约公共图书馆军服图集](https://digitalcollections.nypl.org/collections/the-vinkhuijzen-collection-of-military-uniforms) |
+| 马拉塔、锡克、暹罗、缅甸、越南 | 马拉塔沿海轻船与武装 grab 采用不同舰艏、桨位与索具。锡克骑兵取缠巾与护具。伊洛瓦底江桨船与远洋船采用不同船体。暹罗与越南部分船型借用十九世纪初访使所见，越南兵装另有 1793 年人物画。[马哈拉施特拉地方志](https://www.gazetteers.maharashtra.gov.in/cultural.maharashtra.gov.in/english/gazetteer/KOLABA/his_maratha_period.html) · [华莱士典藏锡克头盔](https://www.wallacecollection.org/explore/explore-in-depth/the-sikh-empire/sikh-arms-armour/spotlight-arms-armour/turban-helmet/) · [Symes 缅甸使团记](https://www.burmalibrary.org/docs09/4.1Symes-red.pdf) · [Crawfurd 暹罗、越南使团记](https://www.sabrizain.org/malaya/library/embassysiam.pdf) · [英国皇家学会 1793 年越南士兵图](https://prints.royalsociety.org/products/cochin-chinese-soldier-rs-10738) |
+
+港口、火炮和舰体可以通过贸易与改革获得。为内陆国家绘制的远洋主力舰、各国后期的机枪、装甲车和铁甲舰，都是玩家改变发展路线后可能看到的装备。七类后期机械或工事采用六套地区形制，再配所属国家的乘员或守军。资料能支持时代、地区或实物形制时，游戏依此取材。精确到某团某年的颜色、后期舰艇的虚构谱系、全部 32 国的精确编制和每幅插画中的细节尚无逐项史证。所有图为原创生成和整理后的游戏美术。

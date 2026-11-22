@@ -34,7 +34,7 @@ def verify(serial, apk, evidence, *args, **options):
         play_journey(serial,apk,evidence,*args,**options)
 
 
-def play_journey(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False, arrival=False, animated=False, haiti=False, france_only=False, final_turn=False):
+def play_journey(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False, arrival=False, animated=False, haiti=False, france_only=False, final_turn=False, cavalry=False):
     def adb(*args):
         return subprocess.check_output(["adb", "-s", serial, *args], timeout=60)
 
@@ -179,7 +179,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         header=wait(f"第 1 回合 {country} ",prefix=True,player=True,opening=True)[0]
         print("Opening notice acknowledged, player controls ready:",header,flush=True)
 
-    def record_militia(country, quote):
+    def record_muster(country, quote):
         # Crop bounds come from the real recruit control. The inset excludes the
         # card border, grade, treasury and price, which can differ by country.
         left, top, right, bottom = map(int,re.findall(r"-?\d+",quote[1].get("bounds")))
@@ -248,30 +248,38 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         snapshot_save(slot,"restored-result")
         return
     previous_slots = world_slots()
-    if haiti:
-        tap(wait("海地",scroll=True))
+    if haiti or cavalry:
+        country, seat, capital = ("大不列颠", "英国", "伦敦") if cavalry else ("海地", "海地", "太子港")
+        treasury, industry, grain = (260,115,400) if cavalry else (85,35,230)
+        site = "5055 豪恩斯洛骑兵营" if cavalry else "20992 莱凯"
+        branch = "骑兵" if cavalry else "步兵"
+        witness = "british-horse" if cavalry else "haiti"
+        tap(wait(seat,scroll=True))
         tap(wait("部署重点"))
-        tap(wait("守住 太子港"))
-        expected_notice="你的回合 第 1 回合 经济 85 工业 35 粮食补给 230 消耗 0"
-        deploy_world("海地")
+        tap(wait("守住 "+capital))
+        expected_notice=f"你的回合 第 1 回合 经济 {treasury} 工业 {industry} 粮食补给 {grain} 消耗 0"
+        deploy_world(country)
         created=world_slots()-previous_slots
         if len(created)!=1:
-            raise RuntimeError("Expected one new Haitian campaign")
+            raise RuntimeError("Expected one new campaign for "+country)
         slot=created.pop()
-        tap(wait("地块 20992 莱凯 建筑",prefix=True))
-        tap(wait("招募步兵"))
-        quote=wait("民兵 编队 1 金币 ",prefix=True)
-        record_militia("haiti",quote)
+        tap(wait("地块 "+site+" 建筑",prefix=True))
+        tap(wait("招募"+branch))
+        quote=wait(("轻骑兵" if cavalry else "民兵")+" 编队 1 金币 ",prefix=True)
+        record_muster(witness,quote)
+        if cavalry:
+            heavy=wait("重骑兵 编队 1 金币 ",prefix=True)
+            record_muster("british-heavy-horse",heavy)
         price=re.search(r"金币 (\d+) 工业 (\d+)",quote[0])
         if not price:
-            raise RuntimeError("Missing militia quotation: "+quote[0])
+            raise RuntimeError("Missing recruitment quotation: "+quote[0])
         if quote[1].get("selected") != "true":
             tap(quote)
         snapshot_save(slot,"recruit-before")
         tap(wait("确认购买"))
-        header=f"第 1 回合 海地 金币 {85-int(price[1])} 工业 {35-int(price[2])} "
+        header=f"第 1 回合 {country} 金币 {treasury-int(price[1])} 工业 {industry-int(price[2])} "
         wait(header,prefix=True)
-        unit=wait("地块 20992 莱凯 步兵 兵力 ",prefix=True)[0]
+        unit=wait("地块 "+site+" "+branch+" 兵力 ",prefix=True)[0]
         snapshot_save(slot,"recruit-after")
         tap(wait("暂停"))
         tap(wait("保存"))
@@ -284,8 +292,8 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         wait(header,prefix=True)
         wait(unit)
         snapshot_save(slot,"recruit-loaded")
-        (evidence/"haiti-militia.png").write_bytes(adb("exec-out","screencap","-p"))
-        print("Haitian paid recruitment after cold resume:",unit,flush=True)
+        (evidence/("british-cavalry.png" if cavalry else "haiti-militia.png")).write_bytes(adb("exec-out","screencap","-p"))
+        print("Paid recruitment after cold resume:",unit,flush=True)
         return
     if development:
         tap(wait("大清",scroll=True))
@@ -295,7 +303,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         deploy_world("大清")
         tap(wait("地块 19408 梧州 建筑",prefix=True))
         tap(wait("招募步兵"))
-        record_militia("qing",wait("民兵 编队 1 金币 ",prefix=True))
+        record_muster("qing",wait("民兵 编队 1 金币 ",prefix=True))
         tap(wait("关闭招募部队"))
         tap(wait("地块 19410 ",prefix=True))
         created=world_slots()-previous_slots
@@ -591,12 +599,12 @@ if __name__ == "__main__":
         # same device. Compare just the troops, excluding flags, text and cost.
         a,b=(Path(file).read_bytes() for file in sys.argv[2:4])
         if len(a)!=48*48*3 or len(b)!=len(a):
-            raise ValueError("Incomplete first-grade militia portraits")
-        for name,start,end in (("head and shoulders",0,24),("coat and trousers",24,48)):
+            raise ValueError("Incomplete first-grade formation portraits")
+        for name,start,end in (("upper silhouette",0,24),("lower silhouette",24,48)):
             pairs=[max(abs(a[i+c]-b[i+c]) for c in range(3)) for i in range(start*48*3,end*48*3,3)]
             changed=sum(delta>24 for delta in pairs)
             if changed < len(pairs)*.035:
-                raise ValueError(f"Qing and Haitian militia have indistinguishable {name}: {changed}/{len(pairs)} pixels")
+                raise ValueError(f"Indistinguishable {name} in {sys.argv[2:4]}: {changed}/{len(pairs)} pixels")
             print(f"Visible difference in {name}: {changed}/{len(pairs)}")
         sys.exit(0)
     evidence=Path(sys.argv[3])
@@ -604,4 +612,4 @@ if __name__ == "__main__":
            "--field-report" in sys.argv[4:],"--record" in sys.argv[4:],
            "--turning" in sys.argv[4:],"--expect-motion" in sys.argv[4:], "--development" in sys.argv[4:],
            "--arrival" in sys.argv[4:], "--animated" in sys.argv[4:], "--haiti" in sys.argv[4:], "--france" in sys.argv[4:],
-           "--final-turn" in sys.argv[4:])
+           "--final-turn" in sys.argv[4:], "--cavalry" in sys.argv[4:])

@@ -31,7 +31,8 @@ final class BattleEffects {
         JSONArray timeline = art.effectTimeline(unit, nation);
         float[] anchor = art.effectAnchor(unit, nation);
         CampaignInfantry figure=art.infantryFigure(nation,unit[17],art.tacticalOcean(width));
-        PointF muzzle=figure==null ? null : new PointF();
+        CampaignForces force=art.forces(nation,art.tacticalOcean(width));
+        PointF muzzle=figure!=null || force!=null ? new PointF() : null;
         long originalDuration = art.originalEffectDuration();
         Random random = new Random(sequence * 1000003L + unit[0]);
         long firstCue = Long.MAX_VALUE;
@@ -43,8 +44,9 @@ final class BattleEffects {
             cue.worldY = BattlefieldArt.worldY(unit[0], width);
             cue.x = anchor[0] + (float)event.getDouble("x");
             cue.y = anchor[1] + (float)event.getDouble("y");
-            if (figure!=null) {
-                figure.gunfire(muzzle,unit[17],unit[18],unit[19]!=0,i);
+            if (muzzle!=null) {
+                if (figure!=null) figure.gunfire(muzzle,unit[17],unit[18],unit[19]!=0,i);
+                else force.gunfire(muzzle,unit[17],unit[18],unit[19]!=0,i);
                 cue.x=2*muzzle.x;
                 cue.y=2*muzzle.y;
             }

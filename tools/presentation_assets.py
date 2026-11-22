@@ -505,12 +505,37 @@ def stage_presentation(source, target, additional_visuals=None):
         metadata["campaignInfantry"]={}
         for country in ("chi","hai","fra","gbr","aus","bav","jap","kor"):
             layout=json.loads((figures/(country+".json")).read_text(encoding="ascii"))
-            layout["lineOnly"]=country in ("fra","gbr","aus","bav")
+            layout["lineOnly"]=True
             metadata["campaignInfantry"][country]=layout
             for extension in (".json",".png"):
                 path=figures/(country+extension)
                 inputs["project/artwork/campaign-field/figures/"+path.name]=hashlib.sha256(path.read_bytes()).hexdigest()
             shutil.copyfile(figures/(country+".png"),target/("infantry-"+country+".png"))
+        services=figures.parent/"services"
+        regions={"eu":"fra gbr aus rus ned pru usa swe bav den che sax",
+                 "med":"spa tur por koi nap mar pie egy alg pap",
+                 "east":"chi jap kor","india":"mhr per sik","tropic":"hai","river":"sia vnm bur"}
+        region_for={tag:region for region,tags in regions.items() for tag in tags.split()}
+        if set(region_for)!=set(metadata["worldPoliticalNames"]):
+            raise ValueError("The 1805 force catalogue does not cover the playable countries")
+        plates={}
+        combat_sheets={tag+"-field" for tag in region_for}
+        for sheet in sorted(set(region_for) | set(regions) | combat_sheets | {"ferries"}):
+            layout_path=services/(sheet+".json")
+            image_path=services/(sheet+".png")
+            plates[sheet]=json.loads(layout_path.read_text(encoding="ascii"))
+            required={5,9,17,18,19,20,21} if sheet in regions else {0,1,2,3,4,6,7,8,10,11,12,13,14,15,16,22}
+            if sheet in combat_sheets: required={role for role in required if role<14}
+            if sheet=="ferries": required=set(range(8))
+            if set(map(int,plates[sheet]))!=required:
+                raise ValueError(f"Incomplete battlefield and recruitment figures for {sheet}")
+            for path in (image_path,layout_path):
+                inputs["project/artwork/campaign-field/services/"+path.name]=hashlib.sha256(path.read_bytes()).hexdigest()
+            shutil.copyfile(image_path,target/("forces-"+sheet+".png"))
+        ferry_types={"eu":0,"med":1,"east":2,"india":3,"tropic":4,"river":5}
+        ferries={tag:ferry_types[region] for tag,region in region_for.items()}
+        ferries.update({"rus":6,"swe":6,"den":6,"pru":6,"ned":7})
+        metadata["campaignForces"]={"regions":region_for,"ferries":ferries,"plates":plates}
     landmarks=Path(__file__).resolve().parents[1]/"artwork/campaign-field/landmarks.png"
     capitals=landmarks.with_name("capitals.png")
     shutil.copyfile(capitals,target/"field-capitals.png")

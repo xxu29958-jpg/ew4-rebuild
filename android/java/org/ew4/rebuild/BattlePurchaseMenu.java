@@ -240,9 +240,10 @@ final class BattlePurchaseMenu extends Dialog {
         String image = army >= 0 ? art.technologyIcon(army) :
             new String[] {"build_moat.png","build_fences.png","build_bunker.png"}[rowCards.get(row) - 41];
         JSONArray q = quote(rowCards.get(row) + grades[row]);
-        if (card.getString("type").equals("recruit")) {
+        boolean world = WorldConquestMenu.isWorld(state.optString("session"));
+        if (card.getString("type").equals("recruit") || (world && army >= 18 && army <= 21)) {
             String nation=state.getJSONObject("visualCountries").getString(Integer.toString(state.getInt("countryId")));
-            art.formationPortrait(c,army,q==null?0:q.getInt(2),nation,new RectF(7,4,65,52),WorldConquestMenu.isWorld(state.optString("session")));
+            art.formationPortrait(c,army,q==null?0:q.getInt(2),nation,new RectF(7,4,65,52),world);
         } else {
             art.uiImage(c,image,new RectF(0,0,72,65));
         }
