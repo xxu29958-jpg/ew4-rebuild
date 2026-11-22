@@ -13,9 +13,11 @@ struct CityGuard {
     int relief = -1;
 };
 CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                            int country, int target, bool must_arrive_now = false);
+                            int country, int target, bool must_arrive_now = false,
+                            std::uint64_t assigned_reserve = 0);
 std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                                           int country, int city, AiSearchBounds bounds);
+                                           int country, int city, AiSearchBounds bounds,
+                                           std::uint64_t assigned_reserve = 0);
 bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile);
 
 } // namespace ew4::rules

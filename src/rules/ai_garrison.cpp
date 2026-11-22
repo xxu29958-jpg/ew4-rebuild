@@ -30,10 +30,10 @@ int objective_value(const CombatTileSnapshot& tile) {
     return 0;
 }
 
-int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile) {
+namespace {
+bool enemy_can_enter(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile) {
     const auto& stronghold = position.tiles.at(tile);
-    const int value = objective_value(stronghold);
-    if (value == 0 || !stronghold.country) return 0;
+    if (!stronghold.country) return false;
     const int group = group_of(position, stronghold);
     const auto neighbors = position.grid.neighbors(tile);
     for (int edge = 0; edge < 6; ++edge) {
@@ -45,13 +45,19 @@ int threatened_objective(const CombatSnapshot& position, const CombatDefinitions
         if (type == ArmyCategory::fort) continue;
         // Test entry after our garrison leaves. A ship offshore cannot occupy an inland objective.
         if (movement_entry_cost(position, definitions, tile, edge, type, unit.transported, false,
-                                {*neighbor.country, false, -1}) >= 0) return value;
+                                {*neighbor.country, false, -1}) >= 0) return true;
     }
-    return 0;
+    return false;
+}
+} // namespace
+
+int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile) {
+    const int value = objective_value(position.tiles.at(tile));
+    return value && enemy_can_enter(position,definitions,tile) ? value : 0;
 }
 
 CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                            int country, int target, bool must_arrive_now) {
+                            int country, int target, bool must_arrive_now, std::uint64_t assigned_reserve) {
     const auto& city = position.tiles.at(target);
     CityGuard guard;
     if (city.country != country || !city.construction || city.terrain_id == 1) return guard;
@@ -61,6 +67,7 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
         const auto& site = position.tiles[tile];
         if (tile == target || !site.unit || site.terrain_id == 1) continue;
         const auto& unit = *site.unit;
+        if (assigned_reserve && assigned_reserve != unit.identity) continue;
         const auto category = definitions.armies.at(unit.definition_index).category;
         const int distance = position.grid.distance(tile,target);
         if (distance > 12 || category == ArmyCategory::fort || category == ArmyCategory::navy ||
@@ -83,7 +90,7 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
 }
 
 std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                                           int country, int city, AiSearchBounds bounds) {
+                                           int country, int city, AiSearchBounds bounds, std::uint64_t assigned_reserve) {
     const auto& stronghold = position.tiles.at(city);
     if (stronghold.country != country || !stronghold.construction) return {};
     const auto& holder = stronghold.unit;
@@ -93,8 +100,8 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
                    holder->movement <= 0 || holder->morale == -3 || holder->behavior < 0 || holder->behavior > 3 ||
                    holder->behavior_round > 0 ||
                    definitions.armies.at(holder->definition_index).category == ArmyCategory::fort)) return {};
-    if (!threatened_objective(position, definitions, city)) return {};
-    const auto guard = assign_city_guard(position,definitions,country,city,true);
+    if ((!assigned_reserve && !objective_value(stronghold)) || !enemy_can_enter(position,definitions,city)) return {};
+    const auto guard = assign_city_guard(position,definitions,country,city,true,assigned_reserve);
     if (guard.relief < 0) return {};
     if (!holder) return AiPlan{-1,guard.relief,city,-1,AiPlanKind::move_or_wait};
 
