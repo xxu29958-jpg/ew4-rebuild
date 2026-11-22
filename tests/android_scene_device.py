@@ -14,6 +14,7 @@ PACKAGE = "org.ew4.rebuild"
 class SceneDevice:
     def __init__(self, serial):
         self.serial = serial
+        self.first_view = True
         if self.adb("emu", "avd", "name").decode().splitlines()[0].strip() != "EW4_delivery":
             raise RuntimeError("Select the isolated EW4_delivery AVD")
 
@@ -55,14 +56,30 @@ class SceneDevice:
     def show(self, slot, cold=False):
         if not re.fullmatch(r"world1805-v3\.btl-\d{1,20}",slot): raise ValueError("Invalid world slot")
         if cold: self.adb("shell","am","force-stop",PACKAGE)
+        def last_render():
+            logged=self.adb("logcat","-d","-v","threadtime","-s","EW4Preview:I").decode(errors="replace")
+            return next((line for line in reversed(logged.splitlines()) if line.endswith("ready "+slot)), "")
+        previous=last_render()
         self.adb("shell","run-as",PACKAGE,"mkdir","-p","cache")
         with tempfile.TemporaryDirectory() as temp:
             request=Path(temp)/"world-preview.slot"
             request.write_text(slot+"\n",encoding="ascii")
             self.private_copy(request,"cache/world-preview.slot")
-        since=self.adb("shell","date","+%s.%N").decode().strip()
-        self.adb("shell","am","start","-W","-f","0x20000000","-a",PACKAGE+".PREVIEW","-n",PACKAGE+"/.MainActivity")
-        self.adb("logcat","-T",since,"-m","1","-e","^ready "+slot+"$","-s","EW4Preview:I",timeout=30)
+        # The first checkpoint owns its Activity and windows. An alert left
+        # open by a previous play session can otherwise cover a new map.
+        flags="0x10008000" if self.first_view else "0x20000000"
+        self.first_view=False
+        launch=self.adb("shell","am","start","-W","-f",flags,"-a",PACKAGE+".PREVIEW","-n",PACKAGE+"/.MainActivity")
+        # The frame callback runs after native resume AND the map render.
+        # Comparing actual records also covers a cold reopen of the same slot,
+        # without guessing the device log's clock, time format or regex support.
+        deadline=time.monotonic()+30
+        while time.monotonic()<deadline:
+            rendered=last_render()
+            if rendered and rendered!=previous:return
+            time.sleep(.25)
+        log=self.adb("logcat","-d","-s","EW4Preview:I","EW4Rebuild:I","AndroidRuntime:E").decode(errors="replace")
+        raise RuntimeError(f"Unopened preview {slot} after {launch!r}; recent native events: {log[-2400:]}")
 
     def window(self):
         raw=self.adb("exec-out","uiautomator","dump","/dev/tty")
