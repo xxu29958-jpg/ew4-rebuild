@@ -444,7 +444,7 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
     fs::create_directories(output);
     std::ofstream trace(output/"observations.tsv");
     trace.exceptions(std::ios::failbit|std::ios::badbit);
-    trace<<"frame\tround\ttile\tidentity\tstrength\tequipment\tin_transit\tstock\tmoney\tindustry\n";
+    trace<<"frame\tround\ttile\tidentity\tstrength\tequipment\tin_transit\tstock\tmoney\tindustry\tfood\n";
     const auto ready=[&] {
         for (int tick=0;tick<200000 && !game.battle.player_won;++tick) {
             if (game.turn.prompt!=TurnPrompt::none)
@@ -483,14 +483,14 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
                 trace<<name<<'\t'<<game.battle.round<<'\t'<<tile<<'\t'<<id<<'\t'<<(cell.unit ? cell.unit->strength : 0)
                      <<'\t'<<(cell.unit ? static_cast<int>(cell.unit->equipment) : 0)<<'\t'<<cargo<<'\t'
                      <<(arsenal==game.position.depots.end() ? 0 : arsenal->second.stock.at(static_cast<int>(OrdnanceId::gribeauval_carriage)))
-                     <<'\t'<<funds.money<<'\t'<<funds.industry<<'\n';
+                     <<'\t'<<funds.money<<'\t'<<funds.industry<<'\t'<<funds.food<<'\n';
             } else {
                 int source,argument;
                 require(bool(words>>source>>argument),"Expected a player command and two integers");
                 if (op=="card")
                     require(can_play_card(game.position,defs,seat,argument,source),"Card unavailable to this player");
                 if (op=="attack" || op=="move") apply(game,defs,{op,source,argument});
-                else if (op=="manufacture" || op=="dispatch" || op=="card" || op=="reform")
+                else if (op=="manufacture" || op=="dispatch" || op=="card" || op=="reform" || op=="trade")
                     apply(game,defs,{op,source,source,argument});
                 else throw std::runtime_error("Unknown player command");
                 ready();
