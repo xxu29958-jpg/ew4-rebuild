@@ -28,6 +28,8 @@ python tools/check_game.py play --save /path/to/approaching.ew4save --apk "$APK"
 
 ## 合并与私有 APK 交付
 
+规则核、局面装载、存档或 Headless 重放入口变更时，Game CI 还会从私有签名基准包提取固定的 1805 开局，用本次编译的 C++ 执行 `tests/world_front_replay.py`。该对局要求英国护航舰支援原登陆部队夺取哈瓦那、法国守住乌尔姆，并验证命令篡改会使重放失败。所用 APK 的来源提交和 SHA-256 固定在工作流中。设备交付仍使用本次候选包中的数据。
+
 向 main 提交 PR 时，Game CI 在干净的 Ubuntu 运行器上执行不带私有样本的整套 CTest，并独立编译 Android 的 arm64-v8a、x86_64 和 Java/DEX。两国两城的测试通过实际剧本加载器选国，分别启动新进程从磁盘续玩，两国资金逐回合核对。原版对照和实机体验使用项目已有的独立验收流程。合并前核对最新 PR 提交的两项检查和目标 main，使用 `python .github/scripts/merge_green.py <PR号> --merge`。该命令验证同一 PR、head、main 基线及两项成功作业，合并后回读父提交与文件树；去掉 `--merge` 可只读检查。main 收到合并后重新构建和运行。
 
 两城小剧本还会在敌方市场下单、尝试超预算采购、在本国成交，随后重启读档，核对货物、扣款和第二回合税收。模块依赖由独立 lint 步骤检查。实际 32 国的选国菜单、计税城数、开局库存及持城/失城四次结算的国库使用 `tests/fixtures/1805-openings.tsv` 比对。该表抄录自 2026-11-21 已交付的《32国经济与失城对照.csv》及对应地图地块；平衡设计调整时随设计依据更新。
