@@ -3,10 +3,8 @@ import hashlib
 import re
 import struct
 import subprocess
-import tempfile
 import time
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
 PACKAGE = "org.ew4.rebuild"
 
@@ -33,23 +31,17 @@ class SceneDevice:
             if current()!=expected: raise RuntimeError("Installed package differs from the signed candidate")
         return expected
 
-    def private_copy(self, source, path):
-        remote="/data/local/tmp/ew4-preview-"+str(time.time_ns())
-        self.adb("push",source,remote)
-        try:
-            self.adb("shell","chmod","644",remote)
-            self.adb("shell","run-as",PACKAGE,"cp",remote,path)
-        finally:
-            self.adb("shell","rm","-f",remote)
-
     def stage(self, checkpoint):
         slot="world1805-v3.btl-"+str(time.time_ns()//1000)
         root="files/independent-saves/"+slot
-        self.adb("shell","run-as",PACKAGE,"mkdir","-p","files/independent-saves")
-        self.adb("shell","run-as",PACKAGE,"mkdir",root)
+        bank=root+"/slot-a.ew4save"
         data=checkpoint.read_bytes()
-        self.private_copy(checkpoint,root+"/slot-a.ew4save")
-        if self.adb("shell","run-as",PACKAGE,"sha256sum",root+"/slot-a.ew4save").decode().split()[0]!=hashlib.sha256(data).hexdigest():
+        remote="/data/local/tmp/ew4-preview-"+slot
+        self.adb("push",checkpoint,remote)
+        copy=f"mkdir -p files/independent-saves && mkdir {root} && cp {remote} {bank} && sha256sum {bank}"
+        command=f"trap 'rm -f {remote}' EXIT; chmod 644 {remote} && run-as {PACKAGE} sh -c '{copy}'"
+        digest=self.adb("shell",command).decode().split()[0]
+        if digest!=hashlib.sha256(data).hexdigest():
             raise RuntimeError("Device received a different checkpoint")
         return slot
 
@@ -60,11 +52,8 @@ class SceneDevice:
             logged=self.adb("logcat","-d","-v","threadtime","-s","EW4Preview:I").decode(errors="replace")
             return next((line for line in reversed(logged.splitlines()) if line.endswith("ready "+slot)), "")
         previous=last_render()
-        self.adb("shell","run-as",PACKAGE,"mkdir","-p","cache")
-        with tempfile.TemporaryDirectory() as temp:
-            request=Path(temp)/"world-preview.slot"
-            request.write_text(slot+"\n",encoding="ascii")
-            self.private_copy(request,"cache/world-preview.slot")
+        marker="cache/world-preview.slot"
+        self.adb("shell","-T",f"run-as {PACKAGE} sh -c 'mkdir -p cache && echo {slot} > {marker}.tmp && mv {marker}.tmp {marker}'")
         # The first checkpoint owns its Activity and windows. An alert left
         # open by a previous play session can otherwise cover a new map.
         flags="0x10008000" if self.first_view else "0x20000000"
@@ -88,14 +77,14 @@ class SceneDevice:
         nodes=ET.fromstring(raw[start:end+len(b"</hierarchy>")]).iter("node")
         return [(n.get("content-desc") or n.get("text") or "",n) for n in nodes if n.get("package")==PACKAGE]
 
-    def control(self, prefix):
-        controls=self.window()
+    def control(self, prefix, controls=None):
+        if controls is None: controls=self.window()
         for label,n in controls:
             if label.startswith(prefix) and n.get("enabled")=="true": return label,n
         raise RuntimeError(f"Missing {prefix!r} in {[label for label,_ in controls if label][:22]}")
 
-    def tap(self, prefix):
-        label,node=self.control(prefix)
+    def tap(self, prefix, controls=None):
+        label,node=self.control(prefix,controls)
         l,t,r,b=map(int,re.findall(r"-?\d+",node.get("bounds")))
         self.adb("shell","input","tap",(l+r)//2,(t+b)//2)
         return label

@@ -27,8 +27,9 @@ def verify(device,folder,out,host,assets):
     out.mkdir(parents=True,exist_ok=True)
     def show_report(slot,round_number,expected,cold=False):
         device.show(slot,cold=cold)
-        device.control(f"第 {round_number} 回合 法国 ")
-        device.tap("地块 6797 ")
+        board=device.window()
+        device.control(f"第 {round_number} 回合 法国 ",board)
+        device.tap("地块 6797 ",board)
         device.tap("城市军需与部队配发")
         return device.control(expected)[0]
     transit=device.stage(folder/"approaching.ew4save")
@@ -45,17 +46,22 @@ def verify(device,folder,out,host,assets):
     device.save(received,out/"restored.ew4save")
     for before,after in ((folder/"equipped.ew4save",out/"saved.ew4save"),(out/"saved.ew4save",out/"restored.ew4save")):
         subprocess.run([str(host),"compare-world-saves",str(assets),str(before),str(after)],check=True)
-    device.adb("shell","input","keyevent","KEYCODE_BACK")
+    print("France: convoy, equipped battery and cold-restored state verified")
+
+
+def verify_shot(device,folder,out,host,assets):
+    out.mkdir(parents=True,exist_ok=True)
     before=device.stage(folder/"ordered.ew4save")
     device.show(before)
     device.tap("地块 6797 ")
     target="地块 6799 "
-    if "可攻击" not in device.control(target)[0]: raise RuntimeError("The actual artillery command is unavailable")
+    selected=device.window()
+    if "可攻击" not in device.control(target,selected)[0]: raise RuntimeError("The actual artillery command is unavailable")
     process=device.adb("shell","pidof","org.ew4.rebuild").decode().strip()
     def presentation():
         return device.adb("logcat","--pid",process,"-d","-s","EW4Presentation:I").decode(errors="replace")
     prior=set(presentation().splitlines())
-    device.tap(target)
+    device.tap(target,selected)
     deadline=time.monotonic()+30
     attack=None
     while time.monotonic()<deadline:
@@ -70,7 +76,7 @@ def verify(device,folder,out,host,assets):
     (out/"artillery.log").write_text(events,encoding="utf8")
     device.save(before,out/"shot.ew4save")
     subprocess.run([str(host),"compare-world-command",str(assets),str(folder/"ordered.ew4save"),str(out/"shot.ew4save"),"attack","6797","6799"],check=True)
-    print("France: manufacture, actual AI rounds, in-transit and equipped Android views, restored state and displayed shot verified")
+    print("France: submitted artillery command, rendered projectile and impact, full result and both RNGs verified")
 
 
 def replay_arrival(folder,host,assets):
@@ -85,9 +91,16 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoints",type=Path)
     parser.add_argument("--device",nargs=5,metavar=("SERIAL","APK","OUTPUT","HEADLESS","ASSETS"))
+    parser.add_argument("--part",choices=("equipment","shot","all"),default="all")
     parser.add_argument("--replay",nargs=2,metavar=("HEADLESS","ASSETS"))
-    args=parser.parse_args();read_chain(args.checkpoints)
+    args=parser.parse_args()
+    if args.replay or args.part!="shot":read_chain(args.checkpoints)
     if args.replay: replay_arrival(args.checkpoints,*args.replay)
     if args.device:
         serial,apk,out,host,assets=args.device
-        device=SceneDevice(serial);device.prepare(Path(apk));verify(device,args.checkpoints,Path(out),Path(host),Path(assets))
+        device=SceneDevice(serial)
+        device.prepare(Path(apk))
+        inputs=(args.checkpoints,Path(out),Path(host),Path(assets))
+        if args.part!="shot":verify(device,*inputs)
+        if args.part=="all":device.adb("shell","input","keyevent","KEYCODE_BACK")
+        if args.part!="equipment":verify_shot(device,*inputs)

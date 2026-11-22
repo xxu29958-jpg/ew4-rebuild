@@ -14,7 +14,8 @@ python tools/check_game.py play --save /path/to/approaching.ew4save --apk "$APK"
 | 改动 | 入口 | 观察结果 |
 | --- | --- | --- |
 | 军械、物流 | `field-rules` | 用正常 AI 和玩家命令生成库存、发运、在途与装备快照。从第 4 回合冷读重放到第 5 回合，再比对整份存档。 |
-| 装备显示、炮击动作 | `field-view` | 直接打开到货前后存档，在军需页面读取状态。保存后冷启动一次，核对完整规则状态。另在射击前的局面提交一发炮击，检查实际弹道、命中事件和两路随机源。 |
+| 装备显示 | `field-view` | 直接打开到货前后存档，在军需页面读取状态。保存后冷启动一次，核对完整规则状态和两路随机源。 |
+| 炮击动作 | `python tests/field_delivery_scene.py CHECKPOINTS --part shot --device SERIAL APK OUT HOST_EXE ASSETS` | 只需射击前的 `ordered.ew4save`。向乌尔姆提交真实炮击，核对新绘制的弹道、命中、战果和两路随机源。 |
 | 各国单位、船舰、要塞 | `forces --countries chi hai --inspect 7 11 15` | 在同一海岸逐国取图，可点开指定兵种的真实详情页。选择需要的国家。 |
 | 战损、补员 | `losses` | 同一城镇的满编民兵、受控残部、按实际驻城规则补满的部队。在棋格上半部取样，检查人物轮廓消失及恢复。 |
 | 地形与城市 | `city` | 同一地形、镜头与城址，执行真实城市升级卡，对照前后的建筑和屋顶画面。 |
