@@ -2,6 +2,7 @@
 #include "rules/ai_allegiance.hpp"
 
 #include <algorithm>
+#include <map>
 #include <optional>
 #include <stdexcept>
 
@@ -33,6 +34,22 @@ bool can_afford_transport(const CombatCountrySnapshot& country, const AiStrategy
     // Original affordability with target -1: no general discount or food cost.
     return country.card_cooldowns[46] <= 0 && country.resources.money >= context.transport_money_price
         && country.resources.industry >= context.transport_industry_price && country.resources.food >= 0;
+}
+
+bool can_stage_march(const CombatSnapshot& board, std::optional<int> owner, int from, int to,
+                     PlatformRandom* random) {
+    const auto& tile = board.tiles[to];
+    if (tile.fire > 0 || tile.unit) return false;
+    if (!owner || !tile.country || tile.country == owner) return true;
+    const int group = board.countries.at(*owner).relationship_group;
+    if (group == 5 || board.countries.at(*tile.country).relationship_group != group) return true;
+    if (board.grid.distance(from,to) != 1) return false;
+    if (!tile.construction) return true;
+    const int type = tile.construction->type;
+    if (type >= 0 && type <= 3) return false;
+    // An actual stop may request the allied farm. A forecast cannot rely on
+    // the future permission roll or consume it ahead of a committed turn.
+    return type != 4 || (random && random->draw(100) <= 5);
 }
 
 // Regional fleet orders use the same sea passages and firing ranges as play.
@@ -109,6 +126,9 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
     if (navy) naval_reach = query_movement(position,definitions,source,{active_country,false,1000000});
     std::vector<AiCandidate> result;
     std::optional<std::vector<std::int32_t>> reachable_destinations;
+    const bool field_march = context.world_conquest && !navy && origin.terrain_id != 1;
+    std::vector<int> first_steps;
+    std::map<int,std::vector<std::int32_t>> onward_from;
     for (const auto& [country_id,country] : position.countries) {
         if (country.relationship_group == 4 || country.relationship_group == 5
             || country.relationship_group == active.relationship_group) continue;
@@ -161,22 +181,40 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
             reachable_destinations = query_movement(position, definitions, source, {active_country, true, -1}).destinations;
         }
         int landing = -1, nearest = 100000;
+        first_steps.clear();
         for (const int id : *reachable_destinations) {
-            const auto& tile = position.tiles.at(id);
-            if (tile.unit || tile.fire > 0) continue;
-            if (tile.country && origin.country && tile.country != origin.country
-                && position.countries.at(*tile.country).relationship_group == position.countries.at(*origin.country).relationship_group
-                && position.countries.at(*origin.country).relationship_group != 5) {
-                if (position.grid.distance(source,id) != 1) continue;
-                if (tile.construction) {
-                    if (tile.construction->type >= 0 && tile.construction->type <= 3) continue;
-                    if (tile.construction->type == 4 && random.draw(100) > 5) continue;
-                }
-            }
+            if (!can_stage_march(position,origin.country,source,id,&random)) continue;
             const int distance = position.grid.distance(best_target,id);
-            if (distance >= nearest || (unit.behavior == 2 && position.grid.distance(source,id) != 1)) continue;
+            if (unit.behavior == 2 && position.grid.distance(source,id) != 1) continue;
+            if (field_march) first_steps.push_back(id);
+            if (distance >= nearest) continue;
             nearest = distance;
             landing = id;
+        }
+        if (field_march && landing >= 0 && nearest >= target_distance) {
+            // A sideways march needs an onward landing closer than today's camp.
+            // Start a fresh movement search at the stop: fords and embarkation
+            // spend a turn even when the next hex is geographically close.
+            landing = -1;
+            nearest = target_distance;
+            for (int step : first_steps) {
+                auto [route,unknown] = onward_from.try_emplace(step);
+                if (unknown) {
+                    const auto onward = query_movement(position,definitions,step,unit,{active_country,true,-1});
+                    for (int end : onward.destinations) {
+                        if (!can_stage_march(position,active_country,step,end,nullptr)) continue;
+                        if (unit.behavior == 2 && position.grid.distance(step,end) != 1) continue;
+                        route->second.push_back(end);
+                    }
+                }
+                for (int end : route->second) {
+                    const int distance = position.grid.distance(best_target,end);
+                    if (distance < nearest) {
+                        nearest = distance;
+                        landing = step;
+                    }
+                }
+            }
         }
         if (landing == -1) continue;
         candidate.first = landing;
