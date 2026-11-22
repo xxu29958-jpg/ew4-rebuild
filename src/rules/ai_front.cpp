@@ -90,7 +90,7 @@ void assign_reserve(const CombatSnapshot& board, const CombatDefinitions& defs, 
             if (!unit.identity || origin.terrain_id==1 || std::int64_t{unit.strength}*2<unit.maximum_strength ||
                 distance>10 || board.grid.distance(force.tile,order.target)<=3 ||
                 (holding && force.tile!=city) || (force.tile==city && !holding) ||
-                (force.tile!=city && reserve_ai_garrison(board,defs,force.tile))) continue;
+                (force.tile!=city && reserve_ai_garrison(board,defs,force.tile,true))) continue;
             const int score=75+4*site.construction->level+(site.objective==1?24:0)+
                 (site.construction->capital_id>=0?22:0)+6*std::min(5,threat)-5*distance+(committed?30:0);
             if (score<=best) continue;

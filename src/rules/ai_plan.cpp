@@ -77,7 +77,7 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                     position.tiles.at(order.reserve_city).country==country;
                 const bool sailing=directing && unit && unit->identity &&
                     (unit->identity==order.expedition_ship || unit->identity==order.expedition_transport);
-                if (!city_holder && !reserve && !sailing && !reserve_ai_garrison(position, definitions, plan->source)) return plan;
+                if (!city_holder && !reserve && !sailing && !reserve_ai_garrison(position, definitions, plan->source,directing)) return plan;
             } else if (can_play_card(position, definitions, country, plan->card, plan->intermediate)) return plan;
         }
     }

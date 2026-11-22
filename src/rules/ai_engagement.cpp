@@ -42,7 +42,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     const auto& origin = position.tiles.at(source);
     const auto& unit = origin.unit.value();
     const auto& owner = position.countries.at(country);
-    const bool garrison=order && reserve_ai_garrison(position,definitions,source);
+    const bool garrison=order && reserve_ai_garrison(position,definitions,source,true);
     FrontOrder relief_order;
     const bool reserve = order && order->reserve_unit!=0 && order->reserve_unit==unit.identity &&
         order->reserve_city>=0 && position.tiles.at(order->reserve_city).country==country &&
@@ -114,7 +114,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     }
     const int initial_pressure = hostile_fire_lanes(position.grid, source, enemies);
     const int guard_value = std::max(covers_city ? 100 : 0,
-                                     threatened_objective(position, definitions, source));
+                                     threatened_objective(position, definitions, source, order != nullptr));
     const bool can_recover = wounded && owner.morale_pressure == 0 && !unit.attack_blocked && unit.fort_cooldown <= 0;
     const auto recovery = [&](int tile) {
         if (!can_recover || position.tiles[tile].fire > 0) return 0;
@@ -149,7 +149,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             if (!tile.country || hostile(owner.relationship_group, group))
                 position_gain = objective_value(tile);
             else if (tile.country == country)
-                position_gain = threatened_objective(position, definitions, landing);
+                position_gain = threatened_objective(position, definitions, landing, order != nullptr);
             position_gain -= guard_value;
             if (coastal) {
                 if (landing == coastal->destination) position_gain += 52;
