@@ -287,7 +287,7 @@ void test_rebuild_after_losing_field_army(const CombatDefinitions& defs) {
     }
 }
 
-void test_fleet_reacts_to_a_coastal_raid(const CombatDefinitions& defs) {
+void test_fleet_reacts_to_a_coastal_raid(const CombatDefinitions& defs, bool home_port) {
     constexpr int width=48, rows=14, anchorage=width+4;
     constexpr int city=12*width+42, raider=6*width+19, coast=2*width+19;
     auto game=two_country_field(width,rows,{anchorage,city});
@@ -302,6 +302,7 @@ void test_fleet_reacts_to_a_coastal_raid(const CombatDefinitions& defs) {
     board.tiles[city].construction=ConstructionSnapshot{0,2};
     station_unit(board,defs,0,raider,6);
     station_unit(board,defs,1,anchorage,15);
+    if (home_port) board.tiles[anchorage].construction=ConstructionSnapshot{3,3};
     const auto ship=board.tiles[anchorage].unit->identity;
     const int raider_strength=board.tiles[raider].unit->strength;
     begin_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
@@ -1216,7 +1217,8 @@ int main(int argc, char** argv) {
         test_isolated_coast(catalog.definitions);
         test_overseas_expedition(catalog.definitions,15);
         test_overseas_expedition(catalog.definitions,17);
-        test_fleet_reacts_to_a_coastal_raid(catalog.definitions);
+        test_fleet_reacts_to_a_coastal_raid(catalog.definitions,false);
+        test_fleet_reacts_to_a_coastal_raid(catalog.definitions,true);
         test_moving_fleet_objective(catalog.definitions);
         test_crowded_fleet_approach(catalog.definitions);
         test_interrupted_convoy(catalog.definitions);

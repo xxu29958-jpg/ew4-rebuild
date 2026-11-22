@@ -213,7 +213,14 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
         distance_limit = std::max(distance_limit,position.grid.distance(source,destination));
         // Leaving open water immediately releases its ownership. Sailing through
         // it can deliver an attack or a strategic move, but earns no capture.
-        if (world_conquest && tile.terrain_id == 1 && !tile.construction && tile.objective == 0) continue;
+        if (world_conquest && tile.terrain_id == 1 && tile.objective == 0) {
+            if (!tile.construction) continue;
+            // A healthy ship earns no territorial gain by re-entering its own
+            // quiet harbour. It may still use the harbour on an actual route.
+            if (tile.construction->type == 3 && tile.country == active_country &&
+                army.category == ArmyCategory::navy && unit.strength == unit.maximum_strength &&
+                ai_nearby_threat(position,definitions,destination,bounds) == 0) continue;
+        }
         const int difference = std::max(0,ai_tile_value(tile)-value);
         int score = land_score(position,source,destination,difference,false) - 25 * tile.fire;
         if (unit.strength < unit.maximum_strength && tile.construction) score += 10 * tile.construction->level;
