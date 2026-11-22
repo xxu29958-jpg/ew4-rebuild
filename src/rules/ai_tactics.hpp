@@ -47,7 +47,7 @@ int ai_attack_value(const CombatSnapshot& position, const CombatDefinitions& def
 // queries. Strategic movement requires the additional inputs in ai_strategy.hpp.
 std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position,
     const CombatDefinitions& definitions, int active_country, int source,
-    AiSearchBounds bounds, AiCategory category);
+    AiSearchBounds bounds, AiCategory category, bool world_conquest = false);
 AiPlan select_ai_candidate(const CombatSnapshot& position, int source,
                            std::span<const AiCandidate> candidates);
 

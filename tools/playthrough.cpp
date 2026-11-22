@@ -77,7 +77,7 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
             if (!execute_card_purchase(trial.position, defs, country, plan->card,
                                         plan->intermediate).purchased)
                 plan = plan_ai_unit(planning.position, defs, country, planning.bounds,
-                                    planning.platform_random);
+                                    planning.platform_random, policy == AiPolicy::enhanced && !planning.battle.command_centers.empty());
         }
         if (!plan) return finish({});
         if (prior_order && plan->new_front) *prior_order = *plan->new_front;

@@ -12,6 +12,7 @@ struct AiStrategyContext {
     int transport_availability;
     int transport_money_price;
     int transport_industry_price;
+    bool world_conquest = false;
 };
 
 std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& position,

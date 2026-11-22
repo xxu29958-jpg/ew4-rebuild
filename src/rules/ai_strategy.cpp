@@ -1,4 +1,5 @@
 #include "rules/ai_strategy.hpp"
+#include "rules/ai_allegiance.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -33,6 +34,53 @@ bool can_afford_transport(const CombatCountrySnapshot& country, const AiStrategy
     return country.card_cooldowns[46] <= 0 && country.resources.money >= context.transport_money_price
         && country.resources.industry >= context.transport_industry_price && country.resources.food >= 0;
 }
+
+// Regional fleet orders use the same sea passages and firing ranges as play.
+// The front planner has already had the opportunity to issue an expedition.
+std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                          int country, int source, AiSearchBounds bounds) {
+    const auto& origin = board.tiles[source];
+    const auto& unit = *origin.unit;
+    const auto& ship = defs.armies.at(unit.definition_index);
+    const auto& grid = board.grid;
+    const int group = board.countries.at(country).relationship_group;
+    std::vector<bool> station(board.tiles.size());
+    for (const auto& [other,nation] : board.countries) {
+        if (!hostile(group,nation.relationship_group)) continue;
+        for (int target : nation.territory_order) {
+            const auto& site = board.tiles[target];
+            if (!site.unit) {
+                if (site.terrain_id == 1 && (site.construction || site.objective)) station[target] = true;
+                continue;
+            }
+            const int row = target/grid.width, col = target%grid.width, radius = ship.maximum_range;
+            for (int y = std::max(bounds.top,row-radius); y <= std::min(bounds.bottom-1,row+radius); ++y) {
+                for (int dx = -radius; dx <= radius; ++dx) {
+                    int x = col + dx;
+                    if (grid.wrap_east_west) x = (x%grid.width + grid.width)%grid.width;
+                    if (x < bounds.left || x >= bounds.right) continue;
+                    const int tile = y*grid.width+x;
+                    if (board.tiles[tile].terrain_id != 1) continue;
+                    const int range = grid.distance(tile,target);
+                    if (range >= ship.minimum_range && range <= radius) station[tile] = true;
+                }
+            }
+        }
+    }
+    if (station[source] || std::none_of(station.begin(),station.end(),[](bool marked){return marked;})) return {};
+    const auto voyage = query_movement(board,defs,source,{country,true,static_cast<int>(board.tiles.size())});
+    const auto turn = query_movement(board,defs,source,{country,true,-1});
+    for (int destination : voyage.destinations) {
+        if (!station[destination] || board.tiles[destination].fire > 0) continue;
+        auto path = voyage.path_to(destination);
+        for (auto step = path.rbegin(); step != path.rend(); ++step) {
+            if (board.tiles[*step].fire > 0 || (unit.behavior == 2 && grid.distance(source,*step) != 1)) continue;
+            if (std::find(turn.destinations.begin(),turn.destinations.end(),*step) != turn.destinations.end())
+                return {{*step,-1,ai_tile_value(origin)+30}};
+        }
+    }
+    return {};
+}
 } // namespace
 
 std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& position,
@@ -46,6 +94,7 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
     const auto& army = definitions.armies.at(unit.definition_index);
     const auto& active = position.countries.at(active_country);
     const bool navy = army.category == ArmyCategory::navy;
+    if (context.world_conquest && navy) return naval_deployment(position,definitions,active_country,source,bounds);
     const int strength = ai_effective_strength(origin,definitions);
     const int threat = ai_nearby_threat(position,definitions,source,bounds);
     // The original shares this query buffer across threat, sea and transport
@@ -165,7 +214,7 @@ std::optional<AiPlan> plan_ai_unit(const CombatSnapshot& position,
     for (const auto category : request->categories) {
         auto generated = category == AiCategory::strategic_move
             ? query_ai_strategic_candidates(position,definitions,country,request->source,bounds,context,random)
-            : query_ai_candidates(position,definitions,country,request->source,bounds,category);
+            : query_ai_candidates(position,definitions,country,request->source,bounds,category,context.world_conquest);
         candidates.insert(candidates.end(),generated.begin(),generated.end());
     }
     return select_ai_candidate(position,request->source,candidates);
