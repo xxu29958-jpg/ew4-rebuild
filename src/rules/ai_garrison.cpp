@@ -1,11 +1,14 @@
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/ai_combat_forecast.hpp"
 #include "rules/battle_outcome.hpp"
+#include "rules/card_action.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/movement.hpp"
 #include "rules/trade.hpp"
 #include "rules/unit_turn.hpp"
 #include <algorithm>
+#include <tuple>
 
 namespace ew4::rules {
 
@@ -102,6 +105,28 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
     return guard;
 }
 
+static int relief_shelter(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                          int country, int city, AiSearchBounds bounds) {
+    const auto& holder = *position.tiles[city].unit;
+    const auto retreat = query_movement(position,definitions,city,{country,true,-1});
+    const int siege_pressure = ai_nearby_threat(position,definitions,city,bounds);
+    int best = 0;
+    int shelter = -1;
+    for (int tile : retreat.destinations) {
+        const auto& site = position.tiles[tile];
+        if (site.country != country || site.terrain_id == 1 || site.fire > 0) continue;
+        const int pressure = ai_nearby_threat(position,definitions,tile,bounds);
+        if (pressure >= siege_pressure) continue;
+        const int recovery = std::min(holder.maximum_strength-holder.strength,construction_supply(site,definitions));
+        const int value = siege_pressure - pressure + 2 * recovery;
+        if (value > best) {
+            best = value;
+            shelter = tile;
+        }
+    }
+    return shelter;
+}
+
 std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                            int country, int city, AiSearchBounds bounds, std::uint64_t assigned_reserve) {
     const auto& stronghold = position.tiles.at(city);
@@ -120,24 +145,80 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
     if (guard.relief < 0) return {};
     if (!holder) return AiPlan{-1,guard.relief,city,-1,AiPlanKind::move_or_wait};
 
-    const auto retreat = query_movement(position,definitions,city,{country,true,-1});
-    const int siege_pressure = ai_nearby_threat(position,definitions,city,bounds);
-    int best = 0;
-    int shelter = -1;
-    for (int tile : retreat.destinations) {
-        const auto& site = position.tiles[tile];
-        if (site.country != country || site.terrain_id == 1 || site.fire > 0) continue;
-        const int pressure = ai_nearby_threat(position,definitions,tile,bounds);
-        if (pressure >= siege_pressure) continue;
-        const int recovery = std::min(holder->maximum_strength-holder->strength,construction_supply(site,definitions));
-        const int value = siege_pressure - pressure + 2 * recovery;
-        if (value > best) {
-            best = value;
-            shelter = tile;
-        }
-    }
+    const int shelter = relief_shelter(position,definitions,country,city,bounds);
     if (shelter < 0) return {};
     return AiPlan{-1,city,shelter,-1,AiPlanKind::move_or_wait};
+}
+
+std::optional<AiPlan> mobilize_city_guard(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                         int country, int city, AiSearchBounds bounds) {
+    const auto& town = position.tiles.at(city);
+    if (!town.construction || town.construction->type != 0 || town.country != country ||
+        !enemy_can_enter(position,definitions,city)) return {};
+    const auto& holder = town.unit;
+    if (holder && (holder->movement <= 0 || holder->behavior < 0 || holder->behavior > 3 ||
+                   holder->behavior_round > 0 || holder->morale == -3 ||
+                   definitions.armies.at(holder->definition_index).category == ArmyCategory::fort)) return {};
+
+    // Model the next enemy response from its existing firing positions. An enemy that
+    // already fired this turn can attack again after refresh. A cooling fort cannot.
+    std::vector<int> enemies;
+    const auto group = position.countries.at(country).relationship_group;
+    for (const auto& [seat,nation] : position.countries) {
+        if (!hostile(group,nation.relationship_group)) continue;
+        for (int id : nation.territory_order) {
+            const auto& enemy = position.tiles[id].unit;
+            if (!enemy || enemy->morale == -3 || enemy->fort_cooldown > 1) continue;
+            const auto& army = definitions.armies.at(enemy->definition_index);
+            const int range = position.grid.distance(city,id);
+            if (range >= army.minimum_range && range <= army.maximum_range) enemies.push_back(id);
+        }
+    }
+    if (enemies.empty()) return {};
+    const int incumbent = garrison_survival_percent(position,definitions,city,enemies);
+    if (incumbent >= 50) return {};
+    const int shelter = holder ? relief_shelter(position,definitions,country,city,bounds) : -1;
+    if (holder && shelter < 0) return {};
+
+    // Price newly mustered units by actually recruiting on the prospective vacant
+    // city. A field formation that can reach it competes for the same post for free.
+    auto vacancy = position;
+    if (holder) std::swap(vacancy.tiles[city].unit,vacancy.tiles[shelter].unit);
+    const auto relief = assign_city_guard(position,definitions,country,city,true);
+    int best = incumbent;
+    std::optional<AiPlan> plan;
+    if (relief.relief >= 0) {
+        auto& field = vacancy.tiles[relief.relief].unit;
+        std::swap(field,vacancy.tiles[city].unit);
+        const int chance = garrison_survival_percent(vacancy,definitions,city,enemies);
+        std::swap(field,vacancy.tiles[city].unit);
+        if (chance >= 50) {
+            best = chance;
+            plan = AiPlan{-1, holder ? city : relief.relief, holder ? shelter : city, -1,AiPlanKind::move_or_wait};
+        }
+    }
+    if (best == 100) return plan;
+    // At equal odds prefer the cheaper defense. Once a formation survives every
+    // sample, dearer offers do not need another trial on the full game board.
+    std::vector<std::tuple<int,int,int>> offers;
+    for (const auto& [id,card] : definitions.cards) {
+        if (card.kind == CardKind::recruit && can_play_card(vacancy,definitions,country,id,city)) {
+            const auto cost = card_cost(definitions,id,&vacancy.tiles[city]);
+            offers.emplace_back(cost.money,cost.industry,id);
+        }
+    }
+    std::sort(offers.begin(),offers.end());
+    for (const auto& [money,industry,id] : offers) {
+        auto candidate = vacancy;
+        const auto purchase = execute_card_purchase(candidate,definitions,country,id,city);
+        if (!purchase.recruited) continue;
+        const int chance = garrison_survival_percent(candidate,definitions,city,enemies);
+        if (chance < 50 || chance <= best) continue;
+        best = chance;
+        plan = AiPlan{id,city,holder ? shelter : city,city,holder ? AiPlanKind::move_card : AiPlanKind::card};
+        if (best == 100) break;
+    }
+    return plan;
 }
 
 bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile, bool world_front) {

@@ -31,6 +31,27 @@ BattleRandom forecast_draws(int index) {
 
 } // namespace
 
+int garrison_survival_percent(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                              int city, const std::vector<int>& enemies) {
+    if (!position.tiles[city].unit) return 0;
+    std::vector<DamageExchangeInput> shots;
+    for (int enemy : enemies)
+        shots.push_back(resolve_damage_exchange(position, definitions, enemy, city));
+    int survived = 0;
+    for (int i = 0; i < forecast_samples; ++i) {
+        auto draws = forecast_draws(i);
+        int strength = position.tiles[city].unit->strength;
+        for (auto shot : shots) {
+            shot.defender.strength = strength;
+            const auto mode = preferred_ai_attack(shot);
+            strength -= calculate_damage(shot, draws, mode ? &*mode : nullptr).damage_to_defender;
+            if (strength <= 0) break;
+        }
+        survived += strength > 0;
+    }
+    return 100 * survived / forecast_samples;
+}
+
 // Count only a second unit of this country that can actually attack now.
 // Pick its best single follow-up, without spending its order or assuming allies
 // in another country's turn will cooperate.

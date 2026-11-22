@@ -48,6 +48,7 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
     }
     if (directing) {
         if (order.mission == FrontMission::defend) {
+            if (auto muster = mobilize_city_guard(position,definitions,country,order.target,bounds)) return muster;
             if (auto relief = relieve_besieged_city(position,definitions,country,order.target,bounds)) return relief;
         }
         // The named formation gets first entry into a besieged rear city.

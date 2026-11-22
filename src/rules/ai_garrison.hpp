@@ -18,6 +18,8 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
 std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                            int country, int city, AiSearchBounds bounds,
                                            std::uint64_t assigned_reserve = 0);
+std::optional<AiPlan> mobilize_city_guard(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                         int country, int city, AiSearchBounds bounds);
 bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile, bool world_front);
 
 } // namespace ew4::rules

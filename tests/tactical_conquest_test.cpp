@@ -964,6 +964,70 @@ void test_besieged_garrison_rotation(const CombatDefinitions& defs) {
     }
 }
 
+void test_mobilized_city_defense(const CombatDefinitions& defs) {
+    constexpr int width = 13, city = 3*width+6;
+    auto opening = two_country_field(width,7,{city});
+    auto& board = opening.position;
+    for (int tile=0; tile<board.grid.tile_count(); ++tile) {
+        board.tiles[tile].active = true;
+        board.tiles[tile].movement_cost = 1;
+        change_territory_owner(board,tile,tile%width<6 ? 0 : 1);
+    }
+    board.tiles[city].construction = ConstructionSnapshot{0,4};
+    board.tiles[city].objective = 1;
+    station_unit(board,defs,0,city-1,1);
+    station_unit(board,defs,0,city-width,6);
+    station_unit(board,defs,1,city,0);
+    board.tiles[city].unit->behavior = 3;
+    opening.turn.current_country = 1;
+    begin_battle_turn(board,defs,opening.battle,opening.turn,opening.battle_random);
+    acknowledge(opening,defs);
+    board.tiles[city].unit->strength = 20;
+    const auto original = board.tiles[city].unit->identity;
+
+    for (bool funded : {false,true}) {
+        auto game = opening;
+        game.position.countries.at(1).resources = {funded ? 200 : 0,65,300};
+        int shelter = -1;
+        bool recruited = false;
+        for (int step=0; game.turn.current_country==1 && !game.battle.player_won; ++step) {
+            expect(step<100,"The defense did not return control to the attacking player");
+            if (game.turn.prompt!=TurnPrompt::none) { acknowledge(game,defs); continue; }
+            const auto funds = game.position.countries.at(1).resources;
+            const auto tick = runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+            if (!tick.action) continue;
+            const auto& action = tick.action->command;
+            if (action.kind==AiCommandKind::move && action.source==city) {
+                expect(funded && shelter<0,"City holder withdrew without funding or withdrew twice");
+                shelter = action.target;
+                expect(game.position.tiles[shelter].unit->identity==original && !game.position.tiles[city].unit,
+                       "The old garrison did not reach shelter before recruitment");
+                const auto bytes = persistence::encode_game_save(game,2,defs);
+                game = persistence::decode_game_save(bytes,game.content_id,defs).state;
+            }
+            if (action.kind==AiCommandKind::card && action.target==city && game.position.tiles[city].unit) {
+                expect(shelter>=0 && !recruited,"Muster did not follow a single settled withdrawal");
+                const auto cost = card_cost(defs,action.card,&game.position.tiles[city]);
+                const auto& balance = game.position.countries.at(1).resources;
+                expect(funds.money-balance.money==cost.money && funds.industry-balance.industry==cost.industry &&
+                       game.position.tiles[city].unit->identity!=original,"Muster charged incorrectly after restore");
+                recruited = true;
+            }
+        }
+        expect(funded==recruited,"The funded and unfunded defenses made the same purchase");
+        acknowledge(game,defs);
+        for (int attacker : {city-1,city-width}) {
+            if (game.position.tiles[city].unit && attack_range_allows(game.position,defs,attacker,attacker,city))
+                fire(game,defs,attacker,city);
+        }
+        std::cout << (funded ? "Mobilized" : "Unfunded") << " city after the player's volley: "
+                  << (game.position.tiles[city].unit ? game.position.tiles[city].unit->strength : 0)
+                  << " strength, withdrawal tile " << shelter << '\n';
+        expect(game.position.tiles[city].unit.has_value()==funded,
+               "The payable relief must change whether a defender survives the player's attack");
+    }
+}
+
 void test_qing_investment(runtime::GameState opening, const CombatDefinitions& defs) {
     constexpr int qing = 11, guangzhou = 19410;
     acknowledge(opening,defs);
@@ -1456,6 +1520,7 @@ int main(int argc, char** argv) {
         test_national_investment(catalog.definitions);
         test_specialist_equipment(catalog.definitions);
         test_besieged_garrison_rotation(catalog.definitions);
+        test_mobilized_city_defense(catalog.definitions);
         test_rebuild_after_losing_field_army(catalog.definitions);
         test_rebuild_from_last_port(catalog.definitions);
         if (field_only) return 0;
