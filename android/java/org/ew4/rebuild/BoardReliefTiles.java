@@ -12,6 +12,7 @@ final class BoardReliefTiles {
     private final String directory;
     private final int width, height, step;
     private final float unit;
+    private final Bitmap landMask;
     private final Paint ink = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final LruCache<String,Bitmap> cache = new LruCache<String,Bitmap>(20*1024*1024) {
         @Override protected int sizeOf(String key, Bitmap image) { return image.getByteCount(); }
@@ -32,6 +33,14 @@ final class BoardReliefTiles {
             step = index.getInt("step");
             unit = (float)index.getDouble("worldPerPixel");
         } catch (JSONException failure) { throw new IOException("无效的战场地貌图",failure); }
+        try(InputStream source=assets.open(directory+"land-mask.png")){
+            BitmapFactory.Options options=new BitmapFactory.Options();
+            if(width*unit>9000)options.inSampleSize=2;
+            Bitmap image=BitmapFactory.decodeStream(source,null,options);
+            if(image==null)throw new IOException("无法读取陆地边缘 "+directory);
+            landMask=image.extractAlpha();
+            image.recycle();
+        }
     }
 
     private JSONObject structureAnchors;
@@ -45,18 +54,7 @@ final class BoardReliefTiles {
         return structureAnchors.optJSONArray(Integer.toString(tile));
     }
 
-    private Bitmap landMask;
     void mask(Canvas canvas,Paint composite) throws IOException {
-        if(landMask==null) {
-            try(InputStream source=assets.open(directory+"land-mask.png")){
-                BitmapFactory.Options options=new BitmapFactory.Options();
-                if(width*unit>9000)options.inSampleSize=2;
-                Bitmap image=BitmapFactory.decodeStream(source,null,options);
-                if(image==null)throw new IOException("无法读取陆地边缘 "+directory);
-                landMask=image.extractAlpha();
-                image.recycle();
-            }
-        }
         canvas.drawBitmap(landMask,null,new RectF(-64,-90,-64+width*unit,-90+height*unit),composite);
     }
     private Bitmap reliefTile(int x, int y) throws IOException {

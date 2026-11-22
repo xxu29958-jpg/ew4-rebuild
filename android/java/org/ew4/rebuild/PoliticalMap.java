@@ -42,17 +42,20 @@ final class PoliticalMap {
     private final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final Paint cut=new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Path hex=new Path();
-    void wash(Canvas canvas,Map<Integer,int[]> tiles,int width,Rect clip,BoardReliefTiles relief) throws java.io.IOException {
+    void wash(Canvas canvas,Iterable<int[]> visible,int width,Rect clip,BoardReliefTiles relief) throws java.io.IOException {
         Path[] regions=new Path[countries.length+1];
-        for(int[] t:tiles.values()){
+        RectF extent=new RectF();
+        for(int[] t:visible){
             if(t[1]==1)continue;
             float x=BattlefieldArt.worldX(t[0],width),y=BattlefieldArt.worldY(t[0],width);
             if(!clip.intersects((int)x-32,(int)y-36,(int)x+32,(int)y+36))continue;
+            extent.union(x-40,y-44,x+40,y+44);
             int key=t[2]+1;
             if(regions[key]==null)regions[key]=new Path();
             BattlefieldBackground.tileShape(hex,x,y);regions[key].addPath(hex);
         }
-        int layer=canvas.saveLayer(clip.left,clip.top,clip.right,clip.bottom,null);
+        if (extent.isEmpty()) return;
+        int layer=canvas.saveLayer(extent,null);
         for(int i=0;i<regions.length;i++)if(regions[i]!=null){
             pen.setColor(nation(i-1).color);pen.setAlpha(i==0?2:28);
             canvas.drawPath(regions[i],pen);
@@ -60,9 +63,9 @@ final class PoliticalMap {
         cut.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));relief.mask(canvas,cut);
         canvas.restoreToCount(layer);
     }
-    void titles(Canvas canvas,Map<Integer,int[]> tiles,int width,float ox,float oy,float radius,int w,int h) {
+    void titles(Canvas canvas,Map<Integer,int[]> tiles,Iterable<int[]> visible,int width,float ox,float oy,float radius,int w,int h) {
         int[] best=new int[countries.length];double[] score=new double[best.length];Arrays.fill(best,-1);
-        for(int[] t:tiles.values()){
+        for(int[] t:visible){
             int owner=t[2];if(owner<0||t[1]==1||t[4]>=0||t[9]>=0)continue;
             int id=t[0];float x=ox+BattlefieldArt.worldX(id,width)*radius/36,y=oy+BattlefieldArt.worldY(id,width)*radius/36;
             if(x<w*.08||x>w*.91||y<h*.16||y>h*.87)continue;

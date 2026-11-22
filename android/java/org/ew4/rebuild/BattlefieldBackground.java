@@ -1,7 +1,10 @@
 package org.ew4.rebuild;
 
 import android.graphics.*;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import org.json.JSONObject;
 
 final class BattlefieldBackground {
@@ -13,18 +16,38 @@ final class BattlefieldBackground {
     }
     private Bitmap background, areaLabels;
     private boolean dirty = true;
+    private boolean labelsDirty;
     private final Rect cachedWorldBounds = new Rect();
     private float backgroundX, backgroundY, backgroundRadius, drawX, drawY;
     private int padX,padY;
 
     boolean hasTerrain() { return background != null; }
     void invalidate() { dirty = true; }
-    void invalidateFieldTile(int id, int width) {
+    void invalidateLabels() { labelsDirty = true; }
+    void invalidateFieldTile(int id, int width, boolean terrainChanged) {
         // The cache includes camera overscan. Border strokes and title placement
         // also read nearby hexes. City anchors and names invalidate independently.
         if (dirty) return;
         int x = (int)BattlefieldArt.worldX(id,width), y = (int)BattlefieldArt.worldY(id,width);
-        if (cachedWorldBounds.intersects(x-150,y-150,x+150,y+150)) dirty = true;
+        if (cachedWorldBounds.intersects(x-150,y-150,x+150,y+150)) {
+            if (terrainChanged) dirty = true;
+            else labelsDirty = true;
+        }
+    }
+
+    // Preserve the board's paint order, including the overscan used while the camera pans.
+    // Read current rows each time because a display delta replaces the tile's array.
+    private static List<int[]> visibleTiles(NavigableMap<Integer,int[]> tiles,int width,Rect clip) {
+        List<int[]> visible=new ArrayList<>();
+        int firstRow=Math.max(0,Math.floorDiv(clip.top-150,54)+1);
+        int lastRow=Math.min(tiles.lastKey()/width,Math.floorDiv(clip.bottom+150,54)+1);
+        for (int row=firstRow;row<=lastRow;row++) {
+            int shift=(row&1)==0 ? 32 : 0;
+            int left=Math.max(0,Math.floorDiv(clip.left-150+shift,64));
+            int right=Math.min(width-1,Math.floorDiv(clip.right+150+shift,64));
+            if (left<=right) visible.addAll(tiles.subMap(row*width+left,true,row*width+right,true).values());
+        }
+        return visible;
     }
     void drawTerrain(Canvas canvas) { canvas.drawBitmap(background, drawX, drawY, null); }
     void drawLabels(Canvas canvas) { canvas.drawBitmap(areaLabels, drawX, drawY, null); }
@@ -52,10 +75,10 @@ final class BattlefieldBackground {
         path.moveTo(x+DX[side],y+DY[side]);
         path.lineTo(x+DX[side+1],y+DY[side+1]);
     }
-    private void boundaries(Canvas c,Map<Integer,int[]> tiles,int width,Rect clip,
+    private void boundaries(Canvas c,Map<Integer,int[]> tiles,List<int[]> visible,int width,Rect clip,
                             PoliticalMap countries,float zoom,boolean grid,boolean borders,Paint pen) throws Exception {
         float fade=Math.max(0,Math.min(1,(zoom-.42f)/.71f));
-        for(int[] t:tiles.values()) {
+        for(int[] t:visible) {
             int id=t[0];
             float x=BattlefieldArt.worldX(id,width),y=BattlefieldArt.worldY(id,width);
             if(x<clip.left-34 || x>clip.right+34 || y<clip.top-38 || y>clip.bottom+38)continue;
@@ -95,7 +118,7 @@ final class BattlefieldBackground {
     }
 
     void prepare(int viewWidth, int viewHeight, int width, float offsetX, float offsetY, float radius,
-                 BattlefieldArt art, Map<Integer, int[]> tiles, String session, JSONObject visualCountries,
+                 BattlefieldArt art, NavigableMap<Integer, int[]> tiles, String session, JSONObject visualCountries,
                  JSONObject areaNames, boolean showGrid, Paint paint, Path hex) throws Exception {
         padX=Math.min(viewWidth/4,560);padY=Math.min(viewHeight/5,240);
         int fullWidth=viewWidth+2*padX,fullHeight=viewHeight+2*padY;
@@ -105,7 +128,13 @@ final class BattlefieldBackground {
             dirty=true;
         }
         drawX=offsetX-backgroundX-padX; drawY=offsetY-backgroundY-padY;
-        if(!dirty && backgroundRadius==radius && Math.abs(drawX+padX)<=padX && Math.abs(drawY+padY)<=padY)return;
+        if(!dirty && backgroundRadius==radius && Math.abs(drawX+padX)<=padX && Math.abs(drawY+padY)<=padY) {
+            if (labelsDirty) {
+                drawLabels(art,areaNames,tiles,visibleTiles(tiles,width,cachedWorldBounds),width,
+                           backgroundX+padX,backgroundY+padY,radius,viewWidth,viewHeight);
+            }
+            return;
+        }
         backgroundX=offsetX;backgroundY=offsetY;backgroundRadius=radius;
         drawX=-padX;drawY=-padY;offsetX+=padX;offsetY+=padY;
         Canvas canvas = new Canvas(background);
@@ -113,28 +142,41 @@ final class BattlefieldBackground {
         canvas.translate(offsetX, offsetY);
         canvas.scale(radius / 36, radius / 36);
         Rect clip = canvas.getClipBounds();
+        List<int[]> visible=visibleTiles(tiles,width,clip);
         paint.setStyle(Paint.Style.FILL);
         paint.setAntiAlias(false);
-        boolean tacticalOcean = art.tacticalOcean(width);
         art.drawLandscape(canvas,width);
         paint.setShader(null);
         paint.setAntiAlias(true);
         float zoom=radius/(36*Math.min(viewWidth/640f,viewHeight/320f));
         PoliticalMap countries=art.politics(session);
-        art.washTerritory(canvas,tiles,width,clip,countries);
-        if (showGrid) boundaries(canvas,tiles,width,clip,countries,zoom,true,false,paint);
-        int borderLayer=canvas.saveLayer(clip.left,clip.top,clip.right,clip.bottom,null);
-        boundaries(canvas,tiles,width,clip,countries,zoom,false,true,paint);
-        Paint coastMask=new Paint(Paint.FILTER_BITMAP_FLAG);
-        coastMask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-        art.clipToLand(canvas,coastMask);
-        canvas.restoreToCount(borderLayer);
+        art.washTerritory(canvas,visible,width,clip,countries);
+        if (showGrid) boundaries(canvas,tiles,visible,width,clip,countries,zoom,true,false,paint);
+        RectF borders=new RectF();
+        for (int[] tile : visible) {
+            if (tile[1]==1) continue;
+            for (int side=0;side<6;side++) {
+                int[] other=tiles.get(neighbor(tile[0],side,width));
+                if (other==null || other[1]==1 || other[2]==tile[2]) continue;
+                float x=BattlefieldArt.worldX(tile[0],width), y=BattlefieldArt.worldY(tile[0],width);
+                borders.union(x-40,y-44,x+40,y+44);
+                break;
+            }
+        }
+        if (!borders.isEmpty()) {
+            int borderLayer=canvas.saveLayer(borders,null);
+            boundaries(canvas,tiles,visible,width,clip,countries,zoom,false,true,paint);
+            Paint coastMask=new Paint(Paint.FILTER_BITMAP_FLAG);
+            coastMask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+            art.clipToLand(canvas,coastMask);
+            canvas.restoreToCount(borderLayer);
+        }
         int titles=canvas.save();
         canvas.translate(-offsetX*36/radius,-offsetY*36/radius);
         canvas.scale(36/radius,36/radius);canvas.translate(padX,padY);
-        countries.titles(canvas,tiles,width,offsetX-padX,offsetY-padY,radius,viewWidth,viewHeight);
+        countries.titles(canvas,tiles,visible,width,offsetX-padX,offsetY-padY,radius,viewWidth,viewHeight);
         canvas.restoreToCount(titles);
-        for (int[] tile : tiles.values()) {
+        for (int[] tile : visible) {
             if (tile[1] == 1) continue;
             float x = BattlefieldArt.worldX(tile[0],width), y = BattlefieldArt.worldY(tile[0],width);
             if (!clip.intersects((int)x-66,(int)y-80,(int)x+66,(int)y+64)) continue;
@@ -145,47 +187,52 @@ final class BattlefieldBackground {
             canvas.restoreToCount(save);
         }
         art.drawCrossings(canvas,width,session);
-        for (int[] t : tiles.values()) {
+        for (int[] t : visible) {
+            if (t[9]<0) continue;
             float px = BattlefieldArt.worldX(t[0], width), py = BattlefieldArt.worldY(t[0], width);
             if (px < clip.left - 150 || px > clip.right + 150 || py < clip.top - 150 || py > clip.bottom + 150)
                 continue;
             int tileSave = canvas.save();
             canvas.translate(px, py);
-            if(t[9]>=0) {
-                org.json.JSONArray shore = art.structureAnchor(t[0]);
-                int dx=0,dy=0;
-                if (shore != null) {
-                    dx = shore.getInt(0);
-                    dy = shore.getInt(1);
-                    if (t[9] == 3) art.furniture.mooring(canvas,dx,dy);
-                    canvas.translate(dx,dy);
-                }
-                int tier=FieldFurniture.tier(t);
-                float scale=tier==3?.94f:tier==2?.87f:.76f;
-                if(t[9]!=0 && t[9]!=3)scale=.86f;
-                art.settlement(canvas,t,session,width,px+dx,py+dy,scale,dx,dy);
-                String nation=art.countryFlag(session,t[2],visualCountries.optString(Integer.toString(t[2]),""));
-                if(!nation.isEmpty() && t[2]>=0) {
-                    if(tier==1 || (tier==2 && zoom<.82f)) {
-                        if (t[9] == 0 || t[9] == 3) art.furniture.ownershipSeal(canvas,countries.nation(t[2]).color);
-                    } else {
-                        // Plant the pole at the outer wall of the printed block.
-                        canvas.translate((tier==3?-35:-25)*scale,2*scale);
-                        float flagScale=tier==3?.63f:.45f;
-                        canvas.scale(flagScale,flagScale);
-                        art.sprite(canvas,"buildings","flagpole.png",0,-20);
-                        art.fieldStandard(canvas,nation);
-                    }
+            org.json.JSONArray shore = art.structureAnchor(t[0]);
+            int dx=0,dy=0;
+            if (shore != null) {
+                dx = shore.getInt(0);
+                dy = shore.getInt(1);
+                if (t[9] == 3) art.furniture.mooring(canvas,dx,dy);
+                canvas.translate(dx,dy);
+            }
+            int tier=FieldFurniture.tier(t);
+            float scale=tier==3?.94f:tier==2?.87f:.76f;
+            if(t[9]!=0 && t[9]!=3)scale=.86f;
+            art.settlement(canvas,t,session,width,px+dx,py+dy,scale,dx,dy);
+            String nation=art.countryFlag(session,t[2],visualCountries.optString(Integer.toString(t[2]),""));
+            if(!nation.isEmpty() && t[2]>=0) {
+                if(tier==1 || (tier==2 && zoom<.82f)) {
+                    if (t[9] == 0 || t[9] == 3) art.furniture.ownershipSeal(canvas,countries.nation(t[2]).color);
+                } else {
+                    // Plant the pole at the outer wall of the printed block.
+                    canvas.translate((tier==3?-35:-25)*scale,2*scale);
+                    float flagScale=tier==3?.63f:.45f;
+                    canvas.scale(flagScale,flagScale);
+                    art.sprite(canvas,"buildings","flagpole.png",0,-20);
+                    art.fieldStandard(canvas,nation);
                 }
             }
             canvas.restoreToCount(tileSave);
         }
-        // Labels stay at the source font size while their map anchors move
-        // and zoom. Cache this separate overlay with the camera/background.
+        drawLabels(art,areaNames,tiles,visible,width,offsetX,offsetY,radius,viewWidth,viewHeight);
+        cachedWorldBounds.set(clip);
+        dirty = false;
+    }
+
+    private void drawLabels(BattlefieldArt art,JSONObject areaNames,Map<Integer,int[]> tiles,List<int[]> visible,
+                            int width,float offsetX,float offsetY,float radius,int viewWidth,int viewHeight) throws Exception {
         areaLabels.eraseColor(Color.TRANSPARENT);
         Canvas labelCanvas = new Canvas(areaLabels);
-        if (tacticalOcean) {
-            WorldCityLabels.draw(labelCanvas,art,areaNames,tiles,width,offsetX,offsetY,radius,viewHeight,zoom);
+        if (art.tacticalOcean(width)) {
+            float zoom=radius/(36*Math.min(viewWidth/640f,viewHeight/320f));
+            WorldCityLabels.draw(labelCanvas,art,areaNames,tiles,visible,width,offsetX,offsetY,radius,viewHeight,zoom);
         } else {
             for (int id : tiles.keySet()) {
                 String name = areaNames.optString(Integer.toString(id));
@@ -196,7 +243,7 @@ final class BattlefieldBackground {
                 float labelX = offsetX + (BattlefieldArt.worldX(id,width)+dx)*radius/36;
                 float labelY = offsetY + (BattlefieldArt.worldY(id,width)+dy+32)*radius/36;
                 float size = Math.max(13,Math.min(viewHeight/37f,radius*.62f));
-                if(labelX < -radius || labelX > fullWidth+radius || labelY < -size || labelY > fullHeight+size)continue;
+                if(labelX < -radius || labelX > areaLabels.getWidth()+radius || labelY < -size || labelY > areaLabels.getHeight()+size)continue;
                 cityType.setTextSize(size);
                 cityType.setStyle(Paint.Style.STROKE);cityType.setStrokeWidth(size*.17f);cityType.setColor(0xff493e32);
                 labelCanvas.drawText(name,labelX,labelY,cityType);
@@ -204,7 +251,6 @@ final class BattlefieldBackground {
                 labelCanvas.drawText(name,labelX,labelY,cityType);
             }
         }
-        cachedWorldBounds.set(clip);
-        dirty = false;
+        labelsDirty = false;
     }
 }

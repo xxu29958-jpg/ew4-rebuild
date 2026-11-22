@@ -281,8 +281,8 @@ final class BattlefieldArt {
         canvas.restoreToCount(layer);
     }
 
-    void washTerritory(Canvas c,Map<Integer,int[]> tiles,int width,Rect clip,PoliticalMap countries) throws IOException {
-        countries.wash(c,tiles,width,clip,physicalMap);
+    void washTerritory(Canvas c,Iterable<int[]> visible,int width,Rect clip,PoliticalMap countries) throws IOException {
+        countries.wash(c,visible,width,clip,physicalMap);
     }
     String countryFlag(String session, int country, String fallback) throws JSONException {
         JSONArray flags = catalog.getJSONObject("countryFlags").optJSONArray(scenario(session));
