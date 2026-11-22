@@ -60,6 +60,9 @@ def run(executable, assets, directory):
     subprocess.run([*replay,"--before-step","1",opening],check=True)
     if (opening/"checkpoint.ew4save").read_bytes() != (directory/"initial.ew4save").read_bytes():
         raise AssertionError("Starting from step one changed the saved game")
+    view = directory/"havana-view"
+    subprocess.run([executable,"focus-checkpoint",assets,directory/"final.ew4save",str(havana),view],check=True)
+    subprocess.run([executable,"compare-world-saves",assets,directory/"final.ew4save",view/"checkpoint.ew4save","--camera-copy"],check=True)
     trace = directory/"commands.tsv"
     lines = trace.read_text().splitlines()
     for i, line in enumerate(lines[1:],1):

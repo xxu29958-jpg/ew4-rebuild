@@ -11,6 +11,8 @@ python tools/check_game.py losses --assets "$ASSETS" --host "$HOST" --out review
 python tools/check_game.py play --save /path/to/approaching.ew4save --apk "$APK" --serial emulator-5554 --out review
 ```
 
+观察特定部队时，可以直接在合法存档的当前回合定位镜头。以下令前的清军存档为例，先运行 `ew4-playthrough focus-checkpoint ASSETS r108.ew4save 2953 view-r108`，再将 `view-r108/checkpoint.ew4save` 传给上面的 `play --save`。输入可以是玩家或 AI 的回合。工具复制原局面、命令队列、随机状态、存档代次与缩放，在新目录中保存指定格的镜头。
+
 | 改动 | 入口 | 观察结果 |
 | --- | --- | --- |
 | 军械、物流 | `field-rules` | 用正常 AI 和玩家命令生成库存、发运、在途与装备快照。从第 4 回合冷读重放到第 5 回合，再比对整份存档。 |
@@ -60,6 +62,7 @@ gh workflow run delivery.yml --ref main -f candidate=candidate-<源码提交> -f
 ```powershell
 $env:TEMP = 'D:/Codex-EW4/20261110/runtime51/temp'
 $env:TMP = $env:TEMP
+$env:PYTHONPATH = 'D:/Codex-EW4/20261110/player-decisions-20261121/recovery-production-20261122/build-packages;D:/Codex-EW4/20261110/world-historical-cities-20261119/vector-tools'
 & 'D:/Codex-EW4/art-isolation-20261111/venv/Scripts/python.exe' tools/build_android.py `
   --assets ../../work/ew4-analysis/phone-20261110-01/assets `
   --catalog 'D:/Codex-EW4/20261110/runtime93/build-v4/assets/combat-catalog.txt' `

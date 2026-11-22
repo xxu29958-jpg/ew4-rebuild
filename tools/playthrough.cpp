@@ -428,6 +428,12 @@ void replay_observation(const fs::path& assets, content::CombatCatalog& catalog,
 }
 } // namespace
 
+static persistence::BattleViewport camera_at(const HexGrid& grid,int tile,float scale=1) {
+    grid.require_tile(tile);
+    const int row=tile/grid.width;
+    return {float((tile%grid.width)*64-(row%2==0 ? 32 : 0)),float((row-1)*54),scale};
+}
+
 // A scene is a sequence of real player commands. Only the camera and the
 // checkpoint names are presentation data. Other nations play their normal AI.
 static void replay_world_scene(runtime::GameState game,const content::CombatCatalog& catalog,
@@ -465,8 +471,7 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
                 if (!(words>>name>>tile>>depot) || name.empty() || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-")!=std::string::npos)
                     throw std::runtime_error("Expected frame NAME TILE DEPOT");
                 const auto& cell=game.position.tiles.at(tile);
-                const int width=game.position.grid.width;
-                persistence::BattleViewport camera{float((tile%width)*64-((tile/width)%2==0 ? 32 : 0)),float((tile/width-1)*54),1};
+                const auto camera=camera_at(game.position.grid,tile);
                 const auto path=output/(name+".ew4save");
                 require(!fs::exists(path),"Choose a fresh scene output directory");
                 tools::write_checkpoint(path,game,defs,camera);
@@ -504,6 +509,18 @@ int main(int argc, char **argv) {
         const fs::path assets = argv[2];
         std::istringstream input(text(assets / "combat-catalog.txt"));
         auto catalog = content::read_combat_catalog(input);
+        if (mode=="focus-checkpoint") {
+            require(argc==6,"focus-checkpoint ASSETS SAVED-GAME TILE NEW-DIRECTORY");
+            const auto source=persistence::decode_game_save(tools::read_file(argv[3]),text(assets/"content-id.txt"),catalog.definitions);
+            std::size_t parsed=0;
+            const int tile=std::stoi(argv[4],&parsed);
+            require(parsed==std::string_view(argv[4]).size(),"Invalid camera tile");
+            const auto camera=camera_at(source.state.position.grid,tile,source.viewport ? source.viewport->scale : 1);
+            const fs::path output=argv[5];
+            require(fs::create_directory(output),"Choose a fresh checkpoint output directory");
+            tools::write_checkpoint(output/"checkpoint.ew4save",source.state,catalog.definitions,camera,source.generation);
+            return 0;
+        }
         if (mode=="world-scene") {
             require(argc==7,"world-scene ASSETS SEAT SEED COMMANDS OUTPUT");
             const auto seat=std::stoi(argv[3]);
@@ -527,11 +544,16 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (mode == "compare-world-saves") {
-            require(argc == 5,"compare-world-saves assets before.ew4save after.ew4save");
+            const bool camera_copy=argc==6 && std::string_view(argv[5])=="--camera-copy";
+            require(argc == 5 || camera_copy,"compare-world-saves assets before.ew4save after.ew4save [--camera-copy]");
             const auto pack = text(assets/"content-id.txt");
             const auto before = persistence::decode_game_save(tools::read_file(argv[3]),pack,catalog.definitions);
             const auto after = persistence::decode_game_save(tools::read_file(argv[4]),pack,catalog.definitions);
-            require(after.generation > before.generation,"Expected a newly written resume generation");
+            if (camera_copy) {
+                require(after.generation==before.generation && after.viewport &&
+                        after.viewport->scale==(before.viewport ? before.viewport->scale : 1),
+                        "Camera copy lost its generation, viewport or zoom");
+            } else require(after.generation > before.generation,"Expected a newly written resume generation");
             require(before.state == after.state,"World state, pending command or random stream changed on resume");
             std::cout << "Restored board, resources, theater orders, command queue and both random streams match\n";
             return 0;

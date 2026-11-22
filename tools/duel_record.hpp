@@ -48,8 +48,9 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
 
 inline void write_checkpoint(const std::filesystem::path& path, const runtime::GameState& game,
                              const rules::CombatDefinitions& defs,
-                             const std::optional<persistence::BattleViewport>& viewport={}) {
-    const auto data = persistence::encode_game_save(game,1,defs,viewport);
+                             const std::optional<persistence::BattleViewport>& viewport={},
+                             std::uint64_t generation=1) {
+    const auto data = persistence::encode_game_save(game,generation,defs,viewport);
     std::ofstream file;
     file.exceptions(std::ios::badbit | std::ios::failbit);
     file.open(path,std::ios::binary);
