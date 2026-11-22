@@ -71,11 +71,18 @@ class SceneDevice:
         raise RuntimeError(f"Unopened preview {slot} after {launch!r}; recent native events: {log[-2400:]}")
 
     def window(self):
-        raw=self.adb("exec-out","uiautomator","dump","/dev/tty")
-        start,end=raw.find(b"<?xml"),raw.find(b"</hierarchy>")
-        if start<0 or end<start: raise RuntimeError("Android did not return the current view tree")
-        nodes=ET.fromstring(raw[start:end+len(b"</hierarchy>")]).iter("node")
-        return [(n.get("content-desc") or n.get("text") or "",n) for n in nodes if n.get("package")==PACKAGE]
+        # Window focus can change while accessibility attaches to a newly
+        # opened dialog. Retry only an unavailable capture, never a game action.
+        errors=[]
+        for attempt in range(3):
+            raw=self.adb("exec-out","uiautomator","dump","/dev/tty")
+            start,end=raw.find(b"<?xml"),raw.find(b"</hierarchy>")
+            if start>=0 and end>=start:
+                nodes=ET.fromstring(raw[start:end+len(b"</hierarchy>")]).iter("node")
+                return [(n.get("content-desc") or n.get("text") or "",n) for n in nodes if n.get("package")==PACKAGE]
+            errors.append(raw[-400:].decode(errors="replace") or "<empty capture>")
+            if attempt<2:time.sleep(.25)
+        raise RuntimeError(f"Android returned no complete view tree: {errors}")
 
     def control(self, prefix, controls=None):
         if controls is None: controls=self.window()
