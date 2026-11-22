@@ -71,6 +71,10 @@ final class CampaignForces {
         if (type>=6 && type<=8) return 1+grade;
         return 1;
     }
+    static int visibleCount(int type,int grade,int strength,int maximum) {
+        int full=count(type,grade);
+        return maximum>0 ? Math.max(1,Math.min(full,(int)Math.ceil((double)full*strength/maximum))) : full;
+    }
     private static float x(int type,int i,int count) {
         if (type<5) return (i%3-1)*(type==2 ? 16 : 13)+(count>3 ? 5*(i/3)-2 : 0);
         return (i-(count-1)*.5f)*16;
@@ -117,12 +121,12 @@ final class CampaignForces {
         int saved=canvas.save();
         canvas.translate(box.centerX(),box.centerY()); canvas.scale(fit,fit);
         canvas.translate(-(left+right)*.5f,-(top+bottom)*.5f);
-        draw(canvas,type,grade,true,"ready",0);
+        draw(canvas,type,grade,count,true,"ready",0);
         canvas.restoreToCount(saved);
     }
 
-    void gunfire(PointF point,int type,int grade,boolean right,int file) {
-        Frame f=action[type]; int count=count(type,grade), i=file%count;
+    void gunfire(PointF point,int type,int count,boolean right,int file) {
+        Frame f=action[type]; int i=file%count;
         float partX=f.muzzleX;
         // Ship guns fire along the battery as the recorded broadside advances.
         if (type>=14 && type<=17) partX=.22f+.14f*(file%5);
@@ -130,9 +134,9 @@ final class CampaignForces {
                   y(type,i)-(1-f.muzzleY)*f.height);
     }
 
-    void draw(Canvas canvas,int type,int grade,boolean right,String motion,long time) throws IOException {
+    void draw(Canvas canvas,int type,int grade,int count,boolean right,String motion,long time) throws IOException {
         Frame f=motion.equals("attack") || motion.equals("reload") ? action[type] : types[type];
-        int saved=canvas.save(), count=count(type,grade);
+        int saved=canvas.save();
         if (!right) canvas.scale(-1,1);
         boolean march=motion.equals("move");
         for (int i=count-1;i>=0;--i) {

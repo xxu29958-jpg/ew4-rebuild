@@ -1,0 +1,15 @@
+# The French player orders a carriage, fires at Ulm, then waits for delivery.
+frame opening 6797 6572
+manufacture 6572 1
+frame ordered 6797 6572
+attack 6797 6799
+frame fired 6797 6572
+next
+frame stocked 6797 6572
+dispatch 6797 1
+frame dispatched 6797 6572
+next
+next
+frame approaching 6797 6572
+next
+frame equipped 6797 6572

@@ -1,0 +1,2 @@
+next
+frame equipped 6797 6572

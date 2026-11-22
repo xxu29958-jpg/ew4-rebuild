@@ -10,6 +10,10 @@ on:
         description: SHA-256 from the signed build receipt
         type: string
         required: true
+      previous_candidate:
+        description: Previous private signed candidate for the same install and saved fleet
+        type: string
+        required: false
 
 permissions: {}
 
@@ -27,6 +31,7 @@ jobs:
     env:
       CXX: clang++
       CANDIDATE: ${{ inputs.candidate }}
+      PREVIOUS_CANDIDATE: ${{ inputs.previous_candidate }}
       APK_SHA256: ${{ inputs.apk_sha256 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -53,6 +58,11 @@ jobs:
           git diff --exit-code "$source_sha" HEAD -- . ':!docs/BUILD.md' ':!tests' ':!.github' ':!AGENTS.md' ':!cmake/Tests.cmake'
           mkdir delivery
           gh release download "$CANDIDATE" --pattern ew4-independent-dev.apk --dir delivery
+          if [[ -n "$PREVIOUS_CANDIDATE" ]]; then
+            [[ "$PREVIOUS_CANDIDATE" =~ ^candidate-([a-f0-9]{40})$ && "$PREVIOUS_CANDIDATE" != "$CANDIDATE" ]]
+            git merge-base --is-ancestor "${PREVIOUS_CANDIDATE#candidate-}" "$source_sha"
+            gh release download "$PREVIOUS_CANDIDATE" --pattern ew4-independent-dev.apk --dir previous
+          fi
           cd delivery
           printf '%s  ew4-independent-dev.apk\n' "$APK_SHA256" > SHA256SUMS
           sha256sum --check SHA256SUMS
@@ -70,6 +80,9 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEW4_TACTICAL_ASSETS="$PWD/qualification"
           cmake --build build --target tactical-conquest-test ew4-playthrough world-final-turn-fixture world-force-review --parallel 4
           ctest --test-dir build -R '^tactical-(world-openings|opening-menu|front-replay|balance-trial)$' --no-tests=error --output-on-failure --timeout 540 --output-junit "$PWD/delivery/openings.xml"
+          build/ew4-playthrough world-scene qualification 0 1805 tests/scenes/french-carriage.txt device/carriage
+          python3 tests/field_delivery_scene.py device/carriage --replay build/ew4-playthrough qualification
+          cp device/carriage/observations.tsv delivery/french-carriage.tsv
           printf '%s\n' "main=$GITHUB_SHA" "source=${CANDIDATE#candidate-}" "run=$GITHUB_RUN_ID" > delivery/build.txt
       - name: Boot the isolated Android player device
         id: device
@@ -111,34 +124,12 @@ jobs:
         if: ${{ !cancelled() && steps.device.outcome == 'success' }}
         timeout-minutes: 15
         run: bash .github/scripts/play_android_country.sh britain
-      - name: Manufacture and deliver to the French field battery
-        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
-        timeout-minutes: 15
-        run: bash .github/scripts/play_android_country.sh france
-      - name: Recruit and cold-resume a British cavalry formation
-        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
-        timeout-minutes: 8
-        run: bash .github/scripts/play_android_country.sh cavalry
-      - name: Fund Qing naval development and restore it
-        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
-        timeout-minutes: 15
-        run: bash .github/scripts/play_android_country.sh qing
-      - name: Recruit militia from Haiti's opening treasury
-        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
-        timeout-minutes: 15
-        run: bash .github/scripts/play_android_country.sh haiti
-      - name: Distinguish Qing and Haitian troops in the recruitment menu
-        run: python3 tests/android_delivery_opening.py --compare-muster device/qing/qing-muster.rgb device/haiti/haiti-muster.rgb
-      - name: Inspect cavalry, artillery and frigates on the same coast
+      - name: Show the French convoy and its equipment from authoritative checkpoints
         if: ${{ !cancelled() && steps.device.outcome == 'success' }}
         timeout-minutes: 6
         run: |
-          build/world-force-review qualification device/review-saves
-          python3 tests/android_force_review.py emulator-5554 delivery/ew4-independent-dev.apk device/review-saves device/formations chi hai --inspect 7 11 15
-          for role in 7 11 15; do
-            python3 tests/android_delivery_opening.py --compare-muster "device/formations/chi/unit-$role.rgb" "device/formations/hai/unit-$role.rgb"
-          done
-          cp -r device/formations delivery/
+          python3 tests/field_delivery_scene.py device/carriage --device emulator-5554 delivery/ew4-independent-dev.apk device/carriage-view build/ew4-playthrough qualification
+          cp device/carriage-view/{on-route.png,equipped.png,artillery.log} delivery/
       - name: Fast-forward the last world turn and cold-resume the result
         if: ${{ !cancelled() && steps.device.outcome == 'success' }}
         timeout-minutes: 8

@@ -10,6 +10,8 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from android_scene_device import SceneDevice
+
 PACKAGE = "org.ew4.rebuild"
 HUD = "第 1 回合 大不列颠 金币 260 工业 115 粮食 400 玩家回合 重点 加的斯 · 敌军控制"
 
@@ -34,7 +36,7 @@ def verify(serial, apk, evidence, *args, **options):
         play_journey(serial,apk,evidence,*args,**options)
 
 
-def play_journey(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False, arrival=False, animated=False, haiti=False, france_only=False, final_turn=False, cavalry=False):
+def play_journey(serial, apk, evidence, supply_journey=False, field_report=False, record_video=False, turning=False, expect_motion=False, development=False, arrival=False, animated=False, haiti=False, france_only=False, final_turn=False, cavalry=False, upgrade_to=None):
     def adb(*args):
         return subprocess.check_output(["adb", "-s", serial, *args], timeout=60)
 
@@ -208,12 +210,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         (evidence / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
         print(f"{name}: {HUD}", flush=True)
 
-    print(adb("install", "-r", str(apk)).decode(), flush=True)
-    installed = adb("shell", "pm", "path", PACKAGE).decode().strip().removeprefix("package:")
-    installed_hash = adb("shell", "sha256sum", installed).decode().split()[0]
-    with apk.open("rb") as stream:
-        if installed_hash != hashlib.file_digest(stream, "sha256").hexdigest():
-            raise RuntimeError("Installed package differs from the signed candidate")
+    SceneDevice(serial).prepare(apk)
     activity = adb("shell", "cmd", "package", "resolve-activity", "--brief", PACKAGE).decode()
     if PACKAGE + "/.MainActivity" not in activity:
         raise RuntimeError("Installed APK has no launchable MainActivity: " + activity)
@@ -383,7 +380,7 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
                     recording.wait(timeout=10)
         print("The Guangzhou infantry marched to the delta and exchanged fire with the British fleet",flush=True)
         return
-    if not france_only:
+    if not (france_only or supply_journey or field_report):
         tap(wait("英国"))
         tap(wait("部署重点"))
         tap(wait("争夺 加的斯"))
@@ -443,6 +440,14 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         wait("已保存", "从世界征服入口可以继续这盘棋。")
         snapshot_save(slot,"saved")
         adb("shell", "am", "force-stop", PACKAGE)
+        if upgrade_to:
+            baseline=hashlib.sha256(apk.read_bytes()).hexdigest()
+            candidate=SceneDevice(serial).prepare(upgrade_to)
+            if candidate==baseline: raise RuntimeError("Upgrade requires two distinct signed packages")
+            snapshot_save(slot,"after-install")
+            if (evidence/"saved.ew4save").read_bytes()!=(evidence/"after-install.ew4save").read_bytes():
+                raise RuntimeError("Installing the signed update altered the existing save bank")
+            (evidence/"upgrade.json").write_text(json.dumps({"before":baseline,"after":candidate}),encoding="ascii")
         enter_world()
         tap(wait("读取世界征服"))
         tap(wait("继续 · ", prefix=True))
@@ -451,12 +456,8 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         wait(vacated_sea, prefix=True)
         snapshot_save(slot,"loaded")
         print("after cold resume:", moved_ship, flush=True)
-        if turning or (not supply_journey and not field_report):
-            return
+        return
 
-        adb("shell","am","force-stop",PACKAGE)
-        enter_world()
-        previous_slots = world_slots()
     tap(wait("法国"))
     tap(wait("部署重点"))
     tap(wait("守住 巴黎"))
@@ -612,4 +613,5 @@ if __name__ == "__main__":
            "--field-report" in sys.argv[4:],"--record" in sys.argv[4:],
            "--turning" in sys.argv[4:],"--expect-motion" in sys.argv[4:], "--development" in sys.argv[4:],
            "--arrival" in sys.argv[4:], "--animated" in sys.argv[4:], "--haiti" in sys.argv[4:], "--france" in sys.argv[4:],
-           "--final-turn" in sys.argv[4:], "--cavalry" in sys.argv[4:])
+           "--final-turn" in sys.argv[4:], "--cavalry" in sys.argv[4:],
+           Path(sys.argv[sys.argv.index("--upgrade-to")+1]) if "--upgrade-to" in sys.argv[4:] else None)

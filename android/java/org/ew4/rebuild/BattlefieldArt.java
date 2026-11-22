@@ -827,13 +827,15 @@ final class BattlefieldArt {
             return true;
         }
         CampaignInfantry figure=transport ? null : infantryFigure(country,tile[17],world);
+        int type=transport ? CampaignForces.TRANSPORT : tile[17];
+        int files=CampaignForces.visibleCount(type,tile[18],tile[5],tile[6]);
         if (figure!=null) {
-            figure.draw(canvas,tile[17],tile[18],tile[19]!=0,kind,elapsed,
+            figure.draw(canvas,type,files,tile[19]!=0,kind,elapsed,
                         kind.equals("attack") ? effectTimeline(tile,country) : null);
             return true;
         }
         if (force!=null) {
-            force.draw(canvas,transport ? CampaignForces.TRANSPORT : tile[17],tile[18],tile[19]!=0,kind,elapsed);
+            force.draw(canvas,type,tile[18],files,tile[19]!=0,kind,elapsed);
             return true;
         }
         if (transport)
