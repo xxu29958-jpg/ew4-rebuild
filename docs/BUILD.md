@@ -28,6 +28,17 @@ python tools/check_game.py play --save /path/to/approaching.ew4save --apk "$APK"
 
 独立命令也可直接调用。例：`ew4-playthrough resume-world-scene ASSETS approaching.ew4save tests/scenes/receive-carriage.txt OUTPUT`。受控伤势是视觉刺激，驻城恢复、城市升级和军械发运使用游戏规则。自然开局的英国、法国、大清、海地和骑兵流程仍可从 `tests/android_delivery_opening.py` 单独选择；只有显式的法国长局选项会从头在设备上等待粮秣及到货。
 
+## 多瑙河战区新图的合法局面
+
+构建带全球扩展的 APK 后，`ASSETS` 同时包含旧 `global/` 与新 `theater/`。在选国页点“进入战区地图”可以换图。多瑙河受控局面用本版宿主程序运行：
+
+```sh
+python tests/theater_danube_depth.py HOST_EXE ASSETS NEW_OUTPUT
+python tools/check_game.py play --scenario world1805-theater.btl --save NEW_OUTPUT/retreat/innsbruck.ew4save --apk APK --serial SERIAL
+```
+
+打开旧世界存档时使用原来的剧本。两张图宽高相同，城市、河岸与部队坐标随地图版本变化；新旧地图的存档槽有独立前缀。
+
 ## 合并与私有 APK 交付
 
 规则核、局面装载、存档或 Headless 重放入口变更时，Game CI 用本次编译的 C++ 执行 `python tests/world_front_replay.py build/ew4-playthrough tests/fixtures/world-front-1805`。该对局要求英国护航舰支援原登陆部队夺取哈瓦那、法国守住乌尔姆，并验证命令篡改会使重放失败。固定输入为项目生成的世界地图、基础与英国开局、战区中心、数值目录和内容标识六个文件，取自已通过私有交付的 `871455f` 签名包（SHA-256 `e2f417983e0a330940b4bf56d7a921a8ef37bf625b98d7e7b3ebac471bd0e26c`）。PR 从仓库读取这些输入，设备交付使用本次候选包。
