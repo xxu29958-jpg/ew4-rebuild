@@ -138,8 +138,14 @@ jobs:
         if: ${{ !cancelled() && steps.device.outcome == 'success' }}
         timeout-minutes: 6
         run: |
-          python3 tests/field_delivery_scene.py device/carriage --device emulator-5554 delivery/ew4-independent-dev.apk device/carriage-view build/ew4-playthrough qualification
-          cp device/carriage-view/{on-route.png,equipped.png,artillery.log} delivery/
+          python3 tests/field_delivery_scene.py device/carriage --part equipment --device emulator-5554 delivery/ew4-independent-dev.apk device/carriage-view build/ew4-playthrough qualification
+          cp device/carriage-view/{on-route.png,equipped.png} delivery/
+      - name: Fire the French battery and compare its rendered attack with the rules
+        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          python3 tests/field_delivery_scene.py device/carriage --part shot --device emulator-5554 delivery/ew4-independent-dev.apk device/carriage-view build/ew4-playthrough qualification
+          cp device/carriage-view/artillery.log delivery/
       - name: Fast-forward the last world turn and cold-resume the result
         if: ${{ !cancelled() && steps.device.outcome == 'success' && inputs.reuse_journeys_run == '' }}
         timeout-minutes: 8
