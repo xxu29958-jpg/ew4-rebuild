@@ -3,6 +3,9 @@
 #include "file_bytes.hpp"
 #include "persistence/game_save.hpp"
 #include "rules/territory.hpp"
+#include "rules/card_action.hpp"
+#include "rules/unit_turn.hpp"
+#include "duel_record.hpp"
 #include "runtime/new_game.hpp"
 #include <array>
 #include <fstream>
@@ -38,9 +41,50 @@ int find_coast(const ew4::rules::CombatSnapshot& board) {
     return best;
 }
 
+static void render_states(ew4::runtime::GameState& game,const ew4::rules::CombatDefinitions& defs,
+                          const std::filesystem::path& output,bool buildings) {
+    using namespace ew4::rules;
+    auto& board=game.position;
+    int site=-1;
+    for (int i:board.countries.at(0).territory_order) {
+        const auto& t=board.tiles[i];
+        if (t.construction && t.construction->type==0 && t.construction->capital_id<0 && !t.unit &&
+            construction_supply(t,defs)>0 && can_play_card(board,defs,0,buildings ? 44 : 0,i)) {site=i;break;}
+    }
+    if (site<0) throw std::runtime_error("No eligible French town in this opening");
+    const int width=board.grid.width;
+    ew4::persistence::BattleViewport camera{float((site%width)*64-((site/width)%2==0 ? 32 : 0)),float((site/width-1)*54),1.15f};
+    std::ofstream facts(output/"states.tsv");
+    facts<<"frame\ttile\tlevel\thp\tmax\n";
+    const auto write=[&](const std::string& name) {
+        const auto& tile=board.tiles.at(site);
+        facts<<name<<'\t'<<site<<'\t'<<tile.construction->level<<'\t'<<(tile.unit ? tile.unit->strength : 0)
+             <<'\t'<<(tile.unit ? tile.unit->maximum_strength : 0)<<'\n';
+        ew4::tools::write_checkpoint(output/(name+".ew4save"),game,defs,camera);
+    };
+    if (buildings) {
+        write("town");
+        if (!execute_card_purchase(board,defs,0,44,site).purchased) throw std::runtime_error("Town upgrade refused");
+        write("upgraded-town");
+        return;
+    }
+    if (!execute_card_purchase(board,defs,0,0,site).purchased) throw std::runtime_error("Militia recruitment refused");
+    write("full");
+    auto& tile=board.tiles.at(site);
+    tile.unit->strength=std::max(1,tile.unit->maximum_strength/5);
+    tile.unit->attack_blocked=false;
+    write("depleted"); // A controlled injury input. Replenishment below is real city supply.
+    for (int n=0;tile.unit->strength<tile.unit->maximum_strength;++n) {
+        if (n>=100) throw std::runtime_error("City failed to restore its garrison");
+        begin_unit_turn(*tile.unit,defs,board.countries.at(0),game.battle.round+n+1);
+        finish_tile_turn(board,defs,site,game.battle_random);
+    }
+    write("replenished");
+}
+
 int main(int argc,char** argv) {
     try {
-        if (argc!=3) throw std::runtime_error("Pass an APK assets directory and an output directory");
+        if (argc<3) throw std::runtime_error("Pass ASSETS OUTPUT [countries... | --losses | --city]");
         const std::filesystem::path assets=argv[1], output=argv[2];
         std::filesystem::create_directories(output);
         std::ifstream definitions(assets/"combat-catalog.txt"), identity(assets/"content-id.txt"), centers(assets/"global/command-centers.txt");
@@ -50,14 +94,26 @@ int main(int argc,char** argv) {
         const auto read=[&](const auto& file){return ew4::tools::read_file(assets/file);};
         const auto scenario=ew4::content::world_conquest_file;
         const auto first=ew4::content::load_scenario_setup(scenario,0,read);
+        const bool components=argc==4 && (std::string_view(argv[3])=="--losses" || std::string_view(argv[3])=="--city");
+        if (!components) for (int i=3;i<argc;++i) {
+            if (std::none_of(first.countries.begin(),first.countries.end(),[&](const auto& country){return country.country_name()==argv[i];}))
+                throw std::runtime_error("Unknown world country: "+std::string(argv[i]));
+        }
         const auto world=ew4::reference::read_world_map(read(ew4::content::scenario_map_file(scenario,first.header)));
         int anchor=-1;
         std::ofstream cells(output/"cells.csv");
         cells<<"country,seat,type,tile\n";
         for (int seat=0;seat<static_cast<int>(first.countries.size());++seat) {
+            if (argc>3 && !components && std::find(argv+3,argv+argc,first.countries[seat].country_name())==argv+argc) continue;
             const auto opening=ew4::content::load_scenario_setup(scenario,seat,read);
             auto game=ew4::runtime::new_game(opening,world,catalog,content.str(),2,seat,1805);
             ew4::runtime::prepare_world_command(game,orders.str());
+            while (game.turn.prompt!=ew4::rules::TurnPrompt::none)
+                ew4::rules::acknowledge_turn_prompt(game.position,catalog.definitions,game.battle,game.turn,game.battle_random);
+            if (components) {
+                render_states(game,catalog.definitions,output,std::string_view(argv[3])=="--city");
+                return 0;
+            }
             auto& board=game.position;
             const auto& country=board.countries.at(seat);
             const std::string tag=country.name;
@@ -78,8 +134,6 @@ int main(int argc,char** argv) {
                 board.tiles[tile].unit=unit;
                 cells<<country.name<<','<<seat<<','<<type<<','<<tile<<'\n';
             }
-            while (game.turn.prompt!=ew4::rules::TurnPrompt::none)
-                ew4::rules::acknowledge_turn_prompt(board,catalog.definitions,game.battle,game.turn,game.battle_random);
             const ew4::persistence::BattleViewport camera{(anchor%width+2.25f)*64,(anchor/width+.45f)*54,1.05f};
             const auto save=ew4::persistence::encode_game_save(game,1,catalog.definitions,camera);
             std::ofstream bank(output/(tag+".ew4save"),std::ios::binary);

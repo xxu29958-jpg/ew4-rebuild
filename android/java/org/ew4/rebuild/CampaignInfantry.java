@@ -37,8 +37,8 @@ final class CampaignInfantry {
     }
     private static float footY(int i) { return 11-(i%3)*5-(i/3)*10; }
 
-    void gunfire(PointF point,int type,int grade,boolean right,int file) {
-        int count=3+grade, i=file%count;
+    void gunfire(PointF point,int type,int count,boolean right,int file) {
+        int i=file%count;
         point.set((footX(i,type,count)+muzzleX)*(right ? 1 : -1),footY(i)+muzzleY);
     }
 
@@ -55,14 +55,13 @@ final class CampaignInfantry {
         float fit=Math.min(box.width()/portraitArea.width(),box.height()/portraitArea.height());
         canvas.scale(fit,fit);
         canvas.translate(-portraitArea.centerX(),-portraitArea.centerY());
-        draw(canvas,type,grade,true,"ready",0,null);
+        draw(canvas,type,count,true,"ready",0,null);
         canvas.restoreToCount(saved);
     }
 
-    void draw(Canvas canvas,int type,int grade,boolean right,String motion,long time,JSONArray cues) throws JSONException {
+    void draw(Canvas canvas,int type,int count,boolean right,String motion,long time,JSONArray cues) throws JSONException {
         int saved=canvas.save();
         if (!right) canvas.scale(-1,1);
-        int count=3+grade;
         for (int i=count-1;i>=0;--i) {
             int pose=0;
             float x=footX(i,type,count),y=footY(i);

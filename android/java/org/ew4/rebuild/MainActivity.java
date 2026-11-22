@@ -233,10 +233,39 @@ public final class MainActivity extends Activity {
         aiPaused = true;
         submit(() -> nativeInitialize(getAssets(), getFilesDir().getAbsolutePath()), false, () -> {
             starting = false;
-            showMainMenu();
+            if (!openDevelopmentPreview(getIntent())) showMainMenu();
             if (!artworkNotice.isEmpty())
                 error(artworkNotice);
         });
+    }
+
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (!starting) openDevelopmentPreview(intent);
+    }
+
+    /** The shell must stage a slot in app-private storage using run-as on a development build. */
+    private boolean openDevelopmentPreview(android.content.Intent intent) {
+        if (!"org.ew4.rebuild.PREVIEW".equals(intent.getAction()) ||
+            (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)==0) return false;
+        java.io.File request=new java.io.File(getCacheDir(),"world-preview.slot");
+        if (!request.isFile()) return false;
+        try {
+            String slot;
+            try (java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader(request))) {
+                slot=reader.readLine();
+            }
+            if (!request.delete() || slot==null || !slot.matches("world1805-v3\\.btl-[0-9]{1,20}") ||
+                !new java.io.File(getFilesDir(),"independent-saves/"+slot).isDirectory())
+                throw new java.io.IOException("Invalid development preview slot");
+            resumeBattle(slot,() -> map.postOnAnimation(() ->
+                android.util.Log.i("EW4Preview","ready "+slot)));
+        } catch (java.io.IOException failure) {
+            android.util.Log.e("EW4Preview","Could not open development preview",failure);
+            error(failure.getMessage());
+        }
+        return true;
     }
     private String readTextAsset(String name) throws java.io.IOException {
         try (java.io.InputStream input = getAssets().open(name);
@@ -723,6 +752,9 @@ public final class MainActivity extends Activity {
     }
     private void submit(NativeCall call, boolean runAI) { submit(call, runAI, null); }
     private void resumeBattle(String slot) {
+        resumeBattle(slot,null);
+    }
+    private void resumeBattle(String slot,Runnable ready) {
         fastEnemyTurn = false;
         // Keep the original menu available until the loaded battle is saved.
         // Failure must not expose a battle whose entry conversion was rejected.
@@ -745,6 +777,7 @@ public final class MainActivity extends Activity {
                 try {
                     render(snapshot);
                     scheduleAI();
+                    if (ready!=null) ready.run();
                 } catch (JSONException failure) {
                     aiPaused = true;
                     error("读取显示状态失败：" + failure.getMessage());

@@ -34,7 +34,12 @@ case "$country" in
         cp "$evidence/conquest-result.png" delivery/
         ;;
     britain)
-        play --expect-motion
+        if [[ -s previous/ew4-independent-dev.apk ]]; then
+            python3 tests/android_delivery_opening.py "$serial" previous/ew4-independent-dev.apk "$evidence" --expect-motion --upgrade-to delivery/ew4-independent-dev.apk
+            cp "$evidence/upgrade.json" delivery/
+        else
+            play --expect-motion
+        fi
         compare_saves saved loaded
         compare_command sail-before sail-after move 13686 13685
         cp "$evidence"/{opening.png,resumed.png,fleet-frames.txt,fleet-memory.txt} delivery/

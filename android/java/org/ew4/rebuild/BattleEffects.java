@@ -45,8 +45,9 @@ final class BattleEffects {
             cue.x = anchor[0] + (float)event.getDouble("x");
             cue.y = anchor[1] + (float)event.getDouble("y");
             if (muzzle!=null) {
-                if (figure!=null) figure.gunfire(muzzle,unit[17],unit[18],unit[19]!=0,i);
-                else force.gunfire(muzzle,unit[17],unit[18],unit[19]!=0,i);
+                int files=CampaignForces.visibleCount(unit[17],unit[18],unit[5],unit[6]);
+                if (figure!=null) figure.gunfire(muzzle,unit[17],files,unit[19]!=0,i);
+                else force.gunfire(muzzle,unit[17],files,unit[19]!=0,i);
                 cue.x=2*muzzle.x;
                 cue.y=2*muzzle.y;
             }

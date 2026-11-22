@@ -428,6 +428,75 @@ void replay_observation(const fs::path& assets, content::CombatCatalog& catalog,
 }
 } // namespace
 
+// A scene is a sequence of real player commands. Only the camera and the
+// checkpoint names are presentation data. Other nations play their normal AI.
+static void replay_world_scene(runtime::GameState game,const content::CombatCatalog& catalog,
+                               int seat,const fs::path& script,const fs::path& output) {
+    const auto& defs=catalog.definitions;
+    std::ifstream commands(script);
+    require(bool(commands),"Cannot open scene commands");
+    fs::create_directories(output);
+    std::ofstream trace(output/"observations.tsv");
+    trace.exceptions(std::ios::failbit|std::ios::badbit);
+    trace<<"frame\tround\ttile\tidentity\tstrength\tequipment\tin_transit\tstock\tmoney\tindustry\n";
+    const auto ready=[&] {
+        for (int tick=0;tick<200000 && !game.battle.player_won;++tick) {
+            if (game.turn.prompt!=TurnPrompt::none)
+                acknowledge_turn_prompt(game.position,defs,game.battle,game.turn,game.battle_random);
+            else if (game.turn.current_country==seat) return;
+            else computer_step(game,defs);
+        }
+        throw std::runtime_error("Scene did not return to its player");
+    };
+    ready();
+    int line_number=0;
+    for (std::string line;std::getline(commands,line);) {
+        ++line_number;
+        std::istringstream words(line);
+        std::string op,extra;
+        if (!(words>>op) || op.starts_with("#")) continue;
+        try {
+            if (op=="next") {
+                apply(game,defs,{"end"});
+                ready();
+            } else if (op=="frame") {
+                std::string name;
+                int tile,depot;
+                if (!(words>>name>>tile>>depot) || name.empty() || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-")!=std::string::npos)
+                    throw std::runtime_error("Expected frame NAME TILE DEPOT");
+                const auto& cell=game.position.tiles.at(tile);
+                const int width=game.position.grid.width;
+                persistence::BattleViewport camera{float((tile%width)*64-((tile/width)%2==0 ? 32 : 0)),float((tile/width-1)*54),1};
+                const auto path=output/(name+".ew4save");
+                require(!fs::exists(path),"Choose a fresh scene output directory");
+                tools::write_checkpoint(path,game,defs,camera);
+                const auto id=cell.unit ? cell.unit->identity : 0;
+                const auto cargo=std::count_if(game.position.consignments.begin(),game.position.consignments.end(),
+                    [&](const auto& c){return c.recipient==id && c.item==OrdnanceId::gribeauval_carriage;});
+                const auto arsenal=game.position.depots.find(depot);
+                const auto funds=game.position.countries.at(seat).resources;
+                trace<<name<<'\t'<<game.battle.round<<'\t'<<tile<<'\t'<<id<<'\t'<<(cell.unit ? cell.unit->strength : 0)
+                     <<'\t'<<(cell.unit ? static_cast<int>(cell.unit->equipment) : 0)<<'\t'<<cargo<<'\t'
+                     <<(arsenal==game.position.depots.end() ? 0 : arsenal->second.stock.at(static_cast<int>(OrdnanceId::gribeauval_carriage)))
+                     <<'\t'<<funds.money<<'\t'<<funds.industry<<'\n';
+            } else {
+                int source,argument;
+                require(bool(words>>source>>argument),"Expected a player command and two integers");
+                if (op=="card")
+                    require(can_play_card(game.position,defs,seat,argument,source),"Card unavailable to this player");
+                if (op=="attack" || op=="move") apply(game,defs,{op,source,argument});
+                else if (op=="manufacture" || op=="dispatch" || op=="card" || op=="reform")
+                    apply(game,defs,{op,source,source,argument});
+                else throw std::runtime_error("Unknown player command");
+                ready();
+            }
+            require(!(words>>extra),"Unexpected trailing scene argument");
+        } catch(const std::exception& error) {
+            throw std::runtime_error(script.string()+":"+std::to_string(line_number)+" "+line+": "+error.what());
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     try {
         require(argc >= 4, "Usage: ew4-playthrough duel assets scenario country seed player-policy enemy-policy [classic|steady [domination]] | advise assets career [ignored tiles] | start assets career scenario country seed new-output.ew4save | forecast assets career new-directory max-round [lean [advisor-seed|passive]] | replay assets career player-actions.tsv new-output.ew4save [AI-policy [combat-rules]] | verify-prefix|verify-resumed assets career checkpoint [AI-policy [combat-rules]]");
@@ -435,6 +504,22 @@ int main(int argc, char **argv) {
         const fs::path assets = argv[2];
         std::istringstream input(text(assets / "combat-catalog.txt"));
         auto catalog = content::read_combat_catalog(input);
+        if (mode=="world-scene") {
+            require(argc==7,"world-scene ASSETS SEAT SEED COMMANDS OUTPUT");
+            const auto seat=std::stoi(argv[3]);
+            auto game=start_duel(assets,catalog,content::world_conquest_file,seat,std::stoul(argv[4]),BattleRuleset::steady,false);
+            replay_world_scene(std::move(game),catalog,seat,argv[5],argv[6]);
+            return 0;
+        }
+        if (mode=="resume-world-scene") {
+            require(argc==6,"resume-world-scene ASSETS SAVED-GAME COMMANDS OUTPUT");
+            auto game=persistence::decode_game_save(tools::read_file(argv[3]),text(assets/"content-id.txt"),catalog.definitions).state;
+            int seat=game.turn.current_country;
+            require(!game.battle.command_centers.empty() && !game.position.countries.at(seat).ai_controlled,
+                    "Expected a world player checkpoint before a command");
+            replay_world_scene(std::move(game),catalog,seat,argv[4],argv[5]);
+            return 0;
+        }
         if (mode == "profile-world") {
             require(argc==6,"profile-world ASSETS SAVE COUNTRY SAMPLES");
             auto saved=persistence::decode_game_save(tools::read_file(argv[3]),text(assets/"content-id.txt"),catalog.definitions);

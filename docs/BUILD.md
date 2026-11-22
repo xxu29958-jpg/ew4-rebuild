@@ -1,15 +1,29 @@
 # 构建与取证工具
 
-### 在安装版检查整套兵模
+## 局面测试与直接试玩
 
-用随 APK 生成的 assets 目录配置 `EW4_TACTICAL_ASSETS`，构建 `world-force-review`。下列示例将大清和海地的重骑、重炮和护卫舰部署在相同的海岸地形，在专用模拟器上点开部队信息。省略 `--inspect` 可只保存地图画面、格号、单位读数和 APK 摘要。把所有国家代号传入即可逐国留图。
+在下例中，`$ASSETS` 指本次 APK 暂存的 assets 目录，`$HOST` 是配置了 `EW4_TACTICAL_ASSETS` 的 CMake 构建目录，`$APK` 是签名开发包。使用 Android 时指定名为 EW4_delivery 的隔离模拟器序列号，adb 需在 PATH 中。主机需要 Python 3.11 以上。平台规则和 AI 回归仍可直接通过 CTest 运行。
 
 ```sh
-build/world-force-review qualification review-saves
-python3 tests/android_force_review.py emulator-5554 delivery/ew4-independent-dev.apk review-saves device/formations chi hai --inspect 7 11 15
+cmake --build "$HOST" --target ew4-playthrough world-force-review
+python tools/check_game.py field-rules --assets "$ASSETS" --host "$HOST" --out review
+python tools/check_game.py losses --assets "$ASSETS" --host "$HOST" --out review --apk "$APK" --serial emulator-5554
+python tools/check_game.py play --save /path/to/approaching.ew4save --apk "$APK" --serial emulator-5554 --out review
 ```
 
-在正常开局验证骑兵时，`play_android_country.sh cavalry` 从国家选择进入英国，使用豪恩斯洛骑兵营的实际报价购买轻骑兵，保存后重启，再与 Headless 的同一购买命令比对。海岸陈列存档只写入测试模拟器内新建的存档槽。
+| 改动 | 入口 | 观察结果 |
+| --- | --- | --- |
+| 军械、物流 | `field-rules` | 用正常 AI 和玩家命令生成库存、发运、在途与装备快照。从第 4 回合冷读重放到第 5 回合，再比对整份存档。 |
+| 装备显示、炮击动作 | `field-view` | 直接打开到货前后存档，在军需页面读取状态。保存后冷启动一次，核对完整规则状态。另在射击前的局面提交一发炮击，检查实际弹道、命中事件和两路随机源。 |
+| 各国单位、船舰、要塞 | `forces --countries chi hai --inspect 7 11 15` | 在同一海岸逐国取图，可点开指定兵种的真实详情页。选择需要的国家。 |
+| 战损、补员 | `losses` | 同一城镇的满编民兵、受控残部、按实际驻城规则补满的部队。在棋格上半部取样，检查人物轮廓消失及恢复。 |
+| 地形与城市 | `city` | 同一地形、镜头与城址，执行真实城市升级卡，对照前后的建筑和屋顶画面。 |
+| 招募界面 | `cavalry-ui` | 直接进入豪恩斯洛，读取骑兵报价，点击购买，核对扣款、部队和完整命令结果。 |
+| 试玩或观察 AI | `play --save <合法存档>` | 将控制交给操作者，可直接下令、看动画、结束回合观察 AI。体验验收另记所见行为。 |
+
+主机生成局面一次后，入口按主机程序、剧本、目录数据及命令文件的摘要复用有效结果。输出列出存档和证据目录。日常换页、换局面使用同一个游戏进程和既有安装。开发入口只在 debuggable 构建中消费应用私有目录里的单次请求，经过正常存档解码、地图和 HUD。包的 SHA 不同时采用保留数据的覆盖安装。
+
+独立命令也可直接调用。例：`ew4-playthrough resume-world-scene ASSETS approaching.ew4save tests/scenes/receive-carriage.txt OUTPUT`。受控伤势是视觉刺激，驻城恢复、城市升级和军械发运使用游戏规则。自然开局的英国、法国、大清、海地和骑兵流程仍可从 `tests/android_delivery_opening.py` 单独选择；只有显式的法国长局选项会从头在设备上等待粮秣及到货。
 
 ## 合并与私有 APK 交付
 
@@ -24,7 +38,7 @@ gh release create candidate-<源码提交> --draft --target <源码提交> --tit
 gh workflow run delivery.yml --ref main -f candidate=candidate-<源码提交> -f apk_sha256=<收据中的SHA256>
 ```
 
-Private Android delivery 核对当前 main 的推送 CI、草稿目标、游戏源文件、APK 摘要、开发签名、包名及两个 ABI。主机使用这个 APK 的地图和 32 份开局，按同版 C++ 规则验证选国、收支、招募、存读档和胜负。全新的 x86_64 模拟器分别验证英国航行、法国军械抵达炮兵、大清发展海军、海地征募民兵，以及世界征服快进到终局并冷启动。终局旅程单独从 APK 生成最后一轮，设备出示战报时就核对已提交的存档。各旅程独立保留截图和失败记录。通过后可从该次 Actions 运行下载含 APK、SHA256SUMS、源码提交号、设备证据和测试结果的私有交付包，保留 14 天。
+私有交付核对 main、候选草稿、签名、两种 ABI 和 APK 摘要。主机运行 32 国开局及军械命令回放。设备保留英国航行与保存、指定局面的法国军械与炮击、从末回合进入终局三个入口。提供 previous_candidate 时，在同一英国存档上覆盖安装候选，核对安装前后存档字节及恢复后的权威状态。诊断和交付记录见当次 Actions。
 
 当前可构建独立 Android 开发 APK 和 C++ 规则/持久化工具，未达到最终发行资格。游戏逻辑使用 C++20，Android展示使用系统API，没有链接原厂库。最新目录为v7；下文各历史阶段的测试数量和旧输入版本只适用于其对应记录。
 
@@ -187,7 +201,7 @@ python tools/compare_world_fronts.py EXE ASSETS BATCH --seats 0 1 11 31 10 2 --s
 
 `--before-step` 的步号从 1 开始，包含电脑结算和提示推进等无玩家指令的步骤。完整回放与终局相符后，`NEW_DIRECTORY/checkpoint.ew4save` 保存指定步骤执行前的局面，可用作 Android 世界征服存档或 `resume-world` 的起点。
 
-`experiment.tsv` 保留输入，`commands.tsv` 记录结算的电脑命令与玩家输入，`rounds.tsv` 记录回合边界观察，`timing.tsv` 单列规划与结算耗时。首尾局面含两条随机流。回放从起始存档重放玩家输入，电脑逐次重新规划，最后比较完整局面。执行失败保留现场和原因。设备存档比较命令 `compare-world-saves ASSETS SAVED LOADED` 核实冷启动后的新一代存档。设备行动可使用 `compare-world-command ASSETS BEFORE AFTER move|attack SOURCE TARGET` 重放整条已提交命令，比较结算及随机流。`tests/android_delivery_opening.py SERIAL APK EVIDENCE --supply --field-report --expect-motion` 通过游戏菜单打通英国行军、法国生产与炮击、配发和冷恢复。可用 `--turning` 选择三步转舵航线，`--record` 保存乌尔姆炮击录屏。`--development` 单独从大清开局在广州投资海运，冷启动后核对国库与路线等级。主机可以用 `compare-world-command ASSETS BEFORE AFTER reform CITY TRACK` 将同一笔投资与设备完整状态比较。
+`experiment.tsv` 保留输入，`commands.tsv` 记录结算的电脑命令与玩家输入，`rounds.tsv` 记录回合边界观察，`timing.tsv` 单列规划与结算耗时。首尾局面含两条随机流。回放从起始存档重放玩家输入，电脑逐次重新规划，最后比较完整局面。执行失败保留现场和原因。设备存档比较命令 `compare-world-saves ASSETS SAVED LOADED` 核实冷启动后的新一代存档。设备行动可使用 `compare-world-command ASSETS BEFORE AFTER move|attack SOURCE TARGET` 重放整条已提交命令，比较结算及随机流。`tests/android_delivery_opening.py SERIAL APK EVIDENCE --supply --field-report --expect-motion` 单独从法国开局验证制造、炮击、配发和冷恢复。英国航行单独执行。可用 `--turning` 选择三步转舵航线，`--record` 保存乌尔姆炮击录屏。`--development` 单独从大清开局在广州投资海运，冷启动后核对国库与路线等级。主机可以用 `compare-world-command ASSETS BEFORE AFTER reform CITY TRACK` 将同一笔投资与设备完整状态比较。
 
 同一局面的实验可在 `observe` 的输出目录参数后指定 `recruit-gold=125`、`farm-food=125` 或 `city-tax=125`。数值为原目录值的百分比，只在该推演进程生效。城市税也包括目录中的首都税。回放时使用原始资源目录，按实验记录重建候选值，并核对 `catalog-changes.tsv` 的原值、候选值与完整战果。现行价格使用 `standard`。
 
