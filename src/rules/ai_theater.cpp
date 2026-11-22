@@ -3,6 +3,7 @@
 #include "rules/ai_garrison.hpp"
 #include <algorithm>
 #include <cstdlib>
+#include <stdexcept>
 #include <limits>
 #include <set>
 #include <string_view>
