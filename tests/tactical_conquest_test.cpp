@@ -540,6 +540,76 @@ void test_interrupted_convoy(const CombatDefinitions& defs) {
            "The relief order must restore control and deliver the original cargo to its recipient");
 }
 
+void test_army_cut_off_from_grain(const CombatDefinitions& defs) {
+    constexpr int width=16, market=width+4, city=width+13, field=width+10;
+    auto opening=two_country_field(width,3,{market,city});
+    auto& board=opening.position;
+    for (int i=0;i<board.grid.tile_count();++i) {
+        board.tiles[i].active=true;
+        board.tiles[i].terrain_id=0;
+        board.tiles[i].movement_cost=1;
+        change_territory_owner(board,i,i%width<4 ? 0 : 1);
+    }
+    board.tiles[market].construction=ConstructionSnapshot{0,1};
+    board.tiles[market].construction->facility=1;
+    board.tiles[city].construction=ConstructionSnapshot{0,1};
+    station_unit(board,defs,0,market-2,6);
+    station_unit(board,defs,0,field-1,0);
+    station_unit(board,defs,1,field,0);
+    const auto soldier=board.tiles[field].unit->identity;
+    const int opposing_strength=board.tiles[field-1].unit->strength;
+    auto& nation=board.countries.at(1);
+    nation.resources={80,30,0};
+    nation.army_technology.fill(-1);
+    begin_battle_turn(board,defs,opening.battle,opening.turn,opening.battle_random);
+    acknowledge(opening,defs);
+    next_player_turn(opening,defs,0);
+    for (bool cut : {false,true}) {
+        auto game=opening;
+        if (cut) move(game,defs,market-2,market);
+        bool paid=false,acted=false;
+        for (int step=0;step<500 && !acted && !game.battle.player_won;++step) {
+            if (game.turn.prompt!=TurnPrompt::none) { acknowledge(game,defs); continue; }
+            if (game.turn.current_country==0) {
+                advance_battle_turn(game.position,defs,game.battle,game.turn,game.battle_random);
+                continue;
+            }
+            const auto before=game.position.countries.at(1).resources;
+            const auto tick=runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+            if (!tick.action) continue;
+            const auto& command=tick.action->command;
+            const auto& country=game.position.countries.at(1);
+            if (!paid && (command.kind==AiCommandKind::trade || command.kind==AiCommandKind::reform)) {
+                if (cut) {
+                    expect(command.kind==AiCommandKind::reform && command.target==city &&
+                           country.resources.money==before.money-75 && country.resources.industry==before.industry-25 &&
+                           country.resources.food==0 && country_income(game.position,defs,1).food==6 &&
+                           game.position.tiles[field].unit->morale==-3,
+                           "A cut-off army must pay for domestic production and await its first harvest");
+                } else {
+                    expect(command.kind==AiCommandKind::trade && command.target==market &&
+                           country.resources.money==before.money-30 && country.resources.food==before.food+50 &&
+                           country.reform_level(ReformTrack::admin_mob)==0,
+                           "An open market must deliver the available grain at its quoted price");
+                }
+                paid=true;
+                const auto bytes=persistence::encode_game_save(game,1,defs);
+                game=persistence::decode_game_save(bytes,game.content_id,defs).state;
+            } else if (paid && country.last_food_paid>0 && command.source==field) {
+                if (command.kind==AiCommandKind::move) {
+                    const auto& destination=game.position.tiles.at(command.target).unit;
+                    acted=command.target!=field && destination && destination->identity==soldier;
+                } else if (command.target==field-1 &&
+                           (command.kind==AiCommandKind::attack || command.kind==AiCommandKind::steady_attack)) {
+                    const auto& enemy=game.position.tiles.at(field-1).unit;
+                    acted=!enemy || enemy->strength<opposing_strength;
+                }
+            }
+        }
+        expect(paid && acted,"The next ration settlement must return the existing formation to action");
+    }
+}
+
 void test_reserve_response(const CombatDefinitions& defs) {
     constexpr int width=25, row=3*width;
     constexpr int city=row+6, field=row+10, objective=row+20, raider=row+1;
@@ -1099,6 +1169,7 @@ int main(int argc, char** argv) {
         test_moving_fleet_objective(catalog.definitions);
         test_crowded_fleet_approach(catalog.definitions);
         test_interrupted_convoy(catalog.definitions);
+        test_army_cut_off_from_grain(catalog.definitions);
         test_reserve_response(catalog.definitions);
         test_besieged_garrison_rotation(catalog.definitions);
         test_rebuild_after_losing_field_army(catalog.definitions);
