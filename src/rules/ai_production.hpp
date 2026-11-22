@@ -20,6 +20,7 @@ AiStrategyContext ai_strategy_context(const CombatDefinitions& definitions,
 // Unit stage with production-derived transport input and loaded card prices.
 // This still does not perform the original preceding production/commander plan.
 std::optional<AiPlan> plan_ai_unit(const CombatSnapshot& position,
-    const CombatDefinitions& definitions, int country, AiSearchBounds bounds, PlatformRandom& random);
+    const CombatDefinitions& definitions, int country, AiSearchBounds bounds, PlatformRandom& random,
+    bool world_conquest = false);
 
 } // namespace ew4::rules

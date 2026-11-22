@@ -287,6 +287,56 @@ void test_rebuild_after_losing_field_army(const CombatDefinitions& defs) {
     }
 }
 
+void test_fleet_reacts_to_a_coastal_raid(const CombatDefinitions& defs) {
+    constexpr int width=48, rows=14, anchorage=width+4;
+    constexpr int city=12*width+42, raider=6*width+19, coast=2*width+19;
+    auto game=two_country_field(width,rows,{anchorage,city});
+    auto& board=game.position;
+    for (int tile=0;tile<board.grid.tile_count();++tile) {
+        board.tiles[tile].active=true;
+        board.tiles[tile].terrain_id=tile/width<2 ? 1 : 0;
+        board.tiles[tile].movement_cost=1;
+    }
+    for (auto& [id,nation]:board.countries) nation.resources={0,0,4000};
+    change_territory_owner(board,city,0);
+    board.tiles[city].construction=ConstructionSnapshot{0,2};
+    station_unit(board,defs,0,raider,6);
+    station_unit(board,defs,1,anchorage,15);
+    const auto ship=board.tiles[anchorage].unit->identity;
+    const int raider_strength=board.tiles[raider].unit->strength;
+    begin_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+    bool raid=false, sailed=false;
+    for (int step=0;step<1800 && game.battle.round<=15 && !game.battle.player_won;++step) {
+        if (game.turn.prompt!=TurnPrompt::none) { acknowledge(game,defs); continue; }
+        if (game.turn.current_country==0) {
+            if (!raid && game.battle.round>=4) {
+                expect(board.tiles[anchorage].unit && board.tiles[anchorage].unit->identity==ship,
+                       "The fleet left its anchorage while every opponent was inland");
+                move(game,defs,raider,coast);
+                raid=true;
+            }
+            advance_battle_turn(board,defs,game.battle,game.turn,game.battle_random);
+            continue;
+        }
+        const auto tick=runtime::advance_computer_play(game,defs,AiPolicy::enhanced);
+        if (!tick.action) continue;
+        const auto& cmd=tick.action->command;
+        if (cmd.kind==AiCommandKind::move && cmd.source!=cmd.target && board.tiles[cmd.target].unit &&
+            board.tiles[cmd.target].unit->identity==ship) {
+            expect(raid,"An unassigned ship was sent to claim empty water");
+            if (!sailed) {
+                const auto bytes=persistence::encode_game_save(game,1,defs);
+                game=persistence::decode_game_save(bytes,game.content_id,defs).state;
+                sailed=true;
+            }
+        }
+        if (sailed && cmd.target==coast && std::holds_alternative<AttackResult>(tick.action->action) &&
+            board.tiles[cmd.source].unit && board.tiles[cmd.source].unit->identity==ship &&
+            (!board.tiles[coast].unit || board.tiles[coast].unit->strength<raider_strength)) return;
+    }
+    throw std::runtime_error("The reserve ship never reached firing range of the player's coastal raid");
+}
+
 void test_moving_fleet_objective(const CombatDefinitions& defs) {
     constexpr int width=40, rows=15, hunter=11*width+3, original=11*width+35, destination=original+2;
     auto game=two_country_field(width,rows,{hunter,original});
@@ -1166,6 +1216,7 @@ int main(int argc, char** argv) {
         test_isolated_coast(catalog.definitions);
         test_overseas_expedition(catalog.definitions,15);
         test_overseas_expedition(catalog.definitions,17);
+        test_fleet_reacts_to_a_coastal_raid(catalog.definitions);
         test_moving_fleet_objective(catalog.definitions);
         test_crowded_fleet_approach(catalog.definitions);
         test_interrupted_convoy(catalog.definitions);

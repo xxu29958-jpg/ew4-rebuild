@@ -90,7 +90,7 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         }
         if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, directing ? &order : nullptr)) return plan;
     }
-    auto strategic = plan_ai_unit(position, definitions, country, bounds, random);
+    auto strategic = plan_ai_unit(position, definitions, country, bounds, random, world_command);
     if (enhanced && strategic && strategic->kind == AiPlanKind::move_card &&
         strategic->source == strategic->intermediate &&
         !can_play_card(position, definitions, country, strategic->card, strategic->destination))
