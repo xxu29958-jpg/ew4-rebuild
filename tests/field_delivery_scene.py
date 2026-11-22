@@ -3,6 +3,8 @@ import argparse
 import csv
 import subprocess
 import tempfile
+import time
+import re
 from pathlib import Path
 from android_scene_device import SceneDevice
 
@@ -49,13 +51,20 @@ def verify(device,folder,out,host,assets):
     device.tap("地块 6797 ")
     target="地块 6799 "
     if "可攻击" not in device.control(target)[0]: raise RuntimeError("The actual artillery command is unavailable")
-    since=device.adb("shell","date","+%s.%N").decode().strip()
-    device.tap(target)
     process=device.adb("shell","pidof","org.ew4.rebuild").decode().strip()
-    device.adb("logcat","--pid",process,"-T",since,"-m","1","-e","finished sequence=","-s","EW4Presentation:I")
-    events=device.adb("logcat","--pid",process,"-d","-T",since,"-s","EW4Presentation:I").decode(errors="replace")
-    import re
-    attack=re.search(r'"sequence":(\d+),"kind":"attack","source":6797,"target":6799',events)
+    def presentation():
+        return device.adb("logcat","--pid",process,"-d","-s","EW4Presentation:I").decode(errors="replace")
+    prior=set(presentation().splitlines())
+    device.tap(target)
+    deadline=time.monotonic()+30
+    attack=None
+    while time.monotonic()<deadline:
+        events="\n".join(line for line in presentation().splitlines() if line not in prior)
+        attack=re.search(r'"sequence":(\d+),"kind":"attack","source":6797,"target":6799',events)
+        if attack and re.search(r"finished sequence="+attack[1]+r"\b",events):break
+        time.sleep(.3)
+    else:
+        raise RuntimeError("The newly submitted artillery command did not finish its animation")
     if not attack or any(f"{kind} sequence={attack[1]} " not in events for kind in ("projectile","impact")):
         raise RuntimeError("The submitted shot did not draw its projectile and impact")
     (out/"artillery.log").write_text(events,encoding="utf8")

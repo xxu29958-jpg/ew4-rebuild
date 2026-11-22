@@ -14,6 +14,10 @@ on:
         description: Previous private signed candidate for the same install and saved fleet
         type: string
         required: false
+      reuse_journeys_run:
+        description: Failed delivery with successful Britain and finale for the identical signed upgrade pair (optional)
+        type: string
+        required: false
 
 permissions: {}
 
@@ -84,6 +88,12 @@ jobs:
           python3 tests/field_delivery_scene.py device/carriage --replay build/ew4-playthrough qualification
           cp device/carriage/observations.tsv delivery/french-carriage.tsv
           printf '%s\n' "main=$GITHUB_SHA" "source=${CANDIDATE#candidate-}" "run=$GITHUB_RUN_ID" > delivery/build.txt
+      - name: Recover verified Britain and finale device evidence
+        if: inputs.reuse_journeys_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.reuse_journeys_run }}
+        run: python3 .github/scripts/reuse_android_journeys.py "$SOURCE_RUN"
       - name: Boot the isolated Android player device
         id: device
         timeout-minutes: 8
@@ -121,7 +131,7 @@ jobs:
           adb -s "$serial" shell wm dismiss-keyguard
           adb -s "$serial" shell settings put secure immersive_mode_confirmations confirmed
       - name: Sail the British fleet and cold-resume its position
-        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.device.outcome == 'success' && inputs.reuse_journeys_run == '' }}
         timeout-minutes: 15
         run: bash .github/scripts/play_android_country.sh britain
       - name: Show the French convoy and its equipment from authoritative checkpoints
@@ -131,7 +141,7 @@ jobs:
           python3 tests/field_delivery_scene.py device/carriage --device emulator-5554 delivery/ew4-independent-dev.apk device/carriage-view build/ew4-playthrough qualification
           cp device/carriage-view/{on-route.png,equipped.png,artillery.log} delivery/
       - name: Fast-forward the last world turn and cold-resume the result
-        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.device.outcome == 'success' && inputs.reuse_journeys_run == '' }}
         timeout-minutes: 8
         run: bash .github/scripts/play_android_country.sh finale
       - name: Close the player device
