@@ -60,19 +60,38 @@ bool fits_field_unit(OrdnanceId item, ArmyCategory category) {
            (domain==OrdnanceDomain::navy && category==ArmyCategory::navy) ||
            (domain==OrdnanceDomain::infantry && category==ArmyCategory::infantry);
 }
+ReformCost development_quote(const CombatSnapshot& board,int country,int city,ReformTrack track) {
+    const int level=board.countries.at(country).reform_level(track)+1;
+    auto cost=reform_cost(level);
+    if (level<2) return cost;
+    // An established reform can draw on a neighbouring domestic supplier.
+    // The city substitutes local industrial capacity for cash. An inland city
+    // without the matching facility can still commission it at the usual price.
+    constexpr std::array suppliers{2,1,3,4}; // stables, arsenal, port, farm
+    const int supplier=suppliers.at(static_cast<std::size_t>(track));
+    for (int id : board.grid.neighbors(city)) {
+        if (id<0) continue;
+        const auto& site=board.tiles[id];
+        if (site.country!=country || !site.construction || site.construction->type!=supplier || site.fire>0) continue;
+        cost.money-=15*level;
+        cost.industry+=5*level;
+        break;
+    }
+    return cost;
+}
 bool can_develop(const CombatSnapshot& board, int country, int tile, ReformTrack track) {
     if (tile<0 || tile>=board.grid.tile_count() || static_cast<std::size_t>(track)>=reform_tracks.size()) return false;
     const auto& city=board.tiles[tile];
     if (city.country!=country || !city.construction || city.construction->type!=0 || city.fire>0) return false;
     const auto& nation=board.countries.at(country);
     const int level=nation.reform_level(track);
-    const auto cost=reform_cost(level+1);
+    const auto cost=development_quote(board,country,tile,track);
     return level<maximum_reform_level && nation.resources.money>=cost.money && nation.resources.industry>=cost.industry;
 }
 bool develop_country(CombatSnapshot& board, int country, int tile, ReformTrack track) {
     if (!can_develop(board,country,tile,track)) return false;
     auto& nation=board.countries.at(country);
-    const auto cost=reform_cost(nation.reform_level(track)+1);
+    const auto cost=development_quote(board,country,tile,track);
     nation.resources.money-=cost.money;
     nation.resources.industry-=cost.industry;
     ++nation.reforms[static_cast<std::size_t>(track)];
@@ -92,8 +111,9 @@ bool can_manufacture(const CombatSnapshot& board, int country, int tile, Ordnanc
     if (spec.domain!=OrdnanceDomain::navy && port(t)) return false;
     const auto it=board.depots.find(tile);
     if (it!=board.depots.end() && it->second.production!=OrdnanceId::none) return false;
-    const auto funds=board.countries.at(country).resources;
-    return funds.money>=spec.cost_money && funds.industry>=field_industry_cost(board.countries.at(country),item);
+    const auto& nation=board.countries.at(country);
+    return nation.reform_level(ReformTrack::ordnance_fort)>=spec.required_reform_lvl &&
+        nation.resources.money>=spec.cost_money && nation.resources.industry>=field_industry_cost(nation,item);
 }
 bool order_manufacture(CombatSnapshot& board,int country,int tile,OrdnanceId item,int round) {
     if (!can_manufacture(board,country,tile,item)) return false;

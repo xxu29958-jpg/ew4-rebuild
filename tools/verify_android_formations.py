@@ -21,6 +21,7 @@ def main():
     for key in ("build","keystore","output"):
         parser.add_argument("--"+key, required=True, type=Path)
     parser.add_argument("--serial", required=True)
+    parser.add_argument("--field-motion", action="store_true", help="Only compare a world formation in transit and at arrival")
     parser.add_argument("--sdk", type=Path, default=Path(os.environ.get("LOCALAPPDATA","."))/"Android/Sdk")
     args = parser.parse_args()
     adb = args.sdk/"platform-tools/adb.exe"
@@ -54,11 +55,12 @@ def main():
         run("java","-jar",bt/"lib/apksigner.jar","sign","--ks",args.keystore,"--ks-pass","pass:android",
             "--key-pass","pass:android","--out",signed,aligned)
         device("install","-r",signed)
-        result=device("shell","am","instrument","-w","org.ew4.rebuild.qa.formations/org.ew4.rebuild.FormationProbe")
+        options=["-e","fieldMotion","true"] if args.field_motion else []
+        result=device("shell","am","instrument","-w",*options,"org.ew4.rebuild.qa.formations/org.ew4.rebuild.FormationProbe")
         (args.output/"instrumentation.log").write_bytes(("target sha256 "+digest+"\n").encode()+result)
         if b"result=PASS" not in result or b"INSTRUMENTATION_CODE: -1" not in result:
             raise RuntimeError(result.decode(errors="replace"))
-        for action in ("ready","attack"):
+        for action in (("crossing",) if args.field_motion else ("ready","attack")):
             data=device("exec-out","run-as",pkg,"cat","cache/formation-proof/"+action+".png")
             if not data.startswith(b"\x89PNG\r\n\x1a\n"): raise ValueError("Invalid screenshot "+action)
             (args.output/(action+".png")).write_bytes(data)

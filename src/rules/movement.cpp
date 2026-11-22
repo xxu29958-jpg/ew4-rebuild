@@ -78,7 +78,17 @@ MovementSearch query_movement(const CombatSnapshot& position, const CombatDefini
             }
             if (edge_set(tile.river_edges, entry)) {
                 const auto bridges = static_cast<std::uint8_t>(tile.bridge_edges[0] | tile.bridge_edges[1] | tile.bridge_edges[2]);
-                if (!edge_set(bridges, entry)) cost = budget;
+                if (!edge_set(bridges, entry)) {
+                    const bool land_crossing=!sea(position.tiles[node.tile]) && !sea(tile) && category!=ArmyCategory::navy;
+                    const bool pontoon=land_crossing && (unit.equipment==OrdnanceId::pontoon_wagon ||
+                        std::any_of(neighbors.begin(),neighbors.end(),[&](int id) {
+                            if (id<0 || id==source) return false;
+                            const auto& support=position.tiles[id];
+                            return support.country==query.active_country && !sea(support) && support.unit &&
+                                support.unit->equipment==OrdnanceId::pontoon_wagon && support.unit->morale!=-3;
+                        }));
+                    if (!pontoon) cost = budget;
+                }
             }
             if (cost > node.remaining && (node.remaining <= 0 || current != 0)) continue;
             const auto remaining = std::int64_t{node.remaining} - cost;

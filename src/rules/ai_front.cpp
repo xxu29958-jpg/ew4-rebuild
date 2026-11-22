@@ -1,4 +1,5 @@
 #include "rules/ai_front.hpp"
+#include "rules/ai_theater.hpp"
 #include "rules/ai_coastal.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/trade.hpp"
@@ -157,7 +158,10 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
     auto& nation = board.countries.at(country);
     auto& order = nation.front;
     const bool valid = still_valid(board,order,country);
-    if (battle.round == order.reviewed_round && (valid || order.target < 0)) return;
+    if (battle.round == order.reviewed_round && (valid || order.target < 0) &&
+        std::all_of(order.operations.begin(),order.operations.end(),[&](const auto& op) {
+            return theater_target_live(board,country,op);
+        })) return;
     const int upkeep = country_food_consumption(board,defs,country);
     const bool shortage = nation.morale_pressure > 0 ||
         nation.resources.food + country_income(board,defs,country).food < upkeep;
@@ -201,6 +205,8 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
         if (std::find(sites.begin(),sites.end(),link)==sites.end()) sites.push_back(link);
     int best = std::numeric_limits<int>::min();
     FrontOrder next;
+    const auto style=campaign_style(nation);
+    std::vector<std::pair<int,TheaterOperation>> theaters;
     for (int tile : sites) {
         const auto& site = board.tiles[tile];
         const bool ours = site.country == country;
@@ -242,6 +248,21 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
         if (mission == FrontMission::defend) score += 75 + 8*std::min(enemies,6);
         if (contested_target && threatened) score += 28;
         if (mission == FrontMission::advance) score -= 7*enemies;
+        if (style==CampaignStyle::strongholds && mission==FrontMission::defend)
+            score += capital ? 32 : 18;
+        if (style==CampaignStyle::maritime && site.construction && site.construction->type==3 && sector_ports[sector]>0)
+            score += 12;
+        if (style==CampaignStyle::field && mission==FrontMission::advance && nearest<=6)
+            score += 8;
+        if (style==CampaignStyle::provisioning && food_target) score += 20;
+        if (site.construction && site.terrain_id!=1 && local>=2 &&
+            ((mission==FrontMission::advance && nearest<=8 && !shortage) || mission==FrontMission::defend)) {
+            const auto prior=std::find_if(order.operations.begin(),order.operations.end(),[&](const auto& op) {
+                return op.target==tile && op.mission==mission;
+            });
+            const int commitment=prior==order.operations.end() ? 0 : battle.round-prior->issued_round<4 ? 40 : 18;
+            theaters.push_back({score+commitment,{mission,tile,sector}});
+        }
         score += 2*std::min(sector_strength[sector],8);
         if (site.terrain_id == 1) score += 3*std::min(sector_ports[sector],3);
         int stalled = 0;
@@ -263,6 +284,12 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
     next.reviewed_round = battle.round;
     assign_reserve(board,defs,country,forces,sites,order,next);
     assign_overseas_expedition(board,defs,country,order,next);
+    std::stable_sort(theaters.begin(),theaters.end(),[](const auto& left,const auto& right) {
+        return left.first>right.first;
+    });
+    std::vector<TheaterOperation> candidates;
+    for (const auto& candidate : theaters) candidates.push_back(candidate.second);
+    if (next.target>=0) detail_theater_forces(board,defs,country,battle.round,order,next,candidates);
     order = next;
 }
 
@@ -316,34 +343,50 @@ std::optional<AiPlan> front_development(const CombatSnapshot& board,const Combat
     if (nation.resources.money < 150 || nation.resources.industry < 50) return {};
     const int upkeep=country_food_consumption(board,defs,country);
     if (nation.resources.food < upkeep) return {};
-    int city = -1, ports = 0, ships = 0, ground = 0, workshops = 0;
+    std::vector<int> cities;
+    int ports = 0, ships = 0, ground = 0, workshops = 0;
     for (int id : nation.territory_order) {
         const auto& site = board.tiles[id];
         if (site.construction) {
-            if (site.construction->type == 0 && site.fire == 0 && city < 0) city = id;
+            if (site.construction->type == 0 && site.fire == 0) cities.push_back(id);
             ports += site.construction->type == 3;
-            workshops += site.construction->type == 2;
+            workshops += site.construction->type == 1;
         }
         if (!site.unit) continue;
         const auto category = defs.armies.at(site.unit->definition_index).category;
         ships += category == ArmyCategory::navy;
         ground += category != ArmyCategory::fort && category != ArmyCategory::navy;
     }
-    if (city < 0) return {};
-    const std::array demand{
+    if (cities.empty()) return {};
+    std::array demand{
         ground + (order.mission == FrontMission::defend ? 4 : 0),
         3*workshops + static_cast<int>(nation.territory_order.size()>100),
         2*ports + ships,
         order.mission == FrontMission::regroup || nation.resources.food < 2*upkeep ? 12 : 3};
+    switch (campaign_style(nation)) {
+    case CampaignStyle::field: if (ground) demand[0]+=3; break;
+    case CampaignStyle::strongholds: if (order.mission==FrontMission::defend) demand[1]+=5; break;
+    case CampaignStyle::maritime: if (ports) demand[2]+=5; break;
+    case CampaignStyle::provisioning: if (nation.resources.food<4LL*upkeep) demand[3]+=5; break;
+    }
     int best = 0;
     std::optional<AiPlan> plan;
     for (auto track : reform_tracks) {
         const int key = static_cast<int>(track), level = nation.reform_level(track);
-        if (!can_develop(board,country,city,track)) continue;
-        const auto cost = reform_cost(level+1);
-        if (nation.resources.money-cost.money < 120 || nation.resources.industry-cost.industry < 40) continue;
         const int value = std::min(24,demand[key])/(level+1);
-        if (value>best) { best=value; plan=AiPlan{key,city,city,city,AiPlanKind::reform}; }
+        if (value<=best) continue;
+        int chosen=-1;
+        std::int64_t burden=std::numeric_limits<std::int64_t>::max();
+        for (int site : cities) {
+            if (!can_develop(board,country,site,track)) continue;
+            const auto cost=development_quote(board,country,site,track);
+            if (nation.resources.money-cost.money<120 || nation.resources.industry-cost.industry<40) continue;
+            const auto share=std::int64_t{cost.money}*nation.resources.industry +
+                             std::int64_t{cost.industry}*nation.resources.money;
+            if (share<burden) {burden=share;chosen=site;}
+            if (level==0) break;
+        }
+        if (chosen>=0) {best=value;plan=AiPlan{key,chosen,chosen,chosen,AiPlanKind::reform};}
     }
     return plan;
 }
@@ -369,11 +412,53 @@ std::optional<AiPlan> front_equipment(const CombatSnapshot& board,const CombatDe
     if (recipient<0) return {};
     const auto& unit=*board.tiles[recipient].unit;
     const auto category=defs.armies.at(unit.definition_index).category;
-    for (auto item:field_equipment) {
+    auto options=field_equipment;
+    const auto approaches=board.grid.neighbors(order.target);
+    const bool unbridged=std::any_of(approaches.begin(),approaches.end(),[&](int id) {
+        if (id<0) return false;
+        const auto& t=board.tiles[id];
+        return (t.river_edges & ~(t.bridge_edges[0]|t.bridge_edges[1]|t.bridge_edges[2]))!=0;
+    });
+    const auto enemies=std::count_if(approaches.begin(),approaches.end(),[&](int id) {
+        return id>=0 && board.tiles[id].unit && hostile(nation.relationship_group,group_of(board,board.tiles[id]));
+    });
+    auto preferred=OrdnanceId::none;
+    if (category==ArmyCategory::infantry && unbridged && distance>1 && board.tiles[order.target].terrain_id!=1) {
+        // A river on the map is insufficient demand. Compare this detachment's
+        // reachable approach to the actual objective with and without a train.
+        const auto approach=[&](const CombatUnitSnapshot& march) {
+            int closest=distance;
+            const auto reach=query_movement(board,defs,recipient,march,
+                {country,true,defs.armies.at(march.definition_index).movement});
+            for (int tile : reach.destinations)
+                closest=std::min(closest,board.grid.distance(tile,order.target));
+            return closest;
+        };
+        const int ordinary=approach(unit);
+        if (ordinary>0) {
+            auto bridging=unit;
+            bridging.equipment=OrdnanceId::pontoon_wagon;
+            if (approach(bridging)<ordinary) preferred=OrdnanceId::pontoon_wagon;
+        }
+    }
+    if (category==ArmyCategory::artillery && enemies>=2 && nation.reform_level(ReformTrack::ordnance_fort)>=2)
+        preferred=OrdnanceId::congreve_rocket;
+    auto first=std::find(options.begin(),options.end(),preferred);
+    if (first!=options.end()) std::rotate(options.begin(),first,first+1);
+    for (auto item:options) {
+        if (fits_field_unit(item,category) && !find_supply_route(board,country,recipient,item).empty())
+            return AiPlan{static_cast<int>(item),recipient,recipient,recipient,AiPlanKind::dispatch};
+    }
+    // Each recipient has one equipment slot. An available or pending substitute
+    // must not cause another workshop to charge for the same unmet request.
+    for (const auto& [id,depot] : board.depots) {
+        if (board.tiles[id].country==country && fits_field_unit(depot.production,category)) return {};
+    }
+    for (auto item:options) {
         if (!fits_field_unit(item,category)) continue;
         const int key=static_cast<int>(item);
-        if (!find_supply_route(board,country,recipient,item).empty())
-            return AiPlan{key,recipient,recipient,recipient,AiPlanKind::dispatch};
+        if ((item==OrdnanceId::pontoon_wagon || item==OrdnanceId::congreve_rocket) && item!=preferred)
+            continue;
         if (order.mission==FrontMission::regroup || nation.resources.food<country_food_consumption(board,defs,country))
             continue;
         const auto& spec=ordnance_spec(item);
@@ -410,13 +495,27 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
             if (neighbor >= 0 && board.tiles[neighbor].country == country && board.tiles[neighbor].unit) ++stationed;
         if (stationed >= 3) continue;
         // The same recruitment cards, national technologies, costs and cooldowns as the player.
-        for (int card : {0, 18, 27, 33}) {
+        for (const auto& [card,offer] : defs.cards) {
+            if (offer.kind!=CardKind::recruit) continue;
+            const bool defending=order.mission==FrontMission::defend && distance<=6;
+            if (!defending && card!=0 && card!=18 && card!=27 && card!=33) continue;
             if (!can_play_card(board,defs,country,card,tile)) continue;
             const auto price = card_cost(defs,card,&t);
             const auto remaining = balance_after_card(nation.resources,card,price);
             if (order.mission == FrontMission::advance && remaining.money < price.money/2) continue;
-            const int score = 80 - 4*distance - 8*stationed + (tile == target ? 24 : 0)
+            int score = 80 - 4*distance - 8*stationed + (tile == target ? 24 : 0)
                             + (order.mission == FrontMission::advance && stationed > 0 && card != 0 ? 12 : 0);
+            if (defending) {
+                const auto* profile=find_army(defs,nation.army_country_name,offer.army_type,offer.grade);
+                if (!profile) continue;
+                const auto& army=defs.armies.at(profile->definition_index);
+                if (army.category==ArmyCategory::navy && board.tiles[target].terrain_id!=1) continue;
+                // A city holder needs staying power. Nearby batteries can cover it
+                // without occupying its hex. Both compete for the same treasury.
+                score+=army.base_strength/(tile==target ? 4 : 8) + army.maximum_attack/2
+                    + (distance<=army.maximum_range && tile!=target ? 12 : 0)
+                    - price.money/6 - price.industry/4;
+            }
             if (score > best) {
                 best = score;
                 plan = AiPlan{card,tile,tile,tile,AiPlanKind::card};

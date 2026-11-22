@@ -57,7 +57,15 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                 return relief;
         }
         if (auto supply = front_equipment(position,definitions,country,order)) return supply;
-        if (auto purchase = front_recruitment(position,definitions,country,order)) return purchase;
+        auto purchase = front_recruitment(position,definitions,country,order);
+        for (const auto& op : order.operations) {
+            if (purchase && (order.mission==FrontMission::defend || op.mission!=FrontMission::defend)) continue;
+            FrontOrder local;
+            local.target=op.target;
+            local.mission=op.mission;
+            if (auto reinforcement=front_recruitment(position,definitions,country,local)) return reinforcement;
+        }
+        if (purchase) return purchase;
         if (auto investment = front_development(position,definitions,country,order)) return investment;
     }
     if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {

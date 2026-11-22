@@ -3,8 +3,10 @@
 
 namespace ew4::rules {
 inline constexpr std::array field_equipment{OrdnanceId::gribeauval_carriage,OrdnanceId::siege_mortar,
-    OrdnanceId::rifled_carbine,OrdnanceId::heavy_cuirass,OrdnanceId::copper_sheathing};
+    OrdnanceId::rifled_carbine,OrdnanceId::heavy_cuirass,OrdnanceId::copper_sheathing,
+    OrdnanceId::pontoon_wagon,OrdnanceId::congreve_rocket};
 bool can_develop(const CombatSnapshot& board, int country, int tile, ReformTrack track);
+ReformCost development_quote(const CombatSnapshot& board,int country,int city,ReformTrack track);
 bool develop_country(CombatSnapshot& board, int country, int tile, ReformTrack track);
 int field_industry_cost(const CombatCountrySnapshot& nation, OrdnanceId item);
 bool fits_field_unit(OrdnanceId item, ArmyCategory category);
