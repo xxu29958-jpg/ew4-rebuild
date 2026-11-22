@@ -31,8 +31,10 @@ class SceneDevice:
             if current()!=expected: raise RuntimeError("Installed package differs from the signed candidate")
         return expected
 
-    def stage(self, checkpoint):
-        slot="world1805-v3.btl-"+str(time.time_ns()//1000)
+    def stage(self, checkpoint, scenario="world1805-v3.btl"):
+        if scenario not in ("world1805-v3.btl", "world1805-theater.btl"):
+            raise ValueError("Expected a versioned world scenario")
+        slot=scenario+"-"+str(time.time_ns()//1000)
         root="files/independent-saves/"+slot
         bank=root+"/slot-a.ew4save"
         data=checkpoint.read_bytes()
@@ -46,7 +48,7 @@ class SceneDevice:
         return slot
 
     def show(self, slot, cold=False):
-        if not re.fullmatch(r"world1805-v3\.btl-\d{1,20}",slot): raise ValueError("Invalid world slot")
+        if not re.fullmatch(r"world1805-(?:v3|theater)\.btl-\d{1,20}",slot): raise ValueError("Invalid world slot")
         if cold: self.adb("shell","am","force-stop",PACKAGE)
         def last_render():
             logged=self.adb("logcat","-d","-v","threadtime","-s","EW4Preview:I").decode(errors="replace")

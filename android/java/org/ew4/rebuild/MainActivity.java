@@ -15,7 +15,10 @@ import org.json.*;
 
 public final class MainActivity extends Activity {
     private WorldConquestMenu worldMenu;
-    private JSONObject battleAtlasData;
+    private WorldConquestMenu theaterMenu;
+    private WorldConquestMenu menuForSession(String session) {
+        return session.startsWith(WorldConquestMenu.THEATER + "-") ? theaterMenu : worldMenu;
+    }
     static boolean hasGlobalExpansion(android.content.Context context) {
         try (java.io.InputStream ignored = context.getAssets().open("global/opening.json")) {
             return true;
@@ -146,9 +149,10 @@ public final class MainActivity extends Activity {
             scenarios = new JSONArray(readTextAsset("scenarios.json"));
             labels = new JSONObject(readTextAsset("ui-labels.json"));
             map.art = new BattlefieldArt(this);
-            if (hasGlobalExpansion(this))
-                worldMenu = new WorldConquestMenu(this,new JSONArray(readTextAsset("global/opening.json")),
-                        new JSONObject(readTextAsset("global/operations/index.json")),map.art.campaignPrint);
+            if (hasGlobalExpansion(this)) {
+                worldMenu = loadWorldMenu(WorldConquestMenu.SCENARIO, "global");
+                theaterMenu = loadWorldMenu(WorldConquestMenu.THEATER, "theater");
+            }
             boolean originalTheme = getIntent().getBooleanExtra("original_art", getPreferences(0).getBoolean("originalArt", false));
             if (originalTheme && !map.art.hasOriginalArt()) {
                 originalTheme = false;
@@ -256,7 +260,7 @@ public final class MainActivity extends Activity {
             try (java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader(request))) {
                 slot=reader.readLine();
             }
-            if (!request.delete() || slot==null || !slot.matches("world1805-v3\\.btl-[0-9]{1,20}") ||
+            if (!request.delete() || slot==null || !slot.matches("world1805-(?:v3|theater)\\.btl-[0-9]{1,20}") ||
                 !new java.io.File(getFilesDir(),"independent-saves/"+slot).isDirectory())
                 throw new java.io.IOException("Invalid development preview slot");
             resumeBattle(slot,() -> map.postOnAnimation(() ->
@@ -267,6 +271,11 @@ public final class MainActivity extends Activity {
         }
         return true;
     }
+    private WorldConquestMenu loadWorldMenu(String scenario, String directory) throws Exception {
+        return new WorldConquestMenu(this, scenario, new JSONArray(readTextAsset(directory+"/opening.json")),
+                new JSONObject(readTextAsset(directory+"/operations/index.json")), map.art.campaignPrint);
+    }
+
     private String readTextAsset(String name) throws java.io.IOException {
         try (java.io.InputStream input = getAssets().open(name);
              java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
@@ -534,8 +543,9 @@ public final class MainActivity extends Activity {
             });
         } else if (action.equals("operations")) {
             try {
-                if(battleAtlasData==null)battleAtlasData=new JSONObject(readTextAsset("global/operations/live.json"));
-                new BattleAtlas(this,battleAtlasData,labels.getJSONObject("commanders"),map.tiles,map.playerCountry,map.playerGroup,
+                String directory = menuForSession(snapshot.optString("session")).directory;
+                JSONObject battleAtlasData = new JSONObject(readTextAsset(directory+"/operations/live.json"));
+                new BattleAtlas(this,directory,battleAtlasData,labels.getJSONObject("commanders"),map.tiles,map.playerCountry,map.playerGroup,
                     snapshot.optJSONArray("fronts"),map.areaNames,map::focusTile, tile -> {
                         getPreferences(0).edit().putInt("priority:" + snapshot.optString("slot"), tile).apply();
                         renderAfterMessage();
@@ -938,7 +948,7 @@ public final class MainActivity extends Activity {
         map.update(next, reentered || !previous.equals(next.optString("session", lastSlot)));
         if (worldMenu != null && WorldConquestMenu.isWorld(next.getString("session"))) {
             int id = getPreferences(0).getInt("priority:" + lastSlot, -1);
-            JSONObject goal = id < 0 ? null : WorldConquestMenu.priorityGoal(worldMenu.goals(map.playerCountry), id);
+            JSONObject goal = id < 0 ? null : WorldConquestMenu.priorityGoal(menuForSession(next.getString("session")).goals(map.playerCountry), id);
             if (goal != null) {
                 String status = goal.getString("name") + " · " + WorldConquestMenu.control(map.tiles.get(id), map.playerCountry, map.playerGroup);
                 next.put("priorityStatus", status);
@@ -1449,11 +1459,14 @@ public final class MainActivity extends Activity {
         });
     }
     private void showWorldConquest(ScenarioMenu menu) {
+        showWorldConquest(menu, worldMenu);
+    }
+    private void showWorldConquest(ScenarioMenu menu, WorldConquestMenu selectedMap) {
         try {
-            menu.worldCountries(worldMenu, (country, domination, priority) -> {
+            menu.worldCountries(selectedMap, (country, domination, priority) -> {
                 aiPaused = false;
-                submit(() -> nativeStartMode(WorldConquestMenu.SCENARIO, country, false, domination), true, () -> {
-                    String label = worldMenu.openings.optJSONObject(country).optString("label");
+                submit(() -> nativeStartMode(selectedMap.scenario, country, false, domination), true, () -> {
+                    String label = selectedMap.openings.optJSONObject(country).optString("label");
                     String title = label.split(" · ")[0] + (domination ? " · 全图" : " · 战区");
                     String slot = snapshot.optString("slot");
                     getPreferences(0).edit().putString(slot, title).putInt("priority:" + slot, priority).apply();
@@ -1465,10 +1478,10 @@ public final class MainActivity extends Activity {
                         if (priority >= 0) map.focusTile(priority);
                     });
                 });
-            }, () -> worldMenu.savedGames(this,map.art,tutorialScale(),slot -> {
+            }, () -> selectedMap.savedGames(this,map.art,tutorialScale(),slot -> {
                 if (menu != homeMenu) menu.dismiss();
                 resumeBattle(slot);
-            }));
+            }), () -> showWorldConquest(menu, selectedMap == worldMenu ? theaterMenu : worldMenu));
         } catch (Exception error) {
             error("读取世界征服失败：" + error.getMessage());
         }
@@ -1959,6 +1972,7 @@ public final class MainActivity extends Activity {
         }
         void update(JSONObject data, boolean newMap) throws JSONException {
             JSONObject nextCountries = data.getJSONObject("visualCountries");
+            art.selectBoard(data.getString("session"));
             JSONObject nextAreaNames = art.areaNames(data.getString("session"));
             if (newMap || width != data.getInt("width") ||
                 !visualCountries.toString().equals(nextCountries.toString()) || areaNames != nextAreaNames) background.invalidate();
@@ -2051,7 +2065,7 @@ public final class MainActivity extends Activity {
         float y(int id) { return offsetY + BattlefieldArt.worldY(id, width) * radius / 36; }
         int playerFocusTile() {
             if (WorldConquestMenu.isWorld(snapshot.optString("session")) && worldMenu != null) {
-                JSONObject opening = worldMenu.openings.optJSONObject(playerCountry);
+                JSONObject opening = menuForSession(snapshot.optString("session")).openings.optJSONObject(playerCountry);
                 if (opening != null && tiles.containsKey(opening.optInt("tile"))) return opening.optInt("tile");
             }
             int unit = -1, territory = -1;

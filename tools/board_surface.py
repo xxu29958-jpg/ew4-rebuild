@@ -107,7 +107,7 @@ def brush_grain():
         fields.append((value/max(value.std(),.01)).astype("f"))
     return fields
 
-def plate_geometry(cells):
+def plate_geometry(cells, projection=None):
     rows,cols=cells.shape
     height=((rows+1)*54+3)//4
     width=(cols+1)*CELL
@@ -116,7 +116,7 @@ def plate_geometry(cells):
     cy,cx=np.indices(cells.shape)
     px=(cx*CELL+CELL/2+(cy%2)*CELL/2).astype(int)
     py=(cy*13.5+9).round().astype(int)
-    geo=BoardGeography(cols,rows)
+    geo=BoardGeography(cols,rows,projection)
     # A coarse geographic mesh suffices for projecting high-resolution source imagery.
     my,mx=np.indices((height//8+2,width//8+2),dtype="f")
     lo,la=geo.location((mx*8-8)/CELL,(my*8-9)/13.5)
@@ -253,9 +253,9 @@ def colour_tile(layers,streams,left,top,width,height,world):
     alpha=np.clip(shore*2.4+.5,0,1)[:,:,None]
     return Image.fromarray(np.uint8(np.clip(sea*(1-alpha)+land*alpha,0,255)))
 
-def render_surface(folder,cells,edges,records,terrain_definitions,overview=None):
+def render_surface(folder,cells,edges,records,terrain_definitions,overview=None,projection=None):
     folder.mkdir(parents=True,exist_ok=False)
-    layers=plate_geometry(cells)
+    layers=plate_geometry(cells,projection)
     height,width=layers[0].shape
     # The Android political wash uses the same coast as the printed plate.
     yy,xx=np.indices((height*2,width*2),dtype="f")

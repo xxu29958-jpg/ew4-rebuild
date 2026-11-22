@@ -188,11 +188,11 @@ runtime::GameState start_duel(const fs::path& assets, const content::CombatCatal
     auto battle = content::load_scenario_setup(scenario,human_country,[&](const auto& file){return tools::read_file(assets/file);});
     if (world_domination) content::set_world_domination(battle);
     const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(scenario, battle.header)));
-    const int mode = scenario == content::world_conquest_file || scenario.starts_with("conquest") ? 2 : 1;
+    const int mode = content::world_scenario(scenario) || scenario.starts_with("conquest") ? 2 : 1;
     auto game = runtime::new_game(battle, world, catalog, text(assets / "content-id.txt"), mode, human_country, seed,
                                   nullptr, ruleset);
-    if (scenario == content::world_conquest_file) {
-        runtime::prepare_world_command(game,text(assets/"global/command-centers.txt"));
+    if (content::world_scenario(scenario)) {
+        runtime::prepare_world_command(game,text(assets/content::world_asset_directory(scenario)/"command-centers.txt"));
         runtime::prepare_battle_entry_random(game);
         runtime::select_battle_music(game);
     }
@@ -214,7 +214,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
         record.emplace(directory, scenario, human->first, advisor_seed,
                        human_policy == AiPolicy::local ? "local" : human_policy == AiPolicy::enhanced ? "enhanced" : "classic",
                        opposition == AiPolicy::local ? "local" : opposition == AiPolicy::enhanced ? "enhanced" : "classic",
-                       scenario == content::world_conquest_file && game.battle.victory_mode != 0,
+                       content::world_scenario(scenario) && game.battle.victory_mode != 0,
                        game.position.ruleset == BattleRuleset::steady, limit, game.content_id, tuning, changes);
         record->checkpoint(game,catalog.definitions,"initial.ew4save");
         record->snapshot(game,catalog.definitions);
@@ -522,9 +522,11 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (mode=="world-scene") {
-            require(argc==7,"world-scene ASSETS SEAT SEED COMMANDS OUTPUT");
+            require(argc==7 || argc==8,"world-scene ASSETS SEAT SEED COMMANDS OUTPUT [WORLD-SCENARIO]");
+            const std::string scenario = argc==8 ? argv[7] : content::world_conquest_file;
+            require(content::world_scenario(scenario),"Expected a world scenario");
             const auto seat=std::stoi(argv[3]);
-            auto game=start_duel(assets,catalog,content::world_conquest_file,seat,std::stoul(argv[4]),BattleRuleset::steady,false);
+            auto game=start_duel(assets,catalog,scenario,seat,std::stoul(argv[4]),BattleRuleset::steady,false);
             replay_world_scene(std::move(game),catalog,seat,argv[5],argv[6]);
             return 0;
         }

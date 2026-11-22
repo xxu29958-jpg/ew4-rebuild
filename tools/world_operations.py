@@ -273,8 +273,8 @@ def export(root,file,printed):
     import resvg_py
     svg=ET.tostring(root,encoding="utf-8")
     # Keep the editable vector outside the APK's staged assets.
-    vector_dir=file.parents[3]/"operation-vectors"
-    vector_dir.mkdir(exist_ok=True)
+    vector_dir=file.parents[3]/"operation-vectors"/file.parents[1].name
+    vector_dir.mkdir(parents=True,exist_ok=True)
     (vector_dir/(file.stem+".svg")).write_bytes(svg)
     digest=hashlib.sha256(svg).digest()
     if digest in printed:return printed[digest]

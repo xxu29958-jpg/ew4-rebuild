@@ -32,10 +32,10 @@ ANCHORS = {
 }
 
 class BoardGeography:
-    def __init__(self, columns, rows):
+    def __init__(self, columns, rows, projection=None):
         self.columns, self.rows = columns, rows
         if columns not in ANCHORS:
-            self.focal=FocalProjection(campaign=True)
+            self.focal=projection if projection is not None else FocalProjection(campaign=True)
         else:
             anchors=ANCHORS[columns]
             xy=[(t%columns+.5*(t//columns%2),t//columns) for t,_,_ in anchors]

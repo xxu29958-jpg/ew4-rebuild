@@ -122,7 +122,12 @@ const std::string& uniform_nation(const runtime::GameState& s, const CombatCount
 bool inland_transport(const runtime::GameState& state, int id, const CombatTileSnapshot& tile) {
     if (state.battle.command_centers.empty() || tile.terrain_id != 1 || !tile.unit || !tile.unit->transported)
         return false;
-    static const auto water_chart = reference::read_world_map(read_asset("global/world1805.bin"));
+    static const auto legacy_chart = reference::read_world_map(read_asset("global/world1805.bin"));
+    const auto& water_chart = [&]() -> const reference::WorldMap& {
+        if (!current_slot.starts_with("world1805-theater.btl-")) return legacy_chart;
+        static const auto theater_chart = reference::read_world_map(read_asset("theater/world1805.bin"));
+        return theater_chart;
+    }();
     return state.position.grid.width == water_chart.width && state.position.grid.height == water_chart.height &&
            water_chart.cells.at(id)[9] == std::byte{63};
 }
@@ -576,9 +581,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeIni
         battle_music.clear();
         music_sequence = 0;
         scenarios.clear();
-        if (auto* expansion = AAssetManager_open(assets, world_conquest_file, AASSET_MODE_UNKNOWN)) {
-            scenarios.insert(world_conquest_file);
-            AAsset_close(expansion);
+        for (const auto file : {world_conquest_file, content::theater_conquest_file}) {
+            if (auto* expansion = AAssetManager_open(assets, file, AASSET_MODE_UNKNOWN)) {
+                scenarios.insert(file);
+                AAsset_close(expansion);
+            }
         }
         std::istringstream index(asset_text("scenario-files.txt"));
         for (std::string line; std::getline(index, line);) {
@@ -628,7 +635,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
         auto battle = content::load_scenario_setup(name,player,[](const auto& file){return read_asset(file);});
         if (domination) content::set_world_domination(battle);
         const auto world = scenario_world(battle, name);
-        const bool is_world = name == world_conquest_file;
+        const bool is_world = content::world_scenario(name);
         const int mode = (is_world || name.starts_with("conquest")) ? 2 : name.starts_with("tutorial") ? 4 : 1;
         const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
         const auto incoming_random = session_random();
@@ -678,7 +685,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
                 persist();
             fs::create_directories(saves / slot);
             if (is_world) {
-                runtime::prepare_world_command(next, asset_text("global/command-centers.txt"));
+                runtime::prepare_world_command(next, asset_text(std::string(content::world_asset_directory(name))+"/command-centers.txt"));
                 runtime::prepare_battle_entry_random(next);
             }
             const auto music = runtime::select_battle_music(next);
@@ -875,7 +882,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
             throw std::runtime_error("Invalid save slot");
         if (name.starts_with("world1805-v1.btl-") || name.starts_with("world1805-v2.btl-"))
             throw std::runtime_error("此进度属于旧尺寸世界。请从 1805 全球征服选择国家开启大战场。");
-        if (name.starts_with(std::string(world_conquest_file) + "-") && !scenarios.contains(world_conquest_file))
+        const auto separator = name.find(".btl-");
+        const auto scenario = separator == std::string::npos ? std::string{} : name.substr(0, separator + 4);
+        if (content::world_scenario(scenario) && !scenarios.contains(scenario))
             throw std::runtime_error("此进度需要 1805 世界征服扩展");
         // Save before reading: reopening the same historical slot must load
         // the newly published generation, not retain a stale writer token.
@@ -888,9 +897,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeRes
         auto candidate = std::move(loaded.saved->state);
         restore_battle_content(candidate, name);
         std::string music;
-        if (name.starts_with(std::string(world_conquest_file) + "-")) {
+        if (content::world_scenario(scenario)) {
             if (candidate.battle.command_centers.empty())
-                runtime::prepare_world_command(candidate,asset_text("global/command-centers.txt"));
+                runtime::prepare_world_command(candidate,asset_text(std::string(content::world_asset_directory(scenario))+"/command-centers.txt"));
             else if (loaded.saved->format_version < 12)
                 runtime::enable_world_markets(candidate);
             music = runtime::resumed_world_music(candidate);

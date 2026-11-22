@@ -498,12 +498,15 @@ final class ScenarioMenu extends Dialog {
     }
 
     void worldCountries(WorldConquestMenu world, WorldConquestMenu.OpeningAction start,
-                        Runnable loadWorld) throws JSONException {
+                        Runnable loadWorld, Runnable switchMap) throws JSONException {
         int[] selected = {0};
         android.util.SparseIntArray priorities = new android.util.SparseIntArray();
         world.chart.reset();
-        begin("1805 世界征服", c -> world.draw(c,art,selected[0],priorities.get(selected[0],-1)), this::conquests,world.atlas);
+        begin(world.scenario.equals(WorldConquestMenu.THEATER) ? "1805 战区地图" : "1805 世界征服", c -> world.draw(c,art,selected[0],priorities.get(selected[0],-1)), this::conquests,world.atlas);
         operationsChart(world.chart);
+        String mapChoice = world.scenario.equals(WorldConquestMenu.THEATER) ? "返回旧地图" : "进入战区地图";
+        button(mapChoice, new RectF(290,0,395,23),
+               c -> world.atlas.text(c,mapChoice,12,16,11.5f,WorldAtlasArt.PAPER,false), switchMap);
         button("部署重点", new RectF(398,0,478,23),
                c -> world.atlas.text(c,"部署重点",12,16,11.5f,WorldAtlasArt.PAPER,false), () -> {
             try {
@@ -530,7 +533,7 @@ final class ScenarioMenu extends Dialog {
         JSONArray names = new JSONArray();
         for (int i=0; i<world.openings.length(); i++)
             names.put(world.openings.getJSONObject(i).getString("label").split(" · ")[0]);
-        countryRows(WorldConquestMenu.SCENARIO,names,selected,world.atlas);
+        countryRows(world.scenario,names,selected,world.atlas);
     }
 
     private void operationsChart(CampaignOperationsMap chart) {

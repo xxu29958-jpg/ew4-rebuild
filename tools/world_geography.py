@@ -63,6 +63,23 @@ class FocalProjection:
         self.lat_v_asc = [c / tot_lat for c in self.lat_cum]
         self.lat_xs = lat_xs
 
+    @classmethod
+    def theater_1805(cls):
+        # Widen the Danube approach inside a fixed longitudinal strip. Keep
+        # the prime meridian, Black Sea, latitude bands and oceans in place.
+        # Modify the lookup table used by both the forward and inverse map.
+        projection = cls(campaign=True)
+        knots = ((5, 5), (9, 7), (18, 20), (26, 26))
+        table = projection.lon_u.copy()
+        for i, longitude in enumerate(projection.lon_xs):
+            for (west, left), (east, right) in zip(knots, knots[1:]):
+                if west <= longitude <= east:
+                    fraction = (longitude - west) / (east - west)
+                    table[i] = projection.lon_to_u(left + fraction * (right - left))
+                    break
+        projection.lon_u = table
+        return projection
+
     def lon_to_u(self, lon: float) -> float:
         lon_w = ((lon + 180.0) % 360.0) - 180.0
         t = (lon_w + 180.0) / 360.0 * self.steps

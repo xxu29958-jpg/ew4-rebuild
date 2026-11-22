@@ -25,6 +25,7 @@ from world_sovereignty import administration
 from world_tactical_1805 import COUNTRIES, DEPLOYMENTS, FARM_DISTRICTS, OBJECTIVES, SITES
 
 SCENARIO = "world1805-v3.btl"
+THEATER_SCENARIO = "world1805-theater.btl"
 WIDTH, HEIGHT = 216, 150
 # Existing geography raster -> original terrain definition (including forest variants).
 TERRAIN = (0, 1, 9, 6, 8, 7, 3, 4, 5, 2)
@@ -101,8 +102,9 @@ def original_countries(source):
     return records
 
 
-def compile_world(source, geography, target):
-    projection = FocalProjection(campaign=True)
+def compile_world(source, geography, target, *, theater=False, render=True):
+    scenario = THEATER_SCENARIO if theater else SCENARIO
+    projection = FocalProjection.theater_1805() if theater else FocalProjection(campaign=True)
     terrain, owners = sample_world(geography,projection)
     def anchor(lon, lat):
         x, y = projection.to_hex(lon, lat, WIDTH, HEIGHT)
@@ -203,7 +205,7 @@ def compile_world(source, geography, target):
             buildings[tile][12]=mask
 
     def scenario_prefix():
-        header = struct.pack("<18i",2,1805,0,0,WIDTH,HEIGHT,len(countries),len(buildings),len(armies),
+        header = struct.pack("<18i",2,3205 if theater else 1805,0,0,WIDTH,HEIGHT,len(countries),len(buildings),len(armies),
                              0,0,0,180,0,0,1,0,0)
         return header + b"".join(countries) + bytes(o % 256 for o in owners)
 
@@ -262,14 +264,15 @@ def compile_world(source, geography, target):
     add_economic_districts(projection, WIDTH, HEIGHT, TAGS, terrain, owners, buildings, armies,
                            site_owner, names, settlements, anchor, adjacent, ocean)
     refine_lowlands(terrain, projection, WIDTH, HEIGHT, buildings)
-    directory = target/"global"
+    directory = target/("theater" if theater else "global")
     directory.mkdir()
     from operation_theatres import THEATRES
     centers = [anchor(lon, lat) for _, lon, lat, _ in THEATRES.values()]
     (directory/"command-centers.txt").write_text(" ".join(map(str, centers))+"\n",encoding="ascii")
-    render_overview(geography.with_name("global_relief_768x384.png"),directory/"overview.png",
+    if render:
+        render_overview(geography.with_name("global_relief_768x384.png"),directory/"overview.png",
                     (WIDTH,HEIGHT),owners,TAGS,projection)
-    render_coast(directory/"coast.png", WIDTH, HEIGHT, terrain)
+        render_coast(directory/"coast.png", WIDTH, HEIGHT, terrain)
     shutil.copyfile(Path(__file__).resolve().parents[1]/"docs/HISTORICAL-CITIES-1805.md", directory/"map-credits.txt")
     prefix = scenario_prefix()
     (directory/"settlements.json").write_text(json.dumps(settlements,ensure_ascii=False),encoding="utf8")
@@ -280,7 +283,8 @@ def compile_world(source, geography, target):
         v = (tile//WIDTH)/(HEIGHT-1)
         return chart_point(projection.u_to_lon(u),projection.v_to_lat(v))
 
-    build_operations(directory,roster,armies,marker,site_ids,exact_points,WIDTH*HEIGHT)
+    if render:
+        build_operations(directory,roster,armies,marker,site_ids,exact_points,WIDTH*HEIGHT)
     for player, tag in enumerate(TAGS):
         starts[player]["focus"] = marker(focus[player])
         starts[player]["commander"] = struct.unpack_from("<h",armies[focus[player]],16)[0]
@@ -301,7 +305,7 @@ def compile_world(source, geography, target):
                 raise ValueError(f"{tag} has an objective with incorrect allegiance at {name}")
         for tile, record in buildings.items():
             record[10] = int(tile in flags)
-        path = target/SCENARIO if player == 0 else directory/f"1805-{player}.btl"
+        path = target/scenario if player == 0 else directory/f"1805-{player}.btl"
         path.write_bytes(prefix + b"".join(buildings.values()) + formations)
         starts[player]["mission"] = "守住" + "、".join(defend) + "，夺取" + "、".join(capture) + "。"
     visual_cells = []
@@ -317,16 +321,17 @@ def compile_world(source, geography, target):
         sea_barriers = 63 if kind == 1 and tile not in navigable else 0
         map_bytes.extend(bytes(cell + [rivers[tile],sea_barriers,0,0]))
     records = np.asarray(visual_cells,dtype=np.uint8).reshape(HEIGHT,WIDTH,10)
-    render_surface(directory/"relief",records[:,:,0],records[:,:,8],records,source/"def_mapterrain.xml",
-                   directory/"landscape.png")
+    if render:
+        render_surface(directory/"relief",records[:,:,0],records[:,:,8],records,source/"def_mapterrain.xml",
+                   directory/"landscape.png",projection=projection)
     (directory/"world1805.bin").write_bytes(map_bytes)
     (directory/"opening.json").write_text(json.dumps(starts,ensure_ascii=False),encoding="utf8")
     images = {str(city["tile"]):city["sprite"] for city in settlements if "sprite" in city}
     for name in ("哈瓦那港","法兰西岛港","巴达维亚港区"):
         images[str(site_ids[name])] = "town_tropical_quay"
-    return {"maps": {str(WIDTH): {"id":1805,"height":0,"columns":0,"indices":[],"cells":visual_cells,"mainzBridge":mainz_crossing}},
-            "settlementArt": {SCENARIO:images},
-            "areaNames": {SCENARIO:names},
-            "countryFlags": {SCENARIO:TAGS},
-            "countryColors": {SCENARIO:colors}}
+    return {"maps": {scenario if theater else str(WIDTH): {"id":3205 if theater else 1805,"height":0,"columns":0,"indices":[],"cells":visual_cells,"mainzBridge":mainz_crossing}},
+            "settlementArt": {scenario:images},
+            "areaNames": {scenario:names},
+            "countryFlags": {scenario:TAGS},
+            "countryColors": {scenario:colors}}
 

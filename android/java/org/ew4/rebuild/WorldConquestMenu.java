@@ -14,20 +14,25 @@ import org.json.JSONException;
 
 final class WorldConquestMenu {
     static final String SCENARIO = "world1805-v3.btl";
+    static final String THEATER = "world1805-theater.btl";
+    final String scenario;
+    final String directory;
     final JSONArray openings;
     final CampaignOperationsMap chart;
     final WorldAtlasArt atlas;
     private final Paint type = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    WorldConquestMenu(Activity activity, JSONArray openings, org.json.JSONObject operations, CampaignPrint print)
+    WorldConquestMenu(Activity activity, String scenario, JSONArray openings, org.json.JSONObject operations, CampaignPrint print)
             throws JSONException {
+        this.scenario = scenario;
+        directory = scenario.equals(THEATER) ? "theater" : "global";
         atlas = new WorldAtlasArt(print);
-        chart = new CampaignOperationsMap(activity.getAssets(),operations);
+        chart = new CampaignOperationsMap(activity.getAssets(),directory,operations);
         this.openings = openings;
     }
 
     static boolean isWorld(String session) {
-        return session.startsWith(SCENARIO + "-");
+        return session.startsWith(SCENARIO + "-") || session.startsWith(THEATER + "-");
     }
 
     interface OpeningAction { void start(int country, boolean domination, int priority); }

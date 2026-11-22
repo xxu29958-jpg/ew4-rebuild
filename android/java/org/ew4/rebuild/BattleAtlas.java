@@ -22,12 +22,13 @@ final class BattleAtlas {
     private final FieldChrome chrome=new FieldChrome();
     private final Chart chart;
     private JSONObject region;
+    private final String directory;
     private Bitmap paper;
     private final float[] lon,lat;
     private final Button regions;
-    BattleAtlas(Activity host,JSONObject book,JSONObject commanders,Map<Integer,int[]> tiles,int player,int group,
+    BattleAtlas(Activity host,String directory,JSONObject book,JSONObject commanders,Map<Integer,int[]> tiles,int player,int group,
                 JSONArray orders, JSONObject areaNames, IntConsumer focus, IntConsumer priority) throws Exception {
-        this.host=host;this.book=book;this.commanders=commanders;this.tiles=tiles;this.player=player;this.group=group;this.focus=focus;
+        this.directory=directory;this.host=host;this.book=book;this.commanders=commanders;this.tiles=tiles;this.player=player;this.group=group;this.focus=focus;
         JSONArray positions=book.getJSONArray("locations");
         lon=new float[positions.length()];lat=new float[positions.length()];
         for(int i=0;i<lon.length;i++){JSONArray p=positions.getJSONArray(i);lon[i]=(float)p.getDouble(0);lat[i]=(float)p.getDouble(1);}
@@ -120,7 +121,7 @@ final class BattleAtlas {
         }
     }
     private void select(JSONObject r) throws Exception {
-        region=r;try(InputStream in=host.getAssets().open("global/operations/live-"+r.getString("key")+".png")){
+        region=r;try(InputStream in=host.getAssets().open(directory+"/operations/live-"+r.getString("key")+".png")){
             paper=BitmapFactory.decodeStream(in);if(paper==null)throw new java.io.IOException("战区图读取失败");
         }
         regions.setText(r.getString("name")+" ▾");chart.invalidate();
