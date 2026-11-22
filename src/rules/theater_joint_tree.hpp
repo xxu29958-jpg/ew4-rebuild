@@ -1,0 +1,95 @@
+#pragma once
+
+#include "rules/battle_outcome.hpp"
+#include "rules/combat_inputs.hpp"
+
+#include <string>
+#include <vector>
+
+namespace ew4::rules {
+
+// Empirical initial calibration parameters for the joint theater coordinator
+// (D022: tunable from headless experiments, never fixed product limits).
+struct JointSearchConfig {
+    int max_candidates = 5;
+    int max_adversary_responses = 3;
+    int max_node_budget = 64;
+    int switch_hysteresis_base = 24;
+    int reserve_reach_turns = 3;
+};
+
+struct TheaterSummary {
+    bool operator==(const TheaterSummary&) const = default;
+    int sector = -1;
+    int own_strength = 0;
+    int own_units = 0;
+    int enemy_threat = 0;
+    int enemy_units = 0;
+    int key_city = -1;
+    int target_tile = -1;
+    FrontMission suggested_mission = FrontMission::advance;
+    int urgency = 0;
+    int supply_health = 100;
+    int min_arrival_turns = 99;
+    ResourceAmounts local_funds{};
+    bool player_owned = false;
+    int player_advance_pressure = 0;
+};
+
+struct OpponentResponse {
+    bool operator==(const OpponentResponse&) const = default;
+    int target_sector = -1;
+    int estimated_pressure = 0;
+    int threatened_link = -1;
+    std::string kind{};
+};
+
+struct JointCandidate {
+    bool operator==(const JointCandidate&) const = default;
+    int id = 0;
+    std::string label{};
+    std::vector<TheaterDirective> directives{};
+    bool feasible = true;
+    std::string infeasibility_reason{};
+    int base_score = 0;
+    int adversary_penalty = 0;
+    int counter_mitigation_bonus = 0;
+    int switch_penalty = 0;
+    int total_score = 0;
+    OpponentResponse anticipated_counter{};
+    std::vector<int> counter_mitigation_sectors{};
+};
+
+struct JointDecisionTrace {
+    int country = -1;
+    int round = 0;
+    int nodes_evaluated = 0;
+    bool fell_back_to_local = false;
+    std::string fallback_reason{};
+    std::vector<TheaterSummary> summaries{};
+    std::vector<JointCandidate> candidates{};
+    int chosen_candidate_id = -1;
+
+    const JointCandidate* chosen() const;
+};
+
+// Pure read-only national joint coordination evaluation over theater summaries
+// (zero RNG consumption; never touches BattleRandom or PlatformRandom).
+JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                               const BattleRulesContext& battle, int country,
+                                               const JointSearchConfig& config = {});
+
+// Evaluates and writes selected theater directives into nation.theater_directives
+// (falling back safely to review_front and preserving valid defending commitments on budget exhaustion).
+JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatDefinitions& defs,
+                                            const BattleRulesContext& battle, int country,
+                                            const JointSearchConfig& config = {});
+
+// Resolves the active FrontOrder view governing `unit` under `nation.theater_directives`,
+// honoring cross-theater reserve assignments before sector ownership.
+std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                                int country, const CombatUnitSnapshot& unit);
+
+bool unit_reserved_in_directives(const CombatCountrySnapshot& nation, std::uint64_t identity);
+
+} // namespace ew4::rules

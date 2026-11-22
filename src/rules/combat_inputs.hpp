@@ -174,6 +174,17 @@ struct FrontOrder {
     std::uint64_t expedition_transport = 0;
     std::uint64_t expedition_ship = 0;
 };
+struct TheaterDirective {
+    bool operator==(const TheaterDirective&) const = default;
+    int sector = -1;
+    FrontMission mission = FrontMission::advance;
+    int target = -1;
+    int priority = 0;
+    ResourceAmounts budget_floor{};
+    int committed_round = 0;
+    int reviewed_round = 0;
+    std::vector<std::uint64_t> assigned_reserves{};
+};
 struct CombatCountrySnapshot {
     bool operator==(const CombatCountrySnapshot&) const = default;
     // Original country +0 / serialized country +16. Several distinct countries
@@ -218,6 +229,7 @@ struct CombatCountrySnapshot {
     // Actual food debited (after income and limited by stock) on the last turn start.
     std::optional<int> last_food_paid{};
     FrontOrder front{};
+    std::map<int, TheaterDirective> theater_directives{};
     // Earmarked shares of the country's balance. Food upkeep is paid nationally.
     std::map<int,ResourceAmounts> sector_budgets{};
     int support_sector = -1;

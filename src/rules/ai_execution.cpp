@@ -1,5 +1,6 @@
 #include "rules/ai_execution.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/theater_joint_tree.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/trade.hpp"
 #include "rules/commander_assignment.hpp"
@@ -143,7 +144,24 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
         }
     }
 
-    if (!position.delegated_turn && policy == AiPolicy::enhanced) review_front(position,definitions,battle,cursor.current_country);
+    if (policy == AiPolicy::enhanced) {
+        if (position.city_industry && !battle.command_centers.empty()) {
+            const auto& nation = position.countries.at(cursor.current_country);
+            const bool directives_current =
+                !nation.theater_directives.empty() &&
+                std::all_of(nation.theater_directives.begin(), nation.theater_directives.end(),
+                            [&](const auto& entry) { return entry.second.reviewed_round == battle.round; });
+            const bool need_review = nation.theater_directives.empty()
+                                         ? (nation.front.reviewed_round != battle.round)
+                                         : !directives_current;
+            if (need_review) {
+                (void)apply_theater_joint_plan(position, definitions, battle, cursor.current_country);
+                position.countries.at(cursor.current_country).front.reviewed_round = battle.round;
+            }
+        } else if (!position.delegated_turn) {
+            review_front(position, definitions, battle, cursor.current_country);
+        }
+    }
     result.plan = plan_ai_action(position, definitions, battle, cursor.current_country, bounds, platform, policy);
     if (!result.plan) {
         if (position.delegated_turn) execution.followup.reset();

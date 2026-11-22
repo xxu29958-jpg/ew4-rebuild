@@ -53,9 +53,9 @@ frame third 7016 6806
 move 7016 7448
 next
 frame innsbruck 7448 6806
-frame opponent 7232 6806
-attack 7448 7232
-frame counter 7232 6806
+frame opponent 7447 6806
+attack 7448 7447
+frame counter 7447 6806
 """, start)
     reserve = scene("reserve", """
 move 7014 7016
@@ -64,14 +64,16 @@ move 7238 7020
 next
 move 7020 7019
 frame arrived 7019 6806
-frame gun 7018 6806
-attack 7019 7018
-frame cleared 7018 6806
+frame gun 6803 6806
+attack 7019 6803
+frame cleared 6803 6806
 """, args.output / "retreat/second.ew4save")
 
     core = opening["ulm"]["identity"]
-    if core == "0" or any(row["identity"] != core for row in
-            (hold["third"], retreat["second"], retreat["third"], retreat["innsbruck"])):
+    if (core == "0" or hold["second"]["identity"] != core or
+            hold["third"]["identity"] not in (core, "0") or
+            any(row["identity"] != core for row in
+                (retreat["second"], retreat["third"], retreat["innsbruck"]))):
         raise RuntimeError("Lost the identity of the original Ulm garrison")
     if not (hold["exit"]["identity"] != "0" and
             int(hold["third"]["strength"]) < int(retreat["third"]["strength"]) and

@@ -3,6 +3,7 @@
 #include "file_bytes.hpp"
 #include "duel_record.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/theater_joint_tree.hpp"
 #include "rules/ai_engagement.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/trade.hpp"
@@ -440,6 +441,118 @@ static persistence::BattleViewport camera_at(const HexGrid& grid,int tile,float 
     return {float((tile%grid.width)*64-(row%2==0 ? 32 : 0)),float((row-1)*54),scale};
 }
 
+namespace {
+const char* mission_name(FrontMission m) {
+    switch (m) {
+    case FrontMission::advance: return "advance";
+    case FrontMission::defend: return "defend";
+    case FrontMission::regroup: return "regroup";
+    case FrontMission::restore_supply: return "restore_supply";
+    }
+    return "unknown";
+}
+
+std::string format_directives(const std::vector<TheaterDirective>& dirs) {
+    std::ostringstream os;
+    for (std::size_t i = 0; i < dirs.size(); ++i) {
+        if (i) os << ';';
+        os << dirs[i].sector << ':' << mission_name(dirs[i].mission) << '@' << dirs[i].target
+           << "[p=" << dirs[i].priority << ",m=" << dirs[i].budget_floor.money
+           << ",i=" << dirs[i].budget_floor.industry << "]";
+    }
+    return os.str();
+}
+
+std::string format_reserves(const std::vector<TheaterDirective>& dirs) {
+    std::ostringstream os;
+    bool first = true;
+    for (const auto& d : dirs) {
+        for (const auto id : d.assigned_reserves) {
+            if (!first) os << ';';
+            first = false;
+            os << d.sector << "<-u" << id;
+        }
+    }
+    return os.str();
+}
+
+void write_joint_header(std::ostream& out) {
+    out << "record_kind\tevent\tround\tcountry\tcandidate_id\tlabel\tfeasible\tinfeasibility_reason\tchosen"
+        << "\tfell_back\tfallback_reason\tnodes_evaluated\tbase_score\tadversary_kind\tadversary_sector"
+        << "\tadversary_penalty\tcounter_mitigation\tcounter_sectors\tswitch_penalty\ttotal_score"
+        << "\tdirectives\treserves\tsupport_sector\tsupport_money\tsupport_industry\tmoney\tindustry\n";
+}
+
+void write_joint_trace_rows(std::ostream& out, const CombatSnapshot& board, const JointDecisionTrace& trace,
+                            const std::string& event_name) {
+    if (trace.country < 0 || !board.countries.contains(trace.country)) return;
+    const auto& nation = board.countries.at(trace.country);
+    auto write_common_tail = [&](const std::string& dirs, const std::string& res) {
+        out << '\t' << dirs << '\t' << res << '\t' << nation.support_sector << '\t'
+            << nation.support_grant.money << '\t' << nation.support_grant.industry << '\t'
+            << nation.resources.money << '\t' << nation.resources.industry << '\n';
+    };
+    if (trace.candidates.empty()) {
+        out << "online_prediction\t" << event_name << '\t' << trace.round << '\t' << trace.country << '\t'
+            << -1 << "\tnone\t0\t\t0\t" << (trace.fell_back_to_local ? 1 : 0) << '\t' << trace.fallback_reason << '\t'
+            << trace.nodes_evaluated << "\t0\tnone\t-1\t0\t0\t\t0\t0";
+        write_common_tail("", "");
+        return;
+    }
+    for (const auto& cand : trace.candidates) {
+        std::ostringstream mit_sectors;
+        for (std::size_t i = 0; i < cand.counter_mitigation_sectors.size(); ++i) {
+            if (i) mit_sectors << ',';
+            mit_sectors << cand.counter_mitigation_sectors[i];
+        }
+        out << "online_prediction\t" << event_name << '\t' << trace.round << '\t' << trace.country << '\t'
+            << cand.id << '\t' << cand.label << '\t' << (cand.feasible ? 1 : 0) << '\t' << cand.infeasibility_reason << '\t'
+            << (cand.id == trace.chosen_candidate_id ? 1 : 0) << '\t' << (trace.fell_back_to_local ? 1 : 0) << '\t'
+            << trace.fallback_reason << '\t' << trace.nodes_evaluated << '\t' << cand.base_score << '\t'
+            << (cand.anticipated_counter.kind.empty() ? "none" : cand.anticipated_counter.kind) << '\t'
+            << cand.anticipated_counter.target_sector << '\t' << cand.adversary_penalty << '\t'
+            << cand.counter_mitigation_bonus << '\t' << mit_sectors.str() << '\t' << cand.switch_penalty << '\t'
+            << cand.total_score;
+        write_common_tail(format_directives(cand.directives), format_reserves(cand.directives));
+    }
+}
+
+void write_settled_joint_row(std::ostream& out, const CombatSnapshot& board, const BattleRulesContext& battle,
+                             int country, const std::string& event_name) {
+    if (!board.countries.contains(country)) return;
+    const auto& nation = board.countries.at(country);
+    std::vector<TheaterDirective> dirs;
+    for (const auto& [sector, dir] : nation.theater_directives) {
+        (void)sector;
+        dirs.push_back(dir);
+    }
+    std::ostringstream reserve_pos;
+    bool first = true;
+    for (const auto& d : dirs) {
+        for (const auto rid : d.assigned_reserves) {
+            if (!first) reserve_pos << ';';
+            first = false;
+            int found_tile = -1;
+            int strength = 0;
+            for (const int t : nation.territory_order) {
+                const auto& u = board.tiles[t].unit;
+                if (u && u->identity == rid) {
+                    found_tile = t;
+                    strength = u->strength;
+                    break;
+                }
+            }
+            reserve_pos << d.sector << "<-u" << rid << '@' << found_tile << '(' << strength << ')';
+        }
+    }
+    out << "offline_settled\t" << event_name << '\t' << battle.round << '\t' << country << '\t'
+        << -1 << "\tsettled_state\t1\t\t1\t" << (dirs.empty() ? 1 : 0) << "\t\t0\t0\tnone\t-1\t0\t0\t\t0\t0\t"
+        << format_directives(dirs) << '\t' << reserve_pos.str() << '\t' << nation.support_sector << '\t'
+        << nation.support_grant.money << '\t' << nation.support_grant.industry << '\t'
+        << nation.resources.money << '\t' << nation.resources.industry << '\n';
+}
+} // namespace
+
 // A scene is a sequence of real player commands. Only the camera and the
 // checkpoint names are presentation data. Other nations play their normal AI.
 static void replay_world_scene(runtime::GameState game,const content::CombatCatalog& catalog,
@@ -451,12 +564,42 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
     std::ofstream trace(output/"observations.tsv");
     trace.exceptions(std::ios::failbit|std::ios::badbit);
     trace<<"frame\tround\ttile\tidentity\tstrength\tequipment\tin_transit\tstock\tmoney\tindustry\tfood\tunit_sector\tplayer_sector\tdelegated\tpending_from\tpending_to\tsector\tlocal_money\tlocal_industry\tgranted_sector\tgranted_money\tgranted_industry\tisolated\tlink_cost\treplacements\n";
+    std::ofstream joint_trace(output / "joint-decisions.tsv");
+    joint_trace.exceptions(std::ios::failbit | std::ios::badbit);
+    write_joint_header(joint_trace);
+    std::set<std::tuple<int, int, int>> predicted_turns;
+    std::set<std::tuple<int, int, int>> settled_turns;
+    const auto maybe_record_prediction = [&](const std::string& evt) {
+        if (!game.position.city_industry) return;
+        if (!computer_turn(game.position, game.turn.current_country)) return;
+        const auto key = std::tuple{game.battle.round, game.turn.current_country, game.position.delegated_turn ? 1 : 0};
+        if (predicted_turns.insert(key).second) {
+            const auto eval = evaluate_theater_joint_tree(game.position, defs, game.battle, game.turn.current_country);
+            write_joint_trace_rows(joint_trace, game.position, eval, evt);
+        }
+    };
     const auto step_computer = [&] {
+        const int actor = game.turn.current_country;
+        const int round_before = game.battle.round;
+        const int del_before = game.position.delegated_turn ? 1 : 0;
+        const bool was_computer = computer_turn(game.position, actor);
+        if (game.turn.prompt == TurnPrompt::none && was_computer) {
+            maybe_record_prediction("pre_turn");
+        }
         if (game.turn.prompt != TurnPrompt::none)
             acknowledge_turn_prompt(game.position,defs,game.battle,game.turn,game.battle_random);
-        else if (computer_turn(game.position, game.turn.current_country))
+        else if (was_computer)
             computer_step(game,defs);
         else throw std::runtime_error("Already at a player command");
+        if (game.position.city_industry && was_computer &&
+            (game.turn.current_country != actor || game.battle.round != round_before ||
+             (game.position.delegated_turn ? 1 : 0) != del_before ||
+             !computer_turn(game.position, game.turn.current_country))) {
+            const auto skey = std::tuple{round_before, actor, del_before};
+            if (settled_turns.insert(skey).second) {
+                write_settled_joint_row(joint_trace, game.position, game.battle, actor, "post_turn");
+            }
+        }
     };
     const auto ready=[&] {
         for (int tick=0;tick<200000 && !game.battle.player_won;++tick) {
@@ -569,6 +712,25 @@ int main(int argc, char **argv) {
             require(argc==6,"profile-world ASSETS SAVE COUNTRY SAMPLES");
             auto saved=persistence::decode_game_save(tools::read_file(argv[3]),text(assets/"content-id.txt"),catalog.definitions);
             profile_world(saved.state,catalog.definitions,std::stoi(argv[4]),std::stoi(argv[5]));
+            return 0;
+        }
+        if (mode == "joint-trace") {
+            require(argc >= 6 && argc <= 8,
+                    "joint-trace ASSETS SAVED-GAME COUNTRY OUTPUT-TSV [MAX-CANDIDATES [NODE-BUDGET]]");
+            const auto saved = persistence::decode_game_save(tools::read_file(argv[3]), text(assets / "content-id.txt"),
+                                                             catalog.definitions);
+            const int target_country = std::stoi(argv[4]);
+            JointSearchConfig cfg{};
+            if (argc >= 7) cfg.max_candidates = std::stoi(argv[6]);
+            if (argc >= 8) cfg.max_node_budget = std::stoi(argv[7]);
+            const auto eval = evaluate_theater_joint_tree(saved.state.position, catalog.definitions, saved.state.battle,
+                                                          target_country, cfg);
+            const fs::path out_path(argv[5]);
+            if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
+            std::ofstream out(out_path);
+            require(bool(out), "Cannot open joint-trace output");
+            write_joint_header(out);
+            write_joint_trace_rows(out, saved.state.position, eval, "snapshot_eval");
             return 0;
         }
         if (mode == "compare-world-saves") {

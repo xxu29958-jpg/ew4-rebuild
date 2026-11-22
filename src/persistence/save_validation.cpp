@@ -107,6 +107,40 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
              static_cast<std::size_t>(order.sector) < s.battle.command_centers.size()) &&
             (order.mission == FrontMission::advance || order.mission == FrontMission::defend ||
              order.mission == FrontMission::regroup || order.mission == FrontMission::restore_supply), "Invalid saved theater order");
+        std::set<std::uint64_t> committed_reserves;
+        for (const auto& [sec_key, dir] : country.theater_directives) {
+            require_save_state(p.city_industry && !s.battle.command_centers.empty(),
+                               "Unexpected theater directive outside city industry mode");
+            require_save_state(sec_key == dir.sector && valid_sector(dir.sector) &&
+                (dir.mission == FrontMission::advance || dir.mission == FrontMission::defend ||
+                 dir.mission == FrontMission::regroup || dir.mission == FrontMission::restore_supply) &&
+                dir.target >= -1 && dir.target < p.grid.tile_count() &&
+                dir.committed_round >= 0 && dir.reviewed_round >= dir.committed_round &&
+                dir.reviewed_round <= s.battle.round &&
+                dir.budget_floor.money >= 0 && dir.budget_floor.money <= 1000000 &&
+                dir.budget_floor.industry >= 0 && dir.budget_floor.industry <= 1000000 &&
+                dir.budget_floor.food >= 0 && dir.budget_floor.food <= 1000000,
+                "Invalid saved theater directive");
+            if (!country.ai_controlled && p.player_sector >= 0 && dir.sector == p.player_sector) {
+                require_save_state(dir.assigned_reserves.empty(),
+                                   "Player theater directive cannot seize reserves");
+            }
+            for (const auto reserve_id : dir.assigned_reserves) {
+                require_save_state(reserve_id > 0 &&
+                                   (p.next_unit_identity == 0 || reserve_id < p.next_unit_identity) &&
+                                   committed_reserves.insert(reserve_id).second,
+                                   "Invalid or duplicated reserve identity across theater directives");
+            }
+        }
+        if (!country.ai_controlled && p.player_sector >= 0 && !committed_reserves.empty()) {
+            for (const int tile_idx : country.territory_order) {
+                const auto& u = p.tiles.at(tile_idx).unit;
+                if (u && u->command_sector == p.player_sector) {
+                    require_save_state(!committed_reserves.contains(u->identity),
+                                       "Theater directive cannot usurp player-commanded unit");
+                }
+            }
+        }
         require_save_state(id == ordinal++, "Saved countries must retain record order");
         require_save_state(std::isfinite(country.defense_bonus) && std::isfinite(country.income_multiplier),
                 "Non-finite country value");

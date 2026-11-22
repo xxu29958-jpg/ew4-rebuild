@@ -1,5 +1,6 @@
 #include "rules/ai_plan.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/theater_joint_tree.hpp"
 #include "rules/ai_engagement.hpp"
 #include "rules/card_action.hpp"
 #include "rules/commander_assignment.hpp"
@@ -52,20 +53,39 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
     if (position.player_sector >= 0 && !position.countries.at(country).ai_controlled) {
         const auto unit = first_ai_unit(position, country);
         if (!unit) return {};
-        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit)) return plan;
+        const auto& u = *position.tiles.at(unit->source).unit;
+        const auto dir_order = position.city_industry ? directive_front_order(position, definitions, country, u)
+                                                      : std::nullopt;
+        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit,
+                                           dir_order ? &*dir_order : nullptr)) return plan;
         auto plan = plan_ai_unit(position, definitions, country, bounds, random, true);
         if (!plan || plan->kind == AiPlanKind::move_card)
             return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
         return plan;
     }
     const bool enhanced = uses_enhanced_ai(policy, battle.game_mode);
-    const auto& order = position.countries.at(country).front;
+    const auto& nation = position.countries.at(country);
+    const auto& order = nation.front;
     const bool world_command = policy == AiPolicy::enhanced && !battle.command_centers.empty();
     const bool directing = world_command && order.target >= 0;
     if (world_command) {
         if (auto provisions = front_provisions(position,definitions,country)) return provisions;
     }
     if (directing) {
+        if (position.city_industry && !nation.theater_directives.empty()) {
+            for (const auto& [sector, dir] : nation.theater_directives) {
+                (void)sector;
+                if (dir.mission == FrontMission::defend && dir.target >= 0) {
+                    if (auto relief = relieve_besieged_city(position, definitions, country, dir.target, bounds))
+                        return relief;
+                    for (const auto reserve_id : dir.assigned_reserves) {
+                        if (auto relief = relieve_besieged_city(position, definitions, country, dir.target, bounds,
+                                                                reserve_id))
+                            return relief;
+                    }
+                }
+            }
+        }
         if (order.mission == FrontMission::defend) {
             if (auto relief = relieve_besieged_city(position,definitions,country,order.target,bounds)) return relief;
         }
@@ -94,8 +114,10 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             if (plan->kind == AiPlanKind::move_card) {
                 const bool city_holder = directing && order.mission == FrontMission::defend && plan->source == order.target;
                 const auto& unit=position.tiles.at(plan->source).unit;
-                const bool reserve=directing && unit && order.reserve_unit!=0 && unit->identity==order.reserve_unit &&
-                    position.tiles.at(order.reserve_city).country==country;
+                const bool reserve=directing && unit &&
+                    ((order.reserve_unit!=0 && unit->identity==order.reserve_unit &&
+                      position.tiles.at(order.reserve_city).country==country) ||
+                     (position.city_industry && unit_reserved_in_directives(nation, unit->identity)));
                 const bool sailing=directing && unit && unit->identity &&
                     (unit->identity==order.expedition_ship || unit->identity==order.expedition_transport);
                 if (!city_holder && !reserve && !sailing && !reserve_ai_garrison(position, definitions, plan->source,directing)) return plan;
@@ -109,7 +131,12 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             if (world_command) return recover_field_army(position,definitions,battle,country,bounds);
             return {};
         }
-        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, directing ? &order : nullptr)) return plan;
+        const auto dir_order = position.city_industry && !nation.theater_directives.empty()
+                                   ? directive_front_order(position, definitions, country,
+                                                           *position.tiles.at(unit->source).unit)
+                                   : std::nullopt;
+        const FrontOrder* active_order = dir_order ? &*dir_order : (directing ? &order : nullptr);
+        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, active_order)) return plan;
     }
     auto strategic = plan_ai_unit(position, definitions, country, bounds, random, world_command);
     if (enhanced && strategic && strategic->kind == AiPlanKind::move_card &&

@@ -44,6 +44,7 @@ add_library(ew4_rules STATIC
     src/rules/headquarters.cpp
     src/rules/field_supply.cpp
     src/rules/ai_front.cpp
+    src/rules/theater_joint_tree.cpp
     src/rules/ai_coastal.cpp
     src/rules/ai_plan.cpp
     src/rules/ai_execution.cpp

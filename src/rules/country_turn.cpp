@@ -165,7 +165,11 @@ void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& def
     int best = 0;
     for (const auto& [sector,pressure] : need) {
         const auto funds = sector_funds(board,country,sector);
-        const int value = pressure + (nation.front.sector == sector ? 5 : 0) - funds.industry / 8;
+        int directive_bonus = nation.front.sector == sector ? 5 : 0;
+        if (const auto found = nation.theater_directives.find(sector); found != nation.theater_directives.end()) {
+            directive_bonus = found->second.priority / 12 + (found->second.mission == FrontMission::defend ? 6 : 2);
+        }
+        const int value = pressure + directive_bonus - funds.industry / 8;
         if (value > best) { best = value; nation.support_sector = sector; }
     }
     if (nation.support_sector >= 0) {
