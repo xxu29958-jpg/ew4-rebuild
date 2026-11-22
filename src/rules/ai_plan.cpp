@@ -50,6 +50,8 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         if (order.mission == FrontMission::defend) {
             if (auto relief = relieve_besieged_city(position,definitions,country,order.target,bounds)) return relief;
         }
+        // The named formation gets first entry into a besieged rear city.
+        // Otherwise recruitment can fill the vacancy between the two moves.
         if (order.reserve_city >= 0 && order.reserve_unit) {
             if (auto relief = relieve_besieged_city(position,definitions,country,order.reserve_city,bounds,order.reserve_unit))
                 return relief;
