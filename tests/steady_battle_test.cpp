@@ -1,6 +1,7 @@
 #include "persistence/game_save.hpp"
 #include "runtime/new_game.hpp"
 #include "rules/ai_production_plan.hpp"
+#include "rules/ai_strategy.hpp"
 #include "rules/attack_action.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/field_supply.hpp"
@@ -360,6 +361,29 @@ void eligibility_and_turns(CombatDefinitions d) {
     finish_tile_turn(p,d,3,turns);
     require(p.tiles[3].unit->strength==64,"Original city recovery lost");
 }
+
+void isolated_movement_one_strategy(CombatDefinitions d) {
+    auto state = battle(BattleRuleset::steady);
+    auto& p = state.position;
+    p.tiles[4].unit.reset();
+    p.tiles[3].unit->movement = 1;
+
+    p.city_industry = true;
+    const auto theater_candidates = query_ai_strategic_candidates(
+        p, d, 0, 3, state.bounds, AiStrategyContext{0, 0, 0, true}, state.platform_random);
+    require(!theater_candidates.empty(),
+            "City-industry mode should allow strategic movement planning for isolated units with movement == 1");
+
+    p.city_industry = false;
+    bool threw = false;
+    try {
+        (void)query_ai_strategic_candidates(
+            p, d, 0, 3, state.bounds, AiStrategyContext{0, 0, 0, false}, state.platform_random);
+    } catch (const std::domain_error& err) {
+        threw = std::string(err.what()).find("divides by zero for movement below two") != std::string::npos;
+    }
+    require(threw, "Classic mode must preserve original movement < 2 domain_error check");
+}
 }
 int main() {
     try {
@@ -370,5 +394,6 @@ int main() {
         scheduled_attack(d);
         industrial_field_support(d);
         sea_allied_and_sector_budgets(d);
+        isolated_movement_one_strategy(d);
     } catch(const std::exception& ex) { std::cerr<<ex.what()<<'\n'; return 1; }
 }

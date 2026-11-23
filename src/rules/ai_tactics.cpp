@@ -247,7 +247,10 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
             const int target = row * position.grid.width + column;
             const auto& tile = tile_at(position,target);
             const int distance = position.grid.distance(source,target);
-            if (distance <= 0 || distance > distance_limit || !tile.unit || group(position,tile) == group(position,origin)) continue;
+            const bool non_hostile = uses_theater_diplomacy(position)
+                ? !enemy(position, source, target)
+                : group(position, tile) == group(position, origin);
+            if (distance <= 0 || distance > distance_limit || !tile.unit || non_hostile) continue;
             for (const int destination : movement.destinations) {
                 const auto& landing = tile_at(position,destination);
                 if (landing.unit || !attack_range_allows(position,definitions,source,destination,target)) continue;

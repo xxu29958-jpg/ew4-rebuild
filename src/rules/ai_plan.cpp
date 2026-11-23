@@ -18,6 +18,7 @@ std::optional<AiPlan> plan_ai_commander(const CombatSnapshot& position, const Co
             [id](const auto& tavern) { return tavern.tile == id; });
         if (found == battle.taverns.end() || ready_tavern_offers(*found, battle.round) == 0) continue;
         if (!tile.unit || tile.unit->commander) continue;
+        if (position.player_sector >= 0 && !commands_unit(position, country, id)) continue;
         if (position.city_industry) {
             const auto funds = sector_funds(position,country,tile.unit->command_sector);
             bool affordable = false;
@@ -50,24 +51,88 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                                    const BattleRulesContext& battle, int country, AiSearchBounds bounds,
                                    PlatformRandom& random, AiPolicy policy) {
     if (!position.countries.contains(country) || country_is_defeated(position, country)) return {};
-    if (position.player_sector >= 0 && !position.countries.at(country).ai_controlled) {
-        const auto unit = first_ai_unit(position, country);
-        if (!unit) return {};
-        const auto& u = *position.tiles.at(unit->source).unit;
-        const auto dir_order = position.city_industry ? directive_front_order(position, definitions, country, u)
-                                                      : std::nullopt;
-        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit,
-                                           dir_order ? &*dir_order : nullptr)) return plan;
-        auto plan = plan_ai_unit(position, definitions, country, bounds, random, true);
-        if (!plan || plan->kind == AiPlanKind::move_card)
-            return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
-        return plan;
-    }
     const bool enhanced = uses_enhanced_ai(policy, battle.game_mode);
     const auto& nation = position.countries.at(country);
     const auto& order = nation.front;
     const bool world_command = policy == AiPolicy::enhanced && !battle.command_centers.empty();
     const bool directing = world_command && order.target >= 0;
+
+    if (position.player_sector >= 0 && !nation.ai_controlled) {
+        if (position.delegated_turn) {
+            // Execute all mobile unit moves/attacks in sister AI theaters first (preserving R1 ordering),
+            // then run delegated sister-theater recruitment, development, production, and recovery strictly
+            // bounded by commands_site / commands_unit.
+            if (const auto unit = first_ai_unit(position, country)) {
+                const auto& u = *position.tiles.at(unit->source).unit;
+                const auto dir_order = position.city_industry
+                                           ? directive_front_order(position, definitions, country, u)
+                                           : std::nullopt;
+                if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit,
+                                                   dir_order ? &*dir_order : nullptr))
+                    return plan;
+                auto plan = plan_ai_unit(position, definitions, country, bounds, random, true);
+                if (!plan || plan->kind == AiPlanKind::move_card)
+                    return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
+                return plan;
+            }
+            if (!position.city_industry) return {};
+            if (world_command) {
+                if (auto provisions = front_provisions(position, definitions, country)) return provisions;
+            }
+            if (auto purchase = front_recruitment(position, definitions, country, order)) return purchase;
+            if (directing) {
+                if (auto investment = front_development(position, definitions, country, order)) return investment;
+            }
+            if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
+                if (plan->kind == AiPlanKind::card &&
+                    can_play_card(position, definitions, country, plan->card, plan->intermediate)) {
+                    return plan;
+                }
+            }
+            if (auto plan = plan_ai_commander(position, definitions, battle, country)) return plan;
+            if (world_command) {
+                if (auto recovery = recover_field_army(position, definitions, battle, country, bounds)) return recovery;
+            }
+            return {};
+        }
+
+        // Headless advisor (`tools/playthrough.cpp` advise()) planning strictly within human's player_sector.
+        if (position.city_industry && enhanced) {
+            if (world_command) {
+                if (auto provisions = front_provisions(position, definitions, country)) return provisions;
+            }
+            for (int tile : nation.territory_order) {
+                if (site_sector(position, tile) != position.player_sector || !position.tiles[tile].construction) continue;
+                if (auto relief = relieve_besieged_city(position, definitions, country, tile, bounds)) {
+                    if (commands_unit(position, country, relief->source)) return relief;
+                }
+            }
+            if (auto purchase = front_recruitment(position, definitions, country, order)) return purchase;
+            if (world_command) {
+                if (auto investment = front_development(position, definitions, country, order)) return investment;
+            }
+            if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
+                if (plan->kind != AiPlanKind::move_card &&
+                    can_play_card(position, definitions, country, plan->card, plan->intermediate)) {
+                    return plan;
+                }
+            }
+            if (auto plan = plan_ai_commander(position, definitions, battle, country)) return plan;
+        }
+        const auto unit = first_ai_unit(position, country);
+        if (!unit) {
+            if (position.city_industry && world_command)
+                return recover_field_army(position, definitions, battle, country, bounds);
+            return {};
+        }
+        const FrontOrder* advisor_order = (position.city_industry && enhanced && order.target >= 0) ? &order : nullptr;
+        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, advisor_order)) return plan;
+        auto plan = plan_ai_unit(position, definitions, country, bounds, random, true);
+        if (!plan || plan->kind == AiPlanKind::move_card)
+            return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
+        return plan;
+    }
+
     if (world_command) {
         if (auto provisions = front_provisions(position,definitions,country)) return provisions;
     }
@@ -103,8 +168,22 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
     }
     if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
         if (!enhanced) return plan;
-        const bool protect_budget = directing && (order.mission == FrontMission::regroup ||
-            (position.grid.distance(plan->intermediate,order.target) > 12 && plan->card < 44));
+        bool protect_budget = false;
+        if (directing) {
+            int nearest_target_dist = position.grid.distance(plan->intermediate, order.target);
+            FrontMission governing_mission = order.mission;
+            if (position.city_industry && !nation.theater_directives.empty()) {
+                const int site_sec = site_sector(position, plan->intermediate);
+                if (const auto dir_it = nation.theater_directives.find(site_sec);
+                    dir_it != nation.theater_directives.end() && dir_it->second.target >= 0) {
+                    nearest_target_dist = position.grid.distance(plan->intermediate, dir_it->second.target);
+                    governing_mission = dir_it->second.mission;
+                }
+            }
+            const int max_range = position.city_industry ? 14 : 12;
+            protect_budget = governing_mission == FrontMission::regroup ||
+                             (nearest_target_dist > max_range && plan->card < 44);
+        }
         // Without a front, an isolated nation can still build a fort where enemy forces are active.
         // Empty coastline alone supplies neither revenue nor a reason to spend its treasury.
         const bool idle_fort = world_command && !directing && plan->kind == AiPlanKind::card &&

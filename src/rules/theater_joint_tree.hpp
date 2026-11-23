@@ -11,11 +11,11 @@ namespace ew4::rules {
 // Empirical initial calibration parameters for the joint theater coordinator
 // (D022: tunable from headless experiments, never fixed product limits).
 struct JointSearchConfig {
-    int max_candidates = 5;
+    int max_candidates = 6;
     int max_adversary_responses = 3;
-    int max_node_budget = 64;
+    int max_node_budget = 96;
     int switch_hysteresis_base = 24;
-    int reserve_reach_turns = 3;
+    int reserve_reach_turns = 4;
 };
 
 struct TheaterSummary {
@@ -58,6 +58,9 @@ struct JointCandidate {
     int total_score = 0;
     OpponentResponse anticipated_counter{};
     std::vector<int> counter_mitigation_sectors{};
+    std::string counteraction_kind{};
+    int projected_cities_held_delta = 0;
+    int projected_supply_delta = 0;
     std::string doctrine_tag{};
     std::string commander_attribution{};
 };

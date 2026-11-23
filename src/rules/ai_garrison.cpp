@@ -78,7 +78,8 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
     int best = 0;
     for (int tile : position.countries.at(country).territory_order) {
         const auto& site = position.tiles[tile];
-        if (tile == target || !site.unit || site.terrain_id == 1) continue;
+        if (tile == target || !site.unit || site.terrain_id == 1 ||
+            (must_arrive_now && !commands_unit(position, country, tile))) continue;
         const auto& unit = *site.unit;
         if (assigned_reserve && assigned_reserve != unit.identity) continue;
         const auto category = definitions.armies.at(unit.definition_index).category;

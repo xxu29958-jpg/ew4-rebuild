@@ -178,6 +178,51 @@ void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& def
         nation.support_grant.industry = std::min(reserve.industry, 3 + best / 2);
         recipient.money += nation.support_grant.money;
         recipient.industry += nation.support_grant.industry;
+        reserve.money -= nation.support_grant.money;
+        reserve.industry -= nation.support_grant.industry;
+    }
+    if (!opening) {
+        // Retain a bounded diplomatic/contingency national reserve; disburse surplus idle treasury into active sectors
+        // and directive floors so long campaigns fund multi-theater recruitment instead of hoarding gold.
+        const int keep_money = std::min(reserve.money, 140);
+        const int keep_industry = std::min(reserve.industry, 45);
+        int extra_money = std::max(0, reserve.money - keep_money);
+        int extra_industry = std::max(0, reserve.industry - keep_industry);
+        for (const auto& [sector, dir] : nation.theater_directives) {
+            if (!nation.ai_controlled && sector == board.player_sector) continue;
+            auto& local = nation.sector_budgets[sector];
+            if (local.money < dir.budget_floor.money && extra_money > 0) {
+                const int grant_m = std::min(extra_money, dir.budget_floor.money - local.money);
+                local.money += grant_m;
+                extra_money -= grant_m;
+            }
+            if (local.industry < dir.budget_floor.industry && extra_industry > 0) {
+                const int grant_i = std::min(extra_industry, dir.budget_floor.industry - local.industry);
+                local.industry += grant_i;
+                extra_industry -= grant_i;
+            }
+        }
+        if ((extra_money > 0 || extra_industry > 0) && !need.empty()) {
+            std::int64_t total_need = 0;
+            for (const auto& [sector, n] : need) {
+                (void)sector;
+                total_need += std::max(1, n);
+            }
+            if (total_need > 0) {
+                const int pool_m = extra_money;
+                const int pool_i = extra_industry;
+                for (const auto& [sector, n] : need) {
+                    const int w = std::max(1, n);
+                    auto& local = nation.sector_budgets[sector];
+                    const int dm = std::min(extra_money, static_cast<int>(1LL * pool_m * w / total_need));
+                    const int di = std::min(extra_industry, static_cast<int>(1LL * pool_i * w / total_need));
+                    local.money += dm;
+                    local.industry += di;
+                    extra_money -= dm;
+                    extra_industry -= di;
+                }
+            }
+        }
     }
 }
 

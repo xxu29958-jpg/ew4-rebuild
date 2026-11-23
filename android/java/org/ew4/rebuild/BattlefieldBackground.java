@@ -1,7 +1,10 @@
 package org.ew4.rebuild;
 
 import android.graphics.*;
+import android.os.SystemClock;
+import android.util.Log;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -17,21 +20,37 @@ final class BattlefieldBackground {
     private Bitmap background, areaLabels;
     private boolean dirty = true;
     private boolean labelsDirty;
+    private boolean titlesDirty = true;
+    private List<PoliticalMap.PlacedTitle> placedTitles = Collections.emptyList();
+    private PoliticalMap lastCountries;
     private final Rect cachedWorldBounds = new Rect();
+    private final Path borderBand = new Path();
+    private final int[] borderColors = new int[3];
+    private final float[] borderStops = new float[]{0f, .48f, 1f};
+    private int rebuildCount, fastRefreshCount, rebuildsOver100Ms;
+    private long maxRebuildMs;
     private float backgroundX, backgroundY, backgroundRadius, drawX, drawY;
     private int padX,padY;
 
     boolean hasTerrain() { return background != null; }
-    void invalidate() { dirty = true; }
+    void invalidate() { dirty = true; labelsDirty = true; titlesDirty = true; }
     void invalidateLabels() { labelsDirty = true; }
     void invalidateFieldTile(int id, int width, boolean terrainChanged) {
+        invalidateFieldTile(id, width, terrainChanged, terrainChanged);
+    }
+    void invalidateFieldTile(int id, int width, boolean terrainChanged, boolean titlesChanged) {
         // The cache includes camera overscan. Border strokes and title placement
-        // also read nearby hexes. City anchors and names invalidate independently.
+        // also read nearby hexes. City anchors, names, and country titles invalidate independently.
         if (dirty) return;
         int x = (int)BattlefieldArt.worldX(id,width), y = (int)BattlefieldArt.worldY(id,width);
         if (cachedWorldBounds.intersects(x-150,y-150,x+150,y+150)) {
-            if (terrainChanged) dirty = true;
-            else labelsDirty = true;
+            if (terrainChanged) {
+                dirty = true;
+                titlesDirty = true;
+            } else {
+                labelsDirty = true;
+                if (titlesChanged) titlesDirty = true;
+            }
         }
     }
 
@@ -49,7 +68,12 @@ final class BattlefieldBackground {
         }
         return visible;
     }
-    void drawTerrain(Canvas canvas) { canvas.drawBitmap(background, drawX, drawY, null); }
+    void drawTerrain(Canvas canvas) {
+        canvas.drawBitmap(background, drawX, drawY, null);
+        if (lastCountries != null && !placedTitles.isEmpty()) {
+            lastCountries.drawPlacedTitles(canvas, placedTitles, drawX + padX, drawY + padY);
+        }
+    }
     void drawLabels(Canvas canvas) { canvas.drawBitmap(areaLabels, drawX, drawY, null); }
 
     static void tileShape(Path hex, float px, float py) {
@@ -90,19 +114,21 @@ final class BattlefieldBackground {
                     int tint=countries.nation(t[2]).color;
                     if(t[2]>=0 && Color.alpha(tint)>0) {
                         float innerX = (x-(ax+bx)/2)/32, innerY = (y-(ay+by)/2)/32;
+                        borderColors[0] = (tint & 0xffffff)|0xb3000000;
+                        borderColors[1] = (tint & 0xffffff)|0x55000000;
+                        borderColors[2] = tint & 0xffffff;
                         LinearGradient fadeIn = new LinearGradient((ax+bx)/2,(ay+by)/2,
                             (ax+bx)/2+innerX*10,(ay+by)/2+innerY*10,
-                            new int[]{(tint & 0xffffff)|0xb3000000,(tint & 0xffffff)|0x55000000,tint & 0xffffff},
-                            new float[]{0,.48f,1},Shader.TileMode.CLAMP);
-                        Path band = new Path();
-                        band.moveTo(ax,ay);
-                        band.lineTo(bx,by);
-                        band.lineTo(x+.69f*(bx-x),y+.69f*(by-y));
-                        band.lineTo(x+.69f*(ax-x),y+.69f*(ay-y));
-                        band.close();
+                            borderColors,borderStops,Shader.TileMode.CLAMP);
+                        borderBand.reset();
+                        borderBand.moveTo(ax,ay);
+                        borderBand.lineTo(bx,by);
+                        borderBand.lineTo(x+.69f*(bx-x),y+.69f*(by-y));
+                        borderBand.lineTo(x+.69f*(ax-x),y+.69f*(ay-y));
+                        borderBand.close();
                         pen.setColor(Color.WHITE);
                         pen.setShader(fadeIn);
-                        c.drawPath(band,pen);
+                        c.drawPath(borderBand,pen);
                         pen.setShader(null);
                     }
                     if(id<n[0]) {pen.setColor(0xff524a3b);pen.setStrokeWidth(1.8f);c.drawLine(ax,ay,bx,by,pen);
@@ -129,12 +155,28 @@ final class BattlefieldBackground {
         }
         drawX=offsetX-backgroundX-padX; drawY=offsetY-backgroundY-padY;
         if(!dirty && backgroundRadius==radius && Math.abs(drawX+padX)<=padX && Math.abs(drawY+padY)<=padY) {
-            if (labelsDirty) {
-                drawLabels(art,areaNames,tiles,visibleTiles(tiles,width,cachedWorldBounds),width,
-                           backgroundX+padX,backgroundY+padY,radius,viewWidth,viewHeight);
+            if (labelsDirty || titlesDirty) {
+                List<int[]> visible = visibleTiles(tiles, width, cachedWorldBounds);
+                if (labelsDirty) {
+                    drawLabels(art,areaNames,tiles,visible,width,
+                               backgroundX+padX,backgroundY+padY,radius,viewWidth,viewHeight);
+                }
+                if (titlesDirty) {
+                    PoliticalMap countries = art.politics(session);
+                    placedTitles = countries.layoutTitles(tiles,visible,width,backgroundX,backgroundY,radius,viewWidth,viewHeight);
+                    lastCountries = countries;
+                    titlesDirty = false;
+                }
+                fastRefreshCount++;
+                if (fastRefreshCount == 1 || fastRefreshCount % 25 == 0) {
+                    Log.i("EW4Perf", "bg_fast total_rebuilds=" + rebuildCount +
+                          " fast_refreshes=" + fastRefreshCount + " over100ms=" + rebuildsOver100Ms +
+                          " max_ms=" + maxRebuildMs);
+                }
             }
             return;
         }
+        long startNs = SystemClock.elapsedRealtimeNanos();
         backgroundX=offsetX;backgroundY=offsetY;backgroundRadius=radius;
         drawX=-padX;drawY=-padY;offsetX+=padX;offsetY+=padY;
         Canvas canvas = new Canvas(background);
@@ -171,11 +213,9 @@ final class BattlefieldBackground {
             art.clipToLand(canvas,coastMask);
             canvas.restoreToCount(borderLayer);
         }
-        int titles=canvas.save();
-        canvas.translate(-offsetX*36/radius,-offsetY*36/radius);
-        canvas.scale(36/radius,36/radius);canvas.translate(padX,padY);
-        countries.titles(canvas,tiles,visible,width,offsetX-padX,offsetY-padY,radius,viewWidth,viewHeight);
-        canvas.restoreToCount(titles);
+        placedTitles = countries.layoutTitles(tiles,visible,width,backgroundX,backgroundY,radius,viewWidth,viewHeight);
+        lastCountries = countries;
+        titlesDirty = false;
         for (int[] tile : visible) {
             if (tile[1] == 1) continue;
             float x = BattlefieldArt.worldX(tile[0],width), y = BattlefieldArt.worldY(tile[0],width);
@@ -224,6 +264,13 @@ final class BattlefieldBackground {
         drawLabels(art,areaNames,tiles,visible,width,offsetX,offsetY,radius,viewWidth,viewHeight);
         cachedWorldBounds.set(clip);
         dirty = false;
+        long elapsedMs = (SystemClock.elapsedRealtimeNanos() - startNs) / 1000000L;
+        rebuildCount++;
+        if (elapsedMs > 100L) rebuildsOver100Ms++;
+        if (elapsedMs > maxRebuildMs) maxRebuildMs = elapsedMs;
+        Log.i("EW4Perf", "bg_rebuild ms=" + elapsedMs + " over100ms=" + rebuildsOver100Ms +
+              " max_ms=" + maxRebuildMs + " total_rebuilds=" + rebuildCount +
+              " fast_refreshes=" + fastRefreshCount + " visible=" + visible.size());
     }
 
     private void drawLabels(BattlefieldArt art,JSONObject areaNames,Map<Integer,int[]> tiles,List<int[]> visible,

@@ -180,13 +180,17 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
         candidate.score = static_cast<int>(static_cast<float>(candidate.score) * ratio);
         const int target_distance = position.grid.distance(source,best_target);
         if (target_distance == 0) continue;
-        const int movement_divisor = unit.movement / 2;
-        if (movement_divisor == 0) {
-            // The frozen native branch divides by zero here. Keep this a
-            // visible unsupported original fault rather than invent a score.
-            throw std::domain_error("Original strategic AI divides by zero for movement below two");
+        if (position.city_industry && unit.movement == 1) {
+            candidate.score /= target_distance * 2 + 1;
+        } else {
+            const int movement_divisor = unit.movement / 2;
+            if (movement_divisor == 0) {
+                // The frozen native branch divides by zero here. Keep this a
+                // visible unsupported original fault rather than invent a score.
+                throw std::domain_error("Original strategic AI divides by zero for movement below two");
+            }
+            candidate.score /= target_distance / movement_divisor + 1;
         }
-        candidate.score /= target_distance / movement_divisor + 1;
         if (unit.movement <= 0 || unit.morale == -3) continue;
         if (!reachable_destinations) {
             reachable_destinations = query_movement(position, definitions, source, {active_country, true, -1}).destinations;

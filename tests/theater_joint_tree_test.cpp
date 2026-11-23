@@ -274,6 +274,37 @@ void test_save_roundtrip_and_invariants(const CombatDefinitions& defs) {
     expect(rejected_usurp, "Usurping player-sector unit in theater directive must fail validate_game_state");
 }
 
+void test_forward_rollout_flank_risk_and_counteraction(const CombatDefinitions& defs) {
+    // Sector 1 (urgent target) vs Sector 2 (threatened by enemy 260 against 220 own reserve):
+    // Stripping Sector 2's reserve to reinforce Sector 1 causes Sector 2's city to fall in Ply 2
+    // (`exploit_thinned_flank`), so the 3-ply rollout must prefer keeping a reserve / splitting across sectors.
+    auto s = make_multi_theater_state(true);
+    place_city(s, 0, 34, 4, 0, 1);  // Sector 1 capital
+    place_city(s, 0, 44, 4, 1, 1);  // Sector 2 capital
+    place_unit(s, 0, 33, 1, 220, 1);
+    place_unit(s, 0, 43, 1, 220, 2); // Sector 2 garrison/reserve near front
+    place_unit(s, 1, 36, 0, 320, 1);
+    place_unit(s, 1, 46, 0, 260, 2);
+    place_city(s, 1, 38, 2, -1, 0);
+
+    const auto rng_before = s.battle_random.state();
+    const auto trace = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
+    expect(s.battle_random.state() == rng_before, "3-ply forward rollout must consume zero RNG");
+    expect(!trace.fell_back_to_local && trace.chosen() != nullptr, "Expected chosen feasible candidate");
+
+    const JointCandidate* cand_concentrate = nullptr;
+    for (const auto& c : trace.candidates) {
+        if (c.label == "concentrate_primary_defend_secondary") cand_concentrate = &c;
+    }
+    expect(cand_concentrate != nullptr, "Expected concentrate_primary_defend_secondary COA present");
+    expect(trace.chosen()->label != "concentrate_primary_defend_secondary",
+           "3-ply forward rollout must avoid stripping threatened Sector 2 into over-concentrated Sector 1");
+    expect(!trace.chosen()->counteraction_kind.empty() && trace.chosen()->counteraction_kind != "uncontested",
+           "Chosen COA must record real Ply 3 counteraction outcome");
+    expect(cand_concentrate->adversary_penalty > 0,
+           "Stripping Sector 2 must incur real mutated-state Ply 2 adversary penalty");
+}
+
 } // namespace
 
 int main() {
@@ -284,7 +315,8 @@ int main() {
         test_player_sovereignty_and_reactive_replan(defs);
         test_node_budget_exhaustion_fallback(defs);
         test_save_roundtrip_and_invariants(defs);
-        std::cout << "All 5 theater joint coordination tree tests passed.\n";
+        test_forward_rollout_flank_risk_and_counteraction(defs);
+        std::cout << "All 6 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

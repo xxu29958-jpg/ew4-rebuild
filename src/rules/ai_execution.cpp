@@ -30,8 +30,33 @@ std::uint64_t identity_at(const CombatSnapshot &position, int id) {
 AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
                         HeadquartersState &headquarters, const AiCommand &command, BattleRandom &random,
                         PlatformRandom &platform) {
-    if (position.delegated_turn && !commands_unit(position, command.country, command.source))
-        throw std::invalid_argument("Command source outside delegated theater");
+    if (position.delegated_turn) {
+        bool authorized = false;
+        switch (command.kind) {
+        case AiCommandKind::move:
+        case AiCommandKind::attack:
+        case AiCommandKind::steady_attack:
+        case AiCommandKind::dispatch:
+        case AiCommandKind::commander:
+            authorized = commands_unit(position, command.country, command.source);
+            break;
+        case AiCommandKind::card: {
+            const auto &card = definitions.cards.at(command.card);
+            const bool site_order =
+                card.kind == CardKind::recruit || card.kind == CardKind::fortress || command.card == 44;
+            authorized = site_order ? commands_site(position, command.country, command.target)
+                                    : commands_unit(position, command.country, command.source);
+            break;
+        }
+        case AiCommandKind::reform:
+        case AiCommandKind::trade:
+        case AiCommandKind::manufacture:
+            authorized = commands_site(position, command.country, command.target);
+            break;
+        }
+        if (!authorized)
+            throw std::invalid_argument("Command source outside delegated theater");
+    }
     position.countries.at(command.country).last_command_instant = command.instant;
     switch (command.kind) {
     case AiCommandKind::move: {

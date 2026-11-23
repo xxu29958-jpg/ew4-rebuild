@@ -864,6 +864,7 @@ public final class MainActivity extends Activity {
                         status.setText("总部 · 选择关卡开始作战");
                         detail.setText(next.optString("notice"));
                         map.tiles.clear();
+                        map.activeOverlayTiles.clear();
                         map.renderedRows = null;
                         map.invalidate();
                         if (hud != null)
@@ -1871,6 +1872,7 @@ public final class MainActivity extends Activity {
         }
 
         final TreeMap<Integer, int[]> tiles = new TreeMap<>();
+        final TreeMap<Integer, int[]> activeOverlayTiles = new TreeMap<>();
         private JSONArray renderedRows;
         final HashSet<Integer> moves = new HashSet<>(), targets = new HashSet<>();
         final Paint paint = new Paint(3);
@@ -1995,10 +1997,18 @@ public final class MainActivity extends Activity {
                 if (previous != null && previous.getInt(0) != values[0]) removed.add(previous.getInt(0));
                 changes.add(values);
             }
-            if (replace) tiles.clear();
-            for (int id : removed) tiles.remove(id);
+            if (replace) {
+                tiles.clear();
+                activeOverlayTiles.clear();
+            }
+            for (int id : removed) {
+                tiles.remove(id);
+                activeOverlayTiles.remove(id);
+            }
             if (replace || !removed.isEmpty()) background.invalidate();
             for (int[] tile : changes) {
+                if (tile[4] >= 0 || tile[12] == 1) activeOverlayTiles.put(tile[0], tile);
+                else activeOverlayTiles.remove(tile[0]);
                 int[] old = tiles.put(tile[0], tile);
                 if (old == null) {
                     background.invalidate();
@@ -2008,15 +2018,14 @@ public final class MainActivity extends Activity {
                     old[9] != tile[9] || old[10] != tile[10] ||
                     old[21] != tile[21] || old[12] != tile[12] || old[26] != tile[26] ||
                     old[13] != tile[13]) {
-                    background.invalidateFieldTile(tile[0],width,true);
+                    background.invalidateFieldTile(tile[0], width, true, true);
                     // A coastal city's label may be displaced from its board
                     // hex. Reconsider label placement even outside terrain overscan.
                     if (tile[9]>=0 || old[9]>=0 || areaNames.has(Integer.toString(tile[0])))
                         background.invalidateLabels();
                 } else if ((old[4] < 0) != (tile[4] < 0)) {
-                    // A ship or city garrison can obscure a label. Only open, owned
-                    // land is also eligible for the country's title painted on the terrain.
-                    background.invalidateFieldTile(tile[0],width,tile[1]!=1 && tile[2]>=0 && tile[9]<0);
+                    // A ship or city garrison can obscure a country title without dirtying the baked terrain bitmap.
+                    background.invalidateFieldTile(tile[0], width, false, tile[1]!=1 && tile[2]>=0 && tile[9]<0);
                 }
             }
             renderedRows = rows;
@@ -2052,13 +2061,24 @@ public final class MainActivity extends Activity {
             for (int i = 0; i < data.getJSONArray("targets").length(); i++)
                 targets.add(data.getJSONArray("targets").getInt(i));
             orders.setDestinations(moves,targets,width);
-            ArrayList<int[]> visibleSymbols=new ArrayList<>();
-            for(int[] t:tiles.values()){
-                int id=t[0];
-                if(t[4]>=0 || t[12]==1 || id==selected || moves.contains(id) || targets.contains(id))
-                    visibleSymbols.add(t);
+            if (selected < 0 && moves.isEmpty() && targets.isEmpty()) {
+                overlays = activeOverlayTiles.values().toArray(new int[0][]);
+            } else {
+                TreeMap<Integer, int[]> combined = new TreeMap<>(activeOverlayTiles);
+                if (selected >= 0) {
+                    int[] sel = tiles.get(selected);
+                    if (sel != null) combined.put(selected, sel);
+                }
+                for (int id : moves) {
+                    int[] cell = tiles.get(id);
+                    if (cell != null) combined.put(id, cell);
+                }
+                for (int id : targets) {
+                    int[] cell = tiles.get(id);
+                    if (cell != null) combined.put(id, cell);
+                }
+                overlays = combined.values().toArray(new int[0][]);
             }
-            overlays=visibleSymbols.toArray(new int[0][]);
             if (newMap) {
                 discardPresentation();
                 aiViewSaved = false;

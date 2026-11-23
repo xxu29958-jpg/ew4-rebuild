@@ -381,6 +381,74 @@ void test_merit_idempotent_honors_and_v21_save() {
     }
     expect(rejected, "Save validator must reject duplicate merit fact_key");
 }
+
+void test_autonomous_ai_diplomacy_and_sovereignty() {
+    const auto defs = make_defs();
+    runtime::GameState s = make_diplomacy_state();
+    // Add neutral Prussia-like actor (country 4, group 4) next to Austria (1) and France (0)
+    CombatCountrySnapshot pru{4, true, 0.0f};
+    pru.name = "pru";
+    pru.army_country_name = "others";
+    pru.resources = {320, 110, 500};
+    s.position.countries.emplace(4, pru);
+
+    add_city(s, 0, 2 + 1 * 24, 4, 1, 1);  // fra (human)
+    add_city(s, 1, 12 + 1 * 24, 3, 2, 1); // aus
+    add_city(s, 2, 20 + 1 * 24, 3, 3, 1); // gbr
+    add_city(s, 3, 22 + 1 * 24, 1);       // hai
+    add_city(s, 4, 8 + 1 * 24, 3, -1, 1); // pru adjacent to war zone
+    add_unit(s, 4, 9 + 1 * 24, 1, 260, 1);
+    add_unit(s, 0, 10 + 1 * 24, 0, 200, 1);
+    add_unit(s, 1, 11 + 1 * 24, 0, 180, 1);
+
+    s.strategy_random.seed(1806);
+    initialize_theater_diplomacy(s.position, defs, s.battle, s.strategy_random);
+    expect(diplomatic_status(s.position, 1, 4) == DiplomaticStatus::neutral, "PRU must start neutral to AUS");
+
+    // Simulate rounds 3..14 for PRU & AUS; verify autonomous alignment/war/truce events fire cleanly
+    // and that AI never unilaterally declares exhaustion truce on non-AI human France.
+    bool saw_alignment_or_war = false;
+    for (int r = 3; r <= 14; ++r) {
+        s.battle.round = r;
+        evaluate_theater_diplomacy(s.position, defs, s.battle, 4, &s.strategy_random, &s.ai);
+        if (diplomatic_status(s.position, 1, 4) != DiplomaticStatus::neutral ||
+            diplomatic_status(s.position, 0, 4) == DiplomaticStatus::war) {
+            saw_alignment_or_war = true;
+            break;
+        }
+    }
+    expect(saw_alignment_or_war, "Expected autonomous AI neutral alignment or war declaration across rounds 3..14");
+
+    // Exhaustion truce test: AI AUS (1) overextended by 2 AI wars signs AI-vs-AI truce, never forces truce on human FRA (0).
+    auto ex = make_diplomacy_state();
+    add_city(ex, 0, 2 + 1 * 24, 4, 1, 1);  // fra (human!)
+    add_city(ex, 1, 12 + 1 * 24, 3, 2, 1); // aus (AI)
+    add_city(ex, 2, 22 + 1 * 24, 3, 3, 1); // distant AI foe
+    ex.position.countries.at(2).relationship_group = 3; // Make country 2 a second AI enemy of AUS
+    add_unit(ex, 0, 10 + 1 * 24, 0, 200, 1);            // threaten AUS city
+    add_unit(ex, 2, 14 + 1 * 24, 0, 200, 1);            // threaten AUS city from 2nd AI foe
+    add_city(ex, 1, 13 + 1 * 24, 2);                    // second threatened AUS city
+    ex.strategy_random.seed(1805);
+    initialize_theater_diplomacy(ex.position, defs, ex.battle, ex.strategy_random);
+    // Disable subsidies cleanly so only status decisions are tested over several rounds.
+    ex.position.countries.at(1).resources.money = 80;
+    ex.position.countries.at(1).resources.industry = 20;
+    ex.position.countries.at(1).theater_directives[2] = {2, FrontMission::advance, 22 + 1 * 24, 80, {}, 1, 1, {}};
+    bool ai_truce_signed = false;
+    for (int r = 5; r <= 20; ++r) {
+        ex.battle.round = r;
+        evaluate_theater_diplomacy(ex.position, defs, ex.battle, 1, &ex.strategy_random, &ex.ai);
+        expect(diplomatic_status(ex.position, 0, 1) == DiplomaticStatus::war,
+               "AI exhaustion truce must never unilaterally end war with human player");
+        if (diplomatic_status(ex.position, 1, 2) == DiplomaticStatus::truce) {
+            ai_truce_signed = true;
+            expect(!ex.position.countries.at(1).theater_directives.contains(2),
+                   "Autonomous exhaustion truce must atomically purge offensive directive against truce partner");
+            break;
+        }
+    }
+    expect(ai_truce_signed, "Expected overextended AI to negotiate AI-vs-AI exhaustion truce");
+}
 } // namespace
 
 int main() {
@@ -390,7 +458,8 @@ int main() {
         test_conserved_aid_and_multiround_schedule();
         test_commander_synergy_attribution();
         test_merit_idempotent_honors_and_v21_save();
-        std::cout << "theater-diplomacy-honors: all 5 tests passed\n";
+        test_autonomous_ai_diplomacy_and_sovereignty();
+        std::cout << "theater-diplomacy-honors: all 6 tests passed\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAILED: " << e.what() << '\n';

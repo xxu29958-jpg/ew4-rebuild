@@ -63,11 +63,13 @@ struct ProductionPlanner {
     std::optional<AiPlan> transport() const {
         // Native checks != 0, not > 0, and does not recheck placement here.
         if (availability.transport == 0) return {};
+        const bool scoped = position.city_industry || position.player_sector >= 0;
         int best = -1, target = -1;
         for (const int id : country().territory_order) {
             const auto& tile = position.tiles.at(id);
             if (!tile.unit || tile.unit->transported || !coastal(id) || tile.fire > 0
                 || definitions.armies.at(tile.unit->definition_index).category == ArmyCategory::fort) continue;
+            if (scoped && !commands_unit(position, country_id, id)) continue;
             const int count = sea_count(id, 1);
             if (count != 0 && count > best) { best = count; target = id; }
         }
@@ -75,6 +77,7 @@ struct ProductionPlanner {
     }
     std::optional<AiPlan> installation() {
         const int preferred = random.draw(3);
+        const bool scoped = position.city_industry || position.player_sector >= 0;
         int best = -1, target = -1, selected = -1, capacity = 0;
         constexpr std::array<int, 3> cards{41, 42, 43}, slots{0, 2, 1};
         constexpr std::array<ArmyCategory, 5> categories{ArmyCategory::infantry, ArmyCategory::cavalry,
@@ -83,6 +86,7 @@ struct ProductionPlanner {
         for (const int id : country().territory_order) {
             const auto& tile = position.tiles.at(id);
             if (tile.construction || tile.installation || tile.terrain_id == 1 || !tile.unit || tile.fire > 0) continue;
+            if (scoped && !commands_unit(position, country_id, id)) continue;
             const auto& unit = *tile.unit;
             if (unit.fort_cooldown > 0 || unit.attack_blocked
                 || definitions.armies.at(unit.definition_index).category != ArmyCategory::infantry) continue;
@@ -107,16 +111,20 @@ struct ProductionPlanner {
             }
         }
         if (target < 0 || random.draw(100) < 100 - 10 * std::min(capacity, 10)) return {};
-        if (!can_afford_card(country(), definitions, selected)
-            || !can_place_card(position, definitions, country_id, selected, target)) return {};
+        if (position.city_industry ? !can_play_card(position, definitions, country_id, selected, target)
+                                   : (!can_afford_card(country(), definitions, selected)
+                                      || !can_place_card(position, definitions, country_id, selected, target)))
+            return {};
         return card_plan(selected, target);
     }
     std::optional<AiPlan> upgrade() {
+        const bool scoped = position.city_industry || position.player_sector >= 0;
         std::vector<int> candidates;
         int weight = 0;
         for (const int id : country().territory_order) {
             const auto& tile = position.tiles.at(id);
             if (!tile.construction || tile.fire > 0) continue;
+            if (scoped && !commands_site(position, country_id, id)) continue;
             const int threat = ai_nearby_threat(position, definitions, id, bounds);
             int own = 0;
             for (const int other : nearby(id, 4)) {
@@ -145,6 +153,7 @@ struct ProductionPlanner {
     }
     std::optional<AiPlan> fortress() {
         if (country().turn_flag78) return {};
+        const bool scoped = position.city_industry || position.player_sector >= 0;
         const int roll = random.draw(9);
         const int preferred = roll <= 2 ? 0 : roll <= 4 ? 1 : roll <= 6 ? 2 : 3;
         int best = -1, target = -1, selected = -1, capacity = 0;
@@ -152,6 +161,7 @@ struct ProductionPlanner {
         for (const int id : country().territory_order) {
             const auto& tile = position.tiles.at(id);
             if (tile.installation || tile.construction || tile.terrain_id == 1 || tile.unit || tile.fire > 0) continue;
+            if (scoped && !commands_site(position, country_id, id)) continue;
             bool adjacent_fort = false;
             for (const int other : position.grid.neighbors(id)) {
                 if (other >= 0 && position.tiles.at(other).unit
@@ -185,8 +195,10 @@ struct ProductionPlanner {
             }
         }
         if (best <= 11 || target < 0 || random.draw(60) < 60 - 10 * std::min(capacity, 6)) return {};
-        if (!can_place_card(position, definitions, country_id, selected, target)
-            || !can_afford_card(country(), definitions, selected)) return {};
+        if (position.city_industry ? !can_play_card(position, definitions, country_id, selected, target)
+                                   : (!can_place_card(position, definitions, country_id, selected, target)
+                                      || !can_afford_card(country(), definitions, selected)))
+            return {};
         return card_plan(selected, target, false);
     }
     int move_out(int source) {
@@ -204,6 +216,7 @@ struct ProductionPlanner {
     }
     std::optional<int> recruit_card(int target, bool navy) {
         const auto& tile = position.tiles.at(target);
+        const bool scoped = position.city_industry || position.player_sector >= 0;
         auto recruits = definitions.construction_recruits.at(tile.construction->type).at(tile.construction->level - 1);
         if (city_remounts(country(),tile)) recruits.push_back({6,0});
         std::vector<int> candidates;
@@ -212,7 +225,13 @@ struct ProductionPlanner {
             int affordable = 0;
             for (int grade = navy ? 0 : recruit.grade; grade >= 0; --grade) {
                 const auto card = army_card(definitions, recruit.army_type, grade);
-                if (!card || !can_afford_card(position.countries.at(*tile.country), definitions, *card)) continue;
+                if (!card) continue;
+                const bool ok = scoped ? (can_afford_card(position.countries.at(*tile.country), definitions, *card, &tile)
+                                          && (!position.city_industry
+                                              || (sector_funds(position, country_id, site_sector(position, target)).money >= card_cost(definitions, *card, &tile).money
+                                                  && sector_funds(position, country_id, site_sector(position, target)).industry >= card_cost(definitions, *card, &tile).industry)))
+                                       : can_afford_card(position.countries.at(*tile.country), definitions, *card);
+                if (!ok) continue;
                 ++affordable;
                 if (navy || affordable == 1 || random.draw(100) > (affordable == 2 ? 20 : 50)) candidates.push_back(*card);
             }
@@ -223,6 +242,7 @@ struct ProductionPlanner {
         return card;
     }
     std::optional<AiPlan> recruitment(bool navy) {
+        const bool scoped = position.city_industry || position.player_sector >= 0;
         const int consumption = country_food_consumption(position, definitions, country_id);
         const int balance = country_income(position, definitions, country_id).food - consumption;
         const int base = balance > 39 ? 2 : balance >= 0 ? 1 : balance >= -40 ? -1 : -2;
@@ -237,7 +257,9 @@ struct ProductionPlanner {
         for (const int id : country().territory_order) {
             const auto& tile = position.tiles.at(id);
             if (!tile.construction || (navy ? tile.construction->type != 3 : tile.construction->type < 0 || tile.construction->type > 2)) continue;
+            if (scoped && !commands_site(position, country_id, id)) continue;
             if (tile.unit) {
+                if (position.delegated_turn) continue;
                 const auto& unit = *tile.unit;
                 if (unit.movement <= 0 || unit.morale == -3 || unit.behavior == 3) continue;
                 move = move_out(id);
