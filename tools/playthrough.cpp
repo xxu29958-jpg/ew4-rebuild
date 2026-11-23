@@ -2,6 +2,7 @@
 #include "content/scenario_map.hpp"
 #include "file_bytes.hpp"
 #include "duel_record.hpp"
+#include "joint_execution_record.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/battle_outcome.hpp"
@@ -573,7 +574,8 @@ void write_joint_header(std::ostream& out) {
         << "\tfell_back\tfallback_reason\tnodes_evaluated\tbase_score\tadversary_kind\tadversary_sector"
         << "\tadversary_penalty\tcounter_mitigation\tcounter_sectors\tswitch_penalty\ttotal_score"
         << "\tdirectives\treserves\tsupport_sector\tsupport_money\tsupport_industry\tmoney\tindustry"
-        << "\tdoctrine\tcommander_attribution\tcounteraction_kind\tprojected_cities_delta\tprojected_supply_delta\n";
+        << "\tdoctrine\tcommander_attribution\tcounteraction_kind\tprojected_cities_delta\tprojected_supply_delta"
+        << "\texecution_bindings\n";
 }
 
 void write_joint_trace_rows(std::ostream& out, const CombatSnapshot& board, const JointDecisionTrace& trace,
@@ -582,18 +584,19 @@ void write_joint_trace_rows(std::ostream& out, const CombatSnapshot& board, cons
     const auto& nation = board.countries.at(trace.country);
     auto write_common_tail = [&](const std::string& dirs, const std::string& res,
                                  const std::string& doctrine, const std::string& attr,
-                                 const std::string& counter_kind, int cities_delta, int supply_delta) {
+                                 const std::string& counter_kind, int cities_delta, int supply_delta,
+                                 const std::string& exec_bindings) {
         out << '\t' << dirs << '\t' << res << '\t' << nation.support_sector << '\t'
             << nation.support_grant.money << '\t' << nation.support_grant.industry << '\t'
             << nation.resources.money << '\t' << nation.resources.industry << '\t'
             << doctrine << '\t' << attr << '\t' << counter_kind << '\t'
-            << cities_delta << '\t' << supply_delta << '\n';
+            << cities_delta << '\t' << supply_delta << '\t' << exec_bindings << '\n';
     };
     if (trace.candidates.empty()) {
         out << "online_prediction\t" << event_name << '\t' << trace.round << '\t' << trace.country << '\t'
             << -1 << "\tnone\t0\t\t0\t" << (trace.fell_back_to_local ? 1 : 0) << '\t' << trace.fallback_reason << '\t'
             << trace.nodes_evaluated << "\t0\tnone\t-1\t0\t0\t\t0\t0";
-        write_common_tail("", "", opening_doctrine_name(nation.opening_doctrine), "", "none", 0, 0);
+        write_common_tail("", "", opening_doctrine_name(nation.opening_doctrine), "", "none", 0, 0, "");
         return;
     }
     for (const auto& cand : trace.candidates) {
@@ -614,7 +617,8 @@ void write_joint_trace_rows(std::ostream& out, const CombatSnapshot& board, cons
                           cand.doctrine_tag.empty() ? opening_doctrine_name(nation.opening_doctrine) : cand.doctrine_tag,
                           cand.commander_attribution,
                           cand.counteraction_kind.empty() ? "none" : cand.counteraction_kind,
-                          cand.projected_cities_held_delta, cand.projected_supply_delta);
+                          cand.projected_cities_held_delta, cand.projected_supply_delta,
+                          cand.execution_bindings);
     }
 }
 
@@ -651,7 +655,8 @@ void write_settled_joint_row(std::ostream& out, const CombatSnapshot& board, con
         << format_directives(dirs) << '\t' << reserve_pos.str() << '\t' << nation.support_sector << '\t'
         << nation.support_grant.money << '\t' << nation.support_grant.industry << '\t'
         << nation.resources.money << '\t' << nation.resources.industry << '\t'
-        << opening_doctrine_name(nation.opening_doctrine) << '\t' << "\tnone\t0\t0\n";
+        << opening_doctrine_name(nation.opening_doctrine) << '\t' << "\tnone\t0\t0\t"
+        << '\n';
 }
 } // namespace
 
@@ -669,30 +674,27 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
     std::ofstream joint_trace(output / "joint-decisions.tsv");
     joint_trace.exceptions(std::ios::failbit | std::ios::badbit);
     write_joint_header(joint_trace);
-    std::set<std::tuple<int, int, int>> predicted_turns;
     std::set<std::tuple<int, int, int>> settled_turns;
-    const auto maybe_record_prediction = [&](const std::string& evt) {
-        if (!game.position.city_industry) return;
-        if (!computer_turn(game.position, game.turn.current_country)) return;
-        const auto key = std::tuple{game.battle.round, game.turn.current_country, game.position.delegated_turn ? 1 : 0};
-        if (predicted_turns.insert(key).second) {
-            const auto eval = evaluate_theater_joint_tree(game.position, defs, game.battle, game.turn.current_country);
-            write_joint_trace_rows(joint_trace, game.position, eval, evt);
-        }
-    };
+    tools::JointExecutionRecord execution_record(output);
     const auto step_computer = [&] {
         const int actor = game.turn.current_country;
         const int round_before = game.battle.round;
         const int del_before = game.position.delegated_turn ? 1 : 0;
         const bool was_computer = computer_turn(game.position, actor);
-        if (game.turn.prompt == TurnPrompt::none && was_computer) {
-            maybe_record_prediction("pre_turn");
-        }
-        if (game.turn.prompt != TurnPrompt::none)
+        if (game.turn.prompt != TurnPrompt::none) {
             acknowledge_turn_prompt(game.position,defs,game.battle,game.turn,game.battle_random);
-        else if (was_computer)
-            computer_step(game,defs);
-        else throw std::runtime_error("Already at a player command");
+        } else if (was_computer) {
+            if (!runtime::present_country_elimination(game)) {
+                JointDecisionTrace decision;
+                const auto actor_id = execution_record.submitted_actor(game.position, game.ai);
+                const auto tick = runtime::advance_computer_play(game, defs, AiPolicy::enhanced, &decision);
+                if (decision.country >= 0) {
+                    write_joint_trace_rows(joint_trace, game.position, decision, "pre_turn");
+                    execution_record.predicted(decision);
+                }
+                execution_record.settled(round_before, actor_id, tick, game.position);
+            }
+        } else throw std::runtime_error("Already at a player command");
         if (game.position.city_industry && was_computer &&
             (game.turn.current_country != actor || game.battle.round != round_before ||
              (game.position.delegated_turn ? 1 : 0) != del_before ||

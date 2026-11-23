@@ -102,7 +102,7 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
 AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
                   BattleTurnCursor &cursor, HeadquartersState &headquarters, AiExecutionState &execution,
                   AiSearchBounds bounds, BattleRandom &random, PlatformRandom &platform, bool instant, AiPolicy policy,
-                  StrategyRandom *strategy_random) {
+                  StrategyRandom *strategy_random, JointDecisionTrace *decision) {
     if (battle.game_mode != 1 && battle.game_mode != 2 && battle.game_mode != 4) {
         throw std::invalid_argument("AI execution supports offline modes 1, 2 and 4 only");
     }
@@ -181,7 +181,8 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
                                          ? (nation.front.reviewed_round != battle.round)
                                          : !directives_current;
             if (need_review) {
-                (void)apply_theater_joint_plan(position, definitions, battle, cursor.current_country);
+                auto trace = apply_theater_joint_plan(position, definitions, battle, cursor.current_country);
+                if (decision) *decision = std::move(trace);
                 position.countries.at(cursor.current_country).front.reviewed_round = battle.round;
             }
         } else if (!position.delegated_turn) {
@@ -271,7 +272,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
                              BattleRulesContext &battle, BattleTurnCursor &cursor, HeadquartersState &headquarters,
                              AiExecutionState &execution, AiSearchBounds bounds, BattleRandom &battle_random,
                              PlatformRandom &platform_random, bool instant, AiPolicy policy,
-                             StrategyRandom *strategy_random) {
+                             StrategyRandom *strategy_random, JointDecisionTrace *decision) {
     auto next = position;
     auto next_battle = battle;
     auto next_cursor = cursor;
@@ -281,7 +282,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
     auto next_platform = platform_random;
     auto next_strategy = strategy_random ? *strategy_random : StrategyRandom{};
     auto result = tick(next, definitions, next_battle, next_cursor, next_headquarters, next_execution, bounds,
-                       next_random, next_platform, instant, policy, strategy_random ? &next_strategy : nullptr);
+                       next_random, next_platform, instant, policy, strategy_random ? &next_strategy : nullptr, decision);
     position = std::move(next);
     battle = std::move(next_battle);
     cursor = next_cursor;

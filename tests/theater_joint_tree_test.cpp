@@ -313,6 +313,99 @@ void test_forward_rollout_flank_risk_and_counteraction(const CombatDefinitions& 
            "Chosen COA must record real Ply 3 counteraction outcome");
     expect(cand_concentrate->adversary_penalty > 0,
            "Stripping Sector 2 must incur real mutated-state Ply 2 adversary penalty");
+    expect(cand_concentrate->anticipated_counter.actor_unit_id != 0 &&
+               cand_concentrate->anticipated_counter.from_tile >= 0 &&
+               cand_concentrate->anticipated_counter.to_tile >= 0 &&
+               cand_concentrate->anticipated_counter.eta_rounds >= 1,
+           "Ply 2 anticipated adversary reaction must bind concrete hostile unit, route, and ETA");
+    expect(trace.chosen()->counter_unit_id != 0 && trace.chosen()->counter_from_tile >= 0 &&
+               trace.chosen()->counter_to_tile >= 0 && trace.chosen()->counter_eta_rounds >= 1,
+           "Ply 3 friendly counteraction must bind concrete friendly unit, route, and ETA");
+    const auto& response = cand_concentrate->anticipated_counter;
+    expect(!response.path.empty() && response.path.front() == response.from_tile,
+           "Opponent route starts at the observed actor");
+    for (std::size_t i = 1; i < response.path.size(); ++i)
+        expect(s.position.grid.distance(response.path[i-1], response.path[i]) == 1, "Route edges are contiguous");
+    auto divided = make_multi_theater_state(true);
+    place_city(divided, 0, 34, 4, 0, 1);
+    place_unit(divided, 0, 34, 1, 180, 1);
+    place_unit(divided, 1, 38, 0, 260, 1);
+    for (int tile = 12; tile < 96; tile += 24) divided.position.tiles[tile].active = false;
+    const auto blocked = evaluate_theater_joint_tree(divided.position, defs, divided.battle, 0);
+    for (const auto& c : blocked.candidates)
+        expect(c.anticipated_counter.to_tile != 34 || c.anticipated_counter.actor_unit_id == 0,
+               "A visible enemy across impassable tiles must never bind a route to our city");
+    expect(trace.chosen()->execution_bindings.find("ply2:") != std::string::npos &&
+               trace.chosen()->execution_bindings.find("ply3:") != std::string::npos,
+           "Chosen candidate must format Ply 2 and Ply 3 execution bindings");
+}
+
+void test_reconnaissance_fog_of_war_and_uncertainty(const CombatDefinitions& defs) {
+    // Deep-rear enemy force at tile 47 (col 23, row 1, Sector 2) is 13+ hexes away from friendly city at tile 34
+    // (col 10, row 1, Sector 1): must NOT be omnisciently visible until a friendly scout enters recon range.
+    auto s = make_multi_theater_state(true);
+    place_city(s, 0, 34, 4, 0, 1);  // Sector 1 friendly capital (col 10, row 1)
+    place_city(s, 0, 40, 2, -1, 2); // Sector 2 friendly rear town (col 16, row 1, dist 7 from col 23)
+    place_unit(s, 0, 33, 0, 180, 1);
+    place_unit(s, 1, 47, 0, 280, 2); // Deep enemy rear unit at col 23, row 1 (dist 7 from tile 40 -> shadow only, 0 direct)
+
+    const auto blind_trace = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
+    const TheaterSummary* sec2_blind = nullptr;
+    for (const auto& sum : blind_trace.summaries) {
+        if (sum.sector == 2) sec2_blind = &sum;
+    }
+    expect(sec2_blind != nullptr, "Expected Sector 2 summary");
+    expect(sec2_blind->observed_enemy_units == 0 && sec2_blind->estimated_enemy_threat == 0 && sec2_blind->intel_confidence < 100,
+           "Enemy unit outside direct recon radius must not be counted as directly observed (intel_confidence < 100)");
+
+    // Now move enemy unit even deeper (or remove tile 40 city and place a friendly tile at 41 without building/unit)
+    auto deep = make_multi_theater_state(true);
+    place_city(deep, 0, 25, 4, 0, 0);  // col 1, row 1
+    place_unit(deep, 0, 33, 0, 180, 1); // col 9, row 1 (dist 14 from tile 47)
+    deep.position.tiles[42].country = 0;
+    deep.position.countries.at(0).territory_order.push_back(42);
+    place_unit(deep, 1, 47, 0, 280, 2); // col 23, row 1 (dist 14 > shadow_radius 8 -> strictly hidden in deep rear!)
+
+    const auto deep_trace = evaluate_theater_joint_tree(deep.position, defs, deep.battle, 0);
+    for (const auto& sum : deep_trace.summaries) {
+        expect(sum.observed_enemy_units == 0 && sum.enemy_units == 0,
+               "Deep-rear enemy unit beyond shadow radius must remain completely invisible to build_sector_summaries");
+    }
+
+    // Deploy a cavalry scout (definition 1, movement 4, direct_radius 6) at tile 42 (col 18, row 1, dist 5 from tile 47):
+    place_unit(deep, 0, 42, 1, 160, 2);
+    const auto scouted_trace = apply_theater_joint_plan(deep.position, defs, deep.battle, 0);
+    const TheaterSummary* sec2_scouted = nullptr;
+    for (const auto& sum : scouted_trace.summaries) {
+        if (sum.sector == 2) sec2_scouted = &sum;
+    }
+    expect(sec2_scouted != nullptr && sec2_scouted->observed_enemy_units == 1 &&
+               sec2_scouted->enemy_threat == 280 && sec2_scouted->intel_confidence == 100,
+           "Cavalry scout within direct recon radius must reveal exact enemy unit and restore 100% intel confidence");
+    // The scout retreats. Only the observation already made may influence the next review.
+    deep.position.tiles[42].unit.reset();
+    place_city(deep, 0, 40, 2, -1, 2);
+    ++deep.battle.round;
+    const auto saved = encode_game_save(deep, 3, defs);
+    const auto restored = decode_game_save(saved, deep.content_id, defs);
+    auto hidden = restored.state;
+    const auto before = evaluate_theater_joint_tree(hidden.position, defs, hidden.battle, 0);
+    expect(before.contacts.size() == 1 && before.contacts.begin()->second.strength == 280,
+           "Last sighting must survive save/load");
+    hidden.position.tiles[47].unit->strength = 1;
+    const auto after = evaluate_theater_joint_tree(hidden.position, defs, hidden.battle, 0);
+    expect(before.summaries == after.summaries && before.candidates == after.candidates &&
+               before.contacts == after.contacts, "Unseen strength changes must not reach any forecast");
+    expect(std::any_of(after.summaries.begin(), after.summaries.end(), [](const auto& sector) {
+        return sector.estimated_enemy_threat > 0 && sector.observed_enemy_units == 0;
+    }), "An unseen last-known contact must contribute uncertainty");
+    hidden.battle.round += 5;
+    expect(evaluate_theater_joint_tree(hidden.position, defs, hidden.battle, 0).contacts.empty(),
+           "Expired observations must stop contributing");
+    place_unit(deep, 0, 42, 1, 160, 2);
+    deep.position.tiles[47].unit.reset();
+    expect(evaluate_theater_joint_tree(deep.position, defs, deep.battle, 0).contacts.empty(),
+           "Reobserving an empty tile must invalidate its old sighting");
 }
 
 } // namespace
@@ -326,7 +419,8 @@ int main() {
         test_node_budget_exhaustion_fallback(defs);
         test_save_roundtrip_and_invariants(defs);
         test_forward_rollout_flank_risk_and_counteraction(defs);
-        std::cout << "All 6 theater joint coordination tree tests passed.\n";
+        test_reconnaissance_fog_of_war_and_uncertainty(defs);
+        std::cout << "All 7 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

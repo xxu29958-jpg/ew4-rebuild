@@ -69,10 +69,12 @@ class FocalProjection:
         # all global anchor tiles (Paris, NED, Upper Danube, Trafalgar, Haiti, Mauritius) fixed.
         projection = cls(campaign=True)
         lon_strips = (
-            ((-5.6, -5.6), (-3.8, -4.5), (-0.4, 0.3), (1.7, 1.7)),         # Iberia / Pyrenees
-            ((5.0, 5.0), (9.0, 7.0), (18.0, 20.0), (26.0, 26.0)),         # Upper Danube
-            ((29.5, 29.5), (41.0, 44.5), (58.0, 58.0)),                   # E. Europe / Anatolia / Levant
-            ((95.0, 95.0), (101.0, 99.5), (121.6, 123.5), (126.5, 126.5)),  # China Plains & Coast (Yellow Sea return)
+            ((-98.5, -98.5), (-93.0, -94.0), (-85.5, -84.5), (-82.8, -82.8)),     # New Spain / Gulf / Mississippi
+            ((-5.6, -5.6), (-3.8, -4.5), (-0.4, 0.3), (1.7, 1.7)),               # Iberia / Pyrenees
+            ((5.0, 5.0), (9.0, 7.0), (18.0, 20.0), (26.0, 26.0)),                # Upper Danube
+            ((29.5, 29.5), (41.0, 44.5), (58.0, 58.0)),                          # E. Europe / Anatolia / Levant / Persia
+            ((71.0, 71.0), (75.5, 74.3), (81.5, 82.6), (86.0, 86.0)),            # Punjab / Deccan / Ganges (India)
+            ((95.0, 95.0), (101.0, 99.5), (121.6, 123.5), (126.5, 126.5)),       # Mekong / China Plains & Coast
         )
         lon_table = projection.lon_u.copy()
         for i, longitude in enumerate(projection.lon_xs):
@@ -91,8 +93,8 @@ class FocalProjection:
         projection.lon_u = lon_table
 
         lat_strips = (
-            ((20.0, 20.0), (23.0, 22.3), (28.2, 29.0), (30.5, 30.5)),     # S. China / Egypt / Persian Gulf
-            ((41.6, 41.6), (43.0, 42.5), (45.2, 45.4), (45.8, 45.8)),     # Po Valley / Apennines / Balkans
+            ((20.0, 20.0), (23.0, 22.3), (28.2, 29.0), (30.5, 30.5)),            # S. China / N. India / Egypt / Persian Gulf
+            ((41.6, 41.6), (43.0, 42.5), (45.2, 45.4), (45.8, 45.8)),            # Po Valley / Apennines / Balkans
         )
         lat_table = projection.lat_v_asc.copy()
         for i, latitude in enumerate(projection.lat_xs):

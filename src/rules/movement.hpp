@@ -2,6 +2,8 @@
 
 #include "rules/combat_inputs.hpp"
 
+#include <span>
+
 namespace ew4::rules {
 
 struct MovementQuery {
@@ -10,6 +12,7 @@ struct MovementQuery {
     std::optional<std::int32_t> active_country;
     bool check_units = true;
     std::int32_t budget_override = -1; // Only a positive value overrides.
+    std::span<const std::uint8_t> visible{}; // Optional observation boundary for strategic forecasts.
 };
 
 struct MovementNode {

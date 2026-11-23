@@ -30,12 +30,14 @@ python tools/check_game.py play --save /path/to/approaching.ew4save --apk "$APK"
 
 ## 多瑙河战区新图的合法局面
 
-构建带全球扩展的 APK 后，`ASSETS` 同时包含旧 `global/` 与新 `theater/`。在选国页点“进入战区地图”可以换图。多瑙河受控局面用本版宿主程序运行：
+构建带全球扩展的 APK 后，`ASSETS` 同时包含旧 `global/` 与新 `theater/`。主菜单的“1805 全球征服”直接进入新版选国页，法国默认选中，可选“霸权目标”或“全球征服”。点“返回旧地图”可以切换。多瑙河受控局面用本版宿主程序运行。
 
 ```sh
 python tests/theater_danube_depth.py HOST_EXE ASSETS NEW_OUTPUT
 python tools/check_game.py play --scenario world1805-theater.btl --save NEW_OUTPUT/retreat/innsbruck.ew4save --apk APK --serial SERIAL
 ```
+
+用 `python tests/android_global_theater.py SERIAL APK HOST_EXE NEW_OUTPUT` 在 EW4_delivery 核对新版入口、法国全球征服开局、推进回合与冷启动续玩。脚本保留菜单和棋局截图、两份设备存档及主机对比结果。
 
 打开旧世界存档时使用原来的剧本。两张图宽高相同，城市、河岸与部队坐标随地图版本变化；新旧地图的存档槽有独立前缀。
 
@@ -217,6 +219,14 @@ ew4-playthrough replay-observation ASSETS RUN
 ew4-playthrough replay-observation ASSETS RUN --before-step 4381 NEW_DIRECTORY
 python tools/compare_world_fronts.py EXE ASSETS BATCH --seats 0 1 11 31 10 2 --seeds 1805 1812 --policies enhanced:local local:enhanced --rounds 180
 ```
+
+复现战区新版长局时指定 `--scenario world1805-theater.btl`。例如以下命令使用地图 3205 的四个开局、两组种子和双方增强策略。
+
+```text
+python tools/compare_world_fronts.py EXE ASSETS NEW_BATCH --scenario world1805-theater.btl --victory domination --seats 1 0 2 31 --seeds 1805 1814 --policies enhanced:enhanced --rounds 120
+```
+
+`batch.json` 记录地图、各席位开局、数值目录和可执行文件的哈希。各局保留 `endgame-window50.json` 和原始输入、命令及存档。受控局面的 `world-scene` 与 `resume-world-scene` 另写 `joint-forecasts.tsv` 和 `joint-command-results.tsv`，用预测编号匹配单位、预计路径与实际结算。预测编号没有对应命令表示观察期内未记录到匹配命令。
 
 `--before-step` 的步号从 1 开始，包含电脑结算和提示推进等无玩家指令的步骤。完整回放与终局相符后，`NEW_DIRECTORY/checkpoint.ew4save` 保存指定步骤执行前的局面，可用作 Android 世界征服存档或 `resume-world` 的起点。
 

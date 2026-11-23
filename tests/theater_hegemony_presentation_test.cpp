@@ -190,8 +190,8 @@ void test_hegemony_continue_and_save_idempotency() {
     // Save/load before continue.
     const auto encoded1 = encode_game_save(s, 1, defs);
     const auto decoded1 = decode_game_save(encoded1, s.content_id, defs);
-    expect(decoded1.format_version == current_game_format && current_game_format == 22,
-           "Expected save schema v22");
+    expect(decoded1.format_version == current_game_format && current_game_format >= 22,
+           "Expected current save schema with hegemony support");
     expect(decoded1.state == s, "v22 hegemony achieved state must roundtrip cleanly");
 
     // Continue playing -> clears player_won, marks continuing_after_victory, never double-awards honor.
@@ -229,6 +229,43 @@ void test_global_conquest_and_classic_protection() {
     // Classic battle rules remain untouched under ConquestEntryMode::classic.
     BattleRulesContext classic{1, 1, 10, 0, {}};
     expect(classic.entry_mode == ConquestEntryMode::classic, "Default BattleRulesContext must remain classic");
+
+    // Strict distinction between Coalition Hegemony Victory and Complete Global Unification:
+    // Even if all hostile enemies (country 1) are defeated and transferred to player (0),
+    // as long as an allied country (country 2, both same relationship_group and DiplomaticStatus::allied)
+    // still holds independent territory, global_conquest (and continuing_after_victory) MUST NOT declare victory.
+    auto s_ally = make_hegemony_state(true);
+    const auto defs = make_defs();
+    s_ally.position.countries.at(2).relationship_group = s_ally.position.countries.at(0).relationship_group;
+    expect(apply_diplomatic_change(s_ally.position, defs, &s_ally.ai, 0, 2, DiplomaticStatus::allied, 1, "coalition_ally", 0),
+           "Setting country 2 as formal ally must succeed");
+    transfer_defeated_country(s_ally.position, 1, 0);
+    expect(!s_ally.position.countries.at(2).territory_order.empty(),
+           "Allied country 2 still owns independent territory");
+    expect(!refresh_battle_result(s_ally.position, s_ally.battle) && !s_ally.battle.player_won.has_value(),
+           "Global conquest must NOT declare victory while an allied nation still owns independent territory");
+
+    // Even if allied country 2 loses its units and cities (defeated == true) but its independent territory tiles
+    // have not yet been unified/transferred, global conquest must still wait until territory is unified.
+    for (int tid : s_ally.position.countries.at(2).territory_order) {
+        s_ally.position.tiles[tid].unit.reset();
+        s_ally.position.tiles[tid].construction.reset();
+    }
+    expect(country_is_defeated(s_ally.position, 2) && !s_ally.position.countries.at(2).territory_order.empty(),
+           "Allied country 2 has no units/buildings but still holds independent territory");
+    expect(!refresh_battle_result(s_ally.position, s_ally.battle) && !s_ally.battle.player_won.has_value(),
+           "Global conquest must NOT declare victory while untransferred independent territory remains");
+
+    auto continued = s_ally.battle;
+    continued.entry_mode = ConquestEntryMode::hegemony_objectives;
+    continued.hegemony.achieved = true;
+    continued.hegemony.continuing_after_victory = true;
+    expect(!refresh_battle_result(s_ally.position, continued) && !continued.player_won,
+           "Continuing after coalition victory must preserve the independent ally");
+    // Once country 2's territory is unified into player country 0, global conquest completes.
+    transfer_defeated_country(s_ally.position, 2, 0);
+    expect(refresh_battle_result(s_ally.position, s_ally.battle) && s_ally.battle.player_won == true,
+           "Global conquest must declare victory only after all independent territories are unified");
 }
 
 void test_physical_presentation_motion_invariants() {

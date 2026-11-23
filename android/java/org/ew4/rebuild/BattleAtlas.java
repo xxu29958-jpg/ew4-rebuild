@@ -124,7 +124,7 @@ final class BattleAtlas {
                 }
             }
         } else if ("global_conquest".equals(entryMode)) {
-            sb.append("• 模式：全球征服（消灭全部敌对国家）\n");
+            sb.append("• 模式：全球征服（统一各国领土）\n");
         }
 
         JSONArray directives = snapshot.optJSONArray("friendlyDirectives");

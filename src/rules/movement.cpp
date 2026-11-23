@@ -80,7 +80,7 @@ MovementSearch query_movement(const CombatSnapshot& position, const CombatDefini
         const auto neighbors = position.grid.neighbors(node.tile);
         for (int direction = 0; direction < 6; ++direction) {
             const int target = neighbors[static_cast<std::size_t>(direction)];
-            if (target < 0) continue;
+            if (target < 0 || (!query.visible.empty() && !query.visible[target])) continue;
             const auto& tile = position.tiles.at(static_cast<std::size_t>(target));
             if (!tile.active) continue;
             const int entry = (direction + 3) % 6;

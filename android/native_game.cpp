@@ -711,7 +711,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeSta
             movement_undo.reset();
             presentation_event = "null";
             notice = "内容试玩 · 单独保存，不计入总部战役成绩";
-            if (is_world) notice = domination ? "1805 世界征服 · 消灭全部敌对国家" : "1805 世界征服 · 占领敌方全部目标旗";
+            if (name == content::theater_conquest_file)
+                notice = domination ? "1805 全球征服 · 统一各国领土" : "1805 霸权目标 · 持续控制战略要地";
+            else if (is_world) notice = domination ? "1805 世界征服 · 消灭全部敌对国家" : "1805 世界征服 · 占领敌方全部目标旗";
             return;
         }
         if (!career)
@@ -1589,6 +1591,12 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     << ",\"alliedObjectives\":" << standing.objectives[group]
                     << ",\"enemyObjectives\":" << standing.opponents(standing.objectives,group)
                     << ",\"enemyCountries\":" << standing.opponents(local_match ? standing.human : standing.ai,group);
+            }
+            if (s.battle.entry_mode == rules::ConquestEntryMode::global_conquest ||
+                s.battle.hegemony.continuing_after_victory) {
+                const auto remaining = std::count_if(s.position.countries.begin(), s.position.countries.end(),
+                    [](const auto& entry) { return entry.second.ai_controlled && !entry.second.territory_order.empty(); });
+                out << ",\"independentCountries\":" << remaining;
             }
             out
                 << ",\"roundLimit\":" << s.battle.round_limit << ",\"fiveStarRound\":"

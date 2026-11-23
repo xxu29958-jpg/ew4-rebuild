@@ -43,10 +43,21 @@ struct SectorData {
     int max_city_threat = 0;
     int allied_nearby_strength = 0;
     int allied_sector_strength = 0;
+    std::vector<std::pair<int, int>> scored_targets{};
     int best_attack_target = -1;
     int attack_value = 0;
     int isolated_units = 0;
     int depth_fallback_value = 0;
+    int depth_fallback_tile = -1;
+    int interrupted_link_tile = -1;
+    std::uint64_t lead_own_unit_id = 0;
+    int lead_own_tile = -1;
+    int lead_own_movement = 2;
+    int lead_own_strength = 0;
+    std::uint64_t lead_enemy_unit_id = 0;
+    int lead_enemy_tile = -1;
+    int lead_enemy_movement = 2;
+    int lead_enemy_strength = 0;
     bool has_interrupted_link = false;
     bool has_land_force = false;
     bool has_naval_force = false;
@@ -69,49 +80,99 @@ int site_importance(const CombatTileSnapshot& tile) {
     return value;
 }
 
+// Shared reconnaissance includes allied observations. Expand each radius band once per tile.
+std::vector<std::uint8_t> theater_visibility(const CombatSnapshot& board, const CombatDefinitions& defs, int country) {
+    std::vector<std::uint8_t> sight(board.tiles.size());
+    std::array<std::vector<int>, 8> bands;
+    for (const auto& [id, nation] : board.countries) {
+        if (id != country && !countries_allied(board, country, id)) continue;
+        for (int tile : nation.territory_order) {
+            const auto& cell = board.tiles[tile];
+            int radius = cell.construction && cell.construction->type != 4 ? (id == country ? 4 : 3) : 0;
+            if (cell.unit) {
+                const auto category = defs.armies.at(cell.unit->definition_index).category;
+                const bool scout = category == ArmyCategory::cavalry || category == ArmyCategory::navy;
+                radius = std::max(radius, scout ? (id == country ? 6 : 5) : 4);
+            }
+            sight[tile] = static_cast<std::uint8_t>(radius + 1);
+            if (radius) bands[radius + 1].push_back(tile);
+        }
+    }
+    for (int band = 7; band > 1; --band) {
+        for (int tile : bands[band]) {
+            for (int neighbor : board.grid.neighbors(tile)) {
+                if (neighbor < 0 || sight[neighbor] >= band - 1) continue;
+                sight[neighbor] = static_cast<std::uint8_t>(band - 1);
+                bands[band - 1].push_back(neighbor);
+            }
+        }
+    }
+    return sight;
+}
+
 class ReachabilityCache {
   public:
-    ReachabilityCache(const CombatSnapshot& board, const CombatDefinitions& defs, int country, int max_turns)
-        : board_(board), defs_(defs), country_(country), max_turns_(std::max(1, max_turns)) {}
+    ReachabilityCache(const CombatSnapshot& board, const CombatDefinitions& defs, const std::vector<std::uint8_t>& visible, int max_turns)
+        : board_(board), defs_(defs), visible_(visible), max_turns_(std::max(1, max_turns)) {}
 
-    int arrival_turns(int source_tile, int target_tile, std::size_t definition_index) {
-        if (source_tile < 0 || target_tile < 0 || target_tile >= board_.grid.tile_count()) return 99;
-        const auto key = std::pair{source_tile, target_tile};
-        if (const auto found = turns_cache_.find(key); found != turns_cache_.end()) return found->second;
-        const int movement = std::max(1, defs_.armies.at(definition_index).movement);
-        const int budget = max_turns_ * movement;
-        if (board_.grid.distance(source_tile, target_tile) > budget) {
-            turns_cache_.emplace(key, 99);
-            return 99;
-        }
-        if (source_tile == target_tile) {
-            turns_cache_.emplace(key, 1);
-            return 1;
-        }
-        const auto search = query_movement(board_, defs_, source_tile, {country_, true, budget});
-        int best_remaining = -1;
-        auto consider_tile = [&](int dest) {
-            if (search.path_to(dest).empty()) return;
-            for (const auto& node : search.nodes) {
-                if (node.tile == dest && node.remaining > best_remaining) {
-                    best_remaining = node.remaining;
-                }
-            }
-        };
-        consider_tile(target_tile);
-        if (best_remaining < 0) {
-            for (int neighbor : board_.grid.neighbors(target_tile)) {
-                if (neighbor >= 0 && board_.tiles[neighbor].active) consider_tile(neighbor);
-            }
-        }
+    struct Route {
         int turns = 99;
-        if (best_remaining >= 0) {
-            const int spent = std::max(1, budget - best_remaining);
-            turns = std::min(max_turns_, std::max(1, (spent + movement - 1) / movement));
+        std::vector<int> tiles{};
+    };
+
+    const Route& route(int source, int target) {
+        const auto [entry, fresh] = routes_.try_emplace({source, target});
+        auto& route = entry->second;
+        if (!fresh || source < 0 || target < 0 || target >= board_.grid.tile_count() ||
+            !visible_[source] || !visible_[target]) return route;
+        const auto& origin = board_.tiles[source];
+        if (!origin.unit || !origin.country) return route;
+        const auto& unit = *origin.unit;
+        const int movement = std::max(1, defs_.armies.at(unit.definition_index).movement);
+        if (board_.grid.distance(source, target) > movement * max_turns_ + 1) return route;
+        if (source == target || (board_.tiles[target].unit && board_.grid.distance(source, target) == 1)) {
+            route = {1, {source}};
+            return route;
         }
-        turns_cache_.emplace(key, turns);
-        return turns;
+        // Find a corridor using known terrain and the actor's own passage rights.
+        // An occupied objective is approached from a legal adjacent landing tile.
+        const MovementQuery long_query{*origin.country, true, movement * max_turns_, visible_};
+        auto [cached, inserted] = searches_.try_emplace(source);
+        if (inserted) cached->second = query_movement(board_, defs_, source, long_query);
+        const auto& search = cached->second;
+        int endpoint = -1;
+        int best_remaining = std::numeric_limits<int>::min();
+        for (const auto& node : search.nodes) {
+            if (board_.tiles[node.tile].unit) continue;
+            const bool suitable = board_.tiles[target].unit ? board_.grid.distance(node.tile, target) == 1 :
+                                                             node.tile == target;
+            if (suitable && node.remaining > best_remaining) {
+                endpoint = node.tile;
+                best_remaining = node.remaining;
+            }
+        }
+        if (endpoint < 0) return route;
+        const auto corridor = search.path_to(endpoint);
+        // Verify every turn stop with one ordinary movement allowance. This also
+        // accounts for rivers, transports, expensive first steps and occupied stops.
+        std::vector<int> path{source};
+        std::size_t cursor = 0;
+        for (int turn = 1; turn <= max_turns_ && cursor + 1 < corridor.size(); ++turn) {
+            const int start = corridor[cursor];
+            const auto leg = query_movement(board_, defs_, start, unit, {*origin.country, true, movement, visible_});
+            auto next = corridor.size() - 1;
+            while (next > cursor && std::find(leg.destinations.begin(), leg.destinations.end(), corridor[next]) ==
+                                    leg.destinations.end()) --next;
+            if (next == cursor) return route;
+            const auto steps = leg.path_to(corridor[next]);
+            path.insert(path.end(), steps.begin() + 1, steps.end());
+            cursor = next;
+            if (cursor + 1 == corridor.size()) route = {turn, std::move(path)};
+        }
+        return route;
     }
+
+    int arrival_turns(int source, int target, std::size_t) { return route(source, target).turns; }
 
     bool can_reach(int source_tile, int target_tile, std::size_t definition_index) {
         return arrival_turns(source_tile, target_tile, definition_index) <= max_turns_;
@@ -120,9 +181,10 @@ class ReachabilityCache {
   private:
     const CombatSnapshot& board_;
     const CombatDefinitions& defs_;
-    int country_;
+    const std::vector<std::uint8_t>& visible_;
     int max_turns_;
-    std::map<std::pair<int, int>, int> turns_cache_;
+    std::map<std::pair<int, int>, Route> routes_;
+    std::map<int, MovementSearch> searches_;
 };
 
 std::map<std::uint64_t, ReserveUnit> index_reserves(const std::vector<ReserveUnit>& pool) {
@@ -132,6 +194,7 @@ std::map<std::uint64_t, ReserveUnit> index_reserves(const std::vector<ReserveUni
 }
 
 std::vector<ReserveUnit> collect_reserve_pool(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
+                                              const std::vector<std::uint8_t>& visible,
                                               const std::map<int, TheaterDirective>& prior_directives) {
     const auto& nation = board.countries.at(country);
     const bool protect_human_sector = !nation.ai_controlled && board.player_sector >= 0;
@@ -145,6 +208,7 @@ std::vector<ReserveUnit> collect_reserve_pool(const CombatSnapshot& board, const
     for (const auto& [other_id, other] : board.countries) {
         if (!countries_hostile(board, country, other_id)) continue;
         for (int tile : other.territory_order) {
+            if (!visible[tile]) continue;
             const auto& cell = board.tiles[tile];
             if (!cell.unit) continue;
             const auto cat = defs.armies.at(cell.unit->definition_index).category;
@@ -188,7 +252,9 @@ std::vector<ReserveUnit> collect_reserve_pool(const CombatSnapshot& board, const
 
 std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, const CombatDefinitions& defs,
                                                const BattleRulesContext& battle, int country,
-                                               const std::vector<ReserveUnit>& reserve_pool) {
+                                               const std::vector<ReserveUnit>& reserve_pool,
+                                               const std::vector<std::uint8_t>& visible,
+                                               std::map<std::uint64_t, TheaterContact>& contacts) {
     const int sector_count = static_cast<int>(battle.command_centers.size());
     const auto& nation = board.countries.at(country);
     const int upkeep = country_food_consumption(board, defs, country);
@@ -208,7 +274,10 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         int tile = -1;
         int sector = -1;
         int strength = 0;
+        std::uint64_t identity = 0;
+        int movement = 2;
         ArmyCategory category = ArmyCategory::infantry;
+        bool directly_observed = true;
     };
     struct AlliedForce {
         int tile = -1;
@@ -232,17 +301,19 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
     std::vector<HostileTarget> hostile_targets;
     std::vector<int> player_unit_tiles;
 
+    // Pass 1: Collect friendly & allied forces, cities, and reconnaissance observation sources.
     for (const auto& [id, other] : board.countries) {
         const bool is_self = (id == country);
         const bool is_ally = !is_self && countries_allied(board, country, id);
-        if (!is_self && !is_ally && !countries_hostile(board, country, id)) continue;
+        if (!is_self && !is_ally) continue;
         for (int tile : other.territory_order) {
             const auto& cell = board.tiles[tile];
             const int geo_sector = site_sector(board, tile);
             if (is_self) {
                 if (cell.unit) {
                     const int s = resolve_unit_sector(board, tile, *cell.unit);
-                    const auto cat = defs.armies.at(cell.unit->definition_index).category;
+                    const auto& army = defs.armies.at(cell.unit->definition_index);
+                    const auto cat = army.category;
                     if (cat != ArmyCategory::fort) {
                         allies.push_back(AlliedForce{tile, cell.unit->strength});
                     }
@@ -254,20 +325,32 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                         if (cat == ArmyCategory::navy || cell.unit->transported) sec.has_naval_force = true;
                         if (cat != ArmyCategory::navy && cat != ArmyCategory::fort) sec.has_land_force = true;
                         if (sec.summary.player_owned) player_unit_tiles.push_back(tile);
+                        if (cat != ArmyCategory::fort && cell.unit->strength > sec.lead_own_strength) {
+                            sec.lead_own_strength = cell.unit->strength;
+                            sec.lead_own_unit_id = cell.unit->identity;
+                            sec.lead_own_tile = tile;
+                            sec.lead_own_movement = std::max(1, army.movement);
+                        }
                     }
                 }
                 if (cell.construction && cell.construction->type != 4 && geo_sector >= 0 && geo_sector < sector_count) {
                     const int imp = site_importance(cell);
                     auto& sec = sectors[geo_sector];
                     if (imp > sec.defend_value) {
+                        if (sec.summary.key_city >= 0 && sec.summary.key_city != tile) {
+                            sec.depth_fallback_tile = sec.summary.key_city;
+                        }
                         sec.defend_value = imp;
                         sec.summary.key_city = tile;
+                    } else if (sec.depth_fallback_tile < 0 && tile != sec.summary.key_city) {
+                        sec.depth_fallback_tile = tile;
                     }
                     own_cities.push_back(FriendlyCity{tile, geo_sector, imp, 0});
                 }
             } else if (is_ally) {
                 if (cell.unit) {
-                    const auto cat = defs.armies.at(cell.unit->definition_index).category;
+                    const auto& army = defs.armies.at(cell.unit->definition_index);
+                    const auto cat = army.category;
                     if (cat != ArmyCategory::fort) {
                         allies.push_back(AlliedForce{tile, cell.unit->strength});
                         if (geo_sector >= 0 && geo_sector < sector_count) {
@@ -275,24 +358,71 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                         }
                     }
                 }
-            } else {
-                if (cell.unit) {
-                    const auto cat = defs.armies.at(cell.unit->definition_index).category;
-                    enemies.push_back(EnemyForce{tile, geo_sector, cell.unit->strength, cat});
-                    if (geo_sector >= 0 && geo_sector < sector_count) {
-                        auto& sec = sectors[geo_sector];
-                        ++sec.summary.enemy_units;
-                        sec.summary.enemy_threat += cell.unit->strength;
+            }
+        }
+    }
+
+    // Retain the strength last seen. A visible empty tile disproves a stale contact.
+    constexpr int memory_rounds = 4;
+    contacts = nation.observed_contacts;
+    std::erase_if(contacts, [&](const auto& item) {
+        const auto& last = item.second;
+        return visible[last.last_tile] || battle.round - last.seen_round > memory_rounds ||
+               !countries_hostile(board, country, last.owner);
+    });
+    for (const auto& [id, other] : board.countries) {
+        if (id == country || !countries_hostile(board, country, id)) continue;
+        for (int tile : other.territory_order) {
+            if (!visible[tile]) continue;
+            const auto& cell = board.tiles[tile];
+            const int geo_sector = site_sector(board, tile);
+            if (cell.unit) {
+                const auto& army = defs.armies.at(cell.unit->definition_index);
+                const auto cat = army.category;
+                contacts[cell.unit->identity] = {id, tile, cell.unit->strength, battle.round};
+                enemies.push_back(EnemyForce{tile, geo_sector, cell.unit->strength, cell.unit->identity,
+                                             std::max(1, army.movement), cat, true});
+                if (geo_sector >= 0 && geo_sector < sector_count) {
+                    auto& sec = sectors[geo_sector];
+                    ++sec.summary.enemy_units;
+                    ++sec.summary.observed_enemy_units;
+                    sec.summary.enemy_threat += cell.unit->strength;
+                    if (cat != ArmyCategory::fort && cell.unit->strength > sec.lead_enemy_strength) {
+                        sec.lead_enemy_strength = cell.unit->strength;
+                        sec.lead_enemy_unit_id = cell.unit->identity;
+                        sec.lead_enemy_tile = tile;
+                        sec.lead_enemy_movement = std::max(1, army.movement);
                     }
                 }
-                if (cell.construction && (cell.construction->type != 4 || shortage) && geo_sector >= 0 &&
-                    geo_sector < sector_count) {
-                    hostile_targets.push_back(HostileTarget{tile, geo_sector, site_importance(cell)});
-                } else if (!cell.construction && cell.unit && geo_sector >= 0 && geo_sector < sector_count &&
-                           (battle.victory_mode != 0 || cell.terrain_id == 1)) {
-                    hostile_targets.push_back(HostileTarget{tile, geo_sector, cell.terrain_id == 1 ? 24 : 28});
-                }
             }
+            if (cell.construction && (cell.construction->type != 4 || shortage) && geo_sector >= 0 &&
+                geo_sector < sector_count) {
+                hostile_targets.push_back(HostileTarget{tile, geo_sector, site_importance(cell)});
+            } else if (!cell.construction && cell.unit && geo_sector >= 0 &&
+                       geo_sector < sector_count && (battle.victory_mode != 0 || cell.terrain_id == 1)) {
+                hostile_targets.push_back(HostileTarget{tile, geo_sector, cell.terrain_id == 1 ? 24 : 28});
+            }
+        }
+    }
+
+    for (const auto& [id, last] : contacts) {
+        (void)id;
+        if (visible[last.last_tile]) continue;
+        const int sector = site_sector(board, last.last_tile);
+        if (sector < 0 || sector >= sector_count) continue;
+        auto& summary = sectors[sector].summary;
+        const int age = std::max(1, battle.round - last.seen_round);
+        const int estimate = last.strength / (1 + age);
+        summary.estimated_enemy_threat += estimate;
+        summary.enemy_threat += estimate;
+    }
+
+    for (auto& sec : sectors) {
+        if (sec.summary.enemy_threat <= 0) {
+            sec.summary.intel_confidence = 0;
+        } else {
+            sec.summary.intel_confidence = std::clamp(
+                100 - (sec.summary.estimated_enemy_threat * 60) / std::max(1, sec.summary.enemy_threat), 35, 100);
         }
     }
 
@@ -301,7 +431,10 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         const int link = interrupted_link(board, cargo);
         if (link >= 0) {
             const int s = site_sector(board, link);
-            if (s >= 0 && s < sector_count) sectors[s].has_interrupted_link = true;
+            if (s >= 0 && s < sector_count) {
+                sectors[s].has_interrupted_link = true;
+                if (sectors[s].interrupted_link_tile < 0) sectors[s].interrupted_link_tile = link;
+            }
         }
     }
 
@@ -406,6 +539,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             if (is_sea_target && min_d <= 2 && tcell.unit.has_value()) {
                 score += (min_d <= 1 ? 50 : 28);
             }
+            sec.scored_targets.emplace_back(score, tgt.tile);
             if (score > best_target_score) {
                 best_target_score = score;
                 sec.best_attack_target = tgt.tile;
@@ -538,6 +672,7 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
 }
 
 struct AbstractSectorState {
+    int lead_enemy_strength = 0;
     int sector = -1;
     int own_strength = 0;
     int initial_own_strength = 0;
@@ -545,11 +680,23 @@ struct AbstractSectorState {
     int allied_strength = 0;
     int supply_health = 100;
     int initial_supply_health = 100;
+    int intel_confidence = 100;
     int key_city_value = 0;
     int defend_value = 0;
     int attack_target_value = 0;
     int depth_fallback_value = 0;
+    int depth_fallback_tile = -1;
+    int interrupted_link_tile = -1;
     int uncommitted_reserve_strength = 0;
+    std::uint64_t best_uncommitted_unit_id = 0;
+    int best_uncommitted_tile = -1;
+    int best_uncommitted_movement = 2;
+    std::uint64_t lead_own_unit_id = 0;
+    int lead_own_tile = -1;
+    int lead_own_movement = 2;
+    std::uint64_t lead_enemy_unit_id = 0;
+    int lead_enemy_tile = -1;
+    int lead_enemy_movement = 2;
     int committed_in_strength = 0;
     int home_thinned_amount = 0;
     int min_reserve_eta = 99;
@@ -599,6 +746,10 @@ struct CounteractionOutcome {
     std::string kind = "none";
     AbstractTheaterWorld world{};
     int post_counter_eval = 0;
+    std::uint64_t bound_unit_id = 0;
+    int from_tile = -1;
+    int to_tile = -1;
+    int eta_rounds = 0;
 };
 
 int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatCountrySnapshot& nation) {
@@ -683,11 +834,21 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const std:
             std::max(s.allied_sector_strength, std::max(0, s.allied_nearby_strength - s.summary.own_strength));
         st.supply_health = s.summary.supply_health;
         st.initial_supply_health = s.summary.supply_health;
+        st.intel_confidence = s.summary.intel_confidence;
         st.key_city_tile = s.summary.key_city;
         st.key_city_value = s.summary.key_city >= 0 ? site_importance(board.tiles[s.summary.key_city]) : 0;
         st.defend_value = s.defend_value;
         st.attack_target_value = s.attack_value > 0 ? s.attack_value : 20;
         st.depth_fallback_value = s.depth_fallback_value;
+        st.depth_fallback_tile = s.depth_fallback_tile >= 0 ? s.depth_fallback_tile : s.summary.key_city;
+        st.interrupted_link_tile = s.interrupted_link_tile;
+        st.lead_own_unit_id = s.lead_own_unit_id;
+        st.lead_own_tile = s.lead_own_tile;
+        st.lead_own_movement = s.lead_own_movement;
+        st.lead_enemy_unit_id = s.lead_enemy_unit_id;
+        st.lead_enemy_tile = s.lead_enemy_tile;
+        st.lead_enemy_strength = s.lead_enemy_strength;
+        st.lead_enemy_movement = s.lead_enemy_movement;
         st.suggested_mission = s.summary.suggested_mission;
         st.player_owned = s.summary.player_owned;
         st.has_naval_force = s.has_naval_force;
@@ -755,6 +916,11 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action(
         if (committed.contains(res.identity)) continue;
         if (auto* home = world.find(res.home_sector); home && !home->player_owned) {
             home->uncommitted_reserve_strength += res.strength;
+            if (home->best_uncommitted_unit_id == 0) {
+                home->best_uncommitted_unit_id = res.identity;
+                home->best_uncommitted_tile = res.tile;
+                home->best_uncommitted_movement = std::max(1, res.movement);
+            }
         }
     }
 
@@ -863,8 +1029,8 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action(
 }
 
 std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
-    const AbstractTheaterWorld& post_action, int post_action_eval, const CombatCountrySnapshot& nation,
-    const JointSearchConfig& config, int& nodes_evaluated) {
+    ReachabilityCache& reach_cache, const AbstractTheaterWorld& post_action, int post_action_eval,
+    const CombatCountrySnapshot& nation, const JointSearchConfig& config, int& nodes_evaluated) {
     std::vector<SimulatedReaction> sims;
     for (const auto& s : post_action.sectors) {
         if (s.player_owned || s.enemy_strength <= 0) continue;
@@ -902,8 +1068,10 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             }
             const int eval = evaluate_abstract_world(w, nation);
             const int drop = std::max(0, post_action_eval - eval);
+            const int dst_tile = s.key_city_tile >= 0 ? s.key_city_tile : s.target_tile;
+            const int eta = reach_cache.route(s.lead_enemy_tile, dst_tile).turns;
             sims.push_back(SimulatedReaction{
-                OpponentResponse{s.sector, drop, s.key_city_tile >= 0 ? s.key_city_tile : s.target_tile, kind},
+                OpponentResponse{s.sector, drop, dst_tile, kind, s.lead_enemy_unit_id, s.lead_enemy_tile, dst_tile, eta},
                 std::move(w), eval});
         }
 
@@ -919,8 +1087,13 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             tgt->own_strength = tgt->own_strength * (well_supplied_core ? 92 : 85) / 100;
             const int eval = evaluate_abstract_world(w, nation);
             const int drop = std::max(0, post_action_eval - eval);
+            const int link_tile = s.interrupted_link_tile >= 0
+                                      ? s.interrupted_link_tile
+                                      : (s.key_city_tile >= 0 ? s.key_city_tile : s.target_tile);
+            const int eta = reach_cache.route(s.lead_enemy_tile, link_tile).turns;
             sims.push_back(SimulatedReaction{
-                OpponentResponse{s.sector, drop, s.key_city_tile >= 0 ? s.key_city_tile : s.target_tile, "cut_supply"},
+                OpponentResponse{s.sector, drop, link_tile, "cut_supply", s.lead_enemy_unit_id, s.lead_enemy_tile,
+                                 link_tile, eta},
                 std::move(w), eval});
         }
 
@@ -930,12 +1103,21 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             if (nodes_evaluated > config.max_node_budget) break;
             AbstractTheaterWorld w = post_action;
             auto* tgt = w.find(s.sector);
-            tgt->enemy_strength += 120;
+
+            std::uint64_t donor_enemy_id = s.lead_enemy_unit_id;
+            int donor_enemy_tile = s.lead_enemy_tile;
+
             // Opponent reinforcement draws down enemy reserves in another sector if one exists.
             for (auto& other : w.sectors) {
                 if (!other.player_owned && other.sector != s.sector && other.enemy_strength > 80) {
-                    other.enemy_strength -= 80;
-                    break;
+                    if (other.lead_enemy_unit_id != 0 && reach_cache.route(other.lead_enemy_tile, s.target_tile).turns < 99) {
+                        const int strength = std::min(other.enemy_strength, other.lead_enemy_strength);
+                        other.enemy_strength -= strength;
+                        tgt->enemy_strength += strength;
+                        donor_enemy_id = other.lead_enemy_unit_id;
+                        donor_enemy_tile = other.lead_enemy_tile;
+                        break;
+                    }
                 }
             }
             if ((tgt->own_strength + tgt->commander_attack_mod * 2) * 2 < tgt->enemy_strength * 5) {
@@ -944,11 +1126,35 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             }
             const int eval = evaluate_abstract_world(w, nation);
             const int drop = std::max(0, post_action_eval - eval);
+            const int eta = reach_cache.route(donor_enemy_tile, s.target_tile).turns;
             sims.push_back(SimulatedReaction{
-                OpponentResponse{s.sector, drop, s.target_tile, "reinforce_defense"}, std::move(w), eval});
+                OpponentResponse{s.sector, drop, s.target_tile, "reinforce_defense", donor_enemy_id, donor_enemy_tile,
+                                 s.target_tile, eta},
+                std::move(w), eval});
+        }
+
+        // Reaction D: Envelop exposed salient when advancing under low reconnaissance confidence (< 80).
+        if (s.mission == FrontMission::advance && s.intel_confidence < 80 && s.enemy_strength >= 60 &&
+            nodes_evaluated < config.max_node_budget) {
+            ++nodes_evaluated;
+            AbstractTheaterWorld w = post_action;
+            auto* tgt = w.find(s.sector);
+            const int ambush = (100 - s.intel_confidence) + tgt->enemy_strength / 4;
+            tgt->own_strength = std::max(0, tgt->own_strength - ambush);
+            tgt->supply_health = std::max(15, tgt->supply_health - 18);
+            if (tgt->own_strength < tgt->enemy_strength) tgt->target_captured = false;
+            const int eval = evaluate_abstract_world(w, nation);
+            const int drop = std::max(0, post_action_eval - eval);
+            const int dst_tile = s.target_tile >= 0 ? s.target_tile : s.key_city_tile;
+            const int eta = reach_cache.route(s.lead_enemy_tile, dst_tile).turns;
+            sims.push_back(SimulatedReaction{
+                OpponentResponse{s.sector, drop, dst_tile, "envelop_exposed_salient", s.lead_enemy_unit_id,
+                                 s.lead_enemy_tile, dst_tile, eta},
+                std::move(w), eval});
         }
     }
 
+    std::erase_if(sims, [](const SimulatedReaction& r) { return r.response.actor_unit_id == 0 || r.response.eta_rounds == 99; });
     std::sort(sims.begin(), sims.end(), [](const SimulatedReaction& a, const SimulatedReaction& b) {
         return std::tie(b.response.estimated_pressure, a.response.target_sector, a.response.kind) <
                std::tie(a.response.estimated_pressure, b.response.target_sector, b.response.kind);
@@ -960,11 +1166,13 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
 }
 
 CounteractionOutcome simulate_best_friendly_counteraction(
-    const SimulatedReaction& reaction, const CombatCountrySnapshot& nation, const JointSearchConfig& config,
-    int& nodes_evaluated) {
-    CounteractionOutcome best{"hold_line", reaction.world, reaction.post_reaction_eval};
+    const CombatSnapshot& board, ReachabilityCache& reach_cache, const SimulatedReaction& reaction,
+    const CombatCountrySnapshot& nation, const JointSearchConfig& config, int& nodes_evaluated) {
     const int sec_id = reaction.response.target_sector;
     const auto* sec = reaction.world.find(sec_id);
+    const int default_to = sec ? (sec->key_city_tile >= 0 ? sec->key_city_tile : sec->target_tile) : -1;
+    CounteractionOutcome best{"hold_line", reaction.world, reaction.post_reaction_eval,
+                              sec ? sec->lead_own_unit_id : 0, sec ? sec->lead_own_tile : -1, sec ? sec->lead_own_tile : -1, 1};
     if (!sec) return best;
 
     // Counter 1: Commit available uncommitted operational reserves from another safe AI sector
@@ -972,16 +1180,25 @@ CounteractionOutcome simulate_best_friendly_counteraction(
     {
         int available_pool = 0;
         int donor_sector = -1;
+        std::uint64_t donor_unit_id = 0;
+        int donor_from_tile = -1;
+
         for (const auto& cand_sec : reaction.world.sectors) {
             if (cand_sec.player_owned || cand_sec.sector == sec_id) continue;
             if (cand_sec.uncommitted_reserve_strength <= 0) continue;
             // Only transfer from a sector that has sufficient local coverage or no immediate city crisis.
             const int excess = cand_sec.own_strength - cand_sec.enemy_strength;
             if (cand_sec.enemy_strength > 0 && excess < cand_sec.uncommitted_reserve_strength / 2) continue;
-            const int transfer = std::min(cand_sec.uncommitted_reserve_strength, cand_sec.own_strength);
+            if (cand_sec.best_uncommitted_tile < 0 || reach_cache.route(cand_sec.best_uncommitted_tile, default_to).turns == 99) continue;
+            const int transfer = std::min(board.tiles[cand_sec.best_uncommitted_tile].unit->strength, cand_sec.own_strength);
             if (transfer > available_pool) {
                 available_pool = transfer;
                 donor_sector = cand_sec.sector;
+                donor_unit_id = cand_sec.best_uncommitted_unit_id != 0 ? cand_sec.best_uncommitted_unit_id
+                                                                       : cand_sec.lead_own_unit_id;
+                donor_from_tile = cand_sec.best_uncommitted_tile >= 0 ? cand_sec.best_uncommitted_tile
+                                                                      : cand_sec.lead_own_tile;
+
             }
         }
         if (available_pool > 0 && donor_sector >= 0 && nodes_evaluated < config.max_node_budget) {
@@ -991,13 +1208,14 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                 src->own_strength = std::max(0, src->own_strength - available_pool);
                 src->uncommitted_reserve_strength = std::max(0, src->uncommitted_reserve_strength - available_pool);
             }
+            const int dst_tile = sec->key_city_tile >= 0 ? sec->key_city_tile : sec->target_tile;
+            const int eta = reach_cache.route(donor_from_tile, dst_tile).turns;
             if (auto* tgt = w.find(sec_id)) {
                 const bool was_held = tgt->key_city_held;
-                // Reactive cross-theater scramble incurs higher arrival latency discount than pre-planned Ply 1 move.
-                tgt->own_strength += available_pool * 60 / 100;
+                const int eta_factor = std::max(45, 78 - 12 * (eta - 1));
+                tgt->own_strength += available_pool * eta_factor / 100;
                 if (tgt->key_city_tile >= 0) {
                     const int eff = tgt->own_strength + tgt->allied_strength / 3;
-                    // Holding an intact fortress needs 2:5; retaking a lost city in counter-assault requires 3:4.
                     if (was_held ? (eff * 5 >= tgt->enemy_strength * 2) : (eff * 4 >= tgt->enemy_strength * 3)) {
                         tgt->key_city_held = true;
                     }
@@ -1005,7 +1223,8 @@ CounteractionOutcome simulate_best_friendly_counteraction(
             }
             const int eval = evaluate_abstract_world(w, nation);
             if (eval > best.post_counter_eval) {
-                best = CounteractionOutcome{"counter_reinforce", std::move(w), eval};
+                best = CounteractionOutcome{"counter_reinforce", std::move(w), eval, donor_unit_id, donor_from_tile,
+                                            dst_tile, eta};
             }
         }
     }
@@ -1021,7 +1240,10 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         }
         const int eval = evaluate_abstract_world(w, nation) + std::min(28, sec->depth_fallback_value / 2);
         if (eval > best.post_counter_eval) {
-            best = CounteractionOutcome{"depth_fallback", std::move(w), eval};
+            const int fb_to = sec->depth_fallback_tile >= 0 ? sec->depth_fallback_tile : sec->key_city_tile;
+            const int eta = reach_cache.route(sec->lead_own_tile, fb_to).turns;
+            if (eta < 99) best = CounteractionOutcome{"depth_fallback", std::move(w), eval, sec->lead_own_unit_id,
+                                        sec->lead_own_tile, fb_to, eta};
         }
     }
 
@@ -1037,7 +1259,10 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         }
         const int eval = evaluate_abstract_world(w, nation);
         if (eval > best.post_counter_eval) {
-            best = CounteractionOutcome{"restore_link", std::move(w), eval};
+            const int link_to = sec->interrupted_link_tile >= 0 ? sec->interrupted_link_tile : default_to;
+            const int eta = reach_cache.route(sec->lead_own_tile, link_to).turns;
+            if (eta < 99) best = CounteractionOutcome{"restore_link", std::move(w), eval, sec->lead_own_unit_id, sec->lead_own_tile,
+                                        link_to, eta};
         }
     }
 
@@ -1046,18 +1271,28 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         ++nodes_evaluated;
         AbstractTheaterWorld w = reaction.world;
         bool exploited = false;
+        std::uint64_t push_unit = 0;
+        int push_from = -1;
+        int push_to = -1;
+        int push_eta = 1;
         for (auto& other : w.sectors) {
             if (!other.player_owned && other.sector != sec_id && other.own_strength > other.enemy_strength &&
                 other.enemy_strength > 0) {
                 other.target_captured = true;
                 exploited = true;
-                break;
+                push_unit = other.lead_own_unit_id;
+                push_from = other.lead_own_tile;
+                push_to = other.target_tile >= 0 ? other.target_tile : other.key_city_tile;
+                push_eta = reach_cache.route(push_from, push_to).turns;
+                if (push_eta < 99) break;
+                other.target_captured = false;
+                exploited = false;
             }
         }
         if (exploited) {
             const int eval = evaluate_abstract_world(w, nation);
             if (eval > best.post_counter_eval) {
-                best = CounteractionOutcome{"counter_push", std::move(w), eval};
+                best = CounteractionOutcome{"counter_push", std::move(w), eval, push_unit, push_from, push_to, push_eta};
             }
         }
     }
@@ -1084,8 +1319,8 @@ void score_candidate_with_adversarial_lookahead(const CombatSnapshot& board, con
                                  cand, commander_notes);
 
     // Ply 2: Enumerate and simulate opponent responses on the mutated post-action world.
-    auto reactions =
-        enumerate_and_simulate_opponent_reactions(post_action_world, post_action_eval, nation, config, nodes_evaluated);
+    auto reactions = enumerate_and_simulate_opponent_reactions(reach_cache, post_action_world, post_action_eval, nation,
+                                                               config, nodes_evaluated);
 
     // Ply 3: For each opponent reaction branch, simulate best legal friendly counteraction and take minimax outcome.
     int worst_final_eval = post_action_eval;
@@ -1094,7 +1329,8 @@ void score_candidate_with_adversarial_lookahead(const CombatSnapshot& board, con
     std::vector<int> mitigation_sectors;
 
     for (const auto& rx : reactions) {
-        const auto counter = simulate_best_friendly_counteraction(rx, nation, config, nodes_evaluated);
+        const auto counter =
+            simulate_best_friendly_counteraction(board, reach_cache, rx, nation, config, nodes_evaluated);
         if (counter.post_counter_eval > rx.post_reaction_eval &&
             std::find(mitigation_sectors.begin(), mitigation_sectors.end(), rx.response.target_sector) ==
                 mitigation_sectors.end()) {
@@ -1130,12 +1366,20 @@ void score_candidate_with_adversarial_lookahead(const CombatSnapshot& board, con
         cand.counter_mitigation_bonus =
             std::max(0, binding_counter.post_counter_eval - binding_reaction->post_reaction_eval);
         cand.anticipated_counter = binding_reaction->response;
-        cand.counteraction_kind = binding_counter.kind;
+        cand.counteraction_kind = binding_counter.bound_unit_id ? binding_counter.kind : "no_available_unit";
+        cand.counter_unit_id = binding_counter.bound_unit_id;
+        cand.counter_from_tile = binding_counter.from_tile;
+        cand.counter_to_tile = binding_counter.to_tile;
+        cand.counter_eta_rounds = binding_counter.eta_rounds;
     } else {
         cand.adversary_penalty = 0;
         cand.counter_mitigation_bonus = 0;
         cand.anticipated_counter = OpponentResponse{};
         cand.counteraction_kind = "uncontested";
+        cand.counter_unit_id = 0;
+        cand.counter_from_tile = -1;
+        cand.counter_to_tile = -1;
+        cand.counter_eta_rounds = 0;
     }
     cand.total_score =
         cand.base_score - cand.adversary_penalty + cand.counter_mitigation_bonus - cand.switch_penalty;
@@ -1145,13 +1389,47 @@ void score_candidate_with_adversarial_lookahead(const CombatSnapshot& board, con
         if (i) cand.commander_attribution += ';';
         cand.commander_attribution += commander_notes[i];
     }
+
+    // Format Ply 1 -> Ply 2 -> Ply 3 concrete unit, route, and ETA bindings.
+    std::string bindings;
+    for (const auto& dir : cand.directives) {
+        for (const auto rid : dir.assigned_reserves) {
+            const auto found = by_id.find(rid);
+            if (found == by_id.end()) continue;
+            const auto& r = found->second;
+            const int eta =
+                dir.target >= 0
+                    ? reach_cache.arrival_turns(r.tile, dir.target, board.tiles[r.tile].unit->definition_index)
+                    : 1;
+            if (!bindings.empty()) bindings += ';';
+            bindings += "ply1:s" + std::to_string(dir.sector) + "<-u" + std::to_string(rid) + "(" +
+                        std::to_string(r.tile) + "->" + std::to_string(dir.target) + ",eta=" + std::to_string(eta) + ")";
+        }
+    }
+    if (!cand.anticipated_counter.kind.empty()) {
+        cand.anticipated_counter.path = reach_cache.route(cand.anticipated_counter.from_tile, cand.anticipated_counter.to_tile).tiles;
+        if (!bindings.empty()) bindings += ';';
+        bindings += "ply2:" + cand.anticipated_counter.kind + ":foe_u" +
+                    std::to_string(cand.anticipated_counter.actor_unit_id) + "(" +
+                    std::to_string(cand.anticipated_counter.from_tile) + "->" +
+                    std::to_string(cand.anticipated_counter.to_tile) +
+                    ",eta=" + std::to_string(cand.anticipated_counter.eta_rounds) + ")";
+    }
+    if (cand.counter_unit_id != 0) {
+        cand.counter_path = reach_cache.route(cand.counter_from_tile, cand.counter_to_tile).tiles;
+        if (!bindings.empty()) bindings += ';';
+        bindings += "ply3:" + cand.counteraction_kind + ":u" + std::to_string(cand.counter_unit_id) + "(" +
+                    std::to_string(cand.counter_from_tile) + "->" + std::to_string(cand.counter_to_tile) +
+                    ",eta=" + std::to_string(cand.counter_eta_rounds) + ")";
+    }
+    cand.execution_bindings = std::move(bindings);
 }
 
 std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, const std::vector<ReserveUnit>& pool,
                                                    ReachabilityCache& reach_cache, int target_tile, int sector,
                                                    std::size_t limit, std::set<std::uint64_t>& already_committed) {
     std::vector<std::uint64_t> picked;
-    if (target_tile < 0) return picked;
+    if (target_tile < 0 || limit == 0) return picked;
     // Prefer reserves already inside the sector or capable of reaching it within the horizon.
     std::vector<const ReserveUnit*> ranked;
     for (const auto& r : pool) {
@@ -1212,9 +1490,10 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     }
 
     const auto& nation = board.countries.at(country);
-    const auto reserve_pool = collect_reserve_pool(board, defs, country, nation.theater_directives);
+    const auto visible = theater_visibility(board, defs, country);
+    const auto reserve_pool = collect_reserve_pool(board, defs, country, visible, nation.theater_directives);
     const auto by_id = index_reserves(reserve_pool);
-    auto sector_data = build_sector_summaries(board, defs, battle, country, reserve_pool);
+    auto sector_data = build_sector_summaries(board, defs, battle, country, reserve_pool, visible, trace.contacts);
     for (const auto& s : sector_data) trace.summaries.push_back(s.summary);
 
     // Filter actionable non-player sectors sorted by urgency descending.
@@ -1238,7 +1517,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         return trace;
     }
 
-    ReachabilityCache reach_cache(board, defs, country, config.reserve_reach_turns);
+    ReachabilityCache reach_cache(board, defs, visible, config.reserve_reach_turns);
     const auto& primary = ai_sectors[0];
     const auto* secondary = ai_sectors.size() > 1 ? &ai_sectors[1] : nullptr;
 
@@ -1443,6 +1722,88 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         candidates.push_back(std::move(c));
     }
 
+    // Vary a concrete objective while retaining other theaters' commitments.
+    // The portfolio changes with observed sites and units and their reachable corridors.
+    for (const auto& sector : ai_sectors) {
+        if (static_cast<int>(candidates.size()) >= config.max_candidates || candidates.empty()) break;
+        auto ranked = sector.scored_targets;
+        std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        for (const auto& [score, tile] : ranked) {
+            (void)score;
+            if (tile == sector.summary.target_tile) continue;
+            auto variation = candidates.front();
+            auto selected = std::find_if(variation.directives.begin(), variation.directives.end(),
+                [&](const auto& d) { return d.sector == sector.summary.sector; });
+            if (selected == variation.directives.end()) break;
+            std::set<std::uint64_t> used;
+            for (const auto& other : variation.directives)
+                if (other.sector != selected->sector)
+                    used.insert(other.assigned_reserves.begin(), other.assigned_reserves.end());
+            auto actors = pick_reachable_reserves(board, reserve_pool, reach_cache, tile, selected->sector, 1, used);
+            if (actors.empty()) continue;
+            selected->mission = FrontMission::advance;
+            selected->target = tile;
+            selected->assigned_reserves = std::move(actors);
+            variation.id = static_cast<int>(candidates.size());
+            variation.label = "observed_objective_" + std::to_string(tile);
+            candidates.push_back(std::move(variation));
+            break;
+        }
+    }
+
+    // COA 6 (Situation-Driven): Converging multi-theater pincer assault when top-2 theaters both have reachable
+    // offensive targets and sufficient combined force.
+    if (secondary && primary.best_attack_target >= 0 && secondary->best_attack_target >= 0 &&
+        static_cast<int>(candidates.size()) < config.max_candidates) {
+        JointCandidate c;
+        c.id = static_cast<int>(candidates.size());
+        c.label = "converging_pincer_assault";
+        std::set<std::uint64_t> committed;
+        ResourceAmounts avail = nation.resources;
+        const std::size_t share0 = reserve_pool.size() >= 2 ? (reserve_pool.size() + 1) / 2 : reserve_pool.size();
+        auto res0 = pick_reachable_reserves(board, reserve_pool, reach_cache, primary.best_attack_target,
+                                            primary.summary.sector, share0, committed);
+        auto res1 = pick_reachable_reserves(board, reserve_pool, reach_cache, secondary->best_attack_target,
+                                            secondary->summary.sector,
+                                            reserve_pool.size() > committed.size() ? reserve_pool.size() - committed.size() : 0,
+                                            committed);
+        c.directives.push_back(make_directive(
+            primary, FrontMission::advance, primary.best_attack_target, 92,
+            capped_floor(board, country, primary.summary.sector, avail, 85, 28), std::move(res0)));
+        c.directives.push_back(make_directive(
+            *secondary, FrontMission::advance, secondary->best_attack_target, 88,
+            capped_floor(board, country, secondary->summary.sector, avail, 80, 26), std::move(res1)));
+        for (std::size_t i = 2; i < ai_sectors.size(); ++i) {
+            const auto [miss, tgt] = fallback_hold(ai_sectors[i]);
+            c.directives.push_back(make_directive(ai_sectors[i], miss, tgt, 25, ResourceAmounts{}, {}));
+        }
+        candidates.push_back(std::move(c));
+    }
+
+    // COA 7 (Situation-Driven): Elastic depth defense with mobile counter-punch reserve when primary theater is heavily pressured.
+    if (primary.depth_fallback_tile >= 0 && primary.summary.enemy_threat > 0 &&
+        static_cast<int>(candidates.size()) < config.max_candidates) {
+        JointCandidate c;
+        c.id = static_cast<int>(candidates.size());
+        c.label = "elastic_depth_counterpunch";
+        std::set<std::uint64_t> committed;
+        ResourceAmounts avail = nation.resources;
+        const int depth_tgt = primary.best_defend_city >= 0 ? primary.best_defend_city : primary.depth_fallback_tile;
+        const std::size_t keep_one = reserve_pool.size() > 1 ? reserve_pool.size() - 1 : reserve_pool.size();
+        auto res0 = pick_reachable_reserves(board, reserve_pool, reach_cache, depth_tgt, primary.summary.sector,
+                                            keep_one, committed);
+        c.directives.push_back(make_directive(
+            primary, FrontMission::defend, depth_tgt, 95,
+            capped_floor(board, country, primary.summary.sector, avail, 75, 28), std::move(res0)));
+        for (std::size_t i = 1; i < ai_sectors.size(); ++i) {
+            const auto& sec = ai_sectors[i];
+            const auto [miss, tgt] = fallback_hold(sec);
+            c.directives.push_back(make_directive(sec, miss, tgt, std::max(15, 65 - 15 * static_cast<int>(i)),
+                                                  capped_floor(board, country, sec.summary.sector, avail, 35, 12), {}));
+        }
+        candidates.push_back(std::move(c));
+    }
+
     int best_id = -1;
     int best_score = std::numeric_limits<int>::min();
     for (auto& cand : candidates) {
@@ -1481,6 +1842,7 @@ JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatD
         return trace;
     }
     auto& nation = board.countries.at(country);
+    nation.observed_contacts = trace.contacts;
     const auto* chosen = trace.chosen();
     if (!trace.fell_back_to_local && chosen != nullptr) {
         nation.theater_directives.clear();
@@ -1523,7 +1885,16 @@ JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatD
             }
         }
         if (!board.delegated_turn) {
-            review_front(board, defs, battle, country);
+            const auto best = std::max_element(trace.summaries.begin(), trace.summaries.end(),
+                [](const auto& a, const auto& b) { return a.urgency < b.urgency; });
+            FrontOrder local{};
+            if (best != trace.summaries.end() && best->target_tile >= 0) {
+                local.target = best->target_tile;
+                local.sector = best->sector;
+                local.mission = best->suggested_mission;
+            }
+            local.issued_round = local.reviewed_round = battle.round;
+            nation.front = local;
         }
         if (nation.front.target < 0) {
             nation.front.sector = -1;

@@ -11,8 +11,8 @@ namespace ew4::rules {
 // Empirical initial calibration parameters for the joint theater coordinator
 // (D022: tunable from headless experiments, never fixed product limits).
 struct JointSearchConfig {
-    int max_candidates = 6;
-    int max_adversary_responses = 3;
+    int max_candidates = 8;
+    int max_adversary_responses = 4;
     int max_node_budget = 96;
     int switch_hysteresis_base = 24;
     int reserve_reach_turns = 4;
@@ -25,6 +25,9 @@ struct TheaterSummary {
     int own_units = 0;
     int enemy_threat = 0;
     int enemy_units = 0;
+    int observed_enemy_units = 0;
+    int estimated_enemy_threat = 0;
+    int intel_confidence = 100;
     int key_city = -1;
     int target_tile = -1;
     FrontMission suggested_mission = FrontMission::advance;
@@ -42,6 +45,11 @@ struct OpponentResponse {
     int estimated_pressure = 0;
     int threatened_link = -1;
     std::string kind{};
+    std::uint64_t actor_unit_id = 0;
+    int from_tile = -1;
+    int to_tile = -1;
+    int eta_rounds = 1;
+    std::vector<int> path{};
 };
 
 struct JointCandidate {
@@ -59,6 +67,12 @@ struct JointCandidate {
     OpponentResponse anticipated_counter{};
     std::vector<int> counter_mitigation_sectors{};
     std::string counteraction_kind{};
+    std::uint64_t counter_unit_id = 0;
+    int counter_from_tile = -1;
+    int counter_to_tile = -1;
+    int counter_eta_rounds = 0;
+    std::vector<int> counter_path{};
+    std::string execution_bindings{};
     int projected_cities_held_delta = 0;
     int projected_supply_delta = 0;
     std::string doctrine_tag{};
@@ -74,6 +88,7 @@ struct JointDecisionTrace {
     std::vector<TheaterSummary> summaries{};
     std::vector<JointCandidate> candidates{};
     int chosen_candidate_id = -1;
+    std::map<std::uint64_t, TheaterContact> contacts{};
 
     const JointCandidate* chosen() const;
 };
