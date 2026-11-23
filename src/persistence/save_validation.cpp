@@ -29,6 +29,15 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         require_save_state(c.rank >= 0 && c.rank <= 14 && c.nobility_rank >= 0 && c.nobility_rank <= 9 &&
                     c.active_skill_count >= 0 && c.active_skill_count <= 4,
                 "Invalid saved commander progression");
+        if (c.traits) {
+            require_save_state(
+                c.traits->risk_appetite >= -2 && c.traits->risk_appetite <= 2 &&
+                c.traits->concentration_bias >= -2 && c.traits->concentration_bias <= 2 &&
+                c.traits->reserve_threshold >= -2 && c.traits->reserve_threshold <= 2 &&
+                c.traits->retreat_threshold >= -2 && c.traits->retreat_threshold <= 2 &&
+                c.traits->style_tag.size() <= 64,
+                "Invalid saved commander traits");
+        }
     };
     for (const auto &[id, c] : s.headquarters.reserve_commanders) {
         (void)id;
@@ -43,14 +52,79 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
             "Save grid dimensions exceed supported limits");
     validate_territory_order(p);
     require_save_state(!p.countries.empty() && p.countries.size() <= 256, "Invalid saved country count");
+    const auto valid_sector = [&](int sector) {
+        return sector >= 0 && static_cast<std::size_t>(sector) < s.battle.command_centers.size();
+    };
+    if (p.player_sector == -1) {
+        require_save_state(p.geographic_sectors.empty() && !p.delegated_turn, "Unexpected theater data");
+    } else {
+        require_save_state(valid_sector(p.player_sector) && p.geographic_sectors.size() == p.tiles.size() &&
+            std::all_of(p.geographic_sectors.begin(), p.geographic_sectors.end(), valid_sector),
+            "Invalid saved theater geography");
+        require_save_state(!p.delegated_turn || !p.countries.at(s.turn.current_country).ai_controlled,
+            "Delegated command outside player country's turn");
+    }
+    if (p.city_industry)
+        require_save_state(p.player_sector >= 0 && p.depots.empty() && p.consignments.empty(),
+            "Unexpected physical stores in a city industry game");
+    for (const auto& tile : p.tiles) {
+        if (tile.industry_disrupted)
+            require_save_state(p.city_industry && tile.construction && tile.construction->type <= 4,
+                "Disruption requires a captured facility");
+        if (!tile.unit) continue;
+        const auto& unit = *tile.unit;
+        require_save_state(unit.turns_isolated >= 0 && unit.turns_isolated <= 4 && unit.supply_cost >= -1 &&
+            unit.supply_cost <= (tile.terrain_id == 1 ? 16 : 8) && unit.industrial_replacements >= 0 &&
+            (!p.city_industry || unit.equipment == OrdnanceId::none), "Invalid unit industry or supply status");
+        if (!p.city_industry) require_save_state(unit.turns_isolated == 0 && unit.supply_cost == -1 &&
+            unit.industrial_replacements == 0, "Unexpected theater supply in a legacy battle");
+    }
     std::set<int> centers;
     for (int tile : s.battle.command_centers)
         require_save_state(tile >= 0 && tile < p.grid.tile_count() && centers.insert(tile).second,
                            "Invalid strategic theater center");
+    const int entry_code = static_cast<int>(s.battle.entry_mode);
+    require_save_state(entry_code >= 0 && entry_code <= 2, "Invalid saved conquest entry mode");
+    require_save_state(s.battle.entry_mode == ConquestEntryMode::classic || !s.battle.command_centers.empty(),
+                       "Non-classic entry mode requires world theater centers");
+    const auto& heg = s.battle.hegemony;
+    if (s.battle.entry_mode == ConquestEntryMode::hegemony_objectives) {
+        require_save_state(heg.goal_version >= 1 && heg.hold_rounds_required >= 1 && heg.hold_rounds_required <= 20 &&
+                               heg.hold_rounds_current >= 0 && heg.hold_rounds_current <= heg.hold_rounds_required &&
+                               heg.last_checked_round >= 0 &&
+                               heg.last_checked_round <= std::max(1, s.battle.round),
+                           "Invalid saved hegemony hold state");
+        require_save_state((!heg.achieved && heg.achieved_round == 0) ||
+                               (heg.achieved && heg.achieved_round >= 1 &&
+                                heg.achieved_round <= std::max(1, s.battle.round)),
+                           "Invalid saved hegemony achievement round");
+        require_save_state(!heg.continuing_after_victory || heg.achieved,
+                           "Continuing after hegemony victory requires achieved status");
+        std::set<int> req_tiles;
+        for (int tile : heg.required_tiles) {
+            require_save_state(tile >= 0 && tile < p.grid.tile_count() && p.tiles.at(tile).active &&
+                                   req_tiles.insert(tile).second,
+                               "Invalid or duplicate saved hegemony required tile");
+        }
+    } else {
+        require_save_state(!heg.achieved && !heg.continuing_after_victory,
+                           "Unexpected hegemony achievement outside hegemony entry mode");
+    }
     int ordinal = 0;
     for (const auto &[id, country] : p.countries) {
         for (int level : country.reforms)
             require_save_state(level <= maximum_reform_level,"Invalid national reform level");
+        ResourceAmounts earmarked{};
+        for (const auto& [sector, budget] : country.sector_budgets) {
+            require_save_state(p.city_industry && valid_sector(sector) && budget.food == 0 && budget.money >= 0 &&
+                budget.industry >= 0 && budget.money <= 9999 && budget.industry <= 9999, "Invalid sector balance");
+            earmarked.money += budget.money;
+            earmarked.industry += budget.industry;
+        }
+        if (p.city_industry) require_save_state(earmarked.money <= country.resources.money &&
+            earmarked.industry <= country.resources.industry, "Sector balances exceed national holdings");
+        require_save_state(country.support_sector == -1 || (p.city_industry && valid_sector(country.support_sector)),
+            "Invalid national support recipient");
         const auto& order = country.front;
         for (auto assigned : {order.expedition_transport,order.expedition_ship})
             if (assigned) require_save_state(order.target>=0 && order.mission==FrontMission::advance &&
@@ -69,6 +143,40 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
              static_cast<std::size_t>(order.sector) < s.battle.command_centers.size()) &&
             (order.mission == FrontMission::advance || order.mission == FrontMission::defend ||
              order.mission == FrontMission::regroup || order.mission == FrontMission::restore_supply), "Invalid saved theater order");
+        std::set<std::uint64_t> committed_reserves;
+        for (const auto& [sec_key, dir] : country.theater_directives) {
+            require_save_state(p.city_industry && !s.battle.command_centers.empty(),
+                               "Unexpected theater directive outside city industry mode");
+            require_save_state(sec_key == dir.sector && valid_sector(dir.sector) &&
+                (dir.mission == FrontMission::advance || dir.mission == FrontMission::defend ||
+                 dir.mission == FrontMission::regroup || dir.mission == FrontMission::restore_supply) &&
+                dir.target >= -1 && dir.target < p.grid.tile_count() &&
+                dir.committed_round >= 0 && dir.reviewed_round >= dir.committed_round &&
+                dir.reviewed_round <= s.battle.round &&
+                dir.budget_floor.money >= 0 && dir.budget_floor.money <= 1000000 &&
+                dir.budget_floor.industry >= 0 && dir.budget_floor.industry <= 1000000 &&
+                dir.budget_floor.food >= 0 && dir.budget_floor.food <= 1000000,
+                "Invalid saved theater directive");
+            if (!country.ai_controlled && p.player_sector >= 0 && dir.sector == p.player_sector) {
+                require_save_state(dir.assigned_reserves.empty(),
+                                   "Player theater directive cannot seize reserves");
+            }
+            for (const auto reserve_id : dir.assigned_reserves) {
+                require_save_state(reserve_id > 0 &&
+                                   (p.next_unit_identity == 0 || reserve_id < p.next_unit_identity) &&
+                                   committed_reserves.insert(reserve_id).second,
+                                   "Invalid or duplicated reserve identity across theater directives");
+            }
+        }
+        if (!country.ai_controlled && p.player_sector >= 0 && !committed_reserves.empty()) {
+            for (const int tile_idx : country.territory_order) {
+                const auto& u = p.tiles.at(tile_idx).unit;
+                if (u && u->command_sector == p.player_sector) {
+                    require_save_state(!committed_reserves.contains(u->identity),
+                                       "Theater directive cannot usurp player-commanded unit");
+                }
+            }
+        }
         require_save_state(id == ordinal++, "Saved countries must retain record order");
         require_save_state(std::isfinite(country.defense_bonus) && std::isfinite(country.income_multiplier),
                 "Non-finite country value");
@@ -84,6 +192,63 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                 require_save_state(definitions.commanders.contains(commander) && unique_commanders.insert(commander).second,
                         "Missing or duplicate commander in saved headquarters deployment list");
         }
+        const int doctrine_code = static_cast<int>(country.opening_doctrine);
+        require_save_state(
+            doctrine_code >= 0 && doctrine_code <= 4 &&
+            country.doctrine_committed_round >= 0 &&
+            (country.doctrine_committed_round == 0 || country.doctrine_committed_round <= s.battle.round) &&
+            (country.strategic_bias_sector == -1 || (p.city_industry && valid_sector(country.strategic_bias_sector))),
+            "Invalid saved country opening doctrine");
+    }
+    const auto valid_dipl_status = [](DiplomaticStatus st) {
+        const int v = static_cast<int>(st);
+        return v >= 0 && v <= 4;
+    };
+    for (const auto& [pair_key, rel] : p.diplomacy) {
+        require_save_state(
+            pair_key.a >= 0 && pair_key.b > pair_key.a &&
+            p.countries.contains(pair_key.a) && p.countries.contains(pair_key.b),
+            "Invalid saved diplomacy pair key");
+        require_save_state(
+            valid_dipl_status(rel.status) &&
+            rel.since_round >= 0 && rel.since_round <= std::max(1, s.battle.round) &&
+            rel.expires_round >= 0 &&
+            rel.trust >= -100 && rel.trust <= 100 &&
+            rel.aid_commitment.money >= 0 && rel.aid_commitment.industry >= 0 && rel.aid_commitment.food == 0 &&
+            rel.aid_until_round >= 0,
+            "Invalid saved diplomacy relation");
+        require_save_state(
+            (rel.aid_donor == -1 && rel.aid_recipient == -1 &&
+             rel.aid_commitment.money == 0 && rel.aid_commitment.industry == 0) ||
+            (rel.aid_donor != rel.aid_recipient &&
+             (rel.aid_donor == pair_key.a || rel.aid_donor == pair_key.b) &&
+             (rel.aid_recipient == pair_key.a || rel.aid_recipient == pair_key.b)),
+            "Invalid saved diplomatic aid endpoints");
+    }
+    for (const auto& ev : p.diplomatic_events) {
+        require_save_state(
+            ev.round >= 0 &&
+            p.countries.contains(ev.actor_a) && p.countries.contains(ev.actor_b) && ev.actor_a != ev.actor_b &&
+            valid_dipl_status(ev.old_status) && valid_dipl_status(ev.new_status) &&
+            ev.aid_transferred.money >= 0 && ev.aid_transferred.industry >= 0 && ev.aid_transferred.food == 0,
+            "Invalid saved diplomatic event");
+    }
+    std::set<std::string> seen_merit_keys;
+    for (const auto& m : p.merit_ledger) {
+        const int mk = static_cast<int>(m.kind);
+        require_save_state(
+            m.round >= 0 && p.countries.contains(m.country) && mk >= 0 && mk <= 4 &&
+            m.merit_points > 0 && !m.fact_key.empty() && seen_merit_keys.insert(m.fact_key).second,
+            "Invalid or duplicate saved war merit entry");
+    }
+    std::set<std::tuple<int, int, std::string>> seen_honors;
+    for (const auto& h : p.national_honors) {
+        const int hp = static_cast<int>(h.provenance);
+        require_save_state(
+            !h.award_id.empty() && !h.title.empty() && !h.source_note.empty() &&
+            (hp == 0 || hp == 1) && h.round_awarded >= 0 && p.countries.contains(h.country) &&
+            seen_honors.emplace(h.country, h.commander_id, h.award_id).second,
+            "Invalid or duplicate saved national honor award");
     }
     const auto field_item = [](OrdnanceId id) {
         return std::find(field_equipment.begin(),field_equipment.end(),id) != field_equipment.end();
@@ -113,6 +278,8 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
     for (const auto &tile : p.tiles)
         if (tile.unit) {
             const auto &unit = *tile.unit;
+            require_save_state(p.player_sector < 0 ? unit.command_sector == -1 : valid_sector(unit.command_sector),
+                "Invalid saved unit theater");
             require_save_state(unit.identity != 0 && identities.insert(unit.identity).second,
                     "Missing or duplicate saved unit identity");
             require_save_state(p.next_unit_identity == 0 || unit.identity < p.next_unit_identity,
@@ -192,6 +359,15 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                 !s.battle.command_centers.empty(),"Invalid pending field supply order");
         p.grid.require_tile(command.source);
         p.grid.require_tile(command.target);
+        if (p.player_sector >= 0) {
+            require_save_state(computer_turn(p,command.country), "Pending AI command during direct command");
+            if (p.delegated_turn) {
+                const bool formation_order = command.kind == AiCommandKind::move || command.kind == AiCommandKind::attack ||
+                    command.kind == AiCommandKind::steady_attack;
+                require_save_state(formation_order && commands_unit(p,command.country,command.source),
+                    "Pending order outside delegated formation command");
+            }
+        }
     }
     if (s.ai.followup)
         require_save_state(s.ai.followup->kind == AiCommandKind::attack || s.ai.followup->kind == AiCommandKind::card,

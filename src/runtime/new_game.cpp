@@ -1,7 +1,9 @@
 #include <sstream>
+#include "rules/ai_front.hpp"
 #include "runtime/new_game.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/morale.hpp"
+#include "rules/theater_diplomacy.hpp"
 #include "reference/binary.hpp"
 
 #include <algorithm>
@@ -83,6 +85,40 @@ void enable_world_markets(GameState& state) {
         if ((site.type==0 && site.capital_id>=0) || (site.type==3 && site.level>=2)) site.facility=1;
     }
 }
+void assign_theater_commands(GameState& state, std::string_view roster, const rules::CombatDefinitions& definitions) {
+    auto& board = state.position;
+    const auto& centers = state.battle.command_centers;
+    board.city_industry = true;
+    if (centers.empty() || board.player_sector >= 0) throw std::invalid_argument("Expected a new theater opening");
+    std::istringstream input{std::string(roster)};
+    const auto valid_sector = [&](int sector) { return sector >= 0 && static_cast<size_t>(sector) < centers.size(); };
+    for (const auto& [id, country] : board.countries) {
+        int home;
+        if (!(input >> home) || !valid_sector(home)) throw std::invalid_argument("Invalid home theater");
+        if (!country.ai_controlled) board.player_sector = home;
+    }
+    if (board.player_sector < 0) throw std::invalid_argument("Theater opening has no human commander");
+    int country, tile, sector;
+    while (input >> country) {
+        if (!(input >> tile >> sector) || !valid_sector(sector)) throw std::invalid_argument("Invalid corps roster");
+        board.grid.require_tile(tile);
+        auto& cell = board.tiles.at(tile);
+        if (!cell.unit || cell.country != country || cell.unit->command_sector >= 0)
+            throw std::invalid_argument("Corps roster disagrees with opening army");
+        cell.unit->command_sector = sector;
+    }
+    if (!input.eof()) throw std::invalid_argument("Invalid corps roster entry");
+    for (int i = 0; i < board.grid.tile_count(); ++i) {
+        if (board.tiles[i].unit && board.tiles[i].unit->command_sector < 0)
+            throw std::invalid_argument("Opening unit has no theater");
+        board.geographic_sectors.push_back(static_cast<std::uint8_t>(rules::nearest_sector(board.grid, centers, i)));
+    }
+    for (const auto& [country,nation] : board.countries)
+        rules::allocate_theater_income(board,definitions,country,nation.resources,true);
+    rules::initialize_theater_diplomacy(board, definitions, state.battle, state.strategy_random);
+    rules::initialize_theater_hegemony(board, state.battle, state.battle.victory_mode != 0);
+}
+
 void prepare_world_command(GameState& state, std::string_view centers) {
     std::istringstream input{std::string(centers)};
     std::vector<int> result;
@@ -132,7 +168,8 @@ GameState new_game(const reference::BattleData &battle, const reference::WorldMa
                    std::uint32_t seed, const CampaignTechnologyLevels *technology, rules::BattleRuleset ruleset) {
     return new_game(battle, world, catalog, std::move(content_id), mode, chosen_country,
                     GameRandom{rules::BattleRandom(std::bit_cast<std::int32_t>(seed)),
-                               rules::PlatformRandom(seed)}, technology, ruleset);
+                               rules::PlatformRandom(seed),
+                               rules::StrategyRandom(seed)}, technology, ruleset);
 }
 GameState new_game(const reference::BattleData &battle, const reference::WorldMap &world,
                    const content::CombatCatalog &catalog, std::string content_id, int mode, int chosen_country,
@@ -165,7 +202,9 @@ GameState new_game(const reference::BattleData &battle, const reference::WorldMa
                    battle.header.origin_y() + battle.header.height()};
     next.battle_random = random.battle;
     next.platform_random = random.platform;
-    rules::begin_battle_turn(next.position, catalog.definitions, next.battle, next.turn, next.battle_random);
+    next.strategy_random = random.strategy;
+    rules::begin_battle_turn(next.position, catalog.definitions, next.battle, next.turn, next.battle_random,
+                             &next.strategy_random);
     return next;
 }
 } // namespace ew4::runtime

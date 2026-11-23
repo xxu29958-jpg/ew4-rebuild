@@ -129,6 +129,7 @@ bool can_purchase_tavern_commander(const CombatSnapshot& position, const BattleR
     position.grid.require_tile(target);
     const auto& tile = position.tiles.at(target);
     if (!tile.construction || !tile.unit || tile.construction->facility != 3 || !tile.country) return false;
+    if (!commands_unit(position, *tile.country, target)) return false;
     const auto found = std::find_if(battle.taverns.begin(), battle.taverns.end(),
         [target](const auto& tavern) { return tavern.tile == target; });
     if (found == battle.taverns.end()) return false;
@@ -137,8 +138,10 @@ bool can_purchase_tavern_commander(const CombatSnapshot& position, const BattleR
     const auto offer = found->offers[offer_index];
     const auto& country = position.countries.at(*tile.country);
     if (battle.round < offer.available_round || offer.money < 0 || offer.industry < 0 || offer.medals < 0) return false;
-    if (!country.ai_controlled && (country.resources.money < offer.money || country.resources.industry < offer.industry
-                                  || headquarters.medals < offer.medals)) return false;
+    const auto funds = sector_funds(position,*tile.country,tile.unit->command_sector);
+    if ((!country.ai_controlled || position.city_industry) &&
+        (funds.money < offer.money || funds.industry < offer.industry)) return false;
+    if (!country.ai_controlled && headquarters.medals < offer.medals) return false;
     if (tile.unit->commander) return false;
     return true;
 }
@@ -157,11 +160,13 @@ bool execute_tavern_purchase(CombatSnapshot& position, const CombatDefinitions& 
     // offer mutation. The owned battle/profile values remain the sole authority.
     auto assigned = *tile.unit;
     attach_scenario_commander(assigned, definitions, offer.commander);
-    if (!country.ai_controlled) {
+    if (!country.ai_controlled || position.city_industry) {
+        const auto before = country.resources;
         country.resources.money = adjust_resource_balance(country.resources.money, -offer.money);
         country.resources.industry = adjust_resource_balance(country.resources.industry, -offer.industry);
-        headquarters.medals -= offer.medals;
+        book_sector_transaction(position,*tile.country,tile.unit->command_sector,before);
     }
+    if (!country.ai_controlled) headquarters.medals -= offer.medals;
     tile.unit = assigned;
     for (int index = offer_index; index + 1 < found->count; ++index) found->offers[index] = found->offers[index + 1];
     found->offers[--found->count].commander = -1; // Native leaves trailing prices/round unchanged.

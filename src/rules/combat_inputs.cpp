@@ -1,4 +1,5 @@
 #include "rules/combat_inputs.hpp"
+#include "rules/ai_allegiance.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,6 +8,50 @@
 #include <string>
 
 namespace ew4::rules {
+
+int site_sector(const CombatSnapshot& board, int tile) {
+    return board.geographic_sectors.empty() ? -1 : board.geographic_sectors.at(tile);
+}
+
+ResourceAmounts sector_funds(const CombatSnapshot& board, int country, int sector) {
+    const auto& nation = board.countries.at(country);
+    if (!board.city_industry) return nation.resources;
+    auto funds = ResourceAmounts{0, 0, nation.resources.food};
+    const auto found = nation.sector_budgets.find(sector);
+    if (found != nation.sector_budgets.end()) {
+        funds.money = found->second.money;
+        funds.industry = found->second.industry;
+    }
+    return funds;
+}
+
+void book_sector_transaction(CombatSnapshot& board, int country, int sector, ResourceAmounts before) {
+    if (!board.city_industry) return;
+    auto& nation = board.countries.at(country);
+    auto& budget = nation.sector_budgets[sector];
+    budget.money += nation.resources.money - before.money;
+    budget.industry += nation.resources.industry - before.industry;
+    if (budget.money < 0 || budget.industry < 0) throw std::logic_error("Theater budget overdrawn");
+}
+
+bool computer_turn(const CombatSnapshot& board, int country) {
+    return board.countries.at(country).ai_controlled || board.delegated_turn;
+}
+
+bool commands_sector(const CombatSnapshot& board, int country, int sector) {
+    if (board.player_sector < 0 || board.countries.at(country).ai_controlled) return true;
+    return (sector == board.player_sector) != board.delegated_turn;
+}
+
+bool commands_unit(const CombatSnapshot& board, int country, int tile) {
+    const auto& cell = board.tiles.at(tile);
+    return cell.country == country && cell.unit && commands_sector(board, country, cell.unit->command_sector);
+}
+
+bool commands_site(const CombatSnapshot& board, int country, int tile) {
+    return board.tiles.at(tile).country == country && (board.player_sector < 0 ||
+        commands_sector(board, country, board.geographic_sectors.at(tile)));
+}
 
 std::uint64_t allocate_unit_identity(CombatSnapshot& position) {
     if (position.next_unit_identity == 0) throw std::overflow_error("Unit identities exhausted");
@@ -88,7 +133,11 @@ std::int32_t adjacent_bonus(const CombatSnapshot& position, const CombatDefiniti
         const auto& candidate = tile_at(position, neighbor);
         if (candidate.active && candidate.country && candidate.unit) {
             const auto& neighbor_owner = definition(position.countries, *candidate.country, "country");
-            if (neighbor_owner.relationship_group != owner.relationship_group) continue;
+            if (uses_theater_diplomacy(position)) {
+                if (!countries_allied(position, *tile.country, *candidate.country)) continue;
+            } else if (neighbor_owner.relationship_group != owner.relationship_group) {
+                continue;
+            }
             // The original aura consumers do not filter the item's target category.
             sum += equipment_bonus(definitions, *candidate.unit, function, std::nullopt);
         }

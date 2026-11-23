@@ -192,11 +192,17 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
     using V = std::remove_cv_t<T>;
     if constexpr (std::is_same_v<V, BattleViewport>)
         a(s.x, s.y, s.scale);
+    else if constexpr (std::is_same_v<V, CommanderTraits>)
+        a(s.risk_appetite, s.concentration_bias, s.reserve_threshold, s.retreat_threshold, s.style_tag);
     else if constexpr (std::is_same_v<V, CommanderSnapshot>) {
         a(s.definition_id, s.abilities, s.active_skill_count, s.items, s.rank, s.nobility_rank,
           s.headquarters_owned, s.training);
         if (a.version >= 2)
             a(s.rank_experience, s.nobility_experience);
+        if (a.version >= 21)
+            a(s.traits);
+        else if constexpr (std::is_same_v<Archive, Reader>)
+            s.traits.reset();
     } else if constexpr (std::is_same_v<V, CombatUnitSnapshot>) {
         // Explicit uint64 wire index is independent of host pointer width.
         std::uint64_t definition = s.definition_index;
@@ -215,8 +221,13 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
             a(retired_counter, retired_attack);
         }
         if (a.version >= 12) a(s.equipment);
+        if (a.version >= 18) a(s.command_sector);
+        if (a.version >= 19) a(s.turns_isolated, s.supply_cost, s.industrial_replacements);
     } else if constexpr (std::is_same_v<V, ResourceAmounts>)
         a(s.money, s.industry, s.food);
+    else if constexpr (std::is_same_v<V, TheaterDirective>)
+        a(s.sector, s.mission, s.target, s.priority, s.budget_floor, s.committed_round, s.reviewed_round,
+          s.assigned_reserves);
     else if constexpr (std::is_same_v<V, CombatCountrySnapshot>) {
         a(s.relationship_group, s.ai_controlled, s.defense_bonus, s.morale_pressure, s.territory_order,
           s.survival_mode, s.local_player, s.capture_warning_issued, s.name, s.kills_by_type,
@@ -234,7 +245,22 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         if (a.version >= 11) a(s.front.mission,s.front.target,s.front.sector,s.front.issued_round,s.front.reviewed_round,s.front.approach,s.front.stalled);
         if (a.version >= 15) a(s.front.reserve_city,s.front.reserve_unit);
         if (a.version >= 16) a(s.front.expedition_transport,s.front.expedition_ship);
+        if (a.version >= 19) a(s.sector_budgets, s.support_sector, s.support_grant);
+        if (a.version >= 20) a(s.theater_directives);
+        if (a.version >= 21) a(s.opening_doctrine, s.doctrine_committed_round, s.strategic_bias_sector);
     }
+    else if constexpr (std::is_same_v<V, DiplomaticPairKey>)
+        a(s.a, s.b);
+    else if constexpr (std::is_same_v<V, DiplomaticRelation>)
+        a(s.status, s.since_round, s.expires_round, s.trust, s.aid_commitment, s.aid_donor, s.aid_recipient,
+          s.aid_until_round);
+    else if constexpr (std::is_same_v<V, DiplomaticEvent>)
+        a(s.round, s.actor_a, s.actor_b, s.old_status, s.new_status, s.aid_transferred, s.reason);
+    else if constexpr (std::is_same_v<V, MeritEntry>)
+        a(s.round, s.country, s.commander_id, s.unit_identity, s.kind, s.target_tile, s.merit_points, s.fact_key);
+    else if constexpr (std::is_same_v<V, NationalHonorAward>)
+        a(s.award_id, s.title, s.provenance, s.source_note, s.round_awarded, s.country, s.commander_id,
+          s.fact_summary);
     else if constexpr (std::is_same_v<V, Arsenal>) a(s.stock,s.production,s.ready_round);
     else if constexpr (std::is_same_v<V, Consignment>) {
         a(s.country,s.tile,s.destination,s.recipient,s.item);
@@ -242,13 +268,18 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
     }
     else if constexpr (std::is_same_v<V, ConstructionSnapshot>)
         a(s.type, s.level, s.capital_id, s.used, s.facility);
-    else if constexpr (std::is_same_v<V, CombatTileSnapshot>)
+    else if constexpr (std::is_same_v<V, CombatTileSnapshot>) {
         a(s.active, s.terrain_id, s.vegetation, s.country, s.construction, s.installation, s.unit, s.movement_cost,
           s.fire, s.river_edges, s.sea_blocked_edges, s.bridge_edges, s.objective, s.capture_event);
+        if (a.version >= 19) a(s.industry_disrupted);
+    }
     else if constexpr (std::is_same_v<V, CombatSnapshot>) {
         a(s.grid.width, s.grid.height, s.tiles, s.countries, s.next_unit_identity);
         if (a.version >= 10) a(s.ruleset);
         if (a.version >= 12) a(s.depots,s.consignments);
+        if (a.version >= 18) a(s.player_sector, s.geographic_sectors, s.delegated_turn);
+        if (a.version >= 19) a(s.city_industry);
+        if (a.version >= 21) a(s.diplomacy, s.diplomatic_events, s.merit_ledger, s.national_honors);
     }
     else if constexpr (std::is_same_v<V, TriggerEventSnapshot>)
         a(s.id, s.trigger_kind, s.effect, s.condition_word, s.dialogue_id, s.target_tile, s.country_name,
@@ -257,10 +288,15 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         a(s.commander, s.money, s.industry, s.medals, s.available_round);
     else if constexpr (std::is_same_v<V, TavernSnapshot>)
         a(s.tile, s.offers, s.count);
+    else if constexpr (std::is_same_v<V, HegemonyObjectiveState>)
+        a(s.goal_version, s.required_tiles, s.hold_rounds_required, s.hold_rounds_current, s.last_checked_round,
+          s.required_allies_or_controlled, s.achieved, s.achieved_round, s.continuing_after_victory,
+          s.reward_settled);
     else if constexpr (std::is_same_v<V, BattleRulesContext>) {
         a(s.game_mode, s.round, s.round_limit, s.victory_mode, s.player_won, s.events, s.collected_medals,
           s.taverns);
         if (a.version >= 11) a(s.command_centers);
+        if (a.version >= 22) a(s.entry_mode, s.hegemony);
     } else if constexpr (std::is_same_v<V, BattleTurnCursor>) {
         a(s.current_country, s.prompt, s.dialogue);
         if (a.version >= 3)
@@ -285,14 +321,18 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
     else if constexpr (std::is_same_v<V, runtime::GameState>) {
         auto random = s.battle_random.state();
         auto platform = s.platform_random.state();
-        a(s.content_id, s.position, s.battle, s.turn, s.headquarters, s.ai, s.bounds, random, platform.words,
-          platform.rear);
+        auto strategy = s.strategy_random.state();
+        a(s.content_id, s.position, s.battle, s.turn, s.headquarters, s.ai, s.bounds, random);
+        if (a.version >= 21) a(strategy);
+        a(platform.words, platform.rear);
         if (a.version >= 6) a(s.item_shops);
         else if constexpr (!std::is_const_v<T>) s.item_shops.reset();
         if constexpr (!std::is_const_v<T>) {
             if (a.version < 10) s.position.ruleset = offline_battle_rules(s.battle.game_mode);
             s.battle_random.restore_state(random);
             s.platform_random.restore(platform);
+            if (a.version >= 21) s.strategy_random.restore_state(strategy);
+            else s.strategy_random.seed(1);
         }
     } else if constexpr (std::is_same_v<V, runtime::CampaignMissionProgress>)
         a(s.unlocked, s.hidden, s.best_stars);
@@ -359,8 +399,8 @@ std::vector<std::byte> encode_game_save(const runtime::GameState &state, std::ui
     Writer w;
     w.bytes.insert(w.bytes.end(), magic.begin(), magic.end());
     w(format_version, generation, state.content_id, state.position, state.battle, state.turn, state.headquarters,
-      state.ai, state.bounds, state.battle_random.state(), state.platform_random.state().words,
-      state.platform_random.state().rear, state.item_shops, viewport);
+      state.ai, state.bounds, state.battle_random.state(), state.strategy_random.state(),
+      state.platform_random.state().words, state.platform_random.state().rear, state.item_shops, viewport);
     w(checksum(w.bytes));
     require_save_state(w.bytes.size() <= maximum_save_bytes, "Save exceeds size limit");
     return std::move(w.bytes);
@@ -374,7 +414,8 @@ SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view ex
     std::uint32_t version;
     Reader header(bytes.subspan(8, 4));
     header(version);
-    if (version < 1 || version > format_version)
+    // The private concurrent-theaters experiment owns battle 17 and career 22.
+    if (version < 1 || version == 17 || version > format_version)
         throw SaveError(SaveErrorKind::incompatible, "Unsupported independent save version");
     std::uint32_t expected_crc;
     Reader trailer(bytes.last(4));
@@ -390,8 +431,15 @@ SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view ex
         throw SaveError(SaveErrorKind::incompatible, "Save content manifest does not match loaded content");
     std::uint64_t battle_random;
     PlatformRandom::State platform;
-    r(state.position, state.battle, state.turn, state.headquarters, state.ai, state.bounds, battle_random,
-      platform.words, platform.rear);
+    r(state.position, state.battle, state.turn, state.headquarters, state.ai, state.bounds, battle_random);
+    if (version >= 21) {
+        std::uint64_t strategy_state = 0;
+        r(strategy_state);
+        state.strategy_random.restore_state(strategy_state);
+    } else {
+        state.strategy_random.seed(1);
+    }
+    r(platform.words, platform.rear);
     if (version < 10) state.position.ruleset = offline_battle_rules(state.battle.game_mode);
     if (version >= 6) r(state.item_shops);
     else state.item_shops.reset();
@@ -433,7 +481,7 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     std::uint32_t version;
     Reader header(bytes.subspan(8, 4));
     header(version);
-    if (version < 1 || version > current_career_format)
+    if (version < 1 || version == 22 || version > current_career_format)
         throw SaveError(SaveErrorKind::incompatible, "Unsupported independent career version");
     std::uint32_t expected_crc;
     Reader trailer(bytes.last(4));
@@ -443,7 +491,17 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 21)
+    if (version >= 27)
+        battle_schema = 22;
+    else if (version >= 26)
+        battle_schema = 21;
+    else if (version >= 25)
+        battle_schema = 20;
+    else if (version >= 24)
+        battle_schema = 19;
+    else if (version >= 23)
+        battle_schema = 18;
+    else if (version >= 21)
         battle_schema = 16;
     else if (version >= 20)
         battle_schema = 15;

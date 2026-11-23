@@ -1,10 +1,12 @@
 #include "rules/ai_execution.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/theater_joint_tree.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/trade.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/ai_combat_forecast.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace ew4::rules {
@@ -28,6 +30,33 @@ std::uint64_t identity_at(const CombatSnapshot &position, int id) {
 AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
                         HeadquartersState &headquarters, const AiCommand &command, BattleRandom &random,
                         PlatformRandom &platform) {
+    if (position.delegated_turn) {
+        bool authorized = false;
+        switch (command.kind) {
+        case AiCommandKind::move:
+        case AiCommandKind::attack:
+        case AiCommandKind::steady_attack:
+        case AiCommandKind::dispatch:
+        case AiCommandKind::commander:
+            authorized = commands_unit(position, command.country, command.source);
+            break;
+        case AiCommandKind::card: {
+            const auto &card = definitions.cards.at(command.card);
+            const bool site_order =
+                card.kind == CardKind::recruit || card.kind == CardKind::fortress || command.card == 44;
+            authorized = site_order ? commands_site(position, command.country, command.target)
+                                    : commands_unit(position, command.country, command.source);
+            break;
+        }
+        case AiCommandKind::reform:
+        case AiCommandKind::trade:
+        case AiCommandKind::manufacture:
+            authorized = commands_site(position, command.country, command.target);
+            break;
+        }
+        if (!authorized)
+            throw std::invalid_argument("Command source outside delegated theater");
+    }
     position.countries.at(command.country).last_command_instant = command.instant;
     switch (command.kind) {
     case AiCommandKind::move: {
@@ -72,7 +101,8 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
 
 AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
                   BattleTurnCursor &cursor, HeadquartersState &headquarters, AiExecutionState &execution,
-                  AiSearchBounds bounds, BattleRandom &random, PlatformRandom &platform, bool instant, AiPolicy policy) {
+                  AiSearchBounds bounds, BattleRandom &random, PlatformRandom &platform, bool instant, AiPolicy policy,
+                  StrategyRandom *strategy_random) {
     if (battle.game_mode != 1 && battle.game_mode != 2 && battle.game_mode != 4) {
         throw std::invalid_argument("AI execution supports offline modes 1, 2 and 4 only");
     }
@@ -83,7 +113,7 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
     if (execution.submitted)
         return {AiTickStatus::awaiting_command, true};
     const auto country = position.countries.find(cursor.current_country);
-    if (country == position.countries.end() || !country->second.ai_controlled)
+    if (country == position.countries.end() || !computer_turn(position, cursor.current_country))
         return {};
 
     AiTickResult result;
@@ -104,10 +134,10 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
         }
     };
     const auto advance = [&] {
-        result.turn = advance_battle_turn(position, definitions, battle, cursor, random);
+        result.turn = advance_battle_turn(position, definitions, battle, cursor, random, strategy_random);
         result.status = AiTickStatus::country_advanced;
         const auto next = position.countries.find(cursor.current_country);
-        result.continue_ai = next == position.countries.end() || next->second.ai_controlled;
+        result.continue_ai = next == position.countries.end() || computer_turn(position, cursor.current_country);
     };
     if (country->second.territory_order.empty() || country->second.relationship_group == 4) {
         advance();
@@ -140,9 +170,27 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
         }
     }
 
-    if (policy == AiPolicy::enhanced) review_front(position,definitions,battle,cursor.current_country);
+    if (policy == AiPolicy::enhanced) {
+        if (position.city_industry && !battle.command_centers.empty()) {
+            const auto& nation = position.countries.at(cursor.current_country);
+            const bool directives_current =
+                !nation.theater_directives.empty() &&
+                std::all_of(nation.theater_directives.begin(), nation.theater_directives.end(),
+                            [&](const auto& entry) { return entry.second.reviewed_round == battle.round; });
+            const bool need_review = nation.theater_directives.empty()
+                                         ? (nation.front.reviewed_round != battle.round)
+                                         : !directives_current;
+            if (need_review) {
+                (void)apply_theater_joint_plan(position, definitions, battle, cursor.current_country);
+                position.countries.at(cursor.current_country).front.reviewed_round = battle.round;
+            }
+        } else if (!position.delegated_turn) {
+            review_front(position, definitions, battle, cursor.current_country);
+        }
+    }
     result.plan = plan_ai_action(position, definitions, battle, cursor.current_country, bounds, platform, policy);
     if (!result.plan) {
+        if (position.delegated_turn) execution.followup.reset();
         advance();
         return result;
     }
@@ -169,9 +217,19 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
     case AiPlanKind::attack:
         command(AiCommandKind::attack, plan.source, plan.intermediate);
         break;
-    case AiPlanKind::commander:
-        command(AiCommandKind::commander, plan.source, plan.intermediate);
+    case AiPlanKind::commander: {
+        int offer = 0;
+        if (position.city_industry) {
+            const auto tavern = std::find_if(battle.taverns.begin(),battle.taverns.end(),
+                [&](const auto& site) { return site.tile == plan.intermediate; });
+            if (tavern == battle.taverns.end()) throw std::logic_error("No tavern for planned commander");
+            while (offer < tavern->count &&
+                !can_purchase_tavern_commander(position,battle,headquarters,plan.intermediate,offer)) ++offer;
+            if (offer >= tavern->count) throw std::logic_error("No funded commander offer");
+        }
+        submit({AiCommandKind::commander, cursor.current_country, plan.card, plan.source, plan.intermediate, offer, instant});
         break;
+    }
     case AiPlanKind::move_or_wait:
         if (plan.source != plan.intermediate)
             command(AiCommandKind::move, plan.source, plan.intermediate);
@@ -212,7 +270,8 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
 AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &definitions,
                              BattleRulesContext &battle, BattleTurnCursor &cursor, HeadquartersState &headquarters,
                              AiExecutionState &execution, AiSearchBounds bounds, BattleRandom &battle_random,
-                             PlatformRandom &platform_random, bool instant, AiPolicy policy) {
+                             PlatformRandom &platform_random, bool instant, AiPolicy policy,
+                             StrategyRandom *strategy_random) {
     auto next = position;
     auto next_battle = battle;
     auto next_cursor = cursor;
@@ -220,8 +279,9 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
     auto next_execution = execution;
     auto next_random = battle_random;
     auto next_platform = platform_random;
+    auto next_strategy = strategy_random ? *strategy_random : StrategyRandom{};
     auto result = tick(next, definitions, next_battle, next_cursor, next_headquarters, next_execution, bounds,
-                       next_random, next_platform, instant, policy);
+                       next_random, next_platform, instant, policy, strategy_random ? &next_strategy : nullptr);
     position = std::move(next);
     battle = std::move(next_battle);
     cursor = next_cursor;
@@ -229,6 +289,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
     execution = next_execution;
     battle_random = next_random;
     platform_random = next_platform;
+    if (strategy_random) *strategy_random = next_strategy;
     return result;
 }
 

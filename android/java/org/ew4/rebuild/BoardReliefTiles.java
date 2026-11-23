@@ -18,10 +18,10 @@ final class BoardReliefTiles {
         @Override protected int sizeOf(String key, Bitmap image) { return image.getByteCount(); }
     };
 
-    BoardReliefTiles(AssetManager assets, int columns) throws IOException {
+    BoardReliefTiles(AssetManager assets, int columns, boolean theater) throws IOException {
         this.assets = assets;
         switch (columns) {
-            case 216: directory="global/relief/"; break;
+            case 216: directory=theater ? "theater/relief/" : "global/relief/"; break;
             case 79: directory="relief/europe/"; break;
             case 55: directory="relief/america/"; break;
             default: throw new IOException("未知战场宽度 " + columns);

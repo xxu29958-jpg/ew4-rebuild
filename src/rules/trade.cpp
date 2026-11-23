@@ -12,7 +12,7 @@ bool market_available(const CombatSnapshot& position, int country, int target, i
         static_cast<std::size_t>(target) >= position.tiles.size())
         return false;
     const auto& tile = position.tiles.at(target);
-    return tile.active && tile.country == country && tile.construction && tile.construction->facility == 1;
+    return tile.active && commands_site(position, country, target) && tile.construction && tile.construction->facility == 1;
 }
 
 TradeQuote quote_trade(const CombatSnapshot& position, int country, int target, int offer) {
@@ -40,7 +40,7 @@ TradeQuote quote_trade(const CombatSnapshot& position, int country, int target, 
             static_cast<int>(multiplier * static_cast<float>(goods[index]));
         result.received.money = money[index];
     }
-    const auto& balance = position.countries.at(country).resources;
+    const auto balance = sector_funds(position,country,site_sector(position,target));
     result.affordable = balance.money >= result.cost.money && balance.industry >= result.cost.industry &&
                         balance.food >= result.cost.food;
     return result;
@@ -53,6 +53,7 @@ bool execute_trade(CombatSnapshot& position, int country, int target, int game_m
     if (!quote.affordable)
         return false;
     auto& balance = position.countries.at(country).resources;
+    const auto before = balance;
     // Only touched resources pass through the original clamping setters.
     if (offer < 4) {
         if (offer % 4 < 2)
@@ -67,6 +68,7 @@ bool execute_trade(CombatSnapshot& position, int country, int target, int game_m
             balance.food = adjust_resource_balance(balance.food, -quote.cost.food);
         balance.money = adjust_resource_balance(balance.money, quote.received.money);
     }
+    book_sector_transaction(position,country,site_sector(position,target),before);
     return true;
 }
 

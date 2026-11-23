@@ -1,4 +1,5 @@
 #include "rules/tile_damage.hpp"
+#include "rules/commander_synergy.hpp"
 #include "rules/trigger_effect.hpp"
 #include "rules/unit_progression.hpp"
 
@@ -78,7 +79,10 @@ TileDamageResult settle_damage(CombatSnapshot& position, const CombatDefinitions
         }
         if (victim.objective != 0) {
             result.battle_ended = refresh_battle_result(position,battle);
-            if (result.battle_ended) return result;
+            if (result.battle_ended) {
+                (void)settle_hegemony_achievement(position, battle);
+                return result;
+            }
         }
     }
     if (!victim.commander && !immediate && input.killer_commander > 0) {

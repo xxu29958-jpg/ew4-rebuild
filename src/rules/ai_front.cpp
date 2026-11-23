@@ -22,6 +22,7 @@ struct Force {
     int tile;
     int group;
     ArmyCategory category;
+    int country;
 };
 bool still_valid(const CombatSnapshot& board, const FrontOrder& order, int country) {
     if (order.target < 0) return false;
@@ -32,7 +33,7 @@ bool still_valid(const CombatSnapshot& board, const FrontOrder& order, int count
         });
     }
     if (order.mission != FrontMission::advance) return site.country == country;
-    return (site.construction || site.unit) && hostile(board.countries.at(country).relationship_group, group_of(board,site));
+    return (site.construction || site.unit) && tile_hostile_to(board, country, site);
 }
 
 struct RecoveryRecruit {
@@ -76,7 +77,9 @@ void assign_reserve(const CombatSnapshot& board, const CombatDefinitions& defs, 
         if (site.unit && !holding && std::int64_t{site.unit->strength}*2>site.unit->maximum_strength) continue;
         int threat=0;
         for (const auto& foe : forces) {
-            if (foe.group==group || foe.category==ArmyCategory::navy || foe.category==ArmyCategory::fort) continue;
+            const bool is_foe = uses_theater_diplomacy(board) ? countries_hostile(board, country, foe.country)
+                                                              : (foe.group != group);
+            if (!is_foe || foe.category == ArmyCategory::navy || foe.category == ArmyCategory::fort) continue;
             int distance=board.grid.distance(foe.tile,city);
             if (distance<=3) threat+=4-distance;
         }
@@ -113,12 +116,16 @@ void assign_reserve(const CombatSnapshot& board, const CombatDefinitions& defs, 
 std::optional<AiPlan> recover_field_army(const CombatSnapshot& board, const CombatDefinitions& defs,
                                         const BattleRulesContext& battle, int country, AiSearchBounds bounds) {
     const auto& nation = board.countries.at(country);
+    const bool scoped_sector = board.city_industry && board.player_sector >= 0 && !nation.ai_controlled;
     if (nation.morale_pressure > 0 || std::any_of(nation.territory_order.begin(),nation.territory_order.end(),
-        [&](int tile) { return board.tiles[tile].unit.has_value(); })) return {};
+        [&](int tile) {
+            return board.tiles[tile].unit.has_value() && (!scoped_sector || commands_unit(board, country, tile));
+        })) return {};
     const auto provisions = std::int64_t{nation.resources.food} + country_income(board,defs,country).food;
     std::tuple<bool,std::int64_t,int> best;
     std::optional<AiPlan> plan;
     for (int site : nation.territory_order) {
+        if (board.player_sector >= 0 && !commands_site(board, country, site)) continue;
         const auto recruit = recovery_recruit(board,defs,country,site,provisions);
         if (!recruit) continue;
         const auto& army = defs.armies.at(recruit->definition_index);
@@ -166,7 +173,7 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
     std::vector<int> sector_strength(battle.command_centers.size());
     std::vector<int> sector_ports(battle.command_centers.size());
     for (const auto& [id, other] : board.countries) {
-        if (id != country && !hostile(nation.relationship_group, other.relationship_group)) continue;
+        if (id != country && !countries_hostile(board, country, id)) continue;
         // In full conquest a force may survive the loss of its recruitment sites.
         // Its surviving units are real objectives and can move or disappear between orders.
         const bool isolated_enemy = id != country && battle.victory_mode != 0 &&
@@ -178,7 +185,7 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
             const auto& t = board.tiles[tile];
             if (t.unit) {
                 const auto category = defs.armies.at(t.unit->definition_index).category;
-                forces.push_back({tile,other.relationship_group,category});
+                forces.push_back({tile,other.relationship_group,category,id});
                 if (id == country && category != ArmyCategory::fort)
                     ++sector_strength[nearest_sector(board.grid,battle.command_centers,tile)];
             }
@@ -208,7 +215,9 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
         int local = 0, enemies = 0, nearest = board.grid.tile_count();
         for (const auto& unit : forces) {
             const int distance = board.grid.distance(unit.tile,tile);
-            if (unit.group == nation.relationship_group) {
+            const bool is_ours = uses_theater_diplomacy(board) ? (unit.country == country)
+                                                               : (unit.group == nation.relationship_group);
+            if (is_ours) {
                 const bool can_occupy = unit.category != ArmyCategory::fort &&
                     (site.terrain_id == 1 ? unit.category == ArmyCategory::navy || board.tiles[unit.tile].unit->transported
                                          : unit.category != ArmyCategory::navy);
@@ -279,6 +288,7 @@ std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatD
     for (int id:nation.territory_order) {
         const auto& t=board.tiles[id];
         if (!t.construction) continue;
+        if (board.player_sector >= 0 && !commands_site(board, country, id)) continue;
         if (market_available(board,country,id,2)) {
             for (int offer : {deficit>=100 ? 3 : 2,2}) {
                 const auto quote=quote_trade(board,country,id,offer);
@@ -302,6 +312,7 @@ std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatD
     // The income is credited by the next country turn, so the present shortage still applies.
     if (nation.resources.food+income < upkeep) {
         for (int city : nation.territory_order) {
+            if (board.player_sector >= 0 && !commands_site(board, country, city)) continue;
             if (can_develop(board,country,city,ReformTrack::admin_mob))
                 return AiPlan{static_cast<int>(ReformTrack::admin_mob),city,city,city,AiPlanKind::reform};
         }
@@ -320,7 +331,8 @@ std::optional<AiPlan> front_development(const CombatSnapshot& board,const Combat
     for (int id : nation.territory_order) {
         const auto& site = board.tiles[id];
         if (site.construction) {
-            if (site.construction->type == 0 && site.fire == 0 && city < 0) city = id;
+            if (site.construction->type == 0 && site.fire == 0 && city < 0 &&
+                (board.player_sector < 0 || commands_site(board, country, id))) city = id;
             ports += site.construction->type == 3;
             workshops += site.construction->type == 2;
         }
@@ -394,32 +406,149 @@ std::optional<AiPlan> front_equipment(const CombatSnapshot& board,const CombatDe
 
 std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const CombatDefinitions& defs,
                                         int country, const FrontOrder& order) {
-    if (order.target < 0 || order.mission == FrontMission::regroup) return {};
     const auto& nation = board.countries.at(country);
-    const int target = order.target;
+    if (!board.city_industry) {
+        if (order.target < 0 || order.mission == FrontMission::regroup) return {};
+        const int target = order.target;
+        int best = 0;
+        std::optional<AiPlan> plan;
+        for (int tile : nation.territory_order) {
+            const auto& t = board.tiles[tile];
+            if (!t.construction || t.unit) continue;
+            if (board.player_sector >= 0 && !commands_site(board, country, tile)) continue;
+            const int distance = board.grid.distance(tile,target);
+            if (distance > 12) continue;
+            // Only commit to reinforcing a front where the local force is small.
+            int stationed = 0;
+            for (int neighbor : board.grid.neighbors(tile))
+                if (neighbor >= 0 && board.tiles[neighbor].country == country && board.tiles[neighbor].unit) ++stationed;
+            if (stationed >= 3) continue;
+            // The same recruitment cards, national technologies, costs and cooldowns as the player.
+            for (int card : {0, 18, 27, 33}) {
+                if (!defs.cards.contains(card) || !can_play_card(board,defs,country,card,tile)) continue;
+                const auto price = card_cost(defs,card,&t);
+                const auto remaining = balance_after_card(sector_funds(board,country,site_sector(board,tile)),card,price);
+                if (order.mission == FrontMission::advance && remaining.money < price.money/2) continue;
+                const int score = 80 - 4*distance - 8*stationed + (tile == target ? 24 : 0)
+                                + (order.mission == FrontMission::advance && stationed > 0 && card != 0 ? 12 : 0);
+                if (score > best) {
+                    best = score;
+                    plan = AiPlan{card,tile,tile,tile,AiPlanKind::card};
+                }
+            }
+        }
+        return plan;
+    }
+
+    // In city_industry theater mode, evaluate every commanded sector's active directive and front threats.
+    const int upkeep = country_food_consumption(board, defs, country);
+    const int next_food = nation.resources.food + country_income(board, defs, country).food;
+    if (nation.morale_pressure > 0 || next_food < upkeep) return {};
+
+    struct SectorAnchor {
+        int sector = -1;
+        int target = -1;
+        FrontMission mission = FrontMission::advance;
+        int priority = 50;
+    };
+    std::vector<SectorAnchor> anchors;
+    for (const auto& [sector, dir] : nation.theater_directives) {
+        if (dir.target >= 0 && dir.mission != FrontMission::regroup) {
+            anchors.push_back({sector, dir.target, dir.mission, dir.priority});
+        }
+    }
+    if (order.target >= 0 && order.mission != FrontMission::regroup) {
+        const int order_sec = order.sector >= 0 ? order.sector : site_sector(board, order.target);
+        anchors.push_back({order_sec, order.target, order.mission, 90});
+    }
+    if (!nation.ai_controlled && board.player_sector >= 0 && !board.delegated_turn) {
+        // Advisor for human's own commanded sector anchors around threatened owned cities or nearby foes.
+        for (int tile : nation.territory_order) {
+            const auto& cell = board.tiles[tile];
+            if (cell.construction && site_sector(board, tile) == board.player_sector && cell.construction->type != 4) {
+                anchors.push_back({board.player_sector, tile, FrontMission::defend, cell.objective == 1 ? 100 : 75});
+            }
+        }
+    }
+    if (anchors.empty()) return {};
+
     int best = 0;
     std::optional<AiPlan> plan;
     for (int tile : nation.territory_order) {
         const auto& t = board.tiles[tile];
-        if (!t.construction || t.unit) continue;
-        const int distance = board.grid.distance(tile,target);
-        if (distance > 12) continue;
-        // Only commit to reinforcing a front where the local force is small.
+        if (!t.construction || t.unit || t.fire > 0) continue;
+        if (t.construction->type < 0 || t.construction->type > 3) continue;
+        if (!commands_site(board, country, tile)) continue;
+        const int sec = site_sector(board, tile);
+
+        int best_dist = 999;
+        FrontMission local_mission = FrontMission::defend;
+        int anchor_target = -1;
+        int anchor_prio = 0;
+        for (const auto& a : anchors) {
+            const int d = board.grid.distance(tile, a.target);
+            const int radius_limit = a.sector == sec ? 16 : 10;
+            if (d <= radius_limit && (a.sector == sec || anchor_target < 0 || d < best_dist)) {
+                if (a.sector == sec || d < best_dist) {
+                    best_dist = d;
+                    local_mission = a.mission;
+                    anchor_target = a.target;
+                    anchor_prio = a.priority;
+                }
+            }
+        }
+        if (anchor_target < 0) continue;
+
         int stationed = 0;
-        for (int neighbor : board.grid.neighbors(tile))
-            if (neighbor >= 0 && board.tiles[neighbor].country == country && board.tiles[neighbor].unit) ++stationed;
-        if (stationed >= 3) continue;
-        // The same recruitment cards, national technologies, costs and cooldowns as the player.
-        for (int card : {0, 18, 27, 33}) {
-            if (!can_play_card(board,defs,country,card,tile)) continue;
-            const auto price = card_cost(defs,card,&t);
-            const auto remaining = balance_after_card(nation.resources,card,price);
-            if (order.mission == FrontMission::advance && remaining.money < price.money/2) continue;
-            const int score = 80 - 4*distance - 8*stationed + (tile == target ? 24 : 0)
-                            + (order.mission == FrontMission::advance && stationed > 0 && card != 0 ? 12 : 0);
+        int nearby_enemy = 0;
+        for (int neighbor : board.grid.neighbors(tile)) {
+            if (neighbor < 0) continue;
+            const auto& nb = board.tiles[neighbor];
+            if (!nb.unit) continue;
+            if (nb.country == country) ++stationed;
+            else if (tile_hostile_to(board, country, nb)) ++nearby_enemy;
+        }
+        if (stationed >= 4 && nearby_enemy == 0) continue;
+
+        std::vector<int> candidate_cards;
+        if (t.construction->type < static_cast<int>(defs.construction_recruits.size()) &&
+            t.construction->level >= 1 &&
+            t.construction->level <= static_cast<int>(defs.construction_recruits.at(t.construction->type).size())) {
+            auto recruits = defs.construction_recruits.at(t.construction->type).at(t.construction->level - 1);
+            if (city_remounts(nation, t)) recruits.push_back({6, 0});
+            for (const auto& rec : recruits) {
+                for (int grade = rec.grade; grade >= 0; --grade) {
+                    if (const auto cid = army_card(defs, rec.army_type, grade)) {
+                        if (std::find(candidate_cards.begin(), candidate_cards.end(), *cid) == candidate_cards.end()) {
+                            candidate_cards.push_back(*cid);
+                        }
+                    }
+                }
+            }
+        }
+        if (candidate_cards.empty()) {
+            for (int c : {0, 18, 27, 33}) {
+                if (defs.cards.contains(c)) candidate_cards.push_back(c);
+            }
+        }
+
+        const auto sec_funds = sector_funds(board, country, sec);
+        for (int card : candidate_cards) {
+            if (!defs.cards.contains(card) || !can_play_card(board, defs, country, card, tile)) continue;
+            const auto& cdef = defs.cards.at(card);
+            const auto* profile = find_army(defs, nation.army_country_name, cdef.army_type, cdef.grade);
+            if (profile && next_food - upkeep < defs.armies.at(profile->definition_index).consumption) continue;
+            const auto price = card_cost(defs, card, &t);
+            const auto remaining = balance_after_card(sec_funds, card, price);
+            if (nearby_enemy == 0 && remaining.money < 0) continue;
+            const int strength_bonus = (cdef.grade * 10) + (cdef.army_type == 6 || cdef.army_type == 11 ? 8 : 0);
+            const int mission_bonus = (local_mission == FrontMission::defend && nearby_enemy > 0) ? 14 : 0;
+            const int score = 95 - 4 * best_dist - 6 * stationed + 16 * nearby_enemy
+                              + (tile == anchor_target ? 26 : 0) + anchor_prio / 5 + strength_bonus
+                              + mission_bonus + (sec_funds.money >= 240 ? 12 : 0);
             if (score > best) {
                 best = score;
-                plan = AiPlan{card,tile,tile,tile,AiPlanKind::card};
+                plan = AiPlan{card, tile, tile, tile, AiPlanKind::card};
             }
         }
     }

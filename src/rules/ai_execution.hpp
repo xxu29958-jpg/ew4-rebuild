@@ -69,7 +69,8 @@ struct AiTickResult {
 AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &definitions,
                              BattleRulesContext &battle, BattleTurnCursor &cursor, HeadquartersState &headquarters,
                              AiExecutionState &execution, AiSearchBounds bounds, BattleRandom &battle_random,
-                             PlatformRandom &platform_random, bool instant, AiPolicy policy = AiPolicy::classic);
+                             PlatformRandom &platform_random, bool instant, AiPolicy policy = AiPolicy::classic,
+                             StrategyRandom *strategy_random = nullptr);
 
 AiCommandResult settle_ai_command(CombatSnapshot &position, const CombatDefinitions &definitions,
                                   BattleRulesContext &battle, const BattleTurnCursor &cursor,

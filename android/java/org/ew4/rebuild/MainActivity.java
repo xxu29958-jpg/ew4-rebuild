@@ -15,7 +15,10 @@ import org.json.*;
 
 public final class MainActivity extends Activity {
     private WorldConquestMenu worldMenu;
-    private JSONObject battleAtlasData;
+    private WorldConquestMenu theaterMenu;
+    private WorldConquestMenu menuForSession(String session) {
+        return session.startsWith(WorldConquestMenu.THEATER + "-") ? theaterMenu : worldMenu;
+    }
     static boolean hasGlobalExpansion(android.content.Context context) {
         try (java.io.InputStream ignored = context.getAssets().open("global/opening.json")) {
             return true;
@@ -146,9 +149,10 @@ public final class MainActivity extends Activity {
             scenarios = new JSONArray(readTextAsset("scenarios.json"));
             labels = new JSONObject(readTextAsset("ui-labels.json"));
             map.art = new BattlefieldArt(this);
-            if (hasGlobalExpansion(this))
-                worldMenu = new WorldConquestMenu(this,new JSONArray(readTextAsset("global/opening.json")),
-                        new JSONObject(readTextAsset("global/operations/index.json")),map.art.campaignPrint);
+            if (hasGlobalExpansion(this)) {
+                worldMenu = loadWorldMenu(WorldConquestMenu.SCENARIO, "global");
+                theaterMenu = loadWorldMenu(WorldConquestMenu.THEATER, "theater");
+            }
             boolean originalTheme = getIntent().getBooleanExtra("original_art", getPreferences(0).getBoolean("originalArt", false));
             if (originalTheme && !map.art.hasOriginalArt()) {
                 originalTheme = false;
@@ -256,7 +260,7 @@ public final class MainActivity extends Activity {
             try (java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader(request))) {
                 slot=reader.readLine();
             }
-            if (!request.delete() || slot==null || !slot.matches("world1805-v3\\.btl-[0-9]{1,20}") ||
+            if (!request.delete() || slot==null || !slot.matches("world1805-(?:v3|theater)\\.btl-[0-9]{1,20}") ||
                 !new java.io.File(getFilesDir(),"independent-saves/"+slot).isDirectory())
                 throw new java.io.IOException("Invalid development preview slot");
             resumeBattle(slot,() -> map.postOnAnimation(() ->
@@ -267,6 +271,11 @@ public final class MainActivity extends Activity {
         }
         return true;
     }
+    private WorldConquestMenu loadWorldMenu(String scenario, String directory) throws Exception {
+        return new WorldConquestMenu(this, scenario, new JSONArray(readTextAsset(directory+"/opening.json")),
+                new JSONObject(readTextAsset(directory+"/operations/index.json")), map.art.campaignPrint);
+    }
+
     private String readTextAsset(String name) throws java.io.IOException {
         try (java.io.InputStream input = getAssets().open(name);
              java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
@@ -534,9 +543,11 @@ public final class MainActivity extends Activity {
             });
         } else if (action.equals("operations")) {
             try {
-                if(battleAtlasData==null)battleAtlasData=new JSONObject(readTextAsset("global/operations/live.json"));
-                new BattleAtlas(this,battleAtlasData,labels.getJSONObject("commanders"),map.tiles,map.playerCountry,map.playerGroup,
-                    snapshot.optJSONArray("fronts"),map.areaNames,map::focusTile, tile -> {
+                WorldConquestMenu activeMap = menuForSession(snapshot.optString("session"));
+                if (activeMap.liveAtlas == null)
+                    activeMap.liveAtlas = new JSONObject(readTextAsset(activeMap.directory+"/operations/live.json"));
+                new BattleAtlas(this,activeMap.directory,activeMap.liveAtlas,labels.getJSONObject("commanders"),map.tiles,map.playerCountry,map.playerGroup,
+                    snapshot.optJSONArray("fronts"),map.areaNames,snapshot,map.art,tutorialScale(),map::focusTile, tile -> {
                         getPreferences(0).edit().putInt("priority:" + snapshot.optString("slot"), tile).apply();
                         renderAfterMessage();
                         if (tile >= 0) map.focusTile(tile);
@@ -660,18 +671,29 @@ public final class MainActivity extends Activity {
                     showOptions(this::showBattleMenu);
                 } else if (label.equals("视野")) {
                     ArrayList<String> options = new ArrayList<>(Arrays.asList("定位己方部队", "缩小", "放大"));
+                    if (WorldConquestMenu.isWorld(snapshot.optString("session")))
+                        Collections.addAll(options, "全球总览", "战区视角", "近景作战");
                     if (map.art.hasOriginalArt()) Collections.addAll(options, "使用原创主题", "使用经典主题");
                     if (WorldConquestMenu.isWorld(snapshot.optString("session"))) options.add("定位城市与港口");
                     GameDialog.choices(this, map.art, tutorialScale(), "视野", options.toArray(new String[0]),
                                   index -> {
-                                      if (options.get(index).equals("定位城市与港口"))
+                                      String picked = options.get(index);
+                                      if (picked.equals("定位城市与港口"))
                                           map.chooseWorldSite();
-                                      else if (index == 0)
+                                      else if (picked.equals("定位己方部队"))
                                           map.focusUnit();
-                                      else if (index < 3)
-                                          map.zoomBy(index == 1 ? .8f : 1.25f);
+                                      else if (picked.equals("缩小"))
+                                          map.zoomBy(.8f);
+                                      else if (picked.equals("放大"))
+                                          map.zoomBy(1.25f);
+                                      else if (picked.equals("全球总览"))
+                                          map.setZoom(0.55f);
+                                      else if (picked.equals("战区视角"))
+                                          map.setZoom(1.0f);
+                                      else if (picked.equals("近景作战"))
+                                          map.setZoom(1.55f);
                                       else {
-                                          boolean original = index == 3;
+                                          boolean original = picked.equals("使用原创主题");
                                           map.art.useOriginalArt(original);
                                           getPreferences(0).edit().putBoolean("originalArt", original).apply();
                                           map.background.invalidate();
@@ -842,6 +864,7 @@ public final class MainActivity extends Activity {
                         status.setText("总部 · 选择关卡开始作战");
                         detail.setText(next.optString("notice"));
                         map.tiles.clear();
+                        map.activeOverlayTiles.clear();
                         map.renderedRows = null;
                         map.invalidate();
                         if (hud != null)
@@ -932,13 +955,16 @@ public final class MainActivity extends Activity {
         lastSlot = next.getString("slot");
         if (!starting && !next.has("tutorial"))
             getPreferences(0).edit().putString("lastSlot", lastSlot).apply();
-        status.setText("第 " + next.getInt("round") + " 回合　" + next.getString("country") + "　金币 " +
+        String phase = next.optBoolean("delegatedTurn") ? "　本国其他战区行动中" :
+                next.getBoolean("ai") ? "　电脑回合" : "　玩家回合";
+        status.setText("第 " + next.getInt("round") + " 回合　" + next.getString("country") +
+                       (next.optBoolean("cityIndustry") && !next.getBoolean("ai") ? "　战区金币 " : "　金币 ") +
                        next.getInt("money") + "　工业 " + next.getInt("industry") + "　粮食 " +
-                       next.getInt("food") + (next.getBoolean("ai") ? "　敌军行动中" : "　玩家回合"));
+                       next.getInt("food") + phase);
         map.update(next, reentered || !previous.equals(next.optString("session", lastSlot)));
         if (worldMenu != null && WorldConquestMenu.isWorld(next.getString("session"))) {
             int id = getPreferences(0).getInt("priority:" + lastSlot, -1);
-            JSONObject goal = id < 0 ? null : WorldConquestMenu.priorityGoal(worldMenu.goals(map.playerCountry), id);
+            JSONObject goal = id < 0 ? null : WorldConquestMenu.priorityGoal(menuForSession(next.getString("session")).goals(map.playerCountry), id);
             if (goal != null) {
                 String status = goal.getString("name") + " · " + WorldConquestMenu.control(map.tiles.get(id), map.playerCountry, map.playerGroup);
                 next.put("priorityStatus", status);
@@ -951,6 +977,15 @@ public final class MainActivity extends Activity {
                         next.optString("music"), next.optLong("musicSequence"));
         int selected = next.getInt("selected");
         int[] tile = map.tiles.get(selected);
+        if (next.optInt("playerSector", -1) >= 0 && map.playerCountry >= 0) {
+            JSONObject opening = menuForSession(next.getString("session")).openings.getJSONObject(map.playerCountry);
+            String caption = "你指挥" + opening.getString("commandName");
+            if (tile != null && tile[2] == map.playerCountry && next.optInt("selectedUnitSector", -1) >= 0)
+                caption = next.getInt("selectedUnitSector") == next.getInt("playerSector")
+                        ? "你的直属部队" : "其他战区指挥";
+            if (next.optBoolean("delegatedTurn")) caption = "本国其他战区行动中";
+            next.put("commandCaption", caption);
+        }
         if (hud != null)
             hud.update(next, tile, false);
         String info = next.optString("notice");
@@ -977,10 +1012,33 @@ public final class MainActivity extends Activity {
             if (WorldConquestMenu.isWorld(session) && visible && !dialogShowing && !shownResult.equals(session)) {
                 shownResult = session;
                 boolean won = next.getInt("ended") == 1;
-                GameDialog.message(this, map.art, tutorialScale(), won ? "征服胜利" : "征服战败",
-                        "第 " + next.optInt("round") + " 回合 · " + BattleMessage.mission(next)
-                        + (next.has("priorityStatus") ? "\n重点 " + next.optString("priorityStatus") : ""),
-                        "返回主菜单", this::showMainMenu, null);
+                JSONObject hegemony = next.optJSONObject("hegemony");
+                boolean canContinueHegemony = won && "hegemony".equals(next.optString("entryMode")) &&
+                    hegemony != null && hegemony.optBoolean("achieved") && !hegemony.optBoolean("continuing");
+                if (canContinueHegemony) {
+                    String summary = "第 " + next.optInt("round") + " 回合 · " + BattleMessage.mission(next)
+                        + (next.has("priorityStatus") ? "\n重点 " + next.optString("priorityStatus") : "")
+                        + "\n已获国家勋章「霸权桂冠」，可保留当前战果继续向全球征服推进。";
+                    dialogShowing = true;
+                    GameDialog d = GameDialog.message(this, map.art, tutorialScale(), "霸权目标达成", summary,
+                        "继续游玩", () -> {
+                            dialogShowing = false;
+                            shownResult = "";
+                            submit(() -> nativeAction(16, 0), true, this::renderAfterMessage);
+                        },
+                        "返回主菜单", () -> {
+                            dialogShowing = false;
+                            showMainMenu();
+                        });
+                    d.setOnDismissListener(ignored -> dialogShowing = false);
+                } else {
+                    String winTitle = "global_conquest".equals(next.optString("entryMode")) ||
+                        (hegemony != null && hegemony.optBoolean("continuing")) ? "全球征服胜利" : "征服胜利";
+                    GameDialog.message(this, map.art, tutorialScale(), won ? winTitle : "征服战败",
+                            "第 " + next.optInt("round") + " 回合 · " + BattleMessage.mission(next)
+                            + (next.has("priorityStatus") ? "\n重点 " + next.optString("priorityStatus") : ""),
+                            "返回主菜单", this::showMainMenu, null);
+                }
                 return;
             }
             if (result != null) {
@@ -1449,12 +1507,18 @@ public final class MainActivity extends Activity {
         });
     }
     private void showWorldConquest(ScenarioMenu menu) {
+        showWorldConquest(menu, worldMenu);
+    }
+    private void showWorldConquest(ScenarioMenu menu, WorldConquestMenu selectedMap) {
         try {
-            menu.worldCountries(worldMenu, (country, domination, priority) -> {
+            menu.worldCountries(selectedMap, (country, domination, priority) -> {
                 aiPaused = false;
-                submit(() -> nativeStartMode(WorldConquestMenu.SCENARIO, country, false, domination), true, () -> {
-                    String label = worldMenu.openings.optJSONObject(country).optString("label");
-                    String title = label.split(" · ")[0] + (domination ? " · 全图" : " · 战区");
+                submit(() -> nativeStartMode(selectedMap.scenario, country, false, domination), true, () -> {
+                    String label = selectedMap.openings.optJSONObject(country).optString("label");
+                    boolean isTheater = selectedMap.scenario.equals(WorldConquestMenu.THEATER);
+                    String modeTag = isTheater ? (domination ? " · 全球征服" : " · 霸权目标")
+                                               : (domination ? " · 全图" : " · 战区");
+                    String title = label.split(" · ")[0] + modeTag;
                     String slot = snapshot.optString("slot");
                     getPreferences(0).edit().putString(slot, title).putInt("priority:" + slot, priority).apply();
                     menu.dismiss();
@@ -1465,10 +1529,10 @@ public final class MainActivity extends Activity {
                         if (priority >= 0) map.focusTile(priority);
                     });
                 });
-            }, () -> worldMenu.savedGames(this,map.art,tutorialScale(),slot -> {
+            }, () -> selectedMap.savedGames(this,map.art,tutorialScale(),slot -> {
                 if (menu != homeMenu) menu.dismiss();
                 resumeBattle(slot);
-            }));
+            }), () -> showWorldConquest(menu, selectedMap == worldMenu ? theaterMenu : worldMenu));
         } catch (Exception error) {
             error("读取世界征服失败：" + error.getMessage());
         }
@@ -1808,6 +1872,7 @@ public final class MainActivity extends Activity {
         }
 
         final TreeMap<Integer, int[]> tiles = new TreeMap<>();
+        final TreeMap<Integer, int[]> activeOverlayTiles = new TreeMap<>();
         private JSONArray renderedRows;
         final HashSet<Integer> moves = new HashSet<>(), targets = new HashSet<>();
         final Paint paint = new Paint(3);
@@ -1816,6 +1881,7 @@ public final class MainActivity extends Activity {
         JSONObject visualCountries = new JSONObject();
         JSONObject areaNames = new JSONObject();
         private final FieldOrders orders = new FieldOrders();
+        private final TheaterOverlay theaterOverlay = new TheaterOverlay();
         JSONObject counterattackPreviews = new JSONObject();
         final java.util.HashSet<Integer> steadyTargets = new java.util.HashSet<>();
         String artFailure = "";
@@ -1931,10 +1997,18 @@ public final class MainActivity extends Activity {
                 if (previous != null && previous.getInt(0) != values[0]) removed.add(previous.getInt(0));
                 changes.add(values);
             }
-            if (replace) tiles.clear();
-            for (int id : removed) tiles.remove(id);
+            if (replace) {
+                tiles.clear();
+                activeOverlayTiles.clear();
+            }
+            for (int id : removed) {
+                tiles.remove(id);
+                activeOverlayTiles.remove(id);
+            }
             if (replace || !removed.isEmpty()) background.invalidate();
             for (int[] tile : changes) {
+                if (tile[4] >= 0 || tile[12] == 1) activeOverlayTiles.put(tile[0], tile);
+                else activeOverlayTiles.remove(tile[0]);
                 int[] old = tiles.put(tile[0], tile);
                 if (old == null) {
                     background.invalidate();
@@ -1944,21 +2018,21 @@ public final class MainActivity extends Activity {
                     old[9] != tile[9] || old[10] != tile[10] ||
                     old[21] != tile[21] || old[12] != tile[12] || old[26] != tile[26] ||
                     old[13] != tile[13]) {
-                    background.invalidateFieldTile(tile[0],width,true);
+                    background.invalidateFieldTile(tile[0], width, true, true);
                     // A coastal city's label may be displaced from its board
                     // hex. Reconsider label placement even outside terrain overscan.
                     if (tile[9]>=0 || old[9]>=0 || areaNames.has(Integer.toString(tile[0])))
                         background.invalidateLabels();
                 } else if ((old[4] < 0) != (tile[4] < 0)) {
-                    // A ship or city garrison can obscure a label. Only open, owned
-                    // land is also eligible for the country's title painted on the terrain.
-                    background.invalidateFieldTile(tile[0],width,tile[1]!=1 && tile[2]>=0 && tile[9]<0);
+                    // A ship or city garrison can obscure a country title without dirtying the baked terrain bitmap.
+                    background.invalidateFieldTile(tile[0], width, false, tile[1]!=1 && tile[2]>=0 && tile[9]<0);
                 }
             }
             renderedRows = rows;
         }
         void update(JSONObject data, boolean newMap) throws JSONException {
             JSONObject nextCountries = data.getJSONObject("visualCountries");
+            art.selectBoard(data.getString("session"));
             JSONObject nextAreaNames = art.areaNames(data.getString("session"));
             if (newMap || width != data.getInt("width") ||
                 !visualCountries.toString().equals(nextCountries.toString()) || areaNames != nextAreaNames) background.invalidate();
@@ -1987,13 +2061,24 @@ public final class MainActivity extends Activity {
             for (int i = 0; i < data.getJSONArray("targets").length(); i++)
                 targets.add(data.getJSONArray("targets").getInt(i));
             orders.setDestinations(moves,targets,width);
-            ArrayList<int[]> visibleSymbols=new ArrayList<>();
-            for(int[] t:tiles.values()){
-                int id=t[0];
-                if(t[4]>=0 || t[12]==1 || id==selected || moves.contains(id) || targets.contains(id))
-                    visibleSymbols.add(t);
+            if (selected < 0 && moves.isEmpty() && targets.isEmpty()) {
+                overlays = activeOverlayTiles.values().toArray(new int[0][]);
+            } else {
+                TreeMap<Integer, int[]> combined = new TreeMap<>(activeOverlayTiles);
+                if (selected >= 0) {
+                    int[] sel = tiles.get(selected);
+                    if (sel != null) combined.put(selected, sel);
+                }
+                for (int id : moves) {
+                    int[] cell = tiles.get(id);
+                    if (cell != null) combined.put(id, cell);
+                }
+                for (int id : targets) {
+                    int[] cell = tiles.get(id);
+                    if (cell != null) combined.put(id, cell);
+                }
+                overlays = combined.values().toArray(new int[0][]);
             }
-            overlays=visibleSymbols.toArray(new int[0][]);
             if (newMap) {
                 discardPresentation();
                 aiViewSaved = false;
@@ -2051,7 +2136,7 @@ public final class MainActivity extends Activity {
         float y(int id) { return offsetY + BattlefieldArt.worldY(id, width) * radius / 36; }
         int playerFocusTile() {
             if (WorldConquestMenu.isWorld(snapshot.optString("session")) && worldMenu != null) {
-                JSONObject opening = worldMenu.openings.optJSONObject(playerCountry);
+                JSONObject opening = menuForSession(snapshot.optString("session")).openings.optJSONObject(playerCountry);
                 if (opening != null && tiles.containsKey(opening.optInt("tile"))) return opening.optInt("tile");
             }
             int unit = -1, territory = -1;
@@ -2086,6 +2171,7 @@ public final class MainActivity extends Activity {
             offsetX = getWidth() / 2f - centerX * radius / 36;
             offsetY = getHeight() / 2f - centerY * radius / 36;
             needsInitialView = false;
+            syncZoomTier();
         }
         ViewportCapture captureViewport() {
             if (needsInitialView || tiles.isEmpty() || !snapshot.has("slot") || snapshot.has("tutorial") ||
@@ -2177,6 +2263,18 @@ public final class MainActivity extends Activity {
             return duration;
         }
         void zoomBy(float factor) { zoomAt(factor, getWidth() / 2f, getHeight() / 2f); }
+        float currentZoom() {
+            if (getWidth() <= 0 || getHeight() <= 0) return 1f;
+            return radius / (36f * Math.min(getWidth() / 640f, getHeight() / 320f));
+        }
+        void syncZoomTier() {
+            if (hud != null) hud.setZoomTier(TheaterOverlay.zoomTier(currentZoom()));
+        }
+        void setZoom(float targetZoom) {
+            if (getWidth() <= 0 || getHeight() <= 0) return;
+            float targetRadius = targetZoom * 36f * Math.min(getWidth() / 640f, getHeight() / 320f);
+            zoomAt(targetRadius / radius, getWidth() / 2f, getHeight() / 2f);
+        }
         void zoomAt(float factor, float focusX, float focusY) {
             float next = Math.max(dp(5), Math.min(dp(70), radius * factor));
             factor = next / radius;
@@ -2185,6 +2283,7 @@ public final class MainActivity extends Activity {
             radius = next;
             if (cameraAnimation != null)
                 cameraAnimation.cancel();
+            syncZoomTier();
             invalidate();
             sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
         }
@@ -2274,6 +2373,7 @@ public final class MainActivity extends Activity {
                     }
                 }
                 if (!presenting()) orders.draw(canvas);
+                if (!presenting()) theaterOverlay.draw(canvas, snapshot, tiles, width, currentZoom());
                 if (presenting())
                     actionPresentation.draw(canvas, tiles, playerCountry, playerGroup);
                 canvas.restoreToCount(saved);

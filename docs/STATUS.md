@@ -1,11 +1,91 @@
 # 当前状态
 
+## 2026-11-23 V3.2 战区收口、全图纵深重设计、联合树/外交深化与 20/40 回合闭环验证
+
+在 `feature/theater-delivery-closure` 针对 Owner 实查提出的 4 项审计缺陷完成真实修复与全链路无水分回归（**物理实机尚未实测**，Android 运行验证仅覆盖 `emulator-5608`；原版 EW4 M4 Issue `#3` 仍单独跟踪）：
+
+- **全图纵深重设计（仅作用于 `world1805-theater.btl` / `3205`，`world1805-v3.btl` 逐字节未改）**：
+  - 在 [world_geography.py](../tools/world_geography.py)、[theater_depth_layout.py](../tools/theater_depth_layout.py) 与 [compile_tactical_world.py](../tools/compile_tactical_world.py)（严格限 `if theater:`）落地欧陆与全球多区投影缩放偏移、**25** 座新增战术纵深城池（南锡经度修正为 `5.60` `tile=6576`、奥地利开局由 22 城增至 25 城）、**14** 处非多瑙河渡口/桥梁及 **257** 处聚落坐标重校准。
+  - `1805 -> 3205` 实测变化：`buildings 585->629`、`bridges 12->40`、`river_halfedges 10490->10630`、`settlements 436->460`、`armies=169`；`world1805-v3.btl` SHA-256 保持 `841e96a806c2515f87aa566b6a4808c9cbaa835585edf422257b08e24e178035`，`world1805-theater.btl` SHA-256 `a78e6d0798bb00138d25ff3d13210777eda29e0e515eddc1c7e7a3d28d0321ae`。
+- **联合协调树 3-ply 前向推演与自主外交决策**：
+  - [theater_joint_tree.cpp](../src/rules/theater_joint_tree.cpp) 深化为真实 3-ply 行动—反应—反制状态推演（含 `allied_sector_strength`、`evaluate_abstract_world` / `simulate_friendly_action` 联军合力与多战区预备队守卫，不再退化为静态公式加减）；[theater_diplomacy.cpp](../src/rules/theater_diplomacy.cpp) 实装 AI 自主外交决策；[country_turn.cpp](../src/rules/country_turn.cpp) 等打通国家财政/预备队调度与战区募兵消耗。
+- **跨战区与动态外交 AI 边界修复（消除 40 回合终局拒绝命令）**：
+  - 修复 [ai_combat_forecast.cpp](../src/rules/ai_combat_forecast.cpp)（`ready_support_damage`、`better_opening_shot` 补齐 `commands_unit` 战区归属检查，解决 `endgame-40` 第 28 回合第 40566 步 `8959 -> 8960` 越权替换妹妹战区单位导致的 `"Forecast attack rejected"`）、[ai_tactics.cpp](../src/rules/ai_tactics.cpp)（动态外交模式下改用敌对关系过滤 `move_attack` 目标）与 [ai_garrison.cpp](../src/rules/ai_garrison.cpp)（`assign_city_guard(..., must_arrive_now=true)` 补齐 `commands_unit`），并在 [ai_engagement_test.cpp](../tests/ai_engagement_test.cpp) 新增跨战区先手回归测试；同步修复 [tests/theater_danube_depth.py](../tests/theater_danube_depth.py) 第 3 回合乌尔姆守军已被攻占时的兵力对比断言及 [tests/theater_scenario_matrix.py](../tests/theater_scenario_matrix.py)（奥地利 `S01` 初始 25 城与伦/广 `3205` 坐标）。
+- **主机全量构建、CTest 与 10/10 专题回归**：
+  - `cmake -P cmake/CheckSourceDependencies.cmake` 通过；MSVC `/W4 /WX` 主机全目标重编 0 警告；CTest 全量 **92/92 全部通过**（`97.88s`）；[world_front_replay.py](../tests/world_front_replay.py) **5204 步**完整状态与双随机流复现通过；`suites-final` 全部 **10/10** Python 套件（`theater_command_authority`、`theater_city_industry`、`theater_danube_depth`、`theater_joint_slice`、`theater_map_depth_batch1`、`theater_diplomacy_and_honors`、`theater_map_depth_batch2`、`theater_hegemony_and_presentation`、`theater_map_depth_batch3`、`theater_scenario_matrix`）全部通过。
+- **20/40 回合全图平衡与终局推演（`balance-final`，21/21 局零失败）**：
+  - `austria-theater`（奥地利 `seat=2`，20 回合，4 策略 × 2 种子 `1814`/`1815`，8/8 通过）：`enhanced:enhanced` 在 `1814` 产出 `seat_units_created=51`、`reserve_assignment_rounds=15`、`diplomatic_event_count=2`、`final_gold=290`，在 `1815` 产出 `seat_units_created=49`、`reserve_assignment_rounds=15`、`diplomatic_event_count=6`、`final_gold=315`、`final_cities=19/25`，两个种子均全程守住维也纳未丢（对比修复前 0 征兵囤金 3,767–4,152、0 预备队调动、0 外交事件及 R18 丢维也纳）。
+  - `six-powers-trials`（法/英/奥/俄/普/海地 `0,1,2,4,6,31` × `1814`/`1815`，12 回合，12/12 通过）。
+  - `endgame-40`（法国 `seat=0`，`1814` `enhanced:enhanced` `domination` 40 回合，69,003 步完整通过）：`initial_cities 26 -> 29`、`seat_units_created=95`、`directive_rounds=39`、`reserve_assignment_rounds=35`、`support_grant_rounds=40`、`honors_count=6`、`diplomatic_event_count=18`。
+- **主机与模拟器性能与端到端验证（`perf-final`、`device-final`，物理实机尚未实测）**：
+  - `ew4-playthrough.exe profile-world`（`samples=200`）：法国 R1（169 单位）`theater_joint_tree` p50 `0.66 ms` / p95 `0.89 ms`，奥地利 R1 p50 `0.24 ms` / p95 `0.43 ms`，法国 R40（895 单位）`theater_joint_tree` p50 `4.28 ms` / p95 `6.33 ms`、`theater_supply_support` p50 `3.40 ms` / p95 `5.18 ms`。
+  - 同步开发签名包 `D:\Codex-EW4\20261110\v32-milestone6-20261122\apk-final\ew4-independent-dev.apk`（SHA-256 `eb4a678777768e3fd25305577f23aedbd62853b69fe80aa7bc3dfa913d2cb0ce`，双 ABI `arm64-v8a` + `x86_64`）在 `emulator-5608`（`EW4_delivery`, `1080x1920`, API 36 x86_64）通过 `device-proof-m6.py` 与 R40 `#45` 采样：`com.easytech.ew4` 未出现且原包未被修改，`fast_forward_r1_to_r2_sec=13.125s`、`normal_speed_r1_to_r2_sec=11.641s`，4 次跨端/冷重启存档全一致，`android-runtime.log` / `android-r40-runtime.log` 零 `FATAL EXCEPTION`；R40 终局档滑屏与缩放采样 `TOTAL PSS = 347,044 KB`、95th 帧耗时 `34 ms`（`50th = 20 ms`，`bg_rebuild` 最大 `375 ms`）。
+
+## 2026-11-23 M4 收口与地图纵深批次 3：霸权目标/全球征服双入口、缩放分层显化、物理表现打磨与巴尔干—海峡—东亚 50 条走廊
+
+- **规则与存档（W5.1、`v22` / `v27`）**：在 `src/rules/battle_outcome.{hpp,cpp}`、`src/rules/commander_synergy.{hpp,cpp}` 及回合/移动/占地受损逻辑中实现 `ConquestEntryMode`（`classic`/`hegemony_objectives`/`global_conquest`）、`HegemonyObjectiveState`、`HegemonyProgress`、`initialize_theater_hegemony`、`evaluate_hegemony_progress`（盟友计入，休战不计入，回合中失守重置连续持有计数且不误判战败）、`continue_after_hegemony_victory` 及幂等成就 `"orig_hegemony_laurel"`（`霸权桂冠`，`game_original`，`settle_hegemony_achievement`）；`src/persistence/game_save.{hpp,cpp}` 与 `save_validation.cpp` 升级为 `v22` / `v27`（`version >= 27 -> 22`），在不破坏尾随偏移的前提下持久化 `entry_mode` 与 `hegemony`。
+- **Android 表现与 UI（W5.2、W5.3）**：`src/presentation/battle_motion.{hpp,cpp}`、`FieldMotion.java` 与 `BattlePresentation.java` 增加 `port_berth` 靠港压角阻尼、`ShotKind`（`artillery`/`broadside`/`fort`，`1.0 / 0.85 / 0.25`）弹道与后坐分层，以及陆上将领移动 `pennant` 飘动（零 RNG 耦合）；`android/native_game.cpp` 与 Java 层实现 `world1805-theater.btl` `"霸权目标"` / `"全球征服"` 双入口（保留 `world1805-v3.btl` 原标签）、`TheaterOverlay` 3 档缩放显化（`全球总览` `<0.72`、`战区视角` `0.72..1.32`、`近景作战` `>=1.32`）、`city_industry` 下过滤敌方私密 `fronts`、`friendlyDirectives`/`supportSectors`/`disruptedTiles`、`BattleAtlas` `"战报与荣誉"`（`commanderProfile` 的 `styleTag` / `meritPoints` / `honors`）及 `action == 16` 霸权胜利后继续全局游玩流程。
+- **地图纵深批次 3（W1 Batch 3）与验证证据**：
+  - `tests/theater_map_depth_batch3.py` 验证巴尔干—黎凡特—波斯、海峡—不列颠—北美—加勒比及东亚共 50 条纵深走廊（`batch3-depth-metrics.tsv`）、32 国账本及 6 组开局（`tur`/`gbr`/`usa`/`chi`/`jap`/`egy`）。
+  - MSVC `/W4 /WX` 主机构建 166 个目标零警告；CTest 全量 **92/92** 通过（含 `theater-hegemony-presentation`、`independent-save-codec`、`independent-save-store`、`tactical-world-openings`、`tactical-front-replay`、`tactical-balance-trial`、`tactical-opening-menu`、`global-conquest-invariants`）。
+  - `D:\Codex-EW4\20261110\v32-milestone4-20261122\suites\` 全部 **9/9** 套件通过（`danube`、`authority`、`industry`、`joint`、`batch1`、`diplomacy`、`batch2`、`hegemony`、`batch3`），且 `hegemony-apk` 校验通过。
+  - 签名开发包 `D:\Codex-EW4\20261110\v32-milestone4-20261122\apk\ew4-independent-dev.apk`（SHA-256 `ebb0820b8a0f35343cd23f6a8bc26efe8727bc6b805826c8cdac95a67d4cd158`，`content-id` `ba726e210ceca4c9a63a05f24eefe2c49f1940f5e1c80b9ca3db8ae90d6369fd`）在 `emulator-5608`（`EW4_delivery`, API 36 x86_64）通过 `device-proof-m4.py` 端到端实跑：已验收双入口菜单、3 档缩放提示、`战报与荣誉`、全球征服 HUD、霸权达成与继续游玩（`第 2 回合 法国 金币 350 工业 84 粮食 431 玩家回合 你指挥中欧战区 模式:霸权已成 · 全图 视野:战区`）、冷重启恢复与头戴版存档字节级一致对比（`compare-m4-cont-r2.txt` / `compare-m4-cold.txt`），`android-runtime.log` 零崩溃；**物理实机尚未实测**。
+
+## 2026-11-23 M3 收口与地图纵深批次 2：`StrategyRandom`、动态外交/可信援外、将领协同与战功授勋、伊比利亚—东欧 23 条走廊
+
+在 `feature/theater-diplomacy-honors`（承接 M2 `feature/theater-joint-tree` `536a6f4`）完成 M3（V3.2 R14–R17、§5–§7）及全图纵深批次 2（伊比利亚与波兰—东普鲁士—西俄）：
+
+- **`StrategyRandom` 与动态外交机制**：新增 [strategy_random.hpp](../src/rules/strategy_random.hpp) / [strategy_random.cpp](../src/rules/strategy_random.cpp)（独立 SplitMix64 流与有界兜底权重掷骰 `choose_with_bounded_floor`，与 `BattleRandom`、`PlatformRandom` 严格隔离，避免污染战斗随机数）。新增 [theater_diplomacy.hpp](../src/rules/theater_diplomacy.hpp) / [theater_diplomacy.cpp](../src/rules/theater_diplomacy.cpp) 与 [ai_allegiance.hpp](../src/rules/ai_allegiance.hpp)，替换战斗、行军、补给、战略、战术、前沿与胜负判断（[battle_outcome.cpp](../src/rules/battle_outcome.cpp) 等 18 个规则消费点）的同组判断为显式外交状态判断；支持开局随机 `OpeningDoctrine`、`apply_diplomatic_change` 停火/缔约时原子清理失效指令并刷新攻击缓存、以及守恒财政/工业的同盟补贴 `grant_diplomatic_aid`（限定高互信盟主国及单受援方每回合至多受援一次，并按到期回合结算/自动过期停火）。
+- **不可合并将领协同、战功账本与国家荣誉**：新增 [commander_synergy.hpp](../src/rules/commander_synergy.hpp) / [commander_synergy.cpp](../src/rules/commander_synergy.cpp)，按 `0..5` 星实际能力与技能谱系推导 `CommanderTraits`（如拿破仑 `20105` 为 `锐进集中`），在 [theater_joint_tree.hpp](../src/rules/theater_joint_tree.hpp) / [theater_joint_tree.cpp](../src/rules/theater_joint_tree.cpp) 中将性格、爵位权重、经验稳定度、指挥专长与军功识别 **5 个独立可归因维度** 仅注入可行候选项评分（不破坏 COFM 与预算硬约束）；在 [movement_action.cpp](../src/rules/movement_action.cpp) 与 [attack_action.cpp](../src/rules/attack_action.cpp) 接入唯一 `fact_key` 防刷战功账本及严格幂等的 `NationalHonorAward`（明确区分 `fra`/`aus`/`gbr`/`rus`/`pru` 的 `historical` 勋章与 `game_original` 原创荣誉）。
+- **存档编码与公开状态接入**：[game_save.hpp](../src/persistence/game_save.hpp) / [game_save.cpp](../src/persistence/game_save.cpp) 升级至 `current_game_format = 21` / `current_career_format = 26`（`strategy_random`、外交关系/事件、战功账本、荣誉、开局方略与将领性格），[save_validation.cpp](../src/persistence/save_validation.cpp) 校验规范外交键、收支端点与防重 `fact_key`/荣誉唯一性；[native_game.cpp](../android/native_game.cpp) 暴露玩家侧 `diplomacySummary`、`honors` 及 `supply.status` 将风/援外/勋章提示（不泄露敌方私人方略或联合树权重）。
+- **主机测试与全套件回归**：新增 C++ 单元测试 [theater_diplomacy_honors_test.cpp](../tests/theater_diplomacy_honors_test.cpp)（5 项全部通过）与 Python 端到端测试 [theater_diplomacy_and_honors.py](../tests/theater_diplomacy_and_honors.py)；在 [playthrough.cpp](../tools/playthrough.cpp) 新增 `diplomacy`/`aid` 场景指令及 `doctrines.tsv` / `diplomacy-events.tsv` / `honors.tsv`、`joint-decisions.tsv` 新增 `doctrine` 与 `commander_attribution` 列，[theater_danube_depth.py](../tests/theater_danube_depth.py) 针对真实英海援外流带来的全局随机数微调改为校验火炮 `60 -> 20` 决定性压制。`D:\Codex-EW4\20261110\visual-rc-20261119\host`（MSVC `/W4 /WX`）**91/91 项 CTest** 全部通过，且 **7/7 项 Python 套件**（`danube`、`authority`、`industry`、`joint`、`batch1`、`diplomacy`、`batch2`）全部通过。
+- **全图纵深批次 2（W1 Batch 2）**：新增 [theater_map_depth_batch2.py](../tests/theater_map_depth_batch2.py)，实测验证伊比利亚（12 条：波尔多—图卢兹 `4`、图卢兹—巴塞罗那 `6`、巴塞罗那—萨拉戈萨 `4`、萨拉戈萨—马德里 `6`、巴利亚多利德—波尔图 `5`、科英布拉—里斯本 `4`、里斯本—塞维利亚 `5`、马德里—瓦伦西亚 `6`、瓦伦西亚—巴塞罗那 `6` 等）、加的斯 `13472` 海港邻接与塞维利亚—马拉加 `3` 岸线，以及波兰—东普鲁士—西俄（11 条：柏林—库斯特林 `3`、库斯特林—波森 `5`、波森—华沙 `5`、斯德丁—但泽 `9`、但泽—柯尼斯堡 `2`、华沙—比亚韦斯托克 `3`、比亚韦斯托克—明斯克 `5`、明斯克—莫斯科 `10` 等）共 **23 条战略走廊**（`batch2-depth-metrics.tsv`）、跨区陆路 BFS 连通性与西/俄/普/葡 4 国实时第 2 回合开局。
+- **Android 签名包与模拟机验证（物理实机尚未实测）**：生成开发签名 APK `D:\Codex-EW4\20261110\v32-milestone3-20261122\apk\ew4-independent-dev.apk`（SHA-256 `686c4ca2b4f02de1adb61077f56dae657e38cf08e672a6a8422f2bcb638ec2fa`，`content-id` `ba726e210ceca4c9a63a05f24eefe2c49f1940f5e1c80b9ca3db8ae90d6369fd`），在 APK 资产上通过 `diplomacy-apk`（实测第 2–3 回合产出 `gbr` `orig_coalition_solidarity_order`（原创）及 `gbr_order_of_the_bath`（史实）、`pie` `orig_breakthrough_banner` 等），并仅在 `emulator-5608`（`EW4_delivery`，API 36 x86_64）通过 `device-proof-m3.py`：`m3-menu-france.png` 正常展示法国中欧战区开局，海地检查点 `aided.ew4save`（`第 1 回合 海地 金币 100 工业 37 粮食 230 玩家回合 你指挥加勒比战区`）在模拟器实机跑完第 1→2 回合（含英国持续补贴、国家授勋与敌我联合 AI）并在 `m3-haiti-r2.png`（`第 2 回合 海地 金币 177 工业 52 粮食 245 玩家回合 你指挥加勒比战区`）与宿主 `r2.ew4save` 经 `compare-world-saves` 逐字段一致、`m3-cold-restart.png` 冷重启校验逐字段一致、`android-runtime.log` 为空（0 崩溃）。**物理实机尚未实测**。
+- **下一步**：进入 M4（全球征服与历史霸权双入口、跨区海空协同深化、UI/提示收口）并同步推进全图纵深批次 3（巴尔干—黎凡特、英吉利海峡—加勒比、东亚）。
+
+## 2026-11-22 M2 收口与地图纵深批次 1：跨战区联合协调树、多预备队仲裁与 13 条莱茵—北意走廊
+
+在 `feature/theater-joint-tree`（承接 M1 `feature/theater-city-industry` `171f7bc`）完成 M2（R03–R05、§11.2 垂直切片）及全图纵深批次 1（莱茵—低地与北意—阿尔卑斯）：
+
+- **联合协调树与跨战区仲裁**：新增 [theater_joint_tree.hpp](../src/rules/theater_joint_tree.hpp) 与 [theater_joint_tree.cpp](../src/rules/theater_joint_tree.cpp)（[P01, pp.1–2] 战区独立划界、[P04, pp.2–4] 正交多候选 COA、`[P03, pp.2–4]` 不消费双路随机数的决策点推演、`[P13, PDF pp.38–43, 48]` Action–Reaction–Counteraction 与 `2.5:1 / 3:1` COFM 评估），并接入 [country_turn.cpp](../src/rules/country_turn.cpp)、[ai_plan.cpp](../src/rules/ai_plan.cpp) 与 [ai_execution.cpp](../src/rules/ai_execution.cpp)。遵循 [D022](DECISIONS.md#d022) 与 §4 规则，支持国家按真实军力组织多支预备队跨战区统筹（以单位 `identity`、财政/工业预算下限和实际承诺防重复占用），对非战略/低危小城免于恐慌误守，并在交战海域保持离岸舰队主动接敌而非 `regroup` 后撤；同时严格保护 `player_sector` 不被夺权。[game_save.hpp](../src/persistence/game_save.hpp) 升级至 `current_game_format = 20` / `current_career_format = 25`，[save_validation.cpp](../src/persistence/save_validation.cpp) 校验证实跨战区预备队 `identity` 唯一且不侵占玩家直属战区。
+- **主机测试与全套件回归**：[playthrough.cpp](../tools/playthrough.cpp) 新增 `joint-trace` 与 `joint-decisions.tsv`（区分 `online_prediction` 事前候选评分与 `offline_settled` 事后落账状态）；[theater_joint_tree_test.cpp](../tests/theater_joint_tree_test.cpp) 新增 5 项联合协调单元测试全部通过（含多预备队跨战区、受控单预备队机会成本争用、玩家主权、节点预算耗尽回退、`v20` 存档校验）。`D:\Codex-EW4\20261110\visual-rc-20261119\host`（Ninja Release）**90/90 项 CTest** 全部通过；跨场景 Python 回归 `tests/theater_danube_depth.py`（乌尔姆第 2 回合退路仍被巴伐利亚 `u102` 封堵、第 3 回合固守 0 vs 早撤 131、第 4 回合因斯布鲁克 `u23@7448` 反击 `u111@7447` `107 -> 93`、第 3 回合预备队 `26@7019` 清除 `u205@6803`）、`tests/theater_command_authority.py`、`tests/theater_city_industry.py`、`tests/theater_joint_slice.py`（主线+APK 资产 `joint-apk` 双通过，法国 `7<-u7` + `9<-u169;9<-u168`、英国 `7<-u13;7<-u14`、奥地利 4 预备队分担 `6`/`0` 战区、预算回退 `node_budget_exhausted`、冷重启逐字节一致）与 `tests/theater_map_depth_batch1.py` 全部通过。
+- **全图纵深批次 1（W1 Batch 1）**：基于 `world1805-theater.btl`（`216x150`、32 国开局、19 战区中心）实测验证莱茵—低地与北意—阿尔卑斯 13 条走廊间距与陆海联通（巴黎→兰斯 `3`、兰斯→梅斯 `2`、梅斯→斯特拉斯堡 `2`、巴黎→布鲁塞尔 `5`、布鲁塞尔→海牙 `3`、里昂→都灵 `3`、都灵→米兰 `2`、米兰→曼托瓦 `3`、曼托瓦→威尼斯 `4`、威尼斯→格拉茨 `9`、格拉茨→维也纳 `4`、米兰→维也纳 `20`、乌尔姆→维也纳 `14`）、美因茨莱茵河浮桥与 KOI/NED 实时开局。
+- **Android 签名包与模拟机验证（物理实机尚未实测）**：生成开发签名 APK `D:\Codex-EW4\20261110\v32-milestone2-20261122\apk\ew4-independent-dev.apk`（SHA-256 `567a6bff535e424f853477d7e996a5b467fccd10d9ac3190bb97395f54a6a473`，`content-id` `ba726e210ceca4c9a63a05f24eefe2c49f1940f5e1c80b9ca3db8ae90d6369fd`），仅在 `emulator-5608`（`EW4_delivery`，API 36 x86_64）完成 `device-proof-m2.py`：`m2-menu-france.png` 正常呈现法国中欧战区 HUD、`m2-delegated-r2.png` 从 `handoff.ew4save` 在真机端独立跑完第 1 回合委派与敌军联合协调并在第 2 回合（`第 2 回合 法国 金币 280 工业 84 粮食 443 玩家回合 你指挥中欧战区`）经 `compare-world-saves` 与 Windows 宿主 `after.ew4save` 逐字段一致、`m2-cold-restart.png` 冷重启校验逐字段一致、`android-runtime.log` 为空（0 崩溃/异常）。**物理实机尚未实测**。
+- **下一步**：进入 M3（`StrategyRandom`、独有世界模式自主外交与可信承诺、`CommanderTraits` / 战功账本 `WarMeritLedger` / 国家荣誉授勋）并同步推进全图纵深批次 2（伊比利亚、波兰—东普鲁士—西俄）。
+
+## 2026-11-22 M1 收口：战区工业抽象、陆海联军补给与 D022 合同校准
+
+在 `feature/theater-city-industry`（承接 PR #68、`feature/theater-danube-depth` #69 与 `feature/theater-command-authority` #70 `cdc6e2a`）完成 M1 收口并写入 [D022](DECISIONS.md#d022) 校准（修正 V3.2 §11.2/§11.3 的多预备队口径、确认开发期不保护旧开发档且严格隔离原版 `com.easytech.ew4`、并行推进全图区域纵深、实验参数不固化及取消额外等待审批门槛）。
+
+- **代码与规则收口**：[ai_production_plan.cpp](../src/rules/ai_production_plan.cpp) 与 [ai_strategy.cpp](../src/rules/ai_strategy.cpp) 改按单位/建筑所属战区核对 `sector_funds` 预算与卡牌权限；[field_supply.cpp](../src/rules/field_supply.cpp) 的 `settle_theater_support` 支持陆地与海洋航道联系（当前初始实验参数：陆 8 / 海 16、敌舰封锁 `+3`、陆地接敌 `+2`，按后续实验数据持续校准）、同阵营盟国港口中继（成本 `1`、`sources = -1` 不占用盟友或本国工业）与易手后 `industry_disrupted` 隔离；[save_validation.cpp](../src/persistence/save_validation.cpp) 校验对应联系成本上限；[steady_battle_test.cpp](../tests/steady_battle_test.cpp) 新增 `sea_allied_and_sector_budgets`；新增跨场景回归 [theater_city_industry.py](../tests/theater_city_industry.py)。
+- **主机与脚本验证**：`D:\Codex-EW4\20261110\visual-rc-20261119\host`（Ninja Release）**89/89 项 CTest** 全部通过；`python tests/theater_danube_depth.py`、`python tests/theater_command_authority.py` 与 `python tests/theater_city_industry.py`（输出至 `D:\Codex-EW4\20261110\v32-milestone1-p2-20261122\{danube,authority,industry,industry-apk}`）全部通过（法国巴黎募兵扣款/冷读/退出现役实物军械拒绝、旧图 `world1805-v3.btl` 军械兼容、海地 `seat 31` 莱凯 `20992` 开局）。
+- **Android 签名包与模拟机验证（物理实机尚未实测）**：生成开发签名 APK `D:\Codex-EW4\20261110\v32-milestone1-p2-20261122\apk\ew4-independent-dev.apk`（SHA-256 `f4c02d827032f5ef61f8414f84a081223da035c9cfc14c95f369055b4cd4c14a`，`content-id` `ba726e210ceca4c9a63a05f24eefe2c49f1940f5e1c80b9ca3db8ae90d6369fd`），仅在 `emulator-5608`（`EW4_delivery`，API 36 x86_64）运行 `device-proof.py` 通过：`menu-france.png`（138 金币 / 61 工业 / 430 粮食、`你的直属部队`、`军需`）、`supply-dialog.png`（`本区可用 金币 78 工业 61　本轮国家拨付 金币 14 工业 4　本回合结束时结算补给`）、`recruit-live.png` 与冷重启 `recruit-cold.png` 一致、`compare-world-saves` 确认整盘棋盘/财政/命令队列/双路随机源逐字段相等、`android-runtime.log` 为空。**物理实机尚未实测**。
+- **下一步**：按 M2（`feature/theater-joint-tree`）实现多预备队跨战区联合协调树、动态评分、有限对抗推演与 §11.2 垂直切片，并同步推进全图纵深批次 1（莱茵—低地、北意—阿尔卑斯）。
+
+## 2026-11-22 玩家战区和本国友军的回合交接
+
+新战区开局由同一份军团编成表确定军队归属。地理战区决定新建部队的归属，既有军队移动时保留自己的指挥关系。[P01, pp.1–2] 讨论分组决策可能漏掉组间影响。本阶段把命令归属分开，移动、占领、战斗、国家财政及双方随机数仍在同一局面上结算。
+
+法国种子 1815，玩家从中欧试图移动印度洋舰队 28224→28225 或伊比利亚舰队 13687→13903 均被拒绝。交接后维尔纳夫舰队在 13687 格自主攻击 14120，敌军由 120 减为 75。分别从已提交尚未结算的命令和连续对局推进，结算后的存档及下一玩家回合的存档逐字节相同。复现入口为 `python tests/theater_command_authority.py HOST_EXE ASSETS NEW_OUTPUT`。当前已接通直属部队权限与其他战区的战术动作。跨区承诺、预算、联合树和整场 Android 战争体验仍待验证。
+
+#69 多瑙河候选在 Android 上已从菜单开局，触屏撤退与宿主完整状态相符，强停后在因斯布鲁克恢复到 165/290。201 份既有存档的校验值一致。[地图试玩包和设备证据](https://github.com/xxu29958-jpg/ew4-rebuild/releases/tag/untagged-cefc2db07604660a5cbb)
+
+## 2026-11-22 多瑙河战区地图与奥地利退路
+
+#68 已经合并到 `f2040e9`。独立签名包 `d2f6cd9` 在 API 36 的 EW4_delivery 上通过行军让行检查，途中让行、到达归位的对照图与拆分前逐字节一致。[私有试玩与设备证据](https://github.com/xxu29958-jpg/ew4-rebuild/releases/tag/untagged-88fd4710c7a83648bf39)
+
+按 [P09, p.3] 用敌我可响应的回合检验地图尺度。新战区地图保留 216×150 格和 32 个国家，重新分配中欧经向格距，城池、据点、军队、河岸及战区中心按同一投影生成。乌尔姆到维也纳的东西间隔由十列增至十四列。范围更大的试排会让君士坦丁堡或泽兰港区失去合法位置，已舍弃。旧世界使用 `world1805-v3.btl` 与地图 1805，新局面使用 `world1805-theater.btl` 与地图 3205。
+
+奥地利、种子 1815，同一开局合法存档。守军 23 共 290 兵力。攻击后留守，第 2 回合巴伐利亚骑兵占据南侧出口，推迟撤退的同一移动被拒绝，第 3 回合乌尔姆守军剩 31。首轮撤出，次轮继续东撤，第 3 回合尚有 173；转向因斯布鲁克后第 4 回合以 165 兵力反击，敌队由 81 降为 46。另一分支调动同一支后方预备队 26，第二回合离开 7238，第三回合抵达 7019 并消灭邻格 23 兵力的敌炮。此次支援由玩家下令，后台跨区仲裁另行验收。
+
+复现命令为 `python tests/theater_danube_depth.py HOST_EXE ASSETS NEW_OUTPUT`。实际保存、冷读分支和敌人回合由 C++ 规则执行。旧图的 37 件规则与开局输入逐字节匹配 #68 包的暂存内容；旧图 5,229 步回放和恢复后两路随机源一致。证据在 `D:/Codex-EW4/20261110/concurrent-theaters-20261122/danube-theater-p1/qualified-replay`。这一组覆盖奥地利代表局面。世界其他区域的纵深、战区授权、后台协同和全合同 Android 对局继续按下表推进。
+
 ## 2026-11-22 《1805》按战区指挥官目标承接
 
 | 合同范围 | 已能运行的部分 | 剩余缺口与依赖 |
 | --- | --- | --- |
 | 地图与城市纵深，V3.2 §3 | 1805 地图、城市控制、河岸和合法移动已进 C++ 与 Android | 优先在代表区域用匹配地图版本的局面验证失去前沿后的退路、第二据点、援军到达和反击窗口，再推广。旧维也纳存档用于旧图决策比较。 |
-| 玩家战区、经济与补给，§1、§6 | 已有国家选择、财政、生产、交易和保存；#67 可从真实存档重放成交 | 接通战区指挥权、本地工业与国家支援。从城市距离、联系安全度产生可见的供给后果。现有实物军械链保留兼容，迁入新模式时按消费者收敛。 |
+| 玩家战区、经济与补给，§1、§6 | 已有国家选择、财政、生产、交易和保存；#67 可从真实存档重放成交 | 新开局已按军团指挥，继续接通本地工业与国家支援。从城市距离、联系安全度产生可见的供给后果。现有实物军械链保留兼容，迁入新模式时按消费者收敛。 |
 | 国家与其他战区，§4 | #66 候选中法国守乌尔姆、进军热那亚，Android 能分别定位正面和侧翼；该局面可复用 | 在共享预算、预备队和路线争用时实际仲裁，观察支援到达及另一处放弃的行动。#46 独立比较守方与敌方实现，使用同一地图、起局和后续命令规则。 |
 | 外交、将领与战争目标，§2、§5、§7–8 | 已有将领、征服目标、战报与军情入口 | 将历史开局变化、外交承诺、指挥关系、战功与国家荣誉接到行动与军情；验证霸权与全图征服两个入口的各自终局。 |
 | 表现、平衡与交付，§9–14 | 已有权威事件、固定局面渲染、回放与存档比较、Game CI、私有 APK 流程 | 可独立交付的演出只依赖已提交事件。全合同仍需新战区的实际玩家流程、冷启动后继续作战、分项性能及长局证据。原版 M4 继续单列。 |

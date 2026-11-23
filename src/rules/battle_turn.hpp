@@ -3,6 +3,7 @@
 #include "rules/battle_outcome.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/commander_quote.hpp"
+#include "rules/strategy_random.hpp"
 
 namespace ew4::rules {
 
@@ -39,9 +40,11 @@ struct BattleTurnAdvance {
 // Offline modes 1, 2 and 4. These reuse the authoritative country endpoints.
 // UI focus/animation, AI decisions, save writing and multiplayer remain separate.
 BattleTurnAdvance begin_battle_turn(CombatSnapshot& position, const CombatDefinitions& definitions,
-                                    BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random);
+                                    BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random,
+                                    StrategyRandom* strategy_random = nullptr);
 BattleTurnAdvance advance_battle_turn(CombatSnapshot& position, const CombatDefinitions& definitions,
-                                      BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random);
+                                      BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random,
+                                      StrategyRandom* strategy_random = nullptr);
 RoundEventBatch acknowledge_turn_prompt(CombatSnapshot& position, const CombatDefinitions& definitions,
                                         BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random);
 

@@ -81,7 +81,8 @@ rules::AiTickResult advance_computer_play(GameState& game, const rules::CombatDe
                                          rules::AiPolicy policy) {
     if (!game.ai.submitted)
         return rules::advance_ai_tick(game.position, definitions, game.battle, game.turn, game.headquarters,
-                                      game.ai, game.bounds, game.battle_random, game.platform_random, false, policy);
+                                      game.ai, game.bounds, game.battle_random, game.platform_random, false, policy,
+                                      &game.strategy_random);
     rules::AiTickResult tick;
     tick.status = rules::AiTickStatus::executed;
     tick.action = rules::settle_ai_command(game.position, definitions, game.battle, game.turn,
@@ -96,7 +97,7 @@ int advance_computer_batch(GameState& game,const rules::CombatDefinitions& defs,
     int steps=0;
     while (steps<limit && !game.battle.player_won && game.turn.prompt==rules::TurnPrompt::none) {
         if (present_country_elimination(game)) break;
-        if (!game.position.countries.at(game.turn.current_country).ai_controlled) break;
+        if (!rules::computer_turn(game.position, game.turn.current_country)) break;
         advance_computer_play(game,defs,policy);
         ++steps;
     }

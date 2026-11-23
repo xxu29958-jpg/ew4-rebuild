@@ -40,11 +40,12 @@ int ready_support_damage(const CombatSnapshot& position, const CombatDefinitions
     const auto& owner = position.countries.at(country);
     for (int id : owner.territory_order) {
         const auto& ally = position.tiles[id].unit;
-        if (id == lead || !ally || !attack_range_allows(position, definitions, id, id, target)) continue;
+        if (id == lead || !ally || !commands_unit(position, country, id) ||
+            !attack_range_allows(position, definitions, id, id, target)) continue;
         if (definitions.armies.at(ally->definition_index).type == 13) {
             const int side = rocket_splash_tile(position.grid, id, target);
             if (side >= 0 && position.tiles[side].unit &&
-                !hostile(owner.relationship_group, group_of(position, position.tiles[side]))) continue;
+                !tile_hostile_to(position, country, position.tiles[side])) continue;
         }
         const auto exchange = resolve_damage_exchange(position, definitions, id, target);
         const auto steady = preferred_ai_attack(exchange);
@@ -73,7 +74,11 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
         if (side >= 0 && position.tiles[side].unit) {
             side_unit = &*position.tiles[side].unit;
             splash = resolve_damage_exchange(position, definitions, from, side);
-            splash_weight = hostile(own_group, group_of(position, position.tiles[side])) ? 1 : -2;
+            const auto& origin = position.tiles[from];
+            const bool splash_hostile = (uses_theater_diplomacy(position) && origin.country)
+                ? tile_hostile_to(position, *origin.country, position.tiles[side])
+                : hostile(own_group, group_of(position, position.tiles[side]));
+            splash_weight = splash_hostile ? 1 : -2;
         }
     }
 
@@ -148,7 +153,8 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
     std::optional<AiPlan> result;
     for (int id : current.countries.at(country).territory_order) {
         const auto& support = current.tiles[id].unit;
-        if (id == lead || !support || !attack_range_allows(current, definitions, id, id, target)) continue;
+        if (id == lead || !support || !commands_unit(current, country, id) ||
+            !attack_range_allows(current, definitions, id, id, target)) continue;
         const auto& ally = definitions.armies.at(support->definition_index);
         if (ally.type == 13) continue;
         const auto support_shot = resolve_damage_exchange(current, definitions, id, target);

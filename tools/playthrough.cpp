@@ -2,9 +2,16 @@
 #include "content/scenario_map.hpp"
 #include "file_bytes.hpp"
 #include "duel_record.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/battle_outcome.hpp"
+#include "rules/battle_turn.hpp"
+#include "rules/commander_synergy.hpp"
+#include "rules/theater_diplomacy.hpp"
+#include "rules/theater_joint_tree.hpp"
 #include "rules/ai_engagement.hpp"
 #include "rules/field_supply.hpp"
+#include "rules/territory.hpp"
 #include "rules/trade.hpp"
 #include "persistence/game_save.hpp"
 #include "rules/commander_assignment.hpp"
@@ -15,6 +22,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <set>
 #include <sstream>
 
@@ -54,11 +62,66 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
         auto &unit = planning.position.tiles.at(tile).unit;
         if (unit) { unit->movement = 0; unit->attack_blocked = true; }
     }
-    if (policy == AiPolicy::enhanced) {
+    if (policy == AiPolicy::enhanced && planning.position.player_sector < 0) {
         auto& order=planning.position.countries.at(country).front;
         if (prior_order) order=*prior_order;
         review_front(planning.position,defs,planning.battle,country);
         if (prior_order) *prior_order=order;
+    } else if (policy == AiPolicy::enhanced && planning.position.player_sector >= 0 && planning.position.city_industry) {
+        auto& order = planning.position.countries.at(country).front;
+        if (prior_order) order = *prior_order;
+        const int psec = planning.position.player_sector;
+        const auto& nation = planning.position.countries.at(country);
+        int best_score = std::numeric_limits<int>::min();
+        int best_tile = -1;
+        FrontMission best_mission = FrontMission::defend;
+        for (int tile : nation.territory_order) {
+            const auto& cell = planning.position.tiles.at(tile);
+            if (!cell.construction || cell.construction->type == 4 ||
+                site_sector(planning.position, tile) != psec) continue;
+            int nearby_foe = 0;
+            int min_foe_d = 99;
+            for (const auto& [oid, other] : planning.position.countries) {
+                if (oid == country || !countries_hostile(planning.position, country, oid)) continue;
+                for (int ot : other.territory_order) {
+                    if (!planning.position.tiles.at(ot).unit) continue;
+                    const int d = planning.position.grid.distance(tile, ot);
+                    if (d <= 4) ++nearby_foe;
+                    min_foe_d = std::min(min_foe_d, d);
+                }
+            }
+            const int sc = nearby_foe * 40 + (cell.construction->capital_id >= 0 ? 50 : 0) +
+                           (cell.objective == 1 ? 35 : 0) + cell.construction->level * 6 - min_foe_d;
+            if (sc > best_score) {
+                best_score = sc;
+                best_tile = tile;
+                best_mission = nearby_foe > 0 ? FrontMission::defend : FrontMission::advance;
+            }
+        }
+        if (best_mission == FrontMission::advance) {
+            for (const auto& [oid, other] : planning.position.countries) {
+                if (oid == country || !countries_hostile(planning.position, country, oid)) continue;
+                for (int ot : other.territory_order) {
+                    const auto& cell = planning.position.tiles.at(ot);
+                    if (!cell.construction && !cell.unit) continue;
+                    if (site_sector(planning.position, ot) != psec) continue;
+                    const int sc = 30 + (cell.objective == 1 ? 60 : 0) +
+                                   (cell.construction ? cell.construction->level * 8 : 5);
+                    if (sc > best_score) {
+                        best_score = sc;
+                        best_tile = ot;
+                        best_mission = FrontMission::advance;
+                    }
+                }
+            }
+        }
+        if (best_tile >= 0) {
+            order.mission = best_mission;
+            order.target = best_tile;
+            order.sector = psec;
+            order.reviewed_round = planning.battle.round;
+            if (prior_order) *prior_order = order;
+        }
     }
     // AI tavern admission intentionally ignores the human medal price. Advice
     // must instead select an offer the player can actually buy at this moment.
@@ -119,6 +182,10 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
     throw std::runtime_error("Advice did not converge");
 }
 void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice &advice) {
+    if (game.position.player_sector >= 0)
+        require(!computer_turn(game.position, game.turn.current_country) && !game.ai.submitted &&
+                !game.battle.player_won && game.turn.prompt == TurnPrompt::none,
+                "Player command outside the commander's turn");
     if (advice.kind == "move") {
         const auto result = execute_movement(game.position, defs, game.turn.current_country,
             advice.source, advice.target, game.battle, game.battle_random, game.platform_random, false, &game.headquarters);
@@ -150,7 +217,7 @@ void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice
         require(execute_tavern_purchase(game.position, defs, game.battle, game.headquarters,
                                         advice.target, advice.offer), "Forecast commander purchase rejected");
     } else if (advice.kind == "end") {
-        advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
+        advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random, &game.strategy_random);
     } else throw std::invalid_argument("Unknown advice");
 }
 void print_advice(const Advice &advice, const std::set<int> &ignored) {
@@ -188,11 +255,13 @@ runtime::GameState start_duel(const fs::path& assets, const content::CombatCatal
     auto battle = content::load_scenario_setup(scenario,human_country,[&](const auto& file){return tools::read_file(assets/file);});
     if (world_domination) content::set_world_domination(battle);
     const auto world = reference::read_world_map(tools::read_file(assets / content::scenario_map_file(scenario, battle.header)));
-    const int mode = scenario == content::world_conquest_file || scenario.starts_with("conquest") ? 2 : 1;
+    const int mode = content::world_scenario(scenario) || scenario.starts_with("conquest") ? 2 : 1;
     auto game = runtime::new_game(battle, world, catalog, text(assets / "content-id.txt"), mode, human_country, seed,
                                   nullptr, ruleset);
-    if (scenario == content::world_conquest_file) {
-        runtime::prepare_world_command(game,text(assets/"global/command-centers.txt"));
+    if (content::world_scenario(scenario)) {
+        runtime::prepare_world_command(game,text(assets/content::world_asset_directory(scenario)/"command-centers.txt"));
+        if (scenario == content::theater_conquest_file)
+            runtime::assign_theater_commands(game,text(assets/"theater/command-roster.txt"),catalog.definitions);
         runtime::prepare_battle_entry_random(game);
         runtime::select_battle_music(game);
     }
@@ -214,7 +283,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
         record.emplace(directory, scenario, human->first, advisor_seed,
                        human_policy == AiPolicy::local ? "local" : human_policy == AiPolicy::enhanced ? "enhanced" : "classic",
                        opposition == AiPolicy::local ? "local" : opposition == AiPolicy::enhanced ? "enhanced" : "classic",
-                       scenario == content::world_conquest_file && game.battle.victory_mode != 0,
+                       content::world_scenario(scenario) && game.battle.victory_mode != 0,
                        game.position.ruleset == BattleRuleset::steady, limit, game.content_id, tuning, changes);
         record->checkpoint(game,catalog.definitions,"initial.ew4save");
         record->snapshot(game,catalog.definitions);
@@ -241,7 +310,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
         const int acting_country = game.turn.current_country;
         const auto next_identity = game.position.next_unit_identity;
         const auto& current = game.position.countries.at(acting_country);
-        if (current.ai_controlled) {
+        if (computer_turn(game.position, game.turn.current_country)) {
             const auto start = tools::DuelRecord::Clock::now();
             const bool planning = !game.ai.submitted;
             const auto tick = runtime::advance_computer_play(game, catalog.definitions,
@@ -310,8 +379,16 @@ void profile_world(const runtime::GameState& saved, const CombatDefinitions& def
     require(request.has_value(),"Saved country has no ready unit to profile");
     const auto& order=game.position.countries.at(country).front;
     const auto source=request->source;
+    int total_units = 0;
+    for (const auto& [cid, nation] : game.position.countries) {
+        (void)cid;
+        for (const int tile_id : nation.territory_order) {
+            if (game.position.tiles.at(tile_id).unit) ++total_units;
+        }
+    }
     std::cout << "board_tiles\t" << game.position.grid.tile_count() << "\nround\t" << game.battle.round
               << "\ncountry\t" << country << "\nunit_tile\t" << source << "\nfront\t" << order.target
+              << "\nunit_count\t" << total_units
               << "\ntile_array_bytes\t" << game.position.tiles.size()*sizeof(CombatTileSnapshot)
               << "\nmetric\tsamples\tp50_ns\tp95_ns\tchecksum\n";
     auto measure=[&](const char* name,auto operation) {
@@ -345,6 +422,28 @@ void profile_world(const runtime::GameState& saved, const CombatDefinitions& def
         const auto plan=plan_ai_action(game.position,defs,game.battle,country,game.bounds,rng,AiPolicy::enhanced);
         return plan ? static_cast<int>(plan->kind) : 0;
     });
+    if (game.position.city_industry) {
+        measure("theater_joint_tree",[&]{
+            const auto eval=evaluate_theater_joint_tree(game.position,defs,game.battle,country);
+            return eval.nodes_evaluated + eval.chosen_candidate_id + 1000;
+        });
+        std::vector<long long> sup_times;
+        sup_times.reserve(samples);
+        std::uint64_t sup_checksum=0;
+        for (int i=-3;i<samples;++i) {
+            auto work=game.position;
+            const auto start=std::chrono::steady_clock::now();
+            settle_theater_support(work,defs,country);
+            const auto stop=std::chrono::steady_clock::now();
+            if (i<0) continue;
+            sup_times.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(stop-start).count());
+            if (work.tiles.at(source).unit)
+                sup_checksum+=static_cast<std::uint64_t>(work.tiles.at(source).unit->supply_cost+100);
+        }
+        std::sort(sup_times.begin(),sup_times.end());
+        std::cout << "theater_supply_support\t" << samples << '\t' << sup_times[(samples-1)/2] << '\t'
+                  << sup_times[(95*samples+99)/100-1] << '\t' << sup_checksum << '\n';
+    }
 }
 
 // Replay committed human commands from the initial save. The enemy planner must
@@ -402,7 +501,7 @@ void replay_observation(const fs::path& assets, content::CombatCatalog& catalog,
             acknowledge_turn_prompt(game.position,defs,game.battle,game.turn,game.battle_random);
         } else if (runtime::present_country_elimination(game)) {
             require(!recorded,"Unexpected command during an elimination");
-        } else if (game.position.countries.at(game.turn.current_country).ai_controlled) {
+        } else if (computer_turn(game.position, game.turn.current_country)) {
             const int group = game.position.countries.at(game.turn.current_country).relationship_group;
             const auto tick = runtime::advance_computer_play(game,defs,group==side ? home_policy : away_policy);
             require(tick.action.has_value()==recorded,"AI settlement timing differs");
@@ -434,6 +533,128 @@ static persistence::BattleViewport camera_at(const HexGrid& grid,int tile,float 
     return {float((tile%grid.width)*64-(row%2==0 ? 32 : 0)),float((row-1)*54),scale};
 }
 
+namespace {
+const char* mission_name(FrontMission m) {
+    switch (m) {
+    case FrontMission::advance: return "advance";
+    case FrontMission::defend: return "defend";
+    case FrontMission::regroup: return "regroup";
+    case FrontMission::restore_supply: return "restore_supply";
+    }
+    return "unknown";
+}
+
+std::string format_directives(const std::vector<TheaterDirective>& dirs) {
+    std::ostringstream os;
+    for (std::size_t i = 0; i < dirs.size(); ++i) {
+        if (i) os << ';';
+        os << dirs[i].sector << ':' << mission_name(dirs[i].mission) << '@' << dirs[i].target
+           << "[p=" << dirs[i].priority << ",m=" << dirs[i].budget_floor.money
+           << ",i=" << dirs[i].budget_floor.industry << "]";
+    }
+    return os.str();
+}
+
+std::string format_reserves(const std::vector<TheaterDirective>& dirs) {
+    std::ostringstream os;
+    bool first = true;
+    for (const auto& d : dirs) {
+        for (const auto id : d.assigned_reserves) {
+            if (!first) os << ';';
+            first = false;
+            os << d.sector << "<-u" << id;
+        }
+    }
+    return os.str();
+}
+
+void write_joint_header(std::ostream& out) {
+    out << "record_kind\tevent\tround\tcountry\tcandidate_id\tlabel\tfeasible\tinfeasibility_reason\tchosen"
+        << "\tfell_back\tfallback_reason\tnodes_evaluated\tbase_score\tadversary_kind\tadversary_sector"
+        << "\tadversary_penalty\tcounter_mitigation\tcounter_sectors\tswitch_penalty\ttotal_score"
+        << "\tdirectives\treserves\tsupport_sector\tsupport_money\tsupport_industry\tmoney\tindustry"
+        << "\tdoctrine\tcommander_attribution\tcounteraction_kind\tprojected_cities_delta\tprojected_supply_delta\n";
+}
+
+void write_joint_trace_rows(std::ostream& out, const CombatSnapshot& board, const JointDecisionTrace& trace,
+                            const std::string& event_name) {
+    if (trace.country < 0 || !board.countries.contains(trace.country)) return;
+    const auto& nation = board.countries.at(trace.country);
+    auto write_common_tail = [&](const std::string& dirs, const std::string& res,
+                                 const std::string& doctrine, const std::string& attr,
+                                 const std::string& counter_kind, int cities_delta, int supply_delta) {
+        out << '\t' << dirs << '\t' << res << '\t' << nation.support_sector << '\t'
+            << nation.support_grant.money << '\t' << nation.support_grant.industry << '\t'
+            << nation.resources.money << '\t' << nation.resources.industry << '\t'
+            << doctrine << '\t' << attr << '\t' << counter_kind << '\t'
+            << cities_delta << '\t' << supply_delta << '\n';
+    };
+    if (trace.candidates.empty()) {
+        out << "online_prediction\t" << event_name << '\t' << trace.round << '\t' << trace.country << '\t'
+            << -1 << "\tnone\t0\t\t0\t" << (trace.fell_back_to_local ? 1 : 0) << '\t' << trace.fallback_reason << '\t'
+            << trace.nodes_evaluated << "\t0\tnone\t-1\t0\t0\t\t0\t0";
+        write_common_tail("", "", opening_doctrine_name(nation.opening_doctrine), "", "none", 0, 0);
+        return;
+    }
+    for (const auto& cand : trace.candidates) {
+        std::ostringstream mit_sectors;
+        for (std::size_t i = 0; i < cand.counter_mitigation_sectors.size(); ++i) {
+            if (i) mit_sectors << ',';
+            mit_sectors << cand.counter_mitigation_sectors[i];
+        }
+        out << "online_prediction\t" << event_name << '\t' << trace.round << '\t' << trace.country << '\t'
+            << cand.id << '\t' << cand.label << '\t' << (cand.feasible ? 1 : 0) << '\t' << cand.infeasibility_reason << '\t'
+            << (cand.id == trace.chosen_candidate_id ? 1 : 0) << '\t' << (trace.fell_back_to_local ? 1 : 0) << '\t'
+            << trace.fallback_reason << '\t' << trace.nodes_evaluated << '\t' << cand.base_score << '\t'
+            << (cand.anticipated_counter.kind.empty() ? "none" : cand.anticipated_counter.kind) << '\t'
+            << cand.anticipated_counter.target_sector << '\t' << cand.adversary_penalty << '\t'
+            << cand.counter_mitigation_bonus << '\t' << mit_sectors.str() << '\t' << cand.switch_penalty << '\t'
+            << cand.total_score;
+        write_common_tail(format_directives(cand.directives), format_reserves(cand.directives),
+                          cand.doctrine_tag.empty() ? opening_doctrine_name(nation.opening_doctrine) : cand.doctrine_tag,
+                          cand.commander_attribution,
+                          cand.counteraction_kind.empty() ? "none" : cand.counteraction_kind,
+                          cand.projected_cities_held_delta, cand.projected_supply_delta);
+    }
+}
+
+void write_settled_joint_row(std::ostream& out, const CombatSnapshot& board, const BattleRulesContext& battle,
+                             int country, const std::string& event_name) {
+    if (!board.countries.contains(country)) return;
+    const auto& nation = board.countries.at(country);
+    std::vector<TheaterDirective> dirs;
+    for (const auto& [sector, dir] : nation.theater_directives) {
+        (void)sector;
+        dirs.push_back(dir);
+    }
+    std::ostringstream reserve_pos;
+    bool first = true;
+    for (const auto& d : dirs) {
+        for (const auto rid : d.assigned_reserves) {
+            if (!first) reserve_pos << ';';
+            first = false;
+            int found_tile = -1;
+            int strength = 0;
+            for (const int t : nation.territory_order) {
+                const auto& u = board.tiles[t].unit;
+                if (u && u->identity == rid) {
+                    found_tile = t;
+                    strength = u->strength;
+                    break;
+                }
+            }
+            reserve_pos << d.sector << "<-u" << rid << '@' << found_tile << '(' << strength << ')';
+        }
+    }
+    out << "offline_settled\t" << event_name << '\t' << battle.round << '\t' << country << '\t'
+        << -1 << "\tsettled_state\t1\t\t1\t" << (dirs.empty() ? 1 : 0) << "\t\t0\t0\tnone\t-1\t0\t0\t\t0\t0\t"
+        << format_directives(dirs) << '\t' << reserve_pos.str() << '\t' << nation.support_sector << '\t'
+        << nation.support_grant.money << '\t' << nation.support_grant.industry << '\t'
+        << nation.resources.money << '\t' << nation.resources.industry << '\t'
+        << opening_doctrine_name(nation.opening_doctrine) << '\t' << "\tnone\t0\t0\n";
+}
+} // namespace
+
 // A scene is a sequence of real player commands. Only the camera and the
 // checkpoint names are presentation data. Other nations play their normal AI.
 static void replay_world_scene(runtime::GameState game,const content::CombatCatalog& catalog,
@@ -444,17 +665,55 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
     fs::create_directories(output);
     std::ofstream trace(output/"observations.tsv");
     trace.exceptions(std::ios::failbit|std::ios::badbit);
-    trace<<"frame\tround\ttile\tidentity\tstrength\tequipment\tin_transit\tstock\tmoney\tindustry\tfood\n";
-    const auto ready=[&] {
-        for (int tick=0;tick<200000 && !game.battle.player_won;++tick) {
-            if (game.turn.prompt!=TurnPrompt::none)
-                acknowledge_turn_prompt(game.position,defs,game.battle,game.turn,game.battle_random);
-            else if (game.turn.current_country==seat) return;
-            else computer_step(game,defs);
+    trace<<"frame\tround\ttile\tidentity\tstrength\tequipment\tin_transit\tstock\tmoney\tindustry\tfood\tunit_sector\tplayer_sector\tdelegated\tpending_from\tpending_to\tsector\tlocal_money\tlocal_industry\tgranted_sector\tgranted_money\tgranted_industry\tisolated\tlink_cost\treplacements\n";
+    std::ofstream joint_trace(output / "joint-decisions.tsv");
+    joint_trace.exceptions(std::ios::failbit | std::ios::badbit);
+    write_joint_header(joint_trace);
+    std::set<std::tuple<int, int, int>> predicted_turns;
+    std::set<std::tuple<int, int, int>> settled_turns;
+    const auto maybe_record_prediction = [&](const std::string& evt) {
+        if (!game.position.city_industry) return;
+        if (!computer_turn(game.position, game.turn.current_country)) return;
+        const auto key = std::tuple{game.battle.round, game.turn.current_country, game.position.delegated_turn ? 1 : 0};
+        if (predicted_turns.insert(key).second) {
+            const auto eval = evaluate_theater_joint_tree(game.position, defs, game.battle, game.turn.current_country);
+            write_joint_trace_rows(joint_trace, game.position, eval, evt);
         }
+    };
+    const auto step_computer = [&] {
+        const int actor = game.turn.current_country;
+        const int round_before = game.battle.round;
+        const int del_before = game.position.delegated_turn ? 1 : 0;
+        const bool was_computer = computer_turn(game.position, actor);
+        if (game.turn.prompt == TurnPrompt::none && was_computer) {
+            maybe_record_prediction("pre_turn");
+        }
+        if (game.turn.prompt != TurnPrompt::none)
+            acknowledge_turn_prompt(game.position,defs,game.battle,game.turn,game.battle_random);
+        else if (was_computer)
+            computer_step(game,defs);
+        else throw std::runtime_error("Already at a player command");
+        if (game.position.city_industry && was_computer &&
+            (game.turn.current_country != actor || game.battle.round != round_before ||
+             (game.position.delegated_turn ? 1 : 0) != del_before ||
+             !computer_turn(game.position, game.turn.current_country))) {
+            const auto skey = std::tuple{round_before, actor, del_before};
+            if (settled_turns.insert(skey).second) {
+                write_settled_joint_row(joint_trace, game.position, game.battle, actor, "post_turn");
+            }
+        }
+    };
+    const auto ready=[&] {
+        if (game.battle.player_won) return;
+        for (int tick=0;tick<200000 && !game.battle.player_won;++tick) {
+            if (game.turn.prompt == TurnPrompt::none && game.turn.current_country == seat &&
+                !computer_turn(game.position, seat)) return;
+            step_computer();
+        }
+        if (game.battle.player_won) return;
         throw std::runtime_error("Scene did not return to its player");
     };
-    ready();
+    if (!game.position.delegated_turn && !game.battle.player_won) ready();
     int line_number=0;
     for (std::string line;std::getline(commands,line);) {
         ++line_number;
@@ -462,8 +721,20 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
         std::string op,extra;
         if (!(words>>op) || op.starts_with("#")) continue;
         try {
-            if (op=="next") {
+            if (op=="next" || op=="end") {
                 apply(game,defs,{"end"});
+                if (op=="next") ready();
+            } else if (op == "continue-hegemony") {
+                require(continue_after_hegemony_victory(game.position, game.battle),
+                        "Cannot continue after hegemony victory");
+                if (!game.position.countries.at(game.turn.current_country).turn_started) {
+                    begin_battle_turn(game.position, defs, game.battle, game.turn,
+                                      game.battle_random, &game.strategy_random);
+                }
+                ready();
+            } else if (op=="step") {
+                step_computer();
+            } else if (op=="ready") {
                 ready();
             } else if (op=="frame") {
                 std::string name;
@@ -483,7 +754,55 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
                 trace<<name<<'\t'<<game.battle.round<<'\t'<<tile<<'\t'<<id<<'\t'<<(cell.unit ? cell.unit->strength : 0)
                      <<'\t'<<(cell.unit ? static_cast<int>(cell.unit->equipment) : 0)<<'\t'<<cargo<<'\t'
                      <<(arsenal==game.position.depots.end() ? 0 : arsenal->second.stock.at(static_cast<int>(OrdnanceId::gribeauval_carriage)))
-                     <<'\t'<<funds.money<<'\t'<<funds.industry<<'\t'<<funds.food<<'\n';
+                     <<'\t'<<funds.money<<'\t'<<funds.industry<<'\t'<<funds.food
+                     <<'\t'<<(cell.unit ? cell.unit->command_sector : -1)<<'\t'<<game.position.player_sector
+                     <<'\t'<<game.position.delegated_turn<<'\t'<<(game.ai.submitted ? game.ai.submitted->source : -1)
+                     <<'\t'<<(game.ai.submitted ? game.ai.submitted->target : -1);
+                const int sector = cell.unit ? cell.unit->command_sector : site_sector(game.position,tile);
+                const auto& nation = game.position.countries.at(seat);
+                const auto local = sector_funds(game.position,seat,sector);
+                trace<<'\t'<<sector<<'\t'<<local.money<<'\t'<<local.industry<<'\t'<<nation.support_sector
+                     <<'\t'<<nation.support_grant.money<<'\t'<<nation.support_grant.industry
+                     <<'\t'<<(cell.unit ? cell.unit->turns_isolated : 0)<<'\t'<<(cell.unit ? cell.unit->supply_cost : -1)
+                     <<'\t'<<(cell.unit ? cell.unit->industrial_replacements : 0)<<'\n';
+            } else if (op == "diplomacy") {
+                int a = -1, b = -1;
+                std::string st_name;
+                require(bool(words >> a >> b >> st_name), "Expected diplomacy A B STATUS [EXPIRES_ROUND]");
+                std::string maybe_exp;
+                int exp_round = 0;
+                if (words >> maybe_exp) {
+                    std::size_t parsed = 0;
+                    exp_round = std::stoi(maybe_exp, &parsed);
+                    require(parsed == maybe_exp.size(), "Invalid diplomacy expiry round");
+                } else {
+                    words.clear();
+                }
+                DiplomaticStatus st = DiplomaticStatus::neutral;
+                if (st_name == "war") st = DiplomaticStatus::war;
+                else if (st_name == "allied") st = DiplomaticStatus::allied;
+                else if (st_name == "military_access") st = DiplomaticStatus::military_access;
+                else if (st_name == "neutral") st = DiplomaticStatus::neutral;
+                else if (st_name == "truce") st = DiplomaticStatus::truce;
+                else throw std::runtime_error("Unknown diplomatic status");
+                require(apply_diplomatic_change(game.position, defs, &game.ai, a, b, st, game.battle.round,
+                                                "scene_directive", exp_round),
+                        "Diplomatic change rejected");
+            } else if (op == "aid") {
+                int donor = -1, rec = -1, money = 0, ind = 0;
+                require(bool(words >> donor >> rec >> money >> ind), "Expected aid DONOR RECIPIENT MONEY INDUSTRY [DURATION]");
+                std::string maybe_dur;
+                int duration = 1;
+                if (words >> maybe_dur) {
+                    std::size_t parsed = 0;
+                    duration = std::stoi(maybe_dur, &parsed);
+                    require(parsed == maybe_dur.size(), "Invalid diplomatic aid duration");
+                } else {
+                    words.clear();
+                }
+                require(grant_diplomatic_aid(game.position, donor, rec, ResourceAmounts{money, ind, 0},
+                                             game.battle.round, duration, "scene_aid"),
+                        "Diplomatic aid rejected");
             } else {
                 int source,argument;
                 require(bool(words>>source>>argument),"Expected a player command and two integers");
@@ -499,6 +818,57 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
         } catch(const std::exception& error) {
             throw std::runtime_error(script.string()+":"+std::to_string(line_number)+" "+line+": "+error.what());
         }
+    }
+    {
+        std::ofstream doc_out(output / "doctrines.tsv");
+        doc_out.exceptions(std::ios::failbit | std::ios::badbit);
+        doc_out << "country\tname\tgroup\tdoctrine\tstrategic_bias_sector\tresources_money\tresources_industry\n";
+        for (const auto& [cid, nation] : game.position.countries) {
+            doc_out << cid << '\t' << (nation.name.empty() ? nation.army_country_name : nation.name) << '\t'
+                    << nation.relationship_group << '\t' << opening_doctrine_name(nation.opening_doctrine) << '\t'
+                    << nation.strategic_bias_sector << '\t' << nation.resources.money << '\t'
+                    << nation.resources.industry << '\n';
+        }
+        std::ofstream dip_out(output / "diplomacy-events.tsv");
+        dip_out.exceptions(std::ios::failbit | std::ios::badbit);
+        dip_out << "round\tactor_a\tactor_b\told_status\tnew_status\taid_money\taid_industry\treason\n";
+        for (const auto& ev : game.position.diplomatic_events) {
+            dip_out << ev.round << '\t' << ev.actor_a << '\t' << ev.actor_b << '\t'
+                    << diplomatic_status_name(ev.old_status) << '\t' << diplomatic_status_name(ev.new_status) << '\t'
+                    << ev.aid_transferred.money << '\t' << ev.aid_transferred.industry << '\t' << ev.reason << '\n';
+        }
+        std::ofstream hon_out(output / "honors.tsv");
+        hon_out.exceptions(std::ios::failbit | std::ios::badbit);
+        hon_out << "round\tcountry\tcountry_name\tcommander_id\taward_id\ttitle\tprovenance\tsource_note\tfact_summary\n";
+        for (const auto& h : game.position.national_honors) {
+            const std::string cname = game.position.countries.contains(h.country)
+                ? (game.position.countries.at(h.country).name.empty()
+                       ? game.position.countries.at(h.country).army_country_name
+                       : game.position.countries.at(h.country).name)
+                : "";
+            hon_out << h.round_awarded << '\t' << h.country << '\t' << cname << '\t' << h.commander_id << '\t'
+                    << h.award_id << '\t' << h.title << '\t'
+                    << (h.provenance == HonorProvenance::historical ? "historical" : "game_original") << '\t'
+                    << h.source_note << '\t' << h.fact_summary << '\n';
+        }
+        std::ofstream heg_out(output / "hegemony.tsv");
+        heg_out.exceptions(std::ios::failbit | std::ios::badbit);
+        heg_out << "round\tentry_mode\tcontrolled\ttotal\thold_current\thold_required\tachieved\tachieved_round\tcontinuing\treward_settled\tplayer_won\thonors_count\n";
+        const char* entry_label =
+            game.battle.entry_mode == ConquestEntryMode::hegemony_objectives ? "hegemony_objectives"
+            : game.battle.entry_mode == ConquestEntryMode::global_conquest ? "global_conquest"
+                                                                           : "classic";
+        const auto prog = evaluate_hegemony_progress(game.position, game.battle);
+        const int laurel_count = static_cast<int>(std::count_if(
+            game.position.national_honors.begin(), game.position.national_honors.end(),
+            [&](const NationalHonorAward& h) { return h.country == seat && h.award_id == "orig_hegemony_laurel"; }));
+        heg_out << game.battle.round << '\t' << entry_label << '\t' << prog.controlled << '\t' << prog.total << '\t'
+                << prog.hold_current << '\t' << prog.hold_required << '\t'
+                << (game.battle.hegemony.achieved ? 1 : 0) << '\t' << game.battle.hegemony.achieved_round << '\t'
+                << (game.battle.hegemony.continuing_after_victory ? 1 : 0) << '\t'
+                << (game.battle.hegemony.reward_settled ? 1 : 0) << '\t'
+                << (game.battle.player_won ? (*game.battle.player_won ? 1 : 0) : -1) << '\t'
+                << laurel_count << '\n';
     }
 }
 
@@ -521,17 +891,76 @@ int main(int argc, char **argv) {
             tools::write_checkpoint(output/"checkpoint.ew4save",source.state,catalog.definitions,camera,source.generation);
             return 0;
         }
+        if (mode == "make-hegemony-checkpoint") {
+            require(argc == 6, "make-hegemony-checkpoint ASSETS SEAT SEED OUTPUT.ew4save");
+            const int seat = std::stoi(argv[3]);
+            const auto seed = static_cast<std::uint32_t>(std::stoull(argv[4]));
+            auto game = start_duel(assets, catalog, content::theater_conquest_file, seat, seed, BattleRuleset::steady, false);
+            require(game.battle.entry_mode == ConquestEntryMode::hegemony_objectives &&
+                    !game.battle.hegemony.required_tiles.empty(),
+                    "Expected hegemony objectives on world1805-theater.btl");
+            const auto& nation = game.position.countries.at(seat);
+            const auto* inf_profile = find_army(catalog.definitions, nation.army_country_name, 0, 0);
+            const auto* ship_profile = find_army(catalog.definitions, nation.army_country_name, 14, 0);
+            require(inf_profile != nullptr, "Missing infantry definition for hegemony checkpoint garrison");
+            const int focus_tile = game.battle.hegemony.required_tiles.back();
+            for (const int obj_tile : game.battle.hegemony.required_tiles) {
+                const auto existing_owner = game.position.tiles.at(obj_tile).country;
+                if (existing_owner != seat) {
+                    auto& cur_obj = game.position.tiles.at(obj_tile);
+                    if (cur_obj.unit && (!cur_obj.unit->commander || !cur_obj.unit->commander->headquarters_owned)) {
+                        cur_obj.unit.reset();
+                    }
+                    for (int tid = 0; tid < game.position.grid.tile_count(); ++tid) {
+                        if (tid == obj_tile || game.position.grid.distance(tid, obj_tile) > 2) continue;
+                        auto& near_tile = game.position.tiles.at(tid);
+                        if (near_tile.unit && near_tile.country != seat) {
+                            near_tile.unit->strength = std::min(near_tile.unit->strength, 10);
+                        }
+                    }
+                    change_territory_owner(game.position, obj_tile, seat);
+                }
+                auto& obj_cell = game.position.tiles.at(obj_tile);
+                if (!obj_cell.unit) {
+                    const bool is_sea = obj_cell.terrain_id == 1 && obj_cell.construction && obj_cell.construction->type == 3;
+                    const auto* profile = (is_sea && ship_profile) ? ship_profile : inf_profile;
+                    CombatUnitSnapshot garrison{};
+                    garrison.definition_index = profile->definition_index;
+                    garrison.strength = 220;
+                    garrison.maximum_strength = 220;
+                    garrison.morale = 1;
+                    garrison.command_sector = site_sector(game.position, obj_tile);
+                    garrison.identity = game.position.next_unit_identity++;
+                    obj_cell.unit = garrison;
+                }
+            }
+            game.battle.hegemony.hold_rounds_current = std::max(0, game.battle.hegemony.hold_rounds_required - 1);
+            game.battle.hegemony.last_checked_round = std::max(1, game.battle.round);
+            persistence::validate_game_state(game, catalog.definitions);
+            const fs::path out_path(argv[5]);
+            if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
+            tools::write_checkpoint(out_path, game, catalog.definitions, camera_at(game.position.grid, focus_tile), 1);
+            return 0;
+        }
         if (mode=="world-scene") {
-            require(argc==7,"world-scene ASSETS SEAT SEED COMMANDS OUTPUT");
+            require(argc==7 || argc==8 || (argc==9 && std::string_view(argv[8])=="domination"),
+                    "world-scene ASSETS SEAT SEED COMMANDS OUTPUT [WORLD-SCENARIO [domination]]");
+            const std::string scenario = argc>=8 ? argv[7] : content::world_conquest_file;
+            const bool domination = argc==9 && std::string_view(argv[8])=="domination";
+            require(content::world_scenario(scenario),"Expected a world scenario");
             const auto seat=std::stoi(argv[3]);
-            auto game=start_duel(assets,catalog,content::world_conquest_file,seat,std::stoul(argv[4]),BattleRuleset::steady,false);
+            auto game=start_duel(assets,catalog,scenario,seat,std::stoul(argv[4]),BattleRuleset::steady,domination);
             replay_world_scene(std::move(game),catalog,seat,argv[5],argv[6]);
             return 0;
         }
         if (mode=="resume-world-scene") {
             require(argc==6,"resume-world-scene ASSETS SAVED-GAME COMMANDS OUTPUT");
             auto game=persistence::decode_game_save(tools::read_file(argv[3]),text(assets/"content-id.txt"),catalog.definitions).state;
-            int seat=game.turn.current_country;
+            int seat = -1;
+            for (const auto& [cid, nation] : game.position.countries) {
+                if (!nation.ai_controlled) { seat = cid; break; }
+            }
+            if (seat < 0) seat = game.turn.current_country;
             require(!game.battle.command_centers.empty() && !game.position.countries.at(seat).ai_controlled,
                     "Expected a world player checkpoint before a command");
             replay_world_scene(std::move(game),catalog,seat,argv[4],argv[5]);
@@ -543,9 +972,29 @@ int main(int argc, char **argv) {
             profile_world(saved.state,catalog.definitions,std::stoi(argv[4]),std::stoi(argv[5]));
             return 0;
         }
+        if (mode == "joint-trace") {
+            require(argc >= 6 && argc <= 8,
+                    "joint-trace ASSETS SAVED-GAME COUNTRY OUTPUT-TSV [MAX-CANDIDATES [NODE-BUDGET]]");
+            const auto saved = persistence::decode_game_save(tools::read_file(argv[3]), text(assets / "content-id.txt"),
+                                                             catalog.definitions);
+            const int target_country = std::stoi(argv[4]);
+            JointSearchConfig cfg{};
+            if (argc >= 7) cfg.max_candidates = std::stoi(argv[6]);
+            if (argc >= 8) cfg.max_node_budget = std::stoi(argv[7]);
+            const auto eval = evaluate_theater_joint_tree(saved.state.position, catalog.definitions, saved.state.battle,
+                                                          target_country, cfg);
+            const fs::path out_path(argv[5]);
+            if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
+            std::ofstream out(out_path);
+            require(bool(out), "Cannot open joint-trace output");
+            write_joint_header(out);
+            write_joint_trace_rows(out, saved.state.position, eval, "snapshot_eval");
+            return 0;
+        }
         if (mode == "compare-world-saves") {
             const bool camera_copy=argc==6 && std::string_view(argv[5])=="--camera-copy";
-            require(argc == 5 || camera_copy,"compare-world-saves assets before.ew4save after.ew4save [--camera-copy]");
+            const bool same_checkpoint = argc == 6 && std::string_view(argv[5]) == "--same-checkpoint";
+            require(argc == 5 || camera_copy || same_checkpoint,"compare-world-saves assets before.ew4save after.ew4save [--camera-copy|--same-checkpoint]");
             const auto pack = text(assets/"content-id.txt");
             const auto before = persistence::decode_game_save(tools::read_file(argv[3]),pack,catalog.definitions);
             const auto after = persistence::decode_game_save(tools::read_file(argv[4]),pack,catalog.definitions);
@@ -553,6 +1002,9 @@ int main(int argc, char **argv) {
                 require(after.generation==before.generation && after.viewport &&
                         after.viewport->scale==(before.viewport ? before.viewport->scale : 1),
                         "Camera copy lost its generation, viewport or zoom");
+            } else if (same_checkpoint) {
+                require(after.generation == before.generation && before.viewport == after.viewport,
+                        "Replay checkpoints have different generations or cameras");
             } else require(after.generation > before.generation,"Expected a newly written resume generation");
             require(before.state == after.state,"World state, pending command or random stream changed on resume");
             std::cout << "Restored board, resources, theater orders, command queue and both random streams match\n";
@@ -708,7 +1160,7 @@ int main(int argc, char **argv) {
                 for (int tick = 0; !game.battle.player_won && game.turn.prompt == TurnPrompt::none; ++tick) {
                     require(tick < 10000, "Replay AI did not reach a player or prompt");
                     if (runtime::present_country_elimination(game) ||
-                        !game.position.countries.at(game.turn.current_country).ai_controlled) break;
+                        !computer_turn(game.position, game.turn.current_country)) break;
                     computer_step(game, defs, policy);
                 }
             };
@@ -730,7 +1182,7 @@ int main(int argc, char **argv) {
                     acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
                 } else {
                     require(!game.battle.player_won && game.turn.prompt == TurnPrompt::none &&
-                            !game.position.countries.at(country).ai_controlled,
+                            !computer_turn(game.position, country),
                             "Trace action requires an active human turn");
                     require(bool(row >> action.source >> action.target >> action.card >> action.offer),
                             "Trace action lacks arguments");
@@ -752,7 +1204,8 @@ int main(int argc, char **argv) {
             const auto actual = open_career(argv[4]);
             require(actual.battle.has_value(), "Continuation requires a saved battle");
             if (mode == "verify-prefix")
-                advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random);
+                advance_battle_turn(game.position, defs, game.battle, game.turn, game.battle_random,
+                                    &game.strategy_random);
             else {
                 // Match cold initialization and nativeResume for older careers:
                 // academy initialization also consumes the shared random stream.
@@ -780,7 +1233,7 @@ int main(int argc, char **argv) {
                     return 0;
                 }
                 if (game.battle.player_won || game.turn.prompt != TurnPrompt::none ||
-                    !game.position.countries.at(game.turn.current_country).ai_controlled) break;
+                    !computer_turn(game.position, game.turn.current_country)) break;
                 computer_step(game, defs, policy);
             }
             auto expected_profile = career;
@@ -799,7 +1252,8 @@ int main(int argc, char **argv) {
                       << " headquarters=" << (game.headquarters == actual.battle->headquarters)
                       << " ai=" << (game.ai == actual.battle->ai)
                       << " battle_rng=" << (game.battle_random.state() == actual.battle->battle_random.state())
-                      << " platform_rng=" << (game.platform_random.state() == actual.battle->platform_random.state()) << '\n';
+                      << " platform_rng=" << (game.platform_random.state() == actual.battle->platform_random.state())
+                      << " strategy_rng=" << (game.strategy_random.state() == actual.battle->strategy_random.state()) << '\n';
             throw std::runtime_error("Career is not the expected AI continuation");
         }
         if (mode == "inspect") {
@@ -819,7 +1273,7 @@ int main(int argc, char **argv) {
         }
         if (mode == "advise") {
             require(!game.battle.player_won && game.turn.prompt == TurnPrompt::none &&
-                    !game.position.countries.at(game.turn.current_country).ai_controlled,
+                    !computer_turn(game.position, game.turn.current_country),
                     "Advice requires an active human turn without a prompt");
             for (int i = 4; i < argc; ++i) ignored.insert(std::stoi(argv[i]));
             const auto advice = advise(game, defs, ignored);
@@ -871,7 +1325,7 @@ int main(int argc, char **argv) {
             }
             if (game.battle.player_won || game.battle.round > max_round) break;
             if (game.turn.prompt == TurnPrompt::round_notice &&
-                !game.position.countries.at(game.turn.current_country).ai_controlled &&
+                !computer_turn(game.position, game.turn.current_country) &&
                 previous_player_round != game.battle.round) {
                 previous_player_round = game.battle.round;
                 if (every_round_checkpoint) save("player-round-" + std::to_string(previous_player_round));
@@ -881,7 +1335,7 @@ int main(int argc, char **argv) {
                 acknowledge_turn_prompt(game.position, defs, game.battle, game.turn, game.battle_random);
             } else if (runtime::present_country_elimination(game)) {
                 trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << "\telimination\n";
-            } else if (!game.position.countries.at(game.turn.current_country).ai_controlled) {
+            } else if (!computer_turn(game.position, game.turn.current_country)) {
                 const auto advice = passive_player ? Advice{} :
                     advise(game, defs, ignored, advisor_random ? &*advisor_random : nullptr);
                 trace << step << '\t' << game.battle.round << '\t' << game.turn.current_country << '\t'

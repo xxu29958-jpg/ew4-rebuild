@@ -66,6 +66,7 @@ float commander_income_multiplier(const CombatUnitSnapshot& unit, const CombatDe
 
 ResourceAmounts tile_income(const CombatTileSnapshot& tile, const CombatDefinitions& definitions) {
     ResourceAmounts result{};
+    if (tile.industry_disrupted) return result;
     if (tile.construction) {
         const auto& building = *tile.construction;
         const auto& levels = definitions.construction_income.at(building.type);
@@ -117,6 +118,114 @@ int country_food_consumption(const CombatSnapshot& position, const CombatDefinit
     return total;
 }
 
+void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& definitions, int country,
+                             ResourceAmounts credited, bool opening) {
+    auto& nation = board.countries.at(country);
+    std::map<int,ResourceAmounts> weights;
+    std::map<int,int> need;
+    ResourceAmounts total{};
+    for (int id : nation.territory_order) {
+        const auto& tile = board.tiles[id];
+        if (tile.construction && tile.construction->type != 255) {
+            auto& local = weights[board.geographic_sectors.at(id)];
+            const auto income = tile_income(tile,definitions);
+            local.money += income.money;
+            local.industry += income.industry;
+            total.money += income.money;
+            total.industry += income.industry;
+        }
+        if (!tile.unit) continue;
+        const auto& unit = *tile.unit;
+        const auto& army = definitions.armies.at(unit.definition_index);
+        need[unit.command_sector] += 1 + (unit.maximum_strength - unit.strength) / 10;
+        if (opening) {
+            const int weight = std::max(1, army.consumption);
+            auto& local = weights[unit.command_sector];
+            local.money += weight;
+            local.industry += weight;
+            total.money += weight;
+            total.industry += weight;
+        }
+    }
+    // The following amounts are claims on the one credited national balance.
+    // Tax and rounding remainders stay in the national reserve.
+    ResourceAmounts reserve = nation.resources;
+    for (const auto& [sector,weight] : weights) {
+        auto& local = nation.sector_budgets[sector];
+        if (total.money) local.money += int(3LL * credited.money * weight.money / (4LL * total.money));
+        if (total.industry) local.industry += int(3LL * credited.industry * weight.industry / (4LL * total.industry));
+    }
+    for (const auto& [sector,local] : nation.sector_budgets) {
+        reserve.money -= local.money;
+        reserve.industry -= local.industry;
+    }
+    if (reserve.money < 0 || reserve.industry < 0) throw std::logic_error("Theater claims exceed national balance");
+    nation.support_sector = -1;
+    nation.support_grant = {};
+    int best = 0;
+    for (const auto& [sector,pressure] : need) {
+        const auto funds = sector_funds(board,country,sector);
+        int directive_bonus = nation.front.sector == sector ? 5 : 0;
+        if (const auto found = nation.theater_directives.find(sector); found != nation.theater_directives.end()) {
+            directive_bonus = found->second.priority / 12 + (found->second.mission == FrontMission::defend ? 6 : 2);
+        }
+        const int value = pressure + directive_bonus - funds.industry / 8;
+        if (value > best) { best = value; nation.support_sector = sector; }
+    }
+    if (nation.support_sector >= 0) {
+        auto& recipient = nation.sector_budgets[nation.support_sector];
+        nation.support_grant.money = std::min(reserve.money, 12 + best);
+        nation.support_grant.industry = std::min(reserve.industry, 3 + best / 2);
+        recipient.money += nation.support_grant.money;
+        recipient.industry += nation.support_grant.industry;
+        reserve.money -= nation.support_grant.money;
+        reserve.industry -= nation.support_grant.industry;
+    }
+    if (!opening) {
+        // Retain a bounded diplomatic/contingency national reserve; disburse surplus idle treasury into active sectors
+        // and directive floors so long campaigns fund multi-theater recruitment instead of hoarding gold.
+        const int keep_money = std::min(reserve.money, 140);
+        const int keep_industry = std::min(reserve.industry, 45);
+        int extra_money = std::max(0, reserve.money - keep_money);
+        int extra_industry = std::max(0, reserve.industry - keep_industry);
+        for (const auto& [sector, dir] : nation.theater_directives) {
+            if (!nation.ai_controlled && sector == board.player_sector) continue;
+            auto& local = nation.sector_budgets[sector];
+            if (local.money < dir.budget_floor.money && extra_money > 0) {
+                const int grant_m = std::min(extra_money, dir.budget_floor.money - local.money);
+                local.money += grant_m;
+                extra_money -= grant_m;
+            }
+            if (local.industry < dir.budget_floor.industry && extra_industry > 0) {
+                const int grant_i = std::min(extra_industry, dir.budget_floor.industry - local.industry);
+                local.industry += grant_i;
+                extra_industry -= grant_i;
+            }
+        }
+        if ((extra_money > 0 || extra_industry > 0) && !need.empty()) {
+            std::int64_t total_need = 0;
+            for (const auto& [sector, n] : need) {
+                (void)sector;
+                total_need += std::max(1, n);
+            }
+            if (total_need > 0) {
+                const int pool_m = extra_money;
+                const int pool_i = extra_industry;
+                for (const auto& [sector, n] : need) {
+                    const int w = std::max(1, n);
+                    auto& local = nation.sector_budgets[sector];
+                    const int dm = std::min(extra_money, static_cast<int>(1LL * pool_m * w / total_need));
+                    const int di = std::min(extra_industry, static_cast<int>(1LL * pool_i * w / total_need));
+                    local.money += dm;
+                    local.industry += di;
+                    extra_money -= dm;
+                    extra_industry -= di;
+                }
+            }
+        }
+    }
+}
+
 CountryTurnStart begin_country_turn(CombatSnapshot& position, const CombatDefinitions& definitions, int country_id, int round) {
     validate_territory_order(position);
     auto next = position;
@@ -127,10 +236,16 @@ CountryTurnStart begin_country_turn(CombatSnapshot& position, const CombatDefini
     country.turn_flag78 = false;
     if (!next.depots.empty() || !next.consignments.empty()) settle_field_supply(next,definitions,country_id,round);
     if (round > 1) {
+        const auto before_income = country.resources;
         result.income = country_income(next,definitions,country_id);
         country.resources.money = adjust_resource_balance(country.resources.money,result.income.money);
         country.resources.industry = adjust_resource_balance(country.resources.industry,result.income.industry);
         country.resources.food = adjust_resource_balance(country.resources.food,result.income.food);
+        if (next.city_industry) {
+            const ResourceAmounts credited{country.resources.money - before_income.money,
+                country.resources.industry - before_income.industry, 0};
+            allocate_theater_income(next,definitions,country_id,credited,false);
+        }
         result.food_consumed = country_food_consumption(next,definitions,country_id);
         const int food_before = country.resources.food;
         consume_food(country,result.food_consumed);
@@ -164,7 +279,11 @@ void finish_country_turn(CombatSnapshot& position, const CombatDefinitions& defi
     auto next = position;
     auto next_random = random;
     auto& country = next.countries.at(country_id);
-    for (int id : country.territory_order) finish_tile_turn(next,definitions,id,next_random);
+    if (next.city_industry) settle_theater_support(next,definitions,country_id);
+    for (int id : country.territory_order) {
+        finish_tile_turn(next,definitions,id,next_random);
+        next.tiles.at(id).industry_disrupted = false;
+    }
     for (auto& cooldown : country.card_cooldowns) if (cooldown > 0) --cooldown;
     country.turn_started = false;
     position = std::move(next);

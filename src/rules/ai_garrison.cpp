@@ -35,12 +35,12 @@ namespace {
 bool enemy_can_enter(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile) {
     const auto& stronghold = position.tiles.at(tile);
     if (!stronghold.country) return false;
-    const int group = group_of(position, stronghold);
+    const int owner_country = *stronghold.country;
     const auto neighbors = position.grid.neighbors(tile);
     for (int edge = 0; edge < 6; ++edge) {
         if (neighbors[edge] < 0) continue;
         const auto& neighbor = position.tiles[neighbors[edge]];
-        if (!neighbor.unit || !hostile(group, group_of(position, neighbor))) continue;
+        if (!neighbor.unit || !neighbor.country || !countries_hostile(position, owner_country, *neighbor.country)) continue;
         const auto& unit = *neighbor.unit;
         const auto type = definitions.armies.at(unit.definition_index).category;
         if (type == ArmyCategory::fort) continue;
@@ -78,7 +78,8 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
     int best = 0;
     for (int tile : position.countries.at(country).territory_order) {
         const auto& site = position.tiles[tile];
-        if (tile == target || !site.unit || site.terrain_id == 1) continue;
+        if (tile == target || !site.unit || site.terrain_id == 1 ||
+            (must_arrive_now && !commands_unit(position, country, tile))) continue;
         const auto& unit = *site.unit;
         if (assigned_reserve && assigned_reserve != unit.identity) continue;
         const auto category = definitions.armies.at(unit.definition_index).category;

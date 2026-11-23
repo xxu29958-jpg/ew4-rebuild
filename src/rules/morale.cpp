@@ -1,4 +1,5 @@
 #include "rules/morale.hpp"
+#include "rules/ai_allegiance.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -84,15 +85,22 @@ bool set_morale_situation(CombatUnitSnapshot& unit, const CombatDefinitions& def
 bool has_opposed_enemies(const CombatSnapshot& position, std::int32_t id) {
     const auto& source = checked_tile(position, id);
     if (!source.country) return false;
+    const int src_country = *source.country;
     const auto source_group = group(position, source);
     const auto neighbors = position.grid.neighbors(id);
+    const bool use_dip = uses_theater_diplomacy(position);
+    auto is_enemy = [&](const CombatTileSnapshot& t) {
+        if (!t.unit) return false;
+        if (use_dip) return t.country && countries_hostile(position, src_country, *t.country);
+        return group(position, t) != source_group;
+    };
     for (std::size_t direction = 0; direction < 3; ++direction) {
         const auto first = neighbors[direction];
         const auto opposite = neighbors[direction + 3];
         if (first < 0 || opposite < 0) continue;
         const auto& left = position.tiles.at(static_cast<std::size_t>(first));
         const auto& right = position.tiles.at(static_cast<std::size_t>(opposite));
-        if (left.unit && right.unit && group(position, left) != source_group && group(position, right) != source_group) {
+        if (is_enemy(left) && is_enemy(right)) {
             return true;
         }
     }

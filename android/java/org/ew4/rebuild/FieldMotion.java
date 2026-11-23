@@ -62,6 +62,7 @@ final class FieldMotion {
         final Track track;
         final int flight;
         final boolean hit, broadside;
+        final float recoil;
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         final long sequence;
         boolean displayed, arrived;
@@ -71,6 +72,7 @@ final class FieldMotion {
             flight=data.getInt("flight");
             hit=data.getBoolean("hit");
             broadside=data.getBoolean("broadside");
+            recoil=(float)data.optDouble("recoil", 1.0);
         }
         long drawableTime(long elapsed,long launch) {
             if (!displayed) return Math.min(elapsed,launch+Math.max(1,flight/2));

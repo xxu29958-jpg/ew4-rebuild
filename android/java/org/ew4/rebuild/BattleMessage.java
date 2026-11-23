@@ -25,7 +25,20 @@ final class BattleMessage extends Dialog {
   }
 
   static String mission(JSONObject state) {
+    String entryMode = state.optString("entryMode", "classic");
+    JSONObject hegemony = state.optJSONObject("hegemony");
     JSONObject report = state.optJSONObject("battleReport");
+    if ("hegemony".equals(entryMode) && hegemony != null) {
+      if (hegemony.optBoolean("continuing")) {
+        int enemies = report != null ? report.optInt("enemyCountries", 0) : 0;
+        return "霸权已达成 · 继续全球征服（剩余敌对 " + enemies + " 国）";
+      }
+      return "霸权目标 · 要地 " + hegemony.optInt("controlled") + "/" + hegemony.optInt("total")
+          + " · 连续控制 " + hegemony.optInt("holdCurrent") + "/" + hegemony.optInt("holdRequired") + " 回合";
+    }
+    if ("global_conquest".equals(entryMode) && report != null && report.has("enemyCountries")) {
+      return "全球征服 · 剩余敌对国家 " + report.optInt("enemyCountries") + " 国";
+    }
     if (report == null || !report.has("enemyCountries")) return "";
     if (report.optInt("mode") == 3 || report.optInt("victoryMode") != 0)
       return "消灭敌对国家 · 剩余 " + report.optInt("enemyCountries") + " 国";

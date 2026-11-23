@@ -5,6 +5,8 @@
 #include "rules/damage.hpp"
 #include "rules/hex_grid.hpp"
 
+#include <compare>
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -101,6 +103,15 @@ struct CombatDefinitions {
 const ArmyProfile* find_army(const CombatDefinitions& definitions, std::string_view country,
                             int type, int grade);
 
+struct CommanderTraits {
+    std::int8_t risk_appetite = 0;      // -2 cautious .. +2 bold
+    std::int8_t concentration_bias = 0; // -2 broad-front .. +2 Schwerpunkt
+    std::int8_t reserve_threshold = 0;  // -2 early commitment .. +2 late reserve hold
+    std::int8_t retreat_threshold = 0;  // -2 stubborn hold .. +2 early preservation
+    std::string style_tag{};
+    bool operator==(const CommanderTraits&) const = default;
+};
+
 struct CommanderSnapshot {
     bool operator==(const CommanderSnapshot&) const = default;
     std::int32_t definition_id;
@@ -113,6 +124,7 @@ struct CommanderSnapshot {
     std::int32_t training = 0; // Original general +0x3c; purchased veteran training cap.
     std::int32_t rank_experience = 0; // Original general +0x18.
     std::int32_t nobility_experience = 0; // Original general +0x1c.
+    std::optional<CommanderTraits> traits{};
 };
 
 struct CombatUnitSnapshot {
@@ -152,6 +164,10 @@ struct CombatUnitSnapshot {
     // an unassigned synthetic/import object; production creators allocate it.
     std::uint64_t identity = 0;
     OrdnanceId equipment = OrdnanceId::none;
+    int command_sector = -1;
+    int turns_isolated = 0;
+    int supply_cost = -1;
+    int industrial_replacements = 0;
     // Retired version-10 action flags are consumed by the save codec.
 };
 
@@ -169,6 +185,84 @@ struct FrontOrder {
     std::uint64_t reserve_unit = 0;
     std::uint64_t expedition_transport = 0;
     std::uint64_t expedition_ship = 0;
+};
+struct TheaterDirective {
+    bool operator==(const TheaterDirective&) const = default;
+    int sector = -1;
+    FrontMission mission = FrontMission::advance;
+    int target = -1;
+    int priority = 0;
+    ResourceAmounts budget_floor{};
+    int committed_round = 0;
+    int reviewed_round = 0;
+    std::vector<std::uint64_t> assigned_reserves{};
+};
+
+enum class DiplomaticStatus : std::uint8_t { war = 0, allied = 1, military_access = 2, neutral = 3, truce = 4 };
+struct DiplomaticPairKey {
+    std::int32_t a = -1;
+    std::int32_t b = -1;
+    auto operator<=>(const DiplomaticPairKey&) const = default;
+};
+struct DiplomaticRelation {
+    DiplomaticStatus status = DiplomaticStatus::neutral;
+    std::int32_t since_round = 1;
+    std::int32_t expires_round = 0;
+    std::int32_t trust = 0; // -100..+100
+    ResourceAmounts aid_commitment{};
+    std::int32_t aid_donor = -1;
+    std::int32_t aid_recipient = -1;
+    std::int32_t aid_until_round = 0;
+    bool operator==(const DiplomaticRelation&) const = default;
+};
+struct DiplomaticEvent {
+    std::int32_t round = 0;
+    std::int32_t actor_a = -1;
+    std::int32_t actor_b = -1;
+    DiplomaticStatus old_status = DiplomaticStatus::neutral;
+    DiplomaticStatus new_status = DiplomaticStatus::neutral;
+    ResourceAmounts aid_transferred{};
+    std::string reason{};
+    bool operator==(const DiplomaticEvent&) const = default;
+};
+
+enum class MeritEventKind : std::uint8_t {
+    objective_captured = 0,
+    city_relieved = 1,
+    allied_support = 2,
+    force_preserved = 3,
+    major_victory = 4
+};
+enum class HonorProvenance : std::uint8_t { historical = 0, game_original = 1 };
+struct MeritEntry {
+    std::int32_t round = 0;
+    std::int32_t country = -1;
+    std::int32_t commander_id = -1;
+    std::uint64_t unit_identity = 0;
+    MeritEventKind kind = MeritEventKind::objective_captured;
+    std::int32_t target_tile = -1;
+    std::int32_t merit_points = 0;
+    std::string fact_key{};
+    bool operator==(const MeritEntry&) const = default;
+};
+struct NationalHonorAward {
+    std::string award_id{};
+    std::string title{};
+    HonorProvenance provenance = HonorProvenance::game_original;
+    std::string source_note{};
+    std::int32_t round_awarded = 0;
+    std::int32_t country = -1;
+    std::int32_t commander_id = -1;
+    std::string fact_summary{};
+    bool operator==(const NationalHonorAward&) const = default;
+};
+
+enum class OpeningDoctrine : std::uint8_t {
+    balanced = 0,
+    continental_push = 1,
+    defensive_depth = 2,
+    maritime_flank = 3,
+    coalition_support = 4
 };
 struct CombatCountrySnapshot {
     bool operator==(const CombatCountrySnapshot&) const = default;
@@ -214,7 +308,15 @@ struct CombatCountrySnapshot {
     // Actual food debited (after income and limited by stock) on the last turn start.
     std::optional<int> last_food_paid{};
     FrontOrder front{};
+    std::map<int, TheaterDirective> theater_directives{};
+    // Earmarked shares of the country's balance. Food upkeep is paid nationally.
+    std::map<int,ResourceAmounts> sector_budgets{};
+    int support_sector = -1;
+    ResourceAmounts support_grant{};
     std::array<std::uint8_t, reform_tracks.size()> reforms{};
+    OpeningDoctrine opening_doctrine = OpeningDoctrine::balanced;
+    std::int32_t doctrine_committed_round = 0;
+    std::int32_t strategic_bias_sector = -1;
     int reform_level(ReformTrack track) const { return reforms.at(static_cast<std::size_t>(track)); }
 };
 struct ConstructionSnapshot {
@@ -242,6 +344,7 @@ struct CombatTileSnapshot {
     std::array<std::uint8_t, 3> bridge_edges{}; // Overlay bytes12..14.
     std::int32_t objective = 0; // Overlay byte10; blocks incidental expansion.
     std::int32_t capture_event = -1; // Overlay signed byte11.
+    bool industry_disrupted = false;
 };
 
 // Value representation of the authoritative position. Query functions receive
@@ -272,7 +375,23 @@ struct CombatSnapshot {
     std::map<int,Arsenal> depots{};
     std::vector<Consignment> consignments{};
     BattleRuleset ruleset = BattleRuleset::classic;
+    int player_sector = -1;
+    std::vector<std::uint8_t> geographic_sectors{};
+    bool delegated_turn = false;
+    bool city_industry = false;
+    std::map<DiplomaticPairKey, DiplomaticRelation> diplomacy{};
+    std::vector<DiplomaticEvent> diplomatic_events{};
+    std::vector<MeritEntry> merit_ledger{};
+    std::vector<NationalHonorAward> national_honors{};
 };
+
+int site_sector(const CombatSnapshot& board, int tile);
+ResourceAmounts sector_funds(const CombatSnapshot& board, int country, int sector);
+void book_sector_transaction(CombatSnapshot& board, int country, int sector, ResourceAmounts before);
+bool computer_turn(const CombatSnapshot& board, int country);
+bool commands_sector(const CombatSnapshot& board, int country, int sector);
+bool commands_unit(const CombatSnapshot& board, int country, int tile);
+bool commands_site(const CombatSnapshot& board, int country, int tile);
 
 std::uint64_t allocate_unit_identity(CombatSnapshot& position);
 

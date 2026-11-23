@@ -63,6 +63,55 @@ class FocalProjection:
         self.lat_v_asc = [c / tot_lat for c in self.lat_cum]
         self.lat_xs = lat_xs
 
+    @classmethod
+    def theater_1805(cls):
+        # Widen key contested tactical corridors across disjoint intervals while keeping
+        # all global anchor tiles (Paris, NED, Upper Danube, Trafalgar, Haiti, Mauritius) fixed.
+        projection = cls(campaign=True)
+        lon_strips = (
+            ((-5.6, -5.6), (-3.8, -4.5), (-0.4, 0.3), (1.7, 1.7)),         # Iberia / Pyrenees
+            ((5.0, 5.0), (9.0, 7.0), (18.0, 20.0), (26.0, 26.0)),         # Upper Danube
+            ((29.5, 29.5), (41.0, 44.5), (58.0, 58.0)),                   # E. Europe / Anatolia / Levant
+            ((95.0, 95.0), (101.0, 99.5), (121.6, 123.5), (126.5, 126.5)),  # China Plains & Coast (Yellow Sea return)
+        )
+        lon_table = projection.lon_u.copy()
+        for i, longitude in enumerate(projection.lon_xs):
+            for strip in lon_strips:
+                matched = False
+                for (west, left), (east, right) in zip(strip, strip[1:]):
+                    if west <= longitude <= east:
+                        fraction = (longitude - west) / (east - west)
+                        lon_table[i] = projection.lon_to_u(left + fraction * (right - left))
+                        matched = True
+                        break
+                if matched:
+                    break
+        if any(a > b for a, b in zip(lon_table, lon_table[1:])):
+            raise ValueError("Non-monotonic theater_1805 longitude projection")
+        projection.lon_u = lon_table
+
+        lat_strips = (
+            ((20.0, 20.0), (23.0, 22.3), (28.2, 29.0), (30.5, 30.5)),     # S. China / Egypt / Persian Gulf
+            ((41.6, 41.6), (43.0, 42.5), (45.2, 45.4), (45.8, 45.8)),     # Po Valley / Apennines / Balkans
+        )
+        lat_table = projection.lat_v_asc.copy()
+        for i, latitude in enumerate(projection.lat_xs):
+            for strip in lat_strips:
+                matched = False
+                for (south, lo), (north, hi) in zip(strip, strip[1:]):
+                    if south <= latitude <= north:
+                        fraction = (latitude - south) / (north - south)
+                        # lat_v_asc is ascending (-55 -> 0.0, +71 -> 1.0), inverse of lat_to_v.
+                        lat_table[i] = 1.0 - projection.lat_to_v(lo + fraction * (hi - lo))
+                        matched = True
+                        break
+                if matched:
+                    break
+        if any(a > b for a, b in zip(lat_table, lat_table[1:])):
+            raise ValueError("Non-monotonic theater_1805 latitude projection")
+        projection.lat_v_asc = lat_table
+        return projection
+
     def lon_to_u(self, lon: float) -> float:
         lon_w = ((lon + 180.0) % 360.0) - 180.0
         t = (lon_w + 180.0) / 360.0 * self.steps

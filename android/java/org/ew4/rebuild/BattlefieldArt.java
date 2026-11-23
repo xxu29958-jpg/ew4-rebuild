@@ -85,7 +85,7 @@ final class BattlefieldArt {
     private final OriginalArt originalArt;
     private final FieldIllustrations illustrations;
     final CampaignPrint campaignPrint;
-    private final HistoricalSettlementArt settlementArt;
+    private final HistoricalSettlementArt settlementArt, theaterSettlementArt;
     private boolean originalEnabled;
 
     BattlefieldArt(android.content.Context context) throws IOException, JSONException {
@@ -99,6 +99,8 @@ final class BattlefieldArt {
         campaignPrint = new CampaignPrint(assets);
         JSONObject artSites = catalog.getJSONObject("settlementArt").optJSONObject(WorldConquestMenu.SCENARIO);
         settlementArt = new HistoricalSettlementArt(context,artSites == null ? new JSONObject() : artSites);
+        JSONObject theaterSites = catalog.getJSONObject("settlementArt").optJSONObject(WorldConquestMenu.THEATER);
+        theaterSettlementArt = theaterSites == null ? null : new HistoricalSettlementArt(context, theaterSites);
         try {
             originalArt = OriginalArt.optional(assets);
         } catch (Exception failure) {
@@ -168,7 +170,7 @@ final class BattlefieldArt {
     private static final int[] EDGE_X = {32,32,0,-32,-32,0,32};
     private static final int[] EDGE_Y = {-18,18,36,18,-18,-36,-18};
     void drawCrossings(Canvas canvas,int width,String session) throws JSONException, IOException {
-        JSONObject map=catalog.getJSONObject("maps").getJSONObject(Integer.toString(width));
+        JSONObject map=mapRecord(width);
         JSONArray cells=map.getJSONArray("cells");
         JSONObject crossings=catalog.getJSONObject("scenarioBridges").optJSONObject(scenario(session));
         Rect clip=canvas.getClipBounds();
@@ -204,17 +206,27 @@ final class BattlefieldArt {
 
     private BoardReliefTiles physicalMap;
 
+    private boolean theater;
+    void selectBoard(String session) {
+        boolean next = session.startsWith(WorldConquestMenu.THEATER + "-");
+        if (next != theater) physicalMap = null;
+        theater = next;
+    }
+    private JSONObject mapRecord(int width) throws JSONException {
+        return catalog.getJSONObject("maps").getJSONObject(theater ? WorldConquestMenu.THEATER : Integer.toString(width));
+    }
     private int reliefColumns;
     void drawLandscape(Canvas canvas,int columns) throws IOException {
         if (physicalMap == null || columns != reliefColumns) {
-            physicalMap = new BoardReliefTiles(assets,columns);
+            physicalMap = new BoardReliefTiles(assets,columns,theater);
             reliefColumns=columns;
         }
         physicalMap.draw(canvas);
     }
 
     boolean tacticalOcean(int width) throws JSONException {
-        return catalog.getJSONObject("maps").getJSONObject(Integer.toString(width)).getInt("id") == 1805;
+        int id = mapRecord(width).getInt("id");
+        return id == 1805 || id == 3205;
     }
     boolean originalUi(Canvas canvas, String name, RectF bounds, String state) throws IOException, JSONException {
         String resource = originalBinding("ui/" + name);
@@ -262,7 +274,7 @@ final class BattlefieldArt {
     JSONArray structureAnchor(int tile) throws IOException { return physicalMap.structureAnchor(tile); }
 
     void terrain(Canvas canvas, int id, int width) throws JSONException,IOException {
-        JSONArray cells = catalog.getJSONObject("maps").getJSONObject(Integer.toString(width)).getJSONArray("cells");
+        JSONArray cells = mapRecord(width).getJSONArray("cells");
         JSONArray cell=cells.getJSONArray(id);
         // Preserve the distinctive original cactus in arid terrain. Other vegetation
         // and ridges are printed with the coast mask from these same two map records.
@@ -565,7 +577,7 @@ final class BattlefieldArt {
                     int shoreX,int shoreY) throws JSONException,IOException {
         String style="";
         if (tacticalOcean(width)) {
-            JSONObject sites=catalog.getJSONObject("settlementArt").optJSONObject(WorldConquestMenu.SCENARIO);
+            JSONObject sites=catalog.getJSONObject("settlementArt").optJSONObject(scenario(session));
             if (sites!=null) style=sites.optString(Integer.toString(tile[0]));
         } else {
             JSONObject styles=catalog.getJSONObject("buildingStyles").optJSONObject(scenario(session));
@@ -597,8 +609,8 @@ final class BattlefieldArt {
         String site = areaNames(session).optString(Integer.toString(tile[0]));
         if (illustrations.landmark(canvas,site,tile[9],tile[10])) return;
         if (tile[9]==3) illustrations.harborTrees(canvas,site,tile[0]);
-        if (session.startsWith(WorldConquestMenu.SCENARIO + "-")
-                && settlementArt.draw(canvas,tile)) return;
+        if (WorldConquestMenu.isWorld(session)
+                && (theater ? theaterSettlementArt : settlementArt).draw(canvas,tile)) return;
         if (tile[21]>=0) {
             illustrations.capital(canvas,tile[21]);
             return;

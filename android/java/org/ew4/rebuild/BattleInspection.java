@@ -89,10 +89,24 @@ final class BattleInspection extends Dialog {
         } else {
             JSONObject unit = state.getJSONObject("unitInfo");
             int type = unit.getInt("type"), grade = unit.getInt("grade");
+            StringBuilder profileDesc = new StringBuilder();
+            JSONObject profile = unit.optJSONObject("commanderProfile");
+            if (profile != null) {
+                profileDesc.append(" 将风 ").append(profile.optString("styleTag"))
+                           .append(" 战功 ").append(profile.optInt("meritPoints"));
+                JSONArray honors = profile.optJSONArray("honors");
+                if (honors != null && honors.length() > 0) {
+                    profileDesc.append(" 勋章 ");
+                    for (int i = 0; i < honors.length(); ++i) {
+                        if (i > 0) profileDesc.append("、");
+                        profileDesc.append(honors.optString(i));
+                    }
+                }
+            }
             String description = "攻击 " + unit.getInt("attackMin") + "-" + unit.getInt("attackMax") +
                 " 编队 " + (grade + 1) + " 兵力上限 " + unit.getInt("maximumStrength") +
                 " 耗粮 " + unit.getInt("consumption") + " 射程 " + unit.getInt("range") +
-                " 基础移动 " + unit.getInt("movement");
+                " 基础移动 " + unit.getInt("movement") + profileDesc.toString();
             add(description, 2, 30, 325, 155, true, c -> drawUnit(c, unit, type, grade, WorldConquestMenu.isWorld(state.optString("session"))), null);
             JSONArray commander = unit.optJSONArray("commander");
             if (commander != null) {
@@ -141,7 +155,22 @@ final class BattleInspection extends Dialog {
         art.uiImage(c, "common_line_hor.png", new RectF(78, 50.5f, 243, 51.5f));
         frame(c, 2, 80, 323, 74);
         centered(c, "font_text_2", art.technologyName(type), 2, 81, 323, Color.rgb(100, 100, 100));
-        art.text(c, art.textLayout("font_text_1", art.unitDescription(type), 320), 4, 100, Color.DKGRAY);
+        String unitDesc = art.unitDescription(type);
+        JSONObject profile = unit.optJSONObject("commanderProfile");
+        if (profile != null) {
+            StringBuilder line = new StringBuilder();
+            line.append("将风：").append(profile.optString("styleTag"))
+                .append(" · 核实战功 ").append(profile.optInt("meritPoints"));
+            JSONArray honors = profile.optJSONArray("honors");
+            if (honors != null && honors.length() > 0) {
+                line.append(" · 勋章：").append(honors.optString(0));
+                if (honors.length() > 1) line.append(" 等").append(honors.length()).append("枚");
+            }
+            art.text(c, art.textLayout("font_text_1", unitDesc, 320), 4, 98, Color.DKGRAY);
+            art.text(c, "font_text_1", line.toString(), 4, 138, Color.rgb(32, 62, 85));
+        } else {
+            art.text(c, art.textLayout("font_text_1", unitDesc, 320), 4, 100, Color.DKGRAY);
+        }
     }
     private void centered(Canvas c, String font, String text, float x, float y, float width, int color)
         throws Exception {

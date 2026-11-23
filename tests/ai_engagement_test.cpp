@@ -248,6 +248,23 @@ void coordinated_fire(const CombatDefinitions& d) {
     require(decide(p,d).source == 3, "Cavalry did not resume after the supporting shot");
     require(execute_attack(p,d,{0,3,4,false},battle,hq,war,platform).status == AttackStatus::applied &&
             !p.tiles[4].unit && !p.tiles[3].unit->attack_blocked, "Out-of-order volley lost the cavalry follow-up");
+
+    p = line(4);
+    change_territory_owner(p, 6, 0);
+    place(p, 3, 2, 100);
+    place(p, 4, 0, 90);
+    place(p, 6, 1, 100);
+    p.countries.at(0).ai_controlled = false;
+    p.player_sector = 0;
+    p.delegated_turn = false;
+    p.tiles[3].unit->command_sector = 0;
+    p.tiles[6].unit->command_sector = 1;
+    const auto scoped_volley = decide(p, d);
+    require(scoped_volley.source == 3 && scoped_volley.intermediate == 4,
+            "Coordinated opening shot crossed out of active player_sector");
+    require(execute_attack(p, d, {0, scoped_volley.source, scoped_volley.intermediate, false},
+                           battle, hq, war, platform).status == AttackStatus::applied,
+            "Scoped opening shot was rejected by execute_attack");
 }
 } // namespace
 

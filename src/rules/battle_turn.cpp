@@ -1,4 +1,7 @@
 #include "rules/battle_turn.hpp"
+#include "rules/ai_allegiance.hpp"
+#include "rules/commander_synergy.hpp"
+#include "rules/theater_diplomacy.hpp"
 #include "rules/trigger_effect.hpp"
 
 #include <algorithm>
@@ -54,9 +57,14 @@ void set_event_prompt(BattleTurnCursor& cursor, const RoundEventBatch& events) {
 }
 
 BattleTurnAdvance start(CombatSnapshot& position, const CombatDefinitions& definitions,
-                         BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random) {
+                         BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random,
+                         StrategyRandom* strategy_random) {
     BattleTurnAdvance result;
     result.country_start = begin_country_turn(position,definitions,cursor.current_country,battle.round);
+    if (uses_theater_diplomacy(position)) {
+        evaluate_theater_diplomacy(position, definitions, battle, cursor.current_country, strategy_random, nullptr);
+        evaluate_national_honors(position, cursor.current_country, battle.round);
+    }
     if (!position.countries.at(cursor.current_country).ai_controlled) {
         if (battle.game_mode == 4) {
             result.events = process_events(position,definitions,battle,random);
@@ -108,29 +116,40 @@ std::optional<std::int32_t> report_next_elimination(CombatSnapshot& position,
 }
 
 BattleTurnAdvance begin_battle_turn(CombatSnapshot& position, const CombatDefinitions& definitions,
-                                    BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random) {
+                                    BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random,
+                                    StrategyRandom* strategy_random) {
     validate_cursor(position,battle,cursor);
     if (battle.player_won || cursor.prompt != TurnPrompt::none) throw std::invalid_argument("Battle turn cannot begin while ended or awaiting presentation");
     auto next = position;
     auto next_battle = battle;
     auto next_cursor = cursor;
     auto next_random = random;
-    auto result = start(next,definitions,next_battle,next_cursor,next_random);
+    auto next_strategy = strategy_random ? *strategy_random : StrategyRandom{};
+    auto result = start(next,definitions,next_battle,next_cursor,next_random,
+                        strategy_random ? &next_strategy : nullptr);
     position = std::move(next);
     battle = std::move(next_battle);
     cursor = next_cursor;
     random = next_random;
+    if (strategy_random) *strategy_random = next_strategy;
     return result;
 }
 
 BattleTurnAdvance advance_battle_turn(CombatSnapshot& position, const CombatDefinitions& definitions,
-                                      BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random) {
+                                      BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random,
+                                      StrategyRandom* strategy_random) {
     validate_cursor(position,battle,cursor);
     if (battle.player_won || cursor.prompt != TurnPrompt::none) throw std::invalid_argument("Battle turn cannot advance while ended or awaiting presentation");
+    if (position.player_sector >= 0 && !computer_turn(position, cursor.current_country)) {
+        position.delegated_turn = true;
+        return {};
+    }
     auto next = position;
     auto next_battle = battle;
     auto next_cursor = cursor;
     auto next_random = random;
+    auto next_strategy = strategy_random ? *strategy_random : StrategyRandom{};
+    next.delegated_turn = false;
     finish_country_turn(next,definitions,next_cursor.current_country,next_random);
     const int count = static_cast<int>(next.countries.size());
     BattleTurnAdvance result;
@@ -140,19 +159,24 @@ BattleTurnAdvance advance_battle_turn(CombatSnapshot& position, const CombatDefi
             next_cursor.current_country = 0;
             next_battle.round = std::bit_cast<std::int32_t>(std::bit_cast<std::uint32_t>(next_battle.round) + 1u);
             result.round_advanced = true;
-            if (refresh_battle_result(next,next_battle)) break;
+            if (refresh_battle_result(next, next_battle)) {
+                (void)settle_hegemony_achievement(next, next_battle);
+                break;
+            }
         }
         if (!next.countries.at(next_cursor.current_country).elimination_reported) break;
     }
     if (!next_battle.player_won) {
         const bool wrapped = result.round_advanced;
-        result = start(next,definitions,next_battle,next_cursor,next_random);
+        result = start(next,definitions,next_battle,next_cursor,next_random,
+                       strategy_random ? &next_strategy : nullptr);
         result.round_advanced = wrapped;
     }
     position = std::move(next);
     battle = std::move(next_battle);
     cursor = next_cursor;
     random = next_random;
+    if (strategy_random) *strategy_random = next_strategy;
     return result;
 }
 

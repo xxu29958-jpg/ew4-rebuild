@@ -35,6 +35,37 @@ struct TavernSnapshot {
     std::array<TavernOffer,5> offers{};
     std::int32_t count = 0;
 };
+enum class ConquestEntryMode : std::int32_t {
+    classic = 0,
+    hegemony_objectives = 1,
+    global_conquest = 2,
+};
+
+struct HegemonyObjectiveState {
+    bool operator==(const HegemonyObjectiveState&) const = default;
+    std::uint32_t goal_version = 1;
+    std::vector<std::int32_t> required_tiles{};
+    std::int32_t hold_rounds_required = 2;
+    std::int32_t hold_rounds_current = 0;
+    std::int32_t last_checked_round = 0;
+    std::int32_t required_allies_or_controlled = 0;
+    bool achieved = false;
+    std::int32_t achieved_round = 0;
+    bool continuing_after_victory = false;
+    bool reward_settled = false;
+};
+
+struct HegemonyProgress {
+    std::int32_t controlled = 0;
+    std::int32_t total = 0;
+    std::int32_t hold_current = 0;
+    std::int32_t hold_required = 0;
+    bool all_controlled = false;
+    bool achieved = false;
+    std::int32_t achieved_round = 0;
+    bool continuing = false;
+};
+
 struct BattleRulesContext {
     bool operator==(const BattleRulesContext&) const = default;
     std::int32_t game_mode = 0;
@@ -47,6 +78,8 @@ struct BattleRulesContext {
     std::int32_t collected_medals = 0; // Original CollectMedal battle property.
     std::vector<TavernSnapshot> taverns{};
     std::vector<int> command_centers{}; // Tactical map cells in operations-atlas order.
+    ConquestEntryMode entry_mode = ConquestEntryMode::classic;
+    HegemonyObjectiveState hegemony{};
 };
 bool country_is_defeated(const CombatSnapshot& position, std::int32_t country);
 struct BattleStanding {
@@ -65,6 +98,11 @@ struct CountryDefeatResult {
 // buildings, releases empty sea. No kill/resource awards, morale or victory.
 CountryDefeatResult transfer_defeated_country(CombatSnapshot& position, std::int32_t country,
                                              std::optional<std::int32_t> recipient);
+void initialize_theater_hegemony(const CombatSnapshot& position, BattleRulesContext& context,
+                                 bool global_conquest, std::int32_t hold_rounds_required = 2);
+[[nodiscard]] HegemonyProgress evaluate_hegemony_progress(const CombatSnapshot& position,
+                                                          const BattleRulesContext& context);
+bool continue_after_hegemony_victory(const CombatSnapshot& position, BattleRulesContext& context);
 // Outcome flags only, not dialogs/rewards/stars or next-scene transitions.
 bool refresh_battle_result(const CombatSnapshot& position, BattleRulesContext& context);
 } // namespace ew4::rules

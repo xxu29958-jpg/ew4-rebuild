@@ -23,17 +23,23 @@ std::vector<int> nearby_tiles(const CombatSnapshot& position, int source,
             if (sea_only) {
                 if (tile.terrain_id == 1) result.push_back(id);
             } else {
-                const int group = tile.country ? position.countries.at(*tile.country).relationship_group : 5;
-                if (tile.unit && group != 4 && group != 5 && group != origin_group) result.push_back(id);
+                if (origin.country && uses_theater_diplomacy(position)) {
+                    if (tile.unit && tile_hostile_to(position, *origin.country, tile)) result.push_back(id);
+                } else {
+                    const int group = tile.country ? position.countries.at(*tile.country).relationship_group : 5;
+                    if (tile.unit && group != 4 && group != 5 && group != origin_group) result.push_back(id);
+                }
             }
         }
     }
     return result;
 }
-bool can_afford_transport(const CombatCountrySnapshot& country, const AiStrategyContext& context) {
+bool can_afford_transport(const CombatSnapshot& board, int country_id, int sector, const AiStrategyContext& context) {
     // Original affordability with target -1: no general discount or food cost.
-    return country.card_cooldowns[46] <= 0 && country.resources.money >= context.transport_money_price
-        && country.resources.industry >= context.transport_industry_price && country.resources.food >= 0;
+    const auto& country = board.countries.at(country_id);
+    const auto funds = sector_funds(board, country_id, sector);
+    return country.card_cooldowns[46] <= 0 && funds.money >= context.transport_money_price
+        && funds.industry >= context.transport_industry_price && funds.food >= 0;
 }
 
 bool can_stage_march(const CombatSnapshot& board, std::optional<int> owner, int from, int to,
@@ -41,8 +47,12 @@ bool can_stage_march(const CombatSnapshot& board, std::optional<int> owner, int 
     const auto& tile = board.tiles[to];
     if (tile.fire > 0 || tile.unit) return false;
     if (!owner || !tile.country || tile.country == owner) return true;
-    const int group = board.countries.at(*owner).relationship_group;
-    if (group == 5 || board.countries.at(*tile.country).relationship_group != group) return true;
+    if (uses_theater_diplomacy(board)) {
+        if (!countries_can_pass(board, *owner, *tile.country)) return true;
+    } else {
+        const int group = board.countries.at(*owner).relationship_group;
+        if (group == 5 || board.countries.at(*tile.country).relationship_group != group) return true;
+    }
     if (board.grid.distance(from,to) != 1) return false;
     if (!tile.construction) return true;
     const int type = tile.construction->type;
@@ -60,10 +70,9 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
     const auto& unit = *origin.unit;
     const auto& ship = defs.armies.at(unit.definition_index);
     const auto& grid = board.grid;
-    const int group = board.countries.at(country).relationship_group;
     std::vector<bool> station(board.tiles.size());
     for (const auto& [other,nation] : board.countries) {
-        if (!hostile(group,nation.relationship_group)) continue;
+        if (!countries_hostile(board, country, other)) continue;
         for (int target : nation.territory_order) {
             const auto& site = board.tiles[target];
             if (!site.unit) {
@@ -130,8 +139,10 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
     std::vector<int> first_steps;
     std::map<int,std::vector<std::int32_t>> onward_from;
     for (const auto& [country_id,country] : position.countries) {
-        if (country.relationship_group == 4 || country.relationship_group == 5
-            || country.relationship_group == active.relationship_group) continue;
+        if (uses_theater_diplomacy(position)
+                ? !countries_hostile(position, active_country, country_id)
+                : (country.relationship_group == 4 || country.relationship_group == 5
+                   || country.relationship_group == active.relationship_group)) continue;
         int best_target = -1, best_score = -10000000;
         for (const int id : country.territory_order) {
             if (id == source) continue;
@@ -169,13 +180,17 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
         candidate.score = static_cast<int>(static_cast<float>(candidate.score) * ratio);
         const int target_distance = position.grid.distance(source,best_target);
         if (target_distance == 0) continue;
-        const int movement_divisor = unit.movement / 2;
-        if (movement_divisor == 0) {
-            // The frozen native branch divides by zero here. Keep this a
-            // visible unsupported original fault rather than invent a score.
-            throw std::domain_error("Original strategic AI divides by zero for movement below two");
+        if (position.city_industry && unit.movement == 1) {
+            candidate.score /= target_distance * 2 + 1;
+        } else {
+            const int movement_divisor = unit.movement / 2;
+            if (movement_divisor == 0) {
+                // The frozen native branch divides by zero here. Keep this a
+                // visible unsupported original fault rather than invent a score.
+                throw std::domain_error("Original strategic AI divides by zero for movement below two");
+            }
+            candidate.score /= target_distance / movement_divisor + 1;
         }
-        candidate.score /= target_distance / movement_divisor + 1;
         if (unit.movement <= 0 || unit.morale == -3) continue;
         if (!reachable_destinations) {
             reachable_destinations = query_movement(position, definitions, source, {active_country, true, -1}).destinations;
@@ -222,7 +237,7 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
             if (context.transport_availability > 0) {
                 nearby = nearby_tiles(position,landing,bounds,1,true);
                 if (!nearby.empty()) candidate.second = landing;
-            } else if (can_afford_transport(active,context)) {
+            } else if (can_afford_transport(position, active_country, unit.command_sector, context)) {
                 const int roll = random.draw(100);
                 nearby = nearby_tiles(position,landing,bounds,1,true);
                 if (!nearby.empty() && roll > 50) candidate.second = landing;

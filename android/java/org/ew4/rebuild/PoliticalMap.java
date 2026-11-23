@@ -63,7 +63,14 @@ final class PoliticalMap {
         cut.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));relief.mask(canvas,cut);
         canvas.restoreToCount(layer);
     }
-    void titles(Canvas canvas,Map<Integer,int[]> tiles,Iterable<int[]> visible,int width,float ox,float oy,float radius,int w,int h) {
+    static final class PlacedTitle {
+        final String name;
+        final float x,y,textSize,strokeWidth;
+        PlacedTitle(String name,float x,float y,float textSize,float strokeWidth){
+            this.name=name;this.x=x;this.y=y;this.textSize=textSize;this.strokeWidth=strokeWidth;
+        }
+    }
+    List<PlacedTitle> layoutTitles(Map<Integer,int[]> tiles,Iterable<int[]> visible,int width,float ox,float oy,float radius,int w,int h) {
         int[] best=new int[countries.length];double[] score=new double[best.length];Arrays.fill(best,-1);
         for(int[] t:visible){
             int owner=t[2];if(owner<0||t[1]==1||t[4]>=0||t[9]>=0)continue;
@@ -79,18 +86,36 @@ final class PoliticalMap {
             double value=inside*5-Math.hypot((x-w*.5)/w,(y-h*.46)/h)*4;
             if(inside>=3 && value>score[owner]){score[owner]=value;best[owner]=id;}
         }
+        float textSize=Math.max(17,h/28f), strokeWidth=h/240f;
         pen.setTypeface(Typeface.create("serif",Typeface.BOLD));pen.setTextAlign(Paint.Align.CENTER);
-        pen.setTextSize(Math.max(17,h/28f));pen.setStrokeJoin(Paint.Join.ROUND);
+        pen.setTextSize(textSize);
         ArrayList<RectF> placed=new ArrayList<>();
+        ArrayList<PlacedTitle> result=new ArrayList<>();
         for(int i=0;i<best.length;i++)if(best[i]>=0){
             float x=ox+BattlefieldArt.worldX(best[i],width)*radius/36,y=oy+BattlefieldArt.worldY(best[i],width)*radius/36;
             String name=countries[i].name;float half=pen.measureText(name)/2+3;
-            RectF bounds=new RectF(x-half,y-pen.getTextSize(),x+half,y+2);
+            RectF bounds=new RectF(x-half,y-textSize,x+half,y+2);
             boolean clear=true;for(RectF prev:placed)if(RectF.intersects(prev,bounds)){clear=false;break;}
             if(!clear)continue;placed.add(bounds);
-            pen.setStyle(Paint.Style.STROKE);pen.setColor(0xcaf2e6c9);pen.setStrokeWidth(h/240f);
-            canvas.drawText(name,x,y,pen);pen.setStyle(Paint.Style.FILL);pen.setColor(0xff344339);
-            canvas.drawText(name,x,y,pen);
+            result.add(new PlacedTitle(name,x,y,textSize,strokeWidth));
         }
+        return result;
+    }
+    void drawPlacedTitles(Canvas canvas,List<PlacedTitle> placed,float dx,float dy) {
+        if (placed == null || placed.isEmpty()) return;
+        pen.setShader(null);
+        pen.setTypeface(Typeface.create("serif",Typeface.BOLD));
+        pen.setTextAlign(Paint.Align.CENTER);
+        pen.setStrokeJoin(Paint.Join.ROUND);
+        for (PlacedTitle title : placed) {
+            pen.setTextSize(title.textSize);
+            pen.setStyle(Paint.Style.STROKE);pen.setColor(0xcaf2e6c9);pen.setStrokeWidth(title.strokeWidth);
+            canvas.drawText(title.name,title.x+dx,title.y+dy,pen);
+            pen.setStyle(Paint.Style.FILL);pen.setColor(0xff344339);
+            canvas.drawText(title.name,title.x+dx,title.y+dy,pen);
+        }
+    }
+    void titles(Canvas canvas,Map<Integer,int[]> tiles,Iterable<int[]> visible,int width,float ox,float oy,float radius,int w,int h) {
+        drawPlacedTitles(canvas,layoutTitles(tiles,visible,width,ox,oy,radius,w,h),0f,0f);
     }
 }

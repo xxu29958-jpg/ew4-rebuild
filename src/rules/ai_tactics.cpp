@@ -1,4 +1,5 @@
 #include "rules/ai_tactics.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/attack_targets.hpp"
 
 #include <algorithm>
@@ -14,10 +15,20 @@ int group(const CombatSnapshot& position, const CombatTileSnapshot& tile) {
     return tile.country ? position.countries.at(*tile.country).relationship_group : 5;
 }
 bool allied(const CombatSnapshot& position, int source, int target) {
+    if (uses_theater_diplomacy(position)) {
+        const auto& src = tile_at(position, source);
+        const auto& dst = tile_at(position, target);
+        return src.country && dst.country && countries_allied(position, *src.country, *dst.country);
+    }
     const int first = group(position,tile_at(position,source));
     return first != 5 && first == group(position,tile_at(position,target));
 }
 bool enemy(const CombatSnapshot& position, int source, int target) {
+    if (uses_theater_diplomacy(position)) {
+        const auto& src = tile_at(position, source);
+        const auto& dst = tile_at(position, target);
+        return src.country && tile_hostile_to(position, *src.country, dst);
+    }
     const int second = group(position,tile_at(position,target));
     return !allied(position,source,target) && second != 4 && second != 5;
 }
@@ -49,7 +60,7 @@ int land_score(const CombatSnapshot& position, int source, int target, int diffe
 std::optional<AiUnitRequest> first_ai_unit(const CombatSnapshot& position, int country) {
     for (const int id : position.countries.at(country).territory_order) {
         const auto& tile = tile_at(position,id);
-        if (!tile.unit) continue;
+        if (!commands_unit(position, country, id)) continue;
         const auto& unit = *tile.unit;
         const bool can_move = unit.movement > 0 && unit.morale != -3;
         const bool can_attack = unit.fort_cooldown <= 0 && !unit.attack_blocked;
@@ -236,7 +247,10 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
             const int target = row * position.grid.width + column;
             const auto& tile = tile_at(position,target);
             const int distance = position.grid.distance(source,target);
-            if (distance <= 0 || distance > distance_limit || !tile.unit || group(position,tile) == group(position,origin)) continue;
+            const bool non_hostile = uses_theater_diplomacy(position)
+                ? !enemy(position, source, target)
+                : group(position, tile) == group(position, origin);
+            if (distance <= 0 || distance > distance_limit || !tile.unit || non_hostile) continue;
             for (const int destination : movement.destinations) {
                 const auto& landing = tile_at(position,destination);
                 if (landing.unit || !attack_range_allows(position,definitions,source,destination,target)) continue;

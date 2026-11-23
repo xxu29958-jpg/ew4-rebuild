@@ -8,6 +8,11 @@
 
 namespace ew4::rules {
 namespace {
+int card_sector(const CombatSnapshot& board, int card, int tile) {
+    const auto& unit = board.tiles.at(tile).unit;
+    return unit && card != 44 ? unit->command_sector : site_sector(board,tile);
+}
+
 bool has_action(const CombatUnitSnapshot& unit) {
     return (unit.movement > 0 && unit.morale != -3)
         || (unit.fort_cooldown <= 0 && !unit.attack_blocked);
@@ -25,6 +30,9 @@ bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& def
     const auto& card = definitions.cards.at(card_id);
     const auto* tile = target_tile(position, target);
     if (!tile || !tile->active || tile->country != country_id) return false;
+    const bool site_order = card.kind == CardKind::recruit || card.kind == CardKind::fortress || card_id == 44;
+    if (site_order ? !commands_site(position, country_id, target) : !commands_unit(position, country_id, target))
+        return false;
     switch (card.kind) {
     case CardKind::recruit: {
         if (tile->unit || !tile->construction || country.army_technology.at(card.army_type) < 0) return false;
@@ -67,8 +75,13 @@ ResourceAmounts balance_after_card(ResourceAmounts balance, int card, const Reso
 
 bool can_play_card(const CombatSnapshot& position, const CombatDefinitions& definitions,
                    int country, int card, int target) {
-    return can_place_card(position, definitions, country, card, target)
-        && can_afford_card(position.countries.at(country), definitions, card, target_tile(position, target));
+    if (!can_place_card(position, definitions, country, card, target)) return false;
+    const auto& nation = position.countries.at(country);
+    if (!can_afford_card(nation,definitions,card,target_tile(position,target))) return false;
+    if (!position.city_industry) return true;
+    const auto funds = sector_funds(position,country,card_sector(position,card,target));
+    const auto price = card_cost(definitions,card,target_tile(position,target));
+    return funds.money >= price.money && funds.industry >= price.industry;
 }
 
 bool recruit_has_transport(const CombatCountrySnapshot& country, ArmyCategory category) {
@@ -81,9 +94,10 @@ CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatD
                                          int country_id, int card_id, int target) {
     const auto& country = position.countries.at(country_id);
     const auto cost = card_cost(definitions, card_id, target_tile(position, target));
-    if (country.resources.money < cost.money || country.resources.industry < cost.industry
-        || country.resources.food < cost.food) return {};
     if (!can_place_card(position, definitions, country_id, card_id, target)) return {};
+    const int sector = card_sector(position,card_id,target);
+    const auto funds = sector_funds(position,country_id,sector);
+    if (funds.money < cost.money || funds.industry < cost.industry || funds.food < cost.food) return {};
 
     const auto& card = definitions.cards.at(card_id);
     auto changed = position;
@@ -97,6 +111,7 @@ CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatD
         const auto& army = definitions.armies.at(profile->definition_index);
         CombatUnitSnapshot unit{profile->definition_index, army.base_strength, army.base_strength, 0, 0, 0, {}};
         unit.identity = allocate_unit_identity(changed);
+        if (changed.player_sector >= 0) unit.command_sector = changed.geographic_sectors.at(target);
         unit.movement = army.movement;
         unit.attack_available_cached = true;
         tile.unit = unit;
@@ -135,6 +150,7 @@ CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatD
         throw std::invalid_argument("Unclassified card purchase effect");
     }
     owner.resources = balance_after_card(owner.resources, card_id, cost);
+    book_sector_transaction(changed,country_id,sector,country.resources);
     position = std::move(changed);
     return {true, cost, recruited};
 }

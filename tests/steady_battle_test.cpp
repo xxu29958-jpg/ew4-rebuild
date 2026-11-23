@@ -1,7 +1,11 @@
 #include "persistence/game_save.hpp"
 #include "runtime/new_game.hpp"
+#include "rules/ai_production_plan.hpp"
+#include "rules/ai_strategy.hpp"
 #include "rules/attack_action.hpp"
 #include "rules/country_turn.hpp"
+#include "rules/field_supply.hpp"
+#include "rules/territory.hpp"
 #include "rules/unit_turn.hpp"
 
 #include <algorithm>
@@ -111,6 +115,191 @@ void damage_profiles(DamageExchangeInput in) {
     require(!steady_attack_profile(in),"Classic unexpectedly offered steady");
 }
 
+void industrial_field_support(CombatDefinitions d) {
+    auto state = battle(BattleRuleset::steady);
+    auto& board = state.position;
+    board.city_industry = true;
+    d.construction_income[0] = {{8,2,0},{12,3,0}};
+    board.player_sector = 0;
+    board.geographic_sectors.assign(board.tiles.size(), 0);
+    board.geographic_sectors[8] = 1;
+    for (auto& tile : board.tiles) {
+        tile.unit.reset();
+        tile.construction.reset();
+    }
+    board.tiles[0].construction = ConstructionSnapshot{0,2};
+    auto& nation = board.countries.at(0);
+    nation.resources = {100,80,30};
+    nation.sector_budgets[0] = {40,20,0};
+    nation.sector_budgets[1] = {20,10,0};
+    place(board,3,60);
+    auto& unit = *board.tiles[3].unit;
+    unit.command_sector = 0;
+    settle_theater_support(board,d,0);
+    require(unit.supply_cost == 3 && unit.strength == 66 && unit.industrial_replacements == 6,
+            "A working city did not reinforce the resting unit at range");
+    require(nation.resources.industry == 78 && sector_funds(board,0,0).industry == 18 &&
+            sector_funds(board,0,1).industry == 10, "One reinforcement consumed two budgets");
+    change_territory_owner(board,2,1);
+    settle_theater_support(board,d,0);
+    require(unit.turns_isolated == 1 && unit.strength == 66 && nation.resources.industry == 78,
+            "Raider received replacements through occupied land");
+    begin_unit_turn(unit,d,nation,2);
+    const int first_march = unit.movement;
+    settle_theater_support(board,d,0);
+    begin_unit_turn(unit,d,nation,3);
+    require(unit.turns_isolated == 2 && unit.movement > 0 && unit.movement < first_march,
+            "Extended isolation must constrain mobility after a short raid");
+    change_territory_owner(board,2,0);
+    change_territory_owner(board,0,1);
+    change_territory_owner(board,0,0);
+    settle_theater_support(board,d,0);
+    require(board.tiles[0].industry_disrupted && unit.industrial_replacements == 0 &&
+            nation.resources.industry == 78, "Recapture immediately duplicated industrial support");
+    board.tiles[0].industry_disrupted = false;
+    settle_theater_support(board,d,0);
+    require(unit.turns_isolated == 0 && unit.industrial_replacements > 0, "Restored link failed to support troops");
+    require(!can_manufacture(board,0,0,OrdnanceId::gribeauval_carriage), "Obsolete stock order in industry mode");
+    const auto before = nation.resources;
+    allocate_theater_income(board,d,0,{},false);
+    require(nation.resources == before, "National support duplicated the treasury");
+}
+
+void sea_allied_and_sector_budgets(CombatDefinitions d) {
+    d.armies.push_back({14, ArmyCategory::navy, 0, 10, 10, 0, 1, 1, 125, 3});
+    d.construction_income[3] = {{6,1,0},{10,2,0}};
+    d.construction_supply[3] = {15, 24};
+    d.cards[44] = {CardKind::special, 0, 0, 65, 0, 0};
+    d.construction_maximum_level[0] = 2;
+    d.construction_recruits[0] = {{}};
+
+    // 1. Sea-lane supply reach (> 8 hexes) and hostile naval blockade.
+    {
+        runtime::GameState state;
+        state.content_id = "sea-supply-test";
+        auto& board = state.position;
+        board.ruleset = BattleRuleset::steady;
+        board.city_industry = true;
+        board.grid = {13, 2};
+        board.tiles.resize(26);
+        board.player_sector = 0;
+        board.geographic_sectors.assign(26, 0);
+        board.countries.emplace(0, CombatCountrySnapshot{1, false, 0});
+        board.countries.emplace(1, CombatCountrySnapshot{2, true, 0});
+        for (auto& [id, owner] : board.countries) {
+            (void)id;
+            owner.survival_mode = 1;
+            owner.card_cooldowns.fill(-1);
+        }
+        state.turn.current_country = 0;
+        for (int id = 0; id < 26; ++id) {
+            auto& tile = board.tiles[id];
+            tile.active = true;
+            tile.terrain_id = id < 13 ? 1 : 0;
+            tile.movement_cost = 1;
+        }
+        change_territory_owner(board, 0, 0);
+        board.tiles[0].construction = ConstructionSnapshot{3, 2};
+        change_territory_owner(board, 10, 0);
+        auto& ship = board.tiles[10].unit.emplace(CombatUnitSnapshot{2, 100, 125, 0, 0, 0, {}});
+        ship.identity = allocate_unit_identity(board);
+        ship.command_sector = 0;
+        board.countries.at(0).resources = {50, 20, 30};
+        board.countries.at(0).sector_budgets[0] = {50, 20, 0};
+        state.battle = {2, 1, 30, 1};
+        state.battle.command_centers = {0};
+        state.bounds = {0, 0, 13, 2};
+
+        settle_theater_support(board, d, 0);
+        require(board.tiles[10].unit->supply_cost == 10 && board.tiles[10].unit->turns_isolated == 0 &&
+                board.tiles[10].unit->industrial_replacements == 6,
+                "Sea lane within 16 hexes failed to sustain and reinforce ship");
+        persistence::validate_game_state(state, d);
+
+        for (int blocker : {15, 19}) {
+            board.tiles[blocker].terrain_id = 1;
+            change_territory_owner(board, blocker, 1);
+            auto& raider = board.tiles[blocker].unit.emplace(CombatUnitSnapshot{2, 100, 125, 0, 0, 0, {}});
+            raider.identity = allocate_unit_identity(board);
+        }
+        settle_theater_support(board, d, 0);
+        require(board.tiles[10].unit->supply_cost == -1 && board.tiles[10].unit->turns_isolated == 1 &&
+                board.tiles[10].unit->industrial_replacements == 0,
+                "Hostile naval screening failed to sever extended sea lane");
+    }
+
+    // 2. Allied port relay preserves link without draining allied or own industry.
+    {
+        auto state = battle(BattleRuleset::steady);
+        auto& board = state.position;
+        board.city_industry = true;
+        board.player_sector = 0;
+        board.geographic_sectors.assign(board.tiles.size(), 0);
+        for (auto& tile : board.tiles) {
+            tile.unit.reset();
+            tile.construction.reset();
+        }
+        board.countries.at(1).relationship_group = 1;
+        board.tiles[0].terrain_id = 1;
+        change_territory_owner(board, 0, 1);
+        board.tiles[0].construction = ConstructionSnapshot{3, 2};
+        change_territory_owner(board, 1, 0);
+        change_territory_owner(board, 2, 0);
+        place(board, 2, 60);
+        board.tiles[2].unit->command_sector = 0;
+        board.countries.at(0).resources = {50, 80, 30};
+        board.countries.at(0).sector_budgets[0] = {50, 20, 0};
+        board.countries.at(1).resources = {50, 50, 30};
+
+        settle_theater_support(board, d, 0);
+        const auto& u = *board.tiles[2].unit;
+        require(u.supply_cost == 3 && u.turns_isolated == 0 && u.industrial_replacements == 0 &&
+                board.countries.at(0).resources.industry == 80 && board.countries.at(1).resources.industry == 50,
+                "Allied port relay must keep link alive without taking industrial replacements");
+    }
+
+    // 3. Sector budget guard in ai_production_plan::upgrade().
+    {
+        auto state = battle(BattleRuleset::steady);
+        auto& board = state.position;
+        board.city_industry = true;
+        board.player_sector = 0;
+        board.geographic_sectors.assign(board.tiles.size(), 0);
+        board.geographic_sectors[0] = 1;
+        for (auto& tile : board.tiles) {
+            tile.unit.reset();
+            tile.construction.reset();
+        }
+        board.tiles[0].construction = ConstructionSnapshot{0, 1};
+        board.countries.at(0).resources = {200, 100, 100};
+        board.countries.at(0).sector_budgets[0] = {100, 50, 0};
+        board.countries.at(0).sector_budgets[1] = {10, 0, 0};
+
+        AiProductionAvailability avail{};
+        avail.recruitment.fill(-1);
+        avail.installations.fill(-1);
+        for (std::uint32_t seed = 1; seed <= 32; ++seed) {
+            PlatformRandom rng(seed);
+            const auto plan = plan_ai_production_category(
+                board, d, 0, state.bounds, avail, AiProductionCategory::upgrade, rng);
+            require(!plan.has_value(), "AI planned city upgrade in an underfunded sector");
+        }
+
+        board.tiles[1].construction = ConstructionSnapshot{0, 1};
+        bool picked_funded_sector = false;
+        for (std::uint32_t seed = 1; seed <= 64; ++seed) {
+            PlatformRandom rng(seed);
+            const auto plan = plan_ai_production_category(
+                board, d, 0, state.bounds, avail, AiProductionCategory::upgrade, rng);
+            if (plan) {
+                require(plan->intermediate == 1, "AI upgraded city in sector 1 despite insufficient budget");
+                picked_funded_sector = true;
+            }
+        }
+        require(picked_funded_sector, "AI failed to upgrade city in funded sector 0");
+    }
+}
+
 void scheduled_attack(CombatDefinitions d) {
     auto state=battle(BattleRuleset::steady);
     auto& position=state.position;
@@ -172,6 +361,29 @@ void eligibility_and_turns(CombatDefinitions d) {
     finish_tile_turn(p,d,3,turns);
     require(p.tiles[3].unit->strength==64,"Original city recovery lost");
 }
+
+void isolated_movement_one_strategy(CombatDefinitions d) {
+    auto state = battle(BattleRuleset::steady);
+    auto& p = state.position;
+    p.tiles[4].unit.reset();
+    p.tiles[3].unit->movement = 1;
+
+    p.city_industry = true;
+    const auto theater_candidates = query_ai_strategic_candidates(
+        p, d, 0, 3, state.bounds, AiStrategyContext{0, 0, 0, true}, state.platform_random);
+    require(!theater_candidates.empty(),
+            "City-industry mode should allow strategic movement planning for isolated units with movement == 1");
+
+    p.city_industry = false;
+    bool threw = false;
+    try {
+        (void)query_ai_strategic_candidates(
+            p, d, 0, 3, state.bounds, AiStrategyContext{0, 0, 0, false}, state.platform_random);
+    } catch (const std::domain_error& err) {
+        threw = std::string(err.what()).find("divides by zero for movement below two") != std::string::npos;
+    }
+    require(threw, "Classic mode must preserve original movement < 2 domain_error check");
+}
 }
 int main() {
     try {
@@ -180,5 +392,8 @@ int main() {
         damage_profiles(resolve_damage_exchange(state.position,d,3,4));
         eligibility_and_turns(d);
         scheduled_attack(d);
+        industrial_field_support(d);
+        sea_allied_and_sector_budgets(d);
+        isolated_movement_one_strategy(d);
     } catch(const std::exception& ex) { std::cerr<<ex.what()<<'\n'; return 1; }
 }

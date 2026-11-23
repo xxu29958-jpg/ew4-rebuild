@@ -12,6 +12,7 @@ endfunction()
 add_library(ew4_rules STATIC
     src/rules/battle_random.cpp
     src/rules/platform_random.cpp
+    src/rules/strategy_random.cpp
     src/rules/commander_quote.cpp
     src/rules/trigger_effect.cpp
     src/rules/tile_damage.cpp
@@ -41,9 +42,12 @@ add_library(ew4_rules STATIC
     src/rules/ai_production_plan.cpp
     src/rules/commander_assignment.cpp
     src/rules/commander_progression.cpp
+    src/rules/commander_synergy.cpp
     src/rules/headquarters.cpp
     src/rules/field_supply.cpp
     src/rules/ai_front.cpp
+    src/rules/theater_diplomacy.cpp
+    src/rules/theater_joint_tree.cpp
     src/rules/ai_coastal.cpp
     src/rules/ai_plan.cpp
     src/rules/ai_execution.cpp

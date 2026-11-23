@@ -6,7 +6,7 @@ original SO/DEX/JAR files are never traversed into the application package.
 from pathlib import Path
 import struct
 import argparse, hashlib, json, os, shutil, subprocess, xml.etree.ElementTree as ET, zipfile
-from compile_tactical_world import SCENARIO as WORLD_SCENARIO, compile_world
+from compile_tactical_world import SCENARIO as WORLD_SCENARIO, THEATER_SCENARIO, compile_world
 from profile_assets import stage_profile_assets
 from presentation_assets import stage_presentation
 from classic_scenarios import classic_scenario_paths
@@ -126,6 +126,12 @@ world_visuals = None
 nation_labels = []
 if args.with_global_expansion:
     world_visuals = compile_world(args.assets, repo/'assets_global/global_world_768x384.ewg3', assets)
+    theater_visuals = compile_world(args.assets, repo/'assets_global/global_world_768x384.ewg3', assets, theater=True)
+    for section, records in theater_visuals.items():
+        if world_visuals[section].keys() & records.keys():
+            raise ValueError(f'Theater map collides with existing {section}')
+        world_visuals[section].update(records)
+    labels['scenarios'][THEATER_SCENARIO] = '1805 战区地图'
     labels['scenarios'][WORLD_SCENARIO] = '1805 世界征服'
     for opening in json.loads((assets/'global/opening.json').read_text(encoding='utf8')):
         key = 'name_'+opening['country']
@@ -144,21 +150,28 @@ if args.art_production:
     artwork_receipt = stage_artwork(args.art_production, args.art_manifest, assets/'artwork')
     presentation.update({'artwork/' + name: digest for name, digest in artwork_receipt['files'].items()})
 
-world_files = {WORLD_SCENARIO, 'global/settlements.json', 'global/map-credits.txt', 'global/landscape.png', 'global/world1805.bin', 'global/opening.json', 'global/command-centers.txt', 'global/overview.png', 'global/coast.png', 'global/territories.png'}
+world_files = set()
 if args.with_global_expansion:
     from operation_theatres import THEATRES
     from world_tactical_1805 import COUNTRIES
-    world_files.update(f'global/1805-{i}.btl' for i in range(1,len(COUNTRIES)))
-    world_files.update(('global/operations/index.json','global/operations/live.json'))
-    world_files.update(f'global/operations/live-{region}.png' for region in THEATRES)
-    chart_index=json.loads((assets/"global/operations/index.json").read_text(encoding="utf8"))
-    world_files.update("global/operations/"+name+".png" for name in chart_index["sheets"].values())
-    physical=json.loads((assets/'global/relief/index.json').read_text())
-    world_files.update(('global/relief/index.json','global/relief/land-mask.png','global/relief/structure-anchors.json'))
-    step=physical['step']
-    for y in range(0,physical['height'],step):
-        for x in range(0,physical['width'],step):
-            world_files.add(f'global/relief/{x//step}-{y//step}.jpg')
+    for scenario, folder in ((WORLD_SCENARIO, "global"), (THEATER_SCENARIO, "theater")):
+        world_files.add(scenario)
+        files = {"settlements.json", "map-credits.txt", "landscape.png", "world1805.bin", "opening.json",
+                 "command-centers.txt", "overview.png", "coast.png", "territories.png",
+                 "operations/index.json", "operations/live.json", "relief/index.json",
+                 "relief/land-mask.png", "relief/structure-anchors.json"}
+        if scenario == THEATER_SCENARIO:
+            files.add("command-roster.txt")
+        files.update(f"1805-{i}.btl" for i in range(1,len(COUNTRIES)))
+        files.update(f"operations/live-{region}.png" for region in THEATRES)
+        chart = json.loads((assets/folder/"operations/index.json").read_text(encoding="utf8"))
+        files.update("operations/"+name+".png" for name in chart["sheets"].values())
+        relief = json.loads((assets/folder/"relief/index.json").read_text())
+        step = relief["step"]
+        for y in range(0,relief["height"],step):
+            for x in range(0,relief["width"],step):
+                files.add(f"relief/{x//step}-{y//step}.jpg")
+        world_files.update(folder+"/"+name for name in files)
     for name in sorted(world_files):
         presentation[name] = hashlib.sha256((assets/name).read_bytes()).hexdigest()
 
@@ -224,8 +237,8 @@ run([jdk/'java.exe','-jar',bt/'lib/apksigner.jar','verify','--verbose',apk],'ver
 with zipfile.ZipFile(apk) as archive:
     names=archive.namelist()
     expected_global = {'assets/'+name for name in world_files} if args.with_global_expansion else set()
-    actual_global = {name for name in names if name=='assets/'+WORLD_SCENARIO or
-                     (name.startswith('assets/global/') and not name.endswith('/'))}
+    actual_global = {name for name in names if name in ('assets/'+WORLD_SCENARIO, 'assets/'+THEATER_SCENARIO) or
+                     (name.startswith(('assets/global/', 'assets/theater/')) and not name.endswith('/'))}
     if actual_global != expected_global:
         raise ValueError('Packaged tactical conquest assets differ from selected edition')
     assert sorted(n for n in names if n.endswith('.so'))==sorted(name for _,name in libraries)

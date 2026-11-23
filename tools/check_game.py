@@ -51,13 +51,16 @@ def main():
     p.add_argument('scope',choices=('field-rules','field-view','forces','losses','city','cavalry-ui','play'))
     p.add_argument('--assets',type=Path);p.add_argument('--host',type=Path);p.add_argument('--out',type=Path)
     p.add_argument('--apk',type=Path);p.add_argument('--serial');p.add_argument('--save',type=Path)
+    p.add_argument('--scenario', choices=('world1805-v3.btl','world1805-theater.btl'),
+                   help='World scenario that created the play checkpoint (defaults to the old world)')
     p.add_argument('--countries',nargs='+',default=['chi','hai']);p.add_argument('--inspect',type=int,nargs='*',default=[])
     p.add_argument('--compare',action='store_true',help='Compare the inspection portraits of two selected countries')
     a=p.parse_args();scope=a.scope
+    if a.scenario and scope != 'play':p.error('--scenario applies to play checkpoints')
     if scope!='field-rules' and not (a.apk and a.serial):p.error('device scopes require --apk and --serial')
     if scope=='play':
         if not a.save:p.error('play requires --save')
-        d=SceneDevice(a.serial);d.prepare(a.apk);d.show(d.stage(a.save));return
+        d=SceneDevice(a.serial);d.prepare(a.apk);d.show(d.stage(a.save, a.scenario or 'world1805-v3.btl'));return
     if not (a.assets and a.host and a.out):p.error('checks require --assets, --host and --out')
     if a.compare and not (scope=='forces' and len(set(a.countries))==len(a.countries)==2 and a.inspect):
         p.error('--compare requires two distinct countries and at least one inspection role')

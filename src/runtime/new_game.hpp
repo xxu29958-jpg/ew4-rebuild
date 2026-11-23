@@ -8,10 +8,12 @@
 namespace ew4::runtime {
 std::string resumed_world_music(const GameState& game);
 void enable_world_markets(GameState& state);
+void assign_theater_commands(GameState& state, std::string_view roster, const rules::CombatDefinitions& definitions);
 void prepare_world_command(GameState& state, std::string_view centers);
 struct GameRandom {
     rules::BattleRandom battle;
     rules::PlatformRandom platform;
+    rules::StrategyRandom strategy{1};
 };
 // Live scene changes carry both streams. A fresh process starts BattleRandom
 // at 1; only the tutorial script explicitly seeds it again. Snapshots retain

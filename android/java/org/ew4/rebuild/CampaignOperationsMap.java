@@ -11,6 +11,7 @@ final class CampaignOperationsMap {
     static final RectF FRAME = new RectF(5,27,475,245);
     static final int DEFEND=0xff244d46, CAPTURE=0xff803e2c;
     private final AssetManager assets;
+    private final String directory;
     private final JSONArray charts;
     private final JSONObject sheets;
     private final Paint ink=new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
@@ -21,8 +22,9 @@ final class CampaignOperationsMap {
     private int country=-1;
     private float zoom=1, centerX=.5f, centerY=.5f;
 
-    CampaignOperationsMap(AssetManager assets, JSONObject index) throws JSONException {
+    CampaignOperationsMap(AssetManager assets, String directory, JSONObject index) throws JSONException {
         this.assets=assets;
+        this.directory=directory;
         charts=index.getJSONArray("charts");
         sheets=index.getJSONObject("sheets");
     }
@@ -76,7 +78,7 @@ final class CampaignOperationsMap {
         select(selected);
         String key=sheets.getString(charts.getJSONObject(country).getString("country")+"-"+region);
         if (!key.equals(loaded)) {
-            try(InputStream input=assets.open("global/operations/"+key+".png")) {
+            try(InputStream input=assets.open(directory+"/operations/"+key+".png")) {
                 sheet=BitmapFactory.decodeStream(input);
             }
             if (sheet==null) throw new IOException("无法读取战区图 "+key);

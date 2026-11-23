@@ -107,7 +107,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         for (int col = std::max(bounds.left, x-radius); col < std::min(bounds.right, x+radius+1); ++col) {
             const int id = row * width + col;
             const auto& tile = position.tiles.at(id);
-            if (!tile.unit || !hostile(owner.relationship_group, group_of(position, tile))) continue;
+            if (!tile.unit || !tile_hostile_to(position, country, tile)) continue;
             const auto& enemy = definitions.armies.at(tile.unit->definition_index);
             enemies.push_back({id, enemy.minimum_range, enemy.maximum_range});
         }
@@ -118,7 +118,12 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     const bool can_recover = wounded && owner.morale_pressure == 0 && !unit.attack_blocked && unit.fort_cooldown <= 0;
     const auto recovery = [&](int tile) {
         if (!can_recover || position.tiles[tile].fire > 0) return 0;
-        return std::min(unit.maximum_strength - unit.strength, construction_supply(position.tiles[tile], definitions));
+        const auto& site = position.tiles[tile];
+        if (site.industry_disrupted) return 0;
+        const int station = construction_supply(site, definitions);
+        if (position.city_industry && unit.turns_isolated > 0 && site.country == country && station > 0)
+            return std::min(unit.maximum_strength - unit.strength, station) + 3 * unit.turns_isolated;
+        return std::min(unit.maximum_strength - unit.strength, station);
     };
     const AiPlan wait{-1, source, source, -1, AiPlanKind::move_or_wait};
     const bool earns_income = unit.commander && commander_income_multiplier(unit, definitions) > 1;
@@ -141,12 +146,12 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     for (int landing : landings) {
         const bool moving = landing != source;
         const auto& tile = position.tiles[landing];
-        const int group = group_of(position, tile);
         const int danger = moving ? hostile_fire_lanes(position.grid, landing, enemies) : initial_pressure;
         const int exposure_gain = initial_pressure - danger;
         int position_gain = 0;
         if (moving) {
-            if (!tile.country || hostile(owner.relationship_group, group))
+            const bool enemy_tile = !tile.country || tile_hostile_to(position, country, tile);
+            if (enemy_tile)
                 position_gain = objective_value(tile);
             else if (tile.country == country)
                 position_gain = threatened_objective(position, definitions, landing, order != nullptr);
@@ -172,13 +177,13 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                 if (landing == relief_waypoint) position_gain += 32;
             }
             if (earns_income) {
-                const bool will_own = tile.country == country || !tile.country || hostile(owner.relationship_group, group);
+                const bool will_own = tile.country == country || !tile.country || tile_hostile_to(position, country, tile);
                 const int income_there = will_own ? garrison_income(tile, unit, owner, definitions) : 0;
                 position_gain += income_there - income_here;
             }
             if (position_gain > 0)
                 consider(position_gain - 5 * danger, {-1, source, landing, -1, AiPlanKind::move_or_wait});
-            if (wounded && group == owner.relationship_group && exposure_gain >= 0) {
+            if (wounded && (!tile.country || countries_allied(position, country, *tile.country)) && exposure_gain >= 0) {
                 const int supply = recovery(landing);
                 if (supply > origin_supply || exposure_gain > 0)
                     consider(position_gain + 16 * exposure_gain + supply * 2 - 1,

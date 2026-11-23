@@ -1,4 +1,5 @@
 #include "rules/movement.hpp"
+#include "rules/ai_allegiance.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -25,12 +26,24 @@ std::int32_t movement_entry_cost(const CombatSnapshot& position, const CombatDef
     if (entry_direction < 0 || entry_direction > 5) throw std::invalid_argument("Invalid entry direction");
     if (category < ArmyCategory::infantry || category > ArmyCategory::fort) throw std::invalid_argument("Invalid army category");
     if (!query.active_country) return -1;
-    const int active_group = position.countries.at(*query.active_country).relationship_group;
+    const int active_country = *query.active_country;
+    const int active_group = position.countries.at(active_country).relationship_group;
     if (query.check_units && tile.unit) {
         // Current supported position loader binds units to their tile country.
         // Independent unit allegiance writers remain outside this component.
         if (!tile.country) throw std::invalid_argument("Occupied movement tile has no country");
-        if (position.countries.at(*tile.country).relationship_group != active_group) return -1;
+        const bool can_stack = uses_theater_diplomacy(position)
+                                   ? countries_can_pass(position, active_country, *tile.country)
+                                   : (position.countries.at(*tile.country).relationship_group == active_group);
+        if (!can_stack) return -1;
+    }
+    if (uses_theater_diplomacy(position) && tile.country && !sea(tile)) {
+        // Under explicit theater diplomacy, neutral/truce territory cannot be marched into
+        // unless war has been declared or military access/alliance permits passage.
+        if (!countries_can_pass(position, active_country, *tile.country) &&
+            !countries_hostile(position, active_country, *tile.country)) {
+            return -1;
+        }
     }
     if (sea(tile)) {
         if (edge_set(tile.sea_blocked_edges, entry_direction)) return -1;
