@@ -264,6 +264,24 @@ void test_conserved_aid_and_multiround_schedule() {
     evaluate_theater_diplomacy(s.position, defs, s.battle, 2, &s.strategy_random, nullptr);
     expect(s.position.diplomacy.at(key).aid_until_round == 0 && s.position.diplomacy.at(key).aid_donor == -1,
            "Completed subsidy should clear after aid_until_round");
+
+    // Near-9999 cap check: aid must clamp to 9999 headroom so recipient's next turn never overflows sector claims.
+    s.position.countries.at(3).resources = {9990, 9995, 100};
+    s.position.countries.at(3).sector_budgets.clear();
+    s.position.countries.at(3).sector_budgets[2] = {7500, 7500, 0};
+    const int cap_total_m = s.position.countries.at(2).resources.money + s.position.countries.at(3).resources.money;
+    const int cap_total_i = s.position.countries.at(2).resources.industry + s.position.countries.at(3).resources.industry;
+    expect(grant_diplomatic_aid(s.position, 2, 3, {25, 8, 0}, 5, 1, "capped_subsidy"),
+           "Subsidy near 9999 cap with positive headroom must clamp and succeed");
+    expect(s.position.countries.at(3).resources.money == 9999 &&
+               s.position.countries.at(3).resources.industry == 9999,
+           "Recipient resources must clamp at 9999");
+    expect(s.position.countries.at(2).resources.money + s.position.countries.at(3).resources.money == cap_total_m &&
+               s.position.countries.at(2).resources.industry + s.position.countries.at(3).resources.industry == cap_total_i,
+           "Clamped subsidy must strictly conserve donor + recipient totals");
+    validate_game_state(s, defs);
+    expect(!grant_diplomatic_aid(s.position, 2, 3, {25, 8, 0}, 5, 1, "at_cap_subsidy"),
+           "Subsidy to a recipient already at 9999/9999 must return false cleanly");
 }
 
 void test_commander_synergy_attribution() {

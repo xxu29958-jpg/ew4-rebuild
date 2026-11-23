@@ -1,5 +1,30 @@
 # 当前状态
 
+## 2026-11-23 M6 长局（30 回合 / 120 回合）终局闭环、263 回合 Perfetto 局部脏区刷新与 Issues #45 / #46 / #27 收口
+
+在 `feature/m6-longgame-issues-closure`（基于已合并 `PR #71` 的 `main` `da767115e7f518b1213937b1a9c67b8519b327ae`）完成 M6 剩余长局矩阵、局部脏区底图刷新与 GitHub Issues [#45](https://github.com/xxu29958-jpg/ew4-rebuild/issues/45)、[#46](https://github.com/xxu29958-jpg/ew4-rebuild/issues/46)、[#27](https://github.com/xxu29958-jpg/ew4-rebuild/issues/27) 闭环验证（**物理实机尚未实测**，Android 运行验证仅覆盖 `emulator-5608`；原版 EW4 M4 Issue [#3](https://github.com/xxu29958-jpg/ew4-rebuild/issues/3) 与模拟器 GMS 调查 [#5](https://github.com/xxu29958-jpg/ew4-rebuild/issues/5) 仍保持打开）：
+
+- **Issue [#45](https://github.com/xxu29958-jpg/ew4-rebuild/issues/45) 底图局部脏区裁剪刷新（`bg_partial`）与第 263 回合 1,673 单位 Perfetto 35s 实测**：
+  - 在 [BattlefieldBackground.java](../android/java/org/ew4/rebuild/BattlefieldBackground.java) 新增 `partialDirty` 与 `dirtyWorldBounds`（`invalidateFieldTile(..., terrainChanged=true)` 在 `!dirty` 时合并 `[x-160, y-160, x+160, y+160]` 世界脏区），抽出 `renderTerrainSlice(...)`；当 `!dirty && sameCamera && partialDirty` 时通过 `canvas.clipRect(dirtyWorldBounds)` 仅重绘受影响格与变化标签（`bg_partial`），消除同屏 839 格全屏 `bg_rebuild`。
+  - 在 `emulator-5608` 复跑第 5 回合哈瓦那占城对照（`D:\Codex-EW4\20261110\v32-milestone6-20261122\issue45-closure\havana`）：占城与冷重启 `compare-world-saves` 全通过，与 `base-havana` 像素比对 `before.png` `over8=0 max=2`、`havana-occupied.png` `over8=0 max=3`、`cold.png` `over8=0 max=2`、`cleared.png` `over8=75`。
+  - 在 `emulator-5608` 复跑第 263 回合（`1,673` 单位，`shot-after.ew4save`，`184` 个原生 AI 批次）35 秒 Perfetto 追踪（`D:\Codex-EW4\20261110\v32-milestone6-20261122\issue45-closure\matched-closure-turn.json`）：184 条原生 AI 批次日志与 `#64`/`#65` 100% 一致，`compare-world-saves` 通过；499 帧（`19.341s`）中 `EW4 map background` **`>100 ms` 降为 `0` 次**（`#64` 为 `53` 次、`#65` 为 `7` 次），总耗时由 `7,342.7 ms`（`#64`）→ `1,089.0 ms`（`#65`）降至 **`369.1 ms`**，`p50 = 0.0 ms`、`p95 = 6.5 ms`、最慢单次由 `209.4 ms` / `167.0 ms` 降至 **`52.1 ms`**（`bg_partial ms=51 visible=74`）；`app_frames` `p50 = 62.9 ms`、`p95 = 75.9 ms`、`over100 = 1`、最慢帧 `109.9 ms`（对比 `#64` `254.1 ms`、`#65` `213.9 ms`），`TOTAL PSS = 299,193 KiB`。
+- **Issue [#46](https://github.com/xxu29958-jpg/ew4-rebuild/issues/46) 奥地利 30 回合 4×2 固定对手对照矩阵（`austria-30r-theater`，8/8 零失败）**：
+  - 产物位于 `D:\Codex-EW4\20261110\v32-milestone6-20261122\balance-final\austria-30r-theater\{summary,experience_metrics}.tsv`（`seat=2`，`world1805-theater.btl`，30 回合）：
+    - 种子 `1814`：固定 `local` 对手下 `enhanced:local` 维也纳首失回合为 **R25**（追平 `local:local` R25，较原 `#46` R21 推迟 4 回合，募兵 `64`、预备队调度 `27` 轮、外交事件 `11` 次、期末金币 `226`）；固定 `enhanced` 对手下 `enhanced:enhanced` 维也纳首失回合为 **R25**、期末保有 **10** 城（较原 `#46` R15 / 0 城推迟 **10 回合**，较 `#66` R19 / 3 城推迟 **6 回合**，募兵 `70`、预备队调度 `25` 轮、外交事件 `10` 次、期末金币 `282`）。
+    - 种子 `1815`：固定 `local` 对手下 `enhanced:local` 维也纳首失回合为 **R19**（较 `local:local` R17 推迟 **2 回合**，募兵 `68`、预备队调度 `26` 轮、外交事件 `14` 次）；固定 `enhanced` 对手下 `enhanced:enhanced` **30 回合全程未丢维也纳**、期末保有 **18** 城（对比 `local:enhanced` R22 失都 / 16 城，以及原 `#46` R12 / 1 城、`#66` R14 / 0 城，募兵 `73`、预备队调度 `22` 轮、外交事件 `12` 次、期末金币 `216`）。
+- **Issue [#27](https://github.com/xxu29958-jpg/ew4-rebuild/issues/27) 固定要塞恢复/无城筑垒防护与 120 回合 8 局完整长局批次（`longgame-120r`，8/8 零失败）**：
+  - 在 [ai_front.cpp](../src/rules/ai_front.cpp)（`recover_field_army` 在 `city_industry` 下忽略 `ArmyCategory::fort` 固定要塞以恢复机动野战军）、[ai_plan.cpp](../src/rules/ai_plan.cpp)（`reject_fort_purchase` 阻止无城池/港口 `type 0..3` 残余势力或零邻近威胁时购买要塞）、[theater_diplomacy.cpp](../src/rules/theater_diplomacy.cpp) 与 [country_turn.cpp](../src/rules/country_turn.cpp)（`grant_diplomatic_aid` 援助入账钳制 `9999` 上限以防次轮 `credited < 0` 触发战区预算超限）、[theater_joint_tree.cpp](../src/rules/theater_joint_tree.cpp)（无目标国家 `lead->target < 0` 时归一化 `front.sector = -1`）完成修复，并在 [steady_battle_test.cpp](../tests/steady_battle_test.cpp)、[theater_diplomacy_honors_test.cpp](../tests/theater_diplomacy_honors_test.cpp)、[theater_joint_tree_test.cpp](../tests/theater_joint_tree_test.cpp) 新增单元测试（CTest **92/92 全部通过**）。
+  - `D:\Codex-EW4\20261110\v32-milestone6-20261122\balance-final\longgame-120r`（`seats 1,0,2,31` × `seeds 1805,1814`，`enhanced:enhanced`，`domination`，`120` 回合，**8/8 零失败**）及 `tools/world_endgame.py --window 50` 实测：
+    - `00-1805`（法 1805）：跑满 120 回合（`274,128` 步），城池 `26 -> 56`，后 50 回合窗口 `city_transfers = 263`（`147` 城易手、终局改主 `128` 城），`longest_rounds_without_city_loss = 1`，`cityless_countries_count = 2`。
+    - `00-1814`（法 1814）：跑满 120 回合（`271,562` 步），城池 `26 -> 43`，后 50 回合窗口 `city_transfers = 146`（`90` 城易手、终局改主 `81` 城），`longest_rounds_without_city_loss = 1`，`cityless_countries_count = 0`。
+    - `01-1805`（英 1805）：跑满 120 回合（`324,519` 步），城池 `33 -> 5`，后 50 回合窗口 `city_transfers = 163`（`87` 城易手、终局改主 `75` 城），`longest_rounds_without_city_loss = 2`，`cityless_countries_count = 1`。
+    - `01-1814`（英 1814）：跑满 120 回合（`315,353` 步），城池 `33 -> 13`，后 50 回合窗口 `city_transfers = 176`（`111` 城易手、终局改主 `93` 城），`longest_rounds_without_city_loss = 1`，`cityless_countries_count = 0`。
+    - `02-1805`（奥 1805）：第 105 回合自然战败（`242,728` 步，维也纳首失 R32），后 50 回合窗口 `city_transfers = 202`（`151` 城易手、终局改主 `144` 城），`longest_rounds_without_city_loss = 1`，`cityless_countries_count = 0`。
+    - `02-1814`（奥 1814）：第 42 回合自然战败（`73,186` 步，维也纳首失 R25），窗口 `city_transfers = 257`（`134` 城易手、终局改主 `120` 城），`longest_rounds_without_city_loss = 0`，`cityless_countries_count = 1`。
+    - `31-1805`（海地 1805）：跑满 120 回合（`301,278` 步），城池 `4 -> 7`，后 50 回合窗口 `city_transfers = 121`（`66` 城易手、终局改主 `55` 城），`longest_rounds_without_city_loss = 1`，`cityless_countries_count = 0`。
+    - `31-1814`（海地 1814）：第 94 回合自然战败（`229,454` 步），后 50 回合窗口 `city_transfers = 220`（`139` 城易手、终局改主 `125` 城），`longest_rounds_without_city_loss = 1`，`cityless_countries_count = 1`。
+  - 同步重编签名开发 APK `D:\Codex-EW4\20261110\v32-milestone6-20261122\apk-final\ew4-independent-dev.apk`（SHA-256 `f7e6b0820229843795cf522a71de932c56dfe4ca07761aeb8892a2f79cbd5920`，双 ABI `arm64-v8a` + `x86_64`）。
+
 ## 2026-11-23 V3.2 战区收口、全图纵深重设计、联合树/外交深化与 20/40 回合闭环验证
 
 在 `feature/theater-delivery-closure` 针对 Owner 实查提出的 4 项审计缺陷完成真实修复与全链路无水分回归（**物理实机尚未实测**，Android 运行验证仅覆盖 `emulator-5608`；原版 EW4 M4 Issue `#3` 仍单独跟踪）：

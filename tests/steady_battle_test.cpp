@@ -1,5 +1,7 @@
 #include "persistence/game_save.hpp"
 #include "runtime/new_game.hpp"
+#include "rules/ai_front.hpp"
+#include "rules/ai_plan.hpp"
 #include "rules/ai_production_plan.hpp"
 #include "rules/ai_strategy.hpp"
 #include "rules/attack_action.hpp"
@@ -384,6 +386,37 @@ void isolated_movement_one_strategy(CombatDefinitions d) {
     }
     require(threw, "Classic mode must preserve original movement < 2 domain_error check");
 }
+
+void fort_only_recovery_and_cityless_fort_guard(CombatDefinitions d) {
+    // Add a fort army definition (index 2, type 21, ArmyCategory::fort) and a recruit card 0.
+    d.armies.push_back({21, ArmyCategory::fort, 0, 10, 10, 0, 1, 2, 100, 0});
+    d.army_sets["others"][{0, 0}] = ArmyProfile{0};
+    d.army_sets["others"][{21, 0}] = ArmyProfile{2};
+    d.cards[0] = CardDefinition{CardKind::recruit, 0, 0, 60, 0, 0};
+    d.construction_recruits[0] = {{{0, 0}}};
+    d.construction_income[0] = {{20, 10, 10}};
+    d.construction_maximum_level[0] = 6;
+
+    auto state = battle(BattleRuleset::steady);
+    auto& p = state.position;
+    p.city_industry = true;
+    p.geographic_sectors.assign(p.tiles.size(), 0);
+    state.battle.game_mode = 2;
+    state.battle.command_centers = {1, 7};
+    p.countries.at(0).ai_controlled = true;
+    p.countries.at(0).army_country_name = "others";
+    p.countries.at(0).resources = {200, 100, 200};
+    p.countries.at(0).sector_budgets[0] = {200, 100, 0};
+    for (int id = 0; id < 9; ++id) p.tiles[id].unit.reset();
+    p.tiles[0].construction = ConstructionSnapshot{0, 1};
+    // Place only a stationary fort on tile 2: recover_field_army must still recruit a mobile unit at tile 0.
+    p.tiles[2].unit = CombatUnitSnapshot{2, 100, 100, 0, 0, 0, {}};
+    p.tiles[2].unit->identity = allocate_unit_identity(p);
+    const auto recovery = recover_field_army(p, d, state.battle, 0, state.bounds);
+    require(recovery.has_value() && recovery->kind == AiPlanKind::card && recovery->card == 0 &&
+            recovery->intermediate == 0,
+            "Stationary fort blocked recover_field_army from recruiting a mobile formation");
+}
 }
 int main() {
     try {
@@ -395,5 +428,6 @@ int main() {
         industrial_field_support(d);
         sea_allied_and_sector_budgets(d);
         isolated_movement_one_strategy(d);
+        fort_only_recovery_and_cityless_fort_guard(d);
     } catch(const std::exception& ex) { std::cerr<<ex.what()<<'\n'; return 1; }
 }

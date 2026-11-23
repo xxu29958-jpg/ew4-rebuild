@@ -1498,7 +1498,7 @@ JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatD
             }
             order.mission = lead->mission;
             order.target = lead->target;
-            order.sector = lead->sector;
+            order.sector = lead->target < 0 ? -1 : lead->sector;
             order.reviewed_round = battle.round;
             if (!lead->assigned_reserves.empty() && lead->target >= 0 &&
                 board.tiles[lead->target].country == country) {
@@ -1524,6 +1524,9 @@ JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatD
         }
         if (!board.delegated_turn) {
             review_front(board, defs, battle, country);
+        }
+        if (nation.front.target < 0) {
+            nation.front.sector = -1;
         }
     }
     return trace;

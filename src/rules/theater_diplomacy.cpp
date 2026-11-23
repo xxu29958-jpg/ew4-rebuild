@@ -378,6 +378,11 @@ bool grant_diplomatic_aid(CombatSnapshot& board, int donor, int recipient, Resou
     if (!uses_theater_diplomacy(board) && !countries_allied(board, donor, recipient)) return false;
 
     auto& donor_nation = board.countries.at(donor);
+    auto& rec_nation = board.countries.at(recipient);
+    amount.money = std::min(amount.money, std::max(0, 9999 - rec_nation.resources.money));
+    amount.industry = std::min(amount.industry, std::max(0, 9999 - rec_nation.resources.industry));
+    if (amount.money == 0 && amount.industry == 0) return false;
+
     const ResourceAmounts res_free = national_reserve(board, donor);
     std::int64_t trimmable_money = res_free.money;
     std::int64_t trimmable_ind = res_free.industry;
@@ -416,7 +421,6 @@ bool grant_diplomatic_aid(CombatSnapshot& board, int donor, int recipient, Resou
     donor_nation.resources.money -= amount.money;
     donor_nation.resources.industry -= amount.industry;
 
-    auto& rec_nation = board.countries.at(recipient);
     rec_nation.resources.money += amount.money;
     rec_nation.resources.industry += amount.industry;
     const int rec_sec = focus_sector_for(board, recipient);

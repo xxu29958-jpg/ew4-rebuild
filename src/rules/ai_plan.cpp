@@ -57,6 +57,19 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
     const bool world_command = policy == AiPolicy::enhanced && !battle.command_centers.empty();
     const bool directing = world_command && order.target >= 0;
 
+    const auto reject_fort_purchase = [&](const AiPlan& candidate) {
+        if (!position.city_industry || candidate.kind != AiPlanKind::card ||
+            definitions.cards.at(candidate.card).kind != CardKind::fortress)
+            return false;
+        const bool has_city_or_port = std::any_of(
+            nation.territory_order.begin(), nation.territory_order.end(), [&](int hex) {
+                const auto& b = position.tiles[hex].construction;
+                return b && b->type >= 0 && b->type <= 3;
+            });
+        return !has_city_or_port ||
+               (world_command && ai_nearby_threat(position, definitions, candidate.intermediate, bounds) == 0);
+    };
+
     if (position.player_sector >= 0 && !nation.ai_controlled) {
         if (position.delegated_turn) {
             // Execute all mobile unit moves/attacks in sister AI theaters first (preserving R1 ordering),
@@ -84,7 +97,7 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                 if (auto investment = front_development(position, definitions, country, order)) return investment;
             }
             if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
-                if (plan->kind == AiPlanKind::card &&
+                if (plan->kind == AiPlanKind::card && !reject_fort_purchase(*plan) &&
                     can_play_card(position, definitions, country, plan->card, plan->intermediate)) {
                     return plan;
                 }
@@ -112,7 +125,7 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                 if (auto investment = front_development(position, definitions, country, order)) return investment;
             }
             if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
-                if (plan->kind != AiPlanKind::move_card &&
+                if (plan->kind != AiPlanKind::move_card && !reject_fort_purchase(*plan) &&
                     can_play_card(position, definitions, country, plan->card, plan->intermediate)) {
                     return plan;
                 }
@@ -186,9 +199,10 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         }
         // Without a front, an isolated nation can still build a fort where enemy forces are active.
         // Empty coastline alone supplies neither revenue nor a reason to spend its treasury.
-        const bool idle_fort = world_command && !directing && plan->kind == AiPlanKind::card &&
-            definitions.cards.at(plan->card).kind == CardKind::fortress &&
-            ai_nearby_threat(position,definitions,plan->intermediate,bounds) == 0;
+        const bool idle_fort = reject_fort_purchase(*plan) ||
+            (world_command && !directing && plan->kind == AiPlanKind::card &&
+             definitions.cards.at(plan->card).kind == CardKind::fortress &&
+             ai_nearby_threat(position,definitions,plan->intermediate,bounds) == 0);
         if (!protect_budget && !idle_fort) {
             if (plan->kind == AiPlanKind::move_card) {
                 const bool city_holder = directing && order.mission == FrontMission::defend && plan->source == order.target;

@@ -119,7 +119,10 @@ std::optional<AiPlan> recover_field_army(const CombatSnapshot& board, const Comb
     const bool scoped_sector = board.city_industry && board.player_sector >= 0 && !nation.ai_controlled;
     if (nation.morale_pressure > 0 || std::any_of(nation.territory_order.begin(),nation.territory_order.end(),
         [&](int tile) {
-            return board.tiles[tile].unit.has_value() && (!scoped_sector || commands_unit(board, country, tile));
+            const auto& u = board.tiles[tile].unit;
+            if (!u || (scoped_sector && !commands_unit(board, country, tile))) return false;
+            if (board.city_industry && defs.armies.at(u->definition_index).category == ArmyCategory::fort) return false;
+            return true;
         })) return {};
     const auto provisions = std::int64_t{nation.resources.food} + country_income(board,defs,country).food;
     std::tuple<bool,std::int64_t,int> best;
