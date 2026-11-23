@@ -7,6 +7,7 @@
 #include "rules/commander_synergy.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/movement.hpp"
+#include "rules/movement_action.hpp"
 #include "rules/strategy_random.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/theater_joint_tree.hpp"
@@ -237,6 +238,24 @@ void test_conserved_aid_and_multiround_schedule() {
     const int total_i_before =
         s.position.countries.at(2).resources.industry + s.position.countries.at(3).resources.industry;
 
+    // Identical board, historical doctrines, battle RNG and platform RNG. Change only
+    // the strategy draw and measure the debit and matching payment actually settled.
+    std::set<int> receipts;
+    for (int seed = 1; seed <= 64; ++seed) {
+        auto branch = s;
+        branch.strategy_random.seed(seed);
+        evaluate_theater_diplomacy(branch.position, defs, branch.battle, 2, &branch.strategy_random, &branch.ai);
+        const int paid = s.position.countries.at(2).resources.money - branch.position.countries.at(2).resources.money;
+        expect(branch.battle_random.state() == s.battle_random.state() && branch.platform_random.state() == s.platform_random.state(),
+               "National choice cannot consume battle or platform RNG");
+        int credited = 0;
+        for (int partner : {0, 1, 3})
+            credited += branch.position.countries.at(partner).resources.money - s.position.countries.at(partner).resources.money;
+        expect(paid == credited && paid >= 0, "Strategy branch must settle real matching financial entries");
+        receipts.insert(paid);
+    }
+    expect(receipts.contains(0) && *receipts.rbegin() > 0, "Strategy RNG alone must change whether coalition aid is paid");
+
     s.battle.round = 2;
     expect(grant_diplomatic_aid(s.position, 2, 3, {25, 8, 0}, 2, 3, "caribbean_subsidy"),
            "Allied subsidy GBR->HAI must succeed");
@@ -284,6 +303,87 @@ void test_conserved_aid_and_multiround_schedule() {
            "Subsidy to a recipient already at 9999/9999 must return false cleanly");
 }
 
+void test_commander_changes_applied_orders() {
+    auto defs = make_defs();
+    defs.construction_avoid[0] = {3, 6, 9, 12, 15, 18, 20};
+    struct Position {
+        int center_level, east_level, cavalry, east_guard, reserve, enemy_center, enemy_east;
+    };
+    const auto position = [&](Position p) {
+        auto s = make_diplomacy_state();
+        add_city(s, 0, 26, 2, 0, 1);
+        add_city(s, 0, 35, p.center_level, 1);
+        add_city(s, 0, 44, p.east_level, 2);
+        add_city(s, 1, 38, 2, -1, 1);
+        add_city(s, 1, 47, 2, -1, 1);
+        add_unit(s, 0, 34, 1, p.cavalry, 1);
+        add_unit(s, 0, 43, 0, p.east_guard, 2);
+        add_unit(s, 0, 33, 1, p.reserve, 1);
+        add_unit(s, 1, 37, 0, p.enemy_center, 1);
+        add_unit(s, 1, 46, 0, p.enemy_east, 2);
+        s.position.tiles[34].unit->commander = CommanderSnapshot{
+            101, {2,2,2,2,2,2,2}, 2, {-1,-1}, 2, 1, false, 0, 0, 0, CommanderTraits{0,0,0,0,"baseline"}};
+        s.strategy_random.seed(1805);
+        initialize_theater_diplomacy(s.position, defs, s.battle, s.strategy_random);
+        return s;
+    };
+    const auto first_march = [&](runtime::GameState state, const auto& directives, int source) {
+        const auto identity = state.position.tiles.at(source).unit.value().identity;
+        state.position.countries.at(0).theater_directives = directives;
+        state.position.delegated_turn = true;
+        for (int step = 0; step < 8 && state.turn.current_country == 0; ++step) {
+            auto tick = advance_ai_tick(state.position, defs, state.battle, state.turn, state.headquarters,
+                                        state.ai, state.bounds, state.battle_random, state.platform_random,
+                                        true, AiPolicy::enhanced, &state.strategy_random);
+            if (!tick.action) continue;
+            const auto& command = tick.action->command;
+            if (command.kind != AiCommandKind::move || command.source != source || command.target == source)
+                continue;
+            const auto& arrived = state.position.tiles.at(command.target).unit;
+            expect(arrived && arrived->identity == identity, "Assigned formation must reach the ordered square");
+            return command.target;
+        }
+        throw std::runtime_error("The delegated sector did not march the assigned formation");
+    };
+    const auto compare_assignment = [&](Position p, auto change, int source, int first, int alternative,
+                                        const char* message) {
+        const auto starting = position(p);
+        auto before = starting;
+        auto after = before;
+        change(*after.position.tiles[34].unit->commander);
+        (void)apply_theater_joint_plan(before.position, defs, before.battle, 0);
+        (void)apply_theater_joint_plan(after.position, defs, after.battle, 0);
+        const auto& baseline = before.position.countries.at(0).theater_directives;
+        const auto& changed = after.position.countries.at(0).theater_directives;
+        expect(!baseline.empty() && !changed.empty() && baseline != changed, message);
+        // Only pass the resulting orders downstream. Both tactical boards retain the same commander.
+        expect(first_march(starting, baseline, source) == first &&
+               first_march(starting, changed, source) == alternative, message);
+    };
+    compare_assignment({3,4,123,220,179,124,262}, [](auto& c){ c.traits->risk_appetite = 2; },
+                       43, 39, 44, "Changing risk alone must alter applied deployment");
+    compare_assignment({3,4,219,132,180,172,166}, [](auto& c){ c.abilities[2] = 5; },
+                       43, 44, 39, "Changing artillery command alone must alter applied deployment");
+    compare_assignment({2,3,145,220,143,303,99}, [](auto& c){ c.rank_experience = 2750; },
+                       33, 62, 35, "Changing experience alone must alter applied deployment");
+
+    auto peers = position({2,3,145,220,145,303,99});
+    auto& second = peers.position.tiles[33].unit;
+    second->commander = peers.position.tiles[34].unit->commander;
+    second->commander->definition_id = 102;
+    auto titled = peers;
+    auto decorated = peers;
+    titled.position.tiles[33].unit->commander->nobility_rank++;
+    const auto fact = MeritEntry{1, 0, 102, second->identity, MeritEventKind::major_victory, 33, 12, "battle:previous"};
+    expect(record_war_merit(decorated.position, fact), "Record personal merit for second officer");
+    const auto appointed = [&](auto& s) {
+        (void)apply_theater_joint_plan(s.position, defs, s.battle, 0);
+        return s.position.countries.at(0).theater_directives.at(1).lead_commander_id;
+    };
+    expect(appointed(peers) == 101 && appointed(titled) == 102 && appointed(decorated) == 102,
+           "Title and personal merit must independently change the officer appointed to an actual directive");
+}
+
 void test_commander_synergy_attribution() {
     const auto defs = make_defs();
     auto s = make_diplomacy_state();
@@ -327,6 +427,141 @@ void test_commander_synergy_attribution() {
     expect(picked->commander_attribution.find("c101") != std::string::npos ||
                picked->commander_attribution.find("c102") != std::string::npos,
            "Chosen candidate must retain attributable commander influence string");
+}
+
+void test_reserves_report_actual_departures() {
+    auto s = make_diplomacy_state();
+    const auto defs = make_defs();
+    add_city(s, 0, 26, 2);
+    add_city(s, 1, 38, 3);
+    const auto first = add_unit(s, 1, 34, 0, 160, 1);
+    const auto second = add_unit(s, 1, 35, 0, 160, 1);
+    initialize_theater_hegemony(s.position, s.battle, true, 2);
+    auto& nation = s.position.countries.at(1);
+    nation.theater_directives[1] = {1, FrontMission::defend, 38, 80, {}, 1, 1, {first, second}};
+    auto status = [&](std::uint64_t identity, int tile) {
+        return std::string(theater_reserve_status(s.position.countries.at(1).theater_directives.at(1), identity, tile));
+    };
+    auto march = [&](int from, int to) {
+        return execute_movement(s.position, defs, 1, from, to, s.battle, s.battle_random, s.platform_random, true);
+    };
+    expect(status(first, 34) == "committed" && status(second, 35) == "committed", "Assignments alone cannot report movement");
+    expect(march(34, 36).status == MovementStatus::applied && status(first, 36) == "in_transit" &&
+           status(second, 35) == "committed", "Each reserve must have its own actual departure");
+    s = decode_game_save(encode_game_save(s, 1, defs), s.content_id, defs).state;
+    expect(status(first, 36) == "in_transit" && status(second, 35) == "committed", "Restore must preserve separate reserve states");
+    expect(march(35, 38).status == MovementStatus::applied && status(second, 38) == "arrived" &&
+           status(first, 36) == "in_transit", "Only the formation physically at the objective can report arrival");
+}
+
+void test_endgame_alliance_incentives() {
+    const auto defs = make_defs();
+    auto base = make_diplomacy_state();
+    base.position.countries.at(1).relationship_group = 1;
+    add_city(base, 0, 26, 3, 0, 1);
+    add_city(base, 1, 28, 2, 1, 1);
+    add_unit(base, 0, 26, 0, 160, 0);
+    add_unit(base, 1, 28, 0, 130, 0);
+    initialize_theater_diplomacy(base.position, defs, base.battle, base.strategy_random);
+    initialize_theater_hegemony(base.position, base.battle, true, 2);
+
+    const auto withdrawals = [&](int trust, bool common_enemy) {
+        auto setup = base;
+        if (common_enemy) {
+            add_city(setup, 2, 46, 3, 2, 1);
+            for (int ally : {0, 1}) {
+                apply_diplomatic_change(setup.position, defs, nullptr, ally, 2, DiplomaticStatus::war, 1, "shared_enemy");
+            }
+        }
+        setup.position.diplomacy.at(make_diplomatic_key(0, 1)).trust = trust;
+        int count = 0;
+        for (int seed = 0; seed < 128; ++seed) {
+            auto s = setup;
+            s.strategy_random.seed(seed);
+            for (s.battle.round = 3; s.battle.round <= 8; ++s.battle.round) {
+                evaluate_theater_diplomacy(s.position, defs, s.battle, 0, &s.strategy_random, &s.ai);
+                if (diplomatic_status(s.position, 0, 1) != DiplomaticStatus::allied) {
+                    ++count;
+                    break;
+                }
+            }
+        }
+        return count;
+    };
+    const int low_trust = withdrawals(0, false);
+    const int high_trust = withdrawals(80, false);
+    expect(high_trust > 0 && high_trust < low_trust && low_trust < 128,
+           "Trust must influence the government's choice while retention and withdrawal remain possible");
+    expect(withdrawals(0, true) == 0, "An active shared enemy must prevent peaceful-endgame pact withdrawal");
+}
+
+void test_stationing_and_unification() {
+    const auto defs = make_defs();
+    auto s = make_diplomacy_state();
+    s.position.countries.at(1).relationship_group = 1;
+    add_city(s, 0, 26, 3, 0, 1);
+    add_city(s, 1, 28, 2, 1, 1);
+    change_territory_owner(s.position, 27, 1);
+    change_territory_owner(s.position, 29, 0);
+    const auto unit = add_unit(s, 0, 26, 0, 160, 0);
+    s.strategy_random.seed(1805);
+    initialize_theater_diplomacy(s.position, defs, s.battle, s.strategy_random);
+    initialize_theater_hegemony(s.position, s.battle, true, 2);
+    const auto allied_income = country_income(s.position, defs, 1);
+    const int upkeep = country_food_consumption(s.position, defs, 0);
+    auto move = [&](int from, int to) {
+        return execute_movement(s.position, defs, 0, from, to, s.battle, s.battle_random, s.platform_random, false);
+    };
+    const auto station = move(26, 28);
+    expect(station.status == MovementStatus::applied && station.undo.has_value(), "Guest march must succeed");
+    expect(s.position.tiles[27].country == 1 && s.position.tiles[28].country == 1 &&
+               !s.position.tiles[28].industry_disrupted && s.position.tiles[28].unit->identity == unit &&
+               commands_unit(s.position, 0, 28) && !commands_unit(s.position, 1, 28),
+           "Passage cannot annex the corridor, disrupt the host city, or transfer the guest army");
+    expect(country_income(s.position, defs, 1) == allied_income &&
+               country_food_consumption(s.position, defs, 0) == upkeep && country_food_consumption(s.position, defs, 1) == 0,
+           "Host must keep the city's income and guest nation must pay for its own army");
+    expect(!refresh_battle_result(s.position, s.battle), "Stationing at the final allied capital must not win");
+    const auto parked = decode_game_save(encode_game_save(s, 1, defs), s.content_id, defs).state;
+    expect(parked == s && parked.position.guest_tiles.contains(28), "Cold restore must retain guest ownership");
+    auto contested = parked;
+    add_unit(contested, 2, 52, 0, 120, 0);
+    apply_diplomatic_change(contested.position, defs, &contested.ai, 1, 2, DiplomaticStatus::allied, 2, "host_alliance");
+    const auto from_guest = attack_targets(contested.position, defs, 28);
+    const auto against_guest = attack_targets(contested.position, defs, 52);
+    expect(std::find(from_guest.begin(), from_guest.end(), 52) != from_guest.end() &&
+           std::find(against_guest.begin(), against_guest.end(), 28) != against_guest.end(),
+           "Guest can fight its enemy even though the ground belongs to that enemy's ally");
+    const auto roster = formation_tiles(contested.position, 0);
+    expect(std::find(roster.begin(), roster.end(), 28) != roster.end() && formation_tiles(contested.position, 1).empty(),
+           "Stationed formation must appear only on its own nation's roster");
+    expect(undo_movement(s.position, defs, 0, *station.undo) && s.position.guest_tiles.empty() &&
+               s.position.tiles[28].country == 1, "Undo must restore both nationalities");
+    s = parked;
+    begin_country_turn(s.position, defs, 1, 2);
+    expect(s.position.tiles[28].unit->movement == 0, "Host turn cannot refresh visiting troops");
+    begin_country_turn(s.position, defs, 0, 2);
+    expect(move(28, 29).status == MovementStatus::applied && s.position.tiles[28].country == 1 &&
+               s.position.guest_tiles.empty(), "Home command must be able to march on next turn");
+    const auto before = s.position.countries.at(1).territory_order;
+    int broke = 0, declared = 0;
+    for (int round = 3; round <= 100 && !declared; ++round) {
+        s.battle.round = round;
+        evaluate_theater_diplomacy(s.position, defs, s.battle, 0, &s.strategy_random, &s.ai);
+        const auto status = diplomatic_status(s.position, 0, 1);
+        if (status == DiplomaticStatus::neutral && !broke) {
+            broke = round;
+            expect(move(29, 28).status != MovementStatus::applied, "Closed border cannot be crossed in peace");
+        }
+        if (status == DiplomaticStatus::war) declared = round;
+        expect(before == s.position.countries.at(1).territory_order && !refresh_battle_result(s.position, s.battle),
+               "Neither treaty withdrawal nor war declaration can transfer territory or grant victory");
+    }
+    expect(broke > 0 && declared > broke, "Unification must allow separate autonomous withdrawal and war");
+    begin_country_turn(s.position, defs, 0, declared);
+    const auto final_march = move(29, 28);
+    expect(final_march.status == MovementStatus::applied && final_march.battle_ended && s.battle.player_won.value_or(false) &&
+               s.position.countries.at(1).territory_order.empty(), "Only actual capture can finish the global campaign");
 }
 
 void test_merit_idempotent_honors_and_v21_save() {
@@ -485,9 +720,13 @@ int main() {
         test_atomic_diplomatic_change_and_cache();
         test_conserved_aid_and_multiround_schedule();
         test_commander_synergy_attribution();
+        test_commander_changes_applied_orders();
+        test_endgame_alliance_incentives();
+        test_stationing_and_unification();
+        test_reserves_report_actual_departures();
         test_merit_idempotent_honors_and_v21_save();
         test_autonomous_ai_diplomacy_and_sovereignty();
-        std::cout << "theater-diplomacy-honors: all 6 tests passed\n";
+        std::cout << "theater-diplomacy-honors: all cases passed\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAILED: " << e.what() << '\n';

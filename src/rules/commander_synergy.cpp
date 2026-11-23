@@ -141,18 +141,25 @@ SectorCommanderInfluence evaluate_sector_commander_synergy(const CombatSnapshot&
                                                                  int sector) {
     SectorCommanderInfluence out{};
     if (!board.countries.contains(country)) return out;
-    const auto& nation = board.countries.at(country);
 
+    std::map<int, int> merit_by_commander;
+    for (const auto& entry : board.merit_ledger) {
+        if (entry.country == country) merit_by_commander[entry.commander_id] += entry.merit_points;
+    }
     const CommanderSnapshot* best_cmd = nullptr;
+    int best_merit = 0;
     int best_score = -1;
-    for (int tile : nation.territory_order) {
+    for (int tile : formation_tiles(board, country)) {
         const auto& cell = board.tiles[tile];
         if (!cell.unit || !cell.unit->commander) continue;
         if (unit_sector(board, tile, *cell.unit) != sector) continue;
         const auto& cmd = *cell.unit->commander;
         const int rank_score = cmd.rank * 4 + cmd.nobility_rank * 5 + cell.unit->strength / 25;
+        const int personal_merit = merit_by_commander[cmd.definition_id];
         if (!best_cmd || rank_score > best_score ||
-            (rank_score == best_score && cmd.definition_id < best_cmd->definition_id)) {
+            (rank_score == best_score && (personal_merit > best_merit ||
+             (personal_merit == best_merit && cmd.definition_id < best_cmd->definition_id)))) {
+            best_merit = personal_merit;
             best_score = rank_score;
             best_cmd = &cmd;
         }
@@ -170,12 +177,7 @@ SectorCommanderInfluence evaluate_sector_commander_synergy(const CombatSnapshot&
     const int defensive_cap = best_cmd->abilities[4] * 3;
     out.command_alignment = std::clamp((offensive_cap - defensive_cap) * 2, -12, 18);
 
-    int merit_sum = 0;
-    for (const auto& entry : board.merit_ledger) {
-        if (entry.country == country && (entry.commander_id == out.lead_commander_id || entry.commander_id < 0)) {
-            merit_sum += entry.merit_points;
-        }
-    }
+    const int merit_sum = best_merit + merit_by_commander[-1];
     out.merit_recognition = std::clamp(merit_sum / 6, 0, 16);
 
     std::ostringstream oss;
@@ -323,10 +325,9 @@ bool settle_hegemony_achievement(CombatSnapshot& board, BattleRulesContext& batt
         }
     }
     if (player_country < 0) return false;
-    const auto& nation = board.countries.at(player_country);
     int player_commander_id = -1;
     int best_rank = -1;
-    for (const int tile : nation.territory_order) {
+    for (const int tile : formation_tiles(board, player_country)) {
         const auto& u = board.tiles.at(static_cast<std::size_t>(tile)).unit;
         if (!u || !u->commander) continue;
         if (board.player_sector >= 0 && u->command_sector >= 0 && u->command_sector != board.player_sector) continue;

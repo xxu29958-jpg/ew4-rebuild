@@ -1,4 +1,5 @@
 #include "rules/country_turn.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/attack_targets.hpp"
 #include "rules/resources.hpp"
@@ -78,7 +79,7 @@ ResourceAmounts tile_income(const CombatTileSnapshot& tile, const CombatDefiniti
             if (capital != definitions.capital_tax.end()) result.money = capital->second;
         }
     }
-    if (tile.unit && tile.unit->commander) {
+    if (!tile.guest_country && tile.unit && tile.unit->commander) {
         const float multiplier = commander_income_multiplier(*tile.unit,definitions);
         result.money = scale_income(result.money,multiplier);
         result.industry = scale_income(result.industry,multiplier);
@@ -108,7 +109,7 @@ ResourceAmounts country_income(const CombatSnapshot& position, const CombatDefin
 
 int country_food_consumption(const CombatSnapshot& position, const CombatDefinitions& definitions, int country_id) {
     int total = 0;
-    for (int id : position.countries.at(country_id).territory_order) {
+    for (int id : formation_tiles(position, country_id)) {
         const auto& unit = position.tiles.at(static_cast<std::size_t>(id)).unit;
         if (unit) total = add_word(total,ordnance_spec(unit->equipment).extra_food_draw);
         if (unit && !commander_has_skill(definitions,*unit,22)) {
@@ -134,8 +135,9 @@ void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& def
             total.money += income.money;
             total.industry += income.industry;
         }
-        if (!tile.unit) continue;
-        const auto& unit = *tile.unit;
+    }
+    for (int id : formation_tiles(board, country)) {
+        const auto& unit = *board.tiles[id].unit;
         const auto& army = definitions.armies.at(unit.definition_index);
         need[unit.command_sector] += 1 + (unit.maximum_strength - unit.strength) / 10;
         if (opening) {
@@ -261,13 +263,16 @@ CountryTurnStart begin_country_turn(CombatSnapshot& position, const CombatDefini
                 const auto& adjacent = next.tiles.at(static_cast<std::size_t>(neighbor));
                 if (!adjacent.active || adjacent.terrain_id == 1 || adjacent.unit || adjacent.objective != 0) continue;
                 if (adjacent.construction && adjacent.construction->type != 4) continue;
+                if (uses_theater_diplomacy(next) && adjacent.country) continue;
                 if (const auto change = change_territory_owner(next,neighbor,country_id)) {
                     result.territory_changes.push_back(*change);
                 }
             }
         }
         if (tile.construction) tile.construction->used = false;
-        if (tile.unit) result.refreshed_units.emplace_back(id,begin_unit_turn(*tile.unit,definitions,country,round));
+    }
+    for (int id : formation_tiles(next, country_id)) {
+        result.refreshed_units.emplace_back(id,begin_unit_turn(*next.tiles[id].unit,definitions,country,round));
     }
     refresh_country_attack_cache(next,definitions,country_id);
     position = std::move(next);
@@ -281,9 +286,11 @@ void finish_country_turn(CombatSnapshot& position, const CombatDefinitions& defi
     auto& country = next.countries.at(country_id);
     if (next.city_industry) settle_theater_support(next,definitions,country_id);
     for (int id : country.territory_order) {
-        finish_tile_turn(next,definitions,id,next_random);
+        finish_tile_turn(next,definitions,id,next_random,country_id);
         next.tiles.at(id).industry_disrupted = false;
     }
+    for (int id : next.guest_tiles)
+        if (next.tiles[id].guest_country == country_id) finish_tile_turn(next,definitions,id,next_random,country_id);
     for (auto& cooldown : country.card_cooldowns) if (cooldown > 0) --cooldown;
     country.turn_started = false;
     position = std::move(next);

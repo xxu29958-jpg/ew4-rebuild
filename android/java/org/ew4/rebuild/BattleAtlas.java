@@ -6,6 +6,8 @@ import android.graphics.*;
 import android.view.*;
 import android.widget.*;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.function.IntConsumer;
 import org.json.*;
@@ -106,7 +108,7 @@ final class BattleAtlas {
         View screen=host.getWindow().getDecorView();
         dialog.getWindow().setLayout(Math.round(Math.min(screen.getWidth()*.86f,screen.getHeight()*1.75f)),Math.round(screen.getHeight()*.79f));
     }
-    private static String formatPublicReport(JSONObject snapshot, JSONObject areaNames) {
+    private String formatPublicReport(JSONObject snapshot, JSONObject areaNames) {
         StringBuilder sb = new StringBuilder();
         sb.append("【作战目标与模式】\n");
         String entryMode = snapshot.optString("entryMode", "classic");
@@ -131,16 +133,37 @@ final class BattleAtlas {
         if (directives != null && directives.length() > 0) {
             sb.append("\n【友方战区协同与国家支援】\n");
             String[] missions = {"进军", "防守", "休整", "疏通补给"};
-            for (int i = 0; i < directives.length() && i < 8; ++i) {
+            List<JSONObject> orders = new ArrayList<>();
+            for (int i = 0; i < directives.length(); ++i) {
                 JSONObject d = directives.optJSONObject(i);
+                if (d != null) orders.add(d);
+            }
+            // Stable ordering keeps each country's sectors together and shows the player's country first.
+            orders.sort((left, right) -> Boolean.compare(right.optInt("country") == player,
+                                                         left.optInt("country") == player));
+            for (JSONObject d : orders) {
                 int mIdx = Math.max(0, Math.min(missions.length - 1, d.optInt("mission")));
-                String status = d.optString("status");
-                String stZh = "arrived".equals(status) ? "已到达"
-                            : "in_transit".equals(status) ? "增援在途" : "已承诺部署";
+                JSONArray reserves = d.optJSONArray("reserves");
+                int committed = 0, moving = 0, arrived = 0, missing = 0;
+                for (int j = 0; reserves != null && j < reserves.length(); j++) {
+                    String status = reserves.optJSONObject(j).optString("status");
+                    if ("arrived".equals(status)) arrived++;
+                    else if ("in_transit".equals(status)) moving++;
+                    else if ("unavailable".equals(status)) missing++;
+                    else committed++;
+                }
                 int target = d.optInt("target", -1);
                 String tName = target >= 0 ? areaNames.optString(Integer.toString(target), "地块 " + target) : "本区";
                 sb.append("• ").append(d.optString("countryName")).append("：")
-                  .append(missions[mIdx]).append(" ").append(tName).append(" · ").append(stZh).append("\n");
+                  .append(missions[mIdx]).append(" ").append(tName);
+                String lead = commanders.optString(Integer.toString(d.optInt("leadCommander", -1)));
+                if (!lead.isEmpty()) sb.append(" · 本次任用 ").append(lead);
+                if (committed + moving + arrived + missing == 0) sb.append(" · 战区任务");
+                if (committed > 0) sb.append(" · 待出发 ").append(committed);
+                if (moving > 0) sb.append(" · 在途 ").append(moving);
+                if (arrived > 0) sb.append(" · 已到位 ").append(arrived);
+                if (missing > 0) sb.append(" · 已离队 ").append(missing);
+                sb.append("\n");
             }
         }
         JSONArray supports = snapshot.optJSONArray("supportSectors");
@@ -153,6 +176,13 @@ final class BattleAtlas {
         }
 
         JSONArray diplomacy = snapshot.optJSONArray("diplomacySummary");
+        JSONArray diplomacyEvents = snapshot.optJSONArray("unificationDiplomacy");
+        for (int i = 0; diplomacyEvents != null && i < diplomacyEvents.length(); i++) {
+            JSONObject event = diplomacyEvents.optJSONObject(i);
+            sb.append("\n第 ").append(event.optInt("round")).append(" 回合，").append(event.optString("actor"))
+              .append(event.optBoolean("war") ? "向" : "结束与").append(event.optString("partner"))
+              .append(event.optBoolean("war") ? "宣战。" : "的军事协定。");
+        }
         if (diplomacy != null && diplomacy.length() > 0) {
             sb.append("\n【外交与同盟关系】\n");
             int shown = 0;
@@ -160,9 +190,9 @@ final class BattleAtlas {
                 JSONObject rel = diplomacy.optJSONObject(i);
                 String st = rel.optString("status");
                 int aidM = rel.optInt("aidMoney"), aidI = rel.optInt("aidIndustry");
-                if ("neutral".equals(st) && aidM == 0 && aidI == 0) continue;
+                if ("neutral".equals(st) && rel.optInt("sinceRound") <= 1 && aidM == 0 && aidI == 0) continue;
                 String stZh = "war".equals(st) ? "交战" : "allied".equals(st) ? "同盟"
-                            : "truce".equals(st) ? "停战至R" + rel.optInt("expiresRound") : "通行";
+                            : "truce".equals(st) ? "停战至R" + rel.optInt("expiresRound") : "neutral".equals(st) ? "中立" : "通行";
                 sb.append("• ").append(rel.optString("name")).append("：").append(stZh)
                   .append("（信赖 ").append(rel.optInt("trust")).append("）");
                 if (aidM > 0 || aidI > 0) sb.append(" 援助 金").append(aidM).append("/工").append(aidI);
@@ -205,7 +235,7 @@ final class BattleAtlas {
         for(int i=0;i<list.length();i++){
             JSONObject goal=list.getJSONObject(i);int tile=goal.getInt("tile");int[] t=tiles.get(tile);if(t==null)continue;
             String name=goal.getString("name");
-            String side=t[2]==player?"本国":t[2]<0?"中立":t[3]==group?"友军":"敌军";
+            String side=WorldConquestMenu.control(t, player, group);
             Button b=button(goals,(goal.getBoolean("defend")?"守 ":"取 ")+name+" · "+side,false);
             b.setContentDescription(name+" · "+side);b.setOnClickListener(v->{dialog.dismiss();focus.accept(tile);});
         }
@@ -241,7 +271,8 @@ final class BattleAtlas {
                 if(t[4]<0)continue;
                 float x=x(t[0]),y=y(t[0]);if(!bounds.contains(x,y))continue;
                 p.setColor(0xffeee6cd);c.drawRect(x-7,y-5,x+7,y+5,p);
-                p.setColor(t[2]==player?0xff294f68:t[3]==group?0xff4e7156:0xff994e40);c.drawRect(x-6,y-4,x+6,y+4,p);
+                int side = BattlefieldArt.side(t, true, player, group);
+                p.setColor(side==0?0xff294f68:side==1?0xff4e7156:side==2?0xff994e40:0xff766e61);c.drawRect(x-6,y-4,x+6,y+4,p);
                 p.setColor(FieldChrome.PAPER);p.setStrokeWidth(1.4f);
                 c.drawLine(x-4,y+2,x+4,y-2,p);
                 if(t[17]<6)c.drawLine(x-4,y-2,x+4,y+2,p);

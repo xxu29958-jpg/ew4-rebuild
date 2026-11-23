@@ -1024,7 +1024,7 @@ int main(int argc, char **argv) {
             if (action=="reform" || action=="card") apply(before.state,catalog.definitions,{action,source,source,selection});
             else apply(before.state,catalog.definitions,{action,source,selection});
             require(before.state==after.state,"Displayed command differs from its headless settlement");
-            std::cout<<"Displayed "<<action<<" and headless command match, including complete state and both RNGs\n";
+            std::cout<<"Displayed "<<action<<" and headless command match, including complete state and battle, platform and strategy RNG streams\n";
             return 0;
         }
         if (mode == "replay-observation") {

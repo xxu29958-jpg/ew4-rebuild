@@ -29,7 +29,7 @@ bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& def
     const auto& country = position.countries.at(country_id);
     const auto& card = definitions.cards.at(card_id);
     const auto* tile = target_tile(position, target);
-    if (!tile || !tile->active || tile->country != country_id) return false;
+    if (!tile || !tile->active) return false;
     const bool site_order = card.kind == CardKind::recruit || card.kind == CardKind::fortress || card_id == 44;
     if (site_order ? !commands_site(position, country_id, target) : !commands_unit(position, country_id, target))
         return false;
@@ -48,7 +48,7 @@ bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& def
             && !country.turn_flag78 && !tile->construction
             && definitions.terrain_type_by_id.at(tile->terrain_id) != 1;
     case CardKind::installation:
-        return !tile->construction && tile->unit && !tile->installation
+        return tile->country == country_id && !tile->construction && tile->unit && !tile->installation
             && definitions.armies.at(tile->unit->definition_index).category == ArmyCategory::infantry
             && has_action(*tile->unit);
     case CardKind::special:

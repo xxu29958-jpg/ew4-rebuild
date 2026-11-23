@@ -33,11 +33,11 @@ std::int32_t movement_entry_cost(const CombatSnapshot& position, const CombatDef
         // Independent unit allegiance writers remain outside this component.
         if (!tile.country) throw std::invalid_argument("Occupied movement tile has no country");
         const bool can_stack = uses_theater_diplomacy(position)
-                                   ? countries_can_pass(position, active_country, *tile.country)
+                                   ? countries_can_pass(position, active_country, *tile.force_country())
                                    : (position.countries.at(*tile.country).relationship_group == active_group);
         if (!can_stack) return -1;
     }
-    if (uses_theater_diplomacy(position) && tile.country && !sea(tile)) {
+    if (uses_theater_diplomacy(position) && tile.country && (!sea(tile) || tile.construction)) {
         // Under explicit theater diplomacy, neutral/truce territory cannot be marched into
         // unless war has been declared or military access/alliance permits passage.
         if (!countries_can_pass(position, active_country, *tile.country) &&

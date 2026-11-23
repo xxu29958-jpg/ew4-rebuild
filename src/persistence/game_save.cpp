@@ -227,10 +227,11 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         a(s.money, s.industry, s.food);
     else if constexpr (std::is_same_v<V, TheaterContact>)
         a(s.owner, s.last_tile, s.strength, s.seen_round);
-    else if constexpr (std::is_same_v<V, TheaterDirective>)
+    else if constexpr (std::is_same_v<V, TheaterDirective>) {
         a(s.sector, s.mission, s.target, s.priority, s.budget_floor, s.committed_round, s.reviewed_round,
           s.assigned_reserves);
-    else if constexpr (std::is_same_v<V, CombatCountrySnapshot>) {
+        if (a.version >= 24) a(s.reserve_departures, s.lead_commander_id);
+    } else if constexpr (std::is_same_v<V, CombatCountrySnapshot>) {
         a(s.relationship_group, s.ai_controlled, s.defense_bonus, s.morale_pressure, s.territory_order,
           s.survival_mode, s.local_player, s.capture_warning_issued, s.name, s.kills_by_type,
           s.last_command_instant, s.resources, s.income_multiplier, s.income_technology, s.card_cooldowns,
@@ -275,9 +276,14 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         a(s.active, s.terrain_id, s.vegetation, s.country, s.construction, s.installation, s.unit, s.movement_cost,
           s.fire, s.river_edges, s.sea_blocked_edges, s.bridge_edges, s.objective, s.capture_event);
         if (a.version >= 19) a(s.industry_disrupted);
+        if (a.version >= 24) a(s.guest_country);
     }
     else if constexpr (std::is_same_v<V, CombatSnapshot>) {
         a(s.grid.width, s.grid.height, s.tiles, s.countries, s.next_unit_identity);
+        if constexpr (std::is_same_v<Archive, Reader>) {
+            for (int tile = 0; tile < static_cast<int>(s.tiles.size()); ++tile)
+                if (s.tiles[tile].guest_country) s.guest_tiles.insert(tile);
+        }
         if (a.version >= 10) a(s.ruleset);
         if (a.version >= 12) a(s.depots,s.consignments);
         if (a.version >= 18) a(s.player_sector, s.geographic_sectors, s.delegated_turn);
@@ -494,7 +500,9 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 28)
+    if (version >= 29)
+        battle_schema = 24;
+    else if (version >= 28)
         battle_schema = 23;
     else if (version >= 27)
         battle_schema = 22;

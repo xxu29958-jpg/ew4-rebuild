@@ -43,9 +43,35 @@ bool commands_sector(const CombatSnapshot& board, int country, int sector) {
     return (sector == board.player_sector) != board.delegated_turn;
 }
 
+void set_guest_country(CombatSnapshot& board, int tile, std::optional<int> country) {
+    auto& cell = board.tiles.at(tile);
+    cell.guest_country = country != cell.country ? country : std::nullopt;
+    if (cell.guest_country) board.guest_tiles.insert(tile);
+    else board.guest_tiles.erase(tile);
+}
+
+std::vector<int> territory_and_posts(const CombatSnapshot& board, int country) {
+    auto result = board.countries.at(country).territory_order;
+    for (int tile : board.guest_tiles)
+        if (board.tiles[tile].guest_country == country) result.push_back(tile);
+    return result;
+}
+
+std::vector<int> formation_tiles(const CombatSnapshot& board, int country) {
+    std::vector<int> result;
+    for (int tile : board.countries.at(country).territory_order) {
+        const auto& cell = board.tiles[tile];
+        if (cell.unit && !cell.guest_country) result.push_back(tile);
+    }
+    for (int tile : board.guest_tiles) {
+        if (board.tiles[tile].guest_country == country) result.push_back(tile);
+    }
+    return result;
+}
+
 bool commands_unit(const CombatSnapshot& board, int country, int tile) {
     const auto& cell = board.tiles.at(tile);
-    return cell.country == country && cell.unit && commands_sector(board, country, cell.unit->command_sector);
+    return cell.force_country() == country && cell.unit && commands_sector(board, country, cell.unit->command_sector);
 }
 
 bool commands_site(const CombatSnapshot& board, int country, int tile) {
@@ -126,15 +152,15 @@ std::int32_t adjacent_bonus(const CombatSnapshot& position, const CombatDefiniti
                             std::int32_t tile_id, int function) {
     const auto& tile = tile_at(position, tile_id);
     if (!tile.country || !tile.unit) return 0;
-    const auto& owner = definition(position.countries, *tile.country, "country");
+    const auto& owner = definition(position.countries, *tile.force_country(), "country");
     std::int64_t sum = 0;
     for (const auto neighbor : position.grid.neighbors(tile_id)) {
         if (neighbor < 0) continue;
         const auto& candidate = tile_at(position, neighbor);
         if (candidate.active && candidate.country && candidate.unit) {
-            const auto& neighbor_owner = definition(position.countries, *candidate.country, "country");
+            const auto& neighbor_owner = definition(position.countries, *candidate.force_country(), "country");
             if (uses_theater_diplomacy(position)) {
-                if (!countries_allied(position, *tile.country, *candidate.country)) continue;
+                if (!countries_allied(position, *tile.force_country(), *candidate.force_country())) continue;
             } else if (neighbor_owner.relationship_group != owner.relationship_group) {
                 continue;
             }
@@ -261,7 +287,7 @@ float tile_defense_reduction(const CombatSnapshot& position, const CombatDefinit
         }
     }
     if (tile.country) {
-        const auto& country = definition(position.countries, *tile.country, "country");
+        const auto& country = definition(position.countries, *tile.force_country(), "country");
         if (!std::isfinite(country.defense_bonus)) throw std::invalid_argument("Nonfinite country defense");
         if (country.ai_controlled) reduction += country.defense_bonus;
     }

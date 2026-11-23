@@ -11,7 +11,8 @@ namespace {
 std::vector<int> nearby_tiles(const CombatSnapshot& position, int source,
                              AiSearchBounds bounds, int radius, bool sea_only) {
     const auto& origin = position.tiles.at(source);
-    const int origin_group = origin.country ? position.countries.at(*origin.country).relationship_group : 5;
+    const auto owner = origin.force_country();
+    const int origin_group = owner ? position.countries.at(*owner).relationship_group : 5;
     const int x = source % position.grid.width, y = source / position.grid.width;
     std::vector<int> result;
     for (int row = std::max(bounds.top,y-radius); row <= std::min(bounds.bottom-1,y+radius); ++row) {
@@ -23,8 +24,8 @@ std::vector<int> nearby_tiles(const CombatSnapshot& position, int source,
             if (sea_only) {
                 if (tile.terrain_id == 1) result.push_back(id);
             } else {
-                if (origin.country && uses_theater_diplomacy(position)) {
-                    if (tile.unit && tile_hostile_to(position, *origin.country, tile)) result.push_back(id);
+                if (owner && uses_theater_diplomacy(position)) {
+                    if (tile.unit && tile_hostile_to(position, *owner, tile)) result.push_back(id);
                 } else {
                     const int group = tile.country ? position.countries.at(*tile.country).relationship_group : 5;
                     if (tile.unit && group != 4 && group != 5 && group != origin_group) result.push_back(id);
@@ -48,7 +49,7 @@ bool can_stage_march(const CombatSnapshot& board, std::optional<int> owner, int 
     if (tile.fire > 0 || tile.unit) return false;
     if (!owner || !tile.country || tile.country == owner) return true;
     if (uses_theater_diplomacy(board)) {
-        if (!countries_can_pass(board, *owner, *tile.country)) return true;
+        return countries_can_pass(board, *owner, *tile.country) || countries_hostile(board, *owner, *tile.country);
     } else {
         const int group = board.countries.at(*owner).relationship_group;
         if (group == 5 || board.countries.at(*tile.country).relationship_group != group) return true;
@@ -73,8 +74,9 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
     std::vector<bool> station(board.tiles.size());
     for (const auto& [other,nation] : board.countries) {
         if (!countries_hostile(board, country, other)) continue;
-        for (int target : nation.territory_order) {
+        for (int target : territory_and_posts(board, other)) {
             const auto& site = board.tiles[target];
+            if (site.unit && site.force_country() != other) continue;
             if (!site.unit) {
                 if (site.terrain_id == 1 && (site.construction || site.objective)) station[target] = true;
                 continue;
@@ -144,9 +146,10 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
                 : (country.relationship_group == 4 || country.relationship_group == 5
                    || country.relationship_group == active.relationship_group)) continue;
         int best_target = -1, best_score = -10000000;
-        for (const int id : country.territory_order) {
+        for (const int id : territory_and_posts(position, country_id)) {
             if (id == source) continue;
             const auto& tile = position.tiles.at(id);
+            if (tile.unit && tile.force_country() != country_id) continue;
             const int value = ai_tile_value(tile);
             if (!navy && value <= 44 && !tile.unit) continue;
             bool reachable = false;
@@ -198,7 +201,7 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
         int landing = -1, nearest = 100000;
         first_steps.clear();
         for (const int id : *reachable_destinations) {
-            if (!can_stage_march(position,origin.country,source,id,&random)) continue;
+            if (!can_stage_march(position,origin.force_country(),source,id,&random)) continue;
             const int distance = position.grid.distance(best_target,id);
             if (unit.behavior == 2 && position.grid.distance(source,id) != 1) continue;
             if (field_march) first_steps.push_back(id);

@@ -13,6 +13,18 @@ import org.json.*;
 
 /** Presentation only: no rule changes, random draws or writes to the game state. */
 final class BattlefieldArt {
+    static int forceCountry(int[] tile) {
+        return tile.length > 28 ? tile[28] : tile[2];
+    }
+
+    static int side(int[] tile, boolean formation, int player, int group) {
+        int slot = formation ? 29 : 30;
+        if (tile.length > slot && tile[slot] >= 0) return tile[slot];
+        if (tile[2] == player) return 0;
+        if (tile[2] < 0 || tile[3] == 4 || tile[3] == 5) return 3;
+        return tile[3] == group ? 1 : 2;
+    }
+
     private final SettlementLandscape settlements;
     final FieldFurniture furniture = new FieldFurniture();
     private final AssetManager assets;
@@ -794,7 +806,7 @@ final class BattlefieldArt {
             int[] tile = new int[values.length()];
             for (int j = 0; j < tile.length; j++)
                 tile[j] = values.getInt(j);
-            JSONObject unit = unitDefinition(tile, countries.optString(Integer.toString(tile[2]), ""));
+            JSONObject unit = unitDefinition(tile, countries.optString(Integer.toString(forceCountry(tile)), ""));
             if (unit != null)
                 animation(unit.getString("resource"));
         }
@@ -914,7 +926,8 @@ final class BattlefieldArt {
     }
     private void unitBadge(Canvas canvas, int[] tile, int playerCountry, int playerGroup, boolean world)
             throws JSONException, IOException {
-        String color = tile[2] == playerCountry ? "blue" : tile[3] == playerGroup ? "green" : "red";
+        int side = side(tile, true, playerCountry, playerGroup);
+        String color = side == 0 ? "blue" : side == 1 ? "green" : "red";
         health.setStyle(Paint.Style.FILL);
         health.setColor(0xff504835);canvas.drawCircle(-20,15,10.8f,health);
         health.setColor(0xffd6bc86);canvas.drawCircle(-20,15,10.1f,health);
@@ -926,7 +939,7 @@ final class BattlefieldArt {
         float portion = tile[6] <= 0 ? 0 : Math.max(0, Math.min(1, tile[5] / (float)tile[6]));
         canvas.drawArc(-29, 6, -11, 24, -90, 360 * portion, false, health);
         sprite(canvas, "buildings", "mark_unit_" + (embarked(tile) ? 18 : tile[17]) + ".png", -20, 15);
-        if(tile[2]==playerCountry && (tile[7]>0 || tile[22]!=0 && tile[8]==0)) {
+        if(forceCountry(tile)==playerCountry && (tile[7]>0 || tile[22]!=0 && tile[8]==0)) {
             health.setStyle(Paint.Style.FILL);
             health.setColor(0xff695738);canvas.drawCircle(-12,8,3.4f,health);
             health.setColor(0xffffcf55);canvas.drawCircle(-12,8,2.4f,health);

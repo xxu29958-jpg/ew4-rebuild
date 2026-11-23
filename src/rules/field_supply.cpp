@@ -172,7 +172,7 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
     std::vector<bool> screened(board.tiles.size());
     for (const auto& [enemy, opponent] : board.countries) {
         if (!countries_hostile(board, country, enemy)) continue;
-        for (int id : opponent.territory_order) {
+        for (int id : formation_tiles(board, enemy)) {
             const auto& origin = board.tiles[id];
             if (!origin.unit || origin.unit->morale == -3 || origin.unit->fort_cooldown > 0 ||
                 origin.unit->transported) continue;
@@ -237,7 +237,7 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
             }
         }
     }
-    for (int id : nation.territory_order) {
+    for (int id : formation_tiles(board, country)) {
         auto& tile = board.tiles[id];
         if (!tile.unit) continue;
         auto& unit = *tile.unit;

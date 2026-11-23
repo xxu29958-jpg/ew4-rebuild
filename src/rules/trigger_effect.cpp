@@ -9,7 +9,7 @@ std::vector<std::int32_t> apply_trigger_effect(CombatSnapshot& position, const C
     std::vector<std::int32_t> changed;
     if (event.effect >= 0 && event.effect <= 3) {
         const int value = event.effect == 0 ? 1 : -event.effect;
-        for (const int id : position.countries.at(country).territory_order) {
+        for (const int id : formation_tiles(position, country)) {
             auto& unit = position.tiles.at(static_cast<std::size_t>(id)).unit;
             if (unit) {
                 set_morale(*unit,definitions,value);

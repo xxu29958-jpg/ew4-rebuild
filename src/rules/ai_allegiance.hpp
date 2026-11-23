@@ -63,8 +63,13 @@ inline bool countries_share_supply_port(const CombatSnapshot& board, int a, int 
     return countries_allied(board, a, b);
 }
 
+inline bool can_claim_territory(const CombatSnapshot& board, int country, const CombatTileSnapshot& tile) {
+    return !tile.country || tile.country == country || !uses_theater_diplomacy(board) ||
+           countries_hostile(board, country, *tile.country);
+}
+
 inline bool tile_hostile_to(const CombatSnapshot& board, int country, const CombatTileSnapshot& tile) {
-    return tile.country && countries_hostile(board, country, *tile.country);
+    return tile.force_country() && countries_hostile(board, country, *tile.force_country());
 }
 
 } // namespace ew4::rules

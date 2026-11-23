@@ -38,8 +38,8 @@ const CombatTileSnapshot& checked_tile(const CombatSnapshot& position, std::int3
 }
 
 std::int32_t group(const CombatSnapshot& position, const CombatTileSnapshot& tile) {
-    if (!tile.country) throw std::invalid_argument("Morale query references an occupied tile without country");
-    return position.countries.at(*tile.country).relationship_group;
+    if (!tile.force_country()) throw std::invalid_argument("Morale query references an occupied tile without country");
+    return position.countries.at(*tile.force_country()).relationship_group;
 }
 
 } // namespace
@@ -84,14 +84,14 @@ bool set_morale_situation(CombatUnitSnapshot& unit, const CombatDefinitions& def
 
 bool has_opposed_enemies(const CombatSnapshot& position, std::int32_t id) {
     const auto& source = checked_tile(position, id);
-    if (!source.country) return false;
-    const int src_country = *source.country;
+    if (!source.force_country()) return false;
+    const int src_country = *source.force_country();
     const auto source_group = group(position, source);
     const auto neighbors = position.grid.neighbors(id);
     const bool use_dip = uses_theater_diplomacy(position);
     auto is_enemy = [&](const CombatTileSnapshot& t) {
         if (!t.unit) return false;
-        if (use_dip) return t.country && countries_hostile(position, src_country, *t.country);
+        if (use_dip) return t.force_country() && countries_hostile(position, src_country, *t.force_country());
         return group(position, t) != source_group;
     };
     for (std::size_t direction = 0; direction < 3; ++direction) {
@@ -109,15 +109,20 @@ bool has_opposed_enemies(const CombatSnapshot& position, std::int32_t id) {
 
 bool is_surrounded(const CombatSnapshot& position, std::int32_t id) {
     const auto& source = checked_tile(position, id);
-    if (!source.country) return false;
+    if (!source.force_country()) return false;
     const auto source_group = group(position, source);
     for (const auto neighbor : position.grid.neighbors(id)) {
         if (neighbor < 0) continue;
         const auto& tile = position.tiles.at(static_cast<std::size_t>(neighbor));
         if (!tile.active) continue;
-        if (!tile.country) return false;
-        const auto neighbor_group = group(position, tile);
-        if (neighbor_group == source_group || neighbor_group == 4 || !tile.unit) return false;
+        if (!tile.force_country()) return false;
+        if (!tile.unit) return false;
+        if (uses_theater_diplomacy(position)) {
+            if (!countries_hostile(position, *source.force_country(), *tile.force_country())) return false;
+        } else {
+            const auto neighbor_group = group(position, tile);
+            if (neighbor_group == source_group || neighbor_group == 4) return false;
+        }
     }
     // Matches the original vacuous success when every neighbor is absent or
     // inactive; do not add an invented minimum number of enclosing units.
@@ -139,9 +144,9 @@ std::vector<std::int32_t> update_neighbor_morale(CombatSnapshot& position,
         if (is_surrounded(position, candidate)) situation = 2;
         else if (has_opposed_enemies(position, candidate)) situation = 1;
         if (tile.unit->morale_situation == situation) continue;
-        if (!tile.country) throw std::invalid_argument("Cannot refresh morale of unit without country");
+        if (!tile.force_country()) throw std::invalid_argument("Cannot refresh morale of unit without country");
         auto unit = *tile.unit;
-        set_morale_situation(unit, definitions, position.countries.at(*tile.country), situation);
+        set_morale_situation(unit, definitions, position.countries.at(*tile.force_country()), situation);
         pending.emplace_back(candidate, unit);
         changed.push_back(candidate);
     }

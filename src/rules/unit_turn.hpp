@@ -25,6 +25,6 @@ UnitTurnRefresh begin_unit_turn(CombatUnitSnapshot& unit, const CombatDefinition
 // neighborhood, building degradation and ground fire. Country scheduling,
 // income, events and victory processing remain outside this operation.
 void finish_tile_turn(CombatSnapshot& position, const CombatDefinitions& definitions,
-                      std::int32_t tile, BattleRandom& random);
+                      std::int32_t tile, BattleRandom& random, std::optional<int> turn_country = {});
 
 } // namespace ew4::rules

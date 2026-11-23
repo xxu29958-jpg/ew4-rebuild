@@ -12,13 +12,13 @@ const CombatTileSnapshot& tile_at(const CombatSnapshot& position, int id) {
     return position.tiles.at(static_cast<std::size_t>(id));
 }
 int group(const CombatSnapshot& position, const CombatTileSnapshot& tile) {
-    return tile.country ? position.countries.at(*tile.country).relationship_group : 5;
+    return tile.country ? position.countries.at(*tile.force_country()).relationship_group : 5;
 }
 bool allied(const CombatSnapshot& position, int source, int target) {
     if (uses_theater_diplomacy(position)) {
         const auto& src = tile_at(position, source);
         const auto& dst = tile_at(position, target);
-        return src.country && dst.country && countries_allied(position, *src.country, *dst.country);
+        return src.country && dst.country && countries_allied(position, *src.force_country(), *dst.force_country());
     }
     const int first = group(position,tile_at(position,source));
     return first != 5 && first == group(position,tile_at(position,target));
@@ -27,14 +27,14 @@ bool enemy(const CombatSnapshot& position, int source, int target) {
     if (uses_theater_diplomacy(position)) {
         const auto& src = tile_at(position, source);
         const auto& dst = tile_at(position, target);
-        return src.country && tile_hostile_to(position, *src.country, dst);
+        return src.country && tile_hostile_to(position, *src.force_country(), dst);
     }
     const int second = group(position,tile_at(position,target));
     return !allied(position,source,target) && second != 4 && second != 5;
 }
 bool same_country(const CombatSnapshot& position, int source, int target) {
-    const auto first = tile_at(position,source).country;
-    return first && first == tile_at(position,target).country;
+    const auto first = tile_at(position,source).force_country();
+    return first && first == tile_at(position,target).force_country();
 }
 void check_bounds(const CombatSnapshot& position, AiSearchBounds bounds) {
     if (bounds.left < 0 || bounds.top < 0 || bounds.right > position.grid.width
@@ -43,7 +43,7 @@ void check_bounds(const CombatSnapshot& position, AiSearchBounds bounds) {
     }
 }
 bool human_tile(const CombatSnapshot& position, const CombatTileSnapshot& tile) {
-    return tile.country && !position.countries.at(*tile.country).ai_controlled;
+    return tile.country && !position.countries.at(*tile.force_country()).ai_controlled;
 }
 float health_ratio(const CombatUnitSnapshot& unit) {
     if (unit.maximum_strength <= 0) throw std::invalid_argument("AI unit maximum strength must be positive");
@@ -58,7 +58,7 @@ int land_score(const CombatSnapshot& position, int source, int target, int diffe
 } // namespace
 
 std::optional<AiUnitRequest> first_ai_unit(const CombatSnapshot& position, int country) {
-    for (const int id : position.countries.at(country).territory_order) {
+    for (const int id : formation_tiles(position, country)) {
         const auto& tile = tile_at(position,id);
         if (!commands_unit(position, country, id)) continue;
         const auto& unit = *tile.unit;

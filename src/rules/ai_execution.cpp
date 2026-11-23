@@ -1,4 +1,5 @@
 #include "rules/ai_execution.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/field_supply.hpp"
@@ -139,7 +140,8 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
         const auto next = position.countries.find(cursor.current_country);
         result.continue_ai = next == position.countries.end() || computer_turn(position, cursor.current_country);
     };
-    if (country->second.territory_order.empty() || country->second.relationship_group == 4) {
+    if ((country->second.territory_order.empty() && formation_tiles(position, cursor.current_country).empty()) ||
+        (country->second.relationship_group == 4 && !uses_theater_diplomacy(position))) {
         advance();
         return result;
     }

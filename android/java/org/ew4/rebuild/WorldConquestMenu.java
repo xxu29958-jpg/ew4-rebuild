@@ -52,9 +52,8 @@ final class WorldConquestMenu {
 
     static String control(int[] tile, int player, int group) {
         if (tile == null) return "归属未知";
-        if (tile[2] == player) return "本国控制";
-        if (tile[2] < 0) return "中立";
-        return tile[3] == group ? "友军控制" : "敌军控制";
+        int side = BattlefieldArt.side(tile, false, player, group);
+        return side == 0 ? "本国控制" : side == 1 ? "友军控制" : side == 2 ? "敌军控制" : "中立";
     }
 
     void draw(Canvas canvas, BattlefieldArt art, int country, int priority) throws Exception {

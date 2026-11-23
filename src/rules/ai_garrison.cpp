@@ -40,13 +40,13 @@ bool enemy_can_enter(const CombatSnapshot& position, const CombatDefinitions& de
     for (int edge = 0; edge < 6; ++edge) {
         if (neighbors[edge] < 0) continue;
         const auto& neighbor = position.tiles[neighbors[edge]];
-        if (!neighbor.unit || !neighbor.country || !countries_hostile(position, owner_country, *neighbor.country)) continue;
+        if (!neighbor.unit || !neighbor.country || !countries_hostile(position, owner_country, *neighbor.force_country())) continue;
         const auto& unit = *neighbor.unit;
         const auto type = definitions.armies.at(unit.definition_index).category;
         if (type == ArmyCategory::fort) continue;
         // Test entry after our garrison leaves. A ship offshore cannot occupy an inland objective.
         if (movement_entry_cost(position, definitions, tile, edge, type, unit.transported, false,
-                                {*neighbor.country, false, -1}) >= 0) return true;
+                                {*neighbor.force_country(), false, -1}) >= 0) return true;
     }
     return false;
 }
@@ -74,9 +74,9 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
     const auto& city = position.tiles.at(target);
     CityGuard guard;
     if (city.country != country || !city.construction || city.terrain_id == 1) return guard;
-    if (city.unit) guard.holder = target;
+    if (city.unit && city.force_country() == country) guard.holder = target;
     int best = 0;
-    for (int tile : position.countries.at(country).territory_order) {
+    for (int tile : formation_tiles(position, country)) {
         const auto& site = position.tiles[tile];
         if (tile == target || !site.unit || site.terrain_id == 1 ||
             (must_arrive_now && !commands_unit(position, country, tile))) continue;
@@ -106,7 +106,7 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
 std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                            int country, int city, AiSearchBounds bounds, std::uint64_t assigned_reserve) {
     const auto& stronghold = position.tiles.at(city);
-    if (stronghold.country != country || !stronghold.construction) return {};
+    if (stronghold.country != country || stronghold.guest_country || !stronghold.construction) return {};
     const auto& holder = stronghold.unit;
     // Regular 1805 garrisons have a standing hold order (3). The theater may
     // rotate one out after heavy losses. Timed scenario orders stay in force.

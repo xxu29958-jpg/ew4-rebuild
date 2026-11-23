@@ -142,7 +142,7 @@ Target find_editable_commander(Career &c, int id) {
             s.position.countries.at(s.turn.current_country).ai_controlled)
             return {};
         for (auto &tile : s.position.tiles)
-            if (tile.country == s.turn.current_country && tile.unit && tile.unit->commander &&
+            if (tile.force_country() == s.turn.current_country && tile.unit && tile.unit->commander &&
                 tile.unit->commander->headquarters_owned && tile.unit->commander->definition_id == id)
                 return {&*tile.unit->commander, &*tile.unit};
     }
@@ -218,7 +218,7 @@ bool can_deploy_commander(const CareerState &career, int tile, int id) {
         return false;
     const auto &target = s.position.tiles[tile];
     const auto &country = s.position.countries.at(s.turn.current_country);
-    if (!target.active || !target.unit || target.country != s.turn.current_country || country.ai_controlled)
+    if (!target.active || !target.unit || target.force_country() != s.turn.current_country || country.ai_controlled)
         return false;
     if (country.headquarters_deployments) {
         const auto& deployed = *country.headquarters_deployments;

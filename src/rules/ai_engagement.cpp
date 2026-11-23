@@ -200,7 +200,9 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                 // Resolve terrain, range, splash direction and adjacent auras at arrival.
                 if (!projected) projected = position;
                 std::swap(projected->tiles[source].unit, projected->tiles[landing].unit);
-                projected->tiles[landing].country = country;
+                if (can_claim_territory(position, country, tile)) projected->tiles[landing].country = country;
+                set_guest_country(*projected, source, std::nullopt);
+                set_guest_country(*projected, landing, country);
                 relocated = true;
             }
             const auto& firing_board = relocated ? *projected : position;
@@ -226,6 +228,8 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         if (relocated) {
             std::swap(projected->tiles[source].unit, projected->tiles[landing].unit);
             projected->tiles[landing].country = tile.country;
+            set_guest_country(*projected, landing, std::nullopt);
+            set_guest_country(*projected, source, origin.guest_country);
         }
     }
     // A free economic commander can also set out for an empty friendly building
@@ -256,7 +260,9 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         const int target = moving ? best->destination : best->intermediate;
         if (moving) {
             std::swap(projected->tiles[source].unit, projected->tiles[landing].unit);
-            projected->tiles[landing].country = country;
+            if (can_claim_territory(position, country, position.tiles[landing])) projected->tiles[landing].country = country;
+            set_guest_country(*projected, source, std::nullopt);
+            set_guest_country(*projected, landing, country);
         }
         if (auto opening = better_opening_shot(position, moving ? *projected : position, definitions,
                                               country, source, landing, target)) return opening;

@@ -51,7 +51,7 @@ final class TheaterOverlay {
                 if (t == null) continue;
                 float px = BattlefieldArt.worldX(tileId, width);
                 float py = BattlefieldArt.worldY(tileId, width);
-                boolean mine = t[2] == playerCountry || t[3] == playerGroup;
+                boolean mine = BattlefieldArt.side(t, false, playerCountry, playerGroup) <= 1;
                 stroke.setStyle(Paint.Style.STROKE);
                 stroke.setStrokeWidth(zoom < GLOBAL_THRESHOLD ? 3.2f : 2.2f);
                 stroke.setPathEffect(mine ? null : dashed);
@@ -70,34 +70,35 @@ final class TheaterOverlay {
             if (d == null) continue;
             int centerTile = d.optInt("centerTile", -1);
             int targetTile = d.optInt("target", -1);
-            int reserveTile = d.optInt("reserveTile", -1);
-            String status = d.optString("status", "committed");
-
-            if ("in_transit".equals(status) && reserveTile >= 0 && tiles.containsKey(reserveTile)) {
-                int dest = targetTile >= 0 ? targetTile : centerTile;
-                if (dest >= 0 && dest != reserveTile) {
-                    drawArrow(canvas, width, reserveTile, dest, 0xffd98a2b, Math.round(215 * theaterAlpha), true);
+            JSONArray reserves = d.optJSONArray("reserves");
+            int dest = targetTile >= 0 ? targetTile : centerTile;
+            if (dest < 0) continue;
+            boolean deployed = false;
+            for (int j = 0; reserves != null && j < reserves.length(); ++j) {
+                JSONObject reserve = reserves.optJSONObject(j);
+                if (reserve == null) continue;
+                int tile = reserve.optInt("tile", -1);
+                if (!tiles.containsKey(tile)) continue;
+                String status = reserve.optString("status");
+                if ("in_transit".equals(status)) {
+                    drawArrow(canvas, width, tile, dest, 0xffd98a2b, Math.round(215 * theaterAlpha), true);
                     if (zoom < 1.15f) {
-                        drawBadge(canvas, BattlefieldArt.worldX(reserveTile, width),
-                                BattlefieldArt.worldY(reserveTile, width) - 24f, "预备队在途",
-                                0xff704314, Math.round(220 * theaterAlpha));
+                        drawBadge(canvas, BattlefieldArt.worldX(tile, width), BattlefieldArt.worldY(tile, width) - 24f,
+                                "预备队在途", 0xff704314, Math.round(220 * theaterAlpha));
                     }
+                    deployed = true;
+                } else if ("arrived".equals(status)) {
+                    stroke.setStyle(Paint.Style.STROKE);
+                    stroke.setStrokeWidth(2.4f);
+                    stroke.setPathEffect(null);
+                    stroke.setColor(0xff4fa58f);
+                    stroke.setAlpha(Math.round(200 * theaterAlpha));
+                    canvas.drawCircle(BattlefieldArt.worldX(tile, width), BattlefieldArt.worldY(tile, width), 20f, stroke);
+                    deployed = true;
                 }
-            } else if ("arrived".equals(status) && targetTile >= 0) {
-                float tx = BattlefieldArt.worldX(targetTile, width);
-                float ty = BattlefieldArt.worldY(targetTile, width);
-                stroke.setStyle(Paint.Style.STROKE);
-                stroke.setStrokeWidth(2.4f);
-                stroke.setPathEffect(null);
-                stroke.setColor(0xff4fa58f);
-                stroke.setAlpha(Math.round(200 * theaterAlpha));
-                canvas.drawCircle(tx, ty, 20f, stroke);
-                if (zoom < 0.92f) {
-                    drawArrow(canvas, width, centerTile >= 0 ? centerTile : targetTile, targetTile,
-                            0xff4fa58f, Math.round(165 * theaterAlpha), false);
-                }
-            } else if ("committed".equals(status) && centerTile >= 0 && targetTile >= 0 && centerTile != targetTile) {
-                drawArrow(canvas, width, centerTile, targetTile, 0xff467a99, Math.round(150 * theaterAlpha), true);
+            }
+            if (!deployed && centerTile >= 0 && centerTile != dest) {
+                drawArrow(canvas, width, centerTile, dest, 0xff467a99, Math.round(150 * theaterAlpha), true);
             }
         }
 
