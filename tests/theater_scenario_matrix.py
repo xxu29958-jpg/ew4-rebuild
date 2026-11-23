@@ -304,11 +304,26 @@ def main() -> None:
     obs_s06_b = {r["frame"]: r for r in read_tsv(s06_base / "observations.tsv")}
     if int(obs_s06_a["r2"]["food"]) < 0 or int(obs_s06_a["r2"]["money"]) <= int(obs_s06_b["r2"]["money"]):
         raise AssertionError(f"S06 Haiti subsidy breakthrough failed: aided={obs_s06_a['r2']} base={obs_s06_b['r2']}")
+    # Same saved port, same ship and same round. Only the British subsidy changes.
+    haiti_opening = s06_base / "r1.ew4save"
+    run_world("s06-hai-port-unfunded", 31, 1815, "card 20996 33", checkpoint=haiti_opening,
+              expected_error="card 20996 33: Card unavailable to this player")
+    port = run_world(
+        "s06-hai-port-funded", 31, 1815,
+        "aid 1 31 24 8 2\\nframe funded 20996 20996\\ncard 20996 33\\nframe deployed 20996 20996",
+        checkpoint=haiti_opening,
+    )
+    ships = {r["frame"]: r for r in read_tsv(port / "observations.tsv")}
+    funded, deployed = ships["funded"], ships["deployed"]
+    if not (funded["identity"] == "0" and int(deployed["identity"]) > 0 and
+            int(funded["local_money"]) - int(deployed["local_money"]) == 100 and
+            int(funded["local_industry"]) - int(deployed["local_industry"]) == 20):
+        raise AssertionError("Haiti must pay the actual port price and receive the privateer")
     record(
         "S06",
         "海地弱势开局破局",
         f"aided_r2_gold={obs_s06_a['r2']['money']}>base={obs_s06_b['r2']['money']}",
-        "British recurring subsidy expanded Haiti capacity while obeying national food upkeep",
+        "British aid unlocked an otherwise unaffordable privateer at the same port; treasury, sector charge and food upkeep verified",
     )
 
     # S07: Deep raid & facility isolation tracking (verified from 10-round multi-power observe + live unit isolation).

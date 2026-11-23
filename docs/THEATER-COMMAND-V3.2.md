@@ -853,6 +853,10 @@ API 模型名、API 参数、桌面端菜单和账户可用性分别核对。本
 - Danihelka 等在 ICLR 2022 研究模拟次数很少时如何比较根节点的不同动作。《1805》沿用自己的完整方案与确定性推演，给剩余可行方案留出计算次数，单独统计敌方回应和己方反制。固定棋局和候选集合，比较常规计算额度与放宽额度后的选择。这个对照测量选案差异，实战表现另看对局结果。[Policy Improvement by Planning with Gumbel](https://openreview.net/pdf?id=bERaNdoegnO)
 - Weber、Mateas 与 Jhala 在 AIIDE 2011 用侦察记录估计《星际争霸》已接触的敌军。《1805》的国家联合树保留最后一次实际观察，按回合降低可信度。对照中保持同一方所见完全相同，只改变视野外的一队兵力，比较该国写入的战区命令。再派侦察兵进入范围，复核接触记录。此处的估计、记忆期限与战果由本游戏验证。[A Particle Model for State Estimation in Real-Time Strategy Games](https://cdn.aaai.org/ojs/12424/12424-52-15952-1-2-20201228.pdf)
 
+- 国家有各自的收益与承诺。Anthony 等在 NeurIPS 2020 的七人《Diplomacy》研究（pp.1–2、§4）把合作、竞争和对手组合纳入评价。《1805》据此分开检验三方仍有共同敌人、仅余两个独立盟国、信任不同的同一对盟国。军费拨付、通行以及真正占领各有自己的规则与后果。另参考外交博弈中对承诺履行与背离的配对实验。[No-Press Diplomacy 原文](https://proceedings.neurips.cc/paper_files/paper/2020/file/d1419302db9c022ab1d48681b13d5f8b-Paper.pdf) · [承诺与合作实验](https://pmc.ncbi.nlm.nih.gov/articles/PMC9726752/)
+- 本机 P07（AIIDE 2012，pp.1–3）以受限策略识别哪些行动影响游戏结果；P11（AIIDE 2011，pp.1–3）沿实际资源流检验反馈。海地对照固定同一存档、港口与船型，仅改变英国是否从自身国库拨款，检验受援战区能否付费、舰船是否真的出现。各国的历史难度仍由其实际开局和后续战果决定。[受限玩法实验](https://grail.cs.washington.edu/wp-content/uploads/2015/08/jaffe2012ecg.pdf) · [游戏经济与资源流](https://cdn.aaai.org/ojs/12477/12477-52-16005-1-2-20201228.pdf)
+- 本机 P05（Barriga、Stanescu、Buro，pp.1–3）以全局策略与局部战术分别决策。《1805》在玩家可以自由行动的同一开局，下达不同真实命令，再核对国家的后续部署、部队身份、路径和棋盘结算。对照中的回合与兵力来自本游戏。[战略与战术搜索原文](https://arxiv.org/pdf/1709.03480)
+
 ### A.3 V0.5扩展来源：按当前产品方向取用
 
 | 来源 | 保留的研究用途 | 本轮应用边界 |

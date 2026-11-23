@@ -6,6 +6,8 @@ import android.graphics.*;
 import android.view.*;
 import android.widget.*;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.function.IntConsumer;
 import org.json.*;
@@ -131,8 +133,15 @@ final class BattleAtlas {
         if (directives != null && directives.length() > 0) {
             sb.append("\n【友方战区协同与国家支援】\n");
             String[] missions = {"进军", "防守", "休整", "疏通补给"};
-            for (int i = 0; i < directives.length() && i < 8; ++i) {
+            List<JSONObject> orders = new ArrayList<>();
+            for (int i = 0; i < directives.length(); ++i) {
                 JSONObject d = directives.optJSONObject(i);
+                if (d != null) orders.add(d);
+            }
+            // Stable ordering keeps each country's sectors together and shows the player's country first.
+            orders.sort((left, right) -> Boolean.compare(right.optInt("country") == player,
+                                                         left.optInt("country") == player));
+            for (JSONObject d : orders) {
                 int mIdx = Math.max(0, Math.min(missions.length - 1, d.optInt("mission")));
                 JSONArray reserves = d.optJSONArray("reserves");
                 int committed = 0, moving = 0, arrived = 0, missing = 0;

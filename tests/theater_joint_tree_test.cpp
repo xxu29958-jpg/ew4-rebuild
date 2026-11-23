@@ -297,6 +297,15 @@ void test_forward_rollout_flank_risk_and_counteraction(const CombatDefinitions& 
     place_unit(s, 1, 46, 0, 260, 2);
     place_city(s, 1, 38, 2, -1, 0);
 
+    JointSearchConfig limited;
+    limited.max_node_budget = 12;
+    const auto limited_trace = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, limited);
+    expect(limited_trace.chosen() && limited_trace.nodes_evaluated <= limited.max_node_budget,
+           "A constrained search must return a legal choice within its actual node limit");
+    for (const auto& candidate : limited_trace.candidates) {
+        expect(!candidate.feasible || !candidate.doctrine_tag.empty(),
+               "A feasible root with available budget must receive a friendly rollout");
+    }
     const auto rng_before = s.battle_random.state();
     const auto trace = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
     expect(s.battle_random.state() == rng_before, "3-ply forward rollout must consume zero RNG");

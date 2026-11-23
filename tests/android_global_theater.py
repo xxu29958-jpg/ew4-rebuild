@@ -108,10 +108,17 @@ def main():
         raise RuntimeError(compare.stderr.strip())
     generations = [struct.unpack_from("<Q", (out / name).read_bytes(), 12)[0]
                    for name in ("settled.ew4save", "resumed.ew4save")]
+    find(lambda s: s == "战区沙盘", tap=True)
+    find(lambda s: s == "战报与荣誉", tap=True)
+    report, _ = find(lambda s: "【作战目标与模式】" in s and "【友方战区协同与国家支援】" in s)
+    if "本次任用 " not in report:
+        raise AssertionError(f"No appointed officer named on the resumed theater report: {report}")
+    device.screenshot(out / "command-report.png")
     (out / "result.json").write_text(json.dumps({
         "serial": args.serial, "avd": "EW4_delivery", "apk_sha256": digest, "slot": slot,
         "map_sha256": hashlib.sha256((assets / "theater/world1805.bin").read_bytes()).hexdigest(),
         "menu": menu, "classic_menu": classic_menu, "opening": opening, "settled": settled, "resumed": resumed, "player_move": action,
+        "command_report": report,
         "save_generations": generations, "comparison": compare.stdout.strip(),
     }, ensure_ascii=False, indent=2), encoding="utf-8")
 
