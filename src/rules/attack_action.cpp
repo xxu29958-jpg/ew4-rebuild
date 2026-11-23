@@ -60,8 +60,8 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
     AttackResult result{AttackStatus::applied};
     const auto origin = [&]() -> CombatTileSnapshot& { return position.tiles.at(static_cast<std::size_t>(command.source)); };
     const auto target = [&]() -> CombatTileSnapshot& { return position.tiles.at(static_cast<std::size_t>(command.target)); };
-    const int attacking_country = *origin().country;
-    const int defending_country = *target().country;
+    const int attacking_country = *origin().force_country();
+    const int defending_country = *target().force_country();
     const auto attacker_country = [&]() -> CombatCountrySnapshot& { return position.countries.at(attacking_country); };
     const auto defender_country = [&]() -> CombatCountrySnapshot& { return position.countries.at(defending_country); };
     attacker_country().last_command_instant = command.instant;
@@ -219,7 +219,7 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
             medals(attacker_country(),attacking_country,command.source,dealt);
             medals(defender_country(),defending_country,command.target,counter); // Same target building for both rolls.
         }
-        if (!attacker_country().ai_controlled && defender_country().relationship_group == 4) {
+        if (!uses_theater_diplomacy(position) && !attacker_country().ai_controlled && defender_country().relationship_group == 4) {
             int notice = 2;
             if (defender_country().capture_warning_issued && random.draw(100) <= 49) {
                 int group = attacker_country().relationship_group + (random.draw(100) <= 49 ? 1 : 2);

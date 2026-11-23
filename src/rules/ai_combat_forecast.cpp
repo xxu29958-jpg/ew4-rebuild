@@ -37,8 +37,7 @@ BattleRandom forecast_draws(int index) {
 int ready_support_damage(const CombatSnapshot& position, const CombatDefinitions& definitions,
                          int country, int lead, int target) {
     int strongest = 0;
-    const auto& owner = position.countries.at(country);
-    for (int id : owner.territory_order) {
+    for (int id : formation_tiles(position, country)) {
         const auto& ally = position.tiles[id].unit;
         if (id == lead || !ally || !commands_unit(position, country, id) ||
             !attack_range_allows(position, definitions, id, id, target)) continue;
@@ -76,7 +75,7 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
             splash = resolve_damage_exchange(position, definitions, from, side);
             const auto& origin = position.tiles[from];
             const bool splash_hostile = (uses_theater_diplomacy(position) && origin.country)
-                ? tile_hostile_to(position, *origin.country, position.tiles[side])
+                ? tile_hostile_to(position, *origin.force_country(), position.tiles[side])
                 : hostile(own_group, group_of(position, position.tiles[side]));
             splash_weight = splash_hostile ? 1 : -2;
         }
@@ -151,7 +150,7 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
     const bool lead_cavalry = army.category == ArmyCategory::cavalry;
     int best_gain = 8;
     std::optional<AiPlan> result;
-    for (int id : current.countries.at(country).territory_order) {
+    for (int id : formation_tiles(current, country)) {
         const auto& support = current.tiles[id].unit;
         if (id == lead || !support || !commands_unit(current, country, id) ||
             !attack_range_allows(current, definitions, id, id, target)) continue;

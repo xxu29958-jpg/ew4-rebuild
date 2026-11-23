@@ -980,7 +980,7 @@ public final class MainActivity extends Activity {
         if (next.optInt("playerSector", -1) >= 0 && map.playerCountry >= 0) {
             JSONObject opening = menuForSession(next.getString("session")).openings.getJSONObject(map.playerCountry);
             String caption = "你指挥" + opening.getString("commandName");
-            if (tile != null && tile[2] == map.playerCountry && next.optInt("selectedUnitSector", -1) >= 0)
+            if (tile != null && BattlefieldArt.forceCountry(tile) == map.playerCountry && next.optInt("selectedUnitSector", -1) >= 0)
                 caption = next.getInt("selectedUnitSector") == next.getInt("playerSector")
                         ? "你的直属部队" : "其他战区指挥";
             if (next.optBoolean("delegatedTurn")) caption = "本国其他战区行动中";
@@ -2193,7 +2193,7 @@ public final class MainActivity extends Activity {
                 String name = areaNames.optString(Integer.toString(tile[0]));
                 if (name.isEmpty()) continue;
                 sites.add(tile[0]);
-                String owner = tile[2] < 0 || tile[3] == 4 || tile[3] == 5 ? "中立" : (tile[3] == playerGroup ? "友方" : "敌方");
+                String owner = WorldConquestMenu.control(tile, playerCountry, playerGroup);
                 labels.add(name + " · " + owner + (tile[12] != 0 ? "目标旗" : ""));
             }
             String[] options = labels.toArray(new String[0]);
@@ -2301,7 +2301,8 @@ public final class MainActivity extends Activity {
                                           : "")
                     : t[9] >= 0 ? "建筑 " + t[10] + " 级"
                                 : "空地") +
-                " 国家 " + t[2] + (t[12] == 1 ? " 目标地块" : "") +
+                " 国家 " + t[2] + (t[4] >= 0 && BattlefieldArt.forceCountry(t) != t[2]
+                        ? " 驻军所属国 " + BattlefieldArt.forceCountry(t) : "") + (t[12] == 1 ? " 目标地块" : "") +
                 (t[25] == 1 ? " 目标部队" : "") + (moves.contains(t[0]) ? " 可移动" : "") +
                 (targets.contains(t[0]) ? " 可攻击" : "");
         }
@@ -2340,7 +2341,7 @@ public final class MainActivity extends Activity {
                         continue;
                     int tileSave = canvas.save();
                     canvas.translate(px, py);
-                    String nation = visualCountries.optString(Integer.toString(t[2]), "");
+                    String nation = visualCountries.optString(Integer.toString(BattlefieldArt.forceCountry(t)), "");
                     if (t[4] >= 0 && (!presenting() || !actionPresentation.replaces(t[0]))) {
                         canvas.scale(formationScale,formationScale);
                         if (!art.unit(canvas, t, nation, elapsed, formationScale * radius / 36, x(t[0]), y(t[0]), world)) {

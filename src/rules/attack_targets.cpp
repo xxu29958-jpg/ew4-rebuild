@@ -19,8 +19,8 @@ bool attack_ready(const CombatUnitSnapshot& unit) {
 }
 
 std::int32_t relationship_group(const CombatSnapshot& position, const CombatTileSnapshot& tile) {
-    if (!tile.country) throw std::invalid_argument("Occupied attack-query tile has no country");
-    return position.countries.at(*tile.country).relationship_group;
+    if (!tile.force_country()) throw std::invalid_argument("Occupied attack-query tile has no country");
+    return position.countries.at(*tile.force_country()).relationship_group;
 }
 } // namespace
 
@@ -49,7 +49,7 @@ std::vector<std::int32_t> attack_targets(const CombatSnapshot& position,
     if (!source_tile.unit || !attack_ready(*source_tile.unit)) return {};
     const auto& definition = definitions.armies.at(source_tile.unit->definition_index);
     const auto group = relationship_group(position, source_tile);
-    const int source_country = *source_tile.country;
+    const int source_country = *source_tile.force_country();
     const auto width = position.grid.width;
     const auto height = position.grid.height;
     const std::int64_t radius = definition.maximum_range;
@@ -68,7 +68,7 @@ std::vector<std::int32_t> attack_targets(const CombatSnapshot& position,
             const auto& tile = position.tiles.at(static_cast<std::size_t>(target));
             if (!tile.unit) continue;
             const bool target_is_enemy = uses_theater_diplomacy(position)
-                                           ? (tile.country && countries_hostile(position, source_country, *tile.country))
+                                           ? (tile.force_country() && countries_hostile(position, source_country, *tile.force_country()))
                                            : (relationship_group(position, tile) != group);
             if (target_is_enemy) result.push_back(target);
         }
@@ -77,7 +77,7 @@ std::vector<std::int32_t> attack_targets(const CombatSnapshot& position,
 }
 
 void refresh_country_attack_cache(CombatSnapshot& position, const CombatDefinitions& definitions, int country_id) {
-    for (int id : position.countries.at(country_id).territory_order) {
+    for (int id : formation_tiles(position, country_id)) {
         auto& unit = position.tiles.at(static_cast<std::size_t>(id)).unit;
         if (unit && has_available_action(position,id)) {
             unit->attack_available_cached = !attack_targets(position,definitions,id).empty();

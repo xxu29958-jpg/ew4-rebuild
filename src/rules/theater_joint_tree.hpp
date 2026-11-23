@@ -111,5 +111,6 @@ std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, con
                                                 int country, const CombatUnitSnapshot& unit);
 
 bool unit_reserved_in_directives(const CombatCountrySnapshot& nation, std::uint64_t identity);
+const char* theater_reserve_status(const TheaterDirective& directive, std::uint64_t identity, int tile);
 
 } // namespace ew4::rules

@@ -399,6 +399,26 @@ void test_reconnaissance_fog_of_war_and_uncertainty(const CombatDefinitions& def
     expect(std::any_of(after.summaries.begin(), after.summaries.end(), [](const auto& sector) {
         return sector.estimated_enemy_threat > 0 && sector.observed_enemy_units == 0;
     }), "An unseen last-known contact must contribute uncertainty");
+    // Apply the decision on each copy. The stored orders must also be independent
+    // of the hidden enemy's current strength, including after a cold restore.
+    auto strong = restored.state;
+    auto weak = hidden;
+    (void)apply_theater_joint_plan(strong.position, defs, strong.battle, 0);
+    (void)apply_theater_joint_plan(weak.position, defs, weak.battle, 0);
+    const auto& orders = strong.position.countries.at(0).theater_directives;
+    expect(!orders.empty() && orders == weak.position.countries.at(0).theater_directives,
+           "Identical sightings and memory must yield identical committed orders");
+
+    // Now review from the opponent's seat. The hidden friendly formation and
+    // its exact strength must not leak through the other country's perspective.
+    auto enemy_view = restored.state;
+    auto altered = enemy_view;
+    altered.position.tiles[33].unit->strength = 1;
+    const auto enemy_before = apply_theater_joint_plan(enemy_view.position, defs, enemy_view.battle, 1);
+    const auto enemy_after = apply_theater_joint_plan(altered.position, defs, altered.battle, 1);
+    expect(!enemy_before.candidates.empty() && enemy_before.candidates == enemy_after.candidates &&
+           enemy_view.position.countries.at(1).theater_directives == altered.position.countries.at(1).theater_directives,
+           "The opposing country's own review must use its own sightings");
     hidden.battle.round += 5;
     expect(evaluate_theater_joint_tree(hidden.position, defs, hidden.battle, 0).contacts.empty(),
            "Expired observations must stop contributing");

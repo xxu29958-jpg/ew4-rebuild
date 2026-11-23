@@ -12,34 +12,44 @@ BattleObjectiveMarkers battle_objective_markers(const CombatTileSnapshot& tile) 
 }
 
 namespace {
-bool defeated(const CombatSnapshot& position, const CombatCountrySnapshot& country) {
+bool defeated(const CombatSnapshot& position, int country_id) {
+    const auto& country = position.countries.at(country_id);
     const bool units_sustain_country = country.survival_mode == 1 || country.survival_mode == 2;
     const bool buildings_sustain_country = country.survival_mode == 0 || country.survival_mode == 2;
     for (const int id : country.territory_order) {
         const auto& tile = position.tiles.at(static_cast<std::size_t>(id));
-        if (units_sustain_country && tile.unit) return false;
+        if (units_sustain_country && tile.unit && !tile.guest_country) return false;
         if (buildings_sustain_country && tile.construction && tile.construction->type != 4) return false;
+    }
+    if (units_sustain_country) {
+        for (int tile : position.guest_tiles)
+            if (position.tiles[tile].guest_country == country_id) return false;
     }
     return true;
 }
-int objectives(const CombatSnapshot& position, const CombatCountrySnapshot& country) {
+int objectives(const CombatSnapshot& position, int country_id) {
+    const auto& country = position.countries.at(country_id);
     int result = 0;
     for (const int id : country.territory_order) {
         const auto& tile = position.tiles.at(static_cast<std::size_t>(id));
         const auto markers = battle_objective_markers(tile);
         if (markers.area) ++result;
-        if (markers.unit) ++result;
+        if (markers.unit && !tile.guest_country) ++result;
+    }
+    for (int tile : position.guest_tiles) {
+        const auto& cell = position.tiles[tile];
+        if (cell.guest_country == country_id && cell.unit->objective == 1) ++result;
     }
     return result;
 }
 }
 bool country_is_defeated(const CombatSnapshot& position, int country) {
     validate_territory_order(position);
-    return defeated(position, position.countries.at(country));
+    return defeated(position, country);
 }
 int country_objective_count(const CombatSnapshot& position, int country) {
     validate_territory_order(position);
-    return objectives(position, position.countries.at(country));
+    return objectives(position, country);
 }
 CountryDefeatResult transfer_defeated_country(CombatSnapshot& position, int country, std::optional<int> recipient) {
     validate_territory_order(position);
@@ -48,16 +58,19 @@ CountryDefeatResult transfer_defeated_country(CombatSnapshot& position, int coun
     const auto ordered = position.countries.at(country).territory_order;
     auto next = position;
     CountryDefeatResult result;
-    for (const int id : ordered) {
-        auto& tile = next.tiles.at(static_cast<std::size_t>(id));
-        if (tile.unit) {
-            if(tile.unit->commander && tile.unit->commander->headquarters_owned)
-                throw std::invalid_argument("HQ commander must return to reserve before country transfer");
-            result.removed_units.push_back(id);
-            tile.unit.reset();
-        }
+    for (int id : formation_tiles(next, country)) {
+        auto& tile = next.tiles[id];
+        if(tile.unit->commander && tile.unit->commander->headquarters_owned)
+            throw std::invalid_argument("HQ commander must return to reserve before country transfer");
+        result.removed_units.push_back(id);
+        tile.unit.reset();
+        set_guest_country(next, id, std::nullopt);
+    }
+    for (int id : ordered) {
+        auto& tile = next.tiles[id];
         auto owner = recipient;
         if (tile.terrain_id == 1 && !tile.construction) owner.reset();
+        if (!owner && tile.guest_country) owner = tile.guest_country;
         const auto change = change_territory_owner(next, id, owner);
         if (change) result.territory_changes.push_back(*change);
     }
@@ -79,7 +92,7 @@ BattleStanding battle_standing(const CombatSnapshot& position) {
     for (const auto& [id,country] : position.countries) {
         (void)id;
         const int group = country.relationship_group;
-        const bool alive = !defeated(position, country);
+        const bool alive = !defeated(position, id);
         if (!country.ai_controlled) {
             standing.player_group = group; // Includes eliminated human countries.
             if (country.local_player) standing.local_group = group;
@@ -91,7 +104,7 @@ BattleStanding battle_standing(const CombatSnapshot& position) {
             const auto index = static_cast<std::size_t>(group);
             if (country.ai_controlled) ++standing.ai[index];
             else ++standing.human[index];
-            standing.objectives[index] += objectives(position, country);
+            standing.objectives[index] += objectives(position, id);
         }
     }
     return standing;
@@ -131,7 +144,7 @@ HegemonyProgress evaluate_hegemony_progress(const CombatSnapshot& position, cons
 
     std::vector<int> alive_humans;
     for (const auto& [cid, country] : position.countries) {
-        if (!country.ai_controlled && !defeated(position, country)) {
+        if (!country.ai_controlled && !defeated(position, cid)) {
             alive_humans.push_back(cid);
         }
     }
@@ -140,7 +153,7 @@ HegemonyProgress evaluate_hegemony_progress(const CombatSnapshot& position, cons
         const auto& tile = position.tiles[static_cast<std::size_t>(tile_id)];
         if (!tile.country) continue;
         const int owner = *tile.country;
-        if (!position.countries.contains(owner) || defeated(position, position.countries.at(owner))) continue;
+        if (!position.countries.contains(owner) || defeated(position, owner)) continue;
         const bool on_human_side = std::any_of(alive_humans.begin(), alive_humans.end(), [&](int hid) {
             return owner == hid || countries_allied(position, hid, owner);
         });
@@ -199,7 +212,7 @@ bool refresh_battle_result(const CombatSnapshot& position, BattleRulesContext& c
         std::vector<int> alive_humans;
         std::vector<int> alive_ais;
         for (const auto& [id, country] : position.countries) {
-            if (defeated(position, country)) continue;
+            if (defeated(position, id)) continue;
             if (!country.ai_controlled) alive_humans.push_back(id);
             else alive_ais.push_back(id);
         }
@@ -242,10 +255,10 @@ bool refresh_battle_result(const CombatSnapshot& position, BattleRulesContext& c
         int alliance_objectives = 0;
         int unallied_objectives = 0;
         for (const auto& [id, country] : position.countries) {
-            if (defeated(position, country)) continue;
+            if (defeated(position, id)) continue;
             const bool on_human_side = !country.ai_controlled || std::any_of(
                 alive_humans.begin(), alive_humans.end(), [&](int h) { return countries_allied(position, h, id); });
-            const int obj = objectives(position, country);
+            const int obj = objectives(position, id);
             if (on_human_side) alliance_objectives += obj;
             else unallied_objectives += obj;
         }

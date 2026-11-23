@@ -31,8 +31,10 @@ bool capture_event(CombatSnapshot& position, const CombatDefinitions& definition
                    int former_owner, int active_country, BattleRulesContext& battle,
                    BattleRandom& random, MovementResult& result) {
     auto& tile = position.tiles.at(static_cast<std::size_t>(destination));
-    if (tile.capture_event < 0 || position.countries.at(former_owner).relationship_group
-                                 == position.countries.at(active_country).relationship_group) return false;
+    if (tile.capture_event < 0 || (uses_theater_diplomacy(position)
+        ? !countries_hostile(position, former_owner, active_country)
+        : position.countries.at(former_owner).relationship_group == position.countries.at(active_country).relationship_group))
+        return false;
     const auto found = std::find_if(battle.events.begin(),battle.events.end(),
         [&](const auto& event) { return event.id == tile.capture_event; });
     bool executed = false;
@@ -57,7 +59,8 @@ void capture_followup(CombatSnapshot& position, int destination, int former_owne
     auto& former = position.countries.at(former_owner);
     const auto& active = position.countries.at(active_country);
     const auto& tile = position.tiles.at(static_cast<std::size_t>(destination));
-    if (tile.construction && tile.construction->type != 4 && !active.ai_controlled && former.ai_controlled) {
+    if (!uses_theater_diplomacy(position) && tile.construction && tile.construction->type != 4 &&
+        !active.ai_controlled && former.ai_controlled) {
         const bool allied = former.relationship_group == active.relationship_group;
         if (allied || former.relationship_group == 4) {
             int notice = allied ? 0 : 2;
@@ -130,6 +133,15 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     auto next_platform = platform_random;
     MovementResult result{MovementStatus::applied, path};
     auto moving = std::move(*next.tiles.at(static_cast<std::size_t>(source)).unit);
+    std::optional<int> first_departure_sector;
+    if (next.city_industry && moving.identity != 0) {
+        for (auto& [sector, dir] : next.countries.at(active_country).theater_directives) {
+            if (std::find(dir.assigned_reserves.begin(), dir.assigned_reserves.end(), moving.identity) != dir.assigned_reserves.end()) {
+                if (dir.reserve_departures.try_emplace(moving.identity, source).second) first_departure_sector = sector;
+                break;
+            }
+        }
+    }
     if (!instant) {
         // Original animated movement publishes facing for every path segment.
         // Screen X includes the odd-row half-cell offset while respecting East-West
@@ -143,8 +155,10 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
         }
     }
     auto& departure = next.tiles.at(static_cast<std::size_t>(source));
+    const auto previous_guest = departure.guest_country;
     departure.unit.reset();
-    if (sea(departure) && !departure.construction) {
+    set_guest_country(next, source, std::nullopt);
+    if (!previous_guest && sea(departure) && !departure.construction) {
         change_owner(next, source, {}, result.territory_changes);
     }
     result.morale_changes = update_neighbor_morale(next, definitions, source);
@@ -157,7 +171,7 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
         for (const int id : next.grid.neighbors(intermediate)) if (id >= 0) candidates.push_back(id);
         for (const int id : candidates) {
             const auto& tile = next.tiles.at(static_cast<std::size_t>(id));
-            if (!expansion_allowed(tile) || tile.country == active_country) continue;
+            if (!expansion_allowed(tile) || tile.country == active_country || !can_claim_territory(next, active_country, tile)) continue;
             if (moving.commander && moving.commander->headquarters_owned && tile.construction && battle.game_mode != 3) {
                 if (!headquarters || !owns_commander(next_headquarters,moving.commander->definition_id))
                     return {MovementStatus::commander_capture_required, path, {}, {}, id};
@@ -168,7 +182,7 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     }
     auto& arrival = next.tiles.at(static_cast<std::size_t>(destination));
     const auto former_owner = arrival.country;
-    const bool captured = former_owner != active_country;
+    const bool captured = former_owner != active_country && can_claim_territory(next, active_country, arrival);
     bool undo_allowed = !instant && !next.countries.at(active_country).ai_controlled;
     if (captured && arrival.construction && arrival.construction->type != 4)
         undo_allowed = false;
@@ -177,6 +191,8 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
             next.countries.at(active_country).relationship_group)
         undo_allowed = false;
     MovementUndo undo{active_country, source, destination, {}};
+    undo.source_guest = previous_guest;
+    undo.first_departure_sector = first_departure_sector;
     if (captured && moving.commander && moving.commander->headquarters_owned
         && arrival.construction && battle.game_mode != 3) {
         if (!headquarters || !owns_commander(next_headquarters,moving.commander->definition_id))
@@ -185,6 +201,7 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     }
     moving.movement = 0;
     arrival.unit = std::move(moving);
+    if (!captured) set_guest_country(next, destination, active_country);
     if (captured) {
         change_owner(next,destination,active_country,result.territory_changes);
         // Only original 4dcc0 ownership writes enter the undo list; source sea
@@ -192,7 +209,7 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
         undo.territory_changes = result.territory_changes;
         bool defeated = false;
         if (former_owner && country_is_defeated(next,*former_owner)) {
-            for(int id:next.countries.at(*former_owner).territory_order) {
+            for(int id:formation_tiles(next, *former_owner)) {
                 auto& unit=next.tiles.at(id).unit;
                 if(unit && !return_headquarters_commander(*unit,headquarters ? &next_headquarters : nullptr))
                     return {MovementStatus::commander_capture_required,path,{}, {},id};
@@ -269,7 +286,7 @@ bool undo_movement(CombatSnapshot& position, const CombatDefinitions& definition
     const auto& origin = position.tiles.at(undo.source);
     const auto& destination = position.tiles.at(undo.destination);
     if (!origin.active || !destination.active || origin.unit || !destination.unit ||
-        destination.country != active_country)
+        destination.force_country() != active_country)
         return false;
     for (const auto& change : undo.territory_changes) {
         position.grid.require_tile(change.tile);
@@ -280,9 +297,16 @@ bool undo_movement(CombatSnapshot& position, const CombatDefinitions& definition
     auto& returned = next.tiles.at(undo.source);
     returned.unit = std::move(next.tiles.at(undo.destination).unit);
     next.tiles.at(undo.destination).unit.reset();
-    if (sea(returned))
+    set_guest_country(next, undo.destination, std::nullopt);
+    set_guest_country(next, undo.source, undo.source_guest);
+    if (!undo.source_guest && sea(returned))
         change_territory_owner(next, undo.source, active_country);
     auto& unit = *returned.unit;
+    if (undo.first_departure_sector) {
+        auto& directives = next.countries.at(active_country).theater_directives;
+        const auto dir = directives.find(*undo.first_departure_sector);
+        if (dir != directives.end()) dir->second.reserve_departures.erase(unit.identity);
+    }
     unit.movement = definitions.armies.at(unit.definition_index).movement;
     if (unit.movement > 0)
         unit.movement = std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(unit.movement) +

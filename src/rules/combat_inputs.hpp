@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -204,6 +205,9 @@ struct TheaterDirective {
     int committed_round = 0;
     int reviewed_round = 0;
     std::vector<std::uint64_t> assigned_reserves{};
+    // First actual departure under this mission, retained across reviews of the same assignment.
+    std::map<std::uint64_t, int> reserve_departures{};
+    int lead_commander_id = -1; // Officer appointed at the last review of this directive.
 };
 
 enum class DiplomaticStatus : std::uint8_t { war = 0, allied = 1, military_access = 2, neutral = 3, truce = 4 };
@@ -354,6 +358,8 @@ struct CombatTileSnapshot {
     std::int32_t objective = 0; // Overlay byte10; blocks incidental expansion.
     std::int32_t capture_event = -1; // Overlay signed byte11.
     bool industry_disrupted = false;
+    std::optional<int> guest_country{};
+    std::optional<int> force_country() const { return guest_country ? guest_country : country; }
 };
 
 // Value representation of the authoritative position. Query functions receive
@@ -392,8 +398,12 @@ struct CombatSnapshot {
     std::vector<DiplomaticEvent> diplomatic_events{};
     std::vector<MeritEntry> merit_ledger{};
     std::vector<NationalHonorAward> national_honors{};
+    std::set<int> guest_tiles{}; // Derived from tile.guest_country on load.
 };
 
+void set_guest_country(CombatSnapshot& board, int tile, std::optional<int> country);
+std::vector<int> territory_and_posts(const CombatSnapshot& board, int country);
+std::vector<int> formation_tiles(const CombatSnapshot& board, int country);
 int site_sector(const CombatSnapshot& board, int tile);
 ResourceAmounts sector_funds(const CombatSnapshot& board, int country, int sector);
 void book_sector_transaction(CombatSnapshot& board, int country, int sector, ResourceAmounts before);

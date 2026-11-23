@@ -24,7 +24,12 @@ void validate_territory_order(const CombatSnapshot& position) {
         const auto& tile = position.tiles[id];
         if (tile.country && !seen[id]) throw std::invalid_argument("Missing territory index at tile " + std::to_string(id));
         if (tile.unit && !tile.country) throw std::invalid_argument("Stationary unit without country at tile " + std::to_string(id));
+        if (tile.guest_country && (!position.city_industry || !tile.unit || *tile.guest_country == tile.country ||
+            !position.countries.contains(*tile.guest_country) || !position.guest_tiles.contains(static_cast<int>(id))))
+            throw std::invalid_argument("Invalid guest formation at tile " + std::to_string(id));
     }
+    for (int id : position.guest_tiles)
+        if (!position.tiles.at(id).guest_country) throw std::invalid_argument("Invalid guest formation index");
 }
 
 std::optional<TerritoryChange> change_territory_owner(CombatSnapshot& position, int id, std::optional<int> owner) {
@@ -35,6 +40,7 @@ std::optional<TerritoryChange> change_territory_owner(CombatSnapshot& position, 
     const TerritoryChange change{id,tile.country,owner};
     if (tile.country) std::erase(position.countries.at(*tile.country).territory_order,id);
     tile.country = owner;
+    if (tile.guest_country && tile.guest_country == owner) set_guest_country(position, id, std::nullopt);
     if (position.city_industry && tile.construction && tile.construction->type != 255)
         tile.industry_disrupted = true;
     if (owner && !position.consignments.empty()) {

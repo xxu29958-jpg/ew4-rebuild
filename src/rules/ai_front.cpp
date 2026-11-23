@@ -117,7 +117,8 @@ std::optional<AiPlan> recover_field_army(const CombatSnapshot& board, const Comb
                                         const BattleRulesContext& battle, int country, AiSearchBounds bounds) {
     const auto& nation = board.countries.at(country);
     const bool scoped_sector = board.city_industry && board.player_sector >= 0 && !nation.ai_controlled;
-    if (nation.morale_pressure > 0 || std::any_of(nation.territory_order.begin(),nation.territory_order.end(),
+    const auto formations = formation_tiles(board, country);
+    if (nation.morale_pressure > 0 || std::any_of(formations.begin(), formations.end(),
         [&](int tile) {
             const auto& u = board.tiles[tile].unit;
             if (!u || (scoped_sector && !commands_unit(board, country, tile))) return false;
@@ -184,19 +185,19 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
                 const auto& building = board.tiles[hex].construction;
                 return building && building->type >= 0 && building->type <= 3;
             });
-        for (int tile : other.territory_order) {
+        for (int tile : territory_and_posts(board, id)) {
             const auto& t = board.tiles[tile];
-            if (t.unit) {
+            if (t.unit && t.force_country() == id) {
                 const auto category = defs.armies.at(t.unit->definition_index).category;
                 forces.push_back({tile,other.relationship_group,category,id});
                 if (id == country && category != ArmyCategory::fort)
                     ++sector_strength[nearest_sector(board.grid,battle.command_centers,tile)];
             }
-            if (t.construction && (t.construction->type != 4 || shortage)) {
+            if (t.country == id && t.construction && (t.construction->type != 4 || shortage)) {
                 sites.push_back(tile);
                 if (id == country && t.construction->type == 3)
                     ++sector_ports[nearest_sector(board.grid,battle.command_centers,tile)];
-            } else if (isolated_enemy && t.unit) {
+            } else if (isolated_enemy && t.unit && t.force_country() == id) {
                 sites.push_back(tile);
             }
         }
@@ -424,7 +425,7 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
             // Only commit to reinforcing a front where the local force is small.
             int stationed = 0;
             for (int neighbor : board.grid.neighbors(tile))
-                if (neighbor >= 0 && board.tiles[neighbor].country == country && board.tiles[neighbor].unit) ++stationed;
+                if (neighbor >= 0 && board.tiles[neighbor].force_country() == country && board.tiles[neighbor].unit) ++stationed;
             if (stationed >= 3) continue;
             // The same recruitment cards, national technologies, costs and cooldowns as the player.
             for (int card : {0, 18, 27, 33}) {
@@ -508,7 +509,7 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
             if (neighbor < 0) continue;
             const auto& nb = board.tiles[neighbor];
             if (!nb.unit) continue;
-            if (nb.country == country) ++stationed;
+            if (nb.force_country() == country) ++stationed;
             else if (tile_hostile_to(board, country, nb)) ++nearby_enemy;
         }
         if (stationed >= 4 && nearby_enemy == 0) continue;

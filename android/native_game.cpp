@@ -1,3 +1,4 @@
+#include "rules/theater_joint_tree.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_coastal.hpp"
@@ -134,8 +135,22 @@ bool inland_transport(const runtime::GameState& state, int id, const CombatTileS
     return state.position.grid.width == water_chart.width && state.position.grid.height == water_chart.height &&
            water_chart.cells.at(id)[9] == std::byte{63};
 }
-using VisualTile = std::array<int, 28>;
-VisualTile visual_tile_values(const runtime::GameState &s, int id, int facing = -1) {
+using VisualTile = std::array<int, 31>;
+
+// Public relations relative to the player's country: own, ally, hostile, or other.
+std::map<int,int> displayed_relations(const runtime::GameState& state) {
+    std::map<int,int> sides;
+    const auto& board = state.position;
+    if (!uses_theater_diplomacy(board)) return sides;
+    const auto human = std::find_if(board.countries.begin(), board.countries.end(),
+        [](const auto& entry) { return !entry.second.ai_controlled; });
+    if (human == board.countries.end()) return sides;
+    for (const auto& [id, nation] : board.countries)
+        sides[id] = id == human->first ? 0 : countries_allied(board, human->first, id) ? 1
+            : countries_hostile(board, human->first, id) ? 2 : 3;
+    return sides;
+}
+VisualTile visual_tile_values(const runtime::GameState &s, int id, const std::map<int,int>& sides, int facing = -1) {
     const auto &t = s.position.tiles.at(id);
     const auto *unit = t.unit ? &*t.unit : nullptr;
     const auto markers = battle_objective_markers(t);
@@ -152,7 +167,9 @@ VisualTile visual_tile_values(const runtime::GameState &s, int id, int facing = 
         facing >= 0 ? facing : (unit && unit->facing_positive ? 1 : 0),
         unit && unit->transported ? 1 : 0, t.construction ? t.construction->capital_id : -1,
         unit && unit->attack_available_cached ? 1 : 0, unit ? unit->fire : 0,
-        unit ? unit->veteran_level : 0, markers.unit, t.installation.value_or(-1), inland_transport(s,id,t) ? 1 : 0};
+        unit ? unit->veteran_level : 0, markers.unit, t.installation.value_or(-1), inland_transport(s,id,t) ? 1 : 0,
+        t.force_country().value_or(-1), t.force_country() && !sides.empty() ? sides.at(*t.force_country()) : -1,
+        t.country && !sides.empty() ? sides.at(*t.country) : -1};
 }
 void write_visual_tile(std::ostream &out, const VisualTile &values) {
     out << '[';
@@ -181,7 +198,7 @@ std::string visual_tile(const runtime::GameState &s, int id, int facing = -1) {
     if (id < 0 || id >= static_cast<int>(s.position.tiles.size()))
         return "null";
     std::ostringstream out;
-    write_visual_tile(out, visual_tile_values(s, id, facing));
+    write_visual_tile(out, visual_tile_values(s, id, displayed_relations(s), facing));
     return out.str();
 }
 // A disposable display transport cache; no authoritative state or save fields.
@@ -201,9 +218,10 @@ void write_display_tiles(std::ostream &out, const runtime::GameState &s,
                          std::optional<std::uint64_t> previous_revision) {
     std::vector<VisualTile> rows;
     rows.reserve(s.position.tiles.size());
+    const auto sides = displayed_relations(s);
     for (std::size_t id = 0; id < s.position.tiles.size(); ++id)
         if (s.position.tiles[id].active)
-            rows.push_back(visual_tile_values(s, static_cast<int>(id)));
+            rows.push_back(visual_tile_values(s, static_cast<int>(id), sides));
     const auto &session = active_battle_session();
     const bool full = !previous_revision || *previous_revision == 0 ||
         *previous_revision != display_tiles.revision || session != display_tiles.session ||
@@ -1499,7 +1517,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 const auto damage = resolve_damage_unit(s.position, catalog.definitions, selected);
                 const auto card = std::find_if(catalog.definitions.cards.begin(), catalog.definitions.cards.end(),
                     [&](const auto &entry) { return entry.second.army_type == army.type && entry.second.grade == army.grade; });
-                const auto owner = s.position.tiles.at(selected).country.value();
+                const auto owner = s.position.tiles.at(selected).force_country().value();
                 out << ",\"unitInfo\":{\"type\":" << army.type << ",\"grade\":" << army.grade
                     << ",\"armyCountry\":" << json_quote(uniform_nation(s,s.position.countries.at(owner)))
                     << ",\"attackMin\":" << damage.minimum_attack << ",\"attackMax\":" << damage.maximum_attack
@@ -1657,7 +1675,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 first = false;
                 int reserve_tile=-1, transport_tile=-1, ship_tile=-1;
                 if (order.reserve_unit || order.expedition_transport || order.expedition_ship) {
-                    for (int tile : nation.territory_order) {
+                    for (int tile : formation_tiles(s.position, id)) {
                         const auto& unit=s.position.tiles[tile].unit;
                         if (!unit || !unit->identity) continue;
                         if (unit->identity==order.reserve_unit && s.position.tiles.at(order.reserve_city).country==id)
@@ -1672,7 +1690,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     << ',' << reserve_tile << ',' << transport_tile << ',' << ship_tile;
                 if (targets_hostile_fleet(s.position,id,order)) {
                     const auto& target=s.position.tiles.at(order.target);
-                    const auto& flag=s.position.countries.at(*target.country);
+                    const auto& flag=s.position.countries.at(*target.force_country());
                     const auto category=catalog.definitions.armies.at(target.unit->definition_index).category;
                     out << ',' << json_quote(label("name_"+flag.name) + (category==ArmyCategory::navy ? "舰队" : "运输船"));
                 }
@@ -1686,64 +1704,44 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     if (nation.territory_order.empty()) continue;
                     if (id != player_country && !countries_allied(s.position, player_country, id)) continue;
                     const std::string cname = label("name_" + nation.name);
-                    auto emit_dir = [&](int sector, FrontMission mission, int target,
-                                        const std::vector<std::uint64_t>& reserves) {
-                        if (sector < 0 || static_cast<std::size_t>(sector) >= s.battle.command_centers.size()) return;
-                        int reserve_tile = -1;
-                        if (!reserves.empty()) {
-                            for (const int t : nation.territory_order) {
-                                const auto& u = s.position.tiles[static_cast<std::size_t>(t)].unit;
-                                if (!u || !u->identity) continue;
-                                if (std::find(reserves.begin(), reserves.end(), u->identity) != reserves.end()) {
-                                    reserve_tile = t;
-                                    break;
-                                }
-                            }
-                        } else if (nation.front.reserve_unit > 0 && nation.front.sector == sector) {
-                            for (const int t : nation.territory_order) {
-                                const auto& u = s.position.tiles[static_cast<std::size_t>(t)].unit;
-                                if (u && u->identity == nation.front.reserve_unit) {
-                                    reserve_tile = t;
-                                    break;
-                                }
-                            }
-                        }
-                        const int center_tile = s.battle.command_centers[static_cast<std::size_t>(sector)];
-                        const char* status = "committed";
-                        if (reserve_tile >= 0) {
-                            const int dest = target >= 0 ? target : center_tile;
-                            const bool at_sector = site_sector(s.position, reserve_tile) == sector ||
-                                                   s.position.grid.distance(reserve_tile, dest) <= 2;
-                            status = at_sector ? "arrived" : "in_transit";
-                        } else if (target >= 0) {
-                            for (const int t : nation.territory_order) {
-                                const auto& u = s.position.tiles[static_cast<std::size_t>(t)].unit;
-                                if (u && u->command_sector == sector &&
-                                    s.position.grid.distance(t, target) <= 2) {
-                                    status = "arrived";
-                                    break;
-                                }
-                            }
-                        }
+                    std::map<std::uint64_t, int> unit_tiles;
+                    for (const int tile : formation_tiles(s.position, id)) {
+                        const auto& unit = s.position.tiles[tile].unit;
+                        if (unit && unit->identity) unit_tiles.emplace(unit->identity, tile);
+                    }
+                    auto emit_dir = [&](const TheaterDirective& dir) {
+                        if (dir.sector < 0 || static_cast<std::size_t>(dir.sector) >= s.battle.command_centers.size()) return;
                         if (!first_dir) out << ',';
                         first_dir = false;
                         out << "{\"country\":" << id
                             << ",\"countryName\":" << json_quote(cname)
-                            << ",\"sector\":" << sector
-                            << ",\"centerTile\":" << center_tile
-                            << ",\"mission\":" << static_cast<int>(mission)
-                            << ",\"target\":" << target
-                            << ",\"status\":" << json_quote(status)
-                            << ",\"reserveTile\":" << reserve_tile
-                            << ",\"supportSector\":" << nation.support_sector << '}';
+                            << ",\"sector\":" << dir.sector
+                            << ",\"centerTile\":" << s.battle.command_centers[dir.sector]
+                            << ",\"mission\":" << static_cast<int>(dir.mission)
+                            << ",\"target\":" << dir.target
+                            << ",\"leadCommander\":" << dir.lead_commander_id
+                            << ",\"supportSector\":" << nation.support_sector
+                            << ",\"reserves\":[";
+                        bool first_reserve = true;
+                        for (const auto identity : dir.assigned_reserves) {
+                            if (!first_reserve) out << ',';
+                            first_reserve = false;
+                            const auto found = unit_tiles.find(identity);
+                            const int tile = found != unit_tiles.end() ? found->second : -1;
+                            out << "{\"id\":" << identity << ",\"tile\":" << tile
+                                << ",\"status\":" << json_quote(theater_reserve_status(dir, identity, tile)) << '}';
+                        }
+                        out << "]}";
                     };
                     if (!nation.theater_directives.empty()) {
-                        for (const auto& [sec_key, dir] : nation.theater_directives) {
-                            (void)sec_key;
-                            emit_dir(dir.sector, dir.mission, dir.target, dir.assigned_reserves);
-                        }
+                        for (const auto& [sector, dir] : nation.theater_directives) emit_dir(dir);
                     } else if (nation.front.target >= 0) {
-                        emit_dir(nation.front.sector, nation.front.mission, nation.front.target, {});
+                        TheaterDirective front;
+                        front.sector = nation.front.sector;
+                        front.mission = nation.front.mission;
+                        front.target = nation.front.target;
+                        if (nation.front.reserve_unit) front.assigned_reserves.push_back(nation.front.reserve_unit);
+                        emit_dir(front);
                     }
                 }
                 out << "],\"supportSectors\":[";
@@ -1829,14 +1827,14 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
         }
         out << ']';
         if (!s.battle.command_centers.empty() && selected>=0 && human() &&
-            s.turn.prompt==TurnPrompt::none && !s.battle.player_won && s.position.tiles[selected].country==s.turn.current_country) {
+            s.turn.prompt==TurnPrompt::none && !s.battle.player_won && (s.position.tiles[selected].country==s.turn.current_country || commands_unit(s.position,s.turn.current_country,selected))) {
             const auto& tile=s.position.tiles[selected];
             const auto depot=s.position.depots.find(selected);
             if (tile.unit || tile.construction || depot!=s.position.depots.end()) {
                 out << ",\"supply\":{\"status\":";
                 std::ostringstream summary;
                 if (s.position.city_industry) {
-                    const int sector = tile.unit ? tile.unit->command_sector : site_sector(s.position,selected);
+                    const int sector = tile.unit && tile.force_country() == s.turn.current_country ? tile.unit->command_sector : site_sector(s.position,selected);
                     const auto local = sector_funds(s.position,s.turn.current_country,sector);
                     summary << "本区可用 金币 " << local.money << " 工业 " << local.industry;
                     if (country.support_sector == sector)
@@ -2045,6 +2043,17 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                         << ",\"aidIndustry\":" << rel.aid_commitment.industry
                         << ",\"aidUntilRound\":" << rel.aid_until_round << '}';
                 }
+            }
+            out << "],\"unificationDiplomacy\":[";
+            int shown = 0;
+            for (auto event = s.position.diplomatic_events.rbegin(); event != s.position.diplomatic_events.rend() && shown < 4; ++event) {
+                if (event->actor_a != player_country && event->actor_b != player_country) continue;
+                if (event->reason != "unification_pact_ended" && event->reason != "unification_war_declared") continue;
+                if (shown++) out << ',';
+                out << "{\"round\":" << event->round
+                    << ",\"actor\":" << json_quote(label("name_" + s.position.countries.at(event->actor_a).name))
+                    << ",\"partner\":" << json_quote(label("name_" + s.position.countries.at(event->actor_b).name))
+                    << ",\"war\":" << (event->new_status == DiplomaticStatus::war ? "true" : "false") << '}';
             }
             out << "],\"honors\":[";
             for (std::size_t i = 0; i < s.position.national_honors.size(); ++i) {

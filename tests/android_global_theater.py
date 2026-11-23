@@ -67,6 +67,31 @@ def main():
         raise AssertionError(f"Expected exactly one new theater save: {new_slots}")
     slot, = new_slots
     device.screenshot(out / "global-opening.png")
+    # Select a visible French formation and execute one of the offered legal moves.
+    # The camera and legal destinations can vary with the generated opening.
+    _, controls = find(lambda s: bool(re.match(r"地块 \d+ .*兵力 .* 国家 0\b", s)))
+    sources = [label for label in controls if re.match(r"地块 \d+ .*兵力 .* 国家 0\b", label)]
+    device.save(slot, out / "before-move.ew4save")
+    action = None
+    for label in sources:
+        source = int(label.split()[1])
+        find(lambda s: s.startswith(f"地块 {source} "), tap=True)
+        choices = [(s, n) for s, n in device.window() if s.startswith("地块 ") and " 可移动" in s]
+        if not choices:
+            continue
+        offer, node = choices[0]
+        destination = int(offer.split()[1])
+        device.tap(offer, [(offer, node)])
+        moved, _ = find(lambda s: s.startswith(f"地块 {destination} ") and "兵力 " in s and "移动 0 " in s)
+        device.save(slot, out / "after-move.ew4save")
+        proof = subprocess.run([args.host, "compare-world-command", assets, out / "before-move.ew4save",
+                                out / "after-move.ew4save", "move", str(source), str(destination)],
+                               check=True, capture_output=True, text=True)
+        action = {"source": source, "destination": destination, "offered": offer, "settled": moved,
+                  "comparison": proof.stdout.strip()}
+        break
+    if action is None:
+        raise AssertionError("No visible French formation offered a legal move")
     find(lambda s: s == "结束回合并快进电脑行动", tap=True)
     target = lambda s: s.startswith("第 2 回合 法国") and "模式:全球征服" in s and "玩家回合" in s
     settled, _ = find(target, dismiss=True, timeout=360)
@@ -86,7 +111,7 @@ def main():
     (out / "result.json").write_text(json.dumps({
         "serial": args.serial, "avd": "EW4_delivery", "apk_sha256": digest, "slot": slot,
         "map_sha256": hashlib.sha256((assets / "theater/world1805.bin").read_bytes()).hexdigest(),
-        "menu": menu, "classic_menu": classic_menu, "opening": opening, "settled": settled, "resumed": resumed,
+        "menu": menu, "classic_menu": classic_menu, "opening": opening, "settled": settled, "resumed": resumed, "player_move": action,
         "save_generations": generations, "comparison": compare.stdout.strip(),
     }, ensure_ascii=False, indent=2), encoding="utf-8")
 

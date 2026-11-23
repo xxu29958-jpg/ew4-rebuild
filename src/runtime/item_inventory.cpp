@@ -258,7 +258,7 @@ BattleShopQuote quote_battle_shop_item(const CareerState &c, const ItemCatalog &
     int business = 0;
     if (c.battle) {
         const auto &tile = c.battle->position.tiles.at(location);
-        if (tile.country && !c.battle->position.countries.at(*tile.country).ai_controlled &&
+        if (tile.force_country() && !c.battle->position.countries.at(*tile.force_country()).ai_controlled &&
             tile.unit && tile.unit->commander) {
             const auto &commander = *tile.unit->commander;
             constexpr std::array<int, 10> nobility_business{0, 0, 0, 0, 1, 1, 2, 2, 3, 3};
@@ -362,7 +362,7 @@ bool can_use_inventory_item(const CareerState &c, const rules::CombatDefinitions
         s.position.countries.at(s.turn.current_country).ai_controlled)
         return false;
     const auto &target = s.position.tiles[tile];
-    if (!target.active || !target.unit || target.country != s.turn.current_country)
+    if (!target.active || !target.unit || target.force_country() != s.turn.current_country)
         return false;
     const int slot = bank_slot(c.inventory, item);
     return slot >= 1 && slot <= 5 && c.inventory.slots[slot].quantity > 0 &&

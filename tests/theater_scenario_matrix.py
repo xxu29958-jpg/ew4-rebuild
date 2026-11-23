@@ -148,7 +148,11 @@ def main() -> None:
     for seed in (1805, 1812, 1815):
         d = run_world(f"s03-fra-{seed}", 0, seed, "frame r1 6572 6572\nnext\nframe r2 6572 6572")
         fra_seeds[seed] = d
-    if len({(d / "doctrines.tsv").read_text(encoding="utf8") for d in fra_seeds.values()}) < 2:
+    french_openings = set()
+    for d in fra_seeds.values():
+        france = next(row for row in read_tsv(d / "doctrines.tsv") if row["country"] == "0")
+        french_openings.add((france["doctrine"], france["strategic_bias_sector"]))
+    if len(french_openings) < 2:
         raise AssertionError("S03 expected StrategyRandom doctrine divergence across seeds 1805/1812/1815")
 
     s03_push = run_world(
@@ -179,7 +183,7 @@ def main() -> None:
     record(
         "S03",
         "法国多方向行动",
-        f"doctrines={len({(d / 'doctrines.tsv').read_text(encoding='utf8') for d in fra_seeds.values()})}",
+        f"French doctrine and sector combinations={len(french_openings)}",
         "Multi-seed doctrine divergence and divergent push/hold openings verified",
     )
     record(

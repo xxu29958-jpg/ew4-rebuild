@@ -29,7 +29,7 @@ int focus_sector_for(const CombatSnapshot& board, int country) {
         if (best) return best->sector;
     }
     if (nation.front.sector >= 0) return nation.front.sector;
-    for (int tile : nation.territory_order) {
+    for (int tile : formation_tiles(board, country)) {
         const auto& cell = board.tiles[tile];
         if (cell.unit) return cell.unit->command_sector >= 0 ? cell.unit->command_sector : site_sector(board, tile);
     }
@@ -89,7 +89,7 @@ void purge_invalidated_war_plans(CombatSnapshot& board, const CombatDefinitions&
             }
             if (ai->followup &&
                 ai->followup->source >= 0 && ai->followup->source < board.grid.tile_count() &&
-                board.tiles[ai->followup->source].country == actor &&
+                board.tiles[ai->followup->source].force_country() == actor &&
                 (ai->followup->kind == AiCommandKind::attack || ai->followup->kind == AiCommandKind::steady_attack) &&
                 directive_targets_country(board, ai->followup->target, partner)) {
                 ai->followup.reset();
@@ -183,19 +183,22 @@ struct CountryPowerSummary {
     int unit_strength = 0;
     int active_wars = 0;
     std::vector<int> city_tiles{};
+    std::vector<int> unit_tiles{};
 };
 
 std::map<int, CountryPowerSummary> summarize_world_powers(const CombatSnapshot& board) {
     std::map<int, CountryPowerSummary> stats;
     for (const auto& [id, nation] : board.countries) {
         auto& st = stats[id];
-        for (int tile : nation.territory_order) {
+        if (nation.territory_order.empty()) continue;
+        for (int tile : territory_and_posts(board, id)) {
             const auto& cell = board.tiles[tile];
-            if (cell.construction && cell.construction->type != 4) {
+            if (cell.country == id && cell.construction && cell.construction->type != 4) {
                 ++st.cities;
                 st.city_tiles.push_back(tile);
             }
-            if (cell.unit) {
+            if (cell.unit && cell.force_country() == id) {
+                st.unit_tiles.push_back(tile);
                 st.unit_strength += cell.unit->strength;
             }
         }
@@ -211,7 +214,7 @@ std::map<int, CountryPowerSummary> summarize_world_powers(const CombatSnapshot& 
             bool near_foe = false;
             for (const auto& [foe_id, foe] : board.countries) {
                 if (foe_id == id || !countries_hostile(board, id, foe_id)) continue;
-                for (int ftile : foe.territory_order) {
+                for (int ftile : stats.at(foe_id).unit_tiles) {
                     if (board.tiles[ftile].unit && board.grid.distance(ctile, ftile) <= 4) {
                         near_foe = true;
                         break;
@@ -498,10 +501,14 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
     }
     if (!due_subsidies.empty() || cleared_aid_for_donor) return;
 
-    if (!nation.ai_controlled || nation.morale_pressure > 0 || !rng) return;
+    if (nation.morale_pressure > 0 || !rng) return;
 
     const auto power_stats = summarize_world_powers(board);
     const auto& self_stats = power_stats.at(country);
+    const bool unification = battle.entry_mode == ConquestEntryMode::global_conquest ||
+        (battle.entry_mode == ConquestEntryMode::hegemony_objectives && battle.hegemony.continuing_after_victory);
+    const bool peaceful_endgame = unification && std::none_of(power_stats.begin(), power_stats.end(),
+        [](const auto& entry) { return entry.second.active_wars > 0; });
 
     // 2. Credible coalition aid when an AI power holds surplus and shares a war with a pressured minor or besieged major ally.
     const ResourceAmounts free_res = national_reserve(board, country);
@@ -573,7 +580,7 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
     }
 
     // 3. Autonomous AI diplomatic transitions from Round 3+ (alignment, opportunistic war, exhaustion truce).
-    if (battle.round < 3 || self_stats.cities <= 0) return;
+    if (battle.round < 3 || (self_stats.cities <= 0 && !peaceful_endgame)) return;
 
     struct StatusAction {
         int code = -1;
@@ -590,11 +597,32 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
     for (const auto& [other_id, other] : board.countries) {
         if (other_id == country || other.territory_order.empty()) continue;
         const auto& other_stats = power_stats.at(other_id);
-        if (other_stats.cities <= 0) continue;
         const int city_dist = min_city_distance(board, self_stats, other_stats);
         const auto key = make_diplomatic_key(country, other_id);
         const auto rel_it = board.diplomacy.find(key);
         const DiplomaticRelation rel = rel_it != board.diplomacy.end() ? rel_it->second : DiplomaticRelation{};
+
+        if (peaceful_endgame) {
+            // A sovereign government may pursue unification after its common enemies are gone.
+            // An active pledge or truce remains binding. Ending access and declaring war are
+            // separate national decisions, and neither decision transfers territory.
+            if (rel.status == DiplomaticStatus::truce || battle.round - rel.since_round < 2 ||
+                (rel.aid_until_round > 0 && rel.aid_until_round >= battle.round) || self_stats.unit_strength <= 0)
+                continue;
+            const bool leaving_pact = rel.status == DiplomaticStatus::allied ||
+                                      rel.status == DiplomaticStatus::military_access;
+            if (!leaving_pact && rel.status != DiplomaticStatus::neutral) continue;
+            const int relative_force = self_stats.unit_strength >= other_stats.unit_strength ? 24 : 0;
+            const int proximity = city_dist <= 12 ? 16 : 0;
+            const int ambition = curr_nation.opening_doctrine == OpeningDoctrine::continental_push ? 18 : 0;
+            const int affinity = historical_alignment_affinity(curr_nation, other);
+            const int weight = std::max(1, 30 + relative_force + proximity + ambition - rel.trust / 2 - affinity / 2);
+            actions.push_back({next_code, other_id, leaving_pact ? DiplomaticStatus::neutral : DiplomaticStatus::war,
+                               0, leaving_pact ? "unification_pact_ended" : "unification_war_declared", weight});
+            status_options.push_back({next_code++, weight, true});
+            continue;
+        }
+        if (other_stats.cities <= 0) continue;
 
         if (rel.status == DiplomaticStatus::neutral && city_dist <= 15) {
             // 3a. Neutral alignment: grant military access to nearby beleaguered belligerent or surging coalition partner.
@@ -648,7 +676,7 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
                                    "coalition_alliance_formed", w});
                 status_options.push_back({next_code++, w, true});
             }
-        } else if (rel.status == DiplomaticStatus::war && other.ai_controlled) {
+        } else if (rel.status == DiplomaticStatus::war && nation.ai_controlled && other.ai_controlled) {
             // 3d. Pragmatic multi-front exhaustion truce (strictly AI vs AI; never overrides human player's war).
             const bool overextended = self_stats.active_wars >= 2 &&
                                       (self_stats.threatened_cities >= 2 || self_stats.cities <= 6);

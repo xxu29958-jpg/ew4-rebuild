@@ -76,7 +76,7 @@ def verify_shot(device,folder,out,host,assets):
     (out/"artillery.log").write_text(events,encoding="utf8")
     device.save(before,out/"shot.ew4save")
     subprocess.run([str(host),"compare-world-command",str(assets),str(folder/"ordered.ew4save"),str(out/"shot.ew4save"),"attack","6797","6799"],check=True)
-    print("France: submitted artillery command, rendered projectile and impact, full result and both RNGs verified")
+    print("France: submitted artillery command, rendered projectile and impact, full result and battle, platform and strategy RNG streams verified")
 
 
 def replay_arrival(folder,host,assets):

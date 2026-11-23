@@ -162,6 +162,8 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                 dir.budget_floor.industry >= 0 && dir.budget_floor.industry <= 1000000 &&
                 dir.budget_floor.food >= 0 && dir.budget_floor.food <= 1000000,
                 "Invalid saved theater directive");
+            require_save_state(dir.lead_commander_id == -1 || definitions.commanders.contains(dir.lead_commander_id),
+                               "Unknown commander on a saved theater directive");
             if (!country.ai_controlled && p.player_sector >= 0 && dir.sector == p.player_sector) {
                 require_save_state(dir.assigned_reserves.empty(),
                                    "Player theater directive cannot seize reserves");
@@ -172,9 +174,14 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                                    committed_reserves.insert(reserve_id).second,
                                    "Invalid or duplicated reserve identity across theater directives");
             }
+            for (const auto& [reserve, tile] : dir.reserve_departures) {
+                require_save_state(tile >= 0 && tile < p.grid.tile_count() &&
+                    std::find(dir.assigned_reserves.begin(), dir.assigned_reserves.end(), reserve) != dir.assigned_reserves.end(),
+                    "Invalid departure for a saved theater reserve");
+            }
         }
         if (!country.ai_controlled && p.player_sector >= 0 && !committed_reserves.empty()) {
-            for (const int tile_idx : country.territory_order) {
+            for (const int tile_idx : formation_tiles(p, id)) {
                 const auto& u = p.tiles.at(tile_idx).unit;
                 if (u && u->command_sector == p.player_sector) {
                     require_save_state(!committed_reserves.contains(u->identity),

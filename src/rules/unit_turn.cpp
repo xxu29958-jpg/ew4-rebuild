@@ -30,13 +30,13 @@ std::int32_t recovery_items(const CombatUnitSnapshot& unit, const CombatDefiniti
 std::int32_t adjacent_recovery(const CombatSnapshot& position, const CombatDefinitions& definitions, int id) {
     const auto& source = position.tiles.at(static_cast<std::size_t>(id));
     if (!source.country || !source.unit) return 0;
-    const int src_country = *source.country;
+    const int src_country = *source.force_country();
     std::int32_t total = 0;
     for (const auto neighbor : position.grid.neighbors(id)) {
         if (neighbor < 0) continue;
         const auto& tile = position.tiles.at(static_cast<std::size_t>(neighbor));
         if (!tile.active || !tile.country || !tile.unit || !tile.unit->commander) continue;
-        if (countries_allied(position, src_country, *tile.country)) {
+        if (countries_allied(position, src_country, *tile.force_country())) {
             total = add_word(total,recovery_items(*tile.unit,definitions,13));
         }
     }
@@ -135,15 +135,15 @@ UnitTurnRefresh begin_unit_turn(CombatUnitSnapshot& unit, const CombatDefinition
 }
 
 void finish_tile_turn(CombatSnapshot& position, const CombatDefinitions& definitions,
-                      std::int32_t id, BattleRandom& random) {
+                      std::int32_t id, BattleRandom& random, std::optional<int> turn_country) {
     position.grid.require_tile(id);
     auto next = position.tiles.at(static_cast<std::size_t>(id));
     auto next_random = random;
-    const auto supply = next.industry_disrupted ? 0 : construction_supply(next,definitions);
-    if (next.unit) {
+    const auto supply = next.industry_disrupted || (next.guest_country && !countries_can_pass(position, *next.guest_country, *next.country)) ? 0 : construction_supply(next,definitions);
+    if (next.unit && (!turn_country || next.force_country() == turn_country)) {
         if (!next.country) throw std::invalid_argument("Unit turn tile lacks country");
         auto& unit = *next.unit;
-        const auto& country = position.countries.at(*next.country);
+        const auto& country = position.countries.at(*next.force_country());
         if (country.morale_pressure == 0 && unit.turns_isolated < 2) {
             const bool resting = (unit.fort_cooldown <= 0 && !unit.attack_blocked) || unit.recovery_requested;
             if (resting) {
@@ -166,7 +166,7 @@ void finish_tile_turn(CombatSnapshot& position, const CombatDefinitions& definit
         else if (has_opposed_enemies(position,id)) situation = 1;
         set_morale_situation(unit,definitions,country,situation);
     }
-    (void)advance_tile_fire(next,next_random);
+    if (!turn_country || next.country == turn_country) (void)advance_tile_fire(next,next_random);
     position.tiles.at(static_cast<std::size_t>(id)) = next;
     random = next_random;
 }

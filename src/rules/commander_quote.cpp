@@ -7,7 +7,7 @@ CombatCountrySnapshot::CommanderRoster initial_country_commanders(
     const CombatSnapshot& position, const CombatDefinitions& definitions, int country) {
     CombatCountrySnapshot::CommanderRoster result{-1,-1,-1,-1,-1,-1,-1,-1};
     std::size_t count = 0;
-    for (int tile : position.countries.at(country).territory_order) {
+    for (int tile : formation_tiles(position, country)) {
         const auto& unit = position.tiles.at(tile).unit;
         if (!unit || !unit->commander) continue;
         result[count++] = unit->commander->definition_id;

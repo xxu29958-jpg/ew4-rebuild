@@ -21,7 +21,7 @@ TileDamageResult settle_damage(CombatSnapshot& position, const CombatDefinitions
     TileDamageResult result{TileDamageStatus::applied};
     if (!apply_strength_damage(*tile.unit,input.damage)) return result;
     const auto victim = *tile.unit;
-    const auto owner = tile.country;
+    const auto owner = tile.force_country();
     const bool immediate = input.active_country.has_value() && input.instant;
     const bool quotes_enabled = battle.game_mode != 3 && battle.game_mode != 4;
     if (victim.commander) {
@@ -56,13 +56,15 @@ TileDamageResult settle_damage(CombatSnapshot& position, const CombatDefinitions
         return {TileDamageStatus::headquarters_lifecycle_required};
     if (victim.equipment != OrdnanceId::none)
         ++position.depots[input.tile].stock[static_cast<int>(victim.equipment)];
+    const bool abroad = tile.guest_country.has_value();
     tile.unit.reset();
+    set_guest_country(position, input.tile, std::nullopt);
     result.died = true;
     result.deferred_visual_removal = !immediate;
     result.removed_units.push_back(input.tile);
     if (owner) {
         if (country_is_defeated(position,*owner)) {
-            for (const int id : position.countries.at(*owner).territory_order) {
+            for (const int id : formation_tiles(position, *owner)) {
                 auto& remaining = position.tiles.at(static_cast<std::size_t>(id)).unit;
                 if (remaining && headquarters_unit(*remaining) && !return_headquarters_commander(*remaining,headquarters)) {
                     return {TileDamageStatus::headquarters_lifecycle_required};
@@ -73,7 +75,7 @@ TileDamageResult settle_damage(CombatSnapshot& position, const CombatDefinitions
             result.territory_changes = transfer.territory_changes;
             return result; // Original skips victory refresh and kill quote on this branch.
         }
-        if (!tile.construction && tile.terrain_id == 1) {
+        if (!abroad && !tile.construction && tile.terrain_id == 1) {
             const auto change = change_territory_owner(position,input.tile,{});
             if (change) result.territory_changes.push_back(*change);
         }

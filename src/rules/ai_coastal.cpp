@@ -58,7 +58,7 @@ void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinit
         return;
     }
     int ship_cost = std::numeric_limits<int>::max(), transport_cost = ship_cost;
-    for (int id : board.countries.at(country).territory_order) {
+    for (int id : formation_tiles(board, country)) {
         const auto& site = board.tiles[id];
         if (!site.unit) continue;
         const auto& unit = *site.unit;
@@ -110,7 +110,7 @@ std::optional<CoastalAssignment> coastal_assignment(
     }
     if (!expedition) {
         int partner = -1, nearest = 9;
-        for (int tile : nation.territory_order) {
+        for (int tile : formation_tiles(board, country)) {
             const auto& other = board.tiles[tile];
             if (tile == source || !other.unit) continue;
             const auto kind = defs.armies.at(other.unit->definition_index).category;

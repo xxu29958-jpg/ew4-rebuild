@@ -31,6 +31,8 @@ enum class MovementStatus {
 struct MovementUndo {
     std::int32_t country, source, destination;
     std::vector<TerritoryChange> territory_changes;
+    std::optional<int> source_guest{};
+    std::optional<int> first_departure_sector{};
 };
 
 struct MovementResult {
