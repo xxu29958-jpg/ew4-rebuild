@@ -37,57 +37,63 @@ def main():
 attack 6797 6798
 next
 frame second 6797 6806
-frame exit 7014 6806
+frame open-exit 7014 6806
 next
 frame third 6797 6806
+frame blocked-exit 7014 6806
 """, start)
-    scene("late-withdrawal", "move 6797 7014", args.output / "hold/second.ew4save",
+    timely = scene("timely-withdrawal", "move 6797 7014\nframe escaped 7014 6806",
+                   args.output / "hold/second.ew4save")
+    scene("late-withdrawal", "move 6797 7014", args.output / "hold/third.ew4save",
           "move 6797 7014: Forecast move rejected")
     retreat = scene("retreat", """
-move 6797 7014
+move 6797 7230
 next
-frame second 7014 6806
-move 7014 7016
+frame second 7230 6806
+move 7230 7448
 next
-frame third 7016 6806
-move 7016 7448
+frame third 7448 6806
 next
 frame innsbruck 7448 6806
-move 7448 7232
-frame opponent 7016 6806
-attack 7232 7016
-frame counter 7016 6806
+frame opponent 7447 6806
+attack 7448 7447
+frame counter 7447 6806
 """, start)
     reserve = scene("reserve", """
+move 6797 7014
+next
 move 7014 7016
 frame reserve 7238 6806
+frame earlier-gun 7233 6806
 move 7238 7020
 next
-move 7020 7019
-frame arrived 7019 6806
-frame gun 6803 6806
-attack 7019 6803
-frame cleared 6803 6806
-""", args.output / "retreat/second.ew4save")
+move 7020 7233
+frame arrived 7233 6806
+frame gun 7232 6806
+attack 7233 7232
+frame cleared 7232 6806
+""", start)
 
     core = opening["ulm"]["identity"]
-    if (core == "0" or hold["second"]["identity"] != core or
-            any(row["identity"] != core for row in
-                (retreat["second"], retreat["third"], retreat["innsbruck"]))):
+    if core == "0" or any(row["identity"] != core for row in
+                          (hold["second"], hold["third"], timely["escaped"],
+                           retreat["second"], retreat["third"], retreat["innsbruck"])):
         raise RuntimeError("Lost the identity of the original Ulm garrison")
-    hold_core_strength = int(hold["third"]["strength"]) if hold["third"]["identity"] == core else 0
-    if not (hold["exit"]["identity"] != "0" and
+    hold_core_strength = int(hold["third"]["strength"])
+    if not (hold["open-exit"]["identity"] == "0" and
+            hold["blocked-exit"]["identity"] not in ("0", core) and
             hold_core_strength < int(retreat["third"]["strength"]) and
-            retreat["innsbruck"]["round"] == "4" and
+            retreat["innsbruck"]["round"] == "4" and retreat["opponent"]["identity"] != "0" and
             retreat["opponent"]["identity"] == retreat["counter"]["identity"] and
             int(retreat["opponent"]["strength"]) > int(retreat["counter"]["strength"])):
         raise RuntimeError("Delayed exit, conserved strength or Innsbruck counterattack changed")
     if not (reserve["reserve"]["identity"] != "0" and
             reserve["arrived"]["identity"] == reserve["reserve"]["identity"] and
-            reserve["arrived"]["round"] == "3" and
-            reserve["gun"]["identity"] != "0" and
+            reserve["arrived"]["round"] == "3" and reserve["gun"]["identity"] != "0" and
+            reserve["earlier-gun"]["identity"] == reserve["gun"]["identity"] and
             (reserve["cleared"]["identity"] == "0" or
-             int(reserve["cleared"]["strength"]) * 2 < int(reserve["gun"]["strength"]))):
+             (reserve["cleared"]["identity"] == reserve["gun"]["identity"] and
+              int(reserve["cleared"]["strength"]) * 2 < int(reserve["gun"]["strength"])))):
         raise RuntimeError("The same reserve must arrive by legal march and neutralize the gun")
     print(f"Ulm R3 hold/retreat {hold_core_strength}/{retreat['third']['strength']}; "
           f"Innsbruck R4 {retreat['innsbruck']['strength']}; "

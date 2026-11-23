@@ -23,6 +23,8 @@ def main():
     assets = args.apk.parent / "assets"
 
     def slots():
+        if "independent-saves" not in device.adb("shell", "run-as", PACKAGE, "ls", "files").decode().split():
+            return set()
         return set(device.adb("shell", "run-as", PACKAGE, "ls", "files/independent-saves").decode().split())
 
     def launch():
@@ -46,13 +48,17 @@ def main():
             time.sleep(.3)
         raise RuntimeError(f"Expected control unavailable: {[text for text, _ in nodes if text]}")
 
-    before = slots()
     launch()
     find(lambda s: s == "1805 全球征服", tap=True, dismiss=True)
     _, menu = find(lambda s: s == "霸权目标")
     if "全球征服" not in menu or "返回旧地图" not in menu:
         raise AssertionError(f"Expected both modes on the new world map: {menu}")
     device.screenshot(out / "country-selection.png")
+    find(lambda s: s == "返回旧地图", tap=True)
+    _, classic_menu = find(lambda s: s == "战区目标")
+    find(lambda s: s == "进入战区地图", tap=True)
+    find(lambda s: s == "霸权目标")
+    before = slots()
     find(lambda s: s == "全球征服", tap=True)
     opening, _ = find(lambda s: s.startswith("第 1 回合 法国") and "模式:全球征服" in s, dismiss=True)
     new_slots = slots() - before
@@ -75,7 +81,7 @@ def main():
     (out / "result.json").write_text(json.dumps({
         "serial": args.serial, "avd": "EW4_delivery", "apk_sha256": digest, "slot": slot,
         "map_sha256": hashlib.sha256((assets / "theater/world1805.bin").read_bytes()).hexdigest(),
-        "menu": menu, "opening": opening, "settled": settled, "resumed": resumed,
+        "menu": menu, "classic_menu": classic_menu, "opening": opening, "settled": settled, "resumed": resumed,
         "comparison": compare.stdout.strip(),
     }, ensure_ascii=False, indent=2), encoding="utf-8")
 

@@ -175,6 +175,11 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
             tap(first)
             first = wait("1805 全球征服")
         tap(first)
+        # These legacy journeys use the classic map's seats, tiles and save slots.
+        choice = wait("返回旧地图", "战区目标")
+        if choice[0] == "返回旧地图":
+            tap(choice)
+            wait("战区目标")
 
     def deploy_world(country):
         tap(wait("战区目标"))
