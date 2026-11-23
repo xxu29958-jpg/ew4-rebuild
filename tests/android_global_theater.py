@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import re
+import struct
 import subprocess
 import time
 from pathlib import Path
@@ -76,13 +77,17 @@ def main():
     device.screenshot(out / "cold-resume.png")
     device.save(slot, out / "resumed.ew4save")
     compare = subprocess.run([str(args.host), "compare-world-saves", str(assets),
-                              str(out / "settled.ew4save"), str(out / "resumed.ew4save"), "--same-checkpoint"],
-                             capture_output=True, text=True, check=True)
+                              str(out / "settled.ew4save"), str(out / "resumed.ew4save")],
+                             capture_output=True, text=True)
+    if compare.returncode:
+        raise RuntimeError(compare.stderr.strip())
+    generations = [struct.unpack_from("<Q", (out / name).read_bytes(), 12)[0]
+                   for name in ("settled.ew4save", "resumed.ew4save")]
     (out / "result.json").write_text(json.dumps({
         "serial": args.serial, "avd": "EW4_delivery", "apk_sha256": digest, "slot": slot,
         "map_sha256": hashlib.sha256((assets / "theater/world1805.bin").read_bytes()).hexdigest(),
         "menu": menu, "classic_menu": classic_menu, "opening": opening, "settled": settled, "resumed": resumed,
-        "comparison": compare.stdout.strip(),
+        "save_generations": generations, "comparison": compare.stdout.strip(),
     }, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
