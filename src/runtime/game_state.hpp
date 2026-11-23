@@ -8,7 +8,7 @@
 namespace ew4::runtime {
 // One owned simulation state, passed to the existing rules by reference.
 // The renderer observes it; persistence restores it without reinitializing
-// units, reattaching commanders or reseeding either random stream.
+// units, reattaching commanders or reseeding the saved random states.
 struct GameState {
     // Immutable content manifest ID supplied by the content loader. Saves
     // require an exact match; definition indices are not portable across packs.

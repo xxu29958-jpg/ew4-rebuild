@@ -7,7 +7,7 @@ namespace ew4::rules {
 
 // Independent deterministic PRNG stream for historical openings, strategic
 // posture selection, and diplomatic evaluations (V3.2 §5.2-§5.3, R14).
-// Strictly isolated from BattleRandom (combat/morale) and PlatformRandom (UI/FX).
+// Its draws leave both BattleRandom and the legacy PlatformRandom state untouched.
 class StrategyRandom {
   public:
     explicit StrategyRandom(std::uint64_t seed = 1) noexcept;
