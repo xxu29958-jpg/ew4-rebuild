@@ -82,7 +82,7 @@ final class WorldConquestMenu {
         atlas.line(canvas,72,275,466,275,WorldAtlasArt.EDGE,.55f);
         boolean theater = scenario.equals(THEATER);
         atlas.text(canvas, theater ? "全球征服" : "全图征服", 72, 292, 11.5f, WorldAtlasArt.INK, true);
-        atlas.text(canvas, theater ? "跨海跨区消灭敌对势力" : "消灭全部敌对国家", 132, 292, 11.5f, WorldAtlasArt.INK, false);
+        atlas.text(canvas, theater ? "统一各国领土" : "消灭全部敌对国家", 132, 292, 11.5f, WorldAtlasArt.INK, false);
         JSONArray reserves = opening.getJSONArray("reserves");
         String economy = opening.getInt("cities") + "城   金 " + reserves.getInt(0)
                 + "   工 " + reserves.getInt(1) + "   粮 " + reserves.getInt(2);

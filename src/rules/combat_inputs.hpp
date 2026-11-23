@@ -186,6 +186,14 @@ struct FrontOrder {
     std::uint64_t expedition_transport = 0;
     std::uint64_t expedition_ship = 0;
 };
+struct TheaterContact {
+    bool operator==(const TheaterContact&) const = default;
+    int owner = -1;
+    int last_tile = -1;
+    int strength = 0;
+    int seen_round = 0;
+};
+
 struct TheaterDirective {
     bool operator==(const TheaterDirective&) const = default;
     int sector = -1;
@@ -309,6 +317,7 @@ struct CombatCountrySnapshot {
     std::optional<int> last_food_paid{};
     FrontOrder front{};
     std::map<int, TheaterDirective> theater_directives{};
+    std::map<std::uint64_t, TheaterContact> observed_contacts{};
     // Earmarked shares of the country's balance. Food upkeep is paid nationally.
     std::map<int,ResourceAmounts> sector_budgets{};
     int support_sector = -1;

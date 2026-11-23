@@ -502,7 +502,7 @@ final class ScenarioMenu extends Dialog {
         int[] selected = {0};
         android.util.SparseIntArray priorities = new android.util.SparseIntArray();
         world.chart.reset();
-        begin(world.scenario.equals(WorldConquestMenu.THEATER) ? "1805 战区地图" : "1805 世界征服", c -> world.draw(c,art,selected[0],priorities.get(selected[0],-1)), this::conquests,world.atlas);
+        begin(world.scenario.equals(WorldConquestMenu.THEATER) ? "1805 全球征服" : "1805 世界征服 (旧版快照)", c -> world.draw(c,art,selected[0],priorities.get(selected[0],-1)), this::conquests,world.atlas);
         operationsChart(world.chart);
         String mapChoice = world.scenario.equals(WorldConquestMenu.THEATER) ? "返回旧地图" : "进入战区地图";
         button(mapChoice, new RectF(290,0,395,23),

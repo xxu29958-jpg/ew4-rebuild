@@ -5,6 +5,7 @@ import itertools
 import hashlib
 import json
 import re
+import struct
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -23,7 +24,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--victory", choices=["domination", "objectives"], default="domination")
     parser.add_argument("--scenario", default="world1805-v3.btl",
-                        help="world1805-v3.btl or world1805-theater.btl")
+                        choices=("world1805-v3.btl", "world1805-theater.btl"))
     parser.add_argument("--trials", nargs="+", default=["standard"],
                         help="standard or one catalog change per case, such as recruit-gold=125")
     args = parser.parse_args()
@@ -35,11 +36,21 @@ def main():
         with path.open("rb") as stream:
             return hashlib.file_digest(stream,"sha256").hexdigest()
 
+    scenario_path = args.assets / args.scenario
+    format_version, map_id = struct.unpack_from("<2i", scenario_path.read_bytes())
+    scenario_dir = {"world1805-theater.btl": "theater", "world1805-v3.btl": "global"}[args.scenario]
+    map_assets = args.assets / scenario_dir
+    openings = {seat: digest(scenario_path if seat == 0 else map_assets / f"1805-{seat}.btl") for seat in args.seats}
     provenance = {
         "executable_sha256": digest(args.executable),
         "catalog_sha256": digest(args.assets/"combat-catalog.txt"),
         "content_id": (args.assets/"content-id.txt").read_text(encoding="utf-8").strip(),
-        "scenario": args.scenario, "combat_rules": "steady", "victory": args.victory,
+        "scenario": args.scenario,
+        "scenario_sha256": digest(scenario_path),
+        "map_id": map_id, "scenario_format": format_version,
+        "map_sha256": digest(map_assets / "world1805.bin"),
+        "opening_sha256_by_seat": openings,
+        "combat_rules": "steady", "victory": args.victory,
         "seats": args.seats, "seeds": args.seeds, "policies": args.policies,
         "trials": args.trials, "rounds": args.rounds,
     }
@@ -65,6 +76,9 @@ def main():
             raise ValueError(f"Final game record disagrees with the completed run in {folder}")
         report["player_won"] = end["player_won"]
         (folder/"endgame.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
+        report_w50 = endgame_report(folder, window=50)
+        report_w50["player_won"] = end["player_won"]
+        (folder/"endgame-window50.json").write_text(json.dumps(report_w50,indent=2)+"\n",encoding="utf-8")
         exp = experience_metrics(folder, seat=seat)
         exp["seat"] = seat
         exp["seed"] = seed

@@ -10,6 +10,8 @@
 
 namespace ew4::rules {
 
+struct JointDecisionTrace;
+
 enum class AiCommandKind { move = 1, attack = 3, card = 4, commander = 9, steady_attack = 10, manufacture = 11, dispatch = 12, trade = 13, reform = 15 };
 struct AiCommand {
     bool operator==(const AiCommand&) const = default;
@@ -70,7 +72,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
                              BattleRulesContext &battle, BattleTurnCursor &cursor, HeadquartersState &headquarters,
                              AiExecutionState &execution, AiSearchBounds bounds, BattleRandom &battle_random,
                              PlatformRandom &platform_random, bool instant, AiPolicy policy = AiPolicy::classic,
-                             StrategyRandom *strategy_random = nullptr);
+                             StrategyRandom *strategy_random = nullptr, JointDecisionTrace *decision = nullptr);
 
 AiCommandResult settle_ai_command(CombatSnapshot &position, const CombatDefinitions &definitions,
                                   BattleRulesContext &battle, const BattleTurnCursor &cursor,

@@ -143,6 +143,11 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
              static_cast<std::size_t>(order.sector) < s.battle.command_centers.size()) &&
             (order.mission == FrontMission::advance || order.mission == FrontMission::defend ||
              order.mission == FrontMission::regroup || order.mission == FrontMission::restore_supply), "Invalid saved theater order");
+        for (const auto& [identity, contact] : country.observed_contacts) {
+            require_save_state(p.city_industry && identity > 0 && p.countries.contains(contact.owner) &&
+                contact.last_tile >= 0 && contact.last_tile < p.grid.tile_count() && contact.strength > 0 &&
+                contact.seen_round >= 0 && contact.seen_round <= s.battle.round, "Invalid last observed theater contact");
+        }
         std::set<std::uint64_t> committed_reserves;
         for (const auto& [sec_key, dir] : country.theater_directives) {
             require_save_state(p.city_industry && !s.battle.command_centers.empty(),

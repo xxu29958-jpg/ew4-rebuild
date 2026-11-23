@@ -78,11 +78,11 @@ void present_action_dialogue(GameState &state,
   if (result.diplomacy_quote) request(state, definitions, *result.diplomacy_quote);
 }
 rules::AiTickResult advance_computer_play(GameState& game, const rules::CombatDefinitions& definitions,
-                                         rules::AiPolicy policy) {
+                                         rules::AiPolicy policy, rules::JointDecisionTrace* decision) {
     if (!game.ai.submitted)
         return rules::advance_ai_tick(game.position, definitions, game.battle, game.turn, game.headquarters,
                                       game.ai, game.bounds, game.battle_random, game.platform_random, false, policy,
-                                      &game.strategy_random);
+                                      &game.strategy_random, decision);
     rules::AiTickResult tick;
     tick.status = rules::AiTickStatus::executed;
     tick.action = rules::settle_ai_command(game.position, definitions, game.battle, game.turn,

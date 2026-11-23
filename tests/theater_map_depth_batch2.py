@@ -48,7 +48,11 @@ def main() -> None:
         t = g_settlements.get(name, {}).get("tile")
         return int(t) if t is not None else None
 
-    for city in ("巴达霍斯", "布尔戈斯", "潘普洛纳", "格罗德诺", "莫吉廖夫", "布列斯特", "卢布林"):
+    for city in (
+        "巴达霍斯", "布尔戈斯", "潘普洛纳", "法鲁",
+        "格罗德诺", "莫吉廖夫", "布列斯特", "卢布林",
+        "科尔贝格", "卡尔马", "奥尔堡",
+    ):
         if g_tile_of(city) is not None:
             raise AssertionError(f"Batch 2 depth city {city} was already in 1805 global map")
         _ = tile_of(city)
@@ -70,15 +74,21 @@ def main() -> None:
         ("里斯本", "巴达霍斯", 2, 5),
         ("巴达霍斯", "马德里", 3, 7),
         ("里斯本", "塞维利亚", 3, 7),
+        ("塞维利亚", "法鲁", 2, 5),
         ("马德里", "瓦伦西亚", 4, 8),
         ("瓦伦西亚", "巴塞罗那", 4, 8),
-        # Prussia - Poland - Western Russia (14 corridors)
+        # Prussia - Poland - Western Russia - Baltic - Scandinavia (19 corridors)
         ("柏林", "库斯特林", 2, 5),
         ("库斯特林", "波森", 3, 7),
         ("波森", "华沙", 3, 7),
         ("柏林", "斯德丁", 2, 5),
+        ("斯德丁", "科尔贝格", 2, 6),
+        ("科尔贝格", "但泽", 3, 7),
         ("斯德丁", "但泽", 6, 12),
         ("但泽", "柯尼斯堡", 2, 4),
+        ("卡尔斯克鲁纳船坞", "卡尔马", 1, 3),
+        ("卡尔马", "斯德哥尔摩", 4, 8),
+        ("奥胡斯", "奥尔堡", 1, 4),
         ("库斯特林", "布雷斯劳", 4, 8),
         ("布雷斯劳", "克拉科夫", 4, 8),
         ("华沙", "卢布林", 1, 4),

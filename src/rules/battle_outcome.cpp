@@ -181,6 +181,19 @@ bool refresh_battle_result(const CombatSnapshot& position, BattleRulesContext& c
         return finish(true);
     }
     if (standing.human_total == 0) return finish(false);
+    const bool strict_global_unification =
+        context.entry_mode == ConquestEntryMode::global_conquest ||
+        (context.entry_mode == ConquestEntryMode::hegemony_objectives &&
+         context.hegemony.continuing_after_victory);
+    if (strict_global_unification) {
+        const bool any_other_country_holds_territory = std::any_of(
+            position.countries.begin(), position.countries.end(),
+            [](const auto& kv) {
+                return kv.second.ai_controlled && !kv.second.territory_order.empty();
+            });
+        if (!any_other_country_holds_territory) return finish(true);
+        return false;
+    }
     if (standing.ai_total == 0) return finish(true);
     if (uses_theater_diplomacy(position)) {
         std::vector<int> alive_humans;
@@ -198,12 +211,6 @@ bool refresh_battle_result(const CombatSnapshot& position, BattleRulesContext& c
                 return it != position.diplomacy.end() && it->second.status == DiplomaticStatus::truce;
             });
             if (active_opponent) ++hostile_or_truce_ai;
-        }
-        if (context.entry_mode == ConquestEntryMode::global_conquest ||
-            (context.entry_mode == ConquestEntryMode::hegemony_objectives &&
-             context.hegemony.continuing_after_victory)) {
-            if (hostile_or_truce_ai == 0) return finish(true);
-            return false;
         }
         if (context.entry_mode == ConquestEntryMode::hegemony_objectives) {
             const auto prog = evaluate_hegemony_progress(position, context);

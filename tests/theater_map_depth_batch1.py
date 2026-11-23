@@ -67,12 +67,16 @@ def main() -> None:
         t = g_settlements.get(name, {}).get("tile")
         return int(t) if t is not None else None
 
-    # Verify new Batch 1 depth cities added ONLY on 3205 theater map (absent from 1805 global map).
-    batch1_added = ("科布伦茨", "南锡", "贝桑松", "阿莱桑德里亚", "维罗纳", "克拉根福", "特伦托")
+    # Verify new Batch 1 depth cities added ONLY on 3205 theater map (absent from 1805 global map), plus restored Toulon.
+    batch1_added = (
+        "科布伦茨", "南锡", "贝桑松", "阿莱桑德里亚", "维罗纳",
+        "克拉根福", "特伦托", "布雷西亚", "库尔", "茨维考",
+    )
     for city in batch1_added:
         if g_tile_of(city) is not None:
             raise AssertionError(f"Depth city {city} was already in 1805 global map")
         _ = tile_of(city)
+    _ = tile_of("土伦")
 
     # 1. Verify Rhine-Low Countries and Northern Italy-Alps corridors have distinct non-crowded spacing
     # and preserve all existing Danube/Paris/Haiti key anchors.
@@ -99,6 +103,8 @@ def main() -> None:
         ("都灵", "阿莱桑德里亚", 1, 3),
         ("阿莱桑德里亚", "米兰", 1, 3),
         ("都灵", "米兰", 2, 4),
+        ("米兰", "布雷西亚", 2, 4),
+        ("布雷西亚", "维罗纳", 1, 3),
         ("米兰", "曼托瓦", 2, 5),
         ("曼托瓦", "维罗纳", 1, 3),
         ("维罗纳", "威尼斯", 2, 4),
@@ -107,6 +113,10 @@ def main() -> None:
         ("克拉根福", "格拉茨", 2, 5),
         ("威尼斯", "格拉茨", 6, 12),
         ("格拉茨", "维也纳", 3, 6),
+        ("苏黎世", "库尔", 1, 4),
+        ("库尔", "因斯布鲁克", 2, 6),
+        ("莱比锡", "茨维考", 1, 3),
+        ("马赛", "土伦", 1, 3),
         ("米兰", "维也纳", 16, 26),
         ("乌尔姆", "维也纳", 12, 18),
     ]

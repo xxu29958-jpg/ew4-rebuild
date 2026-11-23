@@ -225,6 +225,8 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         if (a.version >= 19) a(s.turns_isolated, s.supply_cost, s.industrial_replacements);
     } else if constexpr (std::is_same_v<V, ResourceAmounts>)
         a(s.money, s.industry, s.food);
+    else if constexpr (std::is_same_v<V, TheaterContact>)
+        a(s.owner, s.last_tile, s.strength, s.seen_round);
     else if constexpr (std::is_same_v<V, TheaterDirective>)
         a(s.sector, s.mission, s.target, s.priority, s.budget_floor, s.committed_round, s.reviewed_round,
           s.assigned_reserves);
@@ -247,6 +249,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         if (a.version >= 16) a(s.front.expedition_transport,s.front.expedition_ship);
         if (a.version >= 19) a(s.sector_budgets, s.support_sector, s.support_grant);
         if (a.version >= 20) a(s.theater_directives);
+        if (a.version >= 23) a(s.observed_contacts);
         if (a.version >= 21) a(s.opening_doctrine, s.doctrine_committed_round, s.strategic_bias_sector);
     }
     else if constexpr (std::is_same_v<V, DiplomaticPairKey>)
@@ -491,7 +494,9 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 27)
+    if (version >= 28)
+        battle_schema = 23;
+    else if (version >= 27)
         battle_schema = 22;
     else if (version >= 26)
         battle_schema = 21;

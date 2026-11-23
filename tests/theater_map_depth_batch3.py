@@ -63,10 +63,27 @@ def main() -> None:
         t = g_settlements.get(name, {}).get("tile")
         return int(t) if t is not None else None
 
-    for city in ("贝尔格莱德", "尼什", "耶路撒冷", "克尔曼沙赫", "多佛", "里士满", "保定", "襄阳", "常德", "大田", "骏府"):
+    for city in (
+        "贝尔格莱德", "尼什", "耶路撒冷", "克尔曼沙赫", "坦塔", "比斯克拉", "得土安",
+        "塔兰托", "努奥罗", "里米尼", "多佛", "迈索尔", "奥兰加巴德", "萨塔拉",
+        "木尔坦", "白沙瓦", "大城", "尖竹汶", "清化", "东吁", "万隆", "巨港",
+        "保定", "襄阳", "常德", "大田", "骏府", "里士满", "萨凡纳", "雅克梅勒",
+        "库里蒂巴", "蒙得维的亚",
+    ):
         if g_tile_of(city) is not None:
             raise AssertionError(f"Batch 3 depth city {city} was already in 1805 global map")
         _ = tile_of(city)
+
+    # Global 32-nation depth coverage guarantee: every nation 0..31 must gain >= 1 depth city and lose 0 cities vs 1805.
+    for seat in range(country_count):
+        g_names = {s["name"] for s in g_raw_settlements if s.get("owner") == seat and s.get("tile") is not None}
+        t_names = {s["name"] for s in raw_settlements if s.get("owner") == seat and s.get("tile") is not None}
+        lost = g_names - t_names
+        added = t_names - g_names
+        if lost:
+            raise AssertionError(f"Seat {seat} lost 1805 cities on global theater map: {sorted(lost)}")
+        if not added:
+            raise AssertionError(f"Seat {seat} gained 0 tactical depth cities on global theater map")
 
     corridor_checks = [
         # Balkans - Anatolia - Levant - Egypt - Persia (15 corridors)
@@ -118,10 +135,43 @@ def main() -> None:
         ("广岛", "大坂", 1, 4),
         ("名古屋", "江户", 1, 4),
         ("升龙", "顺化", 5, 10),
+        ("升龙", "清化", 1, 4),
+        ("清化", "顺化", 3, 7),
         ("顺化", "嘉定", 5, 10),
         ("阿玛拉补罗", "仰光", 6, 11),
+        ("仰光", "东吁", 2, 5),
+        ("东吁", "阿玛拉补罗", 2, 6),
         ("仰光", "曼谷", 4, 9),
+        ("曼谷", "大城", 1, 3),
+        ("曼谷", "尖竹汶", 1, 4),
         ("曼谷", "清迈", 6, 11),
+        # India (Deccan & Punjab), East Indies (Java), Maghreb-Nile-Italy, and South America (24 global corridors)
+        ("浦那", "奥兰加巴德", 2, 6),
+        ("奥兰加巴德", "那格浦尔", 3, 7),
+        ("浦那", "萨塔拉", 1, 3),
+        ("马德拉斯", "迈索尔", 1, 4),
+        ("拉合尔", "木尔坦", 2, 5),
+        ("拉合尔", "白沙瓦", 3, 7),
+        ("德里", "阿格拉", 2, 5),
+        ("阿格拉", "贝拿勒斯", 5, 9),
+        ("贝拿勒斯", "巴特那", 1, 4),
+        ("巴特那", "加尔各答", 4, 8),
+        ("巴达维亚", "万隆", 1, 4),
+        ("巴达维亚", "巨港", 2, 5),
+        ("巨港", "马六甲", 2, 6),
+        ("亚历山大港", "坦塔", 1, 4),
+        ("坦塔", "开罗", 1, 3),
+        ("君士坦丁", "比斯克拉", 2, 6),
+        ("丹吉尔", "得土安", 1, 3),
+        ("那不勒斯", "塔兰托", 4, 9),
+        ("博洛尼亚", "里米尼", 2, 6),
+        ("里米尼", "安科纳", 2, 5),
+        ("卡利亚里", "努奥罗", 2, 5),
+        ("查尔斯顿", "萨凡纳", 2, 5),
+        ("萨凡纳", "新奥尔良", 6, 12),
+        ("太子港", "雅克梅勒", 1, 3),
+        ("圣保罗", "库里蒂巴", 1, 3),
+        ("布宜诺斯艾利斯", "蒙得维的亚", 1, 3),
     ]
     summary_lines = ["corridor\ta\tb\thex_dist_1805\thex_dist_3205\tinf_turns(2h/t)\tcav_turns(4h/t)"]
     shifted_coords = 0

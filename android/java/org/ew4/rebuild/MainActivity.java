@@ -1507,7 +1507,7 @@ public final class MainActivity extends Activity {
         });
     }
     private void showWorldConquest(ScenarioMenu menu) {
-        showWorldConquest(menu, worldMenu);
+        showWorldConquest(menu, theaterMenu != null ? theaterMenu : worldMenu);
     }
     private void showWorldConquest(ScenarioMenu menu, WorldConquestMenu selectedMap) {
         try {

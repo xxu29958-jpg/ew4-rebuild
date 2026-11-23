@@ -85,6 +85,26 @@ frame after 6794 6572""",
             if any(part.startswith("6<-") for part in r["reserves"].split(";") if part):
                 raise AssertionError(f"{tag}: France player theater 6 usurped in reserves: {r['reserves']}")
 
+    for scene in (push_dir, hold_dir):
+        forecasts = {r["id"]: r for r in read_tsv(scene / "joint-forecasts.tsv")}
+        results = read_tsv(scene / "joint-command-results.tsv")
+        observed_plies = set()
+        for result in results:
+            forecast = forecasts[result["id"]]
+            if result["unit"] != forecast["unit"] or not forecast["route"]:
+                raise AssertionError(f"{scene.name}: order not bound to its forecast actor and route")
+            if int(result["round"]) < int(forecast["round"]) or int(result["round"]) > int(forecast["round"]) + int(forecast["eta"]):
+                raise AssertionError(f"{scene.name}: result outside forecast horizon")
+            if result["applied"] == "1":
+                observed_plies.add(forecast["ply"])
+            if result["relation"] == "followed_route":
+                leg = result["actual_path"].split(",")
+                route = forecast["route"].split(",")
+                if len(leg) < 2 or not any(route[i:i+len(leg)] == leg for i in range(len(route))):
+                    raise AssertionError(f"{scene.name}: claimed route differs from the settled movement")
+        if observed_plies != {"2", "3"}:
+            raise AssertionError(f"{scene.name}: missing executed orders for a forecast ply")
+
     # 3. Verify reactive difference between push and hold online predictions.
     push_aus = [r for r in push_joint if r["record_kind"] == "online_prediction" and r["country"] == "2" and r["chosen"] == "1"]
     hold_aus = [r for r in hold_joint if r["record_kind"] == "online_prediction" and r["country"] == "2" and r["chosen"] == "1"]
