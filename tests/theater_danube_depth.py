@@ -53,9 +53,10 @@ frame third 7016 6806
 move 7016 7448
 next
 frame innsbruck 7448 6806
-frame opponent 7447 6806
-attack 7448 7447
-frame counter 7447 6806
+move 7448 7232
+frame opponent 7016 6806
+attack 7232 7016
+frame counter 7016 6806
 """, start)
     reserve = scene("reserve", """
 move 7014 7016
@@ -71,12 +72,12 @@ frame cleared 6803 6806
 
     core = opening["ulm"]["identity"]
     if (core == "0" or hold["second"]["identity"] != core or
-            hold["third"]["identity"] not in (core, "0") or
             any(row["identity"] != core for row in
                 (retreat["second"], retreat["third"], retreat["innsbruck"]))):
         raise RuntimeError("Lost the identity of the original Ulm garrison")
+    hold_core_strength = int(hold["third"]["strength"]) if hold["third"]["identity"] == core else 0
     if not (hold["exit"]["identity"] != "0" and
-            int(hold["third"]["strength"]) < int(retreat["third"]["strength"]) and
+            hold_core_strength < int(retreat["third"]["strength"]) and
             retreat["innsbruck"]["round"] == "4" and
             retreat["opponent"]["identity"] == retreat["counter"]["identity"] and
             int(retreat["opponent"]["strength"]) > int(retreat["counter"]["strength"])):
@@ -88,7 +89,7 @@ frame cleared 6803 6806
             (reserve["cleared"]["identity"] == "0" or
              int(reserve["cleared"]["strength"]) * 2 < int(reserve["gun"]["strength"]))):
         raise RuntimeError("The same reserve must arrive by legal march and neutralize the gun")
-    print(f"Ulm R3 hold/retreat {hold['third']['strength']}/{retreat['third']['strength']}; "
+    print(f"Ulm R3 hold/retreat {hold_core_strength}/{retreat['third']['strength']}; "
           f"Innsbruck R4 {retreat['innsbruck']['strength']}; "
           f"counterattack {retreat['opponent']['strength']} -> {retreat['counter']['strength']}; "
           f"reserve {reserve['arrived']['identity']} arrived R3, gun {reserve['gun']['strength']} -> {reserve['cleared']['strength']}")

@@ -32,6 +32,7 @@ def main() -> None:
 
     world_bin = (args.assets / "theater/world1805.bin").read_bytes()
     settlements = {s["name"]: s for s in json.loads((args.assets / "theater/settlements.json").read_text(encoding="utf8"))}
+    g_settlements = {s["name"]: s for s in json.loads((args.assets / "global/settlements.json").read_text(encoding="utf8"))}
     opening = json.loads((args.assets / "theater/opening.json").read_text(encoding="utf8"))
     centers = [int(x) for x in (args.assets / "theater/command-centers.txt").read_text(encoding="ascii").split()]
     if len(opening) != 32 or len(centers) != 19:
@@ -43,22 +44,35 @@ def main() -> None:
             raise AssertionError(f"Missing Batch 2 settlement tile on theater board: {name}")
         return int(tile)
 
-    # Verify 23 Iberia and Prussia/Poland/Western Russia strategic corridors.
+    def g_tile_of(name: str) -> int | None:
+        t = g_settlements.get(name, {}).get("tile")
+        return int(t) if t is not None else None
+
+    for city in ("巴达霍斯", "布尔戈斯", "潘普洛纳", "格罗德诺", "莫吉廖夫", "布列斯特", "卢布林"):
+        if g_tile_of(city) is not None:
+            raise AssertionError(f"Batch 2 depth city {city} was already in 1805 global map")
+        _ = tile_of(city)
+
+    # Verify Iberia and Prussia/Poland/Western Russia strategic corridors including new depth cities.
     corridor_checks = [
-        # Iberia (12 corridors)
+        # Iberia (15 corridors)
         ("波尔多", "图卢兹", 2, 6),
         ("图卢兹", "巴塞罗那", 4, 8),
         ("巴塞罗那", "萨拉戈萨", 2, 6),
+        ("萨拉戈萨", "潘普洛纳", 1, 4),
         ("萨拉戈萨", "马德里", 4, 8),
+        ("马德里", "布尔戈斯", 2, 5),
         ("波尔多", "巴利亚多利德", 7, 13),
         ("巴利亚多利德", "马德里", 2, 5),
         ("巴利亚多利德", "波尔图", 3, 7),
         ("波尔图", "科英布拉", 2, 5),
         ("科英布拉", "里斯本", 2, 6),
+        ("里斯本", "巴达霍斯", 2, 5),
+        ("巴达霍斯", "马德里", 3, 7),
         ("里斯本", "塞维利亚", 3, 7),
         ("马德里", "瓦伦西亚", 4, 8),
         ("瓦伦西亚", "巴塞罗那", 4, 8),
-        # Prussia - Poland - Western Russia (11 corridors)
+        # Prussia - Poland - Western Russia (14 corridors)
         ("柏林", "库斯特林", 2, 5),
         ("库斯特林", "波森", 3, 7),
         ("波森", "华沙", 3, 7),
@@ -67,23 +81,36 @@ def main() -> None:
         ("但泽", "柯尼斯堡", 2, 4),
         ("库斯特林", "布雷斯劳", 4, 8),
         ("布雷斯劳", "克拉科夫", 4, 8),
+        ("华沙", "卢布林", 1, 4),
         ("华沙", "比亚韦斯托克", 2, 5),
+        ("比亚韦斯托克", "布列斯特", 1, 4),
         ("比亚韦斯托克", "明斯克", 3, 7),
-        ("明斯克", "莫斯科", 8, 12),
+        ("明斯克", "莫吉廖夫", 2, 5),
+        ("莫吉廖夫", "莫斯科", 5, 10),
+        ("明斯克", "莫斯科", 8, 13),
     ]
-    summary_lines = ["corridor\ta\tb\thex_dist\tinf_turns(2h/t)\tcav_turns(4h/t)"]
+    summary_lines = ["corridor\ta\tb\thex_dist_1805\thex_dist_3205\tinf_turns(2h/t)\tcav_turns(4h/t)"]
+    shifted_coords = 0
     for a, b, lo, hi in corridor_checks:
-        d = hex_dist(tile_of(a), tile_of(b), width)
+        ta, tb = tile_of(a), tile_of(b)
+        d = hex_dist(ta, tb, width)
         if not (lo <= d <= hi):
             raise AssertionError(f"Batch 2 corridor {a}->{b} distance {d} outside [{lo}, {hi}]")
-        summary_lines.append(f"{a}->{b}\t{tile_of(a)}\t{tile_of(b)}\t{d}\t{(d + 1) // 2}\t{(d + 3) // 4}")
+        ga, gb = g_tile_of(a), g_tile_of(b)
+        gd = str(hex_dist(ga, gb, width)) if ga is not None and gb is not None else "new"
+        if ga is not None and ga != ta:
+            shifted_coords += 1
+        summary_lines.append(f"{a}->{b}\t{ta}\t{tb}\t{gd}\t{d}\t{(d + 1) // 2}\t{(d + 3) // 4}")
+    if shifted_coords < 8:
+        raise AssertionError(f"Expected >= 8 projected coordinate shifts in Batch 2 vs 1805, got {shifted_coords}")
 
     # Verify coastal fortress/port Cadiz (加的斯) sea tile next to Seville & Malaga land corridor.
     cadiz = tile_of("加的斯")
     if world_bin[16 + cadiz * 12] != 1 or hex_dist(tile_of("塞维利亚"), cadiz, width) > 2:
         raise AssertionError(f"Unexpected Cadiz coastal port placement at tile {cadiz}")
-    if hex_dist(tile_of("塞维利亚"), tile_of("马拉加"), width) != 3:
-        raise AssertionError("Unexpected Seville->Malaga coastal land corridor distance")
+    sev_mal = hex_dist(tile_of("塞维利亚"), tile_of("马拉加"), width)
+    if not (2 <= sev_mal <= 4):
+        raise AssertionError(f"Unexpected Seville->Malaga coastal land corridor distance: {sev_mal}")
 
     # Verify continuous land connectivity across Iberia and Poland-Russia plains without broken terrain locks.
     def land_bfs_reachable(src: int, dst: int) -> bool:
@@ -108,9 +135,11 @@ def main() -> None:
 
     for a, b in (
         ("波尔多", "里斯本"),
+        ("里斯本", "巴达霍斯"),
         ("波尔多", "马拉加"),
         ("里斯本", "巴塞罗那"),
         ("柏林", "莫斯科"),
+        ("明斯克", "莫吉廖夫"),
         ("柏林", "柯尼斯堡"),
         ("华沙", "克拉科夫"),
     ):

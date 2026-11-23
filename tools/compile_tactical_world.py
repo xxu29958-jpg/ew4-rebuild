@@ -260,9 +260,15 @@ def compile_world(source, geography, target, *, theater=False, render=True):
     mainz_crossing=add_crossings(projection,WIDTH,HEIGHT,terrain,rivers,bridges)
     from world_waterways import add_chart_rivers
     add_chart_rivers(projection,WIDTH,HEIGHT,terrain,rivers,bridges)
+    if theater:
+        from theater_depth_layout import add_theater_crossings, add_theater_depth_sites
+        add_theater_crossings(projection,WIDTH,HEIGHT,terrain,rivers,bridges)
     apply_bridges()
     add_economic_districts(projection, WIDTH, HEIGHT, TAGS, terrain, owners, buildings, armies,
                            site_owner, names, settlements, anchor, adjacent, ocean)
+    if theater:
+        add_theater_depth_sites(projection, WIDTH, HEIGHT, TAGS, terrain, owners, buildings, armies,
+                                site_owner, names, settlements, anchor, adjacent)
     refine_lowlands(terrain, projection, WIDTH, HEIGHT, buildings)
     directory = target/("theater" if theater else "global")
     directory.mkdir()

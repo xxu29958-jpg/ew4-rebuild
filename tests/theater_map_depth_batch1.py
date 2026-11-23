@@ -26,33 +26,53 @@ def main() -> None:
     args.output.mkdir(parents=True, exist_ok=False)
 
     btl = (args.assets / "world1805-theater.btl").read_bytes()
+    g_btl = (args.assets / "world1805-v3.btl").read_bytes()
     width, height, country_count, building_count, army_count = struct.unpack_from("<5i", btl, 16)
+    g_w, g_h, g_cc, g_bc, _ = struct.unpack_from("<5i", g_btl, 16)
     if (width, height, country_count) != (216, 150, 32):
         raise AssertionError(f"Unexpected theater dimensions/countries: {(width, height, country_count)}")
 
     world_bin = (args.assets / "theater/world1805.bin").read_bytes()
     settlements = {s["name"]: s for s in json.loads((args.assets / "theater/settlements.json").read_text(encoding="utf8"))}
+    g_settlements = {s["name"]: s for s in json.loads((args.assets / "global/settlements.json").read_text(encoding="utf8"))}
     opening = json.loads((args.assets / "theater/opening.json").read_text(encoding="utf8"))
     centers = [int(x) for x in (args.assets / "theater/command-centers.txt").read_text(encoding="ascii").split()]
     if len(opening) != 32 or len(centers) != 19:
         raise AssertionError(f"Expected 32 openings and 19 theater centers, got {len(opening)} / {len(centers)}")
 
-    # Parse scenario buildings to inspect bridge masks along rivers.
-    owners_len = width * height
-    building_offset = 72 + country_count * 180 + owners_len
-    buildings = {}
-    for i in range(building_count):
-        off = building_offset + i * 16
-        tile = struct.unpack_from("<h", btl, off)[0]
-        btype = btl[off + 4]
-        bridge_mask = btl[off + 12]
-        buildings[tile] = (btype, bridge_mask)
+    # Parse scenario buildings to inspect bridge masks along rivers on both 3205 and 1805.
+    def parse_bridges(blob: bytes, cc: int, w: int, h: int, bc: int) -> dict[int, tuple[int, int]]:
+        off0 = 72 + cc * 180 + w * h
+        out = {}
+        for i in range(bc):
+            off = off0 + i * 16
+            tile = struct.unpack_from("<h", blob, off)[0]
+            out[tile] = (blob[off + 4], blob[off + 12])
+        return out
+
+    buildings = parse_bridges(btl, country_count, width, height, building_count)
+    g_buildings = parse_bridges(g_btl, g_cc, g_w, g_h, g_bc)
+    t_bridge_tiles = sum(1 for _, mask in buildings.values() if mask != 0)
+    g_bridge_tiles = sum(1 for _, mask in g_buildings.values() if mask != 0)
+    if t_bridge_tiles <= g_bridge_tiles:
+        raise AssertionError(f"Expected additional theater river bridges beyond 1805 global map ({g_bridge_tiles} -> {t_bridge_tiles})")
 
     def tile_of(name: str) -> int:
         tile = settlements.get(name, {}).get("tile")
         if tile is None:
             raise AssertionError(f"Missing settlement tile on theater board: {name}")
         return int(tile)
+
+    def g_tile_of(name: str) -> int | None:
+        t = g_settlements.get(name, {}).get("tile")
+        return int(t) if t is not None else None
+
+    # Verify new Batch 1 depth cities added ONLY on 3205 theater map (absent from 1805 global map).
+    batch1_added = ("科布伦茨", "南锡", "贝桑松", "阿莱桑德里亚", "维罗纳", "克拉根福", "特伦托")
+    for city in batch1_added:
+        if g_tile_of(city) is not None:
+            raise AssertionError(f"Depth city {city} was already in 1805 global map")
+        _ = tile_of(city)
 
     # 1. Verify Rhine-Low Countries and Northern Italy-Alps corridors have distinct non-crowded spacing
     # and preserve all existing Danube/Paris/Haiti key anchors.
@@ -70,24 +90,40 @@ def main() -> None:
     corridor_checks = [
         ("巴黎", "兰斯", 2, 5),
         ("兰斯", "梅斯", 2, 4),
-        ("梅斯", "斯特拉斯堡", 2, 4),
+        ("梅斯", "南锡", 1, 3),
+        ("南锡", "斯特拉斯堡", 2, 4),
         ("巴黎", "布鲁塞尔", 4, 8),
         ("布鲁塞尔", "海牙", 2, 5),
+        ("里昂", "贝桑松", 2, 5),
         ("里昂", "都灵", 2, 5),
+        ("都灵", "阿莱桑德里亚", 1, 3),
+        ("阿莱桑德里亚", "米兰", 1, 3),
         ("都灵", "米兰", 2, 4),
         ("米兰", "曼托瓦", 2, 5),
+        ("曼托瓦", "维罗纳", 1, 3),
+        ("维罗纳", "威尼斯", 2, 4),
         ("曼托瓦", "威尼斯", 3, 6),
+        ("威尼斯", "克拉根福", 4, 8),
+        ("克拉根福", "格拉茨", 2, 5),
         ("威尼斯", "格拉茨", 6, 12),
         ("格拉茨", "维也纳", 3, 6),
         ("米兰", "维也纳", 16, 26),
         ("乌尔姆", "维也纳", 12, 18),
     ]
-    summary_lines = ["corridor\ta\tb\thex_dist\tinf_turns(2h/t)\tcav_turns(4h/t)"]
+    summary_lines = ["corridor\ta\tb\thex_dist_1805\thex_dist_3205\tinf_turns(2h/t)\tcav_turns(4h/t)"]
+    shifted_corridors = 0
     for a, b, lo, hi in corridor_checks:
-        d = hex_dist(tile_of(a), tile_of(b), width)
+        ta, tb = tile_of(a), tile_of(b)
+        d = hex_dist(ta, tb, width)
         if not (lo <= d <= hi):
             raise AssertionError(f"Corridor {a}->{b} distance {d} outside calibrated Batch 1 depth [{lo}, {hi}]")
-        summary_lines.append(f"{a}->{b}\t{tile_of(a)}\t{tile_of(b)}\t{d}\t{(d + 1) // 2}\t{(d + 3) // 4}")
+        ga, gb = g_tile_of(a), g_tile_of(b)
+        gd = str(hex_dist(ga, gb, width)) if ga is not None and gb is not None else "new"
+        if gd != "new" and int(gd) != d:
+            shifted_corridors += 1
+        summary_lines.append(f"{a}->{b}\t{ta}\t{tb}\t{gd}\t{d}\t{(d + 1) // 2}\t{(d + 3) // 4}")
+    if shifted_corridors < 4:
+        raise AssertionError(f"Expected >= 4 widened/shifted Batch 1 corridors vs 1805, got {shifted_corridors}")
 
     # Verify Rhine barrier & Mainz crossing exist cleanly in theater world.bin / buildings.
     mainz = tile_of("美因茨")
@@ -116,7 +152,7 @@ def main() -> None:
                 q.append(nb)
         return False
 
-    for a, b in (("巴黎", "阿姆斯特丹"), ("里昂", "米兰"), ("米兰", "维也纳"), ("斯特拉斯堡", "维也纳")):
+    for a, b in (("巴黎", "阿姆斯特丹"), ("里昂", "米兰"), ("米兰", "维罗纳"), ("维罗纳", "克拉根福"), ("米兰", "维也纳"), ("斯特拉斯堡", "科布伦茨"), ("斯特拉斯堡", "维也纳")):
         if not land_bfs_reachable(tile_of(a), tile_of(b)):
             raise AssertionError(f"Broken land connectivity in Batch 1 corridor: {a} -> {b}")
 

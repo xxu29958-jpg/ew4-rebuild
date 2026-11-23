@@ -33,6 +33,8 @@ def main() -> None:
     world_bin = (args.assets / "theater/world1805.bin").read_bytes()
     raw_settlements = json.loads((args.assets / "theater/settlements.json").read_text(encoding="utf8"))
     settlements = {s["name"]: s for s in raw_settlements if s.get("tile") is not None}
+    g_raw_settlements = json.loads((args.assets / "global/settlements.json").read_text(encoding="utf8"))
+    g_settlements = {s["name"]: s for s in g_raw_settlements if s.get("tile") is not None}
     opening = json.loads((args.assets / "theater/opening.json").read_text(encoding="utf8"))
     centers = [int(x) for x in (args.assets / "theater/command-centers.txt").read_text(encoding="ascii").split()]
     if len(opening) != 32 or len(centers) != 19:
@@ -56,6 +58,15 @@ def main() -> None:
         if tile is None:
             raise AssertionError(f"Missing Batch 3 settlement tile on theater board: {name}")
         return int(tile)
+
+    def g_tile_of(name: str) -> int | None:
+        t = g_settlements.get(name, {}).get("tile")
+        return int(t) if t is not None else None
+
+    for city in ("贝尔格莱德", "尼什", "耶路撒冷", "克尔曼沙赫", "多佛", "里士满", "保定", "襄阳", "常德", "大田", "骏府"):
+        if g_tile_of(city) is not None:
+            raise AssertionError(f"Batch 3 depth city {city} was already in 1805 global map")
+        _ = tile_of(city)
 
     corridor_checks = [
         # Balkans - Anatolia - Levant - Egypt - Persia (15 corridors)
@@ -112,12 +123,20 @@ def main() -> None:
         ("仰光", "曼谷", 4, 9),
         ("曼谷", "清迈", 6, 11),
     ]
-    summary_lines = ["corridor\ta\tb\thex_dist\tinf_turns(2h/t)\tcav_turns(4h/t)"]
+    summary_lines = ["corridor\ta\tb\thex_dist_1805\thex_dist_3205\tinf_turns(2h/t)\tcav_turns(4h/t)"]
+    shifted_coords = 0
     for a, b, lo, hi in corridor_checks:
-        d = hex_dist(tile_of(a), tile_of(b), width)
+        ta, tb = tile_of(a), tile_of(b)
+        d = hex_dist(ta, tb, width)
         if not (lo <= d <= hi):
             raise AssertionError(f"Batch 3 corridor {a}->{b} distance {d} outside [{lo}, {hi}]")
-        summary_lines.append(f"{a}->{b}\t{tile_of(a)}\t{tile_of(b)}\t{d}\t{(d + 1) // 2}\t{(d + 3) // 4}")
+        ga, gb = g_tile_of(a), g_tile_of(b)
+        gd = str(hex_dist(ga, gb, width)) if ga is not None and gb is not None else "new"
+        if ga is not None and ga != ta:
+            shifted_coords += 1
+        summary_lines.append(f"{a}->{b}\t{ta}\t{tb}\t{gd}\t{d}\t{(d + 1) // 2}\t{(d + 3) // 4}")
+    if shifted_coords < 10:
+        raise AssertionError(f"Expected >= 10 shifted Batch 3 corridor endpoints vs 1805, got {shifted_coords}")
 
     portsmouth = tile_of("朴次茅斯")
     if world_bin[16 + portsmouth * 12] != 1:
@@ -150,11 +169,13 @@ def main() -> None:
 
     for a, b in (
         ("萨拉热窝", "君士坦丁堡"),
+        ("贝尔格莱德", "索非亚"),
         ("君士坦丁堡", "开罗"),
         ("大马士革", "德黑兰"),
         ("伦敦", "爱丁堡"),
         ("波士顿", "新奥尔良"),
         ("盛京", "广州"),
+        ("西安", "襄阳"),
         ("平壤", "釜山"),
         ("江户", "长崎"),
         ("阿玛拉补罗", "清迈"),
