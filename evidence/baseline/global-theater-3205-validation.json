@@ -1,0 +1,2499 @@
+{
+  "game_source": "0be490a18c65586bd3eb4d09f93ed59e18bc5550",
+  "source_tree": "56102d99e60ede0c91a0441428249c4ed7ef3604",
+  "host_executable_sha256": "07247706be4d17b0aba096ab93b299ec243eda11901ecc54f51c316dbd440135",
+  "android_apk_sha256": "6e85bf68d67073fa1c6f3fd97d4e210a3553f30e1d7f3cf5a403013f8b34adaa",
+  "game_inputs_unchanged_since_source_commit": true,
+  "build_manifest_sha256": "8051033ab51ab88d3d57fc746db4a99edce32092ac9e27e25d07d37516263af5",
+  "map_generator_sources": {
+    "world_geography.py": "33504f12979f29f2cf78bfc9bc4ba07639f11d82c5116197c4d21d7b7adde742",
+    "theater_depth_layout.py": "a38fc16c81efb77860a6ab3c6aa3d800f4f7044b2f7d48ba1d6e8dda362966e6",
+    "compile_tactical_world.py": "1fa82ae245c125c73032b7626f047b243a808ca3982a56e8ef94c812c1017106"
+  },
+  "native_libraries": {
+    "lib/x86_64/libew4_android.so": "f10281fd225b6f9cc9d844570d3979726b7ea7e59fea9dc2c3ef6caadd50ce18",
+    "lib/arm64-v8a/libew4_android.so": "d200b1c37a17ab25ee221a145a69dece735cab793cfc0424272243a4efc4f1db"
+  },
+  "preserved_device_saves": {
+    "matched": 255,
+    "existing_slots": 136,
+    "matched_files": 372,
+    "new_files": 12
+  },
+  "device-classic": {
+    "comparison": "Restored board, resources, theater orders, command queue and both random streams match",
+    "save_sha256": {
+      "recruit-saved.ew4save": "6be77b293f690c3cb444c0fff7b63c252a6d180a03cd90c0830b7a4180de7ff8",
+      "recruit-loaded.ew4save": "2ade234d07802e4e00ba8b1ec16380a25649702153873c7fe34c7f06b409ed28"
+    }
+  },
+  "device-classic-nelson": {
+    "comparison": "Restored board, resources, theater orders, command queue and both random streams match",
+    "save_sha256": {
+      "saved.ew4save": "a8e79656888cec69d719bb438212b2ab4eabcf3e26b15e5e98a0b36b6ae06679",
+      "loaded.ew4save": "6f61939379c30f2627ad98383b5c7e04bed9b8987a170b66af5308ad10ea53fd"
+    }
+  },
+  "matched_simulation_assets_in_signed_apk": {
+    "assets/combat-catalog.txt": "7924f0c89492d9445d62d08bf680c44c06ce55a2f7c69e21ccfe58f6a45f0664",
+    "assets/content-id.txt": "35aba83f934b23de15c1318948634d3c79499bf9b775bdb443f013cc8fdaa8c2",
+    "assets/world1805-theater.btl": "567d4dd71a561bf2cf1f1d8b9d8f89ffb19cdc21538b1d61f3bf010ba50db3f9",
+    "assets/theater/1805-1.btl": "b722dc37978bc9da76eed783c38c3c21f13daf1edd878442095514462c02bd24",
+    "assets/theater/1805-10.btl": "279311e76d61b4b51e5c9f8f509e34831506fa5c6b961eb231c3c845417fdeb2",
+    "assets/theater/1805-11.btl": "572cc2e47bfe44c062d780f276941a6fa92321bf01602ecdf6575520b36193c0",
+    "assets/theater/1805-12.btl": "0e4aaeadc51ed0e145a6e93c7bf43f82967d077757244032296273b207c772a2",
+    "assets/theater/1805-13.btl": "7320b5a3d086677408a0092e39bdd69ce11e5989a792c8a7c9b556b9da08d12c",
+    "assets/theater/1805-14.btl": "90c08a503c4add61c3df25140d1102da1cf81f2ed733178ad0caa530629c0ffb",
+    "assets/theater/1805-15.btl": "6f36010afab4b2c9b85928692908bdd6607c5c5b03f7aa455720381f4ea2a147",
+    "assets/theater/1805-16.btl": "074bb7ad88658ae3b1b0970929c988f0b8e6352f61f135fb0de9b4b00d21bf74",
+    "assets/theater/1805-17.btl": "293a5b42ba7f6e68fa9dfb2163de95e9b2e33e46053978fcc7c0167ec8d8a3ea",
+    "assets/theater/1805-18.btl": "a119bab89aeec78cab18a9960629edfeef169f103a48929858a505474e306c34",
+    "assets/theater/1805-19.btl": "36d2940befb7696c2673e328d41d369268d05eb090588687ee5a799035002666",
+    "assets/theater/1805-2.btl": "9c5ef1a42e2123bf3fb7ba840f86eceb7e6cb4319bedce0b6b0fd410e8d405e9",
+    "assets/theater/1805-20.btl": "d8bd25210000531780faf93bf1b45a013fd46239ec9182bf8e08527580fb9a9c",
+    "assets/theater/1805-21.btl": "3e4906658b42aaf3108bb6dfdce0ed1c32a60dd0ec3bef1c0ee372f81a7c598b",
+    "assets/theater/1805-22.btl": "21edaad5af55d2121bba3d850a03c6bf66e960677886889b2a9d2b053ea30fb0",
+    "assets/theater/1805-23.btl": "bcb23b21851a5fa00ed3ba08d0516569207184183816fd614ae6f67296680eff",
+    "assets/theater/1805-24.btl": "d4c5ffa120c046ce9c52213de32b62cc5729198bf51257fd92cfd6a69ece6b1b",
+    "assets/theater/1805-25.btl": "2786e6ad0dd551793d1f1bb211fbd85ea8fff0381c6da02048b262a5561c20d6",
+    "assets/theater/1805-26.btl": "8b741e7ba4d78b886f577344279acb3961fc593687b1ebcd6530c70435d15e66",
+    "assets/theater/1805-27.btl": "22f42a84e848f10f16f204405531328414a917cd46815db24f4254e57e30c2d8",
+    "assets/theater/1805-28.btl": "757da4f885563c8c0fe916e671ec8390e895510b1c85ee44f98db8291ef6a665",
+    "assets/theater/1805-29.btl": "7320b5a3d086677408a0092e39bdd69ce11e5989a792c8a7c9b556b9da08d12c",
+    "assets/theater/1805-3.btl": "375e92b9fde1613a0fce603bdb588fcd633d4174956c98884779dba24a16704f",
+    "assets/theater/1805-30.btl": "21edaad5af55d2121bba3d850a03c6bf66e960677886889b2a9d2b053ea30fb0",
+    "assets/theater/1805-31.btl": "33a7a0fd3b812a38fa2b2c3bc3824337cb3e6ba79718b06dad8b8c5e55cd9c48",
+    "assets/theater/1805-4.btl": "d860b4b6b803674dc45d7ad107b1ae0f148a92df2aadb0444fc5500fea5d3500",
+    "assets/theater/1805-5.btl": "ea93e8625ac7a9385da0abc80fefe9f28f01d2eb9cfff216ca444a33296914b8",
+    "assets/theater/1805-6.btl": "279311e76d61b4b51e5c9f8f509e34831506fa5c6b961eb231c3c845417fdeb2",
+    "assets/theater/1805-7.btl": "d33a8e5026f8130060e4f82a9a811e711729f52e2be8bc8cdb5943cc10ebe96e",
+    "assets/theater/1805-8.btl": "145c6cfbd4b1c33c33a8a58c0b13005f68788d78d5b2434cd8eec00ceb31817d",
+    "assets/theater/1805-9.btl": "2c816a66144d5d5ad4734f9a783a54877fd8b94f00c5aee291f4299a3bb299b0",
+    "assets/theater/command-centers.txt": "beaa19e252234e6e4217edcfd2d4e4b5d1775cb299f9e64433ebc1cb353dd341",
+    "assets/theater/command-roster.txt": "5c5c2ea2ab461d445ad0b4209d57071570aabce7d20f46682b12d9d003032388",
+    "assets/theater/map-credits.txt": "8a7102f5ede0ecc5753ecfe8ab6ee68f698f0ad31144cda70c9ba57883aef37a",
+    "assets/theater/opening.json": "3016ef576b1a0687051affac3445428801d9da3fb0350291ba176a007e58410d",
+    "assets/theater/settlements.json": "546049b78ebb477dfc2e3437655594f810c60179954d6be5fff54e84c28c9876",
+    "assets/theater/world1805.bin": "c608fcf94d345baa990706e0ebb3df7fc7790f1e07c96e1f6a1b18358eb020c5"
+  },
+  "device": {
+    "serial": "emulator-5608",
+    "avd": "EW4_delivery",
+    "apk_sha256": "6e85bf68d67073fa1c6f3fd97d4e210a3553f30e1d7f3cf5a403013f8b34adaa",
+    "slot": "world1805-theater.btl-1795440274388490",
+    "map_sha256": "c608fcf94d345baa990706e0ebb3df7fc7790f1e07c96e1f6a1b18358eb020c5",
+    "menu": [
+      "1805 全球征服",
+      "返回",
+      "返回旧地图",
+      "部署重点",
+      "读取世界征服",
+      "军团与战区图",
+      "法国",
+      "英国",
+      "奥地利",
+      "西班牙",
+      "俄国",
+      "巴达维亚",
+      "普鲁士",
+      "霸权目标",
+      "全球征服"
+    ],
+    "classic_menu": [
+      "1805 世界征服 (旧版快照)",
+      "返回",
+      "进入战区地图",
+      "部署重点",
+      "读取世界征服",
+      "军团与战区图",
+      "法国",
+      "英国",
+      "奥地利",
+      "西班牙",
+      "俄国",
+      "巴达维亚",
+      "普鲁士",
+      "战区目标",
+      "开始征服"
+    ],
+    "opening": "第 1 回合 法国 金币 140 工业 61 粮食 430 玩家回合 你指挥中欧战区 模式:全球征服 视野:战区",
+    "settled": "第 2 回合 法国 金币 363 工业 84 粮食 447 玩家回合 你指挥中欧战区 模式:全球征服 视野:战区",
+    "resumed": "第 2 回合 法国 金币 363 工业 84 粮食 447 玩家回合 你指挥中欧战区 模式:全球征服 视野:战区",
+    "save_generations": [
+      5,
+      6
+    ],
+    "comparison": "Restored board, resources, theater orders, command queue and both random streams match"
+  },
+  "suites": {
+    "theater_map_depth_batch1": 0,
+    "theater_map_depth_batch2": 0,
+    "theater_map_depth_batch3": 0,
+    "theater_hegemony_and_presentation": 0,
+    "theater_scenario_matrix": 0,
+    "theater_city_industry": 0,
+    "theater_command_authority": 0,
+    "theater_diplomacy_and_honors": 0,
+    "theater_danube_depth": 0
+  },
+  "initial_suite_exits": {
+    "theater_map_depth_batch1": 0,
+    "theater_map_depth_batch2": 0,
+    "theater_map_depth_batch3": 0,
+    "theater_hegemony_and_presentation": 0,
+    "theater_scenario_matrix": 0,
+    "theater_city_industry": 0,
+    "theater_command_authority": 0,
+    "theater_diplomacy_and_honors": 0,
+    "theater_danube_depth": 1
+  },
+  "danube_final_log_sha256": "0876dfe975e689c7c99257fc38e9a0a6d90d086e8590b62a010c544ec05ef931",
+  "ctest": {
+    "tests": 92,
+    "output_sha256": "cb5952c4f0b1ec0a6516f3fa0855406a99ed32b093470979f65941e5763c3aa4"
+  },
+  "replay_logs": {
+    "world-front-replay.log": "44f86d0c1d954805e914eeee09706c6a13799595861b243906561cd99851e6eb",
+    "replay-12r.log": "d29d88515d777a08883287dd8b1e7850e4bd70edb90521d15492ccbc3641fa4e"
+  },
+  "batches": {
+    "longgame-120r": {
+      "batch": {
+        "executable_sha256": "07247706be4d17b0aba096ab93b299ec243eda11901ecc54f51c316dbd440135",
+        "catalog_sha256": "7924f0c89492d9445d62d08bf680c44c06ce55a2f7c69e21ccfe58f6a45f0664",
+        "content_id": "ba726e210ceca4c9a63a05f24eefe2c49f1940f5e1c80b9ca3db8ae90d6369fd",
+        "scenario": "world1805-theater.btl",
+        "scenario_sha256": "567d4dd71a561bf2cf1f1d8b9d8f89ffb19cdc21538b1d61f3bf010ba50db3f9",
+        "map_id": 3205,
+        "scenario_format": 2,
+        "map_sha256": "c608fcf94d345baa990706e0ebb3df7fc7790f1e07c96e1f6a1b18358eb020c5",
+        "opening_sha256_by_seat": {
+          "1": "b722dc37978bc9da76eed783c38c3c21f13daf1edd878442095514462c02bd24",
+          "0": "567d4dd71a561bf2cf1f1d8b9d8f89ffb19cdc21538b1d61f3bf010ba50db3f9",
+          "2": "9c5ef1a42e2123bf3fb7ba840f86eceb7e6cb4319bedce0b6b0fd410e8d405e9",
+          "31": "33a7a0fd3b812a38fa2b2c3bc3824337cb3e6ba79718b06dad8b8c5e55cd9c48"
+        },
+        "combat_rules": "steady",
+        "victory": "domination",
+        "seats": [
+          1,
+          0,
+          2,
+          31
+        ],
+        "seeds": [
+          1805,
+          1814
+        ],
+        "policies": [
+          "enhanced:enhanced"
+        ],
+        "trials": [
+          "standard"
+        ],
+        "rounds": 120
+      },
+      "batch_sha256": "d31871fba71a1c7571c40a4def7b67a2b9aff8694f93f1a08446ecc92ab5bea5",
+      "summary_sha256": "687980f8eec32c650132d98f65c32d4bb152c5f7cad0ead2603420683b26598d",
+      "case_results": {
+        "01-1805-enhanced-enhanced": {
+          "round": 121,
+          "result": "observed",
+          "steps": 312680,
+          "initial_cities": 34,
+          "final_cities": 1,
+          "endgame_window50": {
+            "observed_steps": 312680,
+            "first_played_round": 71,
+            "last_played_round": 120,
+            "final_snapshot_round": 121,
+            "countries_holding_cities": 28,
+            "surviving_countries": 28,
+            "city_transfers": 222,
+            "distinct_cities_transferred": 113,
+            "cities_with_changed_final_owner": 100,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "7f53c423669670ad3de5fed84c1426662cfb1f386c633f5e60697e01e071c100",
+            "commands.tsv": "6d36ea39e7bd35ae3a6d2fae37cb5362f24ac0e2fd815bcd0082fced606e69c4",
+            "country-turns.tsv": "6b8c6245eb259bc53fa7993d2445ccc001b62d1e64ee01f5d7c74c03a667043c",
+            "endgame-window50.json": "4cbb4ebc75a4cb28e58a91bf054ed43133b738c6e191b2b60ab27f6022835733",
+            "endgame.json": "4cbb4ebc75a4cb28e58a91bf054ed43133b738c6e191b2b60ab27f6022835733",
+            "experience-metrics.json": "0aea57c2e3c270306be9825411287641dac10248406c1ede86190045a4998d8c",
+            "experiment.tsv": "58f78879619ad5ddbdd21f9bff08dda53c3b8bb2152a0723f93f089611c0a3f1",
+            "final.ew4save": "401f1bdf15bc6b180deb019b13618c93faff9eafe8e13d7c19eee8a7f05f031d",
+            "initial.ew4save": "821a4238e3671b8ad17a5966f6763e7bf28c428d4f41e998080eb4c3495a48bd",
+            "isolated-forces.tsv": "c9198fa715f126c51bb68c6ea065e1e2dc18c3391feb935c3c70252630cacdf1",
+            "rounds.tsv": "d75427bdbba0e2ecb40c4b737908eb6893e6a29e0e8967589a794fcaab250f54",
+            "steps.txt": "88906979cbbc3acf6de1fa0802e15f92a9076990459d6326ae3e34b46374b00c",
+            "theater-metrics.tsv": "53042f2515601e17587f19ddf0fb4e3783a4faa581812de2f1cfea6c1a7137d8",
+            "timing.tsv": "1239b5bb33703c03ac55b4522faf8c4a9a1da44c15ddc1e57d628a4722c3c957"
+          }
+        },
+        "01-1814-enhanced-enhanced": {
+          "round": 121,
+          "result": "observed",
+          "steps": 311841,
+          "initial_cities": 34,
+          "final_cities": 19,
+          "endgame_window50": {
+            "observed_steps": 311841,
+            "first_played_round": 71,
+            "last_played_round": 120,
+            "final_snapshot_round": 121,
+            "countries_holding_cities": 25,
+            "surviving_countries": 26,
+            "city_transfers": 135,
+            "distinct_cities_transferred": 84,
+            "cities_with_changed_final_owner": 77,
+            "countries_with_troops_but_no_cities": [
+              {
+                "country": "mhr",
+                "seat": 12,
+                "units": 1,
+                "ports": 1,
+                "gold": 123,
+                "food": 35,
+                "marches": 37,
+                "attacks": 29
+              }
+            ],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "fea296e52cef0906a23ec054e71ae2c32695fc6208d445b2f68d7466e4ed537f",
+            "commands.tsv": "f9e4b7c64a37a9cf137fef7adf454d9b9a3c30e8a4f47c837de3949132b68eb9",
+            "country-turns.tsv": "bce687d64e1ad7f0a1c7b986200a1db70fb46f5f5aa15566cd97561c1d5bf89d",
+            "endgame-window50.json": "9d8dd9384228a00acc3dbb60ad92d7774ac3d2fbb881509b08f24687731fafe1",
+            "endgame.json": "9d8dd9384228a00acc3dbb60ad92d7774ac3d2fbb881509b08f24687731fafe1",
+            "experience-metrics.json": "5cf2d6a4cd437837aa26079e2a2646aff2dcc3b3503263825c7eb26d84fe4277",
+            "experiment.tsv": "5950be66a4f10075b4972377472e62fc71319e71331b75d85cfc322969ff9c25",
+            "final.ew4save": "6364882390a96fdcbedb95a33d105c1e99922e724210d296a28a7484d9d271d5",
+            "initial.ew4save": "0b858378a0eddf0b2ad4e11e0a56eea51030848e3891d8e1852c5cb54900bfc7",
+            "isolated-forces.tsv": "be10f97653f0c1b943cca5b06594e1d7b7c0607ee7fa72c6593b008ec6f8a072",
+            "rounds.tsv": "44e162df87bebba3d3e0fa291ec4415fcebbe7d9e71ce67f5efc8ccf2010dbfa",
+            "steps.txt": "d7a3067a51190472516052f1ee8323d7dd1160062062f0d9d41516ea75874753",
+            "theater-metrics.tsv": "ed17e7d5202f15c2ab9e0a1d32b285ef790b1aaf9999d23afe87d0c01b92ac19",
+            "timing.tsv": "aef4ce92d72e925de27050e202791b358345008eb156aa9f390b21be3c2341df"
+          }
+        },
+        "00-1805-enhanced-enhanced": {
+          "round": 121,
+          "result": "observed",
+          "steps": 292001,
+          "initial_cities": 27,
+          "final_cities": 34,
+          "endgame_window50": {
+            "observed_steps": 292001,
+            "first_played_round": 71,
+            "last_played_round": 120,
+            "final_snapshot_round": 121,
+            "countries_holding_cities": 27,
+            "surviving_countries": 27,
+            "city_transfers": 211,
+            "distinct_cities_transferred": 117,
+            "cities_with_changed_final_owner": 96,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "a75ac3b888f15b8c68443505bac4dc323eee15012c353ee961bb74304882705c",
+            "commands.tsv": "3f33199c7b02edaa126504108fade61186f876fc3281a9d019241e0b50d3730b",
+            "country-turns.tsv": "d46d5d415087c817026b6212018e031c5fad781b5a5e8f9419997be928e397f3",
+            "endgame-window50.json": "14bebcfeb8861c58183e27450b6cdd49d4b7d2658cdc23ebc2b33c7da039bcaf",
+            "endgame.json": "14bebcfeb8861c58183e27450b6cdd49d4b7d2658cdc23ebc2b33c7da039bcaf",
+            "experience-metrics.json": "8ac08204e387c4dc944ae5392c14bc9cf4ea47ab0226fb120d42abdf1afb5878",
+            "experiment.tsv": "28b84eae486c2501028dfb37f2c8b24350f719cd254474f49f00ced35af2827b",
+            "final.ew4save": "399032c6eb7d7770ab44d11b2dd36c73007932ef5657c9f4a2f0525ee2fb1d34",
+            "initial.ew4save": "ad82cacea98e2ad8dcb3206174e4afb753a872fec59d607b77e1e65285772bb1",
+            "isolated-forces.tsv": "eeae61ff8d4202c02b9f51094e8fd6f737869f94c121b9825aac44905d632cec",
+            "rounds.tsv": "fed05a329075d104d2b98b020133f22a94eddceaa7430c91fd81caa56c28900d",
+            "steps.txt": "485ac45b6e041962df91605549790af5da6a824e56051fa8f316f75ff57b8bb5",
+            "theater-metrics.tsv": "cfffd240488a8df8d5cb89fb4a57b1d6c924cea2040ab88cc25d9ce214784954",
+            "timing.tsv": "b153726eeb60de9823b463cc67a1a72cb1ad267ee0d3acd48bfed41cdb90c957"
+          }
+        },
+        "00-1814-enhanced-enhanced": {
+          "round": 121,
+          "result": "observed",
+          "steps": 321863,
+          "initial_cities": 27,
+          "final_cities": 1,
+          "endgame_window50": {
+            "observed_steps": 321863,
+            "first_played_round": 71,
+            "last_played_round": 120,
+            "final_snapshot_round": 121,
+            "countries_holding_cities": 27,
+            "surviving_countries": 29,
+            "city_transfers": 145,
+            "distinct_cities_transferred": 88,
+            "cities_with_changed_final_owner": 75,
+            "countries_with_troops_but_no_cities": [
+              {
+                "country": "sia",
+                "seat": 22,
+                "units": 1,
+                "ports": 0,
+                "gold": 2198,
+                "food": 0,
+                "marches": 0,
+                "attacks": 0
+              },
+              {
+                "country": "pap",
+                "seat": 29,
+                "units": 1,
+                "ports": 0,
+                "gold": 3025,
+                "food": 684,
+                "marches": 1,
+                "attacks": 6
+              }
+            ],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "c99076745aa46da0398c953a1576873af85b043e341f14aa068296afaf81b3b1",
+            "commands.tsv": "e03bab3a69a9a2ba02eabe9a590d4b490dec74c32de469808883e317c9b008b9",
+            "country-turns.tsv": "55978ed56a56c68bcc43fcd1cce7568ab81610e7e052633b072d5c805bd61c96",
+            "endgame-window50.json": "494070c3f41eca43e47dbb050ddb7e2b4b3975e97f92e734346256a5e3846852",
+            "endgame.json": "494070c3f41eca43e47dbb050ddb7e2b4b3975e97f92e734346256a5e3846852",
+            "experience-metrics.json": "779ca8f579eb28bcb201c89c868d616760d413587e948a7110f3a1c9e0840d4a",
+            "experiment.tsv": "cf9f6814f9e891ea288ca3a778f61f4b180da3a0d7d58bc9d0087f3ddef128ec",
+            "final.ew4save": "d6e16845c1e5ea672abd9b6513e2e9b541ef6b5eac00f76b9e451f3e145ecb53",
+            "initial.ew4save": "791a6d8ea5d4fcb8054bd28970bec35bf73b3569b7958ba05f67cd94d1567a09",
+            "isolated-forces.tsv": "b58aa6cf56e7a6db8fc08a0b9c5eb135ad9caf85f38eb39c6115762e47574abc",
+            "rounds.tsv": "1f2f844e3b42c2f98fcfb4c0799bbcddc2cc09f0ccd3669ebc5a6f49887f4822",
+            "steps.txt": "1990e15253529936ecfa6769e77f5cdbbb6ffec3c133a73aa371c13e2e6bdb1a",
+            "theater-metrics.tsv": "44a4763084d37e0d7ea2dc4d00a2bf8861407880dcbe7e27e0dfe4024c5a1463",
+            "timing.tsv": "4bd2c0cc26f7d76e8ca8361930edb75ff3061aee1706de3dd79f1afa1ed4c46a"
+          }
+        },
+        "02-1805-enhanced-enhanced": {
+          "round": 78,
+          "result": "lost",
+          "steps": 177259,
+          "initial_cities": 25,
+          "final_cities": 0,
+          "endgame_window50": {
+            "observed_steps": 177259,
+            "first_played_round": 29,
+            "last_played_round": 78,
+            "final_snapshot_round": 78,
+            "countries_holding_cities": 28,
+            "surviving_countries": 28,
+            "city_transfers": 279,
+            "distinct_cities_transferred": 165,
+            "cities_with_changed_final_owner": 144,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": false
+          },
+          "sha256": {
+            "cities.tsv": "460741c78ed8a60a5ed03d22096a2d11c9b8783a4be3a592f53f6cfe0b0c1ddd",
+            "commands.tsv": "d6462af01ebcb96a8831f2a34261918e218ff4595eff21bd36f293a8ae3951e4",
+            "country-turns.tsv": "e17066a85fc5b7bd85d5b367531bb94b9e283b7216cc94153f9343ae73a10c98",
+            "endgame-window50.json": "90c672322eedeea5c7f8b6ad9366c12761f401c1517a15c1f8430539dc5d360a",
+            "endgame.json": "90c672322eedeea5c7f8b6ad9366c12761f401c1517a15c1f8430539dc5d360a",
+            "experience-metrics.json": "04e3f667dc2f135ca38d6384fe7b665722aa08e26495d427541644bac57cb4c4",
+            "experiment.tsv": "0ca6f9b953d761942bbf9057ce9702c172eeebe562800effc83afabfe7b1e489",
+            "final.ew4save": "4591b207fb2eab8b02678e26b852b2f54bbef82332062c2b8c78773a174156c6",
+            "initial.ew4save": "e271a4740fff2f85e707b1999c3a958642d4810c32500fa28eea70fa5daa9532",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "086dc7b8a558b40bf75ac2eedf94b05c9767e2babc52808fd11652fb6b322cc3",
+            "steps.txt": "239452de4d0be724d536ea0458d23bb9d2a05ad18d02c187c312d6d6a0703ff1",
+            "theater-metrics.tsv": "0ab127bd14397a9497082e3147a67bdf18550c8a9062552718d10c0e6080a6db",
+            "timing.tsv": "daf7a0890561599b62220005541007b36acee8a0281f5ffc4f891ead16695d45"
+          }
+        },
+        "02-1814-enhanced-enhanced": {
+          "round": 50,
+          "result": "lost",
+          "steps": 94309,
+          "initial_cities": 25,
+          "final_cities": 0,
+          "endgame_window50": {
+            "observed_steps": 94309,
+            "first_played_round": 1,
+            "last_played_round": 50,
+            "final_snapshot_round": 50,
+            "countries_holding_cities": 28,
+            "surviving_countries": 28,
+            "city_transfers": 306,
+            "distinct_cities_transferred": 152,
+            "cities_with_changed_final_owner": 147,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": false
+          },
+          "sha256": {
+            "cities.tsv": "bbde48c1a23efba4790684c55bacae8f1cb9c42d172e576e64a045c04fdc235e",
+            "commands.tsv": "7b545d6bb135e729f692ca092ed6a8800e201027f37ca6e9cbc3aa8d1c82a3d9",
+            "country-turns.tsv": "221862ca8d606d00941fa212bdb7c3cea456f1b4f99f2f15f8e710a1bbfcc658",
+            "endgame-window50.json": "b2d6f4a78bc4bc9d506fdb76b9a2d8bdfaa1d8428afd67c603631a9e8011f264",
+            "endgame.json": "b2d6f4a78bc4bc9d506fdb76b9a2d8bdfaa1d8428afd67c603631a9e8011f264",
+            "experience-metrics.json": "0e751733d760c1f3511f9d378e4d8ca4ede1dc87016353717213fb04f864c716",
+            "experiment.tsv": "6345959f25c3aafda0c23187e8133fa8d47d9c4c0d85dfe9ade13d7f977c97f8",
+            "final.ew4save": "0b6c0e3673ebd8512bdc018a5f5546dbbe6e33d33cbe04f9922b1728fa0e7fb5",
+            "initial.ew4save": "743ef5e4f20b4fe864b3a2c19d8f6c0c60cbb87fe4c9e296ca64776f951e8d55",
+            "isolated-forces.tsv": "1779b32cc8b5db06c825fa71bb54b0555ee10347f7cb35f9e6f8455fc71a361b",
+            "rounds.tsv": "1749bbb2906035b11cd7cf73671011903c2895fe47316c5e60cfd48f56767790",
+            "steps.txt": "0e2d6feca5f5295a70867a76718028327de4d9b69b782e88c0b2b1eb01424e95",
+            "theater-metrics.tsv": "c4157bec928252fd9e72bec0abe36abe48072772109c11ac46268073cce43ece",
+            "timing.tsv": "a6230df506923cb7fadca0c9839cbf4fb80a16bca6dfb7339383bf3b7ac350d7"
+          }
+        },
+        "31-1805-enhanced-enhanced": {
+          "round": 121,
+          "result": "observed",
+          "steps": 329931,
+          "initial_cities": 5,
+          "final_cities": 20,
+          "endgame_window50": {
+            "observed_steps": 329931,
+            "first_played_round": 71,
+            "last_played_round": 120,
+            "final_snapshot_round": 121,
+            "countries_holding_cities": 28,
+            "surviving_countries": 28,
+            "city_transfers": 307,
+            "distinct_cities_transferred": 160,
+            "cities_with_changed_final_owner": 145,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "ceb85e0162d6e7c568f9dffd50a0903b01e0221c72f15757cf951b4cf5e802d1",
+            "commands.tsv": "6af549827d3bd5a5497d5b0709e6943471a9a8f17801239ce1b04f1a349305b5",
+            "country-turns.tsv": "6a6712f9d5978d04fd04e57f63371e3dae7c6b7fe9ed1408ce8872b906940756",
+            "endgame-window50.json": "2b04e18d5d600c8b0d3bf48eabe100d7fa7b1bb06e2f8f85ed896dde8da73d6d",
+            "endgame.json": "2b04e18d5d600c8b0d3bf48eabe100d7fa7b1bb06e2f8f85ed896dde8da73d6d",
+            "experience-metrics.json": "770ff8e88570d1e1bedfcea2d4b1f4a8993685e52fa542780b0cc09c9c7de55d",
+            "experiment.tsv": "44407c440c714d908bbb5ef9b09529e257cd4419ed98b39b04baa0bfcc774360",
+            "final.ew4save": "701ddd9754f5113e9ad903a835462a1c03d3b0f7af85bb5051a10bf98487190f",
+            "initial.ew4save": "09a81ad102befa75681bcf39aa092c222829023d8ab61fd1c9f8c700f3633d55",
+            "isolated-forces.tsv": "9359bab7daa1e76420b4a4c4ec8eae737a0525bb26503ca0d0a8fe32f2b62b04",
+            "rounds.tsv": "083cbd02ec65235619a78fbe807a89f810170feebfdb5b731ff22bf3cceea676",
+            "steps.txt": "eecb8691582700ddff3be8bf6432b604b68c4f739706511733c328c1435bf9b8",
+            "theater-metrics.tsv": "a3d31f5e80a36b98c437c913aef34458f9e144aa51f9bd83e4d1ad5e000f9b26",
+            "timing.tsv": "536753398421b597ae99556ec4de69da8c6236be8a84f48a76f0f3f606acc758"
+          }
+        },
+        "31-1814-enhanced-enhanced": {
+          "round": 121,
+          "result": "observed",
+          "steps": 299407,
+          "initial_cities": 5,
+          "final_cities": 24,
+          "endgame_window50": {
+            "observed_steps": 299407,
+            "first_played_round": 71,
+            "last_played_round": 120,
+            "final_snapshot_round": 121,
+            "countries_holding_cities": 28,
+            "surviving_countries": 28,
+            "city_transfers": 257,
+            "distinct_cities_transferred": 142,
+            "cities_with_changed_final_owner": 125,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "62569edf451167ba1c26ce47b287ff9eac14bd85e9c3518ec86e91f1640a044b",
+            "commands.tsv": "734fcd34bbdf12f8627b707fdbaa15973b002043fd584c3f8ceadb1cb6ae4c44",
+            "country-turns.tsv": "80758f44fcfc8a144f498bb5ef56213ae305c49609a3aa3720a653800c593eb4",
+            "endgame-window50.json": "9f406ab59f3847259d2454068be944e0827bed1c6bb62b5a8b582d94beaed8c5",
+            "endgame.json": "9f406ab59f3847259d2454068be944e0827bed1c6bb62b5a8b582d94beaed8c5",
+            "experience-metrics.json": "35253b3e9fbcff1e8bf5268481b19095200fc9dfc58af1b14e8471e6298e175b",
+            "experiment.tsv": "c667fcefe0734952d1708c9457a6794b03bb6e854b069d6cbb9845efcc6161cb",
+            "final.ew4save": "7079f254d924a40f43773d0aee913fef878c51bec9546175154f19c635b21385",
+            "initial.ew4save": "0e3b87fabff9682c80af0bf2c96663ee6b05ad34fe5dd9276eb476914f388d7c",
+            "isolated-forces.tsv": "eb4d6146fc5a548080cb732fb0a3c1f543a529c3305ae9819270ea467e34c286",
+            "rounds.tsv": "baec082b91a5bab9157ea91ab6f27d7e893c019b39fef9e754c20943f40a1a57",
+            "steps.txt": "fb7ee4e36caafc87fb8793a579c85db2cf125c1f79738a796df16da5bb9d2c96",
+            "theater-metrics.tsv": "c992c4719981333241d992eb7b742526dc7d2b23812e05012a530e913f5a5ff0",
+            "timing.tsv": "f93215c5f7239d1c6c51858edab0575b4afa0db6768129be2c74776d98a30c85"
+          }
+        }
+      }
+    },
+    "global-32-12r": {
+      "batch": {
+        "executable_sha256": "07247706be4d17b0aba096ab93b299ec243eda11901ecc54f51c316dbd440135",
+        "catalog_sha256": "7924f0c89492d9445d62d08bf680c44c06ce55a2f7c69e21ccfe58f6a45f0664",
+        "content_id": "ba726e210ceca4c9a63a05f24eefe2c49f1940f5e1c80b9ca3db8ae90d6369fd",
+        "scenario": "world1805-theater.btl",
+        "scenario_sha256": "567d4dd71a561bf2cf1f1d8b9d8f89ffb19cdc21538b1d61f3bf010ba50db3f9",
+        "map_id": 3205,
+        "scenario_format": 2,
+        "map_sha256": "c608fcf94d345baa990706e0ebb3df7fc7790f1e07c96e1f6a1b18358eb020c5",
+        "opening_sha256_by_seat": {
+          "0": "567d4dd71a561bf2cf1f1d8b9d8f89ffb19cdc21538b1d61f3bf010ba50db3f9",
+          "1": "b722dc37978bc9da76eed783c38c3c21f13daf1edd878442095514462c02bd24",
+          "2": "9c5ef1a42e2123bf3fb7ba840f86eceb7e6cb4319bedce0b6b0fd410e8d405e9",
+          "3": "375e92b9fde1613a0fce603bdb588fcd633d4174956c98884779dba24a16704f",
+          "4": "d860b4b6b803674dc45d7ad107b1ae0f148a92df2aadb0444fc5500fea5d3500",
+          "5": "ea93e8625ac7a9385da0abc80fefe9f28f01d2eb9cfff216ca444a33296914b8",
+          "6": "279311e76d61b4b51e5c9f8f509e34831506fa5c6b961eb231c3c845417fdeb2",
+          "7": "d33a8e5026f8130060e4f82a9a811e711729f52e2be8bc8cdb5943cc10ebe96e",
+          "8": "145c6cfbd4b1c33c33a8a58c0b13005f68788d78d5b2434cd8eec00ceb31817d",
+          "9": "2c816a66144d5d5ad4734f9a783a54877fd8b94f00c5aee291f4299a3bb299b0",
+          "10": "279311e76d61b4b51e5c9f8f509e34831506fa5c6b961eb231c3c845417fdeb2",
+          "11": "572cc2e47bfe44c062d780f276941a6fa92321bf01602ecdf6575520b36193c0",
+          "12": "0e4aaeadc51ed0e145a6e93c7bf43f82967d077757244032296273b207c772a2",
+          "13": "7320b5a3d086677408a0092e39bdd69ce11e5989a792c8a7c9b556b9da08d12c",
+          "14": "90c08a503c4add61c3df25140d1102da1cf81f2ed733178ad0caa530629c0ffb",
+          "15": "6f36010afab4b2c9b85928692908bdd6607c5c5b03f7aa455720381f4ea2a147",
+          "16": "074bb7ad88658ae3b1b0970929c988f0b8e6352f61f135fb0de9b4b00d21bf74",
+          "17": "293a5b42ba7f6e68fa9dfb2163de95e9b2e33e46053978fcc7c0167ec8d8a3ea",
+          "18": "a119bab89aeec78cab18a9960629edfeef169f103a48929858a505474e306c34",
+          "19": "36d2940befb7696c2673e328d41d369268d05eb090588687ee5a799035002666",
+          "20": "d8bd25210000531780faf93bf1b45a013fd46239ec9182bf8e08527580fb9a9c",
+          "21": "3e4906658b42aaf3108bb6dfdce0ed1c32a60dd0ec3bef1c0ee372f81a7c598b",
+          "22": "21edaad5af55d2121bba3d850a03c6bf66e960677886889b2a9d2b053ea30fb0",
+          "23": "bcb23b21851a5fa00ed3ba08d0516569207184183816fd614ae6f67296680eff",
+          "24": "d4c5ffa120c046ce9c52213de32b62cc5729198bf51257fd92cfd6a69ece6b1b",
+          "25": "2786e6ad0dd551793d1f1bb211fbd85ea8fff0381c6da02048b262a5561c20d6",
+          "26": "8b741e7ba4d78b886f577344279acb3961fc593687b1ebcd6530c70435d15e66",
+          "27": "22f42a84e848f10f16f204405531328414a917cd46815db24f4254e57e30c2d8",
+          "28": "757da4f885563c8c0fe916e671ec8390e895510b1c85ee44f98db8291ef6a665",
+          "29": "7320b5a3d086677408a0092e39bdd69ce11e5989a792c8a7c9b556b9da08d12c",
+          "30": "21edaad5af55d2121bba3d850a03c6bf66e960677886889b2a9d2b053ea30fb0",
+          "31": "33a7a0fd3b812a38fa2b2c3bc3824337cb3e6ba79718b06dad8b8c5e55cd9c48"
+        },
+        "combat_rules": "steady",
+        "victory": "domination",
+        "seats": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31
+        ],
+        "seeds": [
+          1805
+        ],
+        "policies": [
+          "enhanced:enhanced"
+        ],
+        "trials": [
+          "standard"
+        ],
+        "rounds": 12
+      },
+      "batch_sha256": "998ea937fe1b20134f742e8667d3aaec100e2f2571187a1f13cdef5a55f4072c",
+      "summary_sha256": "c39c43534d681a1a97eee93e9194f21c860778b36ac81895400852913a987a97",
+      "case_results": {
+        "00-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11899,
+          "initial_cities": 27,
+          "final_cities": 34,
+          "endgame_window50": {
+            "observed_steps": 11899,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 75,
+            "distinct_cities_transferred": 57,
+            "cities_with_changed_final_owner": 55,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "6c0f40a699b09805ebc2000b994d4e1d851c87905ec1ed0d5f612e6f152be718",
+            "commands.tsv": "2421158245f0b3179026693e92e352e4ce9f68c92484b91b3bd3636b60722884",
+            "country-turns.tsv": "aceba538fb982e79210fa4349b393d2223106dd2e05d6c9f40d1033af5bf5934",
+            "endgame-window50.json": "00c59e11b21294dcdc0a50774c7828c670fa1b8d2f055bbd1e0f261258fe9a50",
+            "endgame.json": "00c59e11b21294dcdc0a50774c7828c670fa1b8d2f055bbd1e0f261258fe9a50",
+            "experience-metrics.json": "0874b12a9f165451bfe84fa88b196dd69ef8cd7b601acc4aaf1466c9fcb0d7eb",
+            "experiment.tsv": "764817a3b4e445203a3549a8610d4c011b0d095c9554c95b85aadd6f167c8ddb",
+            "final.ew4save": "bfcfa935c81f30521237e313f7dbd0ea2b835ad1874ad791d632091fc1c80623",
+            "initial.ew4save": "ad82cacea98e2ad8dcb3206174e4afb753a872fec59d607b77e1e65285772bb1",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "ac3ef79ebb18bc592b98bb526f96389da6ed32149b492194fb7f6d2610c61224",
+            "steps.txt": "ea7c5e39412f01db2faa1b4b6cc5455bb78a24ddfd074c033305ffe372c36a4f",
+            "theater-metrics.tsv": "f678a0138eb6585e011d55ef4c8e5738a1047f1d119dd38bd4c5c40ec26eba1c",
+            "timing.tsv": "524cb104323ea4dc905182d026bc6ca19a678c736f964a3263471652b652f3ce"
+          }
+        },
+        "01-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 12078,
+          "initial_cities": 34,
+          "final_cities": 32,
+          "endgame_window50": {
+            "observed_steps": 12078,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 82,
+            "distinct_cities_transferred": 63,
+            "cities_with_changed_final_owner": 56,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "d84286fabc9e4ee7158203a124348970dcfa4ced65e9c8edeb15f1f8e89de620",
+            "commands.tsv": "73d1da12b1184f180b9e2bd4e93a302e42c4286aa578b11eb8e5ac91db1c373e",
+            "country-turns.tsv": "b3a7b2b079209cded28506790b09bc131d7399340bced99bd10bbde880280280",
+            "endgame-window50.json": "767b5d589d1555972bd4b44ba267811d0a8070525c00fd59c9c01facac5560ed",
+            "endgame.json": "767b5d589d1555972bd4b44ba267811d0a8070525c00fd59c9c01facac5560ed",
+            "experience-metrics.json": "daea4fffee9dec0245e1352d683d59da107f85d8303431d4ba87e3ef9794e21f",
+            "experiment.tsv": "c0a89e707696e91fa457ed3686c24e04d94bee2ccf10ac9927719300a9e86655",
+            "final.ew4save": "0f14d40350c1151b6d1298371ef876e40a47cc39ef3e2f174d9508ff870b6190",
+            "initial.ew4save": "821a4238e3671b8ad17a5966f6763e7bf28c428d4f41e998080eb4c3495a48bd",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "2517674e70af0abc10fa9c9efc93973bb46cc4d91c9c2230a5a607b6192a00b5",
+            "steps.txt": "b0428a93ec6e6c5e64a202876b0cdf914f27cb86a8b4fe61252b8f58c845d49d",
+            "theater-metrics.tsv": "93a9776aeb1aeb482443b51de900c1cf2d06b4b5fa6f4234551d2b56276150a7",
+            "timing.tsv": "87ed6c8e834c22dcfc95b25f3af28c51cee9b0069d157fd4b0cfbc53c91407ac"
+          }
+        },
+        "02-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 12469,
+          "initial_cities": 25,
+          "final_cities": 18,
+          "endgame_window50": {
+            "observed_steps": 12469,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 31,
+            "surviving_countries": 31,
+            "city_transfers": 85,
+            "distinct_cities_transferred": 68,
+            "cities_with_changed_final_owner": 61,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "cef3b30cfb51ec97c03b1d0615d6dabd44b3930b64d948a5987718179ab9fddf",
+            "commands.tsv": "70333c551b408073d5f0ee1798e7c5cfb096da05525c474aba3f13e06d35f587",
+            "country-turns.tsv": "2db8f82a4204ed922bbc8e28dbe7c49a334ace6812edbc92995cb5b6b67d15a3",
+            "endgame-window50.json": "dbc260a5cb6e45585bbde9fbc4e037264847bbe93361b0e658b146fbbede8ffd",
+            "endgame.json": "dbc260a5cb6e45585bbde9fbc4e037264847bbe93361b0e658b146fbbede8ffd",
+            "experience-metrics.json": "d32336a8d6bac09f304d31d0a0b9532530b29570da4f5cab384fe9fe0852221a",
+            "experiment.tsv": "91a3f805a4b9320c5ea19b8caf84dd03775e780e328a54a7c1cc1ee67b0c1668",
+            "final.ew4save": "744b00947a68f4008f8a3da496fb63cf45b6cb3fbe5e92bf5ee2e31b9f4ae7cc",
+            "initial.ew4save": "e271a4740fff2f85e707b1999c3a958642d4810c32500fa28eea70fa5daa9532",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "2975a6db5d7d0382fda92c33407efb3d99bc881ae3e828f166ef78dcf1de9c8b",
+            "steps.txt": "6084384ce64d5c7673fc67c5521fd66b7fa85f53ccfe4bf1a23701ff0fd10895",
+            "theater-metrics.tsv": "6fe0a4b9db597caca570c56a7bc801998ec6ca0156d10fed989935ac18a3cbcf",
+            "timing.tsv": "b009f14dd53f4c95a64678bf90fa6f7f5d90a8532fd49011fbac86a9ebb79ad8"
+          }
+        },
+        "03-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 12538,
+          "initial_cities": 38,
+          "final_cities": 34,
+          "endgame_window50": {
+            "observed_steps": 12538,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 65,
+            "distinct_cities_transferred": 53,
+            "cities_with_changed_final_owner": 49,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "5cc4c429d329d23487b18db547ddb08ab58be775e23f038df1306d279be72821",
+            "commands.tsv": "bd910b84a50d04240f59d4432e80a1d5a5c164f6589a6ab02809bc31257673a1",
+            "country-turns.tsv": "f1836747fb068720dbe925b5fdc8d3e30ab7eaf305249cf23bffe16af1147dae",
+            "endgame-window50.json": "e626c5738d71cd655d3e14a6ec9e004ea82afb854c2aa6c1c8c179934a1a05b3",
+            "endgame.json": "e626c5738d71cd655d3e14a6ec9e004ea82afb854c2aa6c1c8c179934a1a05b3",
+            "experience-metrics.json": "41ae3e905717ed26299dd0c955850c3a9a97d5ffafbcef4ab8118eceaac8a51b",
+            "experiment.tsv": "97e46a0f59b5926fb052b5547d81ba3619352e17c7c7a2c63449ea47cffcb6f7",
+            "final.ew4save": "cb4dc5c99be8f7b666561be8e11a3133728a48765183a95df6694d9c59b00790",
+            "initial.ew4save": "2583d54e6259053c1c12636efe3c7a170bd0e6bc291a7e55de983be5f0858104",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "99d3b699e89f522b3c726ad113ffc0455580f9d1e054cc8fe5bdb019a947a88c",
+            "steps.txt": "1e99c4ef9db0ae4268039e659f4563ebe32fa25fa3d8aff9c53e347019e739fc",
+            "theater-metrics.tsv": "1007f98cf763b133efac0f267cd39f8859bc2c358db91e69efbdedb962fb8887",
+            "timing.tsv": "e078837fdb8ab3065ba459dc18f7b6d332f649cc79261228a0522d702513c098"
+          }
+        },
+        "04-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 12353,
+          "initial_cities": 31,
+          "final_cities": 41,
+          "endgame_window50": {
+            "observed_steps": 12353,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 73,
+            "distinct_cities_transferred": 53,
+            "cities_with_changed_final_owner": 48,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "018d7a59af4ab901b85259fa8fc0ca19d8f774bda979a939b5a21193736b4bf6",
+            "commands.tsv": "065c7443412def3d12da18416ead65dde8ff68bf258607babb41ffd96989ea85",
+            "country-turns.tsv": "844c748722fbfafedca64d4ea8cbb35adfb8b231e86175f64de9792db002ad9b",
+            "endgame-window50.json": "65eb8c0f17aa11bb1f78039fb69a13d29fb7511c2dca2c4960ccd92e51e80f14",
+            "endgame.json": "65eb8c0f17aa11bb1f78039fb69a13d29fb7511c2dca2c4960ccd92e51e80f14",
+            "experience-metrics.json": "d7bdce50232a3496b31ae028726a371c21c292c0fda8c0a7458245e9768decbb",
+            "experiment.tsv": "92c2ef55d79d1b5db08ee26b2041a13931e6a11e052015944f3937bec111d203",
+            "final.ew4save": "79540006fd5e5a5418d096b5c950eb080acde29d16d287eec7ce4a9af352600c",
+            "initial.ew4save": "7419ddd9572b62cc62717cc935926fe0e6969b76d8e07687668c0bcfe440a6be",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "8d812dd1bae853238e9f464d66bae122965833db4d81e4992dcd7f5575a15006",
+            "steps.txt": "837d301ebd51786d4a4b449effb2cb93685f35d5a7d15dfd9a155e1504a048ea",
+            "theater-metrics.tsv": "e84f5fd1ddba79f9be45a3921cf48fc68bc7dd6dbcf3c2e854286cb34cf43e7e",
+            "timing.tsv": "799b4076093cb2dea2b91034dc97541c0d1684f93f2605e5c140e336b7270c20"
+          }
+        },
+        "05-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 12491,
+          "initial_cities": 10,
+          "final_cities": 11,
+          "endgame_window50": {
+            "observed_steps": 12491,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 56,
+            "distinct_cities_transferred": 47,
+            "cities_with_changed_final_owner": 44,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "162a9ceabbde5be09917d306b3fa3ea4facf9546a2f5ee82e5049ea162ac8d01",
+            "commands.tsv": "0bfbc2642edea8fc94a239b2c2d5fa17453e955b470e780fa630d333c7168715",
+            "country-turns.tsv": "23b22cfec6826f2e48c158d73770a027f3c785eea11cffd4a2ce609349cfdadd",
+            "endgame-window50.json": "2214da0fa347a61e5a33523ab93e22ada86e20afc02e4e71da096d800aee88ad",
+            "endgame.json": "2214da0fa347a61e5a33523ab93e22ada86e20afc02e4e71da096d800aee88ad",
+            "experience-metrics.json": "02f6fefe2bbd8a96a4c1caf8ae569671369504f372130804fa705a129f46b97d",
+            "experiment.tsv": "2f39c6032d414f841dbc5c25f14f685e923488f080e1e89198cd7914bce10807",
+            "final.ew4save": "6ddd3d5697fd9048b8617d55799d97b31672bcbf37e84ebbda20b669d1b5fad1",
+            "initial.ew4save": "0b30bdc4a1f51958b856c3dbcff1025bd75ce2518e829c48b1547e02d91352d3",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "50a552cf4ec93ac7ba6ea74e3b0f8a1a8ba2d553136d8cd9105a9a7d98ff5fcc",
+            "steps.txt": "8b1fcfb3484215260210f703c938ca398e3f9ceb5196377d296cb29b6b7ce0cf",
+            "theater-metrics.tsv": "5f8e416e4c1a87094782acd140445927e9e035c3404d3c3ba15f382699a55756",
+            "timing.tsv": "27d3e07ebbadd2965b38752a184847f268318dc1312a35447036a284efcbd15a"
+          }
+        },
+        "06-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 12290,
+          "initial_cities": 14,
+          "final_cities": 7,
+          "endgame_window50": {
+            "observed_steps": 12290,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 76,
+            "distinct_cities_transferred": 60,
+            "cities_with_changed_final_owner": 58,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "bb776677f19cc6766c4b98dec96e13432686c8ca2bd55433d633d6df3d0c98a0",
+            "commands.tsv": "22090be4cc1dc754215c156c792402e58b259da24cfb9424418baa2d7fd9d00d",
+            "country-turns.tsv": "4b75ca5f3ba23987bd2f1304a0da038c242aab309a86bd3845c4db1bb8633a0d",
+            "endgame-window50.json": "465b63b8deaef2aeb58c7b8d69584b478ad629c9339c94ed4bb94eda06a87265",
+            "endgame.json": "465b63b8deaef2aeb58c7b8d69584b478ad629c9339c94ed4bb94eda06a87265",
+            "experience-metrics.json": "f706ff98811242a8e9e3c1100f9aa59e6c43abd86eff0e9c3597b6949d423e3f",
+            "experiment.tsv": "c38ec76d3abc8d9551d83f028943eee3b64bdd16adbbff901ba3028ac17b7df1",
+            "final.ew4save": "33b92ceb7b4e60cb99a8f64dee37b653eaab8331bde8bed791ca93351745a9a6",
+            "initial.ew4save": "9acc95385c626de79afa36a52393d422f4dc3dee6d909b63d4c3016971504f99",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "5afd3ebf481220d13a40da2532fdf65333aee8df953a40561f29c3289f94c470",
+            "steps.txt": "8b5645effd04163985d0c6e582a136def9f4953848a11d880d64af6276e5d6e0",
+            "theater-metrics.tsv": "8ebc189c7eb8e0b0b596c34ddf721fbcee707541325e9222e0bc597ee56efebd",
+            "timing.tsv": "eea873e43d31e3238bcfa43faa4e6c3a5cb2cd55a69c03adde87657f0b1f7c9b"
+          }
+        },
+        "07-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11978,
+          "initial_cities": 30,
+          "final_cities": 25,
+          "endgame_window50": {
+            "observed_steps": 11978,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 71,
+            "distinct_cities_transferred": 57,
+            "cities_with_changed_final_owner": 55,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "7cccdce4d5afa134e98b66cf873a3bc9f0f0527f77618ff19c9d1aebb4e61ae2",
+            "commands.tsv": "86fa5e98e3dd01b234368379a4793f05c9bf2ad40de4a053b4c9a2237749e709",
+            "country-turns.tsv": "432172a6bac3709312f2d0e1c770e94569325e9dd68c2273fafa232ee5458e22",
+            "endgame-window50.json": "d3d78ecb4f4a656745b8f05dde7a1501423fc8521535b84ec731a5b42f594cab",
+            "endgame.json": "d3d78ecb4f4a656745b8f05dde7a1501423fc8521535b84ec731a5b42f594cab",
+            "experience-metrics.json": "eb4c0a222ca8f0eab15e8b2e5a73e064f3c62dce3c6c7098c5934149f752342d",
+            "experiment.tsv": "4e312ac16c149e16b5ff2501be5845c392c6fb625232db87bf9e0b47b46e10e7",
+            "final.ew4save": "f7273d8c7a38f7eaa4e33ac10a0d07ecd610459b7de5b7c2b876a0dd19573082",
+            "initial.ew4save": "d08d8598d7d89ed5e42e6073a90dc5fafcf953c0511ed822aba2322cbdd190a6",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "94969ef61f2815bc0ded6264f5f9238c54386db0ac1dd09dd426c0a224e6c281",
+            "steps.txt": "1bf3d769466291960114937ecf193c05f1eff4b33976db75c279567ac5310814",
+            "theater-metrics.tsv": "92b62ca4f4cb63536aca5972a2cf7c5c9c84a6a92a0810c371ea6d876775c2c6",
+            "timing.tsv": "a188ef862dc4a3ca2baf05f91119a7aa6f26bd92a57184df40987a370543b8cb"
+          }
+        },
+        "08-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11906,
+          "initial_cities": 14,
+          "final_cities": 14,
+          "endgame_window50": {
+            "observed_steps": 11906,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 70,
+            "distinct_cities_transferred": 53,
+            "cities_with_changed_final_owner": 45,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "d4b3a0f1a84e04f1a2bb7655540319aa75bd8df9521252e88ad03fb073ad28a2",
+            "commands.tsv": "056ffd94bc683def997c4034bfa0089720ecbd85e7ed4d5262f62d6d0ae48ec2",
+            "country-turns.tsv": "133b76560426887ffdae5d7ace5aa4fcee8c8a28ce9524bf0c62480799dba74d",
+            "endgame-window50.json": "31d1bbc77fbb470ad304e49daddf2c148a29f8bc77f54023a5b8a760a85468f0",
+            "endgame.json": "31d1bbc77fbb470ad304e49daddf2c148a29f8bc77f54023a5b8a760a85468f0",
+            "experience-metrics.json": "357e395a225e68b9f971f0a5a55ed3c2b2a4303a7e34ec9c0b8f64be39da89a6",
+            "experiment.tsv": "768fee2662639db95eb156d77302db29fc8b4b9a3995eae9d897fe2d6ff13f55",
+            "final.ew4save": "7aaaa4b87cb8e9693b02dcae44ce38a63856a1e4c7dc265239fd884546acf541",
+            "initial.ew4save": "ce590f1ca78944b8a3b06b2fa21139521b287b9463201a101e5e17f34cb392ec",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "e2b0ac0e3cfa2625247b3bdcab3ac4ad472a9be5bbcc0d710492f38a99c81977",
+            "steps.txt": "a7c74422d6a89828ebd5e5b6f1fa35e1d6608184e4668c049a9b7c50923bc329",
+            "theater-metrics.tsv": "38f96e8d3afd7334eeb6f848402924344fe30d041393d1bbe42ca714f4b01fbe",
+            "timing.tsv": "a0e5e0883e25a629ef84d00d65d09e9a32ba151d43c7d8918d06a7f5c2e34b29"
+          }
+        },
+        "09-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 12175,
+          "initial_cities": 13,
+          "final_cities": 14,
+          "endgame_window50": {
+            "observed_steps": 12175,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 65,
+            "distinct_cities_transferred": 52,
+            "cities_with_changed_final_owner": 50,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "f7557b033b057ff540020bac6262182e4f5ee3a48dd74ee912aceac8f42734e0",
+            "commands.tsv": "45e04c595bf28c1140f29a67af887e7c59452e4aeaf5b08116fff06457227f80",
+            "country-turns.tsv": "bfc810c5400024e69d4056bdf0e62d1e0a5bad9786e2f601e7fd5be6e7816f0f",
+            "endgame-window50.json": "e043d9c85fd7b956f396d163b3259cb68ed9698da498c82afd34ca921453f968",
+            "endgame.json": "e043d9c85fd7b956f396d163b3259cb68ed9698da498c82afd34ca921453f968",
+            "experience-metrics.json": "fe0ab5325489d8f033fa2ddd0e36cecf538e98c600bf8910e1415482126fc795",
+            "experiment.tsv": "936e86123cc58d1609df9ce59d8e14c2960c36de5ab07250fd024ec2c25485c5",
+            "final.ew4save": "44089e5bf68461b43e668e746b5e84dfcb6933c20f566a4f873f3d20f483e862",
+            "initial.ew4save": "8fc47c370f24ca7eec7a56ec9e345f031bbab84147926367d42a915cce3e2a43",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "89e19cacdeeb8f5ec0b0b42c2d7a92f8806a3be230306c5dce354ce5ef5a04c1",
+            "steps.txt": "93839741d9aa6ac1f49bcbf1b8a54c34723292b13bbc350c5c6ae829d259a4d1",
+            "theater-metrics.tsv": "550f9f34bf0308840870b176b724fdd34dd18b4d8ed6c2ea56f28a75a378565f",
+            "timing.tsv": "cf1e3ca6529ce8f2bc5f2aa21548d2c43f2f5764379ab68af21ec869e040db6f"
+          }
+        },
+        "10-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11964,
+          "initial_cities": 10,
+          "final_cities": 8,
+          "endgame_window50": {
+            "observed_steps": 11964,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 85,
+            "distinct_cities_transferred": 67,
+            "cities_with_changed_final_owner": 64,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "1e88fea571c487439589e726ebf5047ba67046a95fd55c15b3d5a788ed3d7635",
+            "commands.tsv": "32dec0b657d44c65f9a772919bdddebcc480a987bc5964be7cbdaccd35b6e8f9",
+            "country-turns.tsv": "72b517287c306dcba70e7c65066b7956dcbb2c0f6a2fa7a9d09b34faf3709073",
+            "endgame-window50.json": "25e55403a60c3d5b668b2fa24659b2fd1882a52eb2b7bc97a3d8a4d714924e29",
+            "endgame.json": "25e55403a60c3d5b668b2fa24659b2fd1882a52eb2b7bc97a3d8a4d714924e29",
+            "experience-metrics.json": "f7624d1d69226de927c55aa9f88bb0f3c5572f2f164c4758ca78d2fb894a2922",
+            "experiment.tsv": "525afd46d6d680970d03da2a536d49f73e7544d1dbad7c8421105871683eb968",
+            "final.ew4save": "5577bbd6ae74cf7a7b41f254744de5fe43123ff44666ce15311c32e326f2be30",
+            "initial.ew4save": "1cb910d15d49faded858398087c99045c63abc8470f4cdace969101afb0f5d56",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "c76ee08642be2f5ae78821f36de092e262bb74b6d3f60543c087e33ca4d0a2c0",
+            "steps.txt": "6db264c9db1d2a17387aa0ebc75d9daf2c2b7278f115ca6de85f57a6b9cde72b",
+            "theater-metrics.tsv": "9d768a1c992a6e7fc75c7978dd7da01868b4dc87a3488d040bff0183fdefafc4",
+            "timing.tsv": "5826e299eb8428d566d3d631f1ad4c2a2021f98743ae440b6aaba92367d495b8"
+          }
+        },
+        "11-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11980,
+          "initial_cities": 45,
+          "final_cities": 47,
+          "endgame_window50": {
+            "observed_steps": 11980,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 68,
+            "distinct_cities_transferred": 52,
+            "cities_with_changed_final_owner": 50,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "c91d78a576db4da594c9dcfdae1c6571195c8479354c016f52c9c1bc878983b5",
+            "commands.tsv": "aa5658ed2295761b48103a931abddf094f28637f5fc34e7fcfcc1b46a6e14201",
+            "country-turns.tsv": "5dd1f9a1c3eb7612c86139308f099fbbf5c1152f617ba4339df159aeb1c9187b",
+            "endgame-window50.json": "1e5fd6646c23673a95baa113342c838ddffc23b5bf7abb8066f749444be16a18",
+            "endgame.json": "1e5fd6646c23673a95baa113342c838ddffc23b5bf7abb8066f749444be16a18",
+            "experience-metrics.json": "5958837e892f679c799d1252353078ad9abd4f34f9754c13f99211dead730281",
+            "experiment.tsv": "f0966e9db150d8520b1c055f8f24919627b1cc26801126605ce36d2987bd673c",
+            "final.ew4save": "485866cc5a9bf3ad9f8e7c8924277494bba070826b9869d2f6d01b6b95727a68",
+            "initial.ew4save": "00d73963a5ab704f3527f1095c2c8a1a2b7d1f32fbd3532f6bd8a4f23d2f6f69",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "05135773b69c3c32c4330d5a7c5608ccd38f2f92f1d87ee8dc423d33aa02a224",
+            "steps.txt": "3fecf1ffd9b0a333482a256002b4e276b99bb1c0eb0ff4c3628055ac88d918e5",
+            "theater-metrics.tsv": "2719d51272fbedd7a59f3135121be8c1573d5b779f8a0ad7768800865b82e2a0",
+            "timing.tsv": "dce22965d97f64f067f5483e0280c293ea8e69776a3eccdc38398ae0f3506b7b"
+          }
+        },
+        "12-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11987,
+          "initial_cities": 8,
+          "final_cities": 8,
+          "endgame_window50": {
+            "observed_steps": 11987,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 30,
+            "surviving_countries": 30,
+            "city_transfers": 90,
+            "distinct_cities_transferred": 72,
+            "cities_with_changed_final_owner": 66,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "424fdb0eb5dff0ea8602450c0a4ac82d378f5bc0696758fe3d83f53dfaefdf66",
+            "commands.tsv": "30dac5d7d946034c9e5b6ad422b8a493512df9d3e670addfe17c934b987e0629",
+            "country-turns.tsv": "21ea7e31bbd81b95f9bfcc5f019bfe28888bac51ff5b27fa2e7f0d557b7da3c3",
+            "endgame-window50.json": "24947bd5af96a1c21e2f260e60b54b3b8afc05fb7e104db0c4246181855b7466",
+            "endgame.json": "24947bd5af96a1c21e2f260e60b54b3b8afc05fb7e104db0c4246181855b7466",
+            "experience-metrics.json": "43083cc705d5fe386ba1a2b984ae9a7475680487f1be14fa03f95a1fd1bbd411",
+            "experiment.tsv": "79e68a03b31f4d27f98df0b8ba98ca647b9ea89233c80b6e44c16328a16e51a3",
+            "final.ew4save": "22ce1fe6ac740d81d0707fa370cf457332b89e05270ecd0bfbc9ce9fb90f1b39",
+            "initial.ew4save": "b9a432a4469fae124f775e7dc2396f16cabce9abc6549538fa9beae8adab4bb1",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "9ccd4e79752f2022e2101fe4eee26ee519b7c0cb817653bb33c453f46364d396",
+            "steps.txt": "5333342b65697716cd333220d5674140ab0b7113153e8a92c9905e7d48d02789",
+            "theater-metrics.tsv": "2c8de32e8d09b92f8e30e442775d3843ea7367e68a78b7326205fe05ee95671f",
+            "timing.tsv": "35bc888c7cefa2c840d225a418b54e4a832de6c279bf026154edf248ae38c923"
+          }
+        },
+        "13-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 12154,
+          "initial_cities": 8,
+          "final_cities": 5,
+          "endgame_window50": {
+            "observed_steps": 12154,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 64,
+            "distinct_cities_transferred": 50,
+            "cities_with_changed_final_owner": 48,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "88464284d2a587a7858ce6f737d78e7c0e0a3fbe890f22afee92afcb024225a8",
+            "commands.tsv": "66e236609318505be4fca6335e47229ea18473e03e144f12e8f8f3f515dec056",
+            "country-turns.tsv": "e43eb189b4bef1c2fffcce37cad5159268003bfe3dd4c2e7741e2c4297ff917e",
+            "endgame-window50.json": "1bdb4b83e2bc33407e73f0f3ad9fd9fca5ceec6ee53b36f6b84c36d0a27043d9",
+            "endgame.json": "1bdb4b83e2bc33407e73f0f3ad9fd9fca5ceec6ee53b36f6b84c36d0a27043d9",
+            "experience-metrics.json": "fa758580022a8af4802aa317febbe443528658071a3cd4b6a0af0a0d92495618",
+            "experiment.tsv": "31d64d8c36663db854d2d986ae08e629a9b87c47e7e46f91a193ce36964108e0",
+            "final.ew4save": "e4fb4741f6198da8df7575361f0178a8699a2ff5fcc5c80d5b94ce514e15c242",
+            "initial.ew4save": "1ffc116cec37fefb0904853fca6d24f1f3c363cf563d236fced62c6593d2081e",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "a9f86de9456b94f12930e6a944385b7e07dec45041924b902fa32a5e38ef9525",
+            "steps.txt": "95d7487eb4263a4deeafa544c16b7f892868ded0f1daee17b4dd9763cf885e94",
+            "theater-metrics.tsv": "c9b5e1c328af3fd2f8e64c1f102358ac6aa1f7262f36ba8871391441e76c9d07",
+            "timing.tsv": "7b6445d00bf6a3a5133aa767670f539f7af408a270056a89e609b8f19406ac78"
+          }
+        },
+        "14-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11818,
+          "initial_cities": 7,
+          "final_cities": 4,
+          "endgame_window50": {
+            "observed_steps": 11818,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 65,
+            "distinct_cities_transferred": 52,
+            "cities_with_changed_final_owner": 48,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "a4243762c0021c4f9fbbfedf45f55c4715ed6a1ed13f1aa2efb1ef42f24b0d01",
+            "commands.tsv": "984efc0c660bd3d94278d5c65bdbbdeec99c93b30b2bef70a53ef5a4c6a31b75",
+            "country-turns.tsv": "519f6f9b03f6227955bde0c57e5fbaccb33dedbd492f0e987e4de78b48060470",
+            "endgame-window50.json": "9a226bcb13ece51810fcde86b44251627c356656a65a9fc7af400bdb099207de",
+            "endgame.json": "9a226bcb13ece51810fcde86b44251627c356656a65a9fc7af400bdb099207de",
+            "experience-metrics.json": "fb8a57d02edb0339926ccf1a8fc7b0110dc33255ffa34760e639d1252cfceb44",
+            "experiment.tsv": "f730b12af4fb6421e79eee9a6ef866116c0f2b92db84c0aaccff5b015e14ecfb",
+            "final.ew4save": "7c0065fc25a7fd3ec844edc55ab1bde4641fd4b4b25d29f50b210f6cfdd0bdc4",
+            "initial.ew4save": "a4a859c5214f074dd1ee61f0b62f242adc73099d40f51e497bd13311e8d419f0",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "30d9f62cf70041fc6a1ff590313699102506d018a629f9aa8760a87b42bcfdbb",
+            "steps.txt": "203df7d55dab254475a479552366d97bee02e348c11889944d9745afcae5233b",
+            "theater-metrics.tsv": "4e4f6ad24955873348e896d631573f2987888c0e3db2c3bd76aaa2f670949a35",
+            "timing.tsv": "1da7681685b6ce401a82f079ccfd3ce875ba638ed73e37edaa001eccf829c79b"
+          }
+        },
+        "15-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 12039,
+          "initial_cities": 9,
+          "final_cities": 10,
+          "endgame_window50": {
+            "observed_steps": 12039,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 80,
+            "distinct_cities_transferred": 67,
+            "cities_with_changed_final_owner": 66,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "40fe2938ed6544d066b0aac6e0e78de62909fe7fb09bd64b321649a14a56adeb",
+            "commands.tsv": "df17c4e9bae888c85dbda8ef4c54f1a516b74726724594f58901891a878e41c8",
+            "country-turns.tsv": "f0882d4431e69496695085905bdcc3407093b012c941cd2e4550d5cc719aa907",
+            "endgame-window50.json": "f2a1b74376be080e1a26dbb2835b940393db746277505e8a4ab304d869dd3a1a",
+            "endgame.json": "f2a1b74376be080e1a26dbb2835b940393db746277505e8a4ab304d869dd3a1a",
+            "experience-metrics.json": "e13f6d234e7a3ffce296b53a8107f6bf95b1946595d6f01f60c99a4186b940f4",
+            "experiment.tsv": "3a2c9b1c813bdd95395fca0c48a8487799ada6dcfd01b66dafe92241807f6863",
+            "final.ew4save": "d54fa248b306af0e19490109377773f38e737e8736263f22d1a517f92b6f61a5",
+            "initial.ew4save": "f17e32fcc9be2e384739fbadf7b5344d974f8444fd15468d814ef943a5cd8333",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "edfc71cde932d3c91f0aa38460286d18629bdb3c2226756daba19bbd8c109178",
+            "steps.txt": "492d23caaca8119baf8445a17451c28babc1f3b47e72bf7dc6e966f4b1ea6f01",
+            "theater-metrics.tsv": "affe31e6e6107a7db79ad8408186e13f915b1cbaac4abfea081a07c71557540d",
+            "timing.tsv": "9e85e793309a70a164c038bde2f2f0995303840fd73ea95a94f716bd09887d5a"
+          }
+        },
+        "16-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11757,
+          "initial_cities": 8,
+          "final_cities": 10,
+          "endgame_window50": {
+            "observed_steps": 11757,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 79,
+            "distinct_cities_transferred": 59,
+            "cities_with_changed_final_owner": 59,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "69f6d8252fe8d53f0428c7b01633620b7ef404388ace909fb6b0b92bdcd3cf7a",
+            "commands.tsv": "7d21208e233570cdde4a85f680a9c8dacb5a04611975850b25b82eded1bb2526",
+            "country-turns.tsv": "d7503b23a25ff90a1b4bc825a9063a66961587f3555f5522d8d03761c5dcb778",
+            "endgame-window50.json": "df54be71fc7852134895de66ce0a2bb590a11fe82ca57255812cc2d5246350d0",
+            "endgame.json": "df54be71fc7852134895de66ce0a2bb590a11fe82ca57255812cc2d5246350d0",
+            "experience-metrics.json": "44a7eaac8a13b91478236403e87910f9e08f039bd60151275eaa225326a43122",
+            "experiment.tsv": "255d7f4a0f3b589af26ad38b3ddab0ffc4942232cca4a0cdb77770f59b151124",
+            "final.ew4save": "96a32d5adcddf7deef0f05186be914829fdac7ab2b788cc3fc63dc34bf4eb1df",
+            "initial.ew4save": "c9ad2c19abe40eb5dea19176427c30a2b71afafa34f00049ad718ae275733776",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "aa52ded7bb957a85b26b71ebc0bc58fc2a31fd3626af52aedf14393e873ef723",
+            "steps.txt": "5467fd513d1c00c01d2f2fa1f003cbecd7689c06df5efea384f96ff7d35c1d9f",
+            "theater-metrics.tsv": "bbf30fc209dc4cc947b7c61e8573733550c2e85696b645e4117a2dc008005c72",
+            "timing.tsv": "29c9beba985f9bbf8db0d36f2afec6637654d78f17e18eee4e7087128c09885d"
+          }
+        },
+        "17-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11888,
+          "initial_cities": 6,
+          "final_cities": 3,
+          "endgame_window50": {
+            "observed_steps": 11888,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 31,
+            "surviving_countries": 32,
+            "city_transfers": 80,
+            "distinct_cities_transferred": 63,
+            "cities_with_changed_final_owner": 60,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "f2e139801f6e70191b0f7066757a879c16782b4055a41eb44ab1fb10808140c4",
+            "commands.tsv": "8d87d11961c61738fde4d9d01be47281fc0596c7beaa04169fbdee3fc9da3357",
+            "country-turns.tsv": "09c93faa6d633af98a282e912121a0f5063c1aeed13c4015d1b35570b0437287",
+            "endgame-window50.json": "3d6b70d501ead012c7410ea98f61fe6986b55b4acf686667f0379a3d9a01165a",
+            "endgame.json": "3d6b70d501ead012c7410ea98f61fe6986b55b4acf686667f0379a3d9a01165a",
+            "experience-metrics.json": "4c512cd18317a49d76190bb9f30688f3a58dd31358adef5bf59f41f18107a5b4",
+            "experiment.tsv": "5e207de89897e580da876a8f84428e291eeeaa6834ed9bdb6f8e128a7e63f7be",
+            "final.ew4save": "e9924ae922af4c44301cd3f0c2c2b93c95fa2c25aace0cc29d5cb0eb0ffafc88",
+            "initial.ew4save": "08474c86528d252b1c3044cdcbcbe9efe148e550ba52d2ce5d506f0c4d3b6be0",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "c55b4ca1464caafd92442fb5427d1944a31b11f5f10c4eb9a326049dcbc210d3",
+            "steps.txt": "99d96ef65d057ac047e11d2f0cb519198c06ff62e79bf8484761a45b354f2956",
+            "theater-metrics.tsv": "50e8b0d83c528d9fd028bcf10cf64dcb1c6c86526a1ec46eed29f9b4b0e8a7e6",
+            "timing.tsv": "c9e48306e87f90d6a661fe89757ae8dbac39a94b68f908e99ac5ea657945f592"
+          }
+        },
+        "18-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 12005,
+          "initial_cities": 11,
+          "final_cities": 13,
+          "endgame_window50": {
+            "observed_steps": 12005,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 31,
+            "surviving_countries": 31,
+            "city_transfers": 77,
+            "distinct_cities_transferred": 58,
+            "cities_with_changed_final_owner": 52,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "6e69fd34f9ebb6c8be9d4323f7d86efbc117108ebf1d92b966e536e639d5d6b9",
+            "commands.tsv": "183a3ad67930367c18f3dbc82dc8bce7a7932da7bcbab2f0ea9f879516c3839b",
+            "country-turns.tsv": "2cdfe02e954bd5a249e56abbee14a7637aa8f0aaffd7b25e8d718232af0ca0fc",
+            "endgame-window50.json": "9eb4f4d211a1098f0e86d88f130e996c2a8e42787f07248b228ea4db409a9b31",
+            "endgame.json": "9eb4f4d211a1098f0e86d88f130e996c2a8e42787f07248b228ea4db409a9b31",
+            "experience-metrics.json": "714dc258f7716a740f896bc2e16b80f2f215cba91d6c6a3fe7c2d8361347dd04",
+            "experiment.tsv": "e6c744bdbeb6127dbcc0167029028c4250e9ec732529bc213425f7720cfec90c",
+            "final.ew4save": "0822208d9816314ba3bd86b8f43dfdbddaaef1e55a1ac1a76b62b22ebfdd76f3",
+            "initial.ew4save": "4c664e1bd96631d932b5df5dda62d1497d0f94752fca188e1b1186667d56d060",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "cd794fc675a0eb294e152f54f15693e2d28aa8c9f09d5cfbf21788cb92e953b8",
+            "steps.txt": "e8a018d1e0538ed7fad0e762868a1c6068e4b8d7a81f3b787691a27fd2a63bc6",
+            "theater-metrics.tsv": "ec35adbd9d8cbc96ec135451277a0d075a13bbd6c0129acf1f8e2c23287b1b6b",
+            "timing.tsv": "60c73121caac0f2d8b887e435f18800c8dcc8ad024152c71727311eab3723713"
+          }
+        },
+        "19-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11874,
+          "initial_cities": 7,
+          "final_cities": 2,
+          "endgame_window50": {
+            "observed_steps": 11874,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 83,
+            "distinct_cities_transferred": 71,
+            "cities_with_changed_final_owner": 67,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "0c3d7b2ba86c3d7dde9ff9597bff1c30203478ac06a44fb8b0208a2bca4d2750",
+            "commands.tsv": "dc0c7592f181dfc5afa6a966bdcd876854882f3694c6c0f618aea82d6def27f8",
+            "country-turns.tsv": "31c421ffe9b7aa1458efe949152015154f7b868fae76d0995518f125a039dae8",
+            "endgame-window50.json": "fbdaac4d626f130a2cb6fa6e890fcd52f2f8d286e647b89ab0412779064dbe37",
+            "endgame.json": "fbdaac4d626f130a2cb6fa6e890fcd52f2f8d286e647b89ab0412779064dbe37",
+            "experience-metrics.json": "8f6785a129137144f38432065257b9fe157c10b6aa6830c23c4169da9d1a255c",
+            "experiment.tsv": "5c337b97c3c8ffee22bc860fd588291b0b9ad530b76b566a267054a7967009e3",
+            "final.ew4save": "07035d666f7d77050d7e3cff14d1ac581d2d7401dc47a1f9a4b49a07a206ad31",
+            "initial.ew4save": "9927a4fc03ec09c7d4f8c377c820832d94ec659ce70b3ee195f15668d89d58b2",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "79b9ce7639c05a0be36f0052a13a19b003df6ac887728cb755c70258d00b3a0c",
+            "steps.txt": "03c20ecee0607a7760e854dc6f4598ce3fc35ed2b6729bb76a89e357b87aaa00",
+            "theater-metrics.tsv": "215524c39e2c3f87c7c9e6bfa38f253b68274e332c51509393091a3d3288e98a",
+            "timing.tsv": "730ea465bceec2fae334672c7f4d841e350cc82044d3ecd8bf97e05c95ed0a61"
+          }
+        },
+        "20-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11558,
+          "initial_cities": 18,
+          "final_cities": 18,
+          "endgame_window50": {
+            "observed_steps": 11558,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 31,
+            "surviving_countries": 32,
+            "city_transfers": 81,
+            "distinct_cities_transferred": 70,
+            "cities_with_changed_final_owner": 64,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "353a41d0efdb0e3cd14926214d0ea800d3ca15006447096cfd08b414698f0313",
+            "commands.tsv": "dd9e7612210f71c65603ee5ad478f198a7edc2a1ebf42961e6223b7e04161dd9",
+            "country-turns.tsv": "79b0a01c1d697f8e9077b88eb4ea5e1609a4d0c034b3da412af01b7d6f942ede",
+            "endgame-window50.json": "af737ba057a61189b76ad1cefccd599ca0d895d7ec2937263f006ea1b9839f9f",
+            "endgame.json": "af737ba057a61189b76ad1cefccd599ca0d895d7ec2937263f006ea1b9839f9f",
+            "experience-metrics.json": "cc5b81180d24be912625ece367b71c09aa3784f270c45c4e38262c3e2a9cee70",
+            "experiment.tsv": "fcc3167d628543cd3de38bad0f579bb84f09087ed077b56df8e891bc3d83681c",
+            "final.ew4save": "ff93f25f387c2e0ba42ca4714ee17d18f46c7632f9e6f6bfa2e922718975b837",
+            "initial.ew4save": "34bad027f8da3106b835b4ced44bf5543b900e257015398cd308e14ab72d04ba",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "93307473b36885c2e815a14a5665c98c4dc2656eac55498b18c98152ee5fba02",
+            "steps.txt": "d980345f08bda2f0dfe4e9989bc3211160207b1e83b585686022d04f49600f81",
+            "theater-metrics.tsv": "f1919bcd43f2bcfe43a2c656137a58dca164235d77460b15fdc2a213018404d6",
+            "timing.tsv": "5406de77edfef5a651a2e929697cfc7f4a9045213cf604e417d2a3928dafcb63"
+          }
+        },
+        "21-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11970,
+          "initial_cities": 8,
+          "final_cities": 7,
+          "endgame_window50": {
+            "observed_steps": 11970,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 57,
+            "distinct_cities_transferred": 47,
+            "cities_with_changed_final_owner": 45,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "11661687a19b0b71d3030da33593beebe6280f57ba792576c4d175adc29f31fb",
+            "commands.tsv": "a89c262a0733763dc2b4fe57cb9f537341f3e74a29d3559eb74e5366d563fe5a",
+            "country-turns.tsv": "4e57f3ed74601c72299be898f128a5b6e80f1ff60644a13d9f50834382f8e01a",
+            "endgame-window50.json": "763e9f8b6a42a5902d7fba7f7f76d37d1f4fde0c7d70878624fd4bf2e0eb9b36",
+            "endgame.json": "763e9f8b6a42a5902d7fba7f7f76d37d1f4fde0c7d70878624fd4bf2e0eb9b36",
+            "experience-metrics.json": "d443efb4780ea2a750768d003e39f228f83869faf2df636b57b3fb43256021de",
+            "experiment.tsv": "ce9c83e36d91bbc945c8189c25b816344f25b0e367ec396dcb6e6b77eb7042ed",
+            "final.ew4save": "6f9d14722e557698bd301b1117c892744ae30cc3481fa7573215d797927c4679",
+            "initial.ew4save": "c27217a16b2d2a73196318253665b8f67b0459118a5ed8ec478c3328ae684aa2",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "928a525531051826890a2485b818068c017e81b60fb16540f33050a87e2951ed",
+            "steps.txt": "9f45905a54f1f67e9335a3d06f411b86c7c70ba8ff491d82780fb7f2d3d19af0",
+            "theater-metrics.tsv": "d18c583c656f0edc7b491d476d0b0dc62d9e7a839570eb36eab2da565b88a245",
+            "timing.tsv": "40a4350bcfcfe58966b47d56b360ad1704c3c614d133da049d56af65bfa02ad8"
+          }
+        },
+        "22-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 12145,
+          "initial_cities": 7,
+          "final_cities": 0,
+          "endgame_window50": {
+            "observed_steps": 12145,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 30,
+            "surviving_countries": 31,
+            "city_transfers": 66,
+            "distinct_cities_transferred": 52,
+            "cities_with_changed_final_owner": 50,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "0a58dfcb95904fc00efd193531d2e0c860612d519e76ff43e091de67aef2ddb7",
+            "commands.tsv": "38adf6de86185b6eb8314d673a1b43f7704ef7f489eab1b9e50cae22277f0a46",
+            "country-turns.tsv": "706c59129e0e0206d4de0c73cee91833c4dee1861be4eb5535398dacdc9cbab6",
+            "endgame-window50.json": "ac3e1fe775da8d90512a8515f5a11463be93b570b9db5597e1f4603a5671c9b6",
+            "endgame.json": "ac3e1fe775da8d90512a8515f5a11463be93b570b9db5597e1f4603a5671c9b6",
+            "experience-metrics.json": "8878115f6e79f9de4c83bb01646f11d8b38b978411eb96008b35f4f110109637",
+            "experiment.tsv": "b4eb046249422a43f9c86a8fc3dc7964eb497641da46a195181189868c477640",
+            "final.ew4save": "cf485704c8c527fff15860c5d14de39dfa843a549ce362d12a9c8e3e0ce71c96",
+            "initial.ew4save": "80eb60c31fc6ec9c5df66927009c1b7618ea378ca4eae0948af0afe26989adb1",
+            "isolated-forces.tsv": "76abce3276a38aa74e18ab6b38b3fd6aa2e35ea6741a641b79946bc99bda8a25",
+            "rounds.tsv": "e39667a78c239b187a890cb4e09ae4d71c1ddd299a3b5edb1a39630aeea5361d",
+            "steps.txt": "e0b9c13b306aad4800ad0ae35d65b6d48ea4afa78e6694b229f191e4115384ce",
+            "theater-metrics.tsv": "cab0098ce5dc435e6cd8f8be48f0d5f1dc9c84cc64151c0ced2f0c7e2838c7f6",
+            "timing.tsv": "db9ffa6ea8d7f2fdcd994d99ecbfbe2bbe199b546986ec2f86a31d241c987305"
+          }
+        },
+        "23-1805-enhanced-enhanced": {
+          "round": 11,
+          "result": "lost",
+          "steps": 9696,
+          "initial_cities": 6,
+          "final_cities": 0,
+          "endgame_window50": {
+            "observed_steps": 9696,
+            "first_played_round": 1,
+            "last_played_round": 11,
+            "final_snapshot_round": 11,
+            "countries_holding_cities": 31,
+            "surviving_countries": 31,
+            "city_transfers": 71,
+            "distinct_cities_transferred": 62,
+            "cities_with_changed_final_owner": 56,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": false
+          },
+          "sha256": {
+            "cities.tsv": "a6992e459f7a442210753e0c54e07f340c8fff8bf4cdfcb881cea8b8c8f46769",
+            "commands.tsv": "0ca183d9321f16da4a64db7bc0d4e4faddae1fefa5be72e48cfb72e9160cfe45",
+            "country-turns.tsv": "beaa3e0ba541f101e9f96f54bd2ff47288c58d66f4a6b47643340b9e055d46d5",
+            "endgame-window50.json": "a213473db21828a59a722ed296c800a4108c6f014d7d05c8b57ed03748fec4cd",
+            "endgame.json": "a213473db21828a59a722ed296c800a4108c6f014d7d05c8b57ed03748fec4cd",
+            "experience-metrics.json": "86421c8a07cb2a616534b48a220dcd398dc661822f3cbd3b0913c3be1eb415b5",
+            "experiment.tsv": "1659ae154582de04ef0209f534c363383953289addc49f700398a7d59b11e002",
+            "final.ew4save": "3f489f237251b1ced44fa6900debd283fcb449ce072d2aeba14e3bf21a4e5891",
+            "initial.ew4save": "f645946b3dff1d218bc9d7e12bdeb328b51a2cafb6ed42eb522d425188f22365",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "53711e3e54217c88f19ffe6a5274ccee6767bba5a5622f3ae059801a58508bbe",
+            "steps.txt": "9ceaa65257df596d4f2d7de727f11f1e02c451e5e9e4e0d8b6b2bd77851765d7",
+            "theater-metrics.tsv": "c834ac891a7342d5ed440d3ca5b8e27025b43f18aedf39e743e612ce6133ca05",
+            "timing.tsv": "e913c5c48c2f817b0c5385f6fd5a7be277ad37cd8dcd006a79db79709899eac7"
+          }
+        },
+        "24-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11794,
+          "initial_cities": 5,
+          "final_cities": 7,
+          "endgame_window50": {
+            "observed_steps": 11794,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 78,
+            "distinct_cities_transferred": 64,
+            "cities_with_changed_final_owner": 60,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "48e4a51ecf4927020531249f1cdd97488a7fc13a3f97355741426c3bce070dae",
+            "commands.tsv": "c6f909aedd7a859cb76ef3a298f263ca0081e5005260655c2de46e47af8618af",
+            "country-turns.tsv": "5b9126fd66d845712167980eba48c3c178615737cc6b34c1d0bb046845549362",
+            "endgame-window50.json": "23efb4d0e838d0f0a0222afd43c5b7a0f15da14c4a4208efbde87e3c1e4a2adf",
+            "endgame.json": "23efb4d0e838d0f0a0222afd43c5b7a0f15da14c4a4208efbde87e3c1e4a2adf",
+            "experience-metrics.json": "306b1aa506a23e11ec54335134649bc1b732f45fe140c800dc9e75f9425c3aeb",
+            "experiment.tsv": "7fbcc0548b3a968a34e46fa789de11b13f8181581b58ef385f8e3060181891aa",
+            "final.ew4save": "d078184b38ccdcae3e63365819d69a609590372eefbb47e0f7ab42cb7640ebff",
+            "initial.ew4save": "1d0f480a1c72b1948dec1c1c8e0d6e52255c124482db773612128340bfdb959e",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "d6e214be05fbb359e98beff82c44ea313ef4df66f5657e9c56a504f6d5c66a3d",
+            "steps.txt": "18cc284cecae6d25665b67c094e15f7d2ada2a3c73400bacd809ef241f12ccb9",
+            "theater-metrics.tsv": "6b670f1ad2e0222106a85a98cdebc5e831bd1ec37bb40cfedca0fadcbbaad9f8",
+            "timing.tsv": "9bc63b5653d0b672921ed1b2db24049aeeea261e6ba7b6113f2704f3f08ae1bc"
+          }
+        },
+        "25-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11600,
+          "initial_cities": 9,
+          "final_cities": 10,
+          "endgame_window50": {
+            "observed_steps": 11600,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 62,
+            "distinct_cities_transferred": 51,
+            "cities_with_changed_final_owner": 49,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "4ff3b810f3ee020a3247a1b60e6d3f657dbbd23916c5fa495f2b4c01a56b24a8",
+            "commands.tsv": "198999376c7ad31f924e88611942dd437d7c8eda542a7ca474a20f2d06702170",
+            "country-turns.tsv": "5b3198d95a2e13e6547c2dc0e586a0528a04a7ce500233878317652d96e82b44",
+            "endgame-window50.json": "dd6aa76d27cd1abf9f1592ad4ab98580e6f88aaedbaba7491a43a4a9c201262d",
+            "endgame.json": "dd6aa76d27cd1abf9f1592ad4ab98580e6f88aaedbaba7491a43a4a9c201262d",
+            "experience-metrics.json": "95a78ca8acce3d01fe47250d241187e310e61b65e32ec8f3e121eeb0bfbc6dcc",
+            "experiment.tsv": "f0bf64368c9f348cc6db954ad69296006307cfe1f49a6e55d59c049b4fe90e5e",
+            "final.ew4save": "27e2c22f2e9e06d655a65a657395b7aedc9989fb6fe4172fe82cfd3a9d31a3f4",
+            "initial.ew4save": "4b8b6247487bf7977cd8b6d194d1c0dbf439c658a0bc2f4e60d3bc72f9301899",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "4d3dd4954f9431b468adc67f6a0f7e9216e3771b3a19e1ce887242fd27aee98a",
+            "steps.txt": "09f63d8d29151bdeaf77b17d6de3700f9b01ddd1cb2b07f5cb7718663e77a71d",
+            "theater-metrics.tsv": "882e43ff7c28f6230d27f01ce2949c8ae9083af6ea0f19d632eb4246cfd77bfd",
+            "timing.tsv": "729d76cec7284df82e1af2a75070db54122e41760fd66e830f24d102ceb84f4a"
+          }
+        },
+        "26-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11786,
+          "initial_cities": 6,
+          "final_cities": 6,
+          "endgame_window50": {
+            "observed_steps": 11786,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 66,
+            "distinct_cities_transferred": 55,
+            "cities_with_changed_final_owner": 51,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "8301cc3ef87443fccc9940cccbf595b1c7bebd18e11ae2f4b7a95f16d3ebe217",
+            "commands.tsv": "e88a71489ba774044fad345adbb112a41d4c33b17ca1c8ec2a373858db2ba923",
+            "country-turns.tsv": "1511a514f41a659311b845d7d8a74c42a047bf64b382e2d31fb29d91dbcdf9fc",
+            "endgame-window50.json": "bccc424c00f57716dc50c5e9cc2dbc8ea43ba88b9dbd68104207c7684a1b5272",
+            "endgame.json": "bccc424c00f57716dc50c5e9cc2dbc8ea43ba88b9dbd68104207c7684a1b5272",
+            "experience-metrics.json": "372d364f2fc57aa0bed4e977e3878c234eb3bb8d935be85b725a36eac4fe0e7e",
+            "experiment.tsv": "7c1445bd326b38b4280231726a6632e479e3d90c481ddd0fe8090dbd8f8c166e",
+            "final.ew4save": "13d28eda34df4df1808074313416c32276897a9099a90f87ddf6e3080ab8dac9",
+            "initial.ew4save": "5cfd5711bae2547612cee836dea7cd515f1590a95fce75307706b757227cac40",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "b440b6409992897e0ee7085241d99c576ba3bee61ba0f84f9d1f56cc506901c8",
+            "steps.txt": "d621085480304ec418e6b0ff76f4fc4b3a3d2341d96ceffb5decd704f61876e3",
+            "theater-metrics.tsv": "86687e4641baeb0867a21d45d15c7d5202785cae3bec584aafec5c4713b3dab9",
+            "timing.tsv": "6eadef525afabfdf5e5118da981a24a6f3e2f9ca8de28fa1d11f96817208bb37"
+          }
+        },
+        "27-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11954,
+          "initial_cities": 5,
+          "final_cities": 6,
+          "endgame_window50": {
+            "observed_steps": 11954,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 68,
+            "distinct_cities_transferred": 54,
+            "cities_with_changed_final_owner": 50,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "16dfb15eb9308465e0171dad8519740027db693c260c72f668175da5766e760e",
+            "commands.tsv": "1fd14ebaf9a683fe86bd71bc18c2e3e35f062a87f9e169cc11e2d0ace7dad086",
+            "country-turns.tsv": "30ec53c24bd0d30aea0a4db5affb87e7bcc735c78aeac63769a5c001a7cf00f5",
+            "endgame-window50.json": "f81923187c5289766d5c1c6b0dfcc15b429261021eeacd1c0f7ab40018b295dc",
+            "endgame.json": "f81923187c5289766d5c1c6b0dfcc15b429261021eeacd1c0f7ab40018b295dc",
+            "experience-metrics.json": "b7e58349d34cd0f758bf207fd815d70eda0737617b942678c24dabb329f1fbc6",
+            "experiment.tsv": "d1b551da3a116c8d1570dcfdfba354da3c014b5b5c4ee759863dc94eec32b593",
+            "final.ew4save": "c1dfffeeb922d54fcb0af69bbb099eeb6428d6a2908fc8d39e80aa55ac9a8887",
+            "initial.ew4save": "beeb2d47a9ad9770dd0afc583fcc970132be1dcc0f90380d8c005fa30ccf15c1",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "737eec8d0a5c3999ebb6ad0b74517a880e390cf30f594a26026d2d848a5431d7",
+            "steps.txt": "8740e3408c6d9d138c77c12c8b00b3b9020e2c0f4eb7010b20376470a9780bd7",
+            "theater-metrics.tsv": "ea1ca72e6fd29d50f8f630d1e8c025d22a7b3c4005a788467b8d1856a8459c12",
+            "timing.tsv": "49359019f39920aa04ae1830b1a1606a3ea385beb02a348a0628dbc778567d43"
+          }
+        },
+        "28-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11721,
+          "initial_cities": 7,
+          "final_cities": 10,
+          "endgame_window50": {
+            "observed_steps": 11721,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 80,
+            "distinct_cities_transferred": 64,
+            "cities_with_changed_final_owner": 62,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "545d864f8480e227c41a4c7d1487537f29795462270aa20cc1a52564da6ae352",
+            "commands.tsv": "5be980a810acf60668f1e51b4ed1f3c1c5f4d20f8bd457463806701a866a753f",
+            "country-turns.tsv": "e1bb0a3f7f9812f4d26c8e6142ed4fc4104e188b84d843cb5377deeda7170d36",
+            "endgame-window50.json": "a38d14f45eecc1334882accc885e0bcfcd2fd8ec7d13d40d297ad5c12bd0bb9f",
+            "endgame.json": "a38d14f45eecc1334882accc885e0bcfcd2fd8ec7d13d40d297ad5c12bd0bb9f",
+            "experience-metrics.json": "999a3cdccf32b7b10f2fc02ab8294ccf89b474124979b86cf131d23781bd6d20",
+            "experiment.tsv": "051ecda26f4c7e1a216bc47301c46c5b4e385232bd28242c96c7b249faa93e45",
+            "final.ew4save": "5a8596bedfe3d69e57c75ac721759b5dcd198d0608aee075f7acb44dfdf4a8b0",
+            "initial.ew4save": "89682faa3a9ad05ab998dc79a88dd933eb6cc2932cffbea9cecb293f707e1206",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "f387453ca7636482af0524cb9f53c43aebe5cca77cb7d06b015c778636960963",
+            "steps.txt": "74b8a5e3260cb3d395c197d235839df626b58ded7e20e8b2ff30a90e449fa690",
+            "theater-metrics.tsv": "8d92f0c6c3aed609795533694d7da36986be903de786cf09d363fe69f3be08de",
+            "timing.tsv": "c8a1b30c519165fd1c4dd6caf8b10c8f1b18dfe2098c8d6f4aa4cf1ab743d2f2"
+          }
+        },
+        "29-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11743,
+          "initial_cities": 6,
+          "final_cities": 7,
+          "endgame_window50": {
+            "observed_steps": 11743,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 79,
+            "distinct_cities_transferred": 63,
+            "cities_with_changed_final_owner": 59,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "2948599293d4461bb14eddda47c103ee644d3b960faeff86db4000844ca31c7e",
+            "commands.tsv": "e77b40b8938e02d7426633e09c64a9e3f243a38dbe76926cb980c015c48a8238",
+            "country-turns.tsv": "831b1ea194be1fd67f374200f01287dd22c2366a5f0652a20356734104744d93",
+            "endgame-window50.json": "6b55dc69ed9014eaf11f5355d5a912bccfe66b8362b0b63bfd01b120c7a57b78",
+            "endgame.json": "6b55dc69ed9014eaf11f5355d5a912bccfe66b8362b0b63bfd01b120c7a57b78",
+            "experience-metrics.json": "3d4d71141ada1f840ddc6ef5c774386c7c20501ff8507568b50602c9fe3a262b",
+            "experiment.tsv": "aea1e8e7261e1755dd00b0ed98b24759614a2b3ccd7dffa71f70b84b5b2283ea",
+            "final.ew4save": "f6e3c8557a9e6378af5099fe4a8b2109aeb9a141689cc53f851274b0d1c12a24",
+            "initial.ew4save": "9fd732098f24de25ee9d5a7d62a0a2cc4d662e23487d3802e0d2dd985971a50d",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "966e1ea62160e45c9a9e2ea1fd5d54962c1cd13ccdcdbcb9eb3e93093d8ec898",
+            "steps.txt": "495706bf31eeb432457cbea602b134371ccbd256dfce60a3bd513e1544fbbbcf",
+            "theater-metrics.tsv": "e0d69b8f575274d2f7074583e4b4d98d65cd9d0ef774f6cef06ec5fe14fa8302",
+            "timing.tsv": "bfa1e2e7c6fdab1f7ba16dcfd56db8b048eff8abac97454d8cd07c872d63dc85"
+          }
+        },
+        "30-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11791,
+          "initial_cities": 8,
+          "final_cities": 8,
+          "endgame_window50": {
+            "observed_steps": 11791,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 69,
+            "distinct_cities_transferred": 58,
+            "cities_with_changed_final_owner": 53,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "be59446730a57bc26b9dc049562e88fbde73006302c0366aebcacf45dbeae11b",
+            "commands.tsv": "802a58ddfa4308e25a8c8a2afdb52fbb1493cd1c608b3005bcca7444d2ff1f81",
+            "country-turns.tsv": "76718d88586408b7bff10ec7ddb1844dd51164dcc0d93d9b6f5f28d4b1c6e88c",
+            "endgame-window50.json": "14447e498796569926667b3112881a2eb9ac53dd8a7befe031a44c04450a7df3",
+            "endgame.json": "14447e498796569926667b3112881a2eb9ac53dd8a7befe031a44c04450a7df3",
+            "experience-metrics.json": "1989a67034e8c4e38ebc9f615194a3b7e6ee4326f523cee2f4b8c76791fa5a7c",
+            "experiment.tsv": "adf5a5340717f34255935f0aa3f191038ee286f066331dbbdc437e6cb5b24f9f",
+            "final.ew4save": "b1cf24b1d2fe9fdf820faaa087c5492ddf790b906e3f64d0eeb142407e01298d",
+            "initial.ew4save": "338bb9bd2240c2865da953a2b055af7c5446081c2ef98b1f78482253dc8101ec",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "b5a4a7bc956bdbbc6db89f0ad25cfebbf1f2a5006324d94eaa95f0f3fbb52a6a",
+            "steps.txt": "aca9e4171240793f702dab169cd427cfcabdedbe0740367d63521cab9f388880",
+            "theater-metrics.tsv": "ecb4365de9bb351c5e46411266918cbd93716907799caf869fe439ecae86e164",
+            "timing.tsv": "89126875528a32e12fcb64baf9df01a9e5939587570002ee38bba71e86037613"
+          }
+        },
+        "31-1805-enhanced-enhanced": {
+          "round": 13,
+          "result": "observed",
+          "steps": 11716,
+          "initial_cities": 5,
+          "final_cities": 5,
+          "endgame_window50": {
+            "observed_steps": 11716,
+            "first_played_round": 1,
+            "last_played_round": 12,
+            "final_snapshot_round": 13,
+            "countries_holding_cities": 32,
+            "surviving_countries": 32,
+            "city_transfers": 69,
+            "distinct_cities_transferred": 55,
+            "cities_with_changed_final_owner": 50,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "44a6ceaa0ca7312b7c115ccb823f4258e479d4eef022e8556bfd8080d42ca75d",
+            "commands.tsv": "622e990253aa130dc2d30ce1b6d3d16252539044736d3bbd9e7e2df40c8784b6",
+            "country-turns.tsv": "ae7b1732bcc9f7c971028c2656258bdec93d5d644a5de300c0bcaae4d07e3da8",
+            "endgame-window50.json": "7bbc6d464a046a2cce3e31a668d80b3d17a16a4df19099574c72c16982bf5e89",
+            "endgame.json": "7bbc6d464a046a2cce3e31a668d80b3d17a16a4df19099574c72c16982bf5e89",
+            "experience-metrics.json": "b54d8505777c20b7850ed792b0f6a25459fa5769ee01fc33fe1d51640e402d9e",
+            "experiment.tsv": "78c069df04fbbed352a47bce417937c7c723ab00be1295a3af11fa933f28154a",
+            "final.ew4save": "1464a29061f1544065f6c7776fb9871ba06a90b98eebf324e36a6e39236b14b9",
+            "initial.ew4save": "09a81ad102befa75681bcf39aa092c222829023d8ab61fd1c9f8c700f3633d55",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "458eed49f06366157a1e9a49e753cabce2c298bbaadd749440029e0544075f94",
+            "steps.txt": "6a48951f5dbed683755acfc74f521cb087a756616ddbd4c11bad6087793dbef4",
+            "theater-metrics.tsv": "b5018431d1ef697bd69f02dfd60ccfa2c0b9347e508d954c8f0600777ab820ff",
+            "timing.tsv": "b30c9a73106ff47dca0197254903b478c953f2fe7e0b7f66ba3fdff234645ec2"
+          }
+        }
+      }
+    },
+    "continents-60r": {
+      "batch": {
+        "executable_sha256": "07247706be4d17b0aba096ab93b299ec243eda11901ecc54f51c316dbd440135",
+        "catalog_sha256": "7924f0c89492d9445d62d08bf680c44c06ce55a2f7c69e21ccfe58f6a45f0664",
+        "content_id": "ba726e210ceca4c9a63a05f24eefe2c49f1940f5e1c80b9ca3db8ae90d6369fd",
+        "scenario": "world1805-theater.btl",
+        "scenario_sha256": "567d4dd71a561bf2cf1f1d8b9d8f89ffb19cdc21538b1d61f3bf010ba50db3f9",
+        "map_id": 3205,
+        "scenario_format": 2,
+        "map_sha256": "c608fcf94d345baa990706e0ebb3df7fc7790f1e07c96e1f6a1b18358eb020c5",
+        "opening_sha256_by_seat": {
+          "0": "567d4dd71a561bf2cf1f1d8b9d8f89ffb19cdc21538b1d61f3bf010ba50db3f9",
+          "1": "b722dc37978bc9da76eed783c38c3c21f13daf1edd878442095514462c02bd24",
+          "4": "d860b4b6b803674dc45d7ad107b1ae0f148a92df2aadb0444fc5500fea5d3500",
+          "5": "ea93e8625ac7a9385da0abc80fefe9f28f01d2eb9cfff216ca444a33296914b8",
+          "7": "d33a8e5026f8130060e4f82a9a811e711729f52e2be8bc8cdb5943cc10ebe96e",
+          "8": "145c6cfbd4b1c33c33a8a58c0b13005f68788d78d5b2434cd8eec00ceb31817d",
+          "9": "2c816a66144d5d5ad4734f9a783a54877fd8b94f00c5aee291f4299a3bb299b0",
+          "11": "572cc2e47bfe44c062d780f276941a6fa92321bf01602ecdf6575520b36193c0",
+          "12": "0e4aaeadc51ed0e145a6e93c7bf43f82967d077757244032296273b207c772a2",
+          "18": "a119bab89aeec78cab18a9960629edfeef169f103a48929858a505474e306c34",
+          "20": "d8bd25210000531780faf93bf1b45a013fd46239ec9182bf8e08527580fb9a9c",
+          "27": "22f42a84e848f10f16f204405531328414a917cd46815db24f4254e57e30c2d8"
+        },
+        "combat_rules": "steady",
+        "victory": "domination",
+        "seats": [
+          0,
+          1,
+          4,
+          5,
+          7,
+          8,
+          9,
+          11,
+          12,
+          18,
+          20,
+          27
+        ],
+        "seeds": [
+          1805
+        ],
+        "policies": [
+          "enhanced:enhanced"
+        ],
+        "trials": [
+          "standard"
+        ],
+        "rounds": 60
+      },
+      "batch_sha256": "8c2b33834ebdf928f06ca0594a2efe9df508ba1a577b84f242b7b770c0405dd3",
+      "summary_sha256": "6ea497d8bb5827e06239bff17cfaea33205f700ef510b35423cc862027960113",
+      "case_results": {
+        "00-1805-enhanced-enhanced": {
+          "round": 61,
+          "result": "observed",
+          "steps": 120091,
+          "initial_cities": 27,
+          "final_cities": 31,
+          "endgame_window50": {
+            "observed_steps": 120091,
+            "first_played_round": 11,
+            "last_played_round": 60,
+            "final_snapshot_round": 61,
+            "countries_holding_cities": 29,
+            "surviving_countries": 30,
+            "city_transfers": 415,
+            "distinct_cities_transferred": 173,
+            "cities_with_changed_final_owner": 141,
+            "countries_with_troops_but_no_cities": [
+              {
+                "country": "bav",
+                "seat": 14,
+                "units": 3,
+                "ports": 0,
+                "gold": 365,
+                "food": 0,
+                "marches": 84,
+                "attacks": 29
+              }
+            ],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "65175310825187ee0bb62dc16da337d6c23c9780eba029b587bac99d5572ef7c",
+            "commands.tsv": "fc3c318479da2b363c6630bbce3a97771d24cd1e9487a05cf255cf5b30c81976",
+            "country-turns.tsv": "8162fcfba53bb701e3192fb81629cd6cb624d148b1b66b761d024efd10f6ab9f",
+            "endgame-window50.json": "d17e86f27eb4926a1b1727319425ee691429a9e822f9eb4c7a60217e0c234980",
+            "endgame.json": "d17e86f27eb4926a1b1727319425ee691429a9e822f9eb4c7a60217e0c234980",
+            "experience-metrics.json": "48028f4875ec3e2c9a9f88a673f086b845a1711b84ceb6b07e019e8a5e909931",
+            "experiment.tsv": "ac994efb7bd9efde874a4246817260e2829e90783dad2b4b675e2fdc273c6b36",
+            "final.ew4save": "1c1445e30977e1fe388d0a8ad7a8fa4fca9c317f544325b47c07081c40e9f8cf",
+            "initial.ew4save": "ad82cacea98e2ad8dcb3206174e4afb753a872fec59d607b77e1e65285772bb1",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "d7d6cfcd53cde3ec1f9483ea6a07b8675701460732a49c6aae260b3953559459",
+            "steps.txt": "65b17220f723b920614aadf861b11706085cccb39d91a794865630d0685ab8d2",
+            "theater-metrics.tsv": "782d1889a40086a71d9a377d9b83476dd94b8469ce2a3bbc94dd6e2041dc2878",
+            "timing.tsv": "7fff25279a7e8899e76f76fb5a7091241aaa045218a180bf426a5a71cd72f3f2"
+          }
+        },
+        "01-1805-enhanced-enhanced": {
+          "round": 61,
+          "result": "observed",
+          "steps": 123131,
+          "initial_cities": 34,
+          "final_cities": 16,
+          "endgame_window50": {
+            "observed_steps": 123131,
+            "first_played_round": 11,
+            "last_played_round": 60,
+            "final_snapshot_round": 61,
+            "countries_holding_cities": 31,
+            "surviving_countries": 31,
+            "city_transfers": 366,
+            "distinct_cities_transferred": 174,
+            "cities_with_changed_final_owner": 150,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "3f53d66e85d8499c943cd02b4b6b0b333b3f23974c060fe912e547ac9ebd8841",
+            "commands.tsv": "e794c07e137a517fb7946065e61e666415ca2b439034c9a471a9e2bb943f4732",
+            "country-turns.tsv": "5a53bf1ba518627ee1200f5cc95988aa28f1de0822faa2d1a6679ab655788e24",
+            "endgame-window50.json": "009dbfdbf780f9e74dd64cec36c021219efa740981ac6976194c25893bbe6633",
+            "endgame.json": "009dbfdbf780f9e74dd64cec36c021219efa740981ac6976194c25893bbe6633",
+            "experience-metrics.json": "4245b58823e14c713d593c261450f125e4297220375d12907c30dfa99904abca",
+            "experiment.tsv": "db4ef8939eb2ffd25d816934ea109ee02be76ce42f5fc8e96363534922aa75db",
+            "final.ew4save": "8eaa334035d2d2f495694cdce8b0f15c130ab2734f9ce291fdc96cc2c6f5d00b",
+            "initial.ew4save": "821a4238e3671b8ad17a5966f6763e7bf28c428d4f41e998080eb4c3495a48bd",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "1780792000ac8c4228c269e0c6c7586e1b52f7b748e847b2da6100d5566b405f",
+            "steps.txt": "972b60d13b046255456005cf56faea25d1f353d759026392f2fc741f67649cc4",
+            "theater-metrics.tsv": "3b96f2aee03c45f33bed4931960dffa51f152477fd04999049e5eaa290754bd0",
+            "timing.tsv": "1f56d684e89813187e3f46a5788b17f677ce535cae037d2684d37e9e613b378c"
+          }
+        },
+        "04-1805-enhanced-enhanced": {
+          "round": 61,
+          "result": "observed",
+          "steps": 124514,
+          "initial_cities": 31,
+          "final_cities": 48,
+          "endgame_window50": {
+            "observed_steps": 124514,
+            "first_played_round": 11,
+            "last_played_round": 60,
+            "final_snapshot_round": 61,
+            "countries_holding_cities": 30,
+            "surviving_countries": 30,
+            "city_transfers": 385,
+            "distinct_cities_transferred": 180,
+            "cities_with_changed_final_owner": 161,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "d0436a6429b29a64512527183fcb84028a2516ba93029aca1bc9631e62ace401",
+            "commands.tsv": "81ef56fca1bd51cad12ee4b2a217c556b114a0535b862f126b619c4a0ad1b7ba",
+            "country-turns.tsv": "759664f20a9f37cd2309a4e146f988db7d4c93f5e40986f66dd62eb03ef494b1",
+            "endgame-window50.json": "3be170339863d74a3763ad0ae2c5ef1f67a96f63955f80766427ec0ee8ca356e",
+            "endgame.json": "3be170339863d74a3763ad0ae2c5ef1f67a96f63955f80766427ec0ee8ca356e",
+            "experience-metrics.json": "3a1f5eb115c33aac47c097d5b07c6f4f7f59e21e137c67279337fbac79098d8c",
+            "experiment.tsv": "4b85f789b9a164dd8a082098a9c68e5b440293d2174acffbdb4c00473b151cf7",
+            "final.ew4save": "3baf3ac07f250c300bcb4b27de4755d088dd9e9a1afa41a0b9122f952f1327fa",
+            "initial.ew4save": "7419ddd9572b62cc62717cc935926fe0e6969b76d8e07687668c0bcfe440a6be",
+            "isolated-forces.tsv": "62162a9a3f1505512587e05bdf9deccca39323c80637a20d7a59ff28dc71f23c",
+            "rounds.tsv": "f1c025a39d906b17139234f008707532f89078f703b18d8a6eeaa05fa866b246",
+            "steps.txt": "6abfc2b021d0c9eb8484a0ba0b47f8ffb830645620c3de6f13f6f85427d05d36",
+            "theater-metrics.tsv": "9d4741ec569da016f5d9dbf2805e7f222fe3c447e4152d67238af98992723622",
+            "timing.tsv": "982c6928a71746486c6e9365d2e86b093c78c15d6153b61306cf3dda022f44b9"
+          }
+        },
+        "05-1805-enhanced-enhanced": {
+          "round": 61,
+          "result": "observed",
+          "steps": 129078,
+          "initial_cities": 10,
+          "final_cities": 43,
+          "endgame_window50": {
+            "observed_steps": 129078,
+            "first_played_round": 11,
+            "last_played_round": 60,
+            "final_snapshot_round": 61,
+            "countries_holding_cities": 30,
+            "surviving_countries": 30,
+            "city_transfers": 310,
+            "distinct_cities_transferred": 150,
+            "cities_with_changed_final_owner": 134,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "1525721b06da659c8f2d2caa5c7b47600c1218c39a3776ac71ec0e73259dcef6",
+            "commands.tsv": "11e291bc01babc8b30c7266b658667cf20915c84ceb139418ffc6ff8453d4d1a",
+            "country-turns.tsv": "c60b818f1eea4b61b434ee010fc290cfb965ae4f95e9edabd9049514c6cb4d70",
+            "endgame-window50.json": "38ccc25e3a36a3b5336b11fa8ea26263a8bbce7477ce66f9120ca21e06f24210",
+            "endgame.json": "38ccc25e3a36a3b5336b11fa8ea26263a8bbce7477ce66f9120ca21e06f24210",
+            "experience-metrics.json": "e785813e801024159a829547582d2146cf526c0b86090dfdfa34475359f7990a",
+            "experiment.tsv": "e3c88df971da04972d5b9c87620abe35ed74aee0a9e597d0365471eaab264e43",
+            "final.ew4save": "d917bd48694ec58ef18a34c4e58cf249ea419255662a9e5afa3fe2a452613276",
+            "initial.ew4save": "0b30bdc4a1f51958b856c3dbcff1025bd75ce2518e829c48b1547e02d91352d3",
+            "isolated-forces.tsv": "2c1a03352fd17c17ef76b6322d12837a107a1d7f63b95ff3ccf9668b94f756ff",
+            "rounds.tsv": "e1d76890de43111637b269f6a80984ec03fb9eea2b1c0fbc78e0e7397ea5e4e6",
+            "steps.txt": "dce8db453b6d6e896682df4261a401c031e3530a6e90a09573b2ed0fa7030074",
+            "theater-metrics.tsv": "a2ac1aec9cbfeaf620377520d7b38e5b60ef12d42efc64392cd4028ffd65620e",
+            "timing.tsv": "272a3e386e38efd0ee6dc5e9797fee8fd4c0f7ac1f0907a5fdb233e19af8e1fe"
+          }
+        },
+        "07-1805-enhanced-enhanced": {
+          "round": 51,
+          "result": "lost",
+          "steps": 100134,
+          "initial_cities": 30,
+          "final_cities": 0,
+          "endgame_window50": {
+            "observed_steps": 100134,
+            "first_played_round": 2,
+            "last_played_round": 51,
+            "final_snapshot_round": 51,
+            "countries_holding_cities": 29,
+            "surviving_countries": 29,
+            "city_transfers": 353,
+            "distinct_cities_transferred": 187,
+            "cities_with_changed_final_owner": 174,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": false
+          },
+          "sha256": {
+            "cities.tsv": "2448de0f775c386c2ff4c67e7616a28bb6dd908f51c1f6dd27c5a72c04875917",
+            "commands.tsv": "015f7467f3d07a56701b418546cc7e17704c9b295b3520c3e72901ada3b25ab7",
+            "country-turns.tsv": "d3909833db4858e944777c2977141c1934f0cae0af10a2a564bd25c002a85163",
+            "endgame-window50.json": "52ac03aaa1e5d3c336cbc26c6def85b702ee8f21aef1e9348ccce4c56c692a1f",
+            "endgame.json": "52ac03aaa1e5d3c336cbc26c6def85b702ee8f21aef1e9348ccce4c56c692a1f",
+            "experience-metrics.json": "0d9144a808cf73d94b46343e458c673ba135b5619ad23f9a223c8058741ac222",
+            "experiment.tsv": "363c2cbaefe2b6a96d685a19522de51a852dd185fc282793f90cfc1273f8bf63",
+            "final.ew4save": "44341f3aef1ea73d810d9f5e7bd7adf37aa3c1e4b891196d599edf3133e80b7b",
+            "initial.ew4save": "d08d8598d7d89ed5e42e6073a90dc5fafcf953c0511ed822aba2322cbdd190a6",
+            "isolated-forces.tsv": "3974678bb8e42769d376c1f75cb32a5e1cd6ca81f292f1f4c1f60a1a3f492996",
+            "rounds.tsv": "a4934e19424de49abf25269cb9d36c1d4733fcf3581738ef55bf1eda22652e30",
+            "steps.txt": "657a2ff67ae5799747365da53d1e485af70581ff78ab2e0b9dfc1b2070752f30",
+            "theater-metrics.tsv": "9b4ce06c2de481de25ddef6f470f8a5af5ef119ee6d051174561c8dc7e64c157",
+            "timing.tsv": "73af4fee608067e96d54585837b4596cfcf550d6243a239f08774946f578462b"
+          }
+        },
+        "08-1805-enhanced-enhanced": {
+          "round": 61,
+          "result": "observed",
+          "steps": 127891,
+          "initial_cities": 14,
+          "final_cities": 14,
+          "endgame_window50": {
+            "observed_steps": 127891,
+            "first_played_round": 11,
+            "last_played_round": 60,
+            "final_snapshot_round": 61,
+            "countries_holding_cities": 30,
+            "surviving_countries": 30,
+            "city_transfers": 408,
+            "distinct_cities_transferred": 194,
+            "cities_with_changed_final_owner": 167,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "3c8b54c84bc6dbb94bdcbf003e6be9653dddb9e3b6cbca32d72d560a4eb4834d",
+            "commands.tsv": "583837e2ba61a2b0991a02ee3d1e40c1fa0b4aa3701fbe874f227cbebf705507",
+            "country-turns.tsv": "fb0faf8375f112e0d41fda57a184a0ade70f78734425555a6751e40c297d3e92",
+            "endgame-window50.json": "9cd793b1dc4eaf1fc7976844286a388c39967a2db9957e4f042c658d6fd92617",
+            "endgame.json": "9cd793b1dc4eaf1fc7976844286a388c39967a2db9957e4f042c658d6fd92617",
+            "experience-metrics.json": "c2aba139fe1361a886dd139b24bdec7cb5fd977b831d9a2abea7da1a1ffde5ea",
+            "experiment.tsv": "ac59cf5e6603f21ebe3a8629da0f0242d2899b5949aa4f52d357aae92870a514",
+            "final.ew4save": "f26778763322106f70e0fabca4940de091f4384787a45bb6d6fd932e22aa5307",
+            "initial.ew4save": "ce590f1ca78944b8a3b06b2fa21139521b287b9463201a101e5e17f34cb392ec",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "ba4a31dfe28ddb395acea0a58ed771867a6f66167961dc36cf1dc9ed16e035f0",
+            "steps.txt": "f99147334b80ec352a94c63a1f98e49556700ba70ca475c4a5a17c82fe51f4ca",
+            "theater-metrics.tsv": "c992583948dfbcc6b193f95ef2c2b0e43f40ff2752848b38c027f64074af0fa3",
+            "timing.tsv": "7b0234fa61cdf7ca99eaa9fbd9ddf6e9045f27f057f054612e0770b91dc6152b"
+          }
+        },
+        "09-1805-enhanced-enhanced": {
+          "round": 61,
+          "result": "observed",
+          "steps": 129807,
+          "initial_cities": 13,
+          "final_cities": 9,
+          "endgame_window50": {
+            "observed_steps": 129807,
+            "first_played_round": 11,
+            "last_played_round": 60,
+            "final_snapshot_round": 61,
+            "countries_holding_cities": 30,
+            "surviving_countries": 30,
+            "city_transfers": 318,
+            "distinct_cities_transferred": 147,
+            "cities_with_changed_final_owner": 134,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "ef5eca8cb00aeb7b3628b527d886417fcc3a3ff19a5efca2d5af98bb5878c374",
+            "commands.tsv": "893d88c3f009a43b71224a42bf4e36a3a34008dd6931b264973810cc12093ccc",
+            "country-turns.tsv": "1a5df8ece2b010bfad93670f6690ec8bbdaa4e0fad97645213f2bc2715bed550",
+            "endgame-window50.json": "e888b0d76c7c8f84dd50c2400681b61c59ba209d2f91e5ab42f80201e5fab2f1",
+            "endgame.json": "e888b0d76c7c8f84dd50c2400681b61c59ba209d2f91e5ab42f80201e5fab2f1",
+            "experience-metrics.json": "4b9339f1660648f8fe3dcb424a63ebdc81fdc0eba6e42dce88803ec71b061e9f",
+            "experiment.tsv": "79ebb94fc3ffb3eded739ba83b7a4d085712ae8ade732c583e74c9660e5e9d8a",
+            "final.ew4save": "f4b0a59b9c9f04d0e795875f8571956c96030ee5aeafda04303c332d64b03e73",
+            "initial.ew4save": "8fc47c370f24ca7eec7a56ec9e345f031bbab84147926367d42a915cce3e2a43",
+            "isolated-forces.tsv": "52e5b5b6c8e0308b3bc44c9a9d2f284f8ec3881e1597f69dd7ebb5012825279f",
+            "rounds.tsv": "4f58415f906102289bb21b63e6cb808a3aecea9e3b139fbf076bb0ee5e308f78",
+            "steps.txt": "7e5a32ad22d056d0883fb6a7f5aeb3c47dba6bc39f6ee84906ff5dfc171ab30b",
+            "theater-metrics.tsv": "06ba187cda45fc1fc597cba04a8a770006d31949360541c526cda9f8ad0ef2da",
+            "timing.tsv": "0ed876730ab7d148447f190bd4e4e704105d8f3985ae7195f0634d2825afbe9f"
+          }
+        },
+        "11-1805-enhanced-enhanced": {
+          "round": 61,
+          "result": "observed",
+          "steps": 138018,
+          "initial_cities": 45,
+          "final_cities": 28,
+          "endgame_window50": {
+            "observed_steps": 138018,
+            "first_played_round": 11,
+            "last_played_round": 60,
+            "final_snapshot_round": 61,
+            "countries_holding_cities": 31,
+            "surviving_countries": 32,
+            "city_transfers": 375,
+            "distinct_cities_transferred": 172,
+            "cities_with_changed_final_owner": 157,
+            "countries_with_troops_but_no_cities": [
+              {
+                "country": "pru",
+                "seat": 6,
+                "units": 3,
+                "ports": 0,
+                "gold": 3452,
+                "food": 0,
+                "marches": 268,
+                "attacks": 78
+              }
+            ],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "4d65ed6547ad67d0b51b096bb4fbd7bfba2b2f177c91120e5a0fe605da5cbf1d",
+            "commands.tsv": "15670ee33bbd3aafdeef12fe6e4939f4cc159adfb6d9aed7ba2e25b04880e174",
+            "country-turns.tsv": "4b6e36fab75e7f09a6a82b99afa8edae833fe400b0a076e7f787a29b2ae86c21",
+            "endgame-window50.json": "a49b4e4aa9b2c36e8357c8985d4335b35462c78fa57024ba5f609afa534b7673",
+            "endgame.json": "a49b4e4aa9b2c36e8357c8985d4335b35462c78fa57024ba5f609afa534b7673",
+            "experience-metrics.json": "29904f176f009142ec8fd6072ace3278361eef25132fec9d8efeae81c935d503",
+            "experiment.tsv": "3cfb8fedf16ca13cf90431f6e60932978cc899ca5e4ddf013da5cf265216a207",
+            "final.ew4save": "c89ce03c59d709b26b519a9baa3f6ea832e8b42687d4ea0e9f5de242dbe574fb",
+            "initial.ew4save": "00d73963a5ab704f3527f1095c2c8a1a2b7d1f32fbd3532f6bd8a4f23d2f6f69",
+            "isolated-forces.tsv": "57be106f1fc421d1058fbc7e24892ef7f6fb320eebbad1543be778c391ea4cd5",
+            "rounds.tsv": "b4012e0dac5e54258b1be02616452dd41517acab7e2daa939db5fa991e3f5a9f",
+            "steps.txt": "6916e9b48b9c4301313f093737ee3fad201cdddef30cebe752cd065642c862ec",
+            "theater-metrics.tsv": "43579cc7d2e5e775d45d4d96c3d2c3706f0ab41335006820bb7fd2a9d74ba917",
+            "timing.tsv": "8375bde11ca5a38122959d07592e5a0ee8866ded64334dbd710bef59eefe37e6"
+          }
+        },
+        "12-1805-enhanced-enhanced": {
+          "round": 31,
+          "result": "lost",
+          "steps": 47934,
+          "initial_cities": 8,
+          "final_cities": 0,
+          "endgame_window50": {
+            "observed_steps": 47934,
+            "first_played_round": 1,
+            "last_played_round": 31,
+            "final_snapshot_round": 31,
+            "countries_holding_cities": 26,
+            "surviving_countries": 27,
+            "city_transfers": 260,
+            "distinct_cities_transferred": 155,
+            "cities_with_changed_final_owner": 146,
+            "countries_with_troops_but_no_cities": [
+              {
+                "country": "pru",
+                "seat": 6,
+                "units": 5,
+                "ports": 0,
+                "gold": 87,
+                "food": 32,
+                "marches": 169,
+                "attacks": 86
+              }
+            ],
+            "player_won": false
+          },
+          "sha256": {
+            "cities.tsv": "13487b1055fd0e6b24c9fcba827634a61967703ab412ff87a2b7464fdcf22060",
+            "commands.tsv": "1a20c26e3795acf29af2067b6979d16e929819f2efdfc9d29a232a51c6242e2e",
+            "country-turns.tsv": "ab6c357e4e2f3971b9d466e6eb897e1653541dcaa5cc8bd4500d4e23762f2b19",
+            "endgame-window50.json": "ff1c1f2b4bed46783a4a127a8cf76c4523d4a35b9b097db8584a87e4c21a4cb6",
+            "endgame.json": "ff1c1f2b4bed46783a4a127a8cf76c4523d4a35b9b097db8584a87e4c21a4cb6",
+            "experience-metrics.json": "d6f7172445d68a45cdeef7052146573a4432d89e2c64aa8bd3a1d495bc06031f",
+            "experiment.tsv": "28aa84c6eb8cb27fdcd625dbbb2e6bd6dd58786abfa7132367ec2c74fe13f36c",
+            "final.ew4save": "17ec7e4e216bca55385e47cd40b091f212ead4a7234a3ef2b279a553f85ec150",
+            "initial.ew4save": "b9a432a4469fae124f775e7dc2396f16cabce9abc6549538fa9beae8adab4bb1",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "500c56ca0a33430d3864088821376a2e94f082341c388a65dc8d6dc15534a1c3",
+            "steps.txt": "1b8c4ddbfa8442b76d04e350c59f51a13576906b4f4ecbff9ca35274f21378bd",
+            "theater-metrics.tsv": "0a662a82b809b226e31f0ed11216fd149e40f8acc0513ec34fc874726548560a",
+            "timing.tsv": "abacfcedc6f1a19bc285c2f52c6c2f6b1264e1577fa19627a3eece871a047858"
+          }
+        },
+        "18-1805-enhanced-enhanced": {
+          "round": 61,
+          "result": "observed",
+          "steps": 131664,
+          "initial_cities": 11,
+          "final_cities": 18,
+          "endgame_window50": {
+            "observed_steps": 131664,
+            "first_played_round": 11,
+            "last_played_round": 60,
+            "final_snapshot_round": 61,
+            "countries_holding_cities": 29,
+            "surviving_countries": 29,
+            "city_transfers": 371,
+            "distinct_cities_transferred": 183,
+            "cities_with_changed_final_owner": 158,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "a7259727cead84b51cd31da4c7b832fa789f20a176c4f5b86f7d309f1693a8c8",
+            "commands.tsv": "6ed7be5ab4997e423fb6271b3465ca3034160bcd2bfd54dc24a63b25fd979ff2",
+            "country-turns.tsv": "346847491edd7dea1ad33bd14162529ba39bdb91195fddc1ce71f7c9df83882a",
+            "endgame-window50.json": "00dbe89485706798e993dc1909962c09e70b37c57cbca1504f2b444a3e9740f5",
+            "endgame.json": "00dbe89485706798e993dc1909962c09e70b37c57cbca1504f2b444a3e9740f5",
+            "experience-metrics.json": "b23e44e346f8834e22bbac0b1cced869eef3e3e805bd1c941e9571f7a2dcd19f",
+            "experiment.tsv": "3947d92657cafe33c81b802af07984566be4cfdaf472f704d623bc8ed9bc8d25",
+            "final.ew4save": "61fcb8cc7dbd86ccb7dcbb3d0a0da1dd3aeb5aa3289fffee7dde48e79c88be5d",
+            "initial.ew4save": "4c664e1bd96631d932b5df5dda62d1497d0f94752fca188e1b1186667d56d060",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "3c3bfb73f991ecb5355f80aa94468805a0f659f004a261181c5bf2368cfb1901",
+            "steps.txt": "fd94af8cf33b02c49db0bfbb31856e1a7251d6540086acf0c9d8652b5855d9f5",
+            "theater-metrics.tsv": "94c6c5e93836d59a022187aa691f21f78af680f79526d7b3d6b03ee5cbeba03f",
+            "timing.tsv": "de76e3136d22c389439b3da3e10d5a689e25a7bfe26105c0a0849b8b8436c2d8"
+          }
+        },
+        "20-1805-enhanced-enhanced": {
+          "round": 61,
+          "result": "observed",
+          "steps": 124316,
+          "initial_cities": 18,
+          "final_cities": 1,
+          "endgame_window50": {
+            "observed_steps": 124316,
+            "first_played_round": 11,
+            "last_played_round": 60,
+            "final_snapshot_round": 61,
+            "countries_holding_cities": 30,
+            "surviving_countries": 30,
+            "city_transfers": 476,
+            "distinct_cities_transferred": 182,
+            "cities_with_changed_final_owner": 166,
+            "countries_with_troops_but_no_cities": [],
+            "player_won": null
+          },
+          "sha256": {
+            "cities.tsv": "eed5f9a3819aecd077cbff651392684dcc9f6835ccecd7a0b5c001394caab103",
+            "commands.tsv": "d470babc01fb3408f3659a08f43472d4aa5ebe4f20af0b6dc8bfcc01a35619cf",
+            "country-turns.tsv": "1354de6a2e5671d157159e4bcf3d5eaff8d474ddebcae868a77b08b65f44af21",
+            "endgame-window50.json": "c10a5f8d32115a8ce028e181d313c1e4e873c5c03b1913291f13fa477af700e5",
+            "endgame.json": "c10a5f8d32115a8ce028e181d313c1e4e873c5c03b1913291f13fa477af700e5",
+            "experience-metrics.json": "0a91910270b15feaa0833989fc2b7ef32ce8fdc3e9ac8d16163626e0fabf9e30",
+            "experiment.tsv": "c5cff6f7accef2e0ce395a295f329a715cfe201c7c490ee4fe5a24e7430d8df1",
+            "final.ew4save": "771f2f5028804da051429498fc87012319edd5eb62cc301a34407707698cc5df",
+            "initial.ew4save": "34bad027f8da3106b835b4ced44bf5543b900e257015398cd308e14ab72d04ba",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "0cc975c63cf04bdd459e75f5e38de5b26b674da237ed5c9e1cad7b2b5a5f9d92",
+            "steps.txt": "66d9f9e172b8f8434afe2009fea34ecb37672077f361814baf145254a81a01e6",
+            "theater-metrics.tsv": "b564d10a8b17718b02507945ebecfc0e96a772571fe477f2af60d8c787bd0a42",
+            "timing.tsv": "9d9a0c872dfebf5b588bb5531b8b248f06a3127f9577ae563aaf6a144720891b"
+          }
+        },
+        "27-1805-enhanced-enhanced": {
+          "round": 34,
+          "result": "lost",
+          "steps": 55174,
+          "initial_cities": 5,
+          "final_cities": 0,
+          "endgame_window50": {
+            "observed_steps": 55174,
+            "first_played_round": 1,
+            "last_played_round": 34,
+            "final_snapshot_round": 34,
+            "countries_holding_cities": 29,
+            "surviving_countries": 30,
+            "city_transfers": 225,
+            "distinct_cities_transferred": 136,
+            "cities_with_changed_final_owner": 126,
+            "countries_with_troops_but_no_cities": [
+              {
+                "country": "koi",
+                "seat": 13,
+                "units": 4,
+                "ports": 2,
+                "gold": 39,
+                "food": 87,
+                "marches": 155,
+                "attacks": 133
+              }
+            ],
+            "player_won": false
+          },
+          "sha256": {
+            "cities.tsv": "1738c6c54ba5c72eab4282688552066b2042dbe0d6327e7be26cf5e1758aa240",
+            "commands.tsv": "ebd2bc151f57c3daa32e40be72fbe483c57b9ae56c0c935ed2f7be949d90f7d2",
+            "country-turns.tsv": "d8c0ee111826d6af34cce0f6e74eac49bc24cc07872e75e84b030a3ce60584b6",
+            "endgame-window50.json": "7ac5d79992759c91a1e42224f2fd71a03228efbb5d8d436889e0713a1b5911d1",
+            "endgame.json": "7ac5d79992759c91a1e42224f2fd71a03228efbb5d8d436889e0713a1b5911d1",
+            "experience-metrics.json": "2bf77ce14a99df246f6f60788b3cd66dc109f6e82b40773b79e4a0eda289375e",
+            "experiment.tsv": "088ac8c5d9617e3fc79b99d70e32f98353cb118c1cb5f463a630bd7328e190d9",
+            "final.ew4save": "a2cb6a1ca87ebe49e9505cb263ab5825dff18d31275d760075ee25b0513faaa8",
+            "initial.ew4save": "beeb2d47a9ad9770dd0afc583fcc970132be1dcc0f90380d8c005fa30ccf15c1",
+            "isolated-forces.tsv": "020492075b48d333354b81295ba659abe412d68d52f9d91295c45f491d7eb11f",
+            "rounds.tsv": "09282d274c96bcb03dc7c24151261a7e513a8fc7d3671e61945519c4576eb9ce",
+            "steps.txt": "7c577b115ce04396d5a6e0472d91b6aa256c46d284105630c18895b8e0056763",
+            "theater-metrics.tsv": "6088faa47790585c4afdd7130db8b21349363d8ac05174a8044ad4ee2e0307bf",
+            "timing.tsv": "32cc804f256fea20f10d3f2dccdab4f30161d5e6ecf50fe5fc369779424dfb60"
+          }
+        }
+      }
+    }
+  },
+  "matched_cross_batch_prefixes": [
+    {
+      "case": "00-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "continents-60r",
+      "records": {
+        "commands.tsv": 4493,
+        "cities.tsv": 75,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "01-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "continents-60r",
+      "records": {
+        "commands.tsv": 4401,
+        "cities.tsv": 82,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "04-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "continents-60r",
+      "records": {
+        "commands.tsv": 4510,
+        "cities.tsv": 73,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "05-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "continents-60r",
+      "records": {
+        "commands.tsv": 4533,
+        "cities.tsv": 56,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "07-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "continents-60r",
+      "records": {
+        "commands.tsv": 4458,
+        "cities.tsv": 71,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "08-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "continents-60r",
+      "records": {
+        "commands.tsv": 4398,
+        "cities.tsv": 70,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "09-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "continents-60r",
+      "records": {
+        "commands.tsv": 4472,
+        "cities.tsv": 65,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "11-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "continents-60r",
+      "records": {
+        "commands.tsv": 4444,
+        "cities.tsv": 68,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "12-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "continents-60r",
+      "records": {
+        "commands.tsv": 4427,
+        "cities.tsv": 90,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "18-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "continents-60r",
+      "records": {
+        "commands.tsv": 4437,
+        "cities.tsv": 77,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "20-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "continents-60r",
+      "records": {
+        "commands.tsv": 4252,
+        "cities.tsv": 81,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "27-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "continents-60r",
+      "records": {
+        "commands.tsv": 4478,
+        "cities.tsv": 68,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "00-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "longgame-120r",
+      "records": {
+        "commands.tsv": 4493,
+        "cities.tsv": 75,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "01-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "longgame-120r",
+      "records": {
+        "commands.tsv": 4401,
+        "cities.tsv": 82,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "02-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "longgame-120r",
+      "records": {
+        "commands.tsv": 4533,
+        "cities.tsv": 85,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "31-1805-enhanced-enhanced",
+      "short": "global-32-12r",
+      "long": "longgame-120r",
+      "records": {
+        "commands.tsv": 4318,
+        "cities.tsv": 69,
+        "rounds.tsv": 416
+      }
+    },
+    {
+      "case": "00-1805-enhanced-enhanced",
+      "short": "continents-60r",
+      "long": "longgame-120r",
+      "records": {
+        "commands.tsv": 42300,
+        "cities.tsv": 475,
+        "rounds.tsv": 1952
+      }
+    },
+    {
+      "case": "01-1805-enhanced-enhanced",
+      "short": "continents-60r",
+      "long": "longgame-120r",
+      "records": {
+        "commands.tsv": 40699,
+        "cities.tsv": 432,
+        "rounds.tsv": 1952
+      }
+    }
+  ],
+  "forecast_sample": {
+    "forecasts": 137,
+    "forecasts_with_a_later_order": 125,
+    "linked_orders": 397,
+    "candidate_labels": 104,
+    "dynamic_candidates": 182,
+    "dynamic_candidates_selected": 31,
+    "results_by_ply": {
+      "3_other_order": 199,
+      "2_other_order": 173,
+      "3_held_endpoint": 12,
+      "2_attacked_objective": 4,
+      "2_followed_route": 9
+    }
+  }
+}
