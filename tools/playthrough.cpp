@@ -448,7 +448,7 @@ void profile_world(const runtime::GameState& saved, const CombatDefinitions& def
 }
 
 // Replay committed human commands from the initial save. The enemy planner must
-// independently reproduce each command and both random streams in the final save.
+// independently reproduce each command and all saved random states.
 void replay_observation(const fs::path& assets, content::CombatCatalog& catalog, const fs::path& folder,
                         int before_step, const fs::path& output) {
     const auto pack = text(assets/"content-id.txt");
@@ -524,7 +524,7 @@ void replay_observation(const fs::path& assets, content::CombatCatalog& catalog,
         tools::write_checkpoint(output/"checkpoint.partial",*checkpoint,defs);
         fs::rename(output/"checkpoint.partial",output/"checkpoint.ew4save");
     }
-    std::cout << "Replayed " << total << " steps, complete state and both random streams match\n";
+    std::cout << "Replayed " << total << " steps, complete state and battle, platform and strategy random states match\n";
 }
 } // namespace
 
@@ -1009,7 +1009,7 @@ int main(int argc, char **argv) {
                         "Replay checkpoints have different generations or cameras");
             } else require(after.generation > before.generation,"Expected a newly written resume generation");
             require(before.state == after.state,"World state, pending command or random stream changed on resume");
-            std::cout << "Restored board, resources, theater orders, command queue and both random streams match\n";
+            std::cout << "Restored board, resources, theater orders, command queue and battle, platform and strategy random states match\n";
             return 0;
         }
         if (mode == "compare-world-command") {

@@ -377,6 +377,16 @@ void test_merit_idempotent_honors_and_v21_save() {
     expect(decoded.format_version == current_game_format && current_game_format >= 21,
            "Expected save schema version >= 21");
     expect(decoded.state == s, "v21 save/load roundtrip must match completely");
+    auto different_strategy = decoded.state;
+    (void)different_strategy.strategy_random.next_u64();
+    expect(different_strategy.battle_random.state() == s.battle_random.state() &&
+               different_strategy.platform_random.state() == s.platform_random.state(),
+           "A strategy draw must preserve the battle and platform random states");
+    expect(different_strategy != s, "A strategy-only change must fail complete replay equality");
+    const auto changed = encode_game_save(different_strategy, 1, defs);
+    const auto restored = decode_game_save(changed, s.content_id, defs);
+    expect(restored.state == different_strategy && restored.state != decoded.state,
+           "The independent strategy state must survive a save and reload");
 
     // Negative validation checks: corrupted diplomacy key and duplicate merit fact_key.
     auto bad_key = s;
