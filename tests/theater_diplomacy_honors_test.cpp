@@ -304,7 +304,8 @@ void test_conserved_aid_and_multiround_schedule() {
 }
 
 void test_commander_changes_applied_orders() {
-    const auto defs = make_defs();
+    auto defs = make_defs();
+    defs.construction_avoid[0] = {3, 6, 9, 12, 15, 18, 20};
     struct Position {
         int center_level, east_level, cavalry, east_guard, reserve, enemy_center, enemy_east;
     };
@@ -326,8 +327,28 @@ void test_commander_changes_applied_orders() {
         initialize_theater_diplomacy(s.position, defs, s.battle, s.strategy_random);
         return s;
     };
-    const auto compare_assignment = [&](Position p, auto change, const char* message) {
-        auto before = position(p);
+    const auto first_march = [&](runtime::GameState state, const auto& directives, int source) {
+        const auto identity = state.position.tiles.at(source).unit.value().identity;
+        state.position.countries.at(0).theater_directives = directives;
+        state.position.delegated_turn = true;
+        for (int step = 0; step < 8 && state.turn.current_country == 0; ++step) {
+            auto tick = advance_ai_tick(state.position, defs, state.battle, state.turn, state.headquarters,
+                                        state.ai, state.bounds, state.battle_random, state.platform_random,
+                                        true, AiPolicy::enhanced, &state.strategy_random);
+            if (!tick.action) continue;
+            const auto& command = tick.action->command;
+            if (command.kind != AiCommandKind::move || command.source != source || command.target == source)
+                continue;
+            const auto& arrived = state.position.tiles.at(command.target).unit;
+            expect(arrived && arrived->identity == identity, "Assigned formation must reach the ordered square");
+            return command.target;
+        }
+        throw std::runtime_error("The delegated sector did not march the assigned formation");
+    };
+    const auto compare_assignment = [&](Position p, auto change, int source, int first, int alternative,
+                                        const char* message) {
+        const auto starting = position(p);
+        auto before = starting;
         auto after = before;
         change(*after.position.tiles[34].unit->commander);
         (void)apply_theater_joint_plan(before.position, defs, before.battle, 0);
@@ -335,13 +356,16 @@ void test_commander_changes_applied_orders() {
         const auto& baseline = before.position.countries.at(0).theater_directives;
         const auto& changed = after.position.countries.at(0).theater_directives;
         expect(!baseline.empty() && !changed.empty() && baseline != changed, message);
+        // Only pass the resulting orders downstream. Both tactical boards retain the same commander.
+        expect(first_march(starting, baseline, source) == first &&
+               first_march(starting, changed, source) == alternative, message);
     };
     compare_assignment({3,4,123,220,179,124,262}, [](auto& c){ c.traits->risk_appetite = 2; },
-                       "Changing risk alone must alter applied deployment");
-    compare_assignment({2,3,152,110,199,261,93}, [](auto& c){ c.abilities[2] = 5; },
-                       "Changing artillery command alone must alter applied deployment");
+                       43, 39, 44, "Changing risk alone must alter applied deployment");
+    compare_assignment({3,4,219,132,180,172,166}, [](auto& c){ c.abilities[2] = 5; },
+                       43, 44, 39, "Changing artillery command alone must alter applied deployment");
     compare_assignment({2,3,145,220,143,303,99}, [](auto& c){ c.rank_experience = 2750; },
-                       "Changing experience alone must alter applied deployment");
+                       33, 62, 35, "Changing experience alone must alter applied deployment");
 
     auto peers = position({2,3,145,220,145,303,99});
     auto& second = peers.position.tiles[33].unit;
