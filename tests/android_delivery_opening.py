@@ -13,7 +13,7 @@ from pathlib import Path
 from android_scene_device import SceneDevice
 
 PACKAGE = "org.ew4.rebuild"
-HUD = "第 1 回合 大不列颠 金币 260 工业 115 粮食 400 玩家回合 重点 加的斯 · 敌军控制"
+HUD = "第 1 回合 大不列颠 金币 260 工业 115 粮食 400 玩家回合"
 
 @contextmanager
 def capture_game_log(serial, evidence):
@@ -210,10 +210,12 @@ def play_journey(serial, apk, evidence, supply_journey=False, field_report=False
         (evidence/(country+"-muster.rgb")).write_bytes(sample)
 
     def verify_field(name):
-        wait(HUD)
+        header = wait(HUD, prefix=True)[0]
+        if not header.endswith(" 重点 加的斯 · 敌军控制"):
+            raise RuntimeError(f"British priorities changed: {header}")
         wait("战场地图", prefix=True)
         (evidence / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
-        print(f"{name}: {HUD}", flush=True)
+        print(f"{name}: {header}", flush=True)
 
     SceneDevice(serial).prepare(apk)
     activity = adb("shell", "cmd", "package", "resolve-activity", "--brief", PACKAGE).decode()
