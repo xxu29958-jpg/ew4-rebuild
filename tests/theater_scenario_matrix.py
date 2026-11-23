@@ -310,7 +310,7 @@ def main() -> None:
               expected_error="card 20996 33: Card unavailable to this player")
     port = run_world(
         "s06-hai-port-funded", 31, 1815,
-        "aid 1 31 24 8 2\\nframe funded 20996 20996\\ncard 20996 33\\nframe deployed 20996 20996",
+        "aid 1 31 24 8 2\nframe funded 20996 20996\ncard 20996 33\nframe deployed 20996 20996",
         checkpoint=haiti_opening,
     )
     ships = {r["frame"]: r for r in read_tsv(port / "observations.tsv")}
