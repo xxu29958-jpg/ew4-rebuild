@@ -1,5 +1,26 @@
 # 当前状态
 
+## 2026-11-23 V3.2 战区收口、全图纵深重设计、联合树/外交深化与 20/40 回合闭环验证
+
+在 `feature/theater-delivery-closure` 针对 Owner 实查提出的 4 项审计缺陷完成真实修复与全链路无水分回归（**物理实机尚未实测**，Android 运行验证仅覆盖 `emulator-5608`；原版 EW4 M4 Issue `#3` 仍单独跟踪）：
+
+- **全图纵深重设计（仅作用于 `world1805-theater.btl` / `3205`，`world1805-v3.btl` 逐字节未改）**：
+  - 在 [world_geography.py](../tools/world_geography.py)、[theater_depth_layout.py](../tools/theater_depth_layout.py) 与 [compile_tactical_world.py](../tools/compile_tactical_world.py)（严格限 `if theater:`）落地欧陆与全球多区投影缩放偏移、**25** 座新增战术纵深城池（南锡经度修正为 `5.60` `tile=6576`、奥地利开局由 22 城增至 25 城）、**14** 处非多瑙河渡口/桥梁及 **257** 处聚落坐标重校准。
+  - `1805 -> 3205` 实测变化：`buildings 585->629`、`bridges 12->40`、`river_halfedges 10490->10630`、`settlements 436->460`、`armies=169`；`world1805-v3.btl` SHA-256 保持 `841e96a806c2515f87aa566b6a4808c9cbaa835585edf422257b08e24e178035`，`world1805-theater.btl` SHA-256 `a78e6d0798bb00138d25ff3d13210777eda29e0e515eddc1c7e7a3d28d0321ae`。
+- **联合协调树 3-ply 前向推演与自主外交决策**：
+  - [theater_joint_tree.cpp](../src/rules/theater_joint_tree.cpp) 深化为真实 3-ply 行动—反应—反制状态推演（含 `allied_sector_strength`、`evaluate_abstract_world` / `simulate_friendly_action` 联军合力与多战区预备队守卫，不再退化为静态公式加减）；[theater_diplomacy.cpp](../src/rules/theater_diplomacy.cpp) 实装 AI 自主外交决策；[country_turn.cpp](../src/rules/country_turn.cpp) 等打通国家财政/预备队调度与战区募兵消耗。
+- **跨战区与动态外交 AI 边界修复（消除 40 回合终局拒绝命令）**：
+  - 修复 [ai_combat_forecast.cpp](../src/rules/ai_combat_forecast.cpp)（`ready_support_damage`、`better_opening_shot` 补齐 `commands_unit` 战区归属检查，解决 `endgame-40` 第 28 回合第 40566 步 `8959 -> 8960` 越权替换妹妹战区单位导致的 `"Forecast attack rejected"`）、[ai_tactics.cpp](../src/rules/ai_tactics.cpp)（动态外交模式下改用敌对关系过滤 `move_attack` 目标）与 [ai_garrison.cpp](../src/rules/ai_garrison.cpp)（`assign_city_guard(..., must_arrive_now=true)` 补齐 `commands_unit`），并在 [ai_engagement_test.cpp](../tests/ai_engagement_test.cpp) 新增跨战区先手回归测试；同步修复 [tests/theater_danube_depth.py](../tests/theater_danube_depth.py) 第 3 回合乌尔姆守军已被攻占时的兵力对比断言及 [tests/theater_scenario_matrix.py](../tests/theater_scenario_matrix.py)（奥地利 `S01` 初始 25 城与伦/广 `3205` 坐标）。
+- **主机全量构建、CTest 与 10/10 专题回归**：
+  - `cmake -P cmake/CheckSourceDependencies.cmake` 通过；MSVC `/W4 /WX` 主机全目标重编 0 警告；CTest 全量 **92/92 全部通过**（`97.88s`）；[world_front_replay.py](../tests/world_front_replay.py) **5204 步**完整状态与双随机流复现通过；`suites-final` 全部 **10/10** Python 套件（`theater_command_authority`、`theater_city_industry`、`theater_danube_depth`、`theater_joint_slice`、`theater_map_depth_batch1`、`theater_diplomacy_and_honors`、`theater_map_depth_batch2`、`theater_hegemony_and_presentation`、`theater_map_depth_batch3`、`theater_scenario_matrix`）全部通过。
+- **20/40 回合全图平衡与终局推演（`balance-final`，21/21 局零失败）**：
+  - `austria-theater`（奥地利 `seat=2`，20 回合，4 策略 × 2 种子 `1814`/`1815`，8/8 通过）：`enhanced:enhanced` 在 `1814` 产出 `seat_units_created=51`、`reserve_assignment_rounds=15`、`diplomatic_event_count=2`、`final_gold=290`，在 `1815` 产出 `seat_units_created=49`、`reserve_assignment_rounds=15`、`diplomatic_event_count=6`、`final_gold=315`、`final_cities=19/25`，两个种子均全程守住维也纳未丢（对比修复前 0 征兵囤金 3,767–4,152、0 预备队调动、0 外交事件及 R18 丢维也纳）。
+  - `six-powers-trials`（法/英/奥/俄/普/海地 `0,1,2,4,6,31` × `1814`/`1815`，12 回合，12/12 通过）。
+  - `endgame-40`（法国 `seat=0`，`1814` `enhanced:enhanced` `domination` 40 回合，69,003 步完整通过）：`initial_cities 26 -> 29`、`seat_units_created=95`、`directive_rounds=39`、`reserve_assignment_rounds=35`、`support_grant_rounds=40`、`honors_count=6`、`diplomatic_event_count=18`。
+- **主机与模拟器性能与端到端验证（`perf-final`、`device-final`，物理实机尚未实测）**：
+  - `ew4-playthrough.exe profile-world`（`samples=200`）：法国 R1（169 单位）`theater_joint_tree` p50 `0.66 ms` / p95 `0.89 ms`，奥地利 R1 p50 `0.24 ms` / p95 `0.43 ms`，法国 R40（895 单位）`theater_joint_tree` p50 `4.28 ms` / p95 `6.33 ms`、`theater_supply_support` p50 `3.40 ms` / p95 `5.18 ms`。
+  - 同步开发签名包 `D:\Codex-EW4\20261110\v32-milestone6-20261122\apk-final\ew4-independent-dev.apk`（SHA-256 `eb4a678777768e3fd25305577f23aedbd62853b69fe80aa7bc3dfa913d2cb0ce`，双 ABI `arm64-v8a` + `x86_64`）在 `emulator-5608`（`EW4_delivery`, `1080x1920`, API 36 x86_64）通过 `device-proof-m6.py` 与 R40 `#45` 采样：`com.easytech.ew4` 未出现且原包未被修改，`fast_forward_r1_to_r2_sec=13.125s`、`normal_speed_r1_to_r2_sec=11.641s`，4 次跨端/冷重启存档全一致，`android-runtime.log` / `android-r40-runtime.log` 零 `FATAL EXCEPTION`；R40 终局档滑屏与缩放采样 `TOTAL PSS = 347,044 KB`、95th 帧耗时 `34 ms`（`50th = 20 ms`，`bg_rebuild` 最大 `375 ms`）。
+
 ## 2026-11-23 M4 收口与地图纵深批次 3：霸权目标/全球征服双入口、缩放分层显化、物理表现打磨与巴尔干—海峡—东亚 50 条走廊
 
 - **规则与存档（W5.1、`v22` / `v27`）**：在 `src/rules/battle_outcome.{hpp,cpp}`、`src/rules/commander_synergy.{hpp,cpp}` 及回合/移动/占地受损逻辑中实现 `ConquestEntryMode`（`classic`/`hegemony_objectives`/`global_conquest`）、`HegemonyObjectiveState`、`HegemonyProgress`、`initialize_theater_hegemony`、`evaluate_hegemony_progress`（盟友计入，休战不计入，回合中失守重置连续持有计数且不误判战败）、`continue_after_hegemony_victory` 及幂等成就 `"orig_hegemony_laurel"`（`霸权桂冠`，`game_original`，`settle_hegemony_achievement`）；`src/persistence/game_save.{hpp,cpp}` 与 `save_validation.cpp` 升级为 `v22` / `v27`（`version >= 27 -> 22`），在不破坏尾随偏移的前提下持久化 `entry_mode` 与 `hegemony`。

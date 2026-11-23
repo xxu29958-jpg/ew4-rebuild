@@ -1,6 +1,8 @@
 #pragma once
 
 #include "persistence/game_save.hpp"
+#include "rules/battle_outcome.hpp"
+#include "rules/theater_diplomacy.hpp"
 #include <algorithm>
 #include <chrono>
 #include <charconv>
@@ -77,6 +79,10 @@ public:
         open(timing_, "timing.tsv");
         open(country_time_, "country-turns.tsv");
         country_time_ << "round\tcountry\tfirst_step\tnext_step\telapsed_us\n";
+        open(theater_, "theater-metrics.tsv");
+        theater_ << "round\tseat\tcountry\tdoctrine\tdirective_count\tassigned_reserves\tsupport_sector"
+                 << "\tsupport_money\tsupport_industry\tisolated_units\tdisrupted_cities\thonors_count"
+                 << "\tdiplomatic_events\thegemony_controlled\thegemony_total\thegemony_hold\n";
         std::ofstream meta;
         open(meta, "experiment.tsv");
         meta << "scenario\tseat\tseed\tplayer_policy\tenemy_policy\tdomination\tsteady\tobservation_rounds\tcontent\ttuning\n"
@@ -142,13 +148,18 @@ public:
                 city_owner_[tile] = t.country.value_or(-1);
             }
         } else observe_cities(game,0);
+        const auto hegemony = game.battle.entry_mode == rules::ConquestEntryMode::hegemony_objectives
+            ? rules::evaluate_hegemony_progress(p, game.battle)
+            : rules::HegemonyProgress{};
         for (const auto& [id, country] : p.countries) {
             const auto& order = id == seat_ && advisor_order ? *advisor_order : country.front;
             int reserve_tile=-1, transport_tile=-1, ship_tile=-1;
             int cities=0, ports=0, units=0, ships=0, strength=0, flags=0, stock=0, work=0, equipped=0;
+            int isolated_units=0, disrupted_cities=0;
             bool has_recruitment_site = false;
             for (int i : country.territory_order) {
                 const auto& t = p.tiles.at(i);
+                if (t.industry_disrupted) ++disrupted_cities;
                 if (t.construction && t.construction->type >= 0 && t.construction->type <= 3)
                     has_recruitment_site = true;
                 const auto markers = rules::battle_objective_markers(t);
@@ -160,6 +171,7 @@ public:
                     work+=depot->second.production!=rules::OrdnanceId::none;
                 }
                 if (!t.unit) continue;
+                if (t.unit->turns_isolated > 0) ++isolated_units;
                 if (t.unit->identity) {
                     if (t.unit->identity==order.reserve_unit) reserve_tile=i;
                     if (t.unit->identity==order.expedition_transport) transport_tile=i;
@@ -194,6 +206,27 @@ public:
                   << '\t' << rules::country_is_defeated(p,id) << '\t' << order.reserve_city << '\t'
                   << order.reserve_unit << '\t' << reserve_tile << '\t' << order.expedition_transport
                   << '\t' << transport_tile << '\t' << order.expedition_ship << '\t' << ship_tile << '\n';
+            int assigned_reserves = 0;
+            for (const auto& [sec_id, dir] : country.theater_directives) {
+                (void)sec_id;
+                assigned_reserves += static_cast<int>(dir.assigned_reserves.size());
+            }
+            const int honors_count = static_cast<int>(std::count_if(
+                p.national_honors.begin(), p.national_honors.end(),
+                [&](const auto& h) { return h.country == id; }));
+            const int dip_events = static_cast<int>(std::count_if(
+                p.diplomatic_events.begin(), p.diplomatic_events.end(),
+                [&](const auto& e) { return e.actor_a == id || e.actor_b == id; }));
+            const int heg_ctrl = id == seat_ ? hegemony.controlled : 0;
+            const int heg_tot = id == seat_ ? hegemony.total : 0;
+            const int heg_hold = id == seat_ ? hegemony.hold_current : 0;
+            theater_ << game.battle.round << '\t' << id << '\t' << country.name << '\t'
+                     << rules::opening_doctrine_name(country.opening_doctrine) << '\t'
+                     << static_cast<int>(country.theater_directives.size()) << '\t' << assigned_reserves << '\t'
+                     << country.support_sector << '\t' << country.support_grant.money << '\t'
+                     << country.support_grant.industry << '\t' << isolated_units << '\t' << disrupted_cities << '\t'
+                     << honors_count << '\t' << dip_events << '\t' << heg_ctrl << '\t' << heg_tot << '\t'
+                     << heg_hold << '\n';
         }
         created_.clear();
         gains_.clear();
@@ -201,6 +234,7 @@ public:
         cities_.flush();
         rows_.flush();
         isolated_.flush();
+        theater_.flush();
     }
     void finish_round(int round) {
         timing_ << round << '\t' << planning_.size() << '\t' << percentile(planning_) << '\t'
@@ -235,7 +269,7 @@ private:
         return *it;
     }
     std::filesystem::path directory_;
-    std::ofstream rows_, commands_, timing_, cities_, country_time_, isolated_;
+    std::ofstream rows_, commands_, timing_, cities_, country_time_, isolated_, theater_;
     int timed_round_=-1, timed_country_=-1, first_step_=0;
     Clock::time_point country_start_;
     int seat_;

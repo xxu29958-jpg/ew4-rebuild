@@ -2,6 +2,7 @@
 #include "content/scenario_map.hpp"
 #include "file_bytes.hpp"
 #include "duel_record.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/battle_outcome.hpp"
 #include "rules/battle_turn.hpp"
@@ -21,6 +22,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <set>
 #include <sstream>
 
@@ -65,6 +67,61 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
         if (prior_order) order=*prior_order;
         review_front(planning.position,defs,planning.battle,country);
         if (prior_order) *prior_order=order;
+    } else if (policy == AiPolicy::enhanced && planning.position.player_sector >= 0 && planning.position.city_industry) {
+        auto& order = planning.position.countries.at(country).front;
+        if (prior_order) order = *prior_order;
+        const int psec = planning.position.player_sector;
+        const auto& nation = planning.position.countries.at(country);
+        int best_score = std::numeric_limits<int>::min();
+        int best_tile = -1;
+        FrontMission best_mission = FrontMission::defend;
+        for (int tile : nation.territory_order) {
+            const auto& cell = planning.position.tiles.at(tile);
+            if (!cell.construction || cell.construction->type == 4 ||
+                site_sector(planning.position, tile) != psec) continue;
+            int nearby_foe = 0;
+            int min_foe_d = 99;
+            for (const auto& [oid, other] : planning.position.countries) {
+                if (oid == country || !countries_hostile(planning.position, country, oid)) continue;
+                for (int ot : other.territory_order) {
+                    if (!planning.position.tiles.at(ot).unit) continue;
+                    const int d = planning.position.grid.distance(tile, ot);
+                    if (d <= 4) ++nearby_foe;
+                    min_foe_d = std::min(min_foe_d, d);
+                }
+            }
+            const int sc = nearby_foe * 40 + (cell.construction->capital_id >= 0 ? 50 : 0) +
+                           (cell.objective == 1 ? 35 : 0) + cell.construction->level * 6 - min_foe_d;
+            if (sc > best_score) {
+                best_score = sc;
+                best_tile = tile;
+                best_mission = nearby_foe > 0 ? FrontMission::defend : FrontMission::advance;
+            }
+        }
+        if (best_mission == FrontMission::advance) {
+            for (const auto& [oid, other] : planning.position.countries) {
+                if (oid == country || !countries_hostile(planning.position, country, oid)) continue;
+                for (int ot : other.territory_order) {
+                    const auto& cell = planning.position.tiles.at(ot);
+                    if (!cell.construction && !cell.unit) continue;
+                    if (site_sector(planning.position, ot) != psec) continue;
+                    const int sc = 30 + (cell.objective == 1 ? 60 : 0) +
+                                   (cell.construction ? cell.construction->level * 8 : 5);
+                    if (sc > best_score) {
+                        best_score = sc;
+                        best_tile = ot;
+                        best_mission = FrontMission::advance;
+                    }
+                }
+            }
+        }
+        if (best_tile >= 0) {
+            order.mission = best_mission;
+            order.target = best_tile;
+            order.sector = psec;
+            order.reviewed_round = planning.battle.round;
+            if (prior_order) *prior_order = order;
+        }
     }
     // AI tavern admission intentionally ignores the human medal price. Advice
     // must instead select an offer the player can actually buy at this moment.
@@ -322,8 +379,16 @@ void profile_world(const runtime::GameState& saved, const CombatDefinitions& def
     require(request.has_value(),"Saved country has no ready unit to profile");
     const auto& order=game.position.countries.at(country).front;
     const auto source=request->source;
+    int total_units = 0;
+    for (const auto& [cid, nation] : game.position.countries) {
+        (void)cid;
+        for (const int tile_id : nation.territory_order) {
+            if (game.position.tiles.at(tile_id).unit) ++total_units;
+        }
+    }
     std::cout << "board_tiles\t" << game.position.grid.tile_count() << "\nround\t" << game.battle.round
               << "\ncountry\t" << country << "\nunit_tile\t" << source << "\nfront\t" << order.target
+              << "\nunit_count\t" << total_units
               << "\ntile_array_bytes\t" << game.position.tiles.size()*sizeof(CombatTileSnapshot)
               << "\nmetric\tsamples\tp50_ns\tp95_ns\tchecksum\n";
     auto measure=[&](const char* name,auto operation) {
@@ -357,6 +422,28 @@ void profile_world(const runtime::GameState& saved, const CombatDefinitions& def
         const auto plan=plan_ai_action(game.position,defs,game.battle,country,game.bounds,rng,AiPolicy::enhanced);
         return plan ? static_cast<int>(plan->kind) : 0;
     });
+    if (game.position.city_industry) {
+        measure("theater_joint_tree",[&]{
+            const auto eval=evaluate_theater_joint_tree(game.position,defs,game.battle,country);
+            return eval.nodes_evaluated + eval.chosen_candidate_id + 1000;
+        });
+        std::vector<long long> sup_times;
+        sup_times.reserve(samples);
+        std::uint64_t sup_checksum=0;
+        for (int i=-3;i<samples;++i) {
+            auto work=game.position;
+            const auto start=std::chrono::steady_clock::now();
+            settle_theater_support(work,defs,country);
+            const auto stop=std::chrono::steady_clock::now();
+            if (i<0) continue;
+            sup_times.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(stop-start).count());
+            if (work.tiles.at(source).unit)
+                sup_checksum+=static_cast<std::uint64_t>(work.tiles.at(source).unit->supply_cost+100);
+        }
+        std::sort(sup_times.begin(),sup_times.end());
+        std::cout << "theater_supply_support\t" << samples << '\t' << sup_times[(samples-1)/2] << '\t'
+                  << sup_times[(95*samples+99)/100-1] << '\t' << sup_checksum << '\n';
+    }
 }
 
 // Replay committed human commands from the initial save. The enemy planner must
@@ -486,7 +573,7 @@ void write_joint_header(std::ostream& out) {
         << "\tfell_back\tfallback_reason\tnodes_evaluated\tbase_score\tadversary_kind\tadversary_sector"
         << "\tadversary_penalty\tcounter_mitigation\tcounter_sectors\tswitch_penalty\ttotal_score"
         << "\tdirectives\treserves\tsupport_sector\tsupport_money\tsupport_industry\tmoney\tindustry"
-        << "\tdoctrine\tcommander_attribution\n";
+        << "\tdoctrine\tcommander_attribution\tcounteraction_kind\tprojected_cities_delta\tprojected_supply_delta\n";
 }
 
 void write_joint_trace_rows(std::ostream& out, const CombatSnapshot& board, const JointDecisionTrace& trace,
@@ -494,17 +581,19 @@ void write_joint_trace_rows(std::ostream& out, const CombatSnapshot& board, cons
     if (trace.country < 0 || !board.countries.contains(trace.country)) return;
     const auto& nation = board.countries.at(trace.country);
     auto write_common_tail = [&](const std::string& dirs, const std::string& res,
-                                 const std::string& doctrine, const std::string& attr) {
+                                 const std::string& doctrine, const std::string& attr,
+                                 const std::string& counter_kind, int cities_delta, int supply_delta) {
         out << '\t' << dirs << '\t' << res << '\t' << nation.support_sector << '\t'
             << nation.support_grant.money << '\t' << nation.support_grant.industry << '\t'
             << nation.resources.money << '\t' << nation.resources.industry << '\t'
-            << doctrine << '\t' << attr << '\n';
+            << doctrine << '\t' << attr << '\t' << counter_kind << '\t'
+            << cities_delta << '\t' << supply_delta << '\n';
     };
     if (trace.candidates.empty()) {
         out << "online_prediction\t" << event_name << '\t' << trace.round << '\t' << trace.country << '\t'
             << -1 << "\tnone\t0\t\t0\t" << (trace.fell_back_to_local ? 1 : 0) << '\t' << trace.fallback_reason << '\t'
             << trace.nodes_evaluated << "\t0\tnone\t-1\t0\t0\t\t0\t0";
-        write_common_tail("", "", opening_doctrine_name(nation.opening_doctrine), "");
+        write_common_tail("", "", opening_doctrine_name(nation.opening_doctrine), "", "none", 0, 0);
         return;
     }
     for (const auto& cand : trace.candidates) {
@@ -523,7 +612,9 @@ void write_joint_trace_rows(std::ostream& out, const CombatSnapshot& board, cons
             << cand.total_score;
         write_common_tail(format_directives(cand.directives), format_reserves(cand.directives),
                           cand.doctrine_tag.empty() ? opening_doctrine_name(nation.opening_doctrine) : cand.doctrine_tag,
-                          cand.commander_attribution);
+                          cand.commander_attribution,
+                          cand.counteraction_kind.empty() ? "none" : cand.counteraction_kind,
+                          cand.projected_cities_held_delta, cand.projected_supply_delta);
     }
 }
 
@@ -560,7 +651,7 @@ void write_settled_joint_row(std::ostream& out, const CombatSnapshot& board, con
         << format_directives(dirs) << '\t' << reserve_pos.str() << '\t' << nation.support_sector << '\t'
         << nation.support_grant.money << '\t' << nation.support_grant.industry << '\t'
         << nation.resources.money << '\t' << nation.resources.industry << '\t'
-        << opening_doctrine_name(nation.opening_doctrine) << '\t' << '\n';
+        << opening_doctrine_name(nation.opening_doctrine) << '\t' << "\tnone\t0\t0\n";
 }
 } // namespace
 
