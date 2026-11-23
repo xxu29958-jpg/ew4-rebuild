@@ -430,6 +430,47 @@ void test_reserves_report_actual_departures() {
            status(first, 36) == "in_transit", "Only the formation physically at the objective can report arrival");
 }
 
+void test_endgame_alliance_incentives() {
+    const auto defs = make_defs();
+    auto base = make_diplomacy_state();
+    base.position.countries.at(1).relationship_group = 1;
+    add_city(base, 0, 26, 3, 0, 1);
+    add_city(base, 1, 28, 2, 1, 1);
+    add_unit(base, 0, 26, 0, 160, 0);
+    add_unit(base, 1, 28, 0, 130, 0);
+    initialize_theater_diplomacy(base.position, defs, base.battle, base.strategy_random);
+    initialize_theater_hegemony(base.position, base.battle, true, 2);
+
+    const auto withdrawals = [&](int trust, bool common_enemy) {
+        auto setup = base;
+        if (common_enemy) {
+            add_city(setup, 2, 46, 3, 2, 1);
+            for (int ally : {0, 1}) {
+                apply_diplomatic_change(setup.position, defs, nullptr, ally, 2, DiplomaticStatus::war, 1, "shared_enemy");
+            }
+        }
+        setup.position.diplomacy.at(make_diplomatic_key(0, 1)).trust = trust;
+        int count = 0;
+        for (int seed = 0; seed < 128; ++seed) {
+            auto s = setup;
+            s.strategy_random.seed(seed);
+            for (s.battle.round = 3; s.battle.round <= 8; ++s.battle.round) {
+                evaluate_theater_diplomacy(s.position, defs, s.battle, 0, &s.strategy_random, &s.ai);
+                if (diplomatic_status(s.position, 0, 1) != DiplomaticStatus::allied) {
+                    ++count;
+                    break;
+                }
+            }
+        }
+        return count;
+    };
+    const int low_trust = withdrawals(0, false);
+    const int high_trust = withdrawals(80, false);
+    expect(high_trust > 0 && high_trust < low_trust && low_trust < 128,
+           "Trust must influence the government's choice while retention and withdrawal remain possible");
+    expect(withdrawals(0, true) == 0, "An active shared enemy must prevent peaceful-endgame pact withdrawal");
+}
+
 void test_stationing_and_unification() {
     const auto defs = make_defs();
     auto s = make_diplomacy_state();
@@ -656,6 +697,7 @@ int main() {
         test_conserved_aid_and_multiround_schedule();
         test_commander_synergy_attribution();
         test_commander_changes_applied_orders();
+        test_endgame_alliance_incentives();
         test_stationing_and_unification();
         test_reserves_report_actual_departures();
         test_merit_idempotent_honors_and_v21_save();
