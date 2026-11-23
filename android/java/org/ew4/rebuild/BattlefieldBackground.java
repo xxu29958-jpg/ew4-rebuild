@@ -19,11 +19,13 @@ final class BattlefieldBackground {
     }
     private Bitmap background, areaLabels;
     private boolean dirty = true;
+    private boolean partialDirty;
     private boolean labelsDirty;
     private boolean titlesDirty = true;
     private List<PoliticalMap.PlacedTitle> placedTitles = Collections.emptyList();
     private PoliticalMap lastCountries;
     private final Rect cachedWorldBounds = new Rect();
+    private final Rect dirtyWorldBounds = new Rect();
     private final Path borderBand = new Path();
     private final int[] borderColors = new int[3];
     private final float[] borderStops = new float[]{0f, .48f, 1f};
@@ -33,7 +35,13 @@ final class BattlefieldBackground {
     private int padX,padY;
 
     boolean hasTerrain() { return background != null; }
-    void invalidate() { dirty = true; labelsDirty = true; titlesDirty = true; }
+    void invalidate() {
+        dirty = true;
+        partialDirty = false;
+        dirtyWorldBounds.setEmpty();
+        labelsDirty = true;
+        titlesDirty = true;
+    }
     void invalidateLabels() { labelsDirty = true; }
     void invalidateFieldTile(int id, int width, boolean terrainChanged) {
         invalidateFieldTile(id, width, terrainChanged, terrainChanged);
@@ -45,7 +53,8 @@ final class BattlefieldBackground {
         int x = (int)BattlefieldArt.worldX(id,width), y = (int)BattlefieldArt.worldY(id,width);
         if (cachedWorldBounds.intersects(x-150,y-150,x+150,y+150)) {
             if (terrainChanged) {
-                dirty = true;
+                dirtyWorldBounds.union(x-160,y-160,x+160,y+160);
+                partialDirty = true;
                 titlesDirty = true;
             } else {
                 labelsDirty = true;
@@ -143,55 +152,16 @@ final class BattlefieldBackground {
         pen.setColor(Color.WHITE);
     }
 
-    void prepare(int viewWidth, int viewHeight, int width, float offsetX, float offsetY, float radius,
-                 BattlefieldArt art, NavigableMap<Integer, int[]> tiles, String session, JSONObject visualCountries,
-                 JSONObject areaNames, boolean showGrid, Paint paint, Path hex) throws Exception {
-        padX=Math.min(viewWidth/4,560);padY=Math.min(viewHeight/5,240);
-        int fullWidth=viewWidth+2*padX,fullHeight=viewHeight+2*padY;
-        if(background==null || background.getWidth()!=fullWidth || background.getHeight()!=fullHeight) {
-            background=Bitmap.createBitmap(fullWidth,fullHeight,Bitmap.Config.ARGB_8888);
-            areaLabels=Bitmap.createBitmap(fullWidth,fullHeight,Bitmap.Config.ARGB_8888);
-            dirty=true;
-        }
-        drawX=offsetX-backgroundX-padX; drawY=offsetY-backgroundY-padY;
-        if(!dirty && backgroundRadius==radius && Math.abs(drawX+padX)<=padX && Math.abs(drawY+padY)<=padY) {
-            if (labelsDirty || titlesDirty) {
-                List<int[]> visible = visibleTiles(tiles, width, cachedWorldBounds);
-                if (labelsDirty) {
-                    drawLabels(art,areaNames,tiles,visible,width,
-                               backgroundX+padX,backgroundY+padY,radius,viewWidth,viewHeight);
-                }
-                if (titlesDirty) {
-                    PoliticalMap countries = art.politics(session);
-                    placedTitles = countries.layoutTitles(tiles,visible,width,backgroundX,backgroundY,radius,viewWidth,viewHeight);
-                    lastCountries = countries;
-                    titlesDirty = false;
-                }
-                fastRefreshCount++;
-                if (fastRefreshCount == 1 || fastRefreshCount % 25 == 0) {
-                    Log.i("EW4Perf", "bg_fast total_rebuilds=" + rebuildCount +
-                          " fast_refreshes=" + fastRefreshCount + " over100ms=" + rebuildsOver100Ms +
-                          " max_ms=" + maxRebuildMs);
-                }
-            }
-            return;
-        }
-        long startNs = SystemClock.elapsedRealtimeNanos();
-        backgroundX=offsetX;backgroundY=offsetY;backgroundRadius=radius;
-        drawX=-padX;drawY=-padY;offsetX+=padX;offsetY+=padY;
-        Canvas canvas = new Canvas(background);
+    private void renderTerrainSlice(Canvas canvas, int width, float zoom, BattlefieldArt art,
+                                    NavigableMap<Integer, int[]> tiles, List<int[]> visible, Rect clip,
+                                    String session, JSONObject visualCountries, PoliticalMap countries,
+                                    boolean showGrid, Paint paint) throws Exception {
         canvas.drawColor(0xff446889);
-        canvas.translate(offsetX, offsetY);
-        canvas.scale(radius / 36, radius / 36);
-        Rect clip = canvas.getClipBounds();
-        List<int[]> visible=visibleTiles(tiles,width,clip);
         paint.setStyle(Paint.Style.FILL);
         paint.setAntiAlias(false);
         art.drawLandscape(canvas,width);
         paint.setShader(null);
         paint.setAntiAlias(true);
-        float zoom=radius/(36*Math.min(viewWidth/640f,viewHeight/320f));
-        PoliticalMap countries=art.politics(session);
         art.washTerritory(canvas,visible,width,clip,countries);
         if (showGrid) boundaries(canvas,tiles,visible,width,clip,countries,zoom,true,false,paint);
         RectF borders=new RectF();
@@ -213,9 +183,6 @@ final class BattlefieldBackground {
             art.clipToLand(canvas,coastMask);
             canvas.restoreToCount(borderLayer);
         }
-        placedTitles = countries.layoutTitles(tiles,visible,width,backgroundX,backgroundY,radius,viewWidth,viewHeight);
-        lastCountries = countries;
-        titlesDirty = false;
         for (int[] tile : visible) {
             if (tile[1] == 1) continue;
             float x = BattlefieldArt.worldX(tile[0],width), y = BattlefieldArt.worldY(tile[0],width);
@@ -261,9 +228,101 @@ final class BattlefieldBackground {
             }
             canvas.restoreToCount(tileSave);
         }
+    }
+
+    void prepare(int viewWidth, int viewHeight, int width, float offsetX, float offsetY, float radius,
+                 BattlefieldArt art, NavigableMap<Integer, int[]> tiles, String session, JSONObject visualCountries,
+                 JSONObject areaNames, boolean showGrid, Paint paint, Path hex) throws Exception {
+        padX=Math.min(viewWidth/4,560);padY=Math.min(viewHeight/5,240);
+        int fullWidth=viewWidth+2*padX,fullHeight=viewHeight+2*padY;
+        if(background==null || background.getWidth()!=fullWidth || background.getHeight()!=fullHeight) {
+            background=Bitmap.createBitmap(fullWidth,fullHeight,Bitmap.Config.ARGB_8888);
+            areaLabels=Bitmap.createBitmap(fullWidth,fullHeight,Bitmap.Config.ARGB_8888);
+            dirty=true;
+            partialDirty=false;
+            dirtyWorldBounds.setEmpty();
+            labelsDirty=true;
+            titlesDirty=true;
+        }
+        drawX=offsetX-backgroundX-padX; drawY=offsetY-backgroundY-padY;
+        if(!dirty && backgroundRadius==radius && Math.abs(drawX+padX)<=padX && Math.abs(drawY+padY)<=padY) {
+            if (partialDirty) {
+                long startNs = SystemClock.elapsedRealtimeNanos();
+                Canvas canvas = new Canvas(background);
+                canvas.translate(backgroundX + padX, backgroundY + padY);
+                canvas.scale(backgroundRadius / 36, backgroundRadius / 36);
+                canvas.clipRect(dirtyWorldBounds);
+                Rect clip = canvas.getClipBounds();
+                List<int[]> visible = visibleTiles(tiles, width, clip);
+                float zoom = backgroundRadius / (36 * Math.min(viewWidth / 640f, viewHeight / 320f));
+                PoliticalMap countries = art.politics(session);
+                renderTerrainSlice(canvas, width, zoom, art, tiles, visible, clip,
+                                   session, visualCountries, countries, showGrid, paint);
+                if (labelsDirty || titlesDirty) {
+                    List<int[]> allVisible = visibleTiles(tiles, width, cachedWorldBounds);
+                    if (labelsDirty) {
+                        drawLabels(art, areaNames, tiles, allVisible, width,
+                                   backgroundX + padX, backgroundY + padY, backgroundRadius, viewWidth, viewHeight);
+                    }
+                    if (titlesDirty) {
+                        placedTitles = countries.layoutTitles(tiles, allVisible, width,
+                                                              backgroundX, backgroundY, backgroundRadius, viewWidth, viewHeight);
+                        lastCountries = countries;
+                        titlesDirty = false;
+                    }
+                }
+                partialDirty = false;
+                dirtyWorldBounds.setEmpty();
+                long elapsedMs = (SystemClock.elapsedRealtimeNanos() - startNs) / 1000000L;
+                rebuildCount++;
+                if (elapsedMs > 100L) rebuildsOver100Ms++;
+                if (elapsedMs > maxRebuildMs) maxRebuildMs = elapsedMs;
+                Log.i("EW4Perf", "bg_partial ms=" + elapsedMs + " over100ms=" + rebuildsOver100Ms +
+                      " max_ms=" + maxRebuildMs + " total_rebuilds=" + rebuildCount +
+                      " fast_refreshes=" + fastRefreshCount + " visible=" + visible.size());
+                return;
+            }
+            if (labelsDirty || titlesDirty) {
+                List<int[]> visible = visibleTiles(tiles, width, cachedWorldBounds);
+                if (labelsDirty) {
+                    drawLabels(art,areaNames,tiles,visible,width,
+                               backgroundX+padX,backgroundY+padY,radius,viewWidth,viewHeight);
+                }
+                if (titlesDirty) {
+                    PoliticalMap countries = art.politics(session);
+                    placedTitles = countries.layoutTitles(tiles,visible,width,backgroundX,backgroundY,radius,viewWidth,viewHeight);
+                    lastCountries = countries;
+                    titlesDirty = false;
+                }
+                fastRefreshCount++;
+                if (fastRefreshCount == 1 || fastRefreshCount % 25 == 0) {
+                    Log.i("EW4Perf", "bg_fast total_rebuilds=" + rebuildCount +
+                          " fast_refreshes=" + fastRefreshCount + " over100ms=" + rebuildsOver100Ms +
+                          " max_ms=" + maxRebuildMs);
+                }
+            }
+            return;
+        }
+        long startNs = SystemClock.elapsedRealtimeNanos();
+        backgroundX=offsetX;backgroundY=offsetY;backgroundRadius=radius;
+        drawX=-padX;drawY=-padY;offsetX+=padX;offsetY+=padY;
+        Canvas canvas = new Canvas(background);
+        canvas.translate(offsetX, offsetY);
+        canvas.scale(radius / 36, radius / 36);
+        Rect clip = canvas.getClipBounds();
+        List<int[]> visible=visibleTiles(tiles,width,clip);
+        float zoom=radius/(36*Math.min(viewWidth/640f,viewHeight/320f));
+        PoliticalMap countries=art.politics(session);
+        renderTerrainSlice(canvas, width, zoom, art, tiles, visible, clip,
+                           session, visualCountries, countries, showGrid, paint);
+        placedTitles = countries.layoutTitles(tiles,visible,width,backgroundX,backgroundY,radius,viewWidth,viewHeight);
+        lastCountries = countries;
+        titlesDirty = false;
         drawLabels(art,areaNames,tiles,visible,width,offsetX,offsetY,radius,viewWidth,viewHeight);
         cachedWorldBounds.set(clip);
         dirty = false;
+        partialDirty = false;
+        dirtyWorldBounds.setEmpty();
         long elapsedMs = (SystemClock.elapsedRealtimeNanos() - startNs) / 1000000L;
         rebuildCount++;
         if (elapsedMs > 100L) rebuildsOver100Ms++;

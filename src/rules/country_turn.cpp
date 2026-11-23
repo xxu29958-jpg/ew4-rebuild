@@ -152,8 +152,8 @@ void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& def
     ResourceAmounts reserve = nation.resources;
     for (const auto& [sector,weight] : weights) {
         auto& local = nation.sector_budgets[sector];
-        if (total.money) local.money += int(3LL * credited.money * weight.money / (4LL * total.money));
-        if (total.industry) local.industry += int(3LL * credited.industry * weight.industry / (4LL * total.industry));
+        if (total.money && credited.money > 0) local.money += int(3LL * credited.money * weight.money / (4LL * total.money));
+        if (total.industry && credited.industry > 0) local.industry += int(3LL * credited.industry * weight.industry / (4LL * total.industry));
     }
     for (const auto& [sector,local] : nation.sector_budgets) {
         reserve.money -= local.money;

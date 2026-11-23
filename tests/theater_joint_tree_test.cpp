@@ -272,6 +272,16 @@ void test_save_roundtrip_and_invariants(const CombatDefinitions& defs) {
         rejected_usurp = true;
     }
     expect(rejected_usurp, "Usurping player-sector unit in theater directive must fail validate_game_state");
+
+    // Invariant 3: Targetless country (no owned cities, no reachable enemy targets) must keep front.sector == -1.
+    auto targetless = make_multi_theater_state(true);
+    targetless.position.tiles[33].country = 0;
+    targetless.position.countries.at(0).territory_order = {33};
+    (void)apply_theater_joint_plan(targetless.position, defs, targetless.battle, 0);
+    expect(targetless.position.countries.at(0).front.target == -1 &&
+               targetless.position.countries.at(0).front.sector == -1,
+           "Targetless theater joint plan must clear front.sector to -1");
+    validate_game_state(targetless, defs);
 }
 
 void test_forward_rollout_flank_risk_and_counteraction(const CombatDefinitions& defs) {
