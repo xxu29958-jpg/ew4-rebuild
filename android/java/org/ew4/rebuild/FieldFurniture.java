@@ -17,15 +17,14 @@ final class FieldFurniture {
         ink.setStyle(Paint.Style.FILL); ink.setColor(Color.WHITE); ink.setShader(shade);
         c.drawCircle(0,0,1,ink); ink.setShader(null); c.restoreToCount(save);
     }
-    void grounding(Canvas c,int[] t) {
+    void grounding(Canvas c,int[] t,boolean hasModelShadows) {
         boolean sea=t[1]==1 && (t[17]>=14 || BattlefieldArt.embarked(t));
-        // Land formations carry a contact shadow on each soldier, horse or carriage.
-        // A second ellipse at the hex centre detaches from asymmetrical formations.
-        if (!sea && t[17]>=18) {
-            contact(c,4,10,24,7);
+        // Only add generic unit grounding when the formation renderer does not already draw per-figure shadows.
+        if (!sea && !hasModelShadows) {
+            contact(c, 3f, 4.5f, t[17] >= 18 ? 24f : 18f, t[17] >= 18 ? 7f : 5.5f);
         }
         if (sea) {
-            contact(c,5,6,31,8);
+            contact(c,3f,6f,28f,7.5f);
             ink.setStyle(Paint.Style.STROKE); ink.setStrokeCap(Paint.Cap.ROUND);
             ink.setStrokeWidth(1.15f); ink.setColor(0xa4dce1c6);
             c.drawArc(-31,-3,29,11,12,146,false,ink);

@@ -5,13 +5,16 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 
-/** Turbans fitted to the existing mounted animation rig. */
+/** Data-driven uniform headgear attachments and national color filter selection. */
 enum CampaignUniform {
     STOCK, MARATHA_RIDER, AKALI;
 
-    static CampaignUniform forArmy(String country,int army) {
-        if (country.equals("mhr") && army==6) return MARATHA_RIDER;
-        if (country.equals("sik") && army==8) return AKALI;
+    static CampaignUniform forArmy(ArtInterfaces interfaces, String country, int army) {
+        if (interfaces == null || army < 6 || army > 8) return STOCK;
+        ArtInterfaces.NationSpec spec = interfaces.nationByTag(country);
+        if (spec == null) return STOCK;
+        if ("akali_turban".equals(spec.headgear) && army == 8) return AKALI;
+        if ("maratha_turban".equals(spec.headgear) && army == 6) return MARATHA_RIDER;
         return STOCK;
     }
 

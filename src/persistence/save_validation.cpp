@@ -13,7 +13,8 @@ namespace {
 using namespace rules;
 bool command_kind(AiCommandKind kind) {
     return kind == AiCommandKind::steady_attack || kind == AiCommandKind::move || kind == AiCommandKind::attack || kind == AiCommandKind::card ||
-           kind == AiCommandKind::commander || kind == AiCommandKind::trade || kind == AiCommandKind::reform || kind == AiCommandKind::manufacture || kind == AiCommandKind::dispatch;
+           kind == AiCommandKind::commander || kind == AiCommandKind::trade || kind == AiCommandKind::reform || kind == AiCommandKind::manufacture ||
+           kind == AiCommandKind::dispatch || kind == AiCommandKind::repair;
 }
 } // namespace
 
@@ -64,10 +65,21 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         require_save_state(!p.delegated_turn || !p.countries.at(s.turn.current_country).ai_controlled,
             "Delegated command outside player country's turn");
     }
+    if (p.dynamic_battlefield)
+        require_save_state(p.city_industry && p.player_sector >= 0, "Dynamic battlefield requires theater mode");
     if (p.city_industry)
         require_save_state(p.player_sector >= 0 && p.depots.empty() && p.consignments.empty(),
             "Unexpected physical stores in a city industry game");
     for (const auto& tile : p.tiles) {
+        require_save_state(tile.installation_durability >= 0 && tile.installation_durability <= 100,
+            "Invalid saved fortification durability");
+        if (tile.construction) {
+            require_save_state(
+                tile.construction->population >= 0 && tile.construction->population <= 50000 &&
+                tile.construction->prosperity >= 0 && tile.construction->prosperity <= 100 &&
+                tile.construction->durability >= 0 && tile.construction->durability <= 100,
+                "Invalid saved construction dynamic state");
+        }
         if (tile.industry_disrupted)
             require_save_state(p.city_industry && tile.construction && tile.construction->type <= 4,
                 "Disruption requires a captured facility");
@@ -369,6 +381,8 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         if (command.kind==AiCommandKind::manufacture || command.kind==AiCommandKind::dispatch)
             require_save_state(command.card>0 && command.card<8 && field_item(static_cast<OrdnanceId>(command.card)) &&
                 !s.battle.command_centers.empty(),"Invalid pending field supply order");
+        if (command.kind == AiCommandKind::repair)
+            require_save_state(p.dynamic_battlefield, "Invalid pending repair order");
         p.grid.require_tile(command.source);
         p.grid.require_tile(command.target);
         if (p.player_sector >= 0) {
@@ -376,7 +390,9 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
             if (p.delegated_turn) {
                 const bool formation_order = command.kind == AiCommandKind::move || command.kind == AiCommandKind::attack ||
                     command.kind == AiCommandKind::steady_attack;
-                require_save_state(formation_order && commands_unit(p,command.country,command.source),
+                const bool site_repair = command.kind == AiCommandKind::repair && p.dynamic_battlefield &&
+                    commands_site(p, command.country, command.target);
+                require_save_state((formation_order && commands_unit(p,command.country,command.source)) || site_repair,
                     "Pending order outside delegated formation command");
             }
         }

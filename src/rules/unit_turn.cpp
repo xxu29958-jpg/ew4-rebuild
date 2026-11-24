@@ -1,6 +1,8 @@
 #include "rules/unit_turn.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/city_simulation.hpp"
 #include "rules/fire.hpp"
+#include "rules/fortification_mechanics.hpp"
 #include "rules/morale.hpp"
 
 #include <algorithm>
@@ -49,7 +51,8 @@ std::int32_t construction_supply(const CombatTileSnapshot& tile, const CombatDef
     if (!tile.construction || tile.construction->level <= 0) return 0;
     const auto& levels = definitions.construction_supply.at(tile.construction->type);
     const auto index = static_cast<std::size_t>(tile.construction->level - 1);
-    return index < levels.size() ? levels[index] : 0;
+    const std::int32_t raw = index < levels.size() ? levels[index] : 0;
+    return (raw * durability_supply_permille(*tile.construction)) / 1000;
 }
 
 std::int32_t commander_strength_bonus(const CombatUnitSnapshot& unit) {
@@ -163,7 +166,7 @@ void finish_tile_turn(CombatSnapshot& position, const CombatDefinitions& definit
         finish_unit_fire_and_actions(unit,next_random);
         std::int32_t situation = 0;
         if (is_surrounded(position,id)) situation = 2;
-        else if (has_opposed_enemies(position,id)) situation = 1;
+        else if (has_opposed_enemies(position,id) && !is_connected_trench_line(position, id)) situation = 1;
         set_morale_situation(unit,definitions,country,situation);
     }
     if (!turn_country || next.country == turn_country) (void)advance_tile_fire(next,next_random);

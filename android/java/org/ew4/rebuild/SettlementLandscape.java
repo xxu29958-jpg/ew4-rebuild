@@ -13,6 +13,7 @@ final class SettlementLandscape {
     private static final int ORCHARD=4, CROPS=5, TIMBER=6, PADDOCK=7;
     private static final int JETTY=8, QUAY=9, EARTHWORK=10, HEDGE=11;
     private final Bitmap sheet;
+    private final ArtInterfaces interfaces;
     private final Paint pigment = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint ambient = new Paint();
     private final android.util.SparseArray<LightingColorFilter> reflections = new android.util.SparseArray<>();
@@ -22,8 +23,9 @@ final class SettlementLandscape {
 
     private final Bitmap disturbedSoil = soilMask();
 
-    SettlementLandscape(Bitmap sheet) {
-        this.sheet=sheet;
+    SettlementLandscape(Bitmap sheet, ArtInterfaces interfaces) {
+        this.sheet = sheet;
+        this.interfaces = interfaces;
         ironAndStone.setColorFilter(new LightingColorFilter(0xffbbc0b8,0xff302c22));
     }
 
@@ -94,14 +96,8 @@ final class SettlementLandscape {
     }
 
     private int housing(String style, boolean america) {
-        switch (style) {
-        case "town_maritime_java": case "town_tropical_quay": return 3;
-        case "town_georgian": return 2;
-        case "town_spanish_american": return 1;
-        case "town_russian": case "town_european": case "town_stone_quay": return 0;
-        case "": return america ? 2 : 0;
-        default: return -1;
-        }
+        if (interfaces != null) return interfaces.housingGroup(style, america);
+        return (style == null || style.isEmpty()) ? (america ? 2 : 0) : -1;
     }
 
     void behind(Canvas c,BoardReliefTiles relief,int[] tile,float wx,float wy,float scale,String style,

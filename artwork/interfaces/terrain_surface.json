@@ -1,0 +1,43 @@
+{
+  "schema_version": "2.5",
+  "projection": {
+    "oblique_tilt_deg": 38,
+    "tilt_tolerance_deg": 5,
+    "light_azimuth_deg": 315,
+    "hex_width_px": 64,
+    "row_step_px": 54,
+    "hex_edge_vectors": [
+      [32, 0],
+      [16, 27],
+      [-16, 27],
+      [-32, 0],
+      [-16, -27],
+      [16, -27]
+    ]
+  },
+  "vegetation_exclusion": {
+    "settlement_radius_px": 28,
+    "installation_radius_px": 22,
+    "suppress_dynamic_scatter_on_settlement": true,
+    "suppress_dynamic_scatter_on_installation": true
+  },
+  "coastline": {
+    "anchor_schema": ["dx", "dy", "nx_milli", "ny_milli"],
+    "intertidal_band_width": 0.59,
+    "foam_tint": "#D6CB9D",
+    "shallow_tint": "#50A3BC",
+    "deep_tint": "#236597"
+  },
+  "terrains": {
+    "0": {"id": "land", "name": "平原", "base_tint": "#ADC180", "scatter_density": 0.15, "snow": false},
+    "1": {"id": "sea", "name": "海域", "base_tint": "#2D77A3", "scatter_density": 0.0, "snow": false},
+    "2": {"id": "cactus", "name": "荒漠仙人掌", "base_tint": "#D5BA84", "scatter_density": 0.12, "snow": false},
+    "3": {"id": "cedar", "name": "雪松林", "base_tint": "#7C9B5A", "scatter_density": 0.85, "snow": false},
+    "4": {"id": "cypress", "name": "柏树林", "base_tint": "#849E62", "scatter_density": 0.65, "snow": false},
+    "5": {"id": "palm", "name": "棕榈林", "base_tint": "#88A15E", "scatter_density": 0.75, "snow": false},
+    "6": {"id": "pine", "name": "寒带针叶林", "base_tint": "#6F8E59", "scatter_density": 0.85, "snow": true},
+    "7": {"id": "desert", "name": "沙漠", "base_tint": "#D8BE86", "scatter_density": 0.05, "snow": false},
+    "8": {"id": "hills", "name": "丘陵", "base_tint": "#9FB174", "scatter_density": 0.25, "snow": false},
+    "9": {"id": "mountains", "name": "山地", "base_tint": "#8D8B7E", "scatter_density": 0.18, "snow": false}
+  }
+}

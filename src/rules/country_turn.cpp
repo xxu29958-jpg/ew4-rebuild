@@ -1,5 +1,6 @@
 #include "rules/country_turn.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/city_simulation.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/attack_targets.hpp"
 #include "rules/resources.hpp"
@@ -65,7 +66,7 @@ float commander_income_multiplier(const CombatUnitSnapshot& unit, const CombatDe
     return multiplier;
 }
 
-ResourceAmounts tile_income(const CombatTileSnapshot& tile, const CombatDefinitions& definitions) {
+ResourceAmounts tile_income(const CombatTileSnapshot& tile, const CombatDefinitions& definitions, bool dynamic_battlefield) {
     ResourceAmounts result{};
     if (tile.industry_disrupted) return result;
     if (tile.construction) {
@@ -77,6 +78,12 @@ ResourceAmounts tile_income(const CombatTileSnapshot& tile, const CombatDefiniti
         if (building.type == 0 && building.capital_id >= 0) {
             const auto capital = definitions.capital_tax.find(building.capital_id);
             if (capital != definitions.capital_tax.end()) result.money = capital->second;
+        }
+        if (dynamic_battlefield) {
+            const int permille = city_income_permille(building);
+            result.money = static_cast<int>((static_cast<std::int64_t>(result.money) * permille) / 1000);
+            result.industry = static_cast<int>((static_cast<std::int64_t>(result.industry) * permille) / 1000);
+            result.food = static_cast<int>((static_cast<std::int64_t>(result.food) * permille) / 1000);
         }
     }
     if (!tile.guest_country && tile.unit && tile.unit->commander) {
@@ -92,7 +99,7 @@ ResourceAmounts country_income(const CombatSnapshot& position, const CombatDefin
     const auto& country = position.countries.at(country_id);
     ResourceAmounts result{};
     for (int id : country.territory_order) {
-        const auto income = tile_income(position.tiles.at(static_cast<std::size_t>(id)),definitions);
+        const auto income = tile_income(position.tiles.at(static_cast<std::size_t>(id)), definitions, position.dynamic_battlefield);
         result.money = add_word(result.money,income.money);
         result.industry = add_word(result.industry,income.industry);
         result.food = add_word(result.food,income.food);
@@ -129,7 +136,7 @@ void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& def
         const auto& tile = board.tiles[id];
         if (tile.construction && tile.construction->type != 255) {
             auto& local = weights[board.geographic_sectors.at(id)];
-            const auto income = tile_income(tile,definitions);
+            const auto income = tile_income(tile, definitions, board.dynamic_battlefield);
             local.money += income.money;
             local.industry += income.industry;
             total.money += income.money;
@@ -237,6 +244,7 @@ CountryTurnStart begin_country_turn(CombatSnapshot& position, const CombatDefini
     country.turn_started = true;
     country.turn_flag78 = false;
     if (!next.depots.empty() || !next.consignments.empty()) settle_field_supply(next,definitions,country_id,round);
+    if (next.dynamic_battlefield) advance_city_turn(next, definitions, country_id, round);
     if (round > 1) {
         const auto before_income = country.resources;
         result.income = country_income(next,definitions,country_id);

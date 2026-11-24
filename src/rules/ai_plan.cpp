@@ -1,4 +1,5 @@
 #include "rules/ai_plan.hpp"
+#include "rules/ai_influence.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/ai_engagement.hpp"
@@ -92,6 +93,11 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             if (world_command) {
                 if (auto provisions = front_provisions(position, definitions, country)) return provisions;
             }
+            if (enhanced && position.dynamic_battlefield) {
+                if (auto repair = plan_ai_repair(position, definitions, country, bounds)) {
+                    if (site_sector(position, repair->intermediate) == position.player_sector) return repair;
+                }
+            }
             if (auto purchase = front_recruitment(position, definitions, country, order)) return purchase;
             if (directing) {
                 if (auto investment = front_development(position, definitions, country, order)) return investment;
@@ -100,6 +106,11 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                 if (plan->kind == AiPlanKind::card && !reject_fort_purchase(*plan) &&
                     can_play_card(position, definitions, country, plan->card, plan->intermediate)) {
                     return plan;
+                }
+            }
+            if (enhanced && position.dynamic_battlefield) {
+                if (auto fieldworks = plan_ai_fieldworks(position, definitions, country, bounds, battle.round)) {
+                    return fieldworks;
                 }
             }
             if (auto plan = plan_ai_commander(position, definitions, battle, country)) return plan;
@@ -113,6 +124,11 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         if (position.city_industry && enhanced) {
             if (world_command) {
                 if (auto provisions = front_provisions(position, definitions, country)) return provisions;
+            }
+            if (position.dynamic_battlefield) {
+                if (auto repair = plan_ai_repair(position, definitions, country, bounds)) {
+                    if (site_sector(position, repair->intermediate) == position.player_sector) return repair;
+                }
             }
             for (int tile : nation.territory_order) {
                 if (site_sector(position, tile) != position.player_sector || !position.tiles[tile].construction) continue;
@@ -128,6 +144,11 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                 if (plan->kind != AiPlanKind::move_card && !reject_fort_purchase(*plan) &&
                     can_play_card(position, definitions, country, plan->card, plan->intermediate)) {
                     return plan;
+                }
+            }
+            if (position.dynamic_battlefield) {
+                if (auto fieldworks = plan_ai_fieldworks(position, definitions, country, bounds, battle.round)) {
+                    return fieldworks;
                 }
             }
             if (auto plan = plan_ai_commander(position, definitions, battle, country)) return plan;
@@ -177,6 +198,11 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             if (auto supply = front_equipment(position,definitions,country,order)) return supply;
         }
         if (auto purchase = front_recruitment(position,definitions,country,order)) return purchase;
+    }
+    if (enhanced && position.dynamic_battlefield) {
+        if (auto repair = plan_ai_repair(position, definitions, country, bounds)) return repair;
+    }
+    if (directing) {
         if (auto investment = front_development(position,definitions,country,order)) return investment;
     }
     if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
@@ -218,6 +244,9 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         }
     }
     if (auto plan = plan_ai_commander(position, definitions, battle, country)) return plan;
+    if (enhanced && position.dynamic_battlefield) {
+        if (auto fieldworks = plan_ai_fieldworks(position, definitions, country, bounds, battle.round)) return fieldworks;
+    }
     if (enhanced) {
         const auto unit = first_ai_unit(position, country);
         if (!unit) {

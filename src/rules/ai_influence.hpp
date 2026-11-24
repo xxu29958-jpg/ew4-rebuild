@@ -1,0 +1,47 @@
+#pragma once
+
+#include "rules/ai_tactics.hpp"
+#include "rules/combat_inputs.hpp"
+
+#include <optional>
+
+namespace ew4::rules {
+
+// Transparent combat forecast shared by tactical AI and Android pre-decision previews.
+// Strictly deterministic: never mutates BattleRandom / PlatformRandom / StrategyRandom.
+struct TacticalTargetForecast {
+    int min_dealt = 0;
+    int max_dealt = 0;
+    int avg_dealt = 0;
+    int avg_taken = 0;
+    int kill_percent = 0;
+    int trench_durability_drop = 0;
+    int city_durability_drop = 0;
+    int trench_defense_pct = 0;
+    int city_defense_pct = 0;
+    bool connected_line = false;
+    bool flank_envelopment = false;
+    int grade = 1; // 0 = favorable / decisive, 1 = contested / even, 2 = costly / unfavorable
+};
+
+TacticalTargetForecast compute_tactical_forecast(const CombatSnapshot& position,
+                                                 const CombatDefinitions& definitions,
+                                                 int source, int target);
+
+// Spatial influence helpers (zero RNG, O(1) local neighborhood queries).
+int envelopment_bonus(const CombatSnapshot& position, int country, int candidate_landing, int target_tile);
+int trench_position_value(const CombatSnapshot& position, int country, int candidate_landing, ArmyCategory category);
+
+// Predicts updated defense reduction on target_tile after an opening shot deals dealt_damage
+// (breaks bunker/trench & city durability thresholds under dynamic_battlefield).
+float target_defense_reduction_after_hit(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                         int opener_tile, int target_tile, ArmyCategory finisher_category,
+                                         int dealt_damage);
+
+// Deterministic AI infrastructure planners gated behind dynamic_battlefield.
+std::optional<AiPlan> plan_ai_repair(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                     int country, AiSearchBounds bounds);
+std::optional<AiPlan> plan_ai_fieldworks(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                         int country, AiSearchBounds bounds, int round);
+
+} // namespace ew4::rules

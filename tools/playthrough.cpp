@@ -7,6 +7,7 @@
 #include "rules/ai_front.hpp"
 #include "rules/battle_outcome.hpp"
 #include "rules/battle_turn.hpp"
+#include "rules/city_simulation.hpp"
 #include "rules/commander_synergy.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/theater_joint_tree.hpp"
@@ -152,6 +153,7 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
         case AiPlanKind::trade: answer.kind="trade"; return finish(answer);
         case AiPlanKind::manufacture: answer.kind="manufacture"; return finish(answer);
         case AiPlanKind::dispatch: answer.kind="dispatch"; return finish(answer);
+        case AiPlanKind::repair: answer.kind="repair"; return finish(answer);
         case AiPlanKind::commander: {
             for (const auto &tavern : state.battle.taverns)
                 if (tavern.tile == plan->source)
@@ -214,6 +216,9 @@ void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice
     } else if (advice.kind == "card") {
         require(execute_card_purchase(game.position, defs, game.turn.current_country,
                                        advice.card, advice.target).purchased, "Forecast purchase rejected");
+    } else if (advice.kind == "repair") {
+        require(execute_repair_construction(game.position, game.turn.current_country, advice.target),
+                "Forecast repair rejected");
     } else if (advice.kind == "commander") {
         require(execute_tavern_purchase(game.position, defs, game.battle, game.headquarters,
                                         advice.target, advice.offer), "Forecast commander purchase rejected");
@@ -742,9 +747,16 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
                 std::string name;
                 int tile,depot;
                 if (!(words>>name>>tile>>depot) || name.empty() || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-")!=std::string::npos)
-                    throw std::runtime_error("Expected frame NAME TILE DEPOT");
+                    throw std::runtime_error("Expected frame NAME TILE DEPOT [SCALE]");
+                float cam_scale = 1.0f;
+                if (words >> cam_scale) {
+                    require(cam_scale > 0.25f && cam_scale <= 4.0f, "Camera scale out of range");
+                } else {
+                    words.clear();
+                }
                 const auto& cell=game.position.tiles.at(tile);
-                const auto camera=camera_at(game.position.grid,tile);
+                auto camera=camera_at(game.position.grid,tile);
+                camera.scale = cam_scale;
                 const auto path=output/(name+".ew4save");
                 require(!fs::exists(path),"Choose a fresh scene output directory");
                 tools::write_checkpoint(path,game,defs,camera);
@@ -805,6 +817,11 @@ static void replay_world_scene(runtime::GameState game,const content::CombatCata
                 require(grant_diplomatic_aid(game.position, donor, rec, ResourceAmounts{money, ind, 0},
                                              game.battle.round, duration, "scene_aid"),
                         "Diplomatic aid rejected");
+            } else if (op == "repair") {
+                int source = -1;
+                require(bool(words >> source), "Expected repair TILE");
+                require(execute_repair_construction(game.position, seat, source), "Repair rejected");
+                ready();
             } else {
                 int source,argument;
                 require(bool(words>>source>>argument),"Expected a player command and two integers");

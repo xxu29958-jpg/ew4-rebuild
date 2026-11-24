@@ -1,4 +1,5 @@
 #include "rules/card_action.hpp"
+#include "rules/city_simulation.hpp"
 #include "rules/morale.hpp"
 #include "rules/unit_progression.hpp"
 #include "rules/resources.hpp"
@@ -36,6 +37,11 @@ bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& def
     switch (card.kind) {
     case CardKind::recruit: {
         if (tile->unit || !tile->construction || country.army_technology.at(card.army_type) < 0) return false;
+        if (position.dynamic_battlefield) {
+            const auto* profile = find_army(definitions, country.army_country_name, card.army_type, card.grade);
+            if (!profile || !can_city_recruit_dynamic(*tile->construction, definitions.armies.at(profile->definition_index).category))
+                return false;
+        }
         if (card.army_type == 6 && card.grade == 0 && city_remounts(country,*tile)) return true;
         const auto& building = *tile->construction;
         const auto& recruits = definitions.construction_recruits.at(building.type).at(building.level - 1);
@@ -53,8 +59,9 @@ bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& def
             && has_action(*tile->unit);
     case CardKind::special:
         if (card_id == 44) {
-            return tile->construction && !tile->construction->used
-                && tile->construction->level < definitions.construction_maximum_level.at(tile->construction->type);
+            if (!tile->construction || tile->construction->used) return false;
+            if (position.dynamic_battlefield && tile->construction->durability < 30) return false;
+            return tile->construction->level < definitions.construction_maximum_level.at(tile->construction->type);
         }
         if (!tile->unit) return false;
         if (card_id == 45) return tile->unit->commander && has_action(*tile->unit)
@@ -128,18 +135,28 @@ CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatD
         if (card.kind == CardKind::fortress) {
             tile.unit->fort_cooldown = card.build_rounds;
             tile.installation.reset();
+            tile.installation_durability = 100;
             owner.turn_flag78 = true;
         } else {
             tile.unit->transported = recruit_has_transport(owner,army.category);
+            if (changed.dynamic_battlefield && tile.construction) {
+                consume_recruit_manpower(*tile.construction, army.category);
+                tile.battlefield_scars |= std::uint8_t{0x04u};
+            }
         }
     } else if (card.kind == CardKind::installation) {
         if (card_id < 41 || card_id > 43) throw std::invalid_argument("Unclassified installation card");
         tile.installation = card_id - 41;
+        tile.installation_durability = 100;
         tile.unit->movement = 0;
         tile.unit->attack_blocked = true;
     } else if (card_id == 44) {
         ++tile.construction->level;
         tile.construction->used = true;
+        if (changed.dynamic_battlefield) {
+            tile.construction->prosperity = std::min(100, tile.construction->prosperity + 6);
+            tile.construction->population += 15;
+        }
     } else if (card_id == 45) {
         promote_veteran(*tile.unit);
         tile.unit->movement = 0;

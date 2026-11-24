@@ -96,6 +96,9 @@ final class BattlefieldArt {
     private final BitmapText typography;
     private final OriginalArt originalArt;
     private final FieldIllustrations illustrations;
+    final ArtInterfaces interfaces;
+    final UniversalDecals decals;
+    final TrenchRenderer trenches;
     final CampaignPrint campaignPrint;
     private final HistoricalSettlementArt settlementArt, theaterSettlementArt;
     private boolean originalEnabled;
@@ -104,15 +107,22 @@ final class BattlefieldArt {
         this.assets = context.getAssets();
         catalog = json("catalog.json");
         atlasDensity = catalog.getJSONObject("atlasDensity");
-        settlements = new SettlementLandscape(bitmap("outskirts"));
+        interfaces = new ArtInterfaces(assets);
+        decals = new UniversalDecals(bitmap("v25-decals"), bitmap("v25-settlement-tiers"), interfaces);
+        trenches = new TrenchRenderer(bitmap("v25-trenches"), interfaces);
+        standards.setInterfaces(interfaces);
+        settlements = new SettlementLandscape(bitmap("outskirts"), interfaces);
         chrome=new FieldChrome(bitmap("field-commands"));
         illustrations = new FieldIllustrations(bitmap("field-plates"),bitmap("landmarks"),bitmap("field-capitals"),bitmap("field-woods"),bitmap("city-stages"));
+        illustrations.setInterfaces(interfaces);
         typography = new BitmapText(assets);
         campaignPrint = new CampaignPrint(assets);
         JSONObject artSites = catalog.getJSONObject("settlementArt").optJSONObject(WorldConquestMenu.SCENARIO);
         settlementArt = new HistoricalSettlementArt(context,artSites == null ? new JSONObject() : artSites);
+        settlementArt.setInterfaces(interfaces);
         JSONObject theaterSites = catalog.getJSONObject("settlementArt").optJSONObject(WorldConquestMenu.THEATER);
         theaterSettlementArt = theaterSites == null ? null : new HistoricalSettlementArt(context, theaterSites);
+        if (theaterSettlementArt != null) theaterSettlementArt.setInterfaces(interfaces);
         try {
             originalArt = OriginalArt.optional(assets);
         } catch (Exception failure) {
@@ -276,7 +286,7 @@ final class BattlefieldArt {
             JSONObject names=new JSONObject(catalog.getJSONObject("politicalNames").toString());
             if(WorldConquestMenu.isWorld(session)) names=catalog.getJSONObject("worldPoliticalNames");
             currentPolitics=new PoliticalMap(catalog.getJSONObject("countryFlags").getJSONArray(scenario),
-                catalog.getJSONObject("countryColors").getJSONArray(scenario),names);
+                catalog.getJSONObject("countryColors").getJSONArray(scenario),names,interfaces);
             politicalScenario=scenario;
         }
         return currentPolitics;
@@ -286,6 +296,11 @@ final class BattlefieldArt {
     JSONArray structureAnchor(int tile) throws IOException { return physicalMap.structureAnchor(tile); }
 
     void terrain(Canvas canvas, int id, int width) throws JSONException,IOException {
+        terrain(canvas, id, width, false);
+    }
+
+    void terrain(Canvas canvas, int id, int width, boolean suppressVegetation) throws JSONException,IOException {
+        if (suppressVegetation) return;
         JSONArray cells = mapRecord(width).getJSONArray("cells");
         JSONArray cell=cells.getJSONArray(id);
         // Preserve the distinctive original cactus in arid terrain. Other vegetation
@@ -585,30 +600,125 @@ final class BattlefieldArt {
             Log.w("EW4Art", "Unresolved original presentation: " + key);
     }
 
-    void settlement(Canvas canvas,int[] tile,String session,int width,float wx,float wy,float scale,
-                    int shoreX,int shoreY) throws JSONException,IOException {
-        String style="";
+    int soilColor(float wx, float wy) throws IOException {
+        return physicalMap.soil(wx, wy);
+    }
+
+    void settlementFoundationL2(Canvas canvas, float scale) {
+        decals.drawFoundationDarkening(canvas, 56f * scale);
+    }
+
+    void settlement(Canvas canvas, int[] tile, String session, int width, float wx, float wy, float scale,
+                    int shoreX, int shoreY) throws JSONException, IOException {
+        settlementL4(canvas, tile, session, width, wx, wy, scale, shoreX, shoreY, 0, 0, null);
+    }
+
+    void settlementL4(Canvas canvas, int[] tile, String session, int width, float wx, float wy, float scale,
+                      int shoreX, int shoreY, int nxMilli, int nyMilli, JSONObject visualCountries)
+            throws JSONException, IOException {
+        String style = "";
         if (tacticalOcean(width)) {
-            JSONObject sites=catalog.getJSONObject("settlementArt").optJSONObject(scenario(session));
-            if (sites!=null) style=sites.optString(Integer.toString(tile[0]));
+            JSONObject sites = catalog.getJSONObject("settlementArt").optJSONObject(scenario(session));
+            if (sites != null) style = sites.optString(Integer.toString(tile[0]));
         } else {
-            JSONObject styles=catalog.getJSONObject("buildingStyles").optJSONObject(scenario(session));
-            if (styles!=null && styles.optInt(Integer.toString(tile[0]),1)!=1) style="regional";
+            JSONObject styles = catalog.getJSONObject("buildingStyles").optJSONObject(scenario(session));
+            if (styles != null && styles.optInt(Integer.toString(tile[0]), 1) != 1) style = "regional";
         }
-        int saved=canvas.save();
-        canvas.scale(scale,scale);
-        int soil=physicalMap.soil(wx,wy);
-        settlements.courtyard(canvas,physicalMap,wx,wy,scale,soil,tile[9]);
-        int layer=settlements.begin(canvas,soil);
-        settlements.behind(canvas,physicalMap,tile,wx,wy,scale,style,width==55,shoreX,shoreY);
-        furniture.contact(canvas,2.6f,11,20,4.5f);
-        building(canvas,tile,session);
-        settlements.foreground(canvas,physicalMap,tile,wx,wy,scale);
+        String fallbackTag = visualCountries != null ? visualCountries.optString(Integer.toString(tile[2]), "") : "";
+        String nationTag = countryFlag(session, tile[2], fallbackTag);
+        ArtInterfaces.CultureSpec culture = interfaces.cultureForNation(nationTag);
+        int prosperityTier = tile.length > 31 && tile[31] >= 0 ? Math.max(0, Math.min(2, tile[31]))
+                : (FieldFurniture.tier(tile) >= 3 ? 2 : 1);
+
+        // Shore-normal aligned pier (pier reach <= 19px / 30% sea hex), drawn on L4 waterfront before plinth.
+        if (tile[9] == 3) {
+            float nx = nxMilli / 1000f, ny = nyMilli / 1000f;
+            if (nx == 0f && ny == 0f && (shoreX != 0 || shoreY != 0)) {
+                float len = (float) Math.hypot(shoreX, shoreY);
+                nx = -shoreX / len;
+                ny = -shoreY / len;
+            }
+            if (nx != 0f || ny != 0f) {
+                boolean timber = "timber_jetty".equals(culture.harborQuayType) || "timber_quay".equals(culture.harborQuayType);
+                decals.drawShorePierL4(canvas, nx, ny, timber, 17f);
+            }
+        }
+
+        int saved = canvas.save();
+        canvas.scale(scale, scale);
+        int soil = physicalMap.soil(wx, wy);
+        settlements.courtyard(canvas, physicalMap, wx, wy, scale, soil, tile[9]);
+        if (tile[9] == 0 || tile[9] == 3) {
+            decals.drawPlinthL4(canvas, culture, 1.0f);
+        }
+        decals.drawContactShadow(canvas, 0f, 6f, 40f, 16f, interfaces.shadowAlpha);
+        if (tile[9] == 0) {
+            decals.drawProsperityOutskirtsL4(canvas, prosperityTier, 1.0f);
+        }
+        int layer = settlements.begin(canvas, soil);
+        settlements.behind(canvas, physicalMap, tile, wx, wy, scale, style, width == 55, shoreX, shoreY);
+        furniture.contact(canvas, 3.0f, 9.5f, 20f, 4.5f);
+        building(canvas, tile, session, nationTag);
+        settlements.foreground(canvas, physicalMap, tile, wx, wy, scale);
         canvas.restoreToCount(layer);
         canvas.restoreToCount(saved);
     }
 
-    private void building(Canvas canvas, int[] tile, String session) throws JSONException, IOException {
+    void settlementDamageL5(Canvas canvas, int[] tile, float scale) {
+        int durTier = tile.length > 32 ? ArtInterfaces.durabilityTier(tile[32]) : 2;
+        boolean onFire = tile[14] > 0;
+        if (durTier >= 2 && !onFire) return;
+        int saved = canvas.save();
+        canvas.scale(scale, scale);
+        decals.drawBuildingDamageL5(canvas, durTier, onFire);
+        canvas.restoreToCount(saved);
+    }
+
+    void drawSettlementStatusL7(Canvas canvas, int[] tile, String session, PoliticalMap countries,
+                                JSONObject visualCountries, float zoom, int width)
+            throws JSONException, IOException {
+        if (tile[9] < 0) return;
+        float px = worldX(tile[0], width), py = worldY(tile[0], width);
+        JSONArray shore = structureAnchor(tile[0]);
+        int dx = shore == null ? 0 : shore.getInt(0);
+        int dy = shore == null ? 0 : shore.getInt(1);
+        int tier = FieldFurniture.tier(tile);
+        float scale = tier == 3 ? .94f : tier == 2 ? .87f : .76f;
+        if (tile[9] != 0 && tile[9] != 3) scale = .86f;
+
+        String nation = countryFlag(session, tile[2], visualCountries.optString(Integer.toString(tile[2]), ""));
+        if (!nation.isEmpty() && tile[2] >= 0) {
+            int save = canvas.save();
+            canvas.translate(px + dx, py + dy);
+            if (tier == 1 || (tier == 2 && zoom < .82f)) {
+                if (tile[9] == 0 || tile[9] == 3) {
+                    furniture.ownershipSeal(canvas, countries.nation(tile[2]).color);
+                }
+            } else {
+                canvas.translate((tile[4] >= 0 ? -29f : (tier == 3 ? -27f : -22f)) * scale,
+                                 (tile[4] >= 0 ? -3f : 2f) * scale);
+                float flagScale = tier == 3 ? .60f : .44f;
+                canvas.scale(flagScale, flagScale);
+                sprite(canvas, "buildings", "flagpole.png", 0, -20);
+                fieldStandard(canvas, nation);
+            }
+            canvas.restoreToCount(save);
+        }
+        // Subtle status pip for damaged/ruined or booming cities in L7 (above buildings & garrisons).
+        if (tile.length > 32 && (tile[32] < 70 || (tile.length > 31 && tile[31] == 2))) {
+            int durTier = ArtInterfaces.durabilityTier(tile[32]);
+            health.setStyle(Paint.Style.FILL);
+            if (durTier < 2) {
+                health.setColor(durTier == 0 ? 0xffc83b2b : 0xffe09634);
+                canvas.drawCircle(px + dx + 15f, py + dy - 16f, 2.8f, health);
+            } else if (tile.length > 31 && tile[31] == 2) {
+                health.setColor(0xffeed16b);
+                canvas.drawCircle(px + dx + 15f, py + dy - 16f, 2.4f, health);
+            }
+        }
+    }
+
+    private void building(Canvas canvas, int[] tile, String session, String nationTag) throws JSONException, IOException {
         if (tile[9] < 0)
             return;
         if (tile[21] < 0 && illustrations.facility(canvas,tile[9],tile[10])) return;
@@ -622,7 +732,7 @@ final class BattlefieldArt {
         if (illustrations.landmark(canvas,site,tile[9],tile[10])) return;
         if (tile[9]==3) illustrations.harborTrees(canvas,site,tile[0]);
         if (WorldConquestMenu.isWorld(session)
-                && (theater ? theaterSettlementArt : settlementArt).draw(canvas,tile)) return;
+                && (theater ? theaterSettlementArt : settlementArt).draw(canvas,tile,nationTag)) return;
         if (tile[21]>=0) {
             illustrations.capital(canvas,tile[21]);
             return;
@@ -679,7 +789,7 @@ final class BattlefieldArt {
         Animation sheet=animation(unit.getString("resource"));
         String name=clip.getString("name");
         int index=sheet.names.get(name);
-        CampaignUniform kit=CampaignUniform.forArmy(nation,army);
+        CampaignUniform kit=CampaignUniform.forArmy(interfaces,nation,army);
         String key=sheet.resource+"/"+name+"/"+kit;
         RectF bounds=portraitBounds.get(key);
         if (bounds==null) {
@@ -848,23 +958,25 @@ final class BattlefieldArt {
     boolean unit(Canvas canvas, int[] tile, String country, String kind, long elapsed, float cachedScale,
                  float screenX, float screenY,boolean world,FieldMotion.Files spacing)
         throws JSONException, IOException {
-        furniture.grounding(canvas,tile);
         boolean transport=embarked(tile);
         CampaignForces force=forces(country,world);
         if (transport && tile.length>27 && tile[27]!=0 && force!=null) {
+            furniture.grounding(canvas,tile,true);
             force.lakeFerry(canvas,tile[17],tile[19]!=0);
             return true;
         }
         CampaignInfantry figure=transport ? null : infantryFigure(country,tile[17],world);
+        furniture.grounding(canvas,tile,(figure!=null || (force!=null && (tile[17]<14 || tile[17]>=18))) && decals!=null);
         int type=transport ? CampaignForces.TRANSPORT : tile[17];
         int files=CampaignForces.visibleCount(type,tile[18],tile[5],tile[6]);
+        int strengthTier = ArtInterfaces.strengthTier(tile[5], tile[6]);
         if (figure!=null) {
             figure.draw(canvas,type,files,tile[19]!=0,kind,elapsed,
-                        kind.equals("attack") ? effectTimeline(tile,country) : null,spacing);
+                        kind.equals("attack") ? effectTimeline(tile,country) : null,spacing,decals);
             return true;
         }
         if (force!=null) {
-            force.draw(canvas,type,tile[18],files,tile[19]!=0,kind,elapsed,spacing);
+            force.draw(canvas,type,tile[18],files,tile[19]!=0,kind,elapsed,spacing,strengthTier);
             return true;
         }
         if (transport)
@@ -895,7 +1007,7 @@ final class BattlefieldArt {
         float frame = elapsed * animation.fps / 1000f;
         if (!kind.equals("ready"))
             frame = Math.min(frame, animation.lengths[index] - 1);
-        CampaignUniform kit=CampaignUniform.forArmy(country,tile[17]);
+        CampaignUniform kit=CampaignUniform.forArmy(interfaces,country,tile[17]);
         int fortLayer=fixedFort ? settlements.beginFort(canvas) : -1;
         int saved = canvas.save();
         canvas.scale(.5f, .5f);

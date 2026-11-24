@@ -14,28 +14,17 @@ final class PoliticalMap {
     private static final Nation UNCLAIMED=new Nation("中立","",NEUTRAL);
     private final Nation[] countries;
     PoliticalMap(JSONArray flags,JSONArray originalColors,JSONObject names) throws JSONException {
+        this(flags, originalColors, names, null);
+    }
+    PoliticalMap(JSONArray flags,JSONArray originalColors,JSONObject names,ArtInterfaces interfaces) throws JSONException {
         countries=new Nation[flags.length()];
         for(int i=0;i<countries.length;i++){
             String tag=flags.getString(i);
             JSONArray c=originalColors.getJSONArray(i);
             int original=Color.rgb(c.getInt(0),c.getInt(1),c.getInt(2));
-            countries[i]=new Nation(names.getString(tag),tag,pigment(tag,original));
-        }
-    }
-    private static int pigment(String tag,int original){
-        switch(tag){
-        case "fra":case "fr":return 0xff427fb7;
-        case "aus":return 0xffdfa23f;
-        case "gbr":case "gb":return 0xffb95460;
-        case "rus":return 0xff527c4c;
-        case "ned":return 0xffcd7142;
-        case "spa":return 0xffa876ab;
-        case "pru":case "de":return 0xff626e91;
-        case "usa":return 0xff489393;
-        case "koi":return 0xff699169;
-        case "che":return 0xffaf755f;
-        case "pie":return 0xff878353;
-        default:return original;
+            ArtInterfaces.NationSpec spec = interfaces == null ? null : interfaces.nationByTag(tag);
+            int tint = spec != null ? spec.territoryColor : original;
+            countries[i]=new Nation(names.getString(tag),tag,tint);
         }
     }
     Nation nation(int owner){return owner<0||owner>=countries.length?UNCLAIMED:countries[owner];}

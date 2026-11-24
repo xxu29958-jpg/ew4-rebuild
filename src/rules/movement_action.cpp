@@ -1,6 +1,7 @@
 #include "rules/movement_action.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/attack_targets.hpp"
+#include "rules/city_simulation.hpp"
 #include "rules/commander_progression.hpp"
 #include "rules/commander_synergy.hpp"
 #include "rules/morale.hpp"
@@ -204,6 +205,9 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     if (!captured) set_guest_country(next, destination, active_country);
     if (captured) {
         change_owner(next,destination,active_country,result.territory_changes);
+        if (next.dynamic_battlefield) {
+            apply_city_capture_effects(next.tiles.at(static_cast<std::size_t>(destination)));
+        }
         // Only original 4dcc0 ownership writes enter the undo list; source sea
         // release and defeated-country transfer use separate writers.
         undo.territory_changes = result.territory_changes;

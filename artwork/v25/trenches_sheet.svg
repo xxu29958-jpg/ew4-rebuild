@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Row 0: Node + Sandbag Parapet (intact / damaged / ruined) -->
+  <!-- 0: trench hub intact (L3/L5 base node) -->
+  <g>
+    <ellipse cx="64" cy="68" rx="22" ry="16" fill="#8C7B5D" fill-opacity="0.85"/>
+    <ellipse cx="64" cy="68" rx="15" ry="11" fill="#463A29"/>
+    <rect x="52" y="64" width="24" height="8" rx="2" fill="#8D7552" stroke="#3D3121" stroke-width="1.2"/>
+    <line x1="56" y1="64" x2="56" y2="72" stroke="#4D3D2A" stroke-width="1.2"/>
+    <line x1="64" y1="64" x2="64" y2="72" stroke="#4D3D2A" stroke-width="1.2"/>
+    <line x1="72" y1="64" x2="72" y2="72" stroke="#4D3D2A" stroke-width="1.2"/>
+  </g>
+
+  <!-- 1: sandbag parapet intact -->
+  <g transform="translate(128,0)">
+    <ellipse cx="64" cy="75" rx="40" ry="12" fill="#3B3123" fill-opacity="0.38"/>
+    <!-- bottom course sandbags -->
+    <rect x="26" y="61" width="22" height="11" rx="5" fill="#A9946E" stroke="#4C3E2C" stroke-width="1.8"/>
+    <rect x="46" y="62" width="22" height="11" rx="5" fill="#B5A079" stroke="#4C3E2C" stroke-width="1.8"/>
+    <rect x="66" y="62" width="22" height="11" rx="5" fill="#A58F68" stroke="#4C3E2C" stroke-width="1.8"/>
+    <rect x="85" y="60" width="20" height="11" rx="5" fill="#B29D76" stroke="#4C3E2C" stroke-width="1.8"/>
+    <!-- top course sandbags (NW 315° lit) -->
+    <rect x="33" y="53" width="21" height="10" rx="5" fill="#C4B089" stroke="#4C3E2C" stroke-width="1.8"/>
+    <rect x="53" y="54" width="22" height="10" rx="5" fill="#C9B58E" stroke="#4C3E2C" stroke-width="1.8"/>
+    <rect x="74" y="53" width="21" height="10" rx="5" fill="#BBA67F" stroke="#4C3E2C" stroke-width="1.8"/>
+    <!-- revetment stakes -->
+    <line x1="36" y1="50" x2="36" y2="74" stroke="#5A452E" stroke-width="3" stroke-linecap="round"/>
+    <line x1="64" y1="50" x2="64" y2="75" stroke="#5A452E" stroke-width="3" stroke-linecap="round"/>
+    <line x1="92" y1="50" x2="92" y2="74" stroke="#5A452E" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- 2: sandbag parapet damaged -->
+  <g transform="translate(256,0)">
+    <ellipse cx="64" cy="75" rx="39" ry="12" fill="#3B3123" fill-opacity="0.34"/>
+    <rect x="27" y="62" width="20" height="10" rx="4" fill="#9E8965" stroke="#4A3B29" stroke-width="1.8" transform="rotate(-6 37 67)"/>
+    <rect x="46" y="65" width="18" height="9" rx="4" fill="#8C7756" stroke="#4A3B29" stroke-width="1.6" transform="rotate(14 55 69)"/>
+    <rect x="73" y="62" width="22" height="10" rx="4" fill="#A48F6B" stroke="#4A3B29" stroke-width="1.8" transform="rotate(-5 84 67)"/>
+    <rect x="36" y="54" width="18" height="9" rx="4" fill="#B5A17D" stroke="#4A3B29" stroke-width="1.6"/>
+    <line x1="62" y1="58" x2="69" y2="74" stroke="#4E3B27" stroke-width="2.6" stroke-linecap="round"/>
+    <line x1="90" y1="53" x2="87" y2="74" stroke="#4E3B27" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+
+  <!-- 3: sandbag parapet ruined -->
+  <g transform="translate(384,0)">
+    <ellipse cx="64" cy="74" rx="34" ry="11" fill="#33291E" fill-opacity="0.45"/>
+    <rect x="33" y="66" width="16" height="8" rx="3" fill="#7D6B4F" stroke="#3B2F21" stroke-width="1.5" transform="rotate(-18 41 70)"/>
+    <rect x="72" y="67" width="16" height="8" rx="3" fill="#756348" stroke="#3B2F21" stroke-width="1.5" transform="rotate(20 80 71)"/>
+    <line x1="48" y1="68" x2="65" y2="75" stroke="#3D2E1E" stroke-width="2.8" stroke-linecap="round"/>
+    <circle cx="59" cy="69" r="5" fill="#2A2016" fill-opacity="0.75"/>
+  </g>
+
+  <!-- Row 1: Chevaux-de-frise Anti-Cavalry Stakes (intact / damaged / ruined) + Artillery Gun Pit Intact (cell 7) -->
+  <!-- 4: stakes intact -->
+  <g transform="translate(0,128)">
+    <ellipse cx="64" cy="74" rx="42" ry="10" fill="#342A1E" fill-opacity="0.35"/>
+    <line x1="26" y1="66" x2="102" y2="66" stroke="#5D472E" stroke-width="4.5" stroke-linecap="round"/>
+    <g stroke="#8B6F49" stroke-width="3" stroke-linecap="round">
+      <line x1="34" y1="76" x2="48" y2="50"/><line x1="48" y1="76" x2="34" y2="50"/>
+      <line x1="56" y1="76" x2="70" y2="50"/><line x1="70" y1="76" x2="56" y2="50"/>
+      <line x1="78" y1="76" x2="92" y2="50"/><line x1="92" y1="76" x2="78" y2="50"/>
+    </g>
+    <line x1="26" y1="64.5" x2="102" y2="64.5" stroke="#B6996A" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- 5: stakes damaged -->
+  <g transform="translate(128,128)">
+    <ellipse cx="64" cy="74" rx="40" ry="10" fill="#342A1E" fill-opacity="0.32"/>
+    <line x1="28" y1="67" x2="62" y2="64" stroke="#5D472E" stroke-width="4" stroke-linecap="round"/>
+    <line x1="73" y1="67" x2="98" y2="70" stroke="#5D472E" stroke-width="4" stroke-linecap="round"/>
+    <g stroke="#7F6441" stroke-width="2.8" stroke-linecap="round">
+      <line x1="35" y1="75" x2="48" y2="52"/><line x1="48" y1="75" x2="35" y2="52"/>
+      <line x1="79" y1="77" x2="91" y2="54"/><line x1="91" y1="77" x2="81" y2="57"/>
+    </g>
+  </g>
+
+  <!-- 6: stakes ruined -->
+  <g transform="translate(256,128)">
+    <ellipse cx="64" cy="74" rx="34" ry="9" fill="#342A1E" fill-opacity="0.4"/>
+    <line x1="34" y1="72" x2="58" y2="66" stroke="#53402A" stroke-width="3.2" stroke-linecap="round"/>
+    <line x1="68" y1="74" x2="88" y2="64" stroke="#53402A" stroke-width="2.8" stroke-linecap="round"/>
+    <line x1="43" y1="63" x2="52" y2="77" stroke="#6E5639" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- 7: artillery gunpit gabion intact -->
+  <g transform="translate(384,128)">
+    <ellipse cx="64" cy="70" rx="48" ry="26" fill="#463827" fill-opacity="0.42"/>
+    <path d="M24,66 Q30,44 64,43 Q98,44 104,66" fill="none" stroke="#9D8762" stroke-width="11" stroke-linecap="round"/>
+    <path d="M24,66 Q30,44 64,43 Q98,44 104,66" fill="none" stroke="#4D3D2B" stroke-width="2"/>
+    <!-- gabion weave marks -->
+    <g fill="#B9A37B" stroke="#4D3D2B" stroke-width="1.4">
+      <rect x="26" y="51" width="12" height="14" rx="3"/>
+      <rect x="40" y="42" width="12" height="14" rx="3"/>
+      <rect x="57" y="39" width="14" height="14" rx="3"/>
+      <rect x="75" y="42" width="12" height="14" rx="3"/>
+      <rect x="89" y="51" width="12" height="14" rx="3"/>
+    </g>
+  </g>
+
+  <!-- Row 2: Gunpit damaged(8), ruined(9), hub damaged(10), hub ruined(11) -->
+  <!-- 8: gunpit damaged -->
+  <g transform="translate(0,256)">
+    <ellipse cx="64" cy="70" rx="46" ry="25" fill="#463827" fill-opacity="0.38"/>
+    <g fill="#9F8B69" stroke="#453726" stroke-width="1.4">
+      <rect x="27" y="53" width="12" height="13" rx="3" transform="rotate(-10 33 59)"/>
+      <rect x="42" y="44" width="12" height="13" rx="3"/>
+      <rect x="87" y="52" width="12" height="13" rx="3" transform="rotate(14 93 58)"/>
+    </g>
+    <ellipse cx="69" cy="48" rx="12" ry="7" fill="#32271B" fill-opacity="0.8"/>
+  </g>
+
+  <!-- 9: gunpit ruined -->
+  <g transform="translate(128,256)">
+    <ellipse cx="64" cy="70" rx="40" ry="22" fill="#33271B" fill-opacity="0.52"/>
+    <rect x="34" y="58" width="11" height="10" rx="2" fill="#7D6A4E" stroke="#3A2D1F" stroke-width="1.4" transform="rotate(-24 39 63)"/>
+    <rect x="81" y="61" width="11" height="10" rx="2" fill="#756348" stroke="#3A2D1F" stroke-width="1.4" transform="rotate(28 86 66)"/>
+  </g>
+
+  <!-- 10: hub damaged -->
+  <g transform="translate(256,256)">
+    <ellipse cx="64" cy="68" rx="22" ry="16" fill="#78674C" fill-opacity="0.8"/>
+    <ellipse cx="64" cy="68" rx="14" ry="10" fill="#3B3022"/>
+    <line x1="53" y1="65" x2="68" y2="70" stroke="#8C7452" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <!-- 11: hub ruined -->
+  <g transform="translate(384,256)">
+    <ellipse cx="64" cy="68" rx="20" ry="14" fill="#594C39" fill-opacity="0.72"/>
+    <ellipse cx="64" cy="68" rx="11" ry="8" fill="#2E251A" fill-opacity="0.82"/>
+  </g>
+</svg>

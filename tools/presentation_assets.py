@@ -550,6 +550,8 @@ def stage_presentation(source, target, additional_visuals=None):
     inputs["project/artwork/campaign-field/woods.png"]=hashlib.sha256(woods.read_bytes()).hexdigest()
     shutil.copyfile(landmarks,target/"landmarks.png")
     inputs["project/artwork/campaign-field/landmarks.png"]=hashlib.sha256(landmarks.read_bytes()).hexdigest()
+    from compile_art_interfaces import compile_interfaces
+    inputs.update(compile_interfaces(target))
     (target / 'catalog.json').write_text(json.dumps(metadata, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     return {'inputs': inputs, 'missing_animation_leaves': missing_leaves,
             'outputs': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(target.iterdir())}}

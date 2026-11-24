@@ -67,12 +67,17 @@ def stamp(kind, variant, width):
     return image.resize((width,max(1,height)),Image.Resampling.LANCZOS)
 
 class PrintedTerrain:
-    def __init__(self, records, pixels_per_world_unit, shore, terrain_definitions):
+    def __init__(self, records, pixels_per_world_unit, shore, terrain_definitions, excluded_centers=(), exclusion_radius=28.0):
         from xml.etree import ElementTree
         density = [[int(v.get("n","1")) for v in terrain] for terrain in ElementTree.parse(terrain_definitions).getroot()]
         self.shore = shore
         self.buckets = {}
         self.scale = pixels_per_world_unit
+        self.exclusion_radius2 = exclusion_radius * exclusion_radius
+        self.excl_bins = {}
+        for ex, ey in excluded_centers:
+            bx, by = int(ex // 64), int(ey // 64)
+            self.excl_bins.setdefault((bx, by), []).append((ex, ey))
         rows,cols=records.shape[:2]
         for row in range(rows):
             for col in range(cols):
@@ -86,8 +91,9 @@ class PrintedTerrain:
                     y=54*row+36+dy
                     rng=random.Random((row*cols+col)*5689+slot*17+int(tile[slot+1]))
                     if kind==9:
-                        self.add(kind,rng.randrange(6),x+rng.uniform(-6,6),y+rng.uniform(12,20),
-                                 rng.randrange(53,83))
+                        sx, sy = x+rng.uniform(-6,6), y+rng.uniform(12,20)
+                        if not self._excluded(sx, sy - 6):
+                            self.add(kind,rng.randrange(6),sx,sy,rng.randrange(53,83))
                     else:
                         original_count = density[kind][int(tile[slot+1])]
                         # Each vignette is a stand of trees drawn in plan. Keep the
@@ -98,8 +104,22 @@ class PrintedTerrain:
                             cx,cy=centres[i%2]
                             ox,oy=cx+rng.gauss(0,8),cy+rng.gauss(0,6)
                             if abs(oy)>18 and abs(ox)>(36-abs(oy))*1.7: continue
-                            self.add(kind,rng.randrange(4),x+ox,y+oy+6,rng.randrange(27,38))
+                            sx, sy = x+ox, y+oy+6
+                            if self._excluded(sx, sy - 4): continue
+                            self.add(kind,rng.randrange(4),sx,sy,rng.randrange(27,38))
         for entries in self.buckets.values(): entries.sort(key=lambda v:v[1]+v[2].height)
+
+    def _excluded(self, wx, wy):
+        if not self.excl_bins:
+            return False
+        bx, by = int(wx // 64), int(wy // 64)
+        r2 = self.exclusion_radius2
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                for ex, ey in self.excl_bins.get((bx + dx, by + dy), ()):
+                    if (wx - ex) ** 2 + (wy - ey) ** 2 < r2:
+                        return True
+        return False
 
     def add(self,kind,variant,x,foot,width):
         image=stamp(kind,variant,round(width*self.scale))
