@@ -23,50 +23,134 @@ final class BattleHud extends FrameLayout {
     private float scale = 1;
     private int[] legendOwners=new int[0];
     private int[] inspected;
+    private float dockLeftDesign = 0, dockWidthDesign = 0, dockSpacingDesign = 35f;
+    private final Paint hudExtraPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF durBarRect = new RectF();
     void territoryKey(int[] owners) {
         if(!Arrays.equals(legendOwners,owners)){legendOwners=owners;invalidate();}
     }
-    private void countryLegend(Canvas canvas) throws Exception {
+    private void topRibbonDetails(Canvas canvas) throws Exception {
         PoliticalMap map=art.politics(state.getString("session"));
-        float x=174;
-        float limit=Math.min(384,(getWidth()-3*Math.max(37*scale,44*getResources().getDisplayMetrics().density))/scale-3);
+        float x=175;
+        float limit=Math.min(460,(getWidth()-3*Math.max(37*scale,44*getResources().getDisplayMetrics().density))/scale-3);
+        int round = state.optInt("round", 1);
+        String countryName = state.optString("country", "");
+        boolean aiTurn = state.optBoolean("ai");
+        String cmdCap = state.optString("commandCaption", "");
+        StringBuilder roundSb = new StringBuilder("第 ").append(round).append(" 回合");
+        if (!countryName.isEmpty()) roundSb.append(" · ").append(countryName);
+        if (!aiTurn && !cmdCap.isEmpty()) roundSb.append(" · ").append(cmdCap);
+        String roundText = roundSb.toString();
+        float roundW = Math.min(Math.max(62f, chrome.measureText(roundText, 9.4f) + 18f), limit - x);
+        if (roundW >= 46f) {
+            chrome.panel(canvas, x, 2, roundW, 21, false);
+            int clip = canvas.save();
+            canvas.clipRect(x + 2, 2, x + roundW - 2, 23);
+            chrome.text(canvas, roundText, x + roundW * 0.5f, 15.8f, 9.4f, FieldChrome.PAPER, true);
+            canvas.restoreToCount(clip);
+            x += roundW + 3;
+        }
+        String modeBadge = modeBadgeText();
+        if (!modeBadge.isEmpty() && x + 64 <= limit) {
+            float mw = Math.min(Math.max(58f, chrome.measureText(modeBadge, 9.3f) + 16f), limit - x);
+            chrome.panel(canvas, x, 2, mw, 21, true);
+            int clip = canvas.save();
+            canvas.clipRect(x + 2, 2, x + mw - 2, 23);
+            chrome.text(canvas, modeBadge, x + mw * 0.5f, 15.8f, 9.3f, FieldChrome.INK, true);
+            canvas.restoreToCount(clip);
+            x += mw + 3;
+        }
         if (state.has("priorityStatus")) {
             String name=state.getString("priorityStatus").split(" · ",2)[0];
-            float w=Math.min(20+name.length()*12,limit-x);
-            if (w>=30) {
-                chrome.panel(canvas,x,2,w,20,false);
+            float w=Math.min(22+name.length()*11,limit-x);
+            if (w>=32) {
+                chrome.panel(canvas,x,2,w,21,false);
                 int clip=canvas.save();
-                canvas.clipRect(x+2,2,x+w-2,22);
-                chrome.text(canvas,"★ "+name,x+3,16,11,FieldChrome.PAPER,false);
+                canvas.clipRect(x+2,2,x+w-2,23);
+                chrome.text(canvas,"★ "+name,x+4,16f,10.2f,0xffffe296,false);
                 canvas.restoreToCount(clip);
-                x+=w+2;
+                x+=w+3;
             }
         }
         for(int owner:legendOwners) {
             if (owner < 0 || inspected != null) continue;
             PoliticalMap.Nation n=map.nation(owner);
-            float width=25+n.name.length()*12;
+            float width=23+n.name.length()*10.5f;
             if(x+width>limit)break;
-            chrome.panel(canvas,x,2,width,20,true);
-            chrome.swatch(canvas,x+4,6,13,12,n.color);
-            chrome.text(canvas,n.name,x+21,16.4f,11.8f,FieldChrome.INK,false);
-            x+=width+2;
+            chrome.panel(canvas,x,2,width,21,true);
+            chrome.swatch(canvas,x+4,6.5f,11,11,n.color);
+            chrome.text(canvas,n.name,x+19,16f,10.5f,FieldChrome.INK,false);
+            x+=width+2.5f;
         }
-        if(inspected!=null){
-            int owner=inspected[2];
-            PoliticalMap.Nation n=map.nation(owner);
-            String name=owner<0&&inspected[1]==1?"公海":n.name;
-            chrome.panel(canvas,1,79,108,19,true);chrome.swatch(canvas,6,84,12,9,n.color);
-            chrome.text(canvas,"归属  "+name,23,92,10.5f,FieldChrome.INK,false);
-            if (inspected.length >= 38 && state.optBoolean("dynamicBattlefield")) {
-                if (inspected[9] >= 0) {
-                    chrome.panel(canvas, 1, 99, 142, 18, false);
-                    chrome.text(canvas, "人口 " + inspected[36] + " · 繁 " + inspected[37] + " · 耐 " + inspected[32] + "%",
-                                5, 111.5f, 9.2f, FieldChrome.PAPER, false);
-                } else if (inspected[26] >= 0) {
-                    chrome.panel(canvas, 1, 99, 108, 18, false);
-                    chrome.text(canvas, "工事耐久  " + inspected[33] + "%", 5, 111.5f, 9.5f, FieldChrome.PAPER, false);
-                }
+    }
+
+    private void drawLeftInspector(Canvas canvas) throws Exception {
+        JSONArray tileInfo = state.optJSONArray("tileInfo");
+        if (inspected == null && tileInfo == null) return;
+        PoliticalMap map = art.politics(state.getString("session"));
+        float x = 2, y = 28, w = 148;
+        if (inspected != null) {
+            int owner = inspected[2];
+            PoliticalMap.Nation n = map.nation(owner);
+            String name = owner < 0 && inspected[1] == 1 ? "公海" : n.name;
+            String scope = state.optString("unitSectorScope", "");
+            chrome.panel(canvas, x, y, w, 17, true);
+            chrome.swatch(canvas, x + 5, y + 4.2f, 10.5f, 8.5f, n.color);
+            String ownerLine = scope.isEmpty() ? ("归属 · " + name) : ("归属 · " + name + " (" + scope + ")");
+            chrome.text(canvas, ownerLine, x + 19.5f, y + 12f, scope.isEmpty() ? 9.8f : 8.8f, FieldChrome.INK, false);
+            y += 18;
+        }
+        if (tileInfo != null) {
+            chrome.panel(canvas, x, y, w, 42, false);
+            hudExtraPaint.setStyle(Paint.Style.STROKE);
+            hudExtraPaint.setStrokeWidth(0.55f);
+            hudExtraPaint.setColor(0x55c9a968);
+            canvas.drawLine(x + w * 0.5f, y + 4, x + w * 0.5f, y + 38, hudExtraPaint);
+            canvas.drawLine(x + 6, y + 21, x + w - 6, y + 21, hudExtraPaint);
+            boolean food = tileInfo.optInt(2) > 0;
+            String[] icons = {food ? "food" : "money", "industry", "dfs_all", "dfs_artillery"};
+            String[] values = {Integer.toString(tileInfo.optInt(food ? 2 : 0)),
+                               Integer.toString(tileInfo.optInt(1)), tileInfo.optInt(3) + "%",
+                               tileInfo.optInt(4) + "%"};
+            for (int i = 0; i < 4; ++i) {
+                float cx = x + (i < 2 ? 4f : w * 0.5f + 4f);
+                float cy = y + (i % 2 == 0 ? 3.5f : 23f);
+                chrome.symbol(canvas, icons[i], cx, cy, 15, FieldChrome.BRASS);
+                chrome.text(canvas, values[i], cx + 18, cy + 12f, 10.2f, FieldChrome.PAPER, false);
+            }
+            y += 43;
+        }
+        if (inspected != null && inspected.length >= 38 && state.optBoolean("dynamicBattlefield")) {
+            if (inspected[9] >= 0) {
+                int dur = Math.max(0, Math.min(100, inspected[32]));
+                chrome.panel(canvas, x, y, w, 20, false);
+                chrome.text(canvas, "人" + inspected[36] + " · 繁" + inspected[37] + " · 防" + dur + "%",
+                            x + 5, y + 11.4f, 8.3f, FieldChrome.PAPER, false);
+                hudExtraPaint.setStyle(Paint.Style.FILL);
+                hudExtraPaint.setColor(0xaa0b1116);
+                durBarRect.set(x + 5, y + 14.5f, x + w - 5, y + 17.2f);
+                canvas.drawRoundRect(durBarRect, 1f, 1f, hudExtraPaint);
+                hudExtraPaint.setColor(dur >= 70 ? 0xff5ec97a : dur >= 30 ? 0xffe6a93e : 0xffde5448);
+                durBarRect.set(x + 5, y + 14.5f, x + 5 + (w - 10) * (dur / 100f), y + 17.2f);
+                canvas.drawRoundRect(durBarRect, 1f, 1f, hudExtraPaint);
+                y += 21;
+            } else if (inspected[26] >= 0) {
+                int dur = Math.max(0, Math.min(100, inspected[33]));
+                chrome.panel(canvas, x, y, w, 20, false);
+                chrome.text(canvas, "工事耐久  " + dur + "%", x + 5, y + 11.5f, 9.0f, FieldChrome.PAPER, false);
+                hudExtraPaint.setStyle(Paint.Style.FILL);
+                hudExtraPaint.setColor(0xaa0b1116);
+                durBarRect.set(x + 5, y + 14.5f, x + w - 5, y + 17.2f);
+                canvas.drawRoundRect(durBarRect, 1f, 1f, hudExtraPaint);
+                hudExtraPaint.setColor(dur >= 70 ? 0xff5ec97a : dur >= 30 ? 0xffe6a93e : 0xffde5448);
+                durBarRect.set(x + 5, y + 14.5f, x + 5 + (w - 10) * (dur / 100f), y + 17.2f);
+                canvas.drawRoundRect(durBarRect, 1f, 1f, hudExtraPaint);
+                y += 21;
+            }
+            if (inspected[4] >= 0 && inspected.length > 38 && inspected[38] > 0) {
+                chrome.panel(canvas, x, y, w, 17, false);
+                chrome.text(canvas, "补给切断 · " + inspected[38] + " 回合",
+                            x + 6, y + 11.8f, 9.0f, 0xffffb75e, false);
             }
         }
     }
@@ -170,14 +254,14 @@ final class BattleHud extends FrameLayout {
         setWillNotDraw(false);
         fastTurn=icon("button_round.png","结束回合并快进电脑行动","fastTurn","快进");
         supply=icon("button_operations.png","城市军需与部队配发","supply","军需");
-        operations=icon("button_operations.png","战区沙盘","operations","");
+        operations=icon("button_operations.png","战区沙盘","operations","战区");
         readyBtn = icon("button_operations.png", "定位待命部队或待修设施", "nextReady", "待命");
         lensBtn = icon("button_operations.png", "切换防线与补给态势透镜", "toggleLens", "态势");
         readyBtn.setVisibility(GONE);
         lensBtn.setVisibility(GONE);
-        pause = icon("button_pause.png", "暂停", "pause", "");
-        next = icon("button_round.png", "结束回合", "结束回合", "");
-        undo = icon("button_return.png", "撤销移动", "undo", "");
+        pause = icon("button_pause.png", "暂停", "pause", "暂停");
+        next = icon("button_round.png", "结束回合", "结束回合", "回合");
+        undo = icon("button_return.png", "撤销移动", "undo", "撤销");
         start = icon("btn_common_blue.png", "选择关卡", "关卡", "选择关卡");
         headquarters = icon("btn_common_blue.png", "总部", "总部", "总部");
         confirm = icon("button_ok.png", "确认购买", "confirm", "");
@@ -260,12 +344,15 @@ final class BattleHud extends FrameLayout {
             int repairCount = repairTiles != null ? repairTiles.length() : 0;
             if (readyCount > 0) {
                 readyBtn.setTextLabel("待命", "定位待命部队 (" + readyCount + ")");
+                readyBtn.setBadgeCount(readyCount);
                 readyBtn.setEnabled(!locked);
             } else if (repairCount > 0) {
                 readyBtn.setTextLabel("抢修", "定位待修设施 (" + repairCount + ")");
+                readyBtn.setBadgeCount(repairCount);
                 readyBtn.setEnabled(!locked);
             } else {
                 readyBtn.setTextLabel("完毕", "无待命部队或待修设施");
+                readyBtn.setBadgeCount(0);
                 readyBtn.setEnabled(false);
             }
             lensBtn.setTextLabel("态势",
@@ -305,22 +392,22 @@ final class BattleHud extends FrameLayout {
         JSONObject repairOffer = data.optJSONObject("repairOffer");
         if (repairOffer != null)
             groups.add("repair");
-        String[][] definitions = {{"upgrade", "button_buildupgrade.png", "建筑升级", ""},
-                                  {"repair", "button_buildupgrade.png", "修复建筑", "修"},
-                                  {"defense", "button_builddefense.png", "修建设施", ""},
-                                  {"fortress", "button_buildfortress.png", "修建要塞", ""},
-                                  {"general", "button_generals.png", "将领", ""},
-                                  {"training", "button_training.png", "训练", ""},
-                                  {"factory", "button_factory.png", "招募炮兵", ""},
-                                  {"trading", "button_trade.png", "交易所", ""},
-                                  {"stable", "button_stable.png", "招募骑兵", ""},
-                                  {"city", "button_city.png", "招募步兵", ""},
-                                  {"shop", "button_shop.png", "战场商店", ""},
-                                  {"port", "button_dock.png", "招募舰船", ""},
-                                  {"bar", "button_bar.png", "酒馆", ""},
-                                  {"item", "button_items.png", "使用物品", ""},
-                                  {"ship", "button_buyship.png", "运输船", ""},
-                                  {"info", "button_info.png", "部队信息", ""}};
+        String[][] definitions = {{"upgrade", "button_buildupgrade.png", "建筑升级", "", "升级"},
+                                  {"repair", "button_buildupgrade.png", "修复建筑", "", "抢修"},
+                                  {"defense", "button_builddefense.png", "修建设施", "", "工事"},
+                                  {"fortress", "button_buildfortress.png", "修建要塞", "", "要塞"},
+                                  {"general", "button_generals.png", "将领", "", "将领"},
+                                  {"training", "button_training.png", "训练", "", "训练"},
+                                  {"factory", "button_factory.png", "招募炮兵", "", "炮兵"},
+                                  {"trading", "button_trade.png", "交易所", "", "市场"},
+                                  {"stable", "button_stable.png", "招募骑兵", "", "骑兵"},
+                                  {"city", "button_city.png", "招募步兵", "", "步兵"},
+                                  {"shop", "button_shop.png", "战场商店", "", "商店"},
+                                  {"port", "button_dock.png", "招募舰船", "", "舰船"},
+                                  {"bar", "button_bar.png", "酒馆", "", "酒馆"},
+                                  {"item", "button_items.png", "使用物品", "", "物品"},
+                                  {"ship", "button_buyship.png", "运输船", "", "运兵"},
+                                  {"info", "button_info.png", "部队信息", "", "详情"}};
         for (String[] definition : definitions)
             if (groups.contains(definition[0])) {
                 String label = definition[2];
@@ -328,6 +415,7 @@ final class BattleHud extends FrameLayout {
                     label = "修复建筑 金" + repairOffer.optInt("costMoney") + " 工" + repairOffer.optInt("costIndustry");
                 }
                 Icon icon = icon(definition[1], label, definition[0], definition[3]);
+                icon.setDockCaption(definition[4]);
                 boolean canAct = !locked && !ai && (!"repair".equals(definition[0]) || (repairOffer != null && repairOffer.optBoolean("canRepair")));
                 icon.setEnabled(canAct);
                 dock.add(icon);
@@ -351,18 +439,22 @@ final class BattleHud extends FrameLayout {
         float side = 37 * scale;
         float minTouch=44*getResources().getDisplayMetrics().density;
         side=Math.max(side,minTouch);
-        place(fastTurn,getWidth()-side,getHeight()-2*side,side,side);
+        int gap = Math.round(3 * scale);
+        place(fastTurn,getWidth()-side,getHeight()-2*side-gap,side,side);
         place(supply,getWidth()-3*side,0,side,side);
         place(operations,getWidth()-2*side,0,side,side);
         place(pause, getWidth() - side, 0, side, side);
-        place(lensBtn, getWidth() - 2 * side, side + 2, side, side);
-        place(readyBtn, getWidth() - side, side + 2, side, side);
+        place(lensBtn, getWidth() - 2 * side, side + gap, side, side);
+        place(readyBtn, getWidth() - side, side + gap, side, side);
         place(next, getWidth() - side, getHeight() - side, side, side);
         place(undo, 0, getHeight() - side, side, side);
         place(start, getWidth() / 2f - 80 * scale, getHeight() / 2f - 40 * scale, 160 * scale, 35 * scale);
         place(headquarters, getWidth() / 2f - 80 * scale, getHeight() / 2f + 10 * scale, 160 * scale, 35 * scale);
         float spacing=Math.max(35*scale,Math.min(minTouch,(getWidth()-2*side)/Math.max(1,dock.size())));
         float x = (getWidth() - dock.size() * spacing) / 2;
+        dockLeftDesign = x / scale;
+        dockWidthDesign = (dock.size() * spacing) / scale;
+        dockSpacingDesign = spacing / scale;
         for (Icon icon : dock) {
             place(icon,x,getHeight()-spacing,spacing-1,spacing);
             if (icon.getVisibility() == INVISIBLE) {
@@ -382,42 +474,25 @@ final class BattleHud extends FrameLayout {
         int saved = canvas.save();
         canvas.scale(scale, scale);
         try {
-            chrome.panel(canvas,1,1,168,23,false);
+            chrome.panel(canvas,2,2,170,22,false);
+            hudExtraPaint.setStyle(Paint.Style.STROKE);
+            hudExtraPaint.setStrokeWidth(0.6f);
+            hudExtraPaint.setColor(0x55c9a968);
+            canvas.drawLine(58, 5, 58, 21, hudExtraPaint);
+            canvas.drawLine(114, 5, 114, 21, hudExtraPaint);
             String[] keys = {"money", "industry", "food"};
             for (String key : keys) {
                 JSONObject image = art.hudElement("image_" + key), text = art.hudElement("text_" + key);
-                int x = image.getInt("x"), y = image.getInt("y");
-                chrome.symbol(canvas,key,x+2,3,17,FieldChrome.BRASS);
-                chrome.text(canvas,Integer.toString(state.optInt(key)),text.getInt("x"),17,13,FieldChrome.PAPER,false);
+                int x = image.getInt("x");
+                chrome.symbol(canvas,key,x+3,4.5f,15.5f,FieldChrome.BRASS);
+                chrome.text(canvas,Integer.toString(state.optInt(key)),text.getInt("x"),17f,12.2f,FieldChrome.PAPER,false);
             }
-            countryLegend(canvas);
-            if (state.has("commandCaption")) {
-                chrome.panel(canvas, 102, 26, 114, 18, false);
-                chrome.text(canvas, state.optString("commandCaption"), 159, 39, 10, FieldChrome.PAPER, true);
-            }
-            String modeBadge = modeBadgeText();
-            if (!modeBadge.isEmpty()) {
-                chrome.panel(canvas, 219, 26, 118, 18, true);
-                chrome.text(canvas, modeBadge, 278, 39, 9.5f, FieldChrome.INK, true);
-            }
-            JSONArray tileInfo = state.optJSONArray("tileInfo");
-            if (tileInfo != null) {
-                chrome.panel(canvas,1,31,108,47,false);
-                boolean food = tileInfo.optInt(2) > 0;
-                String[] icons = {food ? "food" : "money", "industry", "dfs_all", "dfs_artillery"};
-                String[] values = {Integer.toString(tileInfo.optInt(food ? 2 : 0)),
-                                   Integer.toString(tileInfo.optInt(1)), tileInfo.optInt(3) + "%",
-                                   tileInfo.optInt(4) + "%"};
-                for (int i = 0; i < 4; ++i) {
-                    int x = i < 2 ? 2 : 48, y = i % 2 == 0 ? 34 : 57;
-                    chrome.symbol(canvas,icons[i],x+1,y,17,FieldChrome.BRASS);
-                    chrome.text(canvas,values[i],x+20,y+14,10.5f,FieldChrome.PAPER,false);
-                }
-            }
+            topRibbonDetails(canvas);
+            drawLeftInspector(canvas);
 
             if (!dock.isEmpty()) {
-                float width = dock.size() * 35, x = (getWidth() / scale - width) / 2;
-                chrome.panel(canvas,x-4,getHeight()/scale-7,width+8,7,false);
+                float dockTop = getHeight() / scale - dockSpacingDesign - 3.0f;
+                chrome.panel(canvas, dockLeftDesign - 6.0f, dockTop, dockWidthDesign + 12.0f, dockSpacingDesign + 3.5f, false);
             }
             JSONArray quote = card(previewCard);
             if (previewCard >= 0 && quote != null) {
@@ -436,13 +511,15 @@ final class BattleHud extends FrameLayout {
                 art.uiImage(canvas, "common_line_hor.png", new RectF(14, 28, 82, 29));
                 canvas.restoreToCount(preview);
                 String balance = BattlePurchaseMenu.budget(state,quote);
-                chrome.panel(canvas,1,119,balance.length()*10+10,18,true);
-                chrome.text(canvas,balance,5,132,11,FieldChrome.INK,false);
+                chrome.panel(canvas,2,115,balance.length()*9.5f+14,19,true);
+                chrome.text(canvas,balance,8,128.5f,10.2f,FieldChrome.INK,false);
             }
             if (state.optBoolean("ai")) {
-                String text = state.optString("country") + (aiPaused ? "  暂停" : "  >>>");
-                art.text(canvas, "font_text_2", text, getWidth() / scale - 140, getHeight() / scale - 23,
-                         Color.WHITE);
+                String text = state.optString("country") + (aiPaused ? " · 已暂停" : " · 敌军行动中");
+                float pw = Math.max(92f, text.length() * 10.5f + 16f);
+                float px = getWidth() / scale - pw - 4f, py = getHeight() / scale - 34f;
+                chrome.panel(canvas, px, py, pw, 20f, false);
+                chrome.text(canvas, text, px + pw * 0.5f, py + 14f, 10.5f, FieldChrome.PAPER, true);
             }
         } catch (Exception error) {
             if (failure.isEmpty()) {
@@ -463,8 +540,10 @@ final class BattleHud extends FrameLayout {
         final BattlefieldArt art;
         final String image;
         String text;
+        String dockCaption = "";
+        int badgeCount = 0;
         boolean highlighted = false;
-        private final Paint highlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint highlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         private final RectF highlightBounds = new RectF();
 
         final String symbol;
@@ -477,6 +556,7 @@ final class BattleHud extends FrameLayout {
             setContentDescription(label);
             setFocusable(true);
             setClickable(true);
+            highlightPaint.setTypeface(Typeface.create("serif", Typeface.BOLD));
         }
         void setTextLabel(String text, String label) {
             if (!text.equals(this.text)) {
@@ -485,6 +565,15 @@ final class BattleHud extends FrameLayout {
             }
             if (!label.equals(getContentDescription())) {
                 setContentDescription(label);
+            }
+        }
+        void setDockCaption(String caption) {
+            dockCaption = caption == null ? "" : caption;
+        }
+        void setBadgeCount(int count) {
+            if (this.badgeCount != count) {
+                this.badgeCount = count;
+                invalidate();
             }
         }
         void setHighlighted(boolean highlighted) {
@@ -514,6 +603,24 @@ final class BattleHud extends FrameLayout {
             RectF bounds = new RectF(0, 0, getWidth() / scale, getHeight() / scale);
             try {
                 art.chrome.control(canvas,symbol,text,bounds,isEnabled(),isPressed());
+                if (text.isEmpty() && !dockCaption.isEmpty()) {
+                    art.chrome.dockCaption(canvas, dockCaption, bounds.centerX(), bounds.bottom, isEnabled());
+                }
+                if (badgeCount > 0) {
+                    float bx = bounds.right - 5.1f, by = bounds.top + 5.1f;
+                    highlightPaint.setStyle(Paint.Style.FILL);
+                    highlightPaint.setColor(0xff9d2922);
+                    canvas.drawCircle(bx, by, 4.1f, highlightPaint);
+                    highlightPaint.setStyle(Paint.Style.STROKE);
+                    highlightPaint.setStrokeWidth(0.75f);
+                    highlightPaint.setColor(0xfff0d084);
+                    canvas.drawCircle(bx, by, 4.1f, highlightPaint);
+                    highlightPaint.setStyle(Paint.Style.FILL);
+                    highlightPaint.setTextAlign(Paint.Align.CENTER);
+                    highlightPaint.setTextSize(5.7f);
+                    highlightPaint.setColor(0xfffff4d9);
+                    canvas.drawText(badgeCount > 9 ? "9+" : Integer.toString(badgeCount), bx, by + 2.0f, highlightPaint);
+                }
                 if (highlighted) {
                     highlightPaint.setStyle(Paint.Style.STROKE);
                     highlightPaint.setStrokeWidth(1.6f);

@@ -175,8 +175,13 @@ final class ScenarioMenu extends Dialog {
                        });
             }
             JSONObject achievement = child(art.selectionForm("form_mainmenu"), "btn_achi");
-            button("成就与统治记录", bounds(achievement),
-                   c -> art.uiNatural(c, achievement.getString("frm1"), 0, 0), this::achievements);
+            RectF achiRect = bounds(achievement);
+            button("成就与统治记录", achiRect, c -> {
+                art.chrome.panel(c, 0, 0, achiRect.width(), achiRect.height(), false);
+                float pad = Math.min(achiRect.width(), achiRect.height()) * 0.14f;
+                art.chrome.symbol(c, "achievement", pad, pad,
+                                  Math.min(achiRect.width(), achiRect.height()) - 2 * pad, 0xfffce3a4);
+            }, this::achievements);
             if (state.has("slot") || !MainActivity.lastWorldSlot(page.getContext()).isEmpty())
                 button("继续游戏", new RectF(524, 8, 632, 35),
                        c

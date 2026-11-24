@@ -140,154 +140,191 @@ def _draw_sandbag_pillow(rng: random.Random, cx: float, cy: float,
 def build_trenches_sheet(rng: random.Random) -> Image.Image:
     sheet = Image.new("RGBA", (CANVAS_SIZE, CANVAS_SIZE), (0, 0, 0, 0))
 
-    # 0, 10, 11: Earthen fighting pits / trench hubs (intact, damaged, ruined)
+    # 0, 10, 11: Recessed octagonal fighting platform & duckboard floor (intact, damaged, ruined)
     for idx, mode in ((0, "intact"), (10, "damaged"), (11, "ruined")):
         n1 = _fbm_l(rng, (14.0, 5.0, 2.0), (0.55, 0.30, 0.15))
         n2 = _fbm_l(rng, (6.0, 2.5), (0.6, 0.4))
-        outer = _organic_mask(58, 44, 128, 134, n1, 0.22, 5.5)
-        pit = _organic_mask(33 if mode != "ruined" else 37, 23 if mode != "ruined" else 26,
-                            128, 136, n2, 0.18, 3.0)
+        outer = _organic_mask(84, 54, 128, 132, n1, 0.14, 5.0)
+        pit = _organic_mask(58 if mode != "ruined" else 52, 36 if mode != "ruined" else 33,
+                            128, 134, n2, 0.12, 2.8)
         berm_h = ImageChops.subtract(outer, pit)
-        h_field = ImageChops.add(berm_h.point(lambda p: 90 + p // 2),
-                                 Image.new("L", (CELL, CELL), 80))
-        h_field = ImageChops.subtract(h_field, pit.point(lambda p: int(p * 0.45)))
+        h_field = ImageChops.add(berm_h.point(lambda p: 96 + p // 2),
+                                 Image.new("L", (CELL, CELL), 76))
+        h_field = ImageChops.subtract(h_field, pit.point(lambda p: int(p * 0.48)))
         parapet_rgb = _textured_fill(
-            (154, 132, 94) if mode == "intact" else (130, 110, 80) if mode == "damaged" else (104, 88, 66), n1, 0.25)
+            (148, 128, 92) if mode == "intact" else (124, 105, 76) if mode == "damaged" else (96, 82, 62), n1, 0.22)
         floor_rgb = _textured_fill(
-            (66, 52, 36) if mode == "intact" else (52, 41, 30) if mode == "damaged" else (42, 33, 24), n2, 0.20)
+            (72, 58, 41) if mode == "intact" else (58, 46, 33) if mode == "damaged" else (46, 37, 27), n2, 0.18)
         base = Image.composite(floor_rgb, parapet_rgb, pit)
-        lit = _relief_shade(h_field, base, (232, 208, 158), (38, 30, 22), strength=0.64)
-        alpha = ImageChops.lighter(outer.point(lambda p: int(p * 0.94)), pit)
+        lit = _relief_shade(h_field, base, (232, 210, 162), (38, 30, 22), strength=0.62)
+        alpha = ImageChops.lighter(outer.point(lambda p: int(p * 0.88)), pit.point(lambda p: int(p * 0.94)))
         cell = Image.merge("RGBA", (*lit.split(), alpha))
         d = ImageDraw.Draw(cell)
+        # NW inner revetment shadow lip (shows recessed pit depth clearly)
+        d.arc((72, 98, 184, 168), start=195, end=345, fill=(38, 28, 19, 190 if mode != "ruined" else 110), width=5)
         if mode == "intact":
-            for px in range(100, 156, 8):
-                d.line([(px, 128), (px + 2, 144)], fill=(74, 54, 34, 225), width=4)
-            d.rounded_rectangle((96, 127, 160, 133), radius=2, fill=(148, 120, 82, 238), outline=(58, 42, 26, 225))
-            d.rounded_rectangle((96, 137, 160, 143), radius=2, fill=(134, 108, 72, 238), outline=(54, 40, 26, 225))
+            for py in (124, 134, 144):
+                d.line([(92, py), (164, py)], fill=(116, 92, 62, 185), width=3)
+                d.line([(92, py - 1), (164, py - 1)], fill=(154, 126, 86, 135), width=1)
+            for px in (102, 128, 154):
+                d.line([(px, 120), (px, 148)], fill=(64, 48, 32, 175), width=2)
         elif mode == "damaged":
-            d.line([(104, 132), (144, 126)], fill=(120, 96, 66, 220), width=5)
-            d.line([(114, 142), (140, 137)], fill=(72, 54, 34, 210), width=4)
+            d.line([(94, 126), (148, 128)], fill=(108, 86, 58, 175), width=3)
+            d.line([(106, 140), (158, 136)], fill=(96, 76, 50, 165), width=3)
+            d.ellipse((116, 126, 146, 146), fill=(44, 34, 24, 165))
         else:
-            d.line([(108, 130), (136, 144)], fill=(45, 34, 24, 220), width=5)
-            d.line([(140, 126), (124, 142)], fill=(54, 42, 30, 205), width=4)
+            d.ellipse((102, 120, 156, 152), fill=(40, 31, 22, 200))
+            d.line([(96, 138), (126, 124)], fill=(78, 60, 40, 180), width=4)
+            d.line([(134, 146), (162, 132)], fill=(70, 54, 36, 175), width=4)
         _paste_cell(sheet, idx, cell)
 
-    # 1, 2, 3: Volumetric sandbag parapets
+    # 1, 2, 3: Curved foreground crescent sandbag breastwork (shields lower shins of garrison)
     for idx, mode in ((1, "intact"), (2, "damaged"), (3, "ruined")):
-        n = _fbm_l(rng, (12.0, 4.5), (0.6, 0.4))
-        apron_m = _organic_mask(94, 32, 130, 146, n, 0.18, 6.0).point(
-            lambda p: int(p * (0.50 if mode != "ruined" else 0.62)))
-        cell = Image.merge("RGBA", (*_textured_fill((84, 70, 50), n, 0.20).split(), apron_m))
+        n = _fbm_l(rng, (11.0, 4.0), (0.6, 0.4))
+        cell = _new_cell()
+        # Curved outer earthen glacis apron along front arc
+        glacis_m = Image.new("L", (CELL, CELL), 0)
+        gd = ImageDraw.Draw(glacis_m)
+        gd.arc((26, 72, 230, 188), start=14, end=166, fill=235, width=26 if mode != "ruined" else 20)
+        glacis_m = glacis_m.filter(ImageFilter.GaussianBlur(5.5))
+        glacis_col = (126, 108, 76) if mode == "intact" else (106, 89, 64) if mode == "damaged" else (78, 65, 48)
+        glacis_rgb = _relief_shade(glacis_m, _textured_fill(glacis_col, n, 0.22),
+                                   (226, 204, 158), (40, 31, 22), strength=0.55)
+        cell.alpha_composite(Image.merge("RGBA", (*glacis_rgb.split(), glacis_m.point(lambda p: int(p * 0.82)))))
         d = ImageDraw.Draw(cell)
         if mode == "intact":
-            for sx in (68, 128, 188):
-                d.line([(sx, 96), (sx, 148)], fill=(66, 48, 28, 255), width=7)
-                d.line([(sx - 1, 96), (sx - 1, 146)], fill=(134, 104, 64, 255), width=2)
-            bags = [
-                (64, 136, 44, 22, -4, -6), (106, 138, 44, 22, 2, 4), (148, 138, 44, 22, -2, -3), (190, 135, 42, 22, 5, 6),
-                (82, 120, 44, 20, -2, 8), (126, 122, 46, 20, 1, -4), (170, 120, 44, 20, 3, 5),
-                (104, 106, 42, 18, -1, 6), (148, 106, 42, 18, 2, -5),
+            # Inner timber retaining stakes behind the curved breastwork
+            for sx, sy in ((54, 136), (90, 150), (128, 155), (166, 150), (202, 136)):
+                d.line([(sx, sy - 20), (sx, sy + 8)], fill=(64, 46, 28, 250), width=5)
+                d.line([(sx - 1, sy - 20), (sx - 1, sy + 6)], fill=(132, 102, 64, 220), width=2)
+            # Lower course + upper staggered course following hex front rim curve
+            lower_arc = [
+                (52, 140, 38, 17, 18, -4), (88, 153, 40, 18, 9, 4), (128, 158, 42, 18, 0, -2),
+                (168, 153, 40, 18, -9, 5), (204, 140, 38, 17, -18, -3),
             ]
-            for bag_args in bags:
+            upper_arc = [
+                (68, 132, 38, 16, 14, 6), (108, 143, 40, 17, 5, -3),
+                (148, 143, 40, 17, -5, 4), (188, 132, 38, 16, -14, -5),
+            ]
+            for bag_args in lower_arc + upper_arc:
                 cell.alpha_composite(_draw_sandbag_pillow(rng, *bag_args))
         elif mode == "damaged":
-            d.line([(72, 106), (80, 148)], fill=(68, 48, 28, 240), width=6)
-            d.line([(178, 104), (172, 147)], fill=(62, 44, 26, 240), width=6)
+            # Breached center gap + scorched bags on flanks
+            for sx, sy in ((58, 138), (198, 138)):
+                d.line([(sx, sy - 16), (sx + 3, sy + 8)], fill=(62, 44, 26, 235), width=5)
+            breach = _organic_mask(28, 15, 128, 154, n, 0.22, 3.5)
+            cell.alpha_composite(Image.merge("RGBA", (*_textured_fill((46, 36, 26), n, 0.20).split(),
+                                                      breach.point(lambda p: int(p * 0.85)))))
             for idx_b, bag_args in enumerate([
-                (68, 138, 42, 21, -9, -4), (114, 144, 38, 18, 18, 0), (174, 136, 44, 21, -6, 6),
-                (86, 122, 40, 19, -5, 4), (168, 121, 36, 18, 14, -5),
+                (56, 141, 38, 17, 16, -4), (92, 153, 36, 16, 14, 0),
+                (164, 152, 38, 17, -11, 4), (200, 140, 38, 17, -17, -3),
+                (72, 132, 36, 15, 11, 3), (184, 132, 35, 15, -15, -4),
             ]):
-                cell.alpha_composite(_draw_sandbag_pillow(rng, *bag_args, burnt=(idx_b == 1)))
+                cell.alpha_composite(_draw_sandbag_pillow(rng, *bag_args, burnt=(idx_b in (1, 2))))
         else:
-            crater_m = _organic_mask(44, 24, 128, 138, n, 0.24, 4.0)
-            cell.alpha_composite(Image.merge("RGBA", (*_textured_fill((52, 41, 30), n, 0.22).split(),
-                                                      crater_m.point(lambda p: int(p * 0.85)))))
-            for bag_args in ((78, 141, 34, 16, -24, 0), (172, 143, 34, 16, 27, 4)):
+            # Ruined flattened breastwork: shell crater + scattered burnt bags & splinters
+            crater_m = _organic_mask(46, 20, 128, 152, n, 0.25, 4.0)
+            cell.alpha_composite(Image.merge("RGBA", (*_textured_fill((44, 34, 24), n, 0.22).split(),
+                                                      crater_m.point(lambda p: int(p * 0.88)))))
+            d.line([(86, 146), (114, 158)], fill=(68, 50, 32, 215), width=5)
+            d.line([(146, 158), (174, 144)], fill=(62, 46, 30, 215), width=5)
+            for bag_args in ((66, 146, 32, 14, 24, -4), (190, 147, 32, 14, -26, 2)):
                 cell.alpha_composite(_draw_sandbag_pillow(rng, *bag_args, burnt=True))
         _paste_cell(sheet, idx, cell)
 
-    # 4, 5, 6: Chevaux-de-frise anti-cavalry wooden stakes
+    # 4, 5, 6: Forward-angled anti-cavalry Chevaux-de-frise / Abatis stake barrier
     for idx, mode in ((4, "intact"), (5, "damaged"), (6, "ruined")):
         n = _fbm_l(rng, (10.0, 4.0), (0.6, 0.4))
-        sh_m = _organic_mask(90, 22, 132, 148, n, 0.14, 7.0).point(lambda p: int(p * 0.42))
-        cell = Image.merge("RGBA", (*_textured_fill((46, 36, 25), n, 0.12).split(), sh_m))
+        sh_m = _organic_mask(92, 22, 128, 154, n, 0.14, 6.0).point(lambda p: int(p * 0.46))
+        cell = Image.merge("RGBA", (*_textured_fill((44, 34, 24), n, 0.12).split(), sh_m))
         d = ImageDraw.Draw(cell)
         if mode == "intact":
-            for sx in (68, 108, 148, 188):
-                d.line([(sx + 16, 150), (sx - 12, 98)], fill=(78, 57, 36, 255), width=7)
-                d.line([(sx + 15, 148), (sx - 13, 98)], fill=(120, 92, 58, 255), width=2)
-                d.line([(sx - 16, 150), (sx + 12, 98)], fill=(138, 108, 68, 255), width=7)
-                d.line([(sx - 17, 148), (sx + 11, 98)], fill=(192, 160, 112, 255), width=2)
-                d.polygon([(sx - 14, 94), (sx - 9, 102), (sx - 17, 104)], fill=(140, 146, 150, 245))
-                d.polygon([(sx + 14, 94), (sx + 18, 104), (sx + 10, 102)], fill=(176, 180, 182, 245))
-            d.line([(48, 131), (208, 129)], fill=(86, 63, 39, 255), width=11)
-            d.line([(48, 128), (208, 126)], fill=(166, 134, 88, 255), width=4)
-            for sx in (68, 108, 148, 188):
-                d.ellipse((sx - 5, 124, sx + 5, 136), fill=(198, 174, 124, 245), outline=(74, 54, 34, 255), width=2)
+            # Anchor log beam along front arc
+            d.line([(46, 140), (128, 154), (210, 140)], fill=(78, 56, 34, 255), width=10, joint="curve")
+            d.line([(46, 138), (128, 152), (210, 138)], fill=(156, 124, 80, 235), width=3, joint="curve")
+            for sx, sy, dx_tip in ((58, 142, -10), (86, 148, -5), (114, 152, -2),
+                                   (142, 152, 2), (170, 148, 5), (198, 142, 10)):
+                # Rear brace + forward-jutting sharpened pike stake
+                d.line([(sx - dx_tip // 2, sy - 18), (sx + dx_tip, sy + 14)], fill=(74, 54, 34, 250), width=6)
+                d.line([(sx, sy + 4), (sx + dx_tip - 8, sy - 30)], fill=(138, 106, 66, 255), width=6)
+                d.line([(sx - 1, sy + 3), (sx + dx_tip - 9, sy - 30)], fill=(196, 164, 114, 240), width=2)
+                tx, ty = sx + dx_tip - 8, sy - 30
+                d.polygon([(tx - 3, ty - 8), (tx + 5, ty + 2), (tx - 4, ty + 4)], fill=(182, 188, 192, 250))
         elif mode == "damaged":
-            for sx in (72, 174):
-                d.line([(sx + 14, 150), (sx - 10, 104)], fill=(76, 56, 35, 245), width=6)
-                d.line([(sx - 14, 150), (sx + 10, 104)], fill=(132, 102, 64, 245), width=6)
-            d.line([(54, 134), (118, 126)], fill=(96, 72, 46, 245), width=9)
-            d.line([(146, 130), (198, 140)], fill=(88, 66, 42, 245), width=9)
+            d.line([(50, 142), (106, 152)], fill=(82, 60, 38, 245), width=9)
+            d.line([(152, 152), (206, 142)], fill=(76, 56, 35, 245), width=9)
+            for sx, sy, dx_tip in ((64, 144, -8), (94, 150, -4), (166, 150, 5), (194, 144, 9)):
+                d.line([(sx, sy + 4), (sx + dx_tip - 6, sy - 24)], fill=(124, 96, 60, 245), width=6)
+                tx, ty = sx + dx_tip - 6, sy - 24
+                d.polygon([(tx - 2, ty - 6), (tx + 4, ty + 2), (tx - 3, ty + 3)], fill=(154, 158, 162, 235))
         else:
-            d.line([(66, 144), (116, 130)], fill=(68, 51, 34, 235), width=7)
-            d.line([(134, 146), (182, 126)], fill=(58, 43, 28, 235), width=7)
-            d.line([(92, 124), (114, 152)], fill=(84, 64, 42, 225), width=6)
+            d.line([(58, 148), (108, 138)], fill=(66, 49, 32, 230), width=7)
+            d.line([(144, 152), (194, 136)], fill=(58, 43, 28, 230), width=7)
+            d.line([(104, 154), (138, 142)], fill=(78, 58, 38, 215), width=5)
         _paste_cell(sheet, idx, cell)
 
-    # 7, 8, 9: Gabion Artillery Redoubt
+    # 7, 8, 9: Authentic 1805 Napoleonic Earthen Lunette / Redoubt (chevron rampart + cannon embrasure, NO bear-paw cylinders!)
     for idx, mode in ((7, "intact"), (8, "damaged"), (9, "ruined")):
-        n1 = _fbm_l(rng, (14.0, 5.0, 2.0), (0.55, 0.30, 0.15))
-        n2 = _fbm_l(rng, (6.0, 2.0), (0.6, 0.4))
-        apron = _organic_mask(102 if mode != "ruined" else 88, 58 if mode != "ruined" else 48,
-                              128, 138, n1, 0.20, 6.0)
-        inner = _organic_mask(64, 36, 128, 146, n2, 0.14, 3.5)
-        cut = Image.new("L", (CELL, CELL), 255)
-        ImageDraw.Draw(cut).rectangle((84, 148, 172, 220), fill=95)
-        cut = cut.filter(ImageFilter.GaussianBlur(10.0))
-        berm_h = ImageChops.multiply(ImageChops.subtract(apron, inner), cut)
-        earth_col = _textured_fill((146, 124, 90) if mode != "ruined" else (92, 76, 56), n1, 0.26)
-        pit_col = _textured_fill((76, 62, 44) if mode != "ruined" else (48, 38, 28), n2, 0.20)
-        base = Image.composite(pit_col, earth_col, inner)
-        h_field = ImageChops.subtract(ImageChops.add(berm_h.point(lambda p: 110 + p // 2),
-                                                     Image.new("L", (CELL, CELL), 40)),
-                                      inner.point(lambda p: int(p * 0.25)))
-        lit = _relief_shade(h_field, base, (236, 212, 162), (38, 30, 22), strength=0.66)
-        alpha = ImageChops.lighter(apron.point(lambda p: int(p * 0.88)), inner.point(lambda p: int(p * 0.72)))
-        alpha = ImageChops.multiply(alpha, cut.point(lambda p: min(255, int(p * 1.45))))
-        cell = Image.merge("RGBA", (*lit.split(), alpha))
+        n1 = _fbm_l(rng, (12.0, 4.5), (0.6, 0.4))
+        n2 = _fbm_l(rng, (5.5, 2.0), (0.6, 0.4))
+        cell = _new_cell()
+
+        # Draw sculpted chevron earthen rampart heightmap with central cannon embrasure notch
+        ramp_h = Image.new("L", (CELL, CELL), 0)
+        rd = ImageDraw.Draw(ramp_h)
+        # Left & right angled earthen merlon wings meeting around central gun embrasure
+        left_wing = [(34, 122), (76, 108), (112, 136), (108, 168), (58, 154)]
+        right_wing = [(222, 122), (180, 108), (144, 136), (148, 168), (198, 154)]
+        sill_bridge = [(98, 148), (158, 148), (154, 170), (102, 170)]
+        if mode == "intact":
+            rd.polygon(sill_bridge, fill=145)
+            rd.polygon(left_wing, fill=240)
+            rd.polygon(right_wing, fill=240)
+            rd.polygon([(48, 124), (78, 114), (106, 138), (102, 156), (64, 146)], fill=255)
+            rd.polygon([(208, 124), (178, 114), (150, 138), (154, 156), (192, 146)], fill=255)
+        elif mode == "damaged":
+            rd.polygon(sill_bridge, fill=125)
+            rd.polygon(left_wing, fill=225)
+            rd.polygon([(216, 126), (178, 114), (152, 140), (156, 164), (196, 152)], fill=185)
+        else:
+            rd.polygon([(46, 132), (102, 146), (96, 164), (56, 152)], fill=135)
+            rd.polygon([(210, 132), (154, 146), (160, 164), (200, 152)], fill=125)
+
+        ramp_h = ramp_h.filter(ImageFilter.GaussianBlur(5.0 if mode != "ruined" else 6.5))
+        earth_col = (148, 126, 88) if mode == "intact" else (122, 102, 72) if mode == "damaged" else (88, 73, 54)
+        ramp_rgb = _relief_shade(ramp_h, _textured_fill(earth_col, n1, 0.25),
+                                 (238, 214, 166), (40, 31, 22), strength=0.72)
+        ramp_a = ramp_h.point(lambda p: 0 if p < 22 else min(250, int((p - 22) * 1.9)))
+        cell.alpha_composite(Image.merge("RGBA", (*ramp_rgb.split(), ramp_a)))
+
         d = ImageDraw.Draw(cell)
-
-        if mode != "ruined":
-            for py_idx in range(5):
-                py = 128 + py_idx * 9
-                pw = 40 if mode == "intact" else (32 if py_idx != 2 else 18)
-                d.rounded_rectangle((128 - pw, py, 128 + pw, py + 7), radius=2,
-                                    fill=(136 - py_idx * 4, 108 - py_idx * 4, 72 - py_idx * 3, 235),
-                                    outline=(62, 46, 30, 220))
-                d.line([(128 - pw + 2, py + 2), (128 + pw - 2, py + 2)], fill=(176, 146, 102, 180), width=1)
-
-        gabions = [(62, 122), (82, 100), (110, 88), (146, 88), (174, 100), (194, 122)]
-        if mode == "damaged":
-            gabions = [(62, 122), (82, 100), (174, 100), (194, 122)]
-        elif mode == "ruined":
-            gabions = [(70, 126), (184, 126)]
-        for g_i, (gx_p, gy_p) in enumerate(gabions):
-            tint_g = (g_i % 3 - 1) * 8
-            d.rounded_rectangle((gx_p - 11, gy_p - 12, gx_p + 11, gy_p + 15), radius=5,
-                                fill=(154 + tint_g, 130 + tint_g, 90, 255), outline=(66, 50, 32, 255), width=2)
-            d.rectangle((gx_p - 9, gy_p - 8, gx_p - 1, gy_p + 13), fill=(186 + tint_g, 160 + tint_g, 116, 240))
-            d.rectangle((gx_p + 2, gy_p - 8, gx_p + 9, gy_p + 13), fill=(112 + tint_g, 90, 58, 240))
-            for wy_band in range(gy_p - 6, gy_p + 13, 5):
-                d.line([(gx_p - 10, wy_band), (gx_p + 10, wy_band)], fill=(78, 58, 36, 210), width=1)
-            d.ellipse((gx_p - 11, gy_p - 16, gx_p + 11, gy_p - 7), fill=(86, 68, 46, 255),
-                      outline=(58, 44, 28, 255), width=2)
-        if mode == "damaged":
-            breach_m = _organic_mask(26, 16, 128, 92, n2, 0.24, 3.0)
-            cell.alpha_composite(Image.merge("RGBA", (*_textured_fill((46, 36, 26), n2, 0.16).split(),
-                                                      breach_m.point(lambda p: int(p * 0.85)))))
+        if mode == "intact":
+            # Crisp timber/fascine inner revetment walls & bevelled central gun embrasure cheeks
+            d.line([(48, 122), (108, 142)], fill=(70, 50, 31, 245), width=5)
+            d.line([(48, 120), (108, 140)], fill=(166, 134, 88, 225), width=2)
+            d.line([(208, 122), (148, 142)], fill=(70, 50, 31, 245), width=5)
+            d.line([(208, 120), (148, 140)], fill=(166, 134, 88, 225), width=2)
+            # Embrasure wooden cheek linings & low firing sill
+            d.line([(109, 138), (105, 164)], fill=(62, 44, 28, 245), width=4)
+            d.line([(147, 138), (151, 164)], fill=(62, 44, 28, 245), width=4)
+            d.line([(106, 154), (150, 154)], fill=(118, 92, 60, 235), width=4)
+            # Sandbag reinforcement on merlon shoulders
+            cell.alpha_composite(_draw_sandbag_pillow(rng, 82, 136, 34, 15, 16, 4))
+            cell.alpha_composite(_draw_sandbag_pillow(rng, 174, 136, 34, 15, -16, -2))
+        elif mode == "damaged":
+            d.line([(50, 124), (106, 142)], fill=(66, 48, 30, 230), width=5)
+            d.line([(154, 142), (202, 126)], fill=(62, 45, 28, 210), width=4)
+            scorch = _organic_mask(26, 16, 164, 138, n2, 0.24, 3.5)
+            cell.alpha_composite(Image.merge("RGBA", (*_textured_fill((44, 34, 24), n2, 0.20).split(),
+                                                      scorch.point(lambda p: int(p * 0.85)))))
+            cell.alpha_composite(_draw_sandbag_pillow(rng, 80, 138, 32, 14, 19, -3))
+            cell.alpha_composite(_draw_sandbag_pillow(rng, 176, 142, 30, 14, -22, 0, burnt=True))
+        else:
+            crater = _organic_mask(42, 20, 128, 148, n2, 0.25, 4.0)
+            cell.alpha_composite(Image.merge("RGBA", (*_textured_fill((42, 33, 24), n2, 0.22).split(),
+                                                      crater.point(lambda p: int(p * 0.90)))))
+            d.line([(72, 142), (104, 154)], fill=(64, 48, 32, 210), width=4)
+            d.line([(152, 154), (184, 140)], fill=(58, 44, 29, 210), width=4)
         _paste_cell(sheet, idx, cell)
 
     # 12: berm_brush, 13: fascine, 14: reinforced sapper corner traverse + ammo crate, 15: mud stamp
@@ -307,15 +344,15 @@ def build_trenches_sheet(rng: random.Random) -> Image.Image:
             for bx in (96, 128, 160):
                 d.line([(bx, 110), (bx, 146)], fill=(64, 48, 30, 240), width=4)
         else:
-            # 14: Traverse revetment + timber ammo locker + coiled gabion fascine
+            # 14: Timber ammo chest & gabion fascine bundle for rear battery deck
             n14 = _fbm_l(rng, (8.0, 3.0), (0.6, 0.4))
-            m14 = _organic_mask(52, 34, 128, 132, n14, 0.20, 4.0)
-            rgb14 = _relief_shade(m14, _textured_fill((128, 108, 76), n14, 0.20))
-            cell = Image.merge("RGBA", (*rgb14.split(), m14.point(lambda p: int(p * 0.85))))
+            m14 = _organic_mask(44, 26, 128, 132, n14, 0.18, 3.5)
+            rgb14 = _relief_shade(m14, _textured_fill((118, 98, 68), n14, 0.18))
+            cell = Image.merge("RGBA", (*rgb14.split(), m14.point(lambda p: int(p * 0.78))))
             d = ImageDraw.Draw(cell)
-            d.rounded_rectangle((108, 112, 144, 136), radius=3, fill=(134, 106, 68, 250), outline=(58, 42, 28, 240), width=2)
-            d.line([(110, 115), (142, 115)], fill=(184, 152, 106, 220), width=2)
-            d.line([(104, 138), (152, 138)], fill=(96, 74, 48, 230), width=6)
+            d.rounded_rectangle((106, 114, 148, 136), radius=3, fill=(134, 104, 66, 250), outline=(54, 39, 25, 245), width=2)
+            d.line([(108, 117), (146, 117)], fill=(186, 154, 108, 225), width=2)
+            d.line([(106, 125), (148, 125)], fill=(66, 48, 30, 220), width=2)
         _paste_cell(sheet, idx, cell)
 
     return sheet.resize((512, 512), Image.Resampling.LANCZOS)

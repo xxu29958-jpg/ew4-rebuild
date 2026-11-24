@@ -138,7 +138,7 @@ bool inland_transport(const runtime::GameState& state, int id, const CombatTileS
     return state.position.grid.width == water_chart.width && state.position.grid.height == water_chart.height &&
            water_chart.cells.at(id)[9] == std::byte{63};
 }
-using VisualTile = std::array<int, 38>;
+using VisualTile = std::array<int, 39>;
 
 // Public relations relative to the player's country: own, ally, hostile, or other.
 std::map<int,int> displayed_relations(const runtime::GameState& state) {
@@ -179,7 +179,8 @@ VisualTile visual_tile_values(const runtime::GameState &s, int id, const std::ma
         t.installation ? static_cast<int>(compute_trench_bitmask(s.position, id)) : -1,
         static_cast<int>(t.battlefield_scars),
         t.construction ? t.construction->population : 0,
-        t.construction ? t.construction->prosperity : 0};
+        t.construction ? t.construction->prosperity : 0,
+        unit ? unit->turns_isolated : 0};
 }
 void write_visual_tile(std::ostream &out, const VisualTile &values) {
     out << '[';
@@ -1871,6 +1872,14 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     if (tf.flank_envelopment) {
                         message += "｜双翼夹击";
                     }
+                    if (tf.lanchester_pct != 100) {
+                        const int tenths = (tf.lanchester_pct + 5) / 10;
+                        message += "｜局部火力比 " + std::to_string(tenths / 10) + "." +
+                                   std::to_string(tenths % 10) + "x";
+                    }
+                    if (tf.breaches_tier) {
+                        message += "｜击穿防御档位";
+                    }
                     if (tf.trench_durability_drop > 0) {
                         message += "\n破障预估：削减敌工事耐久 -" + std::to_string(tf.trench_durability_drop) + "%";
                     }
@@ -1892,7 +1901,8 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
             const auto &[defender, tf] = target_forecasts[i];
             out << json_quote(std::to_string(defender)) << ":["
                 << tf.avg_dealt << ',' << tf.avg_taken << ',' << tf.kill_percent << ','
-                << tf.grade << ',' << tf.trench_durability_drop << ',' << tf.city_durability_drop << ']';
+                << tf.grade << ',' << tf.trench_durability_drop << ',' << tf.city_durability_drop << ','
+                << tf.lanchester_pct << ',' << (tf.breaches_tier ? 1 : 0) << ']';
         }
         out << '}';
         if (!s.battle.command_centers.empty() && selected>=0 && human() &&
@@ -2215,6 +2225,14 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 if (!first_iso) out << ',';
                 first_iso = false;
                 out << '[' << tid << ',' << t.unit->turns_isolated << ',' << side << ']';
+            }
+            out << "],\"hotspots\":[";
+            if (s.position.dynamic_battlefield && player_country >= 0) {
+                const auto hotspots = rules::compute_tactical_hotspots(s.position, catalog.definitions, player_country);
+                for (std::size_t i = 0; i < hotspots.size(); ++i) {
+                    if (i) out << ',';
+                    out << '[' << hotspots[i].tile << ',' << hotspots[i].kind << ',' << hotspots[i].intensity << ']';
+                }
             }
             out << "]}";
         }

@@ -2,6 +2,7 @@
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/attack_action.hpp"
+#include "rules/city_simulation.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include <algorithm>
 
@@ -87,6 +88,7 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
     // random stream is an input. The game rolls the real attack on submission.
     const auto steady = preferred_ai_attack(exchange);
     std::int64_t total = 0;
+    std::int64_t sum_defender_damage = 0;
     for (int i = 0; i < forecast_samples; ++i) {
         auto sample = forecast_draws(i);
         if (splash) {
@@ -94,6 +96,7 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
             total += splash_weight * casualty_cost(*side_unit, side_damage);
         }
         const auto damage = calculate_damage(exchange, sample, steady ? &*steady : nullptr);
+        sum_defender_damage += std::min(damage.damage_to_defender, defender.strength);
         total += casualty_cost(defender, damage.damage_to_defender);
         const int own_loss = casualty_cost(attacker, damage.damage_to_attacker);
         total -= own_loss;
@@ -115,6 +118,44 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
         if ((army.category == ArmyCategory::artillery || army.category == ArmyCategory::navy) &&
             dst_tile.installation && dst_tile.installation_durability >= 30) {
             base_score += is_connected_trench_line(position, target) ? 16 : 10;
+        }
+        if (defender.turns_isolated > 0) {
+            base_score += std::min(12, 5 + 3 * defender.turns_isolated);
+        }
+        const bool strongpoint_or_isolated = dst_tile.installation.has_value() ||
+                                             (dst_tile.construction && dst_tile.construction->durability < 65) ||
+                                             defender.turns_isolated > 0;
+        if (strongpoint_or_isolated && defender.morale_situation == 0 &&
+            !is_connected_trench_line(position, target)) {
+            const auto nbrs = position.grid.neighbors(target);
+            const auto& origin = position.tiles[from];
+            const auto src_country = origin.force_country();
+            for (int d = 0; d < 6; ++d) {
+                if (nbrs[static_cast<std::size_t>(d)] != from) continue;
+                const int opp = nbrs[static_cast<std::size_t>((d + 3) % 6)];
+                if (opp >= 0) {
+                    const auto& ot = position.tiles[static_cast<std::size_t>(opp)];
+                    if (ot.unit && ot.force_country()) {
+                        const bool friendly_anvil = src_country
+                            ? (*ot.force_country() == *src_country ||
+                               countries_allied(position, *src_country, *ot.force_country()))
+                            : (group_of(position, ot) == own_group);
+                        if (friendly_anvil) base_score += 9;
+                    }
+                }
+                break;
+            }
+        }
+        if (dst_tile.construction &&
+            (army.category == ArmyCategory::artillery || army.category == ArmyCategory::navy)) {
+            const int dur_before = dst_tile.construction->durability;
+            if (dur_before >= 30 && dur_before < 65) {
+                auto copy = dst_tile;
+                const int avg_hit = static_cast<int>(sum_defender_damage / forecast_samples);
+                apply_city_bombardment(copy, army, avg_hit);
+                const int dur_after = copy.construction->durability;
+                if (dur_after < 30) base_score += 10;
+            }
         }
     }
     return base_score;
@@ -179,9 +220,24 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
         const int lead_first = two_shot_value(firing_board, definitions, landing, id, target,
                                               lead_shot, unit, lead_cavalry, ally.category,
                                               support_shot, *support, ally_cavalry, defender);
-        const int ally_first = two_shot_value(current, definitions, id, landing, target,
-                                              support_shot, *support, ally_cavalry, army.category,
-                                              lead_shot, unit, lead_cavalry, defender);
+        int ally_first = two_shot_value(current, definitions, id, landing, target,
+                                        support_shot, *support, ally_cavalry, army.category,
+                                        lead_shot, unit, lead_cavalry, defender);
+        const bool fortified_or_walled = current.tiles[target].installation.has_value() ||
+                                         (current.tiles[target].construction &&
+                                          current.tiles[target].construction->durability < 65);
+        if (current.dynamic_battlefield && fortified_or_walled) {
+            const bool ally_siege = ally.category == ArmyCategory::artillery || ally.type == 5;
+            const bool lead_siege = army.category == ArmyCategory::artillery || army.type == 5;
+            if (ally_siege && !lead_siege) {
+                const auto forecast = compute_tactical_forecast(current, definitions, id, target);
+                if (forecast.breaches_tier) ally_first += 14;
+            }
+            // Portfolio Greedy Search role deferral: hold cavalry finisher when support softens defender into kill range.
+            if (lead_cavalry && !ally_cavalry) {
+                ally_first += 10;
+            }
+        }
         if (ally_first - lead_first > best_gain) {
             best_gain = ally_first - lead_first;
             result = AiPlan{-1, id, target, -1, AiPlanKind::attack};

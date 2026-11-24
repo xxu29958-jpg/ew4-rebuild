@@ -62,6 +62,9 @@ final class WorldConquestMenu {
         chart.draw(canvas,country);
         org.json.JSONObject opening=openings.getJSONObject(country);
         atlas.print.orders(canvas,new RectF(0,247,479,320));
+        type.setStyle(Paint.Style.FILL);
+        type.setColor(0xbcebe0c5);
+        canvas.drawRect(68, 249, 476, 318, type);
         atlas.line(canvas,479,23,479,320,WorldAtlasArt.EDGE,1);
         String[] briefing = opening.getString("label").split(" · ",2);
         atlas.fill(canvas,8,251,63,315,WorldAtlasArt.EDGE);

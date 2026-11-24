@@ -26,12 +26,19 @@ final class TheaterOverlay {
 
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG | Paint.LINEAR_TEXT_FLAG);
     private final PathEffect dashed = new DashPathEffect(new float[]{8f, 6f}, 0f);
     private final PathEffect march = new DashPathEffect(new float[]{12f, 5f}, 0f);
     private final Rect clipBounds = new Rect();
     private final RectF microBar = new RectF();
+    private final android.graphics.Path diamond = new android.graphics.Path();
+    private final android.graphics.Path shieldEdges = new android.graphics.Path();
     private boolean tacticalLens = false;
+
+    TheaterOverlay() {
+        text.setTypeface(FieldTypography.SANS_BOLD);
+        text.setFontFeatureSettings("tnum");
+    }
 
     void toggleLens() {
         tacticalLens = !tacticalLens;
@@ -225,45 +232,74 @@ final class TheaterOverlay {
                 if (t == null || t.length <= 37) continue;
                 float px = BattlefieldArt.worldX(tid, width);
                 float py = BattlefieldArt.worldY(tid, width);
-                if (t[26] >= 0 && t[33] >= 30 && t[34] > 0) {
-                    boolean friendly = t[30] <= 1;
-                    int mask = t[34];
-                    for (int d = 0; d < 6; ++d) {
-                        if ((mask & (1 << d)) == 0) continue;
-                        int nx = c + dx[d], ny = r + DY[d];
-                        if (nx < 0 || nx >= width || ny < 0) continue;
-                        int nid = ny * width + nx;
-                        float npx = BattlefieldArt.worldX(nid, width);
-                        float npy = BattlefieldArt.worldY(nid, width);
-                        float mx = (px + npx) * 0.5f, my = (py + npy) * 0.5f;
-                        stroke.setStrokeWidth(4.6f);
-                        stroke.setColor(0x90182420);
-                        canvas.drawLine(px, py, mx, my, stroke);
-                        stroke.setStrokeWidth(2.6f);
-                        stroke.setColor(friendly ? 0xd85adbb5 : 0xd8eb7358);
-                        canvas.drawLine(px, py, mx, my, stroke);
-                    }
-                    if (t[33] < 100 && zoom >= 0.85f) {
-                        drawBadge(canvas, px, py + 10f, t[33] + "%", 0xff1e2d29, 215);
-                    }
+                if (t[26] >= 0 && t[33] > 0 && t[33] < 100 && zoom >= 0.85f) {
+                    drawBadge(canvas, px, t[4] >= 0 ? py + 25.5f : py + 14.5f, "工事 " + t[33] + "%", 0xff192629, 220);
                 }
                 if (t[9] >= 0 && t[9] <= 3) {
                     int dur = Math.max(0, Math.min(100, t[32]));
                     int pros = Math.max(0, Math.min(100, t[37]));
+                    float barX = t[4] >= 0 ? (px - 18f) : px;
+                    float barY = t[4] >= 0 ? (py + 7.5f) : (py + 9.5f);
                     fill.setStyle(Paint.Style.FILL);
                     fill.setColor(0xd8141a1e);
-                    microBar.set(px - 13f, py + 8.5f, px + 13f, py + 13.8f);
-                    canvas.drawRoundRect(microBar, 1.5f, 1.5f, fill);
+                    microBar.set(barX - 11f, barY, barX + 11f, barY + 4.8f);
+                    canvas.drawRoundRect(microBar, 1.4f, 1.4f, fill);
                     fill.setColor(dur >= 70 ? 0xff5ec97a : dur >= 30 ? 0xffe6a93e : 0xffde5448);
-                    microBar.set(px - 12f, py + 9.4f, px - 12f + 24f * (dur / 100f), py + 11.4f);
+                    microBar.set(barX - 10f, barY + 0.8f, barX - 10f + 20f * (dur / 100f), barY + 2.6f);
                     canvas.drawRect(microBar, fill);
+                    fill.setColor(0xff10161a);
+                    canvas.drawRect(barX - 10f + 20f * 0.30f - 0.35f, barY + 0.7f, barX - 10f + 20f * 0.30f + 0.35f, barY + 2.7f, fill);
+                    canvas.drawRect(barX - 10f + 20f * 0.70f - 0.35f, barY + 0.7f, barX - 10f + 20f * 0.70f + 0.35f, barY + 2.7f, fill);
                     fill.setColor(0xffe8c455);
-                    microBar.set(px - 12f, py + 11.7f, px - 12f + 24f * (pros / 100f), py + 13.1f);
+                    microBar.set(barX - 10f, barY + 2.9f, barX - 10f + 20f * (pros / 100f), barY + 4.2f);
                     canvas.drawRect(microBar, fill);
                 }
             }
         }
         JSONObject brief = snapshot.optJSONObject("advisorBrief");
+        JSONArray hotspots = brief != null ? brief.optJSONArray("hotspots") : null;
+        for (int i = 0; hotspots != null && i < hotspots.length(); ++i) {
+            JSONArray hs = hotspots.optJSONArray(i);
+            if (hs == null || hs.length() < 3) continue;
+            int tid = hs.optInt(0, -1);
+            if (!tiles.containsKey(tid)) continue;
+            int kind = hs.optInt(1, 1);
+            int intensity = Math.max(20, Math.min(100, hs.optInt(2, 50)));
+            float px = BattlefieldArt.worldX(tid, width);
+            float py = BattlefieldArt.worldY(tid, width);
+            if (kind == 1) {
+                fill.setStyle(Paint.Style.FILL);
+                fill.setColor(0xffff6e40);
+                fill.setAlpha(Math.round(16f + intensity * 0.24f));
+                canvas.drawCircle(px, py, 18.0f, fill);
+                stroke.setStyle(Paint.Style.STROKE);
+                stroke.setStrokeWidth(1.8f);
+                stroke.setPathEffect(dashed);
+                stroke.setColor(0xffff8a5c);
+                stroke.setAlpha(Math.round(110f + intensity * 0.9f));
+                canvas.drawCircle(px, py, 19.0f, stroke);
+                stroke.setPathEffect(null);
+            } else if (kind == 2) {
+                float r = 6.2f;
+                diamond.reset();
+                diamond.moveTo(px, py - 24f - r);
+                diamond.lineTo(px + r, py - 24f);
+                diamond.lineTo(px, py - 24f + r);
+                diamond.lineTo(px - r, py - 24f);
+                diamond.close();
+                fill.setStyle(Paint.Style.FILL);
+                fill.setColor(0xe61c2f3c);
+                canvas.drawPath(diamond, fill);
+                stroke.setStyle(Paint.Style.STROKE);
+                stroke.setPathEffect(null);
+                stroke.setStrokeWidth(1.1f);
+                stroke.setColor(FieldChrome.BRASS);
+                canvas.drawPath(diamond, stroke);
+                if (zoom >= 0.74f) {
+                    drawBadge(canvas, px, py - 32f, "隘口", 0xff284254, 215);
+                }
+            }
+        }
         JSONArray isolated = brief != null ? brief.optJSONArray("isolatedUnits") : null;
         for (int i = 0; isolated != null && i < isolated.length(); ++i) {
             JSONArray item = isolated.optJSONArray(i);

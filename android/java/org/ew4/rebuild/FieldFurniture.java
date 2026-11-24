@@ -24,12 +24,20 @@ final class FieldFurniture {
             contact(c, 3f, 4.5f, t[17] >= 18 ? 24f : 18f, t[17] >= 18 ? 7f : 5.5f);
         }
         if (sea) {
-            contact(c,3f,6f,28f,7.5f);
-            ink.setStyle(Paint.Style.STROKE); ink.setStrokeCap(Paint.Cap.ROUND);
-            ink.setStrokeWidth(1.15f); ink.setColor(0xa4dce1c6);
-            c.drawArc(-31,-3,29,11,12,146,false,ink);
-            ink.setColor(0x72d2d9c5); ink.setStrokeWidth(.8f);
-            c.drawArc(-33,-2,32,15,23,104,false,ink);
+            // Hull water reflection & dark keel trough under NW-315 lighting
+            contact(c, 2.5f, 5.5f, 27f, 7.2f);
+            ink.setStyle(Paint.Style.STROKE);
+            ink.setStrokeCap(Paint.Cap.ROUND);
+            // Primary bright waterline foam collar & trailing sea wake arcs
+            ink.setStrokeWidth(1.55f);
+            ink.setColor(0xc2eef6ea);
+            c.drawArc(-30, -3.5f, 28, 10.5f, 10, 152, false, ink);
+            ink.setStrokeWidth(1.05f);
+            ink.setColor(0x90d9ebe3);
+            c.drawArc(-34, -2f, 32, 14f, 18, 128, false, ink);
+            ink.setStrokeWidth(.75f);
+            ink.setColor(0x60c9e2db);
+            c.drawArc(-37, -1f, 35, 17.5f, 28, 96, false, ink);
             ink.setStyle(Paint.Style.FILL);
         }
     }

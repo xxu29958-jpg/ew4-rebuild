@@ -59,22 +59,36 @@ final class WorldAtlasArt {
     void command(Canvas c, String title, boolean primary) {
         RectF box = new RectF(0,0,80,22);
         if (primary) print.cover(c,box); else print.paper(c,box);
-        line(c,0,.5f,80,.5f,EDGE,1);
-        text(c,title,16,15.5f,12,primary ? 0xffffeed1 : INK,primary);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(primary ? GOLD : EDGE);
+        paint.setStrokeWidth(1.0f);
+        c.drawRect(0.5f, 0.5f, 79.5f, 21.5f, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTypeface(primary ? BOLD : PRINT);
+        paint.setTextSize(11.5f);
+        paint.setColor(primary ? 0xffffeed1 : INK);
+        c.drawText(title, 40f, 15.2f, paint);
+        paint.setTextAlign(Paint.Align.LEFT);
     }
 
     void country(Canvas c, BattlefieldArt art, String flag, String name, boolean selected)
             throws IOException, JSONException {
         RectF box = new RectF(0,0,160,45);
         if (selected) print.cover(c,box); else print.paper(c,box);
-        line(c,12,44.5f,150,44.5f,selected ? GOLD : 0xffc8bb9c,.65f);
-        if (selected) fill(c,0,0,3,45,GOLD);
-        fill(c,14,14.5f,42,30.5f,selected ? GOLD : EDGE);
-        art.flag(c,flag,new RectF(15,15.5f,41,29.5f));
-        text(c,name,55,28,15,selected ? 0xfffff1d4 : INK,selected);
         if (selected) {
-            line(c,142,19,146,23,GOLD,1);
-            line(c,146,23,142,27,GOLD,1);
+            paint.setColor(0x1afff3cf);
+            c.drawRect(3, 1, 159, 20, paint);
+        }
+        line(c,12,44.5f,150,44.5f,selected ? GOLD : 0xffc8bb9c,.65f);
+        if (selected) fill(c,0,0,3.5f,45,GOLD);
+        fill(c,13.5f,14f,42.5f,31f,selected ? 0xff4c3d22 : 0xff8b7c5e);
+        fill(c,14.2f,14.7f,41.8f,30.3f,selected ? GOLD : EDGE);
+        art.flag(c,flag,new RectF(15,15.5f,41,29.5f));
+        text(c,name,52,27.5f,14.5f,selected ? 0xfffff1d4 : INK,selected);
+        if (selected) {
+            line(c,143,19,147,23,GOLD,1.2f);
+            line(c,147,23,143,27,GOLD,1.2f);
         }
     }
 }

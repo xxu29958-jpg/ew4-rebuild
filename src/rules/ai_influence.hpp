@@ -22,15 +22,30 @@ struct TacticalTargetForecast {
     bool connected_line = false;
     bool flank_envelopment = false;
     int grade = 1; // 0 = favorable / decisive, 1 = contested / even, 2 = costly / unfavorable
+    int lanchester_pct = 100; // Local Lanchester square-law concentration ratio (100 = 1.0x parity)
+    bool breaches_tier = false; // True when predicted hit crosses 70% or 30% durability threshold
 };
 
 TacticalTargetForecast compute_tactical_forecast(const CombatSnapshot& position,
                                                  const CombatDefinitions& definitions,
                                                  int source, int target);
 
-// Spatial influence helpers (zero RNG, O(1) local neighborhood queries).
+// Spatial influence & QSR helpers (zero RNG, O(1) local neighborhood queries).
 int envelopment_bonus(const CombatSnapshot& position, int country, int candidate_landing, int target_tile);
 int trench_position_value(const CombatSnapshot& position, int country, int candidate_landing, ArmyCategory category);
+int chokepoint_value(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile_id);
+int artillery_screen_value(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                           int country, int landing, ArmyCategory category);
+
+struct TacticalHotspot {
+    int tile = -1;
+    int kind = 0;      // 1 = frontline contact tension, 2 = contested QSR chokepoint
+    int intensity = 0; // 0..100 salience
+};
+
+std::vector<TacticalHotspot> compute_tactical_hotspots(const CombatSnapshot& position,
+                                                       const CombatDefinitions& definitions,
+                                                       int perspective_country);
 
 // Predicts updated defense reduction on target_tile after an opening shot deals dealt_damage
 // (breaks bunker/trench & city durability thresholds under dynamic_battlefield).

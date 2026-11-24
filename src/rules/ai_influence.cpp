@@ -118,11 +118,61 @@ TacticalTargetForecast compute_tactical_forecast(const CombatSnapshot& position,
             apply_fortification_combat_wear(copy, &*src_tile.unit, definitions, out.avg_dealt);
             const int after = copy.installation ? copy.installation_durability : 0;
             out.trench_durability_drop = std::max(0, before - after);
+            if ((before >= 70 && after < 70) || (before >= 30 && after < 30)) {
+                out.breaches_tier = true;
+            }
         }
         if (copy.construction) {
             const int before = copy.construction->durability;
             apply_city_bombardment(copy, src_army, out.avg_dealt);
-            out.city_durability_drop = std::max(0, before - copy.construction->durability);
+            const int after = copy.construction->durability;
+            out.city_durability_drop = std::max(0, before - after);
+            if ((before >= 70 && after < 70) || (before >= 30 && after < 30)) {
+                out.breaches_tier = true;
+            }
+        }
+    }
+
+    // Local Lanchester concentration ratio around engagement axes (radius 2 around source or target).
+    if (const auto src_country = src_tile.force_country()) {
+        int friendly_power = 0;
+        int hostile_power = 0;
+        const int w = position.grid.width;
+        const int h = position.grid.height;
+        const int min_row = std::max(0, std::min(source / w, target / w) - 2);
+        const int max_row = std::min(h - 1, std::max(source / w, target / w) + 2);
+        const auto scan_power_col = [&](int row, int raw_col, std::vector<int>& visited_buf) {
+            if (!position.grid.wrap_east_west && (raw_col < 0 || raw_col >= w)) return;
+            const int col = ((raw_col % w) + w) % w;
+            const int nid = row * w + col;
+            if (std::find(visited_buf.begin(), visited_buf.end(), nid) != visited_buf.end()) return;
+            if (position.grid.distance(source, nid) > 2 && position.grid.distance(target, nid) > 2) return;
+            visited_buf.push_back(nid);
+            const auto& nt = position.tiles[static_cast<std::size_t>(nid)];
+            if (!nt.active || !nt.unit || !nt.force_country()) return;
+            const auto& ua = definitions.armies.at(nt.unit->definition_index);
+            const int power = std::max(1, nt.unit->strength * (ua.maximum_attack + 12) / 32);
+            if (*nt.force_country() == *src_country ||
+                countries_allied(position, *src_country, *nt.force_country())) {
+                friendly_power += power;
+            } else if (tile_hostile_to(position, *src_country, nt)) {
+                hostile_power += power;
+            }
+        };
+        std::vector<int> visited;
+        visited.reserve(48);
+        const int src_col = source % w;
+        const int dst_col = target % w;
+        for (int row = min_row; row <= max_row; ++row) {
+            for (int dc = -3; dc <= 3; ++dc) {
+                scan_power_col(row, src_col + dc, visited);
+                scan_power_col(row, dst_col + dc, visited);
+            }
+        }
+        if (friendly_power > 0 && hostile_power > 0) {
+            const double ratio = static_cast<double>(friendly_power) / static_cast<double>(hostile_power);
+            const int pct = static_cast<int>(std::lround(100.0 * ratio * std::sqrt(ratio)));
+            out.lanchester_pct = std::clamp(pct, 25, 300);
         }
     }
 
@@ -186,6 +236,174 @@ int trench_position_value(const CombatSnapshot& position, int country, int candi
     int val = tile.installation_durability >= 70 ? 6 : 3;
     if (is_connected_trench_line(position, candidate_landing)) val += 4;
     return val;
+}
+
+int chokepoint_value(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile_id) {
+    (void)definitions;
+    if (tile_id < 0 || static_cast<std::size_t>(tile_id) >= position.tiles.size()) return 0;
+    const auto& tile = position.tiles[static_cast<std::size_t>(tile_id)];
+    if (!tile.active || tile.terrain_id == 1 || tile.movement_cost >= 6) return 0;
+
+    const auto neighbors = position.grid.neighbors(tile_id);
+    const auto is_constricted = [&](int nid) {
+        if (nid < 0 || static_cast<std::size_t>(nid) >= position.tiles.size()) return true;
+        const auto& nt = position.tiles[static_cast<std::size_t>(nid)];
+        return !nt.active || nt.terrain_id == 1 || nt.movement_cost >= 4;
+    };
+
+    int pinch_axes = 0;
+    int passable = 0;
+    for (int d = 0; d < 6; ++d) {
+        if (!is_constricted(neighbors[static_cast<std::size_t>(d)])) ++passable;
+    }
+    for (int d = 0; d < 3; ++d) {
+        const int a = neighbors[static_cast<std::size_t>(d)];
+        const int b = neighbors[static_cast<std::size_t>(d + 3)];
+        // Ignore pairs where both opposite ends are off-map sentinel (-1).
+        if (a < 0 && b < 0) continue;
+        if (is_constricted(a) && is_constricted(b)) ++pinch_axes;
+    }
+
+    int score = 0;
+    if (pinch_axes >= 1 && passable >= 2 && passable <= 4) {
+        score = 8 + (4 - passable) * 3;
+    }
+    const bool has_bridge = tile.bridge_edges[0] != 0 || tile.bridge_edges[1] != 0 || tile.bridge_edges[2] != 0;
+    if (tile.river_edges != 0 && has_bridge) {
+        score = std::max(score, 8) + 3;
+    }
+    return std::min(score, 14);
+}
+
+int artillery_screen_value(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                           int country, int landing, ArmyCategory category) {
+    if (!position.dynamic_battlefield || category != ArmyCategory::artillery) return 0;
+    if (landing < 0 || static_cast<std::size_t>(landing) >= position.tiles.size()) return 0;
+
+    const auto& tile = position.tiles[static_cast<std::size_t>(landing)];
+    const bool own_trench = is_trench_or_bunker(tile.installation) && tile.installation_durability >= 30;
+    int friendly_screen = own_trench ? 1 : 0;
+    int hostile_melee = 0;
+
+    for (int nid : position.grid.neighbors(landing)) {
+        if (nid < 0 || static_cast<std::size_t>(nid) >= position.tiles.size()) continue;
+        const auto& nt = position.tiles[static_cast<std::size_t>(nid)];
+        if (!nt.active) continue;
+        if (nt.unit && nt.force_country()) {
+            const auto ncat = definitions.armies.at(nt.unit->definition_index).category;
+            if (*nt.force_country() == country || countries_allied(position, country, *nt.force_country())) {
+                if (ncat == ArmyCategory::infantry || ncat == ArmyCategory::cavalry) ++friendly_screen;
+            } else if (tile_hostile_to(position, country, nt)) {
+                if (ncat == ArmyCategory::infantry || ncat == ArmyCategory::cavalry) ++hostile_melee;
+            }
+        } else if (is_trench_or_bunker(nt.installation) && nt.installation_durability >= 30 &&
+                   nt.country && (*nt.country == country || countries_allied(position, country, *nt.country))) {
+            ++friendly_screen;
+        }
+    }
+
+    if (hostile_melee > 0 && friendly_screen == 0) return -12;
+    if (hostile_melee == 0 && friendly_screen >= 1) return 8;
+    if (hostile_melee > 0 && friendly_screen >= 2) return 2;
+    return 0;
+}
+
+std::vector<TacticalHotspot> compute_tactical_hotspots(const CombatSnapshot& position,
+                                                       const CombatDefinitions& definitions,
+                                                       int perspective_country) {
+    std::vector<TacticalHotspot> result;
+    if (!position.dynamic_battlefield || perspective_country < 0) return result;
+
+    const int n_tiles = static_cast<int>(position.tiles.size());
+    const int w = position.grid.width;
+    const int h = position.grid.height;
+    std::vector<std::uint8_t> candidate(static_cast<std::size_t>(n_tiles), 0);
+
+    for (int tid = 0; tid < n_tiles; ++tid) {
+        const auto& t = position.tiles[static_cast<std::size_t>(tid)];
+        if (!t.active || !t.unit) continue;
+        const int tx = tid % w;
+        const int ty = tid / w;
+        for (int row = std::max(0, ty - 2); row <= std::min(h - 1, ty + 2); ++row) {
+            for (int dc = -3; dc <= 3; ++dc) {
+                const int raw_col = tx + dc;
+                if (!position.grid.wrap_east_west && (raw_col < 0 || raw_col >= w)) continue;
+                const int col = ((raw_col % w) + w) % w;
+                const int nid = row * w + col;
+                if (position.grid.distance(tid, nid) <= 2 && position.tiles[static_cast<std::size_t>(nid)].active) {
+                    candidate[static_cast<std::size_t>(nid)] = 1;
+                }
+            }
+        }
+    }
+
+    std::vector<TacticalHotspot> raw;
+    for (int tid = 0; tid < n_tiles; ++tid) {
+        if (!candidate[static_cast<std::size_t>(tid)]) continue;
+        const auto& t = position.tiles[static_cast<std::size_t>(tid)];
+        if (t.terrain_id == 1) continue;
+
+        int friendly_power = 0;
+        int hostile_power = 0;
+        const int tx = tid % w;
+        const int ty = tid / w;
+        for (int row = std::max(0, ty - 2); row <= std::min(h - 1, ty + 2); ++row) {
+            for (int dc = -3; dc <= 3; ++dc) {
+                const int raw_col = tx + dc;
+                if (!position.grid.wrap_east_west && (raw_col < 0 || raw_col >= w)) continue;
+                const int col = ((raw_col % w) + w) % w;
+                const int nid = row * w + col;
+                if (position.grid.distance(tid, nid) > 2) continue;
+                const auto& nt = position.tiles[static_cast<std::size_t>(nid)];
+                if (!nt.active || !nt.unit || !nt.force_country()) continue;
+                const auto& ua = definitions.armies.at(nt.unit->definition_index);
+                const int power = std::max(1, nt.unit->strength * (ua.maximum_attack + 12) / 32);
+                if (*nt.force_country() == perspective_country ||
+                    countries_allied(position, perspective_country, *nt.force_country())) {
+                    friendly_power += power;
+                } else if (tile_hostile_to(position, perspective_country, nt)) {
+                    hostile_power += power;
+                }
+            }
+        }
+        if (friendly_power <= 0 || hostile_power <= 0) continue;
+
+        const int tension = std::min(friendly_power, hostile_power);
+        const int cp = chokepoint_value(position, definitions, tid);
+        if (cp >= 8) {
+            raw.push_back({tid, 2, std::clamp(cp * 6 + tension / 3, 25, 100)});
+        }
+        if (t.unit || t.construction || is_trench_or_bunker(t.installation) || tension >= 55) {
+            const int intensity = std::clamp(tension / 2, 18, 100);
+            raw.push_back({tid, 1, intensity});
+        }
+    }
+
+    std::sort(raw.begin(), raw.end(), [](const TacticalHotspot& a, const TacticalHotspot& b) {
+        if (a.intensity != b.intensity) return a.intensity > b.intensity;
+        if (a.kind != b.kind) return a.kind > b.kind;
+        return a.tile < b.tile;
+    });
+
+    int chokes = 0;
+    int fronts = 0;
+    for (const auto& item : raw) {
+        if (item.kind == 2 && chokes >= 6) continue;
+        if (item.kind == 1 && fronts >= 12) continue;
+        bool crowded = false;
+        for (const auto& chosen : result) {
+            if (chosen.kind == item.kind && position.grid.distance(chosen.tile, item.tile) < 2) {
+                crowded = true;
+                break;
+            }
+        }
+        if (crowded) continue;
+        result.push_back(item);
+        if (item.kind == 2) ++chokes;
+        else ++fronts;
+        if (result.size() >= 18) break;
+    }
+    return result;
 }
 
 float target_defense_reduction_after_hit(const CombatSnapshot& position, const CombatDefinitions& definitions,
@@ -338,7 +556,9 @@ std::optional<AiPlan> plan_ai_fieldworks(const CombatSnapshot& position, const C
         }
         if (near_enemy == 0) continue;
 
-        const int score = 10 + adj_friendly_trenches * 14 + adj_friendly_city * 10 + std::min(3, near_enemy) * 4;
+        const int choke = chokepoint_value(position, definitions, tile_id);
+        const int score = 10 + adj_friendly_trenches * 14 + adj_friendly_city * 10 + std::min(3, near_enemy) * 3 +
+                          std::min(2, near_artillery) * 6 + std::min(2, near_cavalry) * 5 + choke / 2;
         if (score <= best_score) continue;
 
         int card = 41; // trench default (connects 6-way line!)

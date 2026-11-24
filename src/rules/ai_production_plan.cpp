@@ -1,4 +1,5 @@
 #include "rules/ai_production_plan.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/card_action.hpp"
 #include "rules/country_turn.hpp"
 
@@ -21,9 +22,19 @@ struct ProductionPlanner {
         return owner ? position.countries.at(*owner).relationship_group : 5;
     }
     bool allied(int source, int target) const {
+        if (uses_theater_diplomacy(position)) {
+            const auto src_c = position.tiles.at(source).force_country();
+            const auto dst_c = position.tiles.at(target).force_country();
+            return src_c && dst_c && countries_allied(position, *src_c, *dst_c);
+        }
         return group(source) != 5 && group(source) == group(target);
     }
     bool enemy(int source, int target) const {
+        if (uses_theater_diplomacy(position)) {
+            const auto src_c = position.tiles.at(source).force_country();
+            const auto dst_c = position.tiles.at(target).force_country();
+            return src_c && dst_c && countries_hostile(position, *src_c, *dst_c);
+        }
         return !allied(source, target) && group(target) != 4 && group(target) != 5;
     }
     std::vector<int> nearby(int source, int radius) const {
@@ -138,6 +149,7 @@ struct ProductionPlanner {
                 if (own < threat || random.draw(10) <= threshold) continue;
             }
             const auto& building = *tile.construction;
+            if (position.dynamic_battlefield && building.durability < 50) continue;
             const auto price = card_cost(definitions, 44, &tile);
             const auto funds = sector_funds(position, country_id, site_sector(position, id));
             if (building.used || building.level >= definitions.construction_maximum_level.at(building.type)

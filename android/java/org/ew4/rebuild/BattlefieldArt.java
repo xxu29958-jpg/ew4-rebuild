@@ -53,13 +53,14 @@ final class BattlefieldArt {
         if (layout==null || (layout.getBoolean("lineOnly") && type!=1)) return null;
         CampaignInfantry figure=infantry.get(country);
         if (figure==null) {
-            figure=new CampaignInfantry(bitmap("infantry-"+country),layout);
+            figure=new CampaignInfantry(rimmedBitmap("infantry-"+country),layout);
             infantry.put(country,figure);
         }
         return figure;
     }
     private final FieldTypography letters = new FieldTypography();
     final FieldChrome chrome;
+    final ImperialUiKit imperialUi = new ImperialUiKit();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     static final float WORLD_FORMATION_SCALE = .90f;
     private final Paint health = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -100,6 +101,7 @@ final class BattlefieldArt {
     final UniversalDecals decals;
     final TrenchRenderer trenches;
     final CampaignPrint campaignPrint;
+    private final UnitInsignia insignia = new UnitInsignia();
     private final HistoricalSettlementArt settlementArt, theaterSettlementArt;
     private boolean originalEnabled;
 
@@ -144,10 +146,60 @@ final class BattlefieldArt {
         return GameOptions.fromJson(catalog.getJSONObject("optionsDefaults"));
     }
 
+    /** Mitchell/Gooch NPAR 2007 baked NW 315-degree warm rim highlight & SE cool depth edge (zero runtime draw cost). */
+    static Bitmap applyIllustrativeRim(Bitmap src) {
+        if (src == null || src.getWidth() < 3 || src.getHeight() < 3) return src;
+        Bitmap out = src.copy(Bitmap.Config.ARGB_8888, true);
+        int w = out.getWidth(), h = out.getHeight();
+        int[] px = new int[w * h];
+        out.getPixels(px, 0, w, 0, 0, w, h);
+        int[] dst = px.clone();
+        for (int y = 1; y < h - 1; ++y) {
+            int row = y * w;
+            for (int x = 1; x < w - 1; ++x) {
+                int idx = row + x;
+                int c = px[idx];
+                int a = (c >>> 24) & 0xff;
+                if (a < 150) continue;
+                int nwA = (px[idx - w - 1] >>> 24) & 0xff;
+                int nA = (px[idx - w] >>> 24) & 0xff;
+                int wA = (px[idx - 1] >>> 24) & 0xff;
+                int r = (c >> 16) & 0xff;
+                int g = (c >> 8) & 0xff;
+                int b = c & 0xff;
+                if (nwA < 80 || nA < 64 || wA < 64) {
+                    r = Math.min(255, r + ((255 - r) * 32) / 100);
+                    g = Math.min(255, g + ((244 - g) * 29) / 100);
+                    b = Math.min(255, b + ((210 - b) * 22) / 100);
+                    dst[idx] = (a << 24) | (r << 16) | (g << 8) | b;
+                } else if (((px[idx + w + 1] >>> 24) & 0xff) < 80) {
+                    r = (r * 87) / 100;
+                    g = (g * 86) / 100;
+                    b = (b * 88) / 100;
+                    dst[idx] = (a << 24) | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        out.setPixels(dst, 0, w, 0, 0, w, h);
+        return out;
+    }
+
+    Bitmap rimmedBitmap(String name) throws IOException {
+        String key = name + "#rim";
+        Bitmap result = bitmaps.get(key);
+        if (result == null) {
+            result = applyIllustrativeRim(bitmap(name));
+            bitmaps.put(key, result);
+        }
+        return result;
+    }
+
     Bitmap figureCutout(String key,String sheet,Rect source) throws IOException {
         Bitmap piece=bitmaps.get(key);
         if (piece==null) {
-            piece=Bitmap.createBitmap(bitmap(sheet),source.left,source.top,source.width(),source.height());
+            Bitmap raw=Bitmap.createBitmap(bitmap(sheet),source.left,source.top,source.width(),source.height());
+            piece=applyIllustrativeRim(raw);
+            if (piece != raw) raw.recycle();
             bitmaps.put(key,piece);
         }
         return piece;
@@ -236,6 +288,14 @@ final class BattlefieldArt {
     }
     private JSONObject mapRecord(int width) throws JSONException {
         return catalog.getJSONObject("maps").getJSONObject(theater ? WorldConquestMenu.THEATER : Integer.toString(width));
+    }
+
+    JSONArray mapCells(int width) throws JSONException {
+        return mapRecord(width).getJSONArray("cells");
+    }
+
+    JSONObject scenarioBridges(String session) throws JSONException {
+        return catalog.getJSONObject("scenarioBridges").optJSONObject(scenario(session));
     }
     private int reliefColumns;
     void drawLandscape(Canvas canvas,int columns) throws IOException {
@@ -328,10 +388,27 @@ final class BattlefieldArt {
         return flags == null ? fallback : flags.optString(country, fallback);
     }
 
+    private final Path cameoClip = new Path();
+    private final RectF cameoPortraitRect = new RectF();
+    private final RectF cameoRimRect = new RectF(-9.2f, -31.2f, 9.2f, -12.8f);
+
     void commanderMark(Canvas canvas, int id, float x, float y) throws JSONException, IOException {
-        String name = catalog.getJSONObject("commanders").getString(Integer.toString(id));
-        illustrations.commanderFrame(canvas,x,y);
-        sprite(canvas, "commandermark", name, x, y - 25);
+        illustrations.commanderFrame(canvas, x, y);
+        int saved = canvas.save();
+        cameoClip.rewind();
+        cameoClip.addCircle(x, y - 22.0f, 8.4f, Path.Direction.CW);
+        canvas.clipPath(cameoClip);
+        cameoPortraitRect.set(x - 9.2f, y - 31.2f, x + 9.2f, y - 12.8f);
+        portrait(canvas, id, cameoPortraitRect);
+        canvas.restoreToCount(saved);
+        int frameSave = canvas.save();
+        canvas.translate(x, y);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(.8f);
+        paint.setColor(0xfffae5b5);
+        canvas.drawArc(cameoRimRect, 192f, 118f, false, paint);
+        paint.setStyle(Paint.Style.FILL);
+        canvas.restoreToCount(frameSave);
     }
 
     void portrait(Canvas canvas, int id, RectF bounds) throws JSONException, IOException {
@@ -485,7 +562,8 @@ final class BattlefieldArt {
     void uiImage(Canvas canvas, String name, RectF bounds) throws JSONException, IOException {
         if (originalUi(canvas, name, bounds, "normal"))
             return;
-        if(chrome.image(canvas,name,bounds))return;
+        if (chrome.image(canvas, name, bounds)) return;
+        if (imperialUi.drawImage(canvas, name, bounds)) return;
         String atlas = uiAtlas(name);
         drawRegion(canvas, atlas, catalog.getJSONObject("atlases").getJSONObject(atlas).getJSONArray(name),
                    bounds);
@@ -499,15 +577,18 @@ final class BattlefieldArt {
     void uiBox(Canvas canvas, String name, RectF bounds, int border) throws JSONException, IOException {
         if (originalUi(canvas, name, bounds, "normal"))
             return;
-        if(chrome.image(canvas,name,bounds))return;
+        if (chrome.image(canvas, name, bounds)) return;
         if (name.equals("form_back.png")) {
-            campaignPrint.paper(canvas,bounds);
+            campaignPrint.paper(canvas, bounds);
+            imperialUi.drawInnerDialogTrim(canvas, bounds, false);
             return;
         }
         if (name.equals("form_title.png") || name.equals("board_resources.png") || name.equals("board_terrain_info.png") || name.equals("board_buttons.png")) {
-            campaignPrint.cover(canvas,bounds);
+            campaignPrint.cover(canvas, bounds);
+            imperialUi.drawInnerDialogTrim(canvas, bounds, true);
             return;
         }
+        if (imperialUi.drawBox(canvas, name, bounds)) return;
         String atlas = uiAtlas(name);
         JSONArray rect = catalog.getJSONObject("atlases").getJSONObject(atlas).getJSONArray(name);
         int x = rect.getInt(0), y = rect.getInt(1), w = rect.getInt(2), h = rect.getInt(3);
@@ -542,16 +623,29 @@ final class BattlefieldArt {
         }
     }
 
-    float textWidth(String font, String text) { return typography.layout(font, text, 0)[0]; }
+    float textWidth(String font, String text) {
+        return originalEnabled ? typography.layout(font, text, 0)[0] : letters.measureWidth(font, text);
+    }
 
-    float[] textLayout(String font, String text, float width) { return typography.layout(font, text, width); }
+    float[] textLayout(String font, String text, float width) {
+        return originalEnabled ? typography.layout(font, text, width) : letters.layout(font, text, width);
+    }
 
     void text(Canvas canvas, String font, String text, float x, float y, int color) throws IOException {
-        text(canvas, typography.layout(font, text, 0), x, y, color);
+        if (originalEnabled) {
+            text(canvas, typography.layout(font, text, 0), x, y, color);
+        } else {
+            letters.drawString(canvas, font, text, x, y, color);
+        }
     }
 
     void text(Canvas canvas, float[] layout, float x, float y, int color) throws IOException {
-        letters.draw(canvas,layout,x,y,color);
+        if (originalEnabled || layout == null || layout.length < 4 || layout[2] != -7777f) {
+            // Preserve BitmapText legacy path only for original art layouts if ever requested.
+            letters.drawLayout(canvas, layout, x, y, color);
+        } else {
+            letters.drawLayout(canvas, layout, x, y, color);
+        }
     }
 
     boolean sprite(Canvas canvas, String atlas, String name, float x, float y) throws JSONException, IOException {
@@ -972,7 +1066,7 @@ final class BattlefieldArt {
         int strengthTier = ArtInterfaces.strengthTier(tile[5], tile[6]);
         if (figure!=null) {
             figure.draw(canvas,type,files,tile[19]!=0,kind,elapsed,
-                        kind.equals("attack") ? effectTimeline(tile,country) : null,spacing,decals);
+                        kind.equals("attack") ? effectTimeline(tile,country) : null,spacing,decals,strengthTier);
             return true;
         }
         if (force!=null) {
@@ -1036,58 +1130,13 @@ final class BattlefieldArt {
         }
         return true;
     }
-    private void unitBadge(Canvas canvas, int[] tile, int playerCountry, int playerGroup, boolean world)
-            throws JSONException, IOException {
-        int side = side(tile, true, playerCountry, playerGroup);
-        String color = side == 0 ? "blue" : side == 1 ? "green" : "red";
-        health.setStyle(Paint.Style.FILL);
-        health.setColor(0xff504835);canvas.drawCircle(-20,15,10.8f,health);
-        health.setColor(0xffd6bc86);canvas.drawCircle(-20,15,10.1f,health);
-        health.setColor(color.equals("blue") ? 0xff236bb3 : color.equals("green") ? 0xff29824b : 0xffb53632);
-        canvas.drawCircle(-20,15,9.1f,health);
-        health.setColor(0xff72d645);
-        health.setStyle(Paint.Style.STROKE);
-        health.setStrokeWidth(3.0f);
-        float portion = tile[6] <= 0 ? 0 : Math.max(0, Math.min(1, tile[5] / (float)tile[6]));
-        canvas.drawArc(-29, 6, -11, 24, -90, 360 * portion, false, health);
-        sprite(canvas, "buildings", "mark_unit_" + (embarked(tile) ? 18 : tile[17]) + ".png", -20, 15);
-        if(forceCountry(tile)==playerCountry && (tile[7]>0 || tile[22]!=0 && tile[8]==0)) {
-            health.setStyle(Paint.Style.FILL);
-            health.setColor(0xff695738);canvas.drawCircle(-12,8,3.4f,health);
-            health.setColor(0xffffcf55);canvas.drawCircle(-12,8,2.4f,health);
-        }
-        if (tile[25] != 0) {
-            health.setStyle(Paint.Style.STROKE);
-            health.setColor(0xff382510);
-            health.setStrokeWidth(3.5f);
-            canvas.drawCircle(-20, 15, 12, health);
-            health.setColor(0xffffd56a);
-            health.setStrokeWidth(1.5f);
-            canvas.drawCircle(-20, 15, 12, health);
-        }
-    }
-
     void unitStatus(Canvas canvas, int[] tile, int playerCountry, int playerGroup, boolean selected, boolean world, String nation)
             throws JSONException, IOException {
-        int saved = canvas.save();
         try {
-            if (world) {
-                float scale = selected || tile[25] != 0 ? .96f : .82f;
-                canvas.scale(scale,scale,-20,15);
-                standardBounds.set(-40,15,-27,23);
-                flag(canvas,nation,standardBounds);
-            }
-            unitBadge(canvas,tile,playerCountry,playerGroup,world);
+            insignia.drawMedallion(canvas, tile, playerCountry, playerGroup, selected, world, nation, this);
         } finally {
             if (world) paint.setColorFilter(null);
-            canvas.restoreToCount(saved);
         }
-        if (selected) {
-            String strength = Integer.toString(tile[5]);
-            text(canvas, "font_char_3", strength, -textWidth("font_char_3", strength) / 2, 17, Color.WHITE);
-        }
-        if (tile[11] >= 0)
-            commanderMark(canvas, tile[11], 16, -16);
     }
 
     private final class Animation {

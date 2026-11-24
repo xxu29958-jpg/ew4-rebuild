@@ -23,14 +23,19 @@ final class GameDialog extends Dialog {
     private final BattlefieldArt art;
     private final float scale;
     private final FrameLayout panel;
-    private final int height;
+    private final int width, height;
     private View acceptButton;
     private static final int WIDTH = 300;
 
     private GameDialog(Context context, BattlefieldArt art, float scale, String title, int height) {
+        this(context, art, scale, title, WIDTH, height);
+    }
+
+    private GameDialog(Context context, BattlefieldArt art, float scale, String title, int width, int height) {
         super(context);
         this.art = art;
         this.scale = scale;
+        this.width = width;
         this.height = height;
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setBackgroundDrawableResource(android.R.color.transparent);
@@ -38,17 +43,17 @@ final class GameDialog extends Dialog {
         panel = new FrameLayout(context);
         panel.setContentDescription(title);
         place(surface(null, c -> {
-            chrome.panel(c,0,0,WIDTH,height,true);
-            chrome.panel(c,1,1,WIDTH-2,27,false);
+            chrome.panel(c, 0, 0, width, height, true);
+            chrome.panel(c, 1, 1, width - 2, 27, false);
             float titleWidth = art.textWidth("font_text_3", title);
             // Keep long historical titles inside the original title ornaments.
-            float titleScale = Math.min(1, 210 / Math.max(1, titleWidth));
+            float titleScale = Math.min(1, (width - 90f) / Math.max(1, titleWidth));
             int saved = c.save();
-            c.translate((WIDTH - titleWidth * titleScale) / 2, 7);
+            c.translate((width - titleWidth * titleScale) / 2, 7);
             c.scale(titleScale, titleScale);
             art.text(c, "font_text_3", title, 0, 0, Color.WHITE);
             c.restoreToCount(saved);
-        }), 0, 0, WIDTH, height);
+        }), 0, 0, width, height);
         setContentView(panel);
     }
 
@@ -179,6 +184,178 @@ final class GameDialog extends Dialog {
         return dialog;
     }
 
+    private static String extractTag(String raw, String prefix, String endMarker) {
+        if (raw == null) return "";
+        int i = raw.indexOf(prefix);
+        if (i < 0) return "";
+        int start = i + prefix.length();
+        int end = raw.indexOf(endMarker, start);
+        return end < 0 ? "" : raw.substring(start, end);
+    }
+
+    static GameDialog combatPreview(Context context, BattlefieldArt art, float scale,
+                                    int[] attacker, int[] defender,
+                                    String attackerNation, String defenderNation,
+                                    int[] forecast, String rawMessage, boolean world,
+                                    Runnable attackAction, Runnable steadyAction) {
+        int dlgW = 292, dlgH = 166;
+        GameDialog dialog = new GameDialog(context, art, scale, "交战详情", dlgW, dlgH);
+        dialog.setCanceledOnTouchOutside(true);
+        int expDmg = forecast != null && forecast.length > 0 ? forecast[0] : 0;
+        int estLoss = forecast != null && forecast.length > 1 ? forecast[1] : 0;
+        int killPct = forecast != null && forecast.length > 2 ? forecast[2] : 0;
+        int trenchDrop = forecast != null && forecast.length > 4 ? forecast[4] : 0;
+        int cityDrop = forecast != null && forecast.length > 5 ? forecast[5] : 0;
+        boolean breachesTier = forecast != null && forecast.length > 7 && forecast[7] != 0;
+
+        String dmgRange = extractTag(rawMessage, "区间 ", "）");
+        String cityDef = extractTag(rawMessage, "敌城防减伤 ", "%");
+        String trenchDef = extractTag(rawMessage, "敌工事减伤 ", "%");
+        boolean willCounter = rawMessage != null && (rawMessage.contains("守军会反击") || estLoss > 0);
+        boolean flank = rawMessage != null && rawMessage.contains("双翼夹击");
+
+        java.util.ArrayList<String> mods = new java.util.ArrayList<String>();
+        if (!cityDef.isEmpty()) mods.add("敌城防减伤 " + cityDef + "%");
+        if (!trenchDef.isEmpty()) mods.add("敌工事减伤 " + trenchDef + "%");
+        if (flank) mods.add("双翼夹击加成");
+        if (breachesTier) mods.add("击穿防御档位");
+
+        View body = dialog.surface(rawMessage, c -> {
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG | Paint.LINEAR_TEXT_FLAG);
+            p.setTypeface(FieldTypography.SANS_BOLD);
+            p.setFontFeatureSettings("tnum");
+
+            // Top-right counterattack badge
+            String modeTag = willCounter ? "守军反击" : "免受反击";
+            int tagBg = willCounter ? 0xff6e3b18 : 0xff1c5437;
+            int tagRim = willCounter ? 0xffffbe76 : 0xff82e4a2;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(tagBg);
+            c.drawRoundRect(dlgW - 64f, 6f, dlgW - 8f, 22f, 3f, 3f, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(0.85f);
+            p.setColor(tagRim);
+            c.drawRoundRect(dlgW - 64f, 6f, dlgW - 8f, 22f, 3f, 3f, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(8.8f);
+            p.setColor(0xfffff4da);
+            c.drawText(modeTag, dlgW - 36f, 17.2f, p);
+
+            // Left Card (Attacker) & Right Card (Defender)
+            dialog.chrome.panel(c, 10, 32, 132, 66, false);
+            dialog.chrome.panel(c, 150, 32, 132, 66, false);
+
+            // Attacker Column
+            if (!attackerNation.isEmpty()) art.flag(c, attackerNation, new RectF(16, 37.5f, 29, 46f));
+            dialog.chrome.text(c, "我方攻击", 33f, 45f, 8.8f, FieldChrome.BRASS, false);
+            int atkHp = attacker != null ? Math.max(0, attacker[5]) : 100;
+            int atkMax = attacker != null ? Math.max(1, attacker[6]) : 100;
+            int postAtk = Math.max(0, atkHp - estLoss);
+
+            String mainDmg = expDmg > 0 ? ("预计杀伤  -" + expDmg) : ("设施破坏  -" + Math.max(cityDrop, trenchDrop) + "%");
+            dialog.chrome.text(c, mainDmg, 16f, 59.5f, 9.8f, 0xffffe082, false);
+            String rangeLine = !dmgRange.isEmpty() ? ("波动区间  " + dmgRange.replace("-", " ~ ")) : "直接火力打击";
+            dialog.chrome.text(c, rangeLine, 16f, 71.5f, 8.1f, 0xffd2dfe6, false);
+            String lossLine = estLoss > 0
+                    ? ("承受反击  -" + estLoss + "  (" + atkHp + "→" + postAtk + ")")
+                    : ("我方战损  0  (免受反击)");
+            dialog.chrome.text(c, lossLine, 16f, 82.8f, 8.0f, estLoss > 0 ? 0xffff9e8c : 0xff85eba6, false);
+
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xff0b1319);
+            c.drawRoundRect(16f, 88f, 136f, 93.5f, 2f, 2f, p);
+            float atkPreF = Math.min(1f, atkHp / (float) atkMax);
+            float atkPostF = Math.min(atkPreF, postAtk / (float) atkMax);
+            p.setColor(0xffcf463a);
+            c.drawRoundRect(16f, 88f, 16f + 120f * atkPreF, 93.5f, 2f, 2f, p);
+            p.setColor(0xff4cc476);
+            c.drawRoundRect(16f, 88f, 16f + 120f * atkPostF, 93.5f, 2f, 2f, p);
+
+            // Defender Column
+            boolean hasUnit = defender != null && defender[4] >= 0;
+            if (!defenderNation.isEmpty()) art.flag(c, defenderNation, new RectF(156, 37.5f, 169, 46f));
+            dialog.chrome.text(c, hasUnit ? "敌方守军" : "敌方设防", 173f, 45f, 8.8f, FieldChrome.BRASS, false);
+
+            int defHp = hasUnit ? Math.max(0, defender[5])
+                    : Math.max(0, defender != null && defender.length > 32 ? defender[32] : 100);
+            int defMax = hasUnit ? Math.max(1, defender[6]) : 100;
+            int defDrop = hasUnit ? expDmg : Math.max(cityDrop, trenchDrop);
+            int postDef = Math.max(0, defHp - defDrop);
+
+            String defMain = hasUnit
+                    ? ("守军兵力  " + defHp + " → " + postDef)
+                    : ("设防完整  " + defHp + "% → " + postDef + "%");
+            dialog.chrome.text(c, defMain, 156f, 59.5f, 9.8f, FieldChrome.PAPER, false);
+
+            String killLine = killPct > 0
+                    ? ("歼灭概率  " + killPct + "%")
+                    : (hasUnit ? ("编制上限  " + defMax) : "据点耐久损耗");
+            dialog.chrome.text(c, killLine, 156f, 71.5f, 8.1f, killPct >= 50 ? 0xffffd77a : 0xffd2dfe6, false);
+
+            String wearLine;
+            int wearCol = 0xffffcf78;
+            if (cityDrop > 0 && trenchDrop > 0) {
+                wearLine = "削减城防 -" + cityDrop + "% · 工事 -" + trenchDrop + "%";
+            } else if (cityDrop > 0) {
+                wearLine = "削减城防耐久  -" + cityDrop + "%";
+            } else if (trenchDrop > 0) {
+                wearLine = "削减工事耐久  -" + trenchDrop + "%";
+            } else {
+                wearLine = "无附带城防工事损耗";
+                wearCol = 0xff9fb0ba;
+            }
+            dialog.chrome.text(c, wearLine, 156f, 82.8f, 8.0f, wearCol, false);
+
+            p.setColor(0xff0b1319);
+            c.drawRoundRect(156f, 88f, 276f, 93.5f, 2f, 2f, p);
+            float defPreF = Math.min(1f, defHp / (float) defMax);
+            float defPostF = Math.min(defPreF, postDef / (float) defMax);
+            p.setColor(0xffcf463a);
+            c.drawRoundRect(156f, 88f, 156f + 120f * defPreF, 93.5f, 2f, 2f, p);
+            p.setColor(0xff4cc476);
+            c.drawRoundRect(156f, 88f, 156f + 120f * defPostF, 93.5f, 2f, 2f, p);
+
+            // Causal Modifiers Strip
+            dialog.chrome.panel(c, 10, 102, dlgW - 20, 22, true);
+            if (mods.isEmpty()) {
+                dialog.chrome.text(c, "修正要素：正面火力交战 · 无城防与野战工事减免", 16f, 116.2f, 8.2f, FieldChrome.INK, false);
+            } else {
+                float px = 15f, py = 105.5f;
+                p.setTextSize(8.0f);
+                p.setTextAlign(Paint.Align.CENTER);
+                for (String tag : mods) {
+                    float pw = p.measureText(tag) + 9f;
+                    if (px + pw > dlgW - 14f) break;
+                    boolean bonus = tag.contains("夹击") || tag.contains("击穿");
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(bonus ? 0xff1e4d34 : 0xff263e52);
+                    c.drawRoundRect(px, py, px + pw, py + 15f, 2.5f, 2.5f, p);
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(0.75f);
+                    p.setColor(bonus ? 0xff7bd699 : FieldChrome.BRASS);
+                    c.drawRoundRect(px, py, px + pw, py + 15f, 2.5f, 2.5f, p);
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(FieldChrome.PAPER);
+                    c.drawText(tag, px + pw * 0.5f, py + 10.6f, p);
+                    px += pw + 4.5f;
+                }
+            }
+        });
+        dialog.place(body, 0, 0, dlgW, dlgH - 38);
+        if (steadyAction != null) {
+            dialog.button("发起攻击", "btn_common_red.png", 12, dlgH - 34, 84, 28, attackAction);
+            dialog.button("求稳攻击", "btn_common_green.png", 104, dlgH - 34, 84, 28, steadyAction);
+            dialog.acceptButton = dialog.button("关闭", "btn_common_blue.png", 196, dlgH - 34, 84, 28, null);
+            dialog.onLongAccept("关闭，长按求稳攻击", steadyAction);
+        } else {
+            dialog.button("发起攻击", "btn_common_red.png", 34, dlgH - 34, 104, 28, attackAction);
+            dialog.acceptButton = dialog.button("关闭", "btn_common_blue.png", 154, dlgH - 34, 104, 28, null);
+        }
+        dialog.show();
+        return dialog;
+    }
+
     private final FieldChrome chrome=new FieldChrome();
 
     private int pixels(float value) { return Math.round(value * scale); }
@@ -222,18 +399,22 @@ final class GameDialog extends Dialog {
     }
 
     private View button(String label, int x, int y, int width, Runnable action) {
-        BattleHud.Icon button = new BattleHud.Icon(getContext(), art, "btn_common_blue.png", label, label);
+        return button(label, "btn_common_blue.png", x, y, width, 30, action);
+    }
+
+    private View button(String label, String boxStyle, int x, int y, int width, int height, Runnable action) {
+        BattleHud.Icon button = new BattleHud.Icon(getContext(), art, boxStyle, label, label);
         button.setOnClickListener(v -> {
             dismiss();
             if (action != null) action.run();
         });
-        place(button, x, y, width, 30);
+        place(button, x, y, width, height);
         return button;
     }
 
     @Override public void show() {
         super.show();
-        getWindow().setLayout(pixels(WIDTH), pixels(height));
+        getWindow().setLayout(pixels(width), pixels(height));
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN |
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |

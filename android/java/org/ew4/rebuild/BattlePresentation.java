@@ -31,6 +31,7 @@ final class BattlePresentation {
     private long deferredTime;
     private final Paint marks=new Paint(Paint.ANTI_ALIAS_FLAG);
     private float roll;
+    private float shake;
     private final FieldMotion.Files files=new FieldMotion.Files();
     private float obstacleX,obstacleY,clearance,retreat;
     private final FieldMotion.Pennant pennant=new FieldMotion.Pennant();
@@ -69,7 +70,7 @@ final class BattlePresentation {
             if (actor[17]<14 && art.forces(actorNation,world)!=null)
                 actor[19]=direction;
             aimCounter=counter && receiver[17]<14 && art.forces(receiverNation,world)!=null;
-            if (aimCounter)
+            if (receiver.length > 19 && receiver[17]<14 && art.forces(receiverNation,world)!=null)
                 receiver[19]=1-direction;
         }
         if (moving && (path.length < 2 || path[0] != source || path[path.length - 1] != target))
@@ -121,9 +122,20 @@ final class BattlePresentation {
 
     private void drawUnit(Canvas canvas, int[] unit, String nation, float x, float y, long time, long[] clips,
                           int playerCountry, int playerGroup) throws JSONException, IOException {
+        boolean entrenched = !moving && unit.length > 26 && unit[9] < 0 && unit[26] >= 0 && unit[1] != 1;
+        float fortPhi = entrenched
+                ? TrenchRenderer.groundAngleBetween(unit[0], unit[0] == target ? source : target, width) : 0f;
+        int fortSoil = entrenched ? art.soilColor(x, y) : 0;
+
         int saved = canvas.save();
         canvas.translate(x, y);
-        if (world) canvas.scale(BattlefieldArt.WORLD_FORMATION_SCALE,BattlefieldArt.WORLD_FORMATION_SCALE);
+        if (entrenched) {
+            art.trenches.drawDirectionalParapet(canvas, unit, fortSoil, fortPhi, true, false, 0);
+        }
+        int bodySave = canvas.save();
+        if (entrenched) canvas.translate(0f, 4.2f);
+        float fScale = (world ? BattlefieldArt.WORLD_FORMATION_SCALE : 1f) * (entrenched ? 0.88f : 1f);
+        canvas.scale(fScale, fScale);
         String kind = moving && time >= 0 ? "move" : "ready";
         long frameTime = Math.max(0, time);
         if (time >= 0 && clips != null) {
@@ -138,6 +150,7 @@ final class BattlePresentation {
         int model=canvas.save();
         if (world && time>=0) {
             if (moving) {
+            shake = 0f;
                 canvas.rotate(roll);
                 if (unit[1]!=1) canvas.translate(0,-1.6f*(float)Math.abs(Math.sin(time/54.0)));
             } else {
@@ -166,10 +179,18 @@ final class BattlePresentation {
             pennant.draw(canvas,time,roll,unit[19]!=0 ? 1 : -1,color);
         }
         canvas.restoreToCount(model);
+        canvas.restoreToCount(bodySave);
+        if (entrenched) {
+            art.trenches.drawDirectionalParapet(canvas, unit, fortSoil, fortPhi, false, true, 0);
+        }
+        int stSave = canvas.save();
+        if (world) canvas.scale(BattlefieldArt.WORLD_FORMATION_SCALE, BattlefieldArt.WORLD_FORMATION_SCALE);
         art.unitStatus(canvas, unit, playerCountry, playerGroup, false, world, nation);
+        canvas.restoreToCount(stSave);
         canvas.restoreToCount(saved);
     }
 
+    float currentShake() { return shake; }
     void draw(Canvas canvas, Map<Integer, int[]> settled, int playerCountry, int playerGroup)
         throws JSONException, IOException {
         drawAt(canvas,settled,playerCountry,playerGroup,SystemClock.uptimeMillis());
@@ -177,6 +198,7 @@ final class BattlePresentation {
     void drawAt(Canvas canvas,Map<Integer,int[]> settled,int playerCountry,int playerGroup,long now)
         throws JSONException, IOException {
         if (now < started) {
+            shake = 0f;
             // Show the command's initial participants while the camera arrives.
             // Settlement already happened; never replay it after this display wait.
             drawUnit(canvas, actor, actorNation, x(source), y(source), -1, null, playerCountry, playerGroup);
@@ -192,6 +214,7 @@ final class BattlePresentation {
         // damage text and the answering shot all follow this presentation clock.
         deferredTime+=requested-elapsed;
         if (moving) {
+            shake = 0f;
             float step = Math.min(path.length-1, elapsed/180f);
             int index = Math.min(path.length-2,(int)step);
             float fraction = Math.max(0, Math.min(1, step - index));
@@ -275,21 +298,54 @@ final class BattlePresentation {
         effects.draw(canvas, elapsed);
         if (shot!=null) shot.draw(canvas,elapsed-launch,receiver[1]==1);
         if (returnShot!=null) returnShot.draw(canvas,elapsed-attackTime-counterLaunch,actor[1]==1);
+        float activeShake = shot == null ? 0f : shot.impactShake(elapsed - launch);
+        if (activeShake == 0f && returnShot != null) {
+            activeShake = returnShot.impactShake(elapsed - attackTime - counterLaunch);
+        }
+        shake = activeShake;
         if (receiver.length>4 && receiver[4]>=0 && !receiverAlive)
             aftermath.draw(canvas,x(target),y(target),elapsed-defenderResolved,receiver[1]==1);
         if (counter && actor[4]>=0 && !actorAlive)
             aftermath.draw(canvas,x(source),y(source),elapsed-defenderResolved,actor[1]==1);
+        marks.setTypeface(Typeface.create("serif", Typeface.BOLD));
+        marks.setTextAlign(Paint.Align.CENTER);
         for (int i = 0; damage != null && i < damage.length(); i++) {
             JSONArray step = damage.getJSONArray(i);
             int tile = step.getInt(0), amount = step.getInt(1);
             if (amount<=0) continue;
             long at = tile == source ? defenderResolved : attackTime;
             long age = elapsed - at;
-            if (age < 0 || age > 650)
+            if (age < 0 || age > 720)
                 continue;
+            float progress = age / 720f;
+            float easeOut = 1f - (1f - progress) * (1f - progress);
+            float pop = age < 90 ? 0.72f + 0.38f * (age / 90f) : 1.0f;
+            int alpha = progress > 0.72f ? Math.round(255f * (1f - progress) / 0.28f) : 255;
             String number = "-" + amount;
-            art.text(canvas, "font_char_3", number, x(tile) - art.textWidth("font_char_3", number) / 2,
-                     y(tile) - 40 - age / 45f, Color.WHITE);
+            float bx = x(tile), by = y(tile) - 34f - easeOut * 16f;
+            marks.setTextSize(13.5f);
+            float bw = Math.max(24f, marks.measureText(number) + 10f);
+            int dSave = canvas.save();
+            canvas.translate(bx, by);
+            canvas.scale(pop, pop);
+            marks.setStyle(Paint.Style.FILL);
+            marks.setColor(0x660b0705);
+            marks.setAlpha(Math.round(alpha * 0.42f));
+            canvas.drawRoundRect(-bw * 0.5f + 0.8f, -8.5f, bw * 0.5f + 0.8f, 8.2f, 3.2f, 3.2f, marks);
+            marks.setColor(0xff841d17);
+            marks.setAlpha(Math.round(alpha * 0.92f));
+            canvas.drawRoundRect(-bw * 0.5f, -9.5f, bw * 0.5f, 7.0f, 3.2f, 3.2f, marks);
+            marks.setStyle(Paint.Style.STROKE);
+            marks.setStrokeWidth(0.95f);
+            marks.setColor(0xffe7c473);
+            marks.setAlpha(alpha);
+            canvas.drawRoundRect(-bw * 0.5f, -9.5f, bw * 0.5f, 7.0f, 3.2f, 3.2f, marks);
+            marks.setStyle(Paint.Style.FILL);
+            marks.setColor(0xfffff3d6);
+            marks.setAlpha(alpha);
+            canvas.drawText(number, 0f, 3.2f, marks);
+            canvas.restoreToCount(dSave);
         }
+        marks.setAlpha(255);
     }
 }

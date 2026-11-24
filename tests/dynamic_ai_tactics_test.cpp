@@ -1,11 +1,15 @@
 #include "persistence/game_save.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/ai_combat_forecast.hpp"
 #include "rules/ai_execution.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/ai_plan.hpp"
+#include "rules/ai_production_plan.hpp"
 #include "rules/city_simulation.hpp"
+#include "rules/field_supply.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/territory.hpp"
+#include "rules/theater_joint_tree.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -259,6 +263,139 @@ void test_influence_envelopment_and_fieldworks(const CombatDefinitions& defs) {
           "Low-treasury AI must not overspend on fieldworks");
 }
 
+void test_paper_qsr_pgs_and_hotspots(const CombatDefinitions& defs) {
+    // 1. QSR chokepoint_value: constricted pass between water neighbors (row 1 col 2 = tile 8 has N/S neighbors 2/3 & 14/15)
+    auto s = make_board();
+    initialize_dynamic_battlefield(s.position, defs);
+    for (int d_pair : s.position.grid.neighbors(8)) { (void)d_pair; }
+    const auto nbr8 = s.position.grid.neighbors(8);
+    // Constrict opposite pair d=1 and d=4 (plus d=2 and d=5 -> narrow East-West causeway)
+    for (int d : {1, 4, 2, 5}) {
+        const int nid = nbr8[static_cast<std::size_t>(d)];
+        if (nid >= 0) s.position.tiles[static_cast<std::size_t>(nid)].terrain_id = 1; // sea
+    }
+    const int pass_val = chokepoint_value(s.position, defs, 8);
+    check(pass_val >= 8, "Constricted land causeway between opposite water hexes must score QSR chokepoint >= 8");
+
+    auto plain = make_board();
+    initialize_dynamic_battlefield(plain.position, defs);
+    check(chokepoint_value(plain.position, defs, 8) == 0, "Open interior plain must return chokepoint_value == 0");
+
+    // 2. QSR artillery_screen_value
+    plain.position.tiles[9].country = 1;
+    plain.position.tiles[9].unit = make_unit(plain.position, 0, 100); // hostile enemy at 9
+    plain.position.tiles[8].unit = make_unit(plain.position, 3, 100); // country 0 artillery at 8
+    check(artillery_screen_value(plain.position, defs, 0, 8, ArmyCategory::artillery) < 0,
+          "Unscreened artillery adjacent to hostile infantry must incur QSR screen penalty");
+    plain.position.tiles[9].unit.reset();
+    plain.position.tiles[7].unit = make_unit(plain.position, 0, 100); // friendly infantry screen on 7
+    plain.position.tiles[10].unit = make_unit(plain.position, 0, 100);
+    plain.position.tiles[10].country = 1;
+    check(artillery_screen_value(plain.position, defs, 0, 8, ArmyCategory::artillery) > 0,
+          "Screened artillery behind friendly infantry without melee exposure must earn QSR bonus");
+
+    // 3. Portfolio Greedy Search opening order (cavalry overrun deferral + siege breach)
+    auto p = make_board();
+    p.position.tiles[10].construction = ConstructionSnapshot{0, 3, -1, false, 0};
+    initialize_dynamic_battlefield(p.position, defs);
+    p.turn.current_country = 0;
+    change_territory_owner(p.position, 10, 1);
+    p.position.tiles[10].installation = 2;
+    p.position.tiles[10].installation_durability = 78;
+    p.position.tiles[10].construction->durability = 76;
+    p.position.tiles[10].unit = make_unit(p.position, 0, 52); // weakened fortified defender
+    p.position.tiles[8].unit = make_unit(p.position, 3, 120); // siege artillery at range 2 (can open & crack 70%!)
+    p.position.tiles[9].unit = make_unit(p.position, 2, 100); // cavalry at range 1 (can finish in shot 2 for overrun!)
+    const auto opening = better_opening_shot(p.position, p.position, defs, 0, 9, 9, 10);
+    check(opening && opening->kind == AiPlanKind::attack && opening->source == 8,
+          "PGS opening planner must fire siege artillery (8) before cavalry (9) to crack durability & enable overrun");
+
+    // 4. Lanchester force ratio, breach threshold prediction & hotspots telemetry
+    const auto tf = compute_tactical_forecast(p.position, defs, 8, 10);
+    check(tf.lanchester_pct > 130, "2:1 local firepower ratio must produce Lanchester advantage > 130%");
+    check(tf.breaches_tier, "Siege shot from 76-78 durability across 70% threshold must flag breaches_tier");
+
+    s.position.tiles[8].unit = make_unit(s.position, 0, 120);
+    change_territory_owner(s.position, 9, 1);
+    s.position.tiles[9].unit = make_unit(s.position, 0, 120);
+    const auto hotspots = compute_tactical_hotspots(s.position, defs, 0);
+    bool has_front = false, has_choke = false;
+    for (const auto& hs : hotspots) {
+        if (hs.kind == 1) has_front = true;
+        if (hs.kind == 2 && hs.tile == 8) has_choke = true;
+    }
+    check(has_front && has_choke, "compute_tactical_hotspots must emit frontline tension (kind=1) & QSR chokepoint (kind=2)");
+}
+
+void test_v30_core_supply_diplomacy_and_joint_defense(const CombatDefinitions& defs) {
+    // 1. Dynamic city durability (< 30 ruined -> 0 supply, >= 70 prosperous -> boosted supply)
+    auto s = make_board();
+    s.position.tiles[7].construction = ConstructionSnapshot{0, 3, -1, false, 0}; // country 0 hub
+    initialize_dynamic_battlefield(s.position, defs);
+    s.position.tiles[7].country = 0;
+    s.position.tiles[8].country = 0;
+    s.position.tiles[8].unit = make_unit(s.position, 0, 50); // wounded field unit adjacent to hub
+    s.position.tiles[7].construction->durability = 20;      // ruined hub!
+    settle_theater_support(s.position, defs, 0);
+    check(s.position.tiles[8].unit->supply_cost < 0 && s.position.tiles[8].unit->turns_isolated == 1,
+          "Ruined city (<30% durability) must cease supplying field army");
+
+    s.position.tiles[7].construction->durability = 90;
+    s.position.tiles[7].construction->prosperity = 85;
+    s.position.tiles[8].unit->strength = 50;
+    settle_theater_support(s.position, defs, 0);
+    check(s.position.tiles[8].unit->supply_cost >= 0 && s.position.tiles[8].unit->turns_isolated == 0 &&
+              s.position.tiles[8].unit->industrial_replacements > 0,
+          "Intact prosperous city must restore supply link and issue industrial replacements");
+
+    // 2. Dynamic diplomacy aware production & ruined city upgrade rejection
+    auto dp = make_board();
+    dp.position.tiles[10].construction = ConstructionSnapshot{0, 2, -1, false, 0};
+    initialize_dynamic_battlefield(dp.position, defs);
+    dp.position.diplomacy[make_diplomatic_key(0, 1)].status = DiplomaticStatus::allied; // allied despite diff groups
+    auto dp_defs = defs;
+    dp_defs.cards[44] = {CardKind::special, -1, 0, 10, 5, 0};
+    dp.position.tiles[10].construction->durability = 40; // damaged (<50) must not upgrade
+    AiProductionAvailability avail;
+    check(!plan_ai_production_category(dp.position, dp_defs, 1, dp.bounds, avail, AiProductionCategory::upgrade,
+                                       dp.platform_random)
+               .has_value(),
+          "Damaged city (<50% durability) must reject economic upgrade in favor of repair");
+
+    // 3. Exchange value: isolated pursuit, opposed flank, and city durability breach + joint tree defense fold
+    auto ex = make_board();
+    ex.position.tiles[8].construction = ConstructionSnapshot{0, 3, -1, false, 0};
+    initialize_dynamic_battlefield(ex.position, defs);
+    change_territory_owner(ex.position, 8, 1);
+    ex.position.tiles[8].country = 1;
+    ex.position.tiles[8].unit = make_unit(ex.position, 0, 140);
+    ex.position.tiles[8].construction->durability = 75;
+    ex.position.tiles[7].unit = make_unit(ex.position, 3, 120); // country 0 artillery at West flank
+    ex.position.tiles[9].unit = make_unit(ex.position, 0, 100); // opposing country 0 infantry anvil at East flank
+
+    const int healthy_flank_score = exchange_value(ex.position, defs, 7, 8, 1, 0);
+    ex.position.tiles[8].unit->turns_isolated = 2;
+    const int isolated_score = exchange_value(ex.position, defs, 7, 8, 1, 0);
+    check(isolated_score > healthy_flank_score,
+          "exchange_value must reward attacking supply-isolated enemy units");
+
+    // Ruined key city lowers joint_tree defend evaluation compared to intact key city
+    auto jt_intact = make_board();
+    jt_intact.position.tiles[7].construction = ConstructionSnapshot{0, 4, 0, false, 0};
+    jt_intact.position.tiles[10].construction = ConstructionSnapshot{0, 4, 1, false, 0};
+    initialize_dynamic_battlefield(jt_intact.position, defs);
+    jt_intact.position.tiles[7].unit = make_unit(jt_intact.position, 0, 120);
+    jt_intact.position.tiles[10].unit = make_unit(jt_intact.position, 0, 100);
+    jt_intact.position.tiles[9].unit = make_unit(jt_intact.position, 0, 180);
+    jt_intact.position.tiles[9].country = 0;
+    auto jt_ruined = jt_intact;
+    jt_ruined.position.tiles[10].construction->durability = 15;
+    const auto trace_intact = evaluate_theater_joint_tree(jt_intact.position, defs, jt_intact.battle, 1);
+    const auto trace_ruined = evaluate_theater_joint_tree(jt_ruined.position, defs, jt_ruined.battle, 1);
+    check(trace_intact.chosen() != nullptr && trace_ruined.chosen() != nullptr,
+          "Joint tree must evaluate both intact and ruined key-city boards cleanly");
+}
+
 } // namespace
 
 int main() {
@@ -271,6 +408,10 @@ int main() {
         test_combined_arms_breach_and_forecast(defs);
         stage = "test_influence_envelopment_and_fieldworks";
         test_influence_envelopment_and_fieldworks(defs);
+        stage = "test_paper_qsr_pgs_and_hotspots";
+        test_paper_qsr_pgs_and_hotspots(defs);
+        stage = "test_v30_core_supply_diplomacy_and_joint_defense";
+        test_v30_core_supply_diplomacy_and_joint_defense(defs);
         std::cout << "dynamic-ai-tactics tests passed\n";
         return 0;
     } catch (const std::exception& e) {

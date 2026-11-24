@@ -8,15 +8,23 @@ import java.util.Iterator;
 import java.util.Set;
 import org.json.*;
 
-/** General-staff L8 overlays: movement reach perimeter, march arrow, graded target crosshairs & forecasts. */
+/**
+ * General-staff L8 overlays: movement reach perimeter, march arrow, hex-corner tactical sights,
+ * and pure minimalist overhead damage/counterattack float pills (zero modal clutter).
+ */
 final class FieldOrders {
+    private static final float[] CORNER_X = {27.5f, 27.5f, 0f, -27.5f, -27.5f, 0f};
+    private static final float[] CORNER_Y = {-15.5f, 15.5f, 31.0f, 15.5f, -15.5f, -31.0f};
+
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint chipFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint chipText = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint chipText = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG | Paint.LINEAR_TEXT_FLAG);
+    private final Paint.FontMetrics fm = new Paint.FontMetrics();
     private final SparseIntArray indices = new SparseIntArray();
     private final SparseArray<int[]> forecasts = new SparseArray<>();
     private final Path path = new Path();
     private final Path arrow = new Path();
+    private final Path sightPath = new Path();
     private final ArrayList<Float> waypoints = new ArrayList<>();
     private final Path reachable = new Path(), perimeter = new Path(), hostile = new Path(), cell = new Path();
     private final RectF chipBounds = new RectF();
@@ -24,9 +32,10 @@ final class FieldOrders {
     private int distance;
 
     FieldOrders() {
-        chipText.setTypeface(Typeface.create("serif", Typeface.BOLD));
-        chipText.setTextAlign(Paint.Align.CENTER);
-        chipText.setTextSize(8.2f);
+        chipText.setTypeface(FieldTypography.SANS_BOLD);
+        chipText.setFontFeatureSettings("tnum");
+        chipText.setTextAlign(Paint.Align.LEFT);
+        chipText.setTextSize(7.8f);
     }
 
     void load(JSONArray nodes) throws JSONException {
@@ -56,12 +65,17 @@ final class FieldOrders {
             if (arr == null || arr.length() < 4) continue;
             try {
                 int tid = Integer.parseInt(key);
-                forecasts.put(tid, new int[] {
-                    arr.optInt(0), arr.optInt(1), arr.optInt(2), arr.optInt(3), arr.optInt(4), arr.optInt(5)
+                forecasts.put(tid, new int[]{
+                        arr.optInt(0), arr.optInt(1), arr.optInt(2), arr.optInt(3),
+                        arr.optInt(4), arr.optInt(5), arr.optInt(6, 100), arr.optInt(7, 0)
                 });
             } catch (NumberFormatException ignored) {
             }
         }
+    }
+
+    int[] forecast(int tileId) {
+        return tileId >= 0 ? forecasts.get(tileId) : null;
     }
 
     boolean preview(int target, int width) {
@@ -130,14 +144,13 @@ final class FieldOrders {
 
     void drawReach(Canvas canvas) {
         if (reachable.isEmpty() && hostile.isEmpty()) return;
-        // Soft Prussian-blue general-staff map wash & clean double border
         pen.setStyle(Paint.Style.FILL);
-        pen.setColor(0x243b84b4);
+        pen.setColor(0x183b84b4);
         canvas.drawPath(reachable, pen);
         pen.setStyle(Paint.Style.STROKE);
         pen.setStrokeCap(Paint.Cap.ROUND);
         pen.setStrokeWidth(1.0f);
-        pen.setColor(0x90b9e0f2);
+        pen.setColor(0x68b9e0f2);
         canvas.drawPath(reachable, pen);
         pen.setStrokeWidth(3.4f);
         pen.setColor(0xff1e4363);
@@ -147,11 +160,11 @@ final class FieldOrders {
         canvas.drawPath(perimeter, pen);
 
         pen.setStyle(Paint.Style.FILL);
-        pen.setColor(0x2cc84a32);
+        pen.setColor(0x26c83e2b);
         canvas.drawPath(hostile, pen);
         pen.setStyle(Paint.Style.STROKE);
-        pen.setStrokeWidth(1.7f);
-        pen.setColor(0xdcf5b578);
+        pen.setStrokeWidth(1.65f);
+        pen.setColor(0xd8f29e68);
         canvas.drawPath(hostile, pen);
     }
 
@@ -186,38 +199,81 @@ final class FieldOrders {
     }
 
     void attackTarget(Canvas canvas, float x, float y) {
-        attackTarget(canvas, -1, x, y);
+        attackTargetSight(canvas, -1, x, y);
+        attackTargetFloat(canvas, -1, x, y, null);
     }
 
     void attackTarget(Canvas canvas, int tileId, float x, float y) {
+        attackTargetSight(canvas, tileId, x, y);
+        attackTargetFloat(canvas, tileId, x, y, null);
+    }
+
+    void attackTarget(Canvas canvas, int tileId, float x, float y, int[] targetTile) {
+        attackTargetSight(canvas, tileId, x, y);
+        attackTargetFloat(canvas, tileId, x, y, targetTile);
+    }
+
+    void attackTargetSight(Canvas canvas, int tileId, float x, float y) {
         int[] f = tileId >= 0 ? forecasts.get(tileId) : null;
         int grade = f != null ? f[3] : 1;
-        int outerCol = grade == 0 ? 0xff1d4029 : grade == 2 ? 0xff4b1c17 : 0xfffbdfad;
-        int innerCol = grade == 0 ? 0xff62d482 : grade == 2 ? 0xffff7e6a : 0xff9e4233;
+        int sightRim = grade == 0 ? 0xff7ce89e : grade == 2 ? 0xffff8672 : 0xfff5cb76;
+
+        sightPath.rewind();
+        for (int i = 0; i < 6; i++) {
+            float vx = x + CORNER_X[i], vy = y + CORNER_Y[i];
+            float prevX = x + CORNER_X[(i + 5) % 6], prevY = y + CORNER_Y[(i + 5) % 6];
+            float nextX = x + CORNER_X[(i + 1) % 6], nextY = y + CORNER_Y[(i + 1) % 6];
+            sightPath.moveTo(vx + (prevX - vx) * 0.22f, vy + (prevY - vy) * 0.22f);
+            sightPath.lineTo(vx, vy);
+            sightPath.lineTo(vx + (nextX - vx) * 0.22f, vy + (nextY - vy) * 0.22f);
+        }
         pen.setStyle(Paint.Style.STROKE);
         pen.setStrokeCap(Paint.Cap.ROUND);
-        for (int i = 0; i < 4; i++) {
-            pen.setStrokeWidth(3.6f);
-            pen.setColor(outerCol);
-            canvas.drawArc(x - 23, y - 17, x + 23, y + 17, 19 + 90 * i, 39, false, pen);
-            pen.setStrokeWidth(1.9f);
-            pen.setColor(innerCol);
-            canvas.drawArc(x - 23, y - 17, x + 23, y + 17, 19 + 90 * i, 39, false, pen);
-        }
-        if (f != null && f[0] > 0) {
-            String tag = "-" + f[0] + (f[2] >= 50 || grade == 0 ? "★" : "");
-            float w = chipText.measureText(tag) + 7f;
-            float cx = x + 15f, cy = y - 22f;
-            chipBounds.set(cx - w * 0.5f, cy - 6.5f, cx + w * 0.5f, cy + 4.5f);
-            chipFill.setStyle(Paint.Style.FILL);
-            chipFill.setColor(grade == 0 ? 0xe01a4a2b : grade == 2 ? 0xe069231d : 0xe0203e55);
-            canvas.drawRoundRect(chipBounds, 2.5f, 2.5f, chipFill);
-            chipFill.setStyle(Paint.Style.STROKE);
-            chipFill.setStrokeWidth(0.8f);
-            chipFill.setColor(grade == 0 ? 0xff8fe6a4 : grade == 2 ? 0xffff9b8a : FieldChrome.BRASS);
-            canvas.drawRoundRect(chipBounds, 2.5f, 2.5f, chipFill);
-            chipText.setColor(0xfffff3d6);
-            canvas.drawText(tag, cx, cy + 2.0f, chipText);
-        }
+        pen.setStrokeJoin(Paint.Join.ROUND);
+        pen.setStrokeWidth(2.4f);
+        pen.setColor(0xb818120e);
+        canvas.drawPath(sightPath, pen);
+        pen.setStrokeWidth(1.25f);
+        pen.setColor(sightRim);
+        canvas.drawPath(sightPath, pen);
+    }
+
+    void attackTargetFloat(Canvas canvas, int tileId, float x, float y, int[] targetTile) {
+        int[] f = tileId >= 0 ? forecasts.get(tileId) : null;
+        if (f == null || (f[0] <= 0 && f[4] <= 0 && f[5] <= 0)) return;
+        int grade = f[3];
+        int sightRim = grade == 0 ? 0xff7ce89e : grade == 2 ? 0xffff8672 : 0xfff5cb76;
+
+        String dmgOnly = f[0] > 0
+                ? ("-" + f[0] + (f[2] >= 50 ? "★" : ""))
+                : ("-" + Math.max(f[5], f[4]) + "%");
+
+        chipText.setTextSize(7.2f);
+        chipText.getFontMetrics(fm);
+        float textW = chipText.measureText(dmgOnly);
+        float padH = 4.4f;
+        float totalW = Math.max(19.5f, textW + padH * 2f);
+        float pillH = 10.2f;
+
+        boolean hasCommander = targetTile != null && targetTile[11] >= 0;
+        float cx = x;
+        float cy = hasCommander ? (y - 29.6f) : (y - 22.4f);
+        chipBounds.set(cx - totalW * 0.5f, cy - pillH * 0.5f, cx + totalW * 0.5f, cy + pillH * 0.5f);
+
+        chipFill.setStyle(Paint.Style.FILL);
+        chipFill.setColor(0x6e080c10);
+        canvas.drawRoundRect(chipBounds.left + 0.5f, chipBounds.top + 0.8f,
+                chipBounds.right + 0.5f, chipBounds.bottom + 0.8f, 3.0f, 3.0f, chipFill);
+        chipFill.setColor(0xf2141c24);
+        canvas.drawRoundRect(chipBounds, 3.0f, 3.0f, chipFill);
+
+        chipFill.setStyle(Paint.Style.STROKE);
+        chipFill.setStrokeWidth(0.9f);
+        chipFill.setColor(sightRim);
+        canvas.drawRoundRect(chipBounds, 3.0f, 3.0f, chipFill);
+
+        float baseline = cy - (fm.ascent + fm.descent) * 0.5f;
+        chipText.setColor(0xfffff3d4);
+        canvas.drawText(dmgOnly, cx - textW * 0.5f, baseline, chipText);
     }
 }
