@@ -1,4 +1,5 @@
 #include "rules/theater_joint_tree.hpp"
+#include "rules/ai_influence.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_coastal.hpp"
@@ -9,8 +10,10 @@
 #include "persistence/save_store.hpp"
 #include "persistence/battle_slots.hpp"
 #include "rules/battle_outcome.hpp"
+#include "rules/city_simulation.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/commander_synergy.hpp"
+#include "rules/fortification_mechanics.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/trade.hpp"
 #include "rules/unit_turn.hpp"
@@ -135,7 +138,7 @@ bool inland_transport(const runtime::GameState& state, int id, const CombatTileS
     return state.position.grid.width == water_chart.width && state.position.grid.height == water_chart.height &&
            water_chart.cells.at(id)[9] == std::byte{63};
 }
-using VisualTile = std::array<int, 31>;
+using VisualTile = std::array<int, 38>;
 
 // Public relations relative to the player's country: own, ally, hostile, or other.
 std::map<int,int> displayed_relations(const runtime::GameState& state) {
@@ -169,7 +172,14 @@ VisualTile visual_tile_values(const runtime::GameState &s, int id, const std::ma
         unit && unit->attack_available_cached ? 1 : 0, unit ? unit->fire : 0,
         unit ? unit->veteran_level : 0, markers.unit, t.installation.value_or(-1), inland_transport(s,id,t) ? 1 : 0,
         t.force_country().value_or(-1), t.force_country() && !sides.empty() ? sides.at(*t.force_country()) : -1,
-        t.country && !sides.empty() ? sides.at(*t.country) : -1};
+        t.country && !sides.empty() ? sides.at(*t.country) : -1,
+        s.position.dynamic_battlefield && t.construction ? prosperity_tier(t.construction->prosperity) : -1,
+        t.construction ? (s.position.dynamic_battlefield ? t.construction->durability : 100) : 100,
+        t.installation ? (s.position.dynamic_battlefield ? t.installation_durability : 100) : 100,
+        t.installation ? static_cast<int>(compute_trench_bitmask(s.position, id)) : -1,
+        static_cast<int>(t.battlefield_scars),
+        t.construction ? t.construction->population : 0,
+        t.construction ? t.construction->prosperity : 0};
 }
 void write_visual_tile(std::ostream &out, const VisualTile &values) {
     out << '[';
@@ -1101,6 +1111,18 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeBat
             movement_undo.reset();
             notice=std::string(reform_track_name_zh(track))+"已生效";
             log_position("national-development");
+        } else if (action == 17) {
+            player_gate();
+            if (!s.position.dynamic_battlefield || selected < 0 ||
+                !can_repair_construction(s.position, s.turn.current_country, selected))
+                throw std::runtime_error("当前不能修复该设施");
+            auto candidate = s;
+            if (!execute_repair_construction(candidate.position, candidate.turn.current_country, selected))
+                throw std::runtime_error("修复建筑未成功，请检查资源或本回合使用状态");
+            commit_battle_state(std::move(candidate));
+            movement_undo.reset();
+            notice = "已抢修设施（耐久 +35%，人口与繁荣保持独立）";
+            log_position("repair-construction");
         } else if (action == 11 || action == 12) {
             player_gate();
             if (s.battle.command_centers.empty() || selected<0 || value<=0 || value>=8)
@@ -1438,6 +1460,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
             << ",\"country\":" << json_quote(label("name_" + country.name))
             << ",\"gameMode\":" << s.battle.game_mode
             << ",\"cityIndustry\":" << (s.position.city_industry ? "true" : "false")
+            << ",\"dynamicBattlefield\":" << (s.position.dynamic_battlefield ? "true" : "false")
             << ",\"countryId\":" << s.turn.current_country << ",\"money\":" << funds.money
             << ",\"industry\":" << funds.industry << ",\"food\":" << funds.food
             << ",\"delegatedTurn\":" << (s.position.delegated_turn ? "true" : "false")
@@ -1455,7 +1478,8 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
             << ',' << s.bounds.right << ',' << s.bounds.bottom << ']'
             << ",\"ended\":" << (s.battle.player_won ? (*s.battle.player_won ? "1" : "0") : "-1");
         if (selected >= 0) {
-            const auto income = tile_income(s.position.tiles.at(selected), catalog.definitions);
+            const auto &sel_tile = s.position.tiles.at(selected);
+            const auto income = tile_income(sel_tile, catalog.definitions, s.position.dynamic_battlefield);
             out << ",\"tileInfo\":[" << income.money << ',' << income.industry << ',' << income.food << ','
                 << static_cast<int>(100 * tile_defense_reduction(s.position, catalog.definitions, selected,
                                                                  ArmyCategory::infantry, false))
@@ -1463,6 +1487,16 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 << static_cast<int>(100 * tile_defense_reduction(s.position, catalog.definitions, selected,
                                                                  ArmyCategory::artillery, false))
                 << ']';
+            if (s.position.dynamic_battlefield && sel_tile.construction &&
+                sel_tile.country == s.turn.current_country && !sel_tile.construction->used &&
+                sel_tile.construction->durability < 100) {
+                const auto repair_cost = repair_construction_cost(*sel_tile.construction);
+                const bool ok = can_repair_construction(s.position, s.turn.current_country, selected);
+                out << ",\"repairOffer\":{\"canRepair\":" << (ok ? "true" : "false")
+                    << ",\"costMoney\":" << repair_cost.money
+                    << ",\"costIndustry\":" << repair_cost.industry
+                    << ",\"durability\":" << sel_tile.construction->durability << '}';
+            }
         }
         if (tutorial) {
             const auto &wait = tutorial->waiting();
@@ -1803,6 +1837,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
             const auto &node = movement.nodes[i];
             out << '[' << node.tile << ',' << node.parent << ']';
         }
+        std::vector<std::pair<int, TacticalTargetForecast>> target_forecasts;
         out << "],\"counterattackPreviews\":{";
         if (!tutorial) {
             for (std::size_t i = 0; i < attackable.size(); ++i) {
@@ -1817,6 +1852,32 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     if (exchange.defender.has_skill_32) message += "，防御战术发动时为1";
                     message += "。长按「返回战场」执行求稳攻击，轻点返回。";
                 }
+                const auto tf = compute_tactical_forecast(s.position, catalog.definitions, selected, defender);
+                target_forecasts.emplace_back(defender, tf);
+                if (s.position.dynamic_battlefield) {
+                    message += "\n战果预判：均伤 -" + std::to_string(tf.avg_dealt) + "（区间 " +
+                               std::to_string(tf.min_dealt) + "~" + std::to_string(tf.max_dealt) +
+                               "）｜预计战损 -" + std::to_string(tf.avg_taken);
+                    if (tf.kill_percent > 0) {
+                        message += "｜歼灭率 " + std::to_string(tf.kill_percent) + "%";
+                    }
+                    if (tf.trench_defense_pct > 0) {
+                        message += "｜敌工事减伤 " + std::to_string(tf.trench_defense_pct) + "%" +
+                                   (tf.connected_line ? "(连贯防线)" : "");
+                    }
+                    if (tf.city_defense_pct > 0) {
+                        message += "｜敌城防减伤 " + std::to_string(tf.city_defense_pct) + "%";
+                    }
+                    if (tf.flank_envelopment) {
+                        message += "｜双翼夹击";
+                    }
+                    if (tf.trench_durability_drop > 0) {
+                        message += "\n破障预估：削减敌工事耐久 -" + std::to_string(tf.trench_durability_drop) + "%";
+                    }
+                    if (tf.city_durability_drop > 0) {
+                        message += "\n轰城预估：削减敌城防耐久 -" + std::to_string(tf.city_durability_drop) + "%";
+                    }
+                }
                 out << json_quote(std::to_string(defender)) << ':' << json_quote(message);
             }
         }
@@ -1825,7 +1886,15 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
             if (i) out << ',';
             out << steady_targets[i];
         }
-        out << ']';
+        out << "],\"tacticalForecasts\":{";
+        for (std::size_t i = 0; i < target_forecasts.size(); ++i) {
+            if (i) out << ',';
+            const auto &[defender, tf] = target_forecasts[i];
+            out << json_quote(std::to_string(defender)) << ":["
+                << tf.avg_dealt << ',' << tf.avg_taken << ',' << tf.kill_percent << ','
+                << tf.grade << ',' << tf.trench_durability_drop << ',' << tf.city_durability_drop << ']';
+        }
+        out << '}';
         if (!s.battle.command_centers.empty() && selected>=0 && human() &&
             s.turn.prompt==TurnPrompt::none && !s.battle.player_won && (s.position.tiles[selected].country==s.turn.current_country || commands_unit(s.position,s.turn.current_country,selected))) {
             const auto& tile=s.position.tiles[selected];
@@ -1840,6 +1909,16 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     if (country.support_sector == sector)
                         summary << "　本轮国家拨付 金币 " << country.support_grant.money << " 工业 " << country.support_grant.industry;
                     if (tile.industry_disrupted) summary << "　设施易手，等待恢复生产";
+                    if (s.position.dynamic_battlefield) {
+                        if (tile.construction) {
+                            summary << "　人口 " << tile.construction->population
+                                    << " 繁荣 " << tile.construction->prosperity
+                                    << " 耐久 " << tile.construction->durability << "%";
+                        }
+                        if (tile.installation) {
+                            summary << "　工事耐久 " << tile.installation_durability << "%";
+                        }
+                    }
                     if (tile.unit) {
                         const auto& unit = *tile.unit;
                         if (unit.supply_cost >= 0) summary << "　上回合有补给，通路成本 " << unit.supply_cost;
@@ -1912,6 +1991,14 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     description << "配发 " << spec.name_zh << "　出库地块 " << path.front() << "　"
                                 << (path.size()-1) << " 格路程";
                     out << "[12," << static_cast<int>(item) << ',' << json_quote(description.str()) << ']';
+                }
+                if (s.position.dynamic_battlefield && can_repair_construction(s.position, s.turn.current_country, selected)) {
+                    const auto repair_cost = repair_construction_cost(*tile.construction);
+                    if (!first) out << ',';
+                    first = false;
+                    std::ostringstream description;
+                    description << "抢修设施 (+35%耐久)　金 " << repair_cost.money << " 工 " << repair_cost.industry;
+                    out << "[17," << selected << ',' << json_quote(description.str()) << ']';
                 }
                 out << ']';
                 if (!s.position.city_industry && tile.construction && tile.construction->type==0 && tile.country==s.turn.current_country) {
@@ -2073,6 +2160,63 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                     << ",\"factSummary\":" << json_quote(h.fact_summary) << '}';
             }
             out << ']';
+        }
+        if (s.position.dynamic_battlefield && !tutorial) {
+            std::vector<int> ready_tiles;
+            std::vector<int> repair_tiles;
+            if (human() && s.turn.prompt == TurnPrompt::none && !s.battle.player_won &&
+                s.position.countries.contains(s.turn.current_country)) {
+                std::set<int> seen_ready;
+                const auto consider_ready = [&](int tid) {
+                    if (tid < 0 || static_cast<std::size_t>(tid) >= s.position.tiles.size()) return;
+                    if (!seen_ready.insert(tid).second) return;
+                    const auto &t = s.position.tiles[static_cast<std::size_t>(tid)];
+                    if (!t.unit || !commands_unit(s.position, s.turn.current_country, tid)) return;
+                    if (t.unit->movement > 0 || (!t.unit->attack_blocked && t.unit->attack_available_cached)) {
+                        ready_tiles.push_back(tid);
+                    }
+                };
+                for (const int tid : country.territory_order) {
+                    consider_ready(tid);
+                    if (tid >= 0 && static_cast<std::size_t>(tid) < s.position.tiles.size()) {
+                        const auto &t = s.position.tiles[static_cast<std::size_t>(tid)];
+                        if (t.construction && t.construction->durability < 70 &&
+                            can_repair_construction(s.position, s.turn.current_country, tid)) {
+                            repair_tiles.push_back(tid);
+                        }
+                    }
+                }
+                for (const int tid : s.position.guest_tiles) {
+                    consider_ready(tid);
+                }
+            }
+            out << ",\"advisorBrief\":{\"readyTiles\":[";
+            for (std::size_t i = 0; i < ready_tiles.size(); ++i) {
+                if (i) out << ',';
+                out << ready_tiles[i];
+            }
+            out << "],\"repairTiles\":[";
+            for (std::size_t i = 0; i < repair_tiles.size(); ++i) {
+                if (i) out << ',';
+                out << repair_tiles[i];
+            }
+            out << "],\"isolatedUnits\":[";
+            bool first_iso = true;
+            for (int tid = 0; tid < static_cast<int>(s.position.tiles.size()); ++tid) {
+                const auto &t = s.position.tiles[static_cast<std::size_t>(tid)];
+                if (!t.active || !t.unit || t.unit->turns_isolated <= 0) continue;
+                int side = 2;
+                if (const auto fc = t.force_country()) {
+                    if (player_country >= 0) {
+                        side = (*fc == player_country) ? 0
+                             : countries_allied(s.position, player_country, *fc) ? 1 : 2;
+                    }
+                }
+                if (!first_iso) out << ',';
+                first_iso = false;
+                out << '[' << tid << ',' << t.unit->turns_isolated << ',' << side << ']';
+            }
+            out << "]}";
         }
         out << '}';
         return env->NewStringUTF(out.str().c_str());

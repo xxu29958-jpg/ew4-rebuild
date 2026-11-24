@@ -15,7 +15,8 @@ final class BattleHud extends FrameLayout {
     private final BattlefieldArt art;
     private final Actions actions;
     private final Icon pause, next, start, headquarters, undo, confirm, operations;
-    private final Icon supply, fastTurn;
+    private final Icon supply, fastTurn, readyBtn, lensBtn;
+    private boolean lensActive = false;
     private final FieldChrome chrome=new FieldChrome();
     private final ArrayList<Icon> dock = new ArrayList<>();
     private JSONObject state = new JSONObject();
@@ -57,6 +58,16 @@ final class BattleHud extends FrameLayout {
             String name=owner<0&&inspected[1]==1?"公海":n.name;
             chrome.panel(canvas,1,79,108,19,true);chrome.swatch(canvas,6,84,12,9,n.color);
             chrome.text(canvas,"归属  "+name,23,92,10.5f,FieldChrome.INK,false);
+            if (inspected.length >= 38 && state.optBoolean("dynamicBattlefield")) {
+                if (inspected[9] >= 0) {
+                    chrome.panel(canvas, 1, 99, 142, 18, false);
+                    chrome.text(canvas, "人口 " + inspected[36] + " · 繁 " + inspected[37] + " · 耐 " + inspected[32] + "%",
+                                5, 111.5f, 9.2f, FieldChrome.PAPER, false);
+                } else if (inspected[26] >= 0) {
+                    chrome.panel(canvas, 1, 99, 108, 18, false);
+                    chrome.text(canvas, "工事耐久  " + inspected[33] + "%", 5, 111.5f, 9.5f, FieldChrome.PAPER, false);
+                }
+            }
         }
     }
     private String failure = "";
@@ -160,6 +171,10 @@ final class BattleHud extends FrameLayout {
         fastTurn=icon("button_round.png","结束回合并快进电脑行动","fastTurn","快进");
         supply=icon("button_operations.png","城市军需与部队配发","supply","军需");
         operations=icon("button_operations.png","战区沙盘","operations","");
+        readyBtn = icon("button_operations.png", "定位待命部队或待修设施", "nextReady", "待命");
+        lensBtn = icon("button_operations.png", "切换防线与补给态势透镜", "toggleLens", "态势");
+        readyBtn.setVisibility(GONE);
+        lensBtn.setVisibility(GONE);
         pause = icon("button_pause.png", "暂停", "pause", "");
         next = icon("button_round.png", "结束回合", "结束回合", "");
         undo = icon("button_return.png", "撤销移动", "undo", "");
@@ -234,6 +249,30 @@ final class BattleHud extends FrameLayout {
         supply.setEnabled(!locked && !ai);
         fastTurn.setVisibility(battle && WorldConquestMenu.isWorld(data.optString("session")) && !ai ? VISIBLE : GONE);
         fastTurn.setEnabled(!locked);
+        boolean dynamicUx = battle && data.optBoolean("dynamicBattlefield") && !ai && !data.has("tutorial");
+        readyBtn.setVisibility(dynamicUx ? VISIBLE : GONE);
+        lensBtn.setVisibility(dynamicUx ? VISIBLE : GONE);
+        if (dynamicUx) {
+            JSONObject brief = data.optJSONObject("advisorBrief");
+            JSONArray readyTiles = brief != null ? brief.optJSONArray("readyTiles") : null;
+            JSONArray repairTiles = brief != null ? brief.optJSONArray("repairTiles") : null;
+            int readyCount = readyTiles != null ? readyTiles.length() : 0;
+            int repairCount = repairTiles != null ? repairTiles.length() : 0;
+            if (readyCount > 0) {
+                readyBtn.setTextLabel("待命", "定位待命部队 (" + readyCount + ")");
+                readyBtn.setEnabled(!locked);
+            } else if (repairCount > 0) {
+                readyBtn.setTextLabel("抢修", "定位待修设施 (" + repairCount + ")");
+                readyBtn.setEnabled(!locked);
+            } else {
+                readyBtn.setTextLabel("完毕", "无待命部队或待修设施");
+                readyBtn.setEnabled(false);
+            }
+            lensBtn.setTextLabel("态势",
+                                 lensActive ? "关闭防线与补给态势透镜" : "开启防线与补给态势透镜");
+            lensBtn.setHighlighted(lensActive);
+            lensBtn.setEnabled(!locked);
+        }
         next.setVisibility(battle ? VISIBLE : GONE);
         undo.setVisibility(battle && data.optBoolean("undo") ? VISIBLE : GONE);
         undo.setEnabled(!locked && !ai);
@@ -263,25 +302,34 @@ final class BattleHud extends FrameLayout {
         }
         if (data.optJSONObject("battleShop") != null)
             groups.add("shop");
-        String[][] definitions = {{"upgrade", "button_buildupgrade.png", "建筑升级"},
-                                  {"defense", "button_builddefense.png", "修建设施"},
-                                  {"fortress", "button_buildfortress.png", "修建要塞"},
-                                  {"general", "button_generals.png", "将领"},
-                                  {"training", "button_training.png", "训练"},
-                                  {"factory", "button_factory.png", "招募炮兵"},
-                                  {"trading", "button_trade.png", "交易所"},
-                                  {"stable", "button_stable.png", "招募骑兵"},
-                                  {"city", "button_city.png", "招募步兵"},
-                                  {"shop", "button_shop.png", "战场商店"},
-                                  {"port", "button_dock.png", "招募舰船"},
-                                  {"bar", "button_bar.png", "酒馆"},
-                                  {"item", "button_items.png", "使用物品"},
-                                  {"ship", "button_buyship.png", "运输船"},
-                                  {"info", "button_info.png", "部队信息"}};
+        JSONObject repairOffer = data.optJSONObject("repairOffer");
+        if (repairOffer != null)
+            groups.add("repair");
+        String[][] definitions = {{"upgrade", "button_buildupgrade.png", "建筑升级", ""},
+                                  {"repair", "button_buildupgrade.png", "修复建筑", "修"},
+                                  {"defense", "button_builddefense.png", "修建设施", ""},
+                                  {"fortress", "button_buildfortress.png", "修建要塞", ""},
+                                  {"general", "button_generals.png", "将领", ""},
+                                  {"training", "button_training.png", "训练", ""},
+                                  {"factory", "button_factory.png", "招募炮兵", ""},
+                                  {"trading", "button_trade.png", "交易所", ""},
+                                  {"stable", "button_stable.png", "招募骑兵", ""},
+                                  {"city", "button_city.png", "招募步兵", ""},
+                                  {"shop", "button_shop.png", "战场商店", ""},
+                                  {"port", "button_dock.png", "招募舰船", ""},
+                                  {"bar", "button_bar.png", "酒馆", ""},
+                                  {"item", "button_items.png", "使用物品", ""},
+                                  {"ship", "button_buyship.png", "运输船", ""},
+                                  {"info", "button_info.png", "部队信息", ""}};
         for (String[] definition : definitions)
             if (groups.contains(definition[0])) {
-                Icon icon = icon(definition[1], definition[2], definition[0], "");
-                icon.setEnabled(!locked && !ai);
+                String label = definition[2];
+                if ("repair".equals(definition[0]) && repairOffer != null) {
+                    label = "修复建筑 金" + repairOffer.optInt("costMoney") + " 工" + repairOffer.optInt("costIndustry");
+                }
+                Icon icon = icon(definition[1], label, definition[0], definition[3]);
+                boolean canAct = !locked && !ai && (!"repair".equals(definition[0]) || (repairOffer != null && repairOffer.optBoolean("canRepair")));
+                icon.setEnabled(canAct);
                 dock.add(icon);
             }
         refreshPreview(locked || ai);
@@ -307,6 +355,8 @@ final class BattleHud extends FrameLayout {
         place(supply,getWidth()-3*side,0,side,side);
         place(operations,getWidth()-2*side,0,side,side);
         place(pause, getWidth() - side, 0, side, side);
+        place(lensBtn, getWidth() - 2 * side, side + 2, side, side);
+        place(readyBtn, getWidth() - side, side + 2, side, side);
         place(next, getWidth() - side, getHeight() - side, side, side);
         place(undo, 0, getHeight() - side, side, side);
         place(start, getWidth() / 2f - 80 * scale, getHeight() / 2f - 40 * scale, 160 * scale, 35 * scale);
@@ -405,9 +455,17 @@ final class BattleHud extends FrameLayout {
         }
     }
 
+    void setLensActive(boolean active) {
+        lensActive = active;
+    }
+
     static final class Icon extends View {
         final BattlefieldArt art;
-        final String image, text;
+        final String image;
+        String text;
+        boolean highlighted = false;
+        private final Paint highlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF highlightBounds = new RectF();
 
         final String symbol;
         Icon(Context context, BattlefieldArt art, String image, String label, String text) {
@@ -419,6 +477,21 @@ final class BattleHud extends FrameLayout {
             setContentDescription(label);
             setFocusable(true);
             setClickable(true);
+        }
+        void setTextLabel(String text, String label) {
+            if (!text.equals(this.text)) {
+                this.text = text;
+                invalidate();
+            }
+            if (!label.equals(getContentDescription())) {
+                setContentDescription(label);
+            }
+        }
+        void setHighlighted(boolean highlighted) {
+            if (this.highlighted != highlighted) {
+                this.highlighted = highlighted;
+                invalidate();
+            }
         }
         @Override
         public CharSequence getAccessibilityClassName() {
@@ -441,6 +514,17 @@ final class BattleHud extends FrameLayout {
             RectF bounds = new RectF(0, 0, getWidth() / scale, getHeight() / scale);
             try {
                 art.chrome.control(canvas,symbol,text,bounds,isEnabled(),isPressed());
+                if (highlighted) {
+                    highlightPaint.setStyle(Paint.Style.STROKE);
+                    highlightPaint.setStrokeWidth(1.6f);
+                    highlightPaint.setColor(0xffe8c266);
+                    highlightBounds.set(bounds.left + 1.2f, bounds.top + 1.2f,
+                                        bounds.right - 1.2f, bounds.bottom - 1.2f);
+                    canvas.drawRoundRect(highlightBounds, 3f, 3f, highlightPaint);
+                    highlightPaint.setStyle(Paint.Style.FILL);
+                    highlightPaint.setColor(0xff62d482);
+                    canvas.drawCircle(bounds.right - 5.2f, bounds.top + 5.2f, 2.4f, highlightPaint);
+                }
             } finally {
                 canvas.restoreToCount(saved);
             }

@@ -1,5 +1,6 @@
 #include <sstream>
 #include "rules/ai_front.hpp"
+#include "rules/city_simulation.hpp"
 #include "runtime/new_game.hpp"
 #include "rules/commander_assignment.hpp"
 #include "rules/morale.hpp"
@@ -117,6 +118,7 @@ void assign_theater_commands(GameState& state, std::string_view roster, const ru
         rules::allocate_theater_income(board,definitions,country,nation.resources,true);
     rules::initialize_theater_diplomacy(board, definitions, state.battle, state.strategy_random);
     rules::initialize_theater_hegemony(board, state.battle, state.battle.victory_mode != 0);
+    rules::initialize_dynamic_battlefield(board, definitions);
 }
 
 void prepare_world_command(GameState& state, std::string_view centers) {

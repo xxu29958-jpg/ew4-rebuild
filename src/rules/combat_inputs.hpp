@@ -339,6 +339,10 @@ struct ConstructionSnapshot {
     std::int32_t capital_id = -1; // +0x18 / overlay signed byte8.
     bool used = false; // +0x1c / overlay byte15; begin clears.
     std::int32_t facility = 0; // +0x10 / overlay unsigned byte6; 3 enables tavern commands.
+    // V2.5 authoritative dynamic city simulation state (isolated to dynamic_battlefield).
+    std::int32_t population = 0;
+    std::int32_t prosperity = 50;
+    std::int32_t durability = 100;
 };
 struct CombatTileSnapshot {
     bool operator==(const CombatTileSnapshot&) const = default;
@@ -359,6 +363,9 @@ struct CombatTileSnapshot {
     std::int32_t capture_event = -1; // Overlay signed byte11.
     bool industry_disrupted = false;
     std::optional<int> guest_country{};
+    // V2.5 fortification durability (0..100) and scar bits (0:crater, 1:scorched, 2:fresh_muster).
+    std::int32_t installation_durability = 100;
+    std::uint8_t battlefield_scars = 0;
     std::optional<int> force_country() const { return guest_country ? guest_country : country; }
 };
 
@@ -398,6 +405,7 @@ struct CombatSnapshot {
     std::vector<DiplomaticEvent> diplomatic_events{};
     std::vector<MeritEntry> merit_ledger{};
     std::vector<NationalHonorAward> national_honors{};
+    bool dynamic_battlefield = false; // Enabled in theater 1805 campaign; keeps classic scenarios untouched.
     std::set<int> guest_tiles{}; // Derived from tile.guest_country on load.
 };
 

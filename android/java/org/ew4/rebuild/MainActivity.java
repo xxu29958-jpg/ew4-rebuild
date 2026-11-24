@@ -500,6 +500,8 @@ public final class MainActivity extends Activity {
         return tutorialIntercept(event) || super.dispatchTouchEvent(event);
     }
 
+    private int readyCycleCursor = 0;
+
     private void hudAction(String action) {
         if (busy)
             return;
@@ -563,7 +565,35 @@ public final class MainActivity extends Activity {
             showHeadquarters();
         else if (action.equals("upgrade") || action.equals("training") || action.equals("ship"))
             hud.previewCard(action.equals("upgrade") ? 44 : action.equals("training") ? 45 : 46);
-        else if (action.startsWith("confirm:")) {
+        else if (action.equals("repair"))
+            submit(() -> nativeAction(17, snapshot.optInt("selected", -1)), false);
+        else if (action.equals("toggleLens")) {
+            map.toggleTacticalLens();
+            if (hud != null) {
+                hud.setLensActive(map.isTacticalLens());
+                hud.update(snapshot, map.tiles.get(map.selected), busy);
+            }
+        } else if (action.equals("nextReady")) {
+            JSONObject brief = snapshot.optJSONObject("advisorBrief");
+            if (brief != null) {
+                JSONArray list = brief.optJSONArray("readyTiles");
+                if (list == null || list.length() == 0) list = brief.optJSONArray("repairTiles");
+                if (list != null && list.length() > 0) {
+                    int idx = Math.floorMod(readyCycleCursor, list.length());
+                    int tid = list.optInt(idx, -1);
+                    if (list.length() > 1 && tid == snapshot.optInt("selected", -1)) {
+                        idx = Math.floorMod(readyCycleCursor + 1, list.length());
+                        tid = list.optInt(idx, -1);
+                    }
+                    readyCycleCursor = idx + 1;
+                    if (tid >= 0) {
+                        final int targetTile = tid;
+                        map.focusTile(targetTile);
+                        submit(() -> nativeAction(1, targetTile), false);
+                    }
+                }
+            }
+        } else if (action.startsWith("confirm:")) {
             int card = Integer.parseInt(action.substring(8));
             submit(() -> nativeAction(4, card), false, () -> hud.clearPreview());
         }
@@ -1882,6 +1912,8 @@ public final class MainActivity extends Activity {
         JSONObject areaNames = new JSONObject();
         private final FieldOrders orders = new FieldOrders();
         private final TheaterOverlay theaterOverlay = new TheaterOverlay();
+        void toggleTacticalLens() { theaterOverlay.toggleLens(); invalidate(); }
+        boolean isTacticalLens() { return theaterOverlay.isLensActive(); }
         JSONObject counterattackPreviews = new JSONObject();
         final java.util.HashSet<Integer> steadyTargets = new java.util.HashSet<>();
         String artFailure = "";
@@ -2007,17 +2039,20 @@ public final class MainActivity extends Activity {
             }
             if (replace || !removed.isEmpty()) background.invalidate();
             for (int[] tile : changes) {
-                if (tile[4] >= 0 || tile[12] == 1) activeOverlayTiles.put(tile[0], tile);
+                if (tile[4] >= 0 || tile[12] == 1 || tile[9] >= 0) activeOverlayTiles.put(tile[0], tile);
                 else activeOverlayTiles.remove(tile[0]);
                 int[] old = tiles.put(tile[0], tile);
                 if (old == null) {
                     background.invalidate();
                     continue;
                 }
-                if (old[1] != tile[1] || (old[2] != tile[2] && (tile[1] != 1 || tile[9] >= 0)) ||
+                boolean dynamicChanged = old.length != tile.length ||
+                    (tile.length > 35 && (old[31] != tile[31] || old[32] != tile[32] ||
+                                          old[33] != tile[33] || old[34] != tile[34] || old[35] != tile[35]));
+                if (dynamicChanged || old[1] != tile[1] || (old[2] != tile[2] && (tile[1] != 1 || tile[9] >= 0)) ||
                     old[9] != tile[9] || old[10] != tile[10] ||
                     old[21] != tile[21] || old[12] != tile[12] || old[26] != tile[26] ||
-                    old[13] != tile[13]) {
+                    old[13] != tile[13] || old[14] != tile[14]) {
                     background.invalidateFieldTile(tile[0], width, true, true);
                     // A coastal city's label may be displaced from its board
                     // hex. Reconsider label placement even outside terrain overscan.
@@ -2042,6 +2077,7 @@ public final class MainActivity extends Activity {
             selected = data.getInt("selected");
             counterattackPreviews = data.getJSONObject("counterattackPreviews");
             orders.load(data.getJSONArray("moveParents"));
+            orders.loadForecasts(data.optJSONObject("tacticalForecasts"));
             steadyTargets.clear();
             JSONArray steady = data.optJSONArray("steadyTargets");
             if (steady != null)
@@ -2301,6 +2337,9 @@ public final class MainActivity extends Activity {
                                           : "")
                     : t[9] >= 0 ? "建筑 " + t[10] + " 级"
                                 : "空地") +
+                (t.length >= 38 && t[9] >= 0 && t[31] >= 0
+                    ? " 人口 " + t[36] + " 繁荣 " + t[37] + " 耐久 " + t[32] + "%" : "") +
+                (t.length >= 34 && t[26] >= 0 ? " 工事耐久 " + t[33] + "%" : "") +
                 " 国家 " + t[2] + (t[4] >= 0 && BattlefieldArt.forceCountry(t) != t[2]
                         ? " 驻军所属国 " + BattlefieldArt.forceCountry(t) : "") + (t[12] == 1 ? " 目标地块" : "") +
                 (t[25] == 1 ? " 目标部队" : "") + (moves.contains(t[0]) ? " 可移动" : "") +
@@ -2317,69 +2356,123 @@ public final class MainActivity extends Activity {
                 initializeView();
             int saved = canvas.save();
             try {
+                String session = snapshot.optString("session");
                 android.os.Trace.beginSection("EW4 map background");
                 try {
                     background.prepare(getWidth(), getHeight(), width, offsetX, offsetY, radius, art, tiles,
-                                       snapshot.optString("session"), visualCountries, areaNames,
+                                       session, visualCountries, areaNames,
                                        displayedOptions != null && displayedOptions.grid, paint, hex);
                 } finally {
                     android.os.Trace.endSection();
                 }
+                // LAYERS 1-5: Baked landscape, ground decals, L3 trenches, L4 settlements, L5 parapets/damage.
                 background.drawTerrain(canvas);
+
+                int worldSave = canvas.save();
                 canvas.translate(offsetX, offsetY);
                 canvas.scale(radius / 36, radius / 36);
                 Rect clip = canvas.getClipBounds();
                 updateTerritoryKey(clip);
-                if (!presenting()) orders.drawReach(canvas);
                 long elapsed = SystemClock.uptimeMillis() - animationStart;
                 boolean world = art.tacticalOcean(width);
                 float formationScale = world ? BattlefieldArt.WORLD_FORMATION_SCALE : 1;
+                float displayScale = formationScale * radius / 36;
+                float zoomNow = currentZoom();
+                PoliticalMap countries = art.politics(session);
+
+                // LAYER 6: Unit bodies & muster tents sorted strictly top-to-bottom by Y-axis (row asc).
                 for (int[] t : overlays) {
                     float px = BattlefieldArt.worldX(t[0], width), py = BattlefieldArt.worldY(t[0], width);
-                    if (px < clip.left - 150 || px > clip.right + 150 || py < clip.top - 150 ||
-                        py > clip.bottom + 150)
+                    if (px < clip.left - 150 || px > clip.right + 150 || py < clip.top - 150 || py > clip.bottom + 150)
                         continue;
+                    if (t[9] >= 0 && (t[14] > 0 || (t.length > 32 && t[32] < 60))) {
+                        int smokeSave = canvas.save();
+                        canvas.translate(px, py);
+                        int durTier = t.length > 32 ? ArtInterfaces.durabilityTier(t[32]) : 2;
+                        art.decals.drawLiveBattleSmoke(canvas, durTier, t[14] > 0, elapsed, t[0]);
+                        canvas.restoreToCount(smokeSave);
+                    }
+                    if (t[4] < 0 || (presenting() && actionPresentation.replaces(t[0]))) continue;
+                    boolean garrisoned = t[9] >= 0 && t[1] != 1;
+                    float garrisonScale = garrisoned ? (t[9] == 0 || t[9] == 3 ? 0.87f : 0.91f) : 1.0f;
+                    float gx = garrisoned ? 3.5f : 0f, gy = garrisoned ? 5.5f : 0f;
                     int tileSave = canvas.save();
-                    canvas.translate(px, py);
+                    canvas.translate(px + gx, py + gy);
                     String nation = visualCountries.optString(Integer.toString(BattlefieldArt.forceCountry(t)), "");
-                    if (t[4] >= 0 && (!presenting() || !actionPresentation.replaces(t[0]))) {
-                        canvas.scale(formationScale,formationScale);
-                        if (!art.unit(canvas, t, nation, elapsed, formationScale * radius / 36, x(t[0]), y(t[0]), world)) {
-                            paint.setColor(Color.MAGENTA);
-                            paint.setTextSize(20);
-                            canvas.drawText("?", 0, 0, paint);
-                        }
-                        art.unitStatus(canvas, t, playerCountry, playerGroup, t[0] == selected, world, nation);
+                    canvas.scale(formationScale * garrisonScale, formationScale * garrisonScale);
+                    if (t.length > 35 && (t[35] & 4) != 0) art.decals.drawMusterCampL6(canvas);
+                    if (!art.unit(canvas, t, nation, elapsed, displayScale, x(t[0]), y(t[0]), world)) {
+                        paint.setColor(Color.MAGENTA);
+                        paint.setTextSize(20);
+                        canvas.drawText("?", 0, 0, paint);
                     }
                     canvas.restoreToCount(tileSave);
-                    if (!presenting()) {
-                        if (targets.contains(t[0]))
-                            orders.attackTarget(canvas,px,py);
-                        if (t[0] == selected) {
-                            BattlefieldBackground.tileShape(hex, px, py);
-                            paint.setStyle(Paint.Style.STROKE);
-                            paint.setStrokeWidth(2);
-                            paint.setColor(0xffffdd64);
-                            canvas.drawPath(hex, paint);
-                            paint.setStyle(Paint.Style.FILL);
-                        }
+                }
+
+                // LAYER 7 (world-space): Settlement flags/seals/pips, unit HP/commander badges, objective pins.
+                for (int[] t : overlays) {
+                    float px = BattlefieldArt.worldX(t[0], width), py = BattlefieldArt.worldY(t[0], width);
+                    if (px < clip.left - 150 || px > clip.right + 150 || py < clip.top - 150 || py > clip.bottom + 150)
+                        continue;
+                    if (t[9] >= 0) {
+                        art.drawSettlementStatusL7(canvas, t, session, countries, visualCountries, zoomNow, width);
+                    }
+                    if (t[4] >= 0 && (!presenting() || !actionPresentation.replaces(t[0]))) {
+                        boolean garrisoned = t[9] >= 0 && t[1] != 1;
+                        float garrisonScale = garrisoned ? (t[9] == 0 || t[9] == 3 ? 0.87f : 0.91f) : 1.0f;
+                        float gx = garrisoned ? 3.5f : 0f, gy = garrisoned ? 5.5f : 0f;
+                        int tileSave = canvas.save();
+                        canvas.translate(px + gx, py + gy);
+                        canvas.scale(formationScale * garrisonScale, formationScale * garrisonScale);
+                        String nation = visualCountries.optString(Integer.toString(BattlefieldArt.forceCountry(t)), "");
+                        art.unitStatus(canvas, t, playerCountry, playerGroup, t[0] == selected, world, nation);
+                        canvas.restoreToCount(tileSave);
                     }
                     if (t[12] == 1) {
                         paint.setColor(0xff745f3d);
-                        canvas.drawCircle(px-18,py-14,3.8f,paint);
+                        canvas.drawCircle(px - 18, py - 14, 3.8f, paint);
                         paint.setColor(0xffead4a0);
-                        canvas.drawCircle(px-18,py-14,2.8f,paint);
+                        canvas.drawCircle(px - 18, py - 14, 2.8f, paint);
                         paint.setColor(0xff795e37);
-                        canvas.drawLine(px-19,py-13,px-17,py-15,paint);
+                        canvas.drawLine(px - 19, py - 13, px - 17, py - 15, paint);
                     }
                 }
-                if (!presenting()) orders.draw(canvas);
-                if (!presenting()) theaterOverlay.draw(canvas, snapshot, tiles, width, currentZoom());
-                if (presenting())
+                canvas.restoreToCount(worldSave);
+
+                // LAYER 7 (screen-space): Settlement & city labels and nation titles above terrain and units.
+                background.drawLabels(canvas);
+                background.drawPlacedTitles(canvas);
+
+                // LAYER 8: Interactive highlights (reach, selection hex, targets, orders, combat effects).
+                canvas.translate(offsetX, offsetY);
+                canvas.scale(radius / 36, radius / 36);
+                if (!presenting()) {
+                    orders.drawReach(canvas);
+                    if (selected >= 0 && tiles.containsKey(selected)) {
+                        float spx = BattlefieldArt.worldX(selected, width), spy = BattlefieldArt.worldY(selected, width);
+                        BattlefieldBackground.tileShape(hex, spx, spy);
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeJoin(Paint.Join.ROUND);
+                        paint.setStrokeWidth(3.6f);
+                        paint.setColor(0xff423015);
+                        canvas.drawPath(hex, paint);
+                        paint.setStrokeWidth(1.8f);
+                        paint.setColor(0xffffe28a);
+                        canvas.drawPath(hex, paint);
+                        paint.setStyle(Paint.Style.FILL);
+                    }
+                    for (int tid : targets) {
+                        if (tiles.containsKey(tid)) {
+                            orders.attackTarget(canvas, tid, BattlefieldArt.worldX(tid, width), BattlefieldArt.worldY(tid, width));
+                        }
+                    }
+                    orders.draw(canvas);
+                    theaterOverlay.draw(canvas, snapshot, tiles, width, zoomNow);
+                } else {
                     actionPresentation.draw(canvas, tiles, playerCountry, playerGroup);
+                }
                 canvas.restoreToCount(saved);
                 saved = canvas.save();
-                background.drawLabels(canvas);
             } catch (Exception failure) {
                 if (artFailure.isEmpty()) {
                     artFailure = failure.toString();

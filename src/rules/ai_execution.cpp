@@ -1,4 +1,5 @@
 #include "rules/ai_execution.hpp"
+#include "rules/city_simulation.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/theater_joint_tree.hpp"
@@ -52,6 +53,7 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
         case AiCommandKind::reform:
         case AiCommandKind::trade:
         case AiCommandKind::manufacture:
+        case AiCommandKind::repair:
             authorized = commands_site(position, command.country, command.target);
             break;
         }
@@ -96,6 +98,8 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
     case AiCommandKind::commander:
         return {command, CommanderPurchaseResult{execute_tavern_purchase(
                              position, definitions, battle, headquarters, command.target, command.offer)}};
+    case AiCommandKind::repair:
+        return {command, SupplyResult{execute_repair_construction(position, command.country, command.target)}};
     }
     throw std::invalid_argument("Unsupported AI command");
 }
@@ -213,6 +217,9 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
     case AiPlanKind::dispatch:
         command(plan.kind == AiPlanKind::manufacture ? AiCommandKind::manufacture : AiCommandKind::dispatch,
                 plan.source,plan.intermediate);
+        break;
+    case AiPlanKind::repair:
+        command(AiCommandKind::repair, plan.source, plan.intermediate);
         break;
     case AiPlanKind::card:
         command(AiCommandKind::card, plan.source, plan.intermediate);

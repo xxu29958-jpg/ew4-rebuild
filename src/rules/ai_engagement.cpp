@@ -1,4 +1,5 @@
 #include "rules/ai_engagement.hpp"
+#include "rules/ai_influence.hpp"
 #include "rules/ai_coastal.hpp"
 #include "rules/ai_combat_forecast.hpp"
 #include "rules/ai_allegiance.hpp"
@@ -156,6 +157,9 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             else if (tile.country == country)
                 position_gain = threatened_objective(position, definitions, landing, order != nullptr);
             position_gain -= guard_value;
+            if (position.dynamic_battlefield && !enemies.empty())
+                position_gain += trench_position_value(
+                    position, country, landing, definitions.armies.at(unit.definition_index).category);
             if (coastal) {
                 if (landing == coastal->destination) position_gain += 52;
                 if (coastal->destination == source) position_gain -= 20;

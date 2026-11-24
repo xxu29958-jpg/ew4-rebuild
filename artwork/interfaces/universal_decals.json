@@ -1,0 +1,36 @@
+{
+  "schema_version": "2.5",
+  "atlas": "v25-decals.png",
+  "atlas_width": 512,
+  "atlas_height": 512,
+  "cell_size_px": 128,
+  "columns": 4,
+  "cells": {
+    "contact_shadow_soft": 0,
+    "foundation_darkening": 1,
+    "crater_single": 2,
+    "scorched_earth": 3,
+    "masonry_crack_light": 4,
+    "masonry_crack_heavy": 5,
+    "ruin_rubble_pile": 6,
+    "smoke_plume_light": 7,
+    "smoke_fire_plume": 8,
+    "sail_damage_patch": 9,
+    "muster_camp_tents": 10,
+    "scorch_craters_multi": 11
+  },
+  "layer_bindings": {
+    "foundation_darkening": "L2_GROUND_MOD",
+    "crater_single": "L2_GROUND_MOD",
+    "scorched_earth": "L2_GROUND_MOD",
+    "scorch_craters_multi": "L2_GROUND_MOD",
+    "contact_shadow_soft": "L4_BUILDINGS_AND_L6_UNITS",
+    "masonry_crack_light": "L5_DAMAGE_OVER_BUILDINGS",
+    "masonry_crack_heavy": "L5_DAMAGE_OVER_BUILDINGS",
+    "ruin_rubble_pile": "L5_DAMAGE_OVER_BUILDINGS",
+    "smoke_plume_light": "L5_OR_L6_SMOKE",
+    "smoke_fire_plume": "L5_OR_L6_FIRE",
+    "sail_damage_patch": "L6_UNIT_DAMAGE",
+    "muster_camp_tents": "L6_UNIT_MUSTER"
+  }
+}

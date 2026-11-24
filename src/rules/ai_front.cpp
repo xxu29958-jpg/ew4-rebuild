@@ -1,4 +1,5 @@
 #include "rules/ai_front.hpp"
+#include "rules/city_simulation.hpp"
 #include "rules/ai_coastal.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/trade.hpp"
@@ -547,9 +548,13 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
             if (nearby_enemy == 0 && remaining.money < 0) continue;
             const int strength_bonus = (cdef.grade * 10) + (cdef.army_type == 6 || cdef.army_type == 11 ? 8 : 0);
             const int mission_bonus = (local_mission == FrontMission::defend && nearby_enemy > 0) ? 14 : 0;
+            const int dynamic_bonus =
+                board.dynamic_battlefield && t.construction
+                    ? (t.construction->durability < 70 ? -8 : 0) + (t.construction->population < 120 ? -6 : 0)
+                    : 0;
             const int score = 95 - 4 * best_dist - 6 * stationed + 16 * nearby_enemy
                               + (tile == anchor_target ? 26 : 0) + anchor_prio / 5 + strength_bonus
-                              + mission_bonus + (sec_funds.money >= 240 ? 12 : 0);
+                              + mission_bonus + dynamic_bonus + (sec_funds.money >= 240 ? 12 : 0);
             if (score > best) {
                 best = score;
                 plan = AiPlan{card, tile, tile, tile, AiPlanKind::card};

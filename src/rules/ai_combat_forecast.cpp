@@ -1,6 +1,8 @@
 #include "rules/ai_combat_forecast.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/ai_influence.hpp"
 #include "rules/attack_action.hpp"
+#include "rules/fortification_mechanics.hpp"
 #include <algorithm>
 
 namespace ew4::rules {
@@ -107,15 +109,26 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
         if (army.category == ArmyCategory::cavalry && damage.damage_to_defender >= defender.strength &&
             damage.damage_to_attacker < attacker.strength) total += 28;
     }
-    return static_cast<int>(total / forecast_samples);
+    int base_score = static_cast<int>(total / forecast_samples);
+    if (position.dynamic_battlefield) {
+        const auto& dst_tile = position.tiles[target];
+        if ((army.category == ArmyCategory::artillery || army.category == ArmyCategory::navy) &&
+            dst_tile.installation && dst_tile.installation_durability >= 30) {
+            base_score += is_connected_trench_line(position, target) ? 16 : 10;
+        }
+    }
+    return base_score;
 }
 
-// Two legal shots are evaluated in both orders. A defender's second exchange
-// uses its remaining HP. Only the opening order is issued; the next AI tick
-// plans again from the real outcome, including deaths and retained cavalry actions.
-static int two_shot_value(const DamageExchangeInput& first, const CombatUnitSnapshot& opener, bool first_cavalry,
-                   const DamageExchangeInput& second, const CombatUnitSnapshot& finisher, bool second_cavalry,
-                   const CombatUnitSnapshot& defender) {
+// Two legal shots are evaluated in both orders. Under dynamic_battlefield, an opening shot
+// (e.g. heavy artillery or sappers) can crack trench/city durability thresholds and increase
+// follow-up damage, letting combined-arms sequences emerge naturally.
+static int two_shot_value(const CombatSnapshot& board, const CombatDefinitions& definitions,
+                          int opener_tile, int finisher_tile, int target_tile,
+                          const DamageExchangeInput& first, const CombatUnitSnapshot& opener,
+                          bool first_cavalry, ArmyCategory finisher_cat,
+                          const DamageExchangeInput& second, const CombatUnitSnapshot& finisher,
+                          bool second_cavalry, const CombatUnitSnapshot& defender) {
     const auto first_mode = preferred_ai_attack(first);
     int total = 0;
     for (int i = 0; i < forecast_samples; ++i) {
@@ -129,6 +142,11 @@ static int two_shot_value(const DamageExchangeInput& first, const CombatUnitSnap
         }
         auto followup = second;
         followup.defender.strength = defender.strength - a.damage_to_defender;
+        if (board.dynamic_battlefield) {
+            (void)finisher_tile;
+            followup.attack.target_defense_reduction = target_defense_reduction_after_hit(
+                board, definitions, opener_tile, target_tile, finisher_cat, a.damage_to_defender);
+        }
         const auto second_mode = preferred_ai_attack(followup);
         const auto b = calculate_damage(followup, first_draws, second_mode ? &*second_mode : nullptr);
         total -= casualty_cost(finisher, b.damage_to_attacker);
@@ -158,8 +176,12 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
         if (ally.type == 13) continue;
         const auto support_shot = resolve_damage_exchange(current, definitions, id, target);
         const bool ally_cavalry = ally.category == ArmyCategory::cavalry;
-        const int lead_first = two_shot_value(lead_shot, unit, lead_cavalry, support_shot, *support, ally_cavalry, defender);
-        const int ally_first = two_shot_value(support_shot, *support, ally_cavalry, lead_shot, unit, lead_cavalry, defender);
+        const int lead_first = two_shot_value(firing_board, definitions, landing, id, target,
+                                              lead_shot, unit, lead_cavalry, ally.category,
+                                              support_shot, *support, ally_cavalry, defender);
+        const int ally_first = two_shot_value(current, definitions, id, landing, target,
+                                              support_shot, *support, ally_cavalry, army.category,
+                                              lead_shot, unit, lead_cavalry, defender);
         if (ally_first - lead_first > best_gain) {
             best_gain = ally_first - lead_first;
             result = AiPlan{-1, id, target, -1, AiPlanKind::attack};

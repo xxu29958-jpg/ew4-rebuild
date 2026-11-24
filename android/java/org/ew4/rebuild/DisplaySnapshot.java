@@ -4,8 +4,8 @@ import org.json.*;
 
 /** Reassembles immutable display rows; C++ remains the only game-state authority. */
 final class DisplaySnapshot {
-    // VisualTile in native_game.cpp ends with force country, force side and territorial side.
-    private static final int TILE_FIELDS = 31;
+    // VisualTile in native_game.cpp ends with V2.5 dynamic settlement/fortification fields (index 31..37).
+    private static final int TILE_FIELDS = 38;
     private long revision;
     private String session = "";
     private int width;

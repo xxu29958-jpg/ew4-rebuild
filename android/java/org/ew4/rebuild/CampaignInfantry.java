@@ -18,6 +18,8 @@ final class CampaignInfantry {
         this.sheet = sheet;
         if (sheet.getWidth()!=4*CELL || sheet.getHeight()!=CELL)
             throw new JSONException("Unexpected historical figure sheet dimensions");
+        // Gentle warm tonal integration onto the 1805 paper palette.
+        paint.setColorFilter(new LightingColorFilter(0xfff5f1e6, 0x050504));
         JSONArray boxes=layout.getJSONArray("poses");
         for (int i=0;i<4;++i) {
             JSONArray box=boxes.getJSONArray(i);
@@ -31,23 +33,31 @@ final class CampaignInfantry {
     }
 
     private static float footX(int i,int type,int count) {
-        // Rear rank stands between the foreground files. A light formation occupies a wider front.
+        if (count == 1) return 0.5f;
+        if (count == 2) return i == 0 ? -6.5f : 6.5f;
+        if (count == 3) return i == 0 ? -10.5f : (i == 1 ? 1.5f : 10.5f);
+        // Full 4+ formation: staggered two-rank line or light skirmish line.
         int file=i%3, rank=i/3;
-        return (file-1)*(type==2 ? 16 : 13) + (count>3 ? 5*rank-2 : 0);
+        return (file-1)*(type==2 ? 15 : 12) + (count>3 ? 4.5f*rank-2 : 0);
     }
-    private static float footY(int i) { return 11-(i%3)*5-(i/3)*10; }
+    private static float footY(int i, int count) {
+        if (count == 1) return -2.5f;
+        if (count == 2) return i == 0 ? -3.5f : -4.2f;
+        if (count == 3) return i == 1 ? -4.8f : -3.2f;
+        return 9-(i%3)*4.5f-(i/3)*9f;
+    }
 
     void gunfire(PointF point,int type,int count,boolean right,int file) {
         int i=file%count;
-        point.set((footX(i,type,count)+muzzleX)*(right ? 1 : -1),footY(i)+muzzleY);
+        point.set((footX(i,type,count)+muzzleX)*(right ? 1 : -1),footY(i,count)+muzzleY);
     }
 
     void portrait(Canvas canvas, int type, int grade, RectF box) throws JSONException {
         portraitArea.setEmpty();
-        int count=3+grade;
+        int count=Math.max(4, 3+grade);
         for (int i=0;i<count;++i) {
             RectF pose=local[0];
-            float x=footX(i,type,count),y=footY(i);
+            float x=footX(i,type,count),y=footY(i,count);
             portraitArea.union(pose.left+x,pose.top+y,pose.right+x,pose.bottom+y);
         }
         int saved=canvas.save();
@@ -55,20 +65,31 @@ final class CampaignInfantry {
         float fit=Math.min(box.width()/portraitArea.width(),box.height()/portraitArea.height());
         canvas.scale(fit,fit);
         canvas.translate(-portraitArea.centerX(),-portraitArea.centerY());
-        draw(canvas,type,count,true,"ready",0,null);
+        draw(canvas,type,count,true,"ready",0,null,null,null);
         canvas.restoreToCount(saved);
     }
 
     void draw(Canvas canvas,int type,int count,boolean right,String motion,long time,JSONArray cues) throws JSONException {
-        draw(canvas,type,count,right,motion,time,cues,null);
+        draw(canvas,type,count,right,motion,time,cues,null,null);
     }
     void draw(Canvas canvas,int type,int count,boolean right,String motion,long time,JSONArray cues,FieldMotion.Files files) throws JSONException {
+        draw(canvas,type,count,right,motion,time,cues,files,null);
+    }
+    void draw(Canvas canvas,int type,int count,boolean right,String motion,long time,JSONArray cues,FieldMotion.Files files,UniversalDecals decals) throws JSONException {
+        // Draw per-soldier SE 38% contact shadows BEFORE facing mirror so shadow direction remains consistent.
+        if (decals != null) {
+            for (int i=count-1;i>=0;--i) {
+                float sx=files==null ? footX(i,type,count) : files.x[i];
+                float sy=files==null ? footY(i,count) : files.y[i];
+                decals.drawContactShadow(canvas, right ? sx : -sx, sy - 5f, 13f, 5.5f, 97);
+            }
+        }
         int saved=canvas.save();
         if (!right) canvas.scale(-1,1);
         for (int i=count-1;i>=0;--i) {
             int pose=0;
             float x=files==null ? footX(i,type,count) : files.x[i];
-            float y=files==null ? footY(i) : files.y[i];
+            float y=files==null ? footY(i,count) : files.y[i];
             if (motion.equals("move")) {
                 long step=(time+i*65)%640;
                 if (step<226) pose=1;

@@ -23,6 +23,8 @@ add_library(ew4_rules STATIC
     src/rules/hex_grid.cpp
     src/rules/combat_inputs.cpp
     src/rules/attack_targets.cpp
+    src/rules/city_simulation.cpp
+    src/rules/fortification_mechanics.cpp
     src/rules/unit_progression.cpp
     src/rules/morale.cpp
     src/rules/fire.cpp
@@ -34,6 +36,7 @@ add_library(ew4_rules STATIC
     src/rules/ai_engagement.cpp
     src/rules/ai_garrison.cpp
     src/rules/ai_combat_forecast.cpp
+    src/rules/ai_influence.cpp
     src/rules/ai_strategy.cpp
     src/rules/cards.cpp
     src/rules/card_action.cpp

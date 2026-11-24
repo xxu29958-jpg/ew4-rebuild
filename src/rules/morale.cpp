@@ -1,5 +1,6 @@
 #include "rules/morale.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/fortification_mechanics.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -142,7 +143,7 @@ std::vector<std::int32_t> update_neighbor_morale(CombatSnapshot& position,
         if (!tile.unit) continue;
         std::int32_t situation = 0;
         if (is_surrounded(position, candidate)) situation = 2;
-        else if (has_opposed_enemies(position, candidate)) situation = 1;
+        else if (has_opposed_enemies(position, candidate) && !is_connected_trench_line(position, candidate)) situation = 1;
         if (tile.unit->morale_situation == situation) continue;
         if (!tile.force_country()) throw std::invalid_argument("Cannot refresh morale of unit without country");
         auto unit = *tile.unit;

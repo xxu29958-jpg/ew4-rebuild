@@ -4,6 +4,8 @@ import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.PathEffect;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -13,16 +15,31 @@ import org.json.JSONObject;
  * - Global (< 0.72x): national support posture & strategic hegemony objectives
  * - Theater (0.72x .. 1.32x): friendly directives, committed/in-transit/arrived reserves, disrupted facilities
  * - Close tactical (>= 1.32x): overlays converge out cleanly so hexes and units stay uncluttered
+ * - Optional toggleable tactical lens: connected trench spines, city durability/prosperity micro-bars & isolation alerts
  */
 final class TheaterOverlay {
     static final float GLOBAL_THRESHOLD = 0.72f;
     static final float TACTICAL_THRESHOLD = 1.32f;
+    private static final int[] EVEN_DX = {1, 0, -1, -1, -1, 0};
+    private static final int[] ODD_DX = {1, 1, 0, -1, 0, 1};
+    private static final int[] DY = {0, 1, 1, 0, -1, -1};
 
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final PathEffect dashed = new DashPathEffect(new float[]{8f, 6f}, 0f);
     private final PathEffect march = new DashPathEffect(new float[]{12f, 5f}, 0f);
+    private final Rect clipBounds = new Rect();
+    private final RectF microBar = new RectF();
+    private boolean tacticalLens = false;
+
+    void toggleLens() {
+        tacticalLens = !tacticalLens;
+    }
+
+    boolean isLensActive() {
+        return tacticalLens;
+    }
 
     static String zoomTier(float zoom) {
         if (zoom < GLOBAL_THRESHOLD) return "总览";
@@ -31,12 +48,22 @@ final class TheaterOverlay {
     }
 
     void draw(Canvas canvas, JSONObject snapshot, Map<Integer, int[]> tiles, int width, float zoom) {
-        if (snapshot == null || !snapshot.optBoolean("cityIndustry") || snapshot.has("tutorial")) return;
-        if (zoom >= TACTICAL_THRESHOLD || width <= 0) return;
+        if (snapshot == null || snapshot.has("tutorial") || width <= 0) return;
 
-        float theaterAlpha = zoom <= 1.16f ? 1f : Math.max(0f, (TACTICAL_THRESHOLD - zoom) / (TACTICAL_THRESHOLD - 1.16f));
-        float globalAlpha = zoom < GLOBAL_THRESHOLD ? 1f : Math.max(0f, (0.88f - zoom) / (0.88f - GLOBAL_THRESHOLD));
-        if (theaterAlpha <= 0.02f) return;
+        if (snapshot.optBoolean("cityIndustry") && zoom < TACTICAL_THRESHOLD) {
+            float theaterAlpha = zoom <= 1.16f ? 1f : Math.max(0f, (TACTICAL_THRESHOLD - zoom) / (TACTICAL_THRESHOLD - 1.16f));
+            float globalAlpha = zoom < GLOBAL_THRESHOLD ? 1f : Math.max(0f, (0.88f - zoom) / (0.88f - GLOBAL_THRESHOLD));
+            if (theaterAlpha > 0.02f) {
+                drawTheaterLayer(canvas, snapshot, tiles, width, zoom, theaterAlpha, globalAlpha);
+            }
+        }
+        if (tacticalLens && snapshot.optBoolean("dynamicBattlefield")) {
+            drawTacticalLens(canvas, snapshot, tiles, width, zoom);
+        }
+    }
+
+    private void drawTheaterLayer(Canvas canvas, JSONObject snapshot, Map<Integer, int[]> tiles,
+                                  int width, float zoom, float theaterAlpha, float globalAlpha) {
 
         int playerCountry = snapshot.optInt("playerCountry", -1);
         int playerGroup = snapshot.optInt("playerGroup", -1);
@@ -178,5 +205,82 @@ final class TheaterOverlay {
         text.setColor(FieldChrome.PAPER);
         text.setAlpha(alpha);
         canvas.drawText(label, cx, cy, text);
+    }
+
+    private void drawTacticalLens(Canvas canvas, JSONObject snapshot, Map<Integer, int[]> tiles, int width, float zoom) {
+        canvas.getClipBounds(clipBounds);
+        int left = Math.max(0, Math.floorDiv(clipBounds.left, 64) - 1);
+        int right = Math.min(width - 1, Math.floorDiv(clipBounds.right, 64) + 2);
+        int top = Math.max(0, Math.floorDiv(clipBounds.top, 54) - 1);
+        int bottom = Math.floorDiv(clipBounds.bottom, 54) + 2;
+
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setPathEffect(null);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        for (int r = top; r <= bottom; ++r) {
+            int[] dx = (r & 1) == 0 ? EVEN_DX : ODD_DX;
+            for (int c = left; c <= right; ++c) {
+                int tid = r * width + c;
+                int[] t = tiles.get(tid);
+                if (t == null || t.length <= 37) continue;
+                float px = BattlefieldArt.worldX(tid, width);
+                float py = BattlefieldArt.worldY(tid, width);
+                if (t[26] >= 0 && t[33] >= 30 && t[34] > 0) {
+                    boolean friendly = t[30] <= 1;
+                    int mask = t[34];
+                    for (int d = 0; d < 6; ++d) {
+                        if ((mask & (1 << d)) == 0) continue;
+                        int nx = c + dx[d], ny = r + DY[d];
+                        if (nx < 0 || nx >= width || ny < 0) continue;
+                        int nid = ny * width + nx;
+                        float npx = BattlefieldArt.worldX(nid, width);
+                        float npy = BattlefieldArt.worldY(nid, width);
+                        float mx = (px + npx) * 0.5f, my = (py + npy) * 0.5f;
+                        stroke.setStrokeWidth(4.6f);
+                        stroke.setColor(0x90182420);
+                        canvas.drawLine(px, py, mx, my, stroke);
+                        stroke.setStrokeWidth(2.6f);
+                        stroke.setColor(friendly ? 0xd85adbb5 : 0xd8eb7358);
+                        canvas.drawLine(px, py, mx, my, stroke);
+                    }
+                    if (t[33] < 100 && zoom >= 0.85f) {
+                        drawBadge(canvas, px, py + 10f, t[33] + "%", 0xff1e2d29, 215);
+                    }
+                }
+                if (t[9] >= 0 && t[9] <= 3) {
+                    int dur = Math.max(0, Math.min(100, t[32]));
+                    int pros = Math.max(0, Math.min(100, t[37]));
+                    fill.setStyle(Paint.Style.FILL);
+                    fill.setColor(0xd8141a1e);
+                    microBar.set(px - 13f, py + 8.5f, px + 13f, py + 13.8f);
+                    canvas.drawRoundRect(microBar, 1.5f, 1.5f, fill);
+                    fill.setColor(dur >= 70 ? 0xff5ec97a : dur >= 30 ? 0xffe6a93e : 0xffde5448);
+                    microBar.set(px - 12f, py + 9.4f, px - 12f + 24f * (dur / 100f), py + 11.4f);
+                    canvas.drawRect(microBar, fill);
+                    fill.setColor(0xffe8c455);
+                    microBar.set(px - 12f, py + 11.7f, px - 12f + 24f * (pros / 100f), py + 13.1f);
+                    canvas.drawRect(microBar, fill);
+                }
+            }
+        }
+        JSONObject brief = snapshot.optJSONObject("advisorBrief");
+        JSONArray isolated = brief != null ? brief.optJSONArray("isolatedUnits") : null;
+        for (int i = 0; isolated != null && i < isolated.length(); ++i) {
+            JSONArray item = isolated.optJSONArray(i);
+            if (item == null || item.length() < 2) continue;
+            int tid = item.optInt(0, -1);
+            if (!tiles.containsKey(tid)) continue;
+            float px = BattlefieldArt.worldX(tid, width);
+            float py = BattlefieldArt.worldY(tid, width);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(2.4f);
+            stroke.setPathEffect(dashed);
+            stroke.setColor(0xffe85d4a);
+            canvas.drawCircle(px, py, 21f, stroke);
+            stroke.setPathEffect(null);
+            drawBadge(canvas, px, py - 24f, "断粮" + item.optInt(1), 0xff6e211b, 225);
+        }
+        stroke.setAlpha(255);
+        fill.setAlpha(255);
     }
 }

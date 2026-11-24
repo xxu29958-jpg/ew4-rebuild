@@ -12,7 +12,7 @@ namespace ew4::rules {
 
 struct JointDecisionTrace;
 
-enum class AiCommandKind { move = 1, attack = 3, card = 4, commander = 9, steady_attack = 10, manufacture = 11, dispatch = 12, trade = 13, reform = 15 };
+enum class AiCommandKind { move = 1, attack = 3, card = 4, commander = 9, steady_attack = 10, manufacture = 11, dispatch = 12, trade = 13, reform = 15, repair = 17 };
 struct AiCommand {
     bool operator==(const AiCommand&) const = default;
     AiCommandKind kind;

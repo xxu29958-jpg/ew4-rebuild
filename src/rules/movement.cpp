@@ -1,5 +1,6 @@
 #include "rules/movement.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/fortification_mechanics.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -50,8 +51,9 @@ std::int32_t movement_entry_cost(const CombatSnapshot& position, const CombatDef
         return category == ArmyCategory::navy || transported ? 1 : -1;
     }
     if (category == ArmyCategory::navy) return -1;
-    if (category == ArmyCategory::infantry || geography) return definitions.terrain_movement.at(0);
-    return tile.movement_cost;
+    const int fort_delay = fortification_movement_penalty(position, destination, active_country, category);
+    if (category == ArmyCategory::infantry || geography) return definitions.terrain_movement.at(0) + fort_delay;
+    return tile.movement_cost + fort_delay;
 }
 
 MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,

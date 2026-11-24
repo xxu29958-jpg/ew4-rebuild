@@ -1,8 +1,10 @@
 #include "rules/attack_action.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/city_simulation.hpp"
 #include "rules/commander_progression.hpp"
 #include "rules/commander_synergy.hpp"
 #include "rules/fire.hpp"
+#include "rules/fortification_mechanics.hpp"
 #include "rules/morale.hpp"
 
 #include <algorithm>
@@ -126,6 +128,14 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
         return {AttackStatus::headquarters_commander_required};
     }
     const bool defender_died = result.damage_steps.back().result.died;
+    if (position.dynamic_battlefield && dealt > 0) {
+        auto& dst = target();
+        if (dst.construction) {
+            apply_city_bombardment(dst, attack_type, dealt);
+        } else if (dst.installation) {
+            apply_fortification_combat_wear(dst, &attacker, definitions, dealt);
+        }
+    }
     if (defender_died) {
         record_kill(attacker_country(),defend_type.type);
         refresh_country_attack_cache(position,definitions,attacking_country);
@@ -181,7 +191,7 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
         }
     }
     if (!target().unit) {
-        if (random.draw(100) <= 34) target().installation.reset();
+        if (!position.dynamic_battlefield && random.draw(100) <= 34) target().installation.reset();
         if (!attacker_died && random.draw(100) <= 29) set_morale(*origin().unit,definitions,1);
     } else if (attack_type.category == ArmyCategory::cavalry
                && (defend_type.category == ArmyCategory::infantry || defend_type.category == ArmyCategory::artillery)
@@ -197,13 +207,18 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
         if (!damage_tile(id,result.side_damage,attacking_country,attacking_general)) {
             return {AttackStatus::headquarters_commander_required};
         }
+        if (position.dynamic_battlefield) {
+            auto& post_side = position.tiles.at(static_cast<std::size_t>(id));
+            if (post_side.construction) apply_city_bombardment(post_side, attack_type, result.side_damage);
+            else if (post_side.installation) apply_fortification_combat_wear(post_side, &attacker, definitions, result.side_damage);
+        }
         if (result.damage_steps.back().result.died) {
             record_kill(attacker_country(),side_type);
             credit_commander_kill(origin().unit ? &*origin().unit : nullptr,definitions,side_value,battle.game_mode);
             // Original uses the MAIN defender's value for this HQ counter.
             award_refresh(attacker_country(),battle.game_mode,kill_value(defender,definitions),attacking_country,
                           command.source,headquarters,result);
-            if (random.draw(100) <= 34) position.tiles.at(static_cast<std::size_t>(id)).installation.reset();
+            if (!position.dynamic_battlefield && random.draw(100) <= 34) position.tiles.at(static_cast<std::size_t>(id)).installation.reset();
         }
     }
     if (battle.game_mode != 3) {

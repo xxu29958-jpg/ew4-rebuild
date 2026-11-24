@@ -1,5 +1,7 @@
 #include "rules/combat_inputs.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/city_simulation.hpp"
+#include "rules/fortification_mechanics.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -233,6 +235,7 @@ DamageDirectionInput direction(const CombatSnapshot& position, const CombatDefin
             result.multiplier *= 0.5f;
         }
     }
+    result.multiplier *= fortification_assault_multiplier(position, from, to, source_definition.category);
     if (!ignores_terrain(definitions, source, source_definition.category)) {
         result.target_defense_reduction = tile_defense_reduction(position, definitions, to,
             source_definition.category, commander_has_skill(definitions, source, 29));
@@ -275,6 +278,11 @@ float tile_defense_reduction(const CombatSnapshot& position, const CombatDefinit
                 throw std::invalid_argument("Construction level outside its definition");
             }
             reduction = static_cast<float>(levels[static_cast<std::size_t>(tile.construction->level - 1)]) / 100.0f;
+            if (position.dynamic_battlefield) {
+                const int dt = durability_tier(tile.construction->durability);
+                if (dt == 0) reduction = 0.0f;
+                else if (dt == 1) reduction *= 0.55f;
+            }
         }
     } else {
         int type = definition(definitions.terrain_type_by_id, tile.terrain_id, "terrain");
@@ -282,8 +290,12 @@ float tile_defense_reduction(const CombatSnapshot& position, const CombatDefinit
         else if (tile.vegetation == 1) type = 2;
         reduction = static_cast<float>(definition(definitions.terrain_penalties, type, "terrain type")[group]) / 100.0f;
         if (tile.installation) {
-            const auto penalty = definition(definitions.installation_penalties, *tile.installation, "installation")[group];
-            reduction = std::max(reduction, static_cast<float>(penalty) / 100.0f);
+            if (position.dynamic_battlefield) {
+                reduction = std::max(reduction, fortification_defense_reduction(position, definitions, target, source_category));
+            } else {
+                const auto penalty = definition(definitions.installation_penalties, *tile.installation, "installation")[group];
+                reduction = std::max(reduction, static_cast<float>(penalty) / 100.0f);
+            }
         }
     }
     if (tile.country) {

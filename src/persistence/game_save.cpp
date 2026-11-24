@@ -270,13 +270,16 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         a(s.country,s.tile,s.destination,s.recipient,s.item);
         if (a.version >= 14) a(s.last_route,s.waiting_for_route);
     }
-    else if constexpr (std::is_same_v<V, ConstructionSnapshot>)
+    else if constexpr (std::is_same_v<V, ConstructionSnapshot>) {
         a(s.type, s.level, s.capital_id, s.used, s.facility);
+        if (a.version >= 25) a(s.population, s.prosperity, s.durability);
+    }
     else if constexpr (std::is_same_v<V, CombatTileSnapshot>) {
         a(s.active, s.terrain_id, s.vegetation, s.country, s.construction, s.installation, s.unit, s.movement_cost,
           s.fire, s.river_edges, s.sea_blocked_edges, s.bridge_edges, s.objective, s.capture_event);
         if (a.version >= 19) a(s.industry_disrupted);
         if (a.version >= 24) a(s.guest_country);
+        if (a.version >= 25) a(s.installation_durability, s.battlefield_scars);
     }
     else if constexpr (std::is_same_v<V, CombatSnapshot>) {
         a(s.grid.width, s.grid.height, s.tiles, s.countries, s.next_unit_identity);
@@ -289,6 +292,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         if (a.version >= 18) a(s.player_sector, s.geographic_sectors, s.delegated_turn);
         if (a.version >= 19) a(s.city_industry);
         if (a.version >= 21) a(s.diplomacy, s.diplomatic_events, s.merit_ledger, s.national_honors);
+        if (a.version >= 25) a(s.dynamic_battlefield);
     }
     else if constexpr (std::is_same_v<V, TriggerEventSnapshot>)
         a(s.id, s.trigger_kind, s.effect, s.condition_word, s.dialogue_id, s.target_tile, s.country_name,
@@ -500,7 +504,9 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 29)
+    if (version >= 30)
+        battle_schema = 25;
+    else if (version >= 29)
         battle_schema = 24;
     else if (version >= 28)
         battle_schema = 23;

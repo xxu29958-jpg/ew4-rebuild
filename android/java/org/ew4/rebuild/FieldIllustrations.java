@@ -11,6 +11,7 @@ final class FieldIllustrations {
     private final Path pin=new Path();
     private final Paint engraving=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Bitmap[] parapets=new Bitmap[2];
+    private ArtInterfaces interfaces;
 
     FieldIllustrations(Bitmap plates,Bitmap landmarks,Bitmap capitals,Bitmap woods,Bitmap stages) {
         this.plates=plates; this.landmarks=landmarks; this.capitals=capitals; this.woods=woods; this.stages=stages;
@@ -30,6 +31,10 @@ final class FieldIllustrations {
         pin.moveTo(-4,-17);pin.lineTo(0,-8);pin.lineTo(4,-17);pin.close();
     }
 
+    void setInterfaces(ArtInterfaces interfaces) {
+        this.interfaces = interfaces;
+    }
+
     private void print(Canvas c, int plate, float x, float foot, float span, int opacity) {
         print(c,plates,plate,x,foot,span,opacity);
     }
@@ -44,43 +49,28 @@ final class FieldIllustrations {
 
     boolean landmark(Canvas c,String site,int kind,int level) {
         if(kind!=0 && kind!=3)return false;
-        int plate;
-        switch(site) {
-        case "PARIS":case "巴黎":plate=0;break;
-        case "LONDON":case "伦敦":plate=1;break;
-        case "VIENNA":case "维也纳":plate=2;break;
-        case "SAINT PETERBURG":case "圣彼得堡":case "彼得堡":plate=3;break;
-        case "MADRID":case "马德里":plate=4;break;
-        case "海牙":plate=5;break;
-        case "BOSTON":case "PHILADELPHIA":case "波士顿":case "费城":plate=6;break;
-        case "君士坦丁堡":plate=7;break;
-        case "北京":plate=8;break;
-        case "浦那":plate=9;break;
-        case "ALGIERS":case "阿尔及尔":plate=10;break;
-        case "巴达维亚":case "爪哇港":case "巴达维亚港区":plate=11;break;
-        default:return false;
-        }
-        print(c,landmarks,plate,0,15,level>=3?70:58,255);
+        int plate = interfaces != null ? interfaces.landmarkPlate(site) : -1;
+        if (plate < 0) return false;
+        float span = level >= 3 ? 48f : 42f;
+        print(c,landmarks,plate,0,14,span,255);
         return true;
     }
     void capital(Canvas c,int id) {
-        // The data identifies the monument even when a scenario omits the city name.
-        switch (id) {
-        case 0: print(c,landmarks,2,0,15,70,255); break;
-        case 4: print(c,landmarks,4,0,15,70,255); break;
-        case 5: print(c,landmarks,0,0,15,70,255); break;
-        case 6: print(c,landmarks,1,0,15,70,255); break;
-        default: print(c,capitals,id,0,15,70,255);
+        int remap = interfaces != null ? interfaces.capitalLandmarkRemap(id) : -1;
+        if (remap >= 0) {
+            print(c,landmarks,remap,0,14,48f,255);
+        } else {
+            print(c,capitals,id,0,14,48f,255);
         }
     }
     void harborTrees(Canvas c,String site,int tile) {
-        boolean tropical=site.contains("爪哇") || site.contains("哈瓦那") || site.contains("马六甲")
-                || site.contains("巴达维亚") || site.contains("槟榔");
-        print(c,woods,(tropical?8:0)+(tile%3),-9,0,23,225);
+        // Shrubs offset on landward edge only, strictly small and below rooftop exclusion.
+        boolean tropical = interfaces != null && interfaces.isTropicalHarbor(site);
+        if (tropical) print(c,woods,8+(tile%3),-16,3,13,180);
     }
     void town(Canvas c,int kind,int level) {
-        if(kind==3) print(c,3,0,15,57,255);
-        else print(c,stages,Math.max(0,Math.min(5,level-1)),0,15,48+level*3,255);
+        if(kind==3) print(c,3,0,13,44f,255);
+        else print(c,stages,Math.max(0,Math.min(5,level-1)),0,14,Math.min(48f, 36f+level*2.5f),255);
     }
     void commanderFrame(Canvas c,float x,float y) {
         int saved=c.save();c.translate(x,y);
@@ -100,8 +90,8 @@ final class FieldIllustrations {
         case 4: plate = 8; break;
         default: return false;
         }
-        if (kind==4) print(c,plate,0,14,46+2*level,255);
-        else print(c,plate,0,13,41+3*level,255);
+        if (kind==4) print(c,plate,0,13,Math.min(46f, 38f+2*level),255);
+        else print(c,plate,0,12,Math.min(44f, 36f+2*level),255);
         return true;
     }
 

@@ -79,6 +79,8 @@ final class BattlefieldBackground {
     }
     void drawTerrain(Canvas canvas) {
         canvas.drawBitmap(background, drawX, drawY, null);
+    }
+    void drawPlacedTitles(Canvas canvas) {
         if (lastCountries != null && !placedTitles.isEmpty()) {
             lastCountries.drawPlacedTitles(canvas, placedTitles, drawX + padX, drawY + padY);
         }
@@ -183,50 +185,100 @@ final class BattlefieldBackground {
             art.clipToLand(canvas,coastMask);
             canvas.restoreToCount(borderLayer);
         }
+        // LAYER 2: Ground modification, foundation darkening, vegetation exclusion, crossings & craters/scars.
         for (int[] tile : visible) {
-            if (tile[1] == 1) continue;
-            float x = BattlefieldArt.worldX(tile[0],width), y = BattlefieldArt.worldY(tile[0],width);
-            if (!clip.intersects((int)x-66,(int)y-80,(int)x+66,(int)y+64)) continue;
+            float x = BattlefieldArt.worldX(tile[0], width), y = BattlefieldArt.worldY(tile[0], width);
+            if (!clip.intersects((int) x - 80, (int) y - 80, (int) x + 80, (int) y + 80)) continue;
+            if (tile[9] >= 0) {
+                org.json.JSONArray shore = art.structureAnchor(tile[0]);
+                int dx = shore == null ? 0 : shore.getInt(0);
+                int dy = shore == null ? 0 : shore.getInt(1);
+                int tier = FieldFurniture.tier(tile);
+                float scale = (tile[9] != 0 && tile[9] != 3) ? .86f : (tier == 3 ? .94f : tier == 2 ? .87f : .76f);
+                int save = canvas.save();
+                canvas.translate(x + dx, y + dy);
+                art.settlementFoundationL2(canvas, scale);
+                canvas.restoreToCount(save);
+            }
+            if (tile[1] != 1) {
+                boolean hasScars = (tile.length > 35 && (tile[35] & 3) != 0) || tile[14] > 0;
+                int save = canvas.save();
+                canvas.translate(x, y);
+                art.terrain(canvas, tile[0], width, tile[9] >= 0 || tile[26] >= 0);
+                if (hasScars) art.decals.drawScarsL2(canvas, tile);
+                canvas.restoreToCount(save);
+            }
+        }
+        art.drawCrossings(canvas, width, session);
+
+        // LAYER 3: Excavated subsurface trench channels & earthen berms (6-bit bitmask connected).
+        for (int[] tile : visible) {
+            if (tile[1] == 1 || !TrenchRenderer.isConnectedFort(tile[26])) continue;
+            float x = BattlefieldArt.worldX(tile[0], width), y = BattlefieldArt.worldY(tile[0], width);
+            if (!clip.intersects((int) x - 70, (int) y - 70, (int) x + 70, (int) y + 70)) continue;
+            int mask = TrenchRenderer.trenchMask(tile, tiles, width);
+            int soil = art.soilColor(x, y);
             int save = canvas.save();
-            canvas.translate(x,y);
-            art.terrain(canvas,tile[0],width);
-            if (tile[26] >= 0) art.installation(canvas,tile[26],x,y);
+            canvas.translate(x, y);
+            art.trenches.drawL3(canvas, tile, mask, soil);
             canvas.restoreToCount(save);
         }
-        art.drawCrossings(canvas,width,session);
+
+        // LAYER 4: Settlement structures, plinths, piers, SE 38% shadows & 3-tier prosperity components.
+        // Flags and state badges are strictly deferred to Layer 7 in MapView.onDraw.
         for (int[] t : visible) {
-            if (t[9]<0) continue;
+            if (t[9] < 0) continue;
             float px = BattlefieldArt.worldX(t[0], width), py = BattlefieldArt.worldY(t[0], width);
             if (px < clip.left - 150 || px > clip.right + 150 || py < clip.top - 150 || py > clip.bottom + 150)
                 continue;
             int tileSave = canvas.save();
             canvas.translate(px, py);
             org.json.JSONArray shore = art.structureAnchor(t[0]);
-            int dx=0,dy=0;
+            int dx = 0, dy = 0, nxMilli = 0, nyMilli = 0;
             if (shore != null) {
                 dx = shore.getInt(0);
                 dy = shore.getInt(1);
-                if (t[9] == 3) art.furniture.mooring(canvas,dx,dy);
-                canvas.translate(dx,dy);
+                if (shore.length() >= 4) {
+                    nxMilli = shore.getInt(2);
+                    nyMilli = shore.getInt(3);
+                }
+                if (t[9] == 3) art.furniture.mooring(canvas, dx, dy);
+                canvas.translate(dx, dy);
             }
-            int tier=FieldFurniture.tier(t);
-            float scale=tier==3?.94f:tier==2?.87f:.76f;
-            if(t[9]!=0 && t[9]!=3)scale=.86f;
-            art.settlement(canvas,t,session,width,px+dx,py+dy,scale,dx,dy);
-            String nation=art.countryFlag(session,t[2],visualCountries.optString(Integer.toString(t[2]),""));
-            if(!nation.isEmpty() && t[2]>=0) {
-                if(tier==1 || (tier==2 && zoom<.82f)) {
-                    if (t[9] == 0 || t[9] == 3) art.furniture.ownershipSeal(canvas,countries.nation(t[2]).color);
-                } else {
-                    // Plant the pole at the outer wall of the printed block.
-                    canvas.translate((tier==3?-35:-25)*scale,2*scale);
-                    float flagScale=tier==3?.63f:.45f;
-                    canvas.scale(flagScale,flagScale);
-                    art.sprite(canvas,"buildings","flagpole.png",0,-20);
-                    art.fieldStandard(canvas,nation);
+            int tier = FieldFurniture.tier(t);
+            float scale = tier == 3 ? .94f : tier == 2 ? .87f : .76f;
+            if (t[9] != 0 && t[9] != 3) scale = .86f;
+            art.settlementL4(canvas, t, session, width, px + dx, py + dy, scale, dx, dy, nxMilli, nyMilli, visualCountries);
+            canvas.restoreToCount(tileSave);
+        }
+
+        // LAYER 5: Protruding fortifications (sandbags/stakes/gun-pits) & building damage/smoke overlays.
+        for (int[] tile : visible) {
+            if (tile[26] >= 0 && tile[1] != 1) {
+                float x = BattlefieldArt.worldX(tile[0], width), y = BattlefieldArt.worldY(tile[0], width);
+                if (clip.intersects((int) x - 70, (int) y - 70, (int) x + 70, (int) y + 70)) {
+                    int mask = TrenchRenderer.trenchMask(tile, tiles, width);
+                    int soil = art.soilColor(x, y);
+                    int save = canvas.save();
+                    canvas.translate(x, y);
+                    art.trenches.drawL5(canvas, tile, mask, soil);
+                    canvas.restoreToCount(save);
                 }
             }
-            canvas.restoreToCount(tileSave);
+            if (tile[9] >= 0) {
+                float px = BattlefieldArt.worldX(tile[0], width), py = BattlefieldArt.worldY(tile[0], width);
+                if (clip.intersects((int) px - 90, (int) py - 90, (int) px + 90, (int) py + 90)) {
+                    org.json.JSONArray shore = art.structureAnchor(tile[0]);
+                    int dx = shore == null ? 0 : shore.getInt(0);
+                    int dy = shore == null ? 0 : shore.getInt(1);
+                    int tier = FieldFurniture.tier(tile);
+                    float scale = (tile[9] != 0 && tile[9] != 3) ? .86f : (tier == 3 ? .94f : tier == 2 ? .87f : .76f);
+                    int save = canvas.save();
+                    canvas.translate(px + dx, py + dy);
+                    art.settlementDamageL5(canvas, tile, scale);
+                    canvas.restoreToCount(save);
+                }
+            }
         }
     }
 

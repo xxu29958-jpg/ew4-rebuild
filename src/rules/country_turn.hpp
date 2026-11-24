@@ -6,7 +6,8 @@
 namespace ew4::rules {
 
 float commander_income_multiplier(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions);
-ResourceAmounts tile_income(const CombatTileSnapshot& tile, const CombatDefinitions& definitions);
+ResourceAmounts tile_income(const CombatTileSnapshot& tile, const CombatDefinitions& definitions,
+                            bool dynamic_battlefield = false);
 ResourceAmounts country_income(const CombatSnapshot& position, const CombatDefinitions& definitions, std::int32_t country);
 std::int32_t country_food_consumption(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                       std::int32_t country);

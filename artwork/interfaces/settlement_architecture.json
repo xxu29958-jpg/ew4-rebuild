@@ -1,0 +1,155 @@
+{
+  "schema_version": "2.5",
+  "metrics": {
+    "max_body_width_px": 48,
+    "max_body_height_px": 40,
+    "max_incircle_ratio": 0.75,
+    "max_pier_reach_px": 19,
+    "max_pier_sea_ratio": 0.30,
+    "vegetation_exclusion_px": 28,
+    "contact_shadow_offset_px": [3.0, 4.5],
+    "contact_shadow_alpha": 97,
+    "foundation_darkening_alpha": 135
+  },
+  "plinths": {
+    "plinth_euro_stone": {"rim": "#8A7D68", "fill": "#B4A68E", "bevel": "#5C5142"},
+    "plinth_eastern_timber": {"rim": "#6E5A42", "fill": "#9B8669", "bevel": "#4B3C2B"},
+    "plinth_med_limestone": {"rim": "#9E8D6F", "fill": "#D2C3A3", "bevel": "#6F614A"},
+    "plinth_nordic_granite": {"rim": "#6D767D", "fill": "#9EA7AE", "bevel": "#484F55"},
+    "plinth_east_asia_terrace": {"rim": "#7E6F5E", "fill": "#B9AA95", "bevel": "#53483B"},
+    "plinth_tropic_laterite": {"rim": "#8C5D47", "fill": "#B8856A", "bevel": "#5E3C2D"}
+  },
+  "prosperity_tiers": {
+    "0": {
+      "id": "depressed",
+      "label": "萧条",
+      "min_value": 0,
+      "max_value": 29,
+      "body_brightness": 0.88,
+      "outskirts_alpha": 115,
+      "atlas_cell": 0
+    },
+    "1": {
+      "id": "standard",
+      "label": "常规",
+      "min_value": 30,
+      "max_value": 69,
+      "body_brightness": 1.0,
+      "outskirts_alpha": 195,
+      "atlas_cell": 1
+    },
+    "2": {
+      "id": "thriving",
+      "label": "繁华",
+      "min_value": 70,
+      "max_value": 100,
+      "body_brightness": 1.05,
+      "outskirts_alpha": 245,
+      "atlas_cell": 2
+    }
+  },
+  "durability_tiers": {
+    "0": {"id": "ruined", "label": "废墟", "min_value": 0, "max_value": 29, "damage_cell": 5, "smoke_cell": 8, "rubble_cell": 6},
+    "1": {"id": "damaged", "label": "受损", "min_value": 30, "max_value": 69, "damage_cell": 4, "smoke_cell": 7, "rubble_cell": -1},
+    "2": {"id": "intact", "label": "完好", "min_value": 70, "max_value": 100, "damage_cell": -1, "smoke_cell": -1, "rubble_cell": -1}
+  },
+  "culture_circles": {
+    "western_europe": {
+      "label": "西欧",
+      "plinth": "plinth_euro_stone",
+      "housing_plate": 0,
+      "harbor_quay_type": "stone_quay",
+      "town_sprites": ["town_european", "town_georgian", "town_stone_quay"],
+      "tier_sprite": 3
+    },
+    "central_europe": {
+      "label": "中欧",
+      "plinth": "plinth_euro_stone",
+      "housing_plate": 0,
+      "harbor_quay_type": "stone_quay",
+      "town_sprites": ["town_european", "town_stone_quay"],
+      "tier_sprite": 3
+    },
+    "eastern_europe": {
+      "label": "东欧",
+      "plinth": "plinth_eastern_timber",
+      "housing_plate": 0,
+      "harbor_quay_type": "timber_quay",
+      "town_sprites": ["town_russian"],
+      "tier_sprite": 4
+    },
+    "mediterranean_ottoman": {
+      "label": "奥斯曼与地中海",
+      "plinth": "plinth_med_limestone",
+      "housing_plate": 1,
+      "harbor_quay_type": "stone_quay",
+      "town_sprites": ["town_ottoman", "town_persian", "town_maghreb", "town_spanish_american", "town_european", "town_stone_quay"],
+      "tier_sprite": 5
+    },
+    "nordic": {
+      "label": "北欧",
+      "plinth": "plinth_nordic_granite",
+      "housing_plate": 2,
+      "harbor_quay_type": "timber_quay",
+      "town_sprites": ["town_european", "town_stone_quay"],
+      "tier_sprite": 4
+    },
+    "east_asia": {
+      "label": "东亚",
+      "plinth": "plinth_east_asia_terrace",
+      "housing_plate": 3,
+      "harbor_quay_type": "timber_jetty",
+      "town_sprites": ["town_qing", "town_edo", "town_joseon", "town_vietnamese"],
+      "tier_sprite": 6
+    },
+    "south_southeast_asia": {
+      "label": "南亚与东南亚",
+      "plinth": "plinth_tropic_laterite",
+      "housing_plate": 3,
+      "harbor_quay_type": "timber_jetty",
+      "town_sprites": ["town_indian", "town_south_indian", "town_siamese", "town_maritime_java", "town_sahel", "town_tropical_quay"],
+      "tier_sprite": 7
+    }
+  },
+  "sprite_housing_groups": {
+    "town_maritime_java": 3,
+    "town_tropical_quay": 3,
+    "town_georgian": 2,
+    "town_spanish_american": 1,
+    "town_russian": 0,
+    "town_european": 0,
+    "town_stone_quay": 0,
+    "town_ottoman": 1,
+    "town_persian": 1,
+    "town_maghreb": 1,
+    "town_qing": 3,
+    "town_edo": 3,
+    "town_joseon": 3,
+    "town_vietnamese": 3,
+    "town_indian": 3,
+    "town_south_indian": 3,
+    "town_siamese": 3,
+    "town_sahel": 3
+  },
+  "tropical_harbor_keywords": ["爪哇", "哈瓦那", "马六甲", "巴达维亚", "槟榔", "孟买", "马德拉斯", "曼谷", "仰光", "西贡"],
+  "landmark_overrides": {
+    "PARIS": 0, "巴黎": 0,
+    "LONDON": 1, "伦敦": 1,
+    "VIENNA": 2, "维也纳": 2,
+    "SAINT PETERBURG": 3, "圣彼得堡": 3, "彼得堡": 3,
+    "MADRID": 4, "马德里": 4,
+    "海牙": 5,
+    "BOSTON": 6, "PHILADELPHIA": 6, "波士顿": 6, "费城": 6,
+    "君士坦丁堡": 7,
+    "北京": 8,
+    "浦那": 9,
+    "ALGIERS": 10, "阿尔及尔": 10,
+    "巴达维亚": 11, "爪哇港": 11, "巴达维亚港区": 11
+  },
+  "capital_landmark_remaps": {
+    "0": 2,
+    "4": 4,
+    "5": 0,
+    "6": 1
+  }
+}

@@ -253,7 +253,7 @@ def colour_tile(layers,streams,left,top,width,height,world):
     alpha=np.clip(shore*2.4+.5,0,1)[:,:,None]
     return Image.fromarray(np.uint8(np.clip(sea*(1-alpha)+land*alpha,0,255)))
 
-def render_surface(folder,cells,edges,records,terrain_definitions,overview=None,projection=None):
+def render_surface(folder,cells,edges,records,terrain_definitions,overview=None,projection=None,excluded_tiles=None):
     folder.mkdir(parents=True,exist_ok=False)
     layers=plate_geometry(cells,projection)
     height,width=layers[0].shape
@@ -269,18 +269,35 @@ def render_surface(folder,cells,edges,records,terrain_definitions,overview=None,
     solid = np.asarray(alpha) >= 224
     inland = ndimage.distance_transform_edt(solid) >= 3
     _, nearest = ndimage.distance_transform_edt(~inland, return_indices=True)
+    shore_gy, shore_gx = np.gradient(shore.astype("f"))
     rows, columns = cells.shape
     anchors = {}
+    excluded_set = set(excluded_tiles) if excluded_tiles else set()
+    excluded_centers = []
+    import math
     for row in range(rows):
         for col in range(columns):
+            tid = row * columns + col
             px = (64*col - (32 if row%2 == 0 else 0) + 64)//2
             py = ((row-1)*54 + 90)//2
             sy, sx = nearest[:,py,px]
             dx, dy = int(sx-px)*2, int(sy-py)*2
             if (dx or dy) and dx*dx+dy*dy <= 128*128:
-                anchors[str(row*columns+col)] = [dx,dy]
+                dist = math.hypot(dx, dy)
+                nx_m = int(round((-dx / dist) * 1000))
+                ny_m = int(round((-dy / dist) * 1000))
+                anchors[str(tid)] = [dx, dy, nx_m, ny_m]
+            else:
+                dx = dy = 0
+                if tid in excluded_set:
+                    gx, gy = float(-shore_gx[py, px]), float(-shore_gy[py, px])
+                    glen = math.hypot(gx, gy)
+                    if glen > 0.01 and abs(float(shore[py, px])) < 14.0:
+                        anchors[str(tid)] = [0, 0, int(round((gx / glen) * 1000)), int(round((gy / glen) * 1000))]
+            if tid in excluded_set:
+                excluded_centers.append((64*col + 32 + 32*(row%2) + dx, 54*row + 36 + dy))
     (folder/"structure-anchors.json").write_text(json.dumps(anchors,separators=(",",":")),encoding="ascii")
-    terrain_print = PrintedTerrain(records,SCALE/4,alpha,terrain_definitions)
+    terrain_print = PrintedTerrain(records,SCALE/4,alpha,terrain_definitions,excluded_centers=excluded_centers)
     streams=np.asarray(stream_mask(edges,width,height,SCALE))
     sw,sh=width*SCALE,height*SCALE
     small=Image.new("RGB",(width*2,height*2)) if overview else None

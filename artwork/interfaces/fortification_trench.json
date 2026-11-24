@@ -1,0 +1,35 @@
+{
+  "schema_version": "2.5",
+  "atlas": "v25-trenches.png",
+  "cell_size_px": 128,
+  "bitmask_directions": [
+    {"bit": 0, "name": "E",  "opposite_bit": 3, "mx": 32,  "my": 0},
+    {"bit": 1, "name": "SE", "opposite_bit": 4, "mx": 16,  "my": 27},
+    {"bit": 2, "name": "SW", "opposite_bit": 5, "mx": -16, "my": 27},
+    {"bit": 3, "name": "W",  "opposite_bit": 0, "mx": -32, "my": 0},
+    {"bit": 4, "name": "NW", "opposite_bit": 1, "mx": -16, "my": -27},
+    {"bit": 5, "name": "NE", "opposite_bit": 2, "mx": 16,  "my": -27}
+  ],
+  "l3_channel": {
+    "outer_berm_width_px": 14.5,
+    "trench_cut_width_px": 9.5,
+    "duckboard_width_px": 4.2,
+    "berm_color": "#8E7E5F",
+    "cut_shadow_color": "#453928",
+    "floor_color": "#61513B",
+    "duckboard_color": "#9B835E"
+  },
+  "l5_parapets": {
+    "sandbag_rim_offset_px": 7.5,
+    "parapet_span_px": 38,
+    "gun_pit_span_px": 42,
+    "stake_span_px": 36
+  },
+  "durability_tiers": {
+    "2": {"id": "intact", "label": "完好", "min_value": 70, "max_value": 100, "sandbag_cell": 1, "stake_cell": 4, "gunpit_cell": 7, "alpha": 255},
+    "1": {"id": "damaged", "label": "受损", "min_value": 30, "max_value": 69, "sandbag_cell": 2, "stake_cell": 5, "gunpit_cell": 8, "alpha": 230},
+    "0": {"id": "ruined", "label": "废墟", "min_value": 1, "max_value": 29, "sandbag_cell": 3, "stake_cell": 6, "gunpit_cell": 9, "alpha": 190}
+  },
+  "hub_cells": {"intact": 0, "damaged": 10, "ruined": 11},
+  "accent_cells": {"berm_brush": 12, "fascine": 13, "traverse": 14, "mud_stamp": 15}
+}

@@ -347,7 +347,7 @@ def compile_world(source, geography, target, *, theater=False, render=True):
     records = np.asarray(visual_cells,dtype=np.uint8).reshape(HEIGHT,WIDTH,10)
     if render:
         render_surface(directory/"relief",records[:,:,0],records[:,:,8],records,source/"def_mapterrain.xml",
-                   directory/"landscape.png",projection=projection)
+                   directory/"landscape.png",projection=projection,excluded_tiles=set(buildings.keys()))
     (directory/"world1805.bin").write_bytes(map_bytes)
     (directory/"opening.json").write_text(json.dumps(starts,ensure_ascii=False),encoding="utf8")
     images = {str(city["tile"]):city["sprite"] for city in settlements if "sprite" in city}
