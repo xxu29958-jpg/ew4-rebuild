@@ -15,6 +15,10 @@ final class BattleInspection extends Dialog {
     private interface Drawing { void draw(Canvas canvas) throws Exception; }
     private final MainActivity owner;
     private final BattlefieldArt art;
+    private final FieldChrome chrome = new FieldChrome();
+    private final Paint matPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    private final RectF cellRect = new RectF();
+    private final RectF iconRect = new RectF();
     private final float scale;
     private final int width, height;
     private final FrameLayout panel;
@@ -37,7 +41,7 @@ final class BattleInspection extends Dialog {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         panel = new FrameLayout(owner);
-        String title = tavern ? "酒  馆" : "部队信息";
+        String title = tavern ? "酒馆" : "部队信息";
         add(title, 0, 0, width, height, true, c -> {
             art.uiBox(c, "form_back.png", new RectF(0, 0, width, height), 18);
             art.uiBox(c, "form_title.png", new RectF(0, 0, width, 28), 12);
@@ -56,7 +60,9 @@ final class BattleInspection extends Dialog {
                 add(label + " 金币 " + offer.getInt(2) + " 工业 " + offer.getInt(3) + " 勋章 " +
                     offer.getInt(4) + " 解锁回合 " + offer.getInt(5), 0, row, width, 55, true, c -> {
                     frame(c, 0, 0, width, 55);
-                    art.portrait(c, id, new RectF(5, 2, 55.7f, 52.7f));
+                    art.portrait(c, id, new RectF(5, 3, 54, 52));
+                    cellRect.set(5, 3, 54, 52);
+                    art.uiBox(c, "build_frame.png", cellRect, 3);
                     art.uiBox(c, "general_nameboard.png", new RectF(60, 5, 135, 20), 4);
                     centered(c, "font_text_2", label, 60, 6, 75, Color.WHITE);
                     for (int rank = 0; rank < 2; ++rank) {
@@ -111,8 +117,11 @@ final class BattleInspection extends Dialog {
             JSONArray commander = unit.optJSONArray("commander");
             if (commander != null) {
                 int id = commander.getInt(0);
-                add(name.apply(id), 249, 30, 78, 78, true,
-                    c -> art.portrait(c, id, new RectF(0, 0, 78, 78)), null);
+                add(name.apply(id), 249, 30, 78, 78, true, c -> {
+                    art.portrait(c, id, new RectF(2, 2, 76, 76));
+                    cellRect.set(2, 2, 76, 76);
+                    art.uiBox(c, "build_frame.png", cellRect, 3);
+                }, null);
                 add("查看部队将领 " + name.apply(id), 304, 32, 23, 23, true,
                     c -> art.uiNatural(c, "button_generalinfo_blue.png", 0, 0), () -> inspect.accept(commander));
             }
@@ -121,40 +130,74 @@ final class BattleInspection extends Dialog {
     }
 
     private void drawUnit(Canvas c, JSONObject unit, int type, int grade, boolean world) throws Exception {
-        art.formationPortrait(c,type,grade,unit.getString("armyCountry"),new RectF(7,8,71,54),world);
-        int tint = grade == 0 ? Color.rgb(100, 100, 100) : grade == 1 ? Color.rgb(47, 110, 149) : Color.rgb(65, 139, 56);
-        art.uiTinted(c, "build_frame.png", new RectF(3, 6, 75, 71), tint);
+        cellRect.set(3, 3, 75, 75);
+        art.uiBox(c, "common_lineframe_bold.png", cellRect, 3);
+        matPaint.setStyle(Paint.Style.FILL);
+        matPaint.setColor(0x185c4a2d);
+        c.drawOval(12f, 40f, 66f, 50f, matPaint);
+        art.formationPortrait(c, type, grade, unit.getString("armyCountry"), new RectF(7, 7, 71, 51), world);
+        int tint = grade == 0 ? Color.rgb(110, 100, 82) : grade == 1 ? Color.rgb(47, 110, 149) : Color.rgb(65, 139, 56);
+        art.uiBox(c, "build_frame.png", cellRect, 3);
         String marker = art.technologyIcon(type).replace("recruit_", "recruitmarker_").replace("build_", "buildmarker_");
         for (int i = 0; i <= grade; ++i) {
-            art.uiTinted(c, "buildmaker.png", new RectF(3 + i * 4, 42, 22 + i * 4, 62), tint);
-            art.uiNatural(c, marker, 4 + i * 4, 42);
+            art.uiTinted(c, "buildmaker.png", new RectF(4 + i * 4, 41, 21 + i * 4, 58), tint);
+            art.uiNatural(c, marker, 5 + i * 4, 41);
         }
         if (unit.has("money")) {
-            art.uiNatural(c, "resource_small_money.png", 4, 59);
-            art.uiNatural(c, "resource_small_industry.png", 44, 59);
-            art.text(c, "font_char_2", Integer.toString(unit.getInt("money")), 15, 59, Color.DKGRAY);
-            art.text(c, "font_char_2", Integer.toString(unit.getInt("industry")), 54, 59, Color.DKGRAY);
+            cellRect.set(4, 56, 74, 73.5f);
+            matPaint.setColor(0xe4162535);
+            c.drawRoundRect(cellRect, 2.2f, 2.2f, matPaint);
+            iconRect.set(6.5f, 59.5f, 16.5f, 69.5f);
+            art.uiImage(c, "resource_small_money.png", iconRect);
+            iconRect.set(41.5f, 59.5f, 51.5f, 69.5f);
+            art.uiImage(c, "resource_small_industry.png", iconRect);
+            chrome.text(c, Integer.toString(unit.getInt("money")), 18.5f, 68.0f, 8.8f, 0xfff5ebd2, false);
+            chrome.text(c, Integer.toString(unit.getInt("industry")), 53.5f, 68.0f, 8.8f, 0xfff5ebd2, false);
         }
+
+        // Structured 2x3 Tactical Attribute Matrix (clean parchment inset & filigree dividers)
         frame(c, 78, 3, 165, 72);
+        matPaint.setStyle(Paint.Style.STROKE);
+        matPaint.setStrokeWidth(0.75f);
+        matPaint.setColor(0x668e7446);
+        c.drawLine(160.5f, 7f, 160.5f, 71f, matPaint);
+        c.drawLine(83f, 27f, 238f, 27f, matPaint);
+        c.drawLine(83f, 51f, 238f, 51f, matPaint);
+
         String[] icons = {"infomarker_attack.png", "button_upgrade_line.png", "infomarker_hp.png",
                           "infomarker_food.png", "infomarker_range.png", "infomarker_move.png"};
+        String[] shortLabels = {"攻击", "编队", "兵力", "耗粮", "射程", "机动"};
         String[] values = {unit.getInt("attackMin") + "-" + unit.getInt("attackMax"), "",
                            Integer.toString(unit.getInt("maximumStrength")), Integer.toString(unit.getInt("consumption")),
                            Integer.toString(unit.getInt("range")), Integer.toString(unit.getInt("movement"))};
+        matPaint.setStyle(Paint.Style.FILL);
+        matPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        matPaint.setFontFeatureSettings("tnum");
+        matPaint.setTextSize(10.0f);
         for (int i = 0; i < 6; ++i) {
-            float x = 78 + (i % 2) * 82.5f, y = 3 + (i / 2) * 24;
-            art.uiImage(c, "infomarker_board.png", new RectF(x, y, x + 25, y + 24));
-            art.uiNatural(c, icons[i], x + 4, y + 4);
+            float cx = 78 + (i % 2) * 82.5f;
+            float cy = 3 + (i / 2) * 24;
+            iconRect.set(cx + 4f, cy + 5f, cx + 18f, cy + 19f);
+            art.uiImage(c, icons[i], iconRect);
+            chrome.text(c, shortLabels[i], cx + 20f, cy + 15.2f, 8.0f, 0xaa473b29, false);
             if (i == 1) {
-                for (int n = 0; n <= grade; ++n)
-                    art.uiNatural(c, "infomarker_soldiernumber.png", x + 30 + n * 12.5f, y + 4);
-            } else
-                centered(c, "font_char_4", values[i], x + 25, y + 5, 57.5f, Color.DKGRAY);
+                for (int n = 0; n <= grade; ++n) {
+                    iconRect.set(cx + 43f + n * 11.5f, cy + 6.5f, cx + 53.5f + n * 11.5f, cy + 17.5f);
+                    art.uiImage(c, "infomarker_soldiernumber.png", iconRect);
+                }
+            } else {
+                matPaint.setTextAlign(Paint.Align.RIGHT);
+                matPaint.setColor(0xff18222b);
+                c.drawText(values[i], cx + 77.5f, cy + 15.6f, matPaint);
+            }
         }
-        art.uiImage(c, "common_line_hor.png", new RectF(78, 26.5f, 243, 27.5f));
-        art.uiImage(c, "common_line_hor.png", new RectF(78, 50.5f, 243, 51.5f));
+        matPaint.setTextAlign(Paint.Align.LEFT);
+
+        // Bottom Service Record & Lore Card
         frame(c, 2, 80, 323, 74);
-        centered(c, "font_text_2", art.technologyName(type), 2, 81, 323, Color.rgb(100, 100, 100));
+        centered(c, "font_text_2", art.technologyName(type), 2, 82, 323, 0xff1e242a);
+        iconRect.set(36, 95, 291, 100);
+        art.uiImage(c, "common_boldline.png", iconRect);
         String unitDesc = art.unitDescription(type);
         JSONObject profile = unit.optJSONObject("commanderProfile");
         if (profile != null) {
@@ -166,10 +209,14 @@ final class BattleInspection extends Dialog {
                 line.append(" · 勋章：").append(honors.optString(0));
                 if (honors.length() > 1) line.append(" 等").append(honors.length()).append("枚");
             }
-            art.text(c, art.textLayout("font_text_1", unitDesc, 320), 4, 98, Color.DKGRAY);
-            art.text(c, "font_text_1", line.toString(), 4, 138, Color.rgb(32, 62, 85));
+            art.text(c, art.textLayout("font_text_1", unitDesc, 312), 8, 101, 0xff2b3137);
+            cellRect.set(6, 136, 321, 151);
+            matPaint.setStyle(Paint.Style.FILL);
+            matPaint.setColor(0xe0162636);
+            c.drawRoundRect(cellRect, 2.2f, 2.2f, matPaint);
+            chrome.text(c, line.toString(), 11, 147f, 9.5f, 0xfff5ebd2, false);
         } else {
-            art.text(c, art.textLayout("font_text_1", unitDesc, 320), 4, 100, Color.DKGRAY);
+            art.text(c, art.textLayout("font_text_1", unitDesc, 312), 8, 102, 0xff2b3137);
         }
     }
     private void centered(Canvas c, String font, String text, float x, float y, float width, int color)

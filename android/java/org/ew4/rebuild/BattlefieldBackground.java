@@ -28,7 +28,12 @@ final class BattlefieldBackground {
     private final Rect dirtyWorldBounds = new Rect();
     private final Path borderBand = new Path();
     private final int[] borderColors = new int[3];
-    private final float[] borderStops = new float[]{0f, .48f, 1f};
+    private final float[] borderStops = new float[]{0f, .34f, 1f};
+    private final android.util.SparseArray<LinearGradient> borderGradients = new android.util.SparseArray<>();
+    private final Matrix borderShaderMatrix = new Matrix();
+    private final float[] borderSrcPts = new float[]{0f, 0f, 1f, 0f};
+    private final float[] borderDstPts = new float[4];
+    private final Paint coastMaskPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private int rebuildCount, fastRefreshCount, rebuildsOver100Ms;
     private long maxRebuildMs;
     private float backgroundX, backgroundY, backgroundRadius, drawX, drawY;
@@ -81,8 +86,11 @@ final class BattlefieldBackground {
         canvas.drawBitmap(background, drawX, drawY, null);
     }
     void drawPlacedTitles(Canvas canvas) {
+        drawPlacedTitles(canvas, 1.0f);
+    }
+    void drawPlacedTitles(Canvas canvas, float zoom) {
         if (lastCountries != null && !placedTitles.isEmpty()) {
-            lastCountries.drawPlacedTitles(canvas, placedTitles, drawX + padX, drawY + padY);
+            lastCountries.drawPlacedTitles(canvas, placedTitles, drawX + padX, drawY + padY, zoom);
         }
     }
     void drawLabels(Canvas canvas) { canvas.drawBitmap(areaLabels, drawX, drawY, null); }
@@ -124,13 +132,22 @@ final class BattlefieldBackground {
                     if (!borders) continue;
                     int tint=countries.nation(t[2]).color;
                     if(t[2]>=0 && Color.alpha(tint)>0) {
-                        float innerX = (x-(ax+bx)/2)/32, innerY = (y-(ay+by)/2)/32;
-                        borderColors[0] = (tint & 0xffffff)|0xb3000000;
-                        borderColors[1] = (tint & 0xffffff)|0x55000000;
-                        borderColors[2] = tint & 0xffffff;
-                        LinearGradient fadeIn = new LinearGradient((ax+bx)/2,(ay+by)/2,
-                            (ax+bx)/2+innerX*10,(ay+by)/2+innerY*10,
-                            borderColors,borderStops,Shader.TileMode.CLAMP);
+                        float mx = (ax+bx)*.5f, my = (ay+by)*.5f;
+                        float innerX = (x-mx)/32f, innerY = (y-my)/32f;
+                        LinearGradient fadeIn = borderGradients.get(tint);
+                        if (fadeIn == null) {
+                            borderColors[0] = (tint & 0xffffff)|0xc4000000;
+                            borderColors[1] = (tint & 0xffffff)|0x46000000;
+                            borderColors[2] = tint & 0xffffff;
+                            fadeIn = new LinearGradient(0f, 0f, 1f, 0f, borderColors, borderStops, Shader.TileMode.CLAMP);
+                            borderGradients.put(tint, fadeIn);
+                        }
+                        borderDstPts[0] = mx;
+                        borderDstPts[1] = my;
+                        borderDstPts[2] = mx + innerX * 11f;
+                        borderDstPts[3] = my + innerY * 11f;
+                        borderShaderMatrix.setPolyToPoly(borderSrcPts, 0, borderDstPts, 0, 2);
+                        fadeIn.setLocalMatrix(borderShaderMatrix);
                         borderBand.reset();
                         borderBand.moveTo(ax,ay);
                         borderBand.lineTo(bx,by);
@@ -142,11 +159,11 @@ final class BattlefieldBackground {
                         c.drawPath(borderBand,pen);
                         pen.setShader(null);
                     }
-                    if(id<n[0]) {pen.setColor(0xff524a3b);pen.setStrokeWidth(1.8f);c.drawLine(ax,ay,bx,by,pen);
-                        pen.setColor(0xfff6e9c4);pen.setStrokeWidth(.72f);c.drawLine(ax,ay,bx,by,pen);}
+                    if(id<n[0]) {pen.setColor(0xff4a4233);pen.setStrokeWidth(1.9f);c.drawLine(ax,ay,bx,by,pen);
+                        pen.setColor(0xfff7ebd0);pen.setStrokeWidth(.72f);c.drawLine(ax,ay,bx,by,pen);}
                 } else if(grid && fade>0 && (n==null||id<n[0])) {
                     pen.setColor(0xff665f50);
-                    pen.setAlpha(Math.round((t[1]==1?16:38)*fade));pen.setStrokeWidth(.66f);
+                    pen.setAlpha(Math.round((t[1]==1?10:28)*fade));pen.setStrokeWidth(.55f);
                     c.drawLine(ax,ay,bx,by,pen);
                 }
             }
@@ -180,9 +197,10 @@ final class BattlefieldBackground {
         if (!borders.isEmpty()) {
             int borderLayer=canvas.saveLayer(borders,null);
             boundaries(canvas,tiles,visible,width,clip,countries,zoom,false,true,paint);
-            Paint coastMask=new Paint(Paint.FILTER_BITMAP_FLAG);
-            coastMask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-            art.clipToLand(canvas,coastMask);
+            if (coastMaskPaint.getXfermode() == null) {
+                coastMaskPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+            }
+            art.clipToLand(canvas, coastMaskPaint);
             canvas.restoreToCount(borderLayer);
         }
         // LAYER 2: Ground modification, foundation darkening, vegetation exclusion, crossings & craters/scars.
@@ -211,16 +229,17 @@ final class BattlefieldBackground {
         }
         art.drawCrossings(canvas, width, session);
 
-        // LAYER 3: Excavated subsurface trench channels & earthen berms (6-bit bitmask connected).
+        // LAYER 3: Excavated fighting platforms, rear/lateral parapets & flanked 6-bit corridors.
         for (int[] tile : visible) {
-            if (tile[1] == 1 || !TrenchRenderer.isConnectedFort(tile[26])) continue;
+            if (tile[1] == 1 || tile[26] < 0) continue;
             float x = BattlefieldArt.worldX(tile[0], width), y = BattlefieldArt.worldY(tile[0], width);
             if (!clip.intersects((int) x - 70, (int) y - 70, (int) x + 70, (int) y + 70)) continue;
             int mask = TrenchRenderer.trenchMask(tile, tiles, width);
             int soil = art.soilColor(x, y);
+            int ownerCol = tile[2] >= 0 ? countries.nation(tile[2]).color : 0;
             int save = canvas.save();
             canvas.translate(x, y);
-            art.trenches.drawL3(canvas, tile, mask, soil);
+            art.trenches.drawL3(canvas, tile, mask, soil, ownerCol);
             canvas.restoreToCount(save);
         }
 

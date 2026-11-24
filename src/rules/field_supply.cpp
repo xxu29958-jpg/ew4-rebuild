@@ -1,5 +1,7 @@
 #include "rules/field_supply.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/city_simulation.hpp"
+#include "rules/fortification_mechanics.hpp"
 #include <algorithm>
 #include <queue>
 #include "rules/unit_turn.hpp"
@@ -188,9 +190,18 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
     for (int id : nation.territory_order) {
         const auto& tile = board.tiles[id];
         if (!tile.construction || tile.construction->type >= 4 || tile.industry_disrupted || tile.fire > 0) continue;
+        int cap = tile.construction->level;
+        if (board.dynamic_battlefield) {
+            if (tile.construction->durability < 30) continue; // Ruined hub cannot radiate theater supply.
+            if (tile.construction->durability < 70) {
+                cap = std::max(1, (cap * 65 + 50) / 100);
+            } else if (tile.construction->prosperity >= 75 && tile.construction->level >= 3) {
+                ++cap;
+            }
+        }
         costs[id] = 0;
         sources[id] = id;
-        capacity[id] = tile.construction->level;
+        capacity[id] = cap;
         layers[0].push_back(id);
     }
     for (const auto& [other_country, ally] : board.countries) {
@@ -198,6 +209,7 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
         for (int id : ally.territory_order) {
             const auto& tile = board.tiles[id];
             if (!tile.construction || tile.construction->type >= 4 || tile.industry_disrupted || tile.fire > 0) continue;
+            if (board.dynamic_battlefield && tile.construction->durability < 30) continue;
             if (costs[id] <= 1) continue;
             costs[id] = 1;
             sources[id] = -1;
@@ -222,8 +234,11 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
                     const int crossing = board.tiles[id].river_edges & (1u << edge);
                     const auto& bridges = board.tiles[id].bridge_edges;
                     const bool bridged = (bridges[0] | bridges[1] | bridges[2]) & (1u << edge);
+                    const bool hostile_fort = board.dynamic_battlefield &&
+                        is_trench_or_bunker(tile.installation) && tile.installation_durability >= 30 &&
+                        tile.country && countries_hostile(board, country, *tile.country);
                     next += (crossing && !bridged) + (tile.terrain_id >= 2 && tile.terrain_id <= 6) +
-                        (screened[to] ? 2 : 0);
+                        (screened[to] ? 2 : 0) + (hostile_fort ? 2 : 0);
                 }
                 const bool prefer_own = next == costs[to] && sources[to] < 0 && sources[id] >= 0;
                 if (next > limit || (!prefer_own && next >= costs[to])) continue;

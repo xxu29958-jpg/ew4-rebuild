@@ -157,9 +157,14 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             else if (tile.country == country)
                 position_gain = threatened_objective(position, definitions, landing, order != nullptr);
             position_gain -= guard_value;
-            if (position.dynamic_battlefield && !enemies.empty())
-                position_gain += trench_position_value(
-                    position, country, landing, definitions.armies.at(unit.definition_index).category);
+            if (position.dynamic_battlefield && !enemies.empty()) {
+                const auto cat = definitions.armies.at(unit.definition_index).category;
+                position_gain += trench_position_value(position, country, landing, cat);
+                if (!covers_city && !relieves_city && !reserve && !coastal && tile.installation.has_value()) {
+                    position_gain += chokepoint_value(position, definitions, landing) / 2 +
+                                     artillery_screen_value(position, definitions, country, landing, cat) / 2;
+                }
+            }
             if (coastal) {
                 if (landing == coastal->destination) position_gain += 52;
                 if (coastal->destination == source) position_gain -= 20;
@@ -222,7 +227,16 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             const int objective_fire = coastal && enemy.tile == coastal->objective ? 36 : 0;
             const int defense_fire = (covers_city || relieves_city) &&
                 position.grid.distance(enemy.tile,order->target) == 1 ? 24 : 0;
-            const int score = initiative + value + position_gain + objective_fire + defense_fire
+            const auto cat = definitions.armies.at(unit.definition_index).category;
+            const auto& enemy_tile = firing_board.tiles[enemy.tile];
+            const bool strongpoint_fight = enemy_tile.installation.has_value() ||
+                                           firing_board.tiles[landing].installation.has_value();
+            const int dynamic_bonus = (position.dynamic_battlefield && strongpoint_fight &&
+                                       !covers_city && !relieves_city && !reserve && !coastal)
+                ? (envelopment_bonus(firing_board, country, landing, enemy.tile) +
+                   artillery_screen_value(firing_board, definitions, country, landing, cat) / 2)
+                : 0;
+            const int score = initiative + value + position_gain + objective_fire + defense_fire + dynamic_bonus
                             + 5 * std::clamp(exposure_gain, -3, 3);
             if (moving)
                 consider(score, {-1, source, landing, enemy.tile, AiPlanKind::move_attack});

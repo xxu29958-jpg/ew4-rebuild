@@ -28,7 +28,7 @@ final class FieldIllustrations {
             bank.drawBitmap(plates,src,new Rect(0,0,cell,cell),null);
             bank.drawRect(0,0,cell,cell,fade);
         }
-        pin.moveTo(-4,-17);pin.lineTo(0,-8);pin.lineTo(4,-17);pin.close();
+        pin.moveTo(-3.2f, -13.5f); pin.lineTo(0f, -6.5f); pin.lineTo(3.2f, -13.5f); pin.close();
     }
 
     void setInterfaces(ArtInterfaces interfaces) {
@@ -74,12 +74,15 @@ final class FieldIllustrations {
     }
     void commanderFrame(Canvas c,float x,float y) {
         int saved=c.save();c.translate(x,y);
-        engraving.setStyle(Paint.Style.FILL);engraving.setColor(0xff564733);
-        c.drawPath(pin,engraving);c.drawCircle(0,-25,13,engraving);
-        engraving.setColor(0xffdec590);c.drawCircle(0,-25,12,engraving);
-        engraving.setColor(0xff36483d);c.drawCircle(0,-25,10.9f,engraving);
-        engraving.setStyle(Paint.Style.STROKE);engraving.setStrokeWidth(.85f);
-        engraving.setColor(0xfffae5b5);c.drawArc(-12,-37,12,-13,192,110,false,engraving);
+        engraving.setStyle(Paint.Style.FILL);
+        engraving.setColor(0x66120d07);
+        c.drawCircle(0.6f, -21.0f, 10.6f, engraving);
+        engraving.setColor(0xff4c3d29);
+        c.drawPath(pin,engraving);c.drawCircle(0f,-22.0f,10.2f,engraving);
+        engraving.setColor(0xffe5ca8e);c.drawCircle(0f,-22.0f,9.4f,engraving);
+        engraving.setColor(0xff23333d);c.drawCircle(0f,-22.0f,8.4f,engraving);
+        engraving.setStyle(Paint.Style.STROKE);engraving.setStrokeWidth(.8f);
+        engraving.setColor(0xfffae5b5);c.drawArc(-9.2f,-31.2f,9.2f,-12.8f,192,110,false,engraving);
         c.restoreToCount(saved);
     }
     boolean facility(Canvas c, int kind, int level) {

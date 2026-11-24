@@ -25,6 +25,9 @@ final class BattlePurchaseMenu extends Dialog {
     private final JSONObject definitions;
     private final boolean market;
     private final int width, height;
+    private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    private final RectF cardRect = new RectF();
+    private final RectF barRect = new RectF();
     private JSONObject state;
     private View confirm;
     private int selected;
@@ -202,35 +205,84 @@ final class BattlePurchaseMenu extends Dialog {
             return;
         }
         int top = width > 400 ? 109 : 98;
-        int descriptionX = width > 400 ? 155 : 2;
-        art.uiBox(c, "common_lineframe_bold.png", new RectF(descriptionX, top, width - 2, height - 3), 3);
+        int descriptionX = width > 400 ? 155 : 4;
+        cardRect.set(descriptionX, top, width - 4, height - 4);
+        art.uiBox(c, "common_lineframe_bold.png", cardRect, 3);
         if (rowCards.isEmpty()) return;
         JSONObject definition = definitions.getJSONObject(Integer.toString(rowCards.get(selected)));
         JSONArray q = currentQuote();
         String name = definition.getString("title");
         art.text(c, "font_text_2", name,
-            descriptionX + (width - 2 - descriptionX - art.textWidth("font_text_2", name)) / 2, top + 3, Color.DKGRAY);
+            descriptionX + (width - 4 - descriptionX - art.textWidth("font_text_2", name)) / 2, top + 2, 0xff1e242a);
+        barRect.set(descriptionX + 8, top + 17, width - 12, top + 21);
+        art.uiImage(c, "common_boldline.png", barRect);
         int clip = c.save();
-        c.clipRect(descriptionX + 2, top + 19, width - 4, height - 22);
-        art.text(c, art.textLayout("font_text_1", definition.optString("description"), width - descriptionX - 6),
-            descriptionX + 2, top + 19, Color.DKGRAY);
+        c.clipRect(descriptionX + 6, top + 21, width - 6, height - 22);
+        art.text(c, art.textLayout("font_text_1", definition.optString("description"), width - descriptionX - 14),
+            descriptionX + 6, top + 21, 0xff2b3137);
         c.restoreToCount(clip);
+
+        // Treasury Forecast Ribbon at bottom of description panel
         String cost = budget(state, q);
-        chrome.text(c,cost,descriptionX+5,height-8,11,FieldChrome.INK,false);
+        boolean canBuy = q != null && q.optInt(6) != 0;
+        cardRect.set(descriptionX + 4, height - 20, width - 8, height - 6);
+        cardPaint.setStyle(Paint.Style.FILL);
+        cardPaint.setColor(canBuy ? 0xe6172737 : 0xe6361918);
+        c.drawRoundRect(cardRect, 2.5f, 2.5f, cardPaint);
+        cardPaint.setStyle(Paint.Style.STROKE);
+        cardPaint.setStrokeWidth(0.75f);
+        cardPaint.setColor(canBuy ? 0xffcfa862 : 0xffcf6a58);
+        c.drawRoundRect(cardRect, 2.5f, 2.5f, cardPaint);
+        chrome.text(c, cost, descriptionX + 9, height - 9.5f, 9.6f,
+                canBuy ? 0xfff3ebd3 : 0xffffc8bc, false);
+
         if (width > 400) {
-            art.uiBox(c, "common_lineframe_bold.png", new RectF(2, 109, 154, 181), 3);
+            cardRect.set(4, 109, 152, height - 4);
+            art.uiBox(c, "common_lineframe_bold.png", cardRect, 3);
+            String tierText = "编队 " + (grades[selected] == 0 ? "I" : grades[selected] == 1 ? "II" : "III");
+            chrome.text(c, tierText, 10, 120.5f, 8.6f, FieldChrome.INK, false);
+            for (int i = 0; i <= grades[selected]; ++i) {
+                barRect.set(112 + i * 11.5f, 111.5f, 122 + i * 11.5f, 121.5f);
+                art.uiImage(c, "infomarker_soldiernumber.png", barRect);
+            }
+            barRect.set(8, 121.5f, 148, 125.5f);
+            art.uiImage(c, "common_boldline.png", barRect);
             if (q != null && q.length() >= 13) {
                 String[] icons = {"attack", "hp", "food", "range", "move"};
+                String[] labels = {"攻击", "兵力", "补给", "射程", "机动"};
                 String[] values = {q.optInt(7) + "-" + q.optInt(8), Integer.toString(q.optInt(9)),
                     Integer.toString(q.optInt(10)), Integer.toString(q.optInt(11)), Integer.toString(q.optInt(12))};
-                int[] xs = {2, 2, 78, 2, 78}, ys = {109, 133, 133, 157, 157};
+                float[] ratios = {
+                    Math.min(1f, q.optInt(8) / 65f),
+                    Math.min(1f, q.optInt(9) / 320f),
+                    Math.min(1f, q.optInt(10) / 10f),
+                    Math.min(1f, q.optInt(11) / 4f),
+                    Math.min(1f, q.optInt(12) / 14f)
+                };
+                int[] barColors = {0xffb84237, 0xff3b945e, 0xffc69436, 0xff3d709c, 0xff44848e};
+                cardPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+                cardPaint.setFontFeatureSettings("tnum");
+                cardPaint.setTextSize(8.6f);
                 for (int i = 0; i < icons.length; ++i) {
-                    art.uiImage(c, "infomarker_board.png", new RectF(xs[i], ys[i], xs[i] + 38, ys[i] + 24));
-                    art.uiNatural(c, "infomarker_" + icons[i] + ".png", xs[i] + 3, ys[i] + 3);
-                    art.text(c, "font_char_4", values[i], xs[i] + 39, ys[i] + 4, Color.DKGRAY);
+                    float ry = 127.5f + i * 11.2f;
+                    barRect.set(9f, ry, 18.5f, ry + 9.5f);
+                    art.uiImage(c, "infomarker_" + icons[i] + ".png", barRect);
+                    chrome.text(c, labels[i], 21f, ry + 7.5f, 8.0f, FieldChrome.INK, false);
+
+                    barRect.set(45f, ry + 2.5f, 114f, ry + 7.2f);
+                    cardPaint.setStyle(Paint.Style.FILL);
+                    cardPaint.setColor(0x36221b12);
+                    c.drawRoundRect(barRect, 2.0f, 2.0f, cardPaint);
+
+                    barRect.right = 45f + Math.max(4f, 69f * ratios[i]);
+                    cardPaint.setColor(barColors[i]);
+                    c.drawRoundRect(barRect, 2.0f, 2.0f, cardPaint);
+
+                    cardPaint.setTextAlign(Paint.Align.RIGHT);
+                    cardPaint.setColor(0xff1e242a);
+                    c.drawText(values[i], 147f, ry + 7.6f, cardPaint);
                 }
-                for (int i = 0; i <= grades[selected]; ++i)
-                    art.uiNatural(c, "infomarker_soldiernumber.png", 85 + i * 22, 112);
+                cardPaint.setTextAlign(Paint.Align.LEFT);
             }
         }
     }
@@ -241,26 +293,51 @@ final class BattlePurchaseMenu extends Dialog {
             new String[] {"build_moat.png","build_fences.png","build_bunker.png"}[rowCards.get(row) - 41];
         JSONArray q = quote(rowCards.get(row) + grades[row]);
         boolean world = WorldConquestMenu.isWorld(state.optString("session"));
+        cardRect.set(1f, 1f, 71f, 64f);
+        cardPaint.setStyle(Paint.Style.FILL);
+        cardPaint.setColor(0x1e382b18);
+        c.drawRoundRect(cardRect, 3.0f, 3.0f, cardPaint);
         if (card.getString("type").equals("recruit") || (world && army >= 18 && army <= 21)) {
-            String nation=state.getJSONObject("visualCountries").getString(Integer.toString(state.getInt("countryId")));
-            art.formationPortrait(c,army,q==null?0:q.getInt(2),nation,new RectF(7,4,65,52),world);
+            cardPaint.setColor(0x165e4c2e);
+            c.drawOval(12f, 39f, 60f, 49f, cardPaint);
+            String nation = state.getJSONObject("visualCountries").getString(Integer.toString(state.getInt("countryId")));
+            cardRect.set(7, 4, 65, 49);
+            art.formationPortrait(c, army, q == null ? 0 : q.getInt(2), nation, cardRect, world);
         } else {
-            art.uiImage(c,image,new RectF(0,0,72,65));
+            cardRect.set(4, 3, 68, 49);
+            art.uiImage(c, image, cardRect);
         }
-        art.uiImage(c, "build_frame.png", new RectF(0, 0, 72, 65));
-        if (q == null) c.drawColor(0x99000000);
-        else {
-            art.uiNatural(c, "resource_small_money.png", 3, 54);
-            art.uiNatural(c, "resource_small_industry.png", 46, 54);
-            art.text(c, "font_char_1", Integer.toString(q.optInt(3)), 14, 54,
-                state.optInt("money") >= q.optInt(3) ? Color.DKGRAY : Color.RED);
-            art.text(c, "font_char_1", Integer.toString(q.optInt(4)), 55, 54,
-                state.optInt("industry") >= q.optInt(4) ? Color.DKGRAY : Color.RED);
+        cardRect.set(0, 0, 72, 65);
+        art.uiImage(c, "build_frame.png", cardRect);
+        if (q == null) {
+            c.drawColor(0x660b141c);
+        } else {
+            cardRect.set(1.5f, 49.5f, 70.5f, 63.5f);
+            cardPaint.setStyle(Paint.Style.FILL);
+            cardPaint.setColor(0xe2162535);
+            c.drawRoundRect(cardRect, 2.0f, 2.0f, cardPaint);
+            barRect.set(3.5f, 51.5f, 13.5f, 61.5f);
+            art.uiImage(c, "resource_small_money.png", barRect);
+            barRect.set(38.5f, 51.5f, 48.5f, 61.5f);
+            art.uiImage(c, "resource_small_industry.png", barRect);
+            chrome.text(c, Integer.toString(q.optInt(3)), 15.5f, 59.8f, 8.6f,
+                        state.optInt("money") >= q.optInt(3) ? 0xfff5ebd2 : 0xffff7e6b, false);
+            chrome.text(c, Integer.toString(q.optInt(4)), 50.5f, 59.8f, 8.6f,
+                        state.optInt("industry") >= q.optInt(4) ? 0xfff5ebd2 : 0xffff7e6b, false);
         }
-        if (card.getString("type").equals("recruit"))
-            art.text(c, "font_char_3", Integer.toString(grades[row] + 1), 58, 35, Color.WHITE);
-        if (selected == row)
-            art.uiBox(c, "item_selected_ex.png", new RectF(0, 0, 72, 65), 3);
+        if (card.getString("type").equals("recruit")) {
+            for (int g = 0; g <= grades[row]; g++) {
+                barRect.set(4f + g * 9.5f, 3.5f, 13f + g * 9.5f, 12.5f);
+                art.uiImage(c, "infomarker_soldiernumber.png", barRect);
+            }
+        }
+        if (selected == row) {
+            cardPaint.setStyle(Paint.Style.STROKE);
+            cardPaint.setStrokeWidth(2.1f);
+            cardPaint.setColor(0xffffd873);
+            cardRect.set(1.4f, 1.4f, 70.6f, 63.6f);
+            c.drawRoundRect(cardRect, 2.8f, 2.8f, cardPaint);
+        }
     }
     private void drawTrade(Canvas c, int offer) throws Exception {
         art.uiBox(c, offer < 4 ? "btn_common_blue.png" : "btn_common_green.png", new RectF(0,0,83,46), 8);

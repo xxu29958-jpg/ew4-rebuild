@@ -656,7 +656,7 @@ public final class MainActivity extends Activity {
                 try {
                     map.art.uiBox(canvas, "form_back.png", new RectF(0, 0, 186, 286), 18);
                     map.art.uiBox(canvas, "form_title.png", new RectF(0, 0, 186, 31), 12);
-                    map.art.text(canvas, "font_text_3", "暂 停", 75, 8, Color.WHITE);
+                    map.art.text(canvas, "font_text_3", "暂停", 75, 8, Color.WHITE);
                     map.art.text(canvas, "font_text_2", "第 " + snapshot.optInt("round") + " 回合", 64, 37,
                                  Color.DKGRAY);
                 } catch (Exception failure) {
@@ -1009,12 +1009,18 @@ public final class MainActivity extends Activity {
         int[] tile = map.tiles.get(selected);
         if (next.optInt("playerSector", -1) >= 0 && map.playerCountry >= 0) {
             JSONObject opening = menuForSession(next.getString("session")).openings.getJSONObject(map.playerCountry);
-            String caption = "你指挥" + opening.getString("commandName");
-            if (tile != null && BattlefieldArt.forceCountry(tile) == map.playerCountry && next.optInt("selectedUnitSector", -1) >= 0)
-                caption = next.getInt("selectedUnitSector") == next.getInt("playerSector")
-                        ? "你的直属部队" : "其他战区指挥";
-            if (next.optBoolean("delegatedTurn")) caption = "本国其他战区行动中";
+            String caption = next.optBoolean("delegatedTurn") ? "友邻战区调度中" : opening.getString("commandName");
             next.put("commandCaption", caption);
+            if (tile != null && BattlefieldArt.forceCountry(tile) == map.playerCountry
+                    && next.optInt("selectedUnitSector", -1) >= 0
+                    && next.getInt("selectedUnitSector") != next.getInt("playerSector")) {
+                next.put("unitSectorScope", "友邻战区辖部");
+            } else {
+                next.remove("unitSectorScope");
+            }
+        } else {
+            next.remove("commandCaption");
+            next.remove("unitSectorScope");
         }
         if (hud != null)
             hud.update(next, tile, false);
@@ -1940,6 +1946,11 @@ public final class MainActivity extends Activity {
         final long animationStart = SystemClock.uptimeMillis();
         float radius = 20, offsetX, offsetY, downX, downY, lastX, lastY;
         android.animation.ValueAnimator cameraAnimation;
+        private final android.widget.OverScroller scroller = new android.widget.OverScroller(MainActivity.this);
+        private android.view.VelocityTracker velocityTracker;
+        private long lastInteractionMs = SystemClock.uptimeMillis();
+        private final android.view.animation.DecelerateInterpolator cameraInterpolator =
+                new android.view.animation.DecelerateInterpolator(2.0f);
         boolean aiViewSaved;
         float playerViewX, playerViewY, playerViewRadius;
         int width = 1, selected = -1, country = 0, playerCountry = -1, playerGroup = -1;
@@ -1991,6 +2002,9 @@ public final class MainActivity extends Activity {
         int[] bounds = {0, 0, 1, 1};
         final ScaleGestureDetector scale;
         final GestureDetector longPress;
+        final android.util.SparseArray<Float> trenchAttackAngles = new android.util.SparseArray<>();
+        final android.util.SparseArray<Float> trenchAnimFrom = new android.util.SparseArray<>();
+        final android.util.SparseArray<Long> trenchAnimStartMs = new android.util.SparseArray<>();
         int pressedSource = -1;
         boolean openedPreview;
         MapView(Context context) {
@@ -2039,7 +2053,7 @@ public final class MainActivity extends Activity {
             }
             if (replace || !removed.isEmpty()) background.invalidate();
             for (int[] tile : changes) {
-                if (tile[4] >= 0 || tile[12] == 1 || tile[9] >= 0) activeOverlayTiles.put(tile[0], tile);
+                if (tile[4] >= 0 || tile[12] == 1 || tile[9] >= 0 || tile[26] >= 0) activeOverlayTiles.put(tile[0], tile);
                 else activeOverlayTiles.remove(tile[0]);
                 int[] old = tiles.put(tile[0], tile);
                 if (old == null) {
@@ -2059,8 +2073,8 @@ public final class MainActivity extends Activity {
                     if (tile[9]>=0 || old[9]>=0 || areaNames.has(Integer.toString(tile[0])))
                         background.invalidateLabels();
                 } else if ((old[4] < 0) != (tile[4] < 0)) {
-                    // A ship or city garrison can obscure a country title without dirtying the baked terrain bitmap.
-                    background.invalidateFieldTile(tile[0], width, false, tile[1]!=1 && tile[2]>=0 && tile[9]<0);
+                    // A ship, city garrison, or trench garrison changes baked foreground cover or country title visibility.
+                    background.invalidateFieldTile(tile[0], width, tile[26] >= 0, tile[1]!=1 && tile[2]>=0 && tile[9]<0);
                 }
             }
             renderedRows = rows;
@@ -2117,6 +2131,9 @@ public final class MainActivity extends Activity {
             }
             if (newMap) {
                 discardPresentation();
+                trenchAttackAngles.clear();
+                trenchAnimFrom.clear();
+                trenchAnimStartMs.clear();
                 aiViewSaved = false;
                 restoredViewport = data.optJSONObject("viewport");
             }
@@ -2136,6 +2153,21 @@ public final class MainActivity extends Activity {
             JSONObject event = data.optJSONObject("presentation");
             if (event != null && event.optLong("sequence") > presentationSequence) {
                 presentationSequence = event.getLong("sequence");
+                if (!"move".equals(event.optString("kind"))) {
+                    int atkFrom = event.optInt("source", -1);
+                    int atkTo = event.optInt("target", -1);
+                    int[] dstTile = tiles.get(atkTo);
+                    if (atkFrom >= 0 && atkTo >= 0 && dstTile != null && dstTile[26] >= 0) {
+                        long nowMs = SystemClock.uptimeMillis();
+                        float prevPhi = TrenchRenderer.resolveDefenseAngle(
+                                dstTile, tiles, width, trenchAttackAngles, trenchAnimFrom, trenchAnimStartMs, nowMs);
+                        float hitPhi = TrenchRenderer.groundAngleBetween(atkTo, atkFrom, width);
+                        trenchAnimFrom.put(atkTo, prevPhi);
+                        trenchAnimStartMs.put(atkTo, nowMs);
+                        trenchAttackAngles.put(atkTo, hitPhi);
+                        lastInteractionMs = nowMs;
+                    }
+                }
                 if (visible) {
                     try {
                         boolean computer = event.getJSONArray("actor").getInt(2) != playerCountry;
@@ -2242,8 +2274,9 @@ public final class MainActivity extends Activity {
             if (id >= 0) {
                 radius = 36 * tutorialScale();
                 needsInitialView = false;
+                float hudScale = Math.min(getWidth() / 480f, getHeight() / 320f);
                 panTo(getWidth() / 2f - BattlefieldArt.worldX(id, width) * radius / 36,
-                      getHeight() / 2f - BattlefieldArt.worldY(id, width) * radius / 36);
+                      getHeight() / 2f - BattlefieldArt.worldY(id, width) * radius / 36 - 18f * hudScale);
             }
         }
         long followWorldAction(int from, int to, JSONArray path) throws JSONException {
@@ -2264,11 +2297,11 @@ public final class MainActivity extends Activity {
             float vertical = Math.max(radius * 1.8f, 64 * hudScale);
             boolean underReport = left < 229 * hudScale + radius && top < 118 * hudScale + radius;
             if (!underReport && left >= side && right <= getWidth() - side &&
-                top >= vertical && bottom <= getHeight() - vertical)
+                top >= vertical && bottom <= getHeight() - Math.max(vertical, 78f * hudScale))
                 return 0;
 
             float dx = getWidth() / 2f - (left + right) / 2f;
-            float dy = getHeight() / 2f - (top + bottom) / 2f;
+            float dy = (getHeight() - 28f * hudScale) / 2f - (top + bottom) / 2f;
             // Distant theaters have disjoint viewports. Put the camera on the new action immediately.
             if (Math.abs(dx) >= getWidth() || Math.abs(dy) >= getHeight()) {
                 offsetX += dx;
@@ -2281,18 +2314,20 @@ public final class MainActivity extends Activity {
         long panTo(float toX, float toY) {
             if (cameraAnimation != null)
                 cameraAnimation.cancel();
+            scroller.forceFinished(true);
+            lastInteractionMs = SystemClock.uptimeMillis();
             if (Math.abs(toX - offsetX) < .5f && Math.abs(toY - offsetY) < .5f)
                 return 0;
             final float fromX = offsetX, fromY = offsetY;
             long duration = displayedOptions == null ? 1111 : displayedOptions.cameraDuration();
             cameraAnimation = android.animation.ValueAnimator.ofFloat(0, 1);
             cameraAnimation.setDuration(duration);
-            cameraAnimation.setInterpolator(new android.view.animation.LinearInterpolator());
+            cameraAnimation.setInterpolator(cameraInterpolator);
             cameraAnimation.addUpdateListener(animation -> {
                 float fraction = (float)animation.getAnimatedValue();
                 offsetX = fromX + (toX - fromX) * fraction;
                 offsetY = fromY + (toY - fromY) * fraction;
-                invalidate();
+                postInvalidateOnAnimation();
             });
             cameraAnimation.start();
             sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
@@ -2319,8 +2354,10 @@ public final class MainActivity extends Activity {
             radius = next;
             if (cameraAnimation != null)
                 cameraAnimation.cancel();
+            scroller.forceFinished(true);
+            lastInteractionMs = SystemClock.uptimeMillis();
             syncZoomTier();
-            invalidate();
+            postInvalidateOnAnimation();
             sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
         }
         boolean shown(int id) {
@@ -2354,6 +2391,11 @@ public final class MainActivity extends Activity {
                 return;
             if (needsInitialView)
                 initializeView();
+            if (scroller.computeScrollOffset()) {
+                offsetX = scroller.getCurrX();
+                offsetY = scroller.getCurrY();
+                lastInteractionMs = SystemClock.uptimeMillis();
+            }
             int saved = canvas.save();
             try {
                 String session = snapshot.optString("session");
@@ -2366,6 +2408,8 @@ public final class MainActivity extends Activity {
                     android.os.Trace.endSection();
                 }
                 // LAYERS 1-5: Baked landscape, ground decals, L3 trenches, L4 settlements, L5 parapets/damage.
+                float impactOffset = presenting() ? actionPresentation.currentShake() : 0f;
+                if (impactOffset != 0f) canvas.translate(impactOffset, impactOffset * 0.55f);
                 background.drawTerrain(canvas);
 
                 int worldSave = canvas.save();
@@ -2380,7 +2424,30 @@ public final class MainActivity extends Activity {
                 float zoomNow = currentZoom();
                 PoliticalMap countries = art.politics(session);
 
-                // LAYER 6: Unit bodies & muster tents sorted strictly top-to-bottom by Y-axis (row asc).
+                // Floor reach zone & selected hex border beneath units and portraits.
+                if (!presenting()) {
+                    orders.drawReach(canvas);
+                    if (selected >= 0 && tiles.containsKey(selected)) {
+                        float spx = BattlefieldArt.worldX(selected, width), spy = BattlefieldArt.worldY(selected, width);
+                        BattlefieldBackground.tileShape(hex, spx, spy);
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeJoin(Paint.Join.ROUND);
+                        paint.setStrokeCap(Paint.Cap.ROUND);
+                        paint.setStrokeWidth(3.2f);
+                        paint.setColor(0x88221608);
+                        canvas.drawPath(hex, paint);
+                        paint.setStrokeWidth(1.8f);
+                        paint.setColor(0xfff0ce78);
+                        canvas.drawPath(hex, paint);
+                        paint.setStrokeWidth(0.85f);
+                        paint.setColor(0xfffff4cb);
+                        canvas.drawPath(hex, paint);
+                        paint.setStyle(Paint.Style.FILL);
+                    }
+                }
+
+                // LAYER 6: Unit bodies, muster tents & dynamic attack-facing fieldworks sorted top-to-bottom by Y.
+                long nowUptime = SystemClock.uptimeMillis();
                 for (int[] t : overlays) {
                     float px = BattlefieldArt.worldX(t[0], width), py = BattlefieldArt.worldY(t[0], width);
                     if (px < clip.left - 150 || px > clip.right + 150 || py < clip.top - 150 || py > clip.bottom + 150)
@@ -2392,10 +2459,56 @@ public final class MainActivity extends Activity {
                         art.decals.drawLiveBattleSmoke(canvas, durTier, t[14] > 0, elapsed, t[0]);
                         canvas.restoreToCount(smokeSave);
                     }
+                    boolean fieldFort = t[9] < 0 && t[26] >= 0 && t[1] != 1;
+                    boolean replacedByCombatAnim = presenting() && !actionPresentation.moving && actionPresentation.replaces(t[0]);
+                    boolean replacedByMoveAnim = presenting() && actionPresentation.moving && actionPresentation.replaces(t[0]);
+
+                    if (fieldFort && !replacedByCombatAnim) {
+                        float fortPhi = TrenchRenderer.resolveDefenseAngle(
+                                t, tiles, width, trenchAttackAngles, trenchAnimFrom, trenchAnimStartMs, nowUptime);
+                        int soil = art.soilColor(px, py);
+                        int ownerCol = (t[4] < 0 && t[2] >= 0) ? countries.nation(t[2]).color : 0;
+                        if (t[4] < 0 || replacedByMoveAnim) {
+                            int fortSave = canvas.save();
+                            canvas.translate(px, py);
+                            art.trenches.drawDirectionalParapet(canvas, t, soil, fortPhi, true, true, ownerCol);
+                            canvas.restoreToCount(fortSave);
+                            continue;
+                        }
+                        int backSave = canvas.save();
+                        canvas.translate(px, py);
+                        art.trenches.drawDirectionalParapet(canvas, t, soil, fortPhi, true, false, 0);
+                        canvas.restoreToCount(backSave);
+
+                        int savedFacing = t[19];
+                        if (Math.abs(Math.cos(fortPhi)) > 0.20) {
+                            t[19] = Math.cos(fortPhi) >= 0.0 ? 1 : 0;
+                        }
+                        int tileSave = canvas.save();
+                        canvas.translate(px, py + 4.2f);
+                        String nation = visualCountries.optString(Integer.toString(BattlefieldArt.forceCountry(t)), "");
+                        canvas.scale(formationScale * 0.88f, formationScale * 0.88f);
+                        if (t.length > 35 && (t[35] & 4) != 0) art.decals.drawMusterCampL6(canvas);
+                        if (!art.unit(canvas, t, nation, elapsed, displayScale, x(t[0]), y(t[0]), world)) {
+                            paint.setColor(Color.MAGENTA);
+                            paint.setTextSize(20);
+                            canvas.drawText("?", 0, 0, paint);
+                        }
+                        canvas.restoreToCount(tileSave);
+                        t[19] = savedFacing;
+
+                        int frontSave = canvas.save();
+                        canvas.translate(px, py);
+                        art.trenches.drawDirectionalParapet(canvas, t, soil, fortPhi, false, true, 0);
+                        canvas.restoreToCount(frontSave);
+                        continue;
+                    }
+
                     if (t[4] < 0 || (presenting() && actionPresentation.replaces(t[0]))) continue;
                     boolean garrisoned = t[9] >= 0 && t[1] != 1;
-                    float garrisonScale = garrisoned ? (t[9] == 0 || t[9] == 3 ? 0.87f : 0.91f) : 1.0f;
-                    float gx = garrisoned ? 3.5f : 0f, gy = garrisoned ? 5.5f : 0f;
+                    float garrisonScale = garrisoned ? ((t[9] == 0 || t[9] == 3) ? 0.72f : 0.78f) : 1.0f;
+                    float gx = garrisoned ? 5.5f : 0f;
+                    float gy = garrisoned ? 7.2f : 0f;
                     int tileSave = canvas.save();
                     canvas.translate(px + gx, py + gy);
                     String nation = visualCountries.optString(Integer.toString(BattlefieldArt.forceCountry(t)), "");
@@ -2418,13 +2531,12 @@ public final class MainActivity extends Activity {
                         art.drawSettlementStatusL7(canvas, t, session, countries, visualCountries, zoomNow, width);
                     }
                     if (t[4] >= 0 && (!presenting() || !actionPresentation.replaces(t[0]))) {
-                        boolean garrisoned = t[9] >= 0 && t[1] != 1;
-                        float garrisonScale = garrisoned ? (t[9] == 0 || t[9] == 3 ? 0.87f : 0.91f) : 1.0f;
-                        float gx = garrisoned ? 3.5f : 0f, gy = garrisoned ? 5.5f : 0f;
-                        int tileSave = canvas.save();
-                        canvas.translate(px + gx, py + gy);
-                        canvas.scale(formationScale * garrisonScale, formationScale * garrisonScale);
                         String nation = visualCountries.optString(Integer.toString(BattlefieldArt.forceCountry(t)), "");
+                        boolean garrisoned = t[9] >= 0 && t[1] != 1;
+                        float gy = garrisoned ? 3.2f : 0f;
+                        int tileSave = canvas.save();
+                        canvas.translate(px, py + gy);
+                        canvas.scale(formationScale, formationScale);
                         art.unitStatus(canvas, t, playerCountry, playerGroup, t[0] == selected, world, nation);
                         canvas.restoreToCount(tileSave);
                     }
@@ -2441,33 +2553,26 @@ public final class MainActivity extends Activity {
 
                 // LAYER 7 (screen-space): Settlement & city labels and nation titles above terrain and units.
                 background.drawLabels(canvas);
-                background.drawPlacedTitles(canvas);
+                background.drawPlacedTitles(canvas, zoomNow);
 
-                // LAYER 8: Interactive highlights (reach, selection hex, targets, orders, combat effects).
+                // LAYER 8: Interactive highlights (targets, march route arrows, tactical lens, combat effects).
                 canvas.translate(offsetX, offsetY);
                 canvas.scale(radius / 36, radius / 36);
                 if (!presenting()) {
-                    orders.drawReach(canvas);
-                    if (selected >= 0 && tiles.containsKey(selected)) {
-                        float spx = BattlefieldArt.worldX(selected, width), spy = BattlefieldArt.worldY(selected, width);
-                        BattlefieldBackground.tileShape(hex, spx, spy);
-                        paint.setStyle(Paint.Style.STROKE);
-                        paint.setStrokeJoin(Paint.Join.ROUND);
-                        paint.setStrokeWidth(3.6f);
-                        paint.setColor(0xff423015);
-                        canvas.drawPath(hex, paint);
-                        paint.setStrokeWidth(1.8f);
-                        paint.setColor(0xffffe28a);
-                        canvas.drawPath(hex, paint);
-                        paint.setStyle(Paint.Style.FILL);
-                    }
                     for (int tid : targets) {
                         if (tiles.containsKey(tid)) {
-                            orders.attackTarget(canvas, tid, BattlefieldArt.worldX(tid, width), BattlefieldArt.worldY(tid, width));
+                            orders.attackTargetSight(canvas, tid, BattlefieldArt.worldX(tid, width),
+                                                     BattlefieldArt.worldY(tid, width));
                         }
                     }
                     orders.draw(canvas);
                     theaterOverlay.draw(canvas, snapshot, tiles, width, zoomNow);
+                    for (int tid : targets) {
+                        if (tiles.containsKey(tid)) {
+                            orders.attackTargetFloat(canvas, tid, BattlefieldArt.worldX(tid, width),
+                                                     BattlefieldArt.worldY(tid, width), tiles.get(tid));
+                        }
+                    }
                 } else {
                     actionPresentation.draw(canvas, tiles, playerCountry, playerGroup);
                 }
@@ -2484,8 +2589,18 @@ public final class MainActivity extends Activity {
                 paint.setColorFilter(null);
                 canvas.restoreToCount(saved);
             }
-            if (visible && artFailure.isEmpty())
-                postInvalidateDelayed(1000 / 24);
+            if (visible && artFailure.isEmpty()) {
+                boolean activeMotion = presenting()
+                        || (cameraAnimation != null && cameraAnimation.isRunning())
+                        || !scroller.isFinished()
+                        || scale.isInProgress()
+                        || (SystemClock.uptimeMillis() - lastInteractionMs < 1600L);
+                if (activeMotion) {
+                    postInvalidateOnAnimation();
+                } else {
+                    postInvalidateDelayed(90);
+                }
+            }
         }
         int hit(float px, float py) {
             float best = radius * radius;
@@ -2514,25 +2629,43 @@ public final class MainActivity extends Activity {
             if (message.isEmpty() || busy || !visible || starting || presenting() || dialogShowing ||
                 tutorialState() != null || homeMenu != null || !targets.contains(target))
                 return false;
-            GameDialog preview = GameDialog.message(MainActivity.this, art, tutorialScale(), "交战预览",
-                                                     message, "返回战场", null, null);
-            if (steadyTargets.contains(target)) {
-                final int source = selected;
-                preview.onLongAccept("返回战场，长按求稳攻击", () -> {
-                    if (!busy && selected == source && steadyTargets.contains(target))
-                        submit(() -> nativeAction(10, target), false);
-                });
-            }
+            final int source = selected;
+            int[] atkTile = tiles.get(source);
+            int[] defTile = tiles.get(target);
+            if (atkTile == null || defTile == null) return false;
+            String atkNat = visualCountries.optString(Integer.toString(BattlefieldArt.forceCountry(atkTile)), "");
+            int defCid = defTile[4] >= 0 ? BattlefieldArt.forceCountry(defTile) : defTile[2];
+            String defNat = visualCountries.optString(Integer.toString(defCid), "");
+            boolean worldBoard = WorldConquestMenu.isWorld(snapshot.optString("session"));
+            Runnable attackCmd = () -> {
+                if (selected == source && !busy && !presenting()) {
+                    submit(() -> nativeAction(1, target), false);
+                }
+            };
+            Runnable steadyCmd = steadyTargets.contains(target) ? () -> {
+                if (selected == source && !busy && !presenting()) {
+                    submit(() -> nativeAction(10, target), false);
+                }
+            } : null;
+            dialogShowing = true;
+            GameDialog previewDlg = GameDialog.combatPreview(
+                    MainActivity.this, art, tutorialScale(), atkTile, defTile, atkNat, defNat,
+                    orders.forecast(target), message, worldBoard, attackCmd, steadyCmd);
+            previewDlg.setOnDismissListener(d -> dialogShowing = false);
             return true;
         }
         @Override
         public boolean onTouchEvent(android.view.MotionEvent e) {
+            if (velocityTracker == null) velocityTracker = android.view.VelocityTracker.obtain();
+            velocityTracker.addMovement(e);
             scale.onTouchEvent(e);
             longPress.onTouchEvent(e);
+            lastInteractionMs = SystemClock.uptimeMillis();
             switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (cameraAnimation != null)
                     cameraAnimation.cancel();
+                scroller.forceFinished(true);
                 downX = lastX = e.getX();
                 downY = lastY = e.getY();
                 moved = false;
@@ -2540,6 +2673,7 @@ public final class MainActivity extends Activity {
                 pressedSource = busy || presenting() ? -1 : selected;
                 return true;
             case MotionEvent.ACTION_POINTER_DOWN:
+                scroller.forceFinished(true);
                 moved = true;
                 pressedSource = -1;
                 return true;
@@ -2550,7 +2684,7 @@ public final class MainActivity extends Activity {
                     if (moved) {
                         offsetX += e.getX() - lastX;
                         offsetY += e.getY() - lastY;
-                        invalidate();
+                        postInvalidateOnAnimation();
                     }
                     lastX = e.getX();
                     lastY = e.getY();
@@ -2560,8 +2694,29 @@ public final class MainActivity extends Activity {
                 if (!moved && !openedPreview && !scale.isInProgress()) {
                     performClick();
                     clickTile(hit(e.getX(), e.getY()));
+                } else if (moved && !scale.isInProgress() && velocityTracker != null) {
+                    velocityTracker.computeCurrentVelocity(1000);
+                    float vx = velocityTracker.getXVelocity();
+                    float vy = velocityTracker.getYVelocity();
+                    if (Math.hypot(vx, vy) > dp(140)) {
+                        scroller.fling(Math.round(offsetX), Math.round(offsetY),
+                                Math.round(vx), Math.round(vy),
+                                -100000, 100000, -100000, 100000);
+                        postInvalidateOnAnimation();
+                    }
+                }
+                if (velocityTracker != null) {
+                    velocityTracker.recycle();
+                    velocityTracker = null;
                 }
                 sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                scroller.forceFinished(true);
+                if (velocityTracker != null) {
+                    velocityTracker.recycle();
+                    velocityTracker = null;
+                }
                 return true;
             }
             return true;

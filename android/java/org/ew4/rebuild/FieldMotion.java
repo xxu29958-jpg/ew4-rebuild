@@ -49,9 +49,12 @@ final class FieldMotion {
             }
         }
         private float sample(float[] data,float phase) {
-            float at=Math.max(0,Math.min(1,phase))*(data.length-1);
-            int i=Math.min(data.length-2,(int)at);
-            return data[i]+(data[i+1]-data[i])*(at-i);
+            float t = Math.max(0f, Math.min(1f, phase));
+            float smooth = t * t * (3f - 2f * t);
+            float eased = t * 0.60f + smooth * 0.40f;
+            float at = eased * (data.length - 1);
+            int i = Math.min(data.length - 2, (int) at);
+            return data[i] + (data[i + 1] - data[i]) * (at - i);
         }
         float x(float f) {return sample(x,f);}
         float y(float f) {return sample(y,f);}
@@ -79,34 +82,62 @@ final class FieldMotion {
             if (!arrived) return Math.min(elapsed,launch+flight);
             return elapsed;
         }
+        float impactShake(long age) {
+            if (!hit || age < flight || age > flight + 130) return 0f;
+            float decay = 1f - (age - flight) / 130f;
+            return 2.2f * decay * (float) Math.sin(age * 0.28);
+        }
         void draw(Canvas c,long age,boolean water) {
             if (age<0 || age>flight+260) return;
+            if (age < 65) {
+                float glow = 1f - age / 65f;
+                float mx = track.x(0f), my = track.y(0f);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xffff9e44);
+                paint.setAlpha(Math.round(185f * glow));
+                c.drawCircle(mx, my, 2.0f + 7.2f * glow, paint);
+                paint.setColor(0xfffff4bc);
+                paint.setAlpha(Math.round(240f * glow));
+                c.drawCircle(mx, my, 1.2f + 3.2f * glow, paint);
+                paint.setAlpha(255);
+            }
             float f=Math.min(1,(float)age/flight);
             float x=track.x(f), y=track.y(f);
             if (age<flight) {
-                float tail=Math.max(0,f-.065f);
+                float tail=Math.max(0,f-.085f);
+                paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setColor(0xb8e4c18a);
-                paint.setStrokeWidth(1.8f);
+                paint.setStrokeWidth(2.4f);
                 c.drawLine(track.x(tail),track.y(tail),x,y,paint);
-                paint.setColor(0xff392d21);
-                c.drawCircle(x,y,2.5f,paint);
+                paint.setColor(0xffffe59d);
+                paint.setStrokeWidth(1.1f);
+                c.drawLine(track.x((f+tail)*.5f),track.y((f+tail)*.5f),x,y,paint);
+                paint.setColor(0xff2c2118);
+                c.drawCircle(x,y,2.7f,paint);
+                paint.setColor(0xffffcf75);
+                c.drawCircle(x-0.4f,y-0.4f,1.2f,paint);
                 if (!displayed && age>0) {
                     android.util.Log.i("EW4Presentation","projectile sequence="+sequence+" frame="+age+" flight="+flight);
                     displayed=true;
                 }
                 if (broadside) {
-                    float spread=3.5f*(float)Math.sin(Math.PI*f);
-                    c.drawCircle(x-spread,y+spread,1.5f,paint);
-                    c.drawCircle(x+spread,y+spread,1.5f,paint);
+                    float spread=3.8f*(float)Math.sin(Math.PI*f);
+                    paint.setColor(0xff2c2118);
+                    c.drawCircle(x-spread,y+spread,1.7f,paint);
+                    c.drawCircle(x+spread,y+spread,1.7f,paint);
                 }
                 return;
             }
             float decay=1-(age-flight)/260f;
-            paint.setColor(water ? 0xffe3f4f6 : hit ? 0xffffbd71 : 0xffbba681);
-            paint.setAlpha((int)(180*decay));
+            paint.setColor(water ? 0xffe3f4f6 : hit ? 0xffffc376 : 0xffbfa983);
+            paint.setAlpha((int)(195*decay));
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1+2*decay);
-            c.drawCircle(x,y,3+10*(1-decay),paint);
+            paint.setStrokeWidth(1.2f+2.2f*decay);
+            c.drawCircle(x,y,3.5f+11f*(1-decay),paint);
+            paint.setColor(water ? 0x99ffffff : hit ? 0xaaef6c3f : 0x888f7958);
+            paint.setAlpha((int)(145*decay));
+            paint.setStrokeWidth(0.9f+1.2f*decay);
+            c.drawCircle(x,y,1.5f+16f*(1-decay),paint);
             paint.setStyle(Paint.Style.FILL);
             if (!arrived) {
                 android.util.Log.i("EW4Presentation","impact sequence="+sequence+" age="+age+" hit="+hit);

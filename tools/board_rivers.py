@@ -63,5 +63,8 @@ def stream_mask(edges, width, height, scale):
                 following = next(n for n in neighbours[b] if n != a)
                 a, b = b, following
             if len(chain) > 1:
-                pen.line(river_pixels(chain, scale), fill=255, width=3, joint="curve")
-    return image.filter(ImageFilter.GaussianBlur(.80))
+                pts = river_pixels(chain, scale)
+                # Slightly wider trunk reaches along multi-hex rivers with smooth organic anti-aliasing.
+                stroke_w = 4 if len(chain) >= 6 else 3
+                pen.line(pts, fill=255, width=stroke_w, joint="curve")
+    return image.filter(ImageFilter.GaussianBlur(.72))

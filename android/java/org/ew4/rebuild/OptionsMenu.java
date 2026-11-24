@@ -40,8 +40,8 @@ final class OptionsMenu extends Dialog {
             art.uiBox(c, "form_back.png", new RectF(0, 0, 360, 293), 18);
             art.uiBox(c, "form_title.png", new RectF(0, 0, 360, 28), 12);
             centered(c, "font_text_3", "游戏设定", 0, 7, 360, Color.WHITE);
-            centered(c, "font_text_2", "音  乐", 32, 35, 120, Color.DKGRAY);
-            centered(c, "font_text_2", "音  效", 206, 35, 120, Color.DKGRAY);
+            centered(c, "font_text_2", "音乐", 32, 35, 120, Color.DKGRAY);
+            centered(c, "font_text_2", "音效", 206, 35, 120, Color.DKGRAY);
             art.uiNatural(c, "volume_bar.png", 25, 68);
             art.uiNatural(c, "volume_bar.png", 202, 68);
             art.uiImage(c, "common_boldline.png", new RectF(5, 102, 355, 103));
@@ -144,11 +144,17 @@ final class OptionsMenu extends Dialog {
                 setContentDescription((music ? "音乐音量 " : "音效音量 ") + value);
                 invalidate();
             }
+            private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final RectF fillBar = new RectF();
             @Override
             protected void onDraw(Canvas c) {
                 int saved = c.save();
                 c.scale(scale, scale);
                 try {
+                    fillPaint.setStyle(Paint.Style.FILL);
+                    fillPaint.setColor(0xffe0b958);
+                    fillBar.set(-10f, 7.2f, Math.max(-8f, value() * .93f + 4f), 10.8f);
+                    c.drawRoundRect(fillBar, 1.8f, 1.8f, fillPaint);
                     art.uiNatural(c, isPressed() ? "slider_press.png" : "slider_gray.png", value() * .93f, 0);
                 } catch (Exception failure) {
                     android.util.Log.e("EW4Options", "Options drawing failed", failure);

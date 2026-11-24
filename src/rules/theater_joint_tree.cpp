@@ -686,6 +686,7 @@ struct AbstractSectorState {
     int initial_supply_health = 100;
     int intel_confidence = 100;
     int key_city_value = 0;
+    int key_city_defense_permille = 1000;
     int defend_value = 0;
     int attack_target_value = 0;
     int depth_fallback_value = 0;
@@ -843,6 +844,10 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const std:
         st.intel_confidence = s.summary.intel_confidence;
         st.key_city_tile = s.summary.key_city;
         st.key_city_value = s.summary.key_city >= 0 ? site_importance(board.tiles[s.summary.key_city]) : 0;
+        if (board.dynamic_battlefield && s.summary.key_city >= 0 && board.tiles[s.summary.key_city].construction) {
+            const int dur = board.tiles[s.summary.key_city].construction->durability;
+            st.key_city_defense_permille = dur < 30 ? 0 : (dur < 70 ? 650 : 1000);
+        }
         st.defend_value = s.defend_value;
         st.attack_target_value = s.attack_value > 0 ? s.attack_value : 20;
         st.depth_fallback_value = s.depth_fallback_value;
@@ -1005,8 +1010,9 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action(
                                      !st->city_threatened);
             }
         } else if (dir.mission == FrontMission::defend) {
-            const int city_defense =
+            const int base_city_defense =
                 st->own_strength > 0 ? std::min(st->own_strength / 2, st->key_city_value / 3) : 0;
+            const int city_defense = (base_city_defense * st->key_city_defense_permille) / 1000;
             const int fort_bonus = st->own_strength / 4 + city_defense + st->commander_defense_mod * 3;
             st->key_city_held =
                 (st->key_city_tile >= 0) &&
@@ -1055,10 +1061,11 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                     : std::min(tgt->own_strength, tgt->enemy_strength / 3 + (tgt->home_thinned_amount > 0 ? 45 : 15) +
                                                       (tgt->mission == FrontMission::advance ? 25 : 0));
             tgt->own_strength = std::max(0, tgt->own_strength - strike_damage);
-            const int city_defense =
+            const int base_city_defense =
                 (tgt->mission == FrontMission::defend && tgt->home_thinned_amount == 0 && tgt->own_strength > 0)
                     ? std::min(tgt->own_strength / 2, tgt->key_city_value / 3)
                     : 0;
+            const int city_defense = (base_city_defense * tgt->key_city_defense_permille) / 1000;
             const int fort_defense =
                 tgt->mission == FrontMission::defend
                     ? tgt->own_strength / 4 + city_defense + tgt->commander_defense_mod * 3
