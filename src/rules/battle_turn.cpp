@@ -98,7 +98,7 @@ std::optional<std::int32_t> report_next_elimination(CombatSnapshot& position,
     for (auto& [id,country] : position.countries) {
         if (country.relationship_group == 4 || country.elimination_reported || !country.territory_order.empty()) continue;
         country.elimination_reported = true;
-        if (battle.game_mode == 2 && !instant) {
+        if (!position.city_industry && battle.game_mode == 2 && !instant) {
             const auto player = std::find_if(position.countries.begin(),position.countries.end(),
                 [](const auto& entry) { return !entry.second.ai_controlled; });
             if (player != position.countries.end() && country.relationship_group != player->second.relationship_group) {

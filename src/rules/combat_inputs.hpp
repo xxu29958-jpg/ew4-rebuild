@@ -75,6 +75,22 @@ struct RecruitDefinition {
 };
 struct ArmyProfile { std::size_t definition_index; };
 
+struct AiResearchAblation {
+    int only_country = -1; // -1 applies globally; >= 0 restricts ablation strictly to one seat (asymmetric ceteris paribus).
+    bool disable_breach_sequencing = false;
+    bool disable_combined_screen = false;
+    bool disable_joint_tree = false;
+    bool disable_stall_rotation = false;
+    bool legacy_joint_eval = false;
+
+    bool applies_to(int country) const { return only_country < 0 || only_country == country; }
+    bool breach_disabled(int country) const { return disable_breach_sequencing && applies_to(country); }
+    bool combined_disabled(int country) const { return disable_combined_screen && applies_to(country); }
+    bool joint_tree_disabled(int country) const { return disable_joint_tree && applies_to(country); }
+    bool stall_rot_disabled(int country) const { return disable_stall_rotation && applies_to(country); }
+    bool legacy_eval(int country) const { return legacy_joint_eval && applies_to(country); }
+};
+
 // Content data only. IDs are retained; missing referenced definitions fail
 // visibly instead of silently turning an unparsed effect into zero.
 struct CombatDefinitions {
@@ -99,6 +115,8 @@ struct CombatDefinitions {
     std::map<int, std::vector<std::vector<RecruitDefinition>>> construction_recruits;
     // Explicit original maximum; the city has seven data rows but a cap of six.
     std::map<int, int> construction_maximum_level;
+    // Host-only algorithmic ablation controls (always false in normal play and Android builds).
+    AiResearchAblation ai_ablation{};
 };
 
 const ArmyProfile* find_army(const CombatDefinitions& definitions, std::string_view country,

@@ -15,9 +15,9 @@ Point map_center(int tile, int columns) {
 
 std::vector<MotionSample> movement_track(std::span<const PathTile> path, int hull) {
     if (path.empty()) return {};
-    // Larger hulls start a wider arc earlier and take longer to settle.
+    // Larger hulls start a wider arc earlier and take longer to settle; land marches round sharp hex vertices gently.
     const int hull_class=hull>=14 && hull<=17 ? hull-14 : 2;
-    const float bend=hull<0 ? 0.f : .22f+.06f*hull_class;
+    const float bend=hull<0 ? .18f : .22f+.06f*hull_class;
     float heel=0,velocity=0;
     std::vector<MotionSample> result;
     const int last = static_cast<int>(path.size())-1;
@@ -30,8 +30,11 @@ std::vector<MotionSample> movement_track(std::span<const PathTile> path, int hul
         const float relative = fraction + float(step-corner);
         const bool near_port = corner > 0 && corner < last &&
             (path[corner-1].port_berth || path[corner].port_berth || path[corner+1].port_berth);
-        if (corner>0 && corner<last && !near_port && std::abs(relative)<bend && path[corner-1].open_water &&
-            path[corner].open_water && path[corner+1].open_water) {
+        const bool smooth_water = hull >= 0 && corner > 0 && corner < last && !near_port &&
+            path[corner-1].open_water && path[corner].open_water && path[corner+1].open_water;
+        const bool smooth_land = hull < 0 && corner > 0 && corner < last && !near_port && path[corner].pass_side == 0 &&
+            !path[corner-1].open_water && !path[corner].open_water && !path[corner+1].open_water;
+        if ((smooth_water || smooth_land) && std::abs(relative)<bend) {
             // Both cut points are less than half an edge from the center.
             // Their quadratic lies entirely inside the convex visited hex.
             const Point c = path[corner].center;
@@ -39,9 +42,11 @@ std::vector<MotionSample> movement_track(std::span<const PathTile> path, int hul
             const Point b = blend(c,path[corner+1].center,bend);
             const float phase = .5f + relative/(2*bend);
             sample.at = blend(blend(a,c,phase),blend(c,b,phase),phase);
-            const float cross = (c.x-a.x)*(b.y-c.y)-(c.y-a.y)*(b.x-c.x);
-            const float length = std::hypot(c.x-a.x,c.y-a.y)*std::hypot(b.x-c.x,b.y-c.y);
-            if (length>0) sample.roll = (7.f-hull_class)*cross/length*std::sin(3.14159265f*phase);
+            if (smooth_water) {
+                const float cross = (c.x-a.x)*(b.y-c.y)-(c.y-a.y)*(b.x-c.x);
+                const float length = std::hypot(c.x-a.x,c.y-a.y)*std::hypot(b.x-c.x,b.y-c.y);
+                if (length>0) sample.roll = (7.f-hull_class)*cross/length*std::sin(3.14159265f*phase);
+            }
         }
         if (corner>0 && corner<last && path[corner].pass_side!=0 && std::abs(relative)<.35f) {
             const auto a = path[corner-1].center;

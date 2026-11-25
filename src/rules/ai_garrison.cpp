@@ -56,6 +56,41 @@ int threatened_objective(const CombatSnapshot& position, const CombatDefinitions
     const auto& site = position.tiles.at(tile);
     const int value = objective_value(site);
     if (value) return enemy_can_enter(position,definitions,tile) ? value : 0;
+    const bool holder_is_non_artillery =
+        site.unit && definitions.armies.at(site.unit->definition_index).category != ArmyCategory::artillery;
+    const bool key_city_or_port = site.construction &&
+        (site.construction->type == 3 || (site.construction->type == 0 && site.construction->level >= 3));
+    if (holder_is_non_artillery && key_city_or_port && position.city_industry && position.dynamic_battlefield &&
+        site.country && enemy_can_enter(position, definitions, tile)) {
+        const int owner = *site.country;
+        int own_mobile_units = 0, own_near_str = 0, foe_near_str = 0;
+        const int w = position.grid.width, h = position.grid.height;
+        const int tx = tile % w, ty = tile / w;
+        for (int row = std::max(0, ty - 2); row <= std::min(h - 1, ty + 2); ++row) {
+            for (int dc = -3; dc <= 3; ++dc) {
+                const int raw_col = tx + dc;
+                if (!position.grid.wrap_east_west && (raw_col < 0 || raw_col >= w)) continue;
+                const int col = ((raw_col % w) + w) % w;
+                const int nid = row * w + col;
+                if (position.grid.distance(tile, nid) > 2) continue;
+                const auto& nt = position.tiles[nid];
+                if (!nt.unit || !nt.force_country()) continue;
+                const auto& n_army = definitions.armies.at(nt.unit->definition_index);
+                if (n_army.category == ArmyCategory::fort) continue;
+                if (*nt.force_country() == owner) {
+                    if (nt.terrain_id != 1 && n_army.category != ArmyCategory::navy) {
+                        ++own_mobile_units;
+                        own_near_str += nt.unit->strength;
+                    }
+                } else if (countries_hostile(position, owner, *nt.force_country())) {
+                    foe_near_str += nt.unit->strength;
+                }
+            }
+        }
+        if (own_mobile_units <= 1 || foe_near_str >= own_near_str) {
+            return 52 + 10 * site.construction->level + (site.construction->type == 3 ? 12 : 0);
+        }
+    }
     if (!world_front || !site.country || !market_available(position,*site.country,tile,2) ||
         !enemy_can_enter(position,definitions,tile)) return 0;
     const int country = *site.country;

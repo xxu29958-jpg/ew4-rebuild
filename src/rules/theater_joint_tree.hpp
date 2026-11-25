@@ -113,4 +113,14 @@ std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, con
 bool unit_reserved_in_directives(const CombatCountrySnapshot& nation, std::uint64_t identity);
 const char* theater_reserve_status(const TheaterDirective& directive, std::uint64_t identity, int tile);
 
+// Shared Single-Belief-State imperfect-information API across National, Theater, and Tactical layers
+// (Weber, Mateas & Jhala AIIDE 2011; Uriarte & Ontanon AIIDE 2015; V3.2 §4 / L250 / L854).
+std::vector<std::uint8_t> compute_theater_visibility(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                                     int country);
+bool is_enemy_unit_known_at(const CombatSnapshot& board, int country, const std::vector<std::uint8_t>& visible,
+                            int tile);
+int query_epistemic_enemy_unit_strength(const CombatSnapshot& board, int country,
+                                        const std::vector<std::uint8_t>& visible, int tile, int current_round = -1);
+int epistemic_unobserved_site_threat(const CombatTileSnapshot& tile);
+
 } // namespace ew4::rules

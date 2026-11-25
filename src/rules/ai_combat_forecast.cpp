@@ -4,6 +4,7 @@
 #include "rules/attack_action.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/fortification_mechanics.hpp"
+#include "rules/movement.hpp"
 #include <algorithm>
 
 namespace ew4::rules {
@@ -34,12 +35,13 @@ BattleRandom forecast_draws(int index) {
 
 } // namespace
 
-// Count only a second unit of this country that can actually attack now.
-// Pick its best single follow-up, without spending its order or assuming allies
-// in another country's turn will cooperate.
+// Count ready units of this country already in firing range of `target` this turn.
+// Under dynamic_battlefield, an already-positioned second standoff battery (distance > 1) can add
+// partial crossfire without speculating on unmoved out-of-range melee units.
 int ready_support_damage(const CombatSnapshot& position, const CombatDefinitions& definitions,
                          int country, int lead, int target) {
     int strongest = 0;
+    int second_ranged = 0;
     for (int id : formation_tiles(position, country)) {
         const auto& ally = position.tiles[id].unit;
         if (id == lead || !ally || !commands_unit(position, country, id) ||
@@ -57,9 +59,18 @@ int ready_support_damage(const CombatSnapshot& position, const CombatDefinitions
             const auto hit = calculate_damage(exchange, sample, steady ? &*steady : nullptr);
             if (hit.damage_to_attacker < ally->strength) total += hit.damage_to_defender;
         }
-        strongest = std::max(strongest, total / forecast_samples);
+        const int avg = total / forecast_samples;
+        const bool standoff = position.grid.distance(id, target) > 1;
+        if (avg > strongest) {
+            if (standoff || strongest > 0) {
+                second_ranged = std::max(second_ranged, standoff ? strongest : 0);
+            }
+            strongest = avg;
+        } else if (standoff && avg > second_ranged) {
+            second_ranged = avg;
+        }
     }
-    return strongest;
+    return position.dynamic_battlefield ? (strongest + second_ranged / 3) : strongest;
 }
 
 int exchange_value(const CombatSnapshot& position, const CombatDefinitions& definitions,
@@ -122,11 +133,8 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
         if (defender.turns_isolated > 0) {
             base_score += std::min(12, 5 + 3 * defender.turns_isolated);
         }
-        const bool strongpoint_or_isolated = dst_tile.installation.has_value() ||
-                                             (dst_tile.construction && dst_tile.construction->durability < 65) ||
-                                             defender.turns_isolated > 0;
-        if (strongpoint_or_isolated && defender.morale_situation == 0 &&
-            !is_connected_trench_line(position, target)) {
+        // Napoleonic double-envelopment: opposite-hex pincer triggers morale drop & chaos across open field and cities.
+        if (defender.morale_situation == 0 && !is_connected_trench_line(position, target)) {
             const auto nbrs = position.grid.neighbors(target);
             const auto& origin = position.tiles[from];
             const auto src_country = origin.force_country();
@@ -140,7 +148,7 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
                             ? (*ot.force_country() == *src_country ||
                                countries_allied(position, *src_country, *ot.force_country()))
                             : (group_of(position, ot) == own_group);
-                        if (friendly_anvil) base_score += 9;
+                        if (friendly_anvil) base_score += 5;
                     }
                 }
                 break;
@@ -149,12 +157,33 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
         if (dst_tile.construction &&
             (army.category == ArmyCategory::artillery || army.category == ArmyCategory::navy)) {
             const int dur_before = dst_tile.construction->durability;
-            if (dur_before >= 30 && dur_before < 65) {
+            if (dur_before >= 30) {
                 auto copy = dst_tile;
                 const int avg_hit = static_cast<int>(sum_defender_damage / forecast_samples);
                 apply_city_bombardment(copy, army, avg_hit);
                 const int dur_after = copy.construction->durability;
-                if (dur_after < 30) base_score += 10;
+                if ((dur_before >= 70 && dur_after < 70) || (dur_before >= 30 && dur_after < 30)) {
+                    base_score += 12;
+                }
+            }
+        }
+        // Weapon-Target Assignment (WTA) overkill prevention: avoid wasting long-range artillery salvos on
+        // dying stragglers in open terrain when an unexhausted friendly melee unit is adjacent to finish.
+        if (army.category == ArmyCategory::artillery && army.maximum_range >= 2 &&
+            defender.strength <= 18 && !dst_tile.construction && defender.objective == 0) {
+            const auto src_country = position.tiles[from].force_country();
+            if (src_country) {
+                for (int n : position.grid.neighbors(target)) {
+                    if (n < 0 || n == from) continue;
+                    const auto& nt = position.tiles[static_cast<std::size_t>(n)];
+                    if (!nt.unit || nt.force_country() != src_country || !commands_unit(position, *src_country, n)) continue;
+                    const auto ncat = definitions.armies.at(nt.unit->definition_index).category;
+                    if ((ncat == ArmyCategory::infantry || ncat == ArmyCategory::cavalry) &&
+                        !nt.unit->attack_blocked && nt.unit->fort_cooldown <= 0 && nt.unit->morale != -3) {
+                        base_score -= 12;
+                        break;
+                    }
+                }
             }
         }
     }
@@ -201,6 +230,7 @@ static int two_shot_value(const CombatSnapshot& board, const CombatDefinitions& 
 std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const CombatSnapshot& firing_board,
                                         const CombatDefinitions& definitions, int country, int lead,
                                         int landing, int target) {
+    if (definitions.ai_ablation.breach_disabled(country)) return {};
     const auto& unit = *firing_board.tiles[landing].unit;
     const auto& army = definitions.armies.at(unit.definition_index);
     if (army.type == 13) return {}; // A rocket's second casualty is evaluated by the salvo planner.
@@ -212,35 +242,109 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
     for (int id : formation_tiles(current, country)) {
         const auto& support = current.tiles[id].unit;
         if (id == lead || !support || !commands_unit(current, country, id) ||
-            !attack_range_allows(current, definitions, id, id, target)) continue;
+            support->attack_blocked || support->fort_cooldown > 0 || support->morale == -3) continue;
         const auto& ally = definitions.armies.at(support->definition_index);
         if (ally.type == 13) continue;
-        const auto support_shot = resolve_damage_exchange(current, definitions, id, target);
+
+        int fire_from = -1;
+        bool support_moves = false;
+        if (attack_range_allows(current, definitions, id, id, target)) {
+            fire_from = id;
+        } else if (current.dynamic_battlefield && lead == landing && support->movement > 0 && ally.maximum_range >= 2 &&
+                   (ally.category == ArmyCategory::artillery || ally.category == ArmyCategory::navy) &&
+                   army.category != ArmyCategory::artillery && army.category != ArmyCategory::navy &&
+                   ((current.tiles[target].construction && current.tiles[target].construction->durability >= 70) ||
+                    (current.tiles[target].installation && current.tiles[target].installation_durability >= 70)) &&
+                   current.grid.distance(id, target) <= ally.maximum_range + 3) {
+            // Mobile Standoff Breach Sequencing (Justesen et al. IEEE CIG 2014; Churchill & Buro AIIDE 2012 [P04]):
+            // when a stationary melee vanguard faces an intact fortified wall (durability >= 70) without disrupting an
+            // active encirclement march (`lead == landing`), advance screened artillery/warships into standoff range
+            // (d >= 2) if their volley breaches the fortification tier BEFORE melee assaults.
+            const auto reach = query_movement(current, definitions, id, {country, true, -1});
+            int best_standoff_score = -100000;
+            for (int dst : reach.destinations) {
+                if (dst == id || dst == landing || current.tiles[dst].unit || current.tiles[dst].fire > 0) continue;
+                const int d = current.grid.distance(dst, target);
+                if (d < std::max(2, ally.minimum_range) || !attack_range_allows(current, definitions, id, dst, target)) {
+                    continue;
+                }
+                CombatSnapshot proj_check = current;
+                std::swap(proj_check.tiles[id].unit, proj_check.tiles[dst].unit);
+                if (!compute_tactical_forecast(proj_check, definitions, dst, target).breaches_tier) continue;
+                const int screen_sc = artillery_screen_value(current, definitions, country, dst, ally.category) - d * 2;
+                if (screen_sc > best_standoff_score) {
+                    best_standoff_score = screen_sc;
+                    fire_from = dst;
+                    support_moves = true;
+                }
+            }
+        }
+        if (fire_from < 0) continue;
+
+        CombatSnapshot support_proj;
+        const CombatSnapshot* sup_board = &current;
+        if (support_moves) {
+            support_proj = current;
+            std::swap(support_proj.tiles[id].unit, support_proj.tiles[fire_from].unit);
+            if (can_claim_territory(current, country, current.tiles[fire_from])) {
+                support_proj.tiles[fire_from].country = country;
+            }
+            set_guest_country(support_proj, id, std::nullopt);
+            set_guest_country(support_proj, fire_from, country);
+            sup_board = &support_proj;
+        }
+
+        const auto support_shot = resolve_damage_exchange(*sup_board, definitions, fire_from, target);
         const bool ally_cavalry = ally.category == ArmyCategory::cavalry;
-        const int lead_first = two_shot_value(firing_board, definitions, landing, id, target,
+        const int lead_first = two_shot_value(firing_board, definitions, landing, fire_from, target,
                                               lead_shot, unit, lead_cavalry, ally.category,
                                               support_shot, *support, ally_cavalry, defender);
-        int ally_first = two_shot_value(current, definitions, id, landing, target,
+        int ally_first = two_shot_value(*sup_board, definitions, fire_from, landing, target,
                                         support_shot, *support, ally_cavalry, army.category,
                                         lead_shot, unit, lead_cavalry, defender);
-        const bool fortified_or_walled = current.tiles[target].installation.has_value() ||
-                                         (current.tiles[target].construction &&
-                                          current.tiles[target].construction->durability < 65);
-        if (current.dynamic_battlefield && fortified_or_walled) {
-            const bool ally_siege = ally.category == ArmyCategory::artillery || ally.type == 5;
-            const bool lead_siege = army.category == ArmyCategory::artillery || army.type == 5;
-            if (ally_siege && !lead_siege) {
-                const auto forecast = compute_tactical_forecast(current, definitions, id, target);
-                if (forecast.breaches_tier) ally_first += 14;
+        if (current.dynamic_battlefield) {
+            const bool fortified_or_walled =
+                current.tiles[target].installation.has_value() || current.tiles[target].construction.has_value();
+            const auto ally_forecast = compute_tactical_forecast(*sup_board, definitions, fire_from, target);
+            const auto lead_forecast = compute_tactical_forecast(firing_board, definitions, landing, target);
+            if (fortified_or_walled) {
+                const bool ally_siege =
+                    ally.category == ArmyCategory::artillery || ally.category == ArmyCategory::navy || ally.type == 5;
+                const bool lead_siege =
+                    army.category == ArmyCategory::artillery || army.category == ArmyCategory::navy || army.type == 5;
+                if (ally_siege && !lead_siege && ally_forecast.breaches_tier) {
+                    ally_first += 16;
+                }
             }
-            // Portfolio Greedy Search role deferral: hold cavalry finisher when support softens defender into kill range.
-            if (lead_cavalry && !ally_cavalry) {
-                ally_first += 10;
+            // Multi-action siege occupation ordering (Justesen et al. / Churchill & Buro PGS):
+            // Let ranged support clear or soften a settlement/objective defender BEFORE mobile melee commits,
+            // preserving `lead`'s movement so it can march straight into the vacated city on the next AI tick.
+            const bool capturable_site =
+                current.tiles[target].construction.has_value() || current.tiles[target].objective == 1;
+            const bool ally_ranged_standoff = current.grid.distance(fire_from, target) > 1;
+            const bool lead_mobile_melee =
+                (army.category == ArmyCategory::infantry || army.category == ArmyCategory::cavalry) &&
+                current.tiles[lead].unit && current.tiles[lead].unit->movement > 0 &&
+                current.tiles[target].terrain_id != 1;
+            if (capturable_site && ally_ranged_standoff && lead_mobile_melee) {
+                if (ally_forecast.avg_dealt >= defender.strength) {
+                    ally_first += 32;
+                } else if (ally_forecast.avg_dealt + lead_forecast.avg_dealt >= defender.strength) {
+                    ally_first += 18;
+                }
+            }
+            // Portfolio Greedy Search role deferral: hold cavalry finisher across ALL dynamic_battlefield
+            // engagements when non-cavalry support softens defender into cavalry blitz kill range.
+            if (lead_cavalry && !ally_cavalry && ally_forecast.avg_dealt < defender.strength &&
+                ally_forecast.avg_dealt + lead_forecast.avg_dealt >= (defender.strength * 4) / 5) {
+                ally_first += 12;
             }
         }
         if (ally_first - lead_first > best_gain) {
             best_gain = ally_first - lead_first;
-            result = AiPlan{-1, id, target, -1, AiPlanKind::attack};
+            result = support_moves
+                         ? AiPlan{-1, id, fire_from, target, AiPlanKind::move_attack}
+                         : AiPlan{-1, id, target, -1, AiPlanKind::attack};
         }
     }
     return result;

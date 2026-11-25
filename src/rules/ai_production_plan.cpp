@@ -2,6 +2,8 @@
 #include "rules/ai_allegiance.hpp"
 #include "rules/card_action.hpp"
 #include "rules/country_turn.hpp"
+#include "rules/movement.hpp"
+#include "rules/theater_joint_tree.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -68,6 +70,7 @@ struct ProductionPlanner {
         return false;
     }
     std::optional<AiPlan> card_plan(int card, int target, bool destination = true) const {
+        if (position.city_industry && !definitions.cards.contains(card)) return std::nullopt;
         (void)definitions.cards.at(card);
         return AiPlan{card, target, target, destination ? target : -1, AiPlanKind::card};
     }
@@ -215,11 +218,23 @@ struct ProductionPlanner {
     }
     int move_out(int source) {
         const auto& origin = position.tiles.at(source);
+        const bool check_advisor_reach =
+            position.city_industry && !country().ai_controlled && position.player_sector >= 0 && !position.delegated_turn;
+        const auto legal_reach = check_advisor_reach
+                                     ? query_movement(position, definitions, source, {country_id, true, -1})
+                                     : MovementSearch{};
         std::vector<int> candidates;
         for (const int id : position.grid.neighbors(source)) {
             if (id < 0) continue;
             const auto& tile = position.tiles.at(id);
             if (!tile.active || tile.unit) continue;
+            if (check_advisor_reach) {
+                if (tile.fire > 0) continue;
+                if (std::find(legal_reach.destinations.begin(), legal_reach.destinations.end(), id) ==
+                    legal_reach.destinations.end()) {
+                    continue;
+                }
+            }
             if (origin.terrain_id == 1 ? tile.terrain_id != 1 : (!origin.unit->transported && tile.terrain_id == 1)) continue;
             if (allied(source, id) && origin.country != tile.country && tile.construction) continue;
             candidates.push_back(id);
@@ -256,7 +271,22 @@ struct ProductionPlanner {
     std::optional<AiPlan> recruitment(bool navy) {
         const bool scoped = position.city_industry || position.player_sector >= 0;
         const int consumption = country_food_consumption(position, definitions, country_id);
-        const int balance = country_income(position, definitions, country_id).food - consumption;
+        const int food_inc = country_income(position, definitions, country_id).food;
+        const int balance = food_inc - consumption;
+        if (position.city_industry && consumption + 4 > food_inc) {
+            int city_markets = 0;
+            int port_markets = 0;
+            for (int tid : country().territory_order) {
+                const auto& c = position.tiles.at(tid).construction;
+                if (!position.tiles.at(tid).active || !c || c->facility != 1) continue;
+                if (c->type == 0) ++city_markets;
+                else ++port_markets;
+            }
+            const bool has_market = (city_markets + port_markets) > 0;
+            const int sustainable_import_cap = std::min(160, city_markets * 80 + port_markets * 48);
+            if (!has_market && (food_inc > 0 || country().resources.food < 3 * std::max(1, consumption))) return {};
+            if (has_market && consumption + 4 > food_inc + sustainable_import_cap) return {};
+        }
         const int base = balance > 39 ? 2 : balance >= 0 ? 1 : balance >= -40 ? -1 : -2;
         int reserve = country().resources.food;
         if (reserve < consumption) reserve = 0;
@@ -271,7 +301,7 @@ struct ProductionPlanner {
             if (!tile.construction || (navy ? tile.construction->type != 3 : tile.construction->type < 0 || tile.construction->type > 2)) continue;
             if (scoped && !commands_site(position, country_id, id)) continue;
             if (tile.unit) {
-                if (position.delegated_turn) continue;
+                if (position.delegated_turn && !commands_unit(position, country_id, id)) continue;
                 const auto& unit = *tile.unit;
                 if (unit.movement <= 0 || unit.morale == -3 || unit.behavior == 3) continue;
                 move = move_out(id);

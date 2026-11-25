@@ -711,6 +711,41 @@ void test_autonomous_ai_diplomacy_and_sovereignty() {
         }
     }
     expect(ai_truce_signed, "Expected overextended AI to negotiate AI-vs-AI exhaustion truce");
+
+    // Verify expedition/reserve FrontOrder hygiene on war->truce transition + multilateral sanctioning trust penalty.
+    auto san = make_diplomacy_state();
+    add_city(san, 0, 2 + 1 * 24, 3, 1, 1);
+    add_city(san, 1, 11 + 1 * 24, 2, -1, 1);
+    add_city(san, 2, 20 + 1 * 24, 2, -1, 1);
+    add_unit(san, 0, 3 + 1 * 24, 0, 150, 1);
+    add_unit(san, 0, 4 + 1 * 24, 1, 140, 1);
+    add_unit(san, 1, 12 + 1 * 24, 0, 130, 1);
+    add_unit(san, 2, 21 + 1 * 24, 0, 130, 2);
+    san.strategy_random.seed(1805);
+    initialize_theater_diplomacy(san.position, defs, san.battle, san.strategy_random);
+    apply_diplomatic_change(san.position, defs, &san.ai, 0, 1, DiplomaticStatus::war, 2, "test_setup_war", 0);
+    auto& f0 = san.position.countries.at(0).front;
+    f0.mission = FrontMission::advance;
+    f0.target = 11 + 1 * 24;
+    f0.sector = 1;
+    f0.issued_round = f0.reviewed_round = 2;
+    f0.expedition_ship = san.position.tiles[3 + 1 * 24].unit->identity;
+    f0.expedition_transport = san.position.tiles[4 + 1 * 24].unit->identity;
+    apply_diplomatic_change(san.position, defs, &san.ai, 0, 1, DiplomaticStatus::truce, 3, "exhaustion_truce", 8);
+    expect(f0.target == -1 && f0.expedition_ship == 0 && f0.expedition_transport == 0 && f0.reserve_unit == 0,
+           "War->truce transition must atomically zero expedition_ship/expedition_transport/reserve_unit");
+    san.battle.round = 3;
+    persistence::validate_game_state(san, defs);
+
+    // Multilateral sanctioning: country 1 and country 2 are allied; country 0 is neutral to both.
+    apply_diplomatic_change(san.position, defs, &san.ai, 1, 2, DiplomaticStatus::allied, 4, "test_ally", 0);
+    apply_diplomatic_change(san.position, defs, &san.ai, 0, 1, DiplomaticStatus::neutral, 4, "test_neutral", 0);
+    apply_diplomatic_change(san.position, defs, &san.ai, 0, 2, DiplomaticStatus::neutral, 4, "test_neutral", 0);
+    const int trust_before = san.position.diplomacy.at(make_diplomatic_key(0, 1)).trust;
+    apply_diplomatic_change(san.position, defs, &san.ai, 0, 2, DiplomaticStatus::war, 5, "autonomous_war_declaration", 0);
+    const int trust_after = san.position.diplomacy.at(make_diplomatic_key(0, 1)).trust;
+    expect(trust_after <= trust_before - 16,
+           "Opportunistic autonomous war declaration against 2 must trigger multilateral sanctioning trust drop from ally 1");
 }
 } // namespace
 

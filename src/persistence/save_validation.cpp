@@ -388,12 +388,34 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         if (p.player_sector >= 0) {
             require_save_state(computer_turn(p,command.country), "Pending AI command during direct command");
             if (p.delegated_turn) {
-                const bool formation_order = command.kind == AiCommandKind::move || command.kind == AiCommandKind::attack ||
-                    command.kind == AiCommandKind::steady_attack;
-                const bool site_repair = command.kind == AiCommandKind::repair && p.dynamic_battlefield &&
-                    commands_site(p, command.country, command.target);
-                require_save_state((formation_order && commands_unit(p,command.country,command.source)) || site_repair,
-                    "Pending order outside delegated formation command");
+                bool authorized = false;
+                switch (command.kind) {
+                case AiCommandKind::move:
+                case AiCommandKind::attack:
+                case AiCommandKind::steady_attack:
+                case AiCommandKind::dispatch:
+                case AiCommandKind::commander:
+                    authorized = commands_unit(p, command.country, command.source);
+                    break;
+                case AiCommandKind::card:
+                    if (definitions.cards.contains(command.card)) {
+                        const auto &cdef = definitions.cards.at(command.card);
+                        const bool site_order =
+                            cdef.kind == CardKind::recruit || cdef.kind == CardKind::fortress || command.card == 44;
+                        authorized = site_order ? commands_site(p, command.country, command.target)
+                                                : commands_unit(p, command.country, command.source);
+                    }
+                    break;
+                case AiCommandKind::reform:
+                case AiCommandKind::trade:
+                case AiCommandKind::manufacture:
+                    authorized = commands_site(p, command.country, command.target);
+                    break;
+                case AiCommandKind::repair:
+                    authorized = p.dynamic_battlefield && commands_site(p, command.country, command.target);
+                    break;
+                }
+                require_save_state(authorized, "Pending order outside delegated formation command");
             }
         }
     }

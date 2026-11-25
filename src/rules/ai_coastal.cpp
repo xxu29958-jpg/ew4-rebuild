@@ -1,6 +1,8 @@
 #include "rules/ai_coastal.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_garrison.hpp"
+#include "rules/country_turn.hpp"
+#include "rules/theater_joint_tree.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -27,12 +29,16 @@ int landing_objective(const CombatSnapshot& board, int country, int convoy, cons
             if (x < 0 || x >= width) continue;
             const int id = y*width+x;
             const auto& site = board.tiles[id];
-            if (!site.active || !site.construction || site.construction->type != 0 ||
+            const bool valid_type = site.construction &&
+                (board.city_industry ? (site.construction->type >= 0 && site.construction->type <= 2)
+                                     : (site.construction->type == 0));
+            if (!site.active || !valid_type ||
                 !tile_hostile_to(board, country, site) || !has_coast(board,id)) continue;
             const int distance = board.grid.distance(convoy,id);
             if (distance > radius) continue;
+            const int city_pref = (board.city_industry && site.construction->type == 0) ? 6 : 0;
             const int value = (front.target == id ? 55 : 0) + (site.objective == 1 ? 18 : 0)
-                + (site.construction->capital_id >= 0 ? 8 : 0) + 2*site.construction->level - 5*distance;
+                + (site.construction->capital_id >= 0 ? 8 : 0) + city_pref + 2*site.construction->level - 5*distance;
             if (value > best_value) { best_value = value; best = id; }
         }
     }
@@ -52,16 +58,27 @@ void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinit
     const auto& objective = board.tiles[next.target];
     const bool sea_target = objective.terrain_id == 1;
     const bool continuing = previous.target == next.target && (previous.expedition_transport || previous.expedition_ship);
+    const int min_approach = board.city_industry ? 10 : 22;
     if (sea_target) {
         if (!targets_hostile_fleet(board,country,next)) return;
-    } else if ((next.approach <= 22 && !continuing) || !has_coast(board,next.target)) {
+        if (board.city_industry &&
+            !is_enemy_unit_known_at(board, country, compute_theater_visibility(board, defs, country), next.target)) {
+            return;
+        }
+    } else if ((next.approach <= min_approach && !continuing) || !has_coast(board,next.target)) {
         return;
     }
+    const auto& nation = board.countries.at(country);
+    const bool protect_human_sector = board.city_industry && !nation.ai_controlled && board.player_sector >= 0;
     int ship_cost = std::numeric_limits<int>::max(), transport_cost = ship_cost;
     for (int id : formation_tiles(board, country)) {
         const auto& site = board.tiles[id];
         if (!site.unit) continue;
         const auto& unit = *site.unit;
+        if (protect_human_sector) {
+            const int unit_sec = unit.command_sector >= 0 ? unit.command_sector : site_sector(board, id);
+            if (unit_sec == board.player_sector) continue;
+        }
         const auto category = defs.armies.at(unit.definition_index).category;
         const bool ship = category == ArmyCategory::navy;
         if ((!ship && (sea_target || !unit.transported)) || category == ArmyCategory::fort || unit.identity == 0 ||
@@ -90,7 +107,10 @@ std::optional<CoastalAssignment> coastal_assignment(
     const auto& nation = board.countries.at(country);
     const bool expedition = unit.identity && unit.identity == (ship ? front.expedition_ship : front.expedition_transport);
     int target = front.target;
-    if (!ship && origin.terrain_id == 1 && front.expedition_ship && targets_hostile_fleet(board,country,front)) {
+    const auto visible =
+        board.city_industry ? compute_theater_visibility(board, defs, country) : std::vector<std::uint8_t>{};
+    if (!ship && origin.terrain_id == 1 && front.expedition_ship && targets_hostile_fleet(board,country,front) &&
+        (!board.city_industry || is_enemy_unit_known_at(board, country, visible, target))) {
         // A troop transport approaching the same ship can occupy the only
         // tile from which its escort could fire. Stage just beyond the enemy
         // ship's reach, or disembark if a legal shore tile is available.
@@ -125,7 +145,8 @@ std::optional<CoastalAssignment> coastal_assignment(
     }
     // A ship holds a firing tile while the other unit moves ashore. The
     // occupying unit can enter the city itself after the garrison is gone.
-    const bool occupied = board.tiles[target].unit.has_value();
+    const bool target_unit_known = !board.city_industry || is_enemy_unit_known_at(board, country, visible, target);
+    const bool occupied = target_unit_known && board.tiles[target].unit.has_value();
     const auto on_station = [&](int id) {
         const int range = board.grid.distance(id,target);
         const bool in_range = range >= army.minimum_range && range <= army.maximum_range;

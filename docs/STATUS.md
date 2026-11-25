@@ -1,5 +1,26 @@
 # 当前状态
 
+## 2026-11-26 V3.3 游戏 AI 顶会算法全栈精炼（Iteration 5–7）、全球 120 回合无混杂实证与 Android R121 跨三洲验收
+
+在 `feature/v33-game-ai-topconf-excellence` 围绕同行评审五维核心指标完成 Iteration 5–7 深度研发、全量回归门禁、无混杂实验闭环与 `emulator-5608` 实机验收（**物理实机尚未实测**，Android 运行验证覆盖 `emulator-5608` x86_64；`com.easytech.ew4` 未触碰；`world1805-v3.btl` SHA-256 保持 `841e96a806c2515f87aa566b6a4808c9cbaa835585edf422257b08e24e178035` 不变；所有实验数据与签名包存放于 `D:/Codex-EW4/20261110/v33-algo-excellence/`）。详见 [论文驱动设计 V2.7 第五节](PAPER-DRIVEN-DESIGN-V27.md#五v33-iteration-57顶会同行评审五维深度攻坚与无混杂因果验证2026-11-26)。
+
+- **核心算法与边界修复（Iter 5–7）**：
+  - **四层单信念有限视野（0% 全知泄漏）**：统一国家外交（[theater_diplomacy.cpp](../src/rules/theater_diplomacy.cpp)）、国家联合树（[theater_joint_tree.cpp](../src/rules/theater_joint_tree.cpp)）、战区前沿/募兵（[ai_front.cpp](../src/rules/ai_front.cpp)）与单位战略/战术（[ai_strategy.cpp](../src/rules/ai_strategy.cpp)、[ai_engagement.cpp](../src/rules/ai_engagement.cpp)）共享单一 `compute_theater_visibility` 侦察视野、`observed_contacts` 接触记忆及未知城防先验 `epistemic_unobserved_site_threat`；`fog-audit-world` 跨 R1/R21/R121 × 12 国共 `36` 组（扰动 `2,172` 个隐藏敌军）全部 **`0` 泄漏**。
+  - **海陆分域多目标 3-Ply 极小极大与 `COA 5` 预备队保留**：在 [theater_joint_tree.cpp](../src/rules/theater_joint_tree.cpp) 新增 `SectorActor`（每战区 `4` 陆 + `2` 海可见敌军与未投入预备队）与 `land_enemy_strength` 海陆兵力分离，修复沿海敌舰致盲内陆 Ply-2 反应与虚增内陆攻城伤害的物理失真；修复 `deepen_candidate_adversarial` 中 `worst_final_eval` 初值漏洞（`post_action_eval -> INT_MAX`）并上限约束 `counter_mitigation_bonus <= adversary_penalty`，彻底激活 Ply-3 `counter_reinforce`；修复 `COA 5` 刷新已占领目标时置空 `assigned_reserves` 的缺陷并使用迷雾安全 `is_target_known_non_hostile`。
+  - **单国非对称消融控制与固定交战方展开工具**：在 [combat_inputs.hpp](../src/rules/combat_inputs.hpp) 新增 `AiResearchAblation::only_country`（配合 [duel_record.hpp](../tools/duel_record.hpp) 的 `seat-ablate-*=<seat>`），在保持其余 `31` 国对手、价格、属性、经济与 RNG 100% 恒定的条件下独立测算单国算法因果净贡献；在 [playthrough.cpp](../tools/playthrough.cpp) 的 `joint-rollout-eval` 固定初态敌对集合 $E_0$ 消除第三方外交跳变噪声。
+- **主机全量门禁与 10/10 战区回归**：
+  - `cmake -P cmake/CheckSourceDependencies.cmake` 通过；MSVC `/W4 /WX` 全 68 目标 0 警告；CTest **`95/95` 100% 通过**（`97.64s`，含新增第 11 项海陆分域 Ply-2/3 与 `only_country` 隔离单元测试 [theater_joint_tree_test.cpp](../tests/theater_joint_tree_test.cpp)）；全部 **`10/10` Python 战区回归套件通过**（`244.6s`，含 `theater_danube_depth.py` 乌尔姆 R3 `131/219` / 预备队 `26` R3 歼灭敌炮 `62 -> 0`、`12/12` §11.3 场景与 `32/32` 实时开局）。
+- **五维顶会级实验数据（`D:/Codex-EW4/20261110/v33-algo-excellence/r7-research/`）**：
+  - **5 回合固定交战方展开校准（19 多 COA 实盘态）**：总收益 `calibrated (-189.74) > ply1 (-197.74) > legacy (-199.16)`，纯己方军事收益 `calibrated (+20.42) > legacy (+13.42) > ply1 (+7.68)`（较 Ply-1 贪心提升 `+166%`），平均遗憾 `130.37 < 138.37 < 139.79`；奥地利 `R21_04_c02` 经 Ply-2/3 翻转达 0 遗憾精确最优（$\rho = +0.6108$）、`R21_00_c02` 达 $\rho = +0.8909$。
+  - **47 状态（303 COA）Sequential Halving 预算曲线与 Ply-2/3 活性**：`'uncontested'` 由 `69.6%` 降至 **`48.51%`**，对抗分差覆盖率翻倍（`9 -> 18/47`），Ply-2/3 翻转率提升 `4.0×`（`2.13% -> 8.51%`），`counter_reinforce` 从 `0` 激活至 **`13`**，4 类 Ply-3 反制全面生效（`counter_reinforce 13` / `depth_fallback 14` / `restore_link 9` / `counter_push 3`）；默认 `96` 节点预算（均值 `29.53` 节点）达 **`97.87%`** 一致率、均值遗憾 **`0.19`**。
+  - **单国非对称 8 种子配对消融（$N = 24$ 组，法/英/奥 × 种子 `1805..1812` × 20 回合，31 对手恒定）**：`standard` 在汇总城池（`24.04`）与兵力（`2,524.2`）全面领先全部消融组——相对去联合树城池 **`+4.333`**（$p=0.00564$）、兵力 **`+852.4`**（$p=0.00102$）、夺城 **`+4.333`**（$p=0.00028$）；相对旧估值三强城池（`+0.50/+0.75/+1.88`）与兵力同步提升、汇总兵力 **`+263.5`**（$p=0.04550$）；相对去兵种协同三强 K/D 全面领先（`1.11 vs 0.94`、`0.97 vs 0.87`、`0.42 vs 0.28`）、汇总城池 **`+1.417`**、兵力 **`+374.8`**、击杀 **`+3.250`**（`16胜6负`），奥地利单独保城 `+3.88`、存活兵力 `+133%`。
+  - **历史骰子 36 回合存活（10 种子 `1805..1814` × 32 国）**：`R36` 时开局方针熵保持 **`1.599 bits`**（`32/32` 国多样），活跃主攻战区熵升至 **`0.836 bits`**（`24/32` 国），作战目标熵达 **`2.336 bits`**（`31/32` 国）。
+  - **全球 32 国×20 回合 + 10 强×120 回合长局 + 三 RNG 回放 + 延迟剖析**：32 国×20R **`32/32` 零失败**；10 强×120R 中奥地利 AI 存活 **`8/9` (`88.9%`)** 且全呈现主动防御→重组→反攻相图（如 `06-1805` 19→32 城 / 17 夺城、`11-1805` R35 18→25 城且 R81–R120 持续夺城，最长停滞仅 4 回合），大清 R121 56 城 / 69 部队 / 粮食 1384，西班牙 31 城 / 45 部队 / 29 夺城；`01-1805` 完整 120 回合 **`277,936` 步** 与 `02-1805` **`44,551` 步** 通过 `replay-observation` 全状态与三 RNG 一致校验；`profile-world` 在 R1（169 单位）`theater_joint_tree` p50 `2.83 ms` / p95 `4.60 ms`，R121 峰值 `1,003` 单位下 p50 `10.02 ms` / p95 `17.10 ms`、`country_decision` p50 `0.11 ms`。
+- **双 ABI Android APK 与 `emulator-5608` R121 跨三洲实机验收**：
+  - Clang `-Wall -Wextra -Wpedantic -Werror` 双 ABI（`x86_64` + `arm64-v8a`）签名开发包 `D:\Codex-EW4\20261110\v33-algo-excellence\apk-r7\ew4-independent-dev.apk`（SHA-256 `ef48fc5b26105d847257607a35051a81ced5f76dfe976fe57ab54691c2ce6a8b`）。
+  - 官方 `tests/android_global_theater.py` 全项通过（达武 `6362 -> 6361` 实操行军与宿主三 RNG 逐比特一致，R2 冷重启逐字段一致，战报 0 原始格号）。
+  - 跨三洲 4 强（西欧西班牙 `03-1805`、东欧俄国 `04-1805`、东亚大清 `11-1805`、北美美国 `08-1805`）第 121 回合实机验收全部通过：西班牙 R121 实时触屏行军（`13474 -> 13475`）同时通过宿主 `compare-world-command` 三 RNG 一致性与冷重启 `compare-world-saves` 一致性校验；4 国战报零原始格号泄漏，`dumpsys meminfo` `TOTAL PSS = 315,297 KiB`，`logcat` 零崩溃，原有 `307` 个用户存档槽完整保留（`baseline 307 -> final 307`）。
+
 ## 2026-11-24 V3.2 战区协同、主权与全球统一
 
 本轮游戏和验收源码为 `4fa5d0e55f7924e68c33a271de293487ad8815a6`。安卓开发包、构建收据、对照脚本、首尾存档、完整命令和模拟器截图存放在 `D:/Codex-EW4/20261110/v32-sovereignty-20261123`。[合同](THEATER-COMMAND-V3.2.md) · [Owner 两项裁决](DECISIONS.md#d023) · [验证记录](../evidence/baseline/v32-sovereign-campaign-validation.json)

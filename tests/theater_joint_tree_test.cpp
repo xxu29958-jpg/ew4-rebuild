@@ -1,5 +1,10 @@
 #include "persistence/game_save.hpp"
 #include "persistence/save_validation.hpp"
+#include "rules/ai_engagement.hpp"
+#include "rules/ai_front.hpp"
+#include "rules/ai_plan.hpp"
+#include "rules/ai_strategy.hpp"
+#include "rules/theater_diplomacy.hpp"
 #include "rules/theater_joint_tree.hpp"
 
 #include <algorithm>
@@ -25,6 +30,12 @@ CombatDefinitions make_defs() {
     d.terrain_type_by_id[0] = 0;
     d.terrain_penalties[0] = {0, 0, 0};
     d.terrain_movement[0] = 2;
+    d.construction_avoid[0] = {10, 15, 20, 25, 30, 35};
+    d.construction_avoid[3] = {5, 10, 15};
+    d.construction_maximum_level[0] = 6;
+    d.construction_maximum_level[3] = 3;
+    d.construction_recruits[0] = {{{0, 0}}, {{0, 0}}, {{0, 0}}, {{0, 0}}, {{0, 0}}, {{0, 0}}};
+    d.construction_recruits[3] = {{}, {}, {}};
     d.construction_income[0] = {{20, 4, 0}, {30, 8, 0}, {45, 12, 0}, {60, 16, 0}, {75, 20, 0}, {90, 24, 0}};
     d.construction_income[3] = {{15, 5, 0}, {25, 10, 0}, {35, 15, 0}};
     d.capital_tax[0] = 40;
@@ -437,6 +448,291 @@ void test_reconnaissance_fog_of_war_and_uncertainty(const CombatDefinitions& def
            "Reobserving an empty tile must invalidate its old sighting");
 }
 
+void test_v33_tertiary_initiative_and_coastal_expedition_binding(const CombatDefinitions& base_defs) {
+    auto defs = base_defs;
+    // Index 2: warship (ArmyCategory::navy)
+    defs.armies.push_back({14, ArmyCategory::navy, 0, 42, 48, 2, 1, 2, 200, 10, 5});
+    defs.terrain_type_by_id[1] = 1;
+    defs.terrain_penalties[1] = {0, 0, 0};
+    defs.terrain_movement[1] = 2;
+
+    // 1. Multi-theater (3 active AI sectors: 0, 1, 2) local offensive initiative on separated tertiary sector
+    auto tri = make_multi_theater_state(true);
+    // Separate sector 2 across a sea channel (cols 16..18) so primary/secondary cannot strip sector 2's land corps!
+    for (int r = 0; r < 4; ++r) {
+        for (int c = 16; c <= 18; ++c) {
+            tri.position.tiles[r * 24 + c].terrain_id = 1;
+        }
+    }
+    place_city(tri, 0, 26, 4, 0, 1);  // primary Sector 0 capital (objective = 1)
+    place_city(tri, 0, 35, 3, -1, 1); // secondary Sector 1 city (objective = 1)
+    place_city(tri, 0, 44, 2, -1, 0); // tertiary/colonial Sector 2 city (col 20, row 1)
+    place_unit(tri, 0, 27, 1, 210, 0);
+    place_unit(tri, 0, 36, 1, 200, 1);
+    place_unit(tri, 0, 45, 0, 180, 2); // strong unthreatened colonial infantry force in sector 2 (col 21, row 1)
+    place_city(tri, 1, 29, 3, -1, 1);
+    place_city(tri, 1, 38, 3, -1, 1);
+    place_city(tri, 1, 47, 2, -1, 0);  // local enemy target in sector 2 (col 23, row 1, dist 2 from 45)
+
+    const auto tri_trace = apply_theater_joint_plan(tri.position, defs, tri.battle, 0);
+    expect(!tri_trace.fell_back_to_local && tri_trace.chosen() != nullptr,
+           "3-sector AI nation must select a feasible joint COA");
+    const auto& dirs = tri.position.countries.at(0).theater_directives;
+    expect(dirs.size() == 3, "All 3 AI sectors must receive directives");
+    expect(dirs.at(0).mission == FrontMission::advance &&
+               dirs.at(2).mission == FrontMission::advance && dirs.at(2).target == 47,
+           "Unthreatened tertiary/colonial sector with organic superiority must advance on local objective instead of freezing in defend");
+
+    // 2. Coastal fleet directive_front_order & overseas expedition binding + save validation
+    auto sea = make_multi_theater_state(true);
+    // Convert middle channel columns 6..18 on rows 0..3 into sea (terrain_id = 1)
+    for (int r = 0; r < 4; ++r) {
+        for (int c = 6; c <= 18; ++c) {
+            sea.position.tiles[r * 24 + c].terrain_id = 1;
+        }
+    }
+    place_city(sea, 0, 26, 4, 0, 0);          // homeland inland capital (col 2, row 1)
+    place_city(sea, 1, 19 + 1 * 24, 3, -1, 2); // hostile coastal city at col 19, row 1 (adjacent to sea col 18!)
+    const int coastal_target = 19 + 1 * 24;
+    const auto ship_id = place_unit(sea, 0, 17 + 1 * 24, 2, 200, 2); // warship on sea col 17, row 1 (dist 2 to target)
+    const auto trans_id = place_unit(sea, 0, 16 + 1 * 24, 0, 160, 2); // embarked infantry on sea col 16, row 1
+    sea.position.tiles[16 + 1 * 24].unit->transported = true;
+
+    (void)apply_theater_joint_plan(sea.position, defs, sea.battle, 0);
+    const auto& front = sea.position.countries.at(0).front;
+    expect(front.mission == FrontMission::advance && front.target == coastal_target,
+           "Overseas coastal city must become primary advance target");
+    expect(front.expedition_ship == ship_id && front.expedition_transport == trans_id,
+           "apply_theater_joint_plan must bind expedition_ship and expedition_transport for overseas coastal objective");
+
+    const auto ship_order = directive_front_order(sea.position, defs, 0, *sea.position.tiles[17 + 1 * 24].unit);
+    expect(ship_order.has_value() && ship_order->target == coastal_target &&
+               ship_order->expedition_ship == ship_id,
+           "directive_front_order must route warship to coastal target with expedition binding intact");
+
+    // Verify inland target returns nullopt for non-expedition warship
+    sea.position.countries.at(0).front.expedition_ship = 0;
+    sea.position.countries.at(0).theater_directives.at(2).target = 26; // inland tile (no adjacent sea)
+    const auto inland_ship_order = directive_front_order(sea.position, defs, 0, *sea.position.tiles[17 + 1 * 24].unit);
+    expect(!inland_ship_order.has_value(), "Non-expedition warship must decline purely inland theater directive");
+
+    // Restore valid expedition state and verify full save/load validation
+    sea.position.countries.at(0).theater_directives.at(2).target = coastal_target;
+    sea.position.countries.at(0).front.expedition_ship = ship_id;
+    const auto saved = encode_game_save(sea, 5, defs);
+    const auto restored = decode_game_save(saved, sea.content_id, defs);
+    expect(restored.state.position.countries.at(0).front.expedition_ship == ship_id &&
+               restored.state.position.countries.at(0).front.expedition_transport == trans_id,
+           "Joint-tree overseas expedition bindings must roundtrip cleanly through game_save & save_validation");
+}
+
+void test_v33_sequential_halving_root_budget(const CombatDefinitions& defs) {
+    auto s = make_multi_theater_state(true);
+    place_city(s, 0, 10 + 1 * 24, 4, 0, 1);
+    place_city(s, 0, 20 + 1 * 24, 3, -1, 2);
+    place_city(s, 1, 13 + 1 * 24, 3, -1, 1);
+    place_city(s, 1, 22 + 1 * 24, 3, -1, 2);
+    place_unit(s, 0, 9 + 1 * 24, 0, 170, 1);
+    place_unit(s, 0, 11 + 1 * 24, 1, 160, 1);
+    place_unit(s, 0, 19 + 1 * 24, 0, 170, 2);
+    place_unit(s, 0, 18 + 1 * 24, 1, 155, 2);
+    place_unit(s, 1, 12 + 1 * 24, 0, 150, 1);
+    place_unit(s, 1, 21 + 1 * 24, 0, 160, 2);
+
+    JointSearchConfig tight{};
+    tight.max_node_budget = 10;
+    const auto sh_trace = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, tight);
+    expect(sh_trace.nodes_evaluated <= tight.max_node_budget && !sh_trace.fell_back_to_local,
+           "Sequential Halving must stay strictly within tight node budget (10) without falling back");
+    int screened_cnt = 0;
+    int deepened_cnt = 0;
+    for (const auto& c : sh_trace.candidates) {
+        if (!c.feasible) continue;
+        if (c.base_score != 0) ++screened_cnt;
+        if (c.counteraction_kind != "ply1_screened" && !c.counteraction_kind.empty()) ++deepened_cnt;
+    }
+    expect(screened_cnt >= 5 && deepened_cnt >= 1 && deepened_cnt <= screened_cnt,
+           "Phase-1 screening must evaluate >=5 COAs while Phase-2 halving concentrates adversarial lookahead on top survivors");
+
+    JointSearchConfig default_cfg{};
+    JointSearchConfig oracle_cfg{};
+    oracle_cfg.max_node_budget = 768;
+    const auto def_trace = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, default_cfg);
+    const auto ora_trace = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, oracle_cfg);
+    expect(def_trace.chosen_candidate_id == ora_trace.chosen_candidate_id,
+           "Default 96-node Sequential Halving must select the exact same root COA as 768-node oracle");
+}
+
+void test_v33_r5_cross_layer_fog_stall_rotation_and_historical_dice(const CombatDefinitions& defs) {
+    // 1. 4-Layer Single-Belief-State Fog Invariance (National Diplomacy + Joint Tree + Theater Front + Unit Strategy):
+    auto s = make_multi_theater_state(true);
+    s.battle.round = 6;
+    initialize_theater_diplomacy(s.position, defs, s.battle, s.strategy_random);
+    place_city(s, 0, 26, 4, 0, 1);  // Sector 0 friendly capital (col 2, row 1)
+    place_unit(s, 0, 27, 0, 180, 0); // Friendly infantry at col 3, row 1 (recon radius 4 -> sees up to col 7)
+    place_city(s, 1, 44, 3, -1, 0); // Unobserved enemy city at col 20, row 1 (dist 17 > 4!)
+    place_unit(s, 1, 44, 0, 290, 2); // Hidden garrison on unobserved city!
+    place_unit(s, 1, 46, 1, 300, 2); // Hidden open-field cavalry deep in fog (col 22, row 1)!
+
+    expect(epistemic_unobserved_site_threat(s.position.tiles[44]) > 0,
+           "Unobserved hostile settlement must carry non-zero epistemic garrison prior (V3.2 L250)");
+
+    auto alt = s;
+    alt.position.tiles[44].unit->strength = 1; // Mutate hidden garrison 290 -> 1 HP!
+    alt.position.tiles[46].unit.reset();       // Erase hidden open-field cavalry!
+
+    // Layer 1a: National Diplomacy
+    auto d1 = s, d2 = alt;
+    auto sr1 = d1.strategy_random, sr2 = d2.strategy_random;
+    evaluate_theater_diplomacy(d1.position, defs, d1.battle, 0, &sr1, nullptr);
+    evaluate_theater_diplomacy(d2.position, defs, d2.battle, 0, &sr2, nullptr);
+    expect(d1.position.diplomacy == d2.position.diplomacy &&
+               d1.position.diplomatic_events == d2.position.diplomatic_events,
+           "National diplomacy must be invariant to unobserved enemy troop mutations");
+
+    // Layer 1b: National Joint Tree
+    const auto jt1 = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
+    const auto jt2 = evaluate_theater_joint_tree(alt.position, defs, alt.battle, 0);
+    expect(jt1.summaries == jt2.summaries && jt1.candidates == jt2.candidates &&
+               jt1.chosen_candidate_id == jt2.chosen_candidate_id,
+           "Joint tree must be invariant to unobserved enemy troop mutations while retaining city geography");
+
+    // Layer 2: Theater Front
+    auto f1 = s, f2 = alt;
+    review_front(f1.position, defs, f1.battle, 0);
+    review_front(f2.position, defs, f2.battle, 0);
+    expect(f1.position.countries.at(0).front == f2.position.countries.at(0).front,
+           "Theater review_front must be invariant to unobserved enemy troop mutations");
+
+    // Layer 3: Tactical & Strategic Unit Planner
+    auto pr1 = s.platform_random, pr2 = alt.platform_random;
+    const auto strat1 = query_ai_strategic_candidates(f1.position, defs, 0, 27, f1.bounds, AiStrategyContext{0, 0, 0, true}, pr1);
+    const auto strat2 = query_ai_strategic_candidates(f2.position, defs, 0, 27, f2.bounds, AiStrategyContext{0, 0, 0, true}, pr2);
+    const AiUnitRequest req{27, {AiCategory::tactical_move, AiCategory::attack, AiCategory::wait}};
+    const auto eng1 = plan_ai_engagement(f1.position, defs, 0, f1.bounds, req, &f1.position.countries.at(0).front);
+    const auto eng2 = plan_ai_engagement(f2.position, defs, 0, f2.bounds, req, &f2.position.countries.at(0).front);
+    expect(strat1 == strat2 && eng1 == eng2,
+           "Unit strategic & tactical planners must be invariant to unobserved enemy troop mutations");
+
+    // 2. Culminating-Point Stall Decay & Axis Rotation:
+    // Sector 1 has two enemy cities: tile 36 (slightly higher raw level 3, stalled since round 1!) vs tile 38 (level 2).
+    auto rot = make_multi_theater_state(true);
+    rot.battle.round = 10;
+    place_city(rot, 0, 34, 4, 0, 1);
+    place_unit(rot, 0, 35, 1, 220, 1);
+    place_city(rot, 1, 37, 3, -1, 0); // Choked target A (dist 2, level 3)
+    place_city(rot, 1, 13 + 0 * 24, 2, -1, 0); // Flanking target B (col 13, row 0, dist 2, level 2)
+    rot.position.countries.at(0).theater_directives[1] =
+        TheaterDirective{1, FrontMission::advance, 37, 95, {40, 15, 0}, 1, 9, {}}; // Committed at R1 (9 rounds stalled!)
+    const auto rot_trace = apply_theater_joint_plan(rot.position, defs, rot.battle, 0);
+    expect(!rot_trace.fell_back_to_local && rot.position.countries.at(0).theater_directives.at(1).target == 13,
+           "Stalled offensive (>=4 rounds without capture) must decay choked objective and rotate axis to flanking city");
+
+    // 3. Bounded-Floor Historical Dice Survival + Capital-Siege Override:
+    auto doc = make_multi_theater_state(true);
+    place_city(doc, 0, 34, 3, -1, 0); // Sector 1 continental city
+    place_city(doc, 0, 44, 3, -1, 0); // Sector 2 secondary theater city
+    place_unit(doc, 0, 35, 1, 180, 1);
+    place_unit(doc, 0, 43, 1, 175, 2);
+    place_city(doc, 1, 37, 2, -1, 0); // Sector 1 target (slightly closer -> primary by 2 pts)
+    place_city(doc, 1, 47, 2, -1, 0); // Sector 2 target
+
+    auto bias1 = doc;
+    bias1.position.countries.at(0).opening_doctrine = OpeningDoctrine::continental_push;
+    bias1.position.countries.at(0).strategic_bias_sector = 1;
+    auto bias2 = doc;
+    bias2.position.countries.at(0).opening_doctrine = OpeningDoctrine::continental_push;
+    bias2.position.countries.at(0).strategic_bias_sector = 2;
+
+    (void)apply_theater_joint_plan(bias1.position, defs, bias1.battle, 0);
+    (void)apply_theater_joint_plan(bias2.position, defs, bias2.battle, 0);
+    expect(bias1.position.countries.at(0).front.sector == 1 && bias2.position.countries.at(0).front.sector == 2,
+           "Bounded-floor strategic_bias_sector must survive dynamic scoring & joint-tree selection on balanced fronts");
+
+    // Existential capital siege MUST override historical bias toward Sector 2:
+    place_city(bias2, 0, 34, 4, 0, 1); // Upgrade Sector 1 to threatened national capital!
+    place_unit(bias2, 1, 35, 0, 360, 1); // Overwhelming enemy siege adjacent to capital!
+    place_unit(bias2, 0, 33, 1, 180, 1);
+    (void)apply_theater_joint_plan(bias2.position, defs, bias2.battle, 0);
+    expect(bias2.position.countries.at(0).theater_directives.at(1).mission == FrontMission::defend,
+           "Existential capital siege must override historical dice bias and defend threatened capital");
+}
+
+void test_v33_r7_domain_separated_ply23_and_coa5_reserve_retention(const CombatDefinitions& base_defs) {
+    // Extend defs with sea terrain (id 1) and a Ship of the Line (def index 2) so coastal sectors mix ships & armies.
+    CombatDefinitions defs = base_defs;
+    defs.armies.push_back({14, ArmyCategory::navy, 0, 32, 42, 0, 1, 2, 320, 10, 6});
+    defs.terrain_type_by_id[1] = 1;
+    defs.terrain_penalties[1] = {0, 0, 0};
+    defs.terrain_movement[1] = 2;
+    defs.army_sets["fra"][{14, 0}] = {2};
+    defs.army_sets["others"][{14, 0}] = {2};
+
+    auto s = make_multi_theater_state(true);
+    // Make row 3 (tiles 72..95) an offshore sea lane separated from row 0 inland cities by rows 1-2 dry coast (dist = 3).
+    for (int col = 0; col < 24; ++col) {
+        s.position.tiles[col + 3 * 24].terrain_id = 1;
+    }
+
+    // Sector 1: friendly inland key city at (11, 0) = tile 11, lightly held (110 HP).
+    // Enemy has a 320-HP Ship of the Line offshore at (11, 3) = tile 83 (dist 3 -> cannot reach inland tile 11!)
+    // AND an inland 160-HP infantry corps at (13, 0) = tile 13 (dist 2 -> CAN reach tile 11!).
+    place_city(s, 0, 11 + 0 * 24, 4, 0, 1);
+    place_unit(s, 0, 11 + 0 * 24, 0, 110, 1);
+    place_unit(s, 1, 11 + 3 * 24, 2, 320, 1); // Offshore battleship (highest HP in Sector 1!)
+    place_unit(s, 1, 13 + 0 * 24, 0, 160, 1); // Reachable inland enemy corps!
+    const std::uint64_t inland_enemy_id = s.position.tiles[13 + 0 * 24].unit->identity;
+
+    // Sector 0: safe friendly rear theater with an offshore 310-HP friendly Ship of the Line at (4, 3) = tile 76
+    // (highest score_weight 117 -> becomes `best_uncommitted_tile`!), a vanguard 190-HP cavalry at (8, 0) committed in Ply-1,
+    // AND an uncommitted inland 180-HP cavalry reserve at (6, 0) = tile 6 (dist 5 to tile 11, reachable in 1 turn!).
+    place_city(s, 0, 2 + 0 * 24, 3, -1, 0);
+    place_unit(s, 0, 2 + 0 * 24, 0, 160, 0);
+    place_unit(s, 0, 4 + 3 * 24, 2, 310, 0); // Offshore friendly ship (unreachable to inland city 11)
+    place_unit(s, 0, 8 + 0 * 24, 1, 190, 0); // Vanguard cavalry committed in Ply-1
+    place_unit(s, 0, 6 + 0 * 24, 1, 180, 0); // Uncommitted reachable inland cavalry reserve for Ply-3!
+    const std::uint64_t inland_cav_id = s.position.tiles[6 + 0 * 24].unit->identity;
+
+    // Under legacy single-actor search, offshore battleship blinds Ply-2 reactions!
+    CombatDefinitions legacy_defs = defs;
+    legacy_defs.ai_ablation.legacy_joint_eval = true;
+    const auto leg_trace = evaluate_theater_joint_tree(s.position, legacy_defs, s.battle, 0);
+    bool legacy_saw_inland_enemy = false;
+    for (const auto& c : leg_trace.candidates) {
+        if (c.anticipated_counter.actor_unit_id == inland_enemy_id) legacy_saw_inland_enemy = true;
+    }
+    expect(!legacy_saw_inland_enemy,
+           "Legacy single-actor search should be blinded by higher-HP offshore battleship on coastal sector");
+
+    // Under Iter-7 domain-separated search, Ply-2 resolves the inland enemy corps AND Ply-3 can counter_reinforce with inland cavalry!
+    const auto cal_trace = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
+    bool cal_saw_inland_enemy = false;
+    bool cal_saw_inland_counter = false;
+    for (const auto& c : cal_trace.candidates) {
+        if (c.anticipated_counter.actor_unit_id == inland_enemy_id && c.anticipated_counter.eta_rounds < 99) {
+            cal_saw_inland_enemy = true;
+        }
+        if (c.counteraction_kind == "counter_reinforce" && c.counter_unit_id == inland_cav_id &&
+            c.counter_eta_rounds < 99) {
+            cal_saw_inland_counter = true;
+        }
+    }
+    expect(cal_saw_inland_enemy,
+           "Iter-7 domain-separated Ply-2 must resolve reachable inland enemy despite stronger offshore battleship");
+    expect(cal_saw_inland_counter,
+           "Iter-7 domain-separated Ply-3 counter_reinforce must select reachable inland cavalry despite stronger offshore ship");
+
+    // Verify per-country asymmetric ablation switch (`only_country`) isolates seat 1 without disabling seat 0:
+    CombatDefinitions asym_defs = defs;
+    asym_defs.ai_ablation.only_country = 1;
+    asym_defs.ai_ablation.disable_joint_tree = true;
+    const auto seat0_trace = evaluate_theater_joint_tree(s.position, asym_defs, s.battle, 0);
+    const auto seat1_trace = evaluate_theater_joint_tree(s.position, asym_defs, s.battle, 1);
+    expect(!seat0_trace.fell_back_to_local && seat1_trace.fell_back_to_local &&
+               seat1_trace.fallback_reason == "ablate_joint_tree",
+           "Per-country asymmetric ablation (only_country=1) must ablate only country 1 while keeping country 0 intact");
+}
+
 } // namespace
 
 int main() {
@@ -449,7 +745,11 @@ int main() {
         test_save_roundtrip_and_invariants(defs);
         test_forward_rollout_flank_risk_and_counteraction(defs);
         test_reconnaissance_fog_of_war_and_uncertainty(defs);
-        std::cout << "All 7 theater joint coordination tree tests passed.\n";
+        test_v33_tertiary_initiative_and_coastal_expedition_binding(defs);
+        test_v33_sequential_halving_root_budget(defs);
+        test_v33_r5_cross_layer_fog_stall_rotation_and_historical_dice(defs);
+        test_v33_r7_domain_separated_ply23_and_coa5_reserve_retention(defs);
+        std::cout << "All 11 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

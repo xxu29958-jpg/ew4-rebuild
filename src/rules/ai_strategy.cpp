@@ -1,5 +1,6 @@
 #include "rules/ai_strategy.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/theater_joint_tree.hpp"
 
 #include <algorithm>
 #include <map>
@@ -14,9 +15,14 @@ std::vector<int> nearby_tiles(const CombatSnapshot& position, int source,
     const auto owner = origin.force_country();
     const int origin_group = owner ? position.countries.at(*owner).relationship_group : 5;
     const int x = source % position.grid.width, y = source / position.grid.width;
+    const bool wrap_seam = position.city_industry && position.grid.wrap_east_west;
     std::vector<int> result;
     for (int row = std::max(bounds.top,y-radius); row <= std::min(bounds.bottom-1,y+radius); ++row) {
-        for (int column = std::max(bounds.left,x-radius); column <= std::min(bounds.right-1,x+radius); ++column) {
+        const int col_lo = wrap_seam ? (x - radius) : std::max(bounds.left, x - radius);
+        const int col_hi = wrap_seam ? (x + radius) : std::min(bounds.right - 1, x + radius);
+        for (int raw_col = col_lo; raw_col <= col_hi; ++raw_col) {
+            const int column = wrap_seam ? ((raw_col % position.grid.width) + position.grid.width) % position.grid.width : raw_col;
+            if (column < bounds.left || column >= bounds.right) continue;
             const int id = row * position.grid.width + column;
             const auto& tile = position.tiles.at(id);
             const int distance = position.grid.distance(source,id);
@@ -71,15 +77,30 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
     const auto& unit = *origin.unit;
     const auto& ship = defs.armies.at(unit.definition_index);
     const auto& grid = board.grid;
-    std::vector<bool> station(board.tiles.size());
+    const auto visible =
+        board.city_industry ? compute_theater_visibility(board, defs, country) : std::vector<std::uint8_t>{};
+    std::vector<int> station_val(board.tiles.size(), 0);
     for (const auto& [other,nation] : board.countries) {
+        (void)nation;
         if (!countries_hostile(board, country, other)) continue;
         for (int target : territory_and_posts(board, other)) {
             const auto& site = board.tiles[target];
-            if (site.unit && site.force_country() != other) continue;
-            if (!site.unit) {
-                if (site.terrain_id == 1 && (site.construction || site.objective)) station[target] = true;
+            const bool known_unit = !board.city_industry || is_enemy_unit_known_at(board, country, visible, target);
+            if (known_unit && site.unit && site.force_country() != other) continue;
+            if (!known_unit || !site.unit) {
+                if (site.terrain_id == 1 && (site.construction || site.objective)) {
+                    const int port_prio = (board.city_industry && site.construction && site.construction->type == 3) ? 95 : 55;
+                    station_val[target] = std::max(station_val[target], port_prio);
+                }
                 continue;
+            }
+            int tgt_prio = 45;
+            if (board.city_industry) {
+                const auto tcat = defs.armies.at(site.unit->definition_index).category;
+                if (site.construction && site.construction->type == 3) tgt_prio = 95;
+                else if (site.unit->transported && tcat != ArmyCategory::navy) tgt_prio = 85;
+                else if (site.objective == 1 || (site.construction && site.construction->capital_id >= 0)) tgt_prio = 75;
+                else if (tcat == ArmyCategory::navy) tgt_prio = 60;
             }
             const int row = target/grid.width, col = target%grid.width, radius = ship.maximum_range;
             for (int y = std::max(bounds.top,row-radius); y <= std::min(bounds.bottom-1,row+radius); ++y) {
@@ -90,23 +111,45 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
                     const int tile = y*grid.width+x;
                     if (board.tiles[tile].terrain_id != 1) continue;
                     const int range = grid.distance(tile,target);
-                    if (range >= ship.minimum_range && range <= radius) station[tile] = true;
+                    if (range >= ship.minimum_range && range <= radius) {
+                        station_val[tile] = std::max(station_val[tile], tgt_prio);
+                    }
                 }
             }
         }
     }
-    if (station[source] || std::none_of(station.begin(),station.end(),[](bool marked){return marked;})) return {};
+    if (station_val[source] > 0 || std::all_of(station_val.begin(),station_val.end(),[](int v){return v <= 0;})) return {};
     const auto voyage = query_movement(board,defs,source,{country,true,static_cast<int>(board.tiles.size())});
     const auto turn = query_movement(board,defs,source,{country,true,-1});
+    if (!board.city_industry) {
+        for (int destination : voyage.destinations) {
+            if (station_val[destination] <= 0 || board.tiles[destination].fire > 0) continue;
+            auto path = voyage.path_to(destination);
+            for (auto step = path.rbegin(); step != path.rend(); ++step) {
+                if (board.tiles[*step].fire > 0 || (unit.behavior == 2 && grid.distance(source,*step) != 1)) continue;
+                if (std::find(turn.destinations.begin(),turn.destinations.end(),*step) != turn.destinations.end())
+                    return {{*step,-1,ai_tile_value(origin)+30}};
+            }
+        }
+        return {};
+    }
+    int best_step = -1;
+    int best_station_utility = std::numeric_limits<int>::min();
     for (int destination : voyage.destinations) {
-        if (!station[destination] || board.tiles[destination].fire > 0) continue;
+        if (station_val[destination] <= 0 || board.tiles[destination].fire > 0) continue;
+        const int utility = station_val[destination] - 2 * std::min(80, grid.distance(source, destination));
+        if (utility <= best_station_utility) continue;
         auto path = voyage.path_to(destination);
         for (auto step = path.rbegin(); step != path.rend(); ++step) {
             if (board.tiles[*step].fire > 0 || (unit.behavior == 2 && grid.distance(source,*step) != 1)) continue;
-            if (std::find(turn.destinations.begin(),turn.destinations.end(),*step) != turn.destinations.end())
-                return {{*step,-1,ai_tile_value(origin)+30}};
+            if (std::find(turn.destinations.begin(),turn.destinations.end(),*step) != turn.destinations.end()) {
+                best_station_utility = utility;
+                best_step = *step;
+                break;
+            }
         }
     }
+    if (best_step >= 0) return {{best_step, -1, ai_tile_value(origin) + 30}};
     return {};
 }
 } // namespace
@@ -133,11 +176,14 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
     if (unit.strength == unit.maximum_strength) candidate.score += 10;
     if (navy || unit.transported) candidate.score += 20;
     if (unit.commander) candidate.score += 20;
+    const AiCandidate base_candidate = candidate;
     MovementSearch naval_reach;
     if (navy) naval_reach = query_movement(position,definitions,source,{active_country,false,1000000});
     std::vector<AiCandidate> result;
     std::optional<std::vector<std::int32_t>> reachable_destinations;
     const bool field_march = context.world_conquest && !navy && origin.terrain_id != 1;
+    const auto visible =
+        position.city_industry ? compute_theater_visibility(position, definitions, active_country) : std::vector<std::uint8_t>{};
     std::vector<int> first_steps;
     std::map<int,std::vector<std::int32_t>> onward_from;
     for (const auto& [country_id,country] : position.countries) {
@@ -145,10 +191,20 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
                 ? !countries_hostile(position, active_country, country_id)
                 : (country.relationship_group == 4 || country.relationship_group == 5
                    || country.relationship_group == active.relationship_group)) continue;
+        if (position.city_industry) candidate = base_candidate;
         int best_target = -1, best_score = -10000000;
         for (const int id : territory_and_posts(position, country_id)) {
             if (id == source) continue;
-            const auto& tile = position.tiles.at(id);
+            const auto& raw_tile = position.tiles.at(id);
+            const bool known_unit = !position.city_industry || is_enemy_unit_known_at(position, active_country, visible, id);
+            CombatTileSnapshot masked_tile;
+            const CombatTileSnapshot* view = &raw_tile;
+            if (!known_unit) {
+                masked_tile = raw_tile;
+                masked_tile.unit.reset();
+                view = &masked_tile;
+            }
+            const auto& tile = *view;
             if (tile.unit && tile.force_country() != country_id) continue;
             const int value = ai_tile_value(tile);
             if (!navy && value <= 44 && !tile.unit) continue;
@@ -164,12 +220,29 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
                 reachable = std::find(naval_reach.destinations.begin(),naval_reach.destinations.end(),sea_target)
                     != naval_reach.destinations.end();
             }
-            int score = value / 2 + ai_effective_strength(tile,definitions);
+            int score = value / 2 + (known_unit ? ai_effective_strength(tile, definitions)
+                                                : epistemic_unobserved_site_threat(tile) / 2);
             const bool target_navy = tile.unit && definitions.armies.at(tile.unit->definition_index).category == ArmyCategory::navy;
             if (navy) score += tile.unit && reachable ? 30 : -120;
             else if (origin.terrain_id == 1) score += target_navy ? -30 : tile.terrain_id == 1 ? 30 : 60;
             else score += tile.unit && tile.terrain_id == 1 ? (target_navy ? 7 : 15) : 30;
             if (score > best_score) { best_score = score; best_target = id; }
+        }
+        // Pure map-border reconnaissance fallback under fog of war (`city_industry`): when a hostile power has
+        // neither observed field units nor settlements (`value > 44`), advance toward its nearest known border hex
+        // without reading hidden `raw_tile.unit` (0% omniscient leakage).
+        if (best_target == -1 && position.city_industry && !navy) {
+            for (const int id : territory_and_posts(position, country_id)) {
+                if (id == source) continue;
+                const auto& border_tile = position.tiles.at(id);
+                if (border_tile.country != country_id) continue;
+                const int recon_score =
+                    ai_tile_value(border_tile) / 2 + 30 - std::min(25, position.grid.distance(source, id));
+                if (recon_score > best_score) {
+                    best_score = recon_score;
+                    best_target = id;
+                }
+            }
         }
         if (best_target == -1) continue;
         candidate.score += best_score;

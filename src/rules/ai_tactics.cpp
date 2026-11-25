@@ -115,9 +115,14 @@ int ai_nearby_threat(const CombatSnapshot& position, const CombatDefinitions& de
     check_bounds(position,bounds);
     tile_at(position,source);
     const int x = source % position.grid.width, y = source / position.grid.width;
+    const bool wrap_seam = position.city_industry && position.grid.wrap_east_west;
     int result = 0;
     for (int row = std::max(bounds.top,y-4); row <= std::min(bounds.bottom-1,y+4); ++row) {
-        for (int column = std::max(bounds.left,x-4); column <= std::min(bounds.right-1,x+4); ++column) {
+        const int col_lo = wrap_seam ? (x - 4) : std::max(bounds.left, x - 4);
+        const int col_hi = wrap_seam ? (x + 4) : std::min(bounds.right - 1, x + 4);
+        for (int raw_col = col_lo; raw_col <= col_hi; ++raw_col) {
+            const int column = wrap_seam ? ((raw_col % position.grid.width) + position.grid.width) % position.grid.width : raw_col;
+            if (column < bounds.left || column >= bounds.right) continue;
             const int target = row * position.grid.width + column;
             const int distance = position.grid.distance(source,target);
             const auto& tile = tile_at(position,target);
@@ -242,8 +247,13 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
     distance_limit += army.maximum_range;
     AiCandidate best_attack;
     const int x = source % position.grid.width, y = source / position.grid.width;
+    const bool wrap_seam = position.city_industry && position.grid.wrap_east_west && distance_limit * 2 < position.grid.width;
     for (int row = std::max(bounds.top,y-distance_limit); row <= std::min(bounds.bottom-1,y+distance_limit); ++row) {
-        for (int column = std::max(bounds.left,x-distance_limit); column <= std::min(bounds.right-1,x+distance_limit); ++column) {
+        const int col_lo = wrap_seam ? (x - distance_limit) : std::max(bounds.left, x - distance_limit);
+        const int col_hi = wrap_seam ? (x + distance_limit) : std::min(bounds.right - 1, x + distance_limit);
+        for (int raw_col = col_lo; raw_col <= col_hi; ++raw_col) {
+            const int column = wrap_seam ? ((raw_col % position.grid.width) + position.grid.width) % position.grid.width : raw_col;
+            if (column < bounds.left || column >= bounds.right) continue;
             const int target = row * position.grid.width + column;
             const auto& tile = tile_at(position,target);
             const int distance = position.grid.distance(source,target);

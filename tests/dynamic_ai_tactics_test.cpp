@@ -2,10 +2,13 @@
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_combat_forecast.hpp"
 #include "rules/ai_execution.hpp"
+#include "rules/ai_front.hpp"
+#include "rules/ai_garrison.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/ai_plan.hpp"
 #include "rules/ai_production_plan.hpp"
 #include "rules/city_simulation.hpp"
+#include "rules/country_turn.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/territory.hpp"
@@ -396,6 +399,249 @@ void test_v30_core_supply_diplomacy_and_joint_defense(const CombatDefinitions& d
           "Joint tree must evaluate both intact and ruined key-city boards cleanly");
 }
 
+void test_v33_topconf_tactics_garrison_and_delegated_save(const CombatDefinitions& defs) {
+    // 1. Sister-theater delegated_turn repair & submitted AI command save validation
+    auto del = make_board();
+    del.content_id = "dynamic-tactics-v33";
+    del.position.city_industry = true;
+    del.position.countries.at(0).ai_controlled = false;
+    del.position.countries.at(0).resources = {600, 360, 400};
+    del.battle.command_centers = {6, 11};
+    del.position.player_sector = 0;
+    del.position.delegated_turn = true;
+    del.position.geographic_sectors.assign(del.position.tiles.size(), 0);
+    for (int i = 9; i < static_cast<int>(del.position.tiles.size()); ++i) {
+        del.position.geographic_sectors[i] = 1; // sister AI theater
+    }
+    change_territory_owner(del.position, 10, 0);
+    del.position.tiles[10].construction = ConstructionSnapshot{0, 3, -1, false, 0};
+    initialize_dynamic_battlefield(del.position, defs);
+    del.position.tiles[10].construction->durability = 22; // severely damaged sister-theater city
+
+    const auto repair_plan = plan_ai_repair(del.position, defs, 0, del.bounds);
+    check(repair_plan && repair_plan->kind == AiPlanKind::repair && repair_plan->intermediate == 10,
+          "plan_ai_repair must locate damaged sister-theater city");
+
+    // Verify full plan_ai_action + advance_ai_tick in delegated_turn issues repair on sister theater
+    del.turn.current_country = 0;
+    const auto chosen_action = plan_ai_action(del.position, defs, del.battle, 0, del.bounds, del.platform_random, AiPolicy::enhanced);
+    check(chosen_action && chosen_action->kind == AiPlanKind::repair && chosen_action->intermediate == 10,
+          "Sister AI theater in delegated_turn must be allowed to execute plan_ai_repair");
+
+    const auto tick = advance_ai_tick(del.position, defs, del.battle, del.turn, del.headquarters, del.ai, del.bounds,
+                                      del.battle_random, del.platform_random, false, AiPolicy::enhanced);
+    check(tick.status == AiTickStatus::submitted && del.ai.submitted &&
+              del.ai.submitted->kind == AiCommandKind::repair && del.ai.submitted->target == 10,
+          "advance_ai_tick must submit sister-theater repair command in delegated_turn");
+
+    // Verify save roundtrip while ai.submitted holds a delegated_turn sister-theater site order
+    const auto saved_bytes = encode_game_save(del, 4, defs);
+    const auto loaded = decode_game_save(saved_bytes, del.content_id, defs);
+    check(loaded.state.ai.submitted.has_value() &&
+              loaded.state.ai.submitted->kind == AiCommandKind::repair &&
+              loaded.state.ai.submitted->target == 10,
+          "Submitted sister-theater repair order during delegated_turn must pass save validation roundtrip");
+
+    // 2. PGS Ranged-Clear -> Melee-Occupy same-turn city capture ordering
+    auto cap = make_board();
+    cap.position.tiles[9].construction = ConstructionSnapshot{0, 3, -1, false, 0};
+    initialize_dynamic_battlefield(cap.position, defs);
+    cap.turn.current_country = 0;
+    change_territory_owner(cap.position, 9, 1);
+    cap.position.tiles[9].unit = make_unit(cap.position, 0, 18);  // low-HP garrison inside enemy city
+    cap.position.tiles[7].unit = make_unit(cap.position, 3, 130); // ranged artillery at distance 2 (can kill 18 HP!)
+    cap.position.tiles[8].unit = make_unit(cap.position, 0, 110); // unmoved melee infantry adjacent to city (can occupy!)
+    const auto clear_first = better_opening_shot(cap.position, cap.position, defs, 0, 8, 8, 9);
+    check(clear_first && clear_first->kind == AiPlanKind::attack && clear_first->source == 7 && clear_first->intermediate == 9,
+          "PGS opening planner must fire ranged unit first to clear city so adjacent unmoved melee unit can occupy on same turn");
+
+    // 3. Threatened non-capital city garrison retention under city_industry && dynamic_battlefield
+    auto hold = make_board();
+    hold.position.city_industry = true;
+    hold.position.tiles[8].construction = ConstructionSnapshot{0, 3, -1, false, 0}; // non-capital city
+    initialize_dynamic_battlefield(hold.position, defs);
+    hold.position.tiles[8].country = 0;
+    hold.position.tiles[8].unit = make_unit(hold.position, 0, 100);
+    change_territory_owner(hold.position, 9, 1);
+    hold.position.tiles[9].unit = make_unit(hold.position, 0, 120); // adjacent hostile infantry ready to walk in!
+    check(reserve_ai_garrison(hold.position, defs, 8, true),
+          "Garrison inside threatened non-capital city must hold walls instead of vacating city for free");
+}
+
+void test_v33_global_longgame_logistics_and_player_front(const CombatDefinitions& defs) {
+    // 1. plan_player_sector_front must ignore cross-sea island objective and target reachable continental enemy city
+    auto pf = make_board();
+    pf.position.city_industry = true;
+    pf.position.player_sector = 0;
+    // Carve a sea channel across column 2 separating col 0..1 from col 3..5 except row 3 land bridge
+    pf.position.tiles[2].terrain_id = 1;  // (0,2) sea
+    pf.position.tiles[8].terrain_id = 1;  // (1,2) sea
+    pf.position.tiles[14].terrain_id = 1; // (2,2) sea
+    pf.position.tiles[20].terrain_id = 1; // (3,2) sea -> full strait separating West (col 0..1) from East (col 3..5)!
+    // Place high-value cross-sea island objective at tile 3 (East side, unreachable by un-embarked infantry)
+    change_territory_owner(pf.position, 3, 1);
+    pf.position.tiles[3].objective = 1;
+    pf.position.tiles[3].construction = ConstructionSnapshot{0, 4, 0, false, 0};
+    // Place reachable enemy city on West side at tile 13 (col 1, row 2 — same dry-land component as player infantry at 6!)
+    change_territory_owner(pf.position, 13, 1);
+    pf.position.tiles[13].construction = ConstructionSnapshot{0, 2, -1, false, 0};
+    pf.position.tiles[6].country = 0;
+    pf.position.tiles[6].unit = make_unit(pf.position, 0, 120); // un-embarked infantry in player_sector 0
+    initialize_dynamic_battlefield(pf.position, defs);
+
+    const auto psec_front = plan_player_sector_front(pf.position, defs, pf.battle, 0);
+    check(psec_front.mission == FrontMission::advance && psec_front.target == 13,
+          "plan_player_sector_front must reject cross-sea island 3 and select reachable continental enemy city 13");
+
+    // 2. Idle AI sector gold clawback (>380) + market-sector grain-import funding under approaching food shortage
+    auto econ = make_board();
+    auto econ_defs = defs;
+    econ_defs.armies[0].consumption = 4;
+    econ.position.city_industry = true;
+    econ.position.countries.at(1).ai_controlled = true;
+    econ.position.countries.at(1).resources = {900, 300, 12}; // high gold, critically low food!
+    econ.position.countries.at(1).sector_budgets[0] = {10, 20, 0};  // market sector (0 units, starved of gold)
+    econ.position.countries.at(1).sector_budgets[1] = {750, 220, 0}; // idle hoarding sector (>380 gold)
+    change_territory_owner(econ.position, 1, 1);
+    econ.position.tiles[1].construction = ConstructionSnapshot{0, 3, -1, false, 1}; // facility == 1 market in sector 0!
+    econ.position.tiles[10].country = 1;
+    econ.position.tiles[10].unit = make_unit(econ.position, 0, 120); // army in sector 1 consuming food (upkeep = 4)
+    econ.position.tiles[10].unit->command_sector = 1;
+    initialize_dynamic_battlefield(econ.position, econ_defs);
+
+    allocate_theater_income(econ.position, econ_defs, 1, {40, 10, 0}, false);
+    check(econ.position.countries.at(1).sector_budgets.at(0).money >= 150,
+          "allocate_theater_income must sweep idle sector gold and fund market sector (>=150) when rations run low");
+
+    // 3. Marketless Malthusian ration guard prevents recruiting into permanent famine
+    auto fam = make_board();
+    auto fam_defs = defs;
+    fam_defs.armies[0].consumption = 4;
+    fam_defs.cards[0] = {CardKind::recruit, 0, 0, 40, 10, 0};
+    fam.position.city_industry = true;
+    fam.position.countries.at(1).ai_controlled = true;
+    fam.position.countries.at(1).army_technology.fill(0);
+    fam.position.countries.at(1).resources = {500, 200, 6}; // food=6, food_inc=0, upkeep=4 -> next_food=6 >= 4, but unsustainable!
+    fam.position.countries.at(1).sector_budgets[1] = {300, 120, 0};
+    fam.position.tiles[10].country = 1;
+    fam.position.tiles[10].construction = ConstructionSnapshot{0, 2, -1, false, 0}; // empty city, facility == 0 (no market!)
+    fam.position.tiles[11].country = 1;
+    fam.position.tiles[11].unit = make_unit(fam.position, 0, 100); // upkeep = 4
+    fam.position.tiles[11].unit->command_sector = 1;
+    initialize_dynamic_battlefield(fam.position, fam_defs);
+    FrontOrder fam_order{};
+    fam_order.mission = FrontMission::advance;
+    fam_order.target = 9;
+    fam_order.sector = 1;
+    check(!front_recruitment(fam.position, fam_defs, 1, fam_order).has_value(),
+          "Marketless nation with low food reserve must refuse unsustainable recruitment that triggers famine");
+
+    // 4. Even WITH an un-upgraded farm (type==4, level==1 < max_level), marketless nation refuses over-recruitment
+    //    until farm is actually upgraded, and front_provisions proactively selects farm upgrade (card 44).
+    fam_defs.construction_maximum_level[4] = 3;
+    fam_defs.construction_income[4] = {{0, 0, 4}, {0, 0, 8}, {0, 0, 12}}; // level 1 = 4 food/turn == current upkeep (4)
+    fam_defs.cards[44] = {CardKind::special, -1, 0, 50, 20, 0};
+    fam.position.geographic_sectors.assign(fam.position.tiles.size(), 1);
+    fam.position.countries.at(1).resources = {450, 150, 40}; // plenty of gold & current rations (>= 3*upkeep), but at ceiling!
+    fam.position.tiles[9].construction = ConstructionSnapshot{4, 1, -1, false, 0}; // un-upgraded level-1 farm (9%6==3, already owned by 1)!
+    initialize_dynamic_battlefield(fam.position, fam_defs);
+    check(!front_recruitment(fam.position, fam_defs, 1, fam_order).has_value(),
+          "Un-upgraded farm must NOT bypass Malthusian carrying-capacity limit before actual farm upgrade");
+    const auto prov = front_provisions(fam.position, fam_defs, 1);
+    check(prov.has_value() && prov->kind == AiPlanKind::card && prov->card == 44 && prov->intermediate == 9,
+          "Marketless nation at carrying-capacity ceiling with >=240 gold must proactively upgrade farm (card 44)");
+
+    // 5. Island home-theater advisor projects across sea channel toward coastal enemy city + cylindrical seam threat
+    auto isl = make_board();
+    isl.position.city_industry = true;
+    isl.position.grid.wrap_east_west = true;
+    isl.position.player_sector = 0;
+    for (int col = 0; col < isl.position.grid.width; ++col) {
+        isl.position.tiles[2 * isl.position.grid.width + col].terrain_id = 1; // full horizontal sea channel!
+    }
+    isl.position.tiles[1].country = 0;
+    isl.position.tiles[1].construction = ConstructionSnapshot{0, 4, 0, false, 1}; // island home capital
+    isl.position.tiles[2].country = 0;
+    isl.position.tiles[2].unit = make_unit(isl.position, 0, 140); // un-embarked home-island infantry!
+    isl.position.tiles[2].unit->command_sector = 0;
+    const int coast_foe = 3 * isl.position.grid.width + 2; // coastal enemy city across the sea channel
+    change_territory_owner(isl.position, coast_foe, 1);
+    isl.position.tiles[coast_foe].construction = ConstructionSnapshot{0, 3, -1, false, 0};
+    initialize_dynamic_battlefield(isl.position, defs);
+    const auto isl_order = plan_player_sector_front(isl.position, defs, isl.battle, 0);
+    check(isl_order.mission == FrontMission::advance && isl_order.target == coast_foe,
+          "Island player_sector without same-landmass enemies must target overseas coastal enemy city instead of idling");
+
+    // Cylindrical seam check: tile 0 (col 0, row 0) vs tile width-1 (col width-1, row 0) under city_industry + wrap_east_west
+    isl.position.tiles[0].country = 0;
+    isl.position.tiles[0].unit = make_unit(isl.position, 0, 120);
+    const int seam_foe = isl.position.grid.width - 1;
+    isl.position.tiles[seam_foe].country = 1;
+    isl.position.tiles[seam_foe].unit = make_unit(isl.position, 0, 150);
+    const int seam_threat = ai_nearby_threat(isl.position, defs, 0, {0, 0, isl.position.grid.width, isl.position.grid.height});
+    check(seam_threat > 0, "ai_nearby_threat must detect hostile unit across x=0 / x=width-1 Pacific seam");
+}
+
+void test_v33_r5_mobile_standoff_breach_and_carrying_cap(const CombatDefinitions& defs) {
+    // 1. Mobile Standoff Breach Sequencing: siege artillery screened 1 hex out of firing range (tile 7, dist 3 from tile 10)
+    //    moves forward to tile 8 (dist 2 standoff!) and bombards fortified target (tile 10) BEFORE melee vanguard (tile 9) charges!
+    auto sb = make_board();
+    sb.turn.current_country = 0;
+    change_territory_owner(sb.position, 9, 0);
+    change_territory_owner(sb.position, 10, 1);
+    sb.position.tiles[10].country = 1;
+    sb.position.tiles[10].construction = ConstructionSnapshot{0, 3, -1, false, 0};
+    initialize_dynamic_battlefield(sb.position, defs);
+    sb.position.tiles[10].construction->durability = 76; // 1 artillery volley breaches 70% tier!
+    sb.position.tiles[10].unit = make_unit(sb.position, 0, 85);
+    sb.position.tiles[7].unit = make_unit(sb.position, 3, 120); // mobile siege artillery at dist 3 (out of stationary range 2!)
+    sb.position.tiles[7].unit->movement = 6;
+    sb.position.tiles[9].unit = make_unit(sb.position, 2, 105); // vanguard cavalry at dist 1
+    sb.position.tiles[9].unit->movement = 6;
+
+    const auto mobile_open = better_opening_shot(sb.position, sb.position, defs, 0, 9, 9, 10);
+    check(mobile_open.has_value() && mobile_open->kind == AiPlanKind::move_attack &&
+              mobile_open->source == 7 && mobile_open->intermediate == 8 && mobile_open->destination == 10,
+          "Mobile standoff breach planner must advance screened artillery (7->8) to bombard fortified target (10) before melee assault");
+
+    // Same-economy algorithmic ablation (`disable_breach_sequencing`) suppresses breach coordination without altering unit costs/stats:
+    auto ablated_defs = defs;
+    ablated_defs.ai_ablation.disable_breach_sequencing = true;
+    check(!better_opening_shot(sb.position, sb.position, ablated_defs, 0, 9, 9, 10).has_value(),
+          "disable_breach_sequencing ablation must isolate combined-arms sequencing cleanly at identical unit costs");
+
+    // 2. Dormans [P11] Maritime-Import Carrying-Capacity Cap: a 1-port-market nation cannot bloat upkeep > food_inc + 48
+    auto cap = make_board();
+    cap.position.city_industry = true;
+    cap.position.geographic_sectors.assign(cap.position.tiles.size(), 0);
+    auto cap_defs = defs;
+    cap_defs.armies[0].consumption = 4;
+    cap_defs.construction_income[3] = {{15, 5, 0}, {25, 10, 0}, {35, 15, 0}};
+    cap_defs.construction_recruits[0] = {{{0, 0}}};
+    cap_defs.construction_recruits[3] = {{}, {}};
+    cap_defs.cards[0] = {CardKind::recruit, 0, 0, 30, 5, 0};
+    cap.position.tiles[0].country = 0;
+    cap.position.tiles[0].construction = ConstructionSnapshot{0, 1, -1, false, 0}; // vacant recruit city
+    cap.position.tiles[1].country = 0;
+    cap.position.tiles[1].construction = ConstructionSnapshot{3, 2, -1, false, 1}; // 1 single port market (cap = +48)
+    cap.position.countries.at(0).resources = {900, 300, 600};
+    cap.position.countries.at(0).sector_budgets[0] = {900, 300, 0};
+    // Place enough units on valid 6x4 tiles (13 units * 4 = 52 upkeep > 0 + 48!)
+    for (int tid : {2, 3, 4, 6, 7, 8, 12, 13, 14, 18, 19, 20, 21}) {
+        change_territory_owner(cap.position, tid, 0);
+        cap.position.tiles[tid].unit = make_unit(cap.position, 0, 100);
+    }
+    change_territory_owner(cap.position, 5, 1);
+    cap.position.tiles[5].construction = ConstructionSnapshot{0, 2, -1, false, 0};
+    initialize_dynamic_battlefield(cap.position, cap_defs);
+    FrontOrder cap_order{};
+    cap_order.mission = FrontMission::advance;
+    cap_order.target = 5;
+    cap_order.sector = 0;
+    check(!front_recruitment(cap.position, cap_defs, 0, cap_order).has_value(),
+          "Single-port-market nation exceeding food_inc + 48 upkeep must halt peacetime recruitment bloat");
+}
+
 } // namespace
 
 int main() {
@@ -412,6 +658,12 @@ int main() {
         test_paper_qsr_pgs_and_hotspots(defs);
         stage = "test_v30_core_supply_diplomacy_and_joint_defense";
         test_v30_core_supply_diplomacy_and_joint_defense(defs);
+        stage = "test_v33_topconf_tactics_garrison_and_delegated_save";
+        test_v33_topconf_tactics_garrison_and_delegated_save(defs);
+        stage = "test_v33_global_longgame_logistics_and_player_front";
+        test_v33_global_longgame_logistics_and_player_front(defs);
+        stage = "test_v33_r5_mobile_standoff_breach_and_carrying_cap";
+        test_v33_r5_mobile_standoff_breach_and_carrying_cap(defs);
         std::cout << "dynamic-ai-tactics tests passed\n";
         return 0;
     } catch (const std::exception& e) {

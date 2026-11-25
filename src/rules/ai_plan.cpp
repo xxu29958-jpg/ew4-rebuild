@@ -1,6 +1,7 @@
 #include "rules/ai_plan.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/ai_garrison.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/ai_engagement.hpp"
 #include "rules/card_action.hpp"
@@ -73,9 +74,48 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
 
     if (position.player_sector >= 0 && !nation.ai_controlled) {
         if (position.delegated_turn) {
-            // Execute all mobile unit moves/attacks in sister AI theaters first (preserving R1 ordering),
-            // then run delegated sister-theater recruitment, development, production, and recovery strictly
-            // bounded by commands_site / commands_unit.
+            // On Round 1, execute mobile sister-theater moves/attacks before production to preserve opening parity;
+            // from Round 2+, relieve besieged sister cities and allow step-aside recruitment (`move_card`) BEFORE
+            // `first_ai_unit` zeroes stationary city-garrison movement, matching full AI nations.
+            if (position.city_industry && battle.round >= 2) {
+                if (world_command) {
+                    if (auto provisions = front_provisions(position, definitions, country)) return provisions;
+                }
+                if (enhanced && position.dynamic_battlefield) {
+                    if (auto repair = plan_ai_repair(position, definitions, country, bounds)) {
+                        if (commands_site(position, country, repair->intermediate)) return repair;
+                    }
+                }
+                for (const auto& [sector, dir] : nation.theater_directives) {
+                    if (sector == position.player_sector) continue;
+                    if (dir.mission == FrontMission::defend && dir.target >= 0) {
+                        if (auto relief = relieve_besieged_city(position, definitions, country, dir.target, bounds)) {
+                            if (commands_unit(position, country, relief->source)) return relief;
+                        }
+                    }
+                }
+                if (auto purchase = front_recruitment(position, definitions, country, order)) return purchase;
+                if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
+                    if (plan->kind == AiPlanKind::move_card) {
+                        const auto& unit = position.tiles.at(plan->source).unit;
+                        const bool reserve =
+                            unit && unit_reserved_in_directives(nation, unit->identity);
+                        const bool sailing =
+                            unit && unit->identity &&
+                            (unit->identity == order.expedition_ship || unit->identity == order.expedition_transport);
+                        if (plan->source != plan->intermediate &&
+                            commands_unit(position, country, plan->source) &&
+                            commands_site(position, country, plan->destination) &&
+                            !reserve && !sailing &&
+                            !reserve_ai_garrison(position, definitions, plan->source, directing)) {
+                            return plan;
+                        }
+                    } else if (plan->kind == AiPlanKind::card && !reject_fort_purchase(*plan) &&
+                               can_play_card(position, definitions, country, plan->card, plan->intermediate)) {
+                        return plan;
+                    }
+                }
+            }
             if (const auto unit = first_ai_unit(position, country)) {
                 const auto& u = *position.tiles.at(unit->source).unit;
                 const auto dir_order = position.city_industry
@@ -95,11 +135,11 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             }
             if (enhanced && position.dynamic_battlefield) {
                 if (auto repair = plan_ai_repair(position, definitions, country, bounds)) {
-                    if (site_sector(position, repair->intermediate) == position.player_sector) return repair;
+                    if (commands_site(position, country, repair->intermediate)) return repair;
                 }
             }
             if (auto purchase = front_recruitment(position, definitions, country, order)) return purchase;
-            if (directing) {
+            if (world_command) {
                 if (auto investment = front_development(position, definitions, country, order)) return investment;
             }
             if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
@@ -121,6 +161,11 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         }
 
         // Headless advisor (`tools/playthrough.cpp` advise()) planning strictly within human's player_sector.
+        const FrontOrder psec_order = (position.city_industry && enhanced)
+                                          ? ((order.target >= 0 && order.sector == position.player_sector)
+                                                 ? order
+                                                 : plan_player_sector_front(position, definitions, battle, country))
+                                          : order;
         if (position.city_industry && enhanced) {
             if (world_command) {
                 if (auto provisions = front_provisions(position, definitions, country)) return provisions;
@@ -130,20 +175,46 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                     if (site_sector(position, repair->intermediate) == position.player_sector) return repair;
                 }
             }
+            if (psec_order.mission == FrontMission::defend && psec_order.target >= 0 &&
+                site_sector(position, psec_order.target) == position.player_sector) {
+                if (auto relief = relieve_besieged_city(position, definitions, country, psec_order.target, bounds)) {
+                    if (commands_unit(position, country, relief->source)) return relief;
+                }
+            }
             for (int tile : nation.territory_order) {
                 if (site_sector(position, tile) != position.player_sector || !position.tiles[tile].construction) continue;
                 if (auto relief = relieve_besieged_city(position, definitions, country, tile, bounds)) {
                     if (commands_unit(position, country, relief->source)) return relief;
                 }
             }
-            if (auto purchase = front_recruitment(position, definitions, country, order)) return purchase;
+            if (auto purchase = front_recruitment(position, definitions, country, psec_order)) return purchase;
             if (world_command) {
-                if (auto investment = front_development(position, definitions, country, order)) return investment;
+                if (auto investment = front_development(position, definitions, country, psec_order)) return investment;
             }
             if (auto plan = plan_ai_production(position, definitions, country, bounds, random)) {
-                if (plan->kind != AiPlanKind::move_card && !reject_fort_purchase(*plan) &&
-                    can_play_card(position, definitions, country, plan->card, plan->intermediate)) {
-                    return plan;
+                bool protect_psec_budget = false;
+                if (world_command && psec_order.target >= 0) {
+                    const int dist = position.grid.distance(plan->intermediate, psec_order.target);
+                    const auto site_funds = sector_funds(position, country, site_sector(position, plan->intermediate));
+                    const bool abundant = site_funds.money >= 420 && site_funds.industry >= 110;
+                    protect_psec_budget = !abundant &&
+                                          (psec_order.mission == FrontMission::regroup || (dist > 14 && plan->card < 44));
+                }
+                if (!protect_psec_budget && !reject_fort_purchase(*plan)) {
+                    if (plan->kind == AiPlanKind::move_card) {
+                        const bool city_holder =
+                            psec_order.target >= 0 && psec_order.mission == FrontMission::defend &&
+                            plan->source == psec_order.target;
+                        if (plan->source != plan->intermediate &&
+                            commands_unit(position, country, plan->source) &&
+                            commands_site(position, country, plan->destination) &&
+                            !city_holder &&
+                            !reserve_ai_garrison(position, definitions, plan->source, psec_order.target >= 0)) {
+                            return plan;
+                        }
+                    } else if (can_play_card(position, definitions, country, plan->card, plan->intermediate)) {
+                        return plan;
+                    }
                 }
             }
             if (position.dynamic_battlefield) {
@@ -159,7 +230,7 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                 return recover_field_army(position, definitions, battle, country, bounds);
             return {};
         }
-        const FrontOrder* advisor_order = (position.city_industry && enhanced && order.target >= 0) ? &order : nullptr;
+        const FrontOrder* advisor_order = (position.city_industry && enhanced && psec_order.target >= 0) ? &psec_order : nullptr;
         if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, advisor_order)) return plan;
         auto plan = plan_ai_unit(position, definitions, country, bounds, random, true);
         if (!plan || plan->kind == AiPlanKind::move_card)
@@ -220,8 +291,14 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                 }
             }
             const int max_range = position.city_industry ? 14 : 12;
-            protect_budget = governing_mission == FrontMission::regroup ||
-                             (nearest_target_dist > max_range && plan->card < 44);
+            const auto site_funds = position.city_industry
+                ? sector_funds(position, country, site_sector(position, plan->intermediate))
+                : nation.resources;
+            const bool abundant_war_chest =
+                position.city_industry && site_funds.money >= 420 && site_funds.industry >= 110;
+            protect_budget = !abundant_war_chest &&
+                             (governing_mission == FrontMission::regroup ||
+                              (nearest_target_dist > max_range && plan->card < 44));
         }
         // Without a front, an isolated nation can still build a fort where enemy forces are active.
         // Empty coastline alone supplies neither revenue nor a reason to spend its treasury.

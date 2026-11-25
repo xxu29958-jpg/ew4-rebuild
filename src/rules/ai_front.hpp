@@ -6,6 +6,8 @@ namespace ew4::rules {
 int nearest_sector(const HexGrid& grid, const std::vector<int>& centers, int tile);
 void review_front(CombatSnapshot& board, const CombatDefinitions& definitions,
                   const BattleRulesContext& battle, int country);
+FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDefinitions& definitions,
+                                    const BattleRulesContext& battle, int country);
 std::optional<AiPlan> front_development(const CombatSnapshot& board, const CombatDefinitions& defs,
                                         int country, const FrontOrder& order);
 std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatDefinitions& defs,int country);

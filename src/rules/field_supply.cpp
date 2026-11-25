@@ -179,7 +179,8 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
             if (!origin.unit || origin.unit->morale == -3 || origin.unit->fort_cooldown > 0 ||
                 origin.unit->transported) continue;
             const auto& army = defs.armies.at(origin.unit->definition_index);
-            if (army.minimum_range > 1 || army.maximum_range < 1) continue;
+            const bool naval_blockader = origin.terrain_id == 1 && army.category == ArmyCategory::navy;
+            if (!naval_blockader && (army.minimum_range > 1 || army.maximum_range < 1)) continue;
             for (int neighbor : board.grid.neighbors(id))
                 if (neighbor >= 0 && (origin.terrain_id == 1) == (board.tiles[neighbor].terrain_id == 1))
                     screened[neighbor] = true;

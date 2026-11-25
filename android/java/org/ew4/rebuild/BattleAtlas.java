@@ -238,7 +238,7 @@ final class BattleAtlas {
                 for (int i = 0; i < orders.length(); ++i) {
                     JSONArray row = orders.optJSONArray(i);
                     int target = row.optInt(2);
-                    String area = areaNames.optString(Integer.toString(target), "地块 " + target);
+                    String area = resolveTargetAreaName(target, areaNames);
                     String sector = book.optJSONArray("regions").optJSONObject(row.optInt(3)).optString("name");
                     String hostileFleet = row.optString(9);
                     String objective = hostileFleet.isEmpty() ? missions[row.optInt(1)] + " " + area : "追击" + hostileFleet;
@@ -246,7 +246,7 @@ final class BattleAtlas {
                     focusItem(list, label, target);
                     int reserveCity = row.optInt(5, -1);
                     if (reserveCity >= 0) {
-                        String city = areaNames.optString(Integer.toString(reserveCity), "地块 " + reserveCity);
+                        String city = resolveTargetAreaName(reserveCity, areaNames);
                         String action = row.optInt(6) == reserveCity ? "预备队驻守 " : "预备队增援 ";
                         focusItem(list, row.optString(0) + " · " + action + city, reserveCity);
                     }
@@ -348,6 +348,38 @@ final class BattleAtlas {
                 }
             }
         }
+    }
+
+    private String resolveTargetAreaName(int target, JSONObject names) {
+        if (target < 0) return "本区";
+        if (names != null) {
+            String direct = names.optString(Integer.toString(target), "");
+            if (!direct.isEmpty()) return direct;
+        }
+        int[] cell = tiles.get(target);
+        boolean isSea = cell != null && cell[1] == 1;
+        int w = Math.max(1, boardWidth);
+        int r0 = target / w, c0 = target % w;
+        String bestCity = "";
+        int bestDist2 = Integer.MAX_VALUE;
+        for (Map.Entry<String, Integer> entry : cityTileByName.entrySet()) {
+            int ct = entry.getValue() != null ? entry.getValue().intValue() : -1;
+            if (ct < 0 || entry.getKey().isEmpty()) continue;
+            int r1 = ct / w, c1 = ct % w;
+            int dc = Math.abs(c0 - c1);
+            if (w >= 180) dc = Math.min(dc, w - dc);
+            int dr = Math.abs(r0 - r1);
+            int d2 = dc * dc + dr * dr;
+            if (d2 < bestDist2) {
+                bestDist2 = d2;
+                bestCity = entry.getKey();
+            }
+        }
+        if (!bestCity.isEmpty()) {
+            if (isSea) return bestDist2 > 144 ? bestCity + "外海" : bestCity + "近海";
+            return bestCity + "近郊";
+        }
+        return isSea ? "远洋海域" : "前沿阵地";
     }
 
     private void indexCountryTags(JSONObject snap) {
@@ -592,7 +624,7 @@ final class BattleAtlas {
                     else committed++;
                 }
                 int target = d.optInt("target", -1);
-                String tName = target >= 0 ? areaNames.optString(Integer.toString(target), "地块 " + target) : "本区";
+                String tName = resolveTargetAreaName(target, areaNames);
                 sb.append("• ").append(d.optString("countryName")).append("：")
                   .append(missions[mIdx]).append(" ").append(tName);
                 String lead = commanders.optString(Integer.toString(d.optInt("leadCommander", -1)));

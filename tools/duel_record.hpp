@@ -35,6 +35,32 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
     if (key == "recruit-gold") {
         for (auto& [id,card] : defs.cards)
             if (card.kind == rules::CardKind::recruit) scale("cards.money",id,card.grade,card.money);
+    } else if (key == "cavalry-gold" || key == "artillery-gold" || key == "navy-gold") {
+        const auto target_cat = key == "cavalry-gold" ? rules::ArmyCategory::cavalry
+                              : key == "artillery-gold" ? rules::ArmyCategory::artillery
+                                                        : rules::ArmyCategory::navy;
+        for (auto& [id, card] : defs.cards) {
+            if (card.kind != rules::CardKind::recruit) continue;
+            bool match = false;
+            for (const auto& a : defs.armies) {
+                if (a.type == card.army_type && a.category == target_cat) { match = true; break; }
+            }
+            if (match) {
+                scale("cards.money", id, card.grade, card.money);
+                scale("cards.industry", id, card.grade, card.industry);
+            }
+        }
+    } else if (key == "upkeep-food") {
+        for (std::size_t i = 0; i < defs.armies.size(); ++i) {
+            if (defs.armies[i].consumption > 0) scale("armies.consumption", static_cast<int>(i), 0, defs.armies[i].consumption);
+        }
+    } else if (key == "city-industry") {
+        for (int b : {0, 1, 2, 3}) {
+            if (!defs.construction_income.contains(b)) continue;
+            auto& levels = defs.construction_income.at(b);
+            for (std::size_t i = 0; i < levels.size(); ++i)
+                scale("construction_income.industry", b, static_cast<int>(i + 1), levels[i].industry);
+        }
     } else if (key == "city-tax" || key == "farm-food") {
         const bool tax = key == "city-tax";
         const int building = tax ? 0 : 4;
@@ -44,6 +70,43 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
                   static_cast<int>(i+1), tax ? levels[i].money : levels[i].food);
         if (tax)
             for (auto& [id,value] : defs.capital_tax) scale("capital_tax",id,0,value);
+    } else if (key == "ablate-breach-seq") {
+        defs.ai_ablation.disable_breach_sequencing = (percent > 0);
+        receipt << "ai_ablation.disable_breach_sequencing\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+    } else if (key == "ablate-combined-arms") {
+        defs.ai_ablation.disable_breach_sequencing = (percent > 0);
+        defs.ai_ablation.disable_combined_screen = (percent > 0);
+        receipt << "ai_ablation.disable_combined_arms\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+    } else if (key == "ablate-joint-tree") {
+        defs.ai_ablation.disable_joint_tree = (percent > 0);
+        receipt << "ai_ablation.disable_joint_tree\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+    } else if (key == "ablate-stall-rot") {
+        defs.ai_ablation.disable_stall_rotation = (percent > 0);
+        receipt << "ai_ablation.disable_stall_rotation\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+    } else if (key == "legacy-joint-eval") {
+        defs.ai_ablation.legacy_joint_eval = (percent > 0);
+        receipt << "ai_ablation.legacy_joint_eval\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+    } else if (key == "seat-ablate-breach-seq") {
+        defs.ai_ablation.only_country = percent;
+        defs.ai_ablation.disable_breach_sequencing = true;
+        receipt << "ai_ablation.seat_breach_seq\t" << percent << "\t0\t0\t1\n";
+    } else if (key == "seat-ablate-combined-arms") {
+        defs.ai_ablation.only_country = percent;
+        defs.ai_ablation.disable_breach_sequencing = true;
+        defs.ai_ablation.disable_combined_screen = true;
+        receipt << "ai_ablation.seat_combined_arms\t" << percent << "\t0\t0\t1\n";
+    } else if (key == "seat-ablate-joint-tree") {
+        defs.ai_ablation.only_country = percent;
+        defs.ai_ablation.disable_joint_tree = true;
+        receipt << "ai_ablation.seat_joint_tree\t" << percent << "\t0\t0\t1\n";
+    } else if (key == "seat-ablate-stall-rot") {
+        defs.ai_ablation.only_country = percent;
+        defs.ai_ablation.disable_stall_rotation = true;
+        receipt << "ai_ablation.seat_stall_rot\t" << percent << "\t0\t0\t1\n";
+    } else if (key == "seat-legacy-joint-eval") {
+        defs.ai_ablation.only_country = percent;
+        defs.ai_ablation.legacy_joint_eval = true;
+        receipt << "ai_ablation.seat_legacy_joint_eval\t" << percent << "\t0\t0\t1\n";
     } else throw std::invalid_argument("Unknown experiment parameter");
     return receipt.str();
 }

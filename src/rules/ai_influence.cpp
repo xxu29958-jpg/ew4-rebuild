@@ -475,10 +475,17 @@ std::optional<AiPlan> plan_ai_repair(const CombatSnapshot& position, const Comba
         int hostile_str = 0;
         const int width = position.grid.width;
         const int tx = tile_id % width, ty = tile_id / width;
+        std::vector<int> visited;
+        visited.reserve(32);
         for (int row = std::max(0, ty - 2); row <= std::min(position.grid.height - 1, ty + 2); ++row) {
-            for (int col = std::max(0, tx - 2); col <= std::min(width - 1, tx + 2); ++col) {
+            for (int dc = -3; dc <= 3; ++dc) {
+                const int raw_col = tx + dc;
+                if (!position.grid.wrap_east_west && (raw_col < 0 || raw_col >= width)) continue;
+                const int col = ((raw_col % width) + width) % width;
                 const int nid = row * width + col;
+                if (std::find(visited.begin(), visited.end(), nid) != visited.end()) continue;
                 if (position.grid.distance(tile_id, nid) > 2) continue;
+                visited.push_back(nid);
                 const auto& nt = position.tiles[static_cast<std::size_t>(nid)];
                 if (!nt.unit || !nt.force_country()) continue;
                 if (*nt.force_country() == country || countries_allied(position, country, *nt.force_country())) {
@@ -541,11 +548,18 @@ std::optional<AiPlan> plan_ai_fieldworks(const CombatSnapshot& position, const C
         int near_artillery = 0;
         int near_cavalry = 0;
         const int tx = tile_id % width, ty = tile_id / width;
+        std::vector<int> visited;
+        visited.reserve(64);
         for (int row = std::max(0, ty - 4); row <= std::min(position.grid.height - 1, ty + 4); ++row) {
-            for (int col = std::max(0, tx - 4); col <= std::min(width - 1, tx + 4); ++col) {
+            for (int dc = -5; dc <= 5; ++dc) {
+                const int raw_col = tx + dc;
+                if (!position.grid.wrap_east_west && (raw_col < 0 || raw_col >= width)) continue;
+                const int col = ((raw_col % width) + width) % width;
                 const int nid = row * width + col;
+                if (std::find(visited.begin(), visited.end(), nid) != visited.end()) continue;
                 const int d = position.grid.distance(tile_id, nid);
                 if (d <= 0 || d > 4) continue;
+                visited.push_back(nid);
                 const auto& nt = position.tiles[static_cast<std::size_t>(nid)];
                 if (!nt.unit || !tile_hostile_to(position, country, nt)) continue;
                 const auto cat = definitions.armies.at(nt.unit->definition_index).category;
