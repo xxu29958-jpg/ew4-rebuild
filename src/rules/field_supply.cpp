@@ -156,9 +156,19 @@ bool dispatch_equipment(CombatSnapshot& board,const CombatDefinitions& defs,int 
     return true;
 }
 int interrupted_link(const CombatSnapshot& board, const Consignment& cargo) {
+    return interrupted_link(board, cargo, {});
+}
+int interrupted_link(const CombatSnapshot& board, const Consignment& cargo,
+                     std::span<const std::uint8_t> visible) {
     if (!cargo.waiting_for_route) return -1;
     for (int tile : cargo.last_route) {
-        if (tile_hostile_to(board, cargo.country, board.tiles.at(tile))) return tile;
+        const auto& cell = board.tiles.at(static_cast<std::size_t>(tile));
+        if (board.city_industry && !visible.empty() &&
+            (static_cast<std::size_t>(tile) >= visible.size() || visible[static_cast<std::size_t>(tile)] == 0)) {
+            if (cell.country && countries_hostile(board, cargo.country, *cell.country)) return tile;
+        } else {
+            if (tile_hostile_to(board, cargo.country, cell)) return tile;
+        }
     }
     return -1;
 }

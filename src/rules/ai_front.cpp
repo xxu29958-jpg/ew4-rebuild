@@ -27,16 +27,21 @@ struct Force {
     ArmyCategory category;
     int country;
 };
-bool still_valid(const CombatSnapshot& board, const FrontOrder& order, int country) {
+bool still_valid(const CombatSnapshot& board, const CombatDefinitions& defs, const FrontOrder& order, int country,
+                 std::span<const std::uint8_t> visible, const TheaterBeliefState* belief) {
     if (order.target < 0) return false;
     const auto& site = board.tiles.at(order.target);
     if (order.mission == FrontMission::restore_supply) {
         return std::any_of(board.consignments.begin(),board.consignments.end(),[&](const Consignment& cargo) {
-            return cargo.country==country && interrupted_link(board,cargo)==order.target;
+            return cargo.country==country && interrupted_link(board,cargo,visible)==order.target;
         });
     }
     if (order.mission != FrontMission::advance) return site.country == country;
-    return (site.construction || site.unit) && tile_hostile_to(board, country, site);
+    if (!board.city_industry || is_tile_directly_visible(board, visible, order.target)) {
+        return (site.construction || site.unit) && tile_hostile_to(board, country, site);
+    }
+    if (site.country && countries_hostile(board, country, *site.country) && site.construction) return true;
+    return query_epistemic_tile(board, defs, country, visible, belief, order.target).has_hostile_unit;
 }
 
 struct RecoveryRecruit {
@@ -68,9 +73,12 @@ std::optional<RecoveryRecruit> recovery_recruit(const CombatSnapshot& board, con
 // Keep the main operation moving while one available formation covers an exposed city.
 void assign_reserve(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                     const std::vector<Force>& forces, const std::vector<int>& sites,
-                    const FrontOrder& prior, FrontOrder& order) {
+                    const FrontOrder& prior, FrontOrder& order,
+                    std::span<const std::uint8_t> visible) {
     if (order.target < 0) return;
     const int group=board.countries.at(country).relationship_group;
+    const auto vis_mode = board.city_industry ? MovementVisibilityMode::fog_mask_units
+                                              : MovementVisibilityMode::unrestricted;
     int best=0;
     for (int city : sites) {
         const auto& site=board.tiles[city];
@@ -88,22 +96,25 @@ void assign_reserve(const CombatSnapshot& board, const CombatDefinitions& defs, 
         }
         if (!threat) continue;
         for (const auto& force : forces) {
-            if (force.group!=group || force.category==ArmyCategory::navy || force.category==ArmyCategory::fort) continue;
+            const bool is_own = uses_theater_diplomacy(board) ? (force.country == country)
+                                                              : (force.group == group);
+            if (!is_own || force.category==ArmyCategory::navy || force.category==ArmyCategory::fort) continue;
             const auto& origin=board.tiles[force.tile];
+            if (!origin.unit) continue;
             const auto& unit=*origin.unit;
             const bool committed=prior.reserve_city==city && prior.reserve_unit==unit.identity;
             const int distance=board.grid.distance(force.tile,city);
             if (!unit.identity || origin.terrain_id==1 || std::int64_t{unit.strength}*2<unit.maximum_strength ||
                 distance>10 || board.grid.distance(force.tile,order.target)<=3 ||
                 (holding && force.tile!=city) || (force.tile==city && !holding) ||
-                (force.tile!=city && reserve_ai_garrison(board,defs,force.tile,true))) continue;
+                (force.tile!=city && reserve_ai_garrison(board,defs,force.tile,true,visible))) continue;
             const int score=75+4*site.construction->level+(site.objective==1?24:0)+
                 (site.construction->capital_id>=0?22:0)+6*std::min(5,threat)-5*distance+(committed?30:0);
             if (score<=best) continue;
             // A reserve on another island or across an impassable approach cannot cover the city.
             if (distance>0) {
                 const int movement=defs.armies.at(unit.definition_index).movement;
-                const auto reach=query_movement(board,defs,force.tile,{country,true,3*movement});
+                const auto reach=query_movement(board,defs,force.tile,{country,true,3*movement,visible,vis_mode});
                 if (reach.path_to(city).empty()) continue;
             }
             best=score;
@@ -117,7 +128,8 @@ void assign_reserve(const CombatSnapshot& board, const CombatDefinitions& defs, 
 // With no field force left, compare the domestic production a new formation can cover.
 // The two-turn movement budget estimates its reach once recruitment finishes.
 std::optional<AiPlan> recover_field_army(const CombatSnapshot& board, const CombatDefinitions& defs,
-                                        const BattleRulesContext& battle, int country, AiSearchBounds bounds) {
+                                        const BattleRulesContext& battle, int country, AiSearchBounds bounds,
+                                        std::span<const std::uint8_t> visible) {
     const auto& nation = board.countries.at(country);
     const bool scoped_sector = board.city_industry && board.player_sector >= 0 && !nation.ai_controlled;
     const auto formations = formation_tiles(board, country);
@@ -128,6 +140,14 @@ std::optional<AiPlan> recover_field_army(const CombatSnapshot& board, const Comb
             if (board.city_industry && defs.armies.at(u->definition_index).category == ArmyCategory::fort) return false;
             return true;
         })) return {};
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (board.city_industry && vis.empty()) {
+        local_vis = compute_theater_visibility(board, defs, country);
+        vis = local_vis;
+    }
+    const auto vis_mode = board.city_industry ? MovementVisibilityMode::fog_mask_units
+                                              : MovementVisibilityMode::unrestricted;
     const auto provisions = std::int64_t{nation.resources.food} + country_income(board,defs,country).food;
     std::tuple<bool,std::int64_t,int> best;
     std::optional<AiPlan> plan;
@@ -139,7 +159,7 @@ std::optional<AiPlan> recover_field_army(const CombatSnapshot& board, const Comb
         CombatUnitSnapshot unit{};
         unit.definition_index = recruit->definition_index;
         unit.transported = recruit_has_transport(nation,army.category);
-        const auto march = query_movement(board,defs,site,unit,{country,true,2*army.movement});
+        const auto march = query_movement(board,defs,site,unit,{country,true,2*army.movement,vis,vis_mode});
         std::int64_t revenue = 0;
         for (const auto& step : march.nodes) {
             const auto& tile = board.tiles[step.tile];
@@ -147,7 +167,7 @@ std::optional<AiPlan> recover_field_army(const CombatSnapshot& board, const Comb
             const auto income = tile_income(tile,defs);
             revenue += std::int64_t{income.money} + income.industry + income.food;
         }
-        const int pressure = ai_nearby_threat(board,defs,site,bounds);
+        const int pressure = ai_nearby_threat(board,defs,site,bounds,vis);
         const auto score = std::tuple{pressure == 0,revenue,-pressure};
         if (!plan || score > best) {
             best = score;
@@ -166,11 +186,24 @@ std::optional<AiPlan> recover_field_army(const CombatSnapshot& board, const Comb
     return plan;
 }
 
-void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const BattleRulesContext& battle, int country) {
+void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const BattleRulesContext& battle, int country,
+                  std::span<const std::uint8_t> visible, const TheaterBeliefState* belief) {
     if (battle.command_centers.empty()) return;
     auto& nation = board.countries.at(country);
     auto& order = nation.front;
-    const bool valid = still_valid(board,order,country);
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (board.city_industry && vis.empty()) {
+        local_vis = compute_theater_visibility(board, defs, country);
+        vis = local_vis;
+    }
+    std::optional<TheaterBeliefState> local_belief;
+    const TheaterBeliefState* active_belief = belief;
+    if (board.city_industry && !active_belief) {
+        local_belief = build_theater_belief_state(board, defs, battle, country, vis);
+        active_belief = &*local_belief;
+    }
+    const bool valid = still_valid(board,defs,order,country,vis,active_belief);
     if (battle.round == order.reviewed_round && (valid || order.target < 0)) return;
     const int upkeep = country_food_consumption(board,defs,country);
     const bool shortage = nation.morale_pressure > 0 ||
@@ -179,8 +212,7 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
     std::vector<int> sites;
     std::vector<int> sector_strength(battle.command_centers.size());
     std::vector<int> sector_ports(battle.command_centers.size());
-    const auto visible =
-        board.city_industry ? compute_theater_visibility(board, defs, country) : std::vector<std::uint8_t>{};
+    std::map<int, bool> isolated_enemies;
     for (const auto& [id, other] : board.countries) {
         if (id != country && !countries_hostile(board, country, id)) continue;
         // In full conquest a force may survive the loss of its recruitment sites.
@@ -190,29 +222,61 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
                 const auto& building = board.tiles[hex].construction;
                 return building && building->type >= 0 && building->type <= 3;
             });
-        for (int tile : territory_and_posts(board, id)) {
-            const auto& t = board.tiles[tile];
-            const bool unit_known =
-                id == country || !board.city_industry || is_enemy_unit_known_at(board, country, visible, tile);
-            if (unit_known && t.unit && t.force_country() == id) {
-                const auto category = defs.armies.at(t.unit->definition_index).category;
-                forces.push_back({tile,other.relationship_group,category,id});
-                if (id == country && category != ArmyCategory::fort)
-                    ++sector_strength[nearest_sector(board.grid,battle.command_centers,tile)];
+        if (isolated_enemy) isolated_enemies[id] = true;
+        if (!board.city_industry || id == country) {
+            for (int tile : territory_and_posts(board, id)) {
+                const auto& t = board.tiles[tile];
+                if (t.unit && t.force_country() == id) {
+                    const auto category = defs.armies.at(t.unit->definition_index).category;
+                    forces.push_back({tile,other.relationship_group,category,id});
+                    if (id == country && category != ArmyCategory::fort)
+                        ++sector_strength[nearest_sector(board.grid,battle.command_centers,tile)];
+                }
+                if (t.country == id && t.construction && (t.construction->type != 4 || shortage)) {
+                    sites.push_back(tile);
+                    if (id == country && t.construction->type == 3)
+                        ++sector_ports[nearest_sector(board.grid,battle.command_centers,tile)];
+                } else if (isolated_enemy && t.unit && t.force_country() == id) {
+                    sites.push_back(tile);
+                }
             }
-            if (t.country == id && t.construction && (t.construction->type != 4 || shortage)) {
-                sites.push_back(tile);
-                if (id == country && t.construction->type == 3)
-                    ++sector_ports[nearest_sector(board.grid,battle.command_centers,tile)];
-            } else if (isolated_enemy && unit_known && t.unit && t.force_country() == id) {
-                sites.push_back(tile);
+        } else {
+            // Theater mode: public enemy settlements from territory_order; units strictly if directly visible.
+            for (int tile : other.territory_order) {
+                const auto& t = board.tiles[tile];
+                if (t.country == id && t.construction && (t.construction->type != 4 || shortage)) {
+                    sites.push_back(tile);
+                }
+            }
+            for (int tile : territory_and_posts(board, id)) {
+                if (!is_tile_directly_visible(board, vis, tile)) continue;
+                const auto& t = board.tiles[tile];
+                if (t.unit && t.force_country() == id) {
+                    const auto category = defs.armies.at(t.unit->definition_index).category;
+                    forces.push_back({tile,other.relationship_group,category,id});
+                    if (isolated_enemy && !(t.country == id && t.construction && (t.construction->type != 4 || shortage))) {
+                        sites.push_back(tile);
+                    }
+                }
+            }
+        }
+    }
+    if (board.city_industry && active_belief) {
+        for (const auto& vc : active_belief->vanished_contacts) {
+            if (vc.map_tile < 0 || vc.present_prob_permille < 150) continue;
+            if (!board.countries.contains(vc.owner) || !countries_hostile(board, country, vc.owner)) continue;
+            forces.push_back({vc.map_tile, board.countries.at(vc.owner).relationship_group,
+                              vc.inferred_category, vc.owner});
+            if (isolated_enemies.contains(vc.owner) &&
+                std::find(sites.begin(), sites.end(), vc.map_tile) == sites.end()) {
+                sites.push_back(vc.map_tile);
             }
         }
     }
     std::map<int,int> interrupted;
     for (const auto& cargo : board.consignments) {
         if (cargo.country!=country) continue;
-        const int link=interrupted_link(board,cargo);
+        const int link=interrupted_link(board,cargo,vis);
         if (link>=0) ++interrupted[link];
     }
     for (const auto& [link,count] : interrupted)
@@ -247,9 +311,12 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
         const bool food_target = shortage && !ours && nearest<=6 && tile_income(site,defs).food>0 && local>=enemies;
         const auto blocked=interrupted.find(tile);
         const bool close_to_convoy=blocked!=interrupted.end() && nearest<=12 && local>0;
-        const bool isolated_force = !site.construction && site.unit && blocked==interrupted.end();
+        const bool known_site_unit = (!board.city_industry || is_tile_directly_visible(board, vis, tile))
+                                         ? site.unit.has_value()
+                                         : query_epistemic_tile(board, defs, country, vis, active_belief, tile, battle.round).has_hostile_unit;
+        const bool isolated_force = !site.construction && known_site_unit && blocked==interrupted.end();
         if (!ours && shortage && !food_target && !close_to_convoy && !(isolated_force && nearest <= 3)) continue;
-        if (blocked!=interrupted.end() && !close_to_convoy && !site.construction && !site.unit) continue;
+        if (blocked!=interrupted.end() && !close_to_convoy && !site.construction && !known_site_unit) continue;
         if (!ours && nearest == board.grid.tile_count()) continue;
         const auto mission = close_to_convoy ? FrontMission::restore_supply : !ours ? FrontMission::advance :
                              threatened ? FrontMission::defend : FrontMission::regroup;
@@ -281,13 +348,15 @@ void review_front(CombatSnapshot& board, const CombatDefinitions& defs, const Ba
     }
     next.issued_round = order.target == next.target && order.mission == next.mission ? order.issued_round : battle.round;
     next.reviewed_round = battle.round;
-    assign_reserve(board,defs,country,forces,sites,order,next);
-    assign_overseas_expedition(board,defs,country,order,next);
+    assign_reserve(board,defs,country,forces,sites,order,next,vis);
+    assign_overseas_expedition(board,defs,country,order,next,vis,active_belief);
     order = next;
 }
 
 FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDefinitions& defs,
-                                    const BattleRulesContext& battle, int country) {
+                                    const BattleRulesContext& battle, int country,
+                                    std::span<const std::uint8_t> visible,
+                                    const TheaterBeliefState* belief) {
     FrontOrder out{};
     if (!board.countries.contains(country) || board.player_sector < 0) return out;
     const int psec = board.player_sector;
@@ -339,18 +408,45 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
                              cell.terrain_id == 1 ? -1 : land_comp[tid]});
     }
 
-    const auto visible =
-        board.city_industry ? compute_theater_visibility(board, defs, country) : std::vector<std::uint8_t>{};
-    std::vector<std::pair<int, int>> hostile_units;
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (board.city_industry && vis.empty()) {
+        local_vis = compute_theater_visibility(board, defs, country);
+        vis = local_vis;
+    }
+    std::optional<TheaterBeliefState> local_belief;
+    const TheaterBeliefState* active_belief = belief;
+    if (board.city_industry && !active_belief) {
+        local_belief = build_theater_belief_state(board, defs, battle, country, vis);
+        active_belief = &*local_belief;
+    }
+    struct EpistemicHostileForce {
+        int tile = -1;
+        int strength = 0;
+        ArmyCategory category = ArmyCategory::infantry;
+        bool transported = false;
+        bool on_sea = false;
+    };
+    std::vector<EpistemicHostileForce> hostile_units;
     for (const auto& [oid, other] : board.countries) {
         if (oid == country || !countries_hostile(board, country, oid)) continue;
         for (int ot : territory_and_posts(board, oid)) {
-            if (board.city_industry && !is_enemy_unit_known_at(board, country, visible, ot)) continue;
+            if (board.city_industry && !is_tile_directly_visible(board, vis, ot)) continue;
             const auto& cell = board.tiles[ot];
             if (cell.unit && cell.force_country() == oid) {
                 const auto fcat = defs.armies.at(cell.unit->definition_index).category;
-                if (fcat != ArmyCategory::fort) hostile_units.emplace_back(ot, cell.unit->strength);
+                if (fcat != ArmyCategory::fort) {
+                    hostile_units.push_back({ot, cell.unit->strength, fcat, cell.unit->transported, cell.terrain_id == 1});
+                }
             }
+        }
+    }
+    if (board.city_industry && active_belief) {
+        for (const auto& vc : active_belief->vanished_contacts) {
+            if (vc.map_tile < 0 || vc.present_prob_permille < 150 || vc.inferred_category == ArmyCategory::fort) continue;
+            if (!board.countries.contains(vc.owner) || !countries_hostile(board, country, vc.owner)) continue;
+            hostile_units.push_back({vc.map_tile, vc.discounted_strength, vc.inferred_category, vc.transported,
+                                     board.tiles[vc.map_tile].terrain_id == 1});
         }
     }
 
@@ -365,16 +461,14 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
         int foe_str_3 = 0;
         int foe_adj = 0;
         const int city_comp = cell.terrain_id == 1 ? -1 : land_comp[tile];
-        for (const auto& [ft, fstr] : hostile_units) {
-            const int d = board.grid.distance(tile, ft);
+        for (const auto& hf : hostile_units) {
+            const int d = board.grid.distance(tile, hf.tile);
             if (d > 3) continue;
-            const auto& fcell = board.tiles[ft];
-            const auto fcat = defs.armies.at(fcell.unit->definition_index).category;
             const bool can_threaten_land =
-                (fcell.terrain_id != 1 && fcat != ArmyCategory::navy && land_comp[ft] == city_comp) ||
-                (fcell.unit->transported && d <= 2);
+                (!hf.on_sea && hf.category != ArmyCategory::navy && land_comp[hf.tile] == city_comp) ||
+                (hf.transported && d <= 2);
             if (!can_threaten_land) continue;
-            foe_str_3 += fstr;
+            foe_str_3 += hf.strength;
             if (d == 1) ++foe_adj;
         }
         if (foe_str_3 == 0) continue;
@@ -413,26 +507,50 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
         return false;
     };
 
+    // Build fog-safe list of candidate hostile objectives (public settlements + directly visible forces + DBN contacts).
+    std::vector<int> objective_tiles;
+    std::vector<std::uint8_t> objective_seen(board.tiles.size(), 0);
+    auto add_objective = [&](int ot) {
+        if (ot < 0 || static_cast<std::size_t>(ot) >= board.tiles.size() || objective_seen[ot]) return;
+        objective_seen[ot] = 1;
+        objective_tiles.push_back(ot);
+    };
+    for (const auto& [oid, other] : board.countries) {
+        if (oid == country || !countries_hostile(board, country, oid)) continue;
+        for (int ot : other.territory_order) {
+            const auto& cell = board.tiles[ot];
+            if (cell.country == oid && cell.construction && cell.construction->type != 4) {
+                add_objective(ot);
+            }
+        }
+        for (int ot : territory_and_posts(board, oid)) {
+            if (board.city_industry && !is_tile_directly_visible(board, vis, ot)) continue;
+            const auto& cell = board.tiles[ot];
+            if (!cell.construction && cell.unit && cell.force_country() == oid) {
+                add_objective(ot);
+            }
+        }
+    }
+    if (board.city_industry && active_belief) {
+        for (const auto& vc : active_belief->vanished_contacts) {
+            if (vc.map_tile < 0 || vc.present_prob_permille < 150) continue;
+            if (!board.countries.contains(vc.owner) || !countries_hostile(board, country, vc.owner)) continue;
+            if (!board.tiles[vc.map_tile].construction) add_objective(vc.map_tile);
+        }
+    }
+
     // Check whether any hostile site/unit exists on the same dry-land landmass as un-embarked units in player_sector.
     // Island powers (e.g. Britain on Great Britain, Haiti on Hispaniola, Japan) must project across sea straits
     // toward coastal objectives even before regiments step into the water (`ou.transported`).
     bool has_same_land_hostile = false;
-    for (const auto& [oid, other] : board.countries) {
-        if (oid == country || !countries_hostile(board, country, oid)) continue;
-        for (int ot : territory_and_posts(board, oid)) {
-            const auto& cell = board.tiles[ot];
-            if (cell.terrain_id == 1) continue;
-            const bool known_unit = !board.city_industry || is_enemy_unit_known_at(board, country, visible, ot);
-            const bool valid_site = cell.country == oid && cell.construction && cell.construction->type != 4;
-            const bool valid_force = !cell.construction && known_unit && cell.unit && cell.force_country() == oid;
-            if (!valid_site && !valid_force) continue;
-            for (const auto& ou : own_units) {
-                if (!ou.on_sea && !ou.transported && ou.cat != ArmyCategory::navy && ou.comp == land_comp[ot]) {
-                    has_same_land_hostile = true;
-                    break;
-                }
+    for (int ot : objective_tiles) {
+        const auto& cell = board.tiles[ot];
+        if (cell.terrain_id == 1) continue;
+        for (const auto& ou : own_units) {
+            if (!ou.on_sea && !ou.transported && ou.cat != ArmyCategory::navy && ou.comp == land_comp[ot]) {
+                has_same_land_hostile = true;
+                break;
             }
-            if (has_same_land_hostile) break;
         }
         if (has_same_land_hostile) break;
     }
@@ -443,69 +561,61 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
     int fallback_global_score = std::numeric_limits<int>::min();
     int fallback_global_tile = -1;
     int fallback_global_approach = board.grid.tile_count();
-    for (const auto& [oid, other] : board.countries) {
-        if (oid == country || !countries_hostile(board, country, oid)) continue;
-        for (int ot : territory_and_posts(board, oid)) {
-            const auto& cell = board.tiles[ot];
-            const bool known_unit = !board.city_industry || is_enemy_unit_known_at(board, country, visible, ot);
-            const bool valid_site = cell.country == oid && cell.construction && cell.construction->type != 4;
-            const bool valid_force = !cell.construction && known_unit && cell.unit && cell.force_country() == oid;
-            if (!valid_site && !valid_force) continue;
-            const bool sea_tgt = cell.terrain_id == 1;
-            const bool coastal_tgt = !sea_tgt && is_coastal(ot);
-            int nearest_same_land = board.grid.tile_count();
-            int nearest_amphib = board.grid.tile_count();
-            int local_own_6 = 0;
-            for (const auto& ou : own_units) {
-                const int d = board.grid.distance(ou.tile, ot);
-                if (sea_tgt) {
-                    if (ou.cat == ArmyCategory::navy || ou.transported) {
-                        nearest_same_land = std::min(nearest_same_land, d);
-                        if (d <= 6) ++local_own_6;
-                    }
-                } else {
-                    if (!ou.on_sea && !ou.transported && ou.cat != ArmyCategory::navy && ou.comp == land_comp[ot]) {
-                        nearest_same_land = std::min(nearest_same_land, d);
-                        if (d <= 6) ++local_own_6;
-                    } else if (coastal_tgt && (ou.transported || (!has_same_land_hostile && ou.cat != ArmyCategory::navy))) {
-                        nearest_amphib = std::min(nearest_amphib, d);
-                    }
+    for (int ot : objective_tiles) {
+        const auto& cell = board.tiles[ot];
+        const bool sea_tgt = cell.terrain_id == 1;
+        const bool coastal_tgt = !sea_tgt && is_coastal(ot);
+        int nearest_same_land = board.grid.tile_count();
+        int nearest_amphib = board.grid.tile_count();
+        int local_own_6 = 0;
+        for (const auto& ou : own_units) {
+            const int d = board.grid.distance(ou.tile, ot);
+            if (sea_tgt) {
+                if (ou.cat == ArmyCategory::navy || ou.transported) {
+                    nearest_same_land = std::min(nearest_same_land, d);
+                    if (d <= 6) ++local_own_6;
                 }
-            }
-            const int nearest = std::min(nearest_same_land, nearest_amphib);
-            if (nearest >= board.grid.tile_count()) continue;
-            int local_foe_3 = 0;
-            for (const auto& [ft, fstr] : hostile_units) {
-                (void)fstr;
-                if (board.grid.distance(ot, ft) <= 3) ++local_foe_3;
-            }
-            const int dist_pen = nearest <= 20 ? 6 * nearest : 120 + 2 * (nearest - 20);
-            int sc = 110 - dist_pen + 12 * std::min(local_own_6, 6) - 5 * std::min(local_foe_3, 6);
-            if (nearest_same_land < board.grid.tile_count()) sc += 24;
-            if (site_sector(board, ot) == psec) sc += 16;
-            if (cell.construction) {
-                if (cell.construction->capital_id >= 0) sc += 38;
-                sc += 6 * cell.construction->level;
             } else {
-                sc += 18;
-            }
-            if (cell.objective == 1) sc += 52;
-            if (prior.target == ot && prior.mission == FrontMission::advance) {
-                const int stalled = nearest < prior.approach ? 0 : prior.stalled + (battle.round != prior.reviewed_round);
-                sc += (battle.round - prior.issued_round < 4 ? 32 : 12) - 10 * std::min(stalled, 8);
-            }
-            const int range_cap = nearest_same_land < board.grid.tile_count() ? 96 : 48;
-            if (nearest <= range_cap) {
-                if (sc > best_adv_score) {
-                    best_adv_score = sc;
-                    best_adv_tile = ot;
-                    best_adv_approach = nearest;
+                if (!ou.on_sea && !ou.transported && ou.cat != ArmyCategory::navy && ou.comp == land_comp[ot]) {
+                    nearest_same_land = std::min(nearest_same_land, d);
+                    if (d <= 6) ++local_own_6;
+                } else if (coastal_tgt && (ou.transported || (!has_same_land_hostile && ou.cat != ArmyCategory::navy))) {
+                    nearest_amphib = std::min(nearest_amphib, d);
                 }
-            } else if (sc > fallback_global_score) {
-                fallback_global_score = sc;
-                fallback_global_tile = ot;
-                fallback_global_approach = nearest;
             }
+        }
+        const int nearest = std::min(nearest_same_land, nearest_amphib);
+        if (nearest >= board.grid.tile_count()) continue;
+        int local_foe_3 = 0;
+        for (const auto& hf : hostile_units) {
+            if (board.grid.distance(ot, hf.tile) <= 3) ++local_foe_3;
+        }
+        const int dist_pen = nearest <= 20 ? 6 * nearest : 120 + 2 * (nearest - 20);
+        int sc = 110 - dist_pen + 12 * std::min(local_own_6, 6) - 5 * std::min(local_foe_3, 6);
+        if (nearest_same_land < board.grid.tile_count()) sc += 24;
+        if (site_sector(board, ot) == psec) sc += 16;
+        if (cell.construction) {
+            if (cell.construction->capital_id >= 0) sc += 38;
+            sc += 6 * cell.construction->level;
+        } else {
+            sc += 18;
+        }
+        if (cell.objective == 1) sc += 52;
+        if (prior.target == ot && prior.mission == FrontMission::advance) {
+            const int stalled = nearest < prior.approach ? 0 : prior.stalled + (battle.round != prior.reviewed_round);
+            sc += (battle.round - prior.issued_round < 4 ? 32 : 12) - 10 * std::min(stalled, 8);
+        }
+        const int range_cap = nearest_same_land < board.grid.tile_count() ? 96 : 48;
+        if (nearest <= range_cap) {
+            if (sc > best_adv_score) {
+                best_adv_score = sc;
+                best_adv_tile = ot;
+                best_adv_approach = nearest;
+            }
+        } else if (sc > fallback_global_score) {
+            fallback_global_score = sc;
+            fallback_global_tile = ot;
+            fallback_global_approach = nearest;
         }
     }
     if (best_adv_tile < 0 && fallback_global_tile >= 0) {
@@ -572,7 +682,7 @@ std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatD
         const auto& t=board.tiles[id];
         if (!t.construction) continue;
         if (board.player_sector >= 0 && !commands_site(board, country, id)) continue;
-        if (!marketless_ceiling && market_available(board,country,id,2)) {
+        if (deficit > 0 && market_available(board,country,id,2)) {
             for (int offer : {deficit>=100 ? 3 : 2,2}) {
                 const auto quote=quote_trade(board,country,id,offer);
                 if (!quote.affordable || quote.cost.money>=price ||
@@ -588,13 +698,14 @@ std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatD
         const int gain=tile_income(improved,defs).food-tile_income(t,defs).food;
         if (gain>extra) { extra=gain; farm=AiPlan{44,id,id,id,AiPlanKind::card}; }
     }
-    if (marketless_ceiling) {
+    if (marketless_ceiling && nation.resources.food + income >= upkeep) {
         if (farm) return farm;
         for (int city : nation.territory_order) {
             if (board.player_sector >= 0 && !commands_site(board, country, city)) continue;
             if (can_develop(board, country, city, ReformTrack::admin_mob))
                 return AiPlan{static_cast<int>(ReformTrack::admin_mob), city, city, city, AiPlanKind::reform};
         }
+        if (deficit > 0 && market) return market;
         return {};
     }
     // With rations for the next turn, expand permanent income before repeated imports.
@@ -629,7 +740,7 @@ std::optional<AiPlan> front_development(const CombatSnapshot& board,const Combat
             ports += site.construction->type == 3;
             workshops += site.construction->type == 2;
         }
-        if (!site.unit) continue;
+        if (!site.unit || site.force_country() != country) continue;
         const auto category = defs.armies.at(site.unit->definition_index).category;
         ships += category == ArmyCategory::navy;
         ground += category != ArmyCategory::fort && category != ArmyCategory::navy;
@@ -707,7 +818,9 @@ std::optional<AiPlan> front_equipment(const CombatSnapshot& board,const CombatDe
 }
 
 std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const CombatDefinitions& defs,
-                                        int country, const FrontOrder& order) {
+                                        int country, const FrontOrder& order,
+                                        std::span<const std::uint8_t> visible,
+                                        const TheaterBeliefState* belief) {
     const auto& nation = board.countries.at(country);
     if (!board.city_industry) {
         if (order.target < 0 || order.mission == FrontMission::regroup) return {};
@@ -758,7 +871,12 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
     }
     const bool has_market = (city_markets + port_markets) > 0;
     const int sustainable_import_cap = std::min(160, city_markets * 80 + port_markets * 48);
-    const auto visible = compute_theater_visibility(board, defs, country);
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (vis.empty()) {
+        local_vis = compute_theater_visibility(board, defs, country);
+        vis = local_vis;
+    }
 
     struct SectorAnchor {
         int sector = -1;
@@ -837,7 +955,7 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
         int stationed = 0;
         int nearby_enemy = 0;
         for (int neighbor : board.grid.neighbors(tile)) {
-            if (neighbor < 0) continue;
+            if (neighbor < 0 || !is_tile_directly_visible(board, vis, neighbor)) continue;
             const auto& nb = board.tiles[neighbor];
             if (!nb.unit) continue;
             if (nb.force_country() == country) ++stationed;
@@ -881,12 +999,24 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
                     const int nid = row * w + col;
                     if (board.grid.distance(anchor_target, nid) > 3) continue;
                     const auto& nt = board.tiles[nid];
-                    if (!tile_hostile_to(board, country, nt)) continue;
-                    if (nt.installation.has_value()) ++foe_fortified;
-                    if (is_enemy_unit_known_at(board, country, visible, nid) && nt.unit) {
-                        const auto fcat = defs.armies.at(nt.unit->definition_index).category;
-                        if (fcat == ArmyCategory::artillery) ++foe_artillery;
-                        else if (fcat == ArmyCategory::fort) ++foe_fortified;
+                    if (is_tile_directly_visible(board, vis, nid)) {
+                        if (!tile_hostile_to(board, country, nt)) continue;
+                        if (nt.installation.has_value()) ++foe_fortified;
+                        if (nt.unit) {
+                            const auto fcat = defs.armies.at(nt.unit->definition_index).category;
+                            if (fcat == ArmyCategory::artillery) ++foe_artillery;
+                            else if (fcat == ArmyCategory::fort) ++foe_fortified;
+                        }
+                    } else {
+                        if (nt.country && countries_hostile(board, country, *nt.country) &&
+                            nt.installation.has_value()) {
+                            ++foe_fortified;
+                        }
+                        const auto ev = query_epistemic_tile(board, defs, country, vis, belief, nid);
+                        if (ev.has_hostile_unit) {
+                            if (ev.category == ArmyCategory::artillery) ++foe_artillery;
+                            else if (ev.category == ArmyCategory::fort) ++foe_fortified;
+                        }
                     }
                 }
             }
@@ -899,10 +1029,8 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
                         const int col = ((raw_col % w) + w) % w;
                         const int nid = row * w + col;
                         if (board.grid.distance(tile, nid) > 4) continue;
-                        const auto& nt = board.tiles[nid];
-                        if (is_enemy_unit_known_at(board, country, visible, nid) && nt.unit &&
-                            tile_hostile_to(board, country, nt) &&
-                            defs.armies.at(nt.unit->definition_index).category == ArmyCategory::navy) {
+                        const auto ev = query_epistemic_tile(board, defs, country, vis, belief, nid);
+                        if (ev.has_hostile_unit && ev.category == ArmyCategory::navy) {
                             ++foe_navy_near;
                         }
                     }

@@ -2,7 +2,11 @@
 
 #include "rules/battle_outcome.hpp"
 #include "rules/combat_inputs.hpp"
+#include "rules/theater_belief.hpp"
 
+#include <array>
+#include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -77,6 +81,9 @@ struct JointCandidate {
     int projected_supply_delta = 0;
     std::string doctrine_tag{};
     std::string commander_attribution{};
+    int expected_belief_score = 0;
+    int worst_belief_score = 0;
+    std::string binding_determinization{};
 };
 
 struct JointDecisionTrace {
@@ -89,6 +96,9 @@ struct JointDecisionTrace {
     std::vector<JointCandidate> candidates{};
     int chosen_candidate_id = -1;
     std::map<std::uint64_t, TheaterContact> contacts{};
+    std::map<std::int32_t, std::array<std::int16_t, 5>> sector_posture_priors{};
+    std::uint64_t info_set_hash = 0;
+    int determinizations_used = 1;
 
     const JointCandidate* chosen() const;
 };
@@ -98,6 +108,13 @@ struct JointDecisionTrace {
 JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, const CombatDefinitions& defs,
                                                const BattleRulesContext& battle, int country,
                                                const JointSearchConfig& config = {});
+
+// Commits a selected `JointDecisionTrace` candidate (or safe local fallback) into `board.countries[country]`,
+// updating observed contacts, DBN posture priors, theater directives, and national `front` order.
+void commit_theater_joint_candidate(CombatSnapshot& board, const CombatDefinitions& defs,
+                                    const BattleRulesContext& battle, int country,
+                                    const JointDecisionTrace& trace,
+                                    const JointCandidate* chosen_override = nullptr);
 
 // Evaluates and writes selected theater directives into nation.theater_directives
 // (falling back safely to review_front and preserving valid defending commitments on budget exhaustion).
@@ -113,14 +130,10 @@ std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, con
 bool unit_reserved_in_directives(const CombatCountrySnapshot& nation, std::uint64_t identity);
 const char* theater_reserve_status(const TheaterDirective& directive, std::uint64_t identity, int tile);
 
-// Shared Single-Belief-State imperfect-information API across National, Theater, and Tactical layers
-// (Weber, Mateas & Jhala AIIDE 2011; Uriarte & Ontanon AIIDE 2015; V3.2 §4 / L250 / L854).
-std::vector<std::uint8_t> compute_theater_visibility(const CombatSnapshot& board, const CombatDefinitions& defs,
-                                                     int country);
+// Legacy imperfect-information query compatibility wrappers (strictly fog-safe; prefer `theater_belief.hpp`).
 bool is_enemy_unit_known_at(const CombatSnapshot& board, int country, const std::vector<std::uint8_t>& visible,
                             int tile);
 int query_epistemic_enemy_unit_strength(const CombatSnapshot& board, int country,
                                         const std::vector<std::uint8_t>& visible, int tile, int current_round = -1);
-int epistemic_unobserved_site_threat(const CombatTileSnapshot& tile);
 
 } // namespace ew4::rules

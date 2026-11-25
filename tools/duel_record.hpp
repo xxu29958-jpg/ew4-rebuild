@@ -7,108 +7,291 @@
 #include <chrono>
 #include <charconv>
 #include <limits>
+#include <set>
 #include <sstream>
 #include <filesystem>
 #include <fstream>
 #include <numeric>
 
 namespace ew4::tools {
+inline rules::OpeningDoctrine parse_doctrine_name(std::string_view name) {
+    if (name == "balanced") return rules::OpeningDoctrine::balanced;
+    if (name == "continental_push") return rules::OpeningDoctrine::continental_push;
+    if (name == "defensive_depth") return rules::OpeningDoctrine::defensive_depth;
+    if (name == "maritime_flank") return rules::OpeningDoctrine::maritime_flank;
+    if (name == "coalition_support") return rules::OpeningDoctrine::coalition_support;
+    throw std::invalid_argument("Unknown opening doctrine name: " + std::string(name));
+}
+
+inline rules::DoctrineWeightProfile parse_doctrine_weights(std::string_view csv) {
+    std::array<std::int32_t, 8> w{};
+    std::size_t idx = 0;
+    std::size_t pos = 0;
+    while (pos <= csv.size() && idx < 8) {
+        const auto comma = csv.find(',', pos);
+        const auto tok = comma == csv.npos ? csv.substr(pos) : csv.substr(pos, comma - pos);
+        int val = 0;
+        const auto [end, ec] = std::from_chars(tok.data(), tok.data() + tok.size(), val);
+        if (ec != std::errc{} || end != tok.data() + tok.size() || val < 25 || val > 200) {
+            throw std::invalid_argument("Doctrine weight must be an integer in [25, 200]");
+        }
+        w[idx++] = val;
+        if (comma == csv.npos) break;
+        pos = comma + 1;
+    }
+    if (idx != 8) throw std::invalid_argument("Expected exactly 8 comma-separated doctrine weights");
+    return rules::DoctrineWeightProfile{w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]};
+}
+
 // The experiment operates on the executable's own parsed catalog in this process.
 inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::string_view trial) {
-    if (trial == "standard") return {};
-    const auto split = trial.find('=');
-    if (split == trial.npos) throw std::invalid_argument("Expected parameter=percent");
-    const auto key = trial.substr(0,split);
-    const auto number = trial.substr(split+1);
-    int percent = 0;
-    const auto [end,error] = std::from_chars(number.data(),number.data()+number.size(),percent);
-    if (error != std::errc{} || end != number.data()+number.size() || percent < 0 || percent > 1000)
-        throw std::invalid_argument("Experiment percentage must be an integer between 0 and 1000");
-    std::ostringstream receipt;
-    receipt << "catalog_field\tid\tlevel\toriginal\tcandidate\n";
-    auto scale = [&](std::string_view field, int id, int level, int& value) {
-        const auto adjusted = (static_cast<std::int64_t>(value)*percent + 50)/100;
+    if (trial.empty() || trial == "standard") return {};
+    std::ostringstream rows;
+    bool has_rows = false;
+    auto parse_int = [](std::string_view text, int lo, int hi) {
+        int val = 0;
+        const auto [end, err] = std::from_chars(text.data(), text.data() + text.size(), val);
+        if (err != std::errc{} || end != text.data() + text.size() || val < lo || val > hi) {
+            throw std::invalid_argument("Experiment integer parameter out of range");
+        }
+        return val;
+    };
+    auto set_seat = [&](int seat) {
+        if (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat) {
+            throw std::invalid_argument("Conflicting seat-only ablation country ids in compound trial");
+        }
+        defs.ai_ablation.only_country = seat;
+    };
+    auto scale = [&](std::string_view field, int id, int level, int percent, int& value) {
+        const auto adjusted = (static_cast<std::int64_t>(value) * percent + 50) / 100;
         if (adjusted > std::numeric_limits<int>::max()) throw std::overflow_error("Trial exceeds the catalog field");
-        receipt << field << '\t' << id << '\t' << level << '\t' << value << '\t' << adjusted << '\n';
+        rows << field << '\t' << id << '\t' << level << '\t' << value << '\t' << adjusted << '\n';
+        has_rows = true;
         value = static_cast<int>(adjusted);
     };
-    if (key == "recruit-gold") {
-        for (auto& [id,card] : defs.cards)
-            if (card.kind == rules::CardKind::recruit) scale("cards.money",id,card.grade,card.money);
-    } else if (key == "cavalry-gold" || key == "artillery-gold" || key == "navy-gold") {
-        const auto target_cat = key == "cavalry-gold" ? rules::ArmyCategory::cavalry
-                              : key == "artillery-gold" ? rules::ArmyCategory::artillery
-                                                        : rules::ArmyCategory::navy;
-        for (auto& [id, card] : defs.cards) {
-            if (card.kind != rules::CardKind::recruit) continue;
-            bool match = false;
-            for (const auto& a : defs.armies) {
-                if (a.type == card.army_type && a.category == target_cat) { match = true; break; }
+
+    std::size_t start = 0;
+    while (start <= trial.size()) {
+        const auto semi = trial.find(';', start);
+        const auto clause = semi == trial.npos ? trial.substr(start) : trial.substr(start, semi - start);
+        if (clause.empty() || clause == "standard") {
+            if (semi == trial.npos) break;
+            start = semi + 1;
+            continue;
+        }
+        const auto split = clause.find('=');
+        if (split == clause.npos) throw std::invalid_argument("Expected parameter=value");
+        const auto key = clause.substr(0, split);
+        const auto rhs = clause.substr(split + 1);
+
+        if (key == "seat-style-weights") {
+            const auto colon = rhs.find(':');
+            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-style-weights=<seat>:<w0..w7>");
+            const int seat = parse_int(rhs.substr(0, colon), 0, 255);
+            const auto w = parse_doctrine_weights(rhs.substr(colon + 1));
+            auto& ov = defs.ai_ablation.seat_style_overrides[seat];
+            ov.weights = w;
+            ov.lock_profile = true;
+            rows << "ai_ablation.seat_style_weights\t" << seat << "\t0\t100\t" << w.offense_tempo << '\n';
+            has_rows = true;
+        } else if (key == "seat-doctrine") {
+            const auto colon = rhs.find(':');
+            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-doctrine=<seat>:<name>");
+            const int seat = parse_int(rhs.substr(0, colon), 0, 255);
+            const auto doc = parse_doctrine_name(rhs.substr(colon + 1));
+            const bool existed = defs.ai_ablation.seat_style_overrides.contains(seat);
+            auto& ov = defs.ai_ablation.seat_style_overrides[seat];
+            ov.forced_doctrine = doc;
+            if (!existed) ov.weights = rules::default_doctrine_profile(doc);
+            ov.lock_profile = true;
+            rows << "ai_ablation.seat_doctrine\t" << seat << "\t0\t0\t" << static_cast<int>(doc) << '\n';
+            has_rows = true;
+        } else if (key == "doctrine-preset") {
+            const auto colon = rhs.find(':');
+            if (colon == rhs.npos) throw std::invalid_argument("Expected doctrine-preset=<name>:<w0..w7>");
+            const auto doc = parse_doctrine_name(rhs.substr(0, colon));
+            const auto w = parse_doctrine_weights(rhs.substr(colon + 1));
+            defs.ai_ablation.doctrine_preset_overrides[doc] = w;
+            rows << "ai_ablation.doctrine_preset\t" << static_cast<int>(doc) << "\t0\t100\t" << w.offense_tempo << '\n';
+            has_rows = true;
+        } else {
+            const int percent = parse_int(rhs, 0, 1000);
+            if (key == "recruit-gold") {
+                for (auto& [id, card] : defs.cards)
+                    if (card.kind == rules::CardKind::recruit) scale("cards.money", id, card.grade, percent, card.money);
+            } else if (key == "cavalry-gold" || key == "artillery-gold" || key == "navy-gold") {
+                const auto target_cat = key == "cavalry-gold"   ? rules::ArmyCategory::cavalry
+                                      : key == "artillery-gold" ? rules::ArmyCategory::artillery
+                                                                : rules::ArmyCategory::navy;
+                for (auto& [id, card] : defs.cards) {
+                    if (card.kind != rules::CardKind::recruit) continue;
+                    bool match = false;
+                    for (const auto& a : defs.armies) {
+                        if (a.type == card.army_type && a.category == target_cat) { match = true; break; }
+                    }
+                    if (match) {
+                        scale("cards.money", id, card.grade, percent, card.money);
+                        scale("cards.industry", id, card.grade, percent, card.industry);
+                    }
+                }
+            } else if (key == "upkeep-food") {
+                for (std::size_t i = 0; i < defs.armies.size(); ++i) {
+                    if (defs.armies[i].consumption > 0)
+                        scale("armies.consumption", static_cast<int>(i), 0, percent, defs.armies[i].consumption);
+                }
+            } else if (key == "city-industry") {
+                for (int b : {0, 1, 2, 3}) {
+                    if (!defs.construction_income.contains(b)) continue;
+                    auto& levels = defs.construction_income.at(b);
+                    for (std::size_t i = 0; i < levels.size(); ++i)
+                        scale("construction_income.industry", b, static_cast<int>(i + 1), percent, levels[i].industry);
+                }
+            } else if (key == "city-tax" || key == "farm-food") {
+                const bool tax = key == "city-tax";
+                const int building = tax ? 0 : 4;
+                auto& levels = defs.construction_income.at(building);
+                for (std::size_t i = 0; i < levels.size(); ++i)
+                    scale(tax ? "construction_income.money" : "construction_income.food", building,
+                          static_cast<int>(i + 1), percent, tax ? levels[i].money : levels[i].food);
+                if (tax)
+                    for (auto& [id, value] : defs.capital_tax) scale("capital_tax", id, 0, percent, value);
+            } else if (key == "ablate-breach-seq") {
+                defs.ai_ablation.disable_breach_sequencing = (percent > 0);
+                rows << "ai_ablation.disable_breach_sequencing\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "ablate-combined-arms") {
+                defs.ai_ablation.disable_breach_sequencing = (percent > 0);
+                defs.ai_ablation.disable_combined_screen = (percent > 0);
+                rows << "ai_ablation.disable_combined_arms\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "ablate-joint-tree") {
+                defs.ai_ablation.disable_joint_tree = (percent > 0);
+                rows << "ai_ablation.disable_joint_tree\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "ablate-stall-rot") {
+                defs.ai_ablation.disable_stall_rotation = (percent > 0);
+                rows << "ai_ablation.disable_stall_rotation\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "legacy-joint-eval") {
+                defs.ai_ablation.legacy_joint_eval = (percent > 0);
+                rows << "ai_ablation.legacy_joint_eval\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "ablate-dbn") {
+                defs.ai_ablation.disable_dbn_belief = (percent > 0);
+                rows << "ai_ablation.disable_dbn_belief\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "ablate-ismcts") {
+                defs.ai_ablation.disable_ismcts_ensemble = (percent > 0);
+                rows << "ai_ablation.disable_ismcts_ensemble\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "ablate-active-recon") {
+                defs.ai_ablation.disable_active_recon = (percent > 0);
+                rows << "ai_ablation.disable_active_recon\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "ablate-calibrated-combat") {
+                defs.ai_ablation.use_lanchester_uncalibrated = (percent > 0);
+                rows << "ai_ablation.use_lanchester_uncalibrated\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "ablate-scsa-subfronts") {
+                defs.ai_ablation.disable_scsa_subfronts = (percent > 0);
+                rows << "ai_ablation.disable_scsa_subfronts\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "ablate-oep-tactics") {
+                defs.ai_ablation.disable_oep_tactics = (percent > 0);
+                rows << "ai_ablation.disable_oep_tactics\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "ablate-flex-horizon") {
+                defs.ai_ablation.disable_flexible_horizon = (percent > 0);
+                rows << "ai_ablation.disable_flexible_horizon\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "ablate-asym-abstraction") {
+                defs.ai_ablation.disable_asymmetric_abstraction = (percent > 0);
+                rows << "ai_ablation.disable_asymmetric_abstraction\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "ply1-only") {
+                defs.ai_ablation.joint_ply1_only = (percent > 0);
+                rows << "ai_ablation.joint_ply1_only\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
+                has_rows = true;
+            } else if (key == "seat-ablate-breach-seq") {
+                set_seat(percent);
+                defs.ai_ablation.disable_breach_sequencing = true;
+                rows << "ai_ablation.seat_breach_seq\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-ablate-combined-arms") {
+                set_seat(percent);
+                defs.ai_ablation.disable_breach_sequencing = true;
+                defs.ai_ablation.disable_combined_screen = true;
+                rows << "ai_ablation.seat_combined_arms\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-ablate-joint-tree") {
+                set_seat(percent);
+                defs.ai_ablation.disable_joint_tree = true;
+                rows << "ai_ablation.seat_joint_tree\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-ablate-stall-rot") {
+                set_seat(percent);
+                defs.ai_ablation.disable_stall_rotation = true;
+                rows << "ai_ablation.seat_stall_rot\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-legacy-joint-eval") {
+                set_seat(percent);
+                defs.ai_ablation.legacy_joint_eval = true;
+                rows << "ai_ablation.seat_legacy_joint_eval\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-ablate-dbn") {
+                set_seat(percent);
+                defs.ai_ablation.disable_dbn_belief = true;
+                rows << "ai_ablation.seat_dbn\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-ablate-ismcts") {
+                set_seat(percent);
+                defs.ai_ablation.disable_ismcts_ensemble = true;
+                rows << "ai_ablation.seat_ismcts\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-ablate-active-recon") {
+                set_seat(percent);
+                defs.ai_ablation.disable_active_recon = true;
+                rows << "ai_ablation.seat_active_recon\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-ablate-calibrated-combat") {
+                set_seat(percent);
+                defs.ai_ablation.use_lanchester_uncalibrated = true;
+                rows << "ai_ablation.seat_calibrated_combat\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-ablate-scsa-subfronts") {
+                set_seat(percent);
+                defs.ai_ablation.disable_scsa_subfronts = true;
+                rows << "ai_ablation.seat_scsa_subfronts\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-ablate-oep-tactics") {
+                set_seat(percent);
+                defs.ai_ablation.disable_oep_tactics = true;
+                rows << "ai_ablation.seat_oep_tactics\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-ablate-flex-horizon") {
+                set_seat(percent);
+                defs.ai_ablation.disable_flexible_horizon = true;
+                rows << "ai_ablation.seat_flex_horizon\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-ablate-asym-abstraction") {
+                set_seat(percent);
+                defs.ai_ablation.disable_asymmetric_abstraction = true;
+                rows << "ai_ablation.seat_asym_abstraction\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else if (key == "seat-ply1-only") {
+                set_seat(percent);
+                defs.ai_ablation.joint_ply1_only = true;
+                rows << "ai_ablation.seat_ply1_only\t" << percent << "\t0\t0\t1\n";
+                has_rows = true;
+            } else {
+                throw std::invalid_argument("Unknown experiment parameter");
             }
-            if (match) {
-                scale("cards.money", id, card.grade, card.money);
-                scale("cards.industry", id, card.grade, card.industry);
-            }
         }
-    } else if (key == "upkeep-food") {
-        for (std::size_t i = 0; i < defs.armies.size(); ++i) {
-            if (defs.armies[i].consumption > 0) scale("armies.consumption", static_cast<int>(i), 0, defs.armies[i].consumption);
-        }
-    } else if (key == "city-industry") {
-        for (int b : {0, 1, 2, 3}) {
-            if (!defs.construction_income.contains(b)) continue;
-            auto& levels = defs.construction_income.at(b);
-            for (std::size_t i = 0; i < levels.size(); ++i)
-                scale("construction_income.industry", b, static_cast<int>(i + 1), levels[i].industry);
-        }
-    } else if (key == "city-tax" || key == "farm-food") {
-        const bool tax = key == "city-tax";
-        const int building = tax ? 0 : 4;
-        auto& levels = defs.construction_income.at(building);
-        for (std::size_t i=0; i<levels.size(); ++i)
-            scale(tax ? "construction_income.money" : "construction_income.food",building,
-                  static_cast<int>(i+1), tax ? levels[i].money : levels[i].food);
-        if (tax)
-            for (auto& [id,value] : defs.capital_tax) scale("capital_tax",id,0,value);
-    } else if (key == "ablate-breach-seq") {
-        defs.ai_ablation.disable_breach_sequencing = (percent > 0);
-        receipt << "ai_ablation.disable_breach_sequencing\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
-    } else if (key == "ablate-combined-arms") {
-        defs.ai_ablation.disable_breach_sequencing = (percent > 0);
-        defs.ai_ablation.disable_combined_screen = (percent > 0);
-        receipt << "ai_ablation.disable_combined_arms\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
-    } else if (key == "ablate-joint-tree") {
-        defs.ai_ablation.disable_joint_tree = (percent > 0);
-        receipt << "ai_ablation.disable_joint_tree\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
-    } else if (key == "ablate-stall-rot") {
-        defs.ai_ablation.disable_stall_rotation = (percent > 0);
-        receipt << "ai_ablation.disable_stall_rotation\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
-    } else if (key == "legacy-joint-eval") {
-        defs.ai_ablation.legacy_joint_eval = (percent > 0);
-        receipt << "ai_ablation.legacy_joint_eval\t0\t0\t0\t" << (percent > 0 ? 1 : 0) << '\n';
-    } else if (key == "seat-ablate-breach-seq") {
-        defs.ai_ablation.only_country = percent;
-        defs.ai_ablation.disable_breach_sequencing = true;
-        receipt << "ai_ablation.seat_breach_seq\t" << percent << "\t0\t0\t1\n";
-    } else if (key == "seat-ablate-combined-arms") {
-        defs.ai_ablation.only_country = percent;
-        defs.ai_ablation.disable_breach_sequencing = true;
-        defs.ai_ablation.disable_combined_screen = true;
-        receipt << "ai_ablation.seat_combined_arms\t" << percent << "\t0\t0\t1\n";
-    } else if (key == "seat-ablate-joint-tree") {
-        defs.ai_ablation.only_country = percent;
-        defs.ai_ablation.disable_joint_tree = true;
-        receipt << "ai_ablation.seat_joint_tree\t" << percent << "\t0\t0\t1\n";
-    } else if (key == "seat-ablate-stall-rot") {
-        defs.ai_ablation.only_country = percent;
-        defs.ai_ablation.disable_stall_rotation = true;
-        receipt << "ai_ablation.seat_stall_rot\t" << percent << "\t0\t0\t1\n";
-    } else if (key == "seat-legacy-joint-eval") {
-        defs.ai_ablation.only_country = percent;
-        defs.ai_ablation.legacy_joint_eval = true;
-        receipt << "ai_ablation.seat_legacy_joint_eval\t" << percent << "\t0\t0\t1\n";
-    } else throw std::invalid_argument("Unknown experiment parameter");
-    return receipt.str();
+        if (semi == trial.npos) break;
+        start = semi + 1;
+    }
+    if (!has_rows) return {};
+    return "catalog_field\tid\tlevel\toriginal\tcandidate\n" + rows.str();
 }
 
 inline void write_checkpoint(const std::filesystem::path& path, const runtime::GameState& game,
@@ -214,48 +397,91 @@ public:
         const auto hegemony = game.battle.entry_mode == rules::ConquestEntryMode::hegemony_objectives
             ? rules::evaluate_hegemony_progress(p, game.battle)
             : rules::HegemonyProgress{};
+        // Owner-attributed force accounting strictly by `cell.force_country()` across the board
+        // (eliminating allied-guest attribution corruption and capturing expeditionary forces abroad).
+        struct OwnerForceStats {
+            int units = 0;
+            int ships = 0;
+            int strength = 0;
+            int equipped = 0;
+            int isolated = 0;
+            int unit_flags = 0;
+            std::vector<int> tiles{};
+            std::set<std::uint64_t> unit_ids{};
+            int unidentifiable = 0;
+        };
+        std::map<int, OwnerForceStats> force_by_owner;
+        for (int tile = 0; tile < static_cast<int>(p.tiles.size()); ++tile) {
+            const auto& t = p.tiles[static_cast<std::size_t>(tile)];
+            if (!t.unit) continue;
+            const auto owner = t.force_country();
+            if (!owner) continue;
+            auto& fs = force_by_owner[*owner];
+            ++fs.units;
+            fs.strength += t.unit->strength;
+            if (defs.armies.at(t.unit->definition_index).category == rules::ArmyCategory::navy) ++fs.ships;
+            if (t.unit->equipment != rules::OrdnanceId::none) ++fs.equipped;
+            if (t.unit->turns_isolated > 0) ++fs.isolated;
+            fs.unit_flags += rules::battle_objective_markers(t).unit;
+            fs.tiles.push_back(tile);
+            if (t.unit->identity != 0) fs.unit_ids.insert(t.unit->identity);
+            else ++fs.unidentifiable;
+        }
         for (const auto& [id, country] : p.countries) {
             const auto& order = id == seat_ && advisor_order ? *advisor_order : country.front;
-            int reserve_tile=-1, transport_tile=-1, ship_tile=-1;
-            int cities=0, ports=0, units=0, ships=0, strength=0, flags=0, stock=0, work=0, equipped=0;
-            int isolated_units=0, disrupted_cities=0;
+            int reserve_tile = -1, transport_tile = -1, ship_tile = -1;
+            int cities = 0, ports = 0, flags = 0, stock = 0, work = 0;
+            int disrupted_cities = 0;
             bool has_recruitment_site = false;
             for (int i : country.territory_order) {
-                const auto& t = p.tiles.at(i);
+                const auto& t = p.tiles.at(static_cast<std::size_t>(i));
                 if (t.industry_disrupted) ++disrupted_cities;
                 if (t.construction && t.construction->type >= 0 && t.construction->type <= 3)
                     has_recruitment_site = true;
-                const auto markers = rules::battle_objective_markers(t);
-                flags += markers.area + markers.unit;
+                flags += rules::battle_objective_markers(t).area;
                 cities += t.construction && t.construction->type == 0;
                 ports += t.construction && t.construction->type == 3;
-                if (auto depot=p.depots.find(i); depot!=p.depots.end()) {
-                    stock+=std::accumulate(depot->second.stock.begin(),depot->second.stock.end(),0);
-                    work+=depot->second.production!=rules::OrdnanceId::none;
+                if (auto depot = p.depots.find(i); depot != p.depots.end()) {
+                    stock += std::accumulate(depot->second.stock.begin(), depot->second.stock.end(), 0);
+                    work += depot->second.production != rules::OrdnanceId::none;
                 }
-                if (!t.unit) continue;
-                if (t.unit->turns_isolated > 0) ++isolated_units;
-                if (t.unit->identity) {
-                    if (t.unit->identity==order.reserve_unit) reserve_tile=i;
-                    if (t.unit->identity==order.expedition_transport) transport_tile=i;
-                    if (t.unit->identity==order.expedition_ship) ship_tile=i;
+            }
+            const auto fs_it = force_by_owner.find(id);
+            const OwnerForceStats empty_fs{};
+            const auto& fs = fs_it != force_by_owner.end() ? fs_it->second : empty_fs;
+            const int units = fs.units;
+            const int ships = fs.ships;
+            const int strength = fs.strength;
+            const int equipped = fs.equipped;
+            const int isolated_units = fs.isolated;
+            flags += fs.unit_flags;
+            for (int tile : fs.tiles) {
+                const auto& u = *p.tiles[static_cast<std::size_t>(tile)].unit;
+                if (u.identity) {
+                    if (u.identity == order.reserve_unit) reserve_tile = tile;
+                    if (u.identity == order.expedition_transport) transport_tile = tile;
+                    if (u.identity == order.expedition_ship) ship_tile = tile;
                 }
-                equipped+=t.unit->equipment!=rules::OrdnanceId::none;
-                ++units;
-                strength += t.unit->strength;
-                ships += defs.armies.at(t.unit->definition_index).category == rules::ArmyCategory::navy;
             }
             if (!has_recruitment_site && units > 0) {
-                for (int tile : country.territory_order) {
-                    const auto& unit = p.tiles[tile].unit;
+                for (int tile : fs.tiles) {
+                    const auto& unit = p.tiles[static_cast<std::size_t>(tile)].unit;
                     if (unit) isolated_ << game.battle.round << '\t' << id << '\t' << country.name << '\t'
                                        << unit->identity << '\t' << tile << '\t'
                                        << defs.armies.at(unit->definition_index).type << '\t' << unit->strength << '\n';
                 }
             }
-            const auto previous = unit_count_.find(id);
             const int created = created_[id];
-            const int removed = previous == unit_count_.end() ? 0 : previous->second + created - units;
+            int removed = 0;
+            if (fs.unidentifiable == 0 && prev_unit_ids_.contains(id)) {
+                for (const auto old_uid : prev_unit_ids_.at(id)) {
+                    if (!fs.unit_ids.contains(old_uid)) ++removed;
+                }
+            } else if (fs.unidentifiable > 0) {
+                const auto previous = unit_count_.find(id);
+                removed = previous == unit_count_.end() ? 0 : std::max(0, previous->second + created - units);
+            }
+            prev_unit_ids_[id] = fs.unit_ids;
             unit_count_[id] = units;
             const auto& funds = country.resources;
             rows_ << game.battle.round << '\t' << id << '\t' << country.name << '\t' << funds.money << '\t'
@@ -338,6 +564,7 @@ private:
     int seat_;
     std::vector<int> city_tiles_, city_owner_, held_since_;
     std::map<int,int> gains_, losses_, created_, unit_count_;
+    std::map<int,std::set<std::uint64_t>> prev_unit_ids_;
     std::vector<long long> planning_, settlements_;
     Clock::time_point round_start_ = Clock::now();
 };

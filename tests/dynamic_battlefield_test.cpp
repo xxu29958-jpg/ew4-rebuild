@@ -259,13 +259,15 @@ void test_trench_mechanics_and_save_v25(const CombatDefinitions& defs) {
     s.position.tiles[8].installation_durability = 58;
     const auto game_bytes = encode_game_save(s, 3, defs);
     const auto game_back = decode_game_save(game_bytes, s.content_id, defs);
-    check(game_back.format_version == 25 && game_back.state == s, "v25 game save roundtrip mismatch");
+    check(game_back.format_version == persistence::current_game_format && game_back.state == s,
+          "current game save roundtrip mismatch");
 
     auto career = runtime::new_career(s.content_id, "profile-v25");
     runtime::start_career_battle(career, s, "world1805-theater.btl-1");
     const auto car_bytes = encode_career_save(career, 2, defs);
     const auto car_back = decode_career_save(car_bytes, career.content_id, career.profile_content_id, defs);
-    check(car_back.format_version == 30 && car_back.state == career, "v30 career save roundtrip mismatch");
+    check(car_back.format_version == persistence::current_career_format && car_back.state == career,
+          "current career save roundtrip mismatch");
 }
 
 } // namespace

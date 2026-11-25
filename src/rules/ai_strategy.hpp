@@ -2,6 +2,7 @@
 
 #include "rules/ai_tactics.hpp"
 #include "rules/platform_random.hpp"
+#include "rules/theater_belief.hpp"
 
 namespace ew4::rules {
 
@@ -17,12 +18,14 @@ struct AiStrategyContext {
 
 std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& position,
     const CombatDefinitions& definitions, int active_country, int source,
-    AiSearchBounds bounds, const AiStrategyContext& context, PlatformRandom& random);
+    AiSearchBounds bounds, const AiStrategyContext& context, PlatformRandom& random,
+    std::span<const std::uint8_t> visible = {}, const TheaterBeliefState* belief = nullptr);
 
 // Original unit-selection stage. Recruitment and commander assignment precede
 // this stage in the original outer AI and are not silently simulated here.
 std::optional<AiPlan> plan_ai_unit(const CombatSnapshot& position,
     const CombatDefinitions& definitions, int country, AiSearchBounds bounds,
-    const AiStrategyContext& context, PlatformRandom& random);
+    const AiStrategyContext& context, PlatformRandom& random,
+    std::span<const std::uint8_t> visible = {}, const TheaterBeliefState* belief = nullptr);
 
 } // namespace ew4::rules

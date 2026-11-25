@@ -5,6 +5,7 @@
 #include "rules/city_simulation.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
+#include "rules/theater_belief.hpp"
 #include <algorithm>
 
 namespace ew4::rules {
@@ -39,7 +40,14 @@ BattleRandom forecast_draws(int index) {
 // Under dynamic_battlefield, an already-positioned second standoff battery (distance > 1) can add
 // partial crossfire without speculating on unmoved out-of-range melee units.
 int ready_support_damage(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                         int country, int lead, int target) {
+                         int country, int lead, int target,
+                         std::span<const std::uint8_t> visible) {
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty() && position.countries.contains(country)) {
+        local_vis = compute_theater_visibility(position, definitions, country);
+        vis = local_vis;
+    }
     int strongest = 0;
     int second_ranged = 0;
     for (int id : formation_tiles(position, country)) {
@@ -48,7 +56,8 @@ int ready_support_damage(const CombatSnapshot& position, const CombatDefinitions
             !attack_range_allows(position, definitions, id, id, target)) continue;
         if (definitions.armies.at(ally->definition_index).type == 13) {
             const int side = rocket_splash_tile(position.grid, id, target);
-            if (side >= 0 && position.tiles[side].unit &&
+            if (side >= 0 && is_tile_directly_visible(position, vis, side) &&
+                position.tiles[side].unit &&
                 !tile_hostile_to(position, country, position.tiles[side])) continue;
         }
         const auto exchange = resolve_damage_exchange(position, definitions, id, target);
@@ -74,7 +83,16 @@ int ready_support_damage(const CombatSnapshot& position, const CombatDefinitions
 }
 
 int exchange_value(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                   int from, int target, int own_group, int supporting_damage) {
+                   int from, int target, int own_group, int supporting_damage,
+                   std::span<const std::uint8_t> visible) {
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty()) {
+        if (const auto fc = position.tiles[from].force_country(); fc && position.countries.contains(*fc)) {
+            local_vis = compute_theater_visibility(position, definitions, *fc);
+            vis = local_vis;
+        }
+    }
     const auto& attacker = *position.tiles[from].unit;
     const auto& defender = *position.tiles[target].unit;
     const auto& army = definitions.armies.at(attacker.definition_index);
@@ -84,7 +102,7 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
     int splash_weight = 0;
     if (army.type == 13) {
         const int side = rocket_splash_tile(position.grid, from, target);
-        if (side >= 0 && position.tiles[side].unit) {
+        if (side >= 0 && is_tile_directly_visible(position, vis, side) && position.tiles[side].unit) {
             side_unit = &*position.tiles[side].unit;
             splash = resolve_damage_exchange(position, definitions, from, side);
             const auto& origin = position.tiles[from];
@@ -229,8 +247,15 @@ static int two_shot_value(const CombatSnapshot& board, const CombatDefinitions& 
 
 std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const CombatSnapshot& firing_board,
                                         const CombatDefinitions& definitions, int country, int lead,
-                                        int landing, int target) {
+                                        int landing, int target,
+                                        std::span<const std::uint8_t> visible) {
     if (definitions.ai_ablation.breach_disabled(country)) return {};
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (current.city_industry && vis.empty() && current.countries.contains(country)) {
+        local_vis = compute_theater_visibility(current, definitions, country);
+        vis = local_vis;
+    }
     const auto& unit = *firing_board.tiles[landing].unit;
     const auto& army = definitions.armies.at(unit.definition_index);
     if (army.type == 13) return {}; // A rocket's second casualty is evaluated by the salvo planner.
@@ -260,7 +285,8 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
             // when a stationary melee vanguard faces an intact fortified wall (durability >= 70) without disrupting an
             // active encirclement march (`lead == landing`), advance screened artillery/warships into standoff range
             // (d >= 2) if their volley breaches the fortification tier BEFORE melee assaults.
-            const auto reach = query_movement(current, definitions, id, {country, true, -1});
+            const auto reach = query_movement(current, definitions, id,
+                {country, true, -1, vis, MovementVisibilityMode::restrict_to_visible});
             int best_standoff_score = -100000;
             for (int dst : reach.destinations) {
                 if (dst == id || dst == landing || current.tiles[dst].unit || current.tiles[dst].fire > 0) continue;
@@ -270,8 +296,8 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
                 }
                 CombatSnapshot proj_check = current;
                 std::swap(proj_check.tiles[id].unit, proj_check.tiles[dst].unit);
-                if (!compute_tactical_forecast(proj_check, definitions, dst, target).breaches_tier) continue;
-                const int screen_sc = artillery_screen_value(current, definitions, country, dst, ally.category) - d * 2;
+                if (!compute_tactical_forecast(proj_check, definitions, dst, target, vis).breaches_tier) continue;
+                const int screen_sc = artillery_screen_value(current, definitions, country, dst, ally.category, vis) - d * 2;
                 if (screen_sc > best_standoff_score) {
                     best_standoff_score = screen_sc;
                     fire_from = dst;
@@ -305,8 +331,8 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
         if (current.dynamic_battlefield) {
             const bool fortified_or_walled =
                 current.tiles[target].installation.has_value() || current.tiles[target].construction.has_value();
-            const auto ally_forecast = compute_tactical_forecast(*sup_board, definitions, fire_from, target);
-            const auto lead_forecast = compute_tactical_forecast(firing_board, definitions, landing, target);
+            const auto ally_forecast = compute_tactical_forecast(*sup_board, definitions, fire_from, target, vis);
+            const auto lead_forecast = compute_tactical_forecast(firing_board, definitions, landing, target, vis);
             if (fortified_or_walled) {
                 const bool ally_siege =
                     ally.category == ArmyCategory::artillery || ally.category == ArmyCategory::navy || ally.type == 5;

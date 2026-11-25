@@ -350,6 +350,10 @@ void initialize_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions
         const auto options = doctrine_priors(board, nation, id);
         const int chosen_doc = rng.choose_with_bounded_floor(options, 80);
         nation.opening_doctrine = chosen_doc >= 0 ? static_cast<OpeningDoctrine>(chosen_doc) : OpeningDoctrine::balanced;
+        if (const auto ov = defs.ai_ablation.seat_style_overrides.find(id);
+            ov != defs.ai_ablation.seat_style_overrides.end() && ov->second.forced_doctrine) {
+            nation.opening_doctrine = *ov->second.forced_doctrine;
+        }
         nation.doctrine_committed_round = std::max(1, battle.round);
 
         std::map<int, int> sector_weights;
@@ -584,7 +588,12 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
                 }
             }
             const int next_doc = rng->choose_with_bounded_floor(doc_opts, 80);
-            if (next_doc >= 0) mutable_nation.opening_doctrine = static_cast<OpeningDoctrine>(next_doc);
+            const auto ov_it = defs.ai_ablation.seat_style_overrides.find(country);
+            const bool lock_doc = ov_it != defs.ai_ablation.seat_style_overrides.end() && ov_it->second.lock_profile;
+            if (!lock_doc && next_doc >= 0) mutable_nation.opening_doctrine = static_cast<OpeningDoctrine>(next_doc);
+            else if (ov_it != defs.ai_ablation.seat_style_overrides.end() && ov_it->second.forced_doctrine) {
+                mutable_nation.opening_doctrine = *ov_it->second.forced_doctrine;
+            }
             std::vector<StrategyRandom::BoundedFloorOption> sec_opts;
             for (const auto& [sec, w] : sector_weights) {
                 sec_opts.push_back({sec, std::max(10, w), true});
@@ -661,6 +670,10 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
             if (other.territory_order.size() <= 12) weight += 25;
             if (rel_it->second.trust >= 40) weight += 18;
             if (curr_nation.opening_doctrine == OpeningDoctrine::coalition_support) weight += 25;
+            const auto style_prof = resolve_doctrine_profile(defs, curr_nation, country);
+            if (style_prof.coalition_aid_priority != default_doctrine_profile(curr_nation.opening_doctrine).coalition_aid_priority) {
+                weight = std::max(1, (weight * style_prof.coalition_aid_priority) / 100);
+            }
             ally_options.push_back({other_id, weight, true});
             offers[other_id] = {
                 std::min(affordable.money, std::min(34, std::max(20, free_res.money))),

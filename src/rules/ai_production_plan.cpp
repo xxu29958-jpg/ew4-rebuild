@@ -3,6 +3,7 @@
 #include "rules/card_action.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/movement.hpp"
+#include "rules/theater_belief.hpp"
 #include "rules/theater_joint_tree.hpp"
 
 #include <algorithm>
@@ -17,6 +18,7 @@ struct ProductionPlanner {
     AiSearchBounds bounds;
     const AiProductionAvailability& availability;
     PlatformRandom& random;
+    std::span<const std::uint8_t> vis;
 
     const CombatCountrySnapshot& country() const { return position.countries.at(country_id); }
     int group(int id) const {
@@ -25,16 +27,20 @@ struct ProductionPlanner {
     }
     bool allied(int source, int target) const {
         if (uses_theater_diplomacy(position)) {
-            const auto src_c = position.tiles.at(source).force_country();
-            const auto dst_c = position.tiles.at(target).force_country();
+            const auto& st = position.tiles.at(source);
+            const auto& dt = position.tiles.at(target);
+            const auto src_c = is_tile_directly_visible(position, vis, source) ? st.force_country() : st.country;
+            const auto dst_c = is_tile_directly_visible(position, vis, target) ? dt.force_country() : dt.country;
             return src_c && dst_c && countries_allied(position, *src_c, *dst_c);
         }
         return group(source) != 5 && group(source) == group(target);
     }
     bool enemy(int source, int target) const {
         if (uses_theater_diplomacy(position)) {
-            const auto src_c = position.tiles.at(source).force_country();
-            const auto dst_c = position.tiles.at(target).force_country();
+            const auto& st = position.tiles.at(source);
+            const auto& dt = position.tiles.at(target);
+            const auto src_c = is_tile_directly_visible(position, vis, source) ? st.force_country() : st.country;
+            const auto dst_c = is_tile_directly_visible(position, vis, target) ? dt.force_country() : dt.country;
             return src_c && dst_c && countries_hostile(position, *src_c, *dst_c);
         }
         return !allied(source, target) && group(target) != 4 && group(target) != 5;
@@ -53,7 +59,10 @@ struct ProductionPlanner {
     }
     std::vector<int> enemies(int source, int radius = 4) const {
         auto result = nearby(source, radius);
-        std::erase_if(result, [&](int id) { return !position.tiles.at(id).unit || !enemy(source, id); });
+        std::erase_if(result, [&](int id) {
+            if (position.city_industry && !is_tile_directly_visible(position, vis, id)) return true;
+            return !position.tiles.at(id).unit || !enemy(source, id);
+        });
         return result;
     }
     int sea_count(int source, int radius) const {
@@ -139,11 +148,12 @@ struct ProductionPlanner {
             const auto& tile = position.tiles.at(id);
             if (!tile.construction || tile.fire > 0) continue;
             if (scoped && !commands_site(position, country_id, id)) continue;
-            const int threat = ai_nearby_threat(position, definitions, id, bounds);
+            const int threat = ai_nearby_threat(position, definitions, id, bounds, vis);
             int own = 0;
             for (const int other : nearby(id, 4)) {
+                if (position.city_industry && !is_tile_directly_visible(position, vis, other)) continue;
                 const auto& neighbor = position.tiles.at(other);
-                if (neighbor.unit && tile.country && neighbor.country == tile.country) {
+                if (neighbor.unit && tile.country && neighbor.force_country() == tile.country) {
                     own += ai_effective_strength(neighbor, definitions) / position.grid.distance(id, other);
                 }
             }
@@ -179,7 +189,7 @@ struct ProductionPlanner {
             if (scoped && !commands_site(position, country_id, id)) continue;
             bool adjacent_fort = false;
             for (const int other : position.grid.neighbors(id)) {
-                if (other >= 0 && position.tiles.at(other).unit
+                if (other >= 0 && is_tile_directly_visible(position, vis, other) && position.tiles.at(other).unit
                     && definitions.armies.at(position.tiles.at(other).unit->definition_index).category == ArmyCategory::fort) adjacent_fort = true;
             }
             if (adjacent_fort) continue;
@@ -198,7 +208,8 @@ struct ProductionPlanner {
                 scores[1] = scores[2] = scores[3] = -penalty;
                 for (const int other : nearby(id, 4)) {
                     const auto& neighbor = position.tiles.at(other);
-                    if (neighbor.terrain_id == 1 || neighbor.unit || !allied(id, other)) continue;
+                    const bool seen_unit = is_tile_directly_visible(position, vis, other) && neighbor.unit.has_value();
+                    if (neighbor.terrain_id == 1 || seen_unit || !allied(id, other)) continue;
                     scores[preferred] += neighbor.construction ? 3 * (neighbor.construction->level + 1) : 3;
                     if (neighbor.terrain_id == 0) scores[preferred] += 6;
                 }
@@ -221,7 +232,8 @@ struct ProductionPlanner {
         const bool check_advisor_reach =
             position.city_industry && !country().ai_controlled && position.player_sector >= 0 && !position.delegated_turn;
         const auto legal_reach = check_advisor_reach
-                                     ? query_movement(position, definitions, source, {country_id, true, -1})
+                                     ? query_movement(position, definitions, source,
+                                                      {country_id, true, -1, vis, MovementVisibilityMode::restrict_to_visible})
                                      : MovementSearch{};
         std::vector<int> candidates;
         for (const int id : position.grid.neighbors(source)) {
@@ -308,7 +320,7 @@ struct ProductionPlanner {
                 if (move < 0) continue;
             }
             const int value = ai_tile_value(tile);
-            const int threat = ai_nearby_threat(position, definitions, id, bounds);
+            const int threat = ai_nearby_threat(position, definitions, id, bounds, vis);
             int strength = ai_effective_strength(tile, definitions);
             if (threat == 0 && tile.fire != 0) strength /= 2;
             const int budget = value + threat;
@@ -340,10 +352,17 @@ struct ProductionPlanner {
 
 std::optional<AiPlan> plan_ai_production_category(const CombatSnapshot& position,
     const CombatDefinitions& definitions, int country, AiSearchBounds bounds,
-    const AiProductionAvailability& availability, AiProductionCategory category, PlatformRandom& random) {
+    const AiProductionAvailability& availability, AiProductionCategory category, PlatformRandom& random,
+    std::span<const std::uint8_t> visible) {
     if (bounds.left < 0 || bounds.top < 0 || bounds.right > position.grid.width || bounds.bottom > position.grid.height
         || bounds.left >= bounds.right || bounds.top >= bounds.bottom) throw std::invalid_argument("AI search bounds are outside the scenario map");
-    ProductionPlanner planner{position, definitions, country, bounds, availability, random};
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty() && position.countries.contains(country)) {
+        local_vis = compute_theater_visibility(position, definitions, country);
+        vis = local_vis;
+    }
+    ProductionPlanner planner{position, definitions, country, bounds, availability, random, vis};
     switch (category) {
     case AiProductionCategory::land: return planner.recruitment(false);
     case AiProductionCategory::navy: return planner.recruitment(true);
@@ -356,7 +375,8 @@ std::optional<AiPlan> plan_ai_production_category(const CombatSnapshot& position
 }
 
 std::optional<AiPlan> plan_ai_production(const CombatSnapshot& position,
-    const CombatDefinitions& definitions, int country, AiSearchBounds bounds, PlatformRandom& random) {
+    const CombatDefinitions& definitions, int country, AiSearchBounds bounds, PlatformRandom& random,
+    std::span<const std::uint8_t> visible) {
     const auto availability = ai_production_availability(position, definitions, country);
     const auto& flags = availability.category_flags;
     const std::array<int, 6> weights{flags[0] || flags[1] || flags[2] ? 64 : 32,
@@ -372,8 +392,8 @@ std::optional<AiPlan> plan_ai_production(const CombatSnapshot& position,
     int boundary = 0;
     for (std::size_t index = 0; index < categories.size() - 1; ++index) {
         boundary += static_cast<int>(static_cast<float>(weights[index]) * scale);
-        if (roll < boundary) return plan_ai_production_category(position, definitions, country, bounds, availability, categories[index], random);
+        if (roll < boundary) return plan_ai_production_category(position, definitions, country, bounds, availability, categories[index], random, visible);
     }
-    return plan_ai_production_category(position, definitions, country, bounds, availability, AiProductionCategory::transport, random);
+    return plan_ai_production_category(position, definitions, country, bounds, availability, AiProductionCategory::transport, random, visible);
 }
 } // namespace ew4::rules

@@ -21,6 +21,7 @@ AiStrategyContext ai_strategy_context(const CombatDefinitions& definitions,
 // This still does not perform the original preceding production/commander plan.
 std::optional<AiPlan> plan_ai_unit(const CombatSnapshot& position,
     const CombatDefinitions& definitions, int country, AiSearchBounds bounds, PlatformRandom& random,
-    bool world_conquest = false);
+    bool world_conquest = false, std::span<const std::uint8_t> visible = {},
+    const TheaterBeliefState* belief = nullptr);
 
 } // namespace ew4::rules

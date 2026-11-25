@@ -97,6 +97,49 @@ const ArmyProfile* find_army(const CombatDefinitions& definitions, std::string_v
     return found == set->second.end() ? nullptr : &found->second;
 }
 
+DoctrineWeightProfile default_doctrine_profile(OpeningDoctrine doctrine) {
+    switch (doctrine) {
+    case OpeningDoctrine::balanced:
+        return DoctrineWeightProfile{100, 100, 100, 100, 100, 100, 100, 100};
+    case OpeningDoctrine::continental_push:
+        return DoctrineWeightProfile{145, 75, 130, 80, 90, 95, 80, 125};
+    case OpeningDoctrine::defensive_depth:
+        return DoctrineWeightProfile{75, 145, 95, 75, 105, 125, 135, 90};
+    case OpeningDoctrine::maritime_flank:
+        return DoctrineWeightProfile{110, 90, 105, 155, 100, 105, 95, 135};
+    case OpeningDoctrine::coalition_support:
+        return DoctrineWeightProfile{95, 110, 95, 100, 155, 120, 115, 100};
+    }
+    return DoctrineWeightProfile{};
+}
+
+DoctrineWeightProfile resolve_doctrine_profile(const CombatDefinitions& defs,
+                                               const CombatCountrySnapshot& nation,
+                                               int country_id) {
+    auto clamp_profile = [](DoctrineWeightProfile p) {
+        auto c = [](std::int32_t v) { return std::clamp<std::int32_t>(v, 25, 200); };
+        p.offense_tempo = c(p.offense_tempo);
+        p.depth_defense = c(p.depth_defense);
+        p.siege_concentration = c(p.siege_concentration);
+        p.amphibious_projection = c(p.amphibious_projection);
+        p.coalition_aid_priority = c(p.coalition_aid_priority);
+        p.economic_development = c(p.economic_development);
+        p.reserve_retention = c(p.reserve_retention);
+        p.flank_maneuver = c(p.flank_maneuver);
+        return p;
+    };
+    if (const auto it = defs.ai_ablation.seat_style_overrides.find(country_id);
+        it != defs.ai_ablation.seat_style_overrides.end()) {
+        return clamp_profile(it->second.weights);
+    }
+    const OpeningDoctrine doc = nation.opening_doctrine;
+    if (const auto pit = defs.ai_ablation.doctrine_preset_overrides.find(doc);
+        pit != defs.ai_ablation.doctrine_preset_overrides.end()) {
+        return clamp_profile(pit->second);
+    }
+    return default_doctrine_profile(doc);
+}
+
 namespace {
 
 template<class Map>
@@ -301,7 +344,7 @@ float tile_defense_reduction(const CombatSnapshot& position, const CombatDefinit
     if (tile.country) {
         const auto& country = definition(position.countries, *tile.force_country(), "country");
         if (!std::isfinite(country.defense_bonus)) throw std::invalid_argument("Nonfinite country defense");
-        if (country.ai_controlled) reduction += country.defense_bonus;
+        if (!position.city_industry && country.ai_controlled) reduction += country.defense_bonus;
     }
     return reduction;
 }

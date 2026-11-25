@@ -3,6 +3,7 @@
 #include "rules/battle_outcome.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/movement.hpp"
+#include "rules/theater_belief.hpp"
 #include "rules/trade.hpp"
 #include "rules/unit_turn.hpp"
 #include <algorithm>
@@ -32,13 +33,15 @@ int objective_value(const CombatTileSnapshot& tile) {
 }
 
 namespace {
-bool enemy_can_enter(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile) {
+bool enemy_can_enter(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile,
+                     std::span<const std::uint8_t> visible) {
     const auto& stronghold = position.tiles.at(tile);
     if (!stronghold.country) return false;
     const int owner_country = *stronghold.country;
     const auto neighbors = position.grid.neighbors(tile);
     for (int edge = 0; edge < 6; ++edge) {
         if (neighbors[edge] < 0) continue;
+        if (position.city_industry && !is_tile_directly_visible(position, visible, neighbors[edge])) continue;
         const auto& neighbor = position.tiles[neighbors[edge]];
         if (!neighbor.unit || !neighbor.country || !countries_hostile(position, owner_country, *neighbor.force_country())) continue;
         const auto& unit = *neighbor.unit;
@@ -52,16 +55,23 @@ bool enemy_can_enter(const CombatSnapshot& position, const CombatDefinitions& de
 }
 } // namespace
 
-int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile, bool world_front) {
+int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile,
+                         bool world_front, std::span<const std::uint8_t> visible) {
     const auto& site = position.tiles.at(tile);
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty() && site.country && position.countries.contains(*site.country)) {
+        local_vis = compute_theater_visibility(position, definitions, *site.country);
+        vis = local_vis;
+    }
     const int value = objective_value(site);
-    if (value) return enemy_can_enter(position,definitions,tile) ? value : 0;
+    if (value) return enemy_can_enter(position, definitions, tile, vis) ? value : 0;
     const bool holder_is_non_artillery =
         site.unit && definitions.armies.at(site.unit->definition_index).category != ArmyCategory::artillery;
     const bool key_city_or_port = site.construction &&
         (site.construction->type == 3 || (site.construction->type == 0 && site.construction->level >= 3));
     if (holder_is_non_artillery && key_city_or_port && position.city_industry && position.dynamic_battlefield &&
-        site.country && enemy_can_enter(position, definitions, tile)) {
+        site.country && enemy_can_enter(position, definitions, tile, vis)) {
         const int owner = *site.country;
         int own_mobile_units = 0, own_near_str = 0, foe_near_str = 0;
         const int w = position.grid.width, h = position.grid.height;
@@ -73,6 +83,7 @@ int threatened_objective(const CombatSnapshot& position, const CombatDefinitions
                 const int col = ((raw_col % w) + w) % w;
                 const int nid = row * w + col;
                 if (position.grid.distance(tile, nid) > 2) continue;
+                if (!is_tile_directly_visible(position, vis, nid)) continue;
                 const auto& nt = position.tiles[nid];
                 if (!nt.unit || !nt.force_country()) continue;
                 const auto& n_army = definitions.armies.at(nt.unit->definition_index);
@@ -92,7 +103,7 @@ int threatened_objective(const CombatSnapshot& position, const CombatDefinitions
         }
     }
     if (!world_front || !site.country || !market_available(position,*site.country,tile,2) ||
-        !enemy_can_enter(position,definitions,tile)) return 0;
+        !enemy_can_enter(position, definitions, tile, vis)) return 0;
     const int country = *site.country;
     const auto& nation = position.countries.at(country);
     const int upkeep = country_food_consumption(position,definitions,country);
@@ -105,10 +116,17 @@ int threatened_objective(const CombatSnapshot& position, const CombatDefinitions
 }
 
 CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                            int country, int target, bool must_arrive_now, std::uint64_t assigned_reserve) {
+                            int country, int target, bool must_arrive_now, std::uint64_t assigned_reserve,
+                            std::span<const std::uint8_t> visible) {
     const auto& city = position.tiles.at(target);
     CityGuard guard;
     if (city.country != country || !city.construction || city.terrain_id == 1) return guard;
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty() && position.countries.contains(country)) {
+        local_vis = compute_theater_visibility(position, definitions, country);
+        vis = local_vis;
+    }
     if (city.unit && city.force_country() == country) guard.holder = target;
     int best = 0;
     for (int tile : formation_tiles(position, country)) {
@@ -120,7 +138,7 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
         const auto category = definitions.armies.at(unit.definition_index).category;
         const int distance = position.grid.distance(tile,target);
         if (distance > 12 || category == ArmyCategory::fort || category == ArmyCategory::navy ||
-            std::int64_t{unit.strength} * 2 < unit.maximum_strength || reserve_ai_garrison(position,definitions,tile,true)) continue;
+            std::int64_t{unit.strength} * 2 < unit.maximum_strength || reserve_ai_garrison(position,definitions,tile,true,vis)) continue;
         // A depleted or immobile occupying unit can still receive relief. Prefer a healthy,
         // nearby field unit. Its task persists even after it spends its movement this turn.
         const int priority = 100 - 6*distance + static_cast<int>(std::int64_t{20}*unit.strength/std::max(1,unit.maximum_strength));
@@ -130,7 +148,7 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
                 (city.unit && unit.strength <= city.unit->strength)) continue;
             // Friendly occupied cells can be traversed. The city becomes a legal destination
             // once the holder leaves; the next command checks the resulting board again.
-            if (query_movement(position,definitions,tile,{country,true,-1}).path_to(target).empty()) continue;
+            if (query_movement(position,definitions,tile,{country,true,-1,vis,MovementVisibilityMode::restrict_to_visible}).path_to(target).empty()) continue;
         }
         best = priority;
         guard.relief = tile;
@@ -139,9 +157,16 @@ CityGuard assign_city_guard(const CombatSnapshot& position, const CombatDefiniti
 }
 
 std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                                           int country, int city, AiSearchBounds bounds, std::uint64_t assigned_reserve) {
+                                           int country, int city, AiSearchBounds bounds, std::uint64_t assigned_reserve,
+                                           std::span<const std::uint8_t> visible) {
     const auto& stronghold = position.tiles.at(city);
     if (stronghold.country != country || stronghold.guest_country || !stronghold.construction) return {};
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty() && position.countries.contains(country)) {
+        local_vis = compute_theater_visibility(position, definitions, country);
+        vis = local_vis;
+    }
     const auto& holder = stronghold.unit;
     // Regular 1805 garrisons have a standing hold order (3). The theater may
     // rotate one out after heavy losses. Timed scenario orders stay in force.
@@ -149,21 +174,21 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
                    holder->movement <= 0 || holder->morale == -3 || holder->behavior < 0 || holder->behavior > 3 ||
                    holder->behavior_round > 0 ||
                    definitions.armies.at(holder->definition_index).category == ArmyCategory::fort)) return {};
-    const bool threatened = assigned_reserve ? enemy_can_enter(position,definitions,city)
-                                             : threatened_objective(position,definitions,city,true) > 0;
+    const bool threatened = assigned_reserve ? enemy_can_enter(position,definitions,city,vis)
+                                             : threatened_objective(position,definitions,city,true,vis) > 0;
     if (!threatened) return {};
-    const auto guard = assign_city_guard(position,definitions,country,city,true,assigned_reserve);
+    const auto guard = assign_city_guard(position,definitions,country,city,true,assigned_reserve,vis);
     if (guard.relief < 0) return {};
     if (!holder) return AiPlan{-1,guard.relief,city,-1,AiPlanKind::move_or_wait};
 
-    const auto retreat = query_movement(position,definitions,city,{country,true,-1});
-    const int siege_pressure = ai_nearby_threat(position,definitions,city,bounds);
+    const auto retreat = query_movement(position,definitions,city,{country,true,-1,vis,MovementVisibilityMode::restrict_to_visible});
+    const int siege_pressure = ai_nearby_threat(position,definitions,city,bounds,vis);
     int best = 0;
     int shelter = -1;
     for (int tile : retreat.destinations) {
         const auto& site = position.tiles[tile];
         if (site.country != country || site.terrain_id == 1 || site.fire > 0) continue;
-        const int pressure = ai_nearby_threat(position,definitions,tile,bounds);
+        const int pressure = ai_nearby_threat(position,definitions,tile,bounds,vis);
         if (pressure >= siege_pressure) continue;
         const int recovery = std::min(holder->maximum_strength-holder->strength,construction_supply(site,definitions));
         const int value = siege_pressure - pressure + 2 * recovery;
@@ -176,10 +201,11 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
     return AiPlan{-1,city,shelter,-1,AiPlanKind::move_or_wait};
 }
 
-bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile, bool world_front) {
+bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile,
+                         bool world_front, std::span<const std::uint8_t> visible) {
     const auto& unit = position.tiles.at(tile).unit;
     if (!unit) return false;
-    if (unit->behavior == 3 || threatened_objective(position, definitions, tile, world_front) > 0) return true;
+    if (unit->behavior == 3 || threatened_objective(position, definitions, tile, world_front, visible) > 0) return true;
     const auto& origin = position.tiles.at(tile);
     return origin.country && unit->commander && commander_income_multiplier(*unit, definitions) > 1 &&
            garrison_income(origin, *unit, position.countries.at(*origin.country), definitions) > 0;

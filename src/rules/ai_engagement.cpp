@@ -39,12 +39,20 @@ int hostile_fire_lanes(const HexGrid& grid, int tile, const std::vector<NearbyEn
 } // namespace
 
 std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                                        int country, AiSearchBounds bounds, const AiUnitRequest& request, const FrontOrder* order) {
+                                        int country, AiSearchBounds bounds, const AiUnitRequest& request,
+                                        const FrontOrder* order, std::span<const std::uint8_t> visible_in,
+                                        const TheaterBeliefState* belief) {
     const int source = request.source;
     const auto& origin = position.tiles.at(source);
     const auto& unit = origin.unit.value();
     const auto& owner = position.countries.at(country);
-    const bool garrison=order && reserve_ai_garrison(position,definitions,source,true);
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible_in;
+    if (position.city_industry && vis.empty()) {
+        local_vis = compute_theater_visibility(position, definitions, country);
+        vis = local_vis;
+    }
+    const bool garrison = order && reserve_ai_garrison(position, definitions, source, true, vis);
     FrontOrder relief_order;
     const bool reserve = order && order->reserve_unit!=0 && order->reserve_unit==unit.identity &&
         order->reserve_city>=0 && position.tiles.at(order->reserve_city).country==country &&
@@ -63,21 +71,23 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     const bool wounded = std::int64_t{unit.strength} * 100 <= std::int64_t{unit.maximum_strength} * 35;
     std::vector<int> landings{source};
     if (can_move) {
-        const auto movement = query_movement(position, definitions, source, {country, true, -1});
+        const auto movement = query_movement(position, definitions, source,
+            {country, true, -1, vis, MovementVisibilityMode::restrict_to_visible});
         for (int tile : movement.destinations)
             if (!position.tiles[tile].unit) landings.push_back(tile);
     }
-    const auto coastal = directed ? coastal_assignment(position,definitions,country,source,*order,landings)
+    const auto coastal = directed ? coastal_assignment(position, definitions, country, source, *order, landings, vis, belief)
                                  : std::nullopt;
     const bool holding = order && order->mission == FrontMission::defend &&
         position.grid.distance(source,order->target) <= 12;
-    const auto guard = holding ? assign_city_guard(position,definitions,country,order->target) : CityGuard{};
+    const auto guard = holding ? assign_city_guard(position, definitions, country, order->target, false, 0, vis) : CityGuard{};
     const bool covers_city = source == guard.holder;
     const bool relieves_city = reserve || source == guard.relief;
     int relief_waypoint=-1;
     if (reserve && can_move && !covers_city && unit.movement>0) {
         const auto& army=definitions.armies.at(unit.definition_index);
-        const auto march=query_movement(position,definitions,source,{country,true,3*army.movement});
+        const auto march = query_movement(position, definitions, source,
+            {country, true, 3 * army.movement, vis, MovementVisibilityMode::fog_mask_units});
         const auto route=march.path_to(order->target);
         for (auto step=route.rbegin();step!=route.rend();++step) {
             if (std::find(landings.begin(),landings.end(),*step)==landings.end()) continue;
@@ -92,7 +102,8 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         if (wounded && guard.relief >= 0) {
             const auto& relief = *position.tiles[guard.relief].unit;
             if (relief.movement > 0 && relief.morale != -3 && position.grid.distance(source,guard.relief) == 1) {
-                const auto reach=query_movement(position,definitions,guard.relief,{country,true,-1});
+                const auto reach = query_movement(position, definitions, guard.relief,
+                    {country, true, -1, vis, MovementVisibilityMode::restrict_to_visible});
                 relief_ready=reach.path_to(source).size()==2;
             }
         }
@@ -104,9 +115,33 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     for (const auto& army : definitions.armies) weapon_range = std::max(weapon_range, army.maximum_range);
     radius += weapon_range;
     const int width = position.grid.width, x = source % width, y = source / width;
-    const auto visible =
-        position.city_industry ? compute_theater_visibility(position, definitions, country) : std::vector<std::uint8_t>{};
+    // Two-tier epistemic enemy lists:
+    // - `enemies`: STRICTLY directly visible enemies (legal for attack/move_attack & live combat forecast).
+    // - `danger_enemies`: visible enemies + high-confidence DBN belief fire-lanes (danger aversion ONLY).
     std::vector<NearbyEnemy> enemies;
+    std::vector<NearbyEnemy> danger_enemies;
+    auto inspect_tile = [&](int id) {
+        if (!position.city_industry) {
+            const auto& tile = position.tiles.at(id);
+            if (!tile.unit || !tile_hostile_to(position, country, tile)) return;
+            const auto& enemy = definitions.armies.at(tile.unit->definition_index);
+            enemies.push_back({id, enemy.minimum_range, enemy.maximum_range});
+            danger_enemies.push_back({id, enemy.minimum_range, enemy.maximum_range});
+            return;
+        }
+        if (is_tile_directly_visible(position, vis, id)) {
+            const auto& tile = position.tiles.at(id);
+            if (!tile.unit || !tile_hostile_to(position, country, tile)) return;
+            const auto& enemy = definitions.armies.at(tile.unit->definition_index);
+            enemies.push_back({id, enemy.minimum_range, enemy.maximum_range});
+            danger_enemies.push_back({id, enemy.minimum_range, enemy.maximum_range});
+        } else {
+            const auto ev = query_epistemic_tile(position, definitions, country, vis, belief, id);
+            if (ev.has_hostile_unit && ev.presence_prob_permille >= 350) {
+                danger_enemies.push_back({id, ev.min_range, ev.max_range});
+            }
+        }
+    };
     if (position.grid.wrap_east_west) {
         std::vector<int> seen_enemy_tiles;
         for (int row = std::max(bounds.top, y - radius); row < std::min(bounds.bottom, y + radius + 1); ++row) {
@@ -120,28 +155,27 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                     continue;
                 }
                 if (2 * radius + 3 >= width) seen_enemy_tiles.push_back(id);
-                if (position.city_industry && !is_enemy_unit_known_at(position, country, visible, id)) continue;
-                const auto& tile = position.tiles.at(id);
-                if (!tile.unit || !tile_hostile_to(position, country, tile)) continue;
-                const auto& enemy = definitions.armies.at(tile.unit->definition_index);
-                enemies.push_back({id, enemy.minimum_range, enemy.maximum_range});
+                inspect_tile(id);
             }
         }
     } else {
         for (int row = std::max(bounds.top, y-radius); row < std::min(bounds.bottom, y+radius+1); ++row) {
             for (int col = std::max(bounds.left, x-radius); col < std::min(bounds.right, x+radius+1); ++col) {
-                const int id = row * width + col;
-                if (position.city_industry && !is_enemy_unit_known_at(position, country, visible, id)) continue;
-                const auto& tile = position.tiles.at(id);
-                if (!tile.unit || !tile_hostile_to(position, country, tile)) continue;
-                const auto& enemy = definitions.armies.at(tile.unit->definition_index);
-                enemies.push_back({id, enemy.minimum_range, enemy.maximum_range});
+                inspect_tile(row * width + col);
             }
         }
     }
-    const int initial_pressure = hostile_fire_lanes(position.grid, source, enemies);
+    const int initial_pressure = hostile_fire_lanes(position.grid, source, danger_enemies);
     const int guard_value = std::max(covers_city ? 100 : 0,
-                                     threatened_objective(position, definitions, source, order != nullptr));
+                                     threatened_objective(position, definitions, source, order != nullptr, vis));
+    const auto& src_army = definitions.armies.at(unit.definition_index);
+    const bool eligible_cav_scout =
+        src_army.category == ArmyCategory::cavalry && !covers_city && !relieves_city && !reserve && !garrison && !wounded;
+    const bool eligible_navy_scout =
+        src_army.category == ArmyCategory::navy && !coastal && !wounded &&
+        (src_army.type == 14 || src_army.type == 15 || enemies.empty());
+    const bool active_scout = position.city_industry && !definitions.ai_ablation.active_recon_disabled(country) &&
+                              belief != nullptr && (eligible_cav_scout || eligible_navy_scout);
     const bool can_recover = wounded && owner.morale_pressure == 0 && !unit.attack_blocked && unit.fort_cooldown <= 0;
     const auto recovery = [&](int tile) {
         if (!can_recover || position.tiles[tile].fire > 0) return 0;
@@ -173,7 +207,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     for (int landing : landings) {
         const bool moving = landing != source;
         const auto& tile = position.tiles[landing];
-        const int danger = moving ? hostile_fire_lanes(position.grid, landing, enemies) : initial_pressure;
+        const int danger = moving ? hostile_fire_lanes(position.grid, landing, danger_enemies) : initial_pressure;
         const int exposure_gain = initial_pressure - danger;
         int position_gain = 0;
         if (moving) {
@@ -181,23 +215,23 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             if (enemy_tile)
                 position_gain = objective_value(tile);
             else if (tile.country == country)
-                position_gain = threatened_objective(position, definitions, landing, order != nullptr);
+                position_gain = threatened_objective(position, definitions, landing, order != nullptr, vis);
             position_gain -= guard_value;
             if (position.dynamic_battlefield && !definitions.ai_ablation.combined_disabled(country) && !enemies.empty()) {
-                const auto cat = definitions.armies.at(unit.definition_index).category;
+                const auto cat = src_army.category;
                 position_gain += trench_position_value(position, country, landing, cat);
                 const bool hold_terrain = tile.installation.has_value() ||
                                           (order && order->mission == FrontMission::defend);
                 if (!covers_city && !relieves_city && !reserve && !coastal && hold_terrain) {
                     position_gain += chokepoint_value(position, definitions, landing) / 2 +
                                      (tile.installation.has_value()
-                                          ? artillery_screen_value(position, definitions, country, landing, cat) / 2
+                                          ? artillery_screen_value(position, definitions, country, landing, cat, vis) / 2
                                           : (weapon_range >= 2
-                                                 ? std::max(0, artillery_screen_value(position, definitions, country, landing, cat)) / 2
+                                                 ? std::max(0, artillery_screen_value(position, definitions, country, landing, cat, vis)) / 2
                                                  : 0));
                 } else if (!covers_city && !relieves_city && !reserve && !coastal &&
                            cat == ArmyCategory::artillery && weapon_range >= 2) {
-                    position_gain += std::max(0, artillery_screen_value(position, definitions, country, landing, cat)) / 2;
+                    position_gain += std::max(0, artillery_screen_value(position, definitions, country, landing, cat, vis)) / 2;
                 }
             }
             if (coastal) {
@@ -224,6 +258,10 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                 const bool will_own = tile.country == country || !tile.country || tile_hostile_to(position, country, tile);
                 const int income_there = will_own ? garrison_income(tile, unit, owner, definitions) : 0;
                 position_gain += income_there - income_here;
+            }
+            if (active_scout && danger == 0) {
+                const int delta_recon = compute_scout_recon_delta(position, vis, *belief, source, landing, 6);
+                position_gain += std::clamp(delta_recon, 0, 18);
             }
             if (position_gain > 0)
                 consider(position_gain - 5 * danger, {-1, source, landing, -1, AiPlanKind::move_or_wait});
@@ -253,9 +291,9 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             if (!enemy.supporting_damage)
                 enemy.supporting_damage = definitions.ai_ablation.combined_disabled(country)
                                               ? 0
-                                              : ready_support_damage(position, definitions, country, source, enemy.tile);
+                                              : ready_support_damage(position, definitions, country, source, enemy.tile, vis);
             const int value = exchange_value(firing_board, definitions, landing, enemy.tile,
-                                             owner.relationship_group, *enemy.supporting_damage);
+                                             owner.relationship_group, *enemy.supporting_damage, vis);
             const bool diversion = coastal && unit.transported && origin.terrain_id == 1 && tile.terrain_id == 1 &&
                 definitions.armies.at(unit.definition_index).category != ArmyCategory::navy && enemy.tile != coastal->objective;
             // A transport may take a profitable shot en route, but a side
@@ -272,9 +310,9 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                                        !covers_city && !relieves_city && !reserve && !coastal)
                 ? (strongpoint_fight
                        ? (envelopment_bonus(firing_board, country, landing, enemy.tile) +
-                          artillery_screen_value(firing_board, definitions, country, landing, cat) / 2)
+                          artillery_screen_value(firing_board, definitions, country, landing, cat, vis) / 2)
                        : (cat == ArmyCategory::artillery && weapon_range >= 2
-                              ? std::max(0, artillery_screen_value(firing_board, definitions, country, landing, cat)) / 2
+                              ? std::max(0, artillery_screen_value(firing_board, definitions, country, landing, cat, vis)) / 2
                               : 0))
                 : 0;
             const int score = initiative + value + position_gain + objective_fire + defense_fire + dynamic_bonus
@@ -295,10 +333,13 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     // just beyond this turn's reach. Recheck the route and occupancy every turn.
     if (!best && !encountered && can_move && earns_income && income_here == 0 &&
         guard_value == 0 && unit.movement > 0) {
-        const auto march = query_movement(position, definitions, source, {country, true, 2 * unit.movement});
+        const auto march = query_movement(position, definitions, source,
+            {country, true, 2 * unit.movement, vis, MovementVisibilityMode::fog_mask_units});
         for (int destination : march.destinations) {
             const auto& site = position.tiles[destination];
-            if (site.country != country || !site.construction || site.unit) continue;
+            const bool seen_unit = (!position.city_industry || is_tile_directly_visible(position, vis, destination)) &&
+                                   site.unit.has_value();
+            if (site.country != country || !site.construction || seen_unit) continue;
             if (std::find(landings.begin(), landings.end(), destination) != landings.end()) continue;
             const int income = garrison_income(site, unit, owner, definitions);
             if (income <= 0) continue;
@@ -306,7 +347,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             for (auto step = path.rbegin(); step != path.rend(); ++step) {
                 if (*step == source || std::find(landings.begin(), landings.end(), *step) == landings.end())
                     continue;
-                const int danger = hostile_fire_lanes(position.grid, *step, enemies);
+                const int danger = hostile_fire_lanes(position.grid, *step, danger_enemies);
                 if (danger == 0) consider(income, {-1, source, *step, -1, AiPlanKind::move_or_wait});
                 break;
             }
@@ -324,7 +365,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             set_guest_country(*projected, landing, country);
         }
         if (auto opening = better_opening_shot(position, moving ? *projected : position, definitions,
-                                              country, source, landing, target)) return opening;
+                                              country, source, landing, target, vis)) return opening;
     }
     return best;
 }

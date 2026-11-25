@@ -5,12 +5,17 @@
 #include "joint_execution_record.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/ai_garrison.hpp"
+#include "rules/ai_influence.hpp"
 #include "rules/ai_plan.hpp"
+#include "rules/ai_production_plan.hpp"
 #include "rules/ai_strategy.hpp"
+#include "rules/ai_tactics.hpp"
 #include "rules/battle_outcome.hpp"
 #include "rules/battle_turn.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/commander_synergy.hpp"
+#include "rules/theater_belief.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/ai_engagement.hpp"
@@ -24,9 +29,12 @@
 #include "runtime/new_game.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <limits>
+#include <queue>
 #include <set>
 #include <sstream>
 
@@ -1050,29 +1058,8 @@ int main(int argc, char **argv) {
                 }
                 const int ply1_score = cand.base_score - cand.switch_penalty;
                 auto sim = fork_state;
-                auto& nat = sim.position.countries.at(target_country);
-                nat.observed_contacts = cal_eval.contacts;
-                nat.theater_directives.clear();
-                const TheaterDirective* lead = nullptr;
-                for (const auto& d : cand.directives) {
-                    auto copy = d;
-                    copy.reviewed_round = start_round;
-                    copy.committed_round = start_round;
-                    auto [it, ok] = nat.theater_directives.emplace(copy.sector, std::move(copy));
-                    (void)ok;
-                    if (!lead || it->second.priority > lead->priority) lead = &it->second;
-                }
-                if (lead) {
-                    nat.front.mission = lead->mission;
-                    nat.front.target = lead->target;
-                    nat.front.sector = lead->target < 0 ? -1 : lead->sector;
-                    nat.front.issued_round = start_round;
-                    nat.front.reviewed_round = start_round;
-                    nat.front.expedition_ship = 0;
-                    nat.front.expedition_transport = 0;
-                    nat.front.reserve_city = -1;
-                    nat.front.reserve_unit = 0;
-                }
+                commit_theater_joint_candidate(sim.position, catalog.definitions, sim.battle, target_country, cal_eval,
+                                               &cand);
                 PlatformRandom sim_adv(1805u);
                 FrontOrder sim_order;
                 std::set<int> sim_ignored;
@@ -1106,64 +1093,144 @@ int main(int argc, char **argv) {
         }
         if (mode == "fog-audit-world") {
             require(argc == 6, "fog-audit-world ASSETS SAVED-GAME COUNTRY OUTPUT-TSV");
-            const auto base_game = persistence::decode_game_save(tools::read_file(argv[3]), text(assets / "content-id.txt"),
-                                                                 catalog.definitions)
-                                       .state;
+            auto base_game = persistence::decode_game_save(tools::read_file(argv[3]), text(assets / "content-id.txt"),
+                                                           catalog.definitions)
+                                 .state;
             const int country = std::stoi(argv[4]);
             require(base_game.position.city_industry && base_game.position.countries.contains(country),
                     "Expected theater mode save and valid country");
             const auto visible = compute_theater_visibility(base_game.position, catalog.definitions, country);
+
+            // Count hidden enemy units & ensure remembered-but-invisible contacts exist for P2a/P2b stress testing.
             int hidden_enemy_units = 0;
             int hidden_open_units = 0;
-            for (const auto& [oid, other] : base_game.position.countries) {
-                (void)other;
-                if (oid == country || !countries_hostile(base_game.position, country, oid)) continue;
-                for (int tid : territory_and_posts(base_game.position, oid)) {
-                    const auto& cell = base_game.position.tiles[tid];
-                    if (!cell.unit || cell.force_country() != oid) continue;
-                    if (!is_enemy_unit_known_at(base_game.position, country, visible, tid)) {
-                        ++hidden_enemy_units;
-                        if (!cell.construction) ++hidden_open_units;
-                    }
+            std::vector<int> hidden_unit_tiles;
+            for (int tid = 0; tid < base_game.position.grid.tile_count(); ++tid) {
+                if (visible[static_cast<std::size_t>(tid)] > 0) continue;
+                const auto& cell = base_game.position.tiles[static_cast<std::size_t>(tid)];
+                if (!cell.unit || !cell.force_country()) continue;
+                if (!countries_hostile(base_game.position, country, *cell.force_country())) continue;
+                ++hidden_enemy_units;
+                if (!cell.construction) ++hidden_open_units;
+                hidden_unit_tiles.push_back(tid);
+            }
+            int invis_contacts = 0;
+            for (const auto& [cid, tc] : base_game.position.countries.at(country).observed_contacts) {
+                (void)cid;
+                if (tc.last_tile >= 0 && tc.last_tile < base_game.position.grid.tile_count() &&
+                    visible[static_cast<std::size_t>(tc.last_tile)] == 0 &&
+                    countries_hostile(base_game.position, country, tc.owner)) {
+                    ++invis_contacts;
+                }
+            }
+            if (invis_contacts == 0) {
+                // Seed up to 2 unseen enemy units into observed_contacts on BOTH base and perturbed so P2a/P2b always run.
+                for (int tid : hidden_unit_tiles) {
+                    if (invis_contacts >= 2) break;
+                    const auto& cell = base_game.position.tiles[static_cast<std::size_t>(tid)];
+                    if (!cell.unit || !cell.force_country() || cell.unit->identity == 0) continue;
+                    const auto& army = catalog.definitions.armies.at(cell.unit->definition_index);
+                    TheaterContact tc{};
+                    tc.owner = *cell.force_country();
+                    tc.last_tile = tid;
+                    tc.strength = cell.unit->strength;
+                    tc.seen_round = std::max(1, base_game.battle.round - 1);
+                    tc.category = static_cast<std::int8_t>(army.category);
+                    tc.movement = army.movement;
+                    tc.transported = cell.unit->transported;
+                    base_game.position.countries.at(country).observed_contacts[cell.unit->identity] = tc;
+                    ++invis_contacts;
                 }
             }
 
-            // Build 3 counterfactual hidden-world states that leave visible tiles & observed_contacts 100% identical:
-            // P1: Rescale all unobserved enemy unit strengths to 1 HP.
-            auto p1 = base_game;
-            // P2: Erase all unobserved open-field enemy units (!construction).
-            auto p2 = base_game;
-            // P3: Inject unobserved 300-HP phantom enemy units on empty unobserved enemy tiles.
-            auto p3 = base_game;
+            std::set<int> contact_tiles;
+            for (const auto& [cid, tc] : base_game.position.countries.at(country).observed_contacts) {
+                (void)cid;
+                if (tc.last_tile >= 0 && tc.last_tile < base_game.position.grid.tile_count() &&
+                    visible[static_cast<std::size_t>(tc.last_tile)] == 0 &&
+                    countries_hostile(base_game.position, country, tc.owner)) {
+                    contact_tiles.insert(tc.last_tile);
+                }
+            }
+
+            // Build all 4 adversarial counterfactuals leaving `visible` and `observed_contacts` 100% identical:
+            auto p1 = base_game;  // Hidden non-contact units (incl. guest_tiles) mutated
+            auto p2a = base_game; // Remembered-but-invisible contact tiles live-mutated
+            auto p2b = base_game; // Remembered-but-invisible contact tiles live-erased
+            auto p3 = base_game;  // Phantom 300-HP corridor & zero-sight-adjacent blockers injected
+
+            const int alt_land_def = catalog.definitions.armies.size() > 1 ? 1 : 0;
+            for (int tid : hidden_unit_tiles) {
+                const bool is_contact = contact_tiles.contains(tid);
+                auto mutate_unit = [&](runtime::GameState& g) {
+                    auto& cell = g.position.tiles[static_cast<std::size_t>(tid)];
+                    if (!cell.unit) return;
+                    cell.unit->strength = 1;
+                    if (cell.terrain_id != 1 &&
+                        catalog.definitions.armies.at(cell.unit->definition_index).category != ArmyCategory::navy) {
+                        cell.unit->definition_index = static_cast<std::size_t>(alt_land_def);
+                    }
+                    cell.unit->transported = !cell.unit->transported;
+                    cell.unit->objective = cell.unit->objective ? 0 : 1;
+                    if (cell.unit->commander) cell.unit->commander.reset();
+                    else cell.unit->commander = CommanderSnapshot{1, {3, 3, 3, 3, 3, 3, 3}, 1, {0, 0}, false, 0};
+                };
+                if (!is_contact) {
+                    mutate_unit(p1);
+                } else {
+                    mutate_unit(p2a);
+                    auto& c2b = p2b.position.tiles[static_cast<std::size_t>(tid)];
+                    c2b.unit.reset();
+                    if (c2b.guest_country) set_guest_country(p2b.position, tid, std::nullopt);
+                }
+            }
+
             int injected_units = 0;
-            for (auto& [oid, other] : p1.position.countries) {
-                (void)other;
-                if (oid == country || !countries_hostile(p1.position, country, oid)) continue;
-                for (int tid : p1.position.countries.at(oid).territory_order) {
-                    if (is_enemy_unit_known_at(base_game.position, country, visible, tid)) continue;
-                    if (p1.position.tiles[tid].unit && p1.position.tiles[tid].force_country() == oid) {
-                        p1.position.tiles[tid].unit->strength = 1;
+            int enemy_country = -1;
+            for (const auto& [oid, nat] : base_game.position.countries) {
+                (void)nat;
+                if (oid != country && countries_hostile(base_game.position, country, oid)) {
+                    enemy_country = oid;
+                    break;
+                }
+            }
+            if (enemy_country >= 0) {
+                std::size_t navy_def = 0;
+                for (std::size_t i = 0; i < catalog.definitions.armies.size(); ++i) {
+                    if (catalog.definitions.armies[i].category == ArmyCategory::navy) {
+                        navy_def = i;
+                        break;
                     }
-                    if (!p2.position.tiles[tid].construction && p2.position.tiles[tid].unit &&
-                        p2.position.tiles[tid].force_country() == oid) {
-                        p2.position.tiles[tid].unit.reset();
+                }
+                for (int tid = 0; tid < p3.position.grid.tile_count() && injected_units < 16; ++tid) {
+                    if (visible[static_cast<std::size_t>(tid)] > 0) continue;
+                    auto& cell = p3.position.tiles[static_cast<std::size_t>(tid)];
+                    if (!cell.active || cell.unit || cell.fire > 0) continue;
+                    const bool is_sea = (cell.terrain_id == 1);
+                    if (!is_sea && cell.country != enemy_country) continue;
+                    CombatUnitSnapshot phantom{};
+                    phantom.definition_index = is_sea ? navy_def : 0;
+                    phantom.strength = 300;
+                    phantom.maximum_strength = 300;
+                    phantom.movement = is_sea ? 10 : 8;
+                    phantom.identity = allocate_unit_identity(p3.position);
+                    phantom.command_sector = site_sector(p3.position, tid);
+                    cell.unit = phantom;
+                    if (!cell.country) {
+                        cell.country = enemy_country;
+                        p3.position.countries.at(enemy_country).territory_order.push_back(tid);
+                    } else if (*cell.country != enemy_country) {
+                        set_guest_country(p3.position, tid, enemy_country);
                     }
-                    if (injected_units < 8 && !p3.position.tiles[tid].unit && p3.position.tiles[tid].active &&
-                        p3.position.tiles[tid].fire == 0 && p3.position.tiles[tid].terrain_id == 0) {
-                        CombatUnitSnapshot phantom{};
-                        phantom.definition_index = 0;
-                        phantom.strength = 300;
-                        phantom.maximum_strength = 300;
-                        phantom.movement = 8;
-                        phantom.identity = allocate_unit_identity(p3.position);
-                        phantom.command_sector = site_sector(p3.position, tid);
-                        p3.position.tiles[tid].unit = phantom;
-                        ++injected_units;
-                    }
+                    ++injected_units;
                 }
             }
 
             auto check_all_layers = [&](const char* label, const runtime::GameState& alt) {
+                const auto vis_b = compute_theater_visibility(base_game.position, catalog.definitions, country);
+                const auto vis_a = compute_theater_visibility(alt.position, catalog.definitions, country);
+                require(vis_b == vis_a, (std::string("Visibility changed under ") + label).c_str());
+
                 // Layer 1a: National Diplomacy
                 auto d_base = base_game;
                 auto d_alt = alt;
@@ -1175,7 +1242,18 @@ int main(int argc, char **argv) {
                             d_base.position.diplomatic_events == d_alt.position.diplomatic_events,
                         (std::string("National diplomacy leaked unobserved enemy info under ") + label).c_str());
 
-                // Layer 1b: National Joint Tree
+                // Layer 1b: Belief State & National Joint Tree
+                const auto bel_b = build_theater_belief_state(base_game.position, catalog.definitions, base_game.battle,
+                                                              country, vis_b);
+                const auto bel_a =
+                    build_theater_belief_state(alt.position, catalog.definitions, alt.battle, country, vis_a);
+                require(bel_b.info_set_hash == bel_a.info_set_hash &&
+                            bel_b.vanished_contacts == bel_a.vanished_contacts &&
+                            bel_b.sector_beliefs == bel_a.sector_beliefs &&
+                            bel_b.tile_beliefs == bel_a.tile_beliefs &&
+                            bel_b.hot_recon_blocks == bel_a.hot_recon_blocks,
+                        (std::string("TheaterBeliefState leaked unobserved enemy info under ") + label).c_str());
+
                 const auto jt_base =
                     evaluate_theater_joint_tree(base_game.position, catalog.definitions, base_game.battle, country);
                 const auto jt_alt =
@@ -1185,25 +1263,53 @@ int main(int argc, char **argv) {
                             jt_base.contacts == jt_alt.contacts,
                         (std::string("National joint tree leaked unobserved enemy info under ") + label).c_str());
 
-                // Layer 2: Theater Operational Front & Recruitment
+                // Layer 2: Theater Operational Front, Recruitment, Production, Repair, Fieldworks, Hotspots
                 auto f_base = base_game;
                 auto f_alt = alt;
-                review_front(f_base.position, catalog.definitions, f_base.battle, country);
-                review_front(f_alt.position, catalog.definitions, f_alt.battle, country);
+                review_front(f_base.position, catalog.definitions, f_base.battle, country, vis_b, &bel_b);
+                review_front(f_alt.position, catalog.definitions, f_alt.battle, country, vis_a, &bel_a);
                 require(f_base.position.countries.at(country).front == f_alt.position.countries.at(country).front,
                         (std::string("Theater review_front leaked unobserved enemy info under ") + label).c_str());
                 if (f_base.position.player_sector >= 0) {
-                    const auto ps_b = plan_player_sector_front(base_game.position, catalog.definitions, base_game.battle, country);
-                    const auto ps_a = plan_player_sector_front(alt.position, catalog.definitions, alt.battle, country);
+                    const auto ps_b = plan_player_sector_front(base_game.position, catalog.definitions,
+                                                               base_game.battle, country, vis_b, &bel_b);
+                    const auto ps_a =
+                        plan_player_sector_front(alt.position, catalog.definitions, alt.battle, country, vis_a, &bel_a);
                     require(ps_b == ps_a,
-                            (std::string("Theater plan_player_sector_front leaked unobserved enemy info under ") + label).c_str());
+                            (std::string("Theater plan_player_sector_front leaked unobserved enemy info under ") + label)
+                                .c_str());
                 }
                 const auto rec_b = front_recruitment(f_base.position, catalog.definitions, country,
-                                                     f_base.position.countries.at(country).front);
+                                                     f_base.position.countries.at(country).front, vis_b, &bel_b);
                 const auto rec_a = front_recruitment(f_alt.position, catalog.definitions, country,
-                                                     f_alt.position.countries.at(country).front);
+                                                     f_alt.position.countries.at(country).front, vis_a, &bel_a);
                 require(rec_b == rec_a,
                         (std::string("Theater front_recruitment leaked unobserved enemy info under ") + label).c_str());
+
+                const auto avail_b = ai_production_availability(f_base.position, catalog.definitions, country);
+                const auto avail_a = ai_production_availability(f_alt.position, catalog.definitions, country);
+                for (auto cat : {AiProductionCategory::land, AiProductionCategory::navy, AiProductionCategory::fortress,
+                                 AiProductionCategory::installation, AiProductionCategory::upgrade,
+                                 AiProductionCategory::transport}) {
+                    auto pr_b = base_game.platform_random;
+                    auto pr_a = alt.platform_random;
+                    require(plan_ai_production_category(f_base.position, catalog.definitions, country, f_base.bounds,
+                                                        avail_b, cat, pr_b, vis_b) ==
+                                plan_ai_production_category(f_alt.position, catalog.definitions, country, f_alt.bounds,
+                                                            avail_a, cat, pr_a, vis_a),
+                            (std::string("plan_ai_production_category leaked under ") + label).c_str());
+                }
+                require(plan_ai_repair(f_base.position, catalog.definitions, country, f_base.bounds, vis_b) ==
+                            plan_ai_repair(f_alt.position, catalog.definitions, country, f_alt.bounds, vis_a),
+                        (std::string("plan_ai_repair leaked under ") + label).c_str());
+                require(plan_ai_fieldworks(f_base.position, catalog.definitions, country, f_base.bounds,
+                                           f_base.battle.round, vis_b) ==
+                            plan_ai_fieldworks(f_alt.position, catalog.definitions, country, f_alt.bounds,
+                                               f_alt.battle.round, vis_a),
+                        (std::string("plan_ai_fieldworks leaked under ") + label).c_str());
+                require(compute_tactical_hotspots(f_base.position, catalog.definitions, country, vis_b) ==
+                            compute_tactical_hotspots(f_alt.position, catalog.definitions, country, vis_a),
+                        (std::string("compute_tactical_hotspots leaked under ") + label).c_str());
 
                 // Layer 3: Tactical & Strategic Unit Action
                 auto u_rng_b = base_game.platform_random;
@@ -1214,20 +1320,742 @@ int main(int argc, char **argv) {
                                                   f_alt.bounds, u_rng_a, AiPolicy::enhanced);
                 require(act_b == act_a,
                         (std::string("Unit plan_ai_action leaked unobserved enemy info under ") + label).c_str());
+                if (const auto req = first_ai_unit(f_base.position, country)) {
+                    const auto eng_b = plan_ai_engagement(f_base.position, catalog.definitions, country, f_base.bounds,
+                                                          *req, &f_base.position.countries.at(country).front, vis_b,
+                                                          &bel_b);
+                    const auto eng_a = plan_ai_engagement(f_alt.position, catalog.definitions, country, f_alt.bounds,
+                                                          *req, &f_alt.position.countries.at(country).front, vis_a,
+                                                          &bel_a);
+                    require(eng_b == eng_a,
+                            (std::string("plan_ai_engagement leaked under ") + label).c_str());
+                    auto sr_b = base_game.platform_random;
+                    auto sr_a = alt.platform_random;
+                    const auto sc_b = query_ai_strategic_candidates(f_base.position, catalog.definitions, country,
+                                                                    req->source, f_base.bounds,
+                                                                    ai_strategy_context(catalog.definitions, avail_b),
+                                                                    sr_b, vis_b, &bel_b);
+                    const auto sc_a = query_ai_strategic_candidates(f_alt.position, catalog.definitions, country,
+                                                                    req->source, f_alt.bounds,
+                                                                    ai_strategy_context(catalog.definitions, avail_a),
+                                                                    sr_a, vis_a, &bel_a);
+                    require(sc_b == sc_a,
+                            (std::string("query_ai_strategic_candidates leaked under ") + label).c_str());
+                }
             };
 
-            check_all_layers("P1_rescale_strength_to_1", p1);
-            check_all_layers("P2_erase_unobserved_open_armies", p2);
-            check_all_layers("P3_inject_phantom_300hp_armies", p3);
+            check_all_layers("P1_hidden_noncontact_mutate", p1);
+            check_all_layers("P2a_remembered_contact_mutate", p2a);
+            check_all_layers("P2b_remembered_contact_vanish", p2b);
+            check_all_layers("P3_corridor_blocker_inject", p3);
 
             const fs::path out_path(argv[5]);
             if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
             std::ofstream out(out_path);
             require(bool(out), "Cannot open fog-audit-world output");
-            out << "country\tround\thidden_enemy_units\thidden_open_units\tinjected_phantom_units"
+            out << "country\tround\thidden_enemy_units\thidden_open_units\tremembered_invis_contacts\tinjected_phantom_units"
                 << "\tdiplomacy_invariant\tjoint_tree_invariant\ttheater_front_invariant\tunit_action_invariant\n"
                 << country << '\t' << base_game.battle.round << '\t' << hidden_enemy_units << '\t'
-                << hidden_open_units << '\t' << injected_units << "\tPASS\tPASS\tPASS\tPASS\n";
+                << hidden_open_units << '\t' << invis_contacts << '\t' << injected_units
+                << "\tPASS\tPASS\tPASS\tPASS\n";
+            return 0;
+        }
+        if (mode == "fog-turn-audit") {
+            const bool compare_mode = (argc == 8 && std::string_view(argv[6]) == "--compare");
+            require(argc == 6 || compare_mode,
+                    "fog-turn-audit ASSETS SAVED-GAME COUNTRY OUTPUT-TSV [--compare OTHER-SAVE]");
+            const int country = std::stoi(argv[4]);
+            const fs::path out_path(argv[5]);
+            if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
+            std::ofstream out(out_path);
+            require(bool(out), "Cannot open fog-turn-audit output");
+            out << "country\tround\tperturbation\tperturbed_tiles\tticks_before_reveal\tsettled_matched\tdivergences\tstatic_pass\tstatus\n";
+
+            auto run_lockstep_audit = [&](const char* label, runtime::GameState a, runtime::GameState b,
+                                          const std::set<int>& perturbed_tiles) {
+                // Static parity check first (if both have identical visibility):
+                const auto vis_a0 = compute_theater_visibility(a.position, catalog.definitions, country);
+                const auto vis_b0 = compute_theater_visibility(b.position, catalog.definitions, country);
+                require(vis_a0 == vis_b0, (std::string("Initial visibility mismatch in ") + label).c_str());
+                const auto jt_a = evaluate_theater_joint_tree(a.position, catalog.definitions, a.battle, country);
+                const auto jt_b = evaluate_theater_joint_tree(b.position, catalog.definitions, b.battle, country);
+                const bool static_ok =
+                    (jt_a.summaries == jt_b.summaries && jt_a.candidates == jt_b.candidates &&
+                     jt_a.chosen_candidate_id == jt_b.chosen_candidate_id && jt_a.contacts == jt_b.contacts);
+
+                int ticks = 0;
+                int matched = 0;
+                int divergences = static_ok ? 0 : 1;
+                const int start_round = a.battle.round;
+                for (int step = 0; step < 600 && a.turn.current_country == country && b.turn.current_country == country &&
+                                   a.battle.round == start_round && b.battle.round == start_round;
+                     ++step) {
+                    const auto va = compute_theater_visibility(a.position, catalog.definitions, country);
+                    bool revealed = false;
+                    for (int pt : perturbed_tiles) {
+                        if (pt >= 0 && static_cast<std::size_t>(pt) < va.size() &&
+                            va[static_cast<std::size_t>(pt)] > 0) {
+                            revealed = true;
+                            break;
+                        }
+                    }
+                    if (revealed) break;
+                    if (a.turn.prompt != TurnPrompt::none || b.turn.prompt != TurnPrompt::none) {
+                        if (a.turn.prompt != b.turn.prompt) {
+                            ++divergences;
+                            break;
+                        }
+                        acknowledge_turn_prompt(a.position, catalog.definitions, a.battle, a.turn, a.battle_random);
+                        acknowledge_turn_prompt(b.position, catalog.definitions, b.battle, b.turn, b.battle_random);
+                        continue;
+                    }
+                    const auto ra = runtime::advance_computer_play(a, catalog.definitions, AiPolicy::enhanced);
+                    const auto rb = runtime::advance_computer_play(b, catalog.definitions, AiPolicy::enhanced);
+                    ++ticks;
+                    const bool same_plan = (ra.status == rb.status && ra.plan == rb.plan);
+                    const bool same_cmd =
+                        (ra.action.has_value() == rb.action.has_value()) &&
+                        (!ra.action.has_value() || ra.action->command == rb.action->command);
+                    if (same_plan && same_cmd) {
+                        if (ra.action.has_value() || ra.status == AiTickStatus::waited ||
+                            ra.status == AiTickStatus::country_advanced) {
+                            ++matched;
+                        }
+                    } else {
+                        ++divergences;
+                        std::cerr << "[fog-turn-audit] DIVERGENCE in " << label << " tick=" << ticks
+                                  << " status_a=" << static_cast<int>(ra.status)
+                                  << " status_b=" << static_cast<int>(rb.status);
+                        if (ra.plan) {
+                            std::cerr << " plan_a=(" << static_cast<int>(ra.plan->kind) << "," << ra.plan->source
+                                      << "->" << ra.plan->intermediate << "->" << ra.plan->destination
+                                      << ",card=" << ra.plan->card << ")";
+                        }
+                        if (rb.plan) {
+                            std::cerr << " plan_b=(" << static_cast<int>(rb.plan->kind) << "," << rb.plan->source
+                                      << "->" << rb.plan->intermediate << "->" << rb.plan->destination
+                                      << ",card=" << rb.plan->card << ")";
+                        }
+                        std::cerr << '\n';
+                        break;
+                    }
+                    if (ra.status == AiTickStatus::country_advanced || ra.status == AiTickStatus::inactive) break;
+                }
+                out << country << '\t' << start_round << '\t' << label << '\t' << perturbed_tiles.size() << '\t'
+                    << ticks << '\t' << matched << '\t' << divergences << '\t' << (static_ok ? 1 : 0) << '\t'
+                    << (divergences == 0 ? "PASS" : "FAIL") << '\n';
+                return divergences;
+            };
+
+            if (compare_mode) {
+                auto sa = persistence::decode_game_save(tools::read_file(argv[3]), text(assets / "content-id.txt"),
+                                                        catalog.definitions)
+                              .state;
+                auto sb = persistence::decode_game_save(tools::read_file(argv[7]), text(assets / "content-id.txt"),
+                                                        catalog.definitions)
+                              .state;
+                require(sa.position.city_industry && sa.position.countries.contains(country) &&
+                            sb.position.countries.contains(country),
+                        "Expected theater saves with valid country");
+                const auto vis = compute_theater_visibility(sa.position, catalog.definitions, country);
+                std::set<int> diff_tiles;
+                for (int tid = 0; tid < sa.position.grid.tile_count(); ++tid) {
+                    if (sa.position.tiles[static_cast<std::size_t>(tid)] !=
+                        sb.position.tiles[static_cast<std::size_t>(tid)]) {
+                        require(vis[static_cast<std::size_t>(tid)] == 0,
+                                "Compare saves differ on a directly visible tile!");
+                        diff_tiles.insert(tid);
+                    }
+                }
+                const int divs = run_lockstep_audit("compare_saves", std::move(sa), std::move(sb), diff_tiles);
+                require(divs == 0, "fog-turn-audit --compare detected fog divergence!");
+                return 0;
+            }
+
+            auto base = persistence::decode_game_save(tools::read_file(argv[3]), text(assets / "content-id.txt"),
+                                                      catalog.definitions)
+                            .state;
+            require(base.position.city_industry && base.position.countries.contains(country),
+                    "Expected theater mode save and valid country");
+            // Advance save to target country's active turn if needed.
+            PlatformRandom adv_rng(1805u);
+            FrontOrder adv_order;
+            std::set<int> adv_ignored;
+            for (int pre = 0;
+                 !base.battle.player_won &&
+                 (base.turn.current_country != country || base.turn.prompt != TurnPrompt::none);
+                 ++pre) {
+                require(pre < 200000, "Could not advance save to target country turn");
+                if (base.turn.prompt != TurnPrompt::none) {
+                    acknowledge_turn_prompt(base.position, catalog.definitions, base.battle, base.turn,
+                                            base.battle_random);
+                } else if (runtime::present_country_elimination(base)) {
+                    continue;
+                } else if (computer_turn(base.position, base.turn.current_country)) {
+                    (void)runtime::advance_computer_play(base, catalog.definitions, AiPolicy::enhanced);
+                } else {
+                    const auto act = advise(base, catalog.definitions, adv_ignored, &adv_rng, AiPolicy::enhanced, &adv_order);
+                    apply(base, catalog.definitions, act);
+                    if (act.kind == "end") adv_ignored.clear();
+                }
+            }
+            if (!computer_turn(base.position, country)) {
+                base.position.countries.at(country).ai_controlled = true;
+            }
+
+            const auto vis = compute_theater_visibility(base.position, catalog.definitions, country);
+            std::vector<int> hidden_unit_tiles;
+            for (int tid = 0; tid < base.position.grid.tile_count(); ++tid) {
+                if (vis[static_cast<std::size_t>(tid)] > 0) continue;
+                const auto& cell = base.position.tiles[static_cast<std::size_t>(tid)];
+                if (cell.unit && cell.force_country() &&
+                    countries_hostile(base.position, country, *cell.force_country())) {
+                    hidden_unit_tiles.push_back(tid);
+                }
+            }
+            // Ensure at least 2 unseen enemy units are in observed_contacts on base so P2a & P2b always test contacts.
+            int invis_contacts = 0;
+            for (const auto& [cid, tc] : base.position.countries.at(country).observed_contacts) {
+                (void)cid;
+                if (tc.last_tile >= 0 && tc.last_tile < base.position.grid.tile_count() &&
+                    vis[static_cast<std::size_t>(tc.last_tile)] == 0 &&
+                    countries_hostile(base.position, country, tc.owner)) {
+                    ++invis_contacts;
+                }
+            }
+            if (invis_contacts == 0) {
+                for (int tid : hidden_unit_tiles) {
+                    if (invis_contacts >= 2) break;
+                    const auto& cell = base.position.tiles[static_cast<std::size_t>(tid)];
+                    if (!cell.unit || !cell.force_country() || cell.unit->identity == 0) continue;
+                    const auto& army = catalog.definitions.armies.at(cell.unit->definition_index);
+                    TheaterContact tc{};
+                    tc.owner = *cell.force_country();
+                    tc.last_tile = tid;
+                    tc.strength = cell.unit->strength;
+                    tc.seen_round = std::max(1, base.battle.round - 1);
+                    tc.category = static_cast<std::int8_t>(army.category);
+                    tc.movement = army.movement;
+                    tc.transported = cell.unit->transported;
+                    base.position.countries.at(country).observed_contacts[cell.unit->identity] = tc;
+                    ++invis_contacts;
+                }
+            }
+            std::set<int> contact_tiles;
+            for (const auto& [cid, tc] : base.position.countries.at(country).observed_contacts) {
+                (void)cid;
+                if (tc.last_tile >= 0 && tc.last_tile < base.position.grid.tile_count() &&
+                    vis[static_cast<std::size_t>(tc.last_tile)] == 0 &&
+                    countries_hostile(base.position, country, tc.owner)) {
+                    contact_tiles.insert(tc.last_tile);
+                }
+            }
+
+            auto p1 = base, p2a = base, p2b = base, p3 = base;
+            std::set<int> p1_tiles, p2a_tiles, p2b_tiles, p3_tiles;
+            const int alt_land_def = catalog.definitions.armies.size() > 1 ? 1 : 0;
+            for (int tid : hidden_unit_tiles) {
+                const bool is_contact = contact_tiles.contains(tid);
+                auto mutate_u = [&](runtime::GameState& g) {
+                    auto& cell = g.position.tiles[static_cast<std::size_t>(tid)];
+                    if (!cell.unit) return;
+                    cell.unit->strength = 1;
+                    if (cell.terrain_id != 1 &&
+                        catalog.definitions.armies.at(cell.unit->definition_index).category != ArmyCategory::navy) {
+                        cell.unit->definition_index = static_cast<std::size_t>(alt_land_def);
+                    }
+                    cell.unit->transported = !cell.unit->transported;
+                };
+                if (!is_contact) {
+                    mutate_u(p1);
+                    p1_tiles.insert(tid);
+                } else {
+                    mutate_u(p2a);
+                    p2a_tiles.insert(tid);
+                    auto& c2b = p2b.position.tiles[static_cast<std::size_t>(tid)];
+                    c2b.unit.reset();
+                    if (c2b.guest_country) set_guest_country(p2b.position, tid, std::nullopt);
+                    p2b_tiles.insert(tid);
+                }
+            }
+            int enemy_country = -1;
+            for (const auto& [oid, nat] : base.position.countries) {
+                (void)nat;
+                if (oid != country && countries_hostile(base.position, country, oid)) {
+                    enemy_country = oid;
+                    break;
+                }
+            }
+            if (enemy_country >= 0) {
+                std::size_t navy_def = 0;
+                for (std::size_t i = 0; i < catalog.definitions.armies.size(); ++i) {
+                    if (catalog.definitions.armies[i].category == ArmyCategory::navy) {
+                        navy_def = i;
+                        break;
+                    }
+                }
+                for (int tid = 0; tid < p3.position.grid.tile_count() && p3_tiles.size() < 24; ++tid) {
+                    if (vis[static_cast<std::size_t>(tid)] > 0) continue;
+                    auto& cell = p3.position.tiles[static_cast<std::size_t>(tid)];
+                    if (!cell.active || cell.unit || cell.fire > 0) continue;
+                    const bool is_sea = (cell.terrain_id == 1);
+                    if (!is_sea && cell.country != enemy_country) continue;
+                    CombatUnitSnapshot phantom{};
+                    phantom.definition_index = is_sea ? navy_def : 0;
+                    phantom.strength = 300;
+                    phantom.maximum_strength = 300;
+                    phantom.movement = is_sea ? 10 : 8;
+                    phantom.identity = allocate_unit_identity(p3.position);
+                    phantom.command_sector = site_sector(p3.position, tid);
+                    cell.unit = phantom;
+                    if (!cell.country) {
+                        cell.country = enemy_country;
+                        p3.position.countries.at(enemy_country).territory_order.push_back(tid);
+                    } else if (*cell.country != enemy_country) {
+                        set_guest_country(p3.position, tid, enemy_country);
+                    }
+                    p3_tiles.insert(tid);
+                }
+            }
+
+            int total_divs = 0;
+            total_divs += run_lockstep_audit("P1_hidden_noncontact_mutate", base, p1, p1_tiles);
+            total_divs += run_lockstep_audit("P2a_remembered_contact_mutate", base, p2a, p2a_tiles);
+            total_divs += run_lockstep_audit("P2b_remembered_contact_vanish", base, p2b, p2b_tiles);
+            total_divs += run_lockstep_audit("P3_corridor_blocker_inject", base, p3, p3_tiles);
+
+            // Positive control: mutate a DIRECTLY VISIBLE enemy unit (or inject one adjacent to own unit) and prove
+            // the engine IS sensitive to visible enemy state!
+            auto pos = base;
+            int visible_mutated = 0;
+            for (int tid = 0; tid < pos.position.grid.tile_count(); ++tid) {
+                if (vis[static_cast<std::size_t>(tid)] == 0) continue;
+                auto& cell = pos.position.tiles[static_cast<std::size_t>(tid)];
+                if (cell.unit && cell.force_country() &&
+                    countries_hostile(pos.position, country, *cell.force_country())) {
+                    cell.unit->strength = (cell.unit->strength > 50 ? 1 : 999);
+                    ++visible_mutated;
+                }
+            }
+            if (visible_mutated == 0 && enemy_country >= 0) {
+                for (int own_t : formation_tiles(pos.position, country)) {
+                    for (int nb : pos.position.grid.neighbors(own_t)) {
+                        if (nb < 0 || !pos.position.tiles[static_cast<std::size_t>(nb)].active ||
+                            pos.position.tiles[static_cast<std::size_t>(nb)].unit ||
+                            pos.position.tiles[static_cast<std::size_t>(nb)].terrain_id == 1) {
+                            continue;
+                        }
+                        CombatUnitSnapshot foe{};
+                        foe.definition_index = 0;
+                        foe.strength = 30;
+                        foe.maximum_strength = 180;
+                        foe.movement = 8;
+                        foe.identity = allocate_unit_identity(pos.position);
+                        foe.command_sector = site_sector(pos.position, nb);
+                        pos.position.tiles[static_cast<std::size_t>(nb)].unit = foe;
+                        if (!pos.position.tiles[static_cast<std::size_t>(nb)].country) {
+                            pos.position.tiles[static_cast<std::size_t>(nb)].country = enemy_country;
+                            pos.position.countries.at(enemy_country).territory_order.push_back(nb);
+                        } else if (*pos.position.tiles[static_cast<std::size_t>(nb)].country != enemy_country) {
+                            set_guest_country(pos.position, nb, enemy_country);
+                        }
+                        ++visible_mutated;
+                        break;
+                    }
+                    if (visible_mutated > 0) break;
+                }
+            }
+            const auto bel_base =
+                build_theater_belief_state(base.position, catalog.definitions, base.battle, country, vis);
+            const auto bel_pos =
+                build_theater_belief_state(pos.position, catalog.definitions, pos.battle, country, vis);
+            const auto jt_base = evaluate_theater_joint_tree(base.position, catalog.definitions, base.battle, country);
+            const auto jt_pos = evaluate_theater_joint_tree(pos.position, catalog.definitions, pos.battle, country);
+            auto pr_b = base.platform_random, pr_p = pos.platform_random;
+            const auto act_b = plan_ai_action(base.position, catalog.definitions, base.battle, country, base.bounds,
+                                              pr_b, AiPolicy::enhanced);
+            const auto act_p = plan_ai_action(pos.position, catalog.definitions, pos.battle, country, pos.bounds,
+                                              pr_p, AiPolicy::enhanced);
+            const bool positive_detected =
+                (bel_base.info_set_hash != bel_pos.info_set_hash || jt_base.contacts != jt_pos.contacts ||
+                 jt_base.summaries != jt_pos.summaries || jt_base.candidates != jt_pos.candidates || act_b != act_p);
+            out << country << '\t' << base.battle.round << "\tPOSITIVE_CONTROL_visible_mutate\t" << visible_mutated
+                << "\t1\t0\t" << (positive_detected ? 1 : 0) << '\t' << (positive_detected ? 1 : 0) << '\t'
+                << (positive_detected ? "PASS" : "FAIL") << '\n';
+            require(total_divs == 0, "fog-turn-audit detected hidden-information divergence!");
+            require(positive_detected, "fog-turn-audit positive control failed to detect visible enemy mutation!");
+            return 0;
+        }
+        if (mode == "belief-eval-world") {
+            require(argc == 4 || argc == 5, "belief-eval-world ASSETS OUTPUT-TSV [ROUNDS]");
+            const int max_rounds = argc == 5 ? std::stoi(argv[4]) : 20;
+            require(max_rounds >= 2 && max_rounds <= 60, "belief-eval-world rounds must be in [2, 60]");
+            auto game = start_duel(assets, catalog, content::theater_conquest_file, 0, 1805u, BattleRuleset::steady, false);
+            std::set<int> major_powers;
+            for (const auto& [cid, nat] : game.position.countries) {
+                (void)nat;
+                if (cid != 0 && major_powers.size() < 6) major_powers.insert(cid);
+            }
+            PlatformRandom adv_rng(1805u);
+            FrontOrder adv_order;
+            std::set<int> adv_ignored;
+            auto r7_defs = catalog.definitions;
+            r7_defs.ai_ablation.disable_dbn_belief = true;
+
+            double r7_brier_sum = 0.0;
+            double diff_noneg_brier_sum = 0.0;
+            double dbn_brier_sum = 0.0;
+            int contact_samples = 0;
+
+            double r7_l1_sum = 0.0;
+            double dbn_l1_sum = 0.0;
+            double r7_sq_sum = 0.0;
+            double dbn_sq_sum = 0.0;
+            int sector_threat_samples = 0;
+
+            int posture_correct = 0;
+            double posture_brier_sum = 0.0;
+            int posture_samples = 0;
+
+            const fs::path out_path(argv[3]);
+            if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
+            std::ofstream out(out_path);
+            require(bool(out), "Cannot open belief-eval-world output");
+            out << "round\tcountry\tcontacts_eval\tr7_brier\tdiff_noneg_brier\tdbn_brier"
+                << "\tr7_sector_l1\tdbn_sector_l1\tposture_acc\tposture_brier\n";
+
+            int last_eval_round = -1;
+            int last_eval_country = -1;
+            for (int step = 0; !game.battle.player_won && game.battle.round <= max_rounds && step < 1500000; ++step) {
+                if (game.turn.prompt != TurnPrompt::none) {
+                    acknowledge_turn_prompt(game.position, catalog.definitions, game.battle, game.turn,
+                                            game.battle_random);
+                    continue;
+                }
+                if (runtime::present_country_elimination(game)) continue;
+                const int cur = game.turn.current_country;
+                if (game.battle.round >= 2 && major_powers.contains(cur) &&
+                    (game.battle.round != last_eval_round || cur != last_eval_country)) {
+                    last_eval_round = game.battle.round;
+                    last_eval_country = cur;
+                    const auto vis = compute_theater_visibility(game.position, catalog.definitions, cur);
+                    const auto dbn =
+                        build_theater_belief_state(game.position, catalog.definitions, game.battle, cur, vis);
+                    const auto r7 = build_theater_belief_state(game.position, r7_defs, game.battle, cur, vis);
+
+                    // Index true live unit positions by identity
+                    std::map<std::uint64_t, std::pair<int, int>> live_units;
+                    for (int tid = 0; tid < game.position.grid.tile_count(); ++tid) {
+                        const auto& cell = game.position.tiles[static_cast<std::size_t>(tid)];
+                        if (cell.unit && cell.unit->identity != 0) {
+                            live_units[cell.unit->identity] = {tid, cell.unit->strength};
+                        }
+                    }
+
+                    // Build map of DBN vanished contacts by identity
+                    std::map<std::uint64_t, const PropagatedContact*> dbn_by_id;
+                    for (const auto& vc : dbn.vanished_contacts) dbn_by_id[vc.identity] = &vc;
+
+                    // Evaluate every pre-turn vanished contact (from nation.observed_contacts, age in [1, 4], not re-seen)
+                    const auto& nat = game.position.countries.at(cur);
+                    double c_r7_bs = 0.0, c_nn_bs = 0.0, c_dbn_bs = 0.0;
+                    int c_cnt = 0;
+                    std::map<int, int> true_hidden_by_sector;
+                    for (const auto& [uid, tc] : nat.observed_contacts) {
+                        const int age = game.battle.round - tc.seen_round;
+                        if (age < 1 || age > 4 || !countries_hostile(game.position, cur, tc.owner)) continue;
+                        if (tc.last_tile < 0 || tc.last_tile >= game.position.grid.tile_count()) continue;
+                        // Skip contacts currently directly re-observed
+                        const auto live_it = live_units.find(uid);
+                        if (live_it != live_units.end() &&
+                            vis[static_cast<std::size_t>(live_it->second.first)] > 0) {
+                            continue;
+                        }
+                        const int true_tile = (live_it != live_units.end()) ? live_it->second.first : -1;
+                        if (true_tile >= 0) {
+                            const int tsec = site_sector(game.position, true_tile);
+                            true_hidden_by_sector[tsec] += live_it->second.second;
+                        }
+
+                        // (a) R7 linear-decay point mass at last_tile (0 if visible[last_tile] > 0)
+                        const double p_r7 =
+                            (vis[static_cast<std::size_t>(tc.last_tile)] == 0) ? (1.0 / (1.0 + age)) : 0.0;
+                        const double p_r7_abs = std::max(0.0, 1.0 - p_r7);
+                        double bs_r7 = 0.0;
+                        if (true_tile >= 0) {
+                            const double hit = (true_tile == tc.last_tile) ? 1.0 : 0.0;
+                            bs_r7 = (p_r7 - hit) * (p_r7 - hit) + (hit == 0.0 ? 1.0 : 0.0) + p_r7_abs * p_r7_abs;
+                        } else {
+                            bs_r7 = p_r7 * p_r7 + (p_r7_abs - 1.0) * (p_r7_abs - 1.0);
+                        }
+
+                        // (b) Unconditioned diffusion (without negative-observation conditioning)
+                        double bs_nn = 0.0;
+                        {
+                            const auto zero_vis = std::vector<std::uint8_t>(game.position.tiles.size(), 0);
+                            auto tmp_board = game.position;
+                            tmp_board.countries.at(cur).observed_contacts.clear();
+                            tmp_board.countries.at(cur).observed_contacts[uid] = tc;
+                            const auto nn = build_theater_belief_state(tmp_board, catalog.definitions, game.battle, cur,
+                                                                       zero_vis);
+                            double sum_sq = 0.0;
+                            double p_true = 0.0;
+                            double p_sum = 0.0;
+                            if (!nn.vanished_contacts.empty()) {
+                                for (const auto& cm : nn.vanished_contacts[0].distribution) {
+                                    const double p = static_cast<double>(cm.prob_permille) / 1000.0;
+                                    sum_sq += p * p;
+                                    p_sum += p;
+                                    if (cm.tile == true_tile) p_true = p;
+                                }
+                            }
+                            const double p_abs = std::max(0.0, 1.0 - p_sum);
+                            if (true_tile >= 0) {
+                                bs_nn = sum_sq - 2.0 * p_true + 1.0 + p_abs * p_abs;
+                            } else {
+                                bs_nn = sum_sq + (p_abs - 1.0) * (p_abs - 1.0);
+                            }
+                        }
+
+                        // (c) Full DBN with negative-observation Bayes conditioning + posture bias
+                        double bs_dbn = 0.0;
+                        {
+                            double sum_sq = 0.0;
+                            double p_true = 0.0;
+                            double p_sum = 0.0;
+                            if (const auto dit = dbn_by_id.find(uid); dit != dbn_by_id.end()) {
+                                for (const auto& cm : dit->second->distribution) {
+                                    const double p = static_cast<double>(cm.prob_permille) / 1000.0;
+                                    sum_sq += p * p;
+                                    p_sum += p;
+                                    if (cm.tile == true_tile) p_true = p;
+                                }
+                            }
+                            const double p_abs = std::max(0.0, 1.0 - p_sum);
+                            if (true_tile >= 0) {
+                                bs_dbn = sum_sq - 2.0 * p_true + 1.0 + p_abs * p_abs;
+                            } else {
+                                bs_dbn = sum_sq + (p_abs - 1.0) * (p_abs - 1.0);
+                            }
+                        }
+
+                        c_r7_bs += bs_r7;
+                        c_nn_bs += bs_nn;
+                        c_dbn_bs += bs_dbn;
+                        ++c_cnt;
+                    }
+
+                    double s_r7_l1 = 0.0, s_dbn_l1 = 0.0;
+                    int s_cnt = 0;
+                    int p_ok = 0, p_cnt = 0;
+                    double p_bs = 0.0;
+                    const int n_sec = static_cast<int>(game.battle.command_centers.size());
+                    // Gather own key cities & true enemy units per sector for ground-truth posture label
+                    std::vector<int> own_cities_sec(static_cast<std::size_t>(n_sec), -1);
+                    for (int t : nat.territory_order) {
+                        const auto& c = game.position.tiles[static_cast<std::size_t>(t)];
+                        if (c.construction && c.construction->type != 4) {
+                            const int s = site_sector(game.position, t);
+                            if (s >= 0 && s < n_sec && own_cities_sec[static_cast<std::size_t>(s)] < 0) {
+                                own_cities_sec[static_cast<std::size_t>(s)] = t;
+                            }
+                        }
+                    }
+                    std::vector<int> true_foe_total(static_cast<std::size_t>(n_sec), 0);
+                    std::vector<int> true_foe_fwd(static_cast<std::size_t>(n_sec), 0);
+                    std::vector<int> true_foe_ent(static_cast<std::size_t>(n_sec), 0);
+                    std::vector<int> true_foe_amph(static_cast<std::size_t>(n_sec), 0);
+                    for (int tid = 0; tid < game.position.grid.tile_count(); ++tid) {
+                        const auto& c = game.position.tiles[static_cast<std::size_t>(tid)];
+                        if (!c.unit || !c.force_country() ||
+                            !countries_hostile(game.position, cur, *c.force_country())) {
+                            continue;
+                        }
+                        const int s = site_sector(game.position, tid);
+                        if (s < 0 || s >= n_sec) continue;
+                        const auto cat = catalog.definitions.armies.at(c.unit->definition_index).category;
+                        true_foe_total[static_cast<std::size_t>(s)] += c.unit->strength;
+                        if (c.unit->transported || cat == ArmyCategory::navy ||
+                            (c.construction && c.construction->type == 3)) {
+                            true_foe_amph[static_cast<std::size_t>(s)] += c.unit->strength;
+                        }
+                        if (cat == ArmyCategory::fort || c.installation.has_value() ||
+                            (c.construction && c.construction->type == 0)) {
+                            true_foe_ent[static_cast<std::size_t>(s)] += c.unit->strength;
+                        }
+                        if (own_cities_sec[static_cast<std::size_t>(s)] >= 0 &&
+                            game.position.grid.distance(tid, own_cities_sec[static_cast<std::size_t>(s)]) <= 4) {
+                            true_foe_fwd[static_cast<std::size_t>(s)] += c.unit->strength;
+                        }
+                    }
+
+                    for (int s = 0; s < n_sec; ++s) {
+                        const int true_hid = true_hidden_by_sector.contains(s) ? true_hidden_by_sector.at(s) : 0;
+                        const int est_r7 =
+                            static_cast<std::size_t>(s) < r7.sector_beliefs.size()
+                                ? r7.sector_beliefs[static_cast<std::size_t>(s)].expected_hidden_strength
+                                : 0;
+                        const int est_dbn =
+                            static_cast<std::size_t>(s) < dbn.sector_beliefs.size()
+                                ? dbn.sector_beliefs[static_cast<std::size_t>(s)].expected_hidden_strength
+                                : 0;
+                        if (true_hid > 0 || est_r7 > 0 || est_dbn > 0) {
+                            const double e_r7 = std::abs(est_r7 - true_hid);
+                            const double e_dbn = std::abs(est_dbn - true_hid);
+                            s_r7_l1 += e_r7;
+                            s_dbn_l1 += e_dbn;
+                            r7_sq_sum += e_r7 * e_r7;
+                            dbn_sq_sum += e_dbn * e_dbn;
+                            ++s_cnt;
+                        }
+
+                        if (static_cast<std::size_t>(s) < dbn.sector_beliefs.size() &&
+                            own_cities_sec[static_cast<std::size_t>(s)] >= 0) {
+                            const int tot = true_foe_total[static_cast<std::size_t>(s)];
+                            EnemyPosture gt = EnemyPosture::dormant;
+                            if (tot > 0) {
+                                if (true_foe_amph[static_cast<std::size_t>(s)] * 2 >= tot) {
+                                    gt = EnemyPosture::amphibious_staging;
+                                } else if (true_foe_fwd[static_cast<std::size_t>(s)] * 2 >= tot) {
+                                    gt = EnemyPosture::massing_offense;
+                                } else if (true_foe_ent[static_cast<std::size_t>(s)] * 2 >= tot) {
+                                    gt = EnemyPosture::defensive_consolidation;
+                                } else {
+                                    gt = EnemyPosture::massing_offense;
+                                }
+                            }
+                            const auto& pb = dbn.sector_beliefs[static_cast<std::size_t>(s)].posture;
+                            if (pb.map_posture == gt) ++p_ok;
+                            for (int k = 0; k < 5; ++k) {
+                                const double pk = static_cast<double>(pb.prob_permille[static_cast<std::size_t>(k)]) / 1000.0;
+                                const double yk = (k == static_cast<int>(gt)) ? 1.0 : 0.0;
+                                p_bs += (pk - yk) * (pk - yk);
+                            }
+                            ++p_cnt;
+                        }
+                    }
+
+                    if (c_cnt > 0 || s_cnt > 0) {
+                        r7_brier_sum += c_r7_bs;
+                        diff_noneg_brier_sum += c_nn_bs;
+                        dbn_brier_sum += c_dbn_bs;
+                        contact_samples += c_cnt;
+                        r7_l1_sum += s_r7_l1;
+                        dbn_l1_sum += s_dbn_l1;
+                        sector_threat_samples += s_cnt;
+                        posture_correct += p_ok;
+                        posture_brier_sum += p_bs;
+                        posture_samples += p_cnt;
+                        out << game.battle.round << '\t' << cur << '\t' << c_cnt << '\t' << std::fixed
+                            << std::setprecision(4) << (c_cnt ? c_r7_bs / c_cnt : 0.0) << '\t'
+                            << (c_cnt ? c_nn_bs / c_cnt : 0.0) << '\t' << (c_cnt ? c_dbn_bs / c_cnt : 0.0) << '\t'
+                            << (s_cnt ? s_r7_l1 / s_cnt : 0.0) << '\t' << (s_cnt ? s_dbn_l1 / s_cnt : 0.0) << '\t'
+                            << (p_cnt ? static_cast<double>(p_ok) / p_cnt : 0.0) << '\t'
+                            << (p_cnt ? p_bs / p_cnt : 0.0) << '\n';
+                    }
+                }
+                if (computer_turn(game.position, cur)) {
+                    (void)runtime::advance_computer_play(game, catalog.definitions, AiPolicy::enhanced);
+                } else {
+                    const auto act = advise(game, catalog.definitions, adv_ignored, &adv_rng, AiPolicy::enhanced, &adv_order);
+                    apply(game, catalog.definitions, act);
+                    if (act.kind == "end") adv_ignored.clear();
+                }
+            }
+
+            const double r7_bs_avg = contact_samples ? r7_brier_sum / contact_samples : 0.0;
+            const double nn_bs_avg = contact_samples ? diff_noneg_brier_sum / contact_samples : 0.0;
+            const double dbn_bs_avg = contact_samples ? dbn_brier_sum / contact_samples : 0.0;
+            const double r7_l1_avg = sector_threat_samples ? r7_l1_sum / sector_threat_samples : 0.0;
+            const double dbn_l1_avg = sector_threat_samples ? dbn_l1_sum / sector_threat_samples : 0.0;
+            const double r7_rmse = sector_threat_samples ? std::sqrt(r7_sq_sum / sector_threat_samples) : 0.0;
+            const double dbn_rmse = sector_threat_samples ? std::sqrt(dbn_sq_sum / sector_threat_samples) : 0.0;
+            const double post_acc = posture_samples ? static_cast<double>(posture_correct) / posture_samples : 0.0;
+            const double post_bs = posture_samples ? posture_brier_sum / posture_samples : 0.0;
+
+            out << "SUMMARY\t-1\t" << contact_samples << '\t' << std::fixed << std::setprecision(4) << r7_bs_avg
+                << '\t' << nn_bs_avg << '\t' << dbn_bs_avg << '\t' << r7_l1_avg << '\t' << dbn_l1_avg << '\t'
+                << post_acc << '\t' << post_bs << '\n';
+            std::cout << "belief-eval-world (" << max_rounds << " rounds): contacts=" << contact_samples
+                      << " Brier(R7=" << r7_bs_avg << ", DiffNoNeg=" << nn_bs_avg << ", DBN=" << dbn_bs_avg
+                      << ") SectorL1(R7=" << r7_l1_avg << ", DBN=" << dbn_l1_avg << ") RMSE(R7=" << r7_rmse
+                      << ", DBN=" << dbn_rmse << ") PostureAcc=" << post_acc << " PostureBrier=" << post_bs << '\n';
+            return 0;
+        }
+        if (mode == "symmetry-audit") {
+            require(argc == 5, "symmetry-audit ASSETS SAVED-GAME OUTPUT-TSV");
+            auto base = persistence::decode_game_save(tools::read_file(argv[3]), text(assets / "content-id.txt"),
+                                                      catalog.definitions)
+                            .state;
+            require(base.position.city_industry, "symmetry-audit requires a city_industry theater save");
+
+            // Inject non-zero defense_bonus on every country so any hidden AI defense-bonus cheat is immediately caught.
+            for (auto& [cid, nat] : base.position.countries) {
+                (void)cid;
+                nat.defense_bonus = 0.25f;
+            }
+            int tiles_checked = 0;
+            int defense_asym = 0;
+            int post_hit_asym = 0;
+            int attack_val_asym = 0;
+            int cand_asym = 0;
+
+            auto human_all = base.position;
+            auto ai_all = base.position;
+            for (auto& [cid, nat] : human_all.countries) {
+                (void)cid;
+                nat.ai_controlled = false;
+            }
+            for (auto& [cid, nat] : ai_all.countries) {
+                (void)cid;
+                nat.ai_controlled = true;
+            }
+
+            for (int tid = 0; tid < base.position.grid.tile_count(); ++tid) {
+                const auto& cell = base.position.tiles[static_cast<std::size_t>(tid)];
+                if (!cell.active || !cell.unit || !cell.force_country()) continue;
+                ++tiles_checked;
+                const float dr_h =
+                    tile_defense_reduction(human_all, catalog.definitions, tid, ArmyCategory::infantry, false);
+                const float dr_a =
+                    tile_defense_reduction(ai_all, catalog.definitions, tid, ArmyCategory::infantry, false);
+                if (std::fabs(dr_h - dr_a) > 1e-6f) ++defense_asym;
+
+                for (int nb : base.position.grid.neighbors(tid)) {
+                    if (nb < 0) continue;
+                    const auto& ncell = base.position.tiles[static_cast<std::size_t>(nb)];
+                    if (!ncell.unit || !ncell.force_country()) continue;
+                    if (!countries_hostile(base.position, *ncell.force_country(), *cell.force_country())) continue;
+                    const float ph_h = target_defense_reduction_after_hit(human_all, catalog.definitions, nb, tid,
+                                                                          ArmyCategory::infantry, 30);
+                    const float ph_a = target_defense_reduction_after_hit(ai_all, catalog.definitions, nb, tid,
+                                                                          ArmyCategory::infantry, 30);
+                    if (std::fabs(ph_h - ph_a) > 1e-6f) ++post_hit_asym;
+                    const int av_h = ai_attack_value(human_all, catalog.definitions, nb, tid);
+                    const int av_a = ai_attack_value(ai_all, catalog.definitions, nb, tid);
+                    if (av_h != av_a) ++attack_val_asym;
+                    const auto vis_n = compute_theater_visibility(human_all, catalog.definitions, *ncell.force_country());
+                    const auto c_h = query_ai_candidates(human_all, catalog.definitions, *ncell.force_country(), nb,
+                                                         base.bounds, AiCategory::tactical_move, true, vis_n);
+                    const auto c_a = query_ai_candidates(ai_all, catalog.definitions, *ncell.force_country(), nb,
+                                                         base.bounds, AiCategory::tactical_move, true, vis_n);
+                    if (c_h != c_a) ++cand_asym;
+                    break;
+                }
+            }
+
+            const int total_asym = defense_asym + post_hit_asym + attack_val_asym + cand_asym;
+            const fs::path out_path(argv[4]);
+            if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
+            std::ofstream out(out_path);
+            require(bool(out), "Cannot open symmetry-audit output");
+            out << "tiles_checked\tdefense_asymmetry\tpost_hit_asymmetry\tattack_value_asymmetry\tcandidate_asymmetry\tstatus\n"
+                << tiles_checked << '\t' << defense_asym << '\t' << post_hit_asym << '\t' << attack_val_asym << '\t'
+                << cand_asym << '\t' << (total_asym == 0 ? "PASS" : "FAIL") << '\n';
+            std::cout << "symmetry-audit: tiles=" << tiles_checked << " defense_asym=" << defense_asym
+                      << " post_hit_asym=" << post_hit_asym << " attack_val_asym=" << attack_val_asym
+                      << " cand_asym=" << cand_asym << " -> " << (total_asym == 0 ? "PASS" : "FAIL") << '\n';
+            require(total_asym == 0, "symmetry-audit detected AI rule asymmetry under city_industry!");
             return 0;
         }
         if (mode == "compare-world-saves") {

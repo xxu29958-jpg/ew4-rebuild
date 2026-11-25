@@ -29,8 +29,8 @@ template <class State> struct SavedSnapshot {
 using SavedGame = SavedSnapshot<runtime::GameState>;
 using SavedCareer = SavedSnapshot<runtime::CareerState>;
 inline constexpr std::size_t maximum_save_bytes = 64 * 1024 * 1024;
-inline constexpr std::uint32_t current_game_format = 25;
-inline constexpr std::uint32_t current_career_format = 30;
+inline constexpr std::uint32_t current_game_format = 26;
+inline constexpr std::uint32_t current_career_format = 31;
 
 void validate_game_state(const runtime::GameState &state, const rules::CombatDefinitions &definitions);
 // Independent format, not an original-save writer or migration promise.

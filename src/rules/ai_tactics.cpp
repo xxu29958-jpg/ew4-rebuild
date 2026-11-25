@@ -1,6 +1,7 @@
 #include "rules/ai_tactics.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/attack_targets.hpp"
+#include "rules/theater_belief.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -111,9 +112,18 @@ int ai_effective_strength(const CombatTileSnapshot& tile, const CombatDefinition
 }
 
 int ai_nearby_threat(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                     int source, AiSearchBounds bounds) {
+                     int source, AiSearchBounds bounds,
+                     std::span<const std::uint8_t> visible) {
     check_bounds(position,bounds);
-    tile_at(position,source);
+    const auto& origin = tile_at(position,source);
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty()) {
+        if (const auto obs = origin.force_country(); obs && position.countries.contains(*obs)) {
+            local_vis = compute_theater_visibility(position, definitions, *obs);
+            vis = local_vis;
+        }
+    }
     const int x = source % position.grid.width, y = source / position.grid.width;
     const bool wrap_seam = position.city_industry && position.grid.wrap_east_west;
     int result = 0;
@@ -125,8 +135,10 @@ int ai_nearby_threat(const CombatSnapshot& position, const CombatDefinitions& de
             if (column < bounds.left || column >= bounds.right) continue;
             const int target = row * position.grid.width + column;
             const int distance = position.grid.distance(source,target);
+            if (distance <= 0 || distance > 4) continue;
+            if (position.city_industry && !is_tile_directly_visible(position, vis, target)) continue;
             const auto& tile = tile_at(position,target);
-            if (distance > 0 && distance <= 4 && tile.active && tile.unit && enemy(position,source,target)) {
+            if (tile.active && tile.unit && enemy(position,source,target)) {
                 result += ai_effective_strength(tile,definitions) / distance;
             }
         }
@@ -185,21 +197,28 @@ int ai_attack_value(const CombatSnapshot& position, const CombatDefinitions& def
     if (defender.transported) score += 5;
     if (to.installation == 2) score -= 25;
     if (from.installation == 0 || from.installation == 1) score -= 20;
-    if (human_tile(position,to)) score += 40;
+    if (!position.city_industry && human_tile(position,to)) score += 40;
     return score;
 }
 
 std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, const CombatDefinitions& definitions,
-    int active_country, int source, AiSearchBounds bounds, AiCategory category, bool world_conquest) {
+    int active_country, int source, AiSearchBounds bounds, AiCategory category, bool world_conquest,
+    std::span<const std::uint8_t> visible) {
     check_bounds(position,bounds);
     const auto& origin = tile_at(position,source);
     if (!origin.unit) throw std::invalid_argument("AI candidates require a source unit");
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty()) {
+        local_vis = compute_theater_visibility(position, definitions, active_country);
+        vis = local_vis;
+    }
     const auto& unit = *origin.unit;
     const auto& army = definitions.armies.at(unit.definition_index);
     const int value = ai_tile_value(origin);
     const float ratio = health_ratio(unit);
     if (category == AiCategory::wait) {
-        const int threat = ai_nearby_threat(position,definitions,source,bounds);
+        const int threat = ai_nearby_threat(position,definitions,source,bounds,vis);
         int score = threat == 0 ? value / 2 : value;
         if (threat != 0 && ai_effective_strength(origin,definitions) < threat) score *= 2;
         if (army.category == ArmyCategory::infantry && origin.installation && *origin.installation != 255) score *= 2;
@@ -211,6 +230,7 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
     std::vector<AiCandidate> result;
     if (category == AiCategory::attack) {
         for (const int target : attack_targets(position,definitions,source)) {
+            if (position.city_industry && !is_tile_directly_visible(position, vis, target)) continue;
             const int score = ai_attack_value(position,definitions,source,target) + 50;
             result.push_back({target,-1,static_cast<int>(static_cast<float>(score) * ratio)});
         }
@@ -219,7 +239,8 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
     if (category != AiCategory::tactical_move) throw std::logic_error("Strategic candidates require production context and PlatformRandom");
     MovementSearch movement;
     if (unit.movement > 0 && unit.morale != -3) {
-        movement = query_movement(position,definitions,source,MovementQuery{active_country,true,-1});
+        movement = query_movement(position,definitions,source,
+            MovementQuery{active_country,true,-1,vis,MovementVisibilityMode::restrict_to_visible});
     }
     AiCandidate best_move;
     int distance_limit = -1;
@@ -235,12 +256,12 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
             // quiet harbour. It may still use the harbour on an actual route.
             if (tile.construction->type == 3 && tile.country == active_country &&
                 army.category == ArmyCategory::navy && unit.strength == unit.maximum_strength &&
-                ai_nearby_threat(position,definitions,destination,bounds) == 0) continue;
+                ai_nearby_threat(position,definitions,destination,bounds,vis) == 0) continue;
         }
         const int difference = std::max(0,ai_tile_value(tile)-value);
         int score = land_score(position,source,destination,difference,false) - 25 * tile.fire;
         if (unit.strength < unit.maximum_strength && tile.construction) score += 10 * tile.construction->level;
-        if (human_tile(position,tile)) score += 40;
+        if (!position.city_industry && human_tile(position,tile)) score += 40;
         if (score > best_move.score) best_move = {destination,-1,score};
     }
     if (best_move.score > 0) result.push_back(best_move);
@@ -255,6 +276,7 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
             const int column = wrap_seam ? ((raw_col % position.grid.width) + position.grid.width) % position.grid.width : raw_col;
             if (column < bounds.left || column >= bounds.right) continue;
             const int target = row * position.grid.width + column;
+            if (position.city_industry && !is_tile_directly_visible(position, vis, target)) continue;
             const auto& tile = tile_at(position,target);
             const int distance = position.grid.distance(source,target);
             const bool non_hostile = uses_theater_diplomacy(position)
