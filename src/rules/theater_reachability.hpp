@@ -1,11 +1,13 @@
 #pragma once
 
+#include "rules/ai_allegiance.hpp"
 #include "rules/movement.hpp"
 #include <algorithm>
 #include <limits>
 #include <map>
 #include <queue>
 #include <tuple>
+#include <utility>
 
 namespace ew4::rules::theater_search {
 
@@ -24,53 +26,32 @@ class ReachabilityCache {
         std::vector<int> tiles{};
     };
 
-    const Route &route(int source, int target, bool = false) {
-        const int horizon = max_turns_;
-        const auto [entry, fresh] = routes_.try_emplace({source, target, horizon});
-        auto &route = entry->second;
-        if (!fresh || source < 0 || target < 0 || source >= board_.grid.tile_count() ||
-            target >= board_.grid.tile_count() || !visible_[source]) {
-            return route;
-        }
-        const auto &origin = board_.tiles[source];
-        if (!origin.unit || !origin.force_country()) return route;
-        const auto &unit = *origin.unit;
-        const int actor_country = *origin.force_country();
-        const auto category = defs_.armies.at(unit.definition_index).category;
-        const int raw_movement = defs_.armies.at(unit.definition_index).movement;
-        if (category == ArmyCategory::fort || raw_movement <= 0) return route;
-        const int movement = raw_movement;
-        if (outside_march_radius(source, target, category, unit.transported, movement, horizon)) return route;
-        const bool target_occupied = visible_[target] && board_.tiles[target].unit.has_value();
-        if (source == target || (target_occupied && board_.grid.distance(source, target) == 1)) {
-            route = {1, {source}};
-            return route;
-        }
-        if (!unit.commander && !unit.transported &&
-            direct_march(source, target, actor_country, category, movement, horizon, target_occupied, route))
-            return route;
-        const MovementQuery long_query{actor_country, true, movement * horizon, visible_,
-                                       MovementVisibilityMode::fog_mask_units};
-        auto [cached, inserted] = searches_.try_emplace({source, horizon});
-        if (inserted) cached->second = query_movement(board_, defs_, source, long_query);
-        return resolve_route_from_search(source, target, actor_country, unit, movement, horizon, cached->second, route);
-    }
+    const Route &route(int source, int target, bool = false) { return route_impl(source, target, false); }
+
+    const Route &route_attack(int source, int target) { return route_impl(source, target, true); }
 
     const Route &route_virtual(int source, int target, int actor_country, ArmyCategory cat, int movement,
-                               bool transported) {
+                               bool transported, bool attack_only = false) {
         const int horizon = max_turns_;
         const int cat_id = static_cast<int>(cat);
         const int mov = (cat == ArmyCategory::fort || movement <= 0) ? 0 : movement;
-        const auto key = std::tuple{source, target, actor_country, cat_id, transported ? 1 : 0, mov, horizon};
+        const auto key =
+            std::tuple{source, target, actor_country, cat_id, transported ? 1 : 0, mov, horizon, attack_only ? 1 : 0};
         const auto [entry, fresh] = virtual_routes_.try_emplace(key);
         auto &route = entry->second;
         if (!fresh || mov <= 0 || source < 0 || target < 0 || source >= board_.grid.tile_count() ||
             target >= board_.grid.tile_count() || actor_country < 0 || !board_.countries.contains(actor_country)) {
             return route;
         }
-        if (outside_march_radius(source, target, cat, transported, mov, horizon)) return route;
+        const auto [min_range, max_range] = category_attack_range(cat);
+        if (outside_march_radius(source, target, cat, transported, mov, horizon, max_range)) return route;
         const bool target_occupied = visible_[target] && board_.tiles[target].unit.has_value();
-        if (source == target || (target_occupied && board_.grid.distance(source, target) == 1)) {
+        const bool target_hostile = target_occupied && target_occupied_by_hostile(actor_country, target);
+        const int d0 = board_.grid.distance(source, target);
+        const bool in_place_ready =
+            (source == target) ||
+            (target_occupied && (target_hostile ? (d0 >= min_range && d0 <= max_range) : (d0 == 1)));
+        if (in_place_ready) {
             route = {1, {source}};
             return route;
         }
@@ -78,7 +59,9 @@ class ReachabilityCache {
         ghost.definition_index = representative_def_index(cat);
         ghost.movement = mov;
         ghost.transported = transported;
-        if (!transported && direct_march(source, target, actor_country, cat, mov, horizon, target_occupied, route))
+        const bool direct_ok = !target_occupied || !target_hostile || (1 >= min_range && 1 <= max_range);
+        if (direct_ok && !transported &&
+            direct_march(source, target, actor_country, cat, mov, horizon, target_occupied, route))
             return route;
         const auto skey = std::tuple{source, actor_country, cat_id, transported ? 1 : 0, mov, horizon};
         auto [cached, inserted] = virtual_searches_.try_emplace(skey);
@@ -86,7 +69,8 @@ class ReachabilityCache {
             const MovementQuery q{actor_country, true, mov * horizon, visible_, MovementVisibilityMode::fog_mask_units};
             cached->second = query_movement(board_, defs_, source, ghost, q);
         }
-        return resolve_route_from_search(source, target, actor_country, ghost, mov, horizon, cached->second, route);
+        return resolve_route_from_search(source, target, actor_country, ghost, mov, horizon, min_range, max_range,
+                                         attack_only, target_hostile, cached->second, route);
     }
 
     int arrival_turns(int source, int target, std::size_t) { return route(source, target, false).turns; }
@@ -98,10 +82,104 @@ class ReachabilityCache {
   private:
     int min_land_cost_ = 0;
 
-    bool outside_march_radius(int source, int target, ArmyCategory cat, bool transported, int movement,
-                              int horizon) const {
+    const Route &route_impl(int source, int target, bool attack_only) {
+        const int horizon = max_turns_;
+        const auto [entry, fresh] = routes_.try_emplace({source, target, horizon, attack_only ? 1 : 0});
+        auto &route = entry->second;
+        if (!fresh || source < 0 || target < 0 || source >= board_.grid.tile_count() ||
+            target >= board_.grid.tile_count() || !visible_[source]) {
+            return route;
+        }
+        const auto &origin = board_.tiles[source];
+        if (!origin.unit || !origin.force_country()) return route;
+        const auto &unit = *origin.unit;
+        const int actor_country = *origin.force_country();
+        const auto &army = defs_.armies.at(unit.definition_index);
+        const auto category = army.category;
+        const int raw_movement = army.movement;
+        if (category == ArmyCategory::fort || raw_movement <= 0) return route;
+        const int movement = raw_movement;
+        const int min_range = army.minimum_range;
+        const int max_range = army.maximum_range;
+        if (outside_march_radius(source, target, category, unit.transported, movement, horizon, max_range)) {
+            return route;
+        }
+        const bool target_occupied = visible_[target] && board_.tiles[target].unit.has_value();
+        const bool target_hostile = target_occupied && target_occupied_by_hostile(actor_country, target);
+        const int d0 = board_.grid.distance(source, target);
+        const bool in_place_ready =
+            (source == target) ||
+            (target_occupied && (target_hostile ? (d0 >= min_range && d0 <= max_range) : (d0 == 1)));
+        if (in_place_ready) {
+            route = {1, {source}};
+            return route;
+        }
+        const bool direct_ok = !target_occupied || !target_hostile || (1 >= min_range && 1 <= max_range);
+        if (direct_ok && !unit.commander && !unit.transported &&
+            direct_march(source, target, actor_country, category, movement, horizon, target_occupied, route))
+            return route;
+        const MovementQuery long_query{actor_country, true, movement * horizon, visible_,
+                                       MovementVisibilityMode::fog_mask_units};
+        auto [cached, inserted] = searches_.try_emplace({source, horizon});
+        if (inserted) cached->second = query_movement(board_, defs_, source, long_query);
+        return resolve_route_from_search(source, target, actor_country, unit, movement, horizon, min_range, max_range,
+                                         attack_only, target_hostile, cached->second, route);
+    }
+
+    std::pair<int, int> category_attack_range(ArmyCategory cat) const noexcept {
+        int min_r = std::numeric_limits<int>::max();
+        int max_r = 0;
+        for (const auto &a : defs_.armies) {
+            if (a.category == cat) {
+                min_r = std::min(min_r, a.minimum_range);
+                max_r = std::max(max_r, a.maximum_range);
+            }
+        }
+        if (max_r <= 0 || min_r > max_r) return {1, 1};
+        return {min_r, max_r};
+    }
+
+    bool target_occupied_by_hostile(int actor_country, int target) const {
+        const auto &cell = board_.tiles[static_cast<std::size_t>(target)];
+        if (!visible_[static_cast<std::size_t>(target)] || !cell.unit || !cell.force_country()) return false;
+        const int tc = *cell.force_country();
+        if (uses_theater_diplomacy(board_)) {
+            return countries_hostile(board_, actor_country, tc);
+        }
+        if (board_.countries.contains(actor_country) && board_.countries.contains(tc)) {
+            return board_.countries.at(actor_country).relationship_group !=
+                   board_.countries.at(tc).relationship_group;
+        }
+        return false;
+    }
+
+    bool standoff_terrain_passable(int node_tile, int target, int actor_country, ArmyCategory cat, bool transported,
+                                   bool geography) const {
+        const MovementQuery ignore_units{actor_country, false, 0, visible_, MovementVisibilityMode::fog_mask_units};
+        const auto nbs = board_.grid.neighbors(node_tile);
+        for (int dir1 = 0; dir1 < 6; ++dir1) {
+            const int mid = nbs[static_cast<std::size_t>(dir1)];
+            if (mid < 0 || !board_.tiles[static_cast<std::size_t>(mid)].active) continue;
+            if (board_.grid.distance(mid, target) != 1) continue;
+            if (movement_entry_cost(board_, defs_, mid, (dir1 + 3) % 6, cat, transported, geography, ignore_units) < 0)
+                continue;
+            const auto mid_nbs = board_.grid.neighbors(mid);
+            for (int dir2 = 0; dir2 < 6; ++dir2) {
+                if (mid_nbs[static_cast<std::size_t>(dir2)] != target) continue;
+                if (movement_entry_cost(board_, defs_, target, (dir2 + 3) % 6, cat, transported, geography,
+                                        ignore_units) >= 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    bool outside_march_radius(int source, int target, ArmyCategory cat, bool transported, int movement, int horizon,
+                              int max_range) const {
         const int cost = cat == ArmyCategory::navy || transported ? 1 : min_land_cost_;
-        return cost > 0 && board_.grid.distance(source, target) > std::max(1, movement / cost) * horizon + 2;
+        return cost > 0 &&
+               board_.grid.distance(source, target) > std::max(1, movement / cost) * horizon + std::max(2, max_range);
     }
 
     // A shortest-hex corridor of minimum-cost legal edges certifies its ETA without a flood fill.
@@ -146,23 +224,36 @@ class ReachabilityCache {
     }
 
     const Route &resolve_route_from_search(int source, int target, int actor_country, const CombatUnitSnapshot &unit,
-                                           int movement, int horizon, const MovementSearch &search, Route &route) {
+                                           int movement, int horizon, int min_range, int max_range, bool attack_only,
+                                           bool target_hostile, const MovementSearch &search, Route &route) {
         const auto &origin = board_.tiles[source];
+        const auto cat = defs_.armies.at(unit.definition_index).category;
+        const bool geography =
+            commander_has_skill(defs_, unit, 1) || commander_has_item_function(defs_, unit, 0);
         const bool target_occupied = visible_[target] && board_.tiles[target].unit.has_value();
+        const bool require_legal_shot = attack_only && target_hostile;
+        auto primary_suitable = [&](int tile) noexcept -> bool {
+            if (!target_occupied) return tile == target;
+            const int d = board_.grid.distance(tile, target);
+            if (require_legal_shot) return d >= min_range && d <= max_range;
+            if (target_hostile && min_range > 1) return d >= min_range && d <= max_range;
+            return d == 1;
+        };
         int endpoint = -1;
         int best_remaining = std::numeric_limits<int>::min();
         for (const auto &node : search.nodes) {
             if (visible_[node.tile] && board_.tiles[node.tile].unit) continue;
-            const bool suitable = target_occupied ? board_.grid.distance(node.tile, target) == 1 : node.tile == target;
-            if (suitable && node.remaining > best_remaining) {
+            if (primary_suitable(node.tile) && node.remaining > best_remaining) {
                 endpoint = node.tile;
                 best_remaining = node.remaining;
             }
         }
-        if (endpoint < 0 && target_occupied) {
+        if (endpoint < 0 && target_occupied && !require_legal_shot) {
             for (const auto &node : search.nodes) {
                 if (visible_[node.tile] && board_.tiles[node.tile].unit) continue;
-                if (board_.grid.distance(node.tile, target) == 2 && node.remaining > best_remaining) {
+                if (board_.grid.distance(node.tile, target) == 2 && node.remaining > best_remaining &&
+                    (max_range >= 2 ||
+                     standoff_terrain_passable(node.tile, target, actor_country, cat, unit.transported, geography))) {
                     endpoint = node.tile;
                     best_remaining = node.remaining;
                 }
@@ -194,8 +285,7 @@ class ReachabilityCache {
                     auto steps = leg.path_to(dst);
                     auto full = cur.path;
                     if (!steps.empty()) full.insert(full.end(), steps.begin() + 1, steps.end());
-                    const bool suitable = target_occupied ? board_.grid.distance(dst, target) == 1 : dst == target;
-                    if (suitable) {
+                    if (primary_suitable(dst)) {
                         route = {nt, std::move(full)};
                         return route;
                     }
@@ -232,9 +322,9 @@ class ReachabilityCache {
     const CombatDefinitions &defs_;
     const std::vector<std::uint8_t> &visible_;
     int max_turns_;
-    std::map<std::tuple<int, int, int>, Route> routes_;
+    std::map<std::tuple<int, int, int, int>, Route> routes_;
     std::map<std::pair<int, int>, MovementSearch> searches_;
-    std::map<std::tuple<int, int, int, int, int, int, int>, Route> virtual_routes_;
+    std::map<std::tuple<int, int, int, int, int, int, int, int>, Route> virtual_routes_;
     std::map<std::tuple<int, int, int, int, int, int>, MovementSearch> virtual_searches_;
 };
 

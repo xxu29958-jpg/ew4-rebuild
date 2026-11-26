@@ -72,12 +72,16 @@ void add_ghost_contact(const CombatSnapshot &board, AbstractTheaterWorld &w, con
     if (!is_navy_only && !is_fort) st->land_enemy_strength = sat_add_int(st->land_enemy_strength, strength);
     const int sf_idx = resolve_subfront_for_tile(board, w, *st, tile);
     auto &ssf = st->sim_subfronts[static_cast<std::size_t>(sf_idx)];
-    ssf.state.enemy_strength = sat_add_int(ssf.state.enemy_strength, strength);
-    adjust_arms_for_reserve(ssf.state.enemy_arms, vc.inferred_category, strength);
-    ++ssf.state.enemy_arms.unit_count;
-    ssf.enemy_hp_sum += strength;
-    ssf.enemy_max_hp_sum += std::max(strength, vc.raw_strength);
-    finalize_arms_health(ssf.state.enemy_arms, ssf.enemy_hp_sum, ssf.enemy_max_hp_sum);
+    const bool subfront_land_reachable =
+        !land_bound || tile_comp < 0 || ssf.state.land_component < 0 || ssf.state.land_component == tile_comp;
+    if (subfront_land_reachable) {
+        ssf.state.enemy_strength = sat_add_int(ssf.state.enemy_strength, strength);
+        adjust_arms_for_reserve(ssf.state.enemy_arms, vc.inferred_category, strength);
+        ++ssf.state.enemy_arms.unit_count;
+        ssf.enemy_hp_sum += strength;
+        ssf.enemy_max_hp_sum += std::max(strength, vc.raw_strength);
+        finalize_arms_health(ssf.state.enemy_arms, ssf.enemy_hp_sum, ssf.enemy_max_hp_sum);
+    }
     if (!is_fort && vc.inferred_movement > 0 && st->visible_enemies.size() < 10) {
         st->visible_enemies.push_back(SectorActor{vc.identity, tile, strength, vc.inferred_movement, is_navy_only, true,
                                                   vc.owner, vc.inferred_category, vc.transported});
@@ -139,11 +143,13 @@ void finalize_candidate_bindings(const CombatSnapshot &board, const std::map<std
                     reach_cache
                         .route_virtual(cand.anticipated_counter.from_tile, cand.anticipated_counter.to_tile,
                                        reaction_actor.owner, reaction_actor.category, reaction_actor.movement,
-                                       reaction_actor.transported)
+                                       reaction_actor.transported, true)
                         .tiles;
             } else {
+                (void)calibrated;
                 cand.anticipated_counter.path =
-                    reach_cache.route(cand.anticipated_counter.from_tile, cand.anticipated_counter.to_tile, calibrated)
+                    reach_cache
+                        .route_attack(cand.anticipated_counter.from_tile, cand.anticipated_counter.to_tile)
                         .tiles;
             }
         }

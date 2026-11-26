@@ -83,7 +83,7 @@ bool insert_unique_root_candidate(std::vector<JointCandidate>& candidates,
     return true;
 }
 
-void populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDefinitions& defs,
+bool populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDefinitions& defs,
                                     const BattleRulesContext& battle, int country,
                                     const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
                                     const std::vector<OwnUnitEntity>& sec_own_units,
@@ -156,6 +156,7 @@ void populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDef
             sec.depth_fallback_value = std::min(40, pri.geometry.strategic_depth_hexes * 8);
         }
     }
+    return res.filtered_disconnected_enemy;
 }
 
 int resolve_unit_sector(const CombatSnapshot& board, int tile, const CombatUnitSnapshot& unit) {
@@ -495,7 +496,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                     observed_enemy_wide[static_cast<std::size_t>(geo_sector)] += std::max(0, cell.unit->strength);
                     sec_enemies[static_cast<std::size_t>(geo_sector)].push_back(EnemyUnitEntity{
                         tile, geo_sector, cell.unit->identity, cell.unit->strength, cell.unit->maximum_strength, cat,
-                        true});
+                        true, cell.unit->transported});
                     if (cat != ArmyCategory::fort) {
                         const bool is_navy_only = cat == ArmyCategory::navy && !cell.unit->transported;
                         if (!is_navy_only) {
@@ -535,7 +536,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         const int est_str = static_cast<int>(std::clamp<std::int64_t>(est_raw, 1, std::numeric_limits<int>::max()));
         sec_enemies[static_cast<std::size_t>(vc.map_sector)].push_back(EnemyUnitEntity{
             vc.map_tile, vc.map_sector, vc.identity, est_str, std::max(est_str, vc.raw_strength),
-            vc.inferred_category, false});
+            vc.inferred_category, false, vc.transported});
     }
 
     for (const auto& sb : belief.sector_beliefs) {
@@ -798,7 +799,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             } else if (city.tile == city_sec.summary.key_city && foe.directly_observed &&
                        foe.sector == city.sector && foe.category != ArmyCategory::navy && d <= foe.movement + 1) {
                 // A two-turn concentration can require relief before the old three-hex alarm sounds.
-                const int eta = routes.route(foe.tile, city.tile).turns;
+                const int eta = routes.route_attack(foe.tile, city.tile).turns;
                 if (eta <= 2) {
                     const std::int64_t app_add =
                         (static_cast<std::int64_t>(std::max(0, foe.strength)) * (eta == 1 ? 100LL : 75LL)) / 100LL;
@@ -1042,9 +1043,10 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         if (sec.summary.own_units > 0 || sec.summary.key_city >= 0 || sec.has_interrupted_link ||
             sec.summary.player_owned) {
             const auto si = static_cast<std::size_t>(sec.summary.sector);
-            populate_sector_scsa_subfronts(board, defs, battle, country, visible, land_comp, sec_own_units[si],
-                                           sec_cities[si], sec_enemies[si], sec_targets[si], sec_allies[si], sec);
-            if (sec.summary.subfront_count == 1) {
+            const bool filtered_disconnected =
+                populate_sector_scsa_subfronts(board, defs, battle, country, visible, land_comp, sec_own_units[si],
+                                               sec_cities[si], sec_enemies[si], sec_targets[si], sec_allies[si], sec);
+            if (sec.summary.subfront_count == 1 && !filtered_disconnected) {
                 sec.summary.subfronts[0].enemy_strength =
                     std::max(sec.summary.subfronts[0].enemy_strength, sec.summary.enemy_threat);
             }

@@ -642,29 +642,6 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             }
         }
 
-        for (const auto& e : sec_enemies) {
-            const int k = assign_cluster(e.tile, two_way);
-            const auto ks = static_cast<std::size_t>(k);
-            auto& sf = res.subfronts[ks];
-            sf.enemy_strength = sat_add_int(sf.enemy_strength, e.strength);
-            if (e.directly_visible) {
-                sf.observed_enemy_strength = sat_add_int(sf.observed_enemy_strength, e.strength);
-                ++sf.enemy_units;
-                vis_foe_tiles[ks].push_back(e.tile);
-                if (e.identity != 0) res.visible_enemy_ids[ks].emplace_back(e.identity, e.strength);
-                add_unit_to_arms(sf.observed_enemy_arms, obs_foe_hp[ks], obs_foe_mhp[ks], e.category, e.strength,
-                                 e.max_strength, OrdnanceId::none);
-            } else {
-                con_foe_tiles[ks].push_back(e.tile);
-            }
-            add_unit_to_arms(sf.enemy_arms, foe_hp[ks], foe_mhp[ks], e.category, e.strength, e.max_strength,
-                             OrdnanceId::none);
-            if (e.strength > strong_foe_hp[ks]) {
-                strong_foe_hp[ks] = e.strength;
-                strong_foe_tile[ks] = e.tile;
-            }
-        }
-
         for (const auto& al : sec_allies) {
             const int k = assign_cluster(al.first, two_way);
             auto& sf = res.subfronts[static_cast<std::size_t>(k)];
@@ -687,14 +664,6 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
         for (int k = 0; k < count; ++k) {
             const auto ks = static_cast<std::size_t>(k);
             auto& sf = res.subfronts[ks];
-            finalize_arms_health(sf.own_arms, own_hp[ks], own_mhp[ks]);
-            finalize_arms_health(sf.enemy_arms, foe_hp[ks], foe_mhp[ks]);
-            finalize_arms_health(sf.observed_enemy_arms, obs_foe_hp[ks], obs_foe_mhp[ks]);
-            sf.observed_enemy_hp_sum = obs_foe_hp[ks];
-            sf.observed_enemy_max_hp_sum = obs_foe_mhp[ks];
-            if (sf.own_units > 0) {
-                sf.supply_health = std::max(10, 100 - (res.isolated_units[ks] * 80) / sf.own_units);
-            }
             if (sf.best_defend_city >= 0) sf.anchor_tile = sf.best_defend_city;
             else if (sf.key_city_tile >= 0) sf.anchor_tile = sf.key_city_tile;
             else if (strong_own_tile[ks] >= 0) sf.anchor_tile = strong_own_tile[ks];
@@ -706,6 +675,56 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             } else if (sf.anchor_tile >= 0 && sf.anchor_tile < board.grid.tile_count() &&
                        board.tiles[static_cast<std::size_t>(sf.anchor_tile)].terrain_id != 1) {
                 sf.land_component = land_comp[static_cast<std::size_t>(sf.anchor_tile)];
+            }
+        }
+
+        for (const auto& e : sec_enemies) {
+            const bool land_bound = e.tile >= 0 && e.tile < board.grid.tile_count() &&
+                                    board.tiles[static_cast<std::size_t>(e.tile)].terrain_id != 1 && !e.transported &&
+                                    e.category != ArmyCategory::navy;
+            const int e_comp = land_bound ? land_comp[static_cast<std::size_t>(e.tile)] : -1;
+            int k = assign_cluster(e.tile, two_way);
+            if (two_way && e_comp >= 0) {
+                const bool m0 = (res.subfronts[0].land_component == e_comp);
+                const bool m1 = (res.subfronts[1].land_component == e_comp);
+                if (m0 && !m1) k = 0;
+                else if (m1 && !m0) k = 1;
+            }
+            const auto ks = static_cast<std::size_t>(k);
+            auto& sf = res.subfronts[ks];
+            if (land_bound && e_comp >= 0 && sf.land_component >= 0 && sf.land_component != e_comp) {
+                res.filtered_disconnected_enemy = true;
+                continue;
+            }
+            sf.enemy_strength = sat_add_int(sf.enemy_strength, e.strength);
+            if (e.directly_visible) {
+                sf.observed_enemy_strength = sat_add_int(sf.observed_enemy_strength, e.strength);
+                ++sf.enemy_units;
+                vis_foe_tiles[ks].push_back(e.tile);
+                if (e.identity != 0) res.visible_enemy_ids[ks].emplace_back(e.identity, e.strength);
+                add_unit_to_arms(sf.observed_enemy_arms, obs_foe_hp[ks], obs_foe_mhp[ks], e.category, e.strength,
+                                 e.max_strength, OrdnanceId::none);
+            } else {
+                con_foe_tiles[ks].push_back(e.tile);
+            }
+            add_unit_to_arms(sf.enemy_arms, foe_hp[ks], foe_mhp[ks], e.category, e.strength, e.max_strength,
+                             OrdnanceId::none);
+            if (e.strength > strong_foe_hp[ks]) {
+                strong_foe_hp[ks] = e.strength;
+                strong_foe_tile[ks] = e.tile;
+            }
+        }
+
+        for (int k = 0; k < count; ++k) {
+            const auto ks = static_cast<std::size_t>(k);
+            auto& sf = res.subfronts[ks];
+            finalize_arms_health(sf.own_arms, own_hp[ks], own_mhp[ks]);
+            finalize_arms_health(sf.enemy_arms, foe_hp[ks], foe_mhp[ks]);
+            finalize_arms_health(sf.observed_enemy_arms, obs_foe_hp[ks], obs_foe_mhp[ks]);
+            sf.observed_enemy_hp_sum = obs_foe_hp[ks];
+            sf.observed_enemy_max_hp_sum = obs_foe_mhp[ks];
+            if (sf.own_units > 0) {
+                sf.supply_health = std::max(10, 100 - (res.isolated_units[ks] * 80) / sf.own_units);
             }
 
             const bool sf_endangered =

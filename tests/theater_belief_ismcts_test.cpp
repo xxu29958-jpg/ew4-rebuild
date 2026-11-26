@@ -1327,6 +1327,161 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
         }
         expect(present_draws > 0, "Strait witness must sample present north infantry draws");
     }
+
+    // 11. Wave 14 hardening:
+    //     (a) P1-A (3-landmass & 1-subfront disconnected island): untransported dry-land enemy on a 3rd disconnected
+    //         landmass (neither sf0 nor sf1) must NEVER credit an unreachable subfront across water in SCSA or ISMCTS.
+    //     (b) P1-B (ReachabilityCache range legality): range-1 melee units must NEVER bind an occupied hostile target
+    //         at distance 2 (nor cross-water friendly standoff), while range 1..2 artillery validly engages at distance 2
+    //         and range 2..2 heavy artillery obeys min_range == 2.
+    {
+        // (a1) Three-landmass sector (NW Island A, NE Island C, South Island B):
+        auto tri = make_grid_state(32, 12, {160});
+        tri.battle.round = 6;
+        for (int x = 0; x < 32; ++x) {
+            auto& sea = tri.position.tiles[static_cast<std::size_t>(6 * 32 + x)];
+            sea.terrain_id = 1;
+            sea.country.reset();
+        }
+        for (int y = 0; y < 6; ++y) {
+            auto& sea = tri.position.tiles[static_cast<std::size_t>(y * 32 + 15)];
+            sea.terrain_id = 1;
+            sea.country.reset();
+        }
+        place_city(tri, 0, 98, 0, 3, 0, 0);  // (2, 3) Island A
+        place_unit(tri, 0, 99, 0, 120, 0);
+        place_city(tri, 0, 280, 0, 3, 0, 1); // (24, 8) Island B
+        place_unit(tri, 0, 279, 0, 150, 0);
+        place_city(tri, 1, 283, 0, 3, 0, 0); // (27, 8) Island B hostile objective
+        constexpr int kThirdIslandTile = 56; // (24, 1) Island C
+        tri.position.countries.at(0).observed_contacts[700] = TheaterContact{
+            1, kThirdIslandTile, 250, 5, static_cast<std::int8_t>(ArmyCategory::infantry), 8, false};
+        const auto vis_tri = compute_theater_visibility(tri.position, defs, 0);
+        const auto lc_tri = compute_dry_land_components(tri.position);
+        expect(!vis_tri[kThirdIslandTile] && lc_tri[98] >= 0 && lc_tri[280] >= 0 && lc_tri[kThirdIslandTile] >= 0 &&
+                   lc_tri[98] != lc_tri[280] && lc_tri[kThirdIslandTile] != lc_tri[98] &&
+                   lc_tri[kThirdIslandTile] != lc_tri[280],
+               "Three-landmass fixture must have 3 distinct dry-land components with tile 56 hidden on island C");
+        const auto tr_tri = evaluate_theater_joint_tree(tri.position, defs, tri.battle, 0);
+        expect(tr_tri.summaries.size() == 1 && tr_tri.summaries[0].subfront_count == 2,
+               "Three-landmass sector must split into 2 SCSA subfronts on islands A and B");
+        expect(tr_tri.summaries[0].subfronts[0].enemy_strength == 0 &&
+                   tr_tri.summaries[0].subfronts[1].enemy_strength == 0,
+               "SCSA must never credit 3rd-island untransported infantry into island A or island B subfronts");
+        const auto bel_tri = build_theater_belief_state(tri.position, defs, tri.battle, 0, vis_tri);
+        theater_search::SectorData tsd{};
+        tsd.summary = tr_tri.summaries[0];
+        const std::vector<theater_search::SectorData> tsd_vec{tsd};
+        const auto t_init = theater_search::build_initial_world(tri.position, defs, 0, tsd_vec);
+        const auto t_obs = theater_search::build_observed_world(t_init, tsd_vec);
+        int present_tri = 0;
+        for (int iter = 0; iter < 29; ++iter) {
+            const auto det = theater_search::sample_belief_determinization(tri.position, bel_tri, t_obs, iter);
+            const auto& sec = det.sectors[0];
+            for (const auto& a : sec.visible_enemies) {
+                if (a.id == 700) ++present_tri;
+            }
+            expect(sec.sim_subfronts[0].state.enemy_strength == 0 && sec.sim_subfronts[1].state.enemy_strength == 0,
+                   "3rd-island untransported infantry must contribute 0 strength to both unreachable subfronts");
+        }
+        expect(present_tri > 0, "Three-landmass witness must sample present 3rd-island contact draws");
+
+        // (a2) Single-subfront disconnected island: visible/hidden untransported enemy on island C must not credit island A.
+        auto solo_isl = make_grid_state(32, 12, {160});
+        solo_isl.battle.round = 6;
+        for (int y = 0; y < 12; ++y) {
+            auto& sea = solo_isl.position.tiles[static_cast<std::size_t>(y * 32 + 15)];
+            sea.terrain_id = 1;
+            sea.country.reset();
+        }
+        place_city(solo_isl, 0, 98, 0, 3, 0, 0);
+        place_unit(solo_isl, 0, 99, 0, 140, 0);
+        solo_isl.position.countries.at(0).observed_contacts[701] = TheaterContact{
+            1, 56, 220, 5, static_cast<std::int8_t>(ArmyCategory::infantry), 8, false};
+        const auto tr_solo = evaluate_theater_joint_tree(solo_isl.position, defs, solo_isl.battle, 0);
+        expect(tr_solo.summaries.size() == 1 && tr_solo.summaries[0].subfront_count == 1 &&
+                   tr_solo.summaries[0].subfronts[0].enemy_strength == 0,
+               "Single-subfront SCSA must not credit an untransported enemy on a disconnected island");
+
+        // (b) ReachabilityCache exact attack-range & cross-water standoff guards:
+        auto sea_gap = make_grid_state(16, 10, {40});
+        sea_gap.battle.round = 6;
+        for (int x = 0; x < 16; ++x) {
+            auto& sea = sea_gap.position.tiles[static_cast<std::size_t>(5 * 16 + x)];
+            sea.terrain_id = 1;
+            sea.country.reset();
+        }
+        const int target_city = 4 * 16 + 8;  // (8, 4) north coast
+        const int south_coast = 6 * 16 + 8;  // (8, 6) south coast, distance 2 across 1 sea hex
+        const int south_back = 7 * 16 + 8;   // (8, 7) 1 hex inland on south island
+        place_city(sea_gap, 0, target_city, 0, 3, 0, 1);
+        place_unit(sea_gap, 0, target_city, 0, 140, 0); // visibly occupied target
+        place_unit(sea_gap, 1, south_back, 0, 150, 0);  // range 1..1 infantry
+        const auto vis_gap = compute_theater_visibility(sea_gap.position, defs, 0);
+        expect(vis_gap[target_city] > 0 && vis_gap[south_back] > 0 &&
+                   sea_gap.position.grid.distance(south_coast, target_city) == 2,
+               "Sea-gap fixture must place hostile infantry visible on south island at min distance 2");
+        theater_search::ReachabilityCache rc_inf(sea_gap.position, defs, vis_gap, 3);
+        expect(rc_inf.route(south_back, target_city).turns == 99 &&
+                   rc_inf.route_attack(south_back, target_city).turns == 99,
+               "Range-1 infantry must NEVER route to an occupied hostile target at distance 2 across water");
+        expect(rc_inf.route_virtual(south_back, target_city, 1, ArmyCategory::infantry, 8, false, true).turns == 99 &&
+                   rc_inf.route_virtual(south_back, target_city, 1, ArmyCategory::infantry, 8, false, false).turns == 99,
+               "Virtual range-1 infantry must NEVER route to an occupied hostile target at distance 2 across water");
+        expect(rc_inf.route_virtual(south_back, target_city, 1, ArmyCategory::cavalry, 12, false, true).turns == 99,
+               "Virtual range-1 cavalry must NEVER route to an occupied hostile target at distance 2 across water");
+
+        // Positive control: range 1..2 artillery CAN legally bombard across the 1-hex sea strip from distance 2!
+        auto sea_art = sea_gap;
+        sea_art.position.tiles[south_back].unit->definition_index = 2; // artillery 1..2
+        theater_search::ReachabilityCache rc_art(sea_art.position, defs, vis_gap, 3);
+        expect(rc_art.route(south_back, target_city).turns == 1 &&
+                   rc_art.route_attack(south_back, target_city).turns == 1,
+               "Range-1..2 artillery must validly reach distance-2 firing position across 1 sea hex");
+        expect(rc_art.route_virtual(south_back, target_city, 1, ArmyCategory::artillery, 6, false, true).turns == 1,
+               "Virtual range-1..2 artillery must validly reach distance-2 firing position across 1 sea hex");
+
+        // Heavy range 2..2 artillery min_range guard: adjacent-only tile (distance 1) is NOT a legal shot!
+        auto heavy_defs = defs;
+        heavy_defs.armies.push_back({12, ArmyCategory::artillery, 0, 26, 34, 3, 2, 2, 150, 6, 4});
+        auto heavy_box = make_grid_state(8, 6, {10});
+        for (int i = 0; i < heavy_box.position.grid.tile_count(); ++i) {
+            heavy_box.position.tiles[static_cast<std::size_t>(i)].terrain_id = 1;
+            heavy_box.position.tiles[static_cast<std::size_t>(i)].country.reset();
+        }
+        const int h_tgt = 2 * 8 + 3;
+        const int h_adj = 2 * 8 + 4; // distance 1, isolated 1-tile island so cannot back up to distance 2
+        heavy_box.position.tiles[h_tgt].terrain_id = 0;
+        heavy_box.position.tiles[h_adj].terrain_id = 0;
+        place_city(heavy_box, 0, h_tgt, 0, 3, 0, 1);
+        place_unit(heavy_box, 0, h_tgt, 0, 140, 0);
+        place_unit(heavy_box, 1, h_adj, heavy_defs.armies.size() - 1, 140, 0);
+        const auto vis_h = compute_theater_visibility(heavy_box.position, heavy_defs, 0);
+        theater_search::ReachabilityCache rc_h(heavy_box.position, heavy_defs, vis_h, 3);
+        expect(rc_h.route(h_adj, h_tgt).turns == 99,
+               "Range 2..2 heavy artillery stuck at distance 1 must not report a legal distance-1 firing route");
+
+        // Friendly reserve cross-water standoff vs same-landmass traffic-jammed standoff:
+        auto fr_gap = sea_gap;
+        fr_gap.position.tiles[south_back].unit.reset();
+        place_unit(fr_gap, 0, south_back, 0, 120, 0); // friendly infantry trapped across water from own city
+        const auto vis_fr = compute_theater_visibility(fr_gap.position, defs, 0);
+        theater_search::ReachabilityCache rc_fr(fr_gap.position, defs, vis_fr, 3);
+        expect(rc_fr.route(south_back, target_city).turns == 99,
+               "Friendly range-1 reserve trapped across 1 sea hex must not claim distance-2 relief across water");
+        const int north_res = 4 * 16 + 11; // distance 3 on SAME dry landmass; marches to distance 2 behind friendly ring
+        for (int nb : fr_gap.position.grid.neighbors(target_city)) {
+            if (nb >= 0 && fr_gap.position.tiles[static_cast<std::size_t>(nb)].terrain_id != 1 &&
+                !fr_gap.position.tiles[static_cast<std::size_t>(nb)].unit) {
+                place_unit(fr_gap, 0, nb, 0, 100, 0);
+            }
+        }
+        place_unit(fr_gap, 0, north_res, 0, 120, 0);
+        const auto vis_jam = compute_theater_visibility(fr_gap.position, defs, 0);
+        theater_search::ReachabilityCache rc_jam(fr_gap.position, defs, vis_jam, 3);
+        expect(rc_jam.route(north_res, target_city).turns == 1,
+               "Friendly reserve on same landmass behind a visibly occupied ring must retain distance-2 relief route");
+    }
 }
 
 } // namespace

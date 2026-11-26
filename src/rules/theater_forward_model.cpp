@@ -386,11 +386,14 @@ int resolve_subfront_for_tile(const CombatSnapshot& board, const AbstractTheater
     const auto& sf0 = st.sim_subfronts[0].state;
     const auto& sf1 = st.sim_subfronts[1].state;
     if (world.land_components && static_cast<std::size_t>(tile) < world.land_components->size() &&
-        board.tiles[static_cast<std::size_t>(tile)].terrain_id != 1 && sf0.land_component >= 0 &&
-        sf1.land_component >= 0 && sf0.land_component != sf1.land_component) {
+        board.tiles[static_cast<std::size_t>(tile)].terrain_id != 1) {
         const int c = (*world.land_components)[static_cast<std::size_t>(tile)];
-        if (c == sf0.land_component) return 0;
-        if (c == sf1.land_component) return 1;
+        if (c >= 0) {
+            const bool m0 = (sf0.land_component == c);
+            const bool m1 = (sf1.land_component == c);
+            if (m0 && !m1) return 0;
+            if (m1 && !m0) return 1;
+        }
     }
     const int a0 = sf0.anchor_tile;
     const int a1 = sf1.anchor_tile;
@@ -409,12 +412,14 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
     world.use_bayesian_eval = !world.legacy_eval && !defs.ai_ablation.lanchester_uncalibrated(country);
     bool needs_land_comp = false;
     for (const auto& s : active_sectors) {
-        if (s.summary.subfront_count == 2 &&
-            s.summary.subfronts[0].land_component >= 0 && s.summary.subfronts[1].land_component >= 0 &&
-            s.summary.subfronts[0].land_component != s.summary.subfronts[1].land_component) {
-            needs_land_comp = true;
-            break;
+        const int n_sf = std::clamp(s.summary.subfront_count, 1, 2);
+        for (int k = 0; k < n_sf; ++k) {
+            if (s.summary.subfronts[static_cast<std::size_t>(k)].land_component >= 0) {
+                needs_land_comp = true;
+                break;
+            }
         }
+        if (needs_land_comp) break;
     }
     if (!world.land_components && needs_land_comp) {
         world.land_components = std::make_shared<const std::vector<int>>(compute_dry_land_components(board));
@@ -942,7 +947,7 @@ ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCac
                                     const AbstractTheaterWorld* border_world) {
     if (dst_tile < 0 || dst_tile >= board.grid.tile_count()) return {};
     if (s.lead_enemy_unit_id != 0 && s.lead_enemy_tile >= 0) {
-        const int lead_eta = reach_cache.route(s.lead_enemy_tile, dst_tile, calibrated).turns;
+        const int lead_eta = reach_cache.route_attack(s.lead_enemy_tile, dst_tile).turns;
         if (lead_eta < 99) {
             return {s.lead_enemy_unit_id, s.lead_enemy_tile, s.lead_enemy_strength, lead_eta, false};
         }
@@ -955,10 +960,11 @@ ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCac
             if (board.grid.distance(actor.tile, dst_tile) > actor.movement * horizon + 2) continue;
             const int eta =
                 actor.is_virtual
-                    ? reach_cache.route_virtual(actor.tile, dst_tile, actor.owner, actor.category, actor.movement,
-                                                actor.transported)
+                    ? reach_cache
+                          .route_virtual(actor.tile, dst_tile, actor.owner, actor.category, actor.movement,
+                                         actor.transported, true)
                           .turns
-                    : reach_cache.route(actor.tile, dst_tile, calibrated).turns;
+                    : reach_cache.route_attack(actor.tile, dst_tile).turns;
             if (eta < 99 && (best.id == 0 || actor.strength > best.strength ||
                              (actor.strength == best.strength && (eta < best.eta ||
                               (eta == best.eta && actor.id < best.id))))) {
