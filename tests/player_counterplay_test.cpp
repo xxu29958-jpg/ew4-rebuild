@@ -220,15 +220,20 @@ void test_ismcts_budget_scaling_and_zero_rng_pollution(const CombatDefinitions &
                    trace.expanded_nodes > prev_expanded && trace.max_search_depth >= (budget >= 64 ? 4 : 3),
                "real visited and distinct expanded nodes and depth must scale");
         if (budget >= 96) {
-            using Assignment = std::tuple<int, FrontMission, int, std::set<std::uint64_t>>;
-            std::set<std::set<Assignment>> plans;
+            using Commitment =
+                std::tuple<int, FrontMission, int, int, int, int, int, int, std::vector<std::uint64_t>>;
+            std::set<std::vector<Commitment>> plans;
             for (const auto& candidate : trace.candidates) {
-                std::set<Assignment> signature;
+                std::vector<Commitment> signature;
+                signature.reserve(candidate.directives.size());
                 for (const auto& d : candidate.directives) {
-                    signature.emplace(d.sector, d.mission, d.target,
-                                      std::set<std::uint64_t>(d.assigned_reserves.begin(), d.assigned_reserves.end()));
+                    signature.emplace_back(d.sector, d.mission, d.target, d.priority,
+                                           d.budget_floor.money, d.budget_floor.industry, d.budget_floor.food,
+                                           d.lead_commander_id, d.assigned_reserves);
                 }
-                expect(plans.insert(signature).second, "Two root plans issue the same operational assignments");
+                std::sort(signature.begin(), signature.end());
+                expect(plans.insert(std::move(signature)).second,
+                       "Two root plans issue the exact same operational and fiscal commitments");
             }
             expect(std::any_of(trace.candidates.begin(), trace.candidates.end(),
                                [](const JointCandidate &c) {
@@ -345,6 +350,29 @@ void test_shared_naval_objective(const CombatDefinitions& defs) {
            empty.chosen_candidate_id == concealed.chosen_candidate_id,
            "An allied order must not reveal an unseen ship or its open-water ownership marker");
 }
+
+void test_dedup_preserves_distinct_priority_and_budget_floors(const CombatDefinitions& defs) {
+    // Wave 10 (P1-2): Two feasible root plans with identical (sector, mission, target, reserves)
+    // but different directive priorities or budget floors select different active fronts and settle
+    // different theater allocations; root deduplication MUST preserve both!
+    auto g = two_fronts();
+    auto& b = g.position;
+    auto& n = b.countries.at(0);
+    n.resources.money = 200;
+    n.resources.industry = 66;
+    const auto first = evaluate_theater_joint_tree(b, defs, g.battle, 0);
+    expect(first.chosen() != nullptr, "Initial round must select a feasible plan");
+    commit_theater_joint_candidate(b, defs, g.battle, 0, first);
+    n.resources.money = 201;
+    n.resources.industry = 67;
+    ++g.battle.round;
+    const auto full = evaluate_theater_joint_tree(b, defs, g.battle, 0);
+    const auto prior = std::find_if(full.candidates.begin(), full.candidates.end(), [](const JointCandidate& c) {
+        return c.label == "maintain_prior_commitments";
+    });
+    expect(prior != full.candidates.end() && prior->feasible,
+           "Feasible incumbent with distinct budget floors must not be dropped by root deduplication");
+}
 } // namespace
 
 int main() {
@@ -356,6 +384,7 @@ int main() {
         test_ismcts_budget_scaling_and_zero_rng_pollution(defs);
         test_coalition_orders(defs);
         test_shared_naval_objective(defs);
+        test_dedup_preserves_distinct_priority_and_budget_floors(defs);
         return 0;
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

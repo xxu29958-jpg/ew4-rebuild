@@ -242,6 +242,7 @@ BoardTacticalScan scan_board_tactically(const CombatSnapshot& position,
                 const auto& tile = position.tiles[static_cast<std::size_t>(tid)];
                 if (!tile.active) continue;
                 const bool directly_vis = is_tile_directly_visible(position, vis, tid);
+                const bool known_owner = directly_vis || tile.terrain_id != 1 || tile.construction.has_value();
                 if (!directly_vis && !tile.construction && tile.objective == 0) {
                     continue;
                 }
@@ -253,7 +254,8 @@ BoardTacticalScan scan_board_tactically(const CombatSnapshot& position,
                 if (directly_vis) {
                     inspect_visible_enemy(tid, tile, is_site);
                 }
-                if (is_site && tile.country) {
+                // Strictly fog-safe: never read open-sea `tile.country` without a port/construction when unobserved!
+                if (is_site && known_owner && tile.country) {
                     if (countries_hostile(position, country, *tile.country)) {
                         const bool vis_occ = directly_vis && tile.unit.has_value();
                         const bool coastal_site =
@@ -291,10 +293,12 @@ BoardTacticalScan scan_board_tactically(const CombatSnapshot& position,
                 const auto& tile = position.tiles[static_cast<std::size_t>(tid)];
                 if (!tile.active) continue;
                 if (!tile.construction && tile.objective == 0) continue;
+                const bool directly_vis = is_tile_directly_visible(position, vis, tid);
+                // Strictly fog-safe: open-sea tiles without a port enter territory_order strictly via ship occupation.
+                if (!directly_vis && tile.terrain_id == 1 && !tile.construction) continue;
                 const int sval = site_strategic_value(tile);
                 if (sval < 60) continue;
                 if (is_foe) {
-                    const bool directly_vis = is_tile_directly_visible(position, vis, tid);
                     const bool vis_occ = directly_vis && tile.unit.has_value();
                     const bool coastal_site =
                         tile.terrain_id == 1 || has_adjacent_sea(position, tid);

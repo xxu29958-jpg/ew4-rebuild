@@ -1256,6 +1256,63 @@ void test_directive_and_commander_counterfactuals(CombatDefinitions defs) {
     apply_plan(battle, defs, 0, assault);
     check(battle.pos.tiles[town].country == 0, "Bold commander's assault must capture the forward town");
 }
+
+void test_open_water_objective_unseen_ship_fog_invariance(const CombatDefinitions& defs) {
+    // Wave 10 (P1-1): Both small-map (<=4096) and large-map (>4096) tactical scans MUST NEVER
+    // read raw open-sea `tile.country` on an unobserved open-water `objective == 1` tile.
+    for (const auto [w, h] : {std::pair{16, 6}, std::pair{80, 56}}) {
+        auto tb = make_board(w, h, true);
+        auto& a = tb.pos;
+        const int mid = w / 2;
+        const int lead_t = idx(w, mid - 6, 2);
+        const int peer_t = idx(w, mid - 3, 2);
+        const int vis_foe_t = idx(w, mid, 2);
+        // peer_t has sight radius 4 (reaches mid+1); sea_obj_b at mid+2 is dist 5 (unseen, inside OEP tier radius <=5!)
+        // and sea_obj_a at mid+6 is dist 9 (unseen, outside tier radius).
+        const int sea_obj_b = idx(w, mid + 2, 2);
+        const int sea_obj_a = idx(w, mid + 6, 2);
+        for (int t : {sea_obj_a, sea_obj_b}) {
+            auto& cell = a.tiles[static_cast<std::size_t>(t)];
+            cell.terrain_id = 1;
+            cell.objective = 1;
+            cell.country.reset();
+            auto& ord1 = a.countries.at(1).territory_order;
+            ord1.erase(std::remove(ord1.begin(), ord1.end(), t), ord1.end());
+        }
+        a.tiles[static_cast<std::size_t>(lead_t)].unit = make_unit(a, defs, 0, 100);
+        a.tiles[static_cast<std::size_t>(peer_t)].unit = make_unit(a, defs, 0, 100);
+        a.tiles[static_cast<std::size_t>(vis_foe_t)].unit = make_unit(a, defs, 0, 90);
+        a.tiles[static_cast<std::size_t>(vis_foe_t)].country = 1;
+        set_unit_territory_order(a, 0, {lead_t, peer_t});
+
+        auto b = a;
+        a.tiles[static_cast<std::size_t>(sea_obj_a)].unit = make_unit(a, defs, 3, 120);
+        a.tiles[static_cast<std::size_t>(sea_obj_a)].country = 1;
+        a.countries.at(1).territory_order.push_back(sea_obj_a);
+
+        b.tiles[static_cast<std::size_t>(sea_obj_b)].unit = make_unit(b, defs, 3, 120);
+        b.tiles[static_cast<std::size_t>(sea_obj_b)].country = 1;
+        b.countries.at(1).territory_order.push_back(sea_obj_b);
+
+        const auto vis_a = compute_theater_visibility(a, defs, 0);
+        const auto vis_b = compute_theater_visibility(b, defs, 0);
+        check(vis_a == vis_b && vis_a[static_cast<std::size_t>(sea_obj_a)] == 0 &&
+                  vis_a[static_cast<std::size_t>(sea_obj_b)] == 0,
+              "Open-water objective hexes must be strictly unobserved in both boards");
+
+        const auto lead_a = first_ai_unit(a, 0);
+        const auto lead_b = first_ai_unit(b, 0);
+        check(lead_a.has_value() && lead_b.has_value(), "Expected ready unit");
+        const auto plan_a = plan_oep_tactical_action(a, defs, tb.battle, 0, tb.bounds, *lead_a, nullptr, vis_a);
+        const auto plan_b = plan_oep_tactical_action(b, defs, tb.battle, 0, tb.bounds, *lead_b, nullptr, vis_b);
+        check(plan_a.has_value() == plan_b.has_value(), "Unseen open-water ship must not flip OEP plan presence");
+        if (plan_a && plan_b) {
+            check(plan_a->source == plan_b->source && plan_a->kind == plan_b->kind &&
+                      plan_a->intermediate == plan_b->intermediate && plan_a->destination == plan_b->destination,
+                  "Unseen open-water ship on objective hex must not alter OEP planned order");
+        }
+    }
+}
 } // namespace
 
 int main() {
@@ -1282,6 +1339,7 @@ int main() {
     run("11. test_multi_round_amphibious_invasion_end_to_end", [&] { test_multi_round_amphibious_invasion_end_to_end(defs); });
     run("12. directive and commander counterfactuals", [&] { test_directive_and_commander_counterfactuals(defs); });
     run("13. committed combined-arms objective", [&] { test_three_unit_combined_arms_city_capture(defs, true); });
+    run("14. open-water objective unseen ship fog invariance", [&] { test_open_water_objective_unseen_ship_fog_invariance(defs); });
     if (failed > 0) {
         std::cerr << "\n" << failed << " test(s) FAILED.\n";
         return 1;

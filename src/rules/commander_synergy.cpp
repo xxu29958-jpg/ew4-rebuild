@@ -1,6 +1,7 @@
 #include "rules/commander_synergy.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <sstream>
 
 namespace ew4::rules {
@@ -111,19 +112,23 @@ NationalHonorAward make_historical_national_honor(const CombatCountrySnapshot& n
 CommanderTraits resolve_commander_traits(const CombatDefinitions& defs, const CommanderSnapshot& commander) {
     if (commander.traits.has_value()) return *commander.traits;
 
-    // Derive deterministic traits from individual ability distribution & combat skills.
+    // Derive deterministic traits from individual ability distribution & combat skills using
+    // widened 64-bit arithmetic so extreme codec-valid saved abilities never overflow signed int.
     // Abilities index map: 0 infantry, 1 cavalry, 2 artillery, 3 navy, 4 fort, 5 march/speed, 6 business.
-    const int inf = commander.abilities[0];
-    const int cav = commander.abilities[1];
-    const int art = commander.abilities[2];
-    const int fort = commander.abilities[4];
-    const int march = commander.abilities[5];
+    const std::int64_t inf = commander.abilities[0];
+    const std::int64_t cav = commander.abilities[1];
+    const std::int64_t art = commander.abilities[2];
+    const std::int64_t fort = commander.abilities[4];
+    const std::int64_t march = commander.abilities[5];
+    const auto clamp_trait64 = [](std::int64_t v) -> std::int8_t {
+        return static_cast<std::int8_t>(std::clamp<std::int64_t>(v, -2, 2));
+    };
 
     CommanderTraits t{};
-    t.risk_appetite = clamp_trait((cav + march - 3) / 2 - (fort >= 4 && cav + march <= 4 ? 1 : 0));
-    t.concentration_bias = clamp_trait((art + inf + cav - 6) / 3 - (fort >= 4 && art <= 2 ? 1 : 0));
-    t.reserve_threshold = clamp_trait((fort * 2 - cav - march) / 3);
-    t.retreat_threshold = clamp_trait((fort - cav) / 2);
+    t.risk_appetite = clamp_trait64((cav + march - 3) / 2 - (fort >= 4 && cav + march <= 4 ? 1 : 0));
+    t.concentration_bias = clamp_trait64((art + inf + cav - 6) / 3 - (fort >= 4 && art <= 2 ? 1 : 0));
+    t.reserve_threshold = clamp_trait64((fort * 2 - cav - march) / 3);
+    t.retreat_threshold = clamp_trait64((fort - cav) / 2);
 
     if (const auto def_it = defs.commanders.find(commander.definition_id); def_it != defs.commanders.end()) {
         for (int i = 0; i < commander.active_skill_count && i < 4; ++i) {
@@ -152,22 +157,24 @@ SectorCommanderInfluence evaluate_sector_commander_synergy(const CombatSnapshot&
     SectorCommanderInfluence out{};
     if (!board.countries.contains(country)) return out;
 
-    std::map<int, int> merit_by_commander;
+    std::map<int, std::int64_t> merit_by_commander;
     for (const auto& entry : board.merit_ledger) {
         if (entry.country == country && !is_promo_merit(entry)) {
-            merit_by_commander[entry.commander_id] += entry.merit_points;
+            merit_by_commander[entry.commander_id] += static_cast<std::int64_t>(entry.merit_points);
         }
     }
     const CommanderSnapshot* best_cmd = nullptr;
-    int best_merit = 0;
-    int best_score = -1;
+    std::int64_t best_merit = 0;
+    std::int64_t best_score = std::numeric_limits<std::int64_t>::min();
     for (int tile : formation_tiles(board, country)) {
         const auto& cell = board.tiles[tile];
         if (!cell.unit || !cell.unit->commander) continue;
         if (unit_sector(board, tile, *cell.unit) != sector) continue;
         const auto& cmd = *cell.unit->commander;
-        const int rank_score = cmd.rank * 4 + cmd.nobility_rank * 5 + cell.unit->strength / 25;
-        const int personal_merit = merit_by_commander[cmd.definition_id];
+        const std::int64_t rank_score = static_cast<std::int64_t>(cmd.rank) * 4 +
+                                        static_cast<std::int64_t>(cmd.nobility_rank) * 5 +
+                                        static_cast<std::int64_t>(cell.unit->strength) / 25;
+        const std::int64_t personal_merit = merit_by_commander[cmd.definition_id];
         if (!best_cmd || rank_score > best_score ||
             (rank_score == best_score && (personal_merit > best_merit ||
              (personal_merit == best_merit && cmd.definition_id < best_cmd->definition_id)))) {
@@ -180,16 +187,17 @@ SectorCommanderInfluence evaluate_sector_commander_synergy(const CombatSnapshot&
 
     out.lead_commander_id = best_cmd->definition_id;
     out.traits = resolve_commander_traits(defs, *best_cmd);
-    out.nobility_weight = std::clamp(best_cmd->nobility_rank * 2, 0, 18);
+    out.nobility_weight = static_cast<int>(std::clamp<std::int64_t>(static_cast<std::int64_t>(best_cmd->nobility_rank) * 2, 0, 18));
     out.experience_stability = commander_experience_stability(*best_cmd);
 
-    const int offensive_cap =
-        best_cmd->abilities[0] + best_cmd->abilities[1] + best_cmd->abilities[2] + best_cmd->abilities[3];
-    const int defensive_cap = best_cmd->abilities[4] * 3;
-    out.command_alignment = std::clamp((offensive_cap - defensive_cap) * 2, -12, 18);
+    const std::int64_t offensive_cap =
+        static_cast<std::int64_t>(best_cmd->abilities[0]) + best_cmd->abilities[1] +
+        best_cmd->abilities[2] + best_cmd->abilities[3];
+    const std::int64_t defensive_cap = static_cast<std::int64_t>(best_cmd->abilities[4]) * 3;
+    out.command_alignment = static_cast<int>(std::clamp<std::int64_t>((offensive_cap - defensive_cap) * 2, -12, 18));
 
-    const int merit_sum = best_merit + merit_by_commander[-1];
-    out.merit_recognition = std::clamp(merit_sum / 6, 0, 16);
+    const std::int64_t merit_sum = best_merit + merit_by_commander[-1];
+    out.merit_recognition = static_cast<int>(std::clamp<std::int64_t>(merit_sum / 6, 0, 16));
 
     std::ostringstream oss;
     oss << "c" << out.lead_commander_id << "[" << out.traits.style_tag

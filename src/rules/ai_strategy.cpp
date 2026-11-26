@@ -174,8 +174,8 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
             const auto& site = board.tiles[static_cast<std::size_t>(target)];
             const auto ev = query_epistemic_tile(board, defs, country, vis, belief, target);
             if (!ev.has_hostile_unit) {
-                if (site.terrain_id == 1 && site.country && countries_hostile(board, country, *site.country) &&
-                    (site.construction || site.objective)) {
+                if (site.terrain_id == 1 && (ev.directly_visible || site.construction) && site.country &&
+                    countries_hostile(board, country, *site.country) && (site.construction || site.objective)) {
                     const int port_prio = (site.construction && site.construction->type == 3) ? 95 : 55;
                     station_val[static_cast<std::size_t>(target)] =
                         std::max(station_val[static_cast<std::size_t>(target)], port_prio);

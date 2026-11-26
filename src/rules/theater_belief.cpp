@@ -39,9 +39,15 @@ std::uint64_t splitmix64_mix(std::uint64_t& state, std::uint64_t x) {
     return z ^ (z >> 31);
 }
 
+int sat_add_int(int a, std::int64_t b) noexcept {
+    const std::int64_t sum = static_cast<std::int64_t>(a) + b;
+    return static_cast<int>(std::clamp<std::int64_t>(sum, 0, std::numeric_limits<int>::max()));
+}
+
 int isqrt_u64(std::uint64_t n) {
     if (n == 0) return 0;
     const double r = std::sqrt(static_cast<double>(n));
+    if (r >= static_cast<double>(std::numeric_limits<int>::max())) return std::numeric_limits<int>::max();
     return static_cast<int>(std::llround(r));
 }
 
@@ -821,7 +827,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
             out.vanished_contacts.push_back(std::move(pc));
 
             auto& tb = out.tile_beliefs[x0];
-            tb.expected_strength += disc;
+            tb.expected_strength = sat_add_int(tb.expected_strength, disc);
             if (disc > tb.max_contact_strength) {
                 tb.max_contact_strength = disc;
                 tb.dominant_owner = c.owner;
@@ -831,8 +837,9 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
             }
             tile_absent_prod[x0] = 0.0;
             if (sec >= 0 && sec < sector_count) {
-                out.sector_beliefs[static_cast<std::size_t>(sec)].expected_hidden_strength += disc;
-                out.sector_beliefs[static_cast<std::size_t>(sec)].contact_count_expected_milli += 1000;
+                auto& sb = out.sector_beliefs[static_cast<std::size_t>(sec)];
+                sb.expected_hidden_strength = sat_add_int(sb.expected_hidden_strength, disc);
+                sb.contact_count_expected_milli = sat_add_int(sb.contact_count_expected_milli, 1000);
             }
             continue;
         }
@@ -1074,8 +1081,12 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         for (const auto& [sec, pm] : sector_pm) {
             auto& sb = out.sector_beliefs[static_cast<std::size_t>(sec)];
             const double p_cs = std::clamp(static_cast<double>(pm) / 1000.0, 0.0, 1.0);
-            sb.expected_hidden_strength += static_cast<int>(std::lround(p_cs * static_cast<double>(disc_str)));
-            sb.contact_count_expected_milli += pm;
+            const double exp_d = p_cs * static_cast<double>(disc_str);
+            const std::int64_t exp_add = exp_d >= static_cast<double>(std::numeric_limits<int>::max())
+                ? static_cast<std::int64_t>(std::numeric_limits<int>::max())
+                : static_cast<std::int64_t>(std::llround(std::max(0.0, exp_d)));
+            sb.expected_hidden_strength = sat_add_int(sb.expected_hidden_strength, exp_add);
+            sb.contact_count_expected_milli = sat_add_int(sb.contact_count_expected_milli, pm);
             sector_var[static_cast<std::size_t>(sec)] +=
                 p_cs * (1.0 - p_cs) * static_cast<double>(disc_str) * static_cast<double>(disc_str);
         }
@@ -1098,21 +1109,30 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         if (sec < 0 || sec >= sector_count) continue;
         const int prior = epistemic_unobserved_site_threat(board.tiles[static_cast<std::size_t>(tile)]);
         auto& sb = out.sector_beliefs[static_cast<std::size_t>(sec)];
-        sb.unobserved_site_strength += prior;
+        sb.unobserved_site_strength = sat_add_int(sb.unobserved_site_strength, prior);
         const double sd = 0.4 * static_cast<double>(prior);
         sector_var[static_cast<std::size_t>(sec)] += sd * sd;
     }
 
     for (int s = 0; s < sector_count; ++s) {
         auto& sb = out.sector_beliefs[static_cast<std::size_t>(s)];
-        sb.stddev_hidden_strength = isqrt_u64(static_cast<std::uint64_t>(std::max(0.0, sector_var[static_cast<std::size_t>(s)])));
-        sb.upper_90_hidden_strength = sb.expected_hidden_strength + (128 * sb.stddev_hidden_strength) / 100;
+        const double var = std::max(0.0, sector_var[static_cast<std::size_t>(s)]);
+        const double max_var = static_cast<double>(std::numeric_limits<int>::max()) *
+                               static_cast<double>(std::numeric_limits<int>::max());
+        sb.stddev_hidden_strength = var >= max_var
+            ? std::numeric_limits<int>::max()
+            : isqrt_u64(static_cast<std::uint64_t>(var));
+        const std::int64_t upper_add = (128LL * static_cast<std::int64_t>(sb.stddev_hidden_strength)) / 100LL;
+        sb.upper_90_hidden_strength = sat_add_int(sb.expected_hidden_strength, upper_add);
 
         const auto& acc = obs[static_cast<std::size_t>(s)];
         const int fog_pct = acc.active_tiles > 0
-                                ? ((acc.active_tiles - acc.visible_tiles) * 1000) / acc.active_tiles
+                                ? static_cast<int>((static_cast<std::int64_t>(acc.active_tiles - acc.visible_tiles) * 1000LL) /
+                                                   acc.active_tiles)
                                 : 0;
-        const int hidden_sig = std::min(1000, (sb.expected_hidden_strength + sb.unobserved_site_strength / 2) * 3);
+        const std::int64_t hidden_raw =
+            (static_cast<std::int64_t>(sb.expected_hidden_strength) + sb.unobserved_site_strength / 2) * 3LL;
+        const int hidden_sig = static_cast<int>(std::clamp<std::int64_t>(hidden_raw, 0, 1000));
         sb.recon_uncertainty = std::clamp((fog_pct * 4 + hidden_sig * 4 + sb.posture.entropy_milli * 2) / 10, 0, 1000);
     }
 

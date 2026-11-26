@@ -59,11 +59,6 @@ bool matches_code(const CombatCountrySnapshot& nation, std::string_view code) {
     return nation.name == code || nation.army_country_name == code;
 }
 
-bool directive_targets_country(const CombatSnapshot& board, int target_tile, int partner) {
-    if (target_tile < 0 || target_tile >= board.grid.tile_count()) return false;
-    return board.tiles[target_tile].country == partner || board.tiles[target_tile].force_country() == partner;
-}
-
 bool directive_targets_country_fog_safe(const CombatSnapshot& board, const CombatCountrySnapshot& nation,
                                         std::span<const std::uint8_t> visible, int target_tile, int partner) {
     if (target_tile < 0 || target_tile >= board.grid.tile_count()) return false;
@@ -127,14 +122,14 @@ void purge_invalidated_war_plans(CombatSnapshot& board, const CombatDefinitions&
             if (ai->submitted && ai->submitted->country == actor &&
                 (ai->submitted->kind == AiCommandKind::attack || ai->submitted->kind == AiCommandKind::steady_attack ||
                  ai->submitted->kind == AiCommandKind::move) &&
-                directive_targets_country(board, ai->submitted->target, partner)) {
+                directive_targets_country_fog_safe(board, nation, visible, ai->submitted->target, partner)) {
                 ai->submitted.reset();
             }
             if (ai->followup &&
                 ai->followup->source >= 0 && ai->followup->source < board.grid.tile_count() &&
                 board.tiles[ai->followup->source].force_country() == actor &&
                 (ai->followup->kind == AiCommandKind::attack || ai->followup->kind == AiCommandKind::steady_attack) &&
-                directive_targets_country(board, ai->followup->target, partner)) {
+                directive_targets_country_fog_safe(board, nation, visible, ai->followup->target, partner)) {
                 ai->followup.reset();
             }
         }

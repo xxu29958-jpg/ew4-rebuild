@@ -12,6 +12,7 @@
 #include "rules/ai_strategy.hpp"
 #include "rules/ai_tactics.hpp"
 #include "rules/combat_inputs.hpp"
+#include "rules/commander_synergy.hpp"
 #include "rules/movement.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_diplomacy.hpp"
@@ -940,6 +941,82 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                    stay.position.countries.at(0).front.target == -1 &&
                    moved.position.countries.at(0).front.target == -1,
                "Truce war-plan cleanup must be 100% fog-invariant to unseen open-sea fleet movement");
+
+        // Wave 10 (P2-1): Pending submitted/followup commands MUST also be fog-invariant on truce cleanup!
+        auto pend_stay = make_grid_state(24, 6, {26, 44});
+        pend_stay.battle.round = 6;
+        initialize_theater_diplomacy(pend_stay.position, defs, pend_stay.battle, pend_stay.strategy_random);
+        place_city(pend_stay, 0, 26, 0, 3, 0, 0);
+        place_city(pend_stay, 1, 44, 0, 3, 1, 0);
+        place_unit(pend_stay, 0, 27, 0, 140, 0);
+        pend_stay.position.tiles[68].terrain_id = 1;
+        pend_stay.position.tiles[69].terrain_id = 1;
+        place_unit(pend_stay, 1, 68, 0, 180, 1);
+        pend_stay.position.tiles[68].unit->transported = true;
+        pend_stay.ai.submitted = AiCommand{AiCommandKind::move, 0, -1, 27, 68, 0, false};
+        pend_stay.ai.followup = AiFollowup{AiCommandKind::attack, -1, 27, 68, 0};
+        auto pend_moved = pend_stay;
+        pend_moved.position.tiles[69].unit = pend_moved.position.tiles[68].unit;
+        pend_moved.position.tiles[68].unit.reset();
+        pend_moved.position.tiles[68].country.reset();
+        pend_moved.position.tiles[69].country = 1;
+        expect(apply_diplomatic_change(pend_stay.position, defs, &pend_stay.ai, 0, 1, DiplomaticStatus::truce, 6, "truce", 9),
+               "Pending truce must apply on stay");
+        expect(apply_diplomatic_change(pend_moved.position, defs, &pend_moved.ai, 0, 1, DiplomaticStatus::truce, 6, "truce", 9),
+               "Pending truce must apply on moved");
+        expect(pend_stay.ai.submitted.has_value() == pend_moved.ai.submitted.has_value() &&
+                   pend_stay.ai.followup.has_value() == pend_moved.ai.followup.has_value(),
+               "Pending truce cleanup must not leak unseen open-sea fleet occupation");
+    }
+
+    // 7. Wave 10 (P2-3): 100M & stacked-contact sector/tile belief arithmetic MUST NEVER wrap negative or < mean!
+    {
+        auto big = make_grid_state(24, 6, {26, 44});
+        big.battle.round = 6;
+        place_city(big, 0, 26, 0, 3, 0, 0);
+        place_city(big, 1, 44, 0, 3, 1, 0);
+        place_unit(big, 0, 27, 0, 140, 0);
+        for (std::uint64_t k = 1; k <= 3; ++k) {
+            big.position.countries.at(0).observed_contacts[1000 + k] =
+                TheaterContact{1, 44, 1'000'000'000, 5, 0, 8, false};
+        }
+        const auto vis_b = compute_theater_visibility(big.position, defs, 0);
+        const auto b_dbn = build_theater_belief_state(big.position, defs, big.battle, 0, vis_b);
+        for (const auto& [tid, tb] : b_dbn.tile_beliefs) {
+            (void)tid;
+            expect(tb.expected_strength >= 0, "DBN tile expected_strength must never wrap negative");
+        }
+        for (const auto& sb : b_dbn.sector_beliefs) {
+            expect(sb.expected_hidden_strength >= 0 && sb.stddev_hidden_strength >= 0 &&
+                       sb.upper_90_hidden_strength >= sb.expected_hidden_strength,
+                   "DBN sector belief mean/stddev/upper90 must stay non-negative and upper90 >= mean");
+        }
+        CombatDefinitions no_dbn = defs;
+        no_dbn.ai_ablation.disable_dbn_belief = true;
+        const auto b_off = build_theater_belief_state(big.position, no_dbn, big.battle, 0, vis_b);
+        expect(b_off.tile_beliefs.at(44).expected_strength > 0 &&
+                   b_off.sector_beliefs[static_cast<std::size_t>(big.position.geographic_sectors.at(44))].expected_hidden_strength > 0,
+               "DBN-disabled stacked contacts must saturate safely without signed wrap");
+    }
+
+    // 8. Wave 10 (P2-2): Extreme codec-valid commander abilities (INT_MAX) MUST derive traits without overflow!
+    {
+        CommanderSnapshot extreme{};
+        extreme.definition_id = 999;
+        extreme.rank = std::numeric_limits<int>::max();
+        extreme.nobility_rank = std::numeric_limits<int>::max();
+        extreme.rank_experience = std::numeric_limits<int>::max();
+        extreme.nobility_experience = std::numeric_limits<int>::max();
+        extreme.abilities = {std::numeric_limits<int>::max(), std::numeric_limits<int>::max(),
+                             std::numeric_limits<int>::max(), std::numeric_limits<int>::max(),
+                             1, 1, 0};
+        const auto traits = resolve_commander_traits(defs, extreme);
+        expect(traits.risk_appetite >= -2 && traits.risk_appetite <= 2 &&
+                   traits.concentration_bias >= -2 && traits.concentration_bias <= 2 &&
+                   traits.reserve_threshold >= -2 && traits.reserve_threshold <= 2 &&
+                   traits.retreat_threshold >= -2 && traits.retreat_threshold <= 2,
+               "Extreme commander abilities must produce clamped traits without overflow");
+        expect(commander_experience_stability(extreme) == 18, "Maximal commander experience must clamp to 18");
     }
 }
 

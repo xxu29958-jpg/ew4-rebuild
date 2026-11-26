@@ -1081,7 +1081,7 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
         if (!defs.ai_ablation.legacy_eval(country) && dir.mission == FrontMission::advance &&
             (dir.target >= board.grid.tile_count() ||
              (is_target_known_non_hostile(board, country, visible, dir.target) &&
-              dir.reviewed_round - dir.committed_round >= 2))) {
+              static_cast<std::int64_t>(dir.reviewed_round) - dir.committed_round >= 2))) {
             cand.feasible = false;
             cand.infeasibility_reason = "non_hostile_advance_target";
             return;
@@ -1298,24 +1298,41 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     };
 
     std::vector<JointCandidate> candidates;
-    // Reserve dispatch order, review bookkeeping, and proposed spending floors do
-    // not create another operational choice for the same corps and objective.
-    using MissionSignature = std::tuple<int, FrontMission, int, std::vector<std::uint64_t>>;
-    std::set<std::vector<MissionSignature>> root_plans;
-    auto distinct_plan = [&](const JointCandidate& candidate) {
-        std::vector<MissionSignature> signature;
+    // Deduplicate only root candidates whose materialized commitments are operationally and
+    // fiscally identical (sector, mission, target, priority, budget floors, lead commander, and
+    // exact reserve dispatch order), validating feasibility first so an infeasible duplicate can
+    // never shadow a feasible plan.
+    using CommitmentKey =
+        std::tuple<int, FrontMission, int, int, int, int, int, int, std::vector<std::uint64_t>>;
+    std::map<std::vector<CommitmentKey>, std::size_t> root_plans;
+    auto commitment_signature = [&](const JointCandidate& candidate) {
+        std::vector<CommitmentKey> signature;
         signature.reserve(candidate.directives.size());
         for (const auto& d : candidate.directives) {
-            auto& entry = signature.emplace_back(d.sector, d.mission, d.target, d.assigned_reserves);
-            std::sort(std::get<3>(entry).begin(), std::get<3>(entry).end());
+            signature.emplace_back(d.sector, d.mission, d.target, d.priority,
+                                   d.budget_floor.money, d.budget_floor.industry, d.budget_floor.food,
+                                   d.lead_commander_id, d.assigned_reserves);
         }
         std::sort(signature.begin(), signature.end());
-        return root_plans.insert(std::move(signature)).second;
+        return signature;
     };
     const bool distinct_search = board.city_industry && !defs.ai_ablation.ismcts_disabled(country) &&
                                  !defs.ai_ablation.legacy_eval(country) && !defs.ai_ablation.ply1_only(country);
     auto add_candidate = [&](JointCandidate&& plan) {
-        if (distinct_search && !distinct_plan(plan)) return false;
+        validate_candidate_feasibility(board, defs, country, visible, by_id, reach_cache, config, plan);
+        if (distinct_search) {
+            auto sig = commitment_signature(plan);
+            const auto [it, inserted] = root_plans.try_emplace(std::move(sig), candidates.size());
+            if (!inserted) {
+                auto& existing = candidates[it->second];
+                if (!existing.feasible && plan.feasible) {
+                    plan.id = existing.id;
+                    existing = std::move(plan);
+                    return true;
+                }
+                return false;
+            }
+        }
         plan.id = static_cast<int>(candidates.size());
         candidates.push_back(std::move(plan));
         return true;
@@ -1737,8 +1754,6 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             }
         }
     }
-    for (auto& candidate : candidates)
-        validate_candidate_feasibility(board, defs, country, visible, by_id, reach_cache, config, candidate);
     trace.candidates = std::move(candidates);
     search_theater_actions(board, defs, battle.round, country, visible, belief, sector_data, reserve_pool, by_id,
                            reach_cache, config, canonical_count, trace);
