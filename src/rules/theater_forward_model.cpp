@@ -377,6 +377,7 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
         AbstractSectorState st;
         st.sector = s.summary.sector;
         st.commander = &s.commander;
+        st.coalition = s.coalition;
         st.own_strength = s.summary.own_strength;
         st.land_own_strength = s.land_own_strength;
         st.initial_own_strength = s.summary.own_strength;
@@ -522,6 +523,11 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                     : 1;
             const int atten = eta >= 99 ? 40 : std::max(55, 100 - 14 * (eta - 1));
             const int effective_add = res.strength * atten / 100;
+            if (dst->coalition.target >= 0 && dst->coalition.target == dir.target &&
+                dst->coalition.mission == dir.mission && eta <= 3 &&
+                (dst->coalition.naval ? res.category == ArmyCategory::navy : res_can_land)) {
+                dst->coalition_reserve_strength = std::min(200, dst->coalition_reserve_strength + std::clamp(effective_add, 0, 200));
+            }
             if (has_target && site_sector(board, dir.target) == dst->sector &&
                 res.home_sector != dst->sector && eta <= 2) dst->relief_strength += effective_add;
             dst->committed_in_strength += res.strength;
@@ -850,6 +856,16 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     const int capped_hyst = (world.use_bayesian_eval && !world.legacy_eval) ? std::min(hyst_pen, 24) : hyst_pen;
     cand.switch_penalty = capped_hyst + stall_pen;
     world.command_coordination = commander_mod;
+    for (const auto& sector : world.sectors) {
+        if (sector.coalition.target >= 0 && sector.mission == sector.coalition.mission &&
+            sector.target_tile == sector.coalition.target &&
+            (sector.coalition.naval || sector.land_own_strength > 0)) {
+            const int organic = committed.contains(sector.coalition.local_corps) ? 0 : sector.coalition.local_strength;
+            const int support = sector.coalition_reserve_strength;
+            world.command_coordination += sector.coalition.value * std::min(100, organic + support) / 100 +
+                                          std::min(20, support / 8);
+        }
+    }
     const int base_world_score = evaluate_abstract_world(world, defs, country, nation);
     return {std::move(world), base_world_score};
 }

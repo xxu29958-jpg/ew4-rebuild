@@ -140,6 +140,12 @@ CommanderTraits resolve_commander_traits(const CombatDefinitions& defs, const Co
     return t;
 }
 
+int commander_experience_stability(const CommanderSnapshot& commander) noexcept {
+    const auto experience = static_cast<std::int64_t>(commander.rank) +
+                            commander.rank_experience / 250 + commander.nobility_experience / 150;
+    return static_cast<int>(std::clamp<std::int64_t>(experience, 0, 18));
+}
+
 SectorCommanderInfluence evaluate_sector_commander_synergy(const CombatSnapshot& board,
                                                                  const CombatDefinitions& defs, int country,
                                                                  int sector) {
@@ -175,8 +181,7 @@ SectorCommanderInfluence evaluate_sector_commander_synergy(const CombatSnapshot&
     out.lead_commander_id = best_cmd->definition_id;
     out.traits = resolve_commander_traits(defs, *best_cmd);
     out.nobility_weight = std::clamp(best_cmd->nobility_rank * 2, 0, 18);
-    out.experience_stability =
-        std::clamp(best_cmd->rank + best_cmd->rank_experience / 250 + best_cmd->nobility_experience / 150, 0, 18);
+    out.experience_stability = commander_experience_stability(*best_cmd);
 
     const int offensive_cap =
         best_cmd->abilities[0] + best_cmd->abilities[1] + best_cmd->abilities[2] + best_cmd->abilities[3];

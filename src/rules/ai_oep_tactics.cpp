@@ -6,9 +6,11 @@
 #include "rules/attack_action.hpp"
 #include "rules/attack_targets.hpp"
 #include "rules/city_simulation.hpp"
+#include "rules/commander_synergy.hpp"
 #include "rules/damage_formula.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
+#include "rules/theater_joint_tree.hpp"
 #include "rules/unit_turn.hpp"
 
 #include <algorithm>
@@ -530,6 +532,11 @@ struct ClusterContext {
     int country = -1;
     int directive_target = -1;
     FrontMission directive_mission = FrontMission::advance;
+    int objective_idx = -1;
+    int rally_tile = -1;
+    std::array<int, kMaxClusterTiles> order_distance{};
+    float mission_weight = 0.0f;
+    bool has_assault_corps = false;
     bool dynamic_battlefield = false;
     bool city_industry = false;
     int inf_move_cost = 2;
@@ -568,6 +575,60 @@ struct ClusterContext {
     // Track actual vacant reachable world tiles per friendly unit for strict AiPlan legality verification.
     std::array<std::vector<int>, kMaxClusterFriendly> legal_vacant_world_landings{};
 };
+
+// The same board-state value is differenced across all three plies. A counter-turn
+// recapture therefore removes the credit for opening the corridor or taking the city.
+double objective_value(const ClusterContext& ctx, const LocalClusterState& state) noexcept {
+    if (ctx.objective_idx < 0 || ctx.mission_weight == 0.0f) return 0;
+    const auto& tile = state.tiles[static_cast<std::size_t>(ctx.objective_idx)];
+    const auto& initial = ctx.initial_state.tiles[static_cast<std::size_t>(ctx.objective_idx)];
+    const bool held = tile.owner_side == 1 || tile.owner_side == 3;
+    const bool covered = tile.occupant_side == 1 || tile.occupant_side == 3;
+    const bool enemy = tile.occupant_side == 2;
+    // A sortie (or a fleet sailing off its reported hex) does not destroy the unit.
+    const int garrison = initial.occupant_side == 2 ?
+        state.enemies[static_cast<std::size_t>(initial.occupant_slot)].strength : 0;
+    double value = 0;
+    switch (ctx.directive_mission) {
+    case FrontMission::advance:
+        value = -0.85 * garrison;
+        if (tile.terrain_id == 1 && tile.construction_type < 0) break;
+        value += (held ? 115 : 0) - (enemy ? 42 : 0);
+        if (!held && tile.construction_type >= 0) value -= 0.55 * tile.construction_durability * ctx.w_siege;
+        if (!held && tile.installation >= 0) value -= 0.35 * tile.installation_durability * ctx.w_siege;
+        break;
+    case FrontMission::restore_supply:
+        value = (held ? 150 : 0) - (enemy ? 105 : 0) - garrison;
+        break;
+    case FrontMission::defend:
+        value = (held ? 120 : 0) + (covered ? 60 : 0) - (enemy ? 55 : 0);
+        break;
+    case FrontMission::regroup:
+        break;
+    }
+    return ctx.mission_weight * value;
+}
+
+bool preserving_force(const ClusterContext& ctx) noexcept {
+    return ctx.mission_weight > 0 && (ctx.directive_mission == FrontMission::defend ||
+                                      ctx.directive_mission == FrontMission::regroup);
+}
+
+bool vulnerable_corps(const SimUnit& unit) noexcept {
+    return unit.has_commander || unit.category == ArmyCategory::artillery ||
+           unit.strength * 2 <= unit.max_strength || (unit.veteran_level > 0 && unit.strength * 3 <= unit.max_strength * 2);
+}
+
+int mission_progress(const ClusterContext& ctx, const SimUnit& unit, int source_idx, int landing_idx) noexcept {
+    const int from = ctx.order_distance[static_cast<std::size_t>(source_idx)];
+    const int to = ctx.order_distance[static_cast<std::size_t>(landing_idx)];
+    if (from < 0 || from > 16 || from == to) return 0;
+    const bool regroup = ctx.directive_mission == FrontMission::regroup;
+    const int stand_off = regroup ? 0 : std::max(0, static_cast<int>(unit.max_range) - 1);
+    const int gain = std::max(0, from - stand_off) - std::max(0, to - stand_off);
+    const int weight = regroup && vulnerable_corps(unit) ? 27 : 15;
+    return static_cast<int>(gain * weight * static_cast<double>(ctx.mission_weight));
+}
 
 int sim_damage_roll_count(const SimUnit& u) noexcept {
     constexpr std::array<int, 6> thresholds{5, 15, 30, 50, 65, 80};
@@ -1305,7 +1366,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
     // Score S_0 -> S_1 using DoctrineWeightProfile.
     const auto& s0 = ctx.initial_state;
     const auto& s1 = out_state;
-    double score = 0.0;
+    double score = objective_value(ctx, s1) - objective_value(ctx, s0);
 
     // 1. Material & casualties.
     for (int e = 0; e < s1.enemy_count; ++e) {
@@ -1326,6 +1387,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
         const auto& f1 = s1.friendlies[static_cast<std::size_t>(f)];
         const int lost = std::max(0, static_cast<int>(f0.strength) - static_cast<int>(f1.strength));
         double loss_mult = 1.20 * ctx.w_def;
+        if (preserving_force(ctx) && vulnerable_corps(f0)) loss_mult *= 1.45;
         if (f0.strength * 3 <= f0.max_strength) loss_mult *= 1.30;
         score -= static_cast<double>(lost) * loss_mult;
         if (f0.alive && !f1.alive) {
@@ -1354,13 +1416,17 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
         }
         // Durability drop on still-hostile cities/forts under dynamic_battlefield.
         if (ctx.dynamic_battlefield && t1.owner_side == 2) {
+            // Offshore fire into an unrelated inland garrison cannot finish a breach
+            // without a landing force. Its actual casualties still count in full.
+            const double siege = ctx.mission_weight > 0 && !ctx.has_assault_corps &&
+                t1.terrain_id != 1 && i != ctx.objective_idx ? 0.25 * ctx.w_siege : ctx.w_siege;
             if (t0.construction_type >= 0 && t1.construction_durability < t0.construction_durability) {
-                score += static_cast<double>(t0.construction_durability - t1.construction_durability) * 0.45 * ctx.w_siege;
+                score += static_cast<double>(t0.construction_durability - t1.construction_durability) * 0.45 * siege;
             }
             if (t0.installation >= 0) {
                 const int d1 = t1.installation >= 0 ? static_cast<int>(t1.installation_durability) : 0;
                 if (d1 < t0.installation_durability) {
-                    score += static_cast<double>(t0.installation_durability - d1) * 0.30 * ctx.w_siege;
+                    score += static_cast<double>(t0.installation_durability - d1) * 0.30 * siege;
                 }
             }
         }
@@ -1429,9 +1495,14 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
         }
 
         // Directive advance progress.
-        if (ctx.directive_target >= 0 && f1.tile_idx != f0.start_tile_idx) {
-            const int d0 = ctx.grid.distance(t0.world_tile, ctx.directive_target);
-            const int d1 = ctx.grid.distance(t1.world_tile, ctx.directive_target);
+        if (ctx.mission_weight > 0) {
+            score += mission_progress(ctx, f0, f0.start_tile_idx, f1.tile_idx);
+            if (preserving_force(ctx) && vulnerable_corps(f0) && t1.owner_side != 2) {
+                score += std::min(15, static_cast<int>(t1.supply_value)) * ctx.w_def;
+            }
+        } else if (ctx.directive_target >= 0 && f1.tile_idx != f0.start_tile_idx) {
+            const int d0 = ctx.order_distance[static_cast<std::size_t>(f0.start_tile_idx)];
+            const int d1 = ctx.order_distance[static_cast<std::size_t>(f1.tile_idx)];
             if (d0 <= 16 && d1 < d0) {
                 score += static_cast<double>((d0 - d1) * 6) * ctx.w_off;
             }
@@ -1684,13 +1755,14 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
     }
 
     // 3. Evaluate S_1 -> S_2 delta from friendly perspective.
-    double delta = 0.0;
+    double delta = objective_value(ctx, s2) - objective_value(ctx, s1);
     for (int f = 0; f < s2.friendly_count; ++f) {
         const auto& f1 = s1.friendlies[static_cast<std::size_t>(f)];
         const auto& f2 = s2.friendlies[static_cast<std::size_t>(f)];
         if (!f1.alive) continue;
         const int hp_lost = std::max(0, static_cast<int>(f1.strength) - static_cast<int>(f2.strength));
         double loss_weight = 1.35 * ctx.w_def;
+        if (preserving_force(ctx) && vulnerable_corps(f1)) loss_weight *= 1.45;
         if (f1.category == ArmyCategory::artillery) loss_weight *= 1.35; // Protect artillery from counter-raids!
         delta -= static_cast<double>(hp_lost) * loss_weight;
         if (!f2.alive) {
@@ -1733,6 +1805,7 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
         const int e_lost = std::max(0, static_cast<int>(e1.strength) - static_cast<int>(e2.strength));
         delta += static_cast<double>(e_lost) * 0.80 * ctx.w_off;
         if (!e2.alive) delta += 42.0 * ctx.w_off;
+        if (preserving_force(ctx)) delta += 0.55 * e_lost;
     }
 
     // Penalize cities/ports/objectives recaptured by opponent during Ply-2!
@@ -1904,7 +1977,7 @@ int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalCl
     }
 
     // Compute S_2 -> S_3 continuation gain.
-    double gain = 0.0;
+    double gain = objective_value(ctx, s3) - objective_value(ctx, s2);
     for (int e = 0; e < s3.enemy_count; ++e) {
         const auto& e2 = s2.enemies[static_cast<std::size_t>(e)];
         const auto& e3 = s3.enemies[static_cast<std::size_t>(e)];
@@ -2108,6 +2181,10 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
         const int eff_dealt = std::min(static_cast<int>(eu.strength), dealt);
         const int eff_counter = std::min(static_cast<int>(su.strength), counter);
         int sc = static_cast<int>(eff_dealt * 1.4f) - static_cast<int>(eff_counter * 1.15f);
+        if (ctx.mission_weight > 0 && eu.tile_idx == ctx.objective_idx &&
+            (ctx.directive_mission == FrontMission::advance || ctx.directive_mission == FrontMission::restore_supply)) {
+            sc += 70 + eff_dealt;
+        }
         if (eff_dealt >= eu.strength) {
             sc += unit_kill_value(eu);
             if (su.category == ArmyCategory::cavalry && eff_counter < su.strength) sc += 32;
@@ -2212,7 +2289,7 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
                 const auto& eu = st.enemies[static_cast<std::size_t>(es)];
                 if (!eu.alive || eu.tile_idx < 0) continue;
                 const auto& et = st.tiles[static_cast<std::size_t>(eu.tile_idx)];
-                if ((et.city_value > 0 || et.choke_val >= 8) &&
+                if ((et.city_value > 0 || et.choke_val >= 8 || eu.tile_idx == ctx.objective_idx) &&
                     ctx.grid.distance(src_world, et.world_tile) <= mrad + 1) {
                     has_clearable_target_near = true;
                     break;
@@ -2324,7 +2401,9 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
         // 4a. Objective / city / chokepoint swap-unblock capture move_only.
         const bool hostile_obj = (lt.city_value > 0 && lt.owner_side == 2);
         const bool swap_choke = cl.is_friendly_swap && (lt.choke_val >= 6 || lt.city_value > 0 || lt.installation >= 0);
-        if (hostile_obj || cl.is_enemy_clear || swap_choke) {
+        const bool mission_landing = ctx.mission_weight > 0 && cl.local_idx == ctx.objective_idx &&
+                                     ctx.directive_mission != FrontMission::regroup;
+        if (hostile_obj || cl.is_enemy_clear || swap_choke || mission_landing) {
             int osc = lt.city_value + (cl.is_enemy_clear ? 25 : 40) + (swap_choke ? 45 : 0);
             if (ctx.directive_target >= 0 && cl.world_tile == ctx.directive_target) osc += 80;
             if (su.transported && lt.is_coastal && hostile_obj) osc += 90;
@@ -2398,9 +2477,11 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
                 }
             }
         }
-        if (ctx.directive_target >= 0) {
-            const int d0 = ctx.grid.distance(src_world, ctx.directive_target);
-            const int d1 = ctx.grid.distance(cl.world_tile, ctx.directive_target);
+        if (ctx.mission_weight > 0) {
+            tsc += mission_progress(ctx, su, src_idx, cl.local_idx);
+        } else if (ctx.directive_target >= 0) {
+            const int d0 = ctx.order_distance[static_cast<std::size_t>(src_idx)];
+            const int d1 = ctx.order_distance[static_cast<std::size_t>(cl.local_idx)];
             if (d1 < d0) tsc += (d0 - d1) * 12;
         }
         if (lt.installation >= 0 && lt.installation_durability >= 30 && (lt.owner_side == 1 || lt.owner_side == 3)) {
@@ -2427,6 +2508,7 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
             if (d <= enemy_threat_reach(eu)) ++lanes;
         }
         int rsc = (src_enemy_lanes - lanes) * 32 + (lanes == 0 ? 45 : 0) + std::min(min_foe_d, 5) * 10;
+        if (preserving_force(ctx)) rsc += mission_progress(ctx, su, src_idx, cl.local_idx);
         if (lt.owner_side == 1 || lt.owner_side == 3) {
             rsc += static_cast<int>(lt.supply_value) * 2;
         }
@@ -2462,6 +2544,11 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
         return a.landing_idx < b.landing_idx;
     });
 
+    // Retain an executable order endpoint even when the rich attack portfolio fills its cap.
+    if (ctx.mission_weight > 0 && !obj_move_cands.empty() && obj_move_cands.front().landing_idx == ctx.objective_idx) {
+        add_action(obj_move_cands.front());
+    }
+    if (preserving_force(ctx) && vulnerable_corps(su) && best_retreat_move) add_action(*best_retreat_move);
     if (is_pivotal) {
         // Paper #6 Pivotal 12-action rich portfolio:
         // - Up to 3 attack_only
@@ -2560,6 +2647,20 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
     }
 }
 
+void apply_commander_style(ClusterContext& ctx, const CommanderSnapshot& commander) {
+    const auto traits = resolve_commander_traits(*ctx.defs, commander);
+    const float risk = std::clamp<int>(traits.risk_appetite, -2, 2) * 0.18f;
+    const float caution = std::clamp<int>(traits.retreat_threshold, -2, 2) * 0.10f;
+    const float concentration = std::clamp<int>(traits.concentration_bias, -2, 2) * 0.12f;
+    const float experience = commander_experience_stability(commander) / 100.0f;
+    const int cavalry = std::clamp(commander.abilities[1], 0, 8);
+    const int artillery = std::clamp(commander.abilities[2], 0, 8);
+    ctx.w_off *= 1.0f + risk - caution;
+    ctx.w_def *= 1.0f - risk + caution + experience;
+    ctx.w_siege *= 1.0f + concentration + (artillery - cavalry) * 0.055f;
+    ctx.w_flank *= 1.0f + risk * 0.5f + (cavalry - artillery) * 0.055f;
+}
+
 bool build_cluster_context(const CombatSnapshot& position,
                            const CombatDefinitions& definitions,
                            int country,
@@ -2576,7 +2677,7 @@ bool build_cluster_context(const CombatSnapshot& position,
     ctx.defs = &definitions;
     ctx.grid = position.grid;
     ctx.country = country;
-    ctx.directive_target = order ? order->target : -1;
+    ctx.directive_target = order && order->target >= 0 && order->target < position.grid.tile_count() ? order->target : -1;
     ctx.directive_mission = order ? order->mission : FrontMission::advance;
     ctx.dynamic_battlefield = position.dynamic_battlefield;
     ctx.city_industry = position.city_industry;
@@ -2588,6 +2689,35 @@ bool build_cluster_context(const CombatSnapshot& position,
     ctx.w_siege = static_cast<float>(ctx.doctrine.siege_concentration) / 100.0f;
     ctx.w_flank = static_cast<float>(ctx.doctrine.flank_maneuver) / 100.0f;
     ctx.w_amph = static_cast<float>(ctx.doctrine.amphibious_projection) / 100.0f;
+    const TheaterDirective* directive = nullptr;
+    if (position.city_industry && ctx.directive_target >= 0) {
+        const auto& directives = position.countries.at(country).theater_directives;
+        const auto it = directives.find(order->sector);
+        if (it != directives.end() && it->second.target == order->target && it->second.mission == order->mission) {
+            directive = &it->second;
+        }
+        ctx.mission_weight = 1.0f;
+        const auto& target = position.tiles[static_cast<std::size_t>(order->target)];
+        const bool known_owner = target.terrain_id != 1 || target.construction ||
+                                 is_tile_directly_visible(position, vis, order->target);
+        const bool friendly = known_owner && target.country && countries_allied(position, country, *target.country);
+        if (order->mission == FrontMission::advance && friendly) ctx.mission_weight = 0.0f;
+        if (order->mission == FrontMission::regroup) {
+            if (friendly) ctx.rally_tile = order->target;
+            else {
+                for (const auto& site : scan.own_sites) {
+                    if (!site.threatened && (ctx.rally_tile < 0 || ctx.grid.distance(anchor_tile, site.tile) <
+                                                                 ctx.grid.distance(anchor_tile, ctx.rally_tile))) {
+                        ctx.rally_tile = site.tile;
+                    }
+                }
+            }
+        }
+        if (preserving_force(ctx)) {
+            ctx.w_def *= order->mission == FrontMission::regroup ? 1.7f : 1.35f;
+            if (order->mission == FrontMission::regroup) ctx.w_off *= 0.75f;
+        }
+    }
 
     // Precompute flat defense lookup tables.
     for (const auto& [tt, dp] : definitions.terrain_penalties) {
@@ -2681,6 +2811,12 @@ bool build_cluster_context(const CombatSnapshot& position,
                 }
             }
             if (coupled) {
+                if (position.city_industry) {
+                    const auto& peer = *position.tiles[static_cast<std::size_t>(cand.tile)].unit;
+                    const auto peer_order = directive_front_order(position, definitions, country, peer);
+                    if (peer_order && (!order || peer_order->mission != order->mission ||
+                        peer_order->target != order->target || peer_order->sector != order->sector)) continue;
+                }
                 selected_cls.push_back(ci);
                 if (cand.tier == UnitAbstractionTier::pivotal) ++pivotal_in_cluster;
                 progress = true;
@@ -2700,6 +2836,7 @@ bool build_cluster_context(const CombatSnapshot& position,
         if (min_d <= 5) {
             int prio = (6 - min_d) * 30 + (foe.on_site ? 45 : 0) + (foe.is_objective ? 40 : 0) +
                        (foe.has_commander ? 20 : 0);
+            if (ctx.mission_weight > 0 && foe.tile == ctx.directive_target) prio += 120;
             enemy_ranked.emplace_back(prio, ei);
         }
     }
@@ -2726,7 +2863,9 @@ bool build_cluster_context(const CombatSnapshot& position,
 
     // When A3N is enabled and there are NO visible enemies AND NO nearby hostile cities/objectives,
     // no local multi-unit combat optimization is needed (return false -> fast fallback to strategic march).
-    if (!asymmetric_disabled && enemy_ranked.empty() && !has_near_hostile_site) {
+    const bool near_cut = ctx.mission_weight > 0 && ctx.directive_mission == FrontMission::restore_supply &&
+                          position.grid.distance(anchor_tile, ctx.directive_target) <= 4;
+    if (!asymmetric_disabled && enemy_ranked.empty() && !has_near_hostile_site && !near_cut) {
         return false;
     }
 
@@ -2737,6 +2876,8 @@ bool build_cluster_context(const CombatSnapshot& position,
     auto& st = ctx.initial_state;
     st = LocalClusterState{};
 
+    const int goal = ctx.mission_weight > 0 && ctx.directive_mission == FrontMission::regroup
+        ? ctx.rally_tile : ctx.directive_target;
     auto add_sim_tile = [&](int world_tile) -> std::int8_t {
         if (!tile_in_bounds(position.grid, bounds, world_tile)) return -1;
         const auto& cell = position.tiles[static_cast<std::size_t>(world_tile)];
@@ -2748,6 +2889,7 @@ bool build_cluster_context(const CombatSnapshot& position,
         ctx.tile_map.insert(world_tile, idx);
         auto& t = st.tiles[static_cast<std::size_t>(idx)];
         t.world_tile = world_tile;
+        ctx.order_distance[static_cast<std::size_t>(idx)] = goal >= 0 ? position.grid.distance(world_tile, goal) : -1;
         t.terrain_id = static_cast<std::int8_t>(std::clamp(cell.terrain_id, 0, 127));
         t.vegetation = static_cast<std::int8_t>(std::clamp(cell.vegetation, 0, 127));
         if (const auto tit = definitions.terrain_type_by_id.find(cell.terrain_id);
@@ -2756,7 +2898,7 @@ bool build_cluster_context(const CombatSnapshot& position,
         }
         const bool directly_vis = is_tile_directly_visible(position, vis, world_tile);
         // Strictly fog-safe: never read `cell.country` on an unobserved open-sea tile without a port (hidden ship marker).
-        if (cell.country && (directly_vis || cell.terrain_id != 1 || cell.construction)) {
+        if ((directly_vis || cell.terrain_id != 1 || cell.construction) && cell.country) {
             if (*cell.country == country) t.owner_side = 1;
             else if (countries_hostile(position, country, *cell.country)) t.owner_side = 2;
             else if (countries_allied(position, country, *cell.country)) t.owner_side = 3;
@@ -2809,6 +2951,9 @@ bool build_cluster_context(const CombatSnapshot& position,
         (void)add_sim_tile(scan.visible_enemies[static_cast<std::size_t>(ei)].tile);
     }
     // Priority (b): nearby hostile cities/ports/objectives & threatened own cities.
+    if (ctx.mission_weight > 0 && position.grid.distance(anchor_tile, ctx.directive_target) <= 6) {
+        ctx.objective_idx = add_sim_tile(ctx.directive_target);
+    }
     for (const auto& hs : scan.hostile_sites) {
         if (position.grid.distance(anchor_tile, hs.tile) <= 5) (void)add_sim_tile(hs.tile);
     }
@@ -2884,8 +3029,15 @@ bool build_cluster_context(const CombatSnapshot& position,
         if (li < 0) continue;
         const int slot = st.friendly_count++;
         const auto& u = *position.tiles[static_cast<std::size_t>(cls.tile)].unit;
+        if (directive && ctx.mission_weight > 0 && u.identity != 0 &&
+            std::find(directive->assigned_reserves.begin(), directive->assigned_reserves.end(), u.identity) !=
+                directive->assigned_reserves.end()) {
+            ctx.mission_weight = std::min(1.8f, ctx.mission_weight + 0.4f);
+        }
         st.friendlies[static_cast<std::size_t>(slot)] =
             make_sim_unit(position, definitions, cls.tile, li, u, country, true, cls.is_garrison_reserved);
+        const auto category = st.friendlies[static_cast<std::size_t>(slot)].category;
+        if (category != ArmyCategory::navy && category != ArmyCategory::fort && cls.can_move) ctx.has_assault_corps = true;
         st.tiles[static_cast<std::size_t>(li)].occupant_side = 1;
         st.tiles[static_cast<std::size_t>(li)].occupant_slot = static_cast<std::int8_t>(slot);
         ctx.friendly_world_tiles[static_cast<std::size_t>(slot)] = cls.tile;
@@ -2979,7 +3131,7 @@ bool build_cluster_context(const CombatSnapshot& position,
                             equipment_bonus_safe(definitions, *ncell.unit, 15, std::nullopt));
                     }
                 }
-                if (ncell.country && (vis_nb || ncell.terrain_id != 1 || ncell.construction) &&
+                if ((vis_nb || ncell.terrain_id != 1 || ncell.construction) && ncell.country &&
                     (vis_nb || *ncell.country == country ||
                      countries_allied(position, country, *ncell.country))) {
                     if (is_trench_or_bunker(ncell.installation) &&
@@ -3005,6 +3157,22 @@ bool build_cluster_context(const CombatSnapshot& position,
     }
 
     // Build A3N action portfolios for every friendly unit in the cluster (reusing cached MovementSearch).
+    if (ctx.mission_weight > 0) {
+        const auto& anchor = *position.tiles[static_cast<std::size_t>(anchor_tile)].unit;
+        const CommanderSnapshot* officer = anchor.commander ? &*anchor.commander : nullptr;
+        if (directive && directive->lead_commander_id >= 0 &&
+            (!officer || officer->definition_id != directive->lead_commander_id)) {
+            for (int tile : formation_tiles(position, country)) {
+                const auto& cell = position.tiles[static_cast<std::size_t>(tile)];
+                if (cell.force_country() == country && cell.unit && cell.unit->commander &&
+                    cell.unit->commander->definition_id == directive->lead_commander_id) {
+                    officer = &*cell.unit->commander;
+                    break;
+                }
+            }
+        }
+        if (officer) apply_commander_style(ctx, *officer);
+    }
     for (int f = 0; f < st.friendly_count; ++f) {
         const int cap = (ctx.friendly_tiers[static_cast<std::size_t>(f)] == UnitAbstractionTier::pivotal)
             ? std::clamp(config.max_pivotal_actions, 1, kMaxUnitActions)
@@ -3391,7 +3559,7 @@ std::uint64_t compute_oep_seed(const ClusterContext& ctx, int round) noexcept {
     SplitMix64 h;
     h.mix(static_cast<std::uint64_t>(ctx.country));
     h.mix(static_cast<std::uint64_t>(round));
-    h.mix(static_cast<std::uint64_t>(ctx.directive_target + 1000));
+    h.mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(ctx.directive_target) + 1000));
     h.mix(static_cast<std::uint64_t>(static_cast<int>(ctx.directive_mission)));
 
     const auto& st = ctx.initial_state;
@@ -3431,7 +3599,7 @@ std::optional<AiPlan> action_to_live_plan(const ClusterContext& ctx,
     }
 
     const auto is_vacant_reachable = [&](int dst_w) -> bool {
-        if (dst_w == src_world) return false;
+        if (dst_w == src_world || !is_tile_directly_visible(position, vis, dst_w)) return false;
         if (position.tiles[static_cast<std::size_t>(dst_w)].unit) return false;
         const auto& vl = ctx.legal_vacant_world_landings[static_cast<std::size_t>(u_slot)];
         return std::find(vl.begin(), vl.end(), dst_w) != vl.end();
@@ -3569,9 +3737,11 @@ std::vector<UnitTierClassification> classify_unit_tiers_with_scan(
         }
 
         // 6. Active FrontOrder proximity (only within immediate tactical zone <= 4).
-        if (order && order->target >= 0) {
+        if (order && order->target >= 0 && order->target < position.grid.tile_count()) {
             const int dt = position.grid.distance(tid, order->target);
-            if (dt <= 3 && (min_foe_d <= 5 || !scan.hostile_sites.empty())) {
+            if (position.city_industry && order->mission == FrontMission::restore_supply && dt <= move_rad) {
+                crit = std::max(crit, 64);
+            } else if (dt <= 3 && (min_foe_d <= 5 || !scan.hostile_sites.empty())) {
                 crit = std::max(crit, 52);
             } else if (dt <= 4 && min_foe_d <= 6) {
                 crit = std::max(crit, 28);

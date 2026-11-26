@@ -16,6 +16,7 @@
 #include "rules/strategy_random.hpp"
 #include "rules/territory.hpp"
 #include "rules/theater_belief.hpp"
+#include "rules/theater_joint_tree.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -194,8 +195,8 @@ void apply_plan(TestBoard& tb, const CombatDefinitions& defs, int country, const
 // =============================================================================
 // Test 1: 3-Unit Combined-Arms City Capture (Artillery Breach -> Inf Assault -> Cav Kill & Occupy)
 // =============================================================================
-void test_three_unit_combined_arms_city_capture(const CombatDefinitions& defs) {
-    auto tb = make_board(8, 5);
+void test_three_unit_combined_arms_city_capture(const CombatDefinitions& defs, bool committed = false) {
+    auto tb = make_board(8, 5, committed);
     const int w = 8;
     const int city = idx(w, 4, 2);
     const int art_tile = idx(w, 2, 2); // range 2 from city (4,2)
@@ -217,12 +218,24 @@ void test_three_unit_combined_arms_city_capture(const CombatDefinitions& defs) {
 
     // Deliberately put Cavalry FIRST, Infantry SECOND, Artillery LAST in territory_order!
     set_unit_territory_order(tb.pos, 0, {cav_tile, inf_tile, art_tile});
+    if (committed) {
+        auto& order = tb.pos.countries.at(0).theater_directives[0];
+        order.sector = 0;
+        order.mission = FrontMission::advance;
+        order.target = city;
+        order.assigned_reserves = {tb.pos.tiles[cav_tile].unit->identity, tb.pos.tiles[art_tile].unit->identity};
+    }
+    const auto plan_next = [&](const AiUnitRequest& request, OepClusterDiagnostics* diag = nullptr) {
+        const auto order = directive_front_order(tb.pos, defs, 0, *tb.pos.tiles[request.source].unit);
+        return plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, request,
+                                        order ? &*order : nullptr, {}, nullptr, diag);
+    };
 
     const auto lead = first_ai_unit(tb.pos, 0);
     check(lead.has_value() && lead->source == cav_tile, "Expected territory_order lead to be Cavalry");
 
     OepClusterDiagnostics diag{};
-    const auto plan1 = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead, nullptr, {}, nullptr, &diag);
+    const auto plan1 = plan_next(*lead, &diag);
     check(plan1.has_value(), "Test 1: OEP must return a combined-arms opening plan");
     check(diag.ran_oep && diag.cluster_friendly_count == 3, "Test 1: OEP must form 3-unit cluster");
     check(plan1->source == art_tile && plan1->kind == AiPlanKind::attack && plan1->intermediate == city,
@@ -236,7 +249,7 @@ void test_three_unit_combined_arms_city_capture(const CombatDefinitions& defs) {
         if (tb.pos.tiles[static_cast<std::size_t>(city)].country == 0) break;
         const auto next_lead = first_ai_unit(tb.pos, 0);
         if (!next_lead) break;
-        const auto p = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *next_lead);
+        const auto p = plan_next(*next_lead);
         check(p.has_value(), "Test 1: OEP must drive subsequent combined-arms ticks");
         apply_plan(tb, defs, 0, *p);
     }
@@ -1175,6 +1188,74 @@ void test_multi_round_amphibious_invasion_end_to_end(CombatDefinitions defs) {
     std::cout << "[PASS] 11. test_multi_round_amphibious_invasion_end_to_end (embark -> sea cross -> escort clear -> port capture)\n";
 }
 
+void test_directive_and_commander_counterfactuals(CombatDefinitions defs) {
+    // An exposed corps can take the forward town, reopen a plain corridor, or fall back.
+    // The sector commander is spent and off the target hex. Only his appointment carries personality.
+    constexpr int source = 21, town = 22, corridor = 31, enemy = 23, rear = 20, headquarters = 2;
+    auto tb = make_board(9, 5, true);
+    auto& board = tb.pos;
+    change_territory_owner(board, corridor, 1);
+    board.tiles[source].unit = make_unit(board, defs, 0, 45);
+    board.tiles[enemy].unit = make_unit(board, defs, 1, 85);
+    board.tiles[town].construction = ConstructionSnapshot{0, 3, -1, false, 0};
+    board.tiles[rear].construction = ConstructionSnapshot{0, 3, -1, false, 0};
+    auto& officer = board.tiles[headquarters].unit.emplace(make_unit(board, defs, 0, 100));
+    officer.movement = 0;
+    officer.attack_blocked = true;
+    auto& cmd = officer.commander.emplace();
+    cmd.definition_id = 73;
+    cmd.items = {-1, -1};
+    cmd.traits = CommanderTraits{};
+    defs.commanders[cmd.definition_id] = {};
+    auto& directive = board.countries.at(0).theater_directives[0];
+    directive.sector = 0;
+    directive.target = corridor;
+    directive.lead_commander_id = cmd.definition_id;
+    const auto lead = first_ai_unit(board, 0);
+    check(lead && lead->source == source, "Only the exposed corps should have a turn");
+    const auto choose = [&](FrontMission mission) {
+        directive.mission = mission;
+        const auto order = directive_front_order(board, defs, 0, *board.tiles[source].unit);
+        check(order && order->target == directive.target, "Live directive did not reach the responding corps");
+        OepClusterDiagnostics diag;
+        const auto plan = plan_oep_tactical_action(board, defs, tb.battle, 0, tb.bounds, *lead,
+                                                   &*order, {}, nullptr, &diag);
+        check(plan && plan->source == source && diag.used_flexible_horizon, "Expected a two-turn tactical choice");
+        return *plan;
+    };
+    const auto advance = choose(FrontMission::advance);
+    const auto regroup = choose(FrontMission::regroup);
+    const auto restore = choose(FrontMission::restore_supply);
+    check(advance.intermediate == town && restore.intermediate == corridor &&
+              board.grid.distance(regroup.intermediate, enemy) > board.grid.distance(source, enemy) &&
+              board.tiles[regroup.intermediate].country == 0,
+          "Changing only mission must trade an opportunistic town for rear depth or the exact supply corridor");
+    directive.assigned_reserves = {board.tiles[source].unit->identity};
+    const auto surge = choose(FrontMission::advance);
+    check(surge.intermediate == corridor, "An explicitly committed corps must complete its theater objective");
+    auto secured = tb;
+    apply_plan(secured, defs, 0, surge);
+    check(secured.pos.tiles[corridor].country == 0 &&
+              secured.pos.tiles[corridor].unit->identity == board.tiles[source].unit->identity,
+          "Committed movement must transfer control of the corridor in the authoritative game");
+
+    directive.assigned_reserves.clear();
+    directive.target = town;
+    board.tiles[corridor].unit = make_unit(board, defs, 0, 25);
+    board.tiles[enemy].unit->strength = 45;
+    cmd.traits->risk_appetite = 2;
+    cmd.traits->retreat_threshold = -2;
+    const auto assault = choose(FrontMission::advance);
+    cmd.traits->risk_appetite = -2;
+    cmd.traits->retreat_threshold = 2;
+    const auto preserve = choose(FrontMission::advance);
+    check(assault.kind == AiPlanKind::move_attack && assault.intermediate == town && assault.destination == corridor &&
+              preserve.kind == AiPlanKind::move_or_wait && board.tiles[preserve.intermediate].country == 0,
+          "Changing only the appointed officer's personality must change the corps' assault into preservation");
+    auto battle = tb;
+    apply_plan(battle, defs, 0, assault);
+    check(battle.pos.tiles[town].country == 0, "Bold commander's assault must capture the forward town");
+}
 } // namespace
 
 int main() {
@@ -1199,10 +1280,12 @@ int main() {
     run("9. test_a3n_asymmetric_tiering_and_speedup", [&] { test_a3n_asymmetric_tiering_and_speedup(defs); });
     run("10. test_fog_zero_leakage_zero_rng_and_sovereignty", [&] { test_fog_zero_leakage_zero_rng_and_sovereignty(defs); });
     run("11. test_multi_round_amphibious_invasion_end_to_end", [&] { test_multi_round_amphibious_invasion_end_to_end(defs); });
+    run("12. directive and commander counterfactuals", [&] { test_directive_and_commander_counterfactuals(defs); });
+    run("13. committed combined-arms objective", [&] { test_three_unit_combined_arms_city_capture(defs, true); });
     if (failed > 0) {
         std::cerr << "\n" << failed << " test(s) FAILED.\n";
         return 1;
     }
-    std::cout << "\nALL 11/11 OEP + Flexible 2-Turn Horizon + A3N + Amphibious TESTS PASSED!\n";
+    std::cout << "\nAll OEP tactical tests passed.\n";
     return 0;
 }

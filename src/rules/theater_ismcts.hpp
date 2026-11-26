@@ -28,7 +28,17 @@ struct SectorActor {
     bool transported = false;
 };
 
+struct CoalitionObjective {
+    int target = -1;
+    FrontMission mission = FrontMission::advance;
+    int value = 0;
+    std::uint64_t local_corps = 0;
+    int local_strength = 0;
+    bool naval = false;
+};
+
 struct SectorData {
+    CoalitionObjective coalition{};
     SectorCommanderInfluence commander{};
     TheaterSummary summary{};
     int best_defend_city = -1;

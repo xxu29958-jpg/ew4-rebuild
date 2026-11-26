@@ -177,6 +177,102 @@ std::vector<ReserveUnit> collect_reserve_pool(const CombatSnapshot& board, const
     return pool;
 }
 
+// Joint orders are public to the two partners. They describe intent, never additional
+// troops in the DBN. Use actual allied formations and route one partner sector to each call.
+void collect_coalition_objectives(const CombatSnapshot& board, const CombatDefinitions& defs, int country, int round,
+                                  const std::vector<std::uint8_t>& visible, ReachabilityCache& routes,
+                                  const std::vector<std::vector<OwnUnitEntity>>& own,
+                                  const std::vector<std::vector<EnemyUnitEntity>>& enemies,
+                                  std::vector<SectorData>& sectors) {
+    if (!board.city_industry || defs.ai_ablation.legacy_eval(country) || defs.ai_ablation.joint_tree_disabled(country)) return;
+    const int aid = resolve_doctrine_profile(defs, board.countries.at(country), country).coalition_aid_priority;
+    for (const auto& [ally, partner] : board.countries) {
+        if (ally == country || !countries_allied(board, country, ally) || partner.theater_directives.empty()) continue;
+        const auto relation = board.diplomacy.find(make_diplomatic_key(country, ally));
+        const int trust = relation == board.diplomacy.end() ? 0 : std::clamp(relation->second.trust, -100, 100);
+        const auto allied_forces = formation_tiles(board, ally);
+        for (const auto& [sector, order] : partner.theater_directives) {
+            if (order.target < 0 || order.target >= board.grid.tile_count() ||
+                order.reviewed_round > round || static_cast<std::int64_t>(round) - order.reviewed_round > 1) continue;
+            const auto& site = board.tiles[order.target];
+            const bool naval = site.terrain_id == 1;
+            const bool fleet_contact = naval && !site.construction;
+            if (!site.active || (fleet_contact && (!visible[order.target] || !site.unit))) continue;
+            int urgency = 0;
+            if (order.mission == FrontMission::advance) {
+                if (fleet_contact && order.assigned_reserves.empty()) continue;
+                const auto opponent = visible[order.target] && site.unit ? site.force_country() : site.country;
+                if (!opponent || !countries_hostile(board, country, *opponent) || !countries_hostile(board, ally, *opponent)) continue;
+                int mass = 0, corps = 0;
+                bool reserve_present = false;
+                // At sea an escort's duel creates no territorial foothold. A reported fleet
+                // concentration must still be able to intercept before the contact moves.
+                const auto committed = [&] {
+                    return fleet_contact ? (corps >= 2 && reserve_present && mass >= 160)
+                                         : (mass >= 160 || (reserve_present && mass >= 40));
+                };
+                for (int tile : allied_forces) {
+                    if (board.grid.distance(tile, order.target) > 7) continue;
+                    const auto& cell = board.tiles[tile];
+                    if (!cell.unit || cell.force_country() != ally) continue;
+                    const auto& unit = *cell.unit;
+                    const auto category = defs.armies.at(unit.definition_index).category;
+                    if (category == ArmyCategory::fort || unit.transported || (category == ArmyCategory::navy) != naval) continue;
+                    const bool assigned = unit.identity && std::find(order.assigned_reserves.begin(),
+                        order.assigned_reserves.end(), unit.identity) != order.assigned_reserves.end();
+                    if ((!assigned && resolve_unit_sector(board, tile, unit) != sector) ||
+                        routes.route(tile, order.target).turns > (fleet_contact ? 1 : 3)) continue;
+                    corps = std::min(2, corps + 1);
+                    mass = std::min(200, mass + std::clamp(unit.strength, 0, 200));
+                    reserve_present = reserve_present || assigned;
+                    if (committed()) break;
+                }
+                if (!committed()) continue;
+                urgency = (fleet_contact ? 14 : 28) + std::min(12, mass / 15);
+            } else if (order.mission == FrontMission::defend) {
+                if (site.country != ally || !site.construction || site.construction->type == 4 ||
+                    (site.construction->capital_id < 0 && !site.objective && site.construction->level < 3)) continue;
+                int threat = 0;
+                for (const auto& front : enemies) for (const auto& enemy : front) {
+                    const int distance = board.grid.distance(enemy.tile, order.target);
+                    if (!enemy.directly_visible || !visible[enemy.tile] || distance > 3 || enemy.category == ArmyCategory::fort) continue;
+                    const auto foe = board.tiles[enemy.tile].force_country();
+                    if (foe && countries_hostile(board, ally, *foe)) {
+                        threat = std::max(threat, std::clamp(enemy.strength, 0, 1000) / std::max(1, distance));
+                    }
+                }
+                const int guard = visible[order.target] && site.unit ? std::clamp(site.unit->strength, 0, 1000) : 0;
+                if (threat < std::max(20, guard / 2)) continue;
+                urgency = 60 + std::min(35, threat / 3);
+            } else continue;
+
+            int best_sector = -1, best_eta = 4, nearest = 99;
+            const OwnUnitEntity* responder = nullptr;
+            for (const auto& sec : sectors) {
+                if (sec.summary.player_owned) continue;
+                for (const auto& unit : own[static_cast<std::size_t>(sec.summary.sector)]) {
+                    const int distance = board.grid.distance(unit.tile, order.target);
+                    if (unit.category == ArmyCategory::fort || (unit.category == ArmyCategory::navy) != naval ||
+                        unit.transported || distance > 8) continue;
+                    const int eta = routes.route(unit.tile, order.target).turns;
+                    if (eta <= (fleet_contact ? 1 : 3) && std::tie(eta, distance) < std::tie(best_eta, nearest)) {
+                        best_eta = eta;
+                        nearest = distance;
+                        best_sector = sec.summary.sector;
+                        responder = &unit;
+                    }
+                }
+            }
+            if (!responder) continue;
+            const int value = urgency * std::clamp(aid, 0, 200) * (100 + trust / 2) / (10000 + 2000 * (best_eta - 1));
+            auto& goal = sectors[static_cast<std::size_t>(best_sector)].coalition;
+            if (value > goal.value) {
+                goal = {order.target, order.mission, value, responder->identity, std::clamp(responder->strength, 0, 200), naval};
+            }
+        }
+    }
+}
+
 std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, const CombatDefinitions& defs,
                                                const BattleRulesContext& battle, int country,
                                                const std::vector<ReserveUnit>& reserve_pool,
@@ -326,7 +422,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             if (!visible[tile]) {
                 // Public static settlement geography may be targeted across operational depth without reading `cell.unit`;
                 // unknown enemy garrison carries a non-zero epistemic prior (V3.2 L250).
-                if (!defs.ai_ablation.legacy_eval(country) && cell.country == id && cell.construction &&
+                if (!defs.ai_ablation.legacy_eval(country) && cell.construction && cell.country == id &&
                     cell.construction->type != 4 && geo_sector >= 0 && geo_sector < sector_count) {
                     const int prior = epistemic_unobserved_site_threat(cell);
                     hostile_targets.push_back(HostileTarget{tile, geo_sector, site_importance(cell), prior});
@@ -685,6 +781,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
     }
 
     const auto own_formations = formation_tiles(board, country);
+    collect_coalition_objectives(board, defs, country, battle.round, visible, routes, sec_own_units, sec_enemies, sectors);
     // Compute connected dry-land components once (O(|V|)) so un-embarked ground formations (!transported, which
     // cannot enter terrain_id == 1 sea hexes per movement.cpp) never target unreachable cross-sea objectives.
     std::vector<int> land_comp(board.tiles.size(), -1);
@@ -789,6 +886,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                 if (board.grid.distance(foe.tile, tgt.tile) <= 3) ++local_foes;
             }
             int score = 12 * std::min(local_allies, 6) - 5 * std::min(min_d, 40) - 7 * std::min(local_foes, 6);
+            if (sec.coalition.target == tgt.tile && sec.coalition.mission == FrontMission::advance) score += sec.coalition.value;
             if (tgt.unobserved_prior > 0) {
                 score -= std::min(28, tgt.unobserved_prior / 5);
             }
@@ -866,6 +964,9 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         } else if (endangered || (sec.summary.own_units == 0 && sec.best_defend_city >= 0)) {
             sec.summary.suggested_mission = FrontMission::defend;
             sec.summary.target_tile = sec.best_defend_city;
+        } else if (sec.coalition.target >= 0 && sec.coalition.mission == FrontMission::defend) {
+            sec.summary.suggested_mission = FrontMission::defend;
+            sec.summary.target_tile = sec.coalition.target;
         } else if (shortage && sec.best_attack_target < 0 && sec.best_defend_city >= 0) {
             sec.summary.suggested_mission = FrontMission::regroup;
             sec.summary.target_tile = sec.best_defend_city;
@@ -886,7 +987,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             if (sec.summary.own_units > sec.summary.enemy_units) urgency += 15;
             urgency += sec.summary.player_advance_pressure;
         }
-        sec.summary.urgency = urgency;
+        sec.summary.urgency = urgency + (sec.coalition.target == sec.summary.target_tile ? sec.coalition.value / 2 : 0);
     }
 
     // Keep only sectors where the nation actually holds forces, sites, supply links, or player authority.
@@ -1197,6 +1298,28 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     };
 
     std::vector<JointCandidate> candidates;
+    // Reserve dispatch order, review bookkeeping, and proposed spending floors do
+    // not create another operational choice for the same corps and objective.
+    using MissionSignature = std::tuple<int, FrontMission, int, std::vector<std::uint64_t>>;
+    std::set<std::vector<MissionSignature>> root_plans;
+    auto distinct_plan = [&](const JointCandidate& candidate) {
+        std::vector<MissionSignature> signature;
+        signature.reserve(candidate.directives.size());
+        for (const auto& d : candidate.directives) {
+            auto& entry = signature.emplace_back(d.sector, d.mission, d.target, d.assigned_reserves);
+            std::sort(std::get<3>(entry).begin(), std::get<3>(entry).end());
+        }
+        std::sort(signature.begin(), signature.end());
+        return root_plans.insert(std::move(signature)).second;
+    };
+    const bool distinct_search = board.city_industry && !defs.ai_ablation.ismcts_disabled(country) &&
+                                 !defs.ai_ablation.legacy_eval(country) && !defs.ai_ablation.ply1_only(country);
+    auto add_candidate = [&](JointCandidate&& plan) {
+        if (distinct_search && !distinct_plan(plan)) return false;
+        plan.id = static_cast<int>(candidates.size());
+        candidates.push_back(std::move(plan));
+        return true;
+    };
     // COA 0: Concentrate primary urgent theater (multiple reserves if available) while holding secondary.
     {
         JointCandidate c;
@@ -1218,7 +1341,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             c.directives.push_back(make_directive(sec, miss, tgt, std::max(10, 60 - 15 * static_cast<int>(i)),
                                                   capped_floor(board, country, sec.summary.sector, avail, 40, 15), {}));
         }
-        candidates.push_back(std::move(c));
+        add_candidate(std::move(c));
     }
 
     // COA 1: Multi-theater parallel allocation (distribute distinct reserves across top-2 theaters;
@@ -1267,7 +1390,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             const auto [miss, tgt] = local_initiative_or_hold(ai_sectors[i], committed);
             c.directives.push_back(make_directive(ai_sectors[i], miss, tgt, 35, ResourceAmounts{}, {}));
         }
-        candidates.push_back(std::move(c));
+        add_candidate(std::move(c));
     }
 
     // COA 2: Flank diversion / push attacking theater nearest strategic reward while holding primary defendable city.
@@ -1291,7 +1414,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             const auto [miss, tgt] = local_initiative_or_hold(ai_sectors[i], committed);
             c.directives.push_back(make_directive(ai_sectors[i], miss, tgt, 30, ResourceAmounts{}, {}));
         }
-        candidates.push_back(std::move(c));
+        add_candidate(std::move(c));
     }
 
     // COA 3: Supply & rear consolidation (protect capitals, preserve treasury, keep offshore naval engagements).
@@ -1323,7 +1446,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                 sec, miss, tgt, std::max(10, 85 - 20 * static_cast<int>(i)),
                 capped_floor(board, country, sec.summary.sector, avail, 30, 10), std::move(res)));
         }
-        candidates.push_back(std::move(c));
+        add_candidate(std::move(c));
     }
 
     // COA 4: Operational reserve retention across multi-theater states (commit up to N-1 reserves, keeping 1 for Ply 3 counteraction).
@@ -1362,7 +1485,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             c.directives.push_back(make_directive(sec, miss, tgt, std::max(20, 65 - 12 * static_cast<int>(i)),
                                                   capped_floor(board, country, sec.summary.sector, avail, 40, 15), {}));
         }
-        candidates.push_back(std::move(c));
+        add_candidate(std::move(c));
     }
 
     // COA 5: Preserve still-live existing directives if prior plan exists; replace completed (`!hostile`) targets
@@ -1416,7 +1539,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                 c.directives.push_back(make_directive(sec, sec.summary.suggested_mission, tgt, 35, ResourceAmounts{}, {}));
             }
         }
-        candidates.push_back(std::move(c));
+        add_candidate(std::move(c));
     }
 
     // Vary a concrete objective while retaining other theaters' commitments.
@@ -1443,8 +1566,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             selected->assigned_reserves = std::move(actors);
             variation.id = static_cast<int>(candidates.size());
             variation.label = "observed_objective_" + std::to_string(tile);
-            candidates.push_back(std::move(variation));
-            break;
+            if (add_candidate(std::move(variation))) break;
         }
     }
 
@@ -1496,7 +1618,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             const auto [miss, tgt] = local_initiative_or_hold(ai_sectors[i], committed);
             c.directives.push_back(make_directive(ai_sectors[i], miss, tgt, 35, ResourceAmounts{}, {}));
         }
-        candidates.push_back(std::move(c));
+        add_candidate(std::move(c));
     }
 
     // COA Doctrine (Bounded-Floor Historical Dice Survival, V3.2 §5.2-5.3):
@@ -1541,7 +1663,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                         sec, miss, tgt, std::max(15, 72 - 14 * static_cast<int>(i)),
                         capped_floor(board, country, sec.summary.sector, avail, 45, 16), {}));
                 }
-                candidates.push_back(std::move(c));
+                add_candidate(std::move(c));
             }
         }
     }
@@ -1567,7 +1689,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             c.directives.push_back(make_directive(sec, miss, tgt, std::max(15, 65 - 15 * static_cast<int>(i)),
                                                   capped_floor(board, country, sec.summary.sector, avail, 35, 12), {}));
         }
-        candidates.push_back(std::move(c));
+        add_candidate(std::move(c));
     }
 
     const size_t canonical_count = candidates.size();
@@ -1579,7 +1701,8 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             std::vector<std::pair<FrontMission, int>> choices;
             for (auto choice : {std::pair{sec.summary.suggested_mission, sec.summary.target_tile}, fallback_hold(sec),
                                 std::pair{FrontMission::advance, sec.best_attack_target},
-                                std::pair{FrontMission::restore_supply, sec.interrupted_link_tile}}) {
+                                std::pair{FrontMission::restore_supply, sec.interrupted_link_tile},
+                                std::pair{sec.coalition.mission, sec.coalition.target}}) {
                 if (choice.second >= 0 && std::find(choices.begin(), choices.end(), choice) == choices.end())
                     choices.push_back(choice);
             }
@@ -1607,10 +1730,10 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                     c.directives[i] = make_directive(sector, mission, target, 40,
                         capped_floor(board, country, sector.summary.sector, funds, 35, 12), {});
                 }
-                const bool duplicate = std::any_of(candidates.begin(), candidates.end(), [&](const JointCandidate& existing) {
-                    return existing.directives == c.directives;
-                });
-                if (!duplicate) candidates.push_back(std::move(c));
+                if (distinct_search || std::none_of(candidates.begin(), candidates.end(),
+                    [&](const JointCandidate& existing) { return existing.directives == c.directives; })) {
+                    add_candidate(std::move(c));
+                }
             }
         }
     }

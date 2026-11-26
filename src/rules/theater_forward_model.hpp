@@ -24,6 +24,8 @@ struct SimSubFront {
 };
 
 struct AbstractSectorState {
+    CoalitionObjective coalition{};
+    int coalition_reserve_strength = 0;
     const SectorCommanderInfluence *commander =
         nullptr; // Borrowed from the immutable sector input throughout this search.
     int lead_enemy_strength = 0;

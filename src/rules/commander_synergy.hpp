@@ -22,6 +22,7 @@ struct SectorCommanderInfluence {
 // Resolves explicit override traits on a commander or deterministically derives them from ability/skill profile.
 [[nodiscard]] CommanderTraits resolve_commander_traits(const CombatDefinitions& defs,
                                                        const CommanderSnapshot& commander);
+[[nodiscard]] int commander_experience_stability(const CommanderSnapshot& commander) noexcept;
 
 // Computes distinct non-merged commander influences for a nation's sector.
 [[nodiscard]] SectorCommanderInfluence evaluate_sector_commander_synergy(const CombatSnapshot& board,

@@ -1,9 +1,12 @@
 #include "theater_belief_fixture.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/field_supply.hpp"
+#include "rules/ai_allegiance.hpp"
 
 #include <cmath>
 #include <iostream>
+#include <set>
+#include <tuple>
 
 namespace {
 using namespace ew4;
@@ -217,6 +220,16 @@ void test_ismcts_budget_scaling_and_zero_rng_pollution(const CombatDefinitions &
                    trace.expanded_nodes > prev_expanded && trace.max_search_depth >= (budget >= 64 ? 4 : 3),
                "real visited and distinct expanded nodes and depth must scale");
         if (budget >= 96) {
+            using Assignment = std::tuple<int, FrontMission, int, std::set<std::uint64_t>>;
+            std::set<std::set<Assignment>> plans;
+            for (const auto& candidate : trace.candidates) {
+                std::set<Assignment> signature;
+                for (const auto& d : candidate.directives) {
+                    signature.emplace(d.sector, d.mission, d.target,
+                                      std::set<std::uint64_t>(d.assigned_reserves.begin(), d.assigned_reserves.end()));
+                }
+                expect(plans.insert(signature).second, "Two root plans issue the same operational assignments");
+            }
             expect(std::any_of(trace.candidates.begin(), trace.candidates.end(),
                                [](const JointCandidate &c) {
                                    return c.label.starts_with("joint_missions_") && c.feasible && c.nodes_evaluated > 1;
@@ -232,6 +245,106 @@ void test_ismcts_budget_scaling_and_zero_rng_pollution(const CombatDefinitions &
         prev_expanded = trace.expanded_nodes;
     }
 }
+
+void test_coalition_orders(const CombatDefinitions& defs) {
+    auto game = two_fronts();
+    auto& board = game.position;
+    auto& ally = board.countries.emplace(2, CombatCountrySnapshot{1, true, 0.0f}).first->second;
+    ally.resources = {300, 100, 500};
+    const auto allied_corps = place_unit(game, 2, 52, 0, 130, 1);
+    place_city(game, 2, 51, 0, 3, 2, 1);
+    place_unit(game, 1, 53, 0, 110, 1);
+    const auto choose = [&] { return evaluate_theater_joint_tree(board, defs, game.battle, 0); };
+    auto sends = [](const JointDecisionTrace& trace, FrontMission mission, int target) {
+        expect(trace.chosen() != nullptr, "Partner needs executable orders");
+        return std::any_of(trace.chosen()->directives.begin(), trace.chosen()->directives.end(),
+            [&](const auto& d) { return d.sector == 1 && d.mission == mission && d.target == target &&
+                                        !d.assigned_reserves.empty(); });
+    };
+    const auto base = choose();
+    expect(!sends(base, FrontMission::advance, 54) && !sends(base, FrontMission::defend, 51),
+           "Organic forces alone must leave a competing front for this counterfactual");
+    TheaterDirective signal;
+    signal.sector = 1;
+    signal.target = 54;
+    signal.mission = FrontMission::advance;
+    signal.reviewed_round = signal.committed_round = game.battle.round;
+    signal.assigned_reserves = {allied_corps};
+    ally.theater_directives[1] = signal;
+    expect(sends(choose(), FrontMission::advance, 54), "Allied offensive commitment must draw a real partner reserve");
+    auto& order = ally.theater_directives.at(1);
+    order.mission = FrontMission::defend;
+    order.target = 51;
+    const auto relief = choose();
+    expect(sends(relief, FrontMission::defend, 51), "A besieged allied capital must draw reachable relief");
+    auto committed = board;
+    commit_theater_joint_candidate(committed, defs, game.battle, 0, relief);
+    const auto& dispatch = committed.countries.at(0).theater_directives.at(1);
+    expect(dispatch.target == 51 && !dispatch.assigned_reserves.empty() && committed.tiles[51].country == 2,
+           "Committing relief must dispatch the partner's own corps to the allied city");
+
+    const auto same_search = [](const JointDecisionTrace& a, const JointDecisionTrace& b) {
+        return a.info_set_hash == b.info_set_hash && a.candidates == b.candidates &&
+               a.chosen_candidate_id == b.chosen_candidate_id && a.nodes_evaluated == b.nodes_evaluated;
+    };
+    order.reviewed_round = game.battle.round - 2;
+    expect(same_search(base, choose()), "An expired report must not draw relief");
+    for (const auto status : {DiplomaticStatus::neutral, DiplomaticStatus::war}) {
+        board.diplomacy[make_diplomatic_key(0, 2)].status = status;
+        ally.theater_directives.clear();
+        const auto unshared = choose();
+        ally.theater_directives[1] = signal;
+        expect(same_search(unshared, choose()), "Non-allied surge leaked into partner search");
+        ally.theater_directives[1].mission = FrontMission::defend;
+        ally.theater_directives[1].target = 51;
+        expect(same_search(unshared, choose()), "Non-allied defense leaked into partner search");
+    }
+}
+
+void test_shared_naval_objective(const CombatDefinitions& defs) {
+    auto game = two_fronts();
+    auto& board = game.position;
+    auto& partner = board.countries.emplace(2, CombatCountrySnapshot{1, true, 0.0f}).first->second;
+    partner.resources = {300, 100, 500};
+    for (int tile = 48; tile <= 55; ++tile) {
+        board.tiles[tile].terrain_id = 1;
+        board.tiles[tile + board.grid.width].terrain_id = 1;
+    }
+    board.tiles[48].construction->type = 3;
+    board.tiles[54].construction.reset();
+    const auto own_ship = place_unit(game, 0, 50, 3, 130, 1);
+    const auto allied_ship = place_unit(game, 2, 52, 3, 130, 1);
+    place_unit(game, 1, 54, 3, 110, 1);
+    const auto choose = [&] { return evaluate_theater_joint_tree(board, defs, game.battle, 0); };
+    const auto base = choose();
+    auto& order = partner.theater_directives[1];
+    order.sector = 1;
+    order.target = 54;
+    order.mission = FrontMission::advance;
+    order.reviewed_round = order.committed_round = game.battle.round;
+    order.assigned_reserves = {allied_ship};
+    expect(choose().candidates == base.candidates, "A lone escort's duel must not call in a coalition surge");
+    place_unit(game, 2, 53, 3, 110, 1);
+    order.assigned_reserves.clear();
+    const auto uncommitted = choose();
+    order.assigned_reserves = {allied_ship};
+    const auto shared = choose();
+    expect(shared.chosen() && uncommitted.chosen() && shared.chosen()->base_score > uncommitted.chosen()->base_score &&
+           std::any_of(shared.chosen()->directives.begin(), shared.chosen()->directives.end(), [&](const auto& d) {
+               return d.mission == FrontMission::advance && d.target == 54 &&
+                      std::find(d.assigned_reserves.begin(), d.assigned_reserves.end(), own_ship) != d.assigned_reserves.end();
+           }), "A shared visible naval objective must gain forward value backed by the partner's actual ship");
+
+    order.target = 0;
+    board.tiles[0].terrain_id = 1;
+    expect(!compute_theater_visibility(board, defs, 0)[0], "The second naval objective must be unobserved");
+    const auto empty = choose();
+    place_unit(game, 1, 0, 3, 160, 0);
+    const auto concealed = choose();
+    expect(empty.candidates == concealed.candidates && empty.info_set_hash == concealed.info_set_hash &&
+           empty.chosen_candidate_id == concealed.chosen_candidate_id,
+           "An allied order must not reveal an unseen ship or its open-water ownership marker");
+}
 } // namespace
 
 int main() {
@@ -241,6 +354,8 @@ int main() {
         test_player_feint_and_recon_re_pivot(defs);
         test_supply_cut_and_flank_seam_counterplay(defs);
         test_ismcts_budget_scaling_and_zero_rng_pollution(defs);
+        test_coalition_orders(defs);
+        test_shared_naval_objective(defs);
         return 0;
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
