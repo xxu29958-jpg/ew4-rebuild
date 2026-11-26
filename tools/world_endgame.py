@@ -737,15 +737,21 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
                         seat_tactical_counts[tclass] += 1
                     if tclass == "fighting_withdrawal":
                         withdraw_total += 1
-                        if flags & ADVERSE_CONTEXT_TOKENS:
+                        if ("obs_low_hp" in flags or "obs_outnumbered" in flags) or (
+                            not any(tok.startswith("obs_") for tok in flags) and (flags & ADVERSE_CONTEXT_TOKENS)
+                        ):
                             withdraw_adverse += 1
                     elif tclass == "siege_breach":
                         siege_total += 1
-                        if flags & FORTIFIED_CONTEXT_TOKENS:
+                        if ("obs_fortified_site" in flags) or (
+                            not any(tok.startswith("obs_") for tok in flags) and (flags & FORTIFIED_CONTEXT_TOKENS)
+                        ):
                             siege_fortified += 1
                     elif tclass == "encirclement_flank":
                         encirc_total += 1
-                        if flags & EXPOSED_CONTEXT_TOKENS:
+                        if ("obs_geometric_pincer" in flags) or (
+                            not any(tok.startswith("obs_") for tok in flags) and (flags & EXPOSED_CONTEXT_TOKENS)
+                        ):
                             encirc_exposed += 1
             else:
                 if norm_kind in LEGACY_COARSE_KIND_SET and not is_stationary_move:

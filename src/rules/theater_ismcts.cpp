@@ -490,7 +490,7 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
         const int canonical = static_cast<int>(
             std::count_if(legal.begin(), legal.end(), [&](int i) { return static_cast<size_t>(i) < canonical_count; }));
         auto transitions = config;
-        transitions.max_node_budget = std::numeric_limits<int>::max();
+        transitions.max_node_budget = budget;
         int iterations = 0;
         while (trace.nodes_evaluated < budget && iterations < 512) {
             auto det = sample_belief_determinization(board, belief, observed, iterations);
@@ -501,27 +501,29 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
             auto &c = candidates[i];
             roots[i] = root;
             std::array<int, 4> path{root};
-            int depth = 1, generated = 0;
+            int depth = 1;
+            int eval_cursor = trace.nodes_evaluated + 1; // +1 for Ply-1 forward simulation below
             std::vector<std::string> notes;
             auto [after, base] = simulate_friendly_action_on_world(board, defs, round, country, visible, det, reserves,
                                                                    by_id, routes, config, c, notes);
             int value = base;
-            const int remaining = budget - trace.nodes_evaluated;
-            auto reactions = enumerate_and_simulate_opponent_reactions(board, defs, country, routes, after, base,
-                                                                       nation, transitions, generated);
-            if (!reactions.empty() && remaining >= 2) {
+            auto reactions = eval_cursor < budget
+                                 ? enumerate_and_simulate_opponent_reactions(board, defs, country, routes, after, base,
+                                                                             nation, transitions, eval_cursor)
+                                 : std::vector<SimulatedReaction>{};
+            if (!reactions.empty()) {
                 const auto [r, child] = select_child(
                     arena, root, static_cast<int>(reactions.size()),
                     [&](int j) { return reaction_key(reactions[j].response); }, false);
                 path[depth++] = child;
                 auto &rx = reactions[r];
                 std::vector<CounteractionOutcome> options;
-                simulate_best_friendly_counteraction(board, defs, country, routes, rx, nation, transitions, generated,
+                simulate_best_friendly_counteraction(board, defs, country, routes, rx, nation, transitions, eval_cursor,
                                                      &options);
                 std::stable_sort(options.begin(), options.end(), [](const auto &a, const auto &b) {
                     return a.post_counter_eval > b.post_counter_eval;
                 });
-                const auto [reply, grandchild] = remaining == 2
+                const auto [reply, grandchild] = options.empty()
                                                      ? std::pair{0, -1}
                                                      : select_child(
                                                            arena, child, static_cast<int>(options.size()),
@@ -529,10 +531,10 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
                 if (grandchild >= 0) path[depth++] = grandchild;
                 const auto &counter = options[reply];
                 value = std::min(base, counter.post_counter_eval);
-                if (config.max_node_budget >= 64 && remaining >= 4) {
+                if (config.max_node_budget >= 64 && eval_cursor < budget && grandchild >= 0) {
                     auto next = enumerate_and_simulate_opponent_reactions(board, defs, country, routes, counter.world,
                                                                           counter.post_counter_eval, nation,
-                                                                          transitions, generated);
+                                                                          transitions, eval_cursor);
                     if (!next.empty()) {
                         const auto [follow, leaf] = select_child(
                             arena, grandchild, static_cast<int>(next.size()),
@@ -577,11 +579,12 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
                 backpropagate(node, value, samples);
             }
             backpropagate(arena.front(), value, samples);
+            const int spent = std::max(1, eval_cursor - trace.nodes_evaluated);
             trace.max_search_depth = std::max(trace.max_search_depth, depth);
-            trace.nodes_evaluated += depth;
-            c.nodes_evaluated += depth;
+            trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
+            c.nodes_evaluated += spent;
             ++iterations;
-            if (budget - trace.nodes_evaluated < 3) break;
+            if (budget - trace.nodes_evaluated < 2) break;
         }
         trace.expanded_nodes = static_cast<int>(arena.size()) - 1;
         trace.determinizations_used = std::max(1, iterations);

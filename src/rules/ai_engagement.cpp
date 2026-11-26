@@ -190,7 +190,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         const bool small_synthetic = position.countries.size() <= 2;
         for (const auto& [cid, nat] : position.countries) {
             (void)nat;
-            if (cid != country && (small_synthetic || !country_is_defeated(position, cid)) &&
+            if (cid != country && (small_synthetic || !country_is_defeated_unchecked(position, cid)) &&
                 countries_hostile(position, country, cid)) {
                 has_active_war = true;
                 break;
@@ -200,9 +200,16 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     const bool active_scout = position.city_industry && has_active_war &&
                               !definitions.ai_ablation.active_recon_disabled(country) &&
                               belief != nullptr && (eligible_cav_scout || eligible_navy_scout);
-    const bool target_is_hostile =
-        directed && order->target >= 0 && order->target < position.grid.tile_count() &&
-        tile_hostile_to(position, country, position.tiles[order->target]);
+    const bool target_is_hostile = [&]() {
+        if (!directed || order->target < 0 || order->target >= position.grid.tile_count()) return false;
+        const auto& tcell = position.tiles[static_cast<std::size_t>(order->target)];
+        const bool tvis = !position.city_industry || vis.empty() ||
+                          (static_cast<std::size_t>(order->target) < vis.size() &&
+                           vis[static_cast<std::size_t>(order->target)] > 0);
+        if (tvis) return tile_hostile_to(position, country, tcell);
+        return (tcell.terrain_id != 1 || tcell.construction.has_value()) && tcell.country.has_value() &&
+               countries_hostile(position, country, *tcell.country);
+    }();
     const bool target_is_threatened =
         directed && order->target >= 0 && order->target < position.grid.tile_count() &&
         position.tiles[order->target].country == country &&

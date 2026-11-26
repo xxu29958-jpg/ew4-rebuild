@@ -499,7 +499,9 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
                     prev_own_dist = std::min(prev_own_dist, board.grid.distance(prev_tile, a));
                 }
                 const bool moved_away = min_own_dist > prev_own_dist;
-                const bool heavy_attrition = u.strength * 4 <= prev_strength * 3 && min_own_dist >= prev_own_dist;
+                const bool heavy_attrition =
+                    static_cast<std::int64_t>(u.strength) * 4 <= static_cast<std::int64_t>(prev_strength) * 3 &&
+                    min_own_dist >= prev_own_dist;
                 if (moved_away || heavy_attrition) acc.retreat_str += s_hp;
                 acc.growth_delta += static_cast<double>(u.strength - prev_strength);
                 acc.growth_denom += static_cast<double>(u.strength + prev_strength);
@@ -569,7 +571,9 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
             int prev_dist = 999;
             for (int a : anchors) prev_dist = std::min(prev_dist, board.grid.distance(vc.contact.prev_tile, a));
             if (min_own_dist > prev_dist ||
-                (vc.contact.strength * 4 <= vc.contact.prev_strength * 3 && min_own_dist >= prev_dist)) {
+                (static_cast<std::int64_t>(vc.contact.strength) * 4 <=
+                     static_cast<std::int64_t>(vc.contact.prev_strength) * 3 &&
+                 min_own_dist >= prev_dist)) {
                 acc.retreat_str += w;
             }
         }

@@ -756,6 +756,106 @@ void test_v26_v31_save_roundtrip_and_doctrine_overrides(const CombatDefinitions&
            "Styled joint tree evaluation must succeed cleanly");
 }
 
+void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
+    // 1. P1-1: Hidden enemy fortification on an invisible tile MUST NOT alter strategy scores or orders.
+    {
+        auto a = make_grid_state(24, 6, {26, 44});
+        place_city(a, 0, 26, 0, 3, 0, 0);
+        place_city(a, 1, 44, 0, 3, 1, 0);
+        place_unit(a, 0, 27, 0, 120, 0);
+        // Tile 42 is hostile land well outside sight of country 0 (distance 15 > sight 4).
+        a.position.tiles[42].country = 1;
+        a.position.countries.at(1).territory_order.push_back(42);
+        auto b = a;
+        b.position.tiles[42].installation = 1;
+        b.position.tiles[42].installation_durability = 100;
+        const auto vis_a = compute_theater_visibility(a.position, defs, 0);
+        expect(vis_a[42] == 0, "tile 42 must be hidden in fog");
+        PlatformRandom ra(1805), rb(1805);
+        const AiSearchBounds bounds{0, 0, 24, 6};
+        const AiStrategyContext sctx{0, 0, 0, true};
+        const auto cand_a = query_ai_strategic_candidates(a.position, defs, 0, 27, bounds, sctx, ra, vis_a, nullptr);
+        const auto cand_b = query_ai_strategic_candidates(b.position, defs, 0, 27, bounds, sctx, rb, vis_a, nullptr);
+        expect(cand_a.size() == cand_b.size(), "hidden fort must not change candidate count");
+        for (std::size_t i = 0; i < cand_a.size(); ++i) {
+            expect(cand_a[i].score == cand_b[i].score && cand_a[i].first == cand_b[i].first,
+                   "hidden enemy fortification leaked into query_ai_strategic_candidates score");
+        }
+    }
+
+    // 2. P1-4: Under city_industry, tactical planning MUST NOT advance saved gameplay PlatformRandom.
+    {
+        auto g = make_grid_state(24, 6, {26, 44});
+        place_city(g, 0, 26, 0, 3, 0, 0);
+        place_city(g, 1, 44, 0, 3, 1, 0);
+        place_unit(g, 0, 27, 0, 120, 0);
+        place_unit(g, 1, 30, 0, 110, 0);
+        const auto saved_platform = g.platform_random.state();
+        const AiSearchBounds bounds{0, 0, 24, 6};
+        (void)plan_ai_action(g.position, defs, g.battle, 0, bounds, g.platform_random, AiPolicy::enhanced);
+        expect(g.platform_random.state() == saved_platform,
+               "city_industry tactical planning must not mutate saved gameplay PlatformRandom");
+    }
+
+    // 3. P2-6: High prev_strength (800,000,000) must not overflow signed 32-bit arithmetic in belief update.
+    {
+        auto g = make_grid_state(24, 6, {26, 44});
+        place_city(g, 0, 26, 0, 3, 0, 0);
+        place_city(g, 1, 44, 0, 3, 1, 0);
+        place_unit(g, 0, 27, 0, 120, 0);
+        place_unit(g, 1, 29, 0, 100, 0);
+        const auto fid = g.position.tiles[29].unit->identity;
+        g.battle.round = 5;
+        g.position.countries.at(0).observed_contacts[fid] =
+            TheaterContact{1, 29, 100, 4, 0, 8, false, 29, 800000000, 3};
+        const auto vis = compute_theater_visibility(g.position, defs, 0);
+        const auto b = build_theater_belief_state(g.position, defs, g.battle, 0, vis);
+        const int p_ret = b.sector_beliefs[0].posture.prob_permille[static_cast<int>(EnemyPosture::withdrawal)];
+        expect(p_ret >= 0 && p_ret <= 1000,
+               "64-bit widened prev_strength comparison must remain bounded and well-defined");
+    }
+
+    // 4. P1-3: Large-map (>4096 tiles) PerTurnVisibilityBeliefCache MUST invalidate when prev_tile changes.
+    {
+        constexpr int W = 96;
+        constexpr int H = 48; // 4608 tiles > 4096 large-map threshold!
+        auto base = make_grid_state(W, H, {10 + 10 * W, 30 + 10 * W});
+        base.battle.round = 6;
+        place_city(base, 0, 10 + 10 * W, 0, 3, 0, 0);
+        place_city(base, 1, 30 + 10 * W, 0, 3, 1, 0);
+        place_unit(base, 0, 12 + 10 * W, 1, 160, 0); // Cavalry scout
+        // Place visible enemy at (14,10): distance 4 from city (10,10), inside sight!
+        const int foe_tile = 14 + 10 * W;
+        const auto fid = place_unit(base, 1, foe_tile, 0, 150, 0);
+        base.position.countries.at(0).observed_contacts[fid] =
+            TheaterContact{1, foe_tile, 150, 6, 0, 6, false, 18 + 10 * W, 150, 5}; // advancing toward own city
+
+        auto mutated = base;
+        mutated.position.countries.at(0).observed_contacts[fid].prev_tile = 11 + 10 * W; // retreating away!
+
+        // Warm thread_local cache in plan_ai_action on `base`, then immediately plan on `mutated`.
+        const AiSearchBounds bounds{0, 0, W, H};
+        PlatformRandom r1(1805), r2(1805), r3(1805);
+        (void)plan_ai_action(base.position, defs, base.battle, 0, bounds, r1, AiPolicy::enhanced);
+        const auto warm_plan = plan_ai_action(mutated.position, defs, mutated.battle, 0, bounds, r2, AiPolicy::enhanced);
+        // Cold call after flushing with different round ensures fresh cache build on `mutated`.
+        auto flush_state = base;
+        flush_state.battle.round = 99;
+        (void)plan_ai_action(flush_state.position, defs, flush_state.battle, 0, bounds, r3, AiPolicy::enhanced);
+        PlatformRandom r4(1805);
+        const auto cold_plan = plan_ai_action(mutated.position, defs, mutated.battle, 0, bounds, r4, AiPolicy::enhanced);
+        expect(warm_plan == cold_plan,
+               "Large-map warm cache plan must match cold plan identically after prev_tile mutation");
+        // Also verify belief state itself distinguishes advancing vs retreating prev_tile cleanly.
+        const auto vis = compute_theater_visibility(base.position, defs, 0);
+        const auto b_adv = build_theater_belief_state(base.position, defs, base.battle, 0, vis);
+        const auto b_ret = build_theater_belief_state(mutated.position, defs, mutated.battle, 0, vis);
+        expect(b_ret.sector_beliefs[0].posture.prob_permille[static_cast<int>(EnemyPosture::withdrawal)] >
+                   b_adv.sector_beliefs[0].posture.prob_permille[static_cast<int>(EnemyPosture::withdrawal)],
+               "prev_tile retreat vs advance must shift DBN withdrawal posterior");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -779,7 +879,8 @@ int main() {
         run("test_theater_symmetry_zero_ai_cheat", test_theater_symmetry_zero_ai_cheat);
         run("test_portugal_single_port_emergency_food_purchase", test_portugal_single_port_emergency_food_purchase);
         run("test_v26_v31_save_roundtrip_and_doctrine_overrides", test_v26_v31_save_roundtrip_and_doctrine_overrides);
-        std::cout << "All 11 theater belief, SO-ISMCTS, active recon, symmetry & v26 tests passed.\n";
+        run("test_wave6_hardening_invariants", test_wave6_hardening_invariants);
+        std::cout << "All 12 theater belief, SO-ISMCTS, active recon, symmetry, v26 & wave6 tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

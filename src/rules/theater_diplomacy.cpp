@@ -3,6 +3,7 @@
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_execution.hpp"
 #include "rules/attack_targets.hpp"
+#include "rules/battle_outcome.hpp"
 #include "rules/commander_synergy.hpp"
 #include "rules/theater_joint_tree.hpp"
 
@@ -208,8 +209,9 @@ std::map<int, CountryPowerSummary> summarize_world_powers(const CombatSnapshot& 
     const auto obs_it = board.countries.find(observer_country);
     std::map<int, CountryPowerSummary> stats;
     for (const auto& [id, nation] : board.countries) {
+        (void)nation;
         auto& st = stats[id];
-        if (nation.territory_order.empty()) continue;
+        if (country_is_defeated_unchecked(board, id)) continue;
         const bool full_intel =
             !board.city_industry || id == observer_country || countries_allied(board, observer_country, id);
         for (int tile : territory_and_posts(board, id)) {
@@ -240,7 +242,8 @@ std::map<int, CountryPowerSummary> summarize_world_powers(const CombatSnapshot& 
             }
         }
         for (const auto& [other_id, other] : board.countries) {
-            if (other_id == id || other.territory_order.empty()) continue;
+            (void)other;
+            if (other_id == id || country_is_defeated_unchecked(board, other_id)) continue;
             if (countries_hostile(board, id, other_id)) ++st.active_wars;
         }
     }
@@ -400,7 +403,8 @@ bool apply_diplomatic_change(CombatSnapshot& board, const CombatDefinitions& def
         // opportunistic aggression against `b` erodes trust with `b`'s active allies (`c`), deterring unchecked predation.
         if (old_status != DiplomaticStatus::war && reason == "autonomous_war_declaration") {
             for (const auto& [cid, cnation] : board.countries) {
-                if (cid == a || cid == b || cnation.territory_order.empty()) continue;
+                (void)cnation;
+                if (cid == a || cid == b || country_is_defeated_unchecked(board, cid)) continue;
                 if (countries_allied(board, cid, b) && !countries_allied(board, cid, a)) {
                     auto& third_rel = board.diplomacy[make_diplomatic_key(a, cid)];
                     third_rel.trust = std::clamp(third_rel.trust - 16, -100, 100);
@@ -520,8 +524,8 @@ bool grant_diplomatic_aid(CombatSnapshot& board, int donor, int recipient, Resou
 void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& defs, const BattleRulesContext& battle,
                                 int country, StrategyRandom* rng, AiExecutionState* ai) {
     if (!uses_theater_diplomacy(board) || !board.countries.contains(country)) return;
+    if (country_is_defeated_unchecked(board, country)) return;
     const auto& nation = board.countries.at(country);
-    if (nation.territory_order.empty()) return;
 
     // 1. Expire completed truces and expired subsidy pledges cleanly.
     std::vector<std::pair<DiplomaticPairKey, int>> to_neutralize;
@@ -641,7 +645,7 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
         std::vector<StrategyRandom::BoundedFloorOption> ally_options;
         std::map<int, ResourceAmounts> offers;
         for (const auto& [other_id, other] : board.countries) {
-            if (other_id == country || other.territory_order.empty()) continue;
+            if (other_id == country || country_is_defeated_unchecked(board, other_id)) continue;
             if (!countries_allied(board, country, other_id)) continue;
             const auto key = make_diplomatic_key(country, other_id);
             const auto rel_it = board.diplomacy.find(key);
@@ -663,7 +667,8 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
             // Require at least one shared active war enemy so support serves real coalition strategy.
             bool shared_war = false;
             for (const auto& [foe_id, foe] : board.countries) {
-                if (foe.territory_order.empty()) continue;
+                (void)foe;
+                if (country_is_defeated_unchecked(board, foe_id)) continue;
                 if (countries_hostile(board, country, foe_id) && countries_hostile(board, other_id, foe_id)) {
                     shared_war = true;
                     break;
@@ -698,7 +703,8 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
 
     auto shares_active_war_enemy = [&](int other_id) {
         for (const auto& [foe_id, foe] : board.countries) {
-            if (foe.territory_order.empty()) continue;
+            (void)foe;
+            if (country_is_defeated_unchecked(board, foe_id)) continue;
             if (countries_hostile(board, country, foe_id) && countries_hostile(board, other_id, foe_id)) {
                 return true;
             }
@@ -709,7 +715,8 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
     bool has_neutral_neighbor_14 = false;
     if (regional_unification_break && !peaceful_endgame) {
         for (const auto& [other_id, other] : board.countries) {
-            if (other_id == country || other.territory_order.empty()) continue;
+            (void)other;
+            if (other_id == country || country_is_defeated_unchecked(board, other_id)) continue;
             const auto& other_stats = power_stats.at(other_id);
             if (other_stats.cities <= 0) continue;
             const auto rel_it = board.diplomacy.find(make_diplomatic_key(country, other_id));
@@ -735,7 +742,7 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
     int next_code = 1;
 
     for (const auto& [other_id, other] : board.countries) {
-        if (other_id == country || other.territory_order.empty()) continue;
+        if (other_id == country || country_is_defeated_unchecked(board, other_id)) continue;
         const auto& other_stats = power_stats.at(other_id);
         const int city_dist = min_city_distance(board, self_stats, other_stats);
         const auto key = make_diplomatic_key(country, other_id);

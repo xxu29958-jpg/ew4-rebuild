@@ -65,6 +65,25 @@ void populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDef
     sec.subfront_visible_enemy_ids = std::move(res.visible_enemy_ids);
 
     // Align sector directive anchor & rearward depth fallback to primary_subfront!
+    // When a large multi-subfront theater (e.g. Rhine-Danube + Southern France) has an undefended minor rear
+    // subfront facing a secondary threat while the main army (>= 2x own strength) is on an active offensive
+    // and no national capital is endangered, keep the sector primary axis on the main offensive force rather
+    // than pulling the entire theater's main army off its front.
+    if (sec.summary.subfront_count == 2) {
+        int pri_idx = sec.summary.primary_subfront;
+        const int alt_idx = 1 - pri_idx;
+        const auto& sf_pri = sec.summary.subfronts[static_cast<std::size_t>(pri_idx)];
+        const auto& sf_alt = sec.summary.subfronts[static_cast<std::size_t>(alt_idx)];
+        const bool pri_is_capital =
+            sf_pri.best_defend_city >= 0 && board.tiles[sf_pri.best_defend_city].construction &&
+            board.tiles[sf_pri.best_defend_city].construction->capital_id >= 0;
+        if (sf_pri.suggested_mission == FrontMission::defend && !pri_is_capital &&
+            sf_pri.own_units == 0 && sf_alt.suggested_mission == FrontMission::advance &&
+            sf_alt.target_tile >= 0 && sf_alt.own_units >= 4 && sf_alt.own_strength >= 600) {
+            pri_idx = alt_idx;
+            sec.summary.primary_subfront = pri_idx;
+        }
+    }
     const auto& pri = sec.summary.subfronts[static_cast<std::size_t>(sec.summary.primary_subfront)];
     if (sec.summary.subfront_count == 2) {
         sec.summary.suggested_mission = pri.suggested_mission;
@@ -425,6 +444,68 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         }
     }
 
+    // In `city_industry` theater mode, physical consignments are empty and field supply is implicit.
+    // When a friendly formation is isolated (`turns_isolated > 0`) or cut off from its nearest friendly
+    // supply hub, nominate the visible hostile corridor tile severing that link for `restore_supply`.
+    if (board.city_industry && !own_cities.empty()) {
+        for (int s = 0; s < sector_count; ++s) {
+            auto& sec = sectors[static_cast<std::size_t>(s)];
+            if (sec.has_interrupted_link) continue;
+            // Find highest-strength isolated (or freshly severed) own land unit in this sector.
+            int iso_tile = -1;
+            int iso_strength = 0;
+            for (const auto& ou : sec_own_units[static_cast<std::size_t>(s)]) {
+                if (ou.category == ArmyCategory::navy || ou.category == ArmyCategory::fort || ou.transported) continue;
+                if (ou.isolated && ou.strength > iso_strength) {
+                    iso_strength = ou.strength;
+                    iso_tile = ou.tile;
+                }
+            }
+            if (iso_tile < 0) continue;
+            // Nearest friendly supply hub (prefer same sector, fallback to any friendly supply city).
+            int depot_tile = -1;
+            int best_depot_d = 999;
+            for (const auto& city : own_cities) {
+                const auto& ccell = board.tiles[static_cast<std::size_t>(city.tile)];
+                if (ccell.industry_disrupted || !ccell.construction || ccell.construction->type == 4) continue;
+                const int d = board.grid.distance(iso_tile, city.tile);
+                const int eff_d = (city.sector == s ? d : d + 4);
+                if (eff_d < best_depot_d && d > 0) {
+                    best_depot_d = eff_d;
+                    depot_tile = city.tile;
+                }
+            }
+            if (depot_tile < 0) continue;
+            const int direct_d = board.grid.distance(iso_tile, depot_tile);
+            int best_cut = -1;
+            int best_cut_score = std::numeric_limits<int>::min();
+            for (const auto& foe : enemies) {
+                if (!foe.directly_observed || foe.category == ArmyCategory::navy) continue;
+                if (static_cast<std::size_t>(foe.tile) >= visible.size() || visible[static_cast<std::size_t>(foe.tile)] == 0) {
+                    continue;
+                }
+                const int d_iso = board.grid.distance(iso_tile, foe.tile);
+                const int d_dep = board.grid.distance(foe.tile, depot_tile);
+                if (d_iso <= 8 && d_iso + d_dep <= direct_d + 2) {
+                    const int score = 40 - 4 * (d_iso + d_dep - direct_d) - 2 * d_iso +
+                                      (board.tiles[static_cast<std::size_t>(foe.tile)].country &&
+                                               countries_hostile(board, country,
+                                                                 *board.tiles[static_cast<std::size_t>(foe.tile)].country)
+                                           ? 15
+                                           : 0);
+                    if (score > best_cut_score) {
+                        best_cut_score = score;
+                        best_cut = foe.tile;
+                    }
+                }
+            }
+            if (best_cut >= 0) {
+                sec.has_interrupted_link = true;
+                sec.interrupted_link_tile = best_cut;
+            }
+        }
+    }
+
     // Track genuine local enemy pressure around friendly cities (matching local distance<=3
     // and weighing allied coalition units nearby so strongly screened allies stay on offense).
     for (auto& city : own_cities) {
@@ -617,6 +698,10 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                     const int stall_threshold = std::clamp(3 + min_d / 2, 4, 9);
                     if (!actively_closing && elapsed >= stall_threshold) {
                         score -= 14 * std::min(12, elapsed - stall_threshold + 1);
+                    } else if (elapsed >= 0 && elapsed < stall_threshold) {
+                        // Active target commitment hysteresis: sustain momentum on the chosen axis until
+                        // capture or culminating stall rather than thrashing between distant sub-fronts.
+                        score += 18;
                     }
                 }
             }

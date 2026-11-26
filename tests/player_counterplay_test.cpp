@@ -115,25 +115,32 @@ void test_player_feint_and_recon_re_pivot(const CombatDefinitions &defs) {
 void test_supply_cut_and_flank_seam_counterplay(const CombatDefinitions &defs) {
     auto game = two_fronts();
     auto &board = game.position;
-    const auto id = board.tiles[47].unit->identity;
-    for (int tile = 42; tile <= 46; ++tile) {
-        board.tiles[tile].country = 0;
-        board.countries.at(0).territory_order.push_back(tile);
+    // Production `city_industry` mode forbids physical consignments (`save_validation.cpp:70-72`);
+    // supply is implicit via `settle_theater_support`. Place a friendly supply depot at tile 42
+    // feeding unit 47 through the single-hex corridor 43..46 (disrupting city 48 and blocking flanks).
+    expect(board.consignments.empty(), "city_industry mode must keep consignments empty");
+    board.tiles[48].industry_disrupted = true;
+    place_city(game, 0, 42, 0, 3, 1, 0);
+    for (int tile = 43; tile <= 46; ++tile) {
+        if (!board.tiles[tile].country) {
+            board.tiles[tile].country = 0;
+            board.countries.at(0).territory_order.push_back(tile);
+        }
     }
-    board.consignments.push_back({0, 41, 47, id, OrdnanceId::rifled_carbine, {41, 42, 43, 44, 45, 46, 47}});
-    board.tiles[16].active = false;
-    board.tiles[72].active = false;
-    auto uncut = board;
-    settle_field_supply(uncut, defs, 0, game.battle.round);
-    expect(!uncut.consignments.empty() && uncut.consignments.front().tile != 41, "intact convoy should advance");
+    for (int tile : {15, 16, 17, 71, 72, 73}) board.tiles[tile].active = false;
+    settle_theater_support(board, defs, 0);
+    expect(board.tiles[47].unit->turns_isolated == 0 && board.tiles[47].unit->supply_cost >= 0,
+           "intact implicit supply corridor must supply unit 47");
     const auto before = evaluate_theater_joint_tree(board, defs, game.battle, 0);
+    // Player captures corridor choke tile 44, severing implicit field supply to unit 47.
     board.tiles[44].country = 1;
     std::erase(board.countries.at(0).territory_order, 44);
     board.countries.at(1).territory_order.push_back(44);
     place_unit(game, 1, 44, 0, 110, 1);
-    settle_field_supply(board, defs, 0, game.battle.round);
-    expect(!board.consignments.empty() && board.consignments.front().waiting_for_route,
-           "player interdiction must break the actual route");
+    settle_theater_support(board, defs, 0);
+    expect(board.tiles[47].unit->turns_isolated > 0 && board.tiles[47].unit->supply_cost < 0,
+           "player occupation of tile 44 must sever implicit supply");
+    expect(board.consignments.empty(), "implicit supply cut must remain legal with zero consignments");
     const auto after = apply_theater_joint_plan(board, defs, game.battle, 0);
     const auto &d = board.countries.at(0).theater_directives.at(1);
     expect(before.chosen() != nullptr, "intact corridor needs executable orders");
@@ -142,7 +149,7 @@ void test_supply_cut_and_flank_seam_counterplay(const CombatDefinitions &defs) {
         std::none_of(old.begin(), old.end(), [](const auto &a) { return a.mission == FrontMission::restore_supply; }),
         "intact corridor should not trigger restoration");
     expect(d.mission == FrontMission::restore_supply && d.target == 44 && !d.assigned_reserves.empty(),
-           "broken route must receive an actual reserve and restoration order");
+           "implicit supply cut must receive an actual reserve and restoration order targeting tile 44");
     expect(after.chosen()->nodes_evaluated > 1, "supply cut should be searched");
 }
 

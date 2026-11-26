@@ -257,9 +257,12 @@ void compute_subfront_terrain_geometry(const CombatSnapshot& board, const Combat
             const auto [cur, depth] = bfs[head];
             const int cur_foe_d = board.grid.distance(cur, foe_ref);
             const auto& ccell = board.tiles[static_cast<std::size_t>(cur)];
+            const bool cur_vis =
+                visible.empty() ||
+                (static_cast<std::size_t>(cur) < visible.size() && visible[static_cast<std::size_t>(cur)] > 0);
             const int tile_score =
                 depth * 10 + (ccell.construction && ccell.construction->type != 4 ? 35 : 0) +
-                (ccell.installation && ccell.installation_durability >= 30 ? 12 : 0);
+                (cur_vis && ccell.installation && ccell.installation_durability >= 30 ? 12 : 0);
             if (depth >= 2 && tile_score > deepest_rear_score) {
                 deepest_rear_score = tile_score;
                 deepest_rear_tile = cur;

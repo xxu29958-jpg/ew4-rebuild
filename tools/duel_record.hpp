@@ -449,8 +449,8 @@ inline CommandTelemetry classify_command_telemetry(const rules::CombatSnapshot& 
 
     if (is_card) {
         if (card == 46) {
-            out.tactical_class = "amphibious_landing";
-            out.context_flags = "amphibious|production";
+            out.tactical_class = "macro";
+            out.context_flags = "embark_card|production";
             return out;
         }
         if (card >= 41 && card <= 43) {
@@ -478,7 +478,7 @@ inline CommandTelemetry classify_command_telemetry(const rules::CombatSnapshot& 
             std::int64_t{src_unit->strength} * 100 <= std::int64_t{src_unit->maximum_strength} * 45;
         const bool dst_wounded = dst_unit && dst_unit->strength < dst_unit->maximum_strength;
         const int adj_fr = count_adj_friendlies(target);
-        const bool pincer = has_pincer_at(target, source) || (dst_unit && dst_unit->turns_isolated > 0);
+        const bool geo_pincer = has_pincer_at(target, source) || (dst_unit && dst_unit->turns_isolated > 0);
         const bool amphib_fire =
             (src_unit && src_unit->transported && src_cat != rules::ArmyCategory::navy && st.terrain_id == 1) ||
             (src_cat == rules::ArmyCategory::navy && dt.construction && dt.terrain_id != 1);
@@ -486,26 +486,26 @@ inline CommandTelemetry classify_command_telemetry(const rules::CombatSnapshot& 
             (st.country == country && (st.construction || st.installation)) &&
             count_adj_hostiles(source) >= 1;
 
+        // Independent physical board-state flags (evaluated orthogonally from tactical_class).
         add_flag("combat");
         add_flag("frontline");
-        if (dst_fortified) { add_flag("fortified_target"); add_flag("city_fort"); }
-        if (pincer || adj_fr >= 2) { add_flag("exposed_flank"); add_flag("multi_axis"); }
-        if (src_wounded) { add_flag("adverse_odds"); add_flag("low_hp"); }
+        if (dst_fortified) { add_flag("obs_fortified_site"); add_flag("fortified_target"); add_flag("city_fort"); }
+        if (geo_pincer) { add_flag("obs_geometric_pincer"); add_flag("exposed_flank"); }
+        if (adj_fr >= 2) add_flag("multi_axis");
+        if (src_wounded) { add_flag("obs_low_hp"); add_flag("low_hp"); }
 
         if (amphib_fire) {
             out.tactical_class = "amphibious_landing";
             add_flag("amphibious");
-        } else if (dst_fortified &&
-                   (src_cat == rules::ArmyCategory::artillery || src_cat == rules::ArmyCategory::navy ||
-                    (dst_unit && dst_unit->strength >= 40))) {
+        } else if (src_cat == rules::ArmyCategory::artillery ||
+                   (dst_fortified && (src_cat == rules::ArmyCategory::navy || (dst_unit && dst_unit->strength >= 40)))) {
             out.tactical_class = "siege_breach";
             add_flag("siege_target");
-        } else if (pincer || adj_fr >= 2) {
+        } else if (geo_pincer || adj_fr >= 2) {
             out.tactical_class = "encirclement_flank";
             add_flag("flank");
         } else if (own_city_defense && src_cat != rules::ArmyCategory::cavalry) {
             out.tactical_class = "fortified_defense";
-            add_flag("fortified_target");
         } else if (dst_wounded || raw_kind == "10" || raw_kind == "steady_attack" || adj_fr >= 1) {
             out.tactical_class = "focus_fire";
             add_flag("focus_fire");
@@ -531,55 +531,62 @@ inline CommandTelemetry classify_command_telemetry(const rules::CombatSnapshot& 
         const int danger_before = count_adj_hostiles(source);
         const int danger_after = count_adj_hostiles(target);
         const bool src_wounded = src_unit &&
-            std::int64_t{src_unit->strength} * 100 <= std::int64_t{src_unit->maximum_strength} * 45;
+            std::int64_t{src_unit->strength} * 100 <= std::int64_t{src_unit->maximum_strength} * 50;
+        int adj_hostile_strength = 0;
+        for (int nb : pos.grid.neighbors(source)) {
+            if (!valid_tile(nb)) continue;
+            const auto& nt = pos.tiles[static_cast<std::size_t>(nb)];
+            if (nt.unit && rules::tile_hostile_to(pos, country, nt)) adj_hostile_strength += nt.unit->strength;
+        }
+        const bool src_outnumbered = src_unit && adj_hostile_strength > src_unit->strength;
         const bool hostile_capture = dt.country && rules::countries_hostile(pos, country, *dt.country) &&
                                      (dt.construction || dt.objective == 1);
-        const bool amphib_move = src_unit && src_cat != rules::ArmyCategory::navy &&
-                                 (st.terrain_id == 1 || dt.terrain_id == 1);
+        const bool dst_fortified = (dt.construction && dt.construction->type != 4) || dt.installation.has_value();
+        const bool disembark_land = src_unit && src_cat != rules::ArmyCategory::navy &&
+                                    st.terrain_id == 1 && dt.terrain_id != 1;
+        const bool sea_embark_or_transit = src_unit && src_cat != rules::ArmyCategory::navy &&
+                                           dt.terrain_id == 1;
         const bool own_fort_dest = dt.country == country &&
                                    ((dt.construction && dt.construction->type != 4) || dt.installation.has_value());
-        const bool dest_supplied = rules::construction_supply(dt, defs) > 0 || dt.installation.has_value();
 
-        // Check if moving into a flanking/pincer position adjacent to an enemy already engaged by a friendly unit.
-        bool flanking_move = false;
+        // Independent physical board-state flags (orthogonal to tactical_class).
+        bool geo_pincer_move = false;
+        bool multi_unit_contact = false;
         if (danger_after >= 1) {
             for (int nb : pos.grid.neighbors(target)) {
                 if (!valid_tile(nb)) continue;
                 const auto& nt = pos.tiles[static_cast<std::size_t>(nb)];
                 if (nt.unit && rules::tile_hostile_to(pos, country, nt)) {
-                    if (has_pincer_at(nb, target) || count_adj_friendlies(nb, source) >= 1) {
-                        flanking_move = true;
-                        break;
-                    }
+                    if (has_pincer_at(nb, target) || nt.unit->turns_isolated > 0) geo_pincer_move = true;
+                    if (count_adj_friendlies(nb, source) >= 1) multi_unit_contact = true;
                 }
             }
         }
+        if (src_wounded) { add_flag("obs_low_hp"); add_flag("low_hp"); }
+        if (src_outnumbered) { add_flag("obs_outnumbered"); add_flag("outnumbered"); }
+        if (dst_fortified) { add_flag("obs_fortified_site"); add_flag("fortified_target"); }
+        if (geo_pincer_move) { add_flag("obs_geometric_pincer"); add_flag("exposed_flank"); }
+        if (multi_unit_contact) add_flag("multi_axis");
 
-        if (amphib_move) {
+        if (disembark_land) {
             out.tactical_class = "amphibious_landing";
             add_flag("amphibious");
+            add_flag("disembark");
             if (hostile_capture) add_flag("city_capture");
             if (danger_after > 0) add_flag("frontline");
-        } else if ((src_wounded || danger_before >= 2) && danger_after < danger_before &&
-                   (danger_before >= 1 || dest_supplied)) {
+        } else if (danger_before >= 1 && danger_after < danger_before) {
+            // Classified purely by disengagement geometry; suitability checks independent obs_low_hp|obs_outnumbered.
             out.tactical_class = "fighting_withdrawal";
-            add_flag("adverse_odds");
-            if (src_wounded) add_flag("low_hp");
-            if (danger_before >= 2) add_flag("under_pressure");
             add_flag("withdrawal");
         } else if (hostile_capture) {
-            out.tactical_class = dt.construction && dt.construction->type != 4 ? "siege_breach" : "maneuver";
+            out.tactical_class = dst_fortified ? "siege_breach" : "maneuver";
             add_flag("city_capture");
             add_flag("frontline");
-            if (dt.construction && dt.construction->type != 4) add_flag("fortified_target");
-        } else if (flanking_move) {
+        } else if (geo_pincer_move || multi_unit_contact) {
             out.tactical_class = "encirclement_flank";
-            add_flag("exposed_flank");
-            add_flag("multi_axis");
             add_flag("frontline");
         } else if (own_fort_dest && (danger_after >= 1 || danger_before >= 1)) {
             out.tactical_class = "fortified_defense";
-            add_flag("fortified_target");
             add_flag("frontline");
         } else if ((src_cat == rules::ArmyCategory::cavalry || src_cat == rules::ArmyCategory::navy) &&
                    danger_before == 0 && danger_after == 0) {
@@ -587,6 +594,7 @@ inline CommandTelemetry classify_command_telemetry(const rules::CombatSnapshot& 
             add_flag("recon");
         } else {
             out.tactical_class = "maneuver";
+            if (sea_embark_or_transit) add_flag(st.terrain_id != 1 ? "sea_embark" : "sea_transit");
             if (danger_after > 0 || danger_before > 0) add_flag("frontline");
             else add_flag("march");
         }

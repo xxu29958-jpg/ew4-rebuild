@@ -82,6 +82,7 @@ struct BattleRulesContext {
     HegemonyObjectiveState hegemony{};
 };
 bool country_is_defeated(const CombatSnapshot& position, std::int32_t country);
+bool country_is_defeated_unchecked(const CombatSnapshot& position, std::int32_t country);
 struct BattleStanding {
     int player_group = 0, local_group = 0;
     int human_total = 0, ai_total = 0;

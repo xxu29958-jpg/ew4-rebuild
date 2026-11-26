@@ -43,6 +43,9 @@ int objectives(const CombatSnapshot& position, int country_id) {
     return result;
 }
 }
+bool country_is_defeated_unchecked(const CombatSnapshot& position, int country) {
+    return defeated(position, country);
+}
 bool country_is_defeated(const CombatSnapshot& position, int country) {
     validate_territory_order(position);
     return defeated(position, country);

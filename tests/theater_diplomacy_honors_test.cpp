@@ -360,9 +360,9 @@ void test_commander_changes_applied_orders() {
         expect(first_march(starting, baseline, source) == first &&
                first_march(starting, changed, source) == alternative, message);
     };
-    compare_assignment({2,1,120,180,180,400,220}, [](auto& c){ c.traits->risk_appetite = 2; },
+    compare_assignment({2,1,140,180,180,420,220}, [](auto& c){ c.traits->risk_appetite = 2; },
                        43, 44, 39, "Changing risk alone must alter applied deployment");
-    compare_assignment({2,2,150,180,150,400,220}, [](auto& c){ c.abilities[2] = 5; },
+    compare_assignment({2,2,130,180,150,400,220}, [](auto& c){ c.abilities[2] = 5; },
                        43, 44, 39, "Changing artillery command alone must alter applied deployment");
     compare_assignment({2,1,120,140,120,300,160}, [](auto& c){ c.rank_experience = 2750; },
                        33, 62, 35, "Changing experience alone must alter applied deployment");
@@ -844,21 +844,76 @@ void test_emergent_narrative_v26_merit_promotions_and_lineage() {
     expect(decoded.state == s, "v26 save/load roundtrip must preserve lineage, causal links, and honor sources");
     persistence::validate_game_state(decoded.state, defs);
 }
+
+void test_regional_alliance_keeps_exiled_common_enemy() {
+    // P1-2 (Nov 23 rule): Even when a surviving enemy (`3`, e.g., Korea) has 0 owned tiles
+    // (`territory_order.empty()`) because its formations are stationed abroad as guest forces,
+    // `country_is_defeated(board, 3)` is false — so allies (`1` and `2`) sharing war against `3`
+    // MUST NEVER end their alliance under `regional_unification_break`!
+    const auto defs = make_defs();
+    auto s = make_diplomacy_state();
+    s.battle.round = 40;
+    s.position.countries.at(0).ai_controlled = true;
+    s.position.countries.at(1).ai_controlled = true;
+    s.position.countries.at(2).ai_controlled = true;
+    s.position.countries.at(3).ai_controlled = true;
+    s.position.countries.at(3).survival_mode = 2;
+    s.position.countries.at(3).territory_order.clear();
+
+    // Place cities for countries 0, 1, 2; initialize diplomacy matrix, then exile country 3 onto ally 0's tile.
+    add_city(s, 0, 26, 3);
+    add_city(s, 1, 35, 3);
+    add_city(s, 2, 38, 3);
+    StrategyRandom rng(1805);
+    initialize_theater_diplomacy(s.position, defs, s.battle, rng);
+    s.position.countries.at(3).territory_order.clear();
+    // Give country 1 & 2 units; place country 3's guest formation on tile 27 (owned by country 0).
+    add_unit(s, 0, 27, 0, 140, 0);
+    set_guest_country(s.position, 27, 3);
+    add_unit(s, 1, 35, 0, 160, 1);
+    add_unit(s, 2, 38, 0, 160, 2);
+
+    expect(!country_is_defeated(s.position, 3), "landless country with living guest formation must remain alive");
+
+    // 1 and 2 are allied; both are at war with exiled 3; 0 is neutral to 1 and 2 (and allied to 3).
+    apply_diplomatic_change(s.position, defs, nullptr, 1, 2, DiplomaticStatus::allied, 1, "init");
+    apply_diplomatic_change(s.position, defs, nullptr, 1, 3, DiplomaticStatus::war, 1, "init");
+    apply_diplomatic_change(s.position, defs, nullptr, 2, 3, DiplomaticStatus::war, 1, "init");
+    apply_diplomatic_change(s.position, defs, nullptr, 0, 3, DiplomaticStatus::allied, 1, "init");
+    apply_diplomatic_change(s.position, defs, nullptr, 0, 1, DiplomaticStatus::neutral, 1, "init");
+    apply_diplomatic_change(s.position, defs, nullptr, 0, 2, DiplomaticStatus::neutral, 1, "init");
+
+    for (int r = 40; r <= 44; ++r) {
+        s.battle.round = r;
+        evaluate_theater_diplomacy(s.position, defs, s.battle, 1, &rng, nullptr);
+        evaluate_theater_diplomacy(s.position, defs, s.battle, 2, &rng, nullptr);
+        expect(countries_allied(s.position, 1, 2),
+               "Allies sharing a living landless guest-formation enemy must never break their alliance");
+    }
+}
 } // namespace
 
 int main() {
+    auto run = [](const char* name, auto fn) {
+        try {
+            fn();
+        } catch (const std::exception& e) {
+            throw std::runtime_error(std::string(name) + ": " + e.what());
+        }
+    };
     try {
-        test_strategy_random_isolation_and_bounded_floor();
-        test_atomic_diplomatic_change_and_cache();
-        test_conserved_aid_and_multiround_schedule();
-        test_commander_synergy_attribution();
-        test_commander_changes_applied_orders();
-        test_endgame_alliance_incentives();
-        test_stationing_and_unification();
-        test_reserves_report_actual_departures();
-        test_merit_idempotent_honors_and_v21_save();
-        test_autonomous_ai_diplomacy_and_sovereignty();
-        test_emergent_narrative_v26_merit_promotions_and_lineage();
+        run("test_strategy_random_isolation_and_bounded_floor", test_strategy_random_isolation_and_bounded_floor);
+        run("test_atomic_diplomatic_change_and_cache", test_atomic_diplomatic_change_and_cache);
+        run("test_conserved_aid_and_multiround_schedule", test_conserved_aid_and_multiround_schedule);
+        run("test_commander_synergy_attribution", test_commander_synergy_attribution);
+        run("test_commander_changes_applied_orders", test_commander_changes_applied_orders);
+        run("test_endgame_alliance_incentives", test_endgame_alliance_incentives);
+        run("test_stationing_and_unification", test_stationing_and_unification);
+        run("test_reserves_report_actual_departures", test_reserves_report_actual_departures);
+        run("test_merit_idempotent_honors_and_v21_save", test_merit_idempotent_honors_and_v21_save);
+        run("test_autonomous_ai_diplomacy_and_sovereignty", test_autonomous_ai_diplomacy_and_sovereignty);
+        run("test_emergent_narrative_v26_merit_promotions_and_lineage", test_emergent_narrative_v26_merit_promotions_and_lineage);
+        run("test_regional_alliance_keeps_exiled_common_enemy", test_regional_alliance_keeps_exiled_common_enemy);
         std::cout << "theater-diplomacy-honors: all cases passed\n";
         return 0;
     } catch (const std::exception& e) {

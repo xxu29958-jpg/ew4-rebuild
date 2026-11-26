@@ -836,10 +836,13 @@ void test_scsa_equal_strength_geographic_and_depth_distinguishability(const Comb
     const auto feat2 = build_subfront_combat_features(sf2, FrontMission::advance, 0, 0, 1, false, 0, 1, 0, 0);
     const auto pred1 = default_calibrated_combat_model().predict_all(feat1);
     const auto pred2 = default_calibrated_combat_model().predict_all(feat2);
-    expect(pred2.p_siege_capture > pred1.p_siege_capture + 0.03f,
+    expect(pred2.p_siege_capture > pred1.p_siege_capture + 0.15f,
            "Calibrated Bayesian model must forecast strictly higher siege capture prob on open/artillery Sector 2");
-    expect(pred1.friendly_attrition_mean > pred2.friendly_attrition_mean,
-           "Calibrated Bayesian model must forecast higher friendly attrition assaulting choked Lv4 fort Sector 1");
+    expect(pred2.enemy_attrition_mean > pred1.enemy_attrition_mean + 0.08f,
+           "Calibrated Bayesian model must forecast strictly higher enemy attrition on combined-arms/artillery Sector 2");
+    expect((pred2.enemy_attrition_mean - pred2.friendly_attrition_mean) >
+               (pred1.enemy_attrition_mean - pred1.friendly_attrition_mean) + 0.08f,
+           "Calibrated Bayesian model must forecast strictly superior net combat exchange on open/artillery Sector 2 vs choked Lv4 fort Sector 1");
 
     // Verify the chosen COA routes the sole central reserve strictly to breakthrough Sector 2 while holding Sector 1.
     FrontMission s1_mission = FrontMission::regroup;

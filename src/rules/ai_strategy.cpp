@@ -195,7 +195,7 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
         bool has_active_war = false;
         for (const auto& [cid, nat] : board.countries) {
             (void)nat;
-            if (cid != country && !country_is_defeated(board, cid) && countries_hostile(board, country, cid)) {
+            if (cid != country && !country_is_defeated_unchecked(board, cid) && countries_hostile(board, country, cid)) {
                 has_active_war = true;
                 break;
             }
@@ -377,10 +377,12 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
                     eff_str = ai_effective_strength(raw_tile, definitions);
                     target_navy = has_unit && ev.category == ArmyCategory::navy;
                 } else {
-                    // STRICT FOG BOUNDARY: NEVER read raw_tile.unit or raw_tile.guest_country!
+                    // STRICT FOG BOUNDARY: NEVER read raw_tile.unit, guest_country, or hidden installation!
                     CombatTileSnapshot unitless = raw_tile;
                     unitless.unit.reset();
                     unitless.guest_country.reset();
+                    unitless.installation.reset();
+                    unitless.installation_durability = 0;
                     value = ai_tile_value(unitless);
                     has_unit = ev.has_hostile_unit && ev.owner == country_id;
                     if (!navy && value <= 44 && !has_unit) continue;
@@ -431,13 +433,17 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
                     if (id == source) continue;
                     const auto& border_tile = position.tiles.at(static_cast<std::size_t>(id));
                     if (border_tile.country != country_id) continue;
-                    if (border_tile.terrain_id == 1 && !border_tile.construction &&
-                        !is_tile_directly_visible(position, vis, id)) {
+                    const bool border_visible = is_tile_directly_visible(position, vis, id);
+                    if (border_tile.terrain_id == 1 && !border_tile.construction && !border_visible) {
                         continue;
                     }
                     CombatTileSnapshot unitless = border_tile;
                     unitless.unit.reset();
                     unitless.guest_country.reset();
+                    if (!border_visible) {
+                        unitless.installation.reset();
+                        unitless.installation_durability = 0;
+                    }
                     const int recon_score =
                         ai_tile_value(unitless) / 2 + 30 - std::min(25, position.grid.distance(source, id));
                     if (recon_score > best_score) {

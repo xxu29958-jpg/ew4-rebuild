@@ -1195,8 +1195,9 @@ final class BattleAtlas {
             }
             int forceCid = BattlefieldArt.forceCountry(lead);
             if (targetTile < 0) {
+                int unitCmdSector = lead.length > 39 ? lead[39] : -1;
                 Integer fallbackSec = regionKeyToSector.get(f.optString("theatre", ""));
-                targetTile = resolveLiveDirectiveTarget(forceCid, lead[0],
+                targetTile = resolveLiveDirectiveTarget(forceCid, lead[0], unitCmdSector,
                         fallbackSec != null ? fallbackSec.intValue() : -1, allRegions, liveCountryTargets);
             }
 
@@ -1235,7 +1236,8 @@ final class BattleAtlas {
             int side = strategicSide(t, true);
             if (side > 2) continue;
             int forceCid = BattlefieldArt.forceCountry(t);
-            int targetTile = resolveLiveDirectiveTarget(forceCid, t[0], -1, allRegions, liveCountryTargets);
+            int unitCmdSector = t.length > 39 ? t[39] : -1;
+            int targetTile = resolveLiveDirectiveTarget(forceCid, t[0], unitCmdSector, -1, allRegions, liveCountryTargets);
             String corpsTitle = cmdName + (t[1] == 1 ? "分舰队" : "纵队");
             regionCorps.add(new LiveCorps(corpsTitle, t[0], lx, ly, side,
                     1, Math.max(1, t[5]), targetTile, t[1] == 1, false));
@@ -1287,17 +1289,29 @@ final class BattleAtlas {
         return dc * dc + dr * dr;
     }
 
-    private int resolveLiveDirectiveTarget(int countryId, int leadTile, int fallbackSector,
+    private int resolveLiveDirectiveTarget(int countryId, int leadTile, int commandSector, int fallbackSector,
                                            JSONArray allRegions,
                                            HashMap<Integer, ArrayList<int[]>> liveCountryTargets) {
         ArrayList<int[]> directives = liveCountryTargets.get(countryId);
         if (directives == null || directives.isEmpty()) return -1;
         if (directives.size() == 1) return directives.get(0)[1];
 
-        int leadSector = inferTileSector(leadTile, allRegions);
         int bestTarget = -1;
         int bestDist2 = Integer.MAX_VALUE;
-        if (leadSector >= 0) {
+        if (commandSector >= 0) {
+            for (int[] dir : directives) {
+                if (dir[0] == commandSector) {
+                    int d2 = leadTile >= 0 ? tileGridDist2(leadTile, dir[1]) : 0;
+                    if (d2 < bestDist2) {
+                        bestDist2 = d2;
+                        bestTarget = dir[1];
+                    }
+                }
+            }
+            if (bestTarget >= 0) return bestTarget;
+        }
+        int leadSector = inferTileSector(leadTile, allRegions);
+        if (leadSector >= 0 && leadSector != commandSector) {
             for (int[] dir : directives) {
                 if (dir[0] == leadSector) {
                     int d2 = leadTile >= 0 ? tileGridDist2(leadTile, dir[1]) : 0;
@@ -1309,7 +1323,7 @@ final class BattleAtlas {
             }
             if (bestTarget >= 0) return bestTarget;
         }
-        if (fallbackSector >= 0 && fallbackSector != leadSector) {
+        if (fallbackSector >= 0 && fallbackSector != commandSector && fallbackSector != leadSector) {
             for (int[] dir : directives) {
                 if (dir[0] == fallbackSector) {
                     int d2 = leadTile >= 0 ? tileGridDist2(leadTile, dir[1]) : 0;

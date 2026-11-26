@@ -1518,8 +1518,7 @@ int main(int argc, char **argv) {
 
                     int siege_cap = -1;
                     if (sm.target_tile >= 0 && sm.target_tile < end_pos.grid.tile_count() &&
-                        (sm.target_was_hostile_city || sm.target_was_hostile_unit) &&
-                        (sm.mission == FrontMission::advance || sm.target_was_hostile_city)) {
+                        sm.target_was_hostile_city) {
                         const auto& tc = end_pos.tiles[static_cast<std::size_t>(sm.target_tile)];
                         const bool friendly_now =
                             tc.country.has_value() &&
