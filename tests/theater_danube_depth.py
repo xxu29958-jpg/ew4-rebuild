@@ -57,10 +57,9 @@ next
 frame third 7448 6806
 next
 frame innsbruck 7448 6806
-frame opponent 7663 6806
-move 7448 7447
-attack 7447 7663
-frame counter 7663 6806
+frame opponent 7447 6806
+attack 7448 7447
+frame counter 7447 6806
 """, start)
     reserve = scene("reserve", """
 move 6797 7014

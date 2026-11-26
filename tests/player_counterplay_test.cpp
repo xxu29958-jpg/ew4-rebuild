@@ -220,8 +220,8 @@ void test_ismcts_budget_scaling_and_zero_rng_pollution(const CombatDefinitions &
                    trace.expanded_nodes > prev_expanded && trace.max_search_depth >= (budget >= 64 ? 4 : 3),
                "real visited and distinct expanded nodes and depth must scale");
         if (budget >= 96) {
-            using Commitment =
-                std::tuple<int, FrontMission, int, int, int, int, int, int, std::vector<std::uint64_t>>;
+            using Commitment = std::tuple<int, FrontMission, int, int, int, int, int, int, int, int,
+                                          std::vector<std::uint64_t>, std::map<std::uint64_t, int>>;
             std::set<std::vector<Commitment>> plans;
             for (const auto& candidate : trace.candidates) {
                 std::vector<Commitment> signature;
@@ -229,11 +229,12 @@ void test_ismcts_budget_scaling_and_zero_rng_pollution(const CombatDefinitions &
                 for (const auto& d : candidate.directives) {
                     signature.emplace_back(d.sector, d.mission, d.target, d.priority,
                                            d.budget_floor.money, d.budget_floor.industry, d.budget_floor.food,
-                                           d.lead_commander_id, d.assigned_reserves);
+                                           d.committed_round, d.reviewed_round, d.lead_commander_id,
+                                           d.assigned_reserves, d.reserve_departures);
                 }
                 std::sort(signature.begin(), signature.end());
                 expect(plans.insert(std::move(signature)).second,
-                       "Two root plans issue the exact same operational and fiscal commitments");
+                       "Two root plans issue the exact same TheaterDirective commitments");
             }
             expect(std::any_of(trace.candidates.begin(), trace.candidates.end(),
                                [](const JointCandidate &c) {

@@ -71,10 +71,10 @@ int default_max_range(ArmyCategory cat) {
 
 int estimate_effective_strength(const CombatDefinitions& defs, int strength, ArmyCategory cat, int terrain_id) {
     if (strength <= 0) return 0;
-    if (cat == ArmyCategory::navy) return static_cast<int>(static_cast<float>(strength) * 0.5f);
+    if (cat == ArmyCategory::navy) return static_cast<int>(static_cast<double>(strength) * 0.5);
     if (const auto it = defs.terrain_type_by_id.find(terrain_id);
         it != defs.terrain_type_by_id.end() && it->second == 1) {
-        return static_cast<int>(static_cast<float>(strength) * 0.6f);
+        return static_cast<int>(static_cast<double>(strength) * 0.6);
     }
     return strength;
 }
@@ -1292,9 +1292,14 @@ EpistemicTileView query_epistemic_tile(const CombatSnapshot& board,
         for (const auto& [cid, last] : nat_it->second.observed_contacts) {
             (void)cid;
             if (last.last_tile != tile || !countries_hostile(board, country, last.owner)) continue;
-            const int age = current_round > 0 ? std::clamp(current_round - last.seen_round, 1, 4) : 1;
-            const int est = std::max(1, static_cast<int>(std::lround(static_cast<double>(last.strength) * gentle_age_decay(age))));
-            total_str += est;
+            const int age = current_round > 0
+                ? static_cast<int>(std::clamp<std::int64_t>(static_cast<std::int64_t>(current_round) - last.seen_round, 1, 4))
+                : 1;
+            const double est_d = static_cast<double>(last.strength) * gentle_age_decay(age);
+            const int est = est_d >= static_cast<double>(std::numeric_limits<int>::max())
+                ? std::numeric_limits<int>::max()
+                : std::max(1, static_cast<int>(std::llround(std::max(0.0, est_d))));
+            total_str = sat_add_int(total_str, est);
             if (est >= best_str) {
                 best_str = est;
                 view.owner = last.owner;

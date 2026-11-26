@@ -39,6 +39,11 @@ using EnemyUnitEntity = ScsaEnemyUnit;
 using FriendlyCityEntity = ScsaFriendlyCity;
 using ScoredTargetEntity = ScsaTargetSite;
 
+int sat_add_int(int a, std::int64_t b) noexcept {
+    const std::int64_t sum = static_cast<std::int64_t>(a) + b;
+    return static_cast<int>(std::clamp<std::int64_t>(sum, 0, std::numeric_limits<int>::max()));
+}
+
 void populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDefinitions& defs,
                                     const BattleRulesContext& battle, int country,
                                     const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
@@ -443,14 +448,16 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                     auto& sec = sectors[geo_sector];
                     ++sec.summary.enemy_units;
                     ++sec.summary.observed_enemy_units;
-                    sec.summary.enemy_threat += cell.unit->strength;
-                    sec.observed_enemy_strength += cell.unit->strength;
+                    sec.summary.enemy_threat = sat_add_int(sec.summary.enemy_threat, cell.unit->strength);
+                    sec.observed_enemy_strength = sat_add_int(sec.observed_enemy_strength, cell.unit->strength);
                     sec_enemies[static_cast<std::size_t>(geo_sector)].push_back(EnemyUnitEntity{
                         tile, geo_sector, cell.unit->identity, cell.unit->strength, cell.unit->maximum_strength, cat,
                         true});
                     if (cat != ArmyCategory::fort) {
                         const bool is_navy_only = cat == ArmyCategory::navy && !cell.unit->transported;
-                        if (!is_navy_only) sec.land_enemy_strength += cell.unit->strength;
+                        if (!is_navy_only) {
+                            sec.land_enemy_strength = sat_add_int(sec.land_enemy_strength, cell.unit->strength);
+                        }
                         if (cell.unit->identity != 0) {
                             sec.visible_enemies.push_back(SectorActor{
                                 cell.unit->identity, tile, cell.unit->strength, std::max(1, army.movement),
@@ -479,7 +486,10 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         if (vc.map_sector < 0 || vc.map_sector >= sector_count || vc.map_tile < 0 || vc.present_prob_permille < 150) {
             continue;
         }
-        const int est_str = std::max(1, (vc.discounted_strength * vc.present_prob_permille) / 1000);
+        const std::int64_t est_raw =
+            (static_cast<std::int64_t>(vc.discounted_strength) * static_cast<std::int64_t>(vc.present_prob_permille)) /
+            1000LL;
+        const int est_str = static_cast<int>(std::clamp<std::int64_t>(est_raw, 1, std::numeric_limits<int>::max()));
         sec_enemies[static_cast<std::size_t>(vc.map_sector)].push_back(EnemyUnitEntity{
             vc.map_tile, vc.map_sector, vc.identity, est_str, std::max(est_str, vc.raw_strength),
             vc.inferred_category, false});
@@ -489,7 +499,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         if (sb.sector < 0 || sb.sector >= sector_count) continue;
         auto& sec = sectors[sb.sector];
         sec.summary.estimated_enemy_threat = sb.expected_hidden_strength;
-        sec.summary.enemy_threat += sb.expected_hidden_strength;
+        sec.summary.enemy_threat = sat_add_int(sec.summary.enemy_threat, sb.expected_hidden_strength);
         sec.hidden_stddev = sb.stddev_hidden_strength;
         sec.unobserved_site_strength = sb.unobserved_site_strength;
         sec.recon_uncertainty = sb.recon_uncertainty;
@@ -524,9 +534,14 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         } else if (sec.summary.enemy_threat <= 0) {
             sec.summary.intel_confidence = 45;
         } else {
-            const int hidden_mass = sec.summary.estimated_enemy_threat + sec.unobserved_site_strength / 2;
-            const int total_mass = std::max(1, sec.summary.enemy_threat + sec.unobserved_site_strength / 2);
-            sec.summary.intel_confidence = std::clamp(100 - (hidden_mass * 60) / total_mass, 35, 100);
+            const std::int64_t hidden_mass =
+                static_cast<std::int64_t>(sec.summary.estimated_enemy_threat) + sec.unobserved_site_strength / 2;
+            const std::int64_t total_mass = std::max<std::int64_t>(
+                1, static_cast<std::int64_t>(sec.observed_enemy_strength) +
+                       static_cast<std::int64_t>(sec.summary.estimated_enemy_threat) +
+                       sec.unobserved_site_strength / 2);
+            sec.summary.intel_confidence =
+                static_cast<int>(std::clamp<std::int64_t>(100 - (hidden_mass * 60LL) / total_mass, 35, 100));
         }
     }
 
@@ -952,11 +967,12 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
 
         const bool endangered =
             sec.best_defend_city >= 0 && sec.max_city_threat > 0 &&
-            (sec.max_city_threat * 2 >= std::max(1, sec.summary.own_strength + sec.allied_nearby_strength / 3) ||
+            (static_cast<std::int64_t>(sec.max_city_threat) * 2 >=
+                 std::max<std::int64_t>(1, static_cast<std::int64_t>(sec.summary.own_strength) + sec.allied_nearby_strength / 3) ||
              (board.tiles[sec.best_defend_city].construction &&
               (board.tiles[sec.best_defend_city].construction->capital_id >= 0 ||
                board.tiles[sec.best_defend_city].objective == 1) &&
-              sec.max_city_threat * 3 >= std::max(1, sec.summary.own_strength)));
+              static_cast<std::int64_t>(sec.max_city_threat) * 3 >= std::max<std::int64_t>(1, sec.summary.own_strength)));
 
         if (sec.has_interrupted_link && sec.summary.own_units > 0) {
             sec.summary.suggested_mission = FrontMission::restore_supply;
@@ -980,7 +996,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
 
         int urgency = 0;
         if (sec.summary.own_units > 0 || sec.summary.enemy_units > 0 || sec.summary.key_city >= 0) {
-            urgency += std::min(90, sec.summary.enemy_threat / 8);
+            urgency += static_cast<int>(std::clamp<std::int64_t>(static_cast<std::int64_t>(sec.summary.enemy_threat) / 8, 0, 90));
             if (endangered) urgency += 65 + sec.defend_value / 2;
             if (sec.summary.suggested_mission == FrontMission::advance) urgency += sec.attack_value / 2;
             if (sec.has_interrupted_link) urgency += 35;
@@ -1298,12 +1314,13 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     };
 
     std::vector<JointCandidate> candidates;
-    // Deduplicate only root candidates whose materialized commitments are operationally and
-    // fiscally identical (sector, mission, target, priority, budget floors, lead commander, and
-    // exact reserve dispatch order), validating feasibility first so an infeasible duplicate can
-    // never shadow a feasible plan.
-    using CommitmentKey =
-        std::tuple<int, FrontMission, int, int, int, int, int, int, std::vector<std::uint64_t>>;
+    // Deduplicate only root candidates whose materialized TheaterDirective vectors are 100%
+    // field-for-field identical (every TheaterDirective member including committed_round,
+    // reviewed_round, priority, budget_floor, lead_commander_id, assigned_reserves, and
+    // reserve_departures), validating feasibility first so an infeasible duplicate can never
+    // shadow a feasible plan.
+    using CommitmentKey = std::tuple<int, FrontMission, int, int, int, int, int, int, int, int,
+                                     std::vector<std::uint64_t>, std::map<std::uint64_t, int>>;
     std::map<std::vector<CommitmentKey>, std::size_t> root_plans;
     auto commitment_signature = [&](const JointCandidate& candidate) {
         std::vector<CommitmentKey> signature;
@@ -1311,7 +1328,8 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         for (const auto& d : candidate.directives) {
             signature.emplace_back(d.sector, d.mission, d.target, d.priority,
                                    d.budget_floor.money, d.budget_floor.industry, d.budget_floor.food,
-                                   d.lead_commander_id, d.assigned_reserves);
+                                   d.committed_round, d.reviewed_round, d.lead_commander_id,
+                                   d.assigned_reserves, d.reserve_departures);
         }
         std::sort(signature.begin(), signature.end());
         return signature;

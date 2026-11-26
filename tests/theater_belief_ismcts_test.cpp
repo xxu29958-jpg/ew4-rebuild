@@ -997,6 +997,23 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
         expect(b_off.tile_beliefs.at(44).expected_strength > 0 &&
                    b_off.sector_beliefs[static_cast<std::size_t>(big.position.geographic_sectors.at(44))].expected_hidden_strength > 0,
                "DBN-disabled stacked contacts must saturate safely without signed wrap");
+
+        // Wave 11 (P2-NEW-1 & P2-NEW-2): Fallback query_epistemic_tile with 2 stacked INT_MAX contacts
+        // and joint-tree sector threat adding visible enemy strength onto saturated hidden strength MUST NOT wrap!
+        big.position.countries.at(0).observed_contacts[1001].strength = std::numeric_limits<int>::max();
+        big.position.countries.at(0).observed_contacts[1002].strength = std::numeric_limits<int>::max();
+        const auto fallback_view = query_epistemic_tile(big.position, defs, 0, vis_b, nullptr, 44, 6);
+        expect(fallback_view.has_hostile_unit && fallback_view.strength == std::numeric_limits<int>::max() &&
+                   fallback_view.effective_strength > 0,
+               "Fallback query_epistemic_tile must saturate stacked max-strength contacts without wrapping");
+        place_unit(big, 1, 28, 0, 90, 0); // visible enemy in sector 0 alongside saturated contacts
+        big.position.countries.at(0).observed_contacts[2001] =
+            TheaterContact{1, 44, std::numeric_limits<int>::max(), 5, 0, 8, false};
+        const auto tr_sat = evaluate_theater_joint_tree(big.position, defs, big.battle, 0);
+        for (const auto& s : tr_sat.summaries) {
+            expect(s.enemy_threat >= 0 && s.urgency >= 0 && s.intel_confidence >= 0 && s.intel_confidence <= 100,
+                   "Joint-tree sector threat, confidence, and urgency must stay non-negative under saturated beliefs");
+        }
     }
 
     // 8. Wave 10 (P2-2): Extreme codec-valid commander abilities (INT_MAX) MUST derive traits without overflow!
