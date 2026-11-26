@@ -72,127 +72,148 @@ std::uint64_t compute_belief_cache_key(const CombatSnapshot& position,
                                        int country,
                                        std::uint64_t vis_key,
                                        const std::vector<int>& visible_tiles) {
+    auto u32 = [](int v) noexcept -> std::uint64_t {
+        return static_cast<std::uint64_t>(static_cast<std::uint32_t>(v));
+    };
     std::uint64_t h = vis_key ^ UINT64_C(0x6a09e667f3bcc908);
-    mix_cache_hash(h, static_cast<std::uint64_t>(battle.round));
+    mix_cache_hash(h, u32(battle.round));
     mix_cache_hash(h, static_cast<std::uint64_t>(battle.command_centers.size()));
     for (int cc : battle.command_centers) {
-        mix_cache_hash(h, static_cast<std::uint64_t>(cc + 1));
+        mix_cache_hash(h, u32(cc));
     }
-    mix_cache_hash(h, (definitions.ai_ablation.dbn_disabled(country) ? 1u : 0u) |
-                      (definitions.ai_ablation.active_recon_disabled(country) ? 2u : 0u));
-    mix_cache_hash(h, (static_cast<std::uint64_t>(position.player_sector + 2) << 8) ^
-                      (position.delegated_turn ? 1u : 0u) ^
-                      (position.dynamic_battlefield ? 2u : 0u));
+    mix_cache_hash(h, (definitions.ai_ablation.dbn_disabled(country) ? 1ULL : 0ULL) |
+                      (definitions.ai_ablation.active_recon_disabled(country) ? 2ULL : 0ULL) |
+                      (position.delegated_turn ? 4ULL : 0ULL) |
+                      (position.dynamic_battlefield ? 8ULL : 0ULL));
+    mix_cache_hash(h, u32(position.player_sector));
 
     // Relevant rule definition fields read by build_theater_belief_state (army categories/movement & terrain costs).
     mix_cache_hash(h, static_cast<std::uint64_t>(definitions.armies.size()));
     for (const auto& army : definitions.armies) {
-        mix_cache_hash(h, (static_cast<std::uint64_t>(static_cast<int>(army.category) + 1) << 16) ^
-                          static_cast<std::uint64_t>(army.movement + 1));
+        mix_cache_hash(h, u32(static_cast<int>(army.category)));
+        mix_cache_hash(h, u32(army.movement));
     }
+    mix_cache_hash(h, static_cast<std::uint64_t>(definitions.terrain_movement.size()));
     for (const auto& [tid, mov] : definitions.terrain_movement) {
-        mix_cache_hash(h, (static_cast<std::uint64_t>(tid + 1) << 16) ^ static_cast<std::uint64_t>(mov + 1));
+        mix_cache_hash(h, u32(tid));
+        mix_cache_hash(h, u32(mov));
     }
 
     // Complete geographic sector map.
     mix_cache_hash(h, static_cast<std::uint64_t>(position.geographic_sectors.size()));
     for (int sec : position.geographic_sectors) {
-        mix_cache_hash(h, static_cast<std::uint64_t>(sec + 2));
+        mix_cache_hash(h, u32(sec));
     }
 
     // Public diplomatic & country metadata (NEVER hash global next_unit_identity or open-sea territory_order size!).
+    mix_cache_hash(h, static_cast<std::uint64_t>(position.countries.size()));
     for (const auto& [cid, nat] : position.countries) {
-        mix_cache_hash(h, (static_cast<std::uint64_t>(cid + 1) << 8) |
-                          static_cast<std::uint64_t>(nat.relationship_group & 255));
+        mix_cache_hash(h, u32(cid));
+        mix_cache_hash(h, u32(nat.relationship_group));
     }
+    mix_cache_hash(h, static_cast<std::uint64_t>(position.diplomacy.size()));
     for (const auto& [key, rel] : position.diplomacy) {
-        mix_cache_hash(h, (static_cast<std::uint64_t>(key.a + 1) << 16) | static_cast<std::uint64_t>(key.b + 1));
+        mix_cache_hash(h, u32(key.a));
+        mix_cache_hash(h, u32(key.b));
         mix_cache_hash(h, static_cast<std::uint64_t>(rel.status));
     }
 
-    // Own country's belief memory, strategic targets, and sector posture priors (full 64-bit rounds, zero truncation).
+    // Own country's belief memory, strategic targets, and sector posture priors (full 32/64-bit, zero truncation/overlap).
     const auto& nation = position.countries.at(country);
-    mix_cache_hash(h, static_cast<std::uint64_t>(nation.front.target + 1000));
+    mix_cache_hash(h, u32(nation.front.target));
+    mix_cache_hash(h, static_cast<std::uint64_t>(nation.theater_directives.size()));
     for (const auto& [sec, dir] : nation.theater_directives) {
-        mix_cache_hash(h, (static_cast<std::uint64_t>(sec + 1) << 24) ^
-                          static_cast<std::uint64_t>(dir.target + 1000));
+        mix_cache_hash(h, u32(sec));
+        mix_cache_hash(h, u32(dir.target));
     }
+    mix_cache_hash(h, static_cast<std::uint64_t>(nation.observed_contacts.size()));
     for (const auto& [uid, c] : nation.observed_contacts) {
         mix_cache_hash(h, uid);
-        mix_cache_hash(h, (static_cast<std::uint64_t>(c.last_tile + 2) << 32) ^
-                          static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.strength)));
-        mix_cache_hash(h, static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.seen_round)));
-        mix_cache_hash(h, (static_cast<std::uint64_t>(c.owner + 16) << 16) ^
-                          (static_cast<std::uint64_t>(c.category + 8) << 8) ^
-                          (static_cast<std::uint64_t>(c.movement & 63) << 1) ^
-                          (c.transported ? 1u : 0u));
-        mix_cache_hash(h, (static_cast<std::uint64_t>(c.prev_tile + 2) << 32) ^
-                          static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.prev_strength)));
-        mix_cache_hash(h, static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.prev_seen_round)));
+        mix_cache_hash(h, u32(c.last_tile));
+        mix_cache_hash(h, u32(c.strength));
+        mix_cache_hash(h, u32(c.seen_round));
+        mix_cache_hash(h, u32(c.owner));
+        mix_cache_hash(h, u32(c.category));
+        mix_cache_hash(h, u32(c.movement));
+        mix_cache_hash(h, c.transported ? 1ULL : 0ULL);
+        mix_cache_hash(h, u32(c.prev_tile));
+        mix_cache_hash(h, u32(c.prev_strength));
+        mix_cache_hash(h, u32(c.prev_seen_round));
     }
+    mix_cache_hash(h, static_cast<std::uint64_t>(nation.sector_posture_prior.size()));
     for (const auto& [sec, prior] : nation.sector_posture_prior) {
-        mix_cache_hash(h, static_cast<std::uint64_t>(sec + 1));
-        for (int p : prior) mix_cache_hash(h, static_cast<std::uint64_t>(p));
+        mix_cache_hash(h, u32(sec));
+        for (int p : prior) mix_cache_hash(h, u32(p));
     }
 
     // Complete strictly-public map geometry, land borders, objectives, and settlement structure.
     // STRICT FOG BOUNDARY: NEVER reads unit, guest_country, installation, installation_durability,
     // unseen construction durability, or open-sea tile country!
+    // Every field uses disjoint bits or dedicated domain-tagged mixes (zero bitfield overlap, zero signed overflow).
+    mix_cache_hash(h, UINT64_C(0x517cc1b727220a95));
     for (std::size_t i = 0; i < position.tiles.size(); ++i) {
         const auto& cell = position.tiles[i];
-        std::uint64_t tag = (static_cast<std::uint64_t>(cell.active ? 1u : 0u) << 56) ^
-                            (static_cast<std::uint64_t>(cell.terrain_id & 255) << 48) ^
-                            (static_cast<std::uint64_t>(cell.movement_cost & 255) << 40) ^
-                            (static_cast<std::uint64_t>(cell.river_edges) << 32) ^
-                            (static_cast<std::uint64_t>(cell.sea_blocked_edges) << 24) ^
-                            (static_cast<std::uint64_t>(cell.bridge_edges[0]) << 16) ^
-                            (static_cast<std::uint64_t>(cell.bridge_edges[1]) << 8) ^
-                            static_cast<std::uint64_t>(cell.bridge_edges[2]);
+        const std::uint64_t tag =
+            (static_cast<std::uint64_t>(cell.active ? 1ULL : 0ULL) << 56) |
+            (static_cast<std::uint64_t>(cell.river_edges) << 48) |
+            (static_cast<std::uint64_t>(cell.sea_blocked_edges) << 40) |
+            (static_cast<std::uint64_t>(cell.bridge_edges[0]) << 32) |
+            (static_cast<std::uint64_t>(cell.bridge_edges[1]) << 24) |
+            (static_cast<std::uint64_t>(cell.bridge_edges[2]) << 16) |
+            (static_cast<std::uint64_t>(static_cast<std::uint8_t>(cell.terrain_id)) << 8) |
+            static_cast<std::uint64_t>(static_cast<std::uint8_t>(cell.movement_cost));
+        h = (h ^ tag) * UINT64_C(0x100000001b3);
+        if (cell.terrain_id < 0 || cell.terrain_id > 255 || cell.movement_cost < 0 || cell.movement_cost > 255) {
+            mix_cache_hash(h, UINT64_C(0x1111111111111111) ^ static_cast<std::uint64_t>(i));
+            mix_cache_hash(h, u32(cell.terrain_id));
+            mix_cache_hash(h, u32(cell.movement_cost));
+        }
         if (cell.objective != 0) {
-            tag ^= static_cast<std::uint64_t>(cell.objective + 1) << 58;
+            mix_cache_hash(h, UINT64_C(0x2222222222222222) ^ static_cast<std::uint64_t>(i));
+            mix_cache_hash(h, u32(cell.objective));
         }
         if ((cell.terrain_id != 1 || cell.construction) && cell.country) {
-            tag ^= (static_cast<std::uint64_t>(*cell.country + 1) << 44) ^ UINT64_C(0x1000000000000000);
+            mix_cache_hash(h, UINT64_C(0x3333333333333333) ^ static_cast<std::uint64_t>(i));
+            mix_cache_hash(h, u32(*cell.country));
         }
         if (cell.construction) {
-            const std::uint64_t ctag =
-                (static_cast<std::uint64_t>(cell.construction->type & 255) << 24) ^
-                (static_cast<std::uint64_t>(cell.construction->level & 255) << 16) ^
-                static_cast<std::uint64_t>(cell.construction->capital_id + 16);
-            mix_cache_hash(h, (static_cast<std::uint64_t>(i) << 32) ^ ctag);
+            mix_cache_hash(h, UINT64_C(0x4444444444444444) ^ static_cast<std::uint64_t>(i));
+            mix_cache_hash(h, u32(cell.construction->type));
+            mix_cache_hash(h, u32(cell.construction->level));
+            mix_cache_hash(h, u32(cell.construction->capital_id));
         }
-        h = (h ^ tag) * UINT64_C(0x100000001b3);
     }
 
     // Strictly visible tiles ONLY: hash visible country (including open sea), installations,
     // visible construction durability, and ALL visible units (own, allied, and hostile).
+    mix_cache_hash(h, UINT64_C(0x9e3779b97f4a7c15));
     for (int tile : visible_tiles) {
         const auto& cell = position.tiles[static_cast<std::size_t>(tile)];
         if (!cell.active) continue;
         if (cell.country) {
-            mix_cache_hash(h, (static_cast<std::uint64_t>(tile) << 16) ^
-                              static_cast<std::uint64_t>(*cell.country + 2));
+            mix_cache_hash(h, UINT64_C(0x5555555555555555) ^ u32(tile));
+            mix_cache_hash(h, u32(*cell.country));
         }
         if (cell.installation) {
-            mix_cache_hash(h, (static_cast<std::uint64_t>(tile) << 16) ^
-                              (static_cast<std::uint64_t>(*cell.installation + 1) << 8) ^
-                              static_cast<std::uint64_t>(cell.installation_durability & 255));
+            mix_cache_hash(h, UINT64_C(0x6666666666666666) ^ u32(tile));
+            mix_cache_hash(h, u32(*cell.installation));
+            mix_cache_hash(h, u32(cell.installation_durability));
         }
         if (cell.construction) {
-            mix_cache_hash(h, (static_cast<std::uint64_t>(tile) << 16) ^
-                              (static_cast<std::uint64_t>(cell.construction->type & 15) << 12) ^
-                              (static_cast<std::uint64_t>(cell.construction->level & 15) << 8) ^
-                              static_cast<std::uint64_t>(cell.construction->durability & 255));
+            mix_cache_hash(h, UINT64_C(0x7777777777777777) ^ u32(tile));
+            mix_cache_hash(h, u32(cell.construction->type));
+            mix_cache_hash(h, u32(cell.construction->level));
+            mix_cache_hash(h, u32(cell.construction->durability));
         }
         if (!cell.unit || !cell.force_country()) continue;
         const int owner = *cell.force_country();
         const auto& u = *cell.unit;
-        mix_cache_hash(h, static_cast<std::uint64_t>(tile));
+        mix_cache_hash(h, UINT64_C(0x8888888888888888) ^ u32(tile));
         mix_cache_hash(h, u.identity);
-        mix_cache_hash(h, (static_cast<std::uint64_t>(owner + 16) << 32) ^
-                          (static_cast<std::uint64_t>(static_cast<std::uint32_t>(u.strength)) << 12) ^
-                          (static_cast<std::uint64_t>(u.movement & 255) << 4) ^
-                          (u.transported ? 1u : 0u));
+        mix_cache_hash(h, u32(owner));
+        mix_cache_hash(h, u32(u.strength));
+        mix_cache_hash(h, u32(u.movement));
+        mix_cache_hash(h, u.transported ? 1ULL : 0ULL);
         mix_cache_hash(h, static_cast<std::uint64_t>(u.definition_index));
     }
     return h;

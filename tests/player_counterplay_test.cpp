@@ -176,6 +176,29 @@ void test_supply_cut_and_flank_seam_counterplay(const CombatDefinitions &defs) {
     const auto &fd = fboard.countries.at(0).theater_directives.at(1);
     expect(!(fd.mission == FrontMission::restore_supply && fd.target == 14),
            "fire-induced supply cut must never falsely dispatch restore_supply to an off-corridor decoy enemy");
+
+    // Negative test 2: Fire at 43 + visible enemy screener at 15 + visible enemy decoy at 16:
+    // clearing 16 STILL leaves supply_cost == -1 due to visible screening penalty from 15!
+    auto screen_decoy = two_fronts();
+    auto &sboard = screen_decoy.position;
+    sboard.tiles[48].industry_disrupted = true;
+    place_city(screen_decoy, 0, 42, 0, 3, 1, 0);
+    for (int tile = 43; tile <= 46; ++tile) {
+        if (!sboard.tiles[tile].country) {
+            sboard.tiles[tile].country = 0;
+            sboard.countries.at(0).territory_order.push_back(tile);
+        }
+    }
+    for (int tile : {71, 72, 73}) sboard.tiles[tile].active = false;
+    place_unit(screen_decoy, 1, 15, 0, 110, 1); // Visible enemy screener on north detour
+    place_unit(screen_decoy, 1, 16, 0, 110, 1); // Visible enemy blocker on north detour
+    sboard.tiles[43].fire = 2;                 // Fire blocks direct corridor
+    settle_theater_support(sboard, defs, 0);
+    expect(sboard.tiles[47].unit->supply_cost < 0, "fire + visible screen must isolate unit 47");
+    (void)apply_theater_joint_plan(sboard, defs, screen_decoy.battle, 0);
+    const auto &sd = sboard.countries.at(0).theater_directives.at(1);
+    expect(!(sd.mission == FrontMission::restore_supply && sd.target == 16),
+           "must never dispatch restore_supply to tile 16 when visible screener 15 still keeps supply severed");
 }
 
 void test_ismcts_budget_scaling_and_zero_rng_pollution(const CombatDefinitions &defs) {
@@ -218,6 +241,7 @@ int main() {
         test_player_feint_and_recon_re_pivot(defs);
         test_supply_cut_and_flank_seam_counterplay(defs);
         test_ismcts_budget_scaling_and_zero_rng_pollution(defs);
+        return 0;
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
         return 1;

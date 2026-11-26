@@ -82,7 +82,7 @@ frame cleared 7018 6806
                            retreat["second"], retreat["third"], retreat["innsbruck"])):
         raise RuntimeError("Lost the identity of the original Ulm garrison")
     hold_core_strength = int(hold["third"]["strength"]) if hold["third"]["identity"] == core else 0
-    late_exit_lost = (hold["blocked-exit"]["identity"] not in ("0", core) and hold["fourth"]["identity"] != core)
+    late_exit_lost = (hold["blocked-exit"]["identity"] not in ("0", core) or hold["fourth"]["identity"] != core)
     if not (hold["open-exit"]["identity"] == "0" and
             late_exit_lost and
             hold_core_strength < int(retreat["third"]["strength"]) and

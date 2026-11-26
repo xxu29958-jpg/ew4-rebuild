@@ -1049,10 +1049,14 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         // Aggregate into sparse tile_beliefs and analytical sector_beliefs.
         std::map<int, int> sector_pm;
         for (const auto& dm : pc.distribution) {
-            const int exp_add = (dm.prob_permille * disc_str) / 1000;
+            const std::int64_t prod =
+                static_cast<std::int64_t>(dm.prob_permille) * static_cast<std::int64_t>(disc_str);
+            const std::int64_t exp_add = prod / 1000LL;
             auto& tb = out.tile_beliefs[dm.tile];
-            tb.expected_strength += exp_add;
-            const int weighted_sig = (dm.prob_permille * disc_str);
+            tb.expected_strength = static_cast<int>(std::min<std::int64_t>(
+                std::numeric_limits<int>::max(), static_cast<std::int64_t>(tb.expected_strength) + exp_add));
+            const int weighted_sig =
+                static_cast<int>(std::min<std::int64_t>(std::numeric_limits<int>::max(), prod));
             if (weighted_sig >= tb.max_contact_strength) {
                 tb.max_contact_strength = weighted_sig;
                 tb.dominant_owner = c.owner;

@@ -881,6 +881,65 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
         expect(b_ret.sector_beliefs[0].posture.prob_permille[static_cast<int>(EnemyPosture::withdrawal)] >
                    b_adv.sector_beliefs[0].posture.prob_permille[static_cast<int>(EnemyPosture::withdrawal)],
                "prev_tile retreat vs advance must shift DBN withdrawal posterior");
+
+        // 5. Wave 8: Public owner/terrain non-overlapping cache key + INT32_MAX objective + 100M vanished-contact overflow guard.
+        auto big_mem = base;
+        big_mem.position.countries.at(0).observed_contacts[9001].strength = 100000000;
+        const auto b_big = build_theater_belief_state(big_mem.position, defs, big_mem.battle, 0, vis);
+        bool saw_positive_big = false;
+        for (const auto& [tid, tb] : b_big.tile_beliefs) {
+            (void)tid;
+            expect(tb.expected_strength >= 0 && tb.max_contact_strength >= 0,
+                   "100M vanished-contact expected_strength/max_contact_strength must never overflow negative");
+            if (tb.expected_strength > 1000000) saw_positive_big = true;
+        }
+        expect(saw_positive_big, "100M vanished contact must contribute large positive expected strength");
+
+        auto obj_max = base;
+        obj_max.position.tiles[30 + 10 * W].objective = std::numeric_limits<int>::max();
+        PlatformRandom r5(1805);
+        (void)plan_ai_action(obj_max.position, defs, obj_max.battle, 0, bounds, r5, AiPolicy::enhanced);
+    }
+
+    // 6. Wave 8: Truce cleanup on unseen open-sea fleet MUST NOT leak whether unseen fleet stayed or moved.
+    {
+        auto stay = make_grid_state(24, 6, {26, 44});
+        stay.battle.round = 6;
+        initialize_theater_diplomacy(stay.position, defs, stay.battle, stay.strategy_random);
+        place_city(stay, 0, 26, 0, 3, 0, 0);
+        place_city(stay, 1, 44, 0, 3, 1, 0);
+        place_unit(stay, 0, 27, 0, 140, 0);
+        // Make tiles 68 & 69 deep unseen open sea (far from friendly sight at col 2..3).
+        stay.position.tiles[68].terrain_id = 1;
+        stay.position.tiles[69].terrain_id = 1;
+        const auto ship_id = place_unit(stay, 1, 68, 0, 180, 1);
+        stay.position.tiles[68].unit->transported = true;
+        stay.position.countries.at(0).observed_contacts[ship_id] = TheaterContact{1, 68, 180, 5, 3, 6, false};
+        stay.position.countries.at(0).front.mission = FrontMission::advance;
+        stay.position.countries.at(0).front.target = 68;
+        stay.position.countries.at(0).front.sector = 1;
+        stay.position.countries.at(0).theater_directives[1] =
+            TheaterDirective{1, FrontMission::advance, 68, 70, {}, 5, 6, {}};
+
+        auto moved = stay;
+        moved.position.tiles[69].unit = moved.position.tiles[68].unit;
+        moved.position.tiles[68].unit.reset();
+        moved.position.tiles[68].country.reset();
+        moved.position.tiles[69].country = 1;
+
+        const auto vis_s = compute_theater_visibility(stay.position, defs, 0);
+        const auto vis_m = compute_theater_visibility(moved.position, defs, 0);
+        expect(vis_s[68] == 0 && vis_s[69] == 0 && vis_s == vis_m, "Unseen sea tiles 68/69 must remain strictly in fog");
+
+        expect(apply_diplomatic_change(stay.position, defs, &stay.ai, 0, 1, DiplomaticStatus::truce, 6, "truce", 9),
+               "Truce must apply on stay fixture");
+        expect(apply_diplomatic_change(moved.position, defs, &moved.ai, 0, 1, DiplomaticStatus::truce, 6, "truce", 9),
+               "Truce must apply on moved fixture");
+        expect(!stay.position.countries.at(0).theater_directives.contains(1) &&
+                   !moved.position.countries.at(0).theater_directives.contains(1) &&
+                   stay.position.countries.at(0).front.target == -1 &&
+                   moved.position.countries.at(0).front.target == -1,
+               "Truce war-plan cleanup must be 100% fog-invariant to unseen open-sea fleet movement");
     }
 }
 

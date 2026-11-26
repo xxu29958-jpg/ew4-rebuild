@@ -2687,16 +2687,18 @@ int main(int argc, char **argv) {
             }
 
             const int total_asym = defense_asym + post_hit_asym + attack_val_asym + cand_asym;
+            const bool audit_ok = (tiles_checked > 0 && total_asym == 0);
             const fs::path out_path(argv[4]);
             if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
             std::ofstream out(out_path);
             require(bool(out), "Cannot open symmetry-audit output");
             out << "tiles_checked\tdefense_asymmetry\tpost_hit_asymmetry\tattack_value_asymmetry\tcandidate_asymmetry\tstatus\n"
                 << tiles_checked << '\t' << defense_asym << '\t' << post_hit_asym << '\t' << attack_val_asym << '\t'
-                << cand_asym << '\t' << (total_asym == 0 ? "PASS" : "FAIL") << '\n';
+                << cand_asym << '\t' << (audit_ok ? "PASS" : "FAIL") << '\n';
             std::cout << "symmetry-audit: tiles=" << tiles_checked << " defense_asym=" << defense_asym
                       << " post_hit_asym=" << post_hit_asym << " attack_val_asym=" << attack_val_asym
-                      << " cand_asym=" << cand_asym << " -> " << (total_asym == 0 ? "PASS" : "FAIL") << '\n';
+                      << " cand_asym=" << cand_asym << " -> " << (audit_ok ? "PASS" : "FAIL") << '\n';
+            require(tiles_checked > 0, "symmetry-audit checked zero eligible tiles!");
             require(total_asym == 0, "symmetry-audit detected AI rule asymmetry under city_industry!");
             return 0;
         }

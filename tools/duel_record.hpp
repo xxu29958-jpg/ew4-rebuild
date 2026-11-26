@@ -480,7 +480,8 @@ inline CommandTelemetry classify_command_telemetry(const rules::CombatSnapshot& 
         const int adj_fr = count_adj_friendlies(target);
         const bool geo_pincer = has_pincer_at(target, source) || (dst_unit && dst_unit->turns_isolated > 0);
         const bool amphib_fire =
-            src_unit && src_unit->transported && src_cat != rules::ArmyCategory::navy && st.terrain_id == 1;
+            src_unit && src_unit->transported && src_cat != rules::ArmyCategory::navy &&
+            st.terrain_id == 1 && dt.terrain_id != 1;
         const bool naval_bombardment =
             src_cat == rules::ArmyCategory::navy && dt.construction && dt.terrain_id != 1;
         const bool own_city_defense =

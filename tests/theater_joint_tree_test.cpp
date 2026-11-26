@@ -609,6 +609,22 @@ void test_v33_sequential_halving_root_budget(const CombatDefinitions& defs) {
     expect(ply1_greedy != asym_def.candidates.end() && asym_def.chosen_candidate_id != ply1_greedy->id &&
                asym_ora.chosen_candidate_id != ply1_greedy->id,
            "Both 96-node and 768-node SO-ISMCTS must reject higher-base_score Ply-1 greedy trap");
+
+    // Unambiguous single-optimum fixture (overwhelmed capital in Sector 1, peaceful rear Sector 2):
+    // 96-node default search must match 768-node oracle on exact chosen_candidate_id AND full directives (budget + reserves).
+    auto clear_opt = make_multi_theater_state(true);
+    place_city(clear_opt, 0, 10 + 1 * 24, 5, 0, 1);
+    place_city(clear_opt, 0, 20 + 1 * 24, 2, -1, 0);
+    place_unit(clear_opt, 0, 2 + 1 * 24, 1, 220, 0);
+    place_unit(clear_opt, 0, 10 + 1 * 24, 0, 120, 1);
+    place_unit(clear_opt, 1, 11 + 1 * 24, 0, 380, 1);
+    place_unit(clear_opt, 0, 20 + 1 * 24, 0, 150, 2);
+    const auto co_def = evaluate_theater_joint_tree(clear_opt.position, defs, clear_opt.battle, 0, default_cfg);
+    const auto co_ora = evaluate_theater_joint_tree(clear_opt.position, defs, clear_opt.battle, 0, oracle_cfg);
+    expect(co_def.chosen() != nullptr && co_ora.chosen() != nullptr &&
+               co_def.chosen_candidate_id == co_ora.chosen_candidate_id &&
+               co_def.chosen()->directives == co_ora.chosen()->directives,
+           "Default 96-node search must match 768-node oracle on exact chosen_candidate_id and full directives on unambiguous fixture");
 }
 
 void test_v33_r5_cross_layer_fog_stall_rotation_and_historical_dice(const CombatDefinitions& defs) {

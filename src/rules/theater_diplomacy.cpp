@@ -12,6 +12,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <span>
 #include <tuple>
 #include <vector>
 
@@ -60,24 +61,49 @@ bool matches_code(const CombatCountrySnapshot& nation, std::string_view code) {
 
 bool directive_targets_country(const CombatSnapshot& board, int target_tile, int partner) {
     if (target_tile < 0 || target_tile >= board.grid.tile_count()) return false;
-    return board.tiles[target_tile].country == partner;
+    return board.tiles[target_tile].country == partner || board.tiles[target_tile].force_country() == partner;
+}
+
+bool directive_targets_country_fog_safe(const CombatSnapshot& board, const CombatCountrySnapshot& nation,
+                                        std::span<const std::uint8_t> visible, int target_tile, int partner) {
+    if (target_tile < 0 || target_tile >= board.grid.tile_count()) return false;
+    const auto& cell = board.tiles[static_cast<std::size_t>(target_tile)];
+    const bool seen = !board.city_industry ||
+                      (static_cast<std::size_t>(target_tile) < visible.size() &&
+                       visible[static_cast<std::size_t>(target_tile)] > 0);
+    if (seen) {
+        return cell.country == partner || cell.force_country() == partner;
+    }
+    // Unseen tile: only public land/settlement sovereignty or actor's own remembered contacts may be consulted.
+    // NEVER read raw open-sea `cell.country` or unseen `cell.unit` / `cell.guest_country`!
+    if ((cell.terrain_id != 1 || cell.construction) && cell.country == partner) {
+        return true;
+    }
+    for (const auto& [uid, contact] : nation.observed_contacts) {
+        (void)uid;
+        if (contact.owner == partner && contact.last_tile == target_tile) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void purge_invalidated_war_plans(CombatSnapshot& board, const CombatDefinitions& defs, AiExecutionState* ai, int a,
                                  int b) {
     auto clean_one = [&](int actor, int partner) {
         if (!board.countries.contains(actor)) return;
+        const auto visible = compute_theater_visibility(board, defs, actor);
         auto& nation = board.countries.at(actor);
         for (auto it = nation.theater_directives.begin(); it != nation.theater_directives.end();) {
             if (it->second.mission != FrontMission::defend &&
-                directive_targets_country(board, it->second.target, partner)) {
+                directive_targets_country_fog_safe(board, nation, visible, it->second.target, partner)) {
                 it = nation.theater_directives.erase(it);
             } else {
                 ++it;
             }
         }
         if (nation.front.mission != FrontMission::defend &&
-            directive_targets_country(board, nation.front.target, partner)) {
+            directive_targets_country_fog_safe(board, nation, visible, nation.front.target, partner)) {
             nation.front.target = -1;
             nation.front.mission = FrontMission::defend;
             nation.front.sector = -1;
