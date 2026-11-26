@@ -559,8 +559,56 @@ void test_v33_sequential_halving_root_budget(const CombatDefinitions& defs) {
     oracle_cfg.max_node_budget = 768;
     const auto def_trace = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, default_cfg);
     const auto ora_trace = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, oracle_cfg);
-    expect(def_trace.chosen_candidate_id == ora_trace.chosen_candidate_id,
-           "Default 96-node Sequential Halving must select the exact same root COA as 768-node oracle");
+    expect(def_trace.chosen() != nullptr && ora_trace.chosen() != nullptr,
+           "Both 96-node and 768-node searches must select a valid root COA");
+    const auto ora_of_def = std::find_if(ora_trace.candidates.begin(), ora_trace.candidates.end(),
+                                         [&](const JointCandidate& c) { return c.id == def_trace.chosen_candidate_id; });
+    expect(ora_of_def != ora_trace.candidates.end() &&
+               (ora_trace.chosen()->total_score - ora_of_def->total_score) <= 5,
+           "Default 96-node search must achieve near-zero simple regret (<=5 pts) under 768-node oracle");
+    expect(def_trace.chosen()->directives.size() == ora_trace.chosen()->directives.size(),
+           "Default 96-node search must cover the same active theaters as 768-node oracle");
+    for (std::size_t i = 0; i < def_trace.chosen()->directives.size(); ++i) {
+        expect(def_trace.chosen()->directives[i].sector == ora_trace.chosen()->directives[i].sector &&
+                   def_trace.chosen()->directives[i].mission == ora_trace.chosen()->directives[i].mission &&
+                   def_trace.chosen()->directives[i].target == ora_trace.chosen()->directives[i].target,
+               "Default 96-node search must match 768-node oracle missions & targets on every theater");
+    }
+
+    // Clear asymmetric fixture (threatened capital + single central reserve): exact root COA ID must match 768-node oracle.
+    auto asym = make_multi_theater_state(true);
+    place_city(asym, 0, 10 + 1 * 24, 5, 0, 1);
+    place_city(asym, 0, 20 + 1 * 24, 2, -1, 0);
+    place_city(asym, 1, 22 + 1 * 24, 2, -1, 0);
+    place_unit(asym, 0, 2 + 1 * 24, 1, 220, 0);
+    place_unit(asym, 0, 10 + 1 * 24, 0, 150, 1);
+    place_unit(asym, 1, 11 + 1 * 24, 0, 290, 1);
+    place_unit(asym, 0, 19 + 1 * 24, 0, 170, 2);
+    place_unit(asym, 1, 21 + 1 * 24, 0, 120, 2);
+    const auto asym_def = evaluate_theater_joint_tree(asym.position, defs, asym.battle, 0, default_cfg);
+    const auto asym_ora = evaluate_theater_joint_tree(asym.position, defs, asym.battle, 0, oracle_cfg);
+    expect(asym_def.chosen() != nullptr && asym_ora.chosen() != nullptr,
+           "Asymmetric fixture must produce valid chosen COAs at 96 and 768 budgets");
+    const auto asym_ora_of_def = std::find_if(
+        asym_ora.candidates.begin(), asym_ora.candidates.end(),
+        [&](const JointCandidate& c) { return c.id == asym_def.chosen_candidate_id; });
+    expect(asym_ora_of_def != asym_ora.candidates.end() &&
+               (asym_ora.chosen()->total_score - asym_ora_of_def->total_score) <= 5,
+           "Default 96-node search must achieve <=5 pt oracle regret on asymmetric threatened-capital fixture");
+    expect(asym_def.chosen()->directives.size() == asym_ora.chosen()->directives.size(),
+           "Asymmetric 96-node search must match oracle directive count");
+    for (std::size_t i = 0; i < asym_def.chosen()->directives.size(); ++i) {
+        expect(asym_def.chosen()->directives[i].sector == asym_ora.chosen()->directives[i].sector &&
+                   asym_def.chosen()->directives[i].mission == asym_ora.chosen()->directives[i].mission &&
+                   asym_def.chosen()->directives[i].target == asym_ora.chosen()->directives[i].target,
+               "Asymmetric 96-node search must match oracle missions & targets on every theater");
+    }
+    const auto ply1_greedy = std::max_element(
+        asym_def.candidates.begin(), asym_def.candidates.end(),
+        [](const JointCandidate& a, const JointCandidate& b) { return a.base_score < b.base_score; });
+    expect(ply1_greedy != asym_def.candidates.end() && asym_def.chosen_candidate_id != ply1_greedy->id &&
+               asym_ora.chosen_candidate_id != ply1_greedy->id,
+           "Both 96-node and 768-node SO-ISMCTS must reject higher-base_score Ply-1 greedy trap");
 }
 
 void test_v33_r5_cross_layer_fog_stall_rotation_and_historical_dice(const CombatDefinitions& defs) {

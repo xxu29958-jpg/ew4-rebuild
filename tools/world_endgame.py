@@ -702,9 +702,10 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
 
         tactical_counts: Counter[str] = Counter()
         seat_tactical_counts: Counter[str] = Counter()
-        withdraw_total = withdraw_adverse = 0
-        siege_total = siege_fortified = 0
-        encirc_total = encirc_exposed = 0
+        file_has_independent_obs = False
+        withdraw_total = withdraw_adverse_obs = withdraw_adverse_legacy = 0
+        siege_total = siege_fortified_obs = siege_fortified_legacy = 0
+        encirc_total = encirc_exposed_obs = encirc_exposed_legacy = 0
 
         human_cmds_by_round: Counter[int] = Counter()
         human_total_cmds = 0
@@ -729,6 +730,8 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
             # Dim 2 — Tactical Diversity
             flags = _parse_flag_tokens(row.get("context_flags")) if has_context_flags else set()
             tclass = str(row.get("tactical_class", "")).strip().lower() if has_tactical_class else ""
+            if not file_has_independent_obs and ("v6_obs" in flags or any(tok.startswith("obs_") for tok in flags)):
+                file_has_independent_obs = True
 
             if has_tactical_class:
                 if tclass in TACTICAL_CLASS_SET:
@@ -737,22 +740,22 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
                         seat_tactical_counts[tclass] += 1
                     if tclass == "fighting_withdrawal":
                         withdraw_total += 1
-                        if ("obs_low_hp" in flags or "obs_outnumbered" in flags) or (
-                            not any(tok.startswith("obs_") for tok in flags) and (flags & ADVERSE_CONTEXT_TOKENS)
-                        ):
-                            withdraw_adverse += 1
+                        if "obs_low_hp" in flags or "obs_outnumbered" in flags:
+                            withdraw_adverse_obs += 1
+                        if flags & ADVERSE_CONTEXT_TOKENS:
+                            withdraw_adverse_legacy += 1
                     elif tclass == "siege_breach":
                         siege_total += 1
-                        if ("obs_fortified_site" in flags) or (
-                            not any(tok.startswith("obs_") for tok in flags) and (flags & FORTIFIED_CONTEXT_TOKENS)
-                        ):
-                            siege_fortified += 1
+                        if "obs_fortified_site" in flags:
+                            siege_fortified_obs += 1
+                        if flags & FORTIFIED_CONTEXT_TOKENS:
+                            siege_fortified_legacy += 1
                     elif tclass == "encirclement_flank":
                         encirc_total += 1
-                        if ("obs_geometric_pincer" in flags) or (
-                            not any(tok.startswith("obs_") for tok in flags) and (flags & EXPOSED_CONTEXT_TOKENS)
-                        ):
-                            encirc_exposed += 1
+                        if "obs_geometric_pincer" in flags:
+                            encirc_exposed_obs += 1
+                        if flags & EXPOSED_CONTEXT_TOKENS:
+                            encirc_exposed_legacy += 1
             else:
                 if norm_kind in LEGACY_COARSE_KIND_SET and not is_stationary_move:
                     tactical_counts[norm_kind] += 1
@@ -786,6 +789,10 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
                         )
                     if is_hl:
                         human_high_leverage_cmds += 1
+
+        withdraw_adverse = withdraw_adverse_obs if file_has_independent_obs else withdraw_adverse_legacy
+        siege_fortified = siege_fortified_obs if file_has_independent_obs else siege_fortified_legacy
+        encirc_exposed = encirc_exposed_obs if file_has_independent_obs else encirc_exposed_legacy
 
     # Dim 2 summary
     if has_tactical_class:

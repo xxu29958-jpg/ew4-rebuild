@@ -480,24 +480,28 @@ inline CommandTelemetry classify_command_telemetry(const rules::CombatSnapshot& 
         const int adj_fr = count_adj_friendlies(target);
         const bool geo_pincer = has_pincer_at(target, source) || (dst_unit && dst_unit->turns_isolated > 0);
         const bool amphib_fire =
-            (src_unit && src_unit->transported && src_cat != rules::ArmyCategory::navy && st.terrain_id == 1) ||
-            (src_cat == rules::ArmyCategory::navy && dt.construction && dt.terrain_id != 1);
+            src_unit && src_unit->transported && src_cat != rules::ArmyCategory::navy && st.terrain_id == 1;
+        const bool naval_bombardment =
+            src_cat == rules::ArmyCategory::navy && dt.construction && dt.terrain_id != 1;
         const bool own_city_defense =
             (st.country == country && (st.construction || st.installation)) &&
             count_adj_hostiles(source) >= 1;
 
         // Independent physical board-state flags (evaluated orthogonally from tactical_class).
+        add_flag("v6_obs");
         add_flag("combat");
         add_flag("frontline");
         if (dst_fortified) { add_flag("obs_fortified_site"); add_flag("fortified_target"); add_flag("city_fort"); }
         if (geo_pincer) { add_flag("obs_geometric_pincer"); add_flag("exposed_flank"); }
         if (adj_fr >= 2) add_flag("multi_axis");
         if (src_wounded) { add_flag("obs_low_hp"); add_flag("low_hp"); }
+        if (naval_bombardment) add_flag("naval_bombardment");
 
         if (amphib_fire) {
             out.tactical_class = "amphibious_landing";
             add_flag("amphibious");
-        } else if (src_cat == rules::ArmyCategory::artillery ||
+            add_flag("disembark");
+        } else if (src_cat == rules::ArmyCategory::artillery || naval_bombardment ||
                    (dst_fortified && (src_cat == rules::ArmyCategory::navy || (dst_unit && dst_unit->strength >= 40)))) {
             out.tactical_class = "siege_breach";
             add_flag("siege_target");
@@ -562,6 +566,7 @@ inline CommandTelemetry classify_command_telemetry(const rules::CombatSnapshot& 
                 }
             }
         }
+        add_flag("v6_obs");
         if (src_wounded) { add_flag("obs_low_hp"); add_flag("low_hp"); }
         if (src_outnumbered) { add_flag("obs_outnumbered"); add_flag("outnumbered"); }
         if (dst_fortified) { add_flag("obs_fortified_site"); add_flag("fortified_target"); }

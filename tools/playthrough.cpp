@@ -1518,12 +1518,14 @@ int main(int argc, char **argv) {
 
                     int siege_cap = -1;
                     if (sm.target_tile >= 0 && sm.target_tile < end_pos.grid.tile_count() &&
-                        sm.target_was_hostile_city) {
+                        sm.target_was_hostile_city && sm.initial_target_owner >= 0) {
                         const auto& tc = end_pos.tiles[static_cast<std::size_t>(sm.target_tile)];
-                        const bool friendly_now =
-                            tc.country.has_value() &&
+                        // Require genuine capture (ownership transfer away from the initial hostile holder)
+                        // rather than a diplomatic alliance flip leaving the original holder unchanged.
+                        const bool captured_from_hostile =
+                            tc.country.has_value() && *tc.country != sm.initial_target_owner &&
                             (*tc.country == ep.country || countries_allied(end_pos, ep.country, *tc.country));
-                        siege_cap = friendly_now ? 1 : 0;
+                        siege_cap = captured_from_hostile ? 1 : 0;
                     }
 
                     int front_hold = -1;

@@ -445,13 +445,14 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
     }
 
     // In `city_industry` theater mode, physical consignments are empty and field supply is implicit.
-    // When a friendly formation is isolated (`turns_isolated > 0`) or cut off from its nearest friendly
-    // supply hub, nominate the visible hostile corridor tile severing that link for `restore_supply`.
+    // When a friendly formation is isolated (`turns_isolated > 0`), run a fog-safe bounded land-corridor
+    // search matching `field_supply.cpp` (respecting active tiles, fire, neutral borders, and land_limit=8)
+    // to verify that clearing a visible hostile blocker on that corridor can actually restore supply.
     if (board.city_industry && !own_cities.empty()) {
         for (int s = 0; s < sector_count; ++s) {
             auto& sec = sectors[static_cast<std::size_t>(s)];
             if (sec.has_interrupted_link) continue;
-            // Find highest-strength isolated (or freshly severed) own land unit in this sector.
+            // Find highest-strength isolated own land unit in this sector.
             int iso_tile = -1;
             int iso_strength = 0;
             for (const auto& ou : sec_own_units[static_cast<std::size_t>(s)]) {
@@ -461,47 +462,111 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                     iso_tile = ou.tile;
                 }
             }
-            if (iso_tile < 0) continue;
-            // Nearest friendly supply hub (prefer same sector, fallback to any friendly supply city).
-            int depot_tile = -1;
-            int best_depot_d = 999;
+            if (iso_tile < 0 || board.tiles[static_cast<std::size_t>(iso_tile)].terrain_id == 1) continue;
+
+            // Collect candidate working friendly supply hubs within land_limit (8) hexes of `iso_tile`.
+            constexpr int kLandSupplyLimit = 8;
+            std::vector<int> candidate_depots;
             for (const auto& city : own_cities) {
                 const auto& ccell = board.tiles[static_cast<std::size_t>(city.tile)];
-                if (ccell.industry_disrupted || !ccell.construction || ccell.construction->type == 4) continue;
-                const int d = board.grid.distance(iso_tile, city.tile);
-                const int eff_d = (city.sector == s ? d : d + 4);
-                if (eff_d < best_depot_d && d > 0) {
-                    best_depot_d = eff_d;
-                    depot_tile = city.tile;
-                }
-            }
-            if (depot_tile < 0) continue;
-            const int direct_d = board.grid.distance(iso_tile, depot_tile);
-            int best_cut = -1;
-            int best_cut_score = std::numeric_limits<int>::min();
-            for (const auto& foe : enemies) {
-                if (!foe.directly_observed || foe.category == ArmyCategory::navy) continue;
-                if (static_cast<std::size_t>(foe.tile) >= visible.size() || visible[static_cast<std::size_t>(foe.tile)] == 0) {
+                if (ccell.industry_disrupted || ccell.fire > 0 || !ccell.construction || ccell.construction->type >= 4) {
                     continue;
                 }
-                const int d_iso = board.grid.distance(iso_tile, foe.tile);
-                const int d_dep = board.grid.distance(foe.tile, depot_tile);
-                if (d_iso <= 8 && d_iso + d_dep <= direct_d + 2) {
-                    const int score = 40 - 4 * (d_iso + d_dep - direct_d) - 2 * d_iso +
-                                      (board.tiles[static_cast<std::size_t>(foe.tile)].country &&
-                                               countries_hostile(board, country,
-                                                                 *board.tiles[static_cast<std::size_t>(foe.tile)].country)
-                                           ? 15
-                                           : 0);
-                    if (score > best_cut_score) {
-                        best_cut_score = score;
-                        best_cut = foe.tile;
+                if (board.dynamic_battlefield && ccell.construction->durability < 30) continue;
+                const int d = board.grid.distance(iso_tile, city.tile);
+                if (d > 0 && d <= kLandSupplyLimit) {
+                    candidate_depots.push_back(city.tile);
+                }
+            }
+            if (candidate_depots.empty()) continue;
+
+            // Multi-source bounded Dijkstra minimizing (hostile_crossings, cleared_supply_cost) from depots to iso_tile.
+            // Strictly fog-safe: fire/active/terrain/land-country are public; hostile unit presence is checked only if visible.
+            struct CorridorNode {
+                int hostiles = 0;
+                int supply_cost = 0;
+                int tile = -1;
+                bool operator>(const CorridorNode& o) const noexcept {
+                    return std::tie(hostiles, supply_cost, tile) > std::tie(o.hostiles, o.supply_cost, o.tile);
+                }
+            };
+            std::unordered_map<int, std::pair<int, int>> best_dist; // tile -> (hostiles, supply_cost)
+            std::unordered_map<int, int> parent;
+            std::priority_queue<CorridorNode, std::vector<CorridorNode>, std::greater<CorridorNode>> pq;
+            for (int dep : candidate_depots) {
+                best_dist[dep] = {0, 0};
+                parent[dep] = -1;
+                pq.push({0, 0, dep});
+            }
+            auto is_visible_hostile_blocker = [&](int tid) -> bool {
+                const auto& cell = board.tiles[static_cast<std::size_t>(tid)];
+                const bool vis_t = static_cast<std::size_t>(tid) < visible.size() && visible[static_cast<std::size_t>(tid)] > 0;
+                const bool hostile_land = cell.country && countries_hostile(board, country, *cell.country);
+                const bool vis_hostile_unit =
+                    vis_t && cell.unit && cell.force_country() && countries_hostile(board, country, *cell.force_country());
+                return hostile_land || vis_hostile_unit;
+            };
+
+            bool found_corridor = false;
+            while (!pq.empty()) {
+                const auto cur = pq.top();
+                pq.pop();
+                if (auto it = best_dist.find(cur.tile);
+                    it != best_dist.end() &&
+                    std::tie(cur.hostiles, cur.supply_cost) > std::tie(it->second.first, it->second.second)) {
+                    continue;
+                }
+                if (cur.tile == iso_tile) {
+                    found_corridor = true;
+                    break;
+                }
+                const auto nbrs = board.grid.neighbors(cur.tile);
+                for (int edge = 0; edge < 6; ++edge) {
+                    const int nxt = nbrs[static_cast<std::size_t>(edge)];
+                    if (nxt < 0 || nxt >= board.grid.tile_count()) continue;
+                    const auto& ncell = board.tiles[static_cast<std::size_t>(nxt)];
+                    // Non-hostile physical barriers (inactive, sea, fire, impassable neutral land) CANNOT be cleared by recapture.
+                    if (!ncell.active || ncell.terrain_id == 1 || ncell.fire > 0) continue;
+                    const bool hostile_tile = is_visible_hostile_blocker(nxt);
+                    if (!hostile_tile && ncell.country && !countries_can_pass(board, country, *ncell.country)) continue;
+                    const int crossing = board.tiles[static_cast<std::size_t>(cur.tile)].river_edges & (1u << edge);
+                    const auto& bridges = board.tiles[static_cast<std::size_t>(cur.tile)].bridge_edges;
+                    const bool bridged = (bridges[0] | bridges[1] | bridges[2]) & (1u << edge);
+                    const int step_cost = 1 + ((crossing && !bridged) ? 1 : 0) +
+                                          ((ncell.terrain_id >= 2 && ncell.terrain_id <= 6) ? 1 : 0);
+                    const int next_cost = cur.supply_cost + step_cost;
+                    if (next_cost > kLandSupplyLimit) continue;
+                    const int next_hostiles = cur.hostiles + (hostile_tile ? 1 : 0);
+                    if (next_hostiles > 3) continue;
+                    const auto it = best_dist.find(nxt);
+                    if (it == best_dist.end() ||
+                        std::tie(next_hostiles, next_cost) < std::tie(it->second.first, it->second.second)) {
+                        best_dist[nxt] = {next_hostiles, next_cost};
+                        parent[nxt] = cur.tile;
+                        pq.push({next_hostiles, next_cost, nxt});
                     }
                 }
             }
-            if (best_cut >= 0) {
-                sec.has_interrupted_link = true;
-                sec.interrupted_link_tile = best_cut;
+
+            if (found_corridor && best_dist[iso_tile].first > 0) {
+                // Reconstruct corridor and nominate the nearest visible hostile blocker actually on the path.
+                int best_cut = -1;
+                int best_d = 999;
+                for (int walk = iso_tile; walk >= 0; walk = parent.contains(walk) ? parent[walk] : -1) {
+                    if (walk == iso_tile) continue;
+                    const bool vis_w =
+                        static_cast<std::size_t>(walk) < visible.size() && visible[static_cast<std::size_t>(walk)] > 0;
+                    if (!vis_w || !is_visible_hostile_blocker(walk)) continue;
+                    const int d = board.grid.distance(iso_tile, walk);
+                    if (d < best_d) {
+                        best_d = d;
+                        best_cut = walk;
+                    }
+                }
+                if (best_cut >= 0) {
+                    sec.has_interrupted_link = true;
+                    sec.interrupted_link_tile = best_cut;
+                }
             }
         }
     }
@@ -1013,7 +1078,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     }
 
     if (config.max_node_budget <= 1) {
-        trace.nodes_evaluated = 1;
+        trace.nodes_evaluated = 0;
         trace.fell_back_to_local = true;
         trace.fallback_reason = "node_budget_exhausted";
         return trace;
@@ -1815,6 +1880,7 @@ std::vector<SubFrontFeatureSample> extract_theater_combat_samples(
                 sample.target_was_hostile_city =
                     tc.construction.has_value() && tc.construction->type != 4 && tc.country.has_value() &&
                     countries_hostile(board, country, *tc.country);
+                sample.initial_target_owner = sample.target_was_hostile_city ? *tc.country : -1;
                 sample.target_was_hostile_unit =
                     is_tile_directly_visible(board, visible, sf.target_tile) && tc.unit.has_value() &&
                     tc.force_country().has_value() && countries_hostile(board, country, *tc.force_country());

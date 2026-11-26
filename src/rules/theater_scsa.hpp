@@ -86,6 +86,7 @@ struct SubFrontFeatureSample {
     int key_city_tile = -1;
     bool city_threatened = false;
     bool target_was_hostile_city = false;
+    int initial_target_owner = -1;
     bool target_was_hostile_unit = false;
     FrontMission mission = FrontMission::defend;
     CombatFeatureVector features{};

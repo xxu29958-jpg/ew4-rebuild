@@ -1188,17 +1188,16 @@ final class BattleAtlas {
             if (lead == null) continue;
 
             float lx = x(lead[0]), ly = y(lead[0]);
-            int targetTile = -1;
-            String targetName = f.isNull("target") ? "" : f.optString("target", "");
-            if (!targetName.isEmpty() && cityTileByName.containsKey(targetName)) {
-                targetTile = cityTileByName.get(targetName);
-            }
             int forceCid = BattlefieldArt.forceCountry(lead);
-            if (targetTile < 0) {
-                int unitCmdSector = lead.length > 39 ? lead[39] : -1;
-                Integer fallbackSec = regionKeyToSector.get(f.optString("theatre", ""));
-                targetTile = resolveLiveDirectiveTarget(forceCid, lead[0], unitCmdSector,
-                        fallbackSec != null ? fallbackSec.intValue() : -1, allRegions, liveCountryTargets);
+            int unitCmdSector = lead.length > 39 ? lead[39] : -1;
+            Integer fallbackSec = regionKeyToSector.get(f.optString("theatre", ""));
+            int targetTile = resolveLiveDirectiveTarget(forceCid, lead[0], unitCmdSector,
+                    fallbackSec != null ? fallbackSec.intValue() : -1, allRegions, liveCountryTargets);
+            if (targetTile < 0 && !liveCountryTargets.containsKey(forceCid)) {
+                String targetName = f.isNull("target") ? "" : f.optString("target", "");
+                if (!targetName.isEmpty() && cityTileByName.containsKey(targetName)) {
+                    targetTile = cityTileByName.get(targetName);
+                }
             }
 
             boolean leadInBounds = lx >= -20f && lx <= 960f && ly >= -20f && ly <= 456f;
@@ -1294,7 +1293,6 @@ final class BattleAtlas {
                                            HashMap<Integer, ArrayList<int[]>> liveCountryTargets) {
         ArrayList<int[]> directives = liveCountryTargets.get(countryId);
         if (directives == null || directives.isEmpty()) return -1;
-        if (directives.size() == 1) return directives.get(0)[1];
 
         int bestTarget = -1;
         int bestDist2 = Integer.MAX_VALUE;
@@ -1308,10 +1306,12 @@ final class BattleAtlas {
                     }
                 }
             }
-            if (bestTarget >= 0) return bestTarget;
+            // Authoritative commandSector owns this formation: never substitute another sector's order.
+            return bestTarget;
         }
+        if (directives.size() == 1) return directives.get(0)[1];
         int leadSector = inferTileSector(leadTile, allRegions);
-        if (leadSector >= 0 && leadSector != commandSector) {
+        if (leadSector >= 0) {
             for (int[] dir : directives) {
                 if (dir[0] == leadSector) {
                     int d2 = leadTile >= 0 ? tileGridDist2(leadTile, dir[1]) : 0;
@@ -1323,7 +1323,7 @@ final class BattleAtlas {
             }
             if (bestTarget >= 0) return bestTarget;
         }
-        if (fallbackSector >= 0 && fallbackSector != commandSector && fallbackSector != leadSector) {
+        if (fallbackSector >= 0 && fallbackSector != leadSector) {
             for (int[] dir : directives) {
                 if (dir[0] == fallbackSector) {
                     int d2 = leadTile >= 0 ? tileGridDist2(leadTile, dir[1]) : 0;

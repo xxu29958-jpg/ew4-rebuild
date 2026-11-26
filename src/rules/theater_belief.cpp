@@ -503,8 +503,8 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
                     static_cast<std::int64_t>(u.strength) * 4 <= static_cast<std::int64_t>(prev_strength) * 3 &&
                     min_own_dist >= prev_own_dist;
                 if (moved_away || heavy_attrition) acc.retreat_str += s_hp;
-                acc.growth_delta += static_cast<double>(u.strength - prev_strength);
-                acc.growth_denom += static_cast<double>(u.strength + prev_strength);
+                acc.growth_delta += static_cast<double>(u.strength) - static_cast<double>(prev_strength);
+                acc.growth_denom += static_cast<double>(u.strength) + static_cast<double>(prev_strength);
             } else {
                 acc.growth_delta += s_hp * 0.35;
                 acc.growth_denom += s_hp;

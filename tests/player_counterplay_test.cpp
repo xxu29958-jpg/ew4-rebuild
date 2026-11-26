@@ -151,6 +151,31 @@ void test_supply_cut_and_flank_seam_counterplay(const CombatDefinitions &defs) {
     expect(d.mission == FrontMission::restore_supply && d.target == 44 && !d.assigned_reserves.empty(),
            "implicit supply cut must receive an actual reserve and restoration order targeting tile 44");
     expect(after.chosen()->nodes_evaluated > 1, "supply cut should be searched");
+
+    // Negative control (P2-NEW-2): if fire on choke tile 44 severs supply while an unrelated enemy stands at
+    // off-corridor tile 14, recapturing tile 14 CANNOT restore supply, so planner must NOT issue restore_supply 14.
+    auto fire_decoy = two_fronts();
+    auto &fboard = fire_decoy.position;
+    fboard.tiles[48].industry_disrupted = true;
+    place_city(fire_decoy, 0, 42, 0, 3, 1, 0);
+    for (int tile = 43; tile <= 46; ++tile) {
+        if (!fboard.tiles[tile].country) {
+            fboard.tiles[tile].country = 0;
+            fboard.countries.at(0).territory_order.push_back(tile);
+        }
+    }
+    for (int tile : {15, 16, 17, 71, 72, 73}) fboard.tiles[tile].active = false;
+    fboard.tiles[44].fire = 2;
+    fboard.tiles[14].country = 1;
+    fboard.countries.at(1).territory_order.push_back(14);
+    place_unit(fire_decoy, 1, 14, 0, 100, 1);
+    settle_theater_support(fboard, defs, 0);
+    expect(fboard.tiles[47].unit->turns_isolated > 0 && fboard.tiles[47].unit->supply_cost < 0,
+           "fire on choke tile 44 must isolate unit 47");
+    (void)apply_theater_joint_plan(fboard, defs, fire_decoy.battle, 0);
+    const auto &fd = fboard.countries.at(0).theater_directives.at(1);
+    expect(!(fd.mission == FrontMission::restore_supply && fd.target == 14),
+           "fire-induced supply cut must never falsely dispatch restore_supply to an off-corridor decoy enemy");
 }
 
 void test_ismcts_budget_scaling_and_zero_rng_pollution(const CombatDefinitions &defs) {

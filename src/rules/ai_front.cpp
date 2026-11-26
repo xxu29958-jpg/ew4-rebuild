@@ -1020,10 +1020,7 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
                             else if (fcat == ArmyCategory::fort) ++foe_fortified;
                         }
                     } else {
-                        if (nt.country && countries_hostile(board, country, *nt.country) &&
-                            nt.installation.has_value()) {
-                            ++foe_fortified;
-                        }
+                        // STRICT FOG BOUNDARY: never inspect raw `nt.installation` on unobserved tiles!
                         const auto ev = query_epistemic_tile(board, defs, country, vis, belief, nid);
                         if (ev.has_hostile_unit) {
                             if (ev.category == ArmyCategory::artillery) ++foe_artillery;

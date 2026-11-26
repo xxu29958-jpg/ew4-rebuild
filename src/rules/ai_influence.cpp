@@ -429,8 +429,9 @@ std::vector<TacticalHotspot> compute_tactical_hotspots(const CombatSnapshot& pos
         if (cp >= 8) {
             raw.push_back({tid, 2, std::clamp(cp * 6 + tension / 3, 25, 100)});
         }
-        const bool visible_unit = is_tile_directly_visible(position, vis, tid) && t.unit.has_value();
-        if (visible_unit || t.construction || is_trench_or_bunker(t.installation) || tension >= 55) {
+        const bool tile_vis = !position.city_industry || is_tile_directly_visible(position, vis, tid);
+        const bool visible_unit = tile_vis && t.unit.has_value();
+        if (visible_unit || t.construction || (tile_vis && is_trench_or_bunker(t.installation)) || tension >= 55) {
             const int intensity = std::clamp(tension / 2, 18, 100);
             raw.push_back({tid, 1, intensity});
         }

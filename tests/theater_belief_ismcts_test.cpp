@@ -797,30 +797,50 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                "city_industry tactical planning must not mutate saved gameplay PlatformRandom");
     }
 
-    // 3. P2-6: High prev_strength (800,000,000) must not overflow signed 32-bit arithmetic in belief update.
+    // 2b. P1-NEW-1: Global `next_unit_identity` allocator increments in fog MUST NOT alter tactical planning.
+    {
+        auto a = make_grid_state(24, 6, {26, 44});
+        place_city(a, 0, 26, 0, 3, 0, 0);
+        place_city(a, 1, 44, 0, 3, 1, 0);
+        place_unit(a, 0, 27, 0, 120, 0);
+        place_unit(a, 1, 30, 0, 110, 0);
+        a.position.next_unit_identity = 195;
+        auto b = a;
+        b.position.next_unit_identity = 196;
+        const AiSearchBounds bounds{0, 0, 24, 6};
+        PlatformRandom ra(1805), rb(1805);
+        const auto pa = plan_ai_action(a.position, defs, a.battle, 0, bounds, ra, AiPolicy::enhanced);
+        const auto pb = plan_ai_action(b.position, defs, b.battle, 0, bounds, rb, AiPolicy::enhanced);
+        expect(pa == pb, "Global next_unit_identity allocator must never alter tactical AI plan");
+    }
+
+    // 3. P2-6: INT32_MAX prev_strength (2,147,483,647) with same-round resight must not overflow signed 32-bit
+    // arithmetic in either the 4x/3x comparison or growth_delta/growth_denom summation.
     {
         auto g = make_grid_state(24, 6, {26, 44});
         place_city(g, 0, 26, 0, 3, 0, 0);
         place_city(g, 1, 44, 0, 3, 1, 0);
         place_unit(g, 0, 27, 0, 120, 0);
-        place_unit(g, 1, 29, 0, 100, 0);
+        place_unit(g, 1, 29, 0, 75, 0);
         const auto fid = g.position.tiles[29].unit->identity;
         g.battle.round = 5;
+        // Same seen_round == battle.round and same last_tile == 29 so lines 443-445 preserve prev_strength = INT32_MAX!
         g.position.countries.at(0).observed_contacts[fid] =
-            TheaterContact{1, 29, 100, 4, 0, 8, false, 29, 800000000, 3};
+            TheaterContact{1, 29, 75, 5, 0, 8, false, 29, std::numeric_limits<int>::max(), 4};
         const auto vis = compute_theater_visibility(g.position, defs, 0);
         const auto b = build_theater_belief_state(g.position, defs, g.battle, 0, vis);
         const int p_ret = b.sector_beliefs[0].posture.prob_permille[static_cast<int>(EnemyPosture::withdrawal)];
-        expect(p_ret >= 0 && p_ret <= 1000,
-               "64-bit widened prev_strength comparison must remain bounded and well-defined");
+        expect(p_ret >= 0 && p_ret <= 1000 && b.sector_beliefs[0].posture.prob_permille[0] >= 0,
+               "64-bit/double widened INT32_MAX prev_strength arithmetic must remain bounded and well-defined");
     }
 
-    // 4. P1-3: Large-map (>4096 tiles) PerTurnVisibilityBeliefCache MUST invalidate when prev_tile changes.
+    // 4. P1-3: Large-map (>4096 tiles) PerTurnVisibilityBeliefCache MUST invalidate on prev_tile,
+    // full-width seen_round (299 vs 43 mod 256), and public objective mutations.
     {
         constexpr int W = 96;
         constexpr int H = 48; // 4608 tiles > 4096 large-map threshold!
         auto base = make_grid_state(W, H, {10 + 10 * W, 30 + 10 * W});
-        base.battle.round = 6;
+        base.battle.round = 300;
         place_city(base, 0, 10 + 10 * W, 0, 3, 0, 0);
         place_city(base, 1, 30 + 10 * W, 0, 3, 1, 0);
         place_unit(base, 0, 12 + 10 * W, 1, 160, 0); // Cavalry scout
@@ -828,10 +848,16 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
         const int foe_tile = 14 + 10 * W;
         const auto fid = place_unit(base, 1, foe_tile, 0, 150, 0);
         base.position.countries.at(0).observed_contacts[fid] =
-            TheaterContact{1, foe_tile, 150, 6, 0, 6, false, 18 + 10 * W, 150, 5}; // advancing toward own city
+            TheaterContact{1, foe_tile, 150, 300, 0, 6, false, 18 + 10 * W, 150, 299}; // advancing toward own city
+        // Vanished contact at unseen enemy tile with seen_round=299 (alive at R300) vs 43 (expired, 299 % 256 == 43!).
+        const int hidden_tile = 29 + 10 * W;
+        base.position.countries.at(0).observed_contacts[9001] =
+            TheaterContact{1, hidden_tile, 200, 299, 0, 6, false, -1, 0, 0};
 
         auto mutated = base;
         mutated.position.countries.at(0).observed_contacts[fid].prev_tile = 11 + 10 * W; // retreating away!
+        mutated.position.countries.at(0).observed_contacts[9001].seen_round = 43;        // expired mod-256 twin!
+        mutated.position.tiles[30 + 10 * W].objective = 1;                               // public objective flip!
 
         // Warm thread_local cache in plan_ai_action on `base`, then immediately plan on `mutated`.
         const AiSearchBounds bounds{0, 0, W, H};
@@ -845,11 +871,13 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
         PlatformRandom r4(1805);
         const auto cold_plan = plan_ai_action(mutated.position, defs, mutated.battle, 0, bounds, r4, AiPolicy::enhanced);
         expect(warm_plan == cold_plan,
-               "Large-map warm cache plan must match cold plan identically after prev_tile mutation");
-        // Also verify belief state itself distinguishes advancing vs retreating prev_tile cleanly.
+               "Large-map warm cache plan must match cold plan identically after prev_tile/seen_round/objective mutation");
+        // Verify belief state distinguishes both advancing vs retreating prev_tile and R299 vs R43 contact expiry.
         const auto vis = compute_theater_visibility(base.position, defs, 0);
         const auto b_adv = build_theater_belief_state(base.position, defs, base.battle, 0, vis);
         const auto b_ret = build_theater_belief_state(mutated.position, defs, mutated.battle, 0, vis);
+        expect(b_adv.updated_contacts.contains(9001) && !b_ret.updated_contacts.contains(9001),
+               "Contact at seen_round=299 must stay live at R300 while mod-256 twin seen_round=43 must expire");
         expect(b_ret.sector_beliefs[0].posture.prob_permille[static_cast<int>(EnemyPosture::withdrawal)] >
                    b_adv.sector_beliefs[0].posture.prob_permille[static_cast<int>(EnemyPosture::withdrawal)],
                "prev_tile retreat vs advance must shift DBN withdrawal posterior");
