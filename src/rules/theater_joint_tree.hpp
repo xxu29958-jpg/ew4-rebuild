@@ -71,6 +71,7 @@ struct JointCandidate {
     std::vector<TheaterDirective> directives{};
     bool feasible = true;
     std::string infeasibility_reason{};
+    int nodes_evaluated = 0;
     int base_score = 0;
     int adversary_penalty = 0;
     int counter_mitigation_bonus = 0;
@@ -107,6 +108,8 @@ struct JointDecisionTrace {
     std::map<std::int32_t, std::array<std::int16_t, 5>> sector_posture_priors{};
     std::uint64_t info_set_hash = 0;
     int determinizations_used = 1;
+    int expanded_nodes = 0;
+    int max_search_depth = 0;
 
     const JointCandidate* chosen() const;
 };

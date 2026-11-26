@@ -91,6 +91,103 @@ double gentle_age_decay(int age) {
     return factor;
 }
 
+bool observed_tile(std::span<const std::uint8_t> visible, int tile) {
+    return tile >= 0 && static_cast<size_t>(tile) < visible.size() && visible[tile] != 0;
+}
+
+struct FrontierObservation {
+    int territory = 0;
+    int inspected = 0;
+    int cities = 0;
+    int ports = 0;
+    int unseen_anchor = -1;
+    std::vector<int> unseen_sites{};
+    double seen = 0;
+    double fortified = 0;
+    double maritime = 0;
+    double retreating = 0;
+    double advancing = 0;
+    double remembered = 0;
+    bool contested = false;
+};
+
+using FrontierEvidence = std::map<int, std::map<int, FrontierObservation>>;
+
+// The v26 save holds sector marginals. Project them onto the current country's fronts
+// before the persistence transition; sector IDs can be shared by several hostile powers.
+NationalStrategyBelief infer_strategy(int owner, const std::map<int, FrontierObservation>& evidence,
+                                      const CombatCountrySnapshot& observer) {
+    NationalStrategyBelief result;
+    result.owner = owner;
+    std::vector<std::pair<int, double>> ranked;
+    int cities = 0;
+    double seen = 0, remembered = 0;
+    for (const auto& [sector, o] : evidence) {
+        if (o.contested) {
+            const double stakes = o.cities * 2.0 + std::min(4.0, (o.seen + o.remembered) / 120.0)
+                                  + std::min(1.0, o.territory / 10.0);
+            ranked.emplace_back(sector, stakes);
+        }
+        cities += o.cities;
+        seen += o.seen;
+        remembered += o.remembered;
+    }
+    std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    for (size_t i = 0; i < std::min<size_t>(3, ranked.size()); ++i)
+        result.hypotheses.push_back({NationalStrategy::main_push, ranked[i].first});
+    for (auto strategy : {NationalStrategy::defensive_consolidation, NationalStrategy::maritime_projection,
+                          NationalStrategy::general_redeployment})
+        result.hypotheses.push_back({strategy});
+    const double mobile_budget = std::max(0.0, cities * 42.0 - seen * 0.12 - remembered * 0.25);
+    std::array<double, 6> log_weights{};
+    for (size_t h = 0; h < result.hypotheses.size(); ++h) {
+        const auto [strategy, push, unused] = result.hypotheses[h];
+        double prior = 0, total_weight = 0;
+        for (const auto& [sector, o] : evidence) {
+            auto& front = result.fronts[sector];
+            front.sector = sector;
+            front.unseen_anchor = o.unseen_anchor;
+            if (h == 0) front.unseen_sites = o.unseen_sites;
+            const int local = strategy == NationalStrategy::main_push ? (sector == push ? 0 : 4)
+                             : static_cast<int>(strategy);
+            const auto saved = observer.sector_posture_prior.find(sector);
+            prior += saved == observer.sector_posture_prior.end() ? 0.2 : saved->second[local] / 1000.0;
+            double weight = 1.0;
+            if (strategy == NationalStrategy::main_push) weight = sector == push ? 6.0 : 0.65;
+            if (strategy == NationalStrategy::defensive_consolidation) weight += std::min(3, o.cities);
+            if (strategy == NationalStrategy::maritime_projection) weight += 4 * o.ports;
+            front.allocation[h] = weight;
+            total_weight += weight;
+        }
+        log_weights[h] = std::log(0.05 + 0.75 * prior / static_cast<double>(evidence.size()));
+        for (const auto& [sector, o] : evidence) {
+            auto& f = result.fronts.at(sector);
+            const double share = f.allocation[h] /= total_weight;
+            const double coverage = o.territory ? static_cast<double>(o.inspected) / o.territory : 0.0;
+            f.hidden_strength[h] = mobile_budget * share * (1.0 - coverage);
+            // Poisson sightings under a thinned national force process. A swept empty front
+            // contributes exp(-rate * coverage); an unsurveyed empty front contributes one.
+            const double rate = 0.20 + (3.0 + std::min(6, cities)) * share;
+            log_weights[h] += std::min(8.0, o.seen / 100.0) * std::log(rate) - rate * coverage;
+            // Categorical likelihoods for identified formations' posture and last-sighting velocity.
+            for (const auto& [mass, matches] : {std::pair{o.fortified, strategy == NationalStrategy::defensive_consolidation},
+                    {o.maritime, strategy == NationalStrategy::maritime_projection},
+                    {o.retreating, strategy == NationalStrategy::general_redeployment},
+                    {o.advancing, sector == push}})
+                log_weights[h] += std::min(3.0, mass / 140.0) * std::log(matches ? 0.65 : 0.25);
+        }
+    }
+    const size_t n = result.hypotheses.size();
+    const double peak = *std::max_element(log_weights.begin(), log_weights.begin() + n);
+    double norm = 0;
+    for (size_t i = 0; i < n; ++i) norm += (log_weights[i] = std::exp(log_weights[i] - peak));
+    for (size_t i = 0; i < n; ++i) {
+        result.hypotheses[i].probability = log_weights[i] / norm;
+        for (auto& [sector, f] : result.fronts) f.marginal_allocation += result.hypotheses[i].probability * f.allocation[i];
+    }
+    return result;
+}
+
 } // namespace
 
 const char* enemy_posture_name(EnemyPosture posture) {
@@ -152,17 +249,6 @@ std::uint64_t compute_info_set_hash(const CombatSnapshot& board, int country, in
     std::uint64_t h = UINT64_C(0x243f6a8885a308d3);
     splitmix64_mix(h, static_cast<std::uint64_t>(country + 1));
     splitmix64_mix(h, static_cast<std::uint64_t>(round + 1));
-    for (const auto& [id, nation] : board.countries) {
-        (void)nation;
-        if (id != country && !countries_allied(board, country, id)) continue;
-        for (int tile : formation_tiles(board, id)) {
-            const auto& cell = board.tiles[static_cast<std::size_t>(tile)];
-            if (!cell.unit) continue;
-            splitmix64_mix(h, (static_cast<std::uint64_t>(tile) << 32) |
-                                  static_cast<std::uint64_t>(cell.unit->strength & 0xFFFF) |
-                                  (static_cast<std::uint64_t>(cell.unit->movement & 0xFF) << 16));
-        }
-    }
     int max_cid = 0;
     for (const auto& [cid, nat] : board.countries) {
         (void)nat;
@@ -174,11 +260,23 @@ std::uint64_t compute_info_set_hash(const CombatSnapshot& board, int country, in
         if (cid >= 0 && countries_hostile(board, country, cid)) hostile_lut[static_cast<std::size_t>(cid)] = 1;
     }
     const int tile_count = static_cast<int>(board.tiles.size());
+    std::uint64_t footprint = 0;
     for (int tile = 0; tile < tile_count; ++tile) {
-        if (!is_tile_directly_visible(board, visible, tile)) continue;
+        const bool seen = observed_tile(visible, tile);
+        if (seen) footprint |= UINT64_C(1) << (tile % 64);
+        if (tile % 64 == 63 || tile + 1 == tile_count) {
+            splitmix64_mix(h, footprint);
+            footprint = 0;
+        }
+        if (!seen) continue;
         const auto& cell = board.tiles[static_cast<std::size_t>(tile)];
         if (!cell.unit || !cell.force_country()) continue;
         const int fc = *cell.force_country();
+        if (fc == country || countries_allied(board, country, fc)) {
+            splitmix64_mix(h, (static_cast<std::uint64_t>(tile) << 32) |
+                              static_cast<std::uint64_t>(cell.unit->strength & 0xFFFF) |
+                              (static_cast<std::uint64_t>(cell.unit->movement & 0xFF) << 16));
+        }
         if (fc < 0 || static_cast<std::size_t>(fc) >= hostile_lut.size() || !hostile_lut[static_cast<std::size_t>(fc)]) {
             continue;
         }
@@ -246,11 +344,16 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
             if (s >= 0 && s < sector_count) own_anchors_by_sector[static_cast<std::size_t>(s)].push_back(tile);
         }
     }
-    for (int tile : formation_tiles(board, country)) {
+    auto remember_own_unit = [&](int tile) {
+        if (!observed_tile(visible, tile)) return;
+        const auto& cell = board.tiles[tile];
+        if (!cell.unit || cell.force_country() != country) return;
         own_units_or_cities.push_back(tile);
-        const int s = site_sector(board, tile);
-        if (s >= 0 && s < sector_count) own_anchors_by_sector[static_cast<std::size_t>(s)].push_back(tile);
-    }
+        const int sec = site_sector(board, tile);
+        if (sec >= 0 && sec < sector_count) own_anchors_by_sector[sec].push_back(tile);
+    };
+    for (int tile : nation.territory_order) remember_own_unit(tile);
+    for (int tile : board.guest_tiles) remember_own_unit(tile);
 
     // -------------------------------------------------------------------------
     // Stage 1: Direct Sighting Refresh & Contact Hygiene (Zero Hidden Reads)
@@ -262,6 +365,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         int active_tiles = 0;
         int visible_tiles = 0;
         bool has_own_presence = false;
+        bool has_friendly_land = false;
         bool has_hostile_port = false;
         bool has_hostile_settlement = false;
         double visible_enemy_str = 0.0;
@@ -276,28 +380,39 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
     };
     std::vector<SectorObsAccum> obs(static_cast<std::size_t>(sector_count));
     std::vector<int> unobserved_site_tiles;
+    FrontierEvidence evidence;
 
     for (int tile = 0; tile < tile_count; ++tile) {
         const auto& cell = board.tiles[static_cast<std::size_t>(tile)];
         if (!cell.active) continue;
         const int sec = site_sector(board, tile);
-        const bool vis = is_tile_directly_visible(board, visible, tile);
+        const bool vis = observed_tile(visible, tile);
         if (sec >= 0 && sec < sector_count) {
             auto& acc = obs[static_cast<std::size_t>(sec)];
+            if (use_dbn && (cell.terrain_id != 1 || cell.construction) && cell.country && is_hostile(*cell.country)) {
+                auto& frontier = evidence[*cell.country][sec];
+                ++frontier.territory;
+                frontier.inspected += vis;
+                if (cell.construction && cell.construction->type != 4) {
+                    ++frontier.cities;
+                    if (!vis) frontier.unseen_sites.push_back(tile);
+                    frontier.ports += cell.construction->type == 3;
+                }
+                if (!vis && frontier.unseen_anchor < 0) frontier.unseen_anchor = tile;
+            }
             ++acc.active_tiles;
             if (vis) ++acc.visible_tiles;
-            if (cell.country == country && (cell.construction || (vis && cell.unit && cell.force_country() == country))) {
+            if (cell.terrain_id != 1 && cell.country == country) acc.has_friendly_land = true;
+            if ((cell.construction && cell.country == country) || (vis && cell.unit && cell.force_country() == country)) {
                 acc.has_own_presence = true;
             }
-            if (cell.country && is_hostile(*cell.country) &&
-                cell.construction && cell.construction->type != 4) {
+            if (cell.construction && cell.construction->type != 4 && cell.country && is_hostile(*cell.country)) {
                 acc.has_hostile_settlement = true;
                 if (cell.construction->type == 3) acc.has_hostile_port = true;
             }
         }
         if (!vis) {
-            if (cell.country && is_hostile(*cell.country) &&
-                cell.construction && cell.construction->type != 4) {
+            if (cell.construction && cell.construction->type != 4 && cell.country && is_hostile(*cell.country)) {
                 unobserved_site_tiles.push_back(tile);
             }
             continue;
@@ -354,6 +469,18 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
             const auto& anchors = !own_key_cities.empty() ? own_key_cities : own_units_or_cities;
             for (int a : anchors) {
                 min_own_dist = std::min(min_own_dist, board.grid.distance(tile, a));
+            }
+            if (use_dbn) {
+                auto& front = evidence[owner][sec];
+                front.seen += s_hp;
+                if (cat == ArmyCategory::fort || cell.installation) front.fortified += s_hp;
+                if (cat == ArmyCategory::navy || u.transported) front.maritime += s_hp;
+                if (prev_tile >= 0 && prev_tile != tile) {
+                    int prev_dist = 999;
+                    for (int anchor : anchors) prev_dist = std::min(prev_dist, board.grid.distance(prev_tile, anchor));
+                    if (prev_dist > min_own_dist) front.advancing += s_hp;
+                    if (prev_dist < min_own_dist) front.retreating += s_hp;
+                }
             }
             if (min_own_dist <= 4 && cat != ArmyCategory::fort) acc.fwd_str += s_hp;
             if (cat == ArmyCategory::fort || cell.installation.has_value() ||
@@ -424,6 +551,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         auto& acc = obs[static_cast<std::size_t>(sec)];
         const double w = static_cast<double>(vc.contact.strength) * gentle_age_decay(vc.age);
         acc.contact_enemy_str += w;
+        if (use_dbn) evidence[vc.contact.owner][sec].remembered += w;
         const auto& anchors = !own_key_cities.empty() ? own_key_cities : own_units_or_cities;
         int min_own_dist = 999;
         for (int a : anchors) min_own_dist = std::min(min_own_dist, board.grid.distance(vc.contact.last_tile, a));
@@ -450,6 +578,32 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
     // -------------------------------------------------------------------------
     // Stage 2: 5-State Sector Strategic Posture DBN P(Intent_s | O_{1:t})
     // -------------------------------------------------------------------------
+    std::vector<std::array<double, 5>> national_postures(sector_count);
+    std::vector<double> national_variance(sector_count);
+    for (auto& [owner, fronts] : evidence) {
+        for (auto& [sector, front] : fronts) {
+            front.contested = obs[sector].has_friendly_land || obs[sector].has_own_presence || front.seen > 0 || front.remembered > 0 ||
+                              front.inspected > 0;
+        }
+        auto national = infer_strategy(owner, fronts, nation);
+        for (const auto& [sec, f] : national.fronts) {
+            double mean = 0, second = 0;
+            for (size_t h = 0; h < national.hypotheses.size(); ++h) {
+                const auto& hypothesis = national.hypotheses[h];
+                const int posture = hypothesis.strategy == NationalStrategy::main_push ?
+                    (hypothesis.push_sector == sec ? 0 : 4) : static_cast<int>(hypothesis.strategy);
+                national_postures[sec][posture] += hypothesis.probability;
+                mean += hypothesis.probability * f.hidden_strength[h];
+                second += hypothesis.probability * f.hidden_strength[h] * f.hidden_strength[h];
+            }
+            auto& sector = out.sector_beliefs[sec];
+            sector.untracked_mobile_strength += static_cast<int>(std::lround(mean));
+            sector.expected_hidden_strength = sector.untracked_mobile_strength;
+            national_variance[sec] += std::max(0.0, second - mean * mean);
+        }
+        out.hostile_strategies.emplace(owner, std::move(national));
+    }
+
     static constexpr std::array<std::array<double, 5>, 5> kPostureTransition{{
         {0.70, 0.14, 0.06, 0.08, 0.02}, // MassingOffense
         {0.14, 0.70, 0.05, 0.06, 0.05}, // DefensiveConsolidation
@@ -511,6 +665,12 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         log_post[3] = safe_log(pred[3]) + 1.8 * phi_retreat + 0.7 * std::max(0.0, -phi_growth) - 1.0 * phi_fwd;
         log_post[4] = safe_log(pred[4]) + 1.8 * phi_quiet - 1.5 * phi_fwd - 1.2 * phi_amphib;
 
+        double national_sum = 0;
+        for (double p : national_postures[s]) national_sum += p;
+        if (national_sum > 0) {
+            for (size_t k = 0; k < log_post.size(); ++k)
+                log_post[k] += std::log(0.8 + national_postures[s][k] / national_sum);
+        }
         const double max_lp = *std::max_element(log_post.begin(), log_post.end());
         std::array<double, 5> probs{};
         double sum_p = 0.0;
@@ -608,7 +768,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         return lut;
     };
 
-    std::vector<double> sector_var(static_cast<std::size_t>(sector_count), 0.0);
+    auto sector_var = std::move(national_variance);
     std::unordered_map<int, double> tile_absent_prod; // prod_c (1 - p_{c,tile})
 
     for (const auto& vc : vanished) {
@@ -633,7 +793,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
 
         if (!use_dbn) {
             // R7 linear-decay ablation baseline: static point mass at last_tile; erased if last_tile is visible.
-            if (is_tile_directly_visible(board, visible, x0)) {
+            if (observed_tile(visible, x0)) {
                 out.updated_contacts.erase(vc.id);
                 continue;
             }
@@ -713,7 +873,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
                     if (board.grid.distance(x0, next) > max_hex_dist) continue;
 
                     // Strictly public border/diplomacy check — NEVER reads nt.unit or nt.guest_country!
-                    if (theater_dip && nt.country && (nt.terrain_id != 1 || nt.construction)) {
+                    if (theater_dip && (nt.terrain_id != 1 || nt.construction) && nt.country) {
                         const int tc = *nt.country;
                         if (owner_enter) {
                             if (tc < 0 || static_cast<std::size_t>(tc) >= owner_enter->size() ||
@@ -783,6 +943,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         double total_prior_w = 0.0;
         double unseen_w_sum = 0.0;
 
+        const auto strategy = out.hostile_strategies.find(c.owner);
         for (const auto& [y, cost] : expanded) {
             const auto& yt = board.tiles[static_cast<std::size_t>(y)];
             const double tau = static_cast<double>(cost) * inv_move;
@@ -790,7 +951,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
 
             if (y == x0) {
                 const bool fortified_origin =
-                    (yt.construction && yt.construction->type != 4) || yt.installation.has_value();
+                    (yt.construction && yt.construction->type != 4) || (observed_tile(visible, y) && yt.installation.has_value());
                 w *= fortified_origin ? 2.6 : 1.25;
             }
             if (prev_dist_ref > 0 && y != x0) {
@@ -800,6 +961,11 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
 
             const int y_sec = site_sector(board, y);
             if (y_sec >= 0 && y_sec < sector_count) {
+                if (strategy != out.hostile_strategies.end()) {
+                    const auto& fronts = strategy->second.fronts;
+                    if (const auto f = fronts.find(y_sec); f != fronts.end())
+                        w *= 0.7 + 0.3 * f->second.marginal_allocation * static_cast<double>(fronts.size());
+                }
                 const auto& post = out.sector_beliefs[static_cast<std::size_t>(y_sec)].posture.prob_permille;
                 const double p_off = static_cast<double>(post[0]) / 1000.0;
                 const double p_def = static_cast<double>(post[1]) / 1000.0;
@@ -808,8 +974,8 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
 
                 const bool near_own_city = near_own_stamp[static_cast<std::size_t>(y)] == cur_near_stamp;
                 if (near_own_city) w *= (1.0 + 0.65 * p_off);
-                if (yt.country && is_hostile(*yt.country) &&
-                    ((yt.construction && yt.construction->type != 4) || yt.installation.has_value())) {
+                if ((yt.terrain_id != 1 || yt.construction) && yt.country && is_hostile(*yt.country) &&
+                    ((yt.construction && yt.construction->type != 4) || (observed_tile(visible, y) && yt.installation.has_value()))) {
                     w *= (1.0 + 0.60 * p_def + 0.45 * p_wdr);
                 }
                 if ((yt.construction && yt.construction->type == 3) ||
@@ -821,7 +987,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
 
             total_prior_w += w;
             // Exact negative-observation Bayes conditioning: any visible empty tile gets w_post = 0!
-            if (is_tile_directly_visible(board, visible, y)) continue;
+            if (observed_tile(visible, y)) continue;
             unseen_w_sum += w;
             const int turn_dist = (cost + std::max(1, move_budget) - 1) / std::max(1, move_budget);
             unseen_masses.push_back({y, y_sec, turn_dist, w});
@@ -998,7 +1164,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
                         if (!cell.active) continue;
                         ++active_in_block;
                         if (center_tile < 0) center_tile = tid;
-                        if (is_tile_directly_visible(board, visible, tid)) continue;
+                        if (observed_tile(visible, tid)) continue;
                         ++unknown_tiles;
                         if (!out.tile_beliefs.empty()) {
                             if (const auto tbit = out.tile_beliefs.find(tid); tbit != out.tile_beliefs.end()) {
@@ -1006,8 +1172,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
                                     (tbit->second.entropy_milli * std::min(200, tbit->second.expected_strength)) / 10000;
                             }
                         }
-                        if (cell.country && is_hostile(*cell.country) &&
-                            cell.construction && cell.construction->type != 4) {
+                        if (cell.construction && cell.construction->type != 4 && cell.country && is_hostile(*cell.country)) {
                             site_bonus += 10;
                         }
                     }
@@ -1067,7 +1232,7 @@ EpistemicTileView query_epistemic_tile(const CombatSnapshot& board,
 
     // STRICT FOG BOUNDARY: NEVER read `cell.unit` or `cell.guest_country` below this line!
     // Also never read `cell.country` on an unobserved open-sea tile without a port (hidden ship marker).
-    if (cell.country && (cell.terrain_id != 1 || cell.construction)) {
+    if ((cell.terrain_id != 1 || cell.construction) && cell.country) {
         view.owner = *cell.country;
         if (countries_hostile(board, country, *cell.country)) {
             view.unobserved_site_prior = epistemic_unobserved_site_threat(cell);

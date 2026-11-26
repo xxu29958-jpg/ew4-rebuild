@@ -88,7 +88,8 @@ struct SectorPostureBelief {
 
 struct SectorBelief {
     int sector = -1;
-    int expected_hidden_strength = 0;     // Vanished contact expected mass in this sector
+    int expected_hidden_strength = 0;     // Tracked formations plus previously unseen mobile reserves
+    int untracked_mobile_strength = 0;    // National force prior for previously unseen formations
     int stddev_hidden_strength = 0;       // sqrt(sum_c p_{c,s}*(1-p_{c,s})*s_c^2 + site_var)
     int upper_90_hidden_strength = 0;     // expected + 1.28 * stddev
     int unobserved_site_strength = 0;     // Unobserved hostile settlement garrison priors
@@ -125,10 +126,38 @@ struct ReconBlock {
     bool operator==(const ReconBlock&) const = default;
 };
 
+enum class NationalStrategy { main_push, defensive_consolidation, maritime_projection, general_redeployment };
+
+struct StrategicHypothesis {
+    NationalStrategy strategy{};
+    int push_sector = -1;
+    double probability = 0;
+    bool operator==(const StrategicHypothesis&) const = default;
+};
+
+struct NationalFrontBelief {
+    int sector = -1;
+    // Conditional remaining mobile strength out of sight, indexed by national hypothesis.
+    std::array<double, 6> hidden_strength{};
+    std::array<double, 6> allocation{};
+    double marginal_allocation = 0;
+    int unseen_anchor = -1;
+    std::vector<int> unseen_sites{};
+    bool operator==(const NationalFrontBelief&) const = default;
+};
+
+struct NationalStrategyBelief {
+    int owner = -1;
+    std::vector<StrategicHypothesis> hypotheses{};
+    std::map<int, NationalFrontBelief> fronts{};
+    bool operator==(const NationalStrategyBelief&) const = default;
+};
+
 struct TheaterBeliefState {
     int country = -1;
     int round = 0;
     std::uint64_t info_set_hash = 0; // Deterministic SplitMix64 hash of public + observed state ONLY
+    std::map<int, NationalStrategyBelief> hostile_strategies{};
     std::vector<PropagatedContact> vanished_contacts{};
     std::unordered_map<int, TileBelief> tile_beliefs{}; // Sparse: only unseen tiles with prob > 0
     std::vector<SectorBelief> sector_beliefs{};

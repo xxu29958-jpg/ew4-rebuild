@@ -2342,6 +2342,8 @@ int main(int argc, char **argv) {
             double r7_sq_sum = 0.0;
             double dbn_sq_sum = 0.0;
             int sector_threat_samples = 0;
+            double total_hidden_l1 = 0;
+            int total_hidden_sectors = 0;
 
             int posture_correct = 0;
             double posture_brier_sum = 0.0;
@@ -2491,6 +2493,7 @@ int main(int argc, char **argv) {
                             }
                         }
                     }
+                    std::vector<int> all_hidden(n_sec, 0);
                     std::vector<int> true_foe_total(static_cast<std::size_t>(n_sec), 0);
                     std::vector<int> true_foe_fwd(static_cast<std::size_t>(n_sec), 0);
                     std::vector<int> true_foe_ent(static_cast<std::size_t>(n_sec), 0);
@@ -2505,6 +2508,7 @@ int main(int argc, char **argv) {
                         if (s < 0 || s >= n_sec) continue;
                         const auto cat = catalog.definitions.armies.at(c.unit->definition_index).category;
                         true_foe_total[static_cast<std::size_t>(s)] += c.unit->strength;
+                        if (!vis[tid]) all_hidden[s] += c.unit->strength;
                         if (c.unit->transported || cat == ArmyCategory::navy ||
                             (c.construction && c.construction->type == 3)) {
                             true_foe_amph[static_cast<std::size_t>(s)] += c.unit->strength;
@@ -2527,8 +2531,15 @@ int main(int argc, char **argv) {
                                 : 0;
                         const int est_dbn =
                             static_cast<std::size_t>(s) < dbn.sector_beliefs.size()
-                                ? dbn.sector_beliefs[static_cast<std::size_t>(s)].expected_hidden_strength
+                                ? dbn.sector_beliefs[s].expected_hidden_strength - dbn.sector_beliefs[s].untracked_mobile_strength
                                 : 0;
+                        // Wave 1 ground truth above contains only previously observed identities.
+                        // Score the full mobile-force estimate independently against all out-of-sight units.
+                        const int total_estimate = dbn.sector_beliefs[s].expected_hidden_strength + dbn.sector_beliefs[s].unobserved_site_strength;
+                        if (all_hidden[s] || total_estimate) {
+                            total_hidden_l1 += std::abs(all_hidden[s] - total_estimate);
+                            ++total_hidden_sectors;
+                        }
                         if (true_hid > 0 || est_r7 > 0 || est_dbn > 0) {
                             const double e_r7 = std::abs(est_r7 - true_hid);
                             const double e_dbn = std::abs(est_dbn - true_hid);
@@ -2609,7 +2620,7 @@ int main(int argc, char **argv) {
             std::cout << "belief-eval-world (" << max_rounds << " rounds): contacts=" << contact_samples
                       << " Brier(R7=" << r7_bs_avg << ", DiffNoNeg=" << nn_bs_avg << ", DBN=" << dbn_bs_avg
                       << ") SectorL1(R7=" << r7_l1_avg << ", DBN=" << dbn_l1_avg << ") RMSE(R7=" << r7_rmse
-                      << ", DBN=" << dbn_rmse << ") PostureAcc=" << post_acc << " PostureBrier=" << post_bs << '\n';
+                      << ", DBN=" << dbn_rmse << ") AllHiddenL1=" << total_hidden_l1 / std::max(1, total_hidden_sectors) << " PostureAcc=" << post_acc << " PostureBrier=" << post_bs << '\n';
             return 0;
         }
         if (mode == "symmetry-audit") {

@@ -1,0 +1,193 @@
+#include "theater_belief_fixture.hpp"
+#include "rules/theater_joint_tree.hpp"
+#include "rules/field_supply.hpp"
+
+#include <cmath>
+#include <iostream>
+
+namespace {
+using namespace ew4;
+using namespace rules;
+using namespace test_theater;
+
+runtime::GameState two_fronts() {
+    auto game = make_grid_state(28, 3, {34, 48});
+    game.position.countries.at(1).ai_controlled = false;
+    game.position.player_sector = 1;
+    place_city(game, 0, 34, 0, 3, 0, 1);
+    place_city(game, 0, 48, 0, 3, 1, 1);
+    place_city(game, 1, 37, 0, 3);
+    place_city(game, 1, 54, 0, 3);
+    place_unit(game, 0, 33, 0, 130, 0);
+    place_unit(game, 0, 47, 0, 130, 1);
+    place_unit(game, 0, 41, 1, 200, 0);
+    return game;
+}
+
+void test_coupled_dbn_cross_sector_inference(const CombatDefinitions &defs) {
+    auto game = two_fronts();
+    std::vector<std::uint8_t> mask(game.position.tiles.size(), 0);
+    mask[37] = 1;
+    const auto infer = [&] { return build_theater_belief_state(game.position, defs, game.battle, 0, mask); };
+    const auto empty = infer();
+    place_unit(game, 1, 37, 0, 320, 0);
+    const auto mass = infer();
+    const auto push = [](const TheaterBeliefState &b, int sector) {
+        double total = 0, p = 0;
+        for (const auto &h : b.hostile_strategies.at(1).hypotheses) {
+            total += h.probability;
+            if (h.push_sector == sector) p = h.probability;
+        }
+        expect(std::abs(total - 1) < 1e-10, "national posterior must normalize");
+        return p;
+    };
+    expect(push(mass, 0) > push(empty, 0) && push(mass, 1) < push(empty, 1),
+           "scouted front must explain away the alternative push");
+    expect(mass.sector_beliefs[1].expected_hidden_strength < empty.sector_beliefs[1].expected_hidden_strength &&
+               mass.sector_beliefs[1].upper_90_hidden_strength < empty.sector_beliefs[1].upper_90_hidden_strength,
+           "sweeping A empty must raise unseen threat in B");
+    expect(mass.hostile_strategies.at(1).fronts.at(1).marginal_allocation <
+               empty.hostile_strategies.at(1).fronts.at(1).marginal_allocation,
+           "B must lose a share of the same army budget");
+    auto blind = defs;
+    blind.ai_ablation.disable_dbn_belief = true;
+    expect(build_theater_belief_state(game.position, blind, game.battle, 0, mask).hostile_strategies.empty(),
+           "country DBN ablation must remove national coupling");
+    std::cout << "Unobserved B massed/empty expected " << mass.sector_beliefs[1].expected_hidden_strength << "/"
+              << empty.sector_beliefs[1].expected_hidden_strength << "\n";
+}
+
+int priority_front(const JointDecisionTrace &trace) {
+    expect(trace.chosen() != nullptr, "expected executable orders");
+    const auto &orders = trace.chosen()->directives;
+    return std::max_element(orders.begin(), orders.end(),
+                            [](const auto &a, const auto &b) { return a.priority < b.priority; })
+        ->sector;
+}
+
+void test_player_feint_and_recon_re_pivot(const CombatDefinitions &defs) {
+    auto game = two_fronts();
+    // The player shows a single mobile corps on A's frontier. Its main body is three
+    // line formations beyond the B garrison's sight radius. Neither fort can march.
+    for (int tile : {33, 47})
+        game.position.tiles[tile].unit->definition_index = 4;
+    game.position.tiles[37].construction.reset();
+    place_unit(game, 1, 36, 0, 120, 0);
+    for (int tile : {53, 54, 55})
+        place_unit(game, 1, tile, 0, 180, 1);
+    auto sight = compute_theater_visibility(game.position, defs, 0);
+    expect(sight[36] && !sight[53] && !sight[54] && !sight[55], "only the feint should be visible");
+    const auto eval = [&] { return evaluate_theater_joint_tree(game.position, defs, game.battle, 0); };
+    const auto feint = eval();
+    expect(priority_front(feint) == 0, "AI must prioritize the visible feint");
+    game.position.tiles[54].unit->strength += 50;
+    game.position.tiles[54].installation = 1;
+    const auto concealed = eval();
+    expect(feint.info_set_hash == concealed.info_set_hash && feint.candidates == concealed.candidates &&
+               feint.chosen_candidate_id == concealed.chosen_candidate_id,
+           "hidden force changed the AI search");
+    commit_theater_joint_candidate(game.position, defs, game.battle, 0, concealed);
+    ++game.battle.round;
+    place_unit(game, 0, 50, 1, 60, 1);
+    game.position.tiles[50].unit->maximum_strength = 200;
+    expect(compute_theater_visibility(game.position, defs, 0)[54] > 0, "scout must reveal the main force");
+    auto decoy_only = game;
+    for (int tile : {53, 54, 55})
+        decoy_only.position.tiles[tile].unit.reset();
+    const auto control = evaluate_theater_joint_tree(decoy_only.position, defs, decoy_only.battle, 0);
+    const auto revealed = eval();
+    const auto reserve_front = [&](const JointDecisionTrace &trace, std::uint64_t id) {
+        for (const auto &d : trace.chosen()->directives)
+            if (std::find(d.assigned_reserves.begin(), d.assigned_reserves.end(), id) != d.assigned_reserves.end())
+                return site_sector(game.position, d.target);
+        return -1;
+    };
+    const auto id = game.position.tiles[41].unit->identity;
+    const auto old_sector = reserve_front(feint, id);
+    const auto new_sector = reserve_front(revealed, id);
+    std::cout << "Reserve #" << id << " actual destination sector before/after scouting " << old_sector << "/"
+              << new_sector << '\n';
+    expect(reserve_front(control, id) != 1, "scout movement alone must not produce the pivot");
+    expect(old_sector == 0 && new_sector == 1 && priority_front(revealed) == 1,
+           "scouting must redirect the previously committed reserve to the main force's geographic sector");
+}
+
+void test_supply_cut_and_flank_seam_counterplay(const CombatDefinitions &defs) {
+    auto game = two_fronts();
+    auto &board = game.position;
+    const auto id = board.tiles[47].unit->identity;
+    for (int tile = 42; tile <= 46; ++tile) {
+        board.tiles[tile].country = 0;
+        board.countries.at(0).territory_order.push_back(tile);
+    }
+    board.consignments.push_back({0, 41, 47, id, OrdnanceId::rifled_carbine, {41, 42, 43, 44, 45, 46, 47}});
+    board.tiles[16].active = false;
+    board.tiles[72].active = false;
+    auto uncut = board;
+    settle_field_supply(uncut, defs, 0, game.battle.round);
+    expect(!uncut.consignments.empty() && uncut.consignments.front().tile != 41, "intact convoy should advance");
+    const auto before = evaluate_theater_joint_tree(board, defs, game.battle, 0);
+    board.tiles[44].country = 1;
+    std::erase(board.countries.at(0).territory_order, 44);
+    board.countries.at(1).territory_order.push_back(44);
+    place_unit(game, 1, 44, 0, 110, 1);
+    settle_field_supply(board, defs, 0, game.battle.round);
+    expect(!board.consignments.empty() && board.consignments.front().waiting_for_route,
+           "player interdiction must break the actual route");
+    const auto after = apply_theater_joint_plan(board, defs, game.battle, 0);
+    const auto &d = board.countries.at(0).theater_directives.at(1);
+    expect(before.chosen() != nullptr, "intact corridor needs executable orders");
+    const auto &old = before.chosen()->directives;
+    expect(
+        std::none_of(old.begin(), old.end(), [](const auto &a) { return a.mission == FrontMission::restore_supply; }),
+        "intact corridor should not trigger restoration");
+    expect(d.mission == FrontMission::restore_supply && d.target == 44 && !d.assigned_reserves.empty(),
+           "broken route must receive an actual reserve and restoration order");
+    expect(after.chosen()->nodes_evaluated > 1, "supply cut should be searched");
+}
+
+void test_ismcts_budget_scaling_and_zero_rng_pollution(const CombatDefinitions &defs) {
+    auto game = two_fronts();
+    place_unit(game, 1, 37, 0, 220, 0);
+    place_unit(game, 1, 50, 0, 210, 1);
+    const auto battle = game.battle_random.state();
+    const auto platform = game.platform_random.state();
+    const auto strategy = game.strategy_random.state();
+    int prev_visits = 0, prev_expanded = 0;
+    for (int budget : {32, 96, 256}) {
+        JointSearchConfig config;
+        config.max_node_budget = budget;
+        const auto trace = evaluate_theater_joint_tree(game.position, defs, game.battle, 0, config);
+        expect(trace.nodes_evaluated > prev_visits && trace.nodes_evaluated <= budget &&
+                   trace.expanded_nodes > prev_expanded && trace.max_search_depth >= (budget >= 64 ? 4 : 3),
+               "real visited and distinct expanded nodes and depth must scale");
+        if (budget >= 96) {
+            expect(std::any_of(trace.candidates.begin(), trace.candidates.end(),
+                               [](const JointCandidate &c) {
+                                   return c.label.starts_with("joint_missions_") && c.feasible && c.nodes_evaluated > 1;
+                               }),
+                   "progressive widening must search a legal combined mission and reserve assignment");
+        }
+        expect(game.battle_random.state() == battle && game.platform_random.state() == platform &&
+                   game.strategy_random.state() == strategy,
+               "search consumed game random state");
+        std::cout << "budget=" << budget << " visits=" << trace.nodes_evaluated << " distinct=" << trace.expanded_nodes
+                  << " draws=" << trace.determinizations_used << " depth=" << trace.max_search_depth << '\n';
+        prev_visits = trace.nodes_evaluated;
+        prev_expanded = trace.expanded_nodes;
+    }
+}
+} // namespace
+
+int main() {
+    try {
+        const auto defs = make_defs();
+        test_coupled_dbn_cross_sector_inference(defs);
+        test_player_feint_and_recon_re_pivot(defs);
+        test_supply_cut_and_flank_seam_counterplay(defs);
+        test_ismcts_budget_scaling_and_zero_rng_pollution(defs);
+    } catch (const std::exception &e) {
+        std::cerr << e.what() << '\n';
+        return 1;
+    }
+}

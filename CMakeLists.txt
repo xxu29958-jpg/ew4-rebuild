@@ -53,6 +53,8 @@ add_library(ew4_rules STATIC
     src/rules/theater_belief.cpp
     src/rules/theater_diplomacy.cpp
     src/rules/theater_scsa.cpp
+    src/rules/theater_ismcts.cpp
+    src/rules/theater_forward_model.cpp
     src/rules/theater_joint_tree.cpp
     src/rules/ai_coastal.cpp
     src/rules/ai_oep_tactics.cpp

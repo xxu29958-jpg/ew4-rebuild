@@ -165,7 +165,7 @@ int interrupted_link(const CombatSnapshot& board, const Consignment& cargo,
         const auto& cell = board.tiles.at(static_cast<std::size_t>(tile));
         if (board.city_industry && !visible.empty() &&
             (static_cast<std::size_t>(tile) >= visible.size() || visible[static_cast<std::size_t>(tile)] == 0)) {
-            if (cell.country && countries_hostile(board, cargo.country, *cell.country)) return tile;
+            if ((cell.terrain_id != 1 || cell.construction) && cell.country && countries_hostile(board, cargo.country, *cell.country)) return tile;
         } else {
             if (tile_hostile_to(board, cargo.country, cell)) return tile;
         }

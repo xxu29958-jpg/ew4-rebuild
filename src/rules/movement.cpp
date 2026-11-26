@@ -41,7 +41,7 @@ std::int32_t movement_entry_cost(const CombatSnapshot& position, const CombatDef
                                    : (position.countries.at(*tile.country).relationship_group == active_group);
         if (!can_stack) return -1;
     }
-    if (uses_theater_diplomacy(position) && tile.country && (!sea(tile) || tile.construction)) {
+    if (uses_theater_diplomacy(position) && (!sea(tile) || tile.construction) && tile.country) {
         // Under explicit theater diplomacy, neutral/truce territory cannot be marched into
         // unless war has been declared or military access/alliance permits passage.
         if (!countries_can_pass(position, active_country, *tile.country) &&
@@ -54,7 +54,7 @@ std::int32_t movement_entry_cost(const CombatSnapshot& position, const CombatDef
         return category == ArmyCategory::navy || transported ? 1 : -1;
     }
     if (category == ArmyCategory::navy) return -1;
-    const int fort_delay = fortification_movement_penalty(position, destination, active_country, category);
+    const int fort_delay = can_see_unit ? fortification_movement_penalty(position, destination, active_country, category) : 0;
     if (category == ArmyCategory::infantry || geography) return definitions.terrain_movement.at(0) + fort_delay;
     return tile.movement_cost + fort_delay;
 }
@@ -117,7 +117,7 @@ MovementSearch query_movement(const CombatSnapshot& position, const CombatDefini
                 return -1;
             }
         }
-        if (theater_dip && tile.country && (!sea(tile) || tile.construction)) {
+        if (theater_dip && (!sea(tile) || tile.construction) && tile.country) {
             const int tc = *tile.country;
             if (tc < 0 || static_cast<std::size_t>(tc) >= can_enter_cache.size() ||
                 !can_enter_cache[static_cast<std::size_t>(tc)]) {
@@ -129,7 +129,7 @@ MovementSearch query_movement(const CombatSnapshot& position, const CombatDefini
             return category == ArmyCategory::navy || unit.transported ? 1 : -1;
         }
         if (category == ArmyCategory::navy) return -1;
-        const int fort_delay = tile.installation ? fortification_movement_penalty(position, destination, active_country, category) : 0;
+        const int fort_delay = can_see_unit && tile.installation ? fortification_movement_penalty(position, destination, active_country, category) : 0;
         if (category == ArmyCategory::infantry || geography) return inf_move_cost + fort_delay;
         return tile.movement_cost + fort_delay;
     };
@@ -157,6 +157,12 @@ MovementSearch query_movement(const CombatSnapshot& position, const CombatDefini
         for (int direction = 0; direction < 6; ++direction) {
             const int target = neighbors[static_cast<std::size_t>(direction)];
             if (target < 0 || (restrict_vis && !query.visible[static_cast<std::size_t>(target)])) continue;
+            const bool seen = (tile_stamp[static_cast<std::size_t>(target)] == current_stamp);
+            const int existing = seen ? index_by_tile[static_cast<std::size_t>(target)] : -1;
+            // Positive-budget forecast edges never add movement. Preserve original
+            // discovery semantics for authoritative queries, including negative budgets.
+            if (fog_mask && budget > 0 && existing >= 0 &&
+                (static_cast<std::size_t>(existing) <= current || result.nodes[existing].remaining >= node.remaining)) continue;
             const auto& tile = position.tiles[static_cast<std::size_t>(target)];
             if (!tile.active) continue;
             const int entry = (direction + 3) % 6;
@@ -174,8 +180,6 @@ MovementSearch query_movement(const CombatSnapshot& position, const CombatDefini
             if (remaining < std::numeric_limits<int>::min() || remaining > std::numeric_limits<int>::max()) {
                 throw std::invalid_argument("Movement budget overflow");
             }
-            const bool seen = (tile_stamp[static_cast<std::size_t>(target)] == current_stamp);
-            const int existing = seen ? index_by_tile[static_cast<std::size_t>(target)] : -1;
             const MovementNode candidate{target, node.tile, static_cast<int>(current), static_cast<int>(remaining)};
             if (existing >= 0) {
                 if (static_cast<std::size_t>(existing) > current && result.nodes[static_cast<std::size_t>(existing)].remaining < remaining) {

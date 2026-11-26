@@ -1,0 +1,117 @@
+#pragma once
+
+#include "rules/theater_joint_tree.hpp"
+#include "rules/commander_synergy.hpp"
+#include "rules/ai_allegiance.hpp"
+
+namespace ew4::rules::theater_search {
+struct ReserveUnit {
+    int tile = -1;
+    std::uint64_t identity = 0;
+    int home_sector = -1;
+    ArmyCategory category = ArmyCategory::infantry;
+    int strength = 0;
+    int movement = 0;
+    bool commander_attached = false;
+    int score_weight = 0;
+};
+
+struct SectorActor {
+    std::uint64_t id = 0;
+    int tile = -1;
+    int strength = 0;
+    int movement = 2;
+    bool is_navy = false;
+    bool is_virtual = false;
+    int owner = -1;
+    ArmyCategory category = ArmyCategory::infantry;
+    bool transported = false;
+};
+
+struct SectorData {
+    SectorCommanderInfluence commander{};
+    TheaterSummary summary{};
+    int best_defend_city = -1;
+    int defend_value = 0;
+    int max_city_threat = 0;
+    int approaching_strength = 0;
+    int allied_nearby_strength = 0;
+    int allied_sector_strength = 0;
+    std::vector<std::pair<int, int>> scored_targets{};
+    int best_attack_target = -1;
+    int attack_value = 0;
+    int best_target_distance = 4;
+    int target_unobserved_prior = 0;
+    int observed_enemy_strength = 0;
+    int hidden_stddev = 0;
+    int unobserved_site_strength = 0;
+    int recon_uncertainty = 0;
+    int primary_unobserved_site_tile = -1;
+    SectorPostureBelief posture{};
+    int isolated_units = 0;
+    std::array<int, 2> subfront_isolated_units{0, 0};
+    std::array<int, 2> subfront_owned_cities{0, 0};
+    std::array<int, 2> subfront_target_unobserved_prior{0, 0};
+    std::array<std::vector<std::pair<std::uint64_t, int>>, 2> subfront_own_unit_ids{};
+    std::array<std::vector<std::pair<std::uint64_t, int>>, 2> subfront_visible_enemy_ids{};
+    int depth_fallback_value = 0;
+    int depth_fallback_tile = -1;
+    int interrupted_link_tile = -1;
+    std::uint64_t lead_own_unit_id = 0;
+    int lead_own_tile = -1;
+    int lead_own_movement = 2;
+    int lead_own_strength = 0;
+    int land_own_strength = 0;
+    std::uint64_t land_lead_unit_id = 0;
+    int land_lead_tile = -1;
+    int land_lead_movement = 2;
+    int land_lead_strength = 0;
+    std::uint64_t lead_enemy_unit_id = 0;
+    int lead_enemy_tile = -1;
+    int lead_enemy_movement = 2;
+    int lead_enemy_strength = 0;
+    int land_enemy_strength = 0;
+    std::vector<SectorActor> visible_enemies{};
+    bool has_interrupted_link = false;
+    bool has_land_force = false;
+    bool has_naval_force = false;
+    bool national_shortage = false;
+};
+inline int site_importance(const CombatTileSnapshot &tile) {
+    int value = 0;
+    if (tile.construction) {
+        value += 12 + 8 * tile.construction->level;
+        if (tile.construction->capital_id >= 0) value += 45;
+        if (tile.construction->type == 0)
+            value += 16;
+        else if (tile.construction->type == 3)
+            value += 12;
+    }
+    if (tile.objective == 1) value += 60;
+    return value;
+}
+
+// Fog-safe target completion check: reads public `tile.country` (never unobserved open-sea ship markers),
+// and `tile.unit` ONLY when `visible[target] > 0`.
+inline bool is_target_known_non_hostile(const CombatSnapshot &board, int country,
+                                        const std::vector<std::uint8_t> &visible, int target) {
+    if (target < 0 || target >= board.grid.tile_count()) return true;
+    const auto &cell = board.tiles[target];
+    const bool public_country =
+        (visible[target] || cell.terrain_id != 1 || cell.construction.has_value()) && cell.country.has_value();
+    if (public_country && countries_hostile(board, country, *cell.country)) return false;
+    if (visible[target] && cell.unit && cell.force_country() &&
+        countries_hostile(board, country, *cell.force_country())) {
+        return false;
+    }
+    return visible[target] || public_country;
+}
+class ReachabilityCache;
+
+void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions &defs, int round, int country,
+                            const std::vector<std::uint8_t> &visible, const TheaterBeliefState &belief,
+                            const std::vector<SectorData> &sectors, const std::vector<ReserveUnit> &reserves,
+                            const std::map<std::uint64_t, ReserveUnit> &by_id, ReachabilityCache &routes,
+                            const JointSearchConfig &config, size_t canonical_count, JointDecisionTrace &trace);
+
+} // namespace ew4::rules::theater_search
