@@ -28,7 +28,11 @@ def assemble_apk(resource_apk, destination, additions):
                 entry.external_attr = (0o40755 if name.endswith("/") else 0o100644) << 16
                 if name.endswith("/"):
                     entry.external_attr |= 0x10
-                # Stored WAV/MP3 entries must stay stored for AssetFileDescriptor.
-                entry.compress_type = original.compress_type if original else zipfile.ZIP_DEFLATED
+                # Stored WAV/MP3 entries must stay stored for AssetFileDescriptor, and .so libraries stay stored for 16-KiB page alignment.
+                entry.compress_type = (
+                    original.compress_type
+                    if original
+                    else (zipfile.ZIP_STORED if name.endswith(".so") else zipfile.ZIP_DEFLATED)
+                )
                 data = source.read(original) if original else path.read_bytes()
                 output.writestr(entry, data, compresslevel=9)

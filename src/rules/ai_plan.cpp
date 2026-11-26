@@ -139,6 +139,8 @@ std::uint64_t compute_belief_cache_key(const CombatSnapshot& position,
         mix_cache_hash(h, u32(c.prev_tile));
         mix_cache_hash(h, u32(c.prev_strength));
         mix_cache_hash(h, u32(c.prev_seen_round));
+        mix_cache_hash(h, u32(c.min_range));
+        mix_cache_hash(h, u32(c.max_range));
     }
     mix_cache_hash(h, static_cast<std::uint64_t>(nation.sector_posture_prior.size()));
     for (const auto& [sec, prior] : nation.sector_posture_prior) {

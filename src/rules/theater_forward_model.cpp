@@ -962,14 +962,14 @@ ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCac
                 actor.is_virtual
                     ? reach_cache
                           .route_virtual(actor.tile, dst_tile, actor.owner, actor.category, actor.movement,
-                                         actor.transported, true)
+                                         actor.transported, true, actor.min_range, actor.max_range)
                           .turns
                     : reach_cache.route_attack(actor.tile, dst_tile).turns;
             if (eta < 99 && (best.id == 0 || actor.strength > best.strength ||
                              (actor.strength == best.strength && (eta < best.eta ||
                               (eta == best.eta && actor.id < best.id))))) {
                 best = {actor.id, actor.tile, actor.strength, eta, actor.is_virtual, actor.owner, actor.category,
-                        actor.movement, actor.transported};
+                        actor.movement, actor.transported, actor.min_range, actor.max_range};
             }
         }
     };

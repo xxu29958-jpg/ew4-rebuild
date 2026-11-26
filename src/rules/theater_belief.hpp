@@ -58,6 +58,8 @@ struct PropagatedContact {
     int age_rounds = 1;
     ArmyCategory inferred_category = ArmyCategory::infantry;
     int inferred_movement = 6;
+    int min_range = 0; // 0 = unknown (legacy contact); >0 = observed minimum_range
+    int max_range = 0; // 0 = unknown (legacy contact); >0 = observed maximum_range
     bool is_sea_domain = false;
     bool transported = false;
     int present_prob_permille = 1000; // 1000 - P(absent | O_{1:t}) * 1000
@@ -74,6 +76,8 @@ struct TileBelief {
     int entropy_milli = 0;           // Binary Shannon entropy H(p) * 1000, in [0, 1000]
     int dominant_owner = -1;
     ArmyCategory dominant_category = ArmyCategory::infantry;
+    int min_range = 0;
+    int max_range = 0;
     bool is_sea_domain = false;
     bool transported = false;
     bool operator==(const TileBelief&) const = default;

@@ -229,6 +229,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
     else if constexpr (std::is_same_v<V, TheaterContact>) {
         a(s.owner, s.last_tile, s.strength, s.seen_round);
         if (a.version >= 26) a(s.category, s.movement, s.transported, s.prev_tile, s.prev_strength, s.prev_seen_round);
+        if (a.version >= 27) a(s.min_range, s.max_range);
     }
     else if constexpr (std::is_same_v<V, TheaterDirective>) {
         a(s.sector, s.mission, s.target, s.priority, s.budget_floor, s.committed_round, s.reviewed_round,
@@ -512,7 +513,9 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 31)
+    if (version >= 32)
+        battle_schema = 27;
+    else if (version >= 31)
         battle_schema = 26;
     else if (version >= 30)
         battle_schema = 25;

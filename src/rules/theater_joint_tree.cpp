@@ -505,7 +505,8 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                         if (cell.unit->identity != 0) {
                             sec.visible_enemies.push_back(SectorActor{
                                 cell.unit->identity, tile, cell.unit->strength, std::max(1, army.movement),
-                                is_navy_only, false, id, cat, cell.unit->transported});
+                                is_navy_only, false, id, cat, cell.unit->transported, army.minimum_range,
+                                army.maximum_range});
                         }
                         if (cell.unit->strength > sec.lead_enemy_strength) {
                             sec.lead_enemy_strength = cell.unit->strength;

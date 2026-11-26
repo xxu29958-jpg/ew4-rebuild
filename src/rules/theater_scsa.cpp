@@ -597,10 +597,21 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
         std::array<int, 2> best_tgt_score{std::numeric_limits<int>::min(), std::numeric_limits<int>::min()};
         std::array<int, 2> strong_own_tile{-1, -1};
         std::array<int, 2> strong_own_hp{0, 0};
+        std::array<int, 2> strong_own_land_tile{-1, -1};
+        std::array<int, 2> strong_own_land_hp{0, 0};
+        std::array<int, 2> comp_defend_city{-1, -1};
+        std::array<int, 2> comp_def_val{0, 0};
+        std::array<int, 2> comp_key_city{-1, -1};
+        std::array<int, 2> comp_key_val{0, 0};
+        std::array<int, 2> comp_strong_own{-1, -1};
+        std::array<int, 2> comp_strong_hp{0, 0};
         std::array<int, 2> strong_foe_tile{-1, -1};
         std::array<int, 2> strong_foe_hp{0, 0};
         std::array<std::vector<int>, 2> vis_foe_tiles{};
         std::array<std::vector<int>, 2> con_foe_tiles{};
+
+        const bool has_forced_comps = two_way && forced_comp0 >= 0 && forced_comp1 >= 0;
+        const std::array<int, 2> forced_comps{forced_comp0, forced_comp1};
 
         for (int k = 0; k < count; ++k) {
             res.subfronts[static_cast<std::size_t>(k)].subfront_index = k;
@@ -608,6 +619,13 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
         }
 
         for (const auto& u : sec_own_units) {
+            const bool is_dry = u.tile >= 0 && u.tile < board.grid.tile_count() &&
+                                board.tiles[static_cast<std::size_t>(u.tile)].terrain_id != 1;
+            const int u_comp = is_dry ? land_comp[static_cast<std::size_t>(u.tile)] : -1;
+            if (has_forced_comps && is_dry && !u.transported && u.category != ArmyCategory::navy && u_comp >= 0 &&
+                u_comp != forced_comp0 && u_comp != forced_comp1) {
+                continue;
+            }
             const int k = assign_cluster(u.tile, two_way);
             const auto ks = static_cast<std::size_t>(k);
             auto& sf = res.subfronts[ks];
@@ -619,17 +637,36 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
                 strong_own_hp[ks] = u.strength;
                 strong_own_tile[ks] = u.tile;
             }
+            if (is_dry && u.strength > strong_own_land_hp[ks]) {
+                strong_own_land_hp[ks] = u.strength;
+                strong_own_land_tile[ks] = u.tile;
+            }
+            if (has_forced_comps && is_dry && u_comp == forced_comps[ks] && u.strength > comp_strong_hp[ks]) {
+                comp_strong_hp[ks] = u.strength;
+                comp_strong_own[ks] = u.tile;
+            }
             if (u.identity != 0) res.own_unit_ids[ks].emplace_back(u.identity, u.strength);
         }
 
         for (const auto& c : sec_cities) {
+            const bool is_dry = c.tile >= 0 && c.tile < board.grid.tile_count() &&
+                                board.tiles[static_cast<std::size_t>(c.tile)].terrain_id != 1;
+            const int c_comp = is_dry ? land_comp[static_cast<std::size_t>(c.tile)] : -1;
+            if (has_forced_comps && is_dry && c_comp >= 0 && c_comp != forced_comp0 && c_comp != forced_comp1) {
+                continue;
+            }
             const int k = assign_cluster(c.tile, two_way);
             const auto ks = static_cast<std::size_t>(k);
             auto& sf = res.subfronts[ks];
             ++res.owned_cities[ks];
+            const bool on_forced_comp = has_forced_comps && is_dry && c_comp == forced_comps[ks];
             if (c.value > sf.key_city_value) {
                 sf.key_city_value = c.value;
                 sf.key_city_tile = c.tile;
+            }
+            if (on_forced_comp && c.value > comp_key_val[ks]) {
+                comp_key_val[ks] = c.value;
+                comp_key_city[ks] = c.tile;
             }
             if (c.threatened) {
                 sf.city_threatened = true;
@@ -638,6 +675,10 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
                 if (sf.best_defend_city < 0 || w > best_def_val[ks]) {
                     best_def_val[ks] = w;
                     sf.best_defend_city = c.tile;
+                }
+                if (on_forced_comp && (comp_defend_city[ks] < 0 || w > comp_def_val[ks])) {
+                    comp_def_val[ks] = w;
+                    comp_defend_city[ks] = c.tile;
                 }
             }
         }
@@ -664,17 +705,25 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
         for (int k = 0; k < count; ++k) {
             const auto ks = static_cast<std::size_t>(k);
             auto& sf = res.subfronts[ks];
-            if (sf.best_defend_city >= 0) sf.anchor_tile = sf.best_defend_city;
-            else if (sf.key_city_tile >= 0) sf.anchor_tile = sf.key_city_tile;
-            else if (strong_own_tile[ks] >= 0) sf.anchor_tile = strong_own_tile[ks];
-            else if (sf.target_tile >= 0) sf.anchor_tile = sf.target_tile;
-            else sf.anchor_tile = battle.command_centers[static_cast<std::size_t>(s)];
+            if (has_forced_comps) {
+                if (comp_defend_city[ks] >= 0) sf.anchor_tile = comp_defend_city[ks];
+                else if (comp_key_city[ks] >= 0) sf.anchor_tile = comp_key_city[ks];
+                else if (comp_strong_own[ks] >= 0) sf.anchor_tile = comp_strong_own[ks];
+                else sf.anchor_tile = (k == 0 ? seed0 : seed1);
+            } else {
+                if (sf.best_defend_city >= 0) sf.anchor_tile = sf.best_defend_city;
+                else if (sf.key_city_tile >= 0) sf.anchor_tile = sf.key_city_tile;
+                else if (strong_own_land_tile[ks] >= 0) sf.anchor_tile = strong_own_land_tile[ks];
+                else if (strong_own_tile[ks] >= 0) sf.anchor_tile = strong_own_tile[ks];
+                else if (sf.target_tile >= 0) sf.anchor_tile = sf.target_tile;
+                else sf.anchor_tile = battle.command_centers[static_cast<std::size_t>(s)];
+            }
 
-            if (two_way && forced_comp0 >= 0 && forced_comp1 >= 0) {
-                sf.land_component = (k == 0 ? forced_comp0 : forced_comp1);
-            } else if (sf.anchor_tile >= 0 && sf.anchor_tile < board.grid.tile_count() &&
-                       board.tiles[static_cast<std::size_t>(sf.anchor_tile)].terrain_id != 1) {
+            if (sf.anchor_tile >= 0 && sf.anchor_tile < board.grid.tile_count() &&
+                board.tiles[static_cast<std::size_t>(sf.anchor_tile)].terrain_id != 1) {
                 sf.land_component = land_comp[static_cast<std::size_t>(sf.anchor_tile)];
+            } else {
+                sf.land_component = -1;
             }
         }
 

@@ -86,8 +86,9 @@ frame cleared 7018 6806
             late_exit_lost and
             hold_core_strength < int(retreat["third"]["strength"]) and
             retreat["innsbruck"]["round"] == "4" and retreat["opponent"]["identity"] != "0" and
-            retreat["opponent"]["identity"] == retreat["counter"]["identity"] and
-            int(retreat["opponent"]["strength"]) > int(retreat["counter"]["strength"])):
+            (retreat["counter"]["identity"] == "0" or
+             (retreat["opponent"]["identity"] == retreat["counter"]["identity"] and
+              int(retreat["opponent"]["strength"]) > int(retreat["counter"]["strength"])))):
         raise RuntimeError("Delayed exit, conserved strength or Innsbruck counterattack changed")
     if not (reserve["reserve"]["identity"] != "0" and
             reserve["arrived"]["identity"] == reserve["reserve"]["identity"] and

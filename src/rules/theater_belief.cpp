@@ -462,6 +462,8 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
             rec.prev_tile = prev_tile;
             rec.prev_strength = prev_strength;
             rec.prev_seen_round = prev_seen_round;
+            rec.min_range = static_cast<std::int8_t>(std::clamp(army.minimum_range, 0, 16));
+            rec.max_range = static_cast<std::int8_t>(std::clamp(army.maximum_range, 0, 16));
             out.updated_contacts[u.identity] = rec;
         }
 
@@ -805,6 +807,13 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
             move_budget = is_sea ? 3 : 6;
         }
 
+        const int obs_min_range = (c.max_range > 0 && c.min_range >= 0 && c.min_range <= c.max_range)
+                                      ? static_cast<int>(c.min_range)
+                                      : 0;
+        const int obs_max_range = (c.max_range > 0 && c.min_range >= 0 && c.min_range <= c.max_range)
+                                      ? static_cast<int>(c.max_range)
+                                      : 0;
+
         if (!use_dbn) {
             // R7 linear-decay ablation baseline: static point mass at last_tile; erased if last_tile is visible.
             if (observed_tile(visible, x0)) {
@@ -822,6 +831,8 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
             pc.age_rounds = age;
             pc.inferred_category = cat;
             pc.inferred_movement = move_budget;
+            pc.min_range = obs_min_range;
+            pc.max_range = obs_max_range;
             pc.is_sea_domain = is_sea;
             pc.transported = transported;
             pc.present_prob_permille = 1000;
@@ -836,6 +847,8 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
                 tb.max_contact_strength = disc;
                 tb.dominant_owner = c.owner;
                 tb.dominant_category = cat;
+                tb.min_range = obs_min_range;
+                tb.max_range = obs_max_range;
                 tb.is_sea_domain = is_sea;
                 tb.transported = transported;
             }
@@ -1038,6 +1051,8 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         pc.age_rounds = age;
         pc.inferred_category = cat;
         pc.inferred_movement = move_budget;
+        pc.min_range = obs_min_range;
+        pc.max_range = obs_max_range;
         pc.is_sea_domain = is_sea;
         pc.transported = transported;
         pc.present_prob_permille = present_pm;
@@ -1072,6 +1087,8 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
                 tb.max_contact_strength = weighted_sig;
                 tb.dominant_owner = c.owner;
                 tb.dominant_category = cat;
+                tb.min_range = obs_min_range;
+                tb.max_range = obs_max_range;
                 tb.is_sea_domain = is_sea;
                 tb.transported = transported;
             }
@@ -1281,8 +1298,8 @@ EpistemicTileView query_epistemic_tile(const CombatSnapshot& board,
                 view.strength = tb.expected_strength;
                 view.category = tb.dominant_category;
                 view.effective_strength = estimate_effective_strength(defs, tb.expected_strength, tb.dominant_category, cell.terrain_id);
-                view.min_range = default_min_range(tb.dominant_category);
-                view.max_range = default_max_range(tb.dominant_category);
+                view.min_range = tb.max_range > 0 ? tb.min_range : default_min_range(tb.dominant_category);
+                view.max_range = tb.max_range > 0 ? tb.max_range : default_max_range(tb.dominant_category);
                 view.transported = tb.transported;
             }
         }
@@ -1313,14 +1330,18 @@ EpistemicTileView query_epistemic_tile(const CombatSnapshot& board,
                     view.category = (cell.terrain_id == 1) ? ArmyCategory::navy : ArmyCategory::infantry;
                 }
                 view.transported = last.transported;
+                view.min_range = last.max_range > 0 ? static_cast<int>(last.min_range) : 0;
+                view.max_range = last.max_range > 0 ? static_cast<int>(last.max_range) : 0;
             }
         }
         if (total_str > 0) {
             view.has_hostile_unit = true;
             view.strength = total_str;
             view.effective_strength = estimate_effective_strength(defs, total_str, view.category, cell.terrain_id);
-            view.min_range = default_min_range(view.category);
-            view.max_range = default_max_range(view.category);
+            if (view.max_range <= 0) {
+                view.min_range = default_min_range(view.category);
+                view.max_range = default_max_range(view.category);
+            }
             view.presence_prob_permille = 500;
         }
     }

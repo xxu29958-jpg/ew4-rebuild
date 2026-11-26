@@ -127,6 +127,8 @@ struct ReachableActor {
     ArmyCategory category = ArmyCategory::infantry;
     int movement = 6;
     bool transported = false;
+    int min_range = 0;
+    int max_range = 0;
 };
 
 struct SimulatedReaction {

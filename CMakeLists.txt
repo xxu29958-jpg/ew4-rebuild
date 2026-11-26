@@ -177,6 +177,7 @@ if(ANDROID)
     endif()
     target_compile_features(ew4_android PRIVATE cxx_std_20)
     target_compile_options(ew4_android PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    target_link_options(ew4_android PRIVATE -Wl,-z,max-page-size=16384)
 endif()
 
 include(CTest)

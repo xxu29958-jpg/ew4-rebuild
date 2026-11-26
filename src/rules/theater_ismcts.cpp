@@ -84,7 +84,8 @@ void add_ghost_contact(const CombatSnapshot &board, AbstractTheaterWorld &w, con
     }
     if (!is_fort && vc.inferred_movement > 0 && st->visible_enemies.size() < 10) {
         st->visible_enemies.push_back(SectorActor{vc.identity, tile, strength, vc.inferred_movement, is_navy_only, true,
-                                                  vc.owner, vc.inferred_category, vc.transported});
+                                                  vc.owner, vc.inferred_category, vc.transported, vc.min_range,
+                                                  vc.max_range});
     }
     if (threaten_nearby_city && !is_fort && !is_navy_only && st->key_city_tile >= 0 &&
         same_land_or_unrestricted(st->key_city_tile) && board.grid.distance(tile, st->key_city_tile) <= 4) {
@@ -143,7 +144,8 @@ void finalize_candidate_bindings(const CombatSnapshot &board, const std::map<std
                     reach_cache
                         .route_virtual(cand.anticipated_counter.from_tile, cand.anticipated_counter.to_tile,
                                        reaction_actor.owner, reaction_actor.category, reaction_actor.movement,
-                                       reaction_actor.transported, true)
+                                       reaction_actor.transported, true, reaction_actor.min_range,
+                                       reaction_actor.max_range)
                         .tiles;
             } else {
                 (void)calibrated;

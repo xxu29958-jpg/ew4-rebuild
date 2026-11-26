@@ -31,19 +31,22 @@ class ReachabilityCache {
     const Route &route_attack(int source, int target) { return route_impl(source, target, true); }
 
     const Route &route_virtual(int source, int target, int actor_country, ArmyCategory cat, int movement,
-                               bool transported, bool attack_only = false) {
+                               bool transported, bool attack_only = false, int obs_min_range = 0,
+                               int obs_max_range = 0) {
         const int horizon = max_turns_;
         const int cat_id = static_cast<int>(cat);
         const int mov = (cat == ArmyCategory::fort || movement <= 0) ? 0 : movement;
-        const auto key =
-            std::tuple{source, target, actor_country, cat_id, transported ? 1 : 0, mov, horizon, attack_only ? 1 : 0};
+        const bool has_obs_range = obs_max_range > 0 && obs_min_range >= 0 && obs_min_range <= obs_max_range;
+        const auto [min_range, max_range] =
+            has_obs_range ? std::pair<int, int>{obs_min_range, obs_max_range} : category_attack_range(cat, mov);
+        const auto key = std::tuple{source, target, actor_country, cat_id, transported ? 1 : 0, mov, horizon,
+                                    attack_only ? 1 : 0, min_range, max_range};
         const auto [entry, fresh] = virtual_routes_.try_emplace(key);
         auto &route = entry->second;
         if (!fresh || mov <= 0 || source < 0 || target < 0 || source >= board_.grid.tile_count() ||
             target >= board_.grid.tile_count() || actor_country < 0 || !board_.countries.contains(actor_country)) {
             return route;
         }
-        const auto [min_range, max_range] = category_attack_range(cat);
         if (outside_march_radius(source, target, cat, transported, mov, horizon, max_range)) return route;
         const bool target_occupied = visible_[target] && board_.tiles[target].unit.has_value();
         const bool target_hostile = target_occupied && target_occupied_by_hostile(actor_country, target);
@@ -126,9 +129,20 @@ class ReachabilityCache {
                                          attack_only, target_hostile, cached->second, route);
     }
 
-    std::pair<int, int> category_attack_range(ArmyCategory cat) const noexcept {
+    std::pair<int, int> category_attack_range(ArmyCategory cat, int mov = 0) const noexcept {
         int min_r = std::numeric_limits<int>::max();
         int max_r = 0;
+        if (mov > 0) {
+            for (const auto &a : defs_.armies) {
+                if (a.category == cat && a.movement == mov) {
+                    min_r = std::min(min_r, a.minimum_range);
+                    max_r = std::max(max_r, a.maximum_range);
+                }
+            }
+            if (max_r > 0 && min_r <= max_r) return {min_r, max_r};
+        }
+        min_r = std::numeric_limits<int>::max();
+        max_r = 0;
         for (const auto &a : defs_.armies) {
             if (a.category == cat) {
                 min_r = std::min(min_r, a.minimum_range);
@@ -239,27 +253,73 @@ class ReachabilityCache {
             if (target_hostile && min_range > 1) return d >= min_range && d <= max_range;
             return d == 1;
         };
-        int endpoint = -1;
-        int best_remaining = std::numeric_limits<int>::min();
+        auto validate_corridor = [&](int ep) -> Route {
+            const auto corridor = search.path_to(ep);
+            if (corridor.size() < 2) return {};
+            // Verify every turn stop with one ordinary movement allowance. This also
+            // accounts for rivers, transports, expensive first steps and visibly occupied stops.
+            std::vector<int> path{source};
+            std::size_t cursor = 0;
+            for (int turn = 1; turn <= horizon && cursor + 1 < corridor.size(); ++turn) {
+                const int start = corridor[cursor];
+                const auto leg =
+                    query_movement(board_, defs_, start, unit,
+                                   {actor_country, true, movement, visible_, MovementVisibilityMode::fog_mask_units});
+                auto next = corridor.size() - 1;
+                while (next > cursor && std::find(leg.destinations.begin(), leg.destinations.end(), corridor[next]) ==
+                                            leg.destinations.end())
+                    --next;
+                if (next == cursor) return {};
+                const auto steps = leg.path_to(corridor[next]);
+                path.insert(path.end(), steps.begin() + 1, steps.end());
+                cursor = next;
+                if (cursor + 1 == corridor.size()) return {turn, std::move(path)};
+            }
+            return {};
+        };
+
+        std::vector<std::pair<int, int>> primary_candidates;
         for (const auto &node : search.nodes) {
             if (visible_[node.tile] && board_.tiles[node.tile].unit) continue;
-            if (primary_suitable(node.tile) && node.remaining > best_remaining) {
-                endpoint = node.tile;
-                best_remaining = node.remaining;
+            if (primary_suitable(node.tile)) {
+                primary_candidates.emplace_back(node.remaining, node.tile);
             }
         }
-        if (endpoint < 0 && target_occupied && !require_legal_shot) {
+        std::sort(primary_candidates.begin(), primary_candidates.end(), [](const auto &a, const auto &b) {
+            return a.first != b.first ? a.first > b.first : a.second < b.second;
+        });
+        constexpr std::size_t kMaxCorridorChecks = 12;
+        for (std::size_t i = 0; i < std::min(primary_candidates.size(), kMaxCorridorChecks); ++i) {
+            auto verified = validate_corridor(primary_candidates[i].second);
+            if (verified.turns < 99) {
+                route = std::move(verified);
+                return route;
+            }
+        }
+
+        if (target_occupied && !require_legal_shot) {
+            std::vector<std::pair<int, int>> secondary_candidates;
             for (const auto &node : search.nodes) {
                 if (visible_[node.tile] && board_.tiles[node.tile].unit) continue;
-                if (board_.grid.distance(node.tile, target) == 2 && node.remaining > best_remaining &&
-                    (max_range >= 2 ||
+                if (board_.grid.distance(node.tile, target) == 2 &&
+                    ((target_hostile && max_range >= 2) ||
                      standoff_terrain_passable(node.tile, target, actor_country, cat, unit.transported, geography))) {
-                    endpoint = node.tile;
-                    best_remaining = node.remaining;
+                    secondary_candidates.emplace_back(node.remaining, node.tile);
+                }
+            }
+            std::sort(secondary_candidates.begin(), secondary_candidates.end(), [](const auto &a, const auto &b) {
+                return a.first != b.first ? a.first > b.first : a.second < b.second;
+            });
+            for (std::size_t i = 0; i < std::min(secondary_candidates.size(), kMaxCorridorChecks); ++i) {
+                auto verified = validate_corridor(secondary_candidates[i].second);
+                if (verified.turns < 99) {
+                    route = std::move(verified);
+                    return route;
                 }
             }
         }
-        if (endpoint < 0 && unit.transported && origin.terrain_id == 1) {
+
+        if (unit.transported && origin.terrain_id == 1) {
             // movement.cpp clamps single-turn embarked sea movement to budget=2 even when budget_override > 2.
             // Expand up to horizon exact 1-turn movement legs for embarked transports at sea.
             struct MultiLegNode {
@@ -292,28 +352,6 @@ class ReachabilityCache {
                     if (nt < horizon) q.push({dst, nt, std::move(full)});
                 }
             }
-            return route;
-        }
-        if (endpoint < 0) return route;
-        const auto corridor = search.path_to(endpoint);
-        // Verify every turn stop with one ordinary movement allowance. This also
-        // accounts for rivers, transports, expensive first steps and visibly occupied stops.
-        std::vector<int> path{source};
-        std::size_t cursor = 0;
-        for (int turn = 1; turn <= horizon && cursor + 1 < corridor.size(); ++turn) {
-            const int start = corridor[cursor];
-            const auto leg =
-                query_movement(board_, defs_, start, unit,
-                               {actor_country, true, movement, visible_, MovementVisibilityMode::fog_mask_units});
-            auto next = corridor.size() - 1;
-            while (next > cursor && std::find(leg.destinations.begin(), leg.destinations.end(), corridor[next]) ==
-                                        leg.destinations.end())
-                --next;
-            if (next == cursor) return route;
-            const auto steps = leg.path_to(corridor[next]);
-            path.insert(path.end(), steps.begin() + 1, steps.end());
-            cursor = next;
-            if (cursor + 1 == corridor.size()) route = {turn, std::move(path)};
         }
         return route;
     }
@@ -324,7 +362,7 @@ class ReachabilityCache {
     int max_turns_;
     std::map<std::tuple<int, int, int, int>, Route> routes_;
     std::map<std::pair<int, int>, MovementSearch> searches_;
-    std::map<std::tuple<int, int, int, int, int, int, int, int>, Route> virtual_routes_;
+    std::map<std::tuple<int, int, int, int, int, int, int, int, int, int>, Route> virtual_routes_;
     std::map<std::tuple<int, int, int, int, int, int>, MovementSearch> virtual_searches_;
 };
 

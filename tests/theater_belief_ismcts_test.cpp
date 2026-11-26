@@ -728,11 +728,16 @@ void test_v26_v31_save_roundtrip_and_doctrine_overrides(const CombatDefinitions&
     award.source_merit_indices = {0};
     s.position.national_honors.push_back(award);
 
+    s.position.countries.at(0).observed_contacts[8888] =
+        TheaterContact{1, 44, 114, 5, static_cast<std::int8_t>(ArmyCategory::navy), 3, false, -1, 0, 0, 1, 1};
+
     const auto bytes = encode_game_save(s, 9, defs);
     const auto decoded = decode_game_save(bytes, s.content_id, defs);
-    expect(decoded.format_version == current_game_format && decoded.format_version == 26,
-           "Expected current_game_format == 26");
-    expect(decoded.state == s, "v26 save roundtrip must preserve all additive DBN/merit/honor/unit fields identically");
+    expect(decoded.format_version == current_game_format && decoded.format_version == 27,
+           "Expected current_game_format == 27");
+    expect(decoded.state == s && decoded.state.position.countries.at(0).observed_contacts.at(8888).min_range == 1 &&
+               decoded.state.position.countries.at(0).observed_contacts.at(8888).max_range == 1,
+           "v27 save roundtrip must preserve all additive DBN/merit/honor/unit/contact-range fields identically");
 
     runtime::CareerState career{};
     career.content_id = s.content_id;
@@ -741,9 +746,9 @@ void test_v26_v31_save_roundtrip_and_doctrine_overrides(const CombatDefinitions&
     career.battle_slot = "world1805-theater.btl";
     const auto cbytes = encode_career_save(career, 2, defs);
     const auto cdec = decode_career_save(cbytes, career.content_id, career.profile_content_id, defs);
-    expect(cdec.format_version == current_career_format && cdec.format_version == 31,
-           "Expected current_career_format == 31");
-    expect(cdec.state == career, "v31 career roundtrip must preserve v26 battle state identically");
+    expect(cdec.format_version == current_career_format && cdec.format_version == 32,
+           "Expected current_career_format == 32");
+    expect(cdec.state == career, "v32 career roundtrip must preserve v27 battle state identically");
 
     // Verify DoctrineWeightProfile resolution & SeatStyleOverride
     CombatDefinitions styled = defs;
@@ -1481,6 +1486,105 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
         theater_search::ReachabilityCache rc_jam(fr_gap.position, defs, vis_jam, 3);
         expect(rc_jam.route(north_res, target_city).turns == 1,
                "Friendly reserve on same landmass behind a visibly occupied ring must retain distance-2 relief route");
+
+        // 12. Wave 15 hardening:
+        //     (a) P1-1: Three friendly-held islands in one sector — anchor physical component MUST always equal
+        //         declared sf.land_component (never mix a 3rd island's city anchor with a different forced_comp).
+        //     (b) P1-2: Observed privateer (range 1..1) and boxed heavy gun (range 2..2) MUST preserve exact observed
+        //         weapon range in TheaterContact -> PropagatedContact -> route_virtual.
+        //     (c) P1-3: Unembarked range-1..2 field artillery across impassable water MUST NOT claim relief ETA 1 to a
+        //         friendly city on the opposite shore.
+        //     (d) P2-1: Friendly overland relief reserve MUST fall back to a valid distance-2 stop when a preferred
+        //         distance-1 corridor behind occupied tiles fails turn-stop validation.
+        {
+            // (a) Three friendly-held islands:
+            auto tri_own = tri;
+            tri_own.position.countries.at(0).observed_contacts.clear();
+            place_city(tri_own, 0, 87, 0, 5, 0, 1); // High-value city on Island C (3rd friendly island)
+            place_unit(tri_own, 1, 283, 0, 80, 0);  // Visible enemy on Island B
+            const auto lc_to = compute_dry_land_components(tri_own.position);
+            const auto tr_to = evaluate_theater_joint_tree(tri_own.position, defs, tri_own.battle, 0);
+            expect(!tr_to.summaries.empty(), "Three-friendly-island sector must produce a summary");
+            for (int k = 0; k < tr_to.summaries[0].subfront_count; ++k) {
+                const auto& sf = tr_to.summaries[0].subfronts[static_cast<std::size_t>(k)];
+                const int phys = (sf.anchor_tile >= 0 &&
+                                  tri_own.position.tiles[static_cast<std::size_t>(sf.anchor_tile)].terrain_id != 1)
+                                     ? lc_to[static_cast<std::size_t>(sf.anchor_tile)]
+                                     : -1;
+                expect(sf.land_component == phys,
+                       "Subfront declared land_component must strictly equal the physical component of anchor_tile");
+            }
+
+            // (b) Observed range 1..1 privateer & range 2..2 heavy gun in fog:
+            auto naval_defs = defs;
+            const std::size_t priv_idx = naval_defs.armies.size();
+            naval_defs.armies.push_back({14, ArmyCategory::navy, 0, 22, 30, 3, 1, 1, 125, 3, 8}); // range 1..1 privateer
+            auto priv_game = make_grid_state(16, 8, {40});
+            priv_game.battle.round = 5;
+            for (int y = 0; y < 8; ++y) {
+                for (int x = 0; x < 4; ++x) {
+                    auto& sea = priv_game.position.tiles[static_cast<std::size_t>(y * 16 + x)];
+                    sea.terrain_id = 1;
+                    sea.country.reset();
+                }
+            }
+            const int inland_city = 4 * 16 + 5; // 1 hex inland from coast col 4 -> distance 2 from nearest sea col 3
+            const int sea_spot = 4 * 16 + 3;    // nearest sea hex, distance 2 from inland_city
+            place_city(priv_game, 0, inland_city, 0, 3, 0, 1);
+            place_unit(priv_game, 0, inland_city, 0, 150, 0);
+            const auto priv_id = place_unit(priv_game, 1, sea_spot, priv_idx, 114, 0);
+            const auto vis_r5 = compute_theater_visibility(priv_game.position, naval_defs, 0);
+            expect(vis_r5[sea_spot] > 0, "Privateer must be publicly sighted on R5");
+            const auto bel_r5 = build_theater_belief_state(priv_game.position, naval_defs, priv_game.battle, 0, vis_r5);
+            expect(bel_r5.updated_contacts.contains(priv_id) &&
+                       bel_r5.updated_contacts.at(priv_id).min_range == 1 &&
+                       bel_r5.updated_contacts.at(priv_id).max_range == 1,
+                   "Public sighting of range 1..1 privateer must persist exact min_range=1, max_range=1 on TheaterContact");
+            theater_search::ReachabilityCache rc_priv(priv_game.position, naval_defs, vis_r5, 4);
+            expect(rc_priv.route_attack(sea_spot, inland_city).turns == 99 &&
+                       rc_priv.route_virtual(sea_spot, inland_city, 1, ArmyCategory::navy, 3, false, true, 1, 1).turns == 99,
+                   "Both live and virtual observed range-1..1 privateer must return ETA 99 against 1-hex-inland city");
+            expect(rc_priv.route_virtual(sea_spot, inland_city, 1, ArmyCategory::navy, 3, false, true, 1, 2).turns == 1,
+                   "Observed range-1..2 warship virtual control must validly reach 1-hex-inland city at distance 2");
+            expect(rc_h.route_virtual(h_adj, h_tgt, 1, ArmyCategory::artillery, 6, false, true, 2, 2).turns == 99,
+                   "Observed range-2..2 heavy artillery virtual contact stuck at distance 1 must return ETA 99");
+
+            // (c) P1-3: Unembarked range-1..2 field artillery across water MUST NOT commit to defend friendly city!
+            auto fr_art = sea_gap;
+            fr_art.position.tiles[south_back].unit.reset();
+            place_unit(fr_art, 0, south_back, 2, 120, 0); // friendly range-1..2 field artillery across 1 sea hex
+            const auto vis_fa = compute_theater_visibility(fr_art.position, defs, 0);
+            theater_search::ReachabilityCache rc_fa(fr_art.position, defs, vis_fa, 3);
+            expect(rc_fa.route(south_back, target_city).turns == 99 &&
+                       rc_fa.route_attack(south_back, target_city).turns == 99,
+                   "Unembarked field artillery trapped across water must NEVER report a relief route to a friendly city");
+
+            // (d) P2-1: Overland relief fallback when preferred distance-1 stop behind blockers fails turn-stop validation!
+            auto q_game = make_grid_state(10, 5, {23});
+            for (int i = 0; i < q_game.position.grid.tile_count(); ++i) {
+                auto& t = q_game.position.tiles[static_cast<std::size_t>(i)];
+                t.terrain_id = 1;
+                t.country.reset();
+            }
+            // Narrow 1-hex land corridor: 19 - 20 - 21 - 22 - 23 - 24 (row 2, cols 9? No, row 2 cols 1..6 = 21..26).
+            const int c0 = 21, c1 = 22, c2 = 23, c3 = 24, c4 = 25, c5 = 26;
+            for (int tid : {c0, c1, c2, c3, c4, c5}) {
+                q_game.position.tiles[static_cast<std::size_t>(tid)].terrain_id = 0;
+                q_game.position.tiles[static_cast<std::size_t>(tid)].movement_cost = 3;
+            }
+            auto q_defs = defs;
+            q_defs.terrain_movement[0] = 3;
+            q_defs.armies[0].movement = 6; // exactly 2 hexes/turn (cost 3 each): c0->c1->c2 in 1 turn, cannot stop on c3/c4!
+            place_city(q_game, 0, c4, 0, 3, 0, 1);
+            place_unit(q_game, 0, c4, 0, 120, 0); // friendly city garrison at c4
+            place_unit(q_game, 0, c3, 0, 120, 0); // friendly blocker at c3
+            place_unit(q_game, 0, c0, 0, 120, 0); // friendly infantry reserve at c0 (can stop at c2 in 1 turn; c5 open behind!)
+            const auto vis_q = compute_theater_visibility(q_game.position, q_defs, 0);
+            theater_search::ReachabilityCache rc_q(q_game.position, q_defs, vis_q, 4);
+            const auto r_q = rc_q.route(c0, c4);
+            expect(r_q.turns == 1 && !r_q.tiles.empty() && r_q.tiles.back() == c2,
+                   "Friendly overland reserve must fall back to valid 1-turn relief stop c2 when c5 fails turn-stop validation");
+        }
     }
 }
 
