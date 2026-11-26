@@ -295,7 +295,8 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current,
                    army.category != ArmyCategory::artillery && army.category != ArmyCategory::navy &&
                    ((current.tiles[target].construction && current.tiles[target].construction->durability >= 70) ||
                     (current.tiles[target].installation && current.tiles[target].installation_durability >= 70)) &&
-                   current.grid.distance(id, target) <= ally.maximum_range + 3) {
+                   static_cast<std::int64_t>(current.grid.distance(id, target)) <=
+                       static_cast<std::int64_t>(ally.maximum_range) + 3) {
             // Mobile Standoff Breach Sequencing (Justesen et al. IEEE CIG 2014; Churchill & Buro AIIDE 2012 [P04]):
             // Zero-copy TileRelocation eliminates multi-MB CombatSnapshot clones inside the candidate loop.
             const auto reach = query_movement(current, definitions, id,

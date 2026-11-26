@@ -120,12 +120,21 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         }
         if (!relief_ready) landings.resize(1);
     }
-    int radius = 0;
-    for (int tile : landings) radius = std::max(radius, position.grid.distance(source, tile));
-    int weapon_range = 1;
-    for (const auto& army : definitions.armies) weapon_range = std::max(weapon_range, army.maximum_range);
-    radius += weapon_range;
-    const int width = position.grid.width, x = source % width, y = source / width;
+    std::int64_t max_landing_dist = 0;
+    for (int tile : landings) {
+        max_landing_dist = std::max<std::int64_t>(max_landing_dist, position.grid.distance(source, tile));
+    }
+    std::int64_t weapon_range = 1;
+    for (const auto& army : definitions.armies) {
+        weapon_range = std::max<std::int64_t>(weapon_range, army.maximum_range);
+    }
+    const int width = position.grid.width, height = position.grid.height, x = source % width, y = source / width;
+    const std::int64_t raw_radius = max_landing_dist + weapon_range;
+    const std::int64_t board_span = static_cast<std::int64_t>(width) + static_cast<std::int64_t>(height);
+    const std::int64_t radius64 = std::min<std::int64_t>(raw_radius, board_span);
+    const int row_lo = static_cast<int>(std::max<std::int64_t>(bounds.top, static_cast<std::int64_t>(y) - radius64));
+    const int row_hi =
+        static_cast<int>(std::min<std::int64_t>(bounds.bottom, static_cast<std::int64_t>(y) + radius64 + 1));
     // Two-tier epistemic enemy lists:
     // - `enemies`: STRICTLY directly visible enemies (legal for attack/move_attack & live combat forecast).
     // - `danger_enemies`: visible enemies + high-confidence DBN belief fire-lanes (danger aversion ONLY).
@@ -154,24 +163,32 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         }
     };
     if (position.grid.wrap_east_west) {
-        std::vector<int> seen_enemy_tiles;
-        for (int row = std::max(bounds.top, y - radius); row < std::min(bounds.bottom, y + radius + 1); ++row) {
-            for (int dx = -radius - 1; dx <= radius + 1; ++dx) {
-                const int col = ((x + dx) % width + width) % width;
-                if (col < bounds.left || col >= bounds.right) continue;
-                const int id = row * width + col;
-                if (position.grid.distance(source, id) > radius) continue;
-                if (2 * radius + 3 >= width &&
-                    std::find(seen_enemy_tiles.begin(), seen_enemy_tiles.end(), id) != seen_enemy_tiles.end()) {
-                    continue;
+        const bool full_row = radius64 * 2 + 3 >= width;
+        for (int row = row_lo; row < row_hi; ++row) {
+            if (full_row) {
+                for (int col = bounds.left; col < bounds.right; ++col) {
+                    const int id = row * width + col;
+                    if (static_cast<std::int64_t>(position.grid.distance(source, id)) > raw_radius) continue;
+                    inspect_tile(id);
                 }
-                if (2 * radius + 3 >= width) seen_enemy_tiles.push_back(id);
-                inspect_tile(id);
+            } else {
+                const int scan_r = static_cast<int>(radius64);
+                for (int dx = -scan_r - 1; dx <= scan_r + 1; ++dx) {
+                    const int col = ((x + dx) % width + width) % width;
+                    if (col < bounds.left || col >= bounds.right) continue;
+                    const int id = row * width + col;
+                    if (static_cast<std::int64_t>(position.grid.distance(source, id)) > raw_radius) continue;
+                    inspect_tile(id);
+                }
             }
         }
     } else {
-        for (int row = std::max(bounds.top, y-radius); row < std::min(bounds.bottom, y+radius+1); ++row) {
-            for (int col = std::max(bounds.left, x-radius); col < std::min(bounds.right, x+radius+1); ++col) {
+        const int col_lo =
+            static_cast<int>(std::max<std::int64_t>(bounds.left, static_cast<std::int64_t>(x) - radius64));
+        const int col_hi =
+            static_cast<int>(std::min<std::int64_t>(bounds.right, static_cast<std::int64_t>(x) + radius64 + 1));
+        for (int row = row_lo; row < row_hi; ++row) {
+            for (int col = col_lo; col < col_hi; ++col) {
                 inspect_tile(row * width + col);
             }
         }

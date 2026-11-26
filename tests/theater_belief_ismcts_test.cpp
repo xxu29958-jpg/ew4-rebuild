@@ -1719,28 +1719,288 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                        "Dominant 160M privateer (1..1) must win 64-bit tile dominance over weaker 80M warship (1..2)");
             }
 
-            // (d) P3-1: Catalog-only range mutation must invalidate large-map belief cache in ai_plan!
+            // (d) P3-1: Catalog-only range mutation must invalidate the LIVE large-map belief cache inside plan_ai_action!
             {
                 auto lg = make_grid_state(72, 64, {10 * 72 + 10}); // 4,608 tiles (> 4,096 cache threshold)
                 lg.battle.round = 5;
+                lg.position.player_sector = 0;
+                lg.position.delegated_turn = true;
                 place_unit(lg, 0, 10 * 72 + 10, 0, 120, 0);
                 const auto foe_id = place_unit(lg, 1, 10 * 72 + 11, 3, 100, 0);
-                auto d1 = defs;
-                d1.armies[3].minimum_range = 1;
-                d1.armies[3].maximum_range = 1;
-                auto d2 = d1;
-                d2.armies[3].maximum_range = 2;
-                (void)plan_ai_action(lg.position, d1, lg.battle, 0, lg.bounds, lg.platform_random, AiPolicy::enhanced);
-                (void)plan_ai_action(lg.position, d2, lg.battle, 0, lg.bounds, lg.platform_random, AiPolicy::enhanced);
-                // Re-querying belief directly must reflect d2's updated range (and cache must not mix d1/d2).
-                const auto v_lg = compute_theater_visibility(lg.position, d2, 0);
-                const auto b_lg = build_theater_belief_state(lg.position, d2, lg.battle, 0, v_lg);
-                expect(b_lg.updated_contacts.at(foe_id).max_range == 2,
-                       "Catalog range change must produce max_range == 2");
-                const auto vis1 = compute_theater_visibility(lg.position, d1, 0);
-                const auto bel1 = build_theater_belief_state(lg.position, d1, lg.battle, 0, vis1);
-                expect(bel1.updated_contacts.at(foe_id).max_range == 1,
-                       "Original catalog d1 must still produce max_range == 1");
+                auto d_11 = defs;
+                d_11.armies[3].minimum_range = 1;
+                d_11.armies[3].maximum_range = 1;
+                auto d_12 = d_11;
+                d_12.armies[3].maximum_range = 2;
+                auto d_02 = d_12;
+                d_02.armies[3].minimum_range = 0;
+
+                auto check_live_cache = [&](const CombatDefinitions& d, int exp_min, int exp_max, const char* step) {
+                    (void)plan_ai_action(lg.position, d, lg.battle, 0, lg.bounds, lg.platform_random, AiPolicy::enhanced);
+                    const auto* live = last_ai_plan_cached_belief();
+                    const std::string m1 = std::string("Live plan_ai_action cache must populate belief at ") + step;
+                    expect(live != nullptr && live->updated_contacts.contains(foe_id), m1.c_str());
+                    const auto& c = live->updated_contacts.at(foe_id);
+                    const std::string m2 = std::string("Live plan_ai_action cache stale at ") + step;
+                    expect(c.min_range == exp_min && c.max_range == exp_max, m2.c_str());
+                };
+                check_live_cache(d_11, 1, 1, "1..1 initial");
+                check_live_cache(d_12, 1, 2, "1..2 max_range change");
+                check_live_cache(d_02, 0, 2, "0..2 min_range change");
+                check_live_cache(d_11, 1, 1, "1..1 restore");
+            }
+
+            // Section 14 (Wave 17): Sea-anchor/blocked-transport allies, offensive island ally,
+            // coalition stranded enemy, 3rd-island forward score, legacy v27 wire domain, and INT_MAX range safety.
+            {
+                // (a) P1-1: Sea-anchor SCSA defense excludes dry infantry & blocked transports, credits reachable ship.
+                {
+                    auto sea_g = make_grid_state(12, 6, {2 * 12 + 2});
+                    sea_g.position.player_sector = -1;
+                    // Add ally country 2 allied with 0.
+                    CombatCountrySnapshot ally_c = sea_g.position.countries.at(0);
+                    ally_c.relationship_group = sea_g.position.countries.at(0).relationship_group;
+                    ally_c.local_player = false;
+                    sea_g.position.countries[2] = ally_c;
+                    sea_g.position.diplomacy[make_diplomatic_key(0, 2)].status = DiplomaticStatus::allied;
+                    sea_g.position.diplomacy[make_diplomatic_key(2, 1)].status = DiplomaticStatus::war;
+                    // Make rows 0..3 open sea except dry island at (1, 10) for stranded allies.
+                    for (int t = 0; t < 12 * 6; ++t) {
+                        sea_g.position.tiles[static_cast<std::size_t>(t)].terrain_id = 1;
+                        sea_g.position.tiles[static_cast<std::size_t>(t)].country.reset();
+                        sea_g.position.tiles[static_cast<std::size_t>(t)].construction.reset();
+                    }
+                    const int sea_anchor = 2 * 12 + 2;
+                    place_unit(sea_g, 0, sea_anchor, 3, 200, 0); // Own navy at sea anchor
+                    const int island = 1 * 12 + 10;
+                    sea_g.position.tiles[static_cast<std::size_t>(island)].terrain_id = 0;
+                    sea_g.position.tiles[static_cast<std::size_t>(island)].country = 2;
+                    place_unit(sea_g, 2, island, 0, 330, 0); // Unreachable dry allied infantry on distant island
+                    // Blocked transport surrounded by inactive water tiles at (4, 10)
+                    const int trapped_t = 4 * 12 + 10;
+                    sea_g.position.tiles[static_cast<std::size_t>(trapped_t)].terrain_id = 0;
+                    for (int nb : sea_g.position.grid.neighbors(trapped_t)) {
+                        if (nb >= 0) sea_g.position.tiles[static_cast<std::size_t>(nb)].active = false;
+                    }
+                    place_unit(sea_g, 2, trapped_t, 0, 330, 0);
+                    sea_g.position.tiles[static_cast<std::size_t>(trapped_t)].unit->transported = true;
+                    // Reachable allied ship at (2, 5) (3 hexes from sea anchor)
+                    const int ship_t = 2 * 12 + 5;
+                    place_unit(sea_g, 2, ship_t, 3, 180, 0);
+
+                    const auto vis = compute_theater_visibility(sea_g.position, defs, 0);
+                    const auto lc = compute_dry_land_components(sea_g.position);
+                    theater_search::ReachabilityCache routes(sea_g.position, defs, vis, 4);
+                    ScsaSectorInput sec_in{0, 100, false, false, -1, false};
+                    std::vector<ScsaOwnUnit> owns{{sea_anchor, 0, 1, 200, 200, ArmyCategory::navy, OrdnanceId::none, false, false}};
+                    std::vector<ScsaAlliedUnit> als{
+                        {island, 330, ArmyCategory::infantry, false},
+                        {trapped_t, 330, ArmyCategory::infantry, true},
+                        {ship_t, 180, ArmyCategory::navy, false},
+                    };
+                    const auto p = partition_sector_scsa_subfronts(
+                        sea_g.position, defs, sea_g.battle, 0, vis, lc, sec_in, owns, {}, {}, {}, als, &routes);
+                    expect(p.subfronts[0].land_component == -1 && p.subfronts[0].allied_strength == 180,
+                           "Sea-anchor SCSA must exclude dry island & blocked transport allies and keep reachable ship (180)");
+                }
+
+                // (b) P2-2: Legacy v27 wire domain strictly rejects -1..-1, 1..17, 127..127 and accepts 0..0 (as -1..-1) & 1..16.
+                {
+                    auto gs = make_grid_state(6, 4, {0});
+                    gs.battle.round = 6;
+                    gs.position.player_sector = 0;
+                    gs.content_id = "w17-v27-test";
+                    gs.position.countries.at(0).observed_contacts[1] = TheaterContact{
+                        1, 2, 100, 5, static_cast<std::int8_t>(ArmyCategory::infantry), 2, false, -1, 0, 0,
+                        0x11223344, 0x55667788};
+                    const auto v28_bytes = encode_game_save(gs, 1, defs);
+                    const std::array<std::byte, 8> needle{
+                        std::byte{0x44}, std::byte{0x33}, std::byte{0x22}, std::byte{0x11},
+                        std::byte{0x88}, std::byte{0x77}, std::byte{0x66}, std::byte{0x55}};
+                    const auto it = std::search(v28_bytes.begin(), v28_bytes.end(), needle.begin(), needle.end());
+                    expect(it != v28_bytes.end(), "Must locate sentinel v28 contact range bytes");
+                    const auto pos = static_cast<std::size_t>(std::distance(v28_bytes.begin(), it));
+
+                    auto make_v27 = [&](std::int8_t lo, std::int8_t hi) {
+                        std::vector<std::byte> out;
+                        out.reserve(v28_bytes.size() - 6);
+                        out.insert(out.end(), v28_bytes.begin(), v28_bytes.begin() + static_cast<std::ptrdiff_t>(pos));
+                        out.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(lo)));
+                        out.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(hi)));
+                        out.insert(out.end(), v28_bytes.begin() + static_cast<std::ptrdiff_t>(pos + 8), v28_bytes.end() - 4);
+                        // Patch version at offset 8 from 28 -> 27 (little-endian uint32).
+                        out[8] = std::byte{27};
+                        out[9] = std::byte{0};
+                        out[10] = std::byte{0};
+                        out[11] = std::byte{0};
+                        // Recompute IEEE CRC-32 trailer.
+                        std::uint32_t crc = 0xffffffffu;
+                        for (auto b : out) {
+                            crc ^= std::to_integer<std::uint32_t>(b);
+                            for (int bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+                        }
+                        crc = ~crc;
+                        for (int k = 0; k < 4; ++k) out.push_back(static_cast<std::byte>((crc >> (8 * k)) & 0xffu));
+                        return out;
+                    };
+
+                    const auto ok00 = decode_game_save(make_v27(0, 0), "w17-v27-test", defs);
+                    expect(ok00.state.position.countries.at(0).observed_contacts.at(1).min_range == -1 &&
+                               ok00.state.position.countries.at(0).observed_contacts.at(1).max_range == -1,
+                           "Legacy v27 0..0 must map to unknown (-1..-1)");
+                    const auto ok16 = decode_game_save(make_v27(1, 16), "w17-v27-test", defs);
+                    expect(ok16.state.position.countries.at(0).observed_contacts.at(1).min_range == 1 &&
+                               ok16.state.position.countries.at(0).observed_contacts.at(1).max_range == 16,
+                           "Legacy v27 1..16 must load cleanly");
+
+                    for (const auto [bad_lo, bad_hi] :
+                         std::array<std::pair<std::int8_t, std::int8_t>, 5>{{{-1, -1}, {1, 17}, {127, 127}, {2, 0}, {16, 0}}}) {
+                        bool rejected = false;
+                        try {
+                            (void)decode_game_save(make_v27(bad_lo, bad_hi), "w17-v27-test", defs);
+                        } catch (const SaveError&) {
+                            rejected = true;
+                        }
+                        expect(rejected, "Legacy v27 must reject out-of-domain contact range bytes");
+                    }
+                }
+
+                // (c) P2-3: Unused catalog entry with INT_MAX maximum_range must NOT overflow or lose adjacent attack.
+                {
+                    auto tg = make_grid_state(14, 7, {3 * 14 + 5});
+                    tg.position.city_industry = false;
+                    tg.position.player_sector = -1;
+                    const int src = 3 * 14 + 5; // tile 47
+                    const int dst = 3 * 14 + 6; // tile 48
+                    place_unit(tg, 0, src, 0, 120, 0);
+                    place_unit(tg, 1, dst, 0, 100, 0);
+                    auto d_huge = defs;
+                    ArmyDefinition unused = d_huge.armies[0];
+                    unused.minimum_range = 1;
+                    unused.maximum_range = std::numeric_limits<int>::max();
+                    d_huge.armies.push_back(unused);
+                    const AiUnitRequest req{src, {AiCategory::attack, AiCategory::tactical_move}};
+                    const auto plan = plan_ai_engagement(tg.position, d_huge, 0, tg.bounds, req, nullptr);
+                    const int plan_tgt = plan ? (plan->kind == AiPlanKind::attack ? plan->intermediate : plan->destination) : -1;
+                    expect(plan.has_value() && plan_tgt == dst &&
+                               (plan->kind == AiPlanKind::attack || plan->kind == AiPlanKind::move_attack),
+                           "plan_ai_engagement must preserve legal adjacent attack 47->48 even with INT_MAX unused catalog range");
+                }
+
+                // (d) P1-2: Disconnected island ally must NOT redirect offensive target selection (104 vs 110).
+                {
+                    auto og = make_grid_state(20, 12, {5 * 20 + 7});
+                    og.position.player_sector = -1;
+                    og.battle.round = 12;
+                    CombatCountrySnapshot ally2 = og.position.countries.at(0);
+                    ally2.local_player = false;
+                    og.position.countries[2] = ally2;
+                    og.position.diplomacy[make_diplomatic_key(0, 2)].status = DiplomaticStatus::allied;
+                    og.position.diplomacy[make_diplomatic_key(2, 1)].status = DiplomaticStatus::war;
+                    // Row 5 (100..119) is dry land with two symmetric enemy objectives at 104 and 110, own HQ at 107.
+                    // Rows 6..11 are sea except isolated dry island at 206 (10, 6) -> distance 5 from 110!
+                    for (int y = 6; y < 12; ++y) {
+                        for (int x = 0; x < 20; ++x) {
+                            auto& cell = og.position.tiles[static_cast<std::size_t>(y * 20 + x)];
+                            cell.terrain_id = 1;
+                            cell.country.reset();
+                        }
+                    }
+                    place_city(og, 0, 107, 0, 2);
+                    place_unit(og, 0, 107, 0, 200, 0);
+                    place_city(og, 1, 104, 0, 2, -1, 1);
+                    place_city(og, 1, 110, 0, 2, -1, 1);
+                    const auto base_plan = evaluate_theater_joint_tree(og.position, defs, og.battle, 0);
+                    expect(base_plan.chosen() != nullptr && !base_plan.chosen()->directives.empty(),
+                           "Offensive island baseline must produce a chosen directive");
+                    const int base_tgt = base_plan.chosen()->directives.at(0).target;
+
+                    const int iso_island = 10 * 20 + 10; // tile 210: sea-separated island, dist 5 from 110!
+                    og.position.tiles[static_cast<std::size_t>(iso_island)].terrain_id = 0;
+                    place_unit(og, 2, iso_island, 0, 90, 0);
+                    const auto with_ally = evaluate_theater_joint_tree(og.position, defs, og.battle, 0);
+                    expect(with_ally.chosen() != nullptr && with_ally.chosen()->directives.at(0).target == base_tgt,
+                           "Disconnected island ally must not redirect offensive target selection");
+                }
+
+                // (e) P1-3: Stranded offshore melee enemy (ETA 99) must NOT trigger a coalition defense request.
+                {
+                    auto cg = make_grid_state(20, 10, {4 * 20 + 6});
+                    cg.position.player_sector = -1;
+                    cg.battle.round = 8;
+                    CombatCountrySnapshot ally2 = cg.position.countries.at(0);
+                    ally2.local_player = false;
+                    ally2.name = "por";
+                    ally2.army_country_name = "por";
+                    cg.position.countries[2] = ally2;
+                    cg.position.diplomacy[make_diplomatic_key(0, 2)].status = DiplomaticStatus::allied;
+                    cg.position.diplomacy[make_diplomatic_key(0, 2)].trust = 80;
+                    cg.position.diplomacy[make_diplomatic_key(2, 1)].status = DiplomaticStatus::war;
+                    // Row 5..9 sea except isolated island at (6, 8) = tile 128, dist 2 from allied city 88 (4, 8).
+                    for (int y = 5; y < 10; ++y) {
+                        for (int x = 0; x < 20; ++x) {
+                            auto& cell = cg.position.tiles[static_cast<std::size_t>(y * 20 + x)];
+                            cell.terrain_id = 1;
+                            cell.country.reset();
+                        }
+                    }
+                    const int own_city = 4 * 20 + 5; // 85
+                    const int own_unit_t = 4 * 20 + 6; // 86
+                    const int allied_city = 4 * 20 + 8; // 88
+                    const int stranded_island = 6 * 20 + 8; // 128
+                    place_city(cg, 0, own_city, 0, 3, 0, 1);
+                    place_unit(cg, 0, own_unit_t, 0, 160, 0);
+                    place_city(cg, 2, allied_city, 0, 3, -1, 1);
+                    place_unit(cg, 2, allied_city, 0, 50, 0);
+                    cg.position.countries.at(2).theater_directives[0] =
+                        TheaterDirective{0, FrontMission::defend, allied_city, 80, {}, 8, 8, {}, {}, 0};
+                    cg.position.tiles[static_cast<std::size_t>(stranded_island)].terrain_id = 0;
+                    place_unit(cg, 1, stranded_island, 0, 120, 0);
+                    const auto res_coal = evaluate_theater_joint_tree(cg.position, defs, cg.battle, 0);
+                    expect(res_coal.chosen() != nullptr && res_coal.chosen()->directives.at(0).target != allied_city,
+                           "Stranded offshore melee enemy (ETA 99) must not trigger coalition defense of allied city");
+                }
+
+                // (f) P2-1: Third-island local ally must not re-enter forward-model sector allied_strength.
+                {
+                    auto fg = make_grid_state(16, 12, {2 * 16 + 2});
+                    fg.position.player_sector = -1;
+                    fg.battle.round = 10;
+                    CombatCountrySnapshot ally2 = fg.position.countries.at(0);
+                    ally2.local_player = false;
+                    fg.position.countries[2] = ally2;
+                    fg.position.diplomacy[make_diplomatic_key(0, 2)].status = DiplomaticStatus::allied;
+                    fg.position.diplomacy[make_diplomatic_key(2, 1)].status = DiplomaticStatus::war;
+                    for (int t = 0; t < 16 * 12; ++t) {
+                        fg.position.tiles[static_cast<std::size_t>(t)].terrain_id = 1;
+                        fg.position.tiles[static_cast<std::size_t>(t)].country.reset();
+                    }
+                    // Island 0 (primary dry subfront): (2,2)-(2,4)
+                    for (int x = 2; x <= 4; ++x) fg.position.tiles[static_cast<std::size_t>(2 * 16 + x)].terrain_id = 0;
+                    place_city(fg, 0, 2 * 16 + 2, 0, 4, 0, 1);
+                    place_unit(fg, 0, 2 * 16 + 2, 0, 500, 0);
+                    place_unit(fg, 1, 2 * 16 + 4, 0, 700, 0);
+                    // Island 1 (secondary dry subfront): (2,10)-(2,12)
+                    for (int x = 10; x <= 12; ++x) fg.position.tiles[static_cast<std::size_t>(2 * 16 + x)].terrain_id = 0;
+                    place_city(fg, 0, 2 * 16 + 10, 0, 3, -1, 1);
+                    place_unit(fg, 0, 2 * 16 + 10, 0, 280, 0);
+                    // Island 2 (third island): (9,2)-(9,4), threatened city with huge local ally (1800)
+                    for (int x = 2; x <= 4; ++x) fg.position.tiles[static_cast<std::size_t>(9 * 16 + x)].terrain_id = 0;
+                    place_city(fg, 0, 9 * 16 + 2, 0, 1, -1, 1);
+                    place_unit(fg, 1, 9 * 16 + 3, 0, 40, 0);
+                    place_unit(fg, 2, 9 * 16 + 4, 0, 1800, 0);
+                    const auto without_3rd = [&]() {
+                        auto copy = fg;
+                        copy.position.tiles[static_cast<std::size_t>(9 * 16 + 4)].unit.reset();
+                        return evaluate_theater_joint_tree(copy.position, defs, copy.battle, 0);
+                    }();
+                    const auto with_3rd = evaluate_theater_joint_tree(fg.position, defs, fg.battle, 0);
+                    expect(with_3rd.chosen() != nullptr && without_3rd.chosen() != nullptr &&
+                               with_3rd.candidates.at(0).total_score == without_3rd.candidates.at(0).total_score &&
+                               with_3rd.chosen()->directives.at(0).target ==
+                                   without_3rd.chosen()->directives.at(0).target,
+                           "Third-island local ally must not bleed into sector forward-model scores");
+                }
             }
         }
     }

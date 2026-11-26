@@ -36,6 +36,8 @@ struct PerTurnVisibilityBeliefCache {
     TheaterBeliefState belief;
 };
 
+thread_local PerTurnVisibilityBeliefCache tls_ai_plan_cache;
+
 std::uint64_t compute_visibility_cache_key(const CombatSnapshot& position,
                                            const CombatDefinitions& definitions,
                                            int country) {
@@ -272,7 +274,7 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
     const auto& order = nation.front;
     const bool world_command = policy == AiPolicy::enhanced && !battle.command_centers.empty();
     const bool directing = world_command && order.target >= 0;
-    thread_local PerTurnVisibilityBeliefCache tls_cache;
+    auto& tls_cache = tls_ai_plan_cache;
     std::vector<std::uint8_t> local_visible;
     std::span<const std::uint8_t> vis{};
     std::uint64_t vis_key = 0;
@@ -707,4 +709,8 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
     }
     return strategic;
 }
+const TheaterBeliefState* last_ai_plan_cached_belief() noexcept {
+    return tls_ai_plan_cache.has_belief ? &tls_ai_plan_cache.belief : nullptr;
+}
+
 } // namespace ew4::rules

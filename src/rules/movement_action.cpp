@@ -280,8 +280,8 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
                  (!next.dynamic_battlefield || dest_tile.installation_durability >= 30));
             if (friendly_dest && supplied_or_fortified) {
                 const auto vis_before = compute_theater_visibility(position, definitions, active_country);
-                int max_wrange = 1;
-                for (const auto& a : definitions.armies) max_wrange = std::max(max_wrange, a.maximum_range);
+                std::int64_t max_wrange = 1;
+                for (const auto& a : definitions.armies) max_wrange = std::max<std::int64_t>(max_wrange, a.maximum_range);
                 int threat_country = -1;
                 auto count_visible_threats = [&](const CombatSnapshot& snap,
                                                  std::span<const std::uint8_t> vis, int center) {
@@ -290,21 +290,34 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
                     const int h = snap.grid.height;
                     const int cx = center % w;
                     const int cy = center / w;
-                    for (int row = std::max(0, cy - max_wrange); row <= std::min(h - 1, cy + max_wrange); ++row) {
-                        for (int dc = -max_wrange - 1; dc <= max_wrange + 1; ++dc) {
-                            int col = cx + dc;
-                            if (snap.grid.wrap_east_west) col = ((col % w) + w) % w;
-                            if (col < 0 || col >= w) continue;
-                            const int tid = row * w + col;
-                            const int d = snap.grid.distance(center, tid);
-                            if (d <= 0 || d > max_wrange) continue;
-                            if (!is_tile_directly_visible(snap, vis, tid)) continue;
-                            const auto& nt = snap.tiles[static_cast<std::size_t>(tid)];
-                            if (!nt.active || !nt.unit || !tile_hostile_to(snap, active_country, nt)) continue;
-                            const auto& ea = definitions.armies.at(nt.unit->definition_index);
-                            if (d >= ea.minimum_range && d <= ea.maximum_range) {
-                                ++cnt;
-                                if (threat_country < 0 && nt.force_country()) threat_country = *nt.force_country();
+                    const std::int64_t scan_r64 = std::min<std::int64_t>(max_wrange, static_cast<std::int64_t>(w) + h);
+                    const int row_lo = static_cast<int>(std::max<std::int64_t>(0, static_cast<std::int64_t>(cy) - scan_r64));
+                    const int row_hi =
+                        static_cast<int>(std::min<std::int64_t>(h - 1, static_cast<std::int64_t>(cy) + scan_r64));
+                    const bool full_row = snap.grid.wrap_east_west && scan_r64 * 2 + 3 >= w;
+                    auto check_threat = [&](int row, int col) {
+                        const int tid = row * w + col;
+                        const int d = snap.grid.distance(center, tid);
+                        if (d <= 0 || static_cast<std::int64_t>(d) > max_wrange) return;
+                        if (!is_tile_directly_visible(snap, vis, tid)) return;
+                        const auto& nt = snap.tiles[static_cast<std::size_t>(tid)];
+                        if (!nt.active || !nt.unit || !tile_hostile_to(snap, active_country, nt)) return;
+                        const auto& ea = definitions.armies.at(nt.unit->definition_index);
+                        if (d >= ea.minimum_range && d <= ea.maximum_range) {
+                            ++cnt;
+                            if (threat_country < 0 && nt.force_country()) threat_country = *nt.force_country();
+                        }
+                    };
+                    for (int row = row_lo; row <= row_hi; ++row) {
+                        if (full_row) {
+                            for (int col = 0; col < w; ++col) check_threat(row, col);
+                        } else {
+                            const int scan_r = static_cast<int>(scan_r64);
+                            for (int dc = -scan_r - 1; dc <= scan_r + 1; ++dc) {
+                                int col = cx + dc;
+                                if (snap.grid.wrap_east_west) col = ((col % w) + w) % w;
+                                if (col < 0 || col >= w) continue;
+                                check_threat(row, col);
                             }
                         }
                     }

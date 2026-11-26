@@ -3695,11 +3695,12 @@ std::vector<UnitTierClassification> classify_unit_tiers_with_scan(
             min_foe_d = std::min(min_foe_d, d);
             if (can_attack && d >= army.minimum_range && d <= army.maximum_range) {
                 crit = std::max(crit, 72);
-            } else if (can_move && can_attack && d <= move_rad + army.maximum_range) {
+            } else if (can_move && can_attack &&
+                       static_cast<std::int64_t>(d) <= static_cast<std::int64_t>(move_rad) + army.maximum_range) {
                 crit = std::max(crit, 62);
-            } else if (d <= foe.move_radius + foe.max_range) {
+            } else if (static_cast<std::int64_t>(d) <= static_cast<std::int64_t>(foe.move_radius) + foe.max_range) {
                 crit = std::max(crit, d <= 2 ? 56 : (d == 3 ? 42 : 28));
-            } else if (d <= move_rad + army.maximum_range + 1 &&
+            } else if (static_cast<std::int64_t>(d) <= static_cast<std::int64_t>(move_rad) + army.maximum_range + 1 &&
                        (army.category == ArmyCategory::artillery || army.category == ArmyCategory::navy)) {
                 crit = std::max(crit, 54);
             } else if (d <= 4) {
@@ -3712,7 +3713,7 @@ std::vector<UnitTierClassification> classify_unit_tiers_with_scan(
             const int d = position.grid.distance(tid, hs.tile);
             if (d <= move_rad + 1) {
                 crit = std::max(crit, 64);
-            } else if (d <= move_rad + army.maximum_range + 1 &&
+            } else if (static_cast<std::int64_t>(d) <= static_cast<std::int64_t>(move_rad) + army.maximum_range + 1 &&
                        (army.category == ArmyCategory::artillery || army.category == ArmyCategory::navy)) {
                 crit = std::max(crit, 58);
             } else if (d <= 4) {

@@ -95,17 +95,36 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
     }
     std::vector<int> station_val(board.tiles.size(), 0);
     const auto mark_firing_ring = [&](int target, int tgt_prio) {
-        const int row = target / grid.width, col = target % grid.width, radius = ship.maximum_range;
-        for (int y = std::max(bounds.top, row - radius); y <= std::min(bounds.bottom - 1, row + radius); ++y) {
-            for (int dx = -radius; dx <= radius; ++dx) {
-                int x = col + dx;
-                if (grid.wrap_east_west) x = (x % grid.width + grid.width) % grid.width;
-                if (x < bounds.left || x >= bounds.right) continue;
-                const int tile = y * grid.width + x;
-                if (board.tiles[tile].terrain_id != 1) continue;
-                const int range = grid.distance(tile, target);
-                if (range >= ship.minimum_range && range <= radius) {
-                    station_val[tile] = std::max(station_val[tile], tgt_prio);
+        const int row = target / grid.width, col = target % grid.width;
+        const std::int64_t raw_radius = ship.maximum_range;
+        const std::int64_t radius64 =
+            std::min<std::int64_t>(raw_radius, static_cast<std::int64_t>(grid.width) + grid.height);
+        const int y_lo = static_cast<int>(std::max<std::int64_t>(bounds.top, static_cast<std::int64_t>(row) - radius64));
+        const int y_hi =
+            static_cast<int>(std::min<std::int64_t>(bounds.bottom - 1, static_cast<std::int64_t>(row) + radius64));
+        const bool full_row = grid.wrap_east_west && radius64 * 2 + 1 >= grid.width;
+        for (int y = y_lo; y <= y_hi; ++y) {
+            if (full_row) {
+                for (int x = bounds.left; x < bounds.right; ++x) {
+                    const int tile = y * grid.width + x;
+                    if (board.tiles[tile].terrain_id != 1) continue;
+                    const int range = grid.distance(tile, target);
+                    if (range >= ship.minimum_range && static_cast<std::int64_t>(range) <= raw_radius) {
+                        station_val[tile] = std::max(station_val[tile], tgt_prio);
+                    }
+                }
+            } else {
+                const int scan_r = static_cast<int>(radius64);
+                for (int dx = -scan_r; dx <= scan_r; ++dx) {
+                    int x = col + dx;
+                    if (grid.wrap_east_west) x = (x % grid.width + grid.width) % grid.width;
+                    if (x < bounds.left || x >= bounds.right) continue;
+                    const int tile = y * grid.width + x;
+                    if (board.tiles[tile].terrain_id != 1) continue;
+                    const int range = grid.distance(tile, target);
+                    if (range >= ship.minimum_range && static_cast<std::int64_t>(range) <= raw_radius) {
+                        station_val[tile] = std::max(station_val[tile], tgt_prio);
+                    }
                 }
             }
         }

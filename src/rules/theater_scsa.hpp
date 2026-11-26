@@ -4,6 +4,7 @@
 #include "rules/calibrated_combat_model.hpp"
 #include "rules/combat_inputs.hpp"
 #include "rules/theater_belief.hpp"
+#include "rules/theater_reachability.hpp"
 
 #include <algorithm>
 #include <array>
@@ -209,7 +210,8 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
     const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp, const ScsaSectorInput& sector_in,
     const std::vector<ScsaOwnUnit>& sec_own_units, const std::vector<ScsaFriendlyCity>& sec_cities,
     const std::vector<ScsaEnemyUnit>& sec_enemies, const std::vector<ScsaTargetSite>& sec_targets,
-    const std::vector<ScsaAlliedUnit>& sec_allies);
+    const std::vector<ScsaAlliedUnit>& sec_allies,
+    theater_search::ReachabilityCache* routes = nullptr);
 
 // Builds the exact 26-feature vector for a sub-front under a specific mission (shared by live search and harvester).
 CombatFeatureVector build_subfront_combat_features(const AbstractSubFront& sf, FrontMission mission,

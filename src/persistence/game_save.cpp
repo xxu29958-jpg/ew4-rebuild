@@ -238,9 +238,13 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
                 if (lo == 0 && hi == 0) {
                     s.min_range = -1;
                     s.max_range = -1;
-                } else {
+                } else if (lo >= 0 && hi > 0 && lo <= hi && hi <= 16) {
                     s.min_range = lo;
                     s.max_range = hi;
+                } else {
+                    // Reject legacy v27 bytes outside original [0..16] domain via save validation.
+                    s.min_range = -2;
+                    s.max_range = -2;
                 }
             }
         } else if constexpr (std::is_same_v<Archive, Reader>) {

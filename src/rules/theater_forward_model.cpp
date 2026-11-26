@@ -439,8 +439,7 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
         st.pre_reaction_own_strength = s.summary.own_strength;
         st.enemy_strength = s.summary.enemy_threat;
         st.land_enemy_strength = s.land_enemy_strength;
-        st.allied_strength =
-            std::max(s.allied_sector_strength, std::max(0, s.allied_nearby_strength - s.summary.own_strength));
+        st.allied_strength = s.allied_sector_strength;
         st.supply_health = s.summary.supply_health;
         st.initial_supply_health = s.summary.supply_health;
         st.intel_confidence = s.summary.intel_confidence;

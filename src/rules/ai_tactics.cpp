@@ -265,13 +265,22 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
         if (score > best_move.score) best_move = {destination,-1,score};
     }
     if (best_move.score > 0) result.push_back(best_move);
-    distance_limit += army.maximum_range;
+    const std::int64_t distance_limit64 = static_cast<std::int64_t>(distance_limit) + army.maximum_range;
+    const std::int64_t scan_r64 = std::min<std::int64_t>(
+        distance_limit64, static_cast<std::int64_t>(position.grid.width) + position.grid.height);
     AiCandidate best_attack;
     const int x = source % position.grid.width, y = source / position.grid.width;
-    const bool wrap_seam = position.city_industry && position.grid.wrap_east_west && distance_limit * 2 < position.grid.width;
-    for (int row = std::max(bounds.top,y-distance_limit); row <= std::min(bounds.bottom-1,y+distance_limit); ++row) {
-        const int col_lo = wrap_seam ? (x - distance_limit) : std::max(bounds.left, x - distance_limit);
-        const int col_hi = wrap_seam ? (x + distance_limit) : std::min(bounds.right - 1, x + distance_limit);
+    const bool wrap_seam = position.city_industry && position.grid.wrap_east_west && scan_r64 * 2 < position.grid.width;
+    const int row_lo = static_cast<int>(std::max<std::int64_t>(bounds.top, static_cast<std::int64_t>(y) - scan_r64));
+    const int row_hi =
+        static_cast<int>(std::min<std::int64_t>(bounds.bottom - 1, static_cast<std::int64_t>(y) + scan_r64));
+    const int col_lo =
+        wrap_seam ? static_cast<int>(static_cast<std::int64_t>(x) - scan_r64)
+                  : static_cast<int>(std::max<std::int64_t>(bounds.left, static_cast<std::int64_t>(x) - scan_r64));
+    const int col_hi =
+        wrap_seam ? static_cast<int>(static_cast<std::int64_t>(x) + scan_r64)
+                  : static_cast<int>(std::min<std::int64_t>(bounds.right - 1, static_cast<std::int64_t>(x) + scan_r64));
+    for (int row = row_lo; row <= row_hi; ++row) {
         for (int raw_col = col_lo; raw_col <= col_hi; ++raw_col) {
             const int column = wrap_seam ? ((raw_col % position.grid.width) + position.grid.width) % position.grid.width : raw_col;
             if (column < bounds.left || column >= bounds.right) continue;
@@ -282,7 +291,7 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
             const bool non_hostile = uses_theater_diplomacy(position)
                 ? !enemy(position, source, target)
                 : group(position, tile) == group(position, origin);
-            if (distance <= 0 || distance > distance_limit || !tile.unit || non_hostile) continue;
+            if (distance <= 0 || static_cast<std::int64_t>(distance) > distance_limit64 || !tile.unit || non_hostile) continue;
             for (const int destination : movement.destinations) {
                 const auto& landing = tile_at(position,destination);
                 if (landing.unit || !attack_range_allows(position,definitions,source,destination,target)) continue;

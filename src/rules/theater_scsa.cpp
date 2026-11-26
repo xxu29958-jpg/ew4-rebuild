@@ -458,7 +458,8 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
     const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp, const ScsaSectorInput& sector_in,
     const std::vector<ScsaOwnUnit>& sec_own_units, const std::vector<ScsaFriendlyCity>& sec_cities,
     const std::vector<ScsaEnemyUnit>& sec_enemies, const std::vector<ScsaTargetSite>& sec_targets,
-    const std::vector<ScsaAlliedUnit>& sec_allies) {
+    const std::vector<ScsaAlliedUnit>& sec_allies,
+    theater_search::ReachabilityCache* routes) {
     ScsaPartitionResult out{};
     const int s = sector_in.sector;
     const bool allow_split = !defs.ai_ablation.scsa_subfronts_disabled(country) &&
@@ -733,10 +734,32 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
                 if (m0 && !m1) k = 0;
                 else if (m1 && !m0) k = 1;
             }
-            auto& sf = res.subfronts[static_cast<std::size_t>(k)];
-            if (land_bound && al_comp >= 0 && sf.land_component >= 0 && sf.land_component != al_comp) {
-                continue;
+            auto can_support_subfront = [&](int idx) -> bool {
+                const auto& cand_sf = res.subfronts[static_cast<std::size_t>(idx)];
+                if (land_bound && al_comp >= 0 && cand_sf.land_component >= 0) {
+                    return cand_sf.land_component == al_comp;
+                }
+                if (cand_sf.anchor_tile >= 0 && cand_sf.anchor_tile < board.grid.tile_count()) {
+                    const bool anchor_is_water =
+                        board.tiles[static_cast<std::size_t>(cand_sf.anchor_tile)].terrain_id == 1;
+                    if (routes != nullptr) {
+                        if (routes->route(al.tile, cand_sf.anchor_tile).turns >= 99) {
+                            return false;
+                        }
+                    } else if (anchor_is_water && land_bound) {
+                        return false;
+                    }
+                }
+                return true;
+            };
+            if (!can_support_subfront(k)) {
+                if (two_way && can_support_subfront(1 - k)) {
+                    k = 1 - k;
+                } else {
+                    continue;
+                }
             }
+            auto& sf = res.subfronts[static_cast<std::size_t>(k)];
             sf.allied_strength = sat_add_int(sf.allied_strength, al.strength);
         }
 
@@ -757,6 +780,14 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             if (land_bound && e_comp >= 0 && sf.land_component >= 0 && sf.land_component != e_comp) {
                 res.filtered_disconnected_enemy = true;
                 continue;
+            }
+            if (e.directly_visible && routes != nullptr && sf.anchor_tile >= 0 &&
+                sf.anchor_tile < board.grid.tile_count() &&
+                ((land_bound && sf.land_component < 0) || e.transported)) {
+                if (routes->route_attack(e.tile, sf.anchor_tile).turns >= 99) {
+                    res.filtered_disconnected_enemy = true;
+                    continue;
+                }
             }
             sf.enemy_strength = sat_add_int(sf.enemy_strength, e.strength);
             if (e.directly_visible) {
