@@ -373,6 +373,41 @@ void test_dedup_preserves_distinct_priority_and_budget_floors(const CombatDefini
     });
     expect(prior != full.candidates.end() && prior->feasible,
            "Feasible incumbent with distinct budget floors must not be dropped by root deduplication");
+
+    // Wave 11 (P1-2 mutation-killing check): A prior commitment from round 1 and a fresh
+    // proposal on round 7 that match on sector/mission/target/priority/budget_floor/reserves
+    // differ in committed_round (1 vs 7), which changes stall-age replanning on future rounds.
+    // Root deduplication MUST preserve BOTH candidates!
+    auto aged_game = two_fronts();
+    const auto seed_trace = evaluate_theater_joint_tree(aged_game.position, defs, aged_game.battle, 0);
+    const auto tmpl = std::find_if(seed_trace.candidates.begin(), seed_trace.candidates.end(),
+                                   [](const JointCandidate& c) { return c.label == "observed_objective_54"; });
+    expect(tmpl != seed_trace.candidates.end() && tmpl->feasible,
+           "observed_objective_54 template must be generated on two_fronts()");
+    aged_game.battle.round = 7;
+    for (auto d : tmpl->directives) {
+        d.committed_round = 1;
+        d.reviewed_round = 6;
+        aged_game.position.countries.at(0).theater_directives[d.sector] = d;
+    }
+    const auto aged_trace = evaluate_theater_joint_tree(aged_game.position, defs, aged_game.battle, 0);
+    const auto keep_prior = std::find_if(aged_trace.candidates.begin(), aged_trace.candidates.end(),
+                                         [](const JointCandidate& c) { return c.label == "maintain_prior_commitments"; });
+    const auto fresh_obj = std::find_if(aged_trace.candidates.begin(), aged_trace.candidates.end(),
+                                        [](const JointCandidate& c) { return c.label == "observed_objective_54"; });
+    expect(keep_prior != aged_trace.candidates.end() && keep_prior->feasible &&
+               fresh_obj != aged_trace.candidates.end() && fresh_obj->feasible,
+           "Root deduplication must preserve both committed_round=1 incumbent and committed_round=7 fresh proposal");
+    int keep_sec1_round = -1;
+    int fresh_sec1_round = -1;
+    for (const auto& d : keep_prior->directives) {
+        if (d.sector == 1) keep_sec1_round = d.committed_round;
+    }
+    for (const auto& d : fresh_obj->directives) {
+        if (d.sector == 1) fresh_sec1_round = d.committed_round;
+    }
+    expect(keep_sec1_round == 1 && fresh_sec1_round == 7,
+           "Preserved roots must carry their distinct committed_round timestamps (1 vs 7)");
 }
 } // namespace
 

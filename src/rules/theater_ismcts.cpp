@@ -11,6 +11,11 @@
 
 namespace ew4::rules::theater_search {
 namespace {
+int sat_add_int(int a, std::int64_t b) noexcept {
+    const std::int64_t sum = static_cast<std::int64_t>(a) + b;
+    return static_cast<int>(std::clamp<std::int64_t>(sum, 0, std::numeric_limits<int>::max()));
+}
+
 std::uint64_t splitmix64_next(std::uint64_t &state) {
     std::uint64_t z = (state += 0x9e3779b97f4a7c15ULL);
     z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
@@ -38,8 +43,8 @@ void add_ghost_contact(const CombatSnapshot &board, AbstractTheaterWorld &w, con
     }
     if (!st || st->player_owned) return;
     const bool is_navy_only = vc.inferred_category == ArmyCategory::navy && !vc.transported;
-    st->enemy_strength += strength;
-    if (!is_navy_only) st->land_enemy_strength += strength;
+    st->enemy_strength = sat_add_int(st->enemy_strength, strength);
+    if (!is_navy_only) st->land_enemy_strength = sat_add_int(st->land_enemy_strength, strength);
     int sf_idx = 0;
     if (st->subfront_count == 2) {
         const int a0 = st->sim_subfronts[0].state.anchor_tile;
@@ -49,8 +54,9 @@ void add_ghost_contact(const CombatSnapshot &board, AbstractTheaterWorld &w, con
         }
     }
     auto &ssf = st->sim_subfronts[static_cast<std::size_t>(sf_idx)];
-    ssf.state.enemy_strength += strength;
+    ssf.state.enemy_strength = sat_add_int(ssf.state.enemy_strength, strength);
     adjust_arms_for_reserve(ssf.state.enemy_arms, vc.inferred_category, strength);
+    ++ssf.state.enemy_arms.unit_count;
     if (st->visible_enemies.size() < 10) {
         st->visible_enemies.push_back(SectorActor{vc.identity, tile, strength, std::max(1, vc.inferred_movement),
                                                   is_navy_only, true, vc.owner, vc.inferred_category, vc.transported});
@@ -264,8 +270,8 @@ void deepen_candidate_adversarial(const CombatSnapshot &board, const CombatDefin
 }
 
 // Every iteration samples a single common national intent for all of that power's fronts.
-AbstractTheaterWorld sample_belief_determinization(const CombatSnapshot &board, const TheaterBeliefState &belief,
-                                                   const AbstractTheaterWorld &observed, int iteration) {
+AbstractTheaterWorld sample_belief_determinization_impl(const CombatSnapshot &board, const TheaterBeliefState &belief,
+                                                        const AbstractTheaterWorld &observed, int iteration) {
     auto world = observed;
     world.sampled = true;
     std::uint64_t rng = belief.info_set_hash + UINT64_C(0x9e3779b97f4a7c15) * iteration;
@@ -322,7 +328,9 @@ AbstractTheaterWorld sample_belief_determinization(const CombatSnapshot &board, 
                 PropagatedContact actor;
                 actor.identity = kSyntheticGhostBit | static_cast<std::uint64_t>(tile);
                 actor.owner = owner;
-                add_ghost_contact(board, world, actor, tile, static_cast<int>(std::lround(strength)), true);
+                const int rounded = static_cast<int>(std::clamp<double>(
+                    std::round(strength), 0.0, static_cast<double>(std::numeric_limits<int>::max())));
+                add_ghost_contact(board, world, actor, tile, rounded, true);
                 occupied.insert(tile);
             };
             bool deployed_mobile = false;
@@ -427,6 +435,27 @@ int counter_key(const CounteractionOutcome &c) {
 }
 
 } // namespace
+
+AbstractTheaterWorld build_observed_world(const AbstractTheaterWorld &initial,
+                                          const std::vector<SectorData> &sectors) {
+    AbstractTheaterWorld observed = initial;
+    for (size_t i = 0; i < sectors.size() && i < observed.sectors.size(); ++i) {
+        auto &st = observed.sectors[i];
+        st.enemy_strength = sectors[i].observed_enemy_strength;
+        for (int k = 0; k < st.subfront_count; ++k) {
+            auto &sf = st.sim_subfronts[k].state;
+            sf.enemy_strength = sf.observed_enemy_strength;
+            sf.enemy_arms = sf.observed_enemy_arms;
+        }
+    }
+    return observed;
+}
+
+AbstractTheaterWorld sample_belief_determinization(const CombatSnapshot &board, const TheaterBeliefState &belief,
+                                                   const AbstractTheaterWorld &observed, int iteration) {
+    return sample_belief_determinization_impl(board, belief, observed, iteration);
+}
+
 void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions &defs, int round, int country,
                             const std::vector<std::uint8_t> &visible, const TheaterBeliefState &belief,
                             const std::vector<SectorData> &sectors, const std::vector<ReserveUnit> &reserves,
@@ -469,15 +498,7 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
                                             candidates[i]);
         }
     } else {
-        AbstractTheaterWorld observed = initial;
-        for (size_t i = 0; i < sectors.size(); ++i) {
-            auto &st = observed.sectors[i];
-            st.enemy_strength = sectors[i].observed_enemy_strength;
-            for (int k = 0; k < st.subfront_count; ++k) {
-                auto &sf = st.sim_subfronts[k].state;
-                sf.enemy_strength = sf.observed_enemy_strength;
-            }
-        }
+        const AbstractTheaterWorld observed = build_observed_world(initial, sectors);
         std::vector<IsNode> arena;
         const int budget = std::min(2048, config.max_node_budget);
         arena.reserve(static_cast<size_t>(budget) + 1);

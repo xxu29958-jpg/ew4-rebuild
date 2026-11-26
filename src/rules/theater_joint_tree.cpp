@@ -335,6 +335,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
     std::vector<std::vector<std::pair<int, int>>> sec_allies(static_cast<std::size_t>(sector_count));
     std::vector<std::vector<FriendlyCityEntity>> sec_cities(static_cast<std::size_t>(sector_count));
     std::vector<std::vector<ScoredTargetEntity>> sec_targets(static_cast<std::size_t>(sector_count));
+    std::vector<std::int64_t> observed_enemy_wide(static_cast<std::size_t>(sector_count), 0);
 
     // Pass 1: Collect friendly & allied forces, cities, and reconnaissance observation sources.
     for (const auto& [id, other] : board.countries) {
@@ -355,7 +356,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                     if (s >= 0 && s < sector_count) {
                         auto& sec = sectors[s];
                         ++sec.summary.own_units;
-                        sec.summary.own_strength += cell.unit->strength;
+                        sec.summary.own_strength = sat_add_int(sec.summary.own_strength, cell.unit->strength);
                         if (cell.unit->turns_isolated > 0) ++sec.isolated_units;
                         sec_own_units[static_cast<std::size_t>(s)].push_back(OwnUnitEntity{
                             tile, s, cell.unit->identity, cell.unit->strength, cell.unit->maximum_strength, cat,
@@ -363,7 +364,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                         if (cat == ArmyCategory::navy || cell.unit->transported) sec.has_naval_force = true;
                         if (cat != ArmyCategory::navy && cat != ArmyCategory::fort) {
                             sec.has_land_force = true;
-                            sec.land_own_strength += cell.unit->strength;
+                            sec.land_own_strength = sat_add_int(sec.land_own_strength, cell.unit->strength);
                             if (cell.unit->strength > sec.land_lead_strength) {
                                 sec.land_lead_strength = cell.unit->strength;
                                 sec.land_lead_unit_id = cell.unit->identity;
@@ -371,7 +372,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                                 sec.land_lead_movement = std::max(1, army.movement);
                             }
                         } else if (cell.unit->transported) {
-                            sec.land_own_strength += cell.unit->strength;
+                            sec.land_own_strength = sat_add_int(sec.land_own_strength, cell.unit->strength);
                             if (cell.unit->strength > sec.land_lead_strength) {
                                 sec.land_lead_strength = cell.unit->strength;
                                 sec.land_lead_unit_id = cell.unit->identity;
@@ -409,7 +410,8 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                     if (cat != ArmyCategory::fort) {
                         allies.push_back(AlliedForce{tile, cell.unit->strength});
                         if (geo_sector >= 0 && geo_sector < sector_count) {
-                            sectors[geo_sector].allied_sector_strength += cell.unit->strength;
+                            sectors[geo_sector].allied_sector_strength =
+                                sat_add_int(sectors[geo_sector].allied_sector_strength, cell.unit->strength);
                             sec_allies[static_cast<std::size_t>(geo_sector)].emplace_back(tile, cell.unit->strength);
                         }
                     }
@@ -450,6 +452,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                     ++sec.summary.observed_enemy_units;
                     sec.summary.enemy_threat = sat_add_int(sec.summary.enemy_threat, cell.unit->strength);
                     sec.observed_enemy_strength = sat_add_int(sec.observed_enemy_strength, cell.unit->strength);
+                    observed_enemy_wide[static_cast<std::size_t>(geo_sector)] += std::max(0, cell.unit->strength);
                     sec_enemies[static_cast<std::size_t>(geo_sector)].push_back(EnemyUnitEntity{
                         tile, geo_sector, cell.unit->identity, cell.unit->strength, cell.unit->maximum_strength, cat,
                         true});
@@ -537,7 +540,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             const std::int64_t hidden_mass =
                 static_cast<std::int64_t>(sec.summary.estimated_enemy_threat) + sec.unobserved_site_strength / 2;
             const std::int64_t total_mass = std::max<std::int64_t>(
-                1, static_cast<std::int64_t>(sec.observed_enemy_strength) +
+                1, observed_enemy_wide[static_cast<std::size_t>(sec.summary.sector)] +
                        static_cast<std::int64_t>(sec.summary.estimated_enemy_threat) +
                        sec.unobserved_site_strength / 2);
             sec.summary.intel_confidence =
@@ -742,7 +745,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         if (city.tile != city_sec.summary.key_city) {
             city_sec.depth_fallback_value += std::min(40, city.value / 2);
         }
-        int threat = 0;
+        std::int64_t threat_wide = 0;
         int foes_within_3 = 0;
         int foes_adjacent = 0;
         for (const auto& foe : enemies) {
@@ -751,20 +754,26 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             if (d <= 3) {
                 ++foes_within_3;
                 if (d <= 1) ++foes_adjacent;
-                threat += foe.strength / std::max(1, d);
+                threat_wide += std::max(0, foe.strength) / std::max(1, d);
             } else if (city.tile == city_sec.summary.key_city && foe.directly_observed &&
                        foe.sector == city.sector && foe.category != ArmyCategory::navy && d <= foe.movement + 1) {
                 // A two-turn concentration can require relief before the old three-hex alarm sounds.
                 const int eta = routes.route(foe.tile, city.tile).turns;
-                if (eta <= 2) city_sec.approaching_strength += foe.strength * (eta == 1 ? 100 : 75) / 100;
+                if (eta <= 2) {
+                    const std::int64_t app_add =
+                        (static_cast<std::int64_t>(std::max(0, foe.strength)) * (eta == 1 ? 100LL : 75LL)) / 100LL;
+                    city_sec.approaching_strength = sat_add_int(city_sec.approaching_strength, app_add);
+                }
             }
         }
-        int allied_local_strength = 0;
+        std::int64_t allied_local_wide = 0;
         for (const auto& ally : allies) {
             if (board.grid.distance(ally.tile, city.tile) <= 5) {
-                allied_local_strength += ally.strength;
+                allied_local_wide += std::max(0, ally.strength);
             }
         }
+        const int allied_local_strength =
+            static_cast<int>(std::clamp<std::int64_t>(allied_local_wide, 0, std::numeric_limits<int>::max()));
         const auto& tile_cell = board.tiles[city.tile];
         const bool is_prior_target = [&]() {
             const auto prev = nation.theater_directives.find(city.sector);
@@ -775,11 +784,18 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             (tile_cell.construction && tile_cell.construction->capital_id >= 0) ||
             tile_cell.objective == 1 || own_cities.size() == 1 || is_prior_target;
         const bool city_garrisoned = tile_cell.unit.has_value();
-        const bool relief_due = city.tile == city_sec.summary.key_city &&
-                                city_sec.approaching_strength > allied_local_strength + city_sec.allied_sector_strength / 2;
-        if (relief_due) threat = std::max(threat, city_sec.approaching_strength);
-        const bool ratio_threatened = strategic_city && (relief_due || (foes_within_3 > 0 &&
-            ((foes_adjacent > 0 && !city_garrisoned) || threat * 2 >= std::max(1, allied_local_strength))));
+        const bool relief_due =
+            city.tile == city_sec.summary.key_city &&
+            static_cast<std::int64_t>(city_sec.approaching_strength) >
+                allied_local_wide + static_cast<std::int64_t>(city_sec.allied_sector_strength) / 2;
+        if (relief_due) threat_wide = std::max<std::int64_t>(threat_wide, city_sec.approaching_strength);
+        const bool ratio_threatened =
+            strategic_city &&
+            (relief_due || (foes_within_3 > 0 &&
+                            ((foes_adjacent > 0 && !city_garrisoned) ||
+                             threat_wide * 2 >= std::max<std::int64_t>(1, allied_local_wide))));
+        const int threat =
+            static_cast<int>(std::clamp<std::int64_t>(threat_wide, 0, std::numeric_limits<int>::max()));
         city.nearby_enemy = ratio_threatened ? threat : 0;
         sec_cities[static_cast<std::size_t>(city.sector)].push_back(
             FriendlyCityEntity{city.tile, city.sector, city.value, city.nearby_enemy, ratio_threatened});
@@ -2021,8 +2037,9 @@ int query_epistemic_enemy_unit_strength(const CombatSnapshot& board, int country
     for (const auto& [cid, last] : it->second.observed_contacts) {
         (void)cid;
         if (last.last_tile != tile || !countries_hostile(board, country, last.owner)) continue;
-        const int age = current_round > 0 ? std::max(1, current_round - last.seen_round) : 1;
-        total += last.strength / (1 + age);
+        const std::int64_t age =
+            current_round > 0 ? std::max<std::int64_t>(1, static_cast<std::int64_t>(current_round) - last.seen_round) : 1;
+        total = sat_add_int(total, static_cast<std::int64_t>(std::max(0, last.strength)) / (1 + age));
     }
     return total;
 }

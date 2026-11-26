@@ -16,7 +16,9 @@
 #include "rules/movement.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_diplomacy.hpp"
+#include "rules/theater_forward_model.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_reachability.hpp"
 #include "rules/trade.hpp"
 #include "runtime/battle_messages.hpp"
 
@@ -998,21 +1000,60 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                    b_off.sector_beliefs[static_cast<std::size_t>(big.position.geographic_sectors.at(44))].expected_hidden_strength > 0,
                "DBN-disabled stacked contacts must saturate safely without signed wrap");
 
-        // Wave 11 (P2-NEW-1 & P2-NEW-2): Fallback query_epistemic_tile with 2 stacked INT_MAX contacts
-        // and joint-tree sector threat adding visible enemy strength onto saturated hidden strength MUST NOT wrap!
-        big.position.countries.at(0).observed_contacts[1001].strength = std::numeric_limits<int>::max();
-        big.position.countries.at(0).observed_contacts[1002].strength = std::numeric_limits<int>::max();
-        const auto fallback_view = query_epistemic_tile(big.position, defs, 0, vis_b, nullptr, 44, 6);
+        // Wave 11 & Wave 12 (P2-NEW-1, P2-NEW-2, P2-1, P2-2, P3-1):
+        // Place BOTH visible max-strength enemies (tiles 28, 29) AND stacked hidden max-strength contacts
+        // (tile 33) inside the SAME sector 0 so hidden mass, visible mass, SCSA arms/urgency, and national
+        // confidence/urgency all saturate cleanly in the exact asserted sector!
+        constexpr int kVisTileA = 28;
+        constexpr int kVisTileB = 29;
+        constexpr int kHiddenSec0Tile = 33;
+        expect(site_sector(big.position, kVisTileA) == 0 && site_sector(big.position, kVisTileB) == 0 &&
+                   site_sector(big.position, kHiddenSec0Tile) == 0,
+               "Saturation regression fixture must place visible and hidden threats in the same sector 0");
+        expect(vis_b[kVisTileA] > 0 && vis_b[kVisTileB] > 0 && !vis_b[kHiddenSec0Tile],
+               "Tiles 28/29 must be visible and tile 33 must be hidden in sector 0");
+        big.position.countries.at(0).observed_contacts.clear();
+        for (std::uint64_t k = 1; k <= 3; ++k) {
+            big.position.countries.at(0).observed_contacts[2000 + k] =
+                TheaterContact{1, kHiddenSec0Tile, std::numeric_limits<int>::max(), 5, 0, 8, false};
+        }
+        const auto fallback_view = query_epistemic_tile(big.position, defs, 0, vis_b, nullptr, kHiddenSec0Tile, 6);
         expect(fallback_view.has_hostile_unit && fallback_view.strength == std::numeric_limits<int>::max() &&
                    fallback_view.effective_strength > 0,
                "Fallback query_epistemic_tile must saturate stacked max-strength contacts without wrapping");
-        place_unit(big, 1, 28, 0, 90, 0); // visible enemy in sector 0 alongside saturated contacts
-        big.position.countries.at(0).observed_contacts[2001] =
-            TheaterContact{1, 44, std::numeric_limits<int>::max(), 5, 0, 8, false};
-        const auto tr_sat = evaluate_theater_joint_tree(big.position, defs, big.battle, 0);
-        for (const auto& s : tr_sat.summaries) {
-            expect(s.enemy_threat >= 0 && s.urgency >= 0 && s.intel_confidence >= 0 && s.intel_confidence <= 100,
-                   "Joint-tree sector threat, confidence, and urgency must stay non-negative under saturated beliefs");
+        const int public_accessor_str =
+            query_epistemic_enemy_unit_strength(big.position, 0, vis_b, kHiddenSec0Tile, 6);
+        expect(public_accessor_str == std::numeric_limits<int>::max(),
+               "Public query_epistemic_enemy_unit_strength must saturate stacked max contacts instead of wrapping");
+
+        place_unit(big, 1, kVisTileA, 0, std::numeric_limits<int>::max(), 0);
+        place_unit(big, 1, kVisTileB, 0, std::numeric_limits<int>::max(), 0);
+        for (bool disable_dbn : {false, true}) {
+            CombatDefinitions run_defs = defs;
+            run_defs.ai_ablation.disable_dbn_belief = disable_dbn;
+            const auto tr_sat = evaluate_theater_joint_tree(big.position, run_defs, big.battle, 0);
+            const auto sec0_it = std::find_if(tr_sat.summaries.begin(), tr_sat.summaries.end(),
+                                              [](const TheaterSummary& s) { return s.sector == 0; });
+            expect(sec0_it != tr_sat.summaries.end(), "Active sector 0 summary must exist");
+            const auto& sec0 = *sec0_it;
+            expect(sec0.estimated_enemy_threat == std::numeric_limits<int>::max(),
+                   "Asserted sector 0 must carry saturated hidden threat mass");
+            expect(sec0.enemy_threat == std::numeric_limits<int>::max(),
+                   "Same-sector visible + saturated hidden enemy_threat must saturate at INT_MAX");
+            expect(sec0.intel_confidence == 80,
+                   "National confidence must widen visible sum before denominator (expected 80 for 2*INT_MAX visible + INT_MAX hidden)");
+            expect(sec0.urgency >= 150,
+                   "National urgency under two max-strength visible threats + max hidden must not wrap or drop");
+            expect(sec0.subfront_count >= 1, "Sector 0 must expose at least one SCSA subfront");
+            const auto& sf0 = sec0.subfronts[0];
+            expect(sf0.enemy_strength == std::numeric_limits<int>::max(),
+                   "SCSA subfront enemy_strength must saturate at INT_MAX");
+            expect(sf0.urgency >= 150,
+                   "SCSA subfront urgency must stay >= 150 without 32-bit wrap");
+            expect(sf0.enemy_arms.inf_strength == std::numeric_limits<int>::max(),
+                   "SCSA subfront infantry arms must saturate at INT_MAX");
+            expect(sf0.enemy_arms.avg_health_permille >= 650 && sf0.enemy_arms.avg_health_permille <= 1000,
+                   "SCSA subfront enemy_arms.avg_health_permille must not wrap to 100");
         }
     }
 
@@ -1034,6 +1075,109 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                    traits.retreat_threshold >= -2 && traits.retreat_threshold <= 2,
                "Extreme commander abilities must produce clamped traits without overflow");
         expect(commander_experience_stability(extreme) == 18, "Maximal commander experience must clamp to 18");
+    }
+
+    // 9. Wave 12 (P1, P2-3, P2-4): SO-ISMCTS determinization MUST NOT double-count remembered artillery/arms,
+    //    MUST saturate stacked sampled enemy strength, and forward-model counterattack ratio MUST NOT overflow!
+    {
+        auto art_game = make_grid_state(24, 6, {26, 44});
+        art_game.battle.round = 6;
+        place_city(art_game, 0, 26, 0, 3, 0, 1);
+        place_city(art_game, 1, 44, 0, 3, 1, 0);
+        place_unit(art_game, 0, 27, 0, 140, 0);
+        place_unit(art_game, 1, 28, 0, 90, 0); // Visible infantry in sector 0
+        constexpr int kHiddenArtTile = 33;
+        art_game.position.countries.at(0).observed_contacts[100] = TheaterContact{
+            1, kHiddenArtTile, 80, 5, static_cast<std::int8_t>(ArmyCategory::artillery), 8, false};
+        const auto vis_a = compute_theater_visibility(art_game.position, defs, 0);
+        expect(vis_a[28] > 0 && !vis_a[kHiddenArtTile] && site_sector(art_game.position, kHiddenArtTile) == 0,
+               "Visible infantry at 28 and hidden remembered artillery at 33 must both lie in sector 0");
+        const auto belief_a = build_theater_belief_state(art_game.position, defs, art_game.battle, 0, vis_a);
+        const auto tr_a = evaluate_theater_joint_tree(art_game.position, defs, art_game.battle, 0);
+        const auto sec0_it = std::find_if(tr_a.summaries.begin(), tr_a.summaries.end(),
+                                          [](const TheaterSummary& s) { return s.sector == 0; });
+        expect(sec0_it != tr_a.summaries.end(), "Sector 0 summary must exist");
+        expect(sec0_it->subfronts[0].observed_enemy_arms.art_strength == 0 &&
+                   sec0_it->subfronts[0].observed_enemy_arms.inf_strength == 90 &&
+                   sec0_it->subfronts[0].enemy_arms.art_strength > 0,
+               "Subfront must separate visible observed_enemy_arms from belief-estimated enemy_arms");
+
+        theater_search::SectorData sd{};
+        sd.summary = *sec0_it;
+        sd.observed_enemy_strength = 90;
+        sd.land_enemy_strength = 90;
+        sd.visible_enemies.push_back(theater_search::SectorActor{
+            art_game.position.tiles[28].unit->identity, 28, 90, 8, false, false, 1, ArmyCategory::infantry, false});
+        const std::vector<theater_search::SectorData> sd_vec{sd};
+        const auto initial = theater_search::build_initial_world(art_game.position, defs, 0, sd_vec);
+        const auto observed = theater_search::build_observed_world(initial, sd_vec);
+        expect(observed.sectors[0].sim_subfronts[0].state.enemy_arms.art_strength == 0 &&
+                   observed.sectors[0].sim_subfronts[0].state.enemy_arms.inf_strength == 90,
+               "build_observed_world must reset enemy_arms to visible-only observed_enemy_arms before determinization");
+
+        bool saw_absent = false;
+        bool saw_present = false;
+        for (int iter = 0; iter < 29; ++iter) {
+            const auto det = theater_search::sample_belief_determinization(art_game.position, belief_a, observed, iter);
+            const auto& sec = det.sectors[0];
+            const auto& sf = sec.sim_subfronts[0].state;
+            int actor_art = 0;
+            int actor_total = 0;
+            for (const auto& e : sec.visible_enemies) {
+                actor_total += e.strength;
+                if (e.category == ArmyCategory::artillery) actor_art += e.strength;
+            }
+            expect(sf.enemy_arms.art_strength == actor_art && sf.enemy_strength == actor_total,
+                   "Determinized subfront artillery and total enemy strength must exactly match sampled actors (no double counting)");
+            if (actor_art == 0) saw_absent = true;
+            else saw_present = true;
+        }
+        expect(saw_absent && saw_present, "29 determinizations must cover both absent and present remembered artillery draws");
+
+        // P2-3: Two max-strength remembered contacts must saturate sampled world enemy strength without wrapping negative.
+        auto sat_sample = art_game;
+        sat_sample.position.countries.at(0).observed_contacts.clear();
+        sat_sample.position.countries.at(0).observed_contacts[301] =
+            TheaterContact{1, 33, std::numeric_limits<int>::max(), 5, 0, 8, false};
+        sat_sample.position.countries.at(0).observed_contacts[302] =
+            TheaterContact{1, 34, std::numeric_limits<int>::max(), 5, 0, 8, false};
+        const auto belief_sat = build_theater_belief_state(sat_sample.position, defs, sat_sample.battle, 0, vis_a);
+        bool saw_saturated_draw = false;
+        for (int iter = 0; iter < 29; ++iter) {
+            const auto det = theater_search::sample_belief_determinization(sat_sample.position, belief_sat, observed, iter);
+            const auto& sec = det.sectors[0];
+            const auto& sf = sec.sim_subfronts[0].state;
+            expect(sec.enemy_strength >= 0 && sec.land_enemy_strength >= 0 && sf.enemy_strength >= 0 &&
+                       sf.enemy_arms.inf_strength >= 0,
+                   "Sampled enemy strength and arms must never wrap negative under stacked max-strength contacts");
+            if (sf.enemy_strength == std::numeric_limits<int>::max()) saw_saturated_draw = true;
+        }
+        expect(saw_saturated_draw, "Stacked max-strength contact draws must reach clean INT_MAX saturation");
+
+        // P2-4: Forward-model 5x enemy > 2x own counterattack guard must use 64-bit arithmetic (460M * 5 overflows int32).
+        auto ratio_world = observed;
+        auto& rsec = ratio_world.sectors[0];
+        rsec.own_strength = 24;
+        rsec.enemy_strength = 460'000'090;
+        rsec.land_enemy_strength = 460'000'090;
+        rsec.lead_enemy_unit_id = art_game.position.tiles[28].unit->identity;
+        rsec.lead_enemy_tile = 28;
+        rsec.lead_enemy_strength = 460'000'090;
+        rsec.lead_enemy_movement = 8;
+        rsec.visible_enemies[0].strength = 460'000'090;
+        rsec.sim_subfronts[0].state.own_strength = 24;
+        rsec.sim_subfronts[0].state.enemy_strength = 460'000'090;
+        rsec.home_thinned_amount = 0;
+        theater_search::ReachabilityCache rc(art_game.position, defs, vis_a, 2);
+        JointSearchConfig rcfg{};
+        int rnodes = 0;
+        const auto rxs = theater_search::enumerate_and_simulate_opponent_reactions(
+            art_game.position, defs, 0, rc, ratio_world, 0, art_game.position.countries.at(0), rcfg, rnodes);
+        const bool has_counterattack = std::any_of(rxs.begin(), rxs.end(), [](const auto& rx) {
+            return rx.response.kind == "counterattack";
+        });
+        expect(has_counterattack,
+               "Forward-model counterattack comparison (5 * 460M > 2 * 24) must not overflow 32-bit signed int");
     }
 }
 

@@ -10,6 +10,13 @@
 #include <utility>
 
 namespace ew4::rules::theater_search {
+namespace {
+int sat_add_int(int a, std::int64_t b) noexcept {
+    const std::int64_t sum = static_cast<std::int64_t>(a) + b;
+    return static_cast<int>(std::clamp<std::int64_t>(sum, 0, std::numeric_limits<int>::max()));
+}
+} // namespace
+
 void sync_sector_totals_from_subfronts(AbstractSectorState& st) noexcept {
     int own_sum = 0;
     int foe_sum = 0;
@@ -20,8 +27,8 @@ void sync_sector_totals_from_subfronts(AbstractSectorState& st) noexcept {
     const int n = std::clamp(st.subfront_count, 1, 2);
     for (int k = 0; k < n; ++k) {
         const auto& ssf = st.sim_subfronts[static_cast<std::size_t>(k)];
-        own_sum += ssf.state.own_strength;
-        foe_sum += ssf.state.enemy_strength;
+        own_sum = sat_add_int(own_sum, ssf.state.own_strength);
+        foe_sum = sat_add_int(foe_sum, ssf.state.enemy_strength);
         sup_sum += ssf.state.supply_health;
         if (ssf.key_city_held) any_city_held = true;
         if (ssf.target_captured) any_target_cap = true;
@@ -46,11 +53,12 @@ void update_subfront_bayesian(SimSubFront& ssf, int subfront_count, int secondar
     ssf.predictive_sigma = pred.combined_epistemic_sigma();
 
     // Smooth calibrated front-hold probability.
-    const int eff_own = ssf.state.own_strength + ssf.state.allied_strength / 2;
+    const std::int64_t eff_own = static_cast<std::int64_t>(ssf.state.own_strength) + ssf.state.allied_strength / 2;
     const float threatened_outnumbered_ratio =
-        (ssf.state.city_threatened && ssf.state.enemy_strength > eff_own)
-            ? std::clamp(static_cast<float>(eff_own + 30) / static_cast<float>(ssf.state.enemy_strength + 30), 0.25f,
-                         1.0f)
+        (ssf.state.city_threatened && static_cast<std::int64_t>(ssf.state.enemy_strength) > eff_own)
+            ? std::clamp(static_cast<float>((static_cast<double>(eff_own) + 30.0) /
+                                            (static_cast<double>(ssf.state.enemy_strength) + 30.0)),
+                         0.25f, 1.0f)
             : 1.0f;
     if (ssf.state.key_city_tile < 0) {
         ssf.p_front_hold = 0.0f;
@@ -87,7 +95,8 @@ void update_subfront_bayesian(SimSubFront& ssf, int subfront_count, int secondar
         const float horiz_scale = march_turns <= 2 ? 1.0f : (1.0f / (1.0f + 0.22f * static_cast<float>(march_turns - 2)));
         const float force_mom_scale =
             ssf.state.enemy_strength > 0
-                ? std::clamp(static_cast<float>(eff_own + 30) / static_cast<float>(ssf.state.enemy_strength + 30),
+                ? std::clamp(static_cast<float>((static_cast<double>(eff_own) + 30.0) /
+                                                (static_cast<double>(ssf.state.enemy_strength) + 30.0)),
                              0.20f, 1.25f)
                 : 1.0f;
         ssf.advance_momentum_f =
@@ -168,7 +177,8 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
                     score_d += static_cast<double>(ssf.p_siege_capture) * cap_val +
                                static_cast<double>(ssf.advance_momentum_f);
                 }
-                const int eff_own_sf = sf.own_strength + sf.allied_strength / 2;
+                const std::int64_t eff_own_sf =
+                    static_cast<std::int64_t>(sf.own_strength) + sf.allied_strength / 2;
                 if (!sf.city_threatened && sf.suggested_mission == FrontMission::advance &&
                     eff_own_sf >= sf.enemy_strength &&
                     (ssf.mission == FrontMission::defend || ssf.mission == FrontMission::regroup)) {
@@ -185,9 +195,10 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
                 } else {
                     score_d += std::min(22.0, static_cast<double>(sf.own_strength) / 18.0);
                 }
-                const double own_delta = static_cast<double>(sf.own_strength - ssf.initial_own_strength);
+                const double own_delta =
+                    static_cast<double>(sf.own_strength) - static_cast<double>(ssf.initial_own_strength);
                 const double raw_foe_lost =
-                    std::max(0.0, static_cast<double>(ssf.initial_enemy_strength - sf.enemy_strength));
+                    std::max(0.0, static_cast<double>(ssf.initial_enemy_strength) - static_cast<double>(sf.enemy_strength));
                 // Bound attributed enemy casualties by our own engaged combat mass so a small screen never gets
                 // rewarded for advancing into an overwhelming stack purely from large-denominator enemy attrition.
                 const double credited_foe_lost =
@@ -207,9 +218,12 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
             }
 
             if (s.approaching_strength > 0) {
-                const int cover = std::max(0, s.initial_own_strength - s.home_thinned_amount) + s.relief_strength;
-                const double exposed = std::max(0, s.approaching_strength - cover) /
-                                       static_cast<double>(s.approaching_strength);
+                const std::int64_t cover =
+                    std::max<std::int64_t>(0, static_cast<std::int64_t>(s.initial_own_strength) - s.home_thinned_amount) +
+                    s.relief_strength;
+                const double exposed =
+                    static_cast<double>(std::max<std::int64_t>(0, static_cast<std::int64_t>(s.approaching_strength) - cover)) /
+                    static_cast<double>(s.approaching_strength);
                 score_d -= exposed * (80.0 + s.key_city_value);
             }
             if (s.home_thinned_amount > 0 && s.enemy_strength > 0 && s.own_strength < s.enemy_strength) {
@@ -294,12 +308,13 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
         }
         // Combat power ratio in contested theater after movements/strikes.
         if (s.enemy_strength > 0) {
-            const int eff_own = s.own_strength + s.allied_strength / 2;
-            if (eff_own * 2 >= s.enemy_strength * 5) score += 36;
-            else if (eff_own * 2 >= s.enemy_strength * 3) score += 18;
-            else if (eff_own * 5 >= s.enemy_strength * 2) score += 6;
+            const std::int64_t eff_own = static_cast<std::int64_t>(s.own_strength) + s.allied_strength / 2;
+            const std::int64_t foe_s = s.enemy_strength;
+            if (eff_own * 2 >= foe_s * 5) score += 36;
+            else if (eff_own * 2 >= foe_s * 3) score += 18;
+            else if (eff_own * 5 >= foe_s * 2) score += 6;
             else score -= 36;
-            score += std::clamp((eff_own - s.enemy_strength) / 14, -40, 40);
+            score += static_cast<int>(std::clamp<std::int64_t>((eff_own - foe_s) / 14, -40, 40));
         } else {
             score += std::min(22, s.own_strength / 18);
         }
@@ -522,25 +537,27 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                     ? reach_cache.arrival_turns(res.tile, dir.target, board.tiles[res.tile].unit->definition_index)
                     : 1;
             const int atten = eta >= 99 ? 40 : std::max(55, 100 - 14 * (eta - 1));
-            const int effective_add = res.strength * atten / 100;
+            const int effective_add = static_cast<int>((static_cast<std::int64_t>(res.strength) * atten) / 100LL);
             if (dst->coalition.target >= 0 && dst->coalition.target == dir.target &&
                 dst->coalition.mission == dir.mission && eta <= 3 &&
                 (dst->coalition.naval ? res.category == ArmyCategory::navy : res_can_land)) {
                 dst->coalition_reserve_strength = std::min(200, dst->coalition_reserve_strength + std::clamp(effective_add, 0, 200));
             }
             if (has_target && site_sector(board, dir.target) == dst->sector &&
-                res.home_sector != dst->sector && eta <= 2) dst->relief_strength += effective_add;
-            dst->committed_in_strength += res.strength;
+                res.home_sector != dst->sector && eta <= 2) {
+                dst->relief_strength = sat_add_int(dst->relief_strength, effective_add);
+            }
+            dst->committed_in_strength = sat_add_int(dst->committed_in_strength, res.strength);
             dst->min_reserve_eta = std::min(dst->min_reserve_eta, eta);
             if (res.home_sector != dir.sector) {
-                dst->own_strength += effective_add;
-                if (res_can_land) dst->land_own_strength += effective_add;
-                pri_ssf.state.own_strength += effective_add;
+                dst->own_strength = sat_add_int(dst->own_strength, effective_add);
+                if (res_can_land) dst->land_own_strength = sat_add_int(dst->land_own_strength, effective_add);
+                pri_ssf.state.own_strength = sat_add_int(pri_ssf.state.own_strength, effective_add);
                 adjust_arms_for_reserve(pri_ssf.state.own_arms, res.category, effective_add);
                 if (auto* home = world.find(res.home_sector)) {
                     home->own_strength = std::max(0, home->own_strength - res.strength);
                     if (res_can_land) home->land_own_strength = std::max(0, home->land_own_strength - res.strength);
-                    home->home_thinned_amount += res.strength;
+                    home->home_thinned_amount = sat_add_int(home->home_thinned_amount, res.strength);
                     const int hsf = nearest_subfront_idx(*home, res.tile);
                     auto& home_ssf = home->sim_subfronts[static_cast<std::size_t>(hsf)];
                     home_ssf.state.own_strength = std::max(0, home_ssf.state.own_strength - res.strength);
@@ -553,24 +570,25 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                     auto& sec_ssf = dst->sim_subfronts[static_cast<std::size_t>(src_sf)];
                     sec_ssf.state.own_strength = std::max(0, sec_ssf.state.own_strength - res.strength);
                     adjust_arms_for_reserve(sec_ssf.state.own_arms, res.category, -res.strength);
-                    pri_ssf.state.own_strength += effective_add;
+                    pri_ssf.state.own_strength = sat_add_int(pri_ssf.state.own_strength, effective_add);
                     adjust_arms_for_reserve(pri_ssf.state.own_arms, res.category, effective_add);
-                    dst->own_strength = dst->sim_subfronts[0].state.own_strength + dst->sim_subfronts[1].state.own_strength;
+                    dst->own_strength =
+                        sat_add_int(dst->sim_subfronts[0].state.own_strength, dst->sim_subfronts[1].state.own_strength);
                 } else {
                     // On-subfront unit explicitly tasked gains modest coordinated assault readiness.
                     const int coord_add = std::min(10, effective_add / 25);
-                    dst->own_strength += coord_add;
-                    if (res_can_land) dst->land_own_strength += coord_add;
-                    pri_ssf.state.own_strength += coord_add;
+                    dst->own_strength = sat_add_int(dst->own_strength, coord_add);
+                    if (res_can_land) dst->land_own_strength = sat_add_int(dst->land_own_strength, coord_add);
+                    pri_ssf.state.own_strength = sat_add_int(pri_ssf.state.own_strength, coord_add);
                 }
             }
         }
         // Budget floor sustains local industrial replacements / cohesive defense.
         const int budget_boost = std::min(28, dir.budget_floor.money / 6 + dir.budget_floor.industry / 2);
-        dst->own_strength += budget_boost;
-        pri_ssf.state.own_strength += budget_boost;
+        dst->own_strength = sat_add_int(dst->own_strength, budget_boost);
+        pri_ssf.state.own_strength = sat_add_int(pri_ssf.state.own_strength, budget_boost);
         if (dst->land_own_strength > 0 || !dst->has_naval_force) {
-            dst->land_own_strength += budget_boost;
+            dst->land_own_strength = sat_add_int(dst->land_own_strength, budget_boost);
         }
     }
 
@@ -578,7 +596,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     for (const auto& res : reserve_pool) {
         if (committed.contains(res.identity)) continue;
         if (auto* home = world.find(res.home_sector); home && !home->player_owned) {
-            home->uncommitted_reserve_strength += res.strength;
+            home->uncommitted_reserve_strength = sat_add_int(home->uncommitted_reserve_strength, res.strength);
             if (home->best_uncommitted_unit_id == 0) {
                 home->best_uncommitted_unit_id = res.identity;
                 home->best_uncommitted_tile = res.tile;
@@ -651,7 +669,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             const bool emergency_home_defense =
                 calibrated && st->city_threatened && old.mission == FrontMission::advance &&
                 dir.mission == FrontMission::defend &&
-                (st->own_strength + st->allied_strength / 2 < st->enemy_strength);
+                (static_cast<std::int64_t>(st->own_strength) + st->allied_strength / 2 < st->enemy_strength);
             const int elapsed = battle_round - old.committed_round;
             const int cur_dist =
                 (st->lead_own_tile >= 0 && old.target >= 0 && old.target < board.grid.tile_count())
@@ -737,7 +755,8 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                         ssf.state.supply_health = std::max(15, ssf.state.supply_health - 6);
                         if (ssf.state.key_city_tile >= 0 && has_valid_target &&
                             board.grid.distance(ssf.state.key_city_tile, dir.target) > 10 &&
-                            ssf.state.own_strength < std::max(1, ssf.state.enemy_strength) * 2) {
+                            static_cast<std::int64_t>(ssf.state.own_strength) <
+                                static_cast<std::int64_t>(std::max(1, ssf.state.enemy_strength)) * 2) {
                             ssf.state.supply_health = std::max(15, ssf.state.supply_health - 12);
                         }
                     } else if (dir.mission == FrontMission::restore_supply) {
@@ -760,10 +779,10 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
         }
 
         // Legacy Lanchester transition path (when legacy_eval or use_lanchester_uncalibrated ablation is enabled).
-        const int eff_own =
+        const std::int64_t eff_own =
             pure_naval_vs_land
-                ? (st->own_strength / 2 + st->commander_attack_mod)
-                : (st->own_strength + st->allied_strength / 2 +
+                ? (static_cast<std::int64_t>(st->own_strength) / 2 + st->commander_attack_mod)
+                : (static_cast<std::int64_t>(st->own_strength) + st->allied_strength / 2 +
                    (dir.mission == FrontMission::advance ? st->commander_attack_mod * 2 : 0));
         const int prior_foe =
             (calibrated && dir.mission == FrontMission::advance && dir.target == st->best_attack_target)
@@ -775,8 +794,8 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
         if (prior_foe > 0) {
             st->intel_confidence = std::min(st->intel_confidence > 0 ? st->intel_confidence : 60, 65);
         }
-        const int effective_enemy = std::max(st->enemy_strength, prior_foe);
-        const int foe = std::max(1, effective_enemy);
+        const std::int64_t effective_enemy = std::max(st->enemy_strength, prior_foe);
+        const std::int64_t foe = std::max<std::int64_t>(1, effective_enemy);
         const int horizon_pct = !calibrated || march_turns <= 2 ? 100 : (10000 / (100 + 28 * (march_turns - 2)));
         const bool within_capture_horizon =
             (!calibrated || march_turns <= 3) && !stalled_same_target && !pure_naval_vs_land;
@@ -785,36 +804,38 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             if (effective_enemy == 0 && eff_own >= 40) {
                 st->target_captured = within_capture_horizon;
                 st->advance_momentum = (32 + st->attack_target_value / 3) * horizon_pct / 100;
-                st->own_strength = st->own_strength * 94 / 100;
+                st->own_strength = static_cast<int>((static_cast<std::int64_t>(st->own_strength) * 94LL) / 100LL);
                 st->supply_health = std::max(15, st->supply_health - 5);
             } else if (effective_enemy == 0) {
                 st->target_captured = false;
                 st->advance_momentum = 0;
             } else if (eff_own * 2 >= foe * 5) {
-                const int over_25 = std::clamp(eff_own * 10 / foe - 25, 0, 20);
+                const int over_25 = static_cast<int>(std::clamp<std::int64_t>((eff_own * 10LL) / foe - 25, 0, 20));
                 st->target_captured = within_capture_horizon;
                 st->advance_momentum = (32 + st->attack_target_value / 3) * horizon_pct / 100;
-                st->enemy_strength = st->enemy_strength * (55 - over_25 / 3) / 100;
-                st->own_strength = st->own_strength * (85 + over_25 / 4) / 100;
+                st->enemy_strength =
+                    static_cast<int>((static_cast<std::int64_t>(st->enemy_strength) * (55 - over_25 / 3)) / 100LL);
+                st->own_strength =
+                    static_cast<int>((static_cast<std::int64_t>(st->own_strength) * (85 + over_25 / 4)) / 100LL);
                 st->supply_health = std::max(15, st->supply_health - 6);
             } else if (eff_own * 2 >= foe * 3) {
                 st->target_captured =
                     within_capture_horizon && (st->commander_attack_mod >= 12 && st->min_reserve_eta <= 2);
                 st->advance_momentum = (26 + st->attack_target_value / 3) * horizon_pct / 100;
-                st->enemy_strength = st->enemy_strength * 68 / 100;
-                st->own_strength = st->own_strength * 84 / 100;
+                st->enemy_strength = static_cast<int>((static_cast<std::int64_t>(st->enemy_strength) * 68LL) / 100LL);
+                st->own_strength = static_cast<int>((static_cast<std::int64_t>(st->own_strength) * 84LL) / 100LL);
                 st->supply_health = std::max(15, st->supply_health - 6);
             } else if (eff_own * 4 >= foe * 3) {
                 st->target_captured = false;
                 st->advance_momentum = ((st->suggested_mission == FrontMission::advance ? 22 : 10) +
                                         std::min(22, st->attack_target_value / 4)) *
                                        horizon_pct / 100;
-                st->enemy_strength = st->enemy_strength * 78 / 100;
-                st->own_strength = st->own_strength * 84 / 100;
+                st->enemy_strength = static_cast<int>((static_cast<std::int64_t>(st->enemy_strength) * 78LL) / 100LL);
+                st->own_strength = static_cast<int>((static_cast<std::int64_t>(st->own_strength) * 84LL) / 100LL);
                 st->supply_health = std::max(15, st->supply_health - 7);
             } else {
                 st->target_captured = false;
-                st->own_strength = st->own_strength * 76 / 100;
+                st->own_strength = static_cast<int>((static_cast<std::int64_t>(st->own_strength) * 76LL) / 100LL);
                 st->supply_health = std::max(10, st->supply_health - 10);
             }
             if (pure_naval_vs_land) {
@@ -826,30 +847,39 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             }
             if (st->key_city_tile >= 0) {
                 st->key_city_held =
-                    (st->own_strength * 5 >= st->enemy_strength * 2) || st->enemy_strength == 0 || !st->city_threatened;
+                    (static_cast<std::int64_t>(st->own_strength) * 5 >=
+                     static_cast<std::int64_t>(st->enemy_strength) * 2) ||
+                    st->enemy_strength == 0 || !st->city_threatened;
             }
         } else if (dir.mission == FrontMission::defend) {
             const int base_city_defense =
                 st->own_strength > 0 ? std::min(st->own_strength / 2, st->key_city_value / 3) : 0;
             const int city_defense = (base_city_defense * st->key_city_defense_permille) / 1000;
-            const int fort_bonus = st->own_strength / 4 + city_defense + st->commander_defense_mod * 3;
-            const int def_eff = st->own_strength + fort_bonus + st->allied_strength / 3;
+            const std::int64_t fort_bonus =
+                static_cast<std::int64_t>(st->own_strength) / 4 + city_defense + st->commander_defense_mod * 3;
+            const std::int64_t def_eff =
+                static_cast<std::int64_t>(st->own_strength) + fort_bonus + st->allied_strength / 3;
             st->key_city_held =
-                (st->key_city_tile >= 0) && (!st->city_threatened || (def_eff * 5 >= st->enemy_strength * 2));
-            st->enemy_strength = st->enemy_strength * 82 / 100;
-            st->own_strength = st->own_strength * (st->enemy_strength > 0 || st->city_threatened ? 92 : 98) / 100;
+                (st->key_city_tile >= 0) &&
+                (!st->city_threatened || (def_eff * 5 >= static_cast<std::int64_t>(st->enemy_strength) * 2));
+            st->enemy_strength = static_cast<int>((static_cast<std::int64_t>(st->enemy_strength) * 82LL) / 100LL);
+            st->own_strength = static_cast<int>(
+                (static_cast<std::int64_t>(st->own_strength) * (st->enemy_strength > 0 || st->city_threatened ? 92LL : 98LL)) /
+                100LL);
         } else if (dir.mission == FrontMission::restore_supply) {
             st->supply_cut = false;
             st->supply_health = std::min(100, st->supply_health + 28);
             st->key_city_held =
                 (st->key_city_tile >= 0) &&
-                (!st->city_threatened || (st->own_strength + st->allied_strength / 3) * 4 >= st->enemy_strength);
+                (!st->city_threatened ||
+                 (static_cast<std::int64_t>(st->own_strength) + st->allied_strength / 3) * 4 >= st->enemy_strength);
         } else {
             st->supply_health = std::min(100, st->supply_health + 20);
-            st->own_strength += std::min(30, st->own_strength / 8);
+            st->own_strength = sat_add_int(st->own_strength, std::min(30, st->own_strength / 8));
             st->key_city_held =
                 (st->key_city_tile >= 0) &&
-                (!st->city_threatened || (st->own_strength + st->allied_strength / 3) * 4 >= st->enemy_strength);
+                (!st->city_threatened ||
+                 (static_cast<std::int64_t>(st->own_strength) + st->allied_strength / 3) * 4 >= st->enemy_strength);
         }
     }
 
@@ -950,8 +980,12 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         std::stable_sort(sector_order.begin(), sector_order.end(), [&](std::size_t ia, std::size_t ib) {
             const auto& a = post_action.sectors[ia];
             const auto& b = post_action.sectors[ib];
-            const int wa = a.enemy_strength + a.home_thinned_amount * 2 + (a.city_threatened ? 200 : 0);
-            const int wb = b.enemy_strength + b.home_thinned_amount * 2 + (b.city_threatened ? 200 : 0);
+            const std::int64_t wa = static_cast<std::int64_t>(a.enemy_strength) +
+                                    static_cast<std::int64_t>(a.home_thinned_amount) * 2 +
+                                    (a.city_threatened ? 200 : 0);
+            const std::int64_t wb = static_cast<std::int64_t>(b.enemy_strength) +
+                                    static_cast<std::int64_t>(b.home_thinned_amount) * 2 +
+                                    (b.city_threatened ? 200 : 0);
             return wa > wb;
         });
     }
@@ -968,8 +1002,12 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
 
         // Reaction A: Exploit thinned flank / counterattack against exposed home or outnumbered sector/sub-front.
         const bool subfront_outnumbered =
-            bayes && pri_ro.state.enemy_strength > 0 && pri_ro.state.enemy_strength * 5 > pri_ro.state.own_strength * 2;
-        if (s.enemy_strength > 0 && (s.enemy_strength * 5 > s.own_strength * 2 || s.home_thinned_amount > 0 || subfront_outnumbered)) {
+            bayes && pri_ro.state.enemy_strength > 0 &&
+            static_cast<std::int64_t>(pri_ro.state.enemy_strength) * 5 >
+                static_cast<std::int64_t>(pri_ro.state.own_strength) * 2;
+        if (s.enemy_strength > 0 &&
+            (static_cast<std::int64_t>(s.enemy_strength) * 5 > static_cast<std::int64_t>(s.own_strength) * 2 ||
+             s.home_thinned_amount > 0 || subfront_outnumbered)) {
             if (nodes_evaluated >= config.max_node_budget) break;
             ++nodes_evaluated;
             const std::string kind = s.home_thinned_amount > 0 ? "exploit_thinned_flank" : "counterattack";
@@ -983,8 +1021,10 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             const int reaction_enemy =
                 land_fallback ? std::min(s.enemy_strength, std::max(actor.strength, s.land_enemy_strength))
                               : s.enemy_strength;
-            if (actor.id && eta < 99 && (!land_fallback || reaction_enemy * 5 > s.own_strength * 2 || s.home_thinned_amount > 0 ||
-                subfront_outnumbered)) {
+            if (actor.id && eta < 99 &&
+                (!land_fallback ||
+                 static_cast<std::int64_t>(reaction_enemy) * 5 > static_cast<std::int64_t>(s.own_strength) * 2 ||
+                 s.home_thinned_amount > 0 || subfront_outnumbered)) {
                 AbstractTheaterWorld w = post_action;
                 auto* tgt = w.find(s.sector);
                 snapshot_pre_reaction(*tgt);
@@ -998,11 +1038,14 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                             (pri.mission == FrontMission::defend && tgt->home_thinned_amount == 0)
                                 ? 8
                                 : (tgt->home_thinned_amount > 0 ? 22 : (pri.mission == FrontMission::advance ? 14 : 12));
+                        const std::int64_t strike_damage_wide =
+                            (static_cast<std::int64_t>(strike_foe) * shock_rate * eta_pct) / 10000LL;
                         const int strike_damage =
-                            std::min(pri.state.own_strength, (strike_foe * shock_rate * eta_pct) / 10000);
+                            static_cast<int>(std::min<std::int64_t>(pri.state.own_strength, strike_damage_wide));
                         pri.state.own_strength = std::max(0, pri.state.own_strength - strike_damage);
-                        const int conc_boost = (actor.strength * 18 * eta_pct) / 10000;
-                        pri.state.enemy_strength += conc_boost;
+                        const std::int64_t conc_boost =
+                            (static_cast<std::int64_t>(actor.strength) * 18LL * eta_pct) / 10000LL;
+                        pri.state.enemy_strength = sat_add_int(pri.state.enemy_strength, conc_boost);
                         pri.state.geometry.flank_exposure_pct = std::min(
                             100, pri.state.geometry.flank_exposure_pct +
                                      ((tgt->home_thinned_amount > 0 ? 20 : 10) * eta_pct) / 100);
@@ -1010,26 +1053,30 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                     }
                 } else {
                     const int eta_scale = (!calibrated || eta >= 99) ? 100 : std::max(55, 100 - 12 * (eta - 1));
-                    const int raw_damage =
+                    const std::int64_t raw_damage =
                         tgt->mission == FrontMission::defend && tgt->home_thinned_amount == 0
-                            ? std::min(tgt->own_strength, reaction_enemy / 6 + 10)
-                            : std::min(tgt->own_strength, reaction_enemy / 3 + (tgt->home_thinned_amount > 0 ? 45 : 15) +
-                                                              (tgt->mission == FrontMission::advance ? 25 : 0));
-                    const int strike_damage = raw_damage * eta_scale / 100;
+                            ? std::min<std::int64_t>(tgt->own_strength, static_cast<std::int64_t>(reaction_enemy) / 6 + 10)
+                            : std::min<std::int64_t>(
+                                  tgt->own_strength,
+                                  static_cast<std::int64_t>(reaction_enemy) / 3 +
+                                      (tgt->home_thinned_amount > 0 ? 45 : 15) +
+                                      (tgt->mission == FrontMission::advance ? 25 : 0));
+                    const int strike_damage = static_cast<int>((raw_damage * eta_scale) / 100LL);
                     tgt->own_strength = std::max(0, tgt->own_strength - strike_damage);
                     const int base_city_defense =
                         (tgt->mission == FrontMission::defend && tgt->home_thinned_amount == 0 && tgt->own_strength > 0)
                             ? std::min(tgt->own_strength / 2, tgt->key_city_value / 3)
                             : 0;
                     const int city_defense = (base_city_defense * tgt->key_city_defense_permille) / 1000;
-                    const int fort_defense =
+                    const std::int64_t fort_defense =
                         tgt->mission == FrontMission::defend
-                            ? tgt->own_strength / 4 + city_defense + tgt->commander_defense_mod * 3
+                            ? static_cast<std::int64_t>(tgt->own_strength) / 4 + city_defense +
+                                  tgt->commander_defense_mod * 3
                             : 0;
-                    const int total_def =
-                        tgt->own_strength + fort_defense +
+                    const std::int64_t total_def =
+                        static_cast<std::int64_t>(tgt->own_strength) + fort_defense +
                         (tgt->city_threatened ? tgt->allied_strength / 3 : tgt->allied_strength / 2);
-                    if (tgt->key_city_tile >= 0 && total_def * 5 < reaction_enemy * 2) {
+                    if (tgt->key_city_tile >= 0 && total_def * 5 < static_cast<std::int64_t>(reaction_enemy) * 2) {
                         tgt->key_city_held = false;
                     }
                     if (tgt->mission == FrontMission::advance && tgt->own_strength < reaction_enemy) {
@@ -1072,13 +1119,15 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                         const int sup_drop = ((well_supplied_core ? 10 : 22) * eta_pct) / 100;
                         pri.state.supply_health = std::max(10, pri.state.supply_health - sup_drop);
                         const int loss_pct = ((well_supplied_core ? 4 : 9) * eta_pct) / 100;
-                        pri.state.own_strength = pri.state.own_strength * (100 - loss_pct) / 100;
+                        pri.state.own_strength =
+                            static_cast<int>((static_cast<std::int64_t>(pri.state.own_strength) * (100 - loss_pct)) / 100LL);
                         refresh_sector_bayes(*tgt, pri_idx);
                     }
                 } else {
                     if (!well_supplied_core) tgt->supply_cut = true;
                     tgt->supply_health = std::max(10, tgt->supply_health - (well_supplied_core ? 14 : 28));
-                    tgt->own_strength = tgt->own_strength * (well_supplied_core ? 92 : 85) / 100;
+                    tgt->own_strength = static_cast<int>(
+                        (static_cast<std::int64_t>(tgt->own_strength) * (well_supplied_core ? 92LL : 85LL)) / 100LL);
                 }
                 const int eval = evaluate_abstract_world(w, defs, country, nation);
                 const int drop = std::max(0, post_action_eval - eval);
@@ -1109,7 +1158,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                     if (candidate.id != 0 && candidate.eta < 99) {
                         const int strength = std::min(other.enemy_strength, candidate.strength);
                         other.enemy_strength -= strength;
-                        tgt->enemy_strength += strength;
+                        tgt->enemy_strength = sat_add_int(tgt->enemy_strength, strength);
                         donor = candidate;
                         donor_sec_id = other.sector;
                         donor_transferred = strength;
@@ -1125,7 +1174,8 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                 if (donor.id != 0 && donor.eta < 99) {
                     const int eta_pct = donor.eta <= 1 ? 100 : (donor.eta == 2 ? 70 : (donor.eta == 3 ? 45 : 25));
                     if (donor_sec_id >= 0 && donor_transferred > 0) {
-                        const int eff_xfer = (donor_transferred * eta_pct) / 100;
+                        const int eff_xfer =
+                            static_cast<int>((static_cast<std::int64_t>(donor_transferred) * eta_pct) / 100LL);
                         if (auto* donor_sec = w.find(donor_sec_id)) {
                             const int dpri = std::clamp(donor_sec->primary_subfront, 0,
                                                         std::clamp(donor_sec->subfront_count, 1, 2) - 1);
@@ -1134,20 +1184,25 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                                        eff_xfer);
                             refresh_sector_bayes(*donor_sec, dpri);
                         }
-                        tgt->sim_subfronts[static_cast<std::size_t>(pri_idx)].state.enemy_strength += eff_xfer;
+                        auto& pri_dst = tgt->sim_subfronts[static_cast<std::size_t>(pri_idx)];
+                        pri_dst.state.enemy_strength = sat_add_int(pri_dst.state.enemy_strength, eff_xfer);
                     } else if (donor.strength > 0) {
-                        tgt->sim_subfronts[static_cast<std::size_t>(pri_idx)].state.enemy_strength +=
-                            (donor.strength * 25 * eta_pct) / 10000;
+                        auto& pri_dst = tgt->sim_subfronts[static_cast<std::size_t>(pri_idx)];
+                        const std::int64_t reinf_boost =
+                            (static_cast<std::int64_t>(donor.strength) * 25LL * eta_pct) / 10000LL;
+                        pri_dst.state.enemy_strength = sat_add_int(pri_dst.state.enemy_strength, reinf_boost);
                     }
                     auto& pri = tgt->sim_subfronts[static_cast<std::size_t>(pri_idx)];
                     const int own_trim = (5 * eta_pct) / 100;
-                    pri.state.own_strength = pri.state.own_strength * (100 - own_trim) / 100;
+                    pri.state.own_strength =
+                        static_cast<int>((static_cast<std::int64_t>(pri.state.own_strength) * (100 - own_trim)) / 100LL);
                     refresh_sector_bayes(*tgt, pri_idx);
                 }
             } else {
-                if ((tgt->own_strength + tgt->commander_attack_mod * 2) * 2 < tgt->enemy_strength * 5) {
+                if ((static_cast<std::int64_t>(tgt->own_strength) + tgt->commander_attack_mod * 2) * 2 <
+                    static_cast<std::int64_t>(tgt->enemy_strength) * 5) {
                     tgt->target_captured = false;
-                    tgt->own_strength = tgt->own_strength * 85 / 100;
+                    tgt->own_strength = static_cast<int>((static_cast<std::int64_t>(tgt->own_strength) * 85LL) / 100LL);
                 }
             }
             const int eval = evaluate_abstract_world(w, defs, country, nation);
@@ -1166,15 +1221,19 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             AbstractTheaterWorld w = post_action;
             auto* tgt = w.find(s.sector);
             snapshot_pre_reaction(*tgt);
-            const int ambush = (100 - s.intel_confidence) + std::max(tgt->enemy_strength, tgt->target_unobserved_prior) / 4;
+            const std::int64_t ambush =
+                static_cast<std::int64_t>(100 - s.intel_confidence) +
+                static_cast<std::int64_t>(std::max(tgt->enemy_strength, tgt->target_unobserved_prior)) / 4;
             if (bayes) {
                 auto& pri = tgt->sim_subfronts[static_cast<std::size_t>(pri_idx)];
-                pri.state.own_strength = std::max(0, pri.state.own_strength - ambush / 3);
+                pri.state.own_strength =
+                    static_cast<int>(std::max<std::int64_t>(0, static_cast<std::int64_t>(pri.state.own_strength) - ambush / 3));
                 pri.state.supply_health = std::max(15, pri.state.supply_health - 10);
                 pri.state.geometry.flank_exposure_pct = std::min(100, pri.state.geometry.flank_exposure_pct + 20);
                 refresh_sector_bayes(*tgt, pri_idx);
             } else {
-                tgt->own_strength = std::max(0, tgt->own_strength - ambush);
+                tgt->own_strength =
+                    static_cast<int>(std::max<std::int64_t>(0, static_cast<std::int64_t>(tgt->own_strength) - ambush));
                 tgt->supply_health = std::max(15, tgt->supply_health - 18);
                 if (tgt->own_strength < std::max(tgt->enemy_strength, tgt->target_unobserved_prior)) tgt->target_captured = false;
             }
@@ -1253,7 +1312,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         for (const auto& cand_sec : reaction.world.sectors) {
             if (cand_sec.player_owned || cand_sec.sector == sec_id) continue;
             if (cand_sec.uncommitted_reserve_strength <= 0) continue;
-            const int excess = cand_sec.own_strength - cand_sec.enemy_strength;
+            const std::int64_t excess = static_cast<std::int64_t>(cand_sec.own_strength) - cand_sec.enemy_strength;
             if (cand_sec.enemy_strength > 0 && excess < cand_sec.uncommitted_reserve_strength / 2) continue;
 
             std::uint64_t picked_id = 0;
@@ -1324,20 +1383,21 @@ CounteractionOutcome simulate_best_friendly_counteraction(
             const int eta = donor_eta < 99 ? donor_eta : reach_cache.route(donor_from_tile, dst_tile).turns;
             if (auto* tgt = w.find(sec_id)) {
                 const int eta_factor = std::max(45, 78 - 12 * (eta - 1));
-                const int add_str = available_pool * eta_factor / 100;
+                const int add_str = static_cast<int>((static_cast<std::int64_t>(available_pool) * eta_factor) / 100LL);
                 if (bayes) {
                     auto& pri = tgt->sim_subfronts[static_cast<std::size_t>(sec_pri_idx)];
-                    pri.state.own_strength += add_str;
-                    pri.initial_own_strength += add_str;
+                    pri.state.own_strength = sat_add_int(pri.state.own_strength, add_str);
+                    pri.initial_own_strength = sat_add_int(pri.initial_own_strength, add_str);
                     pri.state.geometry.flank_exposure_pct = std::max(0, pri.state.geometry.flank_exposure_pct - 15);
                     adjust_arms_for_reserve(pri.state.own_arms, donor_cat, add_str);
                     refresh_sector_bayes(*tgt, sec_pri_idx);
                 } else {
                     const bool was_held = tgt->key_city_held;
-                    tgt->own_strength += add_str;
+                    tgt->own_strength = sat_add_int(tgt->own_strength, add_str);
                     if (tgt->key_city_tile >= 0) {
-                        const int eff = tgt->own_strength + tgt->allied_strength / 3;
-                        if (was_held ? (eff * 5 >= tgt->enemy_strength * 2) : (eff * 4 >= tgt->enemy_strength * 3)) {
+                        const std::int64_t eff = static_cast<std::int64_t>(tgt->own_strength) + tgt->allied_strength / 3;
+                        const std::int64_t foe_s = tgt->enemy_strength;
+                        if (was_held ? (eff * 5 >= foe_s * 2) : (eff * 4 >= foe_s * 3)) {
                             tgt->key_city_held = true;
                         }
                     }
@@ -1375,7 +1435,8 @@ CounteractionOutcome simulate_best_friendly_counteraction(
             const bool real_rear_depth =
                 geom.strategic_depth_hexes >= 2 && geom.fallback_corridor_width >= 2 && geom.depth_fallback_tile >= 0;
             const bool pressured = !pri_ro.key_city_held || pri_ro.p_front_hold < 0.50f ||
-                                   pri_ro.state.own_strength * 3 < pri_ro.state.enemy_strength * 2;
+                                   static_cast<std::int64_t>(pri_ro.state.own_strength) * 3 <
+                                       static_cast<std::int64_t>(pri_ro.state.enemy_strength) * 2;
             if (real_rear_depth && pressured && nodes_evaluated < config.max_node_budget) {
                 ++nodes_evaluated;
                 AbstractTheaterWorld w = reaction.world;
@@ -1419,12 +1480,13 @@ CounteractionOutcome simulate_best_friendly_counteraction(
             return;
         }
         // Legacy uncalibrated Lanchester fallback (preserved strictly for ablation comparison).
-        if ((!sec->key_city_held || sec->own_strength * 3 < sec->enemy_strength * 2) && sec->depth_fallback_value > 0 &&
-            nodes_evaluated < config.max_node_budget) {
+        if ((!sec->key_city_held ||
+             static_cast<std::int64_t>(sec->own_strength) * 3 < static_cast<std::int64_t>(sec->enemy_strength) * 2) &&
+            sec->depth_fallback_value > 0 && nodes_evaluated < config.max_node_budget) {
             ++nodes_evaluated;
             AbstractTheaterWorld w = reaction.world;
             if (auto* tgt = w.find(sec_id)) {
-                tgt->own_strength += std::min(60, tgt->depth_fallback_value);
+                tgt->own_strength = sat_add_int(tgt->own_strength, std::min(60, tgt->depth_fallback_value));
                 tgt->supply_health = std::min(100, tgt->supply_health + 12);
             }
             const int eval = evaluate_abstract_world(w, defs, country, nation) + std::min(28, sec->depth_fallback_value / 2);
@@ -1443,7 +1505,8 @@ CounteractionOutcome simulate_best_friendly_counteraction(
             ++nodes_evaluated;
             AbstractTheaterWorld w = reaction.world;
             if (auto* tgt = w.find(sec_id)) {
-                if (tgt->own_strength + tgt->uncommitted_reserve_strength >= tgt->enemy_strength / 2) {
+                if (static_cast<std::int64_t>(tgt->own_strength) + tgt->uncommitted_reserve_strength >=
+                    tgt->enemy_strength / 2) {
                     if (bayes) {
                         auto& pri = tgt->sim_subfronts[static_cast<std::size_t>(sec_pri_idx)];
                         pri.supply_cut = false;

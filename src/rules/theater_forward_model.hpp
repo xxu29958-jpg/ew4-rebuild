@@ -146,6 +146,12 @@ struct CounteractionOutcome {
 AbstractTheaterWorld build_initial_world(const CombatSnapshot &board, const CombatDefinitions &defs, int country,
                                          const std::vector<SectorData> &active_sectors);
 
+AbstractTheaterWorld build_observed_world(const AbstractTheaterWorld &initial,
+                                          const std::vector<SectorData> &sectors);
+
+AbstractTheaterWorld sample_belief_determinization(const CombatSnapshot &board, const TheaterBeliefState &belief,
+                                                   const AbstractTheaterWorld &observed, int iteration);
+
 std::pair<AbstractTheaterWorld, int>
 simulate_friendly_action_on_world(const CombatSnapshot &board, const CombatDefinitions &defs, int battle_round,
                                   int country, const std::vector<std::uint8_t> &visible,

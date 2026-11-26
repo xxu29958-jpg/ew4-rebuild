@@ -5,8 +5,10 @@
 #include "rules/combat_inputs.hpp"
 #include "rules/theater_belief.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -40,9 +42,19 @@ struct CombinedArmsProfile {
     int avg_health_permille = 1000; // Weighted average strength / maximum_strength in [100, 1000]
     int unit_count = 0;
 
-    int total_land_strength() const noexcept { return inf_strength + cav_strength + art_strength; }
+    int total_land_strength() const noexcept {
+        const std::int64_t sum = static_cast<std::int64_t>(std::max(0, inf_strength)) +
+                                 static_cast<std::int64_t>(std::max(0, cav_strength)) +
+                                 static_cast<std::int64_t>(std::max(0, art_strength));
+        return static_cast<int>(std::clamp<std::int64_t>(sum, 0, std::numeric_limits<int>::max()));
+    }
     int total_strength() const noexcept {
-        return inf_strength + cav_strength + art_strength + navy_strength + fort_strength;
+        const std::int64_t sum = static_cast<std::int64_t>(std::max(0, inf_strength)) +
+                                 static_cast<std::int64_t>(std::max(0, cav_strength)) +
+                                 static_cast<std::int64_t>(std::max(0, art_strength)) +
+                                 static_cast<std::int64_t>(std::max(0, navy_strength)) +
+                                 static_cast<std::int64_t>(std::max(0, fort_strength));
+        return static_cast<int>(std::clamp<std::int64_t>(sum, 0, std::numeric_limits<int>::max()));
     }
     float combined_arms_balance() const noexcept;
 };
@@ -72,6 +84,7 @@ struct AbstractSubFront {
     FrontMission suggested_mission = FrontMission::defend;
     CombinedArmsProfile own_arms{};
     CombinedArmsProfile enemy_arms{};
+    CombinedArmsProfile observed_enemy_arms{};
     TerrainGeometryProfile geometry{};
 };
 
@@ -165,10 +178,10 @@ struct LanchesterBaselinePred {
     float foe_loss = 0.05f;
 };
 
-void add_unit_to_arms(CombinedArmsProfile& arms, int& hp_sum, int& max_hp_sum, ArmyCategory cat, int strength,
-                      int max_strength, OrdnanceId equip) noexcept;
+void add_unit_to_arms(CombinedArmsProfile& arms, std::int64_t& hp_sum, std::int64_t& max_hp_sum, ArmyCategory cat,
+                      int strength, int max_strength, OrdnanceId equip) noexcept;
 void adjust_arms_for_reserve(CombinedArmsProfile& arms, ArmyCategory cat, int delta_strength) noexcept;
-void finalize_arms_health(CombinedArmsProfile& arms, int hp_sum, int max_hp_sum) noexcept;
+void finalize_arms_health(CombinedArmsProfile& arms, std::int64_t hp_sum, std::int64_t max_hp_sum) noexcept;
 
 void compute_subfront_terrain_geometry(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                        const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,

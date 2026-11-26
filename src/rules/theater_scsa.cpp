@@ -12,6 +12,11 @@
 namespace ew4::rules {
 namespace {
 
+int sat_add_int(int a, std::int64_t b) noexcept {
+    const std::int64_t sum = static_cast<std::int64_t>(a) + b;
+    return static_cast<int>(std::clamp<std::int64_t>(sum, 0, std::numeric_limits<int>::max()));
+}
+
 int azimuth_sector_6(const HexGrid& grid, int origin, int other) noexcept {
     const int dx = grid.wrapped_column_delta(origin, other);
     const int dy = (other / grid.width) - (origin / grid.width);
@@ -41,26 +46,28 @@ float CombinedArmsProfile::combined_arms_balance() const noexcept {
     return static_cast<float>(std::clamp(h * kInvLog3, 0.0, 1.0));
 }
 
-void add_unit_to_arms(CombinedArmsProfile& arms, int& hp_sum, int& max_hp_sum, ArmyCategory cat, int strength,
-                      int max_strength, OrdnanceId equip) noexcept {
+void add_unit_to_arms(CombinedArmsProfile& arms, std::int64_t& hp_sum, std::int64_t& max_hp_sum, ArmyCategory cat,
+                      int strength, int max_strength, OrdnanceId equip) noexcept {
     if (strength <= 0) return;
     switch (cat) {
     case ArmyCategory::infantry:
-        arms.inf_strength += strength;
+        arms.inf_strength = sat_add_int(arms.inf_strength, strength);
         break;
     case ArmyCategory::cavalry:
-        arms.cav_strength += strength;
+        arms.cav_strength = sat_add_int(arms.cav_strength, strength);
         break;
     case ArmyCategory::artillery:
-        arms.art_strength += strength;
-        arms.siege_power += strength + (equip == OrdnanceId::gribeauval_carriage ? strength / 4 : 0);
+        arms.art_strength = sat_add_int(arms.art_strength, strength);
+        arms.siege_power = sat_add_int(
+            arms.siege_power,
+            static_cast<std::int64_t>(strength) + (equip == OrdnanceId::gribeauval_carriage ? strength / 4 : 0));
         break;
     case ArmyCategory::navy:
-        arms.navy_strength += strength;
-        arms.siege_power += strength / 2;
+        arms.navy_strength = sat_add_int(arms.navy_strength, strength);
+        arms.siege_power = sat_add_int(arms.siege_power, strength / 2);
         break;
     case ArmyCategory::fort:
-        arms.fort_strength += strength;
+        arms.fort_strength = sat_add_int(arms.fort_strength, strength);
         break;
     }
     ++arms.unit_count;
@@ -70,7 +77,7 @@ void add_unit_to_arms(CombinedArmsProfile& arms, int& hp_sum, int& max_hp_sum, A
 
 void adjust_arms_for_reserve(CombinedArmsProfile& arms, ArmyCategory cat, int delta_strength) noexcept {
     if (delta_strength == 0) return;
-    auto apply_delta = [&](int& field) { field = std::max(0, field + delta_strength); };
+    auto apply_delta = [&](int& field) { field = sat_add_int(field, delta_strength); };
     switch (cat) {
     case ArmyCategory::infantry: apply_delta(arms.inf_strength); break;
     case ArmyCategory::cavalry: apply_delta(arms.cav_strength); break;
@@ -80,17 +87,18 @@ void adjust_arms_for_reserve(CombinedArmsProfile& arms, ArmyCategory cat, int de
         break;
     case ArmyCategory::navy:
         apply_delta(arms.navy_strength);
-        arms.siege_power = std::max(0, arms.siege_power + delta_strength / 2);
+        arms.siege_power = sat_add_int(arms.siege_power, delta_strength / 2);
         break;
     case ArmyCategory::fort: apply_delta(arms.fort_strength); break;
     }
 }
 
-void finalize_arms_health(CombinedArmsProfile& arms, int hp_sum, int max_hp_sum) noexcept {
+void finalize_arms_health(CombinedArmsProfile& arms, std::int64_t hp_sum, std::int64_t max_hp_sum) noexcept {
     if (max_hp_sum > 0) {
-        const std::int64_t permille =
-            (static_cast<std::int64_t>(hp_sum) * 1000) / static_cast<std::int64_t>(max_hp_sum);
-        arms.avg_health_permille = static_cast<int>(std::clamp<std::int64_t>(permille, 100, 1000));
+        const double ratio = (static_cast<double>(std::max<std::int64_t>(0, hp_sum)) * 1000.0) /
+                             static_cast<double>(max_hp_sum);
+        arms.avg_health_permille = static_cast<int>(std::clamp(static_cast<std::int64_t>(ratio),
+                                                               std::int64_t{100}, std::int64_t{1000}));
     } else {
         arms.avg_health_permille = 1000;
     }
@@ -330,9 +338,11 @@ void compute_subfront_terrain_geometry(const CombatSnapshot& board, const Combat
         int coast_pct = std::min(65, sea_r1 * 22 + std::min(6, sea_r2) * 4);
         if (coast_pct > 0) {
             if (sf.enemy_arms.navy_strength > sf.own_arms.navy_strength) {
-                const int deficit = sf.enemy_arms.navy_strength - sf.own_arms.navy_strength;
-                coast_pct += std::min(35, deficit / 8);
-            } else if (sf.own_arms.navy_strength > sf.enemy_arms.navy_strength + 60) {
+                const std::int64_t deficit =
+                    static_cast<std::int64_t>(sf.enemy_arms.navy_strength) - sf.own_arms.navy_strength;
+                coast_pct += static_cast<int>(std::min<std::int64_t>(35, deficit / 8));
+            } else if (static_cast<std::int64_t>(sf.own_arms.navy_strength) >
+                       static_cast<std::int64_t>(sf.enemy_arms.navy_strength) + 60) {
                 coast_pct = std::max(0, coast_pct - 20);
             }
         }
@@ -458,7 +468,7 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
 
     if (allow_split && anchors.size() >= 2) {
         // Check 1: Forced split across distinct dry-land connected components (land_comp).
-        std::map<int, std::pair<int, int>> comp_best; // comp -> (total_weight, rep_tile)
+        std::map<int, std::pair<std::int64_t, int>> comp_best; // comp -> (total_weight, rep_tile)
         std::map<int, int> comp_rep_weight;
         for (const auto& a : anchors) {
             if (a.comp < 0) continue;
@@ -470,7 +480,7 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             }
         }
         if (comp_best.size() >= 2) {
-            std::vector<std::tuple<int, int, int>> ranked; // (total_weight, comp, rep_tile)
+            std::vector<std::tuple<std::int64_t, int, int>> ranked; // (total_weight, comp, rep_tile)
             for (const auto& [comp_id, wr] : comp_best) {
                 ranked.emplace_back(wr.first, comp_id, wr.second);
             }
@@ -551,8 +561,9 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
         const int count = two_way ? 2 : 1;
         ScsaPartitionResult res{};
         res.subfront_count = count;
-        std::array<int, 2> own_hp{0, 0}, own_mhp{0, 0};
-        std::array<int, 2> foe_hp{0, 0}, foe_mhp{0, 0};
+        std::array<std::int64_t, 2> own_hp{0, 0}, own_mhp{0, 0};
+        std::array<std::int64_t, 2> foe_hp{0, 0}, foe_mhp{0, 0};
+        std::array<std::int64_t, 2> obs_foe_hp{0, 0}, obs_foe_mhp{0, 0};
         std::array<int, 2> max_city_threat{0, 0};
         std::array<int, 2> best_def_val{0, 0};
         std::array<int, 2> best_tgt_score{std::numeric_limits<int>::min(), std::numeric_limits<int>::min()};
@@ -572,7 +583,7 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             const int k = assign_cluster(u.tile, two_way);
             const auto ks = static_cast<std::size_t>(k);
             auto& sf = res.subfronts[ks];
-            sf.own_strength += u.strength;
+            sf.own_strength = sat_add_int(sf.own_strength, u.strength);
             ++sf.own_units;
             if (u.isolated) ++res.isolated_units[ks];
             add_unit_to_arms(sf.own_arms, own_hp[ks], own_mhp[ks], u.category, u.strength, u.max_strength, u.equipment);
@@ -607,12 +618,14 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             const int k = assign_cluster(e.tile, two_way);
             const auto ks = static_cast<std::size_t>(k);
             auto& sf = res.subfronts[ks];
-            sf.enemy_strength += e.strength;
+            sf.enemy_strength = sat_add_int(sf.enemy_strength, e.strength);
             if (e.directly_visible) {
-                sf.observed_enemy_strength += e.strength;
+                sf.observed_enemy_strength = sat_add_int(sf.observed_enemy_strength, e.strength);
                 ++sf.enemy_units;
                 vis_foe_tiles[ks].push_back(e.tile);
                 if (e.identity != 0) res.visible_enemy_ids[ks].emplace_back(e.identity, e.strength);
+                add_unit_to_arms(sf.observed_enemy_arms, obs_foe_hp[ks], obs_foe_mhp[ks], e.category, e.strength,
+                                 e.max_strength, OrdnanceId::none);
             } else {
                 con_foe_tiles[ks].push_back(e.tile);
             }
@@ -626,7 +639,8 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
 
         for (const auto& al : sec_allies) {
             const int k = assign_cluster(al.first, two_way);
-            res.subfronts[static_cast<std::size_t>(k)].allied_strength += al.second;
+            auto& sf = res.subfronts[static_cast<std::size_t>(k)];
+            sf.allied_strength = sat_add_int(sf.allied_strength, al.second);
         }
 
         for (const auto& tgt : sec_targets) {
@@ -647,6 +661,7 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             auto& sf = res.subfronts[ks];
             finalize_arms_health(sf.own_arms, own_hp[ks], own_mhp[ks]);
             finalize_arms_health(sf.enemy_arms, foe_hp[ks], foe_mhp[ks]);
+            finalize_arms_health(sf.observed_enemy_arms, obs_foe_hp[ks], obs_foe_mhp[ks]);
             if (sf.own_units > 0) {
                 sf.supply_health = std::max(10, 100 - (res.isolated_units[ks] * 80) / sf.own_units);
             }
@@ -663,11 +678,12 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
 
             const bool sf_endangered =
                 sf.best_defend_city >= 0 && max_city_threat[ks] > 0 &&
-                (max_city_threat[ks] * 2 >= std::max(1, sf.own_strength + sf.allied_strength / 3) ||
+                (static_cast<std::int64_t>(max_city_threat[ks]) * 2 >=
+                     std::max<std::int64_t>(1, static_cast<std::int64_t>(sf.own_strength) + sf.allied_strength / 3) ||
                  (board.tiles[static_cast<std::size_t>(sf.best_defend_city)].construction &&
                   (board.tiles[static_cast<std::size_t>(sf.best_defend_city)].construction->capital_id >= 0 ||
                    board.tiles[static_cast<std::size_t>(sf.best_defend_city)].objective == 1) &&
-                  max_city_threat[ks] * 3 >= std::max(1, sf.own_strength)));
+                  static_cast<std::int64_t>(max_city_threat[ks]) * 3 >= std::max<std::int64_t>(1, sf.own_strength)));
 
             if (sector_in.has_interrupted_link && sf.own_units > 0 &&
                 (!two_way || assign_cluster(sector_in.interrupted_link_tile, true) == k)) {
@@ -684,7 +700,8 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
 
             int urg = 0;
             if (sf.own_units > 0 || sf.enemy_strength > 0 || sf.key_city_tile >= 0) {
-                urg += std::min(90, sf.enemy_strength / 8);
+                urg += static_cast<int>(
+                    std::clamp<std::int64_t>(static_cast<std::int64_t>(sf.enemy_strength) / 8, 0, 90));
                 if (sf_endangered) urg += 65 + best_def_val[ks] / 2;
                 if (sf.suggested_mission == FrontMission::advance) urg += sf.attack_target_value / 2;
                 if (sf.suggested_mission == FrontMission::restore_supply) urg += 35;
@@ -734,8 +751,15 @@ CombatFeatureVector build_subfront_combat_features(const AbstractSubFront& sf, F
     const double eff_own = static_cast<double>(std::max(0, sf.own_strength)) +
                            0.5 * static_cast<double>(std::max(0, sf.allied_strength));
     const double eff_foe = static_cast<double>(std::max({0, sf.enemy_strength, prior_foe_unobserved}));
-    const double own_tot = std::max(1.0, static_cast<double>(sf.own_arms.total_strength()));
-    const double foe_tot = std::max(1.0, static_cast<double>(sf.enemy_arms.total_strength()));
+    auto arms_total_d = [](const CombinedArmsProfile& a) noexcept -> double {
+        return static_cast<double>(std::max(0, a.inf_strength)) +
+               static_cast<double>(std::max(0, a.cav_strength)) +
+               static_cast<double>(std::max(0, a.art_strength)) +
+               static_cast<double>(std::max(0, a.navy_strength)) +
+               static_cast<double>(std::max(0, a.fort_strength));
+    };
+    const double own_tot = std::max(1.0, arms_total_d(sf.own_arms));
+    const double foe_tot = std::max(1.0, arms_total_d(sf.enemy_arms));
 
     fv.x[kFeatLogForceRatio] = static_cast<float>(std::log((eff_own + 30.0) / (eff_foe + 30.0)));
     fv.x[kFeatLogTotalScale] = static_cast<float>(std::log((eff_own + eff_foe + 60.0) / 200.0));
@@ -781,7 +805,8 @@ CombatFeatureVector build_subfront_combat_features(const AbstractSubFront& sf, F
     const double cmd_mod = static_cast<double>(mission == FrontMission::advance ? commander_attack_mod : commander_defense_mod);
     fv.x[kFeatCommanderMod] = static_cast<float>(std::clamp(cmd_mod / 25.0, -2.0, 2.0));
     fv.x[kFeatAlliedSupport] = static_cast<float>(std::clamp(
-        static_cast<double>(sf.allied_strength) / std::max(80.0, static_cast<double>(sf.own_strength + sf.enemy_strength)),
+        static_cast<double>(sf.allied_strength) /
+            std::max(80.0, static_cast<double>(sf.own_strength) + static_cast<double>(sf.enemy_strength)),
         0.0, 1.5));
     fv.x[kFeatMissionAdvance] = (mission == FrontMission::advance) ? 1.0f : 0.0f;
     fv.x[kFeatMissionDefend] = (mission == FrontMission::defend) ? 1.0f : 0.0f;
@@ -802,18 +827,18 @@ LanchesterBaselinePred compute_legacy_lanchester_pred(const AbstractSubFront& sf
                                                       int prior_foe, int march_turns,
                                                       bool pure_naval_vs_land) noexcept {
     LanchesterBaselinePred out{};
-    const int eff_own = sf.own_strength + sf.allied_strength / 2;
-    const int effective_enemy = std::max(sf.enemy_strength, prior_foe);
-    const int foe = std::max(1, effective_enemy);
+    const std::int64_t eff_own = static_cast<std::int64_t>(sf.own_strength) + sf.allied_strength / 2;
+    const std::int64_t effective_enemy = std::max(sf.enemy_strength, prior_foe);
+    const std::int64_t foe = std::max<std::int64_t>(1, effective_enemy);
     const bool within_cap = march_turns <= 3 && !pure_naval_vs_land;
     if (mission == FrontMission::advance) {
-        int own_after = sf.own_strength;
-        int foe_after = sf.enemy_strength;
+        std::int64_t own_after = sf.own_strength;
+        std::int64_t foe_after = sf.enemy_strength;
         if (effective_enemy == 0 && eff_own >= 40) {
             out.p_cap = within_cap ? 0.90f : 0.15f;
             out.own_loss = 0.06f;
             out.foe_loss = 0.0f;
-            own_after = sf.own_strength * 94 / 100;
+            own_after = (static_cast<std::int64_t>(sf.own_strength) * 94LL) / 100LL;
         } else if (effective_enemy == 0) {
             out.p_cap = 0.05f;
             out.own_loss = 0.02f;
@@ -822,38 +847,42 @@ LanchesterBaselinePred compute_legacy_lanchester_pred(const AbstractSubFront& sf
             out.p_cap = within_cap ? 0.90f : 0.15f;
             out.own_loss = 0.15f;
             out.foe_loss = 0.45f;
-            own_after = sf.own_strength * 85 / 100;
-            foe_after = sf.enemy_strength * 55 / 100;
+            own_after = (static_cast<std::int64_t>(sf.own_strength) * 85LL) / 100LL;
+            foe_after = (static_cast<std::int64_t>(sf.enemy_strength) * 55LL) / 100LL;
         } else if (eff_own * 2 >= foe * 3) {
             out.p_cap = within_cap ? 0.45f : 0.10f;
             out.own_loss = 0.16f;
             out.foe_loss = 0.32f;
-            own_after = sf.own_strength * 84 / 100;
-            foe_after = sf.enemy_strength * 68 / 100;
+            own_after = (static_cast<std::int64_t>(sf.own_strength) * 84LL) / 100LL;
+            foe_after = (static_cast<std::int64_t>(sf.enemy_strength) * 68LL) / 100LL;
         } else if (eff_own * 4 >= foe * 3) {
             out.p_cap = 0.12f;
             out.own_loss = 0.16f;
             out.foe_loss = 0.22f;
-            own_after = sf.own_strength * 84 / 100;
-            foe_after = sf.enemy_strength * 78 / 100;
+            own_after = (static_cast<std::int64_t>(sf.own_strength) * 84LL) / 100LL;
+            foe_after = (static_cast<std::int64_t>(sf.enemy_strength) * 78LL) / 100LL;
         } else {
             out.p_cap = 0.05f;
             out.own_loss = 0.24f;
             out.foe_loss = 0.10f;
-            own_after = sf.own_strength * 76 / 100;
+            own_after = (static_cast<std::int64_t>(sf.own_strength) * 76LL) / 100LL;
         }
         const bool held = (own_after * 5 >= foe_after * 2) || foe_after == 0 || !sf.city_threatened;
         out.p_hold = held ? 0.90f : 0.10f;
     } else if (mission == FrontMission::defend) {
-        const int base_city_def = sf.own_strength > 0 ? std::min(sf.own_strength / 2, sf.key_city_value / 3) : 0;
-        const int def_eff = sf.own_strength + sf.own_strength / 4 + base_city_def + sf.allied_strength / 3;
-        const bool held = !sf.city_threatened || (def_eff * 5 >= sf.enemy_strength * 2);
+        const std::int64_t base_city_def =
+            sf.own_strength > 0 ? std::min<std::int64_t>(sf.own_strength / 2, sf.key_city_value / 3) : 0;
+        const std::int64_t def_eff =
+            static_cast<std::int64_t>(sf.own_strength) + sf.own_strength / 4 + base_city_def + sf.allied_strength / 3;
+        const bool held = !sf.city_threatened || (def_eff * 5 >= static_cast<std::int64_t>(sf.enemy_strength) * 2);
         out.p_cap = 0.05f;
         out.p_hold = held ? 0.90f : 0.10f;
         out.own_loss = (sf.enemy_strength > 0 || sf.city_threatened) ? 0.08f : 0.02f;
         out.foe_loss = sf.enemy_strength > 0 ? 0.18f : 0.0f;
     } else {
-        const bool held = !sf.city_threatened || ((sf.own_strength + sf.allied_strength / 3) * 4 >= sf.enemy_strength);
+        const bool held =
+            !sf.city_threatened ||
+            ((static_cast<std::int64_t>(sf.own_strength) + sf.allied_strength / 3) * 4 >= sf.enemy_strength);
         out.p_cap = 0.02f;
         out.p_hold = held ? 0.85f : 0.15f;
         out.own_loss = 0.05f;
