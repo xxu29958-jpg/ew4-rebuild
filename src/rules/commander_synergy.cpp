@@ -11,6 +11,10 @@ int unit_sector(const CombatSnapshot& board, int tile, const CombatUnitSnapshot&
     return u.command_sector >= 0 ? u.command_sector : site_sector(board, tile);
 }
 
+bool is_promo_merit(const MeritEntry& m) noexcept {
+    return m.fact_key.starts_with("promo_rank:") || m.fact_key.starts_with("promo_noble:");
+}
+
 bool has_honor(const CombatSnapshot& board, int country, int commander_id, std::string_view award_id) {
     for (const auto& h : board.national_honors) {
         if (h.country == country && h.commander_id == commander_id && h.award_id == award_id) return true;
@@ -144,7 +148,9 @@ SectorCommanderInfluence evaluate_sector_commander_synergy(const CombatSnapshot&
 
     std::map<int, int> merit_by_commander;
     for (const auto& entry : board.merit_ledger) {
-        if (entry.country == country) merit_by_commander[entry.commander_id] += entry.merit_points;
+        if (entry.country == country && !is_promo_merit(entry)) {
+            merit_by_commander[entry.commander_id] += entry.merit_points;
+        }
     }
     const CommanderSnapshot* best_cmd = nullptr;
     int best_merit = 0;
@@ -197,6 +203,27 @@ bool record_war_merit(CombatSnapshot& board, MeritEntry entry) {
     for (const auto& existing : board.merit_ledger) {
         if (existing.fact_key == entry.fact_key) return false;
     }
+    // Auto-link causal_parent_index to the most recent prior war-merit entry for the same
+    // commander/unit (or fallback: same country & theater sector) to form emergent narrative arcs.
+    if (entry.causal_parent_index < 0 && !board.merit_ledger.empty()) {
+        int sector_fallback = -1;
+        for (int i = static_cast<int>(board.merit_ledger.size()) - 1; i >= 0; --i) {
+            const auto& prev = board.merit_ledger[static_cast<std::size_t>(i)];
+            if (prev.country != entry.country || is_promo_merit(prev)) continue;
+            const bool same_cmd = entry.commander_id >= 0 && prev.commander_id == entry.commander_id;
+            const bool same_unit = entry.unit_identity != 0 && prev.unit_identity == entry.unit_identity;
+            if (same_cmd || same_unit) {
+                entry.causal_parent_index = i;
+                break;
+            }
+            if (sector_fallback < 0 && entry.sector >= 0 && prev.sector == entry.sector) {
+                sector_fallback = i;
+            }
+        }
+        if (entry.causal_parent_index < 0 && sector_fallback >= 0) {
+            entry.causal_parent_index = sector_fallback;
+        }
+    }
     board.merit_ledger.push_back(std::move(entry));
     return true;
 }
@@ -209,17 +236,35 @@ std::vector<NationalHonorAward> evaluate_national_honors(CombatSnapshot& board, 
     int total_merit = 0;
     int primary_cmd = -1;
     std::map<int, int> merit_by_commander;
+    std::vector<std::int32_t> country_merit_indices;
+    std::map<int, std::vector<std::int32_t>> cmd_merit_indices;
+    std::vector<std::int32_t> relief_indices;
+    std::vector<std::int32_t> aid_indices;
+    std::vector<std::int32_t> objective_indices;
     int allied_support_count = 0;
     int relief_count = 0;
     int objective_count = 0;
 
-    for (const auto& m : board.merit_ledger) {
-        if (m.country != country) continue;
+    for (std::size_t idx = 0; idx < board.merit_ledger.size(); ++idx) {
+        const auto& m = board.merit_ledger[idx];
+        if (m.country != country || is_promo_merit(m)) continue;
+        const auto i32 = static_cast<std::int32_t>(idx);
         total_merit += m.merit_points;
-        if (m.commander_id >= 0) merit_by_commander[m.commander_id] += m.merit_points;
-        if (m.kind == MeritEventKind::allied_support) ++allied_support_count;
-        else if (m.kind == MeritEventKind::city_relieved) ++relief_count;
-        else if (m.kind == MeritEventKind::objective_captured) ++objective_count;
+        country_merit_indices.push_back(i32);
+        if (m.commander_id >= 0) {
+            merit_by_commander[m.commander_id] += m.merit_points;
+            cmd_merit_indices[m.commander_id].push_back(i32);
+        }
+        if (m.kind == MeritEventKind::allied_support) {
+            ++allied_support_count;
+            aid_indices.push_back(i32);
+        } else if (m.kind == MeritEventKind::city_relieved) {
+            ++relief_count;
+            relief_indices.push_back(i32);
+        } else if (m.kind == MeritEventKind::objective_captured) {
+            ++objective_count;
+            objective_indices.push_back(i32);
+        }
     }
 
     int best_cmd_merit = -1;
@@ -230,12 +275,47 @@ std::vector<NationalHonorAward> evaluate_national_honors(CombatSnapshot& board, 
         }
     }
 
+    // 0. Organic campaign merit promotions for non-HQ scenario commanders in theater mode:
+    // links battlefield merit -> rank/nobility promotion -> higher rank_score -> theater command -> honors!
+    if (board.city_industry) {
+        for (const auto& [cid, pts] : merit_by_commander) {
+            if (cid < 0 || pts < 20) continue;
+            int live_tile = -1;
+            for (int tile : formation_tiles(board, country)) {
+                const auto& u = board.tiles[static_cast<std::size_t>(tile)].unit;
+                if (u && u->commander && u->commander->definition_id == cid && !u->commander->headquarters_owned) {
+                    live_tile = tile;
+                    break;
+                }
+            }
+            if (live_tile < 0) continue;
+            auto& u = *board.tiles[static_cast<std::size_t>(live_tile)].unit;
+            auto& cmd = *u.commander;
+            const int sec = unit_sector(board, live_tile, u);
+            if (pts >= 20 && cmd.rank < 14) {
+                const std::string key = "promo_rank:" + std::to_string(country) + ":" + std::to_string(cid);
+                if (record_war_merit(board, MeritEntry{
+                        round, country, cid, u.identity, MeritEventKind::major_victory, live_tile, 1, key, sec, -1, -1})) {
+                    cmd.rank = std::min(14, cmd.rank + 1);
+                }
+            }
+            if (pts >= 45 && cmd.nobility_rank < 9) {
+                const std::string key = "promo_noble:" + std::to_string(country) + ":" + std::to_string(cid);
+                if (record_war_merit(board, MeritEntry{
+                        round, country, cid, u.identity, MeritEventKind::major_victory, live_tile, 1, key, sec, -1, -1})) {
+                    cmd.nobility_rank = std::min(9, cmd.nobility_rank + 1);
+                }
+            }
+        }
+    }
+
     // 1. Historical country-specific highest order upon 30+ verified战功 points (once per country threshold,
     // plus any individual commander who independently reaches 30+ personal merit).
     if (total_merit >= 30) {
         auto award = make_historical_national_honor(
             nation, country, primary_cmd, round,
             "累计核实军功 " + std::to_string(total_merit) + " 点（夺取战略要地/主力决胜）");
+        award.source_merit_indices = country_merit_indices;
         if (!has_country_honor(board, country, award.award_id)) {
             board.national_honors.push_back(award);
             newly_awarded.push_back(std::move(award));
@@ -246,6 +326,7 @@ std::vector<NationalHonorAward> evaluate_national_honors(CombatSnapshot& board, 
         auto award = make_historical_national_honor(
             nation, country, cid, round,
             "将领个人累计核实军功 " + std::to_string(pts) + " 点（战区决定性战绩）");
+        award.source_merit_indices = cmd_merit_indices[cid];
         if (!has_honor(board, country, cid, award.award_id)) {
             board.national_honors.push_back(award);
             newly_awarded.push_back(std::move(award));
@@ -265,6 +346,7 @@ std::vector<NationalHonorAward> evaluate_national_honors(CombatSnapshot& board, 
                 country,
                 primary_cmd,
                 "成功解除战略城池围困并重创攻方主力",
+                relief_indices,
             };
             board.national_honors.push_back(award);
             newly_awarded.push_back(std::move(award));
@@ -284,6 +366,7 @@ std::vector<NationalHonorAward> evaluate_national_honors(CombatSnapshot& board, 
                 country,
                 -1,
                 "兑现真实财政/军事同盟支援并维系多战区联合作战",
+                aid_indices,
             };
             board.national_honors.push_back(award);
             newly_awarded.push_back(std::move(award));
@@ -303,6 +386,7 @@ std::vector<NationalHonorAward> evaluate_national_honors(CombatSnapshot& board, 
                 country,
                 primary_cmd,
                 "在兵力受限格局下夺取战略要地打开局面",
+                objective_indices,
             };
             board.national_honors.push_back(award);
             newly_awarded.push_back(std::move(award));
@@ -339,6 +423,28 @@ bool settle_hegemony_achievement(CombatSnapshot& board, BattleRulesContext& batt
     battle.hegemony.reward_settled = true;
     const std::string award_id = "orig_hegemony_laurel";
     const int achieved_round = battle.hegemony.achieved_round > 0 ? battle.hegemony.achieved_round : battle.round;
+    const int req_tile = battle.hegemony.required_tiles.empty() ? -1 : battle.hegemony.required_tiles.front();
+    const int req_sec = req_tile >= 0 ? site_sector(board, req_tile) : board.player_sector;
+    (void)record_war_merit(board, MeritEntry{
+        achieved_round,
+        player_country,
+        player_commander_id,
+        0,
+        MeritEventKind::objective_captured,
+        req_tile,
+        25,
+        "hegemony_victory:v" + std::to_string(battle.hegemony.goal_version),
+        req_sec,
+        -1,
+        -1,
+    });
+    std::vector<std::int32_t> source_indices;
+    for (std::size_t idx = 0; idx < board.merit_ledger.size(); ++idx) {
+        const auto& m = board.merit_ledger[idx];
+        if (m.country == player_country && !is_promo_merit(m)) {
+            source_indices.push_back(static_cast<std::int32_t>(idx));
+        }
+    }
     if (!has_honor(board, player_country, player_commander_id, award_id) &&
         !has_country_honor(board, player_country, award_id)) {
         board.national_honors.push_back(NationalHonorAward{
@@ -351,18 +457,9 @@ bool settle_hegemony_achievement(CombatSnapshot& board, BattleRulesContext& batt
             player_commander_id,
             "连续" + std::to_string(battle.hegemony.hold_rounds_required) + "回合稳固控制全部" +
                 std::to_string(battle.hegemony.required_tiles.size()) + "处战略要地",
+            std::move(source_indices),
         });
     }
-    (void)record_war_merit(board, MeritEntry{
-        achieved_round,
-        player_country,
-        player_commander_id,
-        0,
-        MeritEventKind::objective_captured,
-        battle.hegemony.required_tiles.empty() ? -1 : battle.hegemony.required_tiles.front(),
-        25,
-        "hegemony_victory:v" + std::to_string(battle.hegemony.goal_version),
-    });
     return true;
 }
 

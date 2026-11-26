@@ -833,9 +833,26 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                 } else if (cat == ArmyCategory::navy) {
                     can_engage = !sec.has_land_force && tgt_coastal && tgt_known_unit;
                 } else {
-                    can_engage = u->transported ||
-                                 (board.tiles[tile].terrain_id != 1 && land_comp[tile] >= 0 &&
-                                  land_comp[tile] == land_comp[tgt.tile]);
+                    const bool same_landmass =
+                        board.tiles[tile].terrain_id != 1 && land_comp[tile] >= 0 &&
+                        land_comp[tile] == land_comp[tgt.tile];
+                    bool amphib_coastal = false;
+                    if (tgt_coastal && !same_landmass && board.tiles[tile].terrain_id != 1 &&
+                        (cat == ArmyCategory::infantry || cat == ArmyCategory::cavalry) &&
+                        (nation.transport_technology > 0 || sec.has_naval_force) &&
+                        board.grid.distance(tile, tgt.tile) <= 18) {
+                        if (sec.has_naval_force) {
+                            amphib_coastal = true;
+                        } else {
+                            for (int nb : board.grid.neighbors(tile)) {
+                                if (nb >= 0 && board.tiles[nb].active && board.tiles[nb].terrain_id == 1) {
+                                    amphib_coastal = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    can_engage = u->transported || same_landmass || amphib_coastal;
                 }
                 if (can_engage) min_d = std::min(min_d, board.grid.distance(tile, tgt.tile));
             }

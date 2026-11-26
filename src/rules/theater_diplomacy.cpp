@@ -512,7 +512,8 @@ bool grant_diplomatic_aid(CombatSnapshot& board, int donor, int recipient, Resou
 
     record_war_merit(board, MeritEntry{
         round, donor, -1, 0, MeritEventKind::allied_support, rec_sec, 12,
-        "aid:" + std::to_string(donor) + ":" + std::to_string(recipient) + ":" + std::to_string(round)});
+        "aid:" + std::to_string(donor) + ":" + std::to_string(recipient) + ":" + std::to_string(round),
+        rec_sec, recipient, -1});
     return true;
 }
 
@@ -617,6 +618,10 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
         (battle.entry_mode == ConquestEntryMode::hegemony_objectives && battle.hegemony.continuing_after_victory);
     const bool peaceful_endgame = unification && std::none_of(power_stats.begin(), power_stats.end(),
         [](const auto& entry) { return entry.second.active_wars > 0; });
+    const bool regional_unification_break =
+        unification && self_stats.active_wars == 0 &&
+        self_stats.unit_strength >= 400 && self_stats.cities >= 6;
+    const auto style_prof = resolve_doctrine_profile(defs, board.countries.at(country), country);
 
     // 2. Credible coalition aid when an AI power holds surplus and shares a war with a pressured minor or besieged major ally.
     const ResourceAmounts free_res = national_reserve(board, country);
@@ -670,10 +675,7 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
             if (other.territory_order.size() <= 12) weight += 25;
             if (rel_it->second.trust >= 40) weight += 18;
             if (curr_nation.opening_doctrine == OpeningDoctrine::coalition_support) weight += 25;
-            const auto style_prof = resolve_doctrine_profile(defs, curr_nation, country);
-            if (style_prof.coalition_aid_priority != default_doctrine_profile(curr_nation.opening_doctrine).coalition_aid_priority) {
-                weight = std::max(1, (weight * style_prof.coalition_aid_priority) / 100);
-            }
+            weight = std::max(1, (weight * style_prof.coalition_aid_priority) / 100);
             ally_options.push_back({other_id, weight, true});
             offers[other_id] = {
                 std::min(affordable.money, std::min(34, std::max(20, free_res.money))),
@@ -693,6 +695,32 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
 
     // 3. Autonomous AI diplomatic transitions from Round 3+ (alignment, opportunistic war, exhaustion truce).
     if (battle.round < 3 || (self_stats.cities <= 0 && !peaceful_endgame)) return;
+
+    auto shares_active_war_enemy = [&](int other_id) {
+        for (const auto& [foe_id, foe] : board.countries) {
+            if (foe.territory_order.empty()) continue;
+            if (countries_hostile(board, country, foe_id) && countries_hostile(board, other_id, foe_id)) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    bool has_neutral_neighbor_14 = false;
+    if (regional_unification_break && !peaceful_endgame) {
+        for (const auto& [other_id, other] : board.countries) {
+            if (other_id == country || other.territory_order.empty()) continue;
+            const auto& other_stats = power_stats.at(other_id);
+            if (other_stats.cities <= 0) continue;
+            const auto rel_it = board.diplomacy.find(make_diplomatic_key(country, other_id));
+            const DiplomaticRelation rel = rel_it != board.diplomacy.end() ? rel_it->second : DiplomaticRelation{};
+            if (rel.status == DiplomaticStatus::neutral &&
+                min_city_distance(board, self_stats, other_stats) <= 14) {
+                has_neutral_neighbor_14 = true;
+                break;
+            }
+        }
+    }
 
     struct StatusAction {
         int code = -1;
@@ -724,11 +752,13 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
             const bool leaving_pact = rel.status == DiplomaticStatus::allied ||
                                       rel.status == DiplomaticStatus::military_access;
             if (!leaving_pact && rel.status != DiplomaticStatus::neutral) continue;
+            if (leaving_pact && shares_active_war_enemy(other_id)) continue;
             const int relative_force = self_stats.unit_strength >= other_stats.unit_strength ? 24 : 0;
             const int proximity = city_dist <= 12 ? 16 : 0;
             const int ambition = curr_nation.opening_doctrine == OpeningDoctrine::continental_push ? 18 : 0;
             const int affinity = historical_alignment_affinity(curr_nation, other);
-            const int weight = std::max(1, 30 + relative_force + proximity + ambition - rel.trust / 2 - affinity / 2);
+            int weight = std::max(1, 30 + relative_force + proximity + ambition - rel.trust / 2 - affinity / 2);
+            weight = std::max(1, (weight * style_prof.offense_tempo) / 100);
             actions.push_back({next_code, other_id, leaving_pact ? DiplomaticStatus::neutral : DiplomaticStatus::war,
                                0, leaving_pact ? "unification_pact_ended" : "unification_war_declared", weight});
             status_options.push_back({next_code++, weight, true});
@@ -752,17 +782,23 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
                 }
                 return false;
             }();
-            if ((city_dist <= 15 && (affinity > 0 || (other_stats.active_wars > 0 && (fighting_mutual_rival || other_stats.threatened_cities >= 2)))) ||
-                fighting_hegemon) {
+            const bool allow_neutral_alignment =
+                !(regional_unification_break && other_stats.active_wars == 0 && !fighting_hegemon);
+            if (allow_neutral_alignment &&
+                ((city_dist <= 15 && (affinity > 0 || (other_stats.active_wars > 0 && (fighting_mutual_rival || other_stats.threatened_cities >= 2)))) ||
+                 fighting_hegemon)) {
                 int w = 18 + affinity + (other_stats.threatened_cities >= 2 ? 22 : 0) +
                         (fighting_hegemon ? 28 : 0) +
                         (curr_nation.opening_doctrine == OpeningDoctrine::coalition_support ? 16 : 0);
+                w = std::max(1, (w * style_prof.coalition_aid_priority) / 100);
                 actions.push_back({next_code, other_id, DiplomaticStatus::military_access, 0,
                                    "coalition_alignment_access", w});
                 status_options.push_back({next_code++, w, true});
             }
 
-            // 3b. Opportunistic / balance-of-power war declaration against surging or exposed neighbor.
+            // 3b. Opportunistic / balance-of-power war declaration against surging or exposed neighbor,
+            // plus regional unification breakout when a major power is peace-locked in global unification mode.
+            bool queued_war = false;
             if (self_stats.active_wars <= 1 && self_stats.unit_strength >= 200 && self_stats.cities >= 3 &&
                 city_dist <= 12 && other_stats.active_wars >= 1) {
                 bool attacks_friend = false;
@@ -780,11 +816,42 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
                 if (attacks_friend || surging_threat || exposed_push) {
                     int w = 14 + (attacks_friend ? 34 : 0) + (surging_threat ? 22 : 0) +
                             (is_hegemon ? 20 : 0) + (exposed_push ? 18 : 0);
+                    w = std::max(1, (w * style_prof.offense_tempo) / 100);
                     actions.push_back({next_code, other_id, DiplomaticStatus::war, 0,
                                        "autonomous_war_declaration", w});
                     status_options.push_back({next_code++, w, true});
+                    queued_war = true;
                 }
             }
+            if (!queued_war && regional_unification_break &&
+                battle.round - rel.since_round >= 6 &&
+                (rel.aid_until_round <= 0 || rel.aid_until_round < battle.round) &&
+                city_dist <= 14 && rel.trust <= 25) {
+                const int relative_force = self_stats.unit_strength >= other_stats.unit_strength ? 24 : 8;
+                const int proximity = city_dist <= 10 ? 18 : 8;
+                const int ambition = curr_nation.opening_doctrine == OpeningDoctrine::continental_push ? 18 : 0;
+                int w = std::max(1, 24 + relative_force + proximity + ambition - rel.trust / 2);
+                w = std::max(1, (w * style_prof.offense_tempo) / 100);
+                actions.push_back({next_code, other_id, DiplomaticStatus::war, 0,
+                                   "regional_unification_war", w});
+                status_options.push_back({next_code++, w, true});
+            }
+        } else if ((rel.status == DiplomaticStatus::allied || rel.status == DiplomaticStatus::military_access) &&
+                   regional_unification_break && !has_neutral_neighbor_14 && !shares_active_war_enemy(other_id) &&
+                   battle.round - rel.since_round >= 6 &&
+                   (rel.aid_until_round <= 0 || rel.aid_until_round < battle.round) &&
+                   city_dist <= 16) {
+            // Regional unification realignment: end redundant pact only when peace-locked (`active_wars == 0`),
+            // no neutral neighbors remain within reach, zero shared active war enemies, and no active aid pledge.
+            // Never transfers territory — future conquest requires an explicit separate war declaration & occupation.
+            const int relative_force = self_stats.unit_strength >= other_stats.unit_strength ? 22 : 6;
+            const int proximity = city_dist <= 10 ? 16 : 8;
+            const int affinity = historical_alignment_affinity(curr_nation, other);
+            int w = std::max(1, 26 + relative_force + proximity - rel.trust / 2 - affinity / 2);
+            w = std::max(1, (w * style_prof.offense_tempo) / 100);
+            actions.push_back({next_code, other_id, DiplomaticStatus::neutral, 0,
+                               "unification_pact_ended", w});
+            status_options.push_back({next_code++, w, true});
         } else if (rel.status == DiplomaticStatus::military_access && city_dist <= 18 && rel.trust >= 10) {
             // 3c. Deepen military access into full defensive alliance (including balance-of-power coalition).
             const int affinity = historical_alignment_affinity(curr_nation, other);
@@ -793,6 +860,7 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
             if ((city_dist <= 16 && (affinity > 0 || other_stats.active_wars > 0)) || fighting_hegemon) {
                 int w = 22 + affinity / 2 + (fighting_hegemon ? 24 : 0) +
                         (curr_nation.opening_doctrine == OpeningDoctrine::coalition_support ? 18 : 0);
+                w = std::max(1, (w * style_prof.coalition_aid_priority) / 100);
                 actions.push_back({next_code, other_id, DiplomaticStatus::allied, 0,
                                    "coalition_alliance_formed", w});
                 status_options.push_back({next_code++, w, true});

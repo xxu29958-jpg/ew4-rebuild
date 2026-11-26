@@ -1,7 +1,10 @@
 #include "rules/ai_plan.hpp"
+#include "rules/ai_allegiance.hpp"
+#include "rules/ai_coastal.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/ai_garrison.hpp"
+#include "rules/ai_oep_tactics.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/ai_engagement.hpp"
@@ -9,8 +12,136 @@
 #include "rules/commander_assignment.hpp"
 
 #include <algorithm>
+#include <cstdint>
 
 namespace ew4::rules {
+namespace {
+
+inline void mix_cache_hash(std::uint64_t& h, std::uint64_t x) noexcept {
+    h ^= x + UINT64_C(0x9e3779b97f4a7c15) + (h << 6) + (h >> 2);
+}
+
+struct PerTurnVisibilityBeliefCache {
+    bool has_vis = false;
+    std::uint64_t vis_key = 0;
+    int vis_country = -1;
+    std::size_t vis_tile_count = 0;
+    std::vector<std::uint8_t> visible;
+    std::vector<int> visible_tiles;
+
+    bool has_belief = false;
+    std::uint64_t belief_key = 0;
+    int belief_country = -1;
+    int belief_round = -1;
+    TheaterBeliefState belief;
+};
+
+std::uint64_t compute_visibility_cache_key(const CombatSnapshot& position,
+                                           const CombatDefinitions& definitions,
+                                           int country) {
+    std::uint64_t h = UINT64_C(0x243f6a8885a308d3);
+    mix_cache_hash(h, static_cast<std::uint64_t>(country + 1));
+    mix_cache_hash(h, static_cast<std::uint64_t>(position.grid.width));
+    mix_cache_hash(h, static_cast<std::uint64_t>(position.grid.height));
+    mix_cache_hash(h, position.grid.wrap_east_west ? 1u : 0u);
+    mix_cache_hash(h, static_cast<std::uint64_t>(position.tiles.size()));
+    for (const auto& [id, nation] : position.countries) {
+        (void)nation;
+        if (id != country && !countries_allied(position, country, id)) continue;
+        mix_cache_hash(h, static_cast<std::uint64_t>(id + 1000));
+        for (int tile : territory_and_posts(position, id)) {
+            const auto& cell = position.tiles[static_cast<std::size_t>(tile)];
+            int radius = cell.country == id && cell.construction && cell.construction->type != 4
+                             ? (id == country ? 4 : 3)
+                             : 0;
+            if (cell.unit && cell.force_country() == id) {
+                const auto category = definitions.armies.at(cell.unit->definition_index).category;
+                const bool scout = category == ArmyCategory::cavalry || category == ArmyCategory::navy;
+                radius = std::max(radius, scout ? (id == country ? 6 : 5) : 4);
+            }
+            mix_cache_hash(h, (static_cast<std::uint64_t>(tile) << 4) | static_cast<std::uint64_t>(radius & 15));
+        }
+    }
+    return h;
+}
+
+std::uint64_t compute_belief_cache_key(const CombatSnapshot& position,
+                                       const CombatDefinitions& definitions,
+                                       const BattleRulesContext& battle,
+                                       int country,
+                                       std::uint64_t vis_key,
+                                       const std::vector<int>& visible_tiles) {
+    std::uint64_t h = vis_key ^ UINT64_C(0x6a09e667f3bcc908);
+    mix_cache_hash(h, static_cast<std::uint64_t>(battle.round));
+    mix_cache_hash(h, static_cast<std::uint64_t>(battle.command_centers.size()));
+    mix_cache_hash(h, (definitions.ai_ablation.dbn_disabled(country) ? 1u : 0u) |
+                      (definitions.ai_ablation.active_recon_disabled(country) ? 2u : 0u));
+    mix_cache_hash(h, static_cast<std::uint64_t>(position.geographic_sectors.size()));
+
+    // Public diplomatic & country metadata.
+    for (const auto& [cid, nat] : position.countries) {
+        mix_cache_hash(h, (static_cast<std::uint64_t>(cid + 1) << 8) |
+                          static_cast<std::uint64_t>(nat.relationship_group & 255));
+    }
+    for (const auto& [key, rel] : position.diplomacy) {
+        mix_cache_hash(h, (static_cast<std::uint64_t>(key.a + 1) << 16) | static_cast<std::uint64_t>(key.b + 1));
+        mix_cache_hash(h, static_cast<std::uint64_t>(rel.status));
+    }
+
+    // Own country's belief memory & strategic targets.
+    const auto& nation = position.countries.at(country);
+    mix_cache_hash(h, static_cast<std::uint64_t>(nation.front.target + 1000));
+    for (const auto& [sec, dir] : nation.theater_directives) {
+        mix_cache_hash(h, (static_cast<std::uint64_t>(sec + 1) << 24) ^
+                          static_cast<std::uint64_t>(dir.target + 1000));
+    }
+    for (const auto& [uid, c] : nation.observed_contacts) {
+        mix_cache_hash(h, uid);
+        mix_cache_hash(h, (static_cast<std::uint64_t>(c.last_tile + 1) << 24) ^
+                          (static_cast<std::uint64_t>(c.strength) << 8) ^
+                          static_cast<std::uint64_t>(c.seen_round & 255));
+        mix_cache_hash(h, (static_cast<std::uint64_t>(c.owner + 16) << 16) ^
+                          (static_cast<std::uint64_t>(c.category + 8) << 8) ^
+                          (static_cast<std::uint64_t>(c.movement & 63) << 1) ^
+                          (c.transported ? 1u : 0u));
+    }
+    for (const auto& [sec, prior] : nation.sector_posture_prior) {
+        mix_cache_hash(h, static_cast<std::uint64_t>(sec + 1));
+        for (int p : prior) mix_cache_hash(h, static_cast<std::uint64_t>(p));
+    }
+
+    // Public hostile settlements (strictly fog-safe public map constructions).
+    for (const auto& [cid, nat] : position.countries) {
+        if (cid == country || !countries_hostile(position, country, cid)) continue;
+        for (int tile : nat.territory_order) {
+            const auto& cell = position.tiles[static_cast<std::size_t>(tile)];
+            if (cell.construction && cell.construction->type != 4) {
+                mix_cache_hash(h, (static_cast<std::uint64_t>(tile) << 16) ^
+                                  (static_cast<std::uint64_t>(cid + 1) << 8) ^
+                                  (static_cast<std::uint64_t>(cell.construction->type & 15) << 4) ^
+                                  static_cast<std::uint64_t>(cell.construction->level & 15));
+            }
+        }
+    }
+
+    // Strictly visible tiles ONLY: hash observed hostile units.
+    for (int tile : visible_tiles) {
+        const auto& cell = position.tiles[static_cast<std::size_t>(tile)];
+        if (!cell.active || !cell.unit || !cell.force_country()) continue;
+        const int owner = *cell.force_country();
+        if (!countries_hostile(position, country, owner)) continue;
+        const auto& u = *cell.unit;
+        mix_cache_hash(h, static_cast<std::uint64_t>(tile));
+        mix_cache_hash(h, u.identity);
+        mix_cache_hash(h, (static_cast<std::uint64_t>(owner + 16) << 32) ^
+                          (static_cast<std::uint64_t>(u.strength) << 16) ^
+                          (static_cast<std::uint64_t>(u.definition_index) << 4) ^
+                          (u.transported ? 1u : 0u));
+    }
+    return h;
+}
+
+} // namespace
 
 std::optional<AiPlan> plan_ai_commander(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                      const BattleRulesContext& battle, int country) {
@@ -59,21 +190,60 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
     const auto& order = nation.front;
     const bool world_command = policy == AiPolicy::enhanced && !battle.command_centers.empty();
     const bool directing = world_command && order.target >= 0;
-    const auto visible =
-        position.city_industry ? compute_theater_visibility(position, definitions, country) : std::vector<std::uint8_t>{};
-    const std::span<const std::uint8_t> vis = visible;
-    std::optional<TheaterBeliefState> belief_cache;
+    thread_local PerTurnVisibilityBeliefCache tls_cache;
+    std::vector<std::uint8_t> local_visible;
+    std::span<const std::uint8_t> vis{};
+    std::uint64_t vis_key = 0;
+    const bool use_large_belief_cache = position.city_industry && position.tiles.size() > 4096;
+    if (position.city_industry) {
+        vis_key = compute_visibility_cache_key(position, definitions, country);
+        if (!tls_cache.has_vis || tls_cache.vis_key != vis_key ||
+            tls_cache.vis_country != country || tls_cache.vis_tile_count != position.tiles.size()) {
+            tls_cache.visible = compute_theater_visibility(position, definitions, country);
+            tls_cache.visible_tiles.clear();
+            tls_cache.visible_tiles.reserve(tls_cache.visible.size() / 8);
+            for (std::size_t i = 0; i < tls_cache.visible.size(); ++i) {
+                if (tls_cache.visible[i] != 0) {
+                    tls_cache.visible_tiles.push_back(static_cast<int>(i));
+                }
+            }
+            tls_cache.has_vis = true;
+            tls_cache.vis_key = vis_key;
+            tls_cache.vis_country = country;
+            tls_cache.vis_tile_count = position.tiles.size();
+            tls_cache.has_belief = false;
+        }
+        vis = tls_cache.visible;
+    } else {
+        vis = local_visible;
+    }
+    std::optional<TheaterBeliefState> local_belief_cache;
     const auto get_belief = [&]() -> const TheaterBeliefState* {
         if (!position.city_industry) return nullptr;
-        if (!belief_cache) {
-            belief_cache = build_theater_belief_state(position, definitions, battle, country, vis);
+        if (use_large_belief_cache) {
+            const std::uint64_t bkey =
+                compute_belief_cache_key(position, definitions, battle, country, vis_key, tls_cache.visible_tiles);
+            if (!tls_cache.has_belief || tls_cache.belief_key != bkey ||
+                tls_cache.belief_country != country || tls_cache.belief_round != battle.round) {
+                tls_cache.belief = build_theater_belief_state(position, definitions, battle, country, vis);
+                tls_cache.has_belief = true;
+                tls_cache.belief_key = bkey;
+                tls_cache.belief_country = country;
+                tls_cache.belief_round = battle.round;
+            }
+            return &tls_cache.belief;
         }
-        return &*belief_cache;
+        if (!local_belief_cache) {
+            local_belief_cache = build_theater_belief_state(position, definitions, battle, country, vis);
+        }
+        return &*local_belief_cache;
     };
     const auto get_contact_belief = [&]() -> const TheaterBeliefState* {
         if (!position.city_industry || nation.observed_contacts.empty()) return nullptr;
         return get_belief();
     };
+    const bool oep_enabled = enhanced && position.city_industry && position.dynamic_battlefield &&
+                             !definitions.ai_ablation.oep_tactics_disabled(country);
 
     const auto reject_fort_purchase = [&](const AiPlan& candidate) {
         if (!position.city_industry || candidate.kind != AiPlanKind::card ||
@@ -137,12 +307,29 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                 const auto dir_order = position.city_industry
                                            ? directive_front_order(position, definitions, country, u)
                                            : std::nullopt;
+                const FrontOrder* del_order = dir_order ? &*dir_order : nullptr;
+                if (oep_enabled) {
+                    if (auto oep = plan_oep_tactical_action(position, definitions, battle, country, bounds,
+                                                            *unit, del_order, vis, get_belief())) {
+                        if (commands_unit(position, country, oep->source)) return oep;
+                    }
+                }
                 if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit,
-                                                   dir_order ? &*dir_order : nullptr, vis, get_belief()))
+                                                   del_order, vis, get_belief()))
                     return plan;
                 auto plan = plan_ai_unit(position, definitions, country, bounds, random, true, vis, get_belief());
                 if (!plan || plan->kind == AiPlanKind::move_card)
                     return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
+                if (position.city_industry && del_order && del_order->target >= 0 &&
+                    plan->kind == AiPlanKind::move_or_wait && plan->source != plan->intermediate) {
+                    const auto& dst_tile = position.tiles.at(plan->intermediate);
+                    const bool hostile_cap = dst_tile.country && countries_hostile(position, country, *dst_tile.country);
+                    const int d_before = position.grid.distance(plan->source, del_order->target);
+                    const int d_after = position.grid.distance(plan->intermediate, del_order->target);
+                    if (!hostile_cap && d_before <= 22 && d_after > d_before) {
+                        return AiPlan{-1, plan->source, plan->source, -1, AiPlanKind::move_or_wait};
+                    }
+                }
                 return plan;
             }
             if (!position.city_industry) return {};
@@ -248,6 +435,12 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             return {};
         }
         const FrontOrder* advisor_order = (position.city_industry && enhanced && psec_order.target >= 0) ? &psec_order : nullptr;
+        if (oep_enabled) {
+            if (auto oep = plan_oep_tactical_action(position, definitions, battle, country, bounds,
+                                                    *unit, advisor_order, vis, get_belief())) {
+                if (commands_unit(position, country, oep->source)) return oep;
+            }
+        }
         if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, advisor_order, vis, get_belief())) return plan;
         auto plan = plan_ai_unit(position, definitions, country, bounds, random, true, vis, get_belief());
         if (!plan || plan->kind == AiPlanKind::move_card)
@@ -352,6 +545,24 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                                                            *position.tiles.at(unit->source).unit)
                                    : std::nullopt;
         const FrontOrder* active_order = dir_order ? &*dir_order : (directing ? &order : nullptr);
+        if (active_order && active_order->expedition_transport != 0 && definitions.cards.contains(46)) {
+            const auto& lead_u = *position.tiles.at(unit->source).unit;
+            if (!lead_u.transported && lead_u.identity == active_order->expedition_transport &&
+                can_play_card(position, definitions, country, 46, unit->source)) {
+                const std::array<int, 1> single_landing{unit->source};
+                if (const auto ca = coastal_assignment(position, definitions, country, unit->source,
+                                                       *active_order, single_landing, vis, get_belief());
+                    ca && ca->embark_transport) {
+                    return AiPlan{46, unit->source, unit->source, unit->source, AiPlanKind::card};
+                }
+            }
+        }
+        if (oep_enabled) {
+            if (auto oep = plan_oep_tactical_action(position, definitions, battle, country, bounds,
+                                                    *unit, active_order, vis, get_belief())) {
+                return oep;
+            }
+        }
         if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, active_order, vis, get_belief())) return plan;
     }
     auto strategic = plan_ai_unit(position, definitions, country, bounds, random, world_command, vis, get_belief());
@@ -359,6 +570,24 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         strategic->source == strategic->intermediate &&
         !can_play_card(position, definitions, country, strategic->card, strategic->destination))
         return AiPlan{-1, strategic->source, strategic->source, -1, AiPlanKind::move_or_wait};
+    if (enhanced && position.city_industry && strategic &&
+        strategic->kind == AiPlanKind::move_or_wait && strategic->source != strategic->intermediate &&
+        position.tiles.at(strategic->source).unit) {
+        const auto dir_order = !nation.theater_directives.empty()
+                                   ? directive_front_order(position, definitions, country,
+                                                           *position.tiles.at(strategic->source).unit)
+                                   : std::nullopt;
+        const FrontOrder* active_ord = dir_order ? &*dir_order : (directing ? &order : nullptr);
+        if (active_ord && active_ord->target >= 0) {
+            const auto& dst_tile = position.tiles.at(strategic->intermediate);
+            const bool hostile_cap = dst_tile.country && countries_hostile(position, country, *dst_tile.country);
+            const int d_before = position.grid.distance(strategic->source, active_ord->target);
+            const int d_after = position.grid.distance(strategic->intermediate, active_ord->target);
+            if (!hostile_cap && d_before <= 22 && d_after > d_before) {
+                return AiPlan{-1, strategic->source, strategic->source, -1, AiPlanKind::move_or_wait};
+            }
+        }
+    }
     return strategic;
 }
 } // namespace ew4::rules

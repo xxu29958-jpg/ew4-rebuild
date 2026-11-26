@@ -508,17 +508,61 @@ bool commander_has_skill(const CombatDefinitions& definitions, const CombatUnitS
 bool commander_has_item_function(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
                                  std::int32_t function);
 
+// Zero-copy hypothetical single-unit relocation overlay for const combat/forecast queries.
+struct TileRelocation {
+    std::int32_t from = -1;
+    std::int32_t to = -1;
+    std::optional<std::int32_t> country{};
+    bool claim_territory = false;
+    bool active() const noexcept { return from >= 0 && to >= 0 && from != to; }
+};
+
+inline const CombatUnitSnapshot* relocated_unit_at(const CombatSnapshot& position, std::int32_t id,
+                                                   const TileRelocation* reloc) noexcept {
+    if (reloc && reloc->active()) {
+        if (id == reloc->from) return nullptr;
+        if (id == reloc->to) {
+            const auto& u = position.tiles[static_cast<std::size_t>(reloc->from)].unit;
+            return u ? &*u : nullptr;
+        }
+    }
+    const auto& u = position.tiles[static_cast<std::size_t>(id)].unit;
+    return u ? &*u : nullptr;
+}
+
+inline std::optional<int> relocated_force_country_at(const CombatSnapshot& position, std::int32_t id,
+                                                     const TileRelocation* reloc) noexcept {
+    if (reloc && reloc->active()) {
+        if (id == reloc->from) return position.tiles[static_cast<std::size_t>(id)].country;
+        if (id == reloc->to) {
+            return reloc->country ? reloc->country
+                                  : position.tiles[static_cast<std::size_t>(reloc->from)].force_country();
+        }
+    }
+    return position.tiles[static_cast<std::size_t>(id)].force_country();
+}
+
+inline std::optional<int> relocated_tile_country_at(const CombatSnapshot& position, std::int32_t id,
+                                                    const TileRelocation* reloc) noexcept {
+    if (reloc && reloc->active() && id == reloc->to && reloc->claim_territory && reloc->country) {
+        return reloc->country;
+    }
+    return position.tiles[static_cast<std::size_t>(id)].country;
+}
+
 float tile_defense_reduction(const CombatSnapshot& position, const CombatDefinitions& definitions,
                              std::int32_t target, ArmyCategory source_category,
-                             bool ignore_construction);
+                             bool ignore_construction, const TileRelocation* reloc = nullptr);
 DamageUnitInput resolve_damage_unit(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                                    std::int32_t tile);
+                                    std::int32_t tile, const TileRelocation* reloc = nullptr);
 enum class CounterattackStatus { available, rocket_exchange, broken_morale, fort_cooling, out_of_range };
 CounterattackStatus counterattack_status(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                                        std::int32_t attacker, std::int32_t defender);
+                                        std::int32_t attacker, std::int32_t defender,
+                                        const TileRelocation* reloc = nullptr);
 DamageExchangeInput resolve_damage_exchange(const CombatSnapshot& position,
                                             const CombatDefinitions& definitions,
-                                            std::int32_t attacker, std::int32_t defender);
+                                            std::int32_t attacker, std::int32_t defender,
+                                            const TileRelocation* reloc = nullptr);
 DamageResult calculate_combat(const CombatSnapshot& position, const CombatDefinitions& definitions,
                               std::int32_t attacker, std::int32_t defender, BattleRandom& random);
 

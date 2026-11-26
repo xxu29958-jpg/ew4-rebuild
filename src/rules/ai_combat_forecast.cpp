@@ -84,31 +84,36 @@ int ready_support_damage(const CombatSnapshot& position, const CombatDefinitions
 
 int exchange_value(const CombatSnapshot& position, const CombatDefinitions& definitions,
                    int from, int target, int own_group, int supporting_damage,
-                   std::span<const std::uint8_t> visible) {
+                   std::span<const std::uint8_t> visible,
+                   const TileRelocation* reloc) {
+    const auto src_fc = relocated_force_country_at(position, from, reloc);
     std::vector<std::uint8_t> local_vis;
     std::span<const std::uint8_t> vis = visible;
     if (position.city_industry && vis.empty()) {
-        if (const auto fc = position.tiles[from].force_country(); fc && position.countries.contains(*fc)) {
-            local_vis = compute_theater_visibility(position, definitions, *fc);
+        if (src_fc && position.countries.contains(*src_fc)) {
+            local_vis = compute_theater_visibility(position, definitions, *src_fc);
             vis = local_vis;
         }
     }
-    const auto& attacker = *position.tiles[from].unit;
-    const auto& defender = *position.tiles[target].unit;
+    const auto& attacker = *relocated_unit_at(position, from, reloc);
+    const auto& defender = *relocated_unit_at(position, target, reloc);
     const auto& army = definitions.armies.at(attacker.definition_index);
-    const auto exchange = resolve_damage_exchange(position, definitions, from, target);
+    const auto exchange = resolve_damage_exchange(position, definitions, from, target, reloc);
     const CombatUnitSnapshot* side_unit = nullptr;
     std::optional<DamageExchangeInput> splash;
     int splash_weight = 0;
     if (army.type == 13) {
         const int side = rocket_splash_tile(position.grid, from, target);
-        if (side >= 0 && is_tile_directly_visible(position, vis, side) && position.tiles[side].unit) {
-            side_unit = &*position.tiles[side].unit;
-            splash = resolve_damage_exchange(position, definitions, from, side);
-            const auto& origin = position.tiles[from];
-            const bool splash_hostile = (uses_theater_diplomacy(position) && origin.country)
-                ? tile_hostile_to(position, *origin.force_country(), position.tiles[side])
-                : hostile(own_group, group_of(position, position.tiles[side]));
+        const auto* su = (side >= 0 && is_tile_directly_visible(position, vis, side))
+                             ? relocated_unit_at(position, side, reloc)
+                             : nullptr;
+        if (su) {
+            side_unit = su;
+            splash = resolve_damage_exchange(position, definitions, from, side, reloc);
+            const auto side_fc = relocated_force_country_at(position, side, reloc);
+            const bool splash_hostile = (uses_theater_diplomacy(position) && src_fc && side_fc)
+                ? countries_hostile(position, *src_fc, *side_fc)
+                : (side_fc ? hostile(own_group, position.countries.at(*side_fc).relationship_group) : false);
             splash_weight = splash_hostile ? 1 : -2;
         }
     }
@@ -143,30 +148,34 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
     }
     int base_score = static_cast<int>(total / forecast_samples);
     if (position.dynamic_battlefield) {
+        DoctrineWeightProfile wp{};
+        if (position.city_industry && src_fc && position.countries.contains(*src_fc)) {
+            wp = resolve_doctrine_profile(definitions, position.countries.at(*src_fc), *src_fc);
+        }
         const auto& dst_tile = position.tiles[target];
         if ((army.category == ArmyCategory::artillery || army.category == ArmyCategory::navy) &&
             dst_tile.installation && dst_tile.installation_durability >= 30) {
-            base_score += is_connected_trench_line(position, target) ? 16 : 10;
+            const int raw = is_connected_trench_line(position, target) ? 16 : 10;
+            base_score += (raw * wp.siege_concentration) / 100;
         }
         if (defender.turns_isolated > 0) {
-            base_score += std::min(12, 5 + 3 * defender.turns_isolated);
+            const int raw = std::min(12, 5 + 3 * defender.turns_isolated);
+            base_score += (raw * wp.flank_maneuver) / 100;
         }
         // Napoleonic double-envelopment: opposite-hex pincer triggers morale drop & chaos across open field and cities.
         if (defender.morale_situation == 0 && !is_connected_trench_line(position, target)) {
             const auto nbrs = position.grid.neighbors(target);
-            const auto& origin = position.tiles[from];
-            const auto src_country = origin.force_country();
             for (int d = 0; d < 6; ++d) {
                 if (nbrs[static_cast<std::size_t>(d)] != from) continue;
                 const int opp = nbrs[static_cast<std::size_t>((d + 3) % 6)];
                 if (opp >= 0) {
-                    const auto& ot = position.tiles[static_cast<std::size_t>(opp)];
-                    if (ot.unit && ot.force_country()) {
-                        const bool friendly_anvil = src_country
-                            ? (*ot.force_country() == *src_country ||
-                               countries_allied(position, *src_country, *ot.force_country()))
-                            : (group_of(position, ot) == own_group);
-                        if (friendly_anvil) base_score += 5;
+                    const auto* ou = relocated_unit_at(position, opp, reloc);
+                    const auto ofc = ou ? relocated_force_country_at(position, opp, reloc) : std::nullopt;
+                    if (ou && ofc) {
+                        const bool friendly_anvil = src_fc
+                            ? (*ofc == *src_fc || countries_allied(position, *src_fc, *ofc))
+                            : (position.countries.at(*ofc).relationship_group == own_group);
+                        if (friendly_anvil) base_score += (5 * wp.flank_maneuver) / 100;
                     }
                 }
                 break;
@@ -181,7 +190,7 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
                 apply_city_bombardment(copy, army, avg_hit);
                 const int dur_after = copy.construction->durability;
                 if ((dur_before >= 70 && dur_after < 70) || (dur_before >= 30 && dur_after < 30)) {
-                    base_score += 12;
+                    base_score += (12 * wp.siege_concentration) / 100;
                 }
             }
         }
@@ -189,15 +198,15 @@ int exchange_value(const CombatSnapshot& position, const CombatDefinitions& defi
         // dying stragglers in open terrain when an unexhausted friendly melee unit is adjacent to finish.
         if (army.category == ArmyCategory::artillery && army.maximum_range >= 2 &&
             defender.strength <= 18 && !dst_tile.construction && defender.objective == 0) {
-            const auto src_country = position.tiles[from].force_country();
-            if (src_country) {
+            if (src_fc) {
                 for (int n : position.grid.neighbors(target)) {
                     if (n < 0 || n == from) continue;
-                    const auto& nt = position.tiles[static_cast<std::size_t>(n)];
-                    if (!nt.unit || nt.force_country() != src_country || !commands_unit(position, *src_country, n)) continue;
-                    const auto ncat = definitions.armies.at(nt.unit->definition_index).category;
+                    const auto* nu = relocated_unit_at(position, n, reloc);
+                    const auto nfc = nu ? relocated_force_country_at(position, n, reloc) : std::nullopt;
+                    if (!nu || nfc != src_fc || !commands_unit(position, *src_fc, n)) continue;
+                    const auto ncat = definitions.armies.at(nu->definition_index).category;
                     if ((ncat == ArmyCategory::infantry || ncat == ArmyCategory::cavalry) &&
-                        !nt.unit->attack_blocked && nt.unit->fort_cooldown <= 0 && nt.unit->morale != -3) {
+                        !nu->attack_blocked && nu->fort_cooldown <= 0 && nu->morale != -3) {
                         base_score -= 12;
                         break;
                     }
@@ -216,7 +225,8 @@ static int two_shot_value(const CombatSnapshot& board, const CombatDefinitions& 
                           const DamageExchangeInput& first, const CombatUnitSnapshot& opener,
                           bool first_cavalry, ArmyCategory finisher_cat,
                           const DamageExchangeInput& second, const CombatUnitSnapshot& finisher,
-                          bool second_cavalry, const CombatUnitSnapshot& defender) {
+                          bool second_cavalry, const CombatUnitSnapshot& defender,
+                          const TileRelocation* opener_reloc) {
     const auto first_mode = preferred_ai_attack(first);
     int total = 0;
     for (int i = 0; i < forecast_samples; ++i) {
@@ -233,7 +243,7 @@ static int two_shot_value(const CombatSnapshot& board, const CombatDefinitions& 
         if (board.dynamic_battlefield) {
             (void)finisher_tile;
             followup.attack.target_defense_reduction = target_defense_reduction_after_hit(
-                board, definitions, opener_tile, target_tile, finisher_cat, a.damage_to_defender);
+                board, definitions, opener_tile, target_tile, finisher_cat, a.damage_to_defender, opener_reloc);
         }
         const auto second_mode = preferred_ai_attack(followup);
         const auto b = calculate_damage(followup, first_draws, second_mode ? &*second_mode : nullptr);
@@ -245,10 +255,11 @@ static int two_shot_value(const CombatSnapshot& board, const CombatDefinitions& 
     return total / forecast_samples;
 }
 
-std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const CombatSnapshot& firing_board,
+std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current,
                                         const CombatDefinitions& definitions, int country, int lead,
                                         int landing, int target,
-                                        std::span<const std::uint8_t> visible) {
+                                        std::span<const std::uint8_t> visible,
+                                        const TileRelocation* lead_reloc) {
     if (definitions.ai_ablation.breach_disabled(country)) return {};
     std::vector<std::uint8_t> local_vis;
     std::span<const std::uint8_t> vis = visible;
@@ -256,12 +267,16 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
         local_vis = compute_theater_visibility(current, definitions, country);
         vis = local_vis;
     }
-    const auto& unit = *firing_board.tiles[landing].unit;
+    const auto& unit = *relocated_unit_at(current, landing, lead_reloc);
     const auto& army = definitions.armies.at(unit.definition_index);
     if (army.type == 13) return {}; // A rocket's second casualty is evaluated by the salvo planner.
     const auto& defender = *current.tiles[target].unit;
-    const auto lead_shot = resolve_damage_exchange(firing_board, definitions, landing, target);
+    const auto lead_shot = resolve_damage_exchange(current, definitions, landing, target, lead_reloc);
     const bool lead_cavalry = army.category == ArmyCategory::cavalry;
+    DoctrineWeightProfile wp{};
+    if (current.city_industry && current.countries.contains(country)) {
+        wp = resolve_doctrine_profile(definitions, current.countries.at(country), country);
+    }
     int best_gain = 8;
     std::optional<AiPlan> result;
     for (int id : formation_tiles(current, country)) {
@@ -282,9 +297,7 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
                     (current.tiles[target].installation && current.tiles[target].installation_durability >= 70)) &&
                    current.grid.distance(id, target) <= ally.maximum_range + 3) {
             // Mobile Standoff Breach Sequencing (Justesen et al. IEEE CIG 2014; Churchill & Buro AIIDE 2012 [P04]):
-            // when a stationary melee vanguard faces an intact fortified wall (durability >= 70) without disrupting an
-            // active encirclement march (`lead == landing`), advance screened artillery/warships into standoff range
-            // (d >= 2) if their volley breaches the fortification tier BEFORE melee assaults.
+            // Zero-copy TileRelocation eliminates multi-MB CombatSnapshot clones inside the candidate loop.
             const auto reach = query_movement(current, definitions, id,
                 {country, true, -1, vis, MovementVisibilityMode::restrict_to_visible});
             int best_standoff_score = -100000;
@@ -294,10 +307,9 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
                 if (d < std::max(2, ally.minimum_range) || !attack_range_allows(current, definitions, id, dst, target)) {
                     continue;
                 }
-                CombatSnapshot proj_check = current;
-                std::swap(proj_check.tiles[id].unit, proj_check.tiles[dst].unit);
-                if (!compute_tactical_forecast(proj_check, definitions, dst, target, vis).breaches_tier) continue;
-                const int screen_sc = artillery_screen_value(current, definitions, country, dst, ally.category, vis) - d * 2;
+                const TileRelocation check_reloc{id, dst, country, can_claim_territory(current, country, current.tiles[dst])};
+                if (!compute_tactical_forecast(current, definitions, dst, target, vis, &check_reloc).breaches_tier) continue;
+                const int screen_sc = artillery_screen_value(current, definitions, country, dst, ally.category, vis, &check_reloc) - d * 2;
                 if (screen_sc > best_standoff_score) {
                     best_standoff_score = screen_sc;
                     fire_from = dst;
@@ -307,39 +319,31 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
         }
         if (fire_from < 0) continue;
 
-        CombatSnapshot support_proj;
-        const CombatSnapshot* sup_board = &current;
-        if (support_moves) {
-            support_proj = current;
-            std::swap(support_proj.tiles[id].unit, support_proj.tiles[fire_from].unit);
-            if (can_claim_territory(current, country, current.tiles[fire_from])) {
-                support_proj.tiles[fire_from].country = country;
-            }
-            set_guest_country(support_proj, id, std::nullopt);
-            set_guest_country(support_proj, fire_from, country);
-            sup_board = &support_proj;
-        }
+        const TileRelocation sup_reloc{
+            id, fire_from, country,
+            support_moves && can_claim_territory(current, country, current.tiles[fire_from])};
+        const TileRelocation* sup_ptr = support_moves ? &sup_reloc : nullptr;
 
-        const auto support_shot = resolve_damage_exchange(*sup_board, definitions, fire_from, target);
+        const auto support_shot = resolve_damage_exchange(current, definitions, fire_from, target, sup_ptr);
         const bool ally_cavalry = ally.category == ArmyCategory::cavalry;
-        const int lead_first = two_shot_value(firing_board, definitions, landing, fire_from, target,
+        const int lead_first = two_shot_value(current, definitions, landing, fire_from, target,
                                               lead_shot, unit, lead_cavalry, ally.category,
-                                              support_shot, *support, ally_cavalry, defender);
-        int ally_first = two_shot_value(*sup_board, definitions, fire_from, landing, target,
+                                              support_shot, *support, ally_cavalry, defender, lead_reloc);
+        int ally_first = two_shot_value(current, definitions, fire_from, landing, target,
                                         support_shot, *support, ally_cavalry, army.category,
-                                        lead_shot, unit, lead_cavalry, defender);
+                                        lead_shot, unit, lead_cavalry, defender, sup_ptr);
         if (current.dynamic_battlefield) {
             const bool fortified_or_walled =
                 current.tiles[target].installation.has_value() || current.tiles[target].construction.has_value();
-            const auto ally_forecast = compute_tactical_forecast(*sup_board, definitions, fire_from, target, vis);
-            const auto lead_forecast = compute_tactical_forecast(firing_board, definitions, landing, target, vis);
+            const auto ally_forecast = compute_tactical_forecast(current, definitions, fire_from, target, vis, sup_ptr);
+            const auto lead_forecast = compute_tactical_forecast(current, definitions, landing, target, vis, lead_reloc);
             if (fortified_or_walled) {
                 const bool ally_siege =
                     ally.category == ArmyCategory::artillery || ally.category == ArmyCategory::navy || ally.type == 5;
                 const bool lead_siege =
                     army.category == ArmyCategory::artillery || army.category == ArmyCategory::navy || army.type == 5;
                 if (ally_siege && !lead_siege && ally_forecast.breaches_tier) {
-                    ally_first += 16;
+                    ally_first += (16 * wp.siege_concentration) / 100;
                 }
             }
             // Multi-action siege occupation ordering (Justesen et al. / Churchill & Buro PGS):
@@ -354,16 +358,16 @@ std::optional<AiPlan> better_opening_shot(const CombatSnapshot& current, const C
                 current.tiles[target].terrain_id != 1;
             if (capturable_site && ally_ranged_standoff && lead_mobile_melee) {
                 if (ally_forecast.avg_dealt >= defender.strength) {
-                    ally_first += 32;
+                    ally_first += (32 * wp.siege_concentration) / 100;
                 } else if (ally_forecast.avg_dealt + lead_forecast.avg_dealt >= defender.strength) {
-                    ally_first += 18;
+                    ally_first += (18 * wp.siege_concentration) / 100;
                 }
             }
             // Portfolio Greedy Search role deferral: hold cavalry finisher across ALL dynamic_battlefield
             // engagements when non-cavalry support softens defender into cavalry blitz kill range.
             if (lead_cavalry && !ally_cavalry && ally_forecast.avg_dealt < defender.strength &&
                 ally_forecast.avg_dealt + lead_forecast.avg_dealt >= (defender.strength * 4) / 5) {
-                ally_first += 12;
+                ally_first += (12 * wp.flank_maneuver) / 100;
             }
         }
         if (ally_first - lead_first > best_gain) {

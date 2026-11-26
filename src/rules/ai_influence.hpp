@@ -29,15 +29,18 @@ struct TacticalTargetForecast {
 TacticalTargetForecast compute_tactical_forecast(const CombatSnapshot& position,
                                                  const CombatDefinitions& definitions,
                                                  int source, int target,
-                                                 std::span<const std::uint8_t> visible = {});
+                                                 std::span<const std::uint8_t> visible = {},
+                                                 const TileRelocation* reloc = nullptr);
 
 // Spatial influence & QSR helpers (zero RNG, O(1) local neighborhood queries).
-int envelopment_bonus(const CombatSnapshot& position, int country, int candidate_landing, int target_tile);
+int envelopment_bonus(const CombatSnapshot& position, int country, int candidate_landing, int target_tile,
+                      const TileRelocation* reloc = nullptr);
 int trench_position_value(const CombatSnapshot& position, int country, int candidate_landing, ArmyCategory category);
 int chokepoint_value(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile_id);
 int artillery_screen_value(const CombatSnapshot& position, const CombatDefinitions& definitions,
                            int country, int landing, ArmyCategory category,
-                           std::span<const std::uint8_t> visible = {});
+                           std::span<const std::uint8_t> visible = {},
+                           const TileRelocation* reloc = nullptr);
 
 struct TacticalHotspot {
     bool operator==(const TacticalHotspot&) const = default;
@@ -55,7 +58,7 @@ std::vector<TacticalHotspot> compute_tactical_hotspots(const CombatSnapshot& pos
 // (breaks bunker/trench & city durability thresholds under dynamic_battlefield).
 float target_defense_reduction_after_hit(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                          int opener_tile, int target_tile, ArmyCategory finisher_category,
-                                         int dealt_damage);
+                                         int dealt_damage, const TileRelocation* reloc = nullptr);
 
 // Deterministic AI infrastructure planners gated behind dynamic_battlefield.
 std::optional<AiPlan> plan_ai_repair(const CombatSnapshot& position, const CombatDefinitions& definitions,

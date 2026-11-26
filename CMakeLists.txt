@@ -55,6 +55,7 @@ add_library(ew4_rules STATIC
     src/rules/theater_scsa.cpp
     src/rules/theater_joint_tree.cpp
     src/rules/ai_coastal.cpp
+    src/rules/ai_oep_tactics.cpp
     src/rules/ai_plan.cpp
     src/rules/ai_execution.cpp
     src/rules/movement.cpp

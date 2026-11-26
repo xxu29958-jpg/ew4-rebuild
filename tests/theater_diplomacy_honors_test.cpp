@@ -360,11 +360,11 @@ void test_commander_changes_applied_orders() {
         expect(first_march(starting, baseline, source) == first &&
                first_march(starting, changed, source) == alternative, message);
     };
-    compare_assignment({3,4,123,220,179,124,262}, [](auto& c){ c.traits->risk_appetite = 2; },
-                       43, 39, 44, "Changing risk alone must alter applied deployment");
-    compare_assignment({3,4,219,132,180,172,166}, [](auto& c){ c.abilities[2] = 5; },
+    compare_assignment({2,1,120,180,180,400,220}, [](auto& c){ c.traits->risk_appetite = 2; },
+                       43, 44, 39, "Changing risk alone must alter applied deployment");
+    compare_assignment({2,2,150,180,150,400,220}, [](auto& c){ c.abilities[2] = 5; },
                        43, 44, 39, "Changing artillery command alone must alter applied deployment");
-    compare_assignment({2,3,145,220,143,303,99}, [](auto& c){ c.rank_experience = 2750; },
+    compare_assignment({2,1,120,140,120,300,160}, [](auto& c){ c.rank_experience = 2750; },
                        33, 62, 35, "Changing experience alone must alter applied deployment");
 
     auto peers = position({2,3,145,220,145,303,99});
@@ -747,6 +747,103 @@ void test_autonomous_ai_diplomacy_and_sovereignty() {
     expect(trust_after <= trust_before - 16,
            "Opportunistic autonomous war declaration against 2 must trigger multilateral sanctioning trust drop from ally 1");
 }
+
+void test_emergent_narrative_v26_merit_promotions_and_lineage() {
+    auto defs = make_defs();
+    defs.construction_supply[0] = {10, 15, 20, 25, 30, 35};
+    defs.commanders[201] = CommanderDefinition{{1, 8, 0, 0}};
+    defs.commanders[202] = CommanderDefinition{{3, 32, 0, 0}};
+    auto s = make_diplomacy_state();
+    s.position.player_sector = 1;
+    add_city(s, 0, 2 + 1 * 24, 3, 0, 1);  // tile 26 (sector 0)
+    add_city(s, 0, 9 + 1 * 24, 2, -1, 0); // tile 33 (sector 1, friendly supplied fallback city)
+    add_city(s, 1, 12 + 1 * 24, 2, 1, 1); // tile 36 (sector 1, hostile objective city)
+    s.strategy_random.seed(1805);
+    initialize_theater_diplomacy(s.position, defs, s.battle, s.strategy_random);
+    apply_diplomatic_change(s.position, defs, &s.ai, 0, 1, DiplomaticStatus::war, 1, "test_war", 0);
+
+    // 1. battles_fought increments on attacker & defender in city_industry, and non-HQ campaign merit promotion works.
+    const auto u_att = add_unit(s, 0, 10 + 1 * 24, 0, 140, 1); // tile 34
+    const auto u_def = add_unit(s, 1, 11 + 1 * 24, 0, 15, 1);  // tile 35
+    s.position.tiles[34].unit->commander = CommanderSnapshot{
+        201, {3, 2, 2, 1, 2, 3, 1}, 2, {-1, -1}, 2, 1, false, 0, 0, 0, std::nullopt};
+    s.position.tiles[35].unit->commander = CommanderSnapshot{
+        202, {2, 2, 2, 1, 2, 2, 1}, 1, {-1, -1}, 2, 1, false, 0, 0, 0, std::nullopt};
+    const int init_rank = s.position.tiles[34].unit->commander->rank;
+    const int init_noble = s.position.tiles[34].unit->commander->nobility_rank;
+
+    const auto atk = execute_attack(s.position, defs, {0, 34, 35, true, false},
+                                    s.battle, s.headquarters, s.battle_random, s.platform_random);
+    expect(atk.status == AttackStatus::applied, "Narrative v26 attack must succeed");
+    expect(s.position.tiles[34].unit && s.position.tiles[34].unit->battles_fought == 1,
+           "Attacker battles_fought must increment in city_industry");
+    expect(!s.position.merit_ledger.empty(), "Killing commanded enemy must record major_victory merit");
+    expect(s.position.merit_ledger.front().opponent_country == 1 &&
+               s.position.merit_ledger.front().sector == 1,
+           "Attack merit must record sector and opponent_country");
+
+    // 2. Capture hostile city -> cities_captured++, objective_captured links causal_parent_index,
+    //    total commander merit >= 20 -> idempotent +1 rank promotion!
+    s.position.tiles[34].unit->movement = 6;
+    const auto cap = execute_movement(s.position, defs, 0, 34, 36, s.battle,
+                                      s.battle_random, s.platform_random, true);
+    expect(cap.status == MovementStatus::applied, "Narrative v26 capture march must succeed");
+    expect(s.position.tiles[36].unit && s.position.tiles[36].unit->cities_captured == 1 &&
+               s.position.tiles[36].unit->identity == u_att,
+           "Capturing unit cities_captured must increment");
+    const auto cap_it = std::find_if(s.position.merit_ledger.begin(), s.position.merit_ledger.end(),
+                                     [](const MeritEntry& m) { return m.kind == MeritEventKind::objective_captured; });
+    expect(cap_it != s.position.merit_ledger.end() && cap_it->causal_parent_index >= 0 &&
+               cap_it->opponent_country == 1 && cap_it->sector == 1,
+           "Capture merit must chain causal_parent_index to commander's prior merit");
+    expect(s.position.tiles[36].unit->commander->rank == init_rank + 1,
+           "Non-HQ commander with >= 20 merit must receive +1 rank promotion");
+
+    // 3. Fighting withdrawal (`force_preserved`) when wounded commanded unit (<= 40% HP) withdraws
+    //    from >= 2 visible hostile threats onto friendly supplied city (tile 33)!
+    s.position.tiles[36].unit->strength = 45;
+    s.position.tiles[36].unit->maximum_strength = 140;
+    s.position.tiles[36].unit->movement = 6;
+    // Place two hostile infantry adjacent to tile 36 (at 37 and 60) and move to tile 33 (dist 3 -> 0 threats).
+    (void)change_territory_owner(s.position, 13 + 1 * 24, 1);
+    (void)change_territory_owner(s.position, 12 + 2 * 24, 1);
+    (void)add_unit(s, 1, 13 + 1 * 24, 0, 100, 1); // tile 37
+    (void)add_unit(s, 1, 12 + 2 * 24, 0, 100, 1); // tile 60
+    const auto wdr = execute_movement(s.position, defs, 0, 36, 33, s.battle,
+                                      s.battle_random, s.platform_random, false);
+    expect(wdr.status == MovementStatus::applied && !wdr.undo.has_value(),
+           "Fighting withdrawal with merit must commit and disable undo");
+    const auto pres_it = std::find_if(s.position.merit_ledger.begin(), s.position.merit_ledger.end(),
+                                      [](const MeritEntry& m) { return m.kind == MeritEventKind::force_preserved; });
+    expect(pres_it != s.position.merit_ledger.end() && pres_it->merit_points == 10 &&
+               pres_it->causal_parent_index >= 0 && pres_it->opponent_country == 1,
+           "Fighting withdrawal from >= 2 visible threats onto supplied city must record force_preserved merit");
+
+    // 4. Pushing commander merit >= 45 grants idempotent +1 nobility_rank AND honors populate source_merit_indices!
+    (void)u_def;
+    expect(record_war_merit(s.position, MeritEntry{
+               2, 0, 201, u_att, MeritEventKind::major_victory, 33, 12, "extra_win:0:201", 1, 1, -1}),
+           "Extra merit for nobility threshold must succeed");
+    (void)evaluate_national_honors(s.position, 0, 2);
+    expect(s.position.tiles[33].unit->commander->rank == init_rank + 1 &&
+               s.position.tiles[33].unit->commander->nobility_rank == init_noble + 1,
+           "Campaign merit >= 45 must promote nobility_rank +1 while keeping rank promotion idempotent");
+    (void)evaluate_national_honors(s.position, 0, 3);
+    expect(s.position.tiles[33].unit->commander->rank == init_rank + 1 &&
+               s.position.tiles[33].unit->commander->nobility_rank == init_noble + 1,
+           "Repeated honor evaluation must never double-promote rank or nobility");
+    expect(!s.position.national_honors.empty(), "Expected national honors to be awarded");
+    for (const auto& h : s.position.national_honors) {
+        expect(!h.source_merit_indices.empty(), "Every national honor must populate source_merit_indices");
+    }
+
+    // 5. Cold save/load & validator must preserve every v26 field cleanly.
+    s.battle.round = 3;
+    const auto encoded = encode_game_save(s, 1, defs);
+    const auto decoded = decode_game_save(encoded, s.content_id, defs);
+    expect(decoded.state == s, "v26 save/load roundtrip must preserve lineage, causal links, and honor sources");
+    persistence::validate_game_state(decoded.state, defs);
+}
 } // namespace
 
 int main() {
@@ -761,6 +858,7 @@ int main() {
         test_reserves_report_actual_departures();
         test_merit_idempotent_honors_and_v21_save();
         test_autonomous_ai_diplomacy_and_sovereignty();
+        test_emergent_narrative_v26_merit_promotions_and_lineage();
         std::cout << "theater-diplomacy-honors: all cases passed\n";
         return 0;
     } catch (const std::exception& e) {

@@ -379,8 +379,16 @@ std::optional<AiPlan> plan_ai_production(const CombatSnapshot& position,
     std::span<const std::uint8_t> visible) {
     const auto availability = ai_production_availability(position, definitions, country);
     const auto& flags = availability.category_flags;
-    const std::array<int, 6> weights{flags[0] || flags[1] || flags[2] ? 64 : 32,
+    std::array<int, 6> weights{flags[0] || flags[1] || flags[2] ? 64 : 32,
         flags[3] ? 8 : 4, flags[4] ? 6 : 3, 9, 6, availability.transport >= 0 ? 7 : 3};
+    if (position.city_industry && position.countries.contains(country)) {
+        const auto wp = resolve_doctrine_profile(definitions, position.countries.at(country), country);
+        weights[1] = std::max(1, (weights[1] * wp.amphibious_projection) / 100); // navy
+        weights[2] = std::max(1, (weights[2] * wp.depth_defense) / 100);         // fortress
+        weights[3] = std::max(1, (weights[3] * wp.depth_defense) / 100);         // installation
+        weights[4] = std::max(1, (weights[4] * wp.economic_development) / 100);  // upgrade
+        weights[5] = std::max(1, (weights[5] * wp.amphibious_projection) / 100); // transport
+    }
     int total = 0;
     for (const int weight : weights) total += weight;
     const float scale = 100.0f / static_cast<float>(total);

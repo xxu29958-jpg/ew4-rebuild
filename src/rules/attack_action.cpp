@@ -90,6 +90,10 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
         if (!profile) return {AttackStatus::illegal_target};
     }
     result.main_damage = calculate_damage(exchange,random,profile ? &*profile : nullptr);
+    if (position.city_industry) {
+        if (origin().unit && origin().unit->battles_fought < 65535u) ++origin().unit->battles_fought;
+        if (target().unit && target().unit->battles_fought < 65535u) ++target().unit->battles_fought;
+    }
     const int dealt = result.main_damage.damage_to_defender;
     const int counter = result.main_damage.damage_to_attacker;
     const auto damage_tile = [&](int id,int damage,int country,int general) {
@@ -152,7 +156,8 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
                 if (record_war_merit(position, MeritEntry{
                         battle.round, attacking_country, attacking_general, attacker.identity,
                         MeritEventKind::major_victory, command.target, pts,
-                        "kill:" + std::to_string(attacking_country) + ":" + suffix})) {
+                        "kill:" + std::to_string(attacking_country) + ":" + suffix,
+                        site_sector(position, command.target), defending_country, -1})) {
                     recorded = true;
                 }
             }
@@ -173,7 +178,8 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
                     battle.round, attacking_country, attacking_general, attacker.identity,
                     MeritEventKind::city_relieved, nearest_city, 15,
                     "relief:" + std::to_string(attacking_country) + ":" + std::to_string(nearest_city) + ":r" +
-                        std::to_string(battle.round)})) {
+                        std::to_string(battle.round),
+                    site_sector(position, nearest_city), defending_country, -1})) {
                 recorded = true;
             }
             if (recorded) {

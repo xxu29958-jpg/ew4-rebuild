@@ -726,8 +726,13 @@ std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatD
 std::optional<AiPlan> front_development(const CombatSnapshot& board,const CombatDefinitions& defs,
                                         int country,const FrontOrder& order) {
     const auto& nation = board.countries.at(country);
+    const DoctrineWeightProfile wp = board.city_industry
+        ? resolve_doctrine_profile(defs, nation, country)
+        : DoctrineWeightProfile{};
+    const int min_money = board.city_industry ? std::max(80, 150 - (wp.economic_development - 100) / 2) : 150;
+    const int min_ind = board.city_industry ? std::max(25, 50 - (wp.economic_development - 100) / 5) : 50;
     // Keep next turn's provisions and a recruitment budget available.
-    if (nation.resources.money < 150 || nation.resources.industry < 50) return {};
+    if (nation.resources.money < min_money || nation.resources.industry < min_ind) return {};
     const int upkeep=country_food_consumption(board,defs,country);
     if (nation.resources.food < upkeep) return {};
     std::vector<int> cities;
@@ -746,11 +751,18 @@ std::optional<AiPlan> front_development(const CombatSnapshot& board,const Combat
         ground += category != ArmyCategory::fort && category != ArmyCategory::navy;
     }
     if (cities.empty()) return {};
-    const std::array demand{
+    const std::array<int, 4> base_demand{
         ground + (order.mission == FrontMission::defend ? 4 : 0),
         3*workshops + static_cast<int>(nation.territory_order.size()>100),
         2*ports + ships,
         order.mission == FrontMission::regroup || nation.resources.food < 2*upkeep ? 12 : 3};
+    const std::array<int, 4> demand{
+        (base_demand[0] * wp.offense_tempo) / 100,
+        (base_demand[1] * wp.depth_defense) / 100,
+        (base_demand[2] * wp.amphibious_projection) / 100,
+        (base_demand[3] * wp.economic_development) / 100};
+    const int reserve_money = board.city_industry ? std::max(60, 120 - (wp.economic_development - 100) / 2) : 120;
+    const int reserve_ind = board.city_industry ? std::max(20, 40 - (wp.economic_development - 100) / 5) : 40;
     int best = 0;
     int best_funds = -1;
     std::optional<AiPlan> plan;
@@ -761,7 +773,7 @@ std::optional<AiPlan> front_development(const CombatSnapshot& board,const Combat
             const int key = static_cast<int>(track), level = nation.reform_level(track);
             if (!can_develop(board,country,city,track)) continue;
             const auto cost = reform_cost(level+1);
-            if (nation.resources.money-cost.money < 120 || nation.resources.industry-cost.industry < 40) continue;
+            if (nation.resources.money-cost.money < reserve_money || nation.resources.industry-cost.industry < reserve_ind) continue;
             const int value = std::min(24,demand[key])/(level+1);
             if (value > best || (value == best && fscore > best_funds)) {
                 best = value;
@@ -1039,6 +1051,7 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
         }
 
         const auto sec_funds = sector_funds(board, country, sec);
+        const DoctrineWeightProfile wp = resolve_doctrine_profile(defs, nation, country);
         for (int card : candidate_cards) {
             if (!defs.cards.contains(card) || !can_play_card(board, defs, country, card, tile)) continue;
             const auto& cdef = defs.cards.at(card);
@@ -1071,20 +1084,30 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
                 const auto rcat = defs.armies.at(profile->definition_index).category;
                 if (rcat == ArmyCategory::artillery && own_inf + own_cav >= 5 &&
                     own_art * 6 < own_inf + own_cav && (foe_fortified > 0 || own_art == 0)) {
-                    composition_bonus += 8;
+                    composition_bonus += (8 * wp.siege_concentration) / 100;
                 } else if (rcat == ArmyCategory::cavalry && own_inf >= 3 &&
                            (own_cav * 4 < own_inf || (local_mission == FrontMission::advance && foe_artillery >= 2))) {
-                    composition_bonus += 8;
+                    composition_bonus += (8 * wp.flank_maneuver) / 100;
                 } else if (rcat == ArmyCategory::navy &&
                            (foe_navy_near > 0 || (own_ports >= 2 && own_navy == 0) ||
                             (nation.opening_doctrine == OpeningDoctrine::maritime_flank &&
                              own_navy < std::max(2, own_ports / 3)))) {
-                    composition_bonus += 18;
+                    composition_bonus += (18 * wp.amphibious_projection) / 100;
+                }
+                if (rcat == ArmyCategory::artillery) {
+                    composition_bonus += (wp.siege_concentration - 100) / 8;
+                } else if (rcat == ArmyCategory::cavalry) {
+                    composition_bonus += (wp.flank_maneuver - 100) / 8;
+                } else if (rcat == ArmyCategory::navy) {
+                    composition_bonus += (wp.amphibious_projection - 100) / 6;
+                } else if (rcat == ArmyCategory::infantry && local_mission == FrontMission::defend) {
+                    composition_bonus += (wp.depth_defense - 100) / 8;
                 }
             }
             const int strength_bonus =
                 (cdef.grade * 10) + (cdef.army_type == 6 || cdef.army_type == 11 ? 8 : 0) + composition_bonus;
-            const int mission_bonus = (local_mission == FrontMission::defend && nearby_enemy > 0) ? 14 : 0;
+            const int base_mission_bonus = (local_mission == FrontMission::defend && nearby_enemy > 0) ? 14 : 0;
+            const int mission_bonus = (base_mission_bonus * wp.depth_defense) / 100;
             const int dynamic_bonus =
                 board.dynamic_battlefield && t.construction
                     ? (t.construction->durability < 70 ? -8 : 0) + (t.construction->population < 120 ? -6 : 0)

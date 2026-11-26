@@ -190,9 +190,18 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
             if (!ev.directly_visible) tgt_prio = (tgt_prio * 4) / 5;
             mark_firing_ring(target, tgt_prio);
         }
-        // Hagelbäck & Johansson active naval recon patrol fallback when no station has positive value.
-        if (station_val[source] == 0 && !defs.ai_ablation.active_recon_disabled(country) && belief != nullptr &&
-            std::all_of(station_val.begin(), station_val.end(), [](int v) { return v <= 0; })) {
+        // Hagelbäck & Johansson active naval recon patrol fallback when no station has positive value
+        // (strictly gated on having at least one active war so peacetime fleets do not oscillate A <-> B).
+        bool has_active_war = false;
+        for (const auto& [cid, nat] : board.countries) {
+            (void)nat;
+            if (cid != country && !country_is_defeated(board, cid) && countries_hostile(board, country, cid)) {
+                has_active_war = true;
+                break;
+            }
+        }
+        if (has_active_war && station_val[source] == 0 && !defs.ai_ablation.active_recon_disabled(country) &&
+            belief != nullptr && std::all_of(station_val.begin(), station_val.end(), [](int v) { return v <= 0; })) {
             for (const auto& vc : belief->vanished_contacts) {
                 if (vc.is_sea_domain && vc.map_tile >= 0 && board.tiles[static_cast<std::size_t>(vc.map_tile)].terrain_id == 1) {
                     station_val[static_cast<std::size_t>(vc.map_tile)] =
@@ -200,7 +209,8 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
                 }
             }
             for (const auto& blk : belief->hot_recon_blocks) {
-                if (blk.center_tile >= 0 && board.tiles[static_cast<std::size_t>(blk.center_tile)].terrain_id == 1) {
+                if (blk.center_tile >= 0 && board.tiles[static_cast<std::size_t>(blk.center_tile)].terrain_id == 1 &&
+                    grid.distance(source, blk.center_tile) > 6) {
                     const int rp = 10 + blk.exploration_potential / 2;
                     station_val[static_cast<std::size_t>(blk.center_tile)] =
                         std::max(station_val[static_cast<std::size_t>(blk.center_tile)], rp);
@@ -465,7 +475,7 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
             reachable_destinations = query_movement(position, definitions, source,
                 {active_country, true, -1, vis, MovementVisibilityMode::restrict_to_visible}).destinations;
         }
-        int landing = -1, nearest = 100000;
+        int landing = -1, nearest = position.city_industry ? target_distance : 100000;
         first_steps.clear();
         for (const int id : *reachable_destinations) {
             if (!can_stage_march(position, origin.force_country(), source, id, &random, vis)) continue;
@@ -476,7 +486,8 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
             nearest = distance;
             landing = id;
         }
-        if (field_march && landing >= 0 && nearest >= target_distance) {
+        if (field_march && ((!position.city_industry && landing >= 0 && nearest >= target_distance) ||
+                            (position.city_industry && target_distance <= 8 && landing < 0))) {
             // A sideways march needs an onward landing closer than today's camp.
             // Start a fresh movement search at the stop: fords and embarkation
             // spend a turn even when the next hex is geographically close.

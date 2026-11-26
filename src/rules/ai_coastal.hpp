@@ -7,6 +7,7 @@ namespace ew4::rules {
 struct CoastalAssignment {
     int objective;
     int destination;
+    bool embark_transport = false;
 };
 
 bool targets_hostile_fleet(const CombatSnapshot& board,int country,const FrontOrder& order);

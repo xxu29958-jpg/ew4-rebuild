@@ -1,8 +1,10 @@
 #pragma once
 
 #include "persistence/game_save.hpp"
+#include "rules/ai_allegiance.hpp"
 #include "rules/battle_outcome.hpp"
 #include "rules/theater_diplomacy.hpp"
+#include "rules/unit_turn.hpp"
 #include <algorithm>
 #include <chrono>
 #include <charconv>
@@ -306,6 +308,297 @@ inline void write_checkpoint(const std::filesystem::path& path, const runtime::G
     file.close();
 }
 
+struct CommandTelemetry {
+    int delegated = 0;
+    int sector = -1;
+    std::string unit_cat = "none";
+    std::string tactical_class = "macro";
+    std::string context_flags = "none";
+};
+
+inline std::string sanitize_tsv_field(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    for (char ch : text) {
+        if (ch == '\t' || ch == '\r' || ch == '\n') out.push_back(' ');
+        else out.push_back(ch);
+    }
+    return out;
+}
+
+inline const char* merit_kind_name(rules::MeritEventKind kind) noexcept {
+    switch (kind) {
+    case rules::MeritEventKind::objective_captured: return "objective_captured";
+    case rules::MeritEventKind::city_relieved: return "city_relieved";
+    case rules::MeritEventKind::allied_support: return "allied_support";
+    case rules::MeritEventKind::force_preserved: return "force_preserved";
+    case rules::MeritEventKind::major_victory: return "major_victory";
+    }
+    return "major_victory";
+}
+
+inline const char* army_cat_short(rules::ArmyCategory cat) noexcept {
+    switch (cat) {
+    case rules::ArmyCategory::infantry: return "inf";
+    case rules::ArmyCategory::cavalry: return "cav";
+    case rules::ArmyCategory::artillery: return "art";
+    case rules::ArmyCategory::navy: return "navy";
+    case rules::ArmyCategory::fort: return "fort";
+    }
+    return "none";
+}
+
+// Deterministic, zero-RNG tactical classifier executed on the live pre-settlement board.
+inline CommandTelemetry classify_command_telemetry(const rules::CombatSnapshot& pos,
+                                                   const rules::CombatDefinitions& defs,
+                                                   int country, bool delegated,
+                                                   std::string_view raw_kind,
+                                                   int source, int target, int card) {
+    CommandTelemetry out{};
+    out.delegated = delegated ? 1 : 0;
+    const auto valid_tile = [&](int t) { return t >= 0 && static_cast<std::size_t>(t) < pos.tiles.size(); };
+
+    const rules::CombatUnitSnapshot* src_unit = valid_tile(source) && pos.tiles[static_cast<std::size_t>(source)].unit
+        ? &*pos.tiles[static_cast<std::size_t>(source)].unit
+        : nullptr;
+    const rules::CombatUnitSnapshot* dst_unit = valid_tile(target) && pos.tiles[static_cast<std::size_t>(target)].unit
+        ? &*pos.tiles[static_cast<std::size_t>(target)].unit
+        : nullptr;
+
+    if (src_unit && src_unit->command_sector >= 0) out.sector = src_unit->command_sector;
+    else if (valid_tile(source)) out.sector = rules::site_sector(pos, source);
+    else if (valid_tile(target)) out.sector = rules::site_sector(pos, target);
+
+    rules::ArmyCategory src_cat = rules::ArmyCategory::infantry;
+    if (src_unit) {
+        src_cat = defs.armies.at(src_unit->definition_index).category;
+        out.unit_cat = army_cat_short(src_cat);
+    }
+
+    const bool is_move = (raw_kind == "1" || raw_kind == "move");
+    const bool is_attack = (raw_kind == "3" || raw_kind == "10" || raw_kind == "attack" || raw_kind == "steady_attack");
+    const bool is_card = (raw_kind == "4" || raw_kind == "card");
+    const bool is_repair = (raw_kind == "17" || raw_kind == "repair");
+    const bool is_end = (raw_kind == "end");
+
+    std::vector<std::string> flags;
+    auto add_flag = [&](const char* f) {
+        if (std::find(flags.begin(), flags.end(), f) == flags.end()) flags.emplace_back(f);
+    };
+    auto join_flags = [&]() -> std::string {
+        if (flags.empty()) return "none";
+        std::string s = flags[0];
+        for (std::size_t i = 1; i < flags.size(); ++i) {
+            s.push_back('|');
+            s += flags[i];
+        }
+        return s;
+    };
+
+    auto count_adj_hostiles = [&](int tile_id) {
+        int cnt = 0;
+        if (!valid_tile(tile_id)) return 0;
+        for (int nb : pos.grid.neighbors(tile_id)) {
+            if (!valid_tile(nb)) continue;
+            const auto& nt = pos.tiles[static_cast<std::size_t>(nb)];
+            if (nt.unit && rules::tile_hostile_to(pos, country, nt)) ++cnt;
+        }
+        return cnt;
+    };
+    auto count_adj_friendlies = [&](int tile_id, int exclude_tile = -1) {
+        int cnt = 0;
+        if (!valid_tile(tile_id)) return 0;
+        for (int nb : pos.grid.neighbors(tile_id)) {
+            if (!valid_tile(nb) || nb == exclude_tile) continue;
+            const auto& nt = pos.tiles[static_cast<std::size_t>(nb)];
+            if (nt.unit && nt.force_country() &&
+                (*nt.force_country() == country || rules::countries_allied(pos, country, *nt.force_country()))) {
+                ++cnt;
+            }
+        }
+        return cnt;
+    };
+    auto has_pincer_at = [&](int enemy_tile, int attacker_tile) {
+        if (!valid_tile(enemy_tile)) return false;
+        const auto nbrs = pos.grid.neighbors(enemy_tile);
+        for (int d = 0; d < 6; ++d) {
+            if (nbrs[static_cast<std::size_t>(d)] != attacker_tile) continue;
+            const int opp = nbrs[static_cast<std::size_t>((d + 3) % 6)];
+            if (valid_tile(opp)) {
+                const auto& ot = pos.tiles[static_cast<std::size_t>(opp)];
+                if (ot.unit && ot.force_country() &&
+                    (*ot.force_country() == country || rules::countries_allied(pos, country, *ot.force_country()))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
+    if (is_end) {
+        out.tactical_class = "macro";
+        out.context_flags = "none";
+        return out;
+    }
+
+    if (is_repair) {
+        out.tactical_class = "fortified_defense";
+        out.context_flags = "fortified_target|production";
+        return out;
+    }
+
+    if (is_card) {
+        if (card == 46) {
+            out.tactical_class = "amphibious_landing";
+            out.context_flags = "amphibious|production";
+            return out;
+        }
+        if (card >= 41 && card <= 43) {
+            out.tactical_class = "fortified_defense";
+            out.context_flags = "fortified_target|entrenched|production";
+            return out;
+        }
+        if (defs.cards.contains(card) && defs.cards.at(card).kind == rules::CardKind::fortress) {
+            out.tactical_class = "fortified_defense";
+            out.context_flags = "fortified_target|fortress|production";
+            return out;
+        }
+        out.tactical_class = "macro";
+        out.context_flags = "production";
+        return out;
+    }
+
+    if (is_attack && valid_tile(source) && valid_tile(target)) {
+        const auto& st = pos.tiles[static_cast<std::size_t>(source)];
+        const auto& dt = pos.tiles[static_cast<std::size_t>(target)];
+        const bool dst_fortified =
+            (dt.construction && dt.construction->type != 4) || dt.installation.has_value() ||
+            (dst_unit && defs.armies.at(dst_unit->definition_index).category == rules::ArmyCategory::fort);
+        const bool src_wounded = src_unit &&
+            std::int64_t{src_unit->strength} * 100 <= std::int64_t{src_unit->maximum_strength} * 45;
+        const bool dst_wounded = dst_unit && dst_unit->strength < dst_unit->maximum_strength;
+        const int adj_fr = count_adj_friendlies(target);
+        const bool pincer = has_pincer_at(target, source) || (dst_unit && dst_unit->turns_isolated > 0);
+        const bool amphib_fire =
+            (src_unit && src_unit->transported && src_cat != rules::ArmyCategory::navy && st.terrain_id == 1) ||
+            (src_cat == rules::ArmyCategory::navy && dt.construction && dt.terrain_id != 1);
+        const bool own_city_defense =
+            (st.country == country && (st.construction || st.installation)) &&
+            count_adj_hostiles(source) >= 1;
+
+        add_flag("combat");
+        add_flag("frontline");
+        if (dst_fortified) { add_flag("fortified_target"); add_flag("city_fort"); }
+        if (pincer || adj_fr >= 2) { add_flag("exposed_flank"); add_flag("multi_axis"); }
+        if (src_wounded) { add_flag("adverse_odds"); add_flag("low_hp"); }
+
+        if (amphib_fire) {
+            out.tactical_class = "amphibious_landing";
+            add_flag("amphibious");
+        } else if (dst_fortified &&
+                   (src_cat == rules::ArmyCategory::artillery || src_cat == rules::ArmyCategory::navy ||
+                    (dst_unit && dst_unit->strength >= 40))) {
+            out.tactical_class = "siege_breach";
+            add_flag("siege_target");
+        } else if (pincer || adj_fr >= 2) {
+            out.tactical_class = "encirclement_flank";
+            add_flag("flank");
+        } else if (own_city_defense && src_cat != rules::ArmyCategory::cavalry) {
+            out.tactical_class = "fortified_defense";
+            add_flag("fortified_target");
+        } else if (dst_wounded || raw_kind == "10" || raw_kind == "steady_attack" || adj_fr >= 1) {
+            out.tactical_class = "focus_fire";
+            add_flag("focus_fire");
+        } else if (dst_fortified) {
+            out.tactical_class = "siege_breach";
+            add_flag("siege_target");
+        } else {
+            out.tactical_class = "focus_fire";
+            add_flag("focus_fire");
+        }
+        out.context_flags = join_flags();
+        return out;
+    }
+
+    if (is_move && valid_tile(source) && valid_tile(target)) {
+        if (source == target) {
+            out.tactical_class = "maneuver";
+            out.context_flags = "none";
+            return out;
+        }
+        const auto& st = pos.tiles[static_cast<std::size_t>(source)];
+        const auto& dt = pos.tiles[static_cast<std::size_t>(target)];
+        const int danger_before = count_adj_hostiles(source);
+        const int danger_after = count_adj_hostiles(target);
+        const bool src_wounded = src_unit &&
+            std::int64_t{src_unit->strength} * 100 <= std::int64_t{src_unit->maximum_strength} * 45;
+        const bool hostile_capture = dt.country && rules::countries_hostile(pos, country, *dt.country) &&
+                                     (dt.construction || dt.objective == 1);
+        const bool amphib_move = src_unit && src_cat != rules::ArmyCategory::navy &&
+                                 (st.terrain_id == 1 || dt.terrain_id == 1);
+        const bool own_fort_dest = dt.country == country &&
+                                   ((dt.construction && dt.construction->type != 4) || dt.installation.has_value());
+        const bool dest_supplied = rules::construction_supply(dt, defs) > 0 || dt.installation.has_value();
+
+        // Check if moving into a flanking/pincer position adjacent to an enemy already engaged by a friendly unit.
+        bool flanking_move = false;
+        if (danger_after >= 1) {
+            for (int nb : pos.grid.neighbors(target)) {
+                if (!valid_tile(nb)) continue;
+                const auto& nt = pos.tiles[static_cast<std::size_t>(nb)];
+                if (nt.unit && rules::tile_hostile_to(pos, country, nt)) {
+                    if (has_pincer_at(nb, target) || count_adj_friendlies(nb, source) >= 1) {
+                        flanking_move = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (amphib_move) {
+            out.tactical_class = "amphibious_landing";
+            add_flag("amphibious");
+            if (hostile_capture) add_flag("city_capture");
+            if (danger_after > 0) add_flag("frontline");
+        } else if ((src_wounded || danger_before >= 2) && danger_after < danger_before &&
+                   (danger_before >= 1 || dest_supplied)) {
+            out.tactical_class = "fighting_withdrawal";
+            add_flag("adverse_odds");
+            if (src_wounded) add_flag("low_hp");
+            if (danger_before >= 2) add_flag("under_pressure");
+            add_flag("withdrawal");
+        } else if (hostile_capture) {
+            out.tactical_class = dt.construction && dt.construction->type != 4 ? "siege_breach" : "maneuver";
+            add_flag("city_capture");
+            add_flag("frontline");
+            if (dt.construction && dt.construction->type != 4) add_flag("fortified_target");
+        } else if (flanking_move) {
+            out.tactical_class = "encirclement_flank";
+            add_flag("exposed_flank");
+            add_flag("multi_axis");
+            add_flag("frontline");
+        } else if (own_fort_dest && (danger_after >= 1 || danger_before >= 1)) {
+            out.tactical_class = "fortified_defense";
+            add_flag("fortified_target");
+            add_flag("frontline");
+        } else if ((src_cat == rules::ArmyCategory::cavalry || src_cat == rules::ArmyCategory::navy) &&
+                   danger_before == 0 && danger_after == 0) {
+            out.tactical_class = "recon_probe";
+            add_flag("recon");
+        } else {
+            out.tactical_class = "maneuver";
+            if (danger_after > 0 || danger_before > 0) add_flag("frontline");
+            else add_flag("march");
+        }
+        out.context_flags = join_flags();
+        return out;
+    }
+
+    out.tactical_class = "macro";
+    out.context_flags = "production";
+    return out;
+}
+
 // Measurements observe committed game state; their clocks and files never feed the AI.
 class DuelRecord {
 public:
@@ -328,7 +621,9 @@ public:
         open(theater_, "theater-metrics.tsv");
         theater_ << "round\tseat\tcountry\tdoctrine\tdirective_count\tassigned_reserves\tsupport_sector"
                  << "\tsupport_money\tsupport_industry\tisolated_units\tdisrupted_cities\thonors_count"
-                 << "\tdiplomatic_events\thegemony_controlled\thegemony_total\thegemony_hold\n";
+                 << "\tdiplomatic_events\thegemony_controlled\thegemony_total\thegemony_hold"
+                 << "\tplayer_sector_units\tdelegated_units\tmerit_entries\tactive_wars"
+                 << "\tadv_directives\tdef_directives\tcoastal_ops_active\tcross_theater_reserves\taid_given_total\n";
         std::ofstream meta;
         open(meta, "experiment.tsv");
         meta << "scenario\tseat\tseed\tplayer_policy\tenemy_policy\tdomination\tsteady\tobservation_rounds\tcontent\ttuning\n"
@@ -341,12 +636,15 @@ public:
         }
         rows_ << "round\tseat\tcountry\tgold\tindustry\tfood\ttiles\tcities\tports\tunits\tships"
                  "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\tunits_created\tunits_removed\tdefeated\treserve_city\treserve_unit\treserve_tile\texpedition_transport\ttransport_tile\texpedition_ship\tship_tile\n";
-        commands_ << "step\tround\tseat\tkind\tsource\ttarget\tcard\toffer\n";
+        commands_ << "step\tround\tseat\tkind\tsource\ttarget\tcard\toffer\tdelegated\tsector\tunit_cat\ttactical_class\tcontext_flags\n";
         timing_ << "round\tplanning_ticks\tplanning_p95_us\tsettlements\tsettle_p95_us\telapsed_ms\n";
     }
-    void command(int step, int round, int seat, const std::string& kind, int source, int target, int card, int offer) {
+    void command(int step, int round, int seat, const std::string& kind, int source, int target, int card, int offer,
+                 const CommandTelemetry& tele = {}) {
         commands_ << step << '\t' << round << '\t' << seat << '\t' << kind << '\t' << source << '\t'
-                  << target << '\t' << card << '\t' << offer << '\n';
+                  << target << '\t' << card << '\t' << offer << '\t'
+                  << tele.delegated << '\t' << tele.sector << '\t' << tele.unit_cat << '\t'
+                  << tele.tactical_class << '\t' << tele.context_flags << '\n';
     }
     void country_boundary(int round, int country, int step) {
         if (round==timed_round_ && country==timed_country_) return;
@@ -424,8 +722,16 @@ public:
             if (t.unit->turns_isolated > 0) ++fs.isolated;
             fs.unit_flags += rules::battle_objective_markers(t).unit;
             fs.tiles.push_back(tile);
-            if (t.unit->identity != 0) fs.unit_ids.insert(t.unit->identity);
-            else ++fs.unidentifiable;
+            if (t.unit->identity != 0) {
+                fs.unit_ids.insert(t.unit->identity);
+                auto& lin = unit_lineage_[t.unit->identity];
+                lin.country = *owner;
+                lin.army_type = defs.armies.at(t.unit->definition_index).type;
+                lin.battles_fought = std::max(lin.battles_fought, static_cast<int>(t.unit->battles_fought));
+                lin.cities_captured = std::max(lin.cities_captured, static_cast<int>(t.unit->cities_captured));
+            } else {
+                ++fs.unidentifiable;
+            }
         }
         for (const auto& [id, country] : p.countries) {
             const auto& order = id == seat_ && advisor_order ? *advisor_order : country.front;
@@ -496,16 +802,50 @@ public:
                   << order.reserve_unit << '\t' << reserve_tile << '\t' << order.expedition_transport
                   << '\t' << transport_tile << '\t' << order.expedition_ship << '\t' << ship_tile << '\n';
             int assigned_reserves = 0;
+            int adv_directives = 0;
+            int def_directives = 0;
+            int cross_theater_reserves = 0;
+            int coastal_ops_active = (order.expedition_ship != 0 || order.expedition_transport != 0) ? 1 : 0;
             for (const auto& [sec_id, dir] : country.theater_directives) {
-                (void)sec_id;
                 assigned_reserves += static_cast<int>(dir.assigned_reserves.size());
+                if (dir.mission == rules::FrontMission::advance) ++adv_directives;
+                else if (dir.mission == rules::FrontMission::defend) ++def_directives;
+                for (const auto res_uid : dir.assigned_reserves) {
+                    if (const auto dep_it = dir.reserve_departures.find(res_uid);
+                        dep_it != dir.reserve_departures.end() &&
+                        rules::site_sector(p, dep_it->second) != sec_id) {
+                        ++cross_theater_reserves;
+                    }
+                }
+            }
+            int player_sector_units = 0;
+            if (p.player_sector >= 0 && !country.ai_controlled) {
+                for (int tile : fs.tiles) {
+                    const auto& u = *p.tiles[static_cast<std::size_t>(tile)].unit;
+                    const int usec = u.command_sector >= 0 ? u.command_sector : rules::site_sector(p, tile);
+                    if (usec == p.player_sector) ++player_sector_units;
+                }
+            }
+            const int delegated_units = std::max(0, units - player_sector_units);
+            const int merit_entries = static_cast<int>(std::count_if(
+                p.merit_ledger.begin(), p.merit_ledger.end(),
+                [&](const auto& m) { return m.country == id; }));
+            int active_wars = 0;
+            for (const auto& [oid, onat] : p.countries) {
+                (void)onat;
+                if (oid != id && !rules::country_is_defeated(p, oid) && rules::countries_hostile(p, id, oid)) {
+                    ++active_wars;
+                }
             }
             const int honors_count = static_cast<int>(std::count_if(
                 p.national_honors.begin(), p.national_honors.end(),
                 [&](const auto& h) { return h.country == id; }));
-            const int dip_events = static_cast<int>(std::count_if(
-                p.diplomatic_events.begin(), p.diplomatic_events.end(),
-                [&](const auto& e) { return e.actor_a == id || e.actor_b == id; }));
+            int dip_events = 0;
+            int aid_given_total = 0;
+            for (const auto& e : p.diplomatic_events) {
+                if (e.actor_a == id || e.actor_b == id) ++dip_events;
+                if (e.actor_a == id) aid_given_total += e.aid_transferred.money + e.aid_transferred.industry;
+            }
             const int heg_ctrl = id == seat_ ? hegemony.controlled : 0;
             const int heg_tot = id == seat_ ? hegemony.total : 0;
             const int heg_hold = id == seat_ ? hegemony.hold_current : 0;
@@ -515,7 +855,10 @@ public:
                      << country.support_sector << '\t' << country.support_grant.money << '\t'
                      << country.support_grant.industry << '\t' << isolated_units << '\t' << disrupted_cities << '\t'
                      << honors_count << '\t' << dip_events << '\t' << heg_ctrl << '\t' << heg_tot << '\t'
-                     << heg_hold << '\n';
+                     << heg_hold << '\t' << player_sector_units << '\t' << delegated_units << '\t'
+                     << merit_entries << '\t' << active_wars << '\t' << adv_directives << '\t'
+                     << def_directives << '\t' << coastal_ops_active << '\t' << cross_theater_reserves << '\t'
+                     << aid_given_total << '\n';
         }
         created_.clear();
         gains_.clear();
@@ -536,7 +879,78 @@ public:
     void checkpoint(const runtime::GameState& game, const rules::CombatDefinitions& defs, const char* filename) {
         write_checkpoint(directory_/filename,game,defs);
     }
-    void complete(int steps) {
+    void complete(int steps, const runtime::GameState* game = nullptr,
+                  const rules::CombatDefinitions* defs = nullptr) {
+        if (game) {
+            const auto& p = game->position;
+            if (defs) {
+                for (const auto& t : p.tiles) {
+                    if (!t.unit || t.unit->identity == 0) continue;
+                    const auto owner = t.force_country();
+                    if (!owner) continue;
+                    auto& lin = unit_lineage_[t.unit->identity];
+                    lin.country = *owner;
+                    lin.army_type = defs->armies.at(t.unit->definition_index).type;
+                    lin.battles_fought = std::max(lin.battles_fought, static_cast<int>(t.unit->battles_fought));
+                    lin.cities_captured = std::max(lin.cities_captured, static_cast<int>(t.unit->cities_captured));
+                }
+            }
+            {
+                std::ofstream merit_out;
+                open(merit_out, "merit-ledger.tsv");
+                merit_out << "round\tcountry\tcommander_id\tunit_identity\tkind\ttarget_tile\tmerit_points"
+                          << "\tfact_key\tsector\topponent_country\tcausal_parent_index\n";
+                for (const auto& m : p.merit_ledger) {
+                    merit_out << m.round << '\t' << m.country << '\t' << m.commander_id << '\t'
+                              << m.unit_identity << '\t' << merit_kind_name(m.kind) << '\t'
+                              << m.target_tile << '\t' << m.merit_points << '\t'
+                              << sanitize_tsv_field(m.fact_key) << '\t' << m.sector << '\t'
+                              << m.opponent_country << '\t' << m.causal_parent_index << '\n';
+                }
+            }
+            {
+                std::ofstream honors_out;
+                open(honors_out, "honors.tsv");
+                honors_out << "round\tcountry\tcountry_name\tcommander_id\taward_id\ttitle\tprovenance"
+                           << "\tsource_note\tfact_summary\tsource_merit_indices\n";
+                for (const auto& h : p.national_honors) {
+                    const std::string cname = p.countries.contains(h.country) ? p.countries.at(h.country).name : "";
+                    std::string idx_str;
+                    for (std::size_t i = 0; i < h.source_merit_indices.size(); ++i) {
+                        if (i > 0) idx_str.push_back(',');
+                        idx_str += std::to_string(h.source_merit_indices[i]);
+                    }
+                    if (idx_str.empty()) idx_str = "none";
+                    honors_out << h.round_awarded << '\t' << h.country << '\t' << sanitize_tsv_field(cname) << '\t'
+                               << h.commander_id << '\t' << sanitize_tsv_field(h.award_id) << '\t'
+                               << sanitize_tsv_field(h.title) << '\t'
+                               << (h.provenance == rules::HonorProvenance::historical ? "historical" : "game_original") << '\t'
+                               << sanitize_tsv_field(h.source_note) << '\t'
+                               << sanitize_tsv_field(h.fact_summary) << '\t' << idx_str << '\n';
+                }
+            }
+            {
+                std::ofstream dip_out;
+                open(dip_out, "diplomacy-events.tsv");
+                dip_out << "round\tactor_a\tactor_b\told_status\tnew_status\taid_money\taid_industry\treason\n";
+                for (const auto& e : p.diplomatic_events) {
+                    dip_out << e.round << '\t' << e.actor_a << '\t' << e.actor_b << '\t'
+                            << rules::diplomatic_status_name(e.old_status) << '\t'
+                            << rules::diplomatic_status_name(e.new_status) << '\t'
+                            << e.aid_transferred.money << '\t' << e.aid_transferred.industry << '\t'
+                            << sanitize_tsv_field(e.reason) << '\n';
+                }
+            }
+            {
+                std::ofstream lin_out;
+                open(lin_out, "unit-lineage.tsv");
+                lin_out << "unit_identity\tcountry\tarmy_type\tbattles_fought\tcities_captured\n";
+                for (const auto& [uid, row] : unit_lineage_) {
+                    lin_out << uid << '\t' << row.country << '\t' << row.army_type << '\t'
+                            << row.battles_fought << '\t' << row.cities_captured << '\n';
+                }
+            }
+        }
         std::ofstream file;
         open(file,"steps.txt");
         file << steps << '\n';
@@ -547,6 +961,12 @@ public:
         file << reason << '\n';
     }
 private:
+    struct UnitLineageRow {
+        int country = -1;
+        int army_type = -1;
+        int battles_fought = 0;
+        int cities_captured = 0;
+    };
     void open(std::ofstream& stream, const char* filename) {
         stream.exceptions(std::ios::failbit | std::ios::badbit);
         stream.open(directory_/filename);
@@ -565,6 +985,7 @@ private:
     std::vector<int> city_tiles_, city_owner_, held_since_;
     std::map<int,int> gains_, losses_, created_, unit_count_;
     std::map<int,std::set<std::uint64_t>> prev_unit_ids_;
+    std::map<std::uint64_t, UnitLineageRow> unit_lineage_;
     std::vector<long long> planning_, settlements_;
     Clock::time_point round_start_ = Clock::now();
 };

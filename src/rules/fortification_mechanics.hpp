@@ -22,7 +22,8 @@ float fortification_defense_reduction(const CombatSnapshot& position, const Comb
 
 // Damage multiplier applied to enemy melee assault into intact/damaged trench works.
 float fortification_assault_multiplier(const CombatSnapshot& position, int from_tile, int to_tile,
-                                       ArmyCategory attacker_category);
+                                       ArmyCategory attacker_category,
+                                       const TileRelocation* reloc = nullptr);
 
 // Extra movement cost imposed on hostile land units entering defended fortification hexes.
 int fortification_movement_penalty(const CombatSnapshot& position, int destination_tile, int moving_country,

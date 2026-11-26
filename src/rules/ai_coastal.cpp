@@ -1,6 +1,7 @@
 #include "rules/ai_coastal.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_garrison.hpp"
+#include "rules/card_action.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/theater_joint_tree.hpp"
 
@@ -31,12 +32,13 @@ int landing_objective(const CombatSnapshot& board, int country, int convoy, cons
             const int id = y*width+x;
             const auto& site = board.tiles[id];
             const bool valid_type = site.construction &&
-                (board.city_industry ? (site.construction->type >= 0 && site.construction->type <= 2)
+                (board.city_industry ? (site.construction->type >= 0 && site.construction->type <= 3)
                                      : (site.construction->type == 0));
             const bool hostile_site = is_tile_directly_visible(board, visible, id)
                                           ? tile_hostile_to(board, country, site)
                                           : (site.country && countries_hostile(board, country, *site.country));
-            if (!site.active || !valid_type || !hostile_site || !has_coast(board,id)) continue;
+            const bool coastal_site = site.terrain_id == 1 || has_coast(board, id);
+            if (!site.active || !valid_type || !hostile_site || !coastal_site) continue;
             const int distance = board.grid.distance(convoy,id);
             if (distance > radius) continue;
             const int city_pref = (board.city_industry && site.construction->type == 0) ? 6 : 0;
@@ -84,16 +86,71 @@ void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinit
         vis = local_vis;
     }
     const auto& objective = board.tiles[next.target];
-    const bool sea_target = objective.terrain_id == 1;
+    const bool sea_fleet_target = objective.terrain_id == 1 && !objective.construction;
+    const bool coastal_site_target = objective.terrain_id == 1 ? objective.construction.has_value()
+                                                               : has_coast(board, next.target);
     const bool continuing = previous.target == next.target && (previous.expedition_transport || previous.expedition_ship);
     const int min_approach = board.city_industry ? 10 : 22;
-    if (sea_target) {
+    if (sea_fleet_target) {
         if (!targets_hostile_fleet(board, defs, country, next, vis, belief)) return;
-    } else if ((next.approach <= min_approach && !continuing) || !has_coast(board,next.target)) {
+    } else if (!coastal_site_target) {
         return;
+    } else if (next.approach <= min_approach && !continuing) {
+        bool separated_by_sea = false;
+        if (board.city_industry) {
+            if (objective.terrain_id == 1) {
+                separated_by_sea = true;
+            } else {
+                // Bounded dry-land BFS from `next.target`: if no healthy mobile friendly land unit
+                // exists on the same landmass within `min_approach`, a sea crossing is required.
+                std::vector<std::uint8_t> visited(board.tiles.size(), 0);
+                std::queue<std::pair<int, int>> q;
+                visited[static_cast<std::size_t>(next.target)] = 1;
+                q.emplace(next.target, 0);
+                bool found_land_unit = false;
+                int expanded = 0;
+                while (!q.empty() && expanded < 256 && !found_land_unit) {
+                    const auto [cur, dist] = q.front();
+                    q.pop();
+                    ++expanded;
+                    const auto& cell = board.tiles[static_cast<std::size_t>(cur)];
+                    if (is_tile_directly_visible(board, vis, cur) && cell.unit && cell.force_country() == country) {
+                        const auto cat = defs.armies.at(cell.unit->definition_index).category;
+                        if (cat != ArmyCategory::navy && cat != ArmyCategory::fort &&
+                            cell.unit->morale != -3 &&
+                            std::int64_t{cell.unit->strength} * 2 >= cell.unit->maximum_strength) {
+                            found_land_unit = true;
+                            break;
+                        }
+                    }
+                    if (dist >= min_approach) continue;
+                    for (int nb : board.grid.neighbors(cur)) {
+                        if (nb < 0 || visited[static_cast<std::size_t>(nb)]) continue;
+                        const auto& nt = board.tiles[static_cast<std::size_t>(nb)];
+                        if (!nt.active || nt.terrain_id == 1) continue;
+                        visited[static_cast<std::size_t>(nb)] = 1;
+                        q.emplace(nb, dist + 1);
+                    }
+                }
+                separated_by_sea = !found_land_unit;
+            }
+        }
+        if (!separated_by_sea) return;
     }
     const auto& nation = board.countries.at(country);
     const bool protect_human_sector = board.city_industry && !nation.ai_controlled && board.player_sector >= 0;
+    const MovementQuery coast_query{country, true, -1, vis, MovementVisibilityMode::fog_mask_units};
+    auto has_traversable_sea = [&](int tid, ArmyCategory cat) {
+        const auto nbrs = board.grid.neighbors(tid);
+        for (int edge = 0; edge < 6; ++edge) {
+            const int nb = nbrs[static_cast<std::size_t>(edge)];
+            if (nb < 0 || !board.tiles[static_cast<std::size_t>(nb)].active ||
+                board.tiles[static_cast<std::size_t>(nb)].terrain_id != 1) continue;
+            const int rev = (edge + 3) % 6;
+            if (movement_entry_cost(board, defs, nb, rev, cat, true, false, coast_query) >= 0) return true;
+        }
+        return false;
+    };
     int ship_cost = std::numeric_limits<int>::max(), transport_cost = ship_cost;
     for (int id : formation_tiles(board, country)) {
         const auto& site = board.tiles[id];
@@ -105,11 +162,17 @@ void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinit
         }
         const auto category = defs.armies.at(unit.definition_index).category;
         const bool ship = category == ArmyCategory::navy;
-        if ((!ship && (sea_target || !unit.transported)) || category == ArmyCategory::fort || unit.identity == 0 ||
+        const bool embarkable_land =
+            !ship && !sea_fleet_target && !unit.transported &&
+            (category == ArmyCategory::infantry || category == ArmyCategory::cavalry) &&
+            (nation.transport_technology > 0 || has_traversable_sea(id, category));
+        if ((!ship && (sea_fleet_target || (!unit.transported && !embarkable_land))) ||
+            category == ArmyCategory::fort || unit.identity == 0 ||
             unit.identity == next.reserve_unit || unit.morale == -3 || std::int64_t{unit.strength}*2 < unit.maximum_strength ||
             reserve_ai_garrison(board, defs, id, true, vis)) continue;
         int cost = 3 * board.grid.distance(id,next.target);
         if (!ship && site.terrain_id != 1) cost += 4;
+        if (!ship && !unit.transported) cost += 6;
         if (continuing && unit.identity == (ship ? previous.expedition_ship : previous.expedition_transport)) cost -= 24;
         int& best = ship ? ship_cost : transport_cost;
         if (cost >= best) continue;
@@ -127,10 +190,10 @@ std::optional<CoastalAssignment> coastal_assignment(
     const auto& unit = *origin.unit;
     const auto& army = defs.armies.at(unit.definition_index);
     const bool ship = army.category == ArmyCategory::navy;
-    if (!ship && (!unit.transported || army.category == ArmyCategory::fort)) return {};
+    const bool expedition = unit.identity && unit.identity == (ship ? front.expedition_ship : front.expedition_transport);
+    if (!ship && ((!unit.transported && !expedition) || army.category == ArmyCategory::fort)) return {};
     if (front.mission != FrontMission::advance && board.grid.distance(source,front.target) <= 12) return {};
     const auto& nation = board.countries.at(country);
-    const bool expedition = unit.identity && unit.identity == (ship ? front.expedition_ship : front.expedition_transport);
     int target = front.target;
     std::vector<std::uint8_t> local_vis;
     std::span<const std::uint8_t> vis = visible;
@@ -187,7 +250,9 @@ std::optional<CoastalAssignment> coastal_assignment(
         return id == target;
     };
     if (on_station(source)) return CoastalAssignment{target,source};
-    if (landings.size() <= 1) {
+    const bool may_embark_here = !ship && !unit.transported && expedition && defs.cards.contains(46) &&
+                                 can_play_card(board, defs, country, 46, source);
+    if (landings.size() <= 1 && !may_embark_here) {
         // The transport can still fire after spending its move. Keep its
         // landing objective available when evaluating that remaining order.
         if (!ship && unit.transported && origin.terrain_id == 1)
@@ -221,8 +286,23 @@ std::optional<CoastalAssignment> coastal_assignment(
             }
             ring = std::move(next);
         }
+        // Fallback for island ports / defended coastal chokepoints with no vacant adjacent dry-land hex:
+        // stage embarked/expedition land units on vacant adjacent sea tiles ready to capture once escort clears target!
+        if (frontier.empty() && !ship && occupied) {
+            if (origin.terrain_id == 1 && board.grid.distance(source, target) == 1) {
+                return CoastalAssignment{target, source};
+            }
+            for (int n : board.grid.neighbors(target)) {
+                if (n < 0 || distance[n] >= 0 || !board.tiles[n].active || board.tiles[n].terrain_id != 1) continue;
+                const bool seen_unit = is_tile_directly_visible(board, vis, n) && board.tiles[n].unit.has_value();
+                if (seen_unit) continue;
+                distance[n] = 0;
+                frontier.push(n);
+            }
+        }
     }
     const MovementQuery movement{country, true, -1, vis, MovementVisibilityMode::fog_mask_units};
+    const bool bfs_transported = unit.transported || (!ship && expedition);
     while (!frontier.empty() && distance[source] < 0) {
         const int here = frontier.front();
         frontier.pop();
@@ -237,7 +317,7 @@ std::optional<CoastalAssignment> coastal_assignment(
                 (!expedition || (uses_theater_diplomacy(board)
                     ? (!board.tiles[next].force_country() || !countries_allied(board, country, *board.tiles[next].force_country()))
                     : group_of(board,board.tiles[next]) != nation.relationship_group))) continue;
-            if (movement_entry_cost(board,defs,here,edge,army.category,unit.transported,false,movement) < 0) continue;
+            if (movement_entry_cost(board,defs,here,edge,army.category,bfs_transported,false,movement) < 0) continue;
             distance[next] = distance[here]+1;
             frontier.push(next);
         }
@@ -248,7 +328,21 @@ std::optional<CoastalAssignment> coastal_assignment(
         if (distance[tile] < 0 || distance[tile] >= distance[waypoint]) continue;
         waypoint = tile;
     }
-    if (waypoint == source) return {};
+    if (waypoint == source) {
+        // Coastal land unit assigned to an overseas expedition is on the embarkation beach:
+        // signal Card 46 embarkation if stepping onto an adjacent sea hex advances toward `target`.
+        if (!ship && !unit.transported && expedition && defs.cards.contains(46) &&
+            can_play_card(board, defs, country, 46, source)) {
+            for (int nb : board.grid.neighbors(source)) {
+                if (nb >= 0 && board.tiles[static_cast<std::size_t>(nb)].active &&
+                    board.tiles[static_cast<std::size_t>(nb)].terrain_id == 1 &&
+                    distance[nb] >= 0 && distance[nb] < distance[source]) {
+                    return CoastalAssignment{target, source, true};
+                }
+            }
+        }
+        return {};
+    }
     return CoastalAssignment{target,waypoint};
 }
 } // namespace ew4::rules

@@ -280,6 +280,14 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
         if (computer_turn(game.position, game.turn.current_country)) {
             const auto start = tools::DuelRecord::Clock::now();
             const bool planning = !game.ai.submitted;
+            std::optional<tools::CommandTelemetry> pre_tele;
+            if (record && game.ai.submitted) {
+                const auto& pending = *game.ai.submitted;
+                pre_tele = tools::classify_command_telemetry(
+                    game.position, catalog.definitions, pending.country, true,
+                    std::to_string(static_cast<int>(pending.kind)),
+                    pending.source, pending.target, pending.card);
+            }
             const auto tick = runtime::advance_computer_play(game, catalog.definitions,
                 current.relationship_group == friendly_group ? human_policy : opposition);
             if (record) {
@@ -288,14 +296,24 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
                     const auto& c = tick.action->command;
                     if (c.kind == AiCommandKind::move || c.kind == AiCommandKind::attack || c.kind == AiCommandKind::steady_attack)
                         record->observe_cities(game,steps);
+                    const auto tele = pre_tele
+                        ? *pre_tele
+                        : tools::classify_command_telemetry(
+                              game.position, catalog.definitions, c.country, true,
+                              std::to_string(static_cast<int>(c.kind)), c.source, c.target, c.card);
                     record->command(steps,game.battle.round,c.country,std::to_string(static_cast<int>(c.kind)),
-                                    c.source,c.target,c.card,c.offer);
+                                    c.source,c.target,c.card,c.offer,tele);
                 }
             }
         } else {
             const auto action = advise(game, catalog.definitions, ignored, &advisor, human_policy, &advisor_order);
-            if (record) record->command(steps,game.battle.round,game.turn.current_country,action.kind,
-                                        action.source,action.target,action.card,action.offer);
+            if (record) {
+                const auto tele = tools::classify_command_telemetry(
+                    game.position, catalog.definitions, game.turn.current_country, false,
+                    action.kind, action.source, action.target, action.card);
+                record->command(steps,game.battle.round,game.turn.current_country,action.kind,
+                                action.source,action.target,action.card,action.offer,tele);
+            }
             apply(game, catalog.definitions, action);
             if (record && (action.kind == "move" || action.kind == "attack")) record->observe_cities(game,steps);
             if (action.kind == "end") ignored.clear();
@@ -322,7 +340,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
         record->finish_round(observed_round);
         record->snapshot(game,catalog.definitions,&advisor_order);
         record->checkpoint(game,catalog.definitions,"final.ew4save");
-        record->complete(steps);
+        record->complete(steps, &game, &catalog.definitions);
     }
     std::cout << "{\"player_won\":" << (game.battle.player_won ? (*game.battle.player_won ? "true" : "false") : "null")
               << ",\"round\":" << game.battle.round << ",\"steps\":" << steps << "}\n";
@@ -1106,6 +1124,271 @@ int main(int argc, char **argv) {
                     << (lanch_chosen ? 1 : 0) << '\t'
                     << (cal_eval.chosen_candidate_id == cand.id ? 1 : 0) << '\t'
                     << cd << '\t' << kd << '\t' << osd << '\t' << fsl << '\t' << iso1 << '\t' << utility << '\n';
+            }
+            return 0;
+        }
+        if (mode == "counterfactual-agency") {
+            require(argc == 7, "counterfactual-agency ASSETS SAVED-GAME COUNTRY HORIZON OUTPUT-TSV");
+            auto fork_state = persistence::decode_game_save(tools::read_file(argv[3]), text(assets / "content-id.txt"),
+                                                            catalog.definitions)
+                                  .state;
+            const int target_country = std::stoi(argv[4]);
+            const int horizon = std::stoi(argv[5]);
+            require(fork_state.position.countries.contains(target_country) && horizon >= 1 && horizon <= 25,
+                    "Invalid country or counterfactual agency horizon");
+            PlatformRandom adv_rng(1805u);
+            FrontOrder adv_order;
+            std::set<int> adv_ignored;
+            for (int pre_steps = 0;
+                 !fork_state.battle.player_won &&
+                 (fork_state.turn.current_country != target_country || fork_state.turn.prompt != TurnPrompt::none);
+                 ++pre_steps) {
+                require(pre_steps < 200000, "Could not advance save to target country's turn");
+                if (fork_state.turn.prompt != TurnPrompt::none) {
+                    acknowledge_turn_prompt(fork_state.position, catalog.definitions, fork_state.battle, fork_state.turn,
+                                            fork_state.battle_random);
+                } else if (runtime::present_country_elimination(fork_state)) {
+                    continue;
+                } else if (computer_turn(fork_state.position, fork_state.turn.current_country)) {
+                    (void)runtime::advance_computer_play(fork_state, catalog.definitions, AiPolicy::enhanced);
+                } else {
+                    const auto act = advise(fork_state, catalog.definitions, adv_ignored, &adv_rng, AiPolicy::enhanced, &adv_order);
+                    apply(fork_state, catalog.definitions, act);
+                    if (act.kind == "end") adv_ignored.clear();
+                }
+            }
+            const int start_round = fork_state.battle.round;
+            const std::string decision_id = "c" + std::to_string(target_country) + "_r" + std::to_string(start_round);
+
+            std::set<int> initial_allies;
+            std::set<int> initial_foes;
+            for (const auto& [cid, nat_entry] : fork_state.position.countries) {
+                (void)nat_entry;
+                if (cid == target_country) continue;
+                if (countries_allied(fork_state.position, target_country, cid)) initial_allies.insert(cid);
+                else if (countries_hostile(fork_state.position, target_country, cid)) initial_foes.insert(cid);
+            }
+
+            struct AgencySnapshot {
+                int cities = 0;
+                int strength = 0;
+                double econ = 0.0;
+                int ally_cities = 0;
+                int foe_strength = 0;
+                int aid_given = 0;
+                int city_levels = 0;
+                int reform_levels = 0;
+                std::set<int> owned_cities;
+                std::set<int> front_tiles;
+            };
+            auto measure_agency = [&](const CombatSnapshot& pos) -> AgencySnapshot {
+                AgencySnapshot a{};
+                for (const auto& [cid, nat] : pos.countries) {
+                    const bool is_self = (cid == target_country);
+                    const bool is_ally = initial_allies.contains(cid);
+                    const bool is_foe = initial_foes.contains(cid);
+                    if (is_self) {
+                        a.econ = static_cast<double>(nat.resources.money) +
+                                 static_cast<double>(nat.resources.industry) +
+                                 0.5 * static_cast<double>(nat.resources.food);
+                        for (auto r : nat.reforms) a.reform_levels += static_cast<int>(r);
+                        for (const auto& [sec, dir] : nat.theater_directives) {
+                            (void)sec;
+                            if (dir.target >= 0) a.front_tiles.insert(dir.target);
+                        }
+                        if (nat.front.target >= 0) a.front_tiles.insert(nat.front.target);
+                    }
+                    if (!is_self && !is_ally && !is_foe) continue;
+                    for (int tid : territory_and_posts(pos, cid)) {
+                        const auto& cell = pos.tiles[static_cast<std::size_t>(tid)];
+                        if (cell.country == cid && cell.construction && cell.construction->type != 4) {
+                            if (is_self) {
+                                ++a.cities;
+                                a.city_levels += cell.construction->level;
+                                a.owned_cities.insert(tid);
+                            } else if (is_ally) {
+                                ++a.ally_cities;
+                            }
+                        }
+                        if (cell.unit && cell.force_country() == cid) {
+                            if (is_self) {
+                                a.strength += cell.unit->strength;
+                                a.front_tiles.insert(tid);
+                            } else if (is_foe) {
+                                a.foe_strength += cell.unit->strength;
+                            }
+                        }
+                    }
+                }
+                for (const auto& e : pos.diplomatic_events) {
+                    if (e.actor_a == target_country) {
+                        a.aid_given += e.aid_transferred.money + e.aid_transferred.industry;
+                    }
+                }
+                return a;
+            };
+
+            const AgencySnapshot base = measure_agency(fork_state.position);
+
+            struct AgencyBranch {
+                const char* option;
+                OpeningDoctrine doctrine;
+                DoctrineWeightProfile weights;
+            };
+            const std::array<AgencyBranch, 4> branches{{
+                {"offensive_push", OpeningDoctrine::continental_push,
+                 DoctrineWeightProfile{165, 65, 145, 95, 75, 80, 65, 140}},
+                {"defensive_withdrawal", OpeningDoctrine::defensive_depth,
+                 DoctrineWeightProfile{60, 175, 85, 75, 100, 125, 165, 80}},
+                {"economic_development", OpeningDoctrine::balanced,
+                 DoctrineWeightProfile{80, 120, 85, 85, 105, 195, 130, 85}},
+                {"coalition_aid_or_diplomacy", OpeningDoctrine::coalition_support,
+                 DoctrineWeightProfile{85, 115, 90, 100, 195, 115, 115, 95}},
+            }};
+
+            auto join_int_set = [](const std::set<int>& s) -> std::string {
+                if (s.empty()) return "none";
+                std::string out;
+                bool first = true;
+                for (int v : s) {
+                    if (!first) out.push_back(',');
+                    first = false;
+                    out += std::to_string(v);
+                }
+                return out;
+            };
+
+            const fs::path out_path(argv[6]);
+            if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
+            std::ofstream out(out_path);
+            require(bool(out), "Cannot open counterfactual-agency output");
+            out << "decision_id\tcountry\tstart_round\thorizon\toption\tcities_delta\tfront_shift"
+                << "\tstrength_delta\tecon_delta\towned_cities\tfront_tiles\tfinal_cities\tfinal_strength"
+                << "\tecon_score\taxis_territory\taxis_force\taxis_economy\taxis_coalition\n";
+
+            for (const auto& br : branches) {
+                auto sim = fork_state;
+                auto branch_defs = catalog.definitions;
+                auto& ov = branch_defs.ai_ablation.seat_style_overrides[target_country];
+                ov.forced_doctrine = br.doctrine;
+                ov.weights = br.weights;
+                ov.lock_profile = true;
+                sim.position.countries.at(target_country).opening_doctrine = br.doctrine;
+
+                // Apply an immediate legal strategic opening move matching each human branch before rollout.
+                if (std::string_view(br.option) == "economic_development") {
+                    // Legal immediate domestic reform or city upgrade in commanded sector if affordable.
+                    const auto& nat = sim.position.countries.at(target_country);
+                    bool invested = false;
+                    for (int tid : nat.territory_order) {
+                        const auto& cell = sim.position.tiles[static_cast<std::size_t>(tid)];
+                        if (!cell.construction || cell.construction->type != 0 || cell.fire > 0) continue;
+                        if (sim.position.player_sector >= 0 && !commands_site(sim.position, target_country, tid)) continue;
+                        for (auto tr : {ReformTrack::admin_mob, ReformTrack::ordnance_fort, ReformTrack::army_org}) {
+                            if (can_develop(sim.position, target_country, tid, tr)) {
+                                if (develop_country(sim.position, target_country, tid, tr)) {
+                                    invested = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (invested) break;
+                        if (branch_defs.cards.contains(44) &&
+                            can_play_card(sim.position, branch_defs, target_country, 44, tid)) {
+                            (void)execute_card_purchase(sim.position, branch_defs, target_country, 44, tid);
+                            break;
+                        }
+                    }
+                } else if (std::string_view(br.option) == "coalition_aid_or_diplomacy") {
+                    // Legal immediate coalition subsidy to the most pressured allied partner (or access alignment).
+                    int best_ally = -1;
+                    int lowest_money = std::numeric_limits<int>::max();
+                    for (const auto& [oid, onat] : sim.position.countries) {
+                        if (oid == target_country || onat.territory_order.empty()) continue;
+                        if (!countries_allied(sim.position, target_country, oid)) continue;
+                        if (onat.resources.money < lowest_money) {
+                            lowest_money = onat.resources.money;
+                            best_ally = oid;
+                        }
+                    }
+                    if (best_ally >= 0) {
+                        (void)grant_diplomatic_aid(sim.position, target_country, best_ally,
+                                                   ResourceAmounts{34, 12, 0}, start_round, 3,
+                                                   "counterfactual_coalition_subsidy");
+                    } else {
+                        for (const auto& [oid, onat] : sim.position.countries) {
+                            if (oid == target_country || onat.territory_order.empty()) continue;
+                            if (diplomatic_status(sim.position, target_country, oid) == DiplomaticStatus::neutral) {
+                                (void)apply_diplomatic_change(sim.position, branch_defs, &sim.ai,
+                                                              target_country, oid, DiplomaticStatus::military_access,
+                                                              start_round, "counterfactual_coalition_access", 0);
+                                break;
+                            }
+                        }
+                    }
+                } else if (std::string_view(br.option) == "defensive_withdrawal") {
+                    // Force immediate defensive review on commanded theater directives.
+                    for (auto& [sec, dir] : sim.position.countries.at(target_country).theater_directives) {
+                        (void)sec;
+                        if (dir.mission == FrontMission::advance) dir.mission = FrontMission::defend;
+                    }
+                    if (sim.position.countries.at(target_country).front.mission == FrontMission::advance) {
+                        sim.position.countries.at(target_country).front.mission = FrontMission::defend;
+                    }
+                }
+
+                // Re-anchor theater joint directives under this branch's doctrine weights.
+                if (sim.position.city_industry && !sim.battle.command_centers.empty()) {
+                    (void)apply_theater_joint_plan(sim.position, branch_defs, sim.battle, target_country);
+                    sim.position.countries.at(target_country).front.reviewed_round = start_round;
+                }
+
+                PlatformRandom sim_adv(1805u);
+                FrontOrder sim_order;
+                std::set<int> sim_ignored;
+                for (int steps = 0; !sim.battle.player_won && sim.battle.round < start_round + horizon; ++steps) {
+                    require(steps < 500000, "Counterfactual agency rollout exceeded step budget");
+                    if (sim.turn.prompt != TurnPrompt::none) {
+                        acknowledge_turn_prompt(sim.position, branch_defs, sim.battle, sim.turn, sim.battle_random);
+                    } else if (runtime::present_country_elimination(sim)) {
+                        continue;
+                    } else if (computer_turn(sim.position, sim.turn.current_country)) {
+                        (void)runtime::advance_computer_play(sim, branch_defs, AiPolicy::enhanced);
+                    } else {
+                        const auto act = advise(sim, branch_defs, sim_ignored, &sim_adv, AiPolicy::enhanced, &sim_order);
+                        apply(sim, branch_defs, act);
+                        if (act.kind == "end") sim_ignored.clear();
+                    }
+                }
+
+                const AgencySnapshot fin = measure_agency(sim.position);
+                const int cities_delta = fin.cities - base.cities;
+                const int strength_delta = fin.strength - base.strength;
+                const double fin_econ = fin.econ + 120.0 * static_cast<double>(fin.city_levels - base.city_levels) +
+                                        180.0 * static_cast<double>(fin.reform_levels - base.reform_levels);
+                const double econ_delta = fin_econ - base.econ;
+                // Symmetric set difference count for front_shift
+                int front_sym_diff = 0;
+                for (int t : base.front_tiles) if (!fin.front_tiles.contains(t)) ++front_sym_diff;
+                for (int t : fin.front_tiles) if (!base.front_tiles.contains(t)) ++front_sym_diff;
+                int newly_captured = 0;
+                for (int c : fin.owned_cities) if (!base.owned_cities.contains(c)) ++newly_captured;
+                const int ally_cities_delta = fin.ally_cities - base.ally_cities;
+                const int aid_delta = fin.aid_given - base.aid_given;
+                const int foe_str_lost = base.foe_strength - fin.foe_strength;
+
+                const double axis_territory = 100.0 * static_cast<double>(cities_delta) + 25.0 * static_cast<double>(newly_captured);
+                const double axis_force = static_cast<double>(strength_delta);
+                const double axis_economy = econ_delta;
+                const double axis_coalition = 100.0 * static_cast<double>(ally_cities_delta) +
+                                              static_cast<double>(aid_delta) + 0.1 * static_cast<double>(foe_str_lost);
+
+                out << decision_id << '\t' << target_country << '\t' << start_round << '\t' << horizon << '\t'
+                    << br.option << '\t' << cities_delta << '\t' << front_sym_diff << '\t'
+                    << strength_delta << '\t' << econ_delta << '\t'
+                    << join_int_set(fin.owned_cities) << '\t' << join_int_set(fin.front_tiles) << '\t'
+                    << fin.cities << '\t' << fin.strength << '\t' << fin_econ << '\t'
+                    << axis_territory << '\t' << axis_force << '\t' << axis_economy << '\t' << axis_coalition << '\n';
             }
             return 0;
         }
