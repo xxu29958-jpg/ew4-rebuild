@@ -117,10 +117,39 @@ class ReachabilityCache {
             route = {1, {source}};
             return route;
         }
+        // O(1) mathematical domain short-circuit (exact: zero behavioral change vs full BFS):
+        // unembarked dry land units cannot enter sea tiles; ships cannot enter dry land tiles.
+        const bool target_sea = board_.tiles[static_cast<std::size_t>(target)].terrain_id == 1;
+        const bool dry_only = category != ArmyCategory::navy && !unit.transported && origin.terrain_id != 1;
+        const bool sea_only = category == ArmyCategory::navy;
+        if (dry_only && target_sea) {
+            if (!target_occupied) return route;
+            const int check_r = target_hostile ? std::max(1, max_range) : 1;
+            if (check_r <= 2 && !has_active_terrain_within(target, /*want_sea=*/false, check_r)) return route;
+        } else if (sea_only && !target_sea) {
+            if (!target_occupied) return route;
+            const int check_r = target_hostile ? std::max(1, max_range) : 1;
+            if (check_r <= 2 && !has_active_terrain_within(target, /*want_sea=*/true, check_r)) return route;
+        }
         const bool direct_ok = !target_occupied || !target_hostile || (1 >= min_range && 1 <= max_range);
         if (direct_ok && !unit.commander && !unit.transported &&
             direct_march(source, target, actor_country, category, movement, horizon, target_occupied, route))
             return route;
+        // Bounded 1-turn fast path: avoids huge 4-turn ocean/continent flood fills for nearby targets (exact:
+        // any valid 1-turn route has minimal possible turns == 1 and preserves endpoint priority order).
+        if (horizon > 1 && !outside_march_radius(source, target, category, unit.transported, movement, 1, max_range)) {
+            const MovementQuery short_query{actor_country, true, movement, visible_,
+                                            MovementVisibilityMode::fog_mask_units};
+            auto [scached, sinserted] = searches_.try_emplace({source, 1});
+            if (sinserted) scached->second = query_movement(board_, defs_, source, short_query);
+            Route one_turn{};
+            resolve_route_from_search(source, target, actor_country, unit, movement, 1, min_range, max_range,
+                                      attack_only, target_hostile, scached->second, one_turn);
+            if (one_turn.turns < 99) {
+                route = std::move(one_turn);
+                return route;
+            }
+        }
         const MovementQuery long_query{actor_country, true, movement * horizon, visible_,
                                        MovementVisibilityMode::fog_mask_units};
         auto [cached, inserted] = searches_.try_emplace({source, horizon});
@@ -151,6 +180,22 @@ class ReachabilityCache {
         }
         if (max_r <= 0 || min_r > max_r) return {1, 1};
         return {min_r, max_r};
+    }
+
+    bool has_active_terrain_within(int center, bool want_sea, int radius) const noexcept {
+        for (int n1 : board_.grid.neighbors(center)) {
+            if (n1 < 0) continue;
+            const auto &c1 = board_.tiles[static_cast<std::size_t>(n1)];
+            if (c1.active && (c1.terrain_id == 1) == want_sea) return true;
+            if (radius >= 2) {
+                for (int n2 : board_.grid.neighbors(n1)) {
+                    if (n2 < 0 || n2 == center) continue;
+                    const auto &c2 = board_.tiles[static_cast<std::size_t>(n2)];
+                    if (c2.active && (c2.terrain_id == 1) == want_sea) return true;
+                }
+            }
+        }
+        return false;
     }
 
     bool target_occupied_by_hostile(int actor_country, int target) const {
@@ -264,9 +309,15 @@ class ReachabilityCache {
             std::size_t cursor = 0;
             for (int turn = 1; turn <= horizon && cursor + 1 < corridor.size(); ++turn) {
                 const int start = corridor[cursor];
-                const auto leg =
-                    query_movement(board_, defs_, start, unit,
-                                   {actor_country, true, movement, visible_, MovementVisibilityMode::fog_mask_units});
+                const auto lkey = std::tuple{start, actor_country, static_cast<int>(cat), unit.transported ? 1 : 0,
+                                             geography ? 1 : 0, movement};
+                auto [lentry, lfresh] = leg_searches_.try_emplace(lkey);
+                if (lfresh) {
+                    lentry->second = query_movement(
+                        board_, defs_, start, unit,
+                        {actor_country, true, movement, visible_, MovementVisibilityMode::fog_mask_units});
+                }
+                const auto &leg = lentry->second;
                 auto next = corridor.size() - 1;
                 while (next > cursor && std::find(leg.destinations.begin(), leg.destinations.end(), corridor[next]) ==
                                             leg.destinations.end())
@@ -366,6 +417,7 @@ class ReachabilityCache {
     std::map<std::pair<int, int>, MovementSearch> searches_;
     std::map<std::tuple<int, int, int, int, int, int, int, int, int, int>, Route> virtual_routes_;
     std::map<std::tuple<int, int, int, int, int, int>, MovementSearch> virtual_searches_;
+    std::map<std::tuple<int, int, int, int, int, int>, MovementSearch> leg_searches_;
 };
 
 } // namespace ew4::rules::theater_search
