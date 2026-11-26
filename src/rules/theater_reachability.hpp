@@ -36,16 +36,16 @@ class ReachabilityCache {
         if (!origin.unit || !origin.force_country()) return route;
         const auto &unit = *origin.unit;
         const int actor_country = *origin.force_country();
-        const int movement = std::max(1, defs_.armies.at(unit.definition_index).movement);
-        if (outside_march_radius(source, target, defs_.armies.at(unit.definition_index).category, unit.transported,
-                                 movement, horizon))
-            return route;
+        const auto category = defs_.armies.at(unit.definition_index).category;
+        const int raw_movement = defs_.armies.at(unit.definition_index).movement;
+        if (category == ArmyCategory::fort || raw_movement <= 0) return route;
+        const int movement = raw_movement;
+        if (outside_march_radius(source, target, category, unit.transported, movement, horizon)) return route;
         const bool target_occupied = visible_[target] && board_.tiles[target].unit.has_value();
         if (source == target || (target_occupied && board_.grid.distance(source, target) == 1)) {
             route = {1, {source}};
             return route;
         }
-        const auto category = defs_.armies.at(unit.definition_index).category;
         if (!unit.commander && !unit.transported &&
             direct_march(source, target, actor_country, category, movement, horizon, target_occupied, route))
             return route;
@@ -59,12 +59,12 @@ class ReachabilityCache {
     const Route &route_virtual(int source, int target, int actor_country, ArmyCategory cat, int movement,
                                bool transported) {
         const int horizon = max_turns_;
-        const int mov = std::max(1, movement);
         const int cat_id = static_cast<int>(cat);
+        const int mov = (cat == ArmyCategory::fort || movement <= 0) ? 0 : movement;
         const auto key = std::tuple{source, target, actor_country, cat_id, transported ? 1 : 0, mov, horizon};
         const auto [entry, fresh] = virtual_routes_.try_emplace(key);
         auto &route = entry->second;
-        if (!fresh || source < 0 || target < 0 || source >= board_.grid.tile_count() ||
+        if (!fresh || mov <= 0 || source < 0 || target < 0 || source >= board_.grid.tile_count() ||
             target >= board_.grid.tile_count() || actor_country < 0 || !board_.countries.contains(actor_country)) {
             return route;
         }

@@ -104,6 +104,34 @@ void finalize_arms_health(CombinedArmsProfile& arms, std::int64_t hp_sum, std::i
     }
 }
 
+std::vector<int> compute_dry_land_components(const CombatSnapshot& board) {
+    std::vector<int> land_comp(board.tiles.size(), -1);
+    int next_comp = 0;
+    std::vector<int> bfs;
+    bfs.reserve(board.tiles.size());
+    for (int start = 0; start < board.grid.tile_count(); ++start) {
+        const auto& st_cell = board.tiles[static_cast<std::size_t>(start)];
+        if (!st_cell.active || st_cell.terrain_id == 1 || land_comp[static_cast<std::size_t>(start)] >= 0) continue;
+        land_comp[static_cast<std::size_t>(start)] = next_comp;
+        bfs.clear();
+        bfs.push_back(start);
+        for (std::size_t head = 0; head < bfs.size(); ++head) {
+            const int cur = bfs[head];
+            for (int nb : board.grid.neighbors(cur)) {
+                if (nb < 0 || !board.tiles[static_cast<std::size_t>(nb)].active ||
+                    board.tiles[static_cast<std::size_t>(nb)].terrain_id == 1 ||
+                    land_comp[static_cast<std::size_t>(nb)] >= 0) {
+                    continue;
+                }
+                land_comp[static_cast<std::size_t>(nb)] = next_comp;
+                bfs.push_back(nb);
+            }
+        }
+        ++next_comp;
+    }
+    return land_comp;
+}
+
 void compute_subfront_terrain_geometry(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                        const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
                                        const std::vector<ScsaFriendlyCity>& sector_cities,
@@ -662,6 +690,8 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             finalize_arms_health(sf.own_arms, own_hp[ks], own_mhp[ks]);
             finalize_arms_health(sf.enemy_arms, foe_hp[ks], foe_mhp[ks]);
             finalize_arms_health(sf.observed_enemy_arms, obs_foe_hp[ks], obs_foe_mhp[ks]);
+            sf.observed_enemy_hp_sum = obs_foe_hp[ks];
+            sf.observed_enemy_max_hp_sum = obs_foe_mhp[ks];
             if (sf.own_units > 0) {
                 sf.supply_health = std::max(10, 100 - (res.isolated_units[ks] * 80) / sf.own_units);
             }
@@ -671,8 +701,10 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             else if (sf.target_tile >= 0) sf.anchor_tile = sf.target_tile;
             else sf.anchor_tile = battle.command_centers[static_cast<std::size_t>(s)];
 
-            if (sf.anchor_tile >= 0 && sf.anchor_tile < board.grid.tile_count() &&
-                board.tiles[static_cast<std::size_t>(sf.anchor_tile)].terrain_id != 1) {
+            if (two_way && forced_comp0 >= 0 && forced_comp1 >= 0) {
+                sf.land_component = (k == 0 ? forced_comp0 : forced_comp1);
+            } else if (sf.anchor_tile >= 0 && sf.anchor_tile < board.grid.tile_count() &&
+                       board.tiles[static_cast<std::size_t>(sf.anchor_tile)].terrain_id != 1) {
                 sf.land_component = land_comp[static_cast<std::size_t>(sf.anchor_tile)];
             }
 

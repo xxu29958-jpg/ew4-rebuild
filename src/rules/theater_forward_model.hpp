@@ -13,6 +13,8 @@ struct SimSubFront {
     int target_unobserved_prior = 0;
     int commander_attack_mod = 0;
     int commander_defense_mod = 0;
+    std::int64_t enemy_hp_sum = 0;
+    std::int64_t enemy_max_hp_sum = 0;
     FrontMission mission = FrontMission::defend;
     float p_front_hold = 1.0f;
     float p_siege_capture = 0.0f;
@@ -94,6 +96,7 @@ struct AbstractSectorState {
 
 struct AbstractTheaterWorld {
     std::vector<AbstractSectorState> sectors;
+    std::shared_ptr<const std::vector<int>> land_components{};
     int player_advance_pressure = 0;
     int command_coordination = 0;
     bool sampled = false;
@@ -144,7 +147,14 @@ struct CounteractionOutcome {
 };
 
 AbstractTheaterWorld build_initial_world(const CombatSnapshot &board, const CombatDefinitions &defs, int country,
-                                         const std::vector<SectorData> &active_sectors);
+                                         const std::vector<SectorData> &active_sectors,
+                                         std::shared_ptr<const std::vector<int>> land_components = nullptr);
+
+int resolve_subfront_for_tile(const CombatSnapshot &board, const AbstractTheaterWorld &world,
+                              const AbstractSectorState &st, int tile) noexcept;
+
+// Deduplicates root candidates strictly by all 10 TheaterDirective fields (feasible replaces infeasible duplicate).
+std::vector<JointCandidate> deduplicate_root_candidates(std::vector<JointCandidate> proposals);
 
 AbstractTheaterWorld build_observed_world(const AbstractTheaterWorld &initial,
                                           const std::vector<SectorData> &sectors);

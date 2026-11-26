@@ -1,4 +1,5 @@
 #include "theater_belief_fixture.hpp"
+#include "rules/theater_forward_model.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/ai_allegiance.hpp"
@@ -408,6 +409,62 @@ void test_dedup_preserves_distinct_priority_and_budget_floors(const CombatDefini
     }
     expect(keep_sec1_round == 1 && fresh_sec1_round == 7,
            "Preserved roots must carry their distinct committed_round timestamps (1 vs 7)");
+
+    // Wave 13 (P3-1 mutation-killing matrix): Every single one of the 12 elements in CommitmentKey
+    // (all 10 TheaterDirective members including reviewed_round and reserve_departures) MUST keep
+    // distinct plans separate, while an exact duplicate collapses and a feasible duplicate replaces
+    // an infeasible one.
+    {
+        auto make_base = []() {
+            JointCandidate c{};
+            c.label = "base";
+            c.feasible = true;
+            TheaterDirective d{};
+            d.sector = 1;
+            d.mission = FrontMission::advance;
+            d.target = 54;
+            d.priority = 80;
+            d.budget_floor = ResourceAmounts{60, 20, 10};
+            d.committed_round = 1;
+            d.reviewed_round = 6;
+            d.lead_commander_id = 4;
+            d.assigned_reserves = {101};
+            d.reserve_departures = {{101, 2}};
+            c.directives.push_back(std::move(d));
+            return c;
+        };
+        std::vector<JointCandidate> batch;
+        auto inf_base = make_base();
+        inf_base.label = "infeasible_base";
+        inf_base.feasible = false;
+        batch.push_back(inf_base);         // replaced by feasible base
+        batch.push_back(make_base());      // feasible base (1)
+        batch.push_back(make_base());      // exact duplicate -> collapsed
+        auto push_mut = [&](const char* name, auto fn) {
+            auto m = make_base();
+            m.label = name;
+            fn(m.directives[0]);
+            batch.push_back(std::move(m));
+        };
+        push_mut("sector", [](TheaterDirective& d) { d.sector = 2; });
+        push_mut("mission", [](TheaterDirective& d) { d.mission = FrontMission::defend; });
+        push_mut("target", [](TheaterDirective& d) { d.target = 55; });
+        push_mut("priority", [](TheaterDirective& d) { d.priority = 81; });
+        push_mut("money", [](TheaterDirective& d) { d.budget_floor.money = 61; });
+        push_mut("industry", [](TheaterDirective& d) { d.budget_floor.industry = 21; });
+        push_mut("food", [](TheaterDirective& d) { d.budget_floor.food = 11; });
+        push_mut("committed_round", [](TheaterDirective& d) { d.committed_round = 2; });
+        push_mut("reviewed_round", [](TheaterDirective& d) { d.reviewed_round = 7; });
+        push_mut("lead_commander_id", [](TheaterDirective& d) { d.lead_commander_id = 5; });
+        push_mut("assigned_reserves", [](TheaterDirective& d) { d.assigned_reserves = {102}; });
+        push_mut("reserve_departures", [](TheaterDirective& d) { d.reserve_departures[101] = 3; });
+
+        const auto kept = theater_search::deduplicate_root_candidates(std::move(batch));
+        expect(kept.size() == 13,
+               "Single-field variations across all 10 TheaterDirective members must all survive deduplication (1 base + 12 mutations = 13)");
+        expect(kept[0].feasible && kept[0].label == "base",
+               "Feasible duplicate must replace earlier infeasible duplicate");
+    }
 }
 } // namespace
 

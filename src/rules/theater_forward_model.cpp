@@ -380,11 +380,45 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
     return score;
 }
 
+int resolve_subfront_for_tile(const CombatSnapshot& board, const AbstractTheaterWorld& world,
+                              const AbstractSectorState& st, int tile) noexcept {
+    if (st.subfront_count <= 1 || tile < 0 || tile >= board.grid.tile_count()) return 0;
+    const auto& sf0 = st.sim_subfronts[0].state;
+    const auto& sf1 = st.sim_subfronts[1].state;
+    if (world.land_components && static_cast<std::size_t>(tile) < world.land_components->size() &&
+        board.tiles[static_cast<std::size_t>(tile)].terrain_id != 1 && sf0.land_component >= 0 &&
+        sf1.land_component >= 0 && sf0.land_component != sf1.land_component) {
+        const int c = (*world.land_components)[static_cast<std::size_t>(tile)];
+        if (c == sf0.land_component) return 0;
+        if (c == sf1.land_component) return 1;
+    }
+    const int a0 = sf0.anchor_tile;
+    const int a1 = sf1.anchor_tile;
+    if (a0 >= 0 && a1 >= 0 && board.grid.distance(tile, a1) < board.grid.distance(tile, a0)) {
+        return 1;
+    }
+    return 0;
+}
+
 AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
-                                         const std::vector<SectorData>& active_sectors) {
+                                         const std::vector<SectorData>& active_sectors,
+                                         std::shared_ptr<const std::vector<int>> land_components) {
     AbstractTheaterWorld world;
+    world.land_components = std::move(land_components);
     world.legacy_eval = defs.ai_ablation.legacy_eval(country);
     world.use_bayesian_eval = !world.legacy_eval && !defs.ai_ablation.lanchester_uncalibrated(country);
+    bool needs_land_comp = false;
+    for (const auto& s : active_sectors) {
+        if (s.summary.subfront_count == 2 &&
+            s.summary.subfronts[0].land_component >= 0 && s.summary.subfronts[1].land_component >= 0 &&
+            s.summary.subfronts[0].land_component != s.summary.subfronts[1].land_component) {
+            needs_land_comp = true;
+            break;
+        }
+    }
+    if (!world.land_components && needs_land_comp) {
+        world.land_components = std::make_shared<const std::vector<int>>(compute_dry_land_components(board));
+    }
     for (const auto& s : active_sectors) {
         if (s.summary.player_owned) {
             world.player_advance_pressure += s.summary.player_advance_pressure;
@@ -453,6 +487,8 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
             ssf.initial_supply_health = ssf.state.supply_health;
             ssf.isolated_units = s.subfront_isolated_units[static_cast<std::size_t>(k)];
             ssf.target_unobserved_prior = s.subfront_target_unobserved_prior[static_cast<std::size_t>(k)];
+            ssf.enemy_hp_sum = ssf.state.observed_enemy_hp_sum;
+            ssf.enemy_max_hp_sum = ssf.state.observed_enemy_max_hp_sum;
             ssf.mission = ssf.state.suggested_mission;
             ssf.supply_cut = s.has_interrupted_link && (k == st.primary_subfront);
             ssf.key_city_held = ssf.state.key_city_tile >= 0;
@@ -483,11 +519,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     std::set<std::uint64_t> committed;
 
     auto nearest_subfront_idx = [&](const AbstractSectorState& sec_st, int tile) -> int {
-        if (sec_st.subfront_count <= 1 || tile < 0 || tile >= board.grid.tile_count()) return 0;
-        const int a0 = sec_st.sim_subfronts[0].state.anchor_tile;
-        const int a1 = sec_st.sim_subfronts[1].state.anchor_tile;
-        if (a0 >= 0 && a1 >= 0 && board.grid.distance(tile, a1) < board.grid.distance(tile, a0)) return 1;
-        return 0;
+        return resolve_subfront_for_tile(board, world, sec_st, tile);
     };
 
     // 1. Apply explicit cross-theater and intratheater reserve movements with ETA attenuation and home debit.
@@ -1364,14 +1396,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                 src->own_strength = std::max(0, src->own_strength - available_pool);
                 src->uncommitted_reserve_strength = std::max(0, src->uncommitted_reserve_strength - available_pool);
                 if (bayes) {
-                    int dsf = 0;
-                    if (src->subfront_count == 2 && donor_from_tile >= 0) {
-                        const int a0 = src->sim_subfronts[0].state.anchor_tile;
-                        const int a1 = src->sim_subfronts[1].state.anchor_tile;
-                        if (a0 >= 0 && a1 >= 0 && board.grid.distance(donor_from_tile, a1) < board.grid.distance(donor_from_tile, a0)) {
-                            dsf = 1;
-                        }
-                    }
+                    const int dsf = resolve_subfront_for_tile(board, w, *src, donor_from_tile);
                     auto& src_ssf = src->sim_subfronts[static_cast<std::size_t>(dsf)];
                     src_ssf.state.own_strength = std::max(0, src_ssf.state.own_strength - available_pool);
                     src_ssf.initial_own_strength = std::max(0, src_ssf.initial_own_strength - available_pool);

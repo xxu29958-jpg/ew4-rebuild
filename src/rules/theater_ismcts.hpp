@@ -4,6 +4,8 @@
 #include "rules/commander_synergy.hpp"
 #include "rules/ai_allegiance.hpp"
 
+#include <memory>
+
 namespace ew4::rules::theater_search {
 struct ReserveUnit {
     int tile = -1;
@@ -122,6 +124,7 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
                             const std::vector<std::uint8_t> &visible, const TheaterBeliefState &belief,
                             const std::vector<SectorData> &sectors, const std::vector<ReserveUnit> &reserves,
                             const std::map<std::uint64_t, ReserveUnit> &by_id, ReachabilityCache &routes,
-                            const JointSearchConfig &config, size_t canonical_count, JointDecisionTrace &trace);
+                            const JointSearchConfig &config, size_t canonical_count, JointDecisionTrace &trace,
+                            std::shared_ptr<const std::vector<int>> land_components = nullptr);
 
 } // namespace ew4::rules::theater_search

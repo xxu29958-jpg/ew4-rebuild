@@ -794,7 +794,11 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         if (c.category >= 0 && c.category <= 4) {
             cat = static_cast<ArmyCategory>(c.category);
             is_sea = (cat == ArmyCategory::navy) || transported || origin_tile.terrain_id == 1;
-            move_budget = c.movement > 0 ? static_cast<int>(c.movement) : (is_sea ? 3 : 6);
+            if (cat == ArmyCategory::fort) {
+                move_budget = 0;
+            } else {
+                move_budget = c.movement > 0 ? static_cast<int>(c.movement) : (is_sea ? 3 : 6);
+            }
         } else {
             is_sea = (origin_tile.terrain_id == 1);
             cat = is_sea ? ArmyCategory::navy : ArmyCategory::infantry;

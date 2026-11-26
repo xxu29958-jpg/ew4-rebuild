@@ -25,6 +25,23 @@ std::uint64_t splitmix64_next(std::uint64_t &state) {
 void add_ghost_contact(const CombatSnapshot &board, AbstractTheaterWorld &w, const PropagatedContact &vc, int tile,
                        int strength, bool threaten_nearby_city) {
     if (tile < 0 || tile >= board.grid.tile_count() || strength <= 0) return;
+    const bool is_fort = vc.inferred_category == ArmyCategory::fort;
+    const bool is_navy_only = vc.inferred_category == ArmyCategory::navy && !vc.transported;
+    const bool land_bound = (board.tiles[static_cast<std::size_t>(tile)].terrain_id != 1) && !vc.transported &&
+                            vc.inferred_category != ArmyCategory::navy;
+    const int tile_comp =
+        (land_bound && w.land_components && static_cast<std::size_t>(tile) < w.land_components->size())
+            ? (*w.land_components)[static_cast<std::size_t>(tile)]
+            : -1;
+    const auto same_land_or_unrestricted = [&](int other_tile) noexcept -> bool {
+        if (!land_bound || tile_comp < 0 || !w.land_components || other_tile < 0 ||
+            static_cast<std::size_t>(other_tile) >= w.land_components->size()) {
+            return true;
+        }
+        const int oc = (*w.land_components)[static_cast<std::size_t>(other_tile)];
+        return oc < 0 || oc == tile_comp;
+    };
+
     const int sec_id = site_sector(board, tile);
     auto *st = w.find(sec_id);
     if (!st) {
@@ -34,6 +51,15 @@ void add_ghost_contact(const CombatSnapshot &board, AbstractTheaterWorld &w, con
             if (cand.player_owned) continue;
             const int anchor = cand.key_city_tile >= 0 ? cand.key_city_tile : cand.best_attack_target;
             if (anchor < 0) continue;
+            if (tile_comp >= 0) {
+                bool reachable_comp = same_land_or_unrestricted(anchor);
+                for (int k = 0; !reachable_comp && k < std::clamp(cand.subfront_count, 1, 2); ++k) {
+                    if (cand.sim_subfronts[static_cast<std::size_t>(k)].state.land_component == tile_comp) {
+                        reachable_comp = true;
+                    }
+                }
+                if (!reachable_comp) continue;
+            }
             const int d = board.grid.distance(tile, anchor);
             if (d < best_d && d <= 8) {
                 best_d = d;
@@ -42,30 +68,26 @@ void add_ghost_contact(const CombatSnapshot &board, AbstractTheaterWorld &w, con
         }
     }
     if (!st || st->player_owned) return;
-    const bool is_navy_only = vc.inferred_category == ArmyCategory::navy && !vc.transported;
     st->enemy_strength = sat_add_int(st->enemy_strength, strength);
-    if (!is_navy_only) st->land_enemy_strength = sat_add_int(st->land_enemy_strength, strength);
-    int sf_idx = 0;
-    if (st->subfront_count == 2) {
-        const int a0 = st->sim_subfronts[0].state.anchor_tile;
-        const int a1 = st->sim_subfronts[1].state.anchor_tile;
-        if (a0 >= 0 && a1 >= 0 && board.grid.distance(tile, a1) < board.grid.distance(tile, a0)) {
-            sf_idx = 1;
-        }
-    }
+    if (!is_navy_only && !is_fort) st->land_enemy_strength = sat_add_int(st->land_enemy_strength, strength);
+    const int sf_idx = resolve_subfront_for_tile(board, w, *st, tile);
     auto &ssf = st->sim_subfronts[static_cast<std::size_t>(sf_idx)];
     ssf.state.enemy_strength = sat_add_int(ssf.state.enemy_strength, strength);
     adjust_arms_for_reserve(ssf.state.enemy_arms, vc.inferred_category, strength);
     ++ssf.state.enemy_arms.unit_count;
-    if (st->visible_enemies.size() < 10) {
-        st->visible_enemies.push_back(SectorActor{vc.identity, tile, strength, std::max(1, vc.inferred_movement),
-                                                  is_navy_only, true, vc.owner, vc.inferred_category, vc.transported});
+    ssf.enemy_hp_sum += strength;
+    ssf.enemy_max_hp_sum += std::max(strength, vc.raw_strength);
+    finalize_arms_health(ssf.state.enemy_arms, ssf.enemy_hp_sum, ssf.enemy_max_hp_sum);
+    if (!is_fort && vc.inferred_movement > 0 && st->visible_enemies.size() < 10) {
+        st->visible_enemies.push_back(SectorActor{vc.identity, tile, strength, vc.inferred_movement, is_navy_only, true,
+                                                  vc.owner, vc.inferred_category, vc.transported});
     }
-    if (threaten_nearby_city && st->key_city_tile >= 0 && !is_navy_only &&
-        board.grid.distance(tile, st->key_city_tile) <= 4) {
+    if (threaten_nearby_city && !is_fort && !is_navy_only && st->key_city_tile >= 0 &&
+        same_land_or_unrestricted(st->key_city_tile) && board.grid.distance(tile, st->key_city_tile) <= 4) {
         st->city_threatened = true;
     }
-    if (threaten_nearby_city && ssf.state.key_city_tile >= 0 && !is_navy_only &&
+    if (threaten_nearby_city && !is_fort && !is_navy_only && ssf.state.key_city_tile >= 0 &&
+        same_land_or_unrestricted(ssf.state.key_city_tile) &&
         board.grid.distance(tile, ssf.state.key_city_tile) <= 4) {
         ssf.state.city_threatened = true;
     }
@@ -443,9 +465,12 @@ AbstractTheaterWorld build_observed_world(const AbstractTheaterWorld &initial,
         auto &st = observed.sectors[i];
         st.enemy_strength = sectors[i].observed_enemy_strength;
         for (int k = 0; k < st.subfront_count; ++k) {
-            auto &sf = st.sim_subfronts[k].state;
+            auto &ssf = st.sim_subfronts[k];
+            auto &sf = ssf.state;
             sf.enemy_strength = sf.observed_enemy_strength;
             sf.enemy_arms = sf.observed_enemy_arms;
+            ssf.enemy_hp_sum = sf.observed_enemy_hp_sum;
+            ssf.enemy_max_hp_sum = sf.observed_enemy_max_hp_sum;
         }
     }
     return observed;
@@ -460,10 +485,11 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
                             const std::vector<std::uint8_t> &visible, const TheaterBeliefState &belief,
                             const std::vector<SectorData> &sectors, const std::vector<ReserveUnit> &reserves,
                             const std::map<std::uint64_t, ReserveUnit> &by_id, ReachabilityCache &routes,
-                            const JointSearchConfig &config, size_t canonical_count, JointDecisionTrace &trace) {
+                            const JointSearchConfig &config, size_t canonical_count, JointDecisionTrace &trace,
+                            std::shared_ptr<const std::vector<int>> land_components) {
     auto &candidates = trace.candidates;
     const auto &nation = board.countries.at(country);
-    const auto initial = build_initial_world(board, defs, country, sectors);
+    const auto initial = build_initial_world(board, defs, country, sectors, std::move(land_components));
     const bool single_ply = defs.ai_ablation.ply1_only(country);
     const bool search =
         board.city_industry && !single_ply && !defs.ai_ablation.ismcts_disabled(country) && !initial.legacy_eval;

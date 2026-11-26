@@ -85,6 +85,8 @@ struct AbstractSubFront {
     CombinedArmsProfile own_arms{};
     CombinedArmsProfile enemy_arms{};
     CombinedArmsProfile observed_enemy_arms{};
+    std::int64_t observed_enemy_hp_sum = 0;
+    std::int64_t observed_enemy_max_hp_sum = 0;
     TerrainGeometryProfile geometry{};
 };
 
@@ -182,6 +184,9 @@ void add_unit_to_arms(CombinedArmsProfile& arms, std::int64_t& hp_sum, std::int6
                       int strength, int max_strength, OrdnanceId equip) noexcept;
 void adjust_arms_for_reserve(CombinedArmsProfile& arms, ArmyCategory cat, int delta_strength) noexcept;
 void finalize_arms_health(CombinedArmsProfile& arms, std::int64_t hp_sum, std::int64_t max_hp_sum) noexcept;
+
+// Computes dry-land connected component IDs (`terrain_id != 1`, `-1` for sea/inactive) in O(|V|).
+std::vector<int> compute_dry_land_components(const CombatSnapshot& board);
 
 void compute_subfront_terrain_geometry(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                        const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,

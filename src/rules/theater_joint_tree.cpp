@@ -1,4 +1,5 @@
 #include "rules/theater_reachability.hpp"
+#include "rules/theater_forward_model.hpp"
 #include "rules/theater_ismcts.hpp"
 #include "rules/theater_joint_tree.hpp"
 
@@ -42,6 +43,44 @@ using ScoredTargetEntity = ScsaTargetSite;
 int sat_add_int(int a, std::int64_t b) noexcept {
     const std::int64_t sum = static_cast<std::int64_t>(a) + b;
     return static_cast<int>(std::clamp<std::int64_t>(sum, 0, std::numeric_limits<int>::max()));
+}
+
+// Single-source root commitment signature covering ALL 10 data members of TheaterDirective
+// (sector, mission, target, priority, budget_floor.{money,industry,food}, committed_round,
+// reviewed_round, lead_commander_id, assigned_reserves, reserve_departures).
+using CommitmentKey = std::tuple<int, FrontMission, int, int, int, int, int, int, int, int,
+                                 std::vector<std::uint64_t>, std::map<std::uint64_t, int>>;
+
+std::vector<CommitmentKey> commitment_signature(const JointCandidate& candidate) {
+    std::vector<CommitmentKey> signature;
+    signature.reserve(candidate.directives.size());
+    for (const auto& d : candidate.directives) {
+        signature.emplace_back(d.sector, d.mission, d.target, d.priority,
+                               d.budget_floor.money, d.budget_floor.industry, d.budget_floor.food,
+                               d.committed_round, d.reviewed_round, d.lead_commander_id,
+                               d.assigned_reserves, d.reserve_departures);
+    }
+    std::sort(signature.begin(), signature.end());
+    return signature;
+}
+
+bool insert_unique_root_candidate(std::vector<JointCandidate>& candidates,
+                                  std::map<std::vector<CommitmentKey>, std::size_t>& root_plans,
+                                  JointCandidate&& plan) {
+    auto sig = commitment_signature(plan);
+    const auto [it, inserted] = root_plans.try_emplace(std::move(sig), candidates.size());
+    if (!inserted) {
+        auto& existing = candidates[it->second];
+        if (!existing.feasible && plan.feasible) {
+            plan.id = existing.id;
+            existing = std::move(plan);
+            return true;
+        }
+        return false;
+    }
+    plan.id = static_cast<int>(candidates.size());
+    candidates.push_back(std::move(plan));
+    return true;
 }
 
 void populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDefinitions& defs,
@@ -282,7 +321,8 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                                                const BattleRulesContext& battle, int country,
                                                const std::vector<ReserveUnit>& reserve_pool,
                                                const std::vector<std::uint8_t>& visible,
-                                               const TheaterBeliefState& belief, ReachabilityCache& routes) {
+                                               const TheaterBeliefState& belief, ReachabilityCache& routes,
+                                               const std::vector<int>& land_comp) {
     const int sector_count = static_cast<int>(battle.command_centers.size());
     const auto& nation = board.countries.at(country);
     const int upkeep = country_food_consumption(board, defs, country);
@@ -813,32 +853,6 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
 
     const auto own_formations = formation_tiles(board, country);
     collect_coalition_objectives(board, defs, country, battle.round, visible, routes, sec_own_units, sec_enemies, sectors);
-    // Compute connected dry-land components once (O(|V|)) so un-embarked ground formations (!transported, which
-    // cannot enter terrain_id == 1 sea hexes per movement.cpp) never target unreachable cross-sea objectives.
-    std::vector<int> land_comp(board.tiles.size(), -1);
-    {
-        int next_comp = 0;
-        std::vector<int> bfs;
-        bfs.reserve(board.tiles.size());
-        for (int start = 0; start < board.grid.tile_count(); ++start) {
-            const auto& st_cell = board.tiles[start];
-            if (!st_cell.active || st_cell.terrain_id == 1 || land_comp[start] >= 0) continue;
-            land_comp[start] = next_comp;
-            bfs.clear();
-            bfs.push_back(start);
-            for (std::size_t head = 0; head < bfs.size(); ++head) {
-                const int cur = bfs[head];
-                for (int nb : board.grid.neighbors(cur)) {
-                    if (nb < 0 || !board.tiles[nb].active || board.tiles[nb].terrain_id == 1 || land_comp[nb] >= 0) {
-                        continue;
-                    }
-                    land_comp[nb] = next_comp;
-                    bfs.push_back(nb);
-                }
-            }
-            ++next_comp;
-        }
-    }
     for (auto& sec : sectors) {
         const int s = sec.summary.sector;
         if (sec.summary.player_owned) {
@@ -1203,6 +1217,18 @@ ResourceAmounts capped_floor(const CombatSnapshot& board, int country, int secto
 
 } // namespace
 
+namespace theater_search {
+std::vector<JointCandidate> deduplicate_root_candidates(std::vector<JointCandidate> proposals) {
+    std::vector<JointCandidate> kept;
+    kept.reserve(proposals.size());
+    std::map<std::vector<CommitmentKey>, std::size_t> root_plans;
+    for (auto& plan : proposals) {
+        insert_unique_root_candidate(kept, root_plans, std::move(plan));
+    }
+    return kept;
+}
+} // namespace theater_search
+
 const JointCandidate* JointDecisionTrace::chosen() const {
     for (const auto& c : candidates) {
         if (c.id == chosen_candidate_id) return &c;
@@ -1230,7 +1256,9 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         const auto reserve_pool =
             collect_reserve_pool(board, defs, country, visible, board.countries.at(country).theater_directives);
         ReachabilityCache routes(board, defs, visible, config.reserve_reach_turns);
-        auto sector_data = build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief, routes);
+        const auto land_comp = compute_dry_land_components(board);
+        auto sector_data =
+            build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief, routes, land_comp);
         for (const auto& s : sector_data) trace.summaries.push_back(s.summary);
         trace.fell_back_to_local = true;
         trace.fallback_reason = "ablate_joint_tree";
@@ -1246,7 +1274,9 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     const auto reserve_pool = collect_reserve_pool(board, defs, country, visible, nation.theater_directives);
     const auto by_id = index_reserves(reserve_pool);
     ReachabilityCache reach_cache(board, defs, visible, config.reserve_reach_turns);
-    auto sector_data = build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief, reach_cache);
+    const auto land_comp = std::make_shared<const std::vector<int>>(compute_dry_land_components(board));
+    auto sector_data =
+        build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief, reach_cache, *land_comp);
     for (const auto& s : sector_data) trace.summaries.push_back(s.summary);
 
     // Filter actionable non-player sectors sorted by urgency descending.
@@ -1311,61 +1341,32 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         if (sec.best_defend_city >= 0 || sec.has_interrupted_link) {
             return fallback_hold(sec);
         }
-        int stripped = 0;
+        std::int64_t stripped = 0;
         for (const auto rid : committed_ids) {
             const auto it = by_id.find(rid);
             if (it != by_id.end() && it->second.home_sector == sec.summary.sector) {
-                stripped += it->second.strength;
+                stripped += std::max(0, it->second.strength);
             }
         }
-        const int rem_own = std::max(0, sec.summary.own_strength - stripped);
-        const int eff_local = rem_own + sec.allied_sector_strength / 2;
-        const int foe = sec.summary.enemy_threat;
+        const std::int64_t rem_own = std::max<std::int64_t>(0, static_cast<std::int64_t>(sec.summary.own_strength) - stripped);
+        const std::int64_t eff_local = rem_own + sec.allied_sector_strength / 2;
+        const std::int64_t foe = sec.summary.enemy_threat;
         const bool offshore_naval = !sec.has_land_force && sec.has_naval_force && rem_own > 0 && sec.best_attack_target >= 0;
         if (sec.best_attack_target >= 0 &&
-            (offshore_naval || (eff_local >= 75 && eff_local * 4 >= std::max(1, foe) * 5))) {
+            (offshore_naval || (eff_local >= 75 && eff_local * 4 >= std::max<std::int64_t>(1, foe) * 5))) {
             return {FrontMission::advance, sec.best_attack_target};
         }
         return fallback_hold(sec);
     };
 
     std::vector<JointCandidate> candidates;
-    // Deduplicate only root candidates whose materialized TheaterDirective vectors are 100%
-    // field-for-field identical (every TheaterDirective member including committed_round,
-    // reviewed_round, priority, budget_floor, lead_commander_id, assigned_reserves, and
-    // reserve_departures), validating feasibility first so an infeasible duplicate can never
-    // shadow a feasible plan.
-    using CommitmentKey = std::tuple<int, FrontMission, int, int, int, int, int, int, int, int,
-                                     std::vector<std::uint64_t>, std::map<std::uint64_t, int>>;
     std::map<std::vector<CommitmentKey>, std::size_t> root_plans;
-    auto commitment_signature = [&](const JointCandidate& candidate) {
-        std::vector<CommitmentKey> signature;
-        signature.reserve(candidate.directives.size());
-        for (const auto& d : candidate.directives) {
-            signature.emplace_back(d.sector, d.mission, d.target, d.priority,
-                                   d.budget_floor.money, d.budget_floor.industry, d.budget_floor.food,
-                                   d.committed_round, d.reviewed_round, d.lead_commander_id,
-                                   d.assigned_reserves, d.reserve_departures);
-        }
-        std::sort(signature.begin(), signature.end());
-        return signature;
-    };
     const bool distinct_search = board.city_industry && !defs.ai_ablation.ismcts_disabled(country) &&
                                  !defs.ai_ablation.legacy_eval(country) && !defs.ai_ablation.ply1_only(country);
     auto add_candidate = [&](JointCandidate&& plan) {
         validate_candidate_feasibility(board, defs, country, visible, by_id, reach_cache, config, plan);
         if (distinct_search) {
-            auto sig = commitment_signature(plan);
-            const auto [it, inserted] = root_plans.try_emplace(std::move(sig), candidates.size());
-            if (!inserted) {
-                auto& existing = candidates[it->second];
-                if (!existing.feasible && plan.feasible) {
-                    plan.id = existing.id;
-                    existing = std::move(plan);
-                    return true;
-                }
-                return false;
-            }
+            return insert_unique_root_candidate(candidates, root_plans, std::move(plan));
         }
         plan.id = static_cast<int>(candidates.size());
         candidates.push_back(std::move(plan));
@@ -1790,7 +1791,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     }
     trace.candidates = std::move(candidates);
     search_theater_actions(board, defs, battle.round, country, visible, belief, sector_data, reserve_pool, by_id,
-                           reach_cache, config, canonical_count, trace);
+                           reach_cache, config, canonical_count, trace, land_comp);
     if (!trace.chosen()) {
         trace.fell_back_to_local = true;
         trace.fallback_reason = "no_feasible_joint_candidate";
@@ -2054,7 +2055,9 @@ std::vector<SubFrontFeatureSample> extract_theater_combat_samples(
     const auto belief = build_theater_belief_state(board, defs, battle, country, visible);
     const auto reserve_pool = collect_reserve_pool(board, defs, country, visible, nation.theater_directives);
     ReachabilityCache routes(board, defs, visible, 2);
-    const auto sector_data = build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief, routes);
+    const auto land_comp = compute_dry_land_components(board);
+    const auto sector_data =
+        build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief, routes, land_comp);
 
     for (const auto& sec : sector_data) {
         if (sec.summary.player_owned) continue;

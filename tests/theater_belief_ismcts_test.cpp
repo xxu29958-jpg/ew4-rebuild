@@ -1178,6 +1178,154 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
         });
         expect(has_counterattack,
                "Forward-model counterattack comparison (5 * 460M > 2 * 24) must not overflow 32-bit signed int");
+
+        // Wave 13 (P3-2): Wounded visible infantry (90/180 -> 500 permille) + sampled remembered artillery (74/80)
+        // must update sampled enemy_arms.avg_health_permille to exact weighted ratio (~630 permille) on present draws!
+        auto wound_game = art_game;
+        wound_game.position.tiles[28].unit->maximum_strength = 180;
+        const auto tr_w = evaluate_theater_joint_tree(wound_game.position, defs, wound_game.battle, 0);
+        const auto w0_it = std::find_if(tr_w.summaries.begin(), tr_w.summaries.end(),
+                                        [](const TheaterSummary& s) { return s.sector == 0; });
+        expect(w0_it != tr_w.summaries.end(), "Wounded sector 0 summary must exist");
+        theater_search::SectorData wsd{};
+        wsd.summary = *w0_it;
+        wsd.observed_enemy_strength = 90;
+        wsd.land_enemy_strength = 90;
+        wsd.visible_enemies.push_back(theater_search::SectorActor{
+            wound_game.position.tiles[28].unit->identity, 28, 90, 8, false, false, 1, ArmyCategory::infantry, false});
+        const std::vector<theater_search::SectorData> wsd_vec{wsd};
+        const auto w_obs = theater_search::build_observed_world(
+            theater_search::build_initial_world(wound_game.position, defs, 0, wsd_vec), wsd_vec);
+        const auto w_bel = build_theater_belief_state(wound_game.position, defs, wound_game.battle, 0, vis_a);
+        bool saw_w_absent = false;
+        bool saw_w_present = false;
+        for (int iter = 0; iter < 29; ++iter) {
+            const auto det = theater_search::sample_belief_determinization(wound_game.position, w_bel, w_obs, iter);
+            const auto& sf = det.sectors[0].sim_subfronts[0].state;
+            if (sf.enemy_arms.art_strength == 0) {
+                expect(sf.enemy_arms.avg_health_permille == 500,
+                       "Absent draw must preserve exact visible enemy avg_health_permille (500)");
+                saw_w_absent = true;
+            } else {
+                const int expected_hp = static_cast<int>(((90LL + sf.enemy_arms.art_strength) * 1000LL) / (180LL + 80LL));
+                expect(sf.enemy_arms.avg_health_permille == expected_hp && expected_hp > 500,
+                       "Present draw must update sampled enemy_arms.avg_health_permille consistently with SCSA");
+                saw_w_present = true;
+            }
+        }
+        expect(saw_w_absent && saw_w_present, "Wounded health check must observe both absent and present draws");
+    }
+
+    // 10. Wave 13 (P1-1 & P1-2): Stationary remembered fort MUST NEVER march/counterattack, and
+    //     sampled untransported infantry MUST NEVER cross an impassable sea strait into the opposite subfront!
+    {
+        // P1-1: Stationary fort (category=fort, movement=0)
+        auto fort_game = make_grid_state(24, 6, {26, 44});
+        fort_game.battle.round = 6;
+        place_city(fort_game, 0, 26, 0, 3, 0, 1);
+        place_city(fort_game, 1, 44, 0, 3, 1, 0);
+        place_unit(fort_game, 0, 27, 0, 140, 0);
+        constexpr int kHiddenFortTile = 32;
+        fort_game.position.countries.at(0).observed_contacts[500] = TheaterContact{
+            1, kHiddenFortTile, 150, 5, static_cast<std::int8_t>(ArmyCategory::fort), 0, false};
+        const auto vis_f = compute_theater_visibility(fort_game.position, defs, 0);
+        expect(!vis_f[kHiddenFortTile] && site_sector(fort_game.position, kHiddenFortTile) == 0,
+               "Remembered fort at 32 must be hidden and inside sector 0");
+        const auto bel_f = build_theater_belief_state(fort_game.position, defs, fort_game.battle, 0, vis_f);
+        expect(!bel_f.vanished_contacts.empty() && bel_f.vanished_contacts[0].inferred_category == ArmyCategory::fort &&
+                   bel_f.vanished_contacts[0].inferred_movement == 0,
+               "Remembered fort must preserve inferred_movement == 0 in belief state");
+        theater_search::ReachabilityCache rc_f(fort_game.position, defs, vis_f, 3);
+        expect(rc_f.route_virtual(kHiddenFortTile, 26, 1, ArmyCategory::fort, 0, false).turns == 99 &&
+                   rc_f.route_virtual(kHiddenFortTile, 26, 1, ArmyCategory::fort, 6, false).turns == 99,
+               "ReachabilityCache::route_virtual must never route a stationary fort");
+        const auto tr_f = evaluate_theater_joint_tree(fort_game.position, defs, fort_game.battle, 0);
+        for (const auto& c : tr_f.candidates) {
+            expect(c.anticipated_counter.actor_unit_id != 500,
+                   "Stationary remembered fort 500 must never be bound as a mobile Ply-2 counterattacker");
+        }
+        theater_search::SectorData fsd{};
+        fsd.summary = tr_f.summaries[0];
+        const std::vector<theater_search::SectorData> fsd_vec{fsd};
+        const auto f_obs = theater_search::build_observed_world(
+            theater_search::build_initial_world(fort_game.position, defs, 0, fsd_vec), fsd_vec);
+        for (int iter = 0; iter < 16; ++iter) {
+            const auto det = theater_search::sample_belief_determinization(fort_game.position, bel_f, f_obs, iter);
+            for (const auto& actor : det.sectors[0].visible_enemies) {
+                expect(actor.category != ArmyCategory::fort && actor.movement > 0,
+                       "Sampled mobile actor list must exclude stationary forts");
+            }
+        }
+
+        // P1-2: Two landmasses separated by an impassable sea strait inside one sector!
+        auto strait = make_grid_state(32, 12, {160});
+        strait.battle.round = 6;
+        for (int x = 0; x < 32; ++x) {
+            auto& sea = strait.position.tiles[static_cast<std::size_t>(6 * 32 + x)];
+            sea.terrain_id = 1;
+            sea.country.reset();
+        }
+        // North landmass (rows 0..5): anchor city at (2, 3) = tile 98, own unit at 99;
+        // hidden remembered infantry at (24, 1) = tile 56 (closer in hex distance to South anchor 280 than North anchor 98!).
+        // South landmass (rows 7..11): anchor city at (24, 8) = tile 280, own unit at 279, hostile city at (27, 8) = tile 283.
+        place_city(strait, 0, 98, 0, 3, 0, 0);
+        place_unit(strait, 0, 99, 0, 120, 0);
+        place_city(strait, 0, 280, 0, 3, 0, 1);
+        place_unit(strait, 0, 279, 0, 150, 0);
+        place_city(strait, 1, 283, 0, 3, 0, 0);
+        constexpr int kNorthHiddenTile = 56;
+        strait.position.countries.at(0).observed_contacts[600] = TheaterContact{
+            1, kNorthHiddenTile, 250, 5, static_cast<std::int8_t>(ArmyCategory::infantry), 8, false};
+        const auto vis_s = compute_theater_visibility(strait.position, defs, 0);
+        expect(!vis_s[kNorthHiddenTile] &&
+                   strait.position.grid.distance(kNorthHiddenTile, 280) <
+                       strait.position.grid.distance(kNorthHiddenTile, 98),
+               "Strait witness requires hidden north infantry to be closer in raw hex distance to south anchor 280");
+        const auto land_comp = compute_dry_land_components(strait.position);
+        const int comp_north = land_comp[98];
+        const int comp_south = land_comp[280];
+        expect(comp_north >= 0 && comp_south >= 0 && comp_north != comp_south &&
+                   land_comp[kNorthHiddenTile] == comp_north,
+               "North and south anchors must lie on distinct dry-land components with tile 56 on north component");
+        const auto tr_s = evaluate_theater_joint_tree(strait.position, defs, strait.battle, 0);
+        expect(tr_s.summaries.size() == 1 && tr_s.summaries[0].subfront_count == 2,
+               "Strait sector must split into 2 SCSA subfronts across the water barrier");
+        const auto& sum_s = tr_s.summaries[0];
+        const int north_sf = (sum_s.subfronts[0].land_component == comp_north) ? 0 : 1;
+        const int south_sf = 1 - north_sf;
+        expect(sum_s.subfronts[static_cast<std::size_t>(north_sf)].land_component == comp_north &&
+                   sum_s.subfronts[static_cast<std::size_t>(south_sf)].land_component == comp_south,
+               "The two SCSA subfronts must carry the distinct north and south land_component IDs");
+
+        const auto bel_s = build_theater_belief_state(strait.position, defs, strait.battle, 0, vis_s);
+        theater_search::SectorData ssd{};
+        ssd.summary = sum_s;
+        const std::vector<theater_search::SectorData> ssd_vec{ssd};
+        const auto s_init = theater_search::build_initial_world(strait.position, defs, 0, ssd_vec);
+        const auto s_obs = theater_search::build_observed_world(s_init, ssd_vec);
+        int present_draws = 0;
+        for (int iter = 0; iter < 29; ++iter) {
+            const auto det = theater_search::sample_belief_determinization(strait.position, bel_s, s_obs, iter);
+            const auto& sec = det.sectors[0];
+            const auto& nsf = sec.sim_subfronts[static_cast<std::size_t>(north_sf)].state;
+            const auto& ssf = sec.sim_subfronts[static_cast<std::size_t>(south_sf)].state;
+            bool ghost_present = false;
+            for (const auto& a : sec.visible_enemies) {
+                if (a.id == 600) {
+                    expect(land_comp[static_cast<std::size_t>(a.tile)] == comp_north,
+                           "Untransported north infantry posterior must stay on north landmass");
+                    ghost_present = true;
+                }
+            }
+            if (ghost_present) {
+                ++present_draws;
+                expect(nsf.enemy_strength >= 200,
+                       "Sampled north infantry must contribute its strength to the north landmass subfront");
+                expect(ssf.enemy_strength == ssf.observed_enemy_strength || ssf.enemy_strength < 200,
+                       "Sampled north infantry must NEVER teleport across the impassable strait into the south subfront");
+            }
+        }
+        expect(present_draws > 0, "Strait witness must sample present north infantry draws");
     }
 }
 
