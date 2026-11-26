@@ -81,10 +81,6 @@ bool tile_in_bounds(const HexGrid& grid, AiSearchBounds bounds, int tile) noexce
     return x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
 }
 
-bool is_sea_tile(const CombatTileSnapshot& tile) noexcept {
-    return tile.terrain_id == 1;
-}
-
 bool has_adjacent_sea(const CombatSnapshot& board, int tile) noexcept {
     for (int nb : board.grid.neighbors(tile)) {
         if (nb >= 0 && board.tiles[static_cast<std::size_t>(nb)].active &&
