@@ -733,6 +733,361 @@ void test_v33_r7_domain_separated_ply23_and_coa5_reserve_retention(const CombatD
            "Per-country asymmetric ablation (only_country=1) must ablate only country 1 while keeping country 0 intact");
 }
 
+void test_scsa_equal_strength_geographic_and_depth_distinguishability(const CombatDefinitions& base_defs) {
+    CombatDefinitions defs = base_defs;
+    // Def index 2: heavy field artillery (high siege power, combined arms).
+    defs.armies.push_back({10, ArmyCategory::artillery, 0, 28, 34, 0, 1, 2, 160, 6, 4});
+    defs.army_sets["fra"][{10, 0}] = {2};
+    defs.army_sets["others"][{10, 0}] = {2};
+    // Terrain id 2: rugged alpine mountain (movement cost 6 vs plains 2).
+    defs.terrain_type_by_id[2] = 0;
+    defs.terrain_penalties[2] = {20, 25, 10};
+    defs.terrain_movement[2] = 6;
+
+    auto s = make_multi_theater_state(true);
+    s.position.dynamic_battlefield = true;
+    // Sector 0: friendly rear capital at (2, 1) (no extra unit so `reserve_id` is the sole central mobile reserve).
+    place_city(s, 0, 2 + 1 * 24, 3, 0, 0);
+
+    // Sector 1 (center x=11): Equal strength (360 own vs 320 enemy), pure infantry pinned on two front strongholds
+    // attacking an intact Lv4 fortress surrounded by alpine mountains, unbridged rivers, and intact hostile trenches,
+    // backed against a mountain ridge at x=8 so it has ZERO rearward strategic depth.
+    for (int row = 0; row < 4; ++row) {
+        const int wall = 8 + row * 24;
+        s.position.tiles[wall].terrain_id = 2;
+        s.position.tiles[wall].movement_cost = 6;
+    }
+    place_city(s, 0, 9 + 1 * 24, 2, -1, 1);
+    place_city(s, 0, 10 + 1 * 24, 2, -1, 1);
+    s.position.tiles[9 + 0 * 24].terrain_id = 2;
+    s.position.tiles[9 + 0 * 24].movement_cost = 6;
+    s.position.tiles[9 + 2 * 24].terrain_id = 2;
+    s.position.tiles[9 + 2 * 24].movement_cost = 6;
+    place_unit(s, 0, 9 + 1 * 24, 0, 180, 1);
+    place_unit(s, 0, 10 + 1 * 24, 0, 180, 1);
+    const int s1_target = 11 + 1 * 24;
+    place_city(s, 1, s1_target, 4, -1, 1);
+    s.position.tiles[s1_target].construction->durability = 100;
+    s.position.tiles[s1_target].river_edges = 0x3Fu; // Unbridged rivers on all edges
+    s.position.tiles[s1_target].installation = 0;    // Intact hostile trench
+    s.position.tiles[s1_target].installation_durability = 100;
+    // Surround target with mountain tiles (except friendly approach hex so target stays reachable)
+    for (int col = 10; col <= 12; ++col) {
+        for (int row = 0; row <= 2; ++row) {
+            const int t = col + row * 24;
+            if (t == s1_target || t == 10 + 1 * 24) continue;
+            s.position.tiles[t].terrain_id = 2;
+            s.position.tiles[t].movement_cost = 6;
+            s.position.tiles[t].river_edges = 0x3Fu;
+        }
+    }
+    place_unit(s, 1, s1_target, 0, 160, 1);
+    place_unit(s, 1, 12 + 1 * 24, 0, 160, 1);
+
+    // Sector 2 (center x=20): IDENTICAL (own_strength=360, enemy_strength=320, supply_health=100),
+    // combined arms (infantry + cavalry + artillery) on open plains attacking a ruined Lv2 city,
+    // with real rearward depth (rear city at x=15 behind forward base at x=19, depth 4).
+    place_city(s, 0, 15 + 1 * 24, 2, -1, 0); // Rearward fallback city (4 hexes behind forward city)
+    s.position.geographic_sectors[15 + 1 * 24] = 2;
+    place_city(s, 0, 19 + 1 * 24, 2, -1, 1);
+    place_city(s, 0, 20 + 0 * 24, 1, -1, 1);
+    place_city(s, 0, 20 + 2 * 24, 1, -1, 1);
+    place_unit(s, 0, 19 + 1 * 24, 0, 120, 2); // Infantry
+    place_unit(s, 0, 20 + 0 * 24, 1, 120, 2); // Cavalry
+    place_unit(s, 0, 20 + 2 * 24, 2, 120, 2); // Artillery (high siege power!)
+    const int s2_target = 21 + 1 * 24;
+    place_city(s, 1, s2_target, 2, -1, 1);
+    s.position.tiles[s2_target].construction->durability = 20; // Ruined fortifications
+    place_unit(s, 1, s2_target, 0, 160, 2);
+    place_unit(s, 1, 22 + 1 * 24, 0, 160, 2);
+
+    // Single central cavalry reserve equidistant (dist 5) to both Sector 1 (11,1) and Sector 2 (21,1).
+    const auto reserve_id = place_unit(s, 0, 16 + 2 * 24, 1, 240, 0);
+    s.position.geographic_sectors[16 + 2 * 24] = 0;
+
+    const auto trace = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
+    expect(!trace.fell_back_to_local && trace.chosen() != nullptr, "Expected valid SCSA joint tree evaluation");
+
+    const TheaterSummary* sum1 = nullptr;
+    const TheaterSummary* sum2 = nullptr;
+    for (const auto& sm : trace.summaries) {
+        if (sm.sector == 1) sum1 = &sm;
+        if (sm.sector == 2) sum2 = &sm;
+    }
+    expect(sum1 != nullptr && sum2 != nullptr, "Both Sector 1 and Sector 2 summaries must exist");
+    expect(sum1->own_strength == sum2->own_strength && sum1->enemy_threat == sum2->enemy_threat &&
+               sum1->supply_health == sum2->supply_health,
+           "Test setup requires identical (own_strength, enemy_threat, supply_health) across Sector 1 and Sector 2");
+
+    const auto& sf1 = sum1->subfronts[sum1->primary_subfront];
+    const auto& sf2 = sum2->subfronts[sum2->primary_subfront];
+    expect(sf1.geometry.corridor_chokepoint_score > sf2.geometry.corridor_chokepoint_score,
+           "Mountain/river/trench Sector 1 must have strictly higher chokepoint score than open-plain Sector 2");
+    expect(sf1.geometry.target_fort_level > sf2.geometry.target_fort_level,
+           "Intact Lv4 fortress Sector 1 must have higher target fort level than ruined Lv2 Sector 2");
+    expect(sf2.geometry.strategic_depth_hexes > sf1.geometry.strategic_depth_hexes,
+           "Sector 2 with rearward base must have strictly greater strategic depth than Sector 1");
+    expect(sf2.own_arms.combined_arms_balance() > sf1.own_arms.combined_arms_balance(),
+           "Combined-arms Sector 2 must have strictly higher combined_arms_balance than pure-infantry Sector 1");
+    expect(sf2.own_arms.siege_power > sf1.own_arms.siege_power,
+           "Artillery-backed Sector 2 must have strictly higher siege_power than pure-infantry Sector 1");
+
+    const auto feat1 = build_subfront_combat_features(sf1, FrontMission::advance, 0, 0, 1, false, 0, 1, 0, 0);
+    const auto feat2 = build_subfront_combat_features(sf2, FrontMission::advance, 0, 0, 1, false, 0, 1, 0, 0);
+    const auto pred1 = default_calibrated_combat_model().predict_all(feat1);
+    const auto pred2 = default_calibrated_combat_model().predict_all(feat2);
+    expect(pred2.p_siege_capture > pred1.p_siege_capture + 0.03f,
+           "Calibrated Bayesian model must forecast strictly higher siege capture prob on open/artillery Sector 2");
+    expect(pred1.friendly_attrition_mean > pred2.friendly_attrition_mean,
+           "Calibrated Bayesian model must forecast higher friendly attrition assaulting choked Lv4 fort Sector 1");
+
+    // Verify the chosen COA routes the sole central reserve strictly to breakthrough Sector 2 while holding Sector 1.
+    FrontMission s1_mission = FrontMission::regroup;
+    FrontMission s2_mission = FrontMission::regroup;
+    bool reserve_to_s1 = false;
+    bool reserve_to_s2 = false;
+    for (const auto& d : trace.chosen()->directives) {
+        const bool has_res =
+            std::find(d.assigned_reserves.begin(), d.assigned_reserves.end(), reserve_id) != d.assigned_reserves.end();
+        if (d.sector == 1) {
+            s1_mission = d.mission;
+            reserve_to_s1 = has_res;
+        } else if (d.sector == 2) {
+            s2_mission = d.mission;
+            reserve_to_s2 = has_res;
+        }
+    }
+    expect(s2_mission == FrontMission::advance && reserve_to_s2 && !reserve_to_s1,
+           "SCSA+Bayesian joint search must route central reserve to breakthrough Sector 2 rather than choked Sector 1");
+    (void)s1_mission;
+}
+
+void test_scsa_bounded_disjoint_subfront_splitting(const CombatDefinitions& base_defs) {
+    CombatDefinitions defs = base_defs;
+    defs.terrain_type_by_id[1] = 1; // Sea strait terrain
+    defs.terrain_penalties[1] = {0, 0, 0};
+    defs.terrain_movement[1] = 2;
+
+    // 1. Wide single Voronoi sector (all tiles assigned to sector 0) with two disjoint battlefronts 16 hexes apart:
+    //    West cluster (x=2): threatened friendly capital (160 own vs 260 enemy adjacent)
+    //    East cluster (x=18): unthreatened friendly advance (280 own vs 100 enemy)
+    runtime::GameState s;
+    s.content_id = "scsa-split-test/v1";
+    s.position.grid = {24, 4};
+    s.position.tiles.resize(96);
+    s.position.city_industry = true;
+    s.position.ruleset = BattleRuleset::steady;
+    s.battle = {2, 1, 50, 0, {}};
+    s.turn.current_country = 0;
+    s.battle.command_centers = {11 + 1 * 24}; // Single giant sector!
+    s.position.player_sector = -1;
+    s.bounds = {0, 0, 24, 4};
+    CombatCountrySnapshot friendly{1, true, 0.0f};
+    friendly.name = "fra";
+    friendly.army_country_name = "fra";
+    friendly.resources = {400, 140, 600};
+    CombatCountrySnapshot enemy{2, true, 0.0f};
+    enemy.name = "aus";
+    enemy.army_country_name = "others";
+    enemy.resources = {300, 100, 500};
+    s.position.countries.emplace(0, friendly);
+    s.position.countries.emplace(1, enemy);
+    s.position.geographic_sectors.assign(96, 0);
+    for (int i = 0; i < 96; ++i) {
+        s.position.tiles[i].active = true;
+        s.position.tiles[i].terrain_id = 0;
+        s.position.tiles[i].movement_cost = 2;
+    }
+
+    // West crisis: capital at (2, 1) = tile 26, own 160 vs enemy 260 adjacent at (3, 1) = tile 27.
+    place_city(s, 0, 2 + 1 * 24, 5, 0, 1);
+    place_unit(s, 0, 2 + 1 * 24, 0, 160, 0);
+    place_unit(s, 1, 3 + 1 * 24, 0, 260, 0);
+
+    // East advance: 16 hexes away at (18, 1) = tile 42, own 280 vs enemy 100 at (20, 1) = tile 44.
+    place_city(s, 0, 18 + 1 * 24, 2, -1, 0);
+    place_unit(s, 0, 18 + 1 * 24, 0, 140, 0);
+    place_unit(s, 0, 19 + 1 * 24, 1, 140, 0);
+    place_city(s, 1, 20 + 1 * 24, 2, -1, 0);
+    place_unit(s, 1, 20 + 1 * 24, 0, 100, 0);
+
+    const auto trace_split = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
+    expect(trace_split.summaries.size() == 1, "Single sector expected");
+    const auto& sm = trace_split.summaries[0];
+    expect(sm.subfront_count == 2, "Wide 16-hex dual-battlefront sector must split into subfront_count == 2");
+    const auto& primary = sm.subfronts[sm.primary_subfront];
+    const auto& secondary = sm.subfronts[1 - sm.primary_subfront];
+    expect(primary.city_threatened && primary.own_strength == 160 && primary.enemy_strength == 260,
+           "Primary sub-front must isolate the threatened West capital (160 vs 260) instead of averaging to 440 vs 360");
+    expect(secondary.own_strength == 280 && secondary.enemy_strength == 100,
+           "Secondary sub-front must isolate the East advance (280 vs 100)");
+    expect(sm.suggested_mission == FrontMission::defend,
+           "Primary sub-front crisis must dictate defend mission to rescue threatened West capital");
+
+    // 2. Ablation flag `disable_scsa_subfronts` must cleanly force subfront_count == 1.
+    CombatDefinitions ablate_defs = defs;
+    ablate_defs.ai_ablation.disable_scsa_subfronts = true;
+    const auto trace_ablate = evaluate_theater_joint_tree(s.position, ablate_defs, s.battle, 0);
+    expect(trace_ablate.summaries.size() == 1 && trace_ablate.summaries[0].subfront_count == 1,
+           "disable_scsa_subfronts ablation must force subfront_count == 1");
+
+    // 3. Adding a 3rd separated cluster in the middle (x=10) must STILL respect the hard SCSA cap K_max = 2.
+    auto s3 = s;
+    place_city(s3, 0, 10 + 1 * 24, 2, -1, 0);
+    place_unit(s3, 0, 10 + 1 * 24, 0, 150, 0);
+    place_unit(s3, 1, 11 + 1 * 24, 0, 150, 0);
+    const auto trace3 = evaluate_theater_joint_tree(s3.position, defs, s3.battle, 0);
+    expect(trace3.summaries.size() == 1 && trace3.summaries[0].subfront_count <= 2 &&
+               trace3.summaries[0].subfront_count >= 2,
+           "Three disjoint clusters must remain strictly bounded at subfront_count == 2 (K_max = 2)");
+
+    // 4. Separate land_comp (sea strait across column 6) forces split even when clusters are only 5 hexes apart (< Delta_max=8).
+    auto strait = s;
+    for (int i = 0; i < 96; ++i) {
+        strait.position.tiles[i].unit.reset();
+        strait.position.tiles[i].construction.reset();
+        strait.position.tiles[i].country.reset();
+    }
+    strait.position.countries.at(0).territory_order.clear();
+    strait.position.countries.at(1).territory_order.clear();
+    for (int row = 0; row < 4; ++row) {
+        strait.position.tiles[6 + row * 24].terrain_id = 1; // Full sea barrier splitting West (x<=5) & East (x>=7)
+    }
+    place_city(strait, 0, 4 + 1 * 24, 4, 0, 1);
+    place_unit(strait, 0, 4 + 1 * 24, 0, 160, 0);
+    place_unit(strait, 1, 5 + 1 * 24, 0, 220, 0);
+    place_city(strait, 0, 8 + 1 * 24, 2, -1, 0);
+    place_unit(strait, 0, 8 + 1 * 24, 0, 200, 0);
+    place_unit(strait, 1, 9 + 1 * 24, 0, 120, 0);
+    const auto trace_strait = evaluate_theater_joint_tree(strait.position, defs, strait.battle, 0);
+    expect(trace_strait.summaries.size() == 1 && trace_strait.summaries[0].subfront_count == 2,
+           "Separate land_comp across sea strait must force SCSA split even when hex distance < 8");
+    expect(trace_strait.summaries[0].subfronts[0].land_component !=
+               trace_strait.summaries[0].subfronts[1].land_component,
+           "Land-component forced split must assign distinct land_component IDs to the two sub-fronts");
+}
+
+void test_honest_withdrawal_no_phantom_troops_and_real_rearward_depth(const CombatDefinitions& base_defs) {
+    CombatDefinitions defs = base_defs;
+    defs.terrain_type_by_id[2] = 0;
+    defs.terrain_penalties[2] = {20, 25, 10};
+    defs.terrain_movement[2] = 6;
+    // Case A: Pinned against an impassable mountain ridge behind (10,1) with the ONLY other friendly city IN FRONT of
+    // (equidistant to) the enemy — NOT rearward! Fixes R7 bug where depth_fallback_tile could sit in front of the attacker.
+    auto pinned = make_multi_theater_state(true);
+    place_city(pinned, 0, 2 + 1 * 24, 3, 0, 0);
+    place_unit(pinned, 0, 2 + 1 * 24, 0, 140, 0);
+    for (int row = 0; row < 4; ++row) {
+        pinned.position.tiles[9 + row * 24].terrain_id = 2;
+        pinned.position.tiles[9 + row * 24].movement_cost = 6;
+    }
+    pinned.position.tiles[10 + 0 * 24].terrain_id = 2;
+    pinned.position.tiles[10 + 0 * 24].movement_cost = 6;
+    pinned.position.tiles[10 + 2 * 24].terrain_id = 2;
+    pinned.position.tiles[10 + 2 * 24].movement_cost = 6;
+
+    // Sector 1: key city at (10, 1), enemy at (12, 1), another friendly city at (14, 1) (behind/across enemy, dist=2 <= 2!).
+    place_city(pinned, 0, 10 + 1 * 24, 4, -1, 1);
+    place_unit(pinned, 0, 10 + 1 * 24, 0, 150, 1);
+    place_unit(pinned, 1, 12 + 1 * 24, 0, 340, 1);
+    place_city(pinned, 0, 14 + 1 * 24, 2, -1, 0); // dist(14, 12) = 2 == dist(10, 12) = 2 -> NOT strictly rearward!
+    pinned.position.geographic_sectors[14 + 1 * 24] = 1;
+
+    const auto pinned_trace = evaluate_theater_joint_tree(pinned.position, defs, pinned.battle, 0);
+    const TheaterSummary* pinned_s1 = nullptr;
+    for (const auto& sm : pinned_trace.summaries) {
+        if (sm.sector == 1) pinned_s1 = &sm;
+    }
+    expect(pinned_s1 != nullptr, "Pinned Sector 1 summary expected");
+    const auto& pinned_sf = pinned_s1->subfronts[pinned_s1->primary_subfront];
+    expect(pinned_sf.geometry.depth_fallback_tile == -1 && pinned_sf.geometry.strategic_depth_hexes == 0,
+           "Non-rearward friendly city must NOT qualify as depth_fallback_tile (fixes R7 forward-fallback bug)");
+    for (const auto& c : pinned_trace.candidates) {
+        expect(c.counteraction_kind != "depth_fallback",
+               "depth_fallback counteraction must be disallowed when strategic_depth_hexes < 2");
+    }
+
+    // Case B: Real rearward friendly city at (6, 1) behind Sector 1 key city (11, 1) facing enemy at (13, 1).
+    auto deep = make_multi_theater_state(true);
+    place_city(deep, 0, 2 + 1 * 24, 3, 0, 0);
+    place_unit(deep, 0, 2 + 1 * 24, 0, 140, 0);
+    place_city(deep, 0, 6 + 1 * 24, 3, -1, 0); // Real rearward fallback: dist(6, 13) = 7 > dist(11, 13) = 2!
+    deep.position.geographic_sectors[6 + 1 * 24] = 1;
+    place_city(deep, 0, 11 + 1 * 24, 3, -1, 1);
+    place_unit(deep, 0, 11 + 1 * 24, 0, 150, 1);
+    place_unit(deep, 1, 13 + 1 * 24, 0, 380, 1);
+
+    const auto deep_trace = evaluate_theater_joint_tree(deep.position, defs, deep.battle, 0);
+    const TheaterSummary* deep_s1 = nullptr;
+    for (const auto& sm : deep_trace.summaries) {
+        if (sm.sector == 1) deep_s1 = &sm;
+    }
+    expect(deep_s1 != nullptr, "Deep Sector 1 summary expected");
+    const auto& deep_sf = deep_s1->subfronts[deep_s1->primary_subfront];
+    expect(deep_sf.geometry.depth_fallback_tile == 6 + 1 * 24,
+           "Real rearward city at (6, 1) must be selected as depth_fallback_tile");
+    expect(deep_sf.geometry.strategic_depth_hexes >= 4 && deep_sf.geometry.fallback_corridor_width >= 2,
+           "Real rearward fallback must report strategic_depth_hexes >= 4 and fallback_corridor_width >= 2");
+    expect(deep.position.grid.distance(deep_sf.geometry.depth_fallback_tile, 13 + 1 * 24) >
+               deep.position.grid.distance(deep_sf.key_city_tile, 13 + 1 * 24),
+           "Verified depth_fallback_tile must be strictly farther from foe than key_city_tile");
+
+    // Verify calibrated withdrawal retention strictly obeys physical conservation (0 < retention <= 1.0, zero phantom troops).
+    const auto w_feat = build_subfront_combat_features(deep_sf, FrontMission::regroup, 0, 0, 0, false, 0, 1, 0, 0);
+    const auto w_pred = default_calibrated_combat_model().predict_all(w_feat);
+    expect(w_pred.withdrawal_survival_mean >= 0.0f && w_pred.withdrawal_survival_mean <= 1.0f,
+           "Withdrawal survival prediction must never fabricate phantom strength (> 1.0)");
+    const int pre_own = deep_sf.own_strength;
+    const int post_own = static_cast<int>(static_cast<float>(pre_own) * w_pred.withdrawal_survival_mean);
+    expect(post_own <= pre_own, "Honest withdrawal must strictly satisfy post_own_strength <= pre_own_strength");
+}
+
+void test_scsa_zero_fog_leakage(const CombatDefinitions& base_defs) {
+    CombatDefinitions defs = base_defs;
+    defs.armies.push_back({10, ArmyCategory::artillery, 0, 28, 34, 0, 1, 2, 160, 6, 4});
+    defs.army_sets["fra"][{10, 0}] = {2};
+    defs.army_sets["others"][{10, 0}] = {2};
+
+    auto base = make_multi_theater_state(true);
+    base.position.dynamic_battlefield = true;
+    // Friendly forces strictly on the West (x <= 5); enemy visible at x=7; deep fog at x >= 18!
+    place_city(base, 0, 2 + 1 * 24, 4, 0, 1);
+    place_unit(base, 0, 4 + 1 * 24, 0, 180, 0);
+    place_unit(base, 0, 5 + 1 * 24, 1, 180, 0);
+    // Visible enemy contact near x=7 (within sight of x=5)
+    place_unit(base, 1, 7 + 1 * 24, 0, 180, 1);
+    place_city(base, 1, 20 + 1 * 24, 4, -1, 1); // Unseen enemy fortress in deep fog (dist >= 15 from any friendly tile!)
+    base.position.tiles[20 + 1 * 24].construction->durability = 100;
+    place_unit(base, 1, 20 + 1 * 24, 0, 180, 2);
+
+    // Confirm tile 20+24 is genuinely outside direct visibility!
+    const auto vis = compute_theater_visibility(base.position, defs, 0);
+    expect(vis[20 + 1 * 24] == 0 && vis[19 + 1 * 24] == 0 && vis[21 + 1 * 24] == 0,
+           "Fog test setup requires Eastern enemy tiles to be strictly outside friendly visibility");
+
+    // Mutate fog-hidden state aggressively: swap unit strength/category, add unseen hostile trench, wreck unseen city durability,
+    // and spawn extra unseen artillery/cavalry army in the fog!
+    auto alt = base;
+    alt.position.tiles[20 + 1 * 24].construction->durability = 15;
+    alt.position.tiles[20 + 1 * 24].installation = 0; // Unseen hostile trench
+    alt.position.tiles[20 + 1 * 24].installation_durability = 100;
+    alt.position.tiles[19 + 1 * 24].installation = 0; // Another unseen hostile trench
+    alt.position.tiles[19 + 1 * 24].country = 1;
+    alt.position.tiles[20 + 1 * 24].unit->strength = 45;
+    alt.position.tiles[20 + 1 * 24].unit->definition_index = 2; // Mutated to artillery
+    place_unit(alt, 1, 21 + 1 * 24, 2, 320, 2); // Unseen hidden reinforcement
+    place_unit(alt, 1, 19 + 2 * 24, 1, 290, 2); // Unseen hidden flanking cavalry
+
+    const auto trace_base = evaluate_theater_joint_tree(base.position, defs, base.battle, 0);
+    const auto trace_alt = evaluate_theater_joint_tree(alt.position, defs, alt.battle, 0);
+    expect(trace_base.summaries == trace_alt.summaries,
+           "SCSA summaries (TerrainGeometryProfile, CombinedArmsProfile, AbstractSubFront) must be 100% fog-invariant");
+    expect(trace_base.candidates == trace_alt.candidates,
+           "SCSA+Bayesian candidate evaluations must be 100% fog-invariant to unseen hostile units/installations/durability");
+    expect(trace_base.chosen_candidate_id == trace_alt.chosen_candidate_id,
+           "Chosen COA must be 100% invariant to fog-hidden enemy mutations");
+}
+
 } // namespace
 
 int main() {
@@ -749,7 +1104,11 @@ int main() {
         test_v33_sequential_halving_root_budget(defs);
         test_v33_r5_cross_layer_fog_stall_rotation_and_historical_dice(defs);
         test_v33_r7_domain_separated_ply23_and_coa5_reserve_retention(defs);
-        std::cout << "All 11 theater joint coordination tree tests passed.\n";
+        test_scsa_equal_strength_geographic_and_depth_distinguishability(defs);
+        test_scsa_bounded_disjoint_subfront_splitting(defs);
+        test_honest_withdrawal_no_phantom_troops_and_real_rearward_depth(defs);
+        test_scsa_zero_fog_leakage(defs);
+        std::cout << "All 15 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

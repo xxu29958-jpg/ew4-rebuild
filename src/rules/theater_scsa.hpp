@@ -1,0 +1,197 @@
+#pragma once
+
+#include "rules/battle_outcome.hpp"
+#include "rules/calibrated_combat_model.hpp"
+#include "rules/combat_inputs.hpp"
+#include "rules/theater_belief.hpp"
+
+#include <array>
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+namespace ew4::rules {
+
+// SCSA (IEEE CoG 2024) fast O(1) sub-front geographic & maneuver profile.
+// STRICT FOG-OF-WAR INVARIANT: every hostile unit or hostile installation read must check visible[tile] > 0.
+struct TerrainGeometryProfile {
+    bool operator==(const TerrainGeometryProfile&) const = default;
+    int corridor_chokepoint_score = 0;    // [0, 100]: unbridged rivers, rough/mountain, chokepoint_value, visible intact trenches
+    int approach_width = 0;               // [0, 6]: passable dry-land attack hexes around primary objective
+    int strategic_depth_hexes = 0;        // [0, 12]: true rearward depth requiring dist(fb, foe) > dist(key_city, foe)
+    int fallback_corridor_width = 0;      // [0, 6]: passable rearward exit hexes away from foe centroid
+    int coastal_exposure_pct = 0;         // [0, 100]: coastal/sea adjacency & naval vulnerability
+    int flank_exposure_pct = 0;           // [0, 100]: azimuthal 6-direction dispersion + double-envelopment + split exposure
+    int target_fort_level = 0;            // [0, 6]: construction level of objective (or defended key city)
+    int target_fort_durability_pct = 100; // [0, 100]: durability (100 prior if unobserved enemy construction)
+    int friendly_entrenchment_pct = 0;    // [0, 100]: friendly intact trenches / forts / city fortifications
+    int depth_fallback_tile = -1;         // Verified true rearward fallback tile (-1 if no rearward depth)
+};
+
+// SCSA combined-arms force composition profile (strictly fog-safe for hostile side).
+struct CombinedArmsProfile {
+    bool operator==(const CombinedArmsProfile&) const = default;
+    int inf_strength = 0;
+    int cav_strength = 0;
+    int art_strength = 0;
+    int navy_strength = 0;
+    int fort_strength = 0;
+    int siege_power = 0;            // Artillery + ordnance siege bonus + coastal naval fire support
+    int avg_health_permille = 1000; // Weighted average strength / maximum_strength in [100, 1000]
+    int unit_count = 0;
+
+    int total_land_strength() const noexcept { return inf_strength + cav_strength + art_strength; }
+    int total_strength() const noexcept {
+        return inf_strength + cav_strength + art_strength + navy_strength + fort_strength;
+    }
+    float combined_arms_balance() const noexcept;
+};
+
+// SCSA bounded disjoint sub-front inside a Voronoi command sector (hard cap K_max = 2, diameter Delta_max = 8).
+struct AbstractSubFront {
+    bool operator==(const AbstractSubFront&) const = default;
+    int subfront_index = 0;
+    int anchor_tile = -1;
+    int key_city_tile = -1;
+    int best_defend_city = -1;
+    int target_tile = -1;
+    int land_component = -1;
+    int own_strength = 0;
+    int own_units = 0;
+    int enemy_strength = 0;
+    int observed_enemy_strength = 0;
+    int enemy_units = 0;
+    int allied_strength = 0;
+    int supply_health = 100;
+    int intel_confidence = 100;
+    int urgency = 0;
+    int best_target_distance = 4;
+    int key_city_value = 0;
+    int attack_target_value = 0;
+    bool city_threatened = false;
+    FrontMission suggested_mission = FrontMission::defend;
+    CombinedArmsProfile own_arms{};
+    CombinedArmsProfile enemy_arms{};
+    TerrainGeometryProfile geometry{};
+};
+
+// Feature sample exported by the live SCSA pipeline for headless offline Bayesian calibration
+// (guarantees zero train-serving skew between harvest-combat-outcomes and live search).
+struct SubFrontFeatureSample {
+    int sector = -1;
+    int subfront_index = 0;
+    int own_strength = 0;
+    int enemy_strength = 0;
+    int target_tile = -1;
+    int key_city_tile = -1;
+    bool city_threatened = false;
+    bool target_was_hostile_city = false;
+    bool target_was_hostile_unit = false;
+    FrontMission mission = FrontMission::defend;
+    CombatFeatureVector features{};
+    float lanch_p_cap = 0.05f;
+    float lanch_p_hold = 0.50f;
+    float lanch_own_loss = 0.05f;
+    float lanch_foe_loss = 0.05f;
+    std::vector<std::pair<std::uint64_t, int>> own_units{};
+    std::vector<std::pair<std::uint64_t, int>> enemy_units{};
+    int initial_owned_cities = 0;
+    int depth_fallback_tile = -1;
+};
+
+struct ScsaOwnUnit {
+    int tile = -1;
+    int sector = -1;
+    std::uint64_t identity = 0;
+    int strength = 0;
+    int max_strength = 0;
+    ArmyCategory category = ArmyCategory::infantry;
+    OrdnanceId equipment = OrdnanceId::none;
+    bool isolated = false;
+    bool transported = false;
+};
+
+struct ScsaEnemyUnit {
+    int tile = -1;
+    int sector = -1;
+    std::uint64_t identity = 0;
+    int strength = 0;
+    int max_strength = 0;
+    ArmyCategory category = ArmyCategory::infantry;
+    bool directly_visible = true;
+};
+
+struct ScsaFriendlyCity {
+    int tile = -1;
+    int sector = -1;
+    int value = 0;
+    int nearby_enemy = 0;
+    bool threatened = false;
+};
+
+struct ScsaTargetSite {
+    int tile = -1;
+    int value = 0;
+    int score = 0;
+    int unobserved_prior = 0;
+    int min_d = 4;
+};
+
+struct ScsaSectorInput {
+    int sector = -1;
+    int intel_confidence = 100;
+    bool player_owned = false;
+    bool has_interrupted_link = false;
+    int interrupted_link_tile = -1;
+    bool national_shortage = false;
+};
+
+struct ScsaPartitionResult {
+    int subfront_count = 1;
+    int primary_subfront = 0;
+    std::array<AbstractSubFront, 2> subfronts{};
+    std::array<int, 2> isolated_units{0, 0};
+    std::array<int, 2> owned_cities{0, 0};
+    std::array<int, 2> target_unobserved_prior{0, 0};
+    std::array<std::vector<std::pair<std::uint64_t, int>>, 2> own_unit_ids{};
+    std::array<std::vector<std::pair<std::uint64_t, int>>, 2> visible_enemy_ids{};
+};
+
+struct LanchesterBaselinePred {
+    float p_cap = 0.05f;
+    float p_hold = 0.50f;
+    float own_loss = 0.05f;
+    float foe_loss = 0.05f;
+};
+
+void add_unit_to_arms(CombinedArmsProfile& arms, int& hp_sum, int& max_hp_sum, ArmyCategory cat, int strength,
+                      int max_strength, OrdnanceId equip) noexcept;
+void adjust_arms_for_reserve(CombinedArmsProfile& arms, ArmyCategory cat, int delta_strength) noexcept;
+void finalize_arms_health(CombinedArmsProfile& arms, int hp_sum, int max_hp_sum) noexcept;
+
+void compute_subfront_terrain_geometry(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
+                                       const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
+                                       const std::vector<ScsaFriendlyCity>& sector_cities,
+                                       const std::vector<int>& visible_foe_tiles,
+                                       const std::vector<int>& contact_foe_tiles, int own_anchor, int foe_anchor,
+                                       int subfront_count, int isolated_units, AbstractSubFront& sf);
+
+ScsaPartitionResult partition_sector_scsa_subfronts(
+    const CombatSnapshot& board, const CombatDefinitions& defs, const BattleRulesContext& battle, int country,
+    const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp, const ScsaSectorInput& sector_in,
+    const std::vector<ScsaOwnUnit>& sec_own_units, const std::vector<ScsaFriendlyCity>& sec_cities,
+    const std::vector<ScsaEnemyUnit>& sec_enemies, const std::vector<ScsaTargetSite>& sec_targets,
+    const std::vector<std::pair<int, int>>& sec_allies);
+
+// Builds the exact 26-feature vector for a sub-front under a specific mission (shared by live search and harvester).
+CombatFeatureVector build_subfront_combat_features(const AbstractSubFront& sf, FrontMission mission,
+                                                   int commander_attack_mod, int commander_defense_mod,
+                                                   int march_turns, bool supply_cut, int isolated_units,
+                                                   int subfront_count, int secondary_enemy_pressure,
+                                                   int prior_foe_unobserved = 0) noexcept;
+
+LanchesterBaselinePred compute_legacy_lanchester_pred(const AbstractSubFront& sf, FrontMission mission,
+                                                      int prior_foe, int march_turns,
+                                                      bool pure_naval_vs_land) noexcept;
+
+} // namespace ew4::rules

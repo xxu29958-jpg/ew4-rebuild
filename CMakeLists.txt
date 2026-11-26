@@ -49,8 +49,10 @@ add_library(ew4_rules STATIC
     src/rules/headquarters.cpp
     src/rules/field_supply.cpp
     src/rules/ai_front.cpp
+    src/rules/calibrated_combat_model.cpp
     src/rules/theater_belief.cpp
     src/rules/theater_diplomacy.cpp
+    src/rules/theater_scsa.cpp
     src/rules/theater_joint_tree.cpp
     src/rules/ai_coastal.cpp
     src/rules/ai_plan.cpp

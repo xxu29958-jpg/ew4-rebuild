@@ -1,13 +1,17 @@
 #pragma once
 
 #include "rules/battle_outcome.hpp"
+#include "rules/calibrated_combat_model.hpp"
 #include "rules/combat_inputs.hpp"
 #include "rules/theater_belief.hpp"
+#include "rules/theater_scsa.hpp"
 
 #include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ew4::rules {
@@ -41,6 +45,10 @@ struct TheaterSummary {
     ResourceAmounts local_funds{};
     bool player_owned = false;
     int player_advance_pressure = 0;
+    // SCSA bounded sub-front decomposition (K_max = 2).
+    int subfront_count = 1;
+    int primary_subfront = 0;
+    std::array<AbstractSubFront, 2> subfronts{};
 };
 
 struct OpponentResponse {
@@ -108,6 +116,11 @@ struct JointDecisionTrace {
 JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, const CombatDefinitions& defs,
                                                const BattleRulesContext& battle, int country,
                                                const JointSearchConfig& config = {});
+
+// Extracts exact fog-safe SCSA sub-front samples & Lanchester baselines for all active contested sub-fronts of `country`.
+std::vector<SubFrontFeatureSample> extract_theater_combat_samples(
+    const CombatSnapshot& board, const CombatDefinitions& defs, const BattleRulesContext& battle, int country,
+    std::optional<FrontMission> override_mission = std::nullopt, int override_sector = -1);
 
 // Commits a selected `JointDecisionTrace` candidate (or safe local fallback) into `board.countries[country]`,
 // updating observed contacts, DBN posture priors, theater directives, and national `front` order.

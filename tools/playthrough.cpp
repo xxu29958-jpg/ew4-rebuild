@@ -37,6 +37,7 @@
 #include <queue>
 #include <set>
 #include <sstream>
+#include <unordered_map>
 
 // Advice, forecast and input replay use copied careers. Outputs stay on the
 // host; no mode writes into an installed application or qualifies device play.
@@ -1007,6 +1008,11 @@ int main(int argc, char **argv) {
             legacy_defs.ai_ablation.legacy_joint_eval = true;
             const auto leg_eval = evaluate_theater_joint_tree(fork_state.position, legacy_defs, fork_state.battle,
                                                               target_country);
+            auto lanch_defs = catalog.definitions;
+            lanch_defs.ai_ablation.use_lanchester_uncalibrated = true;
+            lanch_defs.ai_ablation.disable_scsa_subfronts = true;
+            const auto lanch_eval = evaluate_theater_joint_tree(fork_state.position, lanch_defs, fork_state.battle,
+                                                                target_country);
             std::set<int> initial_foes;
             for (const auto& [cid, nat_entry] : fork_state.position.countries) {
                 (void)nat_entry;
@@ -1045,7 +1051,8 @@ int main(int argc, char **argv) {
             std::ofstream out(out_path);
             require(bool(out), "Cannot open joint-rollout-eval output");
             out << "country\tstart_round\thorizon\tcand_id\tlabel\tply1_score\tlegacy_score\tcalibrated_score"
-                << "\tchosen_legacy\tchosen_calibrated\treal_cities_delta\treal_key_delta\treal_own_str_delta"
+                << "\tlanchester_score\tscsa_bayesian_score\tchosen_legacy\tchosen_lanchester\tchosen_calibrated"
+                << "\treal_cities_delta\treal_key_delta\treal_own_str_delta"
                 << "\treal_foe_str_lost\treal_isolated\trealized_utility\n";
             for (const auto& cand : cal_eval.candidates) {
                 if (!cand.feasible) continue;
@@ -1053,6 +1060,15 @@ int main(int argc, char **argv) {
                 for (const auto& lc : leg_eval.candidates) {
                     if (lc.label == cand.label && lc.feasible) {
                         leg_score = lc.total_score;
+                        break;
+                    }
+                }
+                int lanch_score = leg_score;
+                bool lanch_chosen = false;
+                for (const auto& lc : lanch_eval.candidates) {
+                    if (lc.label == cand.label && lc.feasible) {
+                        lanch_score = lc.total_score;
+                        lanch_chosen = (lanch_eval.chosen_candidate_id == lc.id);
                         break;
                     }
                 }
@@ -1085,10 +1101,341 @@ int main(int argc, char **argv) {
                 const int utility = 120 * cd + 180 * kd + (osd + fsl) / 6 - 25 * iso1;
                 out << target_country << '\t' << start_round << '\t' << horizon << '\t' << cand.id << '\t'
                     << cand.label << '\t' << ply1_score << '\t' << leg_score << '\t' << cand.total_score << '\t'
+                    << lanch_score << '\t' << cand.total_score << '\t'
                     << (leg_eval.chosen_candidate_id == cand.id ? 1 : 0) << '\t'
+                    << (lanch_chosen ? 1 : 0) << '\t'
                     << (cal_eval.chosen_candidate_id == cand.id ? 1 : 0) << '\t'
                     << cd << '\t' << kd << '\t' << osd << '\t' << fsl << '\t' << iso1 << '\t' << utility << '\n';
             }
+            return 0;
+        }
+        if (mode == "harvest-combat-outcomes") {
+            require(argc == 9 || argc == 10,
+                    "harvest-combat-outcomes ASSETS SCENARIO SEAT SEED ROUNDS HORIZON OUTPUT-TSV [--explore-rate=0.15]");
+            const std::string scenario = argv[3];
+            const int seat = std::stoi(argv[4]);
+            const auto seed = static_cast<std::uint32_t>(std::stoull(argv[5]));
+            const int max_rounds = std::stoi(argv[6]);
+            const int horizon = std::stoi(argv[7]);
+            const fs::path out_path(argv[8]);
+            double explore_rate = 0.15;
+            if (argc == 10) {
+                const std::string flag = argv[9];
+                const std::string prefix = "--explore-rate=";
+                require(flag.starts_with(prefix), "Expected --explore-rate=<float>");
+                explore_rate = std::stod(flag.substr(prefix.size()));
+            }
+            require(max_rounds >= 1 && max_rounds <= 120 && horizon >= 1 && horizon <= 12 &&
+                        explore_rate >= 0.0 && explore_rate <= 1.0,
+                    "Invalid harvest-combat-outcomes parameters");
+
+            auto region_group_for_sector = [](const CombatSnapshot& pos, const BattleRulesContext& btl, int sector) -> const char* {
+                if (btl.command_centers.size() == 19) {
+                    switch (sector) {
+                    case 6: case 7: case 12: return "europe_west";
+                    case 0: case 8: return "europe_east";
+                    case 5: case 13: case 14: case 18: return "levant_mena";
+                    case 1: case 4: case 10: case 11: case 15: case 16: case 17: return "asia_india";
+                    case 2: case 3: case 9: return "americas";
+                    default: break;
+                    }
+                }
+                if (sector >= 0 && static_cast<std::size_t>(sector) < btl.command_centers.size()) {
+                    const int center = btl.command_centers[static_cast<std::size_t>(sector)];
+                    const double nx = static_cast<double>(center % pos.grid.width) / std::max(1, pos.grid.width);
+                    const double ny = static_cast<double>(center / pos.grid.width) / std::max(1, pos.grid.height);
+                    if (nx < 0.34) return "americas";
+                    if (nx < 0.52) return "europe_west";
+                    if (nx < 0.64) return ny < 0.35 ? "europe_east" : "levant_mena";
+                    return "asia_india";
+                }
+                return "europe_west";
+            };
+
+            struct PendingEpisode {
+                int round = 0;
+                int resolve_round = 0;
+                int country = -1;
+                std::string region_group{};
+                int is_counterfactual = 0;
+                std::string action_type{};
+                int initial_sector_cities = 0;
+                SubFrontFeatureSample sample{};
+            };
+
+            auto count_sector_cities = [](const CombatSnapshot& pos, int cid, int sector) {
+                int cnt = 0;
+                const auto it = pos.countries.find(cid);
+                if (it == pos.countries.end()) return 0;
+                for (int t : it->second.territory_order) {
+                    const auto& cell = pos.tiles[static_cast<std::size_t>(t)];
+                    if (cell.country == cid && cell.construction && cell.construction->type != 4 &&
+                        site_sector(pos, t) == sector) {
+                        ++cnt;
+                    }
+                }
+                return cnt;
+            };
+
+            auto harvest_splitmix = [](std::uint64_t x) -> std::uint64_t {
+                x += 0x9e3779b97f4a7c15ULL;
+                x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+                x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+                return x ^ (x >> 31);
+            };
+
+            if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
+            std::ofstream out(out_path);
+            require(bool(out), "Cannot open harvest-combat-outcomes output");
+            out << "scenario\tseed\tround\thorizon\tcountry\tregion_group\tsector\tsubfront_idx\tis_counterfactual"
+                << "\taction_type\town_str_t0\tenemy_str_t0\ttarget_tile\tkey_city_tile";
+            for (int f = 0; f < static_cast<int>(kCombatFeatureCount); ++f) {
+                out << "\tf" << (f < 10 ? "0" : "") << f;
+            }
+            out << "\tfriendly_attrition_frac\tenemy_attrition_frac\tsiege_capture_binary\tfront_hold_binary"
+                << "\twithdrawal_survival_frac\tnet_city_delta\tlanch_p_cap\tlanch_p_hold\tlanch_own_loss\tlanch_foe_loss\n";
+
+            int total_rows_written = 0;
+            auto resolve_and_write = [&](const CombatSnapshot& end_pos, const std::vector<PendingEpisode>& batch) {
+                if (batch.empty()) return;
+                std::unordered_map<std::uint64_t, int> live_hp;
+                live_hp.reserve(1024);
+                for (int tid = 0; tid < end_pos.grid.tile_count(); ++tid) {
+                    const auto& cell = end_pos.tiles[static_cast<std::size_t>(tid)];
+                    if (cell.unit && cell.unit->identity != 0) {
+                        live_hp[cell.unit->identity] = cell.unit->strength;
+                    }
+                }
+                out << std::fixed << std::setprecision(6);
+                for (const auto& ep : batch) {
+                    const auto& sm = ep.sample;
+                    std::int64_t init_own = 0;
+                    std::int64_t end_own = 0;
+                    for (const auto& [uid, hp0] : sm.own_units) {
+                        init_own += hp0;
+                        if (const auto it = live_hp.find(uid); it != live_hp.end()) {
+                            end_own += std::min(hp0, it->second);
+                        }
+                    }
+                    const double own_attr =
+                        init_own > 0 ? std::clamp(static_cast<double>(init_own - end_own) / static_cast<double>(init_own), 0.0, 1.0)
+                                     : -1.0;
+
+                    std::int64_t init_foe = 0;
+                    std::int64_t end_foe = 0;
+                    for (const auto& [uid, hp0] : sm.enemy_units) {
+                        init_foe += hp0;
+                        if (const auto it = live_hp.find(uid); it != live_hp.end()) {
+                            end_foe += std::min(hp0, it->second);
+                        }
+                    }
+                    const double foe_attr =
+                        init_foe > 0 ? std::clamp(static_cast<double>(init_foe - end_foe) / static_cast<double>(init_foe), 0.0, 1.0)
+                                     : -1.0;
+
+                    int siege_cap = -1;
+                    if (sm.target_tile >= 0 && sm.target_tile < end_pos.grid.tile_count() &&
+                        (sm.target_was_hostile_city || sm.target_was_hostile_unit) &&
+                        (sm.mission == FrontMission::advance || sm.target_was_hostile_city)) {
+                        const auto& tc = end_pos.tiles[static_cast<std::size_t>(sm.target_tile)];
+                        const bool friendly_now =
+                            tc.country.has_value() &&
+                            (*tc.country == ep.country || countries_allied(end_pos, ep.country, *tc.country));
+                        siege_cap = friendly_now ? 1 : 0;
+                    }
+
+                    int front_hold = -1;
+                    if (sm.key_city_tile >= 0 && sm.key_city_tile < end_pos.grid.tile_count() &&
+                        sm.enemy_strength > 0) {
+                        const auto& kc = end_pos.tiles[static_cast<std::size_t>(sm.key_city_tile)];
+                        const bool still_held =
+                            kc.country.has_value() &&
+                            (*kc.country == ep.country || countries_allied(end_pos, ep.country, *kc.country));
+                        front_hold = still_held ? 1 : 0;
+                    }
+
+                    double wdr_surv = -1.0;
+                    if (init_own > 0 &&
+                        (ep.action_type == "withdraw" || ep.action_type == "regroup" ||
+                         ep.action_type == "restore_supply" ||
+                         (ep.action_type == "defend" && sm.own_strength < sm.enemy_strength))) {
+                        wdr_surv = std::clamp(static_cast<double>(end_own) / static_cast<double>(init_own), 0.0, 1.0);
+                    }
+
+                    const int end_cities = count_sector_cities(end_pos, ep.country, sm.sector);
+                    const int net_city_delta = end_cities - ep.initial_sector_cities;
+
+                    out << scenario << '\t' << seed << '\t' << ep.round << '\t' << horizon << '\t' << ep.country << '\t'
+                        << ep.region_group << '\t' << sm.sector << '\t' << sm.subfront_index << '\t'
+                        << ep.is_counterfactual << '\t' << ep.action_type << '\t' << sm.own_strength << '\t'
+                        << sm.enemy_strength << '\t' << sm.target_tile << '\t' << sm.key_city_tile;
+                    for (std::size_t f = 0; f < kCombatFeatureCount; ++f) {
+                        out << '\t' << sm.features.x[f];
+                    }
+                    out << '\t' << own_attr << '\t' << foe_attr << '\t' << siege_cap << '\t' << front_hold << '\t'
+                        << wdr_surv << '\t' << net_city_delta << '\t' << sm.lanch_p_cap << '\t' << sm.lanch_p_hold << '\t'
+                        << sm.lanch_own_loss << '\t' << sm.lanch_foe_loss << '\n';
+                    ++total_rows_written;
+                }
+            };
+
+            auto game = start_duel(assets, catalog, scenario, seat, seed, BattleRuleset::steady, false);
+            PlatformRandom adv_rng(seed);
+            FrontOrder adv_order;
+            std::set<int> adv_ignored;
+
+            std::vector<PendingEpisode> pending;
+            std::set<std::pair<int, int>> sampled_turns;
+            int last_cf_check_round = 0;
+            const int end_round = max_rounds + horizon;
+
+            for (int step = 0; !game.battle.player_won && game.battle.round <= end_round && step < 4000000; ++step) {
+                if (game.turn.prompt != TurnPrompt::none) {
+                    acknowledge_turn_prompt(game.position, catalog.definitions, game.battle, game.turn,
+                                            game.battle_random);
+                    continue;
+                }
+                if (runtime::present_country_elimination(game)) continue;
+
+                // Resolve all natural pending episodes whose horizon has arrived.
+                if (!pending.empty()) {
+                    std::vector<PendingEpisode> due;
+                    std::vector<PendingEpisode> keep;
+                    keep.reserve(pending.size());
+                    for (auto& ep : pending) {
+                        if (game.battle.round >= ep.resolve_round) due.push_back(std::move(ep));
+                        else keep.push_back(std::move(ep));
+                    }
+                    pending = std::move(keep);
+                    if (!due.empty()) resolve_and_write(game.position, due);
+                }
+
+                // Shared counterfactual mission fork (at start of selected rounds) to de-confound advance/defend/withdraw!
+                if (explore_rate > 0.0 && game.battle.round >= 2 && game.battle.round <= max_rounds &&
+                    game.battle.round != last_cf_check_round) {
+                    last_cf_check_round = game.battle.round;
+                    const std::uint64_t h = harvest_splitmix((static_cast<std::uint64_t>(seed) << 32) ^
+                                                             static_cast<std::uint64_t>(game.battle.round * 2654435761ULL));
+                    const double u = static_cast<double>(h & 0xFFFFFULL) / static_cast<double>(0x100000ULL);
+                    if (u < explore_rate) {
+                        auto cf_game = game;
+                        const int cf_start = cf_game.battle.round;
+                        std::vector<PendingEpisode> cf_eps;
+                        std::map<int, std::map<int, TheaterDirective>> sticky_dirs;
+                        for (const auto& [cid, nat] : cf_game.position.countries) {
+                            if (!nat.ai_controlled || nat.territory_order.empty()) continue;
+                            const std::uint64_t hc = harvest_splitmix(h ^ static_cast<std::uint64_t>(cid * 97 + 13));
+                            const int pick = static_cast<int>(hc % 4);
+                            // 50% withdraw/regroup, 25% defend, 25% advance for balanced de-confounded coverage.
+                            const FrontMission cf_miss =
+                                (pick < 2) ? FrontMission::regroup
+                                           : (pick == 2 ? FrontMission::defend : FrontMission::advance);
+                            const auto samples = extract_theater_combat_samples(
+                                cf_game.position, catalog.definitions, cf_game.battle, cid, cf_miss, -1);
+                            if (samples.empty()) continue;
+                            auto& cf_nat = cf_game.position.countries.at(cid);
+                            for (const auto& sm : samples) {
+                                if (sm.subfront_index != 0) continue;
+                                TheaterDirective d{};
+                                d.sector = sm.sector;
+                                d.mission = cf_miss;
+                                if (cf_miss == FrontMission::regroup) {
+                                    d.target = sm.depth_fallback_tile >= 0 ? sm.depth_fallback_tile : sm.key_city_tile;
+                                } else if (cf_miss == FrontMission::defend) {
+                                    d.target = sm.key_city_tile >= 0 ? sm.key_city_tile : sm.target_tile;
+                                } else {
+                                    d.target = sm.target_tile >= 0 ? sm.target_tile : sm.key_city_tile;
+                                }
+                                d.priority = 90;
+                                d.committed_round = cf_start;
+                                d.reviewed_round = cf_start;
+                                cf_nat.theater_directives[sm.sector] = d;
+                                sticky_dirs[cid][sm.sector] = d;
+                                cf_nat.front.mission = cf_miss;
+                                cf_nat.front.target = d.target;
+                                cf_nat.front.sector = d.target >= 0 ? sm.sector : -1;
+                                cf_nat.front.reviewed_round = cf_start;
+
+                                PendingEpisode ep{};
+                                ep.round = cf_start;
+                                ep.resolve_round = cf_start + horizon;
+                                ep.country = cid;
+                                ep.region_group = region_group_for_sector(cf_game.position, cf_game.battle, sm.sector);
+                                ep.is_counterfactual = 1;
+                                ep.action_type = (cf_miss == FrontMission::regroup) ? "withdraw" : mission_name(cf_miss);
+                                ep.initial_sector_cities = count_sector_cities(cf_game.position, cid, sm.sector);
+                                ep.sample = sm;
+                                cf_eps.push_back(std::move(ep));
+                            }
+                        }
+                        if (!cf_eps.empty()) {
+                            PlatformRandom cf_adv(seed ^ 0x5A5Au);
+                            FrontOrder cf_order;
+                            std::set<int> cf_ignored;
+                            for (int cs = 0; !cf_game.battle.player_won && cf_game.battle.round < cf_start + horizon && cs < 600000;
+                                 ++cs) {
+                                if (cf_game.turn.prompt != TurnPrompt::none) {
+                                    acknowledge_turn_prompt(cf_game.position, catalog.definitions, cf_game.battle,
+                                                            cf_game.turn, cf_game.battle_random);
+                                    continue;
+                                }
+                                if (runtime::present_country_elimination(cf_game)) continue;
+                                const int ccur = cf_game.turn.current_country;
+                                // Keep counterfactual mission active for the first 2 rounds so units genuinely commit!
+                                if (cf_game.battle.round <= cf_start + 1 && sticky_dirs.contains(ccur) &&
+                                    cf_game.position.countries.contains(ccur)) {
+                                    auto& cn = cf_game.position.countries.at(ccur);
+                                    for (auto& [sec_k, sdir] : sticky_dirs.at(ccur)) {
+                                        sdir.reviewed_round = cf_game.battle.round;
+                                        cn.theater_directives[sec_k] = sdir;
+                                    }
+                                    cn.front.reviewed_round = cf_game.battle.round;
+                                }
+                                if (computer_turn(cf_game.position, ccur)) {
+                                    (void)runtime::advance_computer_play(cf_game, catalog.definitions, AiPolicy::enhanced);
+                                } else {
+                                    const auto act = advise(cf_game, catalog.definitions, cf_ignored, &cf_adv,
+                                                            AiPolicy::enhanced, &cf_order);
+                                    apply(cf_game, catalog.definitions, act);
+                                    if (act.kind == "end") cf_ignored.clear();
+                                }
+                            }
+                            resolve_and_write(cf_game.position, cf_eps);
+                        }
+                    }
+                }
+
+                const int cur = game.turn.current_country;
+                if (game.battle.round <= max_rounds && computer_turn(game.position, cur) &&
+                    game.position.countries.at(cur).ai_controlled &&
+                    sampled_turns.insert({game.battle.round, cur}).second) {
+                    const auto samples = extract_theater_combat_samples(
+                        game.position, catalog.definitions, game.battle, cur);
+                    for (const auto& sm : samples) {
+                        PendingEpisode ep{};
+                        ep.round = game.battle.round;
+                        ep.resolve_round = game.battle.round + horizon;
+                        ep.country = cur;
+                        ep.region_group = region_group_for_sector(game.position, game.battle, sm.sector);
+                        ep.is_counterfactual = 0;
+                        ep.action_type = (sm.mission == FrontMission::regroup) ? "withdraw" : mission_name(sm.mission);
+                        ep.initial_sector_cities = count_sector_cities(game.position, cur, sm.sector);
+                        ep.sample = sm;
+                        pending.push_back(std::move(ep));
+                    }
+                }
+
+                if (computer_turn(game.position, cur)) {
+                    (void)runtime::advance_computer_play(game, catalog.definitions, AiPolicy::enhanced);
+                } else {
+                    const auto act = advise(game, catalog.definitions, adv_ignored, &adv_rng, AiPolicy::enhanced, &adv_order);
+                    apply(game, catalog.definitions, act);
+                    if (act.kind == "end") adv_ignored.clear();
+                }
+            }
+            if (!pending.empty()) resolve_and_write(game.position, pending);
+            std::cout << "harvest-combat-outcomes seed=" << seed << " rounds=" << max_rounds << " horizon=" << horizon
+                      << " rows=" << total_rows_written << " out=" << out_path.string() << '\n';
             return 0;
         }
         if (mode == "fog-audit-world") {

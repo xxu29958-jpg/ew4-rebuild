@@ -1,0 +1,238 @@
+#include "rules/calibrated_combat_model.hpp"
+#include "rules/theater_joint_tree.hpp"
+
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+
+namespace {
+using namespace ew4::rules;
+
+void expect(bool cond, const char* msg) {
+    if (!cond) throw std::runtime_error(msg);
+}
+
+void test_packed_cholesky_quadratic_form() {
+    // Construct deterministic non-trivial lower-triangular L (27x27) and compare
+    // quadratic_form_chol(L_packed, z) against explicit dense ||L^T z||^2.
+    std::array<std::array<double, kCombatDesignDim>, kCombatDesignDim> L{};
+    std::array<float, kCombatPackedCholLen> packed{};
+    std::size_t idx = 0;
+    for (std::size_t r = 0; r < kCombatDesignDim; ++r) {
+        for (std::size_t c = 0; c <= r; ++c) {
+            const float val = (r == c) ? (0.12f + 0.005f * static_cast<float>(r))
+                                       : (0.01f * static_cast<float>(((r + c) % 5) - 2));
+            L[r][c] = static_cast<double>(val);
+            packed[idx++] = val;
+        }
+    }
+    expect(idx == kCombatPackedCholLen, "Expected exact packed lower-triangular length 378");
+
+    std::array<float, kCombatDesignDim> z{};
+    z[0] = 1.0f;
+    for (std::size_t i = 1; i < kCombatDesignDim; ++i) {
+        z[i] = 0.25f * static_cast<float>(static_cast<int>(i % 7) - 3);
+    }
+
+    const double qf_fast = quadratic_form_chol(packed, z);
+    double qf_ref = 0.0;
+    for (std::size_t c = 0; c < kCombatDesignDim; ++c) {
+        double ltz = 0.0;
+        for (std::size_t r = c; r < kCombatDesignDim; ++r) {
+            ltz += L[r][c] * static_cast<double>(z[r]);
+        }
+        qf_ref += ltz * ltz;
+    }
+    expect(qf_fast > 0.0, "SPD Cholesky quadratic form must be strictly positive");
+    expect(std::abs(qf_fast - qf_ref) < 1e-9, "Packed Cholesky quadratic form must match dense ||L^T z||^2");
+}
+
+void test_mackay_probit_and_ridge_uncertainty() {
+    CalibratedCombatModel m{};
+    m.schema_version = 1;
+    m.feature_mean.fill(0.0f);
+    m.feature_std.fill(1.0f);
+
+    // Diagonal positive-definite covariance L_ii = 0.25 (variance 0.0625 per dimension)
+    std::array<float, kCombatPackedCholLen> chol{};
+    std::size_t idx = 0;
+    for (std::size_t r = 0; r < kCombatDesignDim; ++r) {
+        for (std::size_t c = 0; c <= r; ++c) {
+            chol[idx++] = (r == c) ? 0.25f : 0.0f;
+        }
+    }
+
+    m.siege_capture.fitted = true;
+    m.siege_capture.temperature = 1.0f;
+    m.siege_capture.weights[0] = 0.0f;
+    m.siege_capture.weights[1 + kFeatLogForceRatio] = 1.2f;
+    m.siege_capture.weights[1 + kFeatOwnArtillerySiege] = 0.6f;
+    m.siege_capture.weights[1 + kFeatTargetFortDefense] = -0.8f;
+    m.siege_capture.cholesky_lower_packed = chol;
+
+    m.front_hold = m.siege_capture;
+
+    m.friendly_attrition.fitted = true;
+    m.friendly_attrition.noise_variance = 0.01f;
+    m.friendly_attrition.weights[0] = 0.25f;
+    m.friendly_attrition.weights[1 + kFeatLogForceRatio] = -0.08f;
+    m.friendly_attrition.cholesky_lower_packed = chol;
+    m.enemy_attrition = m.friendly_attrition;
+    m.withdrawal_survival = m.friendly_attrition;
+    m.withdrawal_survival.weights[0] = 0.75f;
+    m.withdrawal_survival.weights[1 + kFeatStrategicDepth] = 0.10f;
+
+    CombatFeatureVector fv_id{};
+    fv_id.x[kFeatLogForceRatio] = 1.0f;
+    const auto z_id = FeatureStandardizer::standardize(fv_id, m.feature_mean, m.feature_std);
+    const auto pred_id = m.siege_capture.predict(z_id);
+
+    // OOD vector: same logit mean (only f00 = 1.0 contributes to mu, other 24 coords have w=0 but large z=4.0!)
+    CombatFeatureVector fv_ood = fv_id;
+    for (std::size_t j = 2; j < kCombatFeatureCount; ++j) {
+        if (j != kFeatOwnArtillerySiege && j != kFeatTargetFortDefense) {
+            fv_ood.x[j] = 4.0f;
+        }
+    }
+    const auto z_ood = FeatureStandardizer::standardize(fv_ood, m.feature_mean, m.feature_std);
+    const auto pred_ood = m.siege_capture.predict(z_ood);
+
+    const double p_map = 1.0 / (1.0 + std::exp(-static_cast<double>(pred_ood.logit_mean)));
+    expect(pred_ood.logit_std > pred_id.logit_std * 3.0f,
+           "OOD input must yield strictly higher posterior logit uncertainty");
+    expect(std::abs(static_cast<double>(pred_ood.prob) - 0.5) < std::abs(p_map - 0.5),
+           "MacKay probit integral must moderate OOD confidence strictly closer to 0.5 than MAP sigmoid");
+    expect(std::abs(static_cast<double>(pred_ood.prob) - 0.5) < std::abs(static_cast<double>(pred_id.prob) - 0.5),
+           "Higher epistemic variance at equal logit mean must shrink predicted probability toward 0.5");
+
+    const auto r_id = m.friendly_attrition.predict(z_id, true);
+    const auto r_ood = m.friendly_attrition.predict(z_ood, true);
+    expect(r_ood.epistemic_std > r_id.epistemic_std * 3.0f,
+           "Bayesian Ridge epistemic std must grow strictly on OOD inputs");
+    expect(r_id.total_std > r_id.epistemic_std,
+           "Total predictive std must exceed epistemic std when noise_variance > 0");
+    const double lhs = static_cast<double>(r_id.total_std) * static_cast<double>(r_id.total_std);
+    const double rhs = static_cast<double>(m.friendly_attrition.noise_variance) +
+                       static_cast<double>(r_id.epistemic_std) * static_cast<double>(r_id.epistemic_std);
+    expect(std::abs(lhs - rhs) < 1e-5, "Total predictive variance must equal noise_variance + epistemic_var");
+}
+
+void test_default_embedded_model_invariants() {
+    const auto& model = default_calibrated_combat_model();
+    expect(model.schema_version == 1, "Expected schema_version == 1");
+    expect(model.siege_capture.fitted && model.front_hold.fitted && model.friendly_attrition.fitted &&
+               model.enemy_attrition.fitted && model.withdrawal_survival.fitted,
+           "All 5 Bayesian heads must be fitted in calibrated_combat_weights.inl");
+
+    // 1. Finite bounds & determinism under normal and degenerate/NaN inputs.
+    CombatFeatureVector fv_bad{};
+    fv_bad.x.fill(std::numeric_limits<float>::quiet_NaN());
+    const auto p_bad = model.predict_all(fv_bad);
+    expect(std::isfinite(p_bad.p_siege_capture) && p_bad.p_siege_capture >= 0.0f && p_bad.p_siege_capture <= 1.0f,
+           "NaN feature guard failed on siege_capture");
+    expect(std::isfinite(p_bad.p_front_hold) && p_bad.p_front_hold >= 0.0f && p_bad.p_front_hold <= 1.0f,
+           "NaN feature guard failed on front_hold");
+    expect(std::isfinite(p_bad.friendly_attrition_mean) && p_bad.friendly_attrition_mean >= 0.0f &&
+               p_bad.friendly_attrition_mean <= 1.0f,
+           "NaN feature guard failed on friendly_attrition");
+    expect(std::isfinite(p_bad.withdrawal_survival_mean) && p_bad.withdrawal_survival_mean >= 0.0f &&
+               p_bad.withdrawal_survival_mean <= 1.0f,
+           "NaN feature guard failed on withdrawal_survival");
+
+    // 2. Monotonicity on force superiority + combined-arms + open terrain vs outnumbered choked fort assault.
+    AbstractSubFront weak_choked{};
+    weak_choked.own_strength = 120;
+    weak_choked.own_units = 1;
+    weak_choked.enemy_strength = 360;
+    weak_choked.enemy_units = 2;
+    weak_choked.supply_health = 50;
+    weak_choked.intel_confidence = 50;
+    weak_choked.own_arms.inf_strength = 120;
+    weak_choked.own_arms.avg_health_permille = 600;
+    weak_choked.geometry.corridor_chokepoint_score = 85;
+    weak_choked.geometry.approach_width = 1;
+    weak_choked.geometry.strategic_depth_hexes = 0;
+    weak_choked.geometry.fallback_corridor_width = 0;
+    weak_choked.geometry.flank_exposure_pct = 80;
+    weak_choked.geometry.target_fort_level = 5;
+    weak_choked.geometry.target_fort_durability_pct = 100;
+    weak_choked.geometry.friendly_entrenchment_pct = 0;
+
+    AbstractSubFront strong_open{};
+    strong_open.own_strength = 480;
+    strong_open.own_units = 3;
+    strong_open.enemy_strength = 120;
+    strong_open.enemy_units = 1;
+    strong_open.supply_health = 100;
+    strong_open.intel_confidence = 100;
+    strong_open.own_arms.inf_strength = 200;
+    strong_open.own_arms.cav_strength = 140;
+    strong_open.own_arms.art_strength = 140;
+    strong_open.own_arms.siege_power = 160;
+    strong_open.own_arms.avg_health_permille = 1000;
+    strong_open.geometry.corridor_chokepoint_score = 0;
+    strong_open.geometry.approach_width = 6;
+    strong_open.geometry.strategic_depth_hexes = 6;
+    strong_open.geometry.fallback_corridor_width = 4;
+    strong_open.geometry.flank_exposure_pct = 0;
+    strong_open.geometry.target_fort_level = 1;
+    strong_open.geometry.target_fort_durability_pct = 20;
+    strong_open.geometry.friendly_entrenchment_pct = 75;
+
+    const auto fv_weak =
+        build_subfront_combat_features(weak_choked, FrontMission::advance, -6, -6, 5, true, 1, 2, 200, 0);
+    const auto fv_strong =
+        build_subfront_combat_features(strong_open, FrontMission::advance, 12, 12, 1, false, 0, 1, 0, 0);
+    const auto p_weak = model.predict_all(fv_weak);
+    const auto p_strong = model.predict_all(fv_strong);
+
+    expect(p_strong.p_siege_capture > p_weak.p_siege_capture + 0.15f,
+           "Strong combined-arms open assault must have strictly higher siege capture probability than weak choked assault");
+    expect(p_strong.p_front_hold > p_weak.p_front_hold + 0.15f,
+           "Strong entrenched front must have strictly higher hold probability than outnumbered encircled front");
+    expect(p_strong.friendly_attrition_mean < p_weak.friendly_attrition_mean,
+           "Strong combined-arms force must incur lower fractional attrition than outnumbered isolated force");
+    expect(p_strong.enemy_attrition_mean > p_weak.enemy_attrition_mean,
+           "Strong combined-arms force must inflict higher fractional enemy attrition");
+
+    // 3. Withdrawal survival must be strictly bounded in [0, 1] and higher with open rear depth than trapped.
+    const auto fv_wdr_trapped =
+        build_subfront_combat_features(weak_choked, FrontMission::regroup, 0, 0, 1, true, 1, 1, 0, 0);
+    const auto fv_wdr_open =
+        build_subfront_combat_features(strong_open, FrontMission::regroup, 0, 0, 1, false, 0, 1, 0, 0);
+    const auto p_wdr_trapped = model.predict_all(fv_wdr_trapped);
+    const auto p_wdr_open = model.predict_all(fv_wdr_open);
+    expect(p_wdr_trapped.withdrawal_survival_mean >= 0.0f && p_wdr_trapped.withdrawal_survival_mean <= 1.0f,
+           "Withdrawal survival must lie in [0, 1]");
+    expect(p_wdr_open.withdrawal_survival_mean > p_wdr_trapped.withdrawal_survival_mean,
+           "Open rear depth + supply must yield higher withdrawal survival than trapped encircled withdrawal");
+
+    // 4. Determinism check.
+    const auto p_strong_2 = model.predict_all(fv_strong);
+    expect(p_strong.p_siege_capture == p_strong_2.p_siege_capture &&
+               p_strong.p_front_hold == p_strong_2.p_front_hold &&
+               p_strong.friendly_attrition_mean == p_strong_2.friendly_attrition_mean &&
+               p_strong.withdrawal_survival_mean == p_strong_2.withdrawal_survival_mean,
+           "CalibratedCombatModel inference must be bit-deterministic");
+
+    std::cout << "[PASS] calibrated_combat_model_test: p_cap(" << p_weak.p_siege_capture << " -> "
+              << p_strong.p_siege_capture << "), p_hold(" << p_weak.p_front_hold << " -> " << p_strong.p_front_hold
+              << "), own_attr(" << p_weak.friendly_attrition_mean << " -> " << p_strong.friendly_attrition_mean
+              << "), wdr_surv(" << p_wdr_trapped.withdrawal_survival_mean << " -> "
+              << p_wdr_open.withdrawal_survival_mean << ")\n";
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_packed_cholesky_quadratic_form();
+        test_mackay_probit_and_ridge_uncertainty();
+        test_default_embedded_model_invariants();
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "calibrated_combat_model_test FAILED: " << e.what() << '\n';
+        return 1;
+    }
+}
