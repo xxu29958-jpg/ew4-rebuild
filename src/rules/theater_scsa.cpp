@@ -458,7 +458,7 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
     const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp, const ScsaSectorInput& sector_in,
     const std::vector<ScsaOwnUnit>& sec_own_units, const std::vector<ScsaFriendlyCity>& sec_cities,
     const std::vector<ScsaEnemyUnit>& sec_enemies, const std::vector<ScsaTargetSite>& sec_targets,
-    const std::vector<std::pair<int, int>>& sec_allies) {
+    const std::vector<ScsaAlliedUnit>& sec_allies) {
     ScsaPartitionResult out{};
     const int s = sector_in.sector;
     const bool allow_split = !defs.ai_ablation.scsa_subfronts_disabled(country) &&
@@ -683,12 +683,6 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             }
         }
 
-        for (const auto& al : sec_allies) {
-            const int k = assign_cluster(al.first, two_way);
-            auto& sf = res.subfronts[static_cast<std::size_t>(k)];
-            sf.allied_strength = sat_add_int(sf.allied_strength, al.second);
-        }
-
         for (const auto& tgt : sec_targets) {
             const int k = assign_cluster(tgt.tile, two_way);
             const auto ks = static_cast<std::size_t>(k);
@@ -725,6 +719,25 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             } else {
                 sf.land_component = -1;
             }
+        }
+
+        for (const auto& al : sec_allies) {
+            const bool land_bound = al.tile >= 0 && al.tile < board.grid.tile_count() &&
+                                    board.tiles[static_cast<std::size_t>(al.tile)].terrain_id != 1 && !al.transported &&
+                                    al.category != ArmyCategory::navy;
+            const int al_comp = land_bound ? land_comp[static_cast<std::size_t>(al.tile)] : -1;
+            int k = assign_cluster(al.tile, two_way);
+            if (two_way && al_comp >= 0) {
+                const bool m0 = (res.subfronts[0].land_component == al_comp);
+                const bool m1 = (res.subfronts[1].land_component == al_comp);
+                if (m0 && !m1) k = 0;
+                else if (m1 && !m0) k = 1;
+            }
+            auto& sf = res.subfronts[static_cast<std::size_t>(k)];
+            if (land_bound && al_comp >= 0 && sf.land_component >= 0 && sf.land_component != al_comp) {
+                continue;
+            }
+            sf.allied_strength = sat_add_int(sf.allied_strength, al.strength);
         }
 
         for (const auto& e : sec_enemies) {

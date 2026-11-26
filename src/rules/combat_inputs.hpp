@@ -273,9 +273,9 @@ struct TheaterContact {
     std::int32_t prev_tile = -1;
     std::int32_t prev_strength = 0;
     std::int32_t prev_seen_round = 0;
-    // V3.4 schema v27 additive observed attack range metadata (0 = unknown/legacy save).
-    std::int8_t min_range = 0;
-    std::int8_t max_range = 0;
+    // V3.4 schema v27/v28 additive observed attack range metadata (-1 = unknown/legacy save; >=0 exact catalog bounds).
+    std::int32_t min_range = -1;
+    std::int32_t max_range = -1;
 };
 
 struct TheaterDirective {

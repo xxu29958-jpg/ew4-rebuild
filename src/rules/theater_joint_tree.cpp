@@ -90,7 +90,7 @@ bool populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDef
                                     const std::vector<FriendlyCityEntity>& sec_cities,
                                     const std::vector<EnemyUnitEntity>& sec_enemies,
                                     const std::vector<ScoredTargetEntity>& sec_targets,
-                                    const std::vector<std::pair<int, int>>& sec_allies, SectorData& sec) {
+                                    const std::vector<ScsaAlliedUnit>& sec_allies, SectorData& sec) {
     const ScsaSectorInput in{
         sec.summary.sector,
         sec.summary.intel_confidence,
@@ -351,6 +351,8 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
     struct AlliedForce {
         int tile = -1;
         int strength = 0;
+        ArmyCategory category = ArmyCategory::infantry;
+        bool transported = false;
     };
     struct FriendlyCity {
         int tile = -1;
@@ -373,7 +375,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
 
     std::vector<std::vector<OwnUnitEntity>> sec_own_units(static_cast<std::size_t>(sector_count));
     std::vector<std::vector<EnemyUnitEntity>> sec_enemies(static_cast<std::size_t>(sector_count));
-    std::vector<std::vector<std::pair<int, int>>> sec_allies(static_cast<std::size_t>(sector_count));
+    std::vector<std::vector<ScsaAlliedUnit>> sec_allies(static_cast<std::size_t>(sector_count));
     std::vector<std::vector<FriendlyCityEntity>> sec_cities(static_cast<std::size_t>(sector_count));
     std::vector<std::vector<ScoredTargetEntity>> sec_targets(static_cast<std::size_t>(sector_count));
     std::vector<std::int64_t> observed_enemy_wide(static_cast<std::size_t>(sector_count), 0);
@@ -392,7 +394,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                     const auto& army = defs.armies.at(cell.unit->definition_index);
                     const auto cat = army.category;
                     if (cat != ArmyCategory::fort) {
-                        allies.push_back(AlliedForce{tile, cell.unit->strength});
+                        allies.push_back(AlliedForce{tile, cell.unit->strength, cat, cell.unit->transported});
                     }
                     if (s >= 0 && s < sector_count) {
                         auto& sec = sectors[s];
@@ -449,11 +451,12 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                     const auto& army = defs.armies.at(cell.unit->definition_index);
                     const auto cat = army.category;
                     if (cat != ArmyCategory::fort) {
-                        allies.push_back(AlliedForce{tile, cell.unit->strength});
+                        allies.push_back(AlliedForce{tile, cell.unit->strength, cat, cell.unit->transported});
                         if (geo_sector >= 0 && geo_sector < sector_count) {
                             sectors[geo_sector].allied_sector_strength =
                                 sat_add_int(sectors[geo_sector].allied_sector_strength, cell.unit->strength);
-                            sec_allies[static_cast<std::size_t>(geo_sector)].emplace_back(tile, cell.unit->strength);
+                            sec_allies[static_cast<std::size_t>(geo_sector)].push_back(
+                                ScsaAlliedUnit{tile, cell.unit->strength, cat, cell.unit->transported});
                         }
                     }
                 }
@@ -808,11 +811,28 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                 }
             }
         }
+        const bool city_dry = board.tiles[static_cast<std::size_t>(city.tile)].terrain_id != 1;
+        const int city_comp = city_dry ? land_comp[static_cast<std::size_t>(city.tile)] : -1;
+        auto ally_land_compatible = [&](int tile, ArmyCategory cat, bool transported) noexcept -> bool {
+            if (!city_dry || city_comp < 0 || transported || cat == ArmyCategory::navy) return true;
+            if (tile < 0 || tile >= board.grid.tile_count() ||
+                board.tiles[static_cast<std::size_t>(tile)].terrain_id == 1) {
+                return true;
+            }
+            const int ac = land_comp[static_cast<std::size_t>(tile)];
+            return ac < 0 || ac == city_comp;
+        };
         std::int64_t allied_local_wide = 0;
         for (const auto& ally : allies) {
+            if (!ally_land_compatible(ally.tile, ally.category, ally.transported)) continue;
             if (board.grid.distance(ally.tile, city.tile) <= 5) {
                 allied_local_wide += std::max(0, ally.strength);
             }
+        }
+        std::int64_t connected_sector_allies = 0;
+        for (const auto& al : sec_allies[static_cast<std::size_t>(city.sector)]) {
+            if (!ally_land_compatible(al.tile, al.category, al.transported)) continue;
+            connected_sector_allies += std::max(0, al.strength);
         }
         const int allied_local_strength =
             static_cast<int>(std::clamp<std::int64_t>(allied_local_wide, 0, std::numeric_limits<int>::max()));
@@ -829,7 +849,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         const bool relief_due =
             city.tile == city_sec.summary.key_city &&
             static_cast<std::int64_t>(city_sec.approaching_strength) >
-                allied_local_wide + static_cast<std::int64_t>(city_sec.allied_sector_strength) / 2;
+                allied_local_wide + connected_sector_allies / 2;
         if (relief_due) threat_wide = std::max<std::int64_t>(threat_wide, city_sec.approaching_strength);
         const bool ratio_threatened =
             strategic_city &&
@@ -1047,6 +1067,12 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             const bool filtered_disconnected =
                 populate_sector_scsa_subfronts(board, defs, battle, country, visible, land_comp, sec_own_units[si],
                                                sec_cities[si], sec_enemies[si], sec_targets[si], sec_allies[si], sec);
+            int connected_allied = 0;
+            for (int k = 0; k < std::clamp(sec.summary.subfront_count, 1, 2); ++k) {
+                connected_allied =
+                    sat_add_int(connected_allied, sec.summary.subfronts[static_cast<std::size_t>(k)].allied_strength);
+            }
+            sec.allied_sector_strength = connected_allied;
             if (sec.summary.subfront_count == 1 && !filtered_disconnected) {
                 sec.summary.subfronts[0].enemy_strength =
                     std::max(sec.summary.subfronts[0].enemy_strength, sec.summary.enemy_threat);

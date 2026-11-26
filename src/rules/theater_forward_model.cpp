@@ -957,7 +957,11 @@ ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCac
         for (const auto& actor : pool) {
             if (actor.id == 0 || actor.tile < 0 || (!actor.is_virtual && actor.tile == skip_tile)) continue;
             if (best.id != 0 && actor.strength < best.strength) continue;
-            if (board.grid.distance(actor.tile, dst_tile) > actor.movement * horizon + 2) continue;
+            const std::int64_t range_pad = std::max<std::int64_t>(2, actor.max_range);
+            if (static_cast<std::int64_t>(board.grid.distance(actor.tile, dst_tile)) >
+                static_cast<std::int64_t>(actor.movement) * horizon + range_pad) {
+                continue;
+            }
             const int eta =
                 actor.is_virtual
                     ? reach_cache

@@ -733,11 +733,11 @@ void test_v26_v31_save_roundtrip_and_doctrine_overrides(const CombatDefinitions&
 
     const auto bytes = encode_game_save(s, 9, defs);
     const auto decoded = decode_game_save(bytes, s.content_id, defs);
-    expect(decoded.format_version == current_game_format && decoded.format_version == 27,
-           "Expected current_game_format == 27");
+    expect(decoded.format_version == current_game_format && decoded.format_version == 28,
+           "Expected current_game_format == 28");
     expect(decoded.state == s && decoded.state.position.countries.at(0).observed_contacts.at(8888).min_range == 1 &&
                decoded.state.position.countries.at(0).observed_contacts.at(8888).max_range == 1,
-           "v27 save roundtrip must preserve all additive DBN/merit/honor/unit/contact-range fields identically");
+           "v28 save roundtrip must preserve all additive DBN/merit/honor/unit/contact-range fields identically");
 
     runtime::CareerState career{};
     career.content_id = s.content_id;
@@ -746,9 +746,9 @@ void test_v26_v31_save_roundtrip_and_doctrine_overrides(const CombatDefinitions&
     career.battle_slot = "world1805-theater.btl";
     const auto cbytes = encode_career_save(career, 2, defs);
     const auto cdec = decode_career_save(cbytes, career.content_id, career.profile_content_id, defs);
-    expect(cdec.format_version == current_career_format && cdec.format_version == 32,
-           "Expected current_career_format == 32");
-    expect(cdec.state == career, "v32 career roundtrip must preserve v27 battle state identically");
+    expect(cdec.format_version == current_career_format && cdec.format_version == 33,
+           "Expected current_career_format == 33");
+    expect(cdec.state == career, "v33 career roundtrip must preserve v28 battle state identically");
 
     // Verify DoctrineWeightProfile resolution & SeatStyleOverride
     CombatDefinitions styled = defs;
@@ -1584,6 +1584,164 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
             const auto r_q = rc_q.route(c0, c4);
             expect(r_q.turns == 1 && !r_q.tiles.empty() && r_q.tiles.back() == c2,
                    "Friendly overland reserve must fall back to valid 1-turn relief stop c2 when c5 fails turn-stop validation");
+        }
+
+        // 13) Wave 16 hardening (all Wave 15 contract audit closures):
+        //     (a) P1-1: Unembarked allied land units on a disconnected island never credit sf.allied_strength across water;
+        //     (b) P2-1 & P2-3: Save validation rejects 2..0 / 16..0 and losslessly preserves catalog-accepted 0..0 & 1..17;
+        //     (c) P2-2: Full 64-bit tile dominance selects stronger overlapping contact even above INT_MAX/1000;
+        //     (d) P3-1: Belief cache key includes catalog army minimum_range/maximum_range (no stale large-map entry).
+        {
+            // (a) P1-1: Disconnected allied infantry must NOT credit subfront allied_strength across water!
+            auto ally_g = make_grid_state(16, 10, {4 * 16 + 2});
+            for (int i = 0; i < ally_g.position.grid.tile_count(); ++i) {
+                auto& t = ally_g.position.tiles[static_cast<std::size_t>(i)];
+                t.terrain_id = 1;
+                t.country.reset();
+            }
+            CombatCountrySnapshot ally_c{1, true, 0.0f};
+            ally_c.name = "por";
+            ally_c.army_country_name = "por";
+            ally_c.resources = {300, 100, 300};
+            ally_g.position.countries.emplace(2, ally_c);
+            for (int y = 3; y <= 5; ++y) {
+                for (int x = 1; x <= 3; ++x) ally_g.position.tiles[static_cast<std::size_t>(y * 16 + x)].terrain_id = 0;
+                for (int x = 10; x <= 12; ++x) ally_g.position.tiles[static_cast<std::size_t>(y * 16 + x)].terrain_id = 0;
+            }
+            const int own_isl = 4 * 16 + 2;
+            const int own_ally_same = 4 * 16 + 3;
+            const int foe_isl = 4 * 16 + 1;
+            const int off_ally = 4 * 16 + 11; // disconnected island!
+            place_city(ally_g, 0, own_isl, 0, 3, 0, 1);
+            place_unit(ally_g, 0, own_isl, 0, 140, 0);
+            place_unit(ally_g, 1, foe_isl, 0, 120, 0);
+            place_unit(ally_g, 2, off_ally, 0, 350, 0); // unembarked allied infantry on disconnected island
+            const auto vis_al = compute_theater_visibility(ally_g.position, defs, 0);
+            const auto lc_al = compute_dry_land_components(ally_g.position);
+            ScsaSectorInput sin_al{};
+            sin_al.sector = 0;
+            sin_al.intel_confidence = 100;
+            const std::vector<ScsaOwnUnit> own_u{{own_isl, 0, 1, 140, 140, ArmyCategory::infantry, OrdnanceId::none, false, false}};
+            const std::vector<ScsaFriendlyCity> own_c{{own_isl, 0, 80, 120, true}};
+            const std::vector<ScsaEnemyUnit> foes_al{{foe_isl, 0, 2, 120, 120, ArmyCategory::infantry, true, false}};
+            const std::vector<ScsaAlliedUnit> disconn_only{{off_ally, 350, ArmyCategory::infantry, false}};
+            const auto p_disconn = partition_sector_scsa_subfronts(
+                ally_g.position, defs, ally_g.battle, 0, vis_al, lc_al, sin_al, own_u, own_c, foes_al, {}, disconn_only);
+            expect(p_disconn.subfronts[0].allied_strength == 0,
+                   "Unembarked allied infantry on disconnected island must contribute 0 allied_strength");
+            const std::vector<ScsaAlliedUnit> mixed_allies{
+                {off_ally, 350, ArmyCategory::infantry, false},
+                {own_ally_same, 110, ArmyCategory::infantry, false},
+                {off_ally, 90, ArmyCategory::infantry, true},
+            };
+            const auto p_mixed = partition_sector_scsa_subfronts(
+                ally_g.position, defs, ally_g.battle, 0, vis_al, lc_al, sin_al, own_u, own_c, foes_al, {}, mixed_allies);
+            expect(p_mixed.subfronts[0].allied_strength == 200,
+                   "Same-island and embarked allies must contribute (110+90=200) while disconnected dry ally contributes 0");
+
+            // (b) P2-1 & P2-3: Validation rejects 2..0 / 16..0 and preserves catalog-accepted 0..0 & 1..17!
+            {
+                auto bad = make_grid_state(8, 6, {10});
+                bad.position.player_sector = 0;
+                bad.battle.round = 6;
+                bad.position.countries.at(0).observed_contacts[1] =
+                    TheaterContact{1, 10, 100, 5, 3, 3, false, -1, 0, 0, 2, 0};
+                bool threw_contact = false;
+                try {
+                    validate_game_state(bad, defs);
+                } catch (const std::exception& e) {
+                    threw_contact = std::string(e.what()).find("Invalid last observed theater contact") != std::string::npos;
+                }
+                expect(threw_contact, "validate_game_state must reject malformed contact range 2..0");
+
+                auto custom_defs = defs;
+                auto a00 = custom_defs.armies[0];
+                a00.movement = 2;
+                a00.minimum_range = 0;
+                a00.maximum_range = 0;
+                const std::size_t idx00 = custom_defs.armies.size();
+                custom_defs.armies.push_back(a00);
+                auto a17 = custom_defs.armies[0];
+                a17.movement = 2;
+                a17.minimum_range = 1;
+                a17.maximum_range = 17;
+                const std::size_t idx17 = custom_defs.armies.size();
+                custom_defs.armies.push_back(a17);
+
+                auto rg = make_grid_state(14, 8, {16});
+                rg.position.player_sector = 0;
+                rg.battle.round = 5;
+                place_unit(rg, 0, 16, 0, 120, 0);
+                place_unit(rg, 0, 16 + 10, 0, 120, 0);
+                const auto u00 = place_unit(rg, 1, 17, idx00, 100, 0);
+                const auto u17 = place_unit(rg, 1, 16 + 9, idx17, 100, 0);
+                const auto v5 = compute_theater_visibility(rg.position, custom_defs, 0);
+                const auto b5 = build_theater_belief_state(rg.position, custom_defs, rg.battle, 0, v5);
+                expect(b5.updated_contacts.at(u00).min_range == 0 && b5.updated_contacts.at(u00).max_range == 0 &&
+                           b5.updated_contacts.at(u17).min_range == 1 && b5.updated_contacts.at(u17).max_range == 17,
+                       "Public observation must record exact catalog-accepted 0..0 and 1..17 without clamping");
+                rg.position.countries.at(0).observed_contacts = b5.updated_contacts;
+                rg.battle.round = 6;
+                rg.position.tiles[16].unit.reset();
+                rg.position.tiles[16 + 10].unit.reset();
+                const auto rt = decode_game_save(encode_game_save(rg, 3, custom_defs), rg.content_id, custom_defs).state;
+                const auto v6 = compute_theater_visibility(rt.position, custom_defs, 0);
+                const auto b6 = build_theater_belief_state(rt.position, custom_defs, rt.battle, 0, v6);
+                const auto q00 = query_epistemic_tile(rt.position, custom_defs, 0, v6, &b6, 17, 6);
+                const auto q17 = query_epistemic_tile(rt.position, custom_defs, 0, v6, &b6, 16 + 9, 6);
+                expect(q00.has_hostile_unit && q00.min_range == 0 && q00.max_range == 0,
+                       "Observed 0..0 contact must remain 0..0 in fog tile view (never widened to 1..2)");
+                expect(q17.has_hostile_unit && q17.min_range == 1 && q17.max_range == 17,
+                       "Observed 1..17 contact must remain 1..17 after v28 save/load and DBN propagation");
+            }
+
+            // (c) P2-2: 64-bit tile dominance prevents weaker huge contact overwriting stronger huge contact!
+            {
+                auto sat_g = make_grid_state(12, 8, {40});
+                sat_g.battle.round = 6;
+                for (int y = 2; y <= 4; ++y) {
+                    for (int x = 4; x <= 7; ++x) {
+                        auto& sea = sat_g.position.tiles[static_cast<std::size_t>(y * 12 + x)];
+                        sea.terrain_id = 1;
+                        sea.country.reset();
+                    }
+                }
+                const int t_priv = 3 * 12 + 5;
+                const int t_ship = 3 * 12 + 6;
+                sat_g.position.countries.at(0).observed_contacts[1] =
+                    TheaterContact{1, t_priv, 160'000'000, 5, static_cast<std::int8_t>(ArmyCategory::navy), 3, false, -1, 0, 0, 1, 1};
+                sat_g.position.countries.at(0).observed_contacts[2] =
+                    TheaterContact{1, t_ship, 80'000'000, 5, static_cast<std::int8_t>(ArmyCategory::navy), 3, false, -1, 0, 0, 1, 2};
+                const std::vector<std::uint8_t> no_vis(static_cast<std::size_t>(sat_g.position.grid.tile_count()), 0);
+                const auto b_sat = build_theater_belief_state(sat_g.position, defs, sat_g.battle, 0, no_vis);
+                const auto q_priv = query_epistemic_tile(sat_g.position, defs, 0, no_vis, &b_sat, t_priv, 6);
+                expect(q_priv.has_hostile_unit && q_priv.min_range == 1 && q_priv.max_range == 1,
+                       "Dominant 160M privateer (1..1) must win 64-bit tile dominance over weaker 80M warship (1..2)");
+            }
+
+            // (d) P3-1: Catalog-only range mutation must invalidate large-map belief cache in ai_plan!
+            {
+                auto lg = make_grid_state(72, 64, {10 * 72 + 10}); // 4,608 tiles (> 4,096 cache threshold)
+                lg.battle.round = 5;
+                place_unit(lg, 0, 10 * 72 + 10, 0, 120, 0);
+                const auto foe_id = place_unit(lg, 1, 10 * 72 + 11, 3, 100, 0);
+                auto d1 = defs;
+                d1.armies[3].minimum_range = 1;
+                d1.armies[3].maximum_range = 1;
+                auto d2 = d1;
+                d2.armies[3].maximum_range = 2;
+                (void)plan_ai_action(lg.position, d1, lg.battle, 0, lg.bounds, lg.platform_random, AiPolicy::enhanced);
+                (void)plan_ai_action(lg.position, d2, lg.battle, 0, lg.bounds, lg.platform_random, AiPolicy::enhanced);
+                // Re-querying belief directly must reflect d2's updated range (and cache must not mix d1/d2).
+                const auto v_lg = compute_theater_visibility(lg.position, d2, 0);
+                const auto b_lg = build_theater_belief_state(lg.position, d2, lg.battle, 0, v_lg);
+                expect(b_lg.updated_contacts.at(foe_id).max_range == 2,
+                       "Catalog range change must produce max_range == 2");
+                const auto vis1 = compute_theater_visibility(lg.position, d1, 0);
+                const auto bel1 = build_theater_belief_state(lg.position, d1, lg.battle, 0, vis1);
+                expect(bel1.updated_contacts.at(foe_id).max_range == 1,
+                       "Original catalog d1 must still produce max_range == 1");
+            }
         }
     }
 }

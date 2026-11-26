@@ -31,12 +31,12 @@ class ReachabilityCache {
     const Route &route_attack(int source, int target) { return route_impl(source, target, true); }
 
     const Route &route_virtual(int source, int target, int actor_country, ArmyCategory cat, int movement,
-                               bool transported, bool attack_only = false, int obs_min_range = 0,
-                               int obs_max_range = 0) {
+                               bool transported, bool attack_only = false, int obs_min_range = -1,
+                               int obs_max_range = -1) {
         const int horizon = max_turns_;
         const int cat_id = static_cast<int>(cat);
         const int mov = (cat == ArmyCategory::fort || movement <= 0) ? 0 : movement;
-        const bool has_obs_range = obs_max_range > 0 && obs_min_range >= 0 && obs_min_range <= obs_max_range;
+        const bool has_obs_range = obs_min_range >= 0 && obs_max_range >= obs_min_range;
         const auto [min_range, max_range] =
             has_obs_range ? std::pair<int, int>{obs_min_range, obs_max_range} : category_attack_range(cat, mov);
         const auto key = std::tuple{source, target, actor_country, cat_id, transported ? 1 : 0, mov, horizon,
@@ -192,8 +192,10 @@ class ReachabilityCache {
     bool outside_march_radius(int source, int target, ArmyCategory cat, bool transported, int movement, int horizon,
                               int max_range) const {
         const int cost = cat == ArmyCategory::navy || transported ? 1 : min_land_cost_;
-        return cost > 0 &&
-               board_.grid.distance(source, target) > std::max(1, movement / cost) * horizon + std::max(2, max_range);
+        if (cost <= 0) return false;
+        const std::int64_t limit = static_cast<std::int64_t>(std::max(1, movement / cost)) * horizon +
+                                   static_cast<std::int64_t>(std::max(2, max_range));
+        return static_cast<std::int64_t>(board_.grid.distance(source, target)) > limit;
     }
 
     // A shortest-hex corridor of minimum-cost legal edges certifies its ETA without a flood fill.

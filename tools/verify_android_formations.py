@@ -50,7 +50,7 @@ def main():
         run(bt/"aapt2.exe","link","-o",unsigned,"-I",platform,"--manifest",src/"AndroidManifest.xml")
         with zipfile.ZipFile(unsigned,"a") as archive: archive.write(dex/"classes.dex","classes.dex")
         aligned = temp/"probe-aligned.apk"
-        run(bt/"zipalign.exe","-f","4",unsigned,aligned)
+        run(bt/"zipalign.exe","-f","-P","16","4",unsigned,aligned)
         signed = temp/"probe-signed.apk"
         run("java","-jar",bt/"lib/apksigner.jar","sign","--ks",args.keystore,"--ks-pass","pass:android",
             "--key-pass","pass:android","--out",signed,aligned)

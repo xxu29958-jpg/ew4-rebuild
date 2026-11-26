@@ -462,8 +462,8 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
             rec.prev_tile = prev_tile;
             rec.prev_strength = prev_strength;
             rec.prev_seen_round = prev_seen_round;
-            rec.min_range = static_cast<std::int8_t>(std::clamp(army.minimum_range, 0, 16));
-            rec.max_range = static_cast<std::int8_t>(std::clamp(army.maximum_range, 0, 16));
+            rec.min_range = std::max(0, army.minimum_range);
+            rec.max_range = std::max(rec.min_range, army.maximum_range);
             out.updated_contacts[u.identity] = rec;
         }
 
@@ -782,6 +782,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
 
     auto sector_var = std::move(national_variance);
     std::unordered_map<int, double> tile_absent_prod; // prod_c (1 - p_{c,tile})
+    std::unordered_map<int, std::int64_t> tile_best_sig; // full 64-bit dominance score (prob_permille * disc_str)
 
     for (const auto& vc : vanished) {
         const auto& c = vc.contact;
@@ -807,12 +808,9 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
             move_budget = is_sea ? 3 : 6;
         }
 
-        const int obs_min_range = (c.max_range > 0 && c.min_range >= 0 && c.min_range <= c.max_range)
-                                      ? static_cast<int>(c.min_range)
-                                      : 0;
-        const int obs_max_range = (c.max_range > 0 && c.min_range >= 0 && c.min_range <= c.max_range)
-                                      ? static_cast<int>(c.max_range)
-                                      : 0;
+        const bool has_obs_range = c.min_range >= 0 && c.max_range >= c.min_range;
+        const int obs_min_range = has_obs_range ? static_cast<int>(c.min_range) : -1;
+        const int obs_max_range = has_obs_range ? static_cast<int>(c.max_range) : -1;
 
         if (!use_dbn) {
             // R7 linear-decay ablation baseline: static point mass at last_tile; erased if last_tile is visible.
@@ -843,8 +841,10 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
 
             auto& tb = out.tile_beliefs[x0];
             tb.expected_strength = sat_add_int(tb.expected_strength, disc);
-            if (disc > tb.max_contact_strength) {
-                tb.max_contact_strength = disc;
+            const std::int64_t sig = static_cast<std::int64_t>(disc) * 1000LL;
+            auto& best_sig = tile_best_sig[x0];
+            if (sig > best_sig) {
+                best_sig = sig;
                 tb.dominant_owner = c.owner;
                 tb.dominant_category = cat;
                 tb.min_range = obs_min_range;
@@ -1081,10 +1081,9 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
             auto& tb = out.tile_beliefs[dm.tile];
             tb.expected_strength = static_cast<int>(std::min<std::int64_t>(
                 std::numeric_limits<int>::max(), static_cast<std::int64_t>(tb.expected_strength) + exp_add));
-            const int weighted_sig =
-                static_cast<int>(std::min<std::int64_t>(std::numeric_limits<int>::max(), prod));
-            if (weighted_sig >= tb.max_contact_strength) {
-                tb.max_contact_strength = weighted_sig;
+            auto& best_sig = tile_best_sig[dm.tile];
+            if (prod > best_sig) {
+                best_sig = prod;
                 tb.dominant_owner = c.owner;
                 tb.dominant_category = cat;
                 tb.min_range = obs_min_range;
@@ -1120,8 +1119,11 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         const double absent = tile_absent_prod.contains(tile) ? tile_absent_prod.at(tile) : 1.0;
         tb.presence_prob_permille = std::clamp(static_cast<int>(std::lround((1.0 - absent) * 1000.0)), 0, 1000);
         tb.entropy_milli = binary_entropy_milli(tb.presence_prob_permille);
-        // Normalize max_contact_strength back to HP scale for callers.
-        tb.max_contact_strength = std::max(tb.expected_strength, tb.max_contact_strength / 1000);
+        // Normalize full 64-bit dominant contact weight back to HP scale for callers.
+        const std::int64_t best_hp = tile_best_sig.contains(tile) ? (tile_best_sig.at(tile) / 1000LL) : 0LL;
+        tb.max_contact_strength = std::max(
+            tb.expected_strength,
+            static_cast<int>(std::min<std::int64_t>(std::numeric_limits<int>::max(), best_hp)));
     }
 
     // Add unobserved hostile settlement priors into sector beliefs & compute stddev / upper_90 / recon_uncertainty.
@@ -1298,8 +1300,9 @@ EpistemicTileView query_epistemic_tile(const CombatSnapshot& board,
                 view.strength = tb.expected_strength;
                 view.category = tb.dominant_category;
                 view.effective_strength = estimate_effective_strength(defs, tb.expected_strength, tb.dominant_category, cell.terrain_id);
-                view.min_range = tb.max_range > 0 ? tb.min_range : default_min_range(tb.dominant_category);
-                view.max_range = tb.max_range > 0 ? tb.max_range : default_max_range(tb.dominant_category);
+                const bool tb_has_range = tb.min_range >= 0 && tb.max_range >= tb.min_range;
+                view.min_range = tb_has_range ? tb.min_range : default_min_range(tb.dominant_category);
+                view.max_range = tb_has_range ? tb.max_range : default_max_range(tb.dominant_category);
                 view.transported = tb.transported;
             }
         }
@@ -1309,7 +1312,9 @@ EpistemicTileView query_epistemic_tile(const CombatSnapshot& board,
     // Lightweight fallback when no TheaterBeliefState was supplied: inspect `nation.observed_contacts` ONLY.
     if (const auto nat_it = board.countries.find(country); nat_it != board.countries.end()) {
         int total_str = 0;
-        int best_str = 0;
+        std::int64_t best_str = 0;
+        int best_min_range = -1;
+        int best_max_range = -1;
         for (const auto& [cid, last] : nat_it->second.observed_contacts) {
             (void)cid;
             if (last.last_tile != tile || !countries_hostile(board, country, last.owner)) continue;
@@ -1317,12 +1322,13 @@ EpistemicTileView query_epistemic_tile(const CombatSnapshot& board,
                 ? static_cast<int>(std::clamp<std::int64_t>(static_cast<std::int64_t>(current_round) - last.seen_round, 1, 4))
                 : 1;
             const double est_d = static_cast<double>(last.strength) * gentle_age_decay(age);
-            const int est = est_d >= static_cast<double>(std::numeric_limits<int>::max())
-                ? std::numeric_limits<int>::max()
-                : std::max(1, static_cast<int>(std::llround(std::max(0.0, est_d))));
+            const std::int64_t est_wide = est_d >= static_cast<double>(std::numeric_limits<std::int64_t>::max())
+                ? std::numeric_limits<std::int64_t>::max()
+                : std::max<std::int64_t>(1, static_cast<std::int64_t>(std::llround(std::max(0.0, est_d))));
+            const int est = static_cast<int>(std::min<std::int64_t>(std::numeric_limits<int>::max(), est_wide));
             total_str = sat_add_int(total_str, est);
-            if (est >= best_str) {
-                best_str = est;
+            if (est_wide > best_str) {
+                best_str = est_wide;
                 view.owner = last.owner;
                 if (last.category >= 0 && last.category <= 4) {
                     view.category = static_cast<ArmyCategory>(last.category);
@@ -1330,15 +1336,19 @@ EpistemicTileView query_epistemic_tile(const CombatSnapshot& board,
                     view.category = (cell.terrain_id == 1) ? ArmyCategory::navy : ArmyCategory::infantry;
                 }
                 view.transported = last.transported;
-                view.min_range = last.max_range > 0 ? static_cast<int>(last.min_range) : 0;
-                view.max_range = last.max_range > 0 ? static_cast<int>(last.max_range) : 0;
+                const bool c_has_range = last.min_range >= 0 && last.max_range >= last.min_range;
+                best_min_range = c_has_range ? static_cast<int>(last.min_range) : -1;
+                best_max_range = c_has_range ? static_cast<int>(last.max_range) : -1;
             }
         }
         if (total_str > 0) {
             view.has_hostile_unit = true;
             view.strength = total_str;
             view.effective_strength = estimate_effective_strength(defs, total_str, view.category, cell.terrain_id);
-            if (view.max_range <= 0) {
+            if (best_min_range >= 0 && best_max_range >= best_min_range) {
+                view.min_range = best_min_range;
+                view.max_range = best_max_range;
+            } else {
                 view.min_range = default_min_range(view.category);
                 view.max_range = default_max_range(view.category);
             }

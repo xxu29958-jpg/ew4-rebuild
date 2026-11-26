@@ -77,6 +77,12 @@ class ApkArchiveTests(unittest.TestCase):
                 assemble_apk(Path(directory) / "unused.apk", output, [])
             self.assertEqual(output.read_bytes(), b"protected")
 
+    def test_repository_android_builder_requests_16kib_page_alignment(self):
+        builder = (Path(__file__).resolve().parents[1] / "tools" / "build_android.py").read_text(encoding="utf-8")
+        self.assertIn("'-f','-P','16','4'", builder)
+        self.assertIn("'-c','-P','16','-v','4'", builder)
+        self.assertNotIn("'-f','-p','4'", builder)
+
 
 if __name__ == "__main__":
     unittest.main()

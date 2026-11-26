@@ -28,8 +28,8 @@ struct SectorActor {
     int owner = -1;
     ArmyCategory category = ArmyCategory::infantry;
     bool transported = false;
-    int min_range = 0;
-    int max_range = 0;
+    int min_range = -1;
+    int max_range = -1;
 };
 
 struct CoalitionObjective {

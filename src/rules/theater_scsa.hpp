@@ -163,6 +163,13 @@ struct ScsaSectorInput {
     bool national_shortage = false;
 };
 
+struct ScsaAlliedUnit {
+    int tile = -1;
+    int strength = 0;
+    ArmyCategory category = ArmyCategory::infantry;
+    bool transported = false;
+};
+
 struct ScsaPartitionResult {
     int subfront_count = 1;
     int primary_subfront = 0;
@@ -202,7 +209,7 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
     const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp, const ScsaSectorInput& sector_in,
     const std::vector<ScsaOwnUnit>& sec_own_units, const std::vector<ScsaFriendlyCity>& sec_cities,
     const std::vector<ScsaEnemyUnit>& sec_enemies, const std::vector<ScsaTargetSite>& sec_targets,
-    const std::vector<std::pair<int, int>>& sec_allies);
+    const std::vector<ScsaAlliedUnit>& sec_allies);
 
 // Builds the exact 26-feature vector for a sub-front under a specific mission (shared by live search and harvester).
 CombatFeatureVector build_subfront_combat_features(const AbstractSubFront& sf, FrontMission mission,

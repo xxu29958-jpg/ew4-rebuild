@@ -87,11 +87,13 @@ std::uint64_t compute_belief_cache_key(const CombatSnapshot& position,
                       (position.dynamic_battlefield ? 8ULL : 0ULL));
     mix_cache_hash(h, u32(position.player_sector));
 
-    // Relevant rule definition fields read by build_theater_belief_state (army categories/movement & terrain costs).
+    // Relevant rule definition fields read by build_theater_belief_state (army categories/movement/range & terrain costs).
     mix_cache_hash(h, static_cast<std::uint64_t>(definitions.armies.size()));
     for (const auto& army : definitions.armies) {
         mix_cache_hash(h, u32(static_cast<int>(army.category)));
         mix_cache_hash(h, u32(army.movement));
+        mix_cache_hash(h, u32(army.minimum_range));
+        mix_cache_hash(h, u32(army.maximum_range));
     }
     mix_cache_hash(h, static_cast<std::uint64_t>(definitions.terrain_movement.size()));
     for (const auto& [tid, mov] : definitions.terrain_movement) {

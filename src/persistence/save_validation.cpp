@@ -164,9 +164,8 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
                 contact.prev_tile >= -1 && contact.prev_tile < p.grid.tile_count() &&
                 contact.prev_strength >= 0 &&
                 contact.prev_seen_round >= 0 && contact.prev_seen_round <= s.battle.round &&
-                contact.min_range >= 0 && contact.min_range <= 16 &&
-                contact.max_range >= 0 && contact.max_range <= 16 &&
-                (contact.max_range == 0 || contact.min_range <= contact.max_range),
+                ((contact.min_range == -1 && contact.max_range == -1) ||
+                 (contact.min_range >= 0 && contact.max_range >= contact.min_range)),
                 "Invalid last observed theater contact");
         }
         for (const auto& [posture_sec, probs] : country.sector_posture_prior) {
