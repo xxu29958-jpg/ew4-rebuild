@@ -1145,15 +1145,27 @@ def _extract_campaign_record(
         seed = str(case_input.get("seed", "unknown"))
         pbr_raw = case_input.get("power_by_round")
         power_curve = [float(x) for x in case_input.get("power_curve", [])]
-        if isinstance(pbr_raw, dict):
+        power_by_round: Optional[Dict[int, float]] = None
+        has_round_identity = False
+        if isinstance(pbr_raw, dict) and pbr_raw:
             power_by_round = {int(k): float(v) for k, v in pbr_raw.items()}
+            has_round_identity = True
         elif (
             isinstance(case_input.get("rounds"), list)
             and len(case_input["rounds"]) == len(power_curve)
+            and len(power_curve) > 0
         ):
             power_by_round = {int(r): float(v) for r, v in zip(case_input["rounds"], power_curve)}
+            has_round_identity = True
         else:
-            power_by_round = {idx + 1: float(v) for idx, v in enumerate(power_curve)}
+            rec_folder = case_input.get("folder")
+            if isinstance(rec_folder, str) and (Path(rec_folder) / "rounds.tsv").is_file():
+                rebuilt = _extract_campaign_record(Path(rec_folder), seat=s_id)
+                if "score" in case_input and case_input["score"] is not None:
+                    # Only keep caller override if it differs materially from rounded folder score
+                    if abs(float(case_input["score"]) - round(rebuilt["score"], 4)) > 1e-4:
+                        rebuilt["score"] = float(case_input["score"])
+                return rebuilt
         if "score" in case_input and case_input["score"] is not None:
             score = float(case_input["score"])
             init_c = _safe_int(case_input.get("initial_cities"), 0)
@@ -1162,7 +1174,7 @@ def _extract_campaign_record(
             fin_str = _safe_int(case_input.get("final_strength"), init_str)
             won = case_input.get("player_won")
             defeated = bool(case_input.get("defeated", False))
-            return {
+            out_rec = {
                 "seat": s_id,
                 "seed": seed,
                 "score": score,
@@ -1174,7 +1186,11 @@ def _extract_campaign_record(
                 "survived": not defeated and (fin_c > 0 or fin_str > 0),
                 "power_curve": power_curve,
                 "power_by_round": power_by_round,
+                "has_round_identity": has_round_identity,
             }
+            if isinstance(case_input.get("folder"), str):
+                out_rec["folder"] = case_input["folder"]
+            return out_rec
         init_c = _safe_int(case_input.get("initial_cities"), 0)
         fin_c = _safe_int(case_input.get("final_cities"), init_c)
         init_str = _safe_int(case_input.get("initial_strength"), 0)
@@ -1190,7 +1206,7 @@ def _extract_campaign_record(
             + 0.05 * (fin_gold + fin_ind)
             + outcome_bonus
         )
-        return {
+        out_rec2 = {
             "seat": s_id,
             "seed": seed,
             "score": score,
@@ -1202,7 +1218,11 @@ def _extract_campaign_record(
             "survived": not defeated and (fin_c > 0 or fin_str > 0),
             "power_curve": power_curve,
             "power_by_round": power_by_round,
+            "has_round_identity": has_round_identity,
         }
+        if isinstance(case_input.get("folder"), str):
+            out_rec2["folder"] = case_input["folder"]
+        return out_rec2
 
     folder = Path(case_input)
     exp_path = folder / "experiment.tsv"
@@ -1252,8 +1272,10 @@ def _extract_campaign_record(
         "final_strength": fin_str,
         "player_won": won,
         "survived": not defeated,
+        "rounds": ordered_rounds,
         "power_curve": power_curve,
         "power_by_round": power_by_round,
+        "has_round_identity": True,
     }
 
 
@@ -1797,16 +1819,22 @@ def compute_blunder_recovery_metrics(
 
     if blunder_effective:
         r_rec: Optional[float] = recovery_gain / damage_local
+        transient_alignment = "common_round"
     else:
         # Pair transient blunder troughs strictly by common campaign round (never raw array index).
-        c_pbr = clean.get("power_by_round") or {}
-        l_pbr = b_loc.get("power_by_round") or {}
-        shared_rounds = sorted(set(c_pbr.keys()) & set(l_pbr.keys()))
-        max_gap = max((c_pbr[r] - l_pbr[r] for r in shared_rounds), default=0.0)
-        if max_gap > 1e-6:
-            r_rec = recovery_gain / max_gap
+        if clean.get("has_round_identity") and b_loc.get("has_round_identity"):
+            c_pbr = clean.get("power_by_round") or {}
+            l_pbr = b_loc.get("power_by_round") or {}
+            shared_rounds = sorted(set(c_pbr.keys()) & set(l_pbr.keys()))
+            max_gap = max((c_pbr[r] - l_pbr[r] for r in shared_rounds), default=0.0)
+            r_rec = (recovery_gain / max_gap) if max_gap > 1e-6 else None
+            transient_alignment = "common_round"
+        elif not (clean.get("power_curve") and b_loc.get("power_curve")):
+            r_rec = None
+            transient_alignment = "common_round"
         else:
             r_rec = None
+            transient_alignment = "missing_round_identity"
 
     # Trough-to-final rebound inside enhanced run
     e_curve = b_enh.get("power_curve") or []
@@ -1818,7 +1846,7 @@ def compute_blunder_recovery_metrics(
 
     out_br: Dict[str, Any] = {
         "precision_mode": "float64_unrounded",
-        "transient_alignment": "common_round",
+        "transient_alignment": transient_alignment,
         "seat": eff_seat,
         "seed": clean["seed"],
         "clean_score": u_clean,
@@ -1882,12 +1910,13 @@ def run_batch_metrics(spec: Dict[str, Any]) -> Dict[str, Any]:
             )
             for t in triplets
         ]
+        has_missing_id = any(r.get("transient_alignment") == "missing_round_identity" for r in br_results)
         valid_r = [r["recovery_elasticity"] for r in br_results if r["recovery_elasticity"] is not None]
         out["blunder_recovery"] = {
             "precision_mode": "float64_unrounded",
-            "transient_alignment": "common_round",
+            "transient_alignment": "missing_round_identity" if has_missing_id else "common_round",
             "n_cases": len(br_results),
-            "mean_recovery_elasticity": statistics.mean(valid_r) if valid_r else None,
+            "mean_recovery_elasticity": None if has_missing_id else (statistics.mean(valid_r) if valid_r else None),
             "enhanced_survival_rate": sum(1 for r in br_results if r["enhanced_survived"]) / max(1, len(br_results)),
             "cases": br_results,
         }
