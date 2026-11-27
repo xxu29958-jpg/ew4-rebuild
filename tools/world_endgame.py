@@ -711,15 +711,25 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     folder = Path(folder)
     exp_rows = list(records(folder / "experiment.tsv")) if (folder / "experiment.tsv").is_file() else []
     scenario = exp_rows[0]["scenario"] if exp_rows else "world1805-v3.btl"
+    fid_em = _folder_campaign_identity(folder)
+    if fid_em.get("sidecar_conflict"):
+        raise ValueError(str(fid_em["sidecar_conflict"]))
     if seat is None:
-        if exp_rows and exp_rows[0].get("seat") not in (None, ""):
-            seat = int(exp_rows[0]["seat"])
+        if fid_em.get("exp_seat") is not None:
+            seat = int(fid_em["exp_seat"])
+        elif fid_em.get("hint_seat") is not None:
+            seat = int(fid_em["hint_seat"])
         else:
-            _, inferred_seat = _infer_folder_seed_and_seat(folder)
-            if inferred_seat is not None:
-                seat = inferred_seat
-            else:
-                raise ValueError(f"Missing seat argument and experiment.tsv in {folder}")
+            raise ValueError(f"Missing seat argument and experiment.tsv in {folder}")
+    else:
+        if fid_em.get("exp_seat") is not None and int(seat) != int(fid_em["exp_seat"]):
+            raise ValueError(
+                f"Requested seat {seat} conflicts with folder experiment.tsv seat {fid_em['exp_seat']} in {folder}"
+            )
+        if fid_em.get("exp_seat") is None and fid_em.get("ledger_seat") is not None and int(seat) != int(fid_em["ledger_seat"]):
+            raise ValueError(
+                f"Requested seat {seat} conflicts with telemetry focal seat {fid_em['ledger_seat']} in {folder}"
+            )
 
     has_cities = (folder / "cities.tsv").is_file()
     has_rounds = (folder / "rounds.tsv").is_file()
@@ -1155,9 +1165,9 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     # Theater metrics + Dim 9 delegation offload
     theater_path = folder / "theater-metrics.tsv"
     opening_doctrine = ""
-    directive_rounds: Optional[int] = 0 if (has_tm and has_timing) else (0 if not has_tm else None)
-    reserve_assignment_rounds: Optional[int] = 0 if (has_tm and has_timing) else (0 if not has_tm else None)
-    support_grant_rounds: Optional[int] = 0 if (has_tm and has_timing) else (0 if not has_tm else None)
+    directive_rounds: Optional[int] = 0 if (has_tm and (has_timing or has_rounds)) else None
+    reserve_assignment_rounds: Optional[int] = 0 if (has_tm and (has_timing or has_rounds)) else None
+    support_grant_rounds: Optional[int] = 0 if (has_tm and (has_timing or has_rounds)) else None
     honors_count = dip_events = 0
     delegation_offload_ratio: Optional[float]
     delegation_source = "commands_fallback"
@@ -1353,17 +1363,10 @@ def _recover_seed_from_initial_save(save_path: Path) -> Optional[str]:
     return None
 
 
-def _infer_folder_seed_and_seat(folder: Path) -> Tuple[Optional[str], Optional[int]]:
-    hint_seed = _recover_seed_from_initial_save(folder / "initial.ew4save")
-    if hint_seed is None:
-        m_s = re.search(
-            r"(?:^|[_-])(?:seed[_-]?|s)(\d{3,6})(?:$|[_-])|^\d{2}-(\d{3,6})(?:$|[_-])",
-            folder.name,
-            re.IGNORECASE,
-        )
-        hint_seed = (m_s.group(1) or m_s.group(2)) if m_s else None
-
-    hint_seat: Optional[int] = None
+def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
+    save_seed = _recover_seed_from_initial_save(folder / "initial.ew4save")
+    tm_seat: Optional[int] = None
+    r1doc_sig: Optional[str] = None
     tm_p = folder / "theater-metrics.tsv"
     if tm_p.is_file():
         tm_all = list(records(tm_p))
@@ -1375,33 +1378,60 @@ def _infer_folder_seed_and_seat(folder: Path) -> Tuple[Optional[str], Optional[i
             }
         )
         if len(psu_seats) == 1:
-            hint_seat = psu_seats[0]
-        if hint_seed is None:
-            r1_docs = sorted(
-                (int(r["seat"]), str(r.get("doctrine", "")).strip())
-                for r in tm_all
-                if _safe_int(r.get("round"), 0) == 1 and "seat" in r
-            )
-            if len(r1_docs) == 32:
-                sig = hashlib.sha256(
-                    "|".join(f"{s}:{d}" for s, d in r1_docs).encode("utf-8")
-                ).hexdigest()[:12]
-                hint_seed = f"r1doc:{sig}"
-    if hint_seat is None:
-        cmd_p = folder / "commands.tsv"
-        if cmd_p.is_file():
-            with cmd_p.open(encoding="utf-8", newline="") as cs_h:
-                cr_h = csv.DictReader(cs_h, delimiter="\t")
-                if cr_h.fieldnames and "delegated" in cr_h.fieldnames and "seat" in cr_h.fieldnames:
-                    nd_seats = sorted(
-                        {
-                            int(r["seat"])
-                            for r in cr_h
-                            if str(r.get("delegated", "")).strip().lower() in ("0", "false", "no")
-                        }
-                    )
-                    if len(nd_seats) == 1:
-                        hint_seat = nd_seats[0]
+            tm_seat = psu_seats[0]
+        r1_docs = sorted(
+            (int(r["seat"]), str(r.get("doctrine", "")).strip())
+            for r in tm_all
+            if _safe_int(r.get("round"), 0) == 1 and "seat" in r
+        )
+        if len(r1_docs) == 32:
+            sig = hashlib.sha256(
+                "|".join(f"{s}:{d}" for s, d in r1_docs).encode("utf-8")
+            ).hexdigest()[:12]
+            r1doc_sig = f"r1doc:{sig}"
+    cmd_seat: Optional[int] = None
+    cmd_p = folder / "commands.tsv"
+    if cmd_p.is_file():
+        with cmd_p.open(encoding="utf-8", newline="") as cs_h:
+            cr_h = csv.DictReader(cs_h, delimiter="\t")
+            if cr_h.fieldnames and "delegated" in cr_h.fieldnames and "seat" in cr_h.fieldnames:
+                nd_seats = sorted(
+                    {
+                        int(r["seat"])
+                        for r in cr_h
+                        if str(r.get("delegated", "")).strip().lower() in ("0", "false", "no")
+                    }
+                )
+                if len(nd_seats) == 1:
+                    cmd_seat = nd_seats[0]
+    witness_conflict: Optional[str] = None
+    if tm_seat is not None and cmd_seat is not None and tm_seat != cmd_seat:
+        witness_conflict = f"theater-metrics focal seat {tm_seat} != commands focal seat {cmd_seat} in {folder}"
+    ledger_seat = tm_seat if tm_seat is not None else cmd_seat
+    return {
+        "save_seed": save_seed,
+        "tm_seat": tm_seat,
+        "cmd_seat": cmd_seat,
+        "ledger_seat": ledger_seat,
+        "r1doc_sig": r1doc_sig,
+        "witness_conflict": witness_conflict,
+    }
+
+
+def _infer_folder_seed_and_seat(folder: Path) -> Tuple[Optional[str], Optional[int]]:
+    wit = _authoritative_folder_witnesses(folder)
+    hint_seed = wit["save_seed"]
+    if hint_seed is None:
+        m_s = re.search(
+            r"(?:^|[_-])(?:seed[_-]?|s)(\d{3,6})(?:$|[_-])|^\d{2}-(\d{3,6})(?:$|[_-])",
+            folder.name,
+            re.IGNORECASE,
+        )
+        hint_seed = (m_s.group(1) or m_s.group(2)) if m_s else None
+    if hint_seed is None and wit["r1doc_sig"] is not None:
+        hint_seed = wit["r1doc_sig"]
+
+    hint_seat: Optional[int] = wit["ledger_seat"]
     if hint_seat is None:
         m_c = re.search(r"(?:^|[_-])(fra|gbr|aus|esp|rus|tur|ott|pru)(?:$|[_-])", folder.name.lower())
         if m_c:
@@ -1419,9 +1449,35 @@ def _folder_campaign_identity(folder: Path) -> Dict[str, Any]:
                 out_id["exp_seed"] = str(exp_rows[0]["seed"]).strip()
             if exp_rows[0].get("seat") not in (None, ""):
                 out_id["exp_seat"] = _safe_int(exp_rows[0]["seat"], 0)
-    hint_seed, hint_seat = _infer_folder_seed_and_seat(folder)
-    out_id["hint_seed"] = out_id.get("exp_seed") if out_id.get("exp_seed") is not None else hint_seed
-    out_id["hint_seat"] = out_id.get("exp_seat") if out_id.get("exp_seat") is not None else hint_seat
+    wit = _authoritative_folder_witnesses(folder)
+    hint_seed_fb, hint_seat_fb = _infer_folder_seed_and_seat(folder)
+    out_id["save_seed"] = wit["save_seed"]
+    out_id["ledger_seat"] = wit["ledger_seat"]
+    out_id["r1doc_sig"] = wit["r1doc_sig"]
+    conflict_reasons: List[str] = []
+    if wit["witness_conflict"]:
+        conflict_reasons.append(str(wit["witness_conflict"]))
+    exp_seed = out_id.get("exp_seed")
+    exp_seat = out_id.get("exp_seat")
+    if exp_seed is not None and wit["save_seed"] is not None and str(exp_seed) != str(wit["save_seed"]):
+        conflict_reasons.append(
+            f"experiment.tsv seed {exp_seed} != initial.ew4save seed {wit['save_seed']} in {folder}"
+        )
+    if exp_seat is not None and wit["ledger_seat"] is not None and int(exp_seat) != int(wit["ledger_seat"]):
+        conflict_reasons.append(
+            f"experiment.tsv seat {exp_seat} != telemetry focal seat {wit['ledger_seat']} in {folder}"
+        )
+    if conflict_reasons:
+        out_id["sidecar_conflict"] = "; ".join(conflict_reasons)
+        out_id["hint_seed"] = (
+            wit["save_seed"]
+            if wit["save_seed"] is not None
+            else (wit["r1doc_sig"] if wit["r1doc_sig"] is not None else hint_seed_fb)
+        )
+        out_id["hint_seat"] = wit["ledger_seat"] if wit["ledger_seat"] is not None else hint_seat_fb
+    else:
+        out_id["hint_seed"] = exp_seed if exp_seed is not None else hint_seed_fb
+        out_id["hint_seat"] = exp_seat if exp_seat is not None else hint_seat_fb
     init_save = folder / "initial.ew4save"
     if init_save.is_file():
         out_id["initial_save_sha256"] = hashlib.sha256(init_save.read_bytes()).hexdigest()
@@ -1471,7 +1527,9 @@ def _extract_campaign_record(
         if not has_explicit_seed and folder_id.get("exp_seed"):
             seed = str(folder_id["exp_seed"])
         id_mismatch: Optional[str] = None
-        if isinstance(rec_folder, str) and Path(rec_folder).is_dir() and (
+        if folder_id.get("sidecar_conflict"):
+            id_mismatch = str(folder_id["sidecar_conflict"])
+        elif isinstance(rec_folder, str) and Path(rec_folder).is_dir() and (
             folder_id.get("exp_seed") is None or folder_id.get("exp_seat") is None
         ):
             id_mismatch = f"missing experiment.tsv campaign identity in {rec_folder}"
@@ -1502,6 +1560,7 @@ def _extract_campaign_record(
                 "has_round_identity": has_round_identity,
                 "_exp_seed": folder_id.get("exp_seed"),
                 "_exp_seat": folder_id.get("exp_seat"),
+                "_r1doc_sig": folder_id.get("r1doc_sig"),
                 "_initial_save_sha256": folder_id.get("initial_save_sha256"),
                 "_identity_mismatch": id_mismatch,
             }
@@ -1538,6 +1597,7 @@ def _extract_campaign_record(
             "has_round_identity": has_round_identity,
             "_exp_seed": folder_id.get("exp_seed"),
             "_exp_seat": folder_id.get("exp_seat"),
+            "_r1doc_sig": folder_id.get("r1doc_sig"),
             "_initial_save_sha256": folder_id.get("initial_save_sha256"),
             "_identity_mismatch": id_mismatch,
         }
@@ -1554,7 +1614,9 @@ def _extract_campaign_record(
     s_id = seat if seat is not None else (int(hint_seat) if hint_seat is not None else 0)
     seed = str(hint_seed) if hint_seed is not None else folder.name
     raw_id_mismatch: Optional[str] = None
-    if exp_seed is None or exp_seat is None:
+    if folder_id.get("sidecar_conflict"):
+        raw_id_mismatch = str(folder_id["sidecar_conflict"])
+    elif exp_seed is None or exp_seat is None:
         raw_id_mismatch = f"missing experiment.tsv campaign identity in {folder}"
     elif seat is not None and int(seat) != int(exp_seat):
         raw_id_mismatch = f"requested seat {seat} != folder seat {exp_seat}"
@@ -1579,6 +1641,7 @@ def _extract_campaign_record(
             "_missing_rounds_tsv": True,
             "_exp_seed": exp_seed,
             "_exp_seat": exp_seat,
+            "_r1doc_sig": folder_id.get("r1doc_sig"),
             "_initial_save_sha256": folder_id.get("initial_save_sha256"),
             "_identity_mismatch": raw_id_mismatch,
         }
@@ -1628,6 +1691,7 @@ def _extract_campaign_record(
         "has_round_identity": True,
         "_exp_seed": exp_seed,
         "_exp_seat": exp_seat,
+        "_r1doc_sig": folder_id.get("r1doc_sig"),
         "_initial_save_sha256": folder_id.get("initial_save_sha256"),
         "_identity_mismatch": raw_id_mismatch,
     }
@@ -1655,6 +1719,7 @@ def compute_skill_trace(
     tier_runs: Sequence[Union[Tuple[int, str, Sequence[Any]], Dict[str, Any]]],
     seat: Optional[int] = None,
     expected_seeds: Any = None,
+    extra_cohort_error: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Dim 1 — Ludii Skill Trace across ordered capability tiers on matched seeds."""
     normalized_tiers: List[Tuple[int, str, Sequence[Any], Optional[int]]] = []
@@ -1675,6 +1740,8 @@ def compute_skill_trace(
 
     decl_seeds, decl_err = _normalize_declared_seeds(expected_seeds)
     cohort_reasons: List[str] = []
+    if extra_cohort_error:
+        cohort_reasons.append(extra_cohort_error)
     tier_summaries: List[Dict[str, Any]] = []
     scores_by_tier_key: Dict[int, Dict[Tuple[int, str], float]] = {}
     all_tier_x: List[float] = []
@@ -1697,10 +1764,22 @@ def compute_skill_trace(
             cohort_reasons.append(f"missing rounds.tsv in skill_trace tier {tier_name}")
         scores = [r["score"] for r in recs]
         per_key: Dict[Tuple[int, str], float] = {}
+        seen_tier_saves: set[str] = set()
+        seen_tier_r1docs: set[str] = set()
         for r in recs:
             k = (r["seat"], r["seed"])
             if k in per_key:
                 cohort_reasons.append(f"duplicate (seat, seed) {k} in skill_trace tier {tier_name}")
+            sv_sha = r.get("_initial_save_sha256")
+            if isinstance(sv_sha, str) and sv_sha:
+                if sv_sha in seen_tier_saves:
+                    cohort_reasons.append(f"duplicate initial.ew4save seed witness in skill_trace tier {tier_name}")
+                seen_tier_saves.add(sv_sha)
+            r1_sig = r.get("_r1doc_sig")
+            if isinstance(r1_sig, str) and r1_sig:
+                if r1_sig in seen_tier_r1docs:
+                    cohort_reasons.append(f"duplicate Round-1 doctrine seed witness in skill_trace tier {tier_name}")
+                seen_tier_r1docs.add(r1_sig)
             per_key[k] = r["score"]
             all_tier_x.append(float(tier_idx))
             all_scores_y.append(r["score"])
@@ -1888,7 +1967,34 @@ def compute_replayability_metrics(
     fids = [_folder_campaign_identity(d) for d in dirs]
     exp_seeds = [fid.get("exp_seed") for fid in fids]
     exp_seats = [fid.get("exp_seat") for fid in fids]
-    obs_seeds = [str(fid["hint_seed"]).strip() for fid in fids if fid.get("hint_seed") is not None]
+    eff_hint_seeds: List[Optional[str]] = [
+        str(fid["hint_seed"]).strip() if fid.get("hint_seed") is not None else None for fid in fids
+    ]
+    conflicting_idx: set[int] = {
+        idx for idx, fid in enumerate(fids) if fid.get("sidecar_conflict")
+    }
+    first_by_save_sha: Dict[str, int] = {}
+    first_by_r1doc: Dict[str, int] = {}
+    for idx, fid in enumerate(fids):
+        sv_sha = fid.get("initial_save_sha256")
+        if isinstance(sv_sha, str) and sv_sha:
+            if sv_sha in first_by_save_sha:
+                p_idx = first_by_save_sha[sv_sha]
+                if eff_hint_seeds[idx] != eff_hint_seeds[p_idx]:
+                    conflicting_idx.add(idx)
+                eff_hint_seeds[idx] = eff_hint_seeds[p_idx]
+            else:
+                first_by_save_sha[sv_sha] = idx
+        r1_sig = fid.get("r1doc_sig")
+        if isinstance(r1_sig, str) and r1_sig:
+            if r1_sig in first_by_r1doc:
+                p_idx = first_by_r1doc[r1_sig]
+                if eff_hint_seeds[idx] != eff_hint_seeds[p_idx]:
+                    conflicting_idx.add(idx)
+                eff_hint_seeds[idx] = eff_hint_seeds[p_idx]
+            else:
+                first_by_r1doc[r1_sig] = idx
+    obs_seeds = [s for s in eff_hint_seeds if s is not None]
     distinct_seeds = sorted(set(obs_seeds))
     obs_seats = [int(fid["hint_seat"]) for fid in fids if fid.get("hint_seat") is not None]
     distinct_seats = sorted(set(obs_seats))
@@ -1896,7 +2002,10 @@ def compute_replayability_metrics(
     missing_exp_dirs = [
         str(d) for d, s, st in zip(dirs, exp_seeds, exp_seats) if s is None or st is None
     ]
+    conflicting_exp_dirs = [str(dirs[idx]) for idx in sorted(conflicting_idx)]
     cohort_reasons: List[str] = []
+    if conflicting_exp_dirs:
+        cohort_reasons.append("conflicting campaign sidecar metadata across replayability cohort")
     if missing_exp_dirs:
         cohort_reasons.append("incomplete campaign seed metadata across replayability cohort")
     if len(distinct_seeds) < len(obs_seeds) or len(distinct_seeds) < len(dirs):
@@ -1943,6 +2052,8 @@ def compute_replayability_metrics(
             "entropy_retention_curve": {},
             "doctrine_entropy_retention_ratio": None,
         }
+        if conflicting_exp_dirs:
+            out_rep_inv["conflicting_experiment_dirs"] = conflicting_exp_dirs
         if decl_seeds is not None:
             out_rep_inv["declared_seeds"] = decl_seeds
         return out_rep_inv
@@ -2461,7 +2572,8 @@ def compute_blunder_recovery_metrics(
 def run_batch_metrics(spec: Dict[str, Any], cli_seat: Optional[int] = None) -> Dict[str, Any]:
     """Run any combination of batch metric aggregators specified by JSON config."""
     out: Dict[str, Any] = {}
-    default_seat = cli_seat if cli_seat is not None else spec.get("seat")
+    has_outer_seat = "seat" in spec and spec["seat"] is not None
+    outer_decl_seat: Optional[int] = int(spec["seat"]) if has_outer_seat else None
     active_streams = sum(
         bool(spec.get(k))
         for k in ("skill_trace", "tiers", "replayability", "blunder_recovery", "triplets")
@@ -2473,45 +2585,59 @@ def run_batch_metrics(spec: Dict[str, Any], cli_seat: Optional[int] = None) -> D
     )
     if st_spec_key is not None:
         st_cfg = spec[st_spec_key]
-        st_seat = cli_seat if cli_seat is not None else (
-            st_cfg.get("seat", default_seat) if isinstance(st_cfg, dict) else default_seat
-        )
+        if isinstance(st_cfg, dict) and "seat" in st_cfg and st_cfg["seat"] is not None:
+            st_default_decl_seat: Optional[int] = int(st_cfg["seat"])
+            st_env_conflict = has_outer_seat and outer_decl_seat != st_default_decl_seat
+        else:
+            st_default_decl_seat = outer_decl_seat
+            st_env_conflict = False
         st_seeds = st_cfg["seeds"] if (isinstance(st_cfg, dict) and "seeds" in st_cfg) else outer_seeds
-        tiers = st_cfg["tiers"] if isinstance(st_cfg, dict) else st_cfg
-        if cli_seat is not None and isinstance(tiers, list):
-            tiers = [
-                {**t, "seat": cli_seat} if isinstance(t, dict) else t
-                for t in tiers
-            ]
-        st_res = compute_skill_trace(tiers, seat=st_seat, expected_seeds=st_seeds)
-        if cli_seat is not None and (
-            ("seat" in spec and spec["seat"] is not None and int(spec["seat"]) != int(cli_seat))
-            or (isinstance(st_cfg, dict) and "seat" in st_cfg and st_cfg["seat"] is not None and int(st_cfg["seat"]) != int(cli_seat))
-        ):
-            st_res["cohort_valid"] = False
-            st_res["cohort_error"] = f"CLI --seat {cli_seat} conflicts with batch skill_trace seat"
-            st_res["ols_slope_beta"] = None
-            st_res["tier_mean_ols_slope_beta"] = None
-            st_res["spearman_rho_skill"] = None
-            st_res["spearman_rho_raw"] = None
-            st_res["spearman_rho_tier_means"] = None
-            st_res["monotonic_tier_means"] = None
+        tiers_raw = st_cfg["tiers"] if isinstance(st_cfg, dict) else st_cfg
+        st_cli_conflict: Optional[str] = "outer seat conflicts with inner skill_trace seat" if st_env_conflict else None
+        tiers_eff: Any = tiers_raw
+        if isinstance(tiers_raw, list):
+            tiers_eff = []
+            for t in tiers_raw:
+                if isinstance(t, dict):
+                    t_decl = int(t["seat"]) if ("seat" in t and t["seat"] is not None) else st_default_decl_seat
+                    if cli_seat is not None and t_decl is not None and t_decl != int(cli_seat) and st_cli_conflict is None:
+                        st_cli_conflict = f"CLI --seat {cli_seat} conflicts with batch skill_trace seat"
+                    t_eff_seat = int(cli_seat) if cli_seat is not None else t_decl
+                    tiers_eff.append({**t, "seat": t_eff_seat} if t_eff_seat is not None else t)
+                else:
+                    if cli_seat is not None and st_default_decl_seat is not None and st_default_decl_seat != int(cli_seat) and st_cli_conflict is None:
+                        st_cli_conflict = f"CLI --seat {cli_seat} conflicts with batch skill_trace seat"
+                    tiers_eff.append(t)
+        st_seat = int(cli_seat) if cli_seat is not None else st_default_decl_seat
+        st_res = compute_skill_trace(
+            tiers_eff,
+            seat=st_seat,
+            expected_seeds=st_seeds,
+            extra_cohort_error=st_cli_conflict,
+        )
         out["skill_trace"] = st_res
 
     if "replayability" in spec and spec["replayability"]:
         rep_cfg = spec["replayability"]
-        rep_seat = cli_seat if cli_seat is not None else (
-            rep_cfg.get("seat", default_seat) if isinstance(rep_cfg, dict) else rep_cfg and default_seat
-        )
+        if isinstance(rep_cfg, dict) and "seat" in rep_cfg and rep_cfg["seat"] is not None:
+            rep_decl_seat: Optional[int] = int(rep_cfg["seat"])
+            rep_env_conflict = has_outer_seat and outer_decl_seat != rep_decl_seat
+        else:
+            rep_decl_seat = outer_decl_seat
+            rep_env_conflict = False
+        rep_seat = int(cli_seat) if cli_seat is not None else rep_decl_seat
         rep_seeds = rep_cfg["seeds"] if (isinstance(rep_cfg, dict) and "seeds" in rep_cfg) else outer_seeds
         rep_dirs = rep_cfg["case_dirs"] if isinstance(rep_cfg, dict) else rep_cfg
         rep_res = compute_replayability_metrics(rep_dirs, seat=rep_seat, expected_seeds=rep_seeds)
-        if cli_seat is not None and (
-            ("seat" in spec and spec["seat"] is not None and int(spec["seat"]) != int(cli_seat))
-            or (isinstance(rep_cfg, dict) and "seat" in rep_cfg and rep_cfg["seat"] is not None and int(rep_cfg["seat"]) != int(cli_seat))
+        if rep_env_conflict or (
+            cli_seat is not None and rep_decl_seat is not None and rep_decl_seat != int(cli_seat)
         ):
             rep_res["cohort_valid"] = False
-            rep_res["cohort_error"] = f"CLI --seat {cli_seat} conflicts with batch replayability seat"
+            rep_res["cohort_error"] = (
+                "outer seat conflicts with inner replayability seat"
+                if rep_env_conflict
+                else f"CLI --seat {cli_seat} conflicts with batch replayability seat"
+            )
             rep_res["seat"] = None
             for rk in (
                 "focal_captured_city_jaccard_distance",
@@ -2540,32 +2666,42 @@ def run_batch_metrics(spec: Dict[str, Any], cli_seat: Optional[int] = None) -> D
     if br_spec_key is not None:
         br_cfg = spec[br_spec_key]
         if isinstance(br_cfg, dict) and "triplets" in br_cfg:
-            br_default_seat = cli_seat if cli_seat is not None else br_cfg.get("seat", default_seat)
+            if "seat" in br_cfg and br_cfg["seat"] is not None:
+                br_default_decl_seat: Optional[int] = int(br_cfg["seat"])
+                br_env_conflict = has_outer_seat and outer_decl_seat != br_default_decl_seat
+            else:
+                br_default_decl_seat = outer_decl_seat
+                br_env_conflict = False
             br_seeds_raw = br_cfg["seeds"] if "seeds" in br_cfg else outer_seeds
             triplets = br_cfg["triplets"]
         else:
-            br_default_seat = cli_seat if cli_seat is not None else default_seat
+            br_default_decl_seat = outer_decl_seat
+            br_env_conflict = False
             br_seeds_raw = outer_seeds
             triplets = br_cfg if isinstance(br_cfg, list) else [br_cfg]
         decl_br_seeds, decl_br_err = _normalize_declared_seeds(br_seeds_raw)
-        br_results = [
-            compute_blunder_recovery_metrics(
+        br_results: List[Dict[str, Any]] = []
+        for t in triplets:
+            t_decl_seat = (
+                int(t["seat"])
+                if (isinstance(t, dict) and "seat" in t and t["seat"] is not None)
+                else br_default_decl_seat
+            )
+            eff_t_seat = int(cli_seat) if cli_seat is not None else t_decl_seat
+            r = compute_blunder_recovery_metrics(
                 t["clean_dir"],
                 t["blunder_local_dir"],
                 t["blunder_enhanced_dir"],
-                seat=cli_seat if cli_seat is not None else (
-                    t["seat"] if (isinstance(t, dict) and "seat" in t and t["seat"] is not None) else br_default_seat
-                ),
+                seat=eff_t_seat,
                 expected_seed=t.get("seed") if isinstance(t, dict) else None,
             )
-            for t in triplets
-        ]
-        if cli_seat is not None:
-            for t, r in zip(triplets, br_results):
-                if isinstance(t, dict) and "seat" in t and t["seat"] is not None and int(t["seat"]) != int(cli_seat):
-                    r["triplet_valid"] = False
-                    r["recovery_elasticity"] = None
-                    r["transient_alignment"] = "mismatched_campaign_identity"
+            if br_env_conflict or (
+                cli_seat is not None and t_decl_seat is not None and t_decl_seat != int(cli_seat)
+            ):
+                r["triplet_valid"] = False
+                r["recovery_elasticity"] = None
+                r["transient_alignment"] = "mismatched_campaign_identity"
+            br_results.append(r)
         seen_br_campaigns: set[Tuple[int, str]] = set()
         seen_br_folders: set[str] = set()
         has_duplicate_campaign = False
@@ -2626,7 +2762,16 @@ def run_batch_metrics(spec: Dict[str, Any], cli_seat: Optional[int] = None) -> D
         seen_exp_runs: set[Tuple[str, int]] = set()
         for item in spec["experience_runs"]:
             d_p = item["dir"] if isinstance(item, dict) else item
-            s_p = (item["seat"] if ("seat" in item and item["seat"] is not None) else default_seat) if isinstance(item, dict) else default_seat
+            item_decl_seat = (
+                int(item["seat"])
+                if (isinstance(item, dict) and "seat" in item and item["seat"] is not None)
+                else outer_decl_seat
+            )
+            if cli_seat is not None and item_decl_seat is not None and item_decl_seat != int(cli_seat):
+                raise ValueError(
+                    f"CLI --seat {cli_seat} conflicts with declared experience_runs seat {item_decl_seat}"
+                )
+            s_p = int(cli_seat) if cli_seat is not None else item_decl_seat
             res_m = experience_metrics(d_p, seat=s_p)
             rk = (os.path.normcase(os.path.abspath(str(d_p))), int(res_m["seat"]))
             if rk in seen_exp_runs:
@@ -3206,6 +3351,48 @@ def run_self_test() -> int:
         (w34_ren_b / "experiment.tsv").unlink()
         rep_ren = compute_replayability_metrics([w34_ren_a, w34_ren_b], seat=0)
         assert rep_ren["cohort_valid"] is False and rep_ren["n_seeds"] == 1 and rep_ren["distinct_seeds"] == ["1830"] and len(rep_ren["missing_experiment_dirs"]) == 2, rep_ren
+
+        # Wave 35 checks: W34-1 inherited seat vs CLI --seat, W34-2 transplanted sidecar, W34-4 null theater counters
+        em_notm = experience_metrics(w33_s3, seat=0)
+        assert (
+            em_notm["directive_rounds"] is None
+            and em_notm["reserve_assignment_rounds"] is None
+            and em_notm["support_grant_rounds"] is None
+            and em_notm["opening_doctrine"] is None
+        ), em_notm
+        (w34_ren_a / "experiment.tsv").write_text("scenario\tseat\tseed\nworld1805-theater.btl\t0\t1830\n", encoding="utf-8")
+        (w34_ren_b / "experiment.tsv").write_text("scenario\tseat\tseed\nworld1805-theater.btl\t0\t1831\n", encoding="utf-8")
+        rep_stale_sidecar = compute_replayability_metrics([w34_ren_a, w34_ren_b], seat=0)
+        assert (
+            rep_stale_sidecar["cohort_valid"] is False
+            and rep_stale_sidecar["n_seeds"] == 1
+            and rep_stale_sidecar["n_seats"] == 2
+            and len(rep_stale_sidecar.get("conflicting_experiment_dirs") or []) == 1
+        ), rep_stale_sidecar
+        br_inherit_conflict = run_batch_metrics(
+            {
+                "seat": 4,
+                "blunder_recovery": [
+                    {
+                        "seed": 1805,
+                        "clean_dir": str(w33_s1),
+                        "blunder_local_dir": str(w33_s1),
+                        "blunder_enhanced_dir": str(w33_s1),
+                    }
+                ],
+            },
+            cli_seat=0,
+        )["blunder_recovery"]
+        assert br_inherit_conflict["triplet_valid"] is False and br_inherit_conflict["mean_recovery_elasticity"] is None, br_inherit_conflict
+        for bad_exp_spec in (
+            {"seat": 0, "experience_runs": [{"dir": str(w33_s1), "seat": 0}]},
+            {"seat": 0, "experience_runs": [str(w33_s1)]},
+        ):
+            try:
+                run_batch_metrics(bad_exp_spec, cli_seat=2)
+                raise AssertionError("Expected ValueError on conflicting experience_runs CLI --seat")
+            except ValueError:
+                pass
         print(
             f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
             f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"
