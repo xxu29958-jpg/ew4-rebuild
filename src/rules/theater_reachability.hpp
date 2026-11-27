@@ -229,38 +229,45 @@ class ReachabilityCache {
 
     // Attempts the O(|V|) single-pass uniform-cost multi-turn wavefront.
     // Returns true iff NO FIFO-vs-Dijkstra hazard occurred (zero unbridged rivers, zero sea/land
-    // transitions, uniform positive edge cost <= movement), in which case `s` is mathematically
-    // identical to exact per-turn `query_movement` expansion across all `horizon` turns!
+    // transitions, uniform positive edge cost <= movement, and single-turn hex ball strictly below
+    // movement.cpp's 4000-node capacity), in which case `s` is mathematically identical to exact
+    // per-turn `query_movement` expansion across all `horizon` turns (including multi-turn transit
+    // through friendly-occupied hexes!).
     bool try_fast_uniform_wavefront(MultiTurnSearch &s) const {
         if (s.unit.transported || s.movement <= 0 || s.horizon <= 0) return false;
+        const int min_possible_cost =
+            (s.cat == ArmyCategory::navy)
+                ? 1
+                : ((s.cat == ArmyCategory::infantry || s.geography) ? s.inf_move_cost : min_land_cost_);
+        if (min_possible_cost <= 0 || min_possible_cost > s.movement) return false;
+        const int max_stride = s.movement / min_possible_cost;
+        // Hex ball 1 + 3*r*(r+1) < 4000 iff r <= 36; larger strides can hit query_movement's 4000-node cap.
+        if (static_cast<std::int64_t>(1) + 3LL * max_stride * (max_stride + 1) >= 4000) return false;
+
         const std::size_t n_tiles = board_.tiles.size();
-        thread_local std::vector<std::uint32_t> wf_stamp;
-        thread_local std::vector<int> wf_turn;
-        thread_local std::vector<int> wf_rem;
-        thread_local std::vector<int> wf_idx;
+        thread_local std::vector<std::uint32_t> wf_vacant_settled;
+        thread_local std::vector<std::uint32_t> wf_turn_stamp;
+        thread_local std::vector<int> wf_turn_rem;
         thread_local std::uint32_t cur_wf_stamp = 0;
-        if (wf_stamp.size() < n_tiles) {
-            wf_stamp.assign(n_tiles, 0);
-            wf_turn.assign(n_tiles, 99);
-            wf_rem.assign(n_tiles, std::numeric_limits<int>::min());
-            wf_idx.assign(n_tiles, -1);
+        thread_local std::uint32_t cur_turn_stamp = 0;
+        if (wf_vacant_settled.size() < n_tiles) {
+            wf_vacant_settled.assign(n_tiles, 0);
+            wf_turn_stamp.assign(n_tiles, 0);
+            wf_turn_rem.assign(n_tiles, std::numeric_limits<int>::min());
             cur_wf_stamp = 0;
+            cur_turn_stamp = 0;
         }
         if (++cur_wf_stamp == 0) {
-            std::fill(wf_stamp.begin(), wf_stamp.end(), 0);
+            std::fill(wf_vacant_settled.begin(), wf_vacant_settled.end(), 0);
             cur_wf_stamp = 1;
         }
 
-        const int uniform_cost = (s.cat == ArmyCategory::navy) ? 1 : s.inf_move_cost;
         int seen_cost = -1;
         s.nodes.clear();
         s.endpoint_indices.clear();
         s.best_node_by_tile.clear();
         s.nodes.push_back({s.source, -1, 0, s.movement});
-        wf_stamp[static_cast<std::size_t>(s.source)] = cur_wf_stamp;
-        wf_turn[static_cast<std::size_t>(s.source)] = 0;
-        wf_rem[static_cast<std::size_t>(s.source)] = s.movement;
-        wf_idx[static_cast<std::size_t>(s.source)] = 0;
+        wf_vacant_settled[static_cast<std::size_t>(s.source)] = cur_wf_stamp;
         s.best_node_by_tile[s.source] = 0;
 
         std::vector<int> frontier{0};
@@ -272,6 +279,10 @@ class ReachabilityCache {
         for (int turn = 1; turn <= s.horizon && !frontier.empty(); ++turn) {
             next_frontier.clear();
             turn_q.clear();
+            if (++cur_turn_stamp == 0) {
+                std::fill(wf_turn_stamp.begin(), wf_turn_stamp.end(), 0);
+                cur_turn_stamp = 1;
+            }
             // Seed turn from frontier (all have identical remaining = movement).
             for (int f_idx : frontier) {
                 const int u = s.nodes[static_cast<std::size_t>(f_idx)].tile;
@@ -280,7 +291,9 @@ class ReachabilityCache {
                     const int v = nbrs[static_cast<std::size_t>(dir)];
                     if (v < 0) continue;
                     const std::size_t vi = static_cast<std::size_t>(v);
-                    if (wf_stamp[vi] == cur_wf_stamp && wf_turn[vi] < turn) continue;
+                    // Only previously settled VACANT stops are locked across turns; friendly-occupied
+                    // transit tiles remain traversable with refreshed budget on subsequent turns.
+                    if (wf_vacant_settled[vi] == cur_wf_stamp) continue;
                     const auto &vcell = board_.tiles[vi];
                     if (!vcell.active) continue;
                     const int entry = (dir + 3) % 6;
@@ -291,25 +304,24 @@ class ReachabilityCache {
                                                                        vcell.bridge_edges[2]);
                         if (!edge_set(bridges, entry)) return false; // Unbridged river -> exact mode
                     }
-                    if (seen_cost < 0) seen_cost = (cost > 0 ? cost : uniform_cost);
+                    if (seen_cost < 0) seen_cost = (cost > 0 ? cost : min_possible_cost);
                     if (cost <= 0 || cost != seen_cost || cost > s.movement) return false; // Variable/expensive cost -> exact mode
                     const int rem = s.movement - cost;
-                    const bool seen_now = (wf_stamp[vi] == cur_wf_stamp && wf_turn[vi] == turn);
-                    if (seen_now && wf_rem[vi] >= rem) continue;
+                    const bool seen_now = (wf_turn_stamp[vi] == cur_turn_stamp);
+                    if (seen_now && wf_turn_rem[vi] >= rem) continue;
                     if (seen_now) return false;
                     const int nidx = static_cast<int>(s.nodes.size());
                     s.nodes.push_back({v, f_idx, turn, rem});
-                    wf_stamp[vi] = cur_wf_stamp;
-                    wf_turn[vi] = turn;
-                    wf_rem[vi] = rem;
-                    wf_idx[vi] = nidx;
+                    wf_turn_stamp[vi] = cur_turn_stamp;
+                    wf_turn_rem[vi] = rem;
                     const bool v_vacant = !(visible_[vi] && vcell.unit);
                     if (v_vacant) {
+                        wf_vacant_settled[vi] = cur_wf_stamp;
                         s.best_node_by_tile.emplace(v, nidx);
                         s.endpoint_indices.push_back(nidx);
                         next_frontier.push_back(nidx);
                     }
-                    if (rem >= seen_cost) turn_q.push_back(nidx);
+                    if (rem >= min_possible_cost) turn_q.push_back(nidx);
                 }
             }
             for (std::size_t head = 0; head < turn_q.size(); ++head) {
@@ -320,7 +332,7 @@ class ReachabilityCache {
                     const int v = nbrs[static_cast<std::size_t>(dir)];
                     if (v < 0) continue;
                     const std::size_t vi = static_cast<std::size_t>(v);
-                    if (wf_stamp[vi] == cur_wf_stamp && wf_turn[vi] < turn) continue;
+                    if (wf_vacant_settled[vi] == cur_wf_stamp) continue;
                     const auto &vcell = board_.tiles[vi];
                     if (!vcell.active) continue;
                     const int entry = (dir + 3) % 6;
@@ -334,24 +346,23 @@ class ReachabilityCache {
                     if (cost <= 0 || cost != seen_cost) return false; // Variable cost -> exact mode
                     if (cost > cur.remaining) continue;
                     const int rem = cur.remaining - cost;
-                    const bool seen_now = (wf_stamp[vi] == cur_wf_stamp && wf_turn[vi] == turn);
+                    const bool seen_now = (wf_turn_stamp[vi] == cur_turn_stamp);
                     if (seen_now) {
-                        if (wf_rem[vi] >= rem) continue;
+                        if (wf_turn_rem[vi] >= rem) continue;
                         return false;
                     }
                     const int nidx = static_cast<int>(s.nodes.size());
                     s.nodes.push_back({v, cur_idx, turn, rem});
-                    wf_stamp[vi] = cur_wf_stamp;
-                    wf_turn[vi] = turn;
-                    wf_rem[vi] = rem;
-                    wf_idx[vi] = nidx;
+                    wf_turn_stamp[vi] = cur_turn_stamp;
+                    wf_turn_rem[vi] = rem;
                     const bool v_vacant = !(visible_[vi] && vcell.unit);
                     if (v_vacant) {
+                        wf_vacant_settled[vi] = cur_wf_stamp;
                         s.best_node_by_tile.emplace(v, nidx);
                         s.endpoint_indices.push_back(nidx);
                         next_frontier.push_back(nidx);
                     }
-                    if (rem >= seen_cost) turn_q.push_back(nidx);
+                    if (rem >= min_possible_cost) turn_q.push_back(nidx);
                 }
             }
             frontier.swap(next_frontier);
@@ -647,6 +658,8 @@ class ReachabilityCache {
                                                          : min_land_cost_;
         if (cost <= 0 || cost > movement) return false;
         const int stride = movement / cost;
+        // Match movement.cpp::query_movement 4000-node capacity (hex ball 1 + 3*r*(r+1) < 4000 iff r <= 36).
+        if (static_cast<std::int64_t>(1) + 3LL * stride * (stride + 1) >= 4000) return false;
         const int steps = board_.grid.distance(source, target) - static_cast<int>(occupied);
         if (steps < 1 || steps > horizon * stride) return false;
         const MovementQuery query{owner, true, movement, visible_, MovementVisibilityMode::fog_mask_units};

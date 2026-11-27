@@ -15,12 +15,14 @@
 #include "rules/combat_inputs.hpp"
 #include "rules/commander_synergy.hpp"
 #include "rules/movement.hpp"
+#include "rules/movement_action.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/theater_forward_model.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/theater_reachability.hpp"
 #include "rules/trade.hpp"
+#include "rules/unit_turn.hpp"
 #include "runtime/battle_messages.hpp"
 
 #include <algorithm>
@@ -2219,6 +2221,73 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                     expect(!tr_rev.summaries.empty() && !tr_rev.summaries[0].subfronts.empty() &&
                                tr_rev.summaries[0].subfronts[0].enemy_strength == 0,
                            "Warship blocked from entering s_z must not inflate dry coastal subfront enemy_strength");
+                }
+
+                // (n) Wave 20 R1: Uniform wavefront must permit next-turn transit through a friendly-occupied tile
+                // that was reached with 0 remaining movement on turn 1 (19 -> 20 on T1, 20 -> 21(friend) -> 22 on T2).
+                {
+                    auto fg = make_grid_state(9, 5, {19});
+                    fg.position.grid.wrap_east_west = false;
+                    for (auto& tile : fg.position.tiles) tile.active = false;
+                    for (int tid : {19, 20, 21, 22}) {
+                        auto& cell = fg.position.tiles[static_cast<std::size_t>(tid)];
+                        cell.active = true;
+                        cell.terrain_id = 0;
+                        cell.country = 0;
+                        fg.position.countries.at(0).territory_order.push_back(tid);
+                    }
+                    auto fdefs = defs;
+                    fdefs.armies[0].movement = 4;
+                    const auto mover_id = place_unit(fg, 0, 19, 0, 100, 0);
+                    fg.position.tiles[19].unit->movement = 4;
+                    const auto friend_id = place_unit(fg, 0, 21, 0, 100, 0);
+                    const std::vector<std::uint8_t> vis_all(fg.position.tiles.size(), 1);
+                    theater_search::ReachabilityCache rc_friend(fg.position, fdefs, vis_all, 4);
+                    expect(rc_friend.route(19, 22).turns == 2,
+                           "Uniform wavefront route(19,22) with friendly unit at 21 must return ETA 2");
+                    expect(rc_friend.route_attack(19, 22).turns == 2,
+                           "Uniform wavefront route_attack(19,22) with friendly unit at 21 must return ETA 2");
+                    expect(rc_friend.route_threat(19, 22).turns == 2,
+                           "Uniform wavefront route_threat(19,22) with friendly unit at 21 must return ETA 2");
+                    expect(rc_friend.route_virtual(19, 22, 0, ArmyCategory::infantry, 4, false).turns == 2,
+                           "Uniform wavefront route_virtual(19,22) with friendly unit at 21 must return ETA 2");
+                    BattleRandom br;
+                    PlatformRandom pr;
+                    const auto m1 = execute_movement(fg.position, fdefs, 0, 19, 20, fg.battle, br, pr, true);
+                    expect(m1.status == MovementStatus::applied, "Turn 1 movement 19->20 must apply");
+                    (void)begin_country_turn(fg.position, fdefs, 0, 2);
+                    const auto m2 = execute_movement(fg.position, fdefs, 0, 20, 22, fg.battle, br, pr, true);
+                    expect(m2.status == MovementStatus::applied &&
+                               fg.position.tiles[22].unit && fg.position.tiles[22].unit->identity == mover_id &&
+                               fg.position.tiles[21].unit && fg.position.tiles[21].unit->identity == friend_id,
+                           "Turn 2 movement 20->21->22 must match planner ETA 2 while preserving friendly unit at 21");
+                }
+
+                // (o) Wave 20 R1 capacity: High-mobility unit (movement=100 on 80x80) must match movement.cpp's
+                // 4000-node cap for both commander=false (direct_march guard) and commander=true (wavefront guard).
+                {
+                    auto cdefs = defs;
+                    cdefs.armies[0].movement = 100;
+                    auto lg = make_grid_state(80, 80, {3240});
+                    lg.position.grid.wrap_east_west = false;
+                    place_unit(lg, 0, 3240, 0, 100, 0);
+                    lg.position.tiles[3240].unit->movement = 100;
+                    const std::vector<std::uint8_t> vis_big(lg.position.tiles.size(), 1);
+                    BattleRandom br;
+                    PlatformRandom pr;
+                    for (const bool with_cmd : {false, true}) {
+                        if (with_cmd) {
+                            lg.position.tiles[3240].unit->commander.emplace();
+                            lg.position.tiles[3240].unit->commander->definition_id = 1;
+                        } else {
+                            lg.position.tiles[3240].unit->commander.reset();
+                        }
+                        theater_search::ReachabilityCache cap_cache(lg.position, cdefs, vis_big, 1);
+                        const auto pred = cap_cache.route(3240, 10);
+                        const auto exec = execute_movement(lg.position, cdefs, 0, 3240, 10, lg.battle, br, pr, true);
+                        expect(exec.status == MovementStatus::unreachable && pred.turns == 99,
+                               "ReachabilityCache must agree with execute_movement 4000-node cap for high-mobility units");
+                    }
                 }
             }
         }
