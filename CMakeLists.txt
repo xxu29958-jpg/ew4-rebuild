@@ -49,14 +49,27 @@ add_library(ew4_rules STATIC
     src/rules/headquarters.cpp
     src/rules/field_supply.cpp
     src/rules/ai_front.cpp
+    src/rules/ai_front_economy.cpp
     src/rules/calibrated_combat_model.cpp
+    src/rules/theater_visibility.cpp
+    src/rules/theater_belief_propagation.cpp
     src/rules/theater_belief.cpp
     src/rules/theater_diplomacy.cpp
+    src/rules/theater_scsa_geometry.cpp
     src/rules/theater_scsa.cpp
     src/rules/theater_ismcts.cpp
+    src/rules/theater_forward_state.cpp
     src/rules/theater_forward_model.cpp
+    src/rules/theater_joint_intel.cpp
+    src/rules/theater_joint_candidates.cpp
     src/rules/theater_joint_tree.cpp
     src/rules/ai_coastal.cpp
+    src/rules/ai_oep_scan.cpp
+    src/rules/ai_oep_sim.cpp
+    src/rules/ai_oep_rollout.cpp
+    src/rules/ai_oep_portfolio.cpp
+    src/rules/ai_oep_cluster.cpp
+    src/rules/ai_oep_search.cpp
     src/rules/ai_oep_tactics.cpp
     src/rules/ai_plan.cpp
     src/rules/ai_execution.cpp

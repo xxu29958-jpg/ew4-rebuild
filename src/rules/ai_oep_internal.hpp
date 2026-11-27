@@ -1,0 +1,459 @@
+#pragma once
+#include "rules/ai_oep_tactics.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace ew4::rules::oep_detail {
+
+inline constexpr int kMaxClusterFriendly = 8;
+inline constexpr int kMaxClusterSpentFriendly = 4;
+inline constexpr int kMaxClusterEnemy = 12;
+inline constexpr int kMaxClusterStaticAllies = 16;
+inline constexpr int kMaxClusterTiles = 96;
+inline constexpr int kMaxUnitActions = 12;
+inline constexpr int kMaxBlitzOptions = 4;
+inline constexpr int kMaxEpistemicThreats = 12;
+inline constexpr int kHashTableSize = 256; // Power of 2 > 2 * kMaxClusterTiles
+
+// Exact weapon-vs-category multiplier table from combat_inputs.cpp.
+inline constexpr std::array<std::array<float, 5>, 6> kWeaponFactors{{
+    {1.0f, 1.0f, 1.0f, 0.9f, 0.8f},
+    {1.0f, 1.0f, 1.0f, 1.25f, 1.2f},
+    {1.3f, 1.45f, 1.0f, 0.9f, 0.8f},
+    {0.95f, 0.85f, 0.95f, 1.25f, 1.2f},
+    {1.1f, 1.2f, 1.0f, 1.5f, 1.5f},
+    {1.0f, 1.0f, 1.0f, 0.9f, 0.8f}
+}};
+
+// Local fog-safe SplitMix64 PRNG — never touches BattleRandom / PlatformRandom / StrategyRandom.
+struct SplitMix64 {
+    std::uint64_t state = UINT64_C(0x243f6a8885a308d3);
+
+    void mix(std::uint64_t x) noexcept {
+        state ^= x + UINT64_C(0x9e3779b97f4a7c15) + (state << 6) + (state >> 2);
+        std::uint64_t z = state;
+        z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+        z = (z ^ (z >> 27)) * UINT64_C(0x94d049bb133111eb);
+        state = z ^ (z >> 31);
+    }
+
+    std::uint64_t next() noexcept {
+        state += UINT64_C(0x9e3779b97f4a7c15);
+        std::uint64_t z = state;
+        z = (z ^ (z >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+        z = (z ^ (z >> 27)) * UINT64_C(0x94d049bb133111eb);
+        return z ^ (z >> 31);
+    }
+
+    int next_int(int bound) noexcept {
+        if (bound <= 1) return 0;
+        return static_cast<int>(next() % static_cast<std::uint64_t>(bound));
+    }
+
+    bool chance(int percent) noexcept {
+        return next_int(100) < percent;
+    }
+};
+
+
+struct ScannedEnemySummary {
+    int tile = -1;
+    ArmyCategory category = ArmyCategory::infantry;
+    int strength = 0;
+    int max_strength = 100;
+    int min_range = 1;
+    int max_range = 1;
+    int move_radius = 2;
+    bool on_site = false;
+    bool coastal_site = false;
+    bool is_objective = false;
+    bool has_commander = false;
+};
+
+struct ScannedHostileSite {
+    int tile = -1;
+    int value = 0;
+    bool is_coastal = false;
+    bool visible_occupied = false;
+};
+
+struct ScannedOwnSite {
+    int tile = -1;
+    int value = 0;
+    bool threatened = false;
+};
+
+struct ScannedEpistemicThreat {
+    int tile = -1;
+    int min_range = 1;
+    int max_range = 1;
+    int prob_permille = 0;
+    int strength = 0;
+};
+
+struct BoardTacticalScan {
+    std::vector<ScannedEnemySummary> visible_enemies;
+    std::vector<ScannedHostileSite> hostile_sites;
+    std::vector<ScannedOwnSite> own_sites;
+    std::vector<ScannedEpistemicThreat> epistemic_threats;
+};
+
+
+enum class OepActionKind : std::uint8_t {
+    wait = 0,
+    attack_only = 1,
+    move_only = 2,
+    move_attack = 3
+};
+
+struct OepAction {
+    OepActionKind kind = OepActionKind::wait;
+    std::int8_t landing_idx = -1;
+    std::int8_t target_idx = -1;
+    std::int8_t target_enemy_slot = -1;
+    std::int8_t via_tile_idx = -1;
+    bool requires_vacant_landing = false;
+    bool is_retreat = false;
+    bool is_objective_capture = false;
+    bool is_amphibious_stage = false;
+    bool creates_pincer = false;
+    bool is_standoff_screen = false;
+    std::int16_t prior_score = 0;
+};
+
+struct BlitzOption {
+    OepActionKind kind = OepActionKind::wait; // wait = none, move_only = occupy, attack_only = 2nd attack
+    std::int8_t dest_idx = -1;                // landing_idx (move_only) or target_idx (attack_only)
+    std::int8_t target_enemy_slot = -1;
+};
+
+struct SimTile {
+    std::int32_t world_tile = -1;
+    std::int8_t occupant_side = 0;   // 0 empty, 1 friendly cluster, 2 enemy cluster, 3 static ally
+    std::int8_t occupant_slot = -1;
+    std::int8_t owner_side = 0;      // 0 none/neutral, 1 friendly, 2 hostile, 3 allied non-self
+    std::int8_t terrain_id = 0;
+    std::int8_t vegetation = 0;
+    std::int8_t terrain_type = 0;
+    std::int8_t construction_type = -1;
+    std::int8_t construction_level = 0;
+    std::int8_t construction_durability = 100;
+    std::int8_t installation = -1;
+    std::int8_t installation_durability = 100;
+    std::int8_t objective = 0;
+    std::int8_t fire = 0;
+    bool is_capital = false;
+    bool is_coastal = false;
+    bool initially_threatened_own_site = false;
+    std::int16_t supply_value = 0;
+    std::int16_t city_value = 0;
+    std::int16_t choke_val = 0;
+    std::int8_t move_cost = 2;
+    std::uint8_t river_edges = 0;
+    std::uint8_t bridge_edges = 0;
+    std::uint8_t sea_blocked_edges = 0;
+    std::uint8_t active_nbr_mask = 0;
+    std::uint8_t ext_friendly_unit_mask = 0;
+    std::uint8_t ext_hostile_unit_mask = 0;
+    std::uint8_t ext_friendly_trench_mask = 0;
+    std::uint8_t ext_hostile_trench_mask = 0;
+    std::int16_t ext_friendly_aura_atk = 0;
+    std::int16_t ext_friendly_aura_def = 0;
+    std::int16_t ext_hostile_aura_atk = 0;
+    std::int16_t ext_hostile_aura_def = 0;
+    std::array<std::int8_t, 6> nbr{-1, -1, -1, -1, -1, -1};
+};
+
+struct SimUnit {
+    std::int8_t tile_idx = -1;
+    std::int8_t start_tile_idx = -1;
+    std::int16_t strength = 0;
+    std::int16_t max_strength = 100;
+    std::int16_t movement = 0;
+    std::int16_t max_movement = 0;
+    std::int8_t morale = 0;
+    std::int8_t base_morale = 0;
+    std::int8_t morale_duration = 0;
+    std::int8_t morale_situation = 0;
+    std::int8_t morale_pressure = 0;
+    std::int8_t fort_cooldown = 0;
+    std::int8_t veteran_level = 0;
+    std::int8_t grade = 0;
+    std::int8_t army_type = 0;
+    ArmyCategory category = ArmyCategory::infantry;
+    std::int8_t weapon = 0;
+    std::int8_t min_range = 1;
+    std::int8_t max_range = 1;
+    std::int16_t min_attack = 10;
+    std::int16_t max_attack = 10;
+    std::int16_t cmd_cat_ability = 0;
+    std::int16_t equip_attack = 0;
+    std::int16_t equip_defense = 0;
+    std::int16_t aura_attack = 0;
+    std::int16_t aura_defense = 0;
+    OrdnanceId equipment = OrdnanceId::none;
+    bool alive = true;
+    bool attack_blocked = false;
+    bool transported = false;
+    bool has_commander = false;
+    bool is_objective = false;
+    bool use_full_strength_rolls = false;
+    bool has_steady_skill = false;
+    bool has_skill_3 = false;
+    bool has_skill_4 = false;
+    bool has_skill_16 = false;
+    bool has_skill_17_or_item12 = false;
+    bool has_skill_22 = false;
+    bool has_skill_29 = false;
+    bool has_skill_31 = false;
+    bool has_skill_32 = false;
+    bool ignores_terrain = false;
+    bool geography = false;
+    bool is_garrison_reserved = false;
+    bool is_ai_defense_bonus_active = false;
+    float country_defense_bonus = 0.0f;
+    std::int8_t turns_isolated = 0;
+    std::int8_t behavior = 0;
+};
+
+struct StaticAllyAura {
+    std::int8_t tile_idx = -1;
+    ArmyCategory category = ArmyCategory::infantry;
+    std::int16_t aura_attack = 0;
+    std::int16_t aura_defense = 0;
+};
+
+struct LocalClusterState {
+    int tile_count = 0;
+    int friendly_count = 0;
+    int spent_friendly_count = 0;
+    int enemy_count = 0;
+    int static_ally_count = 0;
+    std::array<SimTile, kMaxClusterTiles> tiles{};
+    std::array<SimUnit, kMaxClusterFriendly> friendlies{};
+    std::array<SimUnit, kMaxClusterSpentFriendly> spent_friendlies{};
+    std::array<SimUnit, kMaxClusterEnemy> enemies{};
+    std::array<StaticAllyAura, kMaxClusterStaticAllies> static_allies{};
+};
+
+struct WorldToLocalMap {
+    std::array<std::int32_t, kHashTableSize> keys{};
+    std::array<std::int8_t, kHashTableSize> vals{};
+
+    WorldToLocalMap() {
+        keys.fill(-1);
+        vals.fill(-1);
+    }
+
+    void insert(int world_tile, std::int8_t local_idx) noexcept {
+        std::uint32_t h = (static_cast<std::uint32_t>(world_tile) * UINT32_C(2654435761)) & (kHashTableSize - 1);
+        for (int step = 0; step < kHashTableSize; ++step) {
+            const std::size_t slot = static_cast<std::size_t>((h + static_cast<std::uint32_t>(step)) & (kHashTableSize - 1));
+            if (keys[slot] == -1 || keys[slot] == world_tile) {
+                keys[slot] = world_tile;
+                vals[slot] = local_idx;
+                return;
+            }
+        }
+    }
+
+    std::int8_t find(int world_tile) const noexcept {
+        if (world_tile < 0) return -1;
+        std::uint32_t h = (static_cast<std::uint32_t>(world_tile) * UINT32_C(2654435761)) & (kHashTableSize - 1);
+        for (int step = 0; step < kHashTableSize; ++step) {
+            const std::size_t slot = static_cast<std::size_t>((h + static_cast<std::uint32_t>(step)) & (kHashTableSize - 1));
+            if (keys[slot] == -1) return -1;
+            if (keys[slot] == world_tile) return vals[slot];
+        }
+        return -1;
+    }
+};
+
+struct ClusterContext {
+    const CombatSnapshot* board = nullptr;
+    const CombatDefinitions* defs = nullptr;
+    HexGrid grid{};
+    int country = -1;
+    int directive_target = -1;
+    FrontMission directive_mission = FrontMission::advance;
+    int objective_idx = -1;
+    int rally_tile = -1;
+    std::array<int, kMaxClusterTiles> order_distance{};
+    float mission_weight = 0.0f;
+    bool has_assault_corps = false;
+    bool dynamic_battlefield = false;
+    bool city_industry = false;
+    int inf_move_cost = 2;
+    DoctrineWeightProfile doctrine{};
+    float w_off = 1.0f;
+    float w_def = 1.0f;
+    float w_siege = 1.0f;
+    float w_flank = 1.0f;
+    float w_amph = 1.0f;
+
+    WorldToLocalMap tile_map{};
+    LocalClusterState initial_state{};
+
+    std::array<int, kMaxClusterFriendly> friendly_world_tiles{};
+    std::array<int, kMaxClusterFriendly> friendly_territory_rank{};
+    std::array<UnitAbstractionTier, kMaxClusterFriendly> friendly_tiers{};
+    std::array<bool, kMaxClusterFriendly> friendly_can_move{};
+    std::array<bool, kMaxClusterFriendly> friendly_can_attack{};
+    std::array<bool, kMaxClusterFriendly> friendly_can_wait{};
+    std::array<bool, kMaxClusterFriendly> friendly_amphibious{};
+
+    std::array<std::array<OepAction, kMaxUnitActions>, kMaxClusterFriendly> actions{};
+    std::array<int, kMaxClusterFriendly> action_counts{};
+    std::array<std::array<BlitzOption, kMaxBlitzOptions>, kMaxClusterFriendly> blitz_options{};
+    std::array<int, kMaxClusterFriendly> blitz_counts{};
+
+    // Precomputed terrain/installation/construction defense penalties (fast flat lookup).
+    std::array<DefensePenalties, 16> terrain_pen_table{};
+    std::array<DefensePenalties, 8> inst_pen_table{};
+    std::array<std::array<std::int16_t, 8>, 8> construction_avoid_table{};
+
+    // Epistemic danger tiles (strictly from !visible tiles via query_epistemic_tile).
+    std::array<ScannedEpistemicThreat, kMaxEpistemicThreats> epistemic_threats{};
+    int epistemic_threat_count = 0;
+
+    // Track actual vacant reachable world tiles per friendly unit for strict AiPlan legality verification.
+    std::array<std::vector<int>, kMaxClusterFriendly> legal_vacant_world_landings{};
+};
+
+// The same board-state value is differenced across all three plies. A counter-turn
+// recapture therefore removes the credit for opening the corridor or taking the city.
+
+struct SimAttackOutcome {
+    bool executed = false;
+    int dealt = 0;
+    int taken = 0;
+    bool defender_died = false;
+    bool attacker_died = false;
+    bool blitz_triggered = false;
+    int friendly_splash_damage = 0;
+    int enemy_splash_damage = 0;
+    int durability_tiers_breached = 0;
+};
+
+
+struct OepGenome {
+    std::array<std::int8_t, kMaxClusterFriendly> order{};
+    std::array<std::int8_t, kMaxClusterFriendly> action_idx{};
+    std::array<std::int8_t, kMaxClusterFriendly> blitz_idx{};
+    int ply1_score = std::numeric_limits<int>::min();
+    int ply2_delta = 0;
+    int ply3_gain = 0;
+    int total_score = std::numeric_limits<int>::min();
+    bool has_ply2 = false;
+    bool has_ply3 = false;
+    std::uint64_t signature = 0;
+};
+
+
+struct Ply1SimMetrics {
+    int score = 0;
+    int friendly_splash_pen = 0;
+    int durability_tiers_breached = 0;
+    int blitz_kills = 0;
+    int illegal_wait_degrades = 0;
+};
+
+
+// --- ai_oep_scan.cpp ---
+bool tile_in_bounds(const HexGrid& grid, AiSearchBounds bounds, int tile) noexcept;
+bool has_adjacent_sea(const CombatSnapshot& board, int tile) noexcept;
+int site_strategic_value(const CombatTileSnapshot& tile) noexcept;
+int estimate_move_hex_radius(const CombatSnapshot& board, const CombatDefinitions& defs,
+                             int tile, const CombatUnitSnapshot& unit) noexcept;
+int equipment_bonus_safe(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
+                         int function, std::optional<ArmyCategory> target);
+bool unit_ignores_terrain(const CombatDefinitions& defs, const CombatUnitSnapshot& unit,
+                          ArmyCategory category);
+int unit_max_movement_value(const CombatDefinitions& defs, const CombatUnitSnapshot& unit);
+BoardTacticalScan scan_board_tactically(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                        int country, AiSearchBounds bounds, std::span<const std::uint8_t> vis,
+                                        const TheaterBeliefState* belief);
+std::vector<UnitTierClassification> classify_unit_tiers_with_scan(
+    const CombatSnapshot& position, const CombatDefinitions& definitions, int country, AiSearchBounds bounds,
+    const FrontOrder* order, std::span<const std::uint8_t> vis, const BoardTacticalScan& scan);
+
+// --- ai_oep_sim.cpp ---
+double objective_value(const ClusterContext& ctx, const LocalClusterState& state) noexcept;
+bool preserving_force(const ClusterContext& ctx) noexcept;
+bool vulnerable_corps(const SimUnit& unit) noexcept;
+int mission_progress(const ClusterContext& ctx, const SimUnit& unit, int source_idx, int landing_idx) noexcept;
+int sim_damage_roll_count(const SimUnit& u) noexcept;
+int sim_effective_morale(const SimUnit& u) noexcept;
+bool sim_is_trench_or_bunker(std::int8_t inst) noexcept;
+bool sim_is_connected_trench(const ClusterContext& ctx, const LocalClusterState& st, int idx) noexcept;
+bool sim_dir_has_enemy_unit(const LocalClusterState& st, int idx, int dir, std::int8_t side) noexcept;
+bool sim_has_opposed_enemies(const LocalClusterState& st, int idx, std::int8_t side) noexcept;
+bool sim_is_surrounded(const LocalClusterState& st, int idx, std::int8_t side) noexcept;
+void sim_update_unit_morale_at(const ClusterContext& ctx, LocalClusterState& st, int idx) noexcept;
+void sim_update_neighbor_morale(const ClusterContext& ctx, LocalClusterState& st, int center_idx) noexcept;
+void sim_adjacent_auras(const LocalClusterState& st, int idx, std::int8_t side,
+                        int& out_atk, int& out_def) noexcept;
+float sim_tile_defense_reduction(const ClusterContext& ctx, const LocalClusterState& st, int target_idx,
+                                 ArmyCategory source_cat, bool ignore_construction,
+                                 const SimUnit& defender) noexcept;
+int sim_expected_one_way_damage(const ClusterContext& ctx, const LocalClusterState& st, int src_idx,
+                                int dst_idx, const SimUnit& src, const SimUnit& dst,
+                                std::int8_t src_side, std::int8_t dst_side, bool is_counterattack) noexcept;
+bool sim_counterattack_eligible(const ClusterContext& ctx, const LocalClusterState& st, int src_idx,
+                                int dst_idx, const SimUnit& src, const SimUnit& dst) noexcept;
+void sim_apply_structure_wear(const ClusterContext& ctx, SimTile& dst_tile,
+                              const SimUnit& attacker, int dealt) noexcept;
+bool sim_execute_move(const ClusterContext& ctx, LocalClusterState& st,
+                      std::int8_t side, std::int8_t slot, std::int8_t dst_idx) noexcept;
+SimAttackOutcome sim_execute_attack(const ClusterContext& ctx, LocalClusterState& st,
+                                    std::int8_t atk_side, std::int8_t atk_slot, std::int8_t dst_idx) noexcept;
+int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterState& st, const SimUnit& u,
+                               std::int8_t mover_side,
+                               std::array<std::int8_t, kMaxClusterTiles>& out_tiles) noexcept;
+int unit_kill_value(const SimUnit& u) noexcept;
+
+// --- ai_oep_rollout.cpp ---
+std::uint64_t compute_genome_signature(const OepGenome& g, int n_units) noexcept;
+Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& g,
+                                    LocalClusterState& out_state) noexcept;
+bool ply2_has_active_threat(const ClusterContext& ctx, const LocalClusterState& s1) noexcept;
+bool ply3_has_continuation_opportunity(const ClusterContext& ctx, const LocalClusterState& s2) noexcept;
+int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterState& s1,
+                                LocalClusterState& s2) noexcept;
+int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalClusterState& s2) noexcept;
+void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g, const LocalClusterState& s1,
+                               bool allow_flex, OepClusterDiagnostics* diag) noexcept;
+
+// --- ai_oep_cluster.cpp ---
+SimUnit make_sim_unit(const CombatSnapshot& board, const CombatDefinitions& defs, int world_tile,
+                      std::int8_t local_idx, const CombatUnitSnapshot& u, int owner_country,
+                      bool is_friendly_side, bool garrison_reserved);
+void build_unit_portfolio(ClusterContext& ctx, int u_slot, const CombatSnapshot& position,
+                          const CombatDefinitions& definitions, int country,
+                          std::span<const std::uint8_t> vis, int max_actions,
+                          const MovementSearch* cached_reach);
+void apply_commander_style(ClusterContext& ctx, const CommanderSnapshot& commander);
+bool build_cluster_context(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                           int country, AiSearchBounds bounds, const FrontOrder* order,
+                           std::span<const std::uint8_t> vis, const BoardTacticalScan& scan,
+                           const std::vector<UnitTierClassification>& tiers, int anchor_tile,
+                           bool asymmetric_disabled, const OepClusterConfig& config, ClusterContext& ctx);
+
+// --- ai_oep_search.cpp ---
+void repair_genome_choreography(const ClusterContext& ctx, OepGenome& g, SplitMix64& rng) noexcept;
+OepGenome make_baseline_greedy_genome(const ClusterContext& ctx) noexcept;
+OepGenome make_doctrinal_genome(const ClusterContext& ctx, int doctrine_seed, SplitMix64& rng) noexcept;
+OepGenome crossover_and_mutate(const ClusterContext& ctx, const OepGenome& pa, const OepGenome& pb,
+                               SplitMix64& rng) noexcept;
+std::uint64_t compute_oep_seed(const ClusterContext& ctx, int round) noexcept;
+std::optional<AiPlan> action_to_live_plan(const ClusterContext& ctx, const CombatSnapshot& position,
+                                          const CombatDefinitions& definitions, int country,
+                                          std::span<const std::uint8_t> vis, int u_slot, const OepAction& act);
+
+} // namespace ew4::rules::oep_detail
