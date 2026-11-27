@@ -2763,6 +2763,7 @@ def run_batch_metrics(spec: Dict[str, Any], cli_seat: Optional[int] = None) -> D
     if "experience_runs" in spec and spec["experience_runs"]:
         exp_items: List[Dict[str, Any]] = []
         seen_exp_runs: set[Tuple[str, int]] = set()
+        seen_exp_dirs_by_seat: Dict[int, List[Path]] = defaultdict(list)
         for item in spec["experience_runs"]:
             d_p = item["dir"] if isinstance(item, dict) else item
             item_decl_seat = (
@@ -2776,14 +2777,42 @@ def run_batch_metrics(spec: Dict[str, Any], cli_seat: Optional[int] = None) -> D
                 )
             s_p = int(cli_seat) if cli_seat is not None else item_decl_seat
             res_m = experience_metrics(d_p, seat=s_p)
-            rk = (os.path.normcase(os.path.abspath(str(d_p))), int(res_m["seat"]))
-            if rk in seen_exp_runs:
-                raise ValueError(f"Duplicate (observation_dir, seat) {rk} in experience_runs")
+            seat_m = int(res_m["seat"])
+            cur_dir = Path(d_p)
+            rk = (os.path.normcase(os.path.abspath(str(d_p))), seat_m)
+            if rk in seen_exp_runs or any(_same_campaign_observation(prev_d, cur_dir) for prev_d in seen_exp_dirs_by_seat[seat_m]):
+                raise ValueError(f"Duplicate campaign observation {rk} in experience_runs")
             seen_exp_runs.add(rk)
+            seen_exp_dirs_by_seat[seat_m].append(cur_dir)
             exp_items.append(res_m)
         out["experience_runs"] = exp_items
 
     return out
+
+
+def _same_campaign_observation(d1: Path, d2: Path) -> bool:
+    if os.path.normcase(os.path.abspath(str(d1))) == os.path.normcase(os.path.abspath(str(d2))):
+        return True
+    if not (d1.is_dir() and d2.is_dir()):
+        return False
+    f1_fin = d1 / "final.ew4save"
+    f2_fin = d2 / "final.ew4save"
+    is_synth_1 = f1_fin.is_file() and f1_fin.stat().st_size == 8 and f1_fin.read_bytes() == b"EW4SYNTH"
+    is_synth_2 = f2_fin.is_file() and f2_fin.stat().st_size == 8 and f2_fin.read_bytes() == b"EW4SYNTH"
+    r1_exp = list(records(d1 / "experiment.tsv")) if (d1 / "experiment.tsv").is_file() else []
+    r2_exp = list(records(d2 / "experiment.tsv")) if (d2 / "experiment.tsv").is_file() else []
+    if is_synth_1 and is_synth_2 and r1_exp and r2_exp:
+        if (r1_exp[0].get("seed"), r1_exp[0].get("tuning")) != (r2_exp[0].get("seed"), r2_exp[0].get("tuning")):
+            return False
+    for fn in ("commands.tsv", "final.ew4save", "rounds.tsv", "theater-metrics.tsv"):
+        p1 = d1 / fn
+        p2 = d2 / fn
+        if p1.is_file() and p2.is_file():
+            return hashlib.sha256(p1.read_bytes()).hexdigest() == hashlib.sha256(p2.read_bytes()).hexdigest()
+    if r1_exp and r2_exp:
+        cfg_keys = ("scenario", "seat", "seed", "player_policy", "enemy_policy", "domination", "steady", "tuning")
+        return tuple(r1_exp[0].get(k, "") for k in cfg_keys) == tuple(r2_exp[0].get(k, "") for k in cfg_keys)
+    return False
 
 
 def compute_observatory_diff(
@@ -3405,6 +3434,23 @@ def run_self_test() -> int:
         (w36_scen / "experiment.tsv").unlink()
         em_w36_noexp = experience_metrics(w36_scen, seat=0)
         assert em_w36_noexp["scenario"] is None and em_w36_noexp["vienna_first_loss_round"] is None, em_w36_noexp
+        # Wave 37 check (W36-3 / W36-4): copied identical campaign in experience_runs rejected; distinct paired tuning accepted
+        w37_dup_a = _make_synthetic_case(root / "w37_dup_a", seat=0, seed=1805, n_rounds=6)
+        w37_dup_b = _make_synthetic_case(root / "w37_dup_b", seat=0, seed=1805, n_rounds=6)
+        try:
+            run_batch_metrics({"experience_runs": [str(w37_dup_a), str(w37_dup_b)]})
+            raise AssertionError("Expected ValueError on copied duplicate campaign in experience_runs")
+        except ValueError as exc_dup:
+            assert "Duplicate" in str(exc_dup), exc_dup
+        w37_pair_b = _make_synthetic_case(root / "w37_pair_b", seat=0, seed=1805, n_rounds=6)
+        (w37_pair_b / "experiment.tsv").write_text(
+            (w37_pair_b / "experiment.tsv").read_text(encoding="utf-8").replace("\tstandard\n", "\tseat-ablate-joint-tree=0\n"),
+            encoding="utf-8",
+        )
+        with (w37_pair_b / "commands.tsv").open("a", encoding="utf-8") as cf_w37:
+            cf_w37.write("999\t1\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
+        res_w37_pair = run_batch_metrics({"experience_runs": [str(w37_dup_a), str(w37_pair_b)]})
+        assert len(res_w37_pair["experience_runs"]) == 2
         print(
             f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
             f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"
