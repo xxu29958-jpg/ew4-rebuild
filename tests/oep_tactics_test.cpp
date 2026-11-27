@@ -831,20 +831,58 @@ void test_a3n_asymmetric_tiering_and_speedup(const CombatDefinitions& defs) {
           "Test 9: Expected 6 pivotal and 24 routine units, got piv=" + std::to_string(n_piv) +
               " act=" + std::to_string(n_act) + " rou=" + std::to_string(n_rou));
 
-    // Warm up caches.
-    for (int u_tile : all_own_units) {
-        const AiUnitRequest req{u_tile, {AiCategory::wait, AiCategory::tactical_move, AiCategory::attack}};
-        (void)plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, req);
+    auto defs_no_a3n = defs;
+    defs_no_a3n.ai_ablation.disable_asymmetric_abstraction = true;
+
+    const auto run_k_sweeps = [&](const CombatDefinitions& run_defs, int reps) -> double {
+        const auto ts = std::chrono::steady_clock::now();
+        for (int r = 0; r < reps; ++r) {
+            for (int u_tile : all_own_units) {
+                const AiUnitRequest req{u_tile, {AiCategory::wait, AiCategory::tactical_move, AiCategory::attack}};
+                (void)plan_oep_tactical_action(tb.pos, run_defs, tb.battle, 0, tb.bounds, req);
+            }
+        }
+        const auto te = std::chrono::steady_clock::now();
+        return std::chrono::duration<double, std::milli>(te - ts).count();
+    };
+
+    // Sustained ~35ms warm-up across both paths so CPU P-state / hybrid Thread Director reaches steady clock
+    // before timed pairs begin (prevents cold-launch base-clock A3N vs boosted-clock Full skew).
+    for (int warm_i = 0; warm_i < 16; ++warm_i) {
+        (void)run_k_sweeps(defs, 1);
+        (void)run_k_sweeps(defs_no_a3n, 1);
     }
 
-    // Benchmark full 30-unit planning sweep: A3N ENABLED vs A3N DISABLED!
-    constexpr int kReps = 5;
+    // Paired, order-alternating 3-rep blocks; per-pair speedup median cancels steady clock-rate scaling
+    // and rejects isolated OS quantum preemptions.
+    constexpr int kPairs = 7;
+    constexpr int kBlockReps = 3;
+    std::vector<double> pair_speedups(static_cast<std::size_t>(kPairs), 0.0);
+    double last_a3n_ms = 0.0;
+    double last_full_ms = 0.0;
+    for (int s = 0; s < kPairs; ++s) {
+        double a3n_ms = 0.0;
+        double full_ms = 0.0;
+        if ((s & 1) == 0) {
+            a3n_ms = run_k_sweeps(defs, kBlockReps);
+            full_ms = run_k_sweeps(defs_no_a3n, kBlockReps);
+        } else {
+            full_ms = run_k_sweeps(defs_no_a3n, kBlockReps);
+            a3n_ms = run_k_sweeps(defs, kBlockReps);
+        }
+        last_a3n_ms = a3n_ms;
+        last_full_ms = full_ms;
+        pair_speedups[static_cast<std::size_t>(s)] = full_ms / std::max(0.001, a3n_ms);
+    }
+    std::sort(pair_speedups.begin(), pair_speedups.end());
+    const double speedup = pair_speedups[pair_speedups.size() / 2];
+
+    // Separate per-unit latency distribution pass for p95_all & p95_pivotal (< 1.0 ms gate).
+    constexpr int kReps = 9;
     std::vector<double> a3n_call_ms;
     a3n_call_ms.reserve(static_cast<std::size_t>(kReps) * all_own_units.size());
     std::vector<double> piv_call_ms;
     piv_call_ms.reserve(static_cast<std::size_t>(kReps) * 6);
-
-    const auto t0_a3n = std::chrono::steady_clock::now();
     for (int rep = 0; rep < kReps; ++rep) {
         for (int u_tile : all_own_units) {
             const AiUnitRequest req{u_tile, {AiCategory::wait, AiCategory::tactical_move, AiCategory::attack}};
@@ -857,31 +895,16 @@ void test_a3n_asymmetric_tiering_and_speedup(const CombatDefinitions& defs) {
             if (d.ran_oep) piv_call_ms.push_back(ms);
         }
     }
-    const auto t1_a3n = std::chrono::steady_clock::now();
-    const double total_a3n_ms = std::chrono::duration<double, std::milli>(t1_a3n - t0_a3n).count();
-
-    auto defs_no_a3n = defs;
-    defs_no_a3n.ai_ablation.disable_asymmetric_abstraction = true;
-    const auto t0_full = std::chrono::steady_clock::now();
-    for (int rep = 0; rep < kReps; ++rep) {
-        for (int u_tile : all_own_units) {
-            const AiUnitRequest req{u_tile, {AiCategory::wait, AiCategory::tactical_move, AiCategory::attack}};
-            (void)plan_oep_tactical_action(tb.pos, defs_no_a3n, tb.battle, 0, tb.bounds, req);
-        }
-    }
-    const auto t1_full = std::chrono::steady_clock::now();
-    const double total_full_ms = std::chrono::duration<double, std::milli>(t1_full - t0_full).count();
 
     std::sort(a3n_call_ms.begin(), a3n_call_ms.end());
     std::sort(piv_call_ms.begin(), piv_call_ms.end());
     const double p95_all = a3n_call_ms[static_cast<std::size_t>(a3n_call_ms.size() * 95 / 100)];
     const double p95_piv = piv_call_ms[static_cast<std::size_t>(piv_call_ms.size() * 95 / 100)];
-    const double speedup = total_full_ms / std::max(0.001, total_a3n_ms);
 
     check(speedup >= 2.0,
           "Test 9: A3N must achieve >= 2.0x speedup over disable_asymmetric_abstraction, got " +
-              std::to_string(speedup) + "x (a3n=" + std::to_string(total_a3n_ms) + "ms, full=" +
-              std::to_string(total_full_ms) + "ms)");
+              std::to_string(speedup) + "x (a3n=" + std::to_string(last_a3n_ms) + "ms, full=" +
+              std::to_string(last_full_ms) + "ms)");
     check(p95_all < 1.0 && p95_piv < 1.0,
           "Test 9: p95 latency must be < 1.0 ms (p95_all=" + std::to_string(p95_all) +
               "ms, p95_piv=" + std::to_string(p95_piv) + "ms)");
