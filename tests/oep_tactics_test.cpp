@@ -857,9 +857,12 @@ void test_a3n_asymmetric_tiering_and_speedup(const CombatDefinitions& defs) {
     // and rejects isolated OS quantum preemptions.
     constexpr int kPairs = 7;
     constexpr int kBlockReps = 3;
-    std::vector<double> pair_speedups(static_cast<std::size_t>(kPairs), 0.0);
-    double last_a3n_ms = 0.0;
-    double last_full_ms = 0.0;
+    struct PairSample {
+        double speedup;
+        double a3n_ms;
+        double full_ms;
+    };
+    std::vector<PairSample> pair_samples(static_cast<std::size_t>(kPairs), PairSample{0.0, 0.0, 0.0});
     for (int s = 0; s < kPairs; ++s) {
         double a3n_ms = 0.0;
         double full_ms = 0.0;
@@ -870,12 +873,13 @@ void test_a3n_asymmetric_tiering_and_speedup(const CombatDefinitions& defs) {
             full_ms = run_k_sweeps(defs_no_a3n, kBlockReps);
             a3n_ms = run_k_sweeps(defs, kBlockReps);
         }
-        last_a3n_ms = a3n_ms;
-        last_full_ms = full_ms;
-        pair_speedups[static_cast<std::size_t>(s)] = full_ms / std::max(0.001, a3n_ms);
+        pair_samples[static_cast<std::size_t>(s)] = PairSample{full_ms / std::max(0.001, a3n_ms), a3n_ms, full_ms};
     }
-    std::sort(pair_speedups.begin(), pair_speedups.end());
-    const double speedup = pair_speedups[pair_speedups.size() / 2];
+    std::sort(pair_samples.begin(), pair_samples.end(), [](const PairSample& a, const PairSample& b) {
+        return a.speedup < b.speedup;
+    });
+    const PairSample& med_pair = pair_samples[pair_samples.size() / 2];
+    const double speedup = med_pair.speedup;
 
     // Separate per-unit latency distribution pass for p95_all & p95_pivotal (< 1.0 ms gate).
     constexpr int kReps = 9;
@@ -903,8 +907,8 @@ void test_a3n_asymmetric_tiering_and_speedup(const CombatDefinitions& defs) {
 
     check(speedup >= 2.0,
           "Test 9: A3N must achieve >= 2.0x speedup over disable_asymmetric_abstraction, got " +
-              std::to_string(speedup) + "x (a3n=" + std::to_string(last_a3n_ms) + "ms, full=" +
-              std::to_string(last_full_ms) + "ms)");
+              std::to_string(speedup) + "x (median_pair a3n=" + std::to_string(med_pair.a3n_ms) +
+              "ms, full=" + std::to_string(med_pair.full_ms) + "ms)");
     check(p95_all < 1.0 && p95_piv < 1.0,
           "Test 9: p95 latency must be < 1.0 ms (p95_all=" + std::to_string(p95_all) +
               "ms, p95_piv=" + std::to_string(p95_piv) + "ms)");
