@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 import csv
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -1135,18 +1136,40 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
 # Multi-Run Batch Aggregators (Dims 1, 5, 6, 7)
 # ---------------------------------------------------------------------------
 
+def _folder_campaign_identity(folder: Path) -> Dict[str, Any]:
+    out_id: Dict[str, Any] = {}
+    exp_path = folder / "experiment.tsv"
+    if exp_path.is_file():
+        exp_rows = list(records(exp_path))
+        if exp_rows:
+            if exp_rows[0].get("seed"):
+                out_id["exp_seed"] = str(exp_rows[0]["seed"]).strip()
+            if exp_rows[0].get("seat") not in (None, ""):
+                out_id["exp_seat"] = _safe_int(exp_rows[0]["seat"], 0)
+    init_save = folder / "initial.ew4save"
+    if init_save.is_file():
+        out_id["initial_save_sha256"] = hashlib.sha256(init_save.read_bytes()).hexdigest()
+    return out_id
+
+
 def _extract_campaign_record(
     case_input: Union[Path, str, Dict[str, Any]],
     seat: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Compute unified composite campaign score U_i(T_k, s) and trajectory stats."""
     if isinstance(case_input, dict):
-        s_id = int(case_input.get("seat", seat if seat is not None else 0))
-        seed = str(case_input.get("seed", "unknown"))
+        has_explicit_seat = "seat" in case_input and case_input["seat"] is not None
+        has_explicit_seed = "seed" in case_input and case_input["seed"] is not None
+        s_id = int(case_input["seat"]) if has_explicit_seat else (seat if seat is not None else 0)
+        seed = str(case_input["seed"]).strip() if has_explicit_seed else "unknown"
         pbr_raw = case_input.get("power_by_round")
         power_curve = [float(x) for x in case_input.get("power_curve", [])]
         power_by_round: Optional[Dict[int, float]] = None
         has_round_identity = False
+        rec_folder = case_input.get("folder")
+        folder_id: Dict[str, Any] = {}
+        if isinstance(rec_folder, str) and Path(rec_folder).is_dir():
+            folder_id = _folder_campaign_identity(Path(rec_folder))
         if isinstance(pbr_raw, dict) and pbr_raw:
             power_by_round = {int(k): float(v) for k, v in pbr_raw.items()}
             has_round_identity = True
@@ -1158,14 +1181,24 @@ def _extract_campaign_record(
             power_by_round = {int(r): float(v) for r, v in zip(case_input["rounds"], power_curve)}
             has_round_identity = True
         else:
-            rec_folder = case_input.get("folder")
             if isinstance(rec_folder, str) and (Path(rec_folder) / "rounds.tsv").is_file():
-                rebuilt = _extract_campaign_record(Path(rec_folder), seat=s_id)
+                rebuilt = _extract_campaign_record(Path(rec_folder), seat=s_id if has_explicit_seat else seat)
+                if has_explicit_seed and seed != str(rebuilt["seed"]).strip():
+                    rebuilt["_identity_mismatch"] = f"declared seed {seed} != folder seed {rebuilt['seed']}"
+                if has_explicit_seat and rebuilt.get("_exp_seat") is not None and s_id != int(rebuilt["_exp_seat"]):
+                    rebuilt["_identity_mismatch"] = f"declared seat {s_id} != folder seat {rebuilt['_exp_seat']}"
                 if "score" in case_input and case_input["score"] is not None:
                     # Only keep caller override if it differs materially from rounded folder score
                     if abs(float(case_input["score"]) - round(rebuilt["score"], 4)) > 1e-4:
                         rebuilt["score"] = float(case_input["score"])
                 return rebuilt
+        if not has_explicit_seed and folder_id.get("exp_seed"):
+            seed = str(folder_id["exp_seed"])
+        id_mismatch: Optional[str] = None
+        if has_explicit_seed and folder_id.get("exp_seed") and seed != str(folder_id["exp_seed"]):
+            id_mismatch = f"declared seed {seed} != folder seed {folder_id['exp_seed']}"
+        elif has_explicit_seat and folder_id.get("exp_seat") is not None and s_id != int(folder_id["exp_seat"]):
+            id_mismatch = f"declared seat {s_id} != folder seat {folder_id['exp_seat']}"
         if "score" in case_input and case_input["score"] is not None:
             score = float(case_input["score"])
             init_c = _safe_int(case_input.get("initial_cities"), 0)
@@ -1187,9 +1220,13 @@ def _extract_campaign_record(
                 "power_curve": power_curve,
                 "power_by_round": power_by_round,
                 "has_round_identity": has_round_identity,
+                "_exp_seed": folder_id.get("exp_seed"),
+                "_exp_seat": folder_id.get("exp_seat"),
+                "_initial_save_sha256": folder_id.get("initial_save_sha256"),
+                "_identity_mismatch": id_mismatch,
             }
-            if isinstance(case_input.get("folder"), str):
-                out_rec["folder"] = case_input["folder"]
+            if isinstance(rec_folder, str):
+                out_rec["folder"] = rec_folder
             return out_rec
         init_c = _safe_int(case_input.get("initial_cities"), 0)
         fin_c = _safe_int(case_input.get("final_cities"), init_c)
@@ -1219,17 +1256,22 @@ def _extract_campaign_record(
             "power_curve": power_curve,
             "power_by_round": power_by_round,
             "has_round_identity": has_round_identity,
+            "_exp_seed": folder_id.get("exp_seed"),
+            "_exp_seat": folder_id.get("exp_seat"),
+            "_initial_save_sha256": folder_id.get("initial_save_sha256"),
+            "_identity_mismatch": id_mismatch,
         }
-        if isinstance(case_input.get("folder"), str):
-            out_rec2["folder"] = case_input["folder"]
+        if isinstance(rec_folder, str):
+            out_rec2["folder"] = rec_folder
         return out_rec2
 
     folder = Path(case_input)
-    exp_path = folder / "experiment.tsv"
-    exp_rows = list(records(exp_path)) if exp_path.is_file() else []
-    s_id = seat if seat is not None else (_safe_int(exp_rows[0]["seat"], 0) if exp_rows else 0)
-    if exp_rows and exp_rows[0].get("seed"):
-        seed = str(exp_rows[0]["seed"]).strip()
+    folder_id = _folder_campaign_identity(folder)
+    exp_seed = folder_id.get("exp_seed")
+    exp_seat = folder_id.get("exp_seat")
+    s_id = seat if seat is not None else (int(exp_seat) if exp_seat is not None else 0)
+    if exp_seed:
+        seed = str(exp_seed)
     else:
         m = re.search(r"(?:seed[_-]?|^\d{2}-)(\d{3,6})", folder.name)
         seed = m.group(1) if m else folder.name
@@ -1276,6 +1318,10 @@ def _extract_campaign_record(
         "power_curve": power_curve,
         "power_by_round": power_by_round,
         "has_round_identity": True,
+        "_exp_seed": exp_seed,
+        "_exp_seat": exp_seat,
+        "_initial_save_sha256": folder_id.get("initial_save_sha256"),
+        "_identity_mismatch": (f"requested seat {seat} != folder seat {exp_seat}" if (seat is not None and exp_seat is not None and int(seat) != int(exp_seat)) else None),
     }
 
 
@@ -1309,6 +1355,8 @@ def compute_skill_trace(
         per_key: Dict[Tuple[int, str], float] = {}
         for r in recs:
             k = (r["seat"], r["seed"])
+            if k in per_key:
+                raise ValueError(f"Duplicate (seat, seed) {k} in skill_trace tier {tier_name}")
             per_key[k] = r["score"]
             all_tier_x.append(float(tier_idx))
             all_scores_y.append(r["score"])
@@ -1801,12 +1849,33 @@ def compute_blunder_recovery_metrics(
     blunder_local_dir: Union[Path, str, Dict[str, Any]],
     blunder_enhanced_dir: Union[Path, str, Dict[str, Any]],
     seat: Optional[int] = None,
+    expected_seed: Optional[Union[str, int]] = None,
 ) -> Dict[str, Any]:
     """Dim 6 — Gomme & Bartle Mistake Recovery Elasticity R_rec."""
     clean = _extract_campaign_record(clean_dir, seat=seat)
     eff_seat = seat if seat is not None else clean["seat"]
-    b_loc = _extract_campaign_record(blunder_local_dir, seat=eff_seat)
-    b_enh = _extract_campaign_record(blunder_enhanced_dir, seat=eff_seat)
+    loc_seat_arg = eff_seat if (isinstance(blunder_local_dir, dict) and "seat" not in blunder_local_dir) else seat
+    enh_seat_arg = eff_seat if (isinstance(blunder_enhanced_dir, dict) and "seat" not in blunder_enhanced_dir) else seat
+    b_loc = _extract_campaign_record(blunder_local_dir, seat=loc_seat_arg)
+    b_enh = _extract_campaign_record(blunder_enhanced_dir, seat=enh_seat_arg)
+
+    c_seed = str(clean["seed"]).strip()
+    l_seed = str(b_loc["seed"]).strip()
+    e_seed = str(b_enh["seed"]).strip()
+    seeds_match = (c_seed == l_seed == e_seed) and (
+        expected_seed is None or c_seed == str(expected_seed).strip()
+    )
+    seats_match = (clean["seat"] == b_loc["seat"] == b_enh["seat"]) and all(
+        rec.get("_exp_seat") in (None, clean["seat"]) for rec in (clean, b_loc, b_enh)
+    )
+    no_rec_mismatch = all(not rec.get("_identity_mismatch") for rec in (clean, b_loc, b_enh))
+    loc_init_sha = b_loc.get("_initial_save_sha256")
+    enh_init_sha = b_enh.get("_initial_save_sha256")
+    if loc_init_sha is not None or enh_init_sha is not None:
+        checkpoint_ok = (loc_init_sha is not None and loc_init_sha == enh_init_sha)
+    else:
+        checkpoint_ok = True
+    triplet_valid = bool(seeds_match and seats_match and no_rec_mismatch and checkpoint_ok)
 
     u_clean = clean["score"]
     u_loc = b_loc["score"]
@@ -1818,8 +1887,11 @@ def compute_blunder_recovery_metrics(
     blunder_effective = damage_local > 1e-6
 
     transient_witness: Optional[Dict[str, Any]] = None
-    if blunder_effective:
-        r_rec: Optional[float] = recovery_gain / damage_local
+    if not triplet_valid:
+        r_rec: Optional[float] = None
+        transient_alignment = "mismatched_campaign_identity"
+    elif blunder_effective:
+        r_rec = recovery_gain / damage_local
         transient_alignment = "common_round"
     else:
         # Pair transient blunder troughs strictly by common campaign round (never raw array index).
@@ -1881,6 +1953,12 @@ def compute_blunder_recovery_metrics(
         "recovery_elasticity": r_rec,
         "trough_recovery_enhanced": trough_recovery,
     }
+    if not triplet_valid:
+        out_br["triplet_valid"] = False
+        out_br["clean_seed"] = c_seed
+        out_br["blunder_local_seed"] = l_seed
+        out_br["blunder_enhanced_seed"] = e_seed
+        out_br["checkpoint_matched"] = checkpoint_ok
     if transient_witness is not None:
         out_br.update(transient_witness)
     if "folder" in clean and "folder" in b_loc and "folder" in b_enh:
@@ -1925,19 +2003,32 @@ def run_batch_metrics(spec: Dict[str, Any]) -> Dict[str, Any]:
                 t["blunder_local_dir"],
                 t["blunder_enhanced_dir"],
                 seat=t.get("seat", default_seat),
+                expected_seed=t.get("seed") if isinstance(t, dict) else None,
             )
             for t in triplets
         ]
+        has_invalid_triplet = any(r.get("triplet_valid") is False for r in br_results)
         has_missing_id = any(r.get("transient_alignment") == "missing_round_identity" for r in br_results)
         valid_r = [r["recovery_elasticity"] for r in br_results if r["recovery_elasticity"] is not None]
-        out["blunder_recovery"] = {
-            "precision_mode": "float64_unrounded",
-            "transient_alignment": "missing_round_identity" if has_missing_id else "common_round",
-            "n_cases": len(br_results),
-            "mean_recovery_elasticity": None if has_missing_id else (statistics.mean(valid_r) if valid_r else None),
-            "enhanced_survival_rate": sum(1 for r in br_results if r["enhanced_survived"]) / max(1, len(br_results)),
-            "cases": br_results,
-        }
+        if has_invalid_triplet:
+            out["blunder_recovery"] = {
+                "precision_mode": "float64_unrounded",
+                "transient_alignment": "mismatched_campaign_identity",
+                "triplet_valid": False,
+                "n_cases": len(br_results),
+                "mean_recovery_elasticity": None,
+                "enhanced_survival_rate": sum(1 for r in br_results if r["enhanced_survived"]) / max(1, len(br_results)),
+                "cases": br_results,
+            }
+        else:
+            out["blunder_recovery"] = {
+                "precision_mode": "float64_unrounded",
+                "transient_alignment": "missing_round_identity" if has_missing_id else "common_round",
+                "n_cases": len(br_results),
+                "mean_recovery_elasticity": None if has_missing_id else (statistics.mean(valid_r) if valid_r else None),
+                "enhanced_survival_rate": sum(1 for r in br_results if r["enhanced_survived"]) / max(1, len(br_results)),
+                "cases": br_results,
+            }
 
     if "experience_runs" in spec and spec["experience_runs"]:
         out["experience_runs"] = [
@@ -2410,6 +2501,14 @@ def run_self_test() -> int:
         assert abs(br_offset["recovery_elasticity"] - (448.05 / 106.45)) < 1e-12, br_offset
         assert br_offset["shared_rounds"] == [8, 11] and br_offset["max_gap_round"] == 8, br_offset
         assert abs(br_offset["transient_gap"] - 106.45) < 1e-12 and "8" in br_offset["clean_power_by_round"], br_offset
+        br_cross_seed = compute_blunder_recovery_metrics(
+            {"seat": 0, "seed": "1815", "score": 491.8, "final_cities": 29},
+            {"seat": 0, "seed": "1815", "score": -1139.7, "final_cities": 14},
+            {"seat": 0, "seed": "1806", "score": 1050.95, "final_cities": 33},
+            seat=0,
+            expected_seed=1815,
+        )
+        assert br_cross_seed.get("triplet_valid") is False and br_cross_seed["recovery_elasticity"] is None, br_cross_seed
         obs_diff = compute_observatory_diff([pingpong_dir], [decisive_dir], seat=0)
         assert obs_diff["mode"] == "non_blocking_distribution_telemetry"
         assert obs_diff["metric_distributions"]["decisive_breakthrough_rate"]["delta_mean"] > 0.8
