@@ -710,7 +710,8 @@ def _verified_endgame_player_won(
 def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> Dict[str, Any]:
     folder = Path(folder)
     exp_rows = list(records(folder / "experiment.tsv")) if (folder / "experiment.tsv").is_file() else []
-    scenario = exp_rows[0]["scenario"] if exp_rows else "world1805-v3.btl"
+    has_exp_scenario = bool(exp_rows and str(exp_rows[0].get("scenario", "")).strip())
+    scenario: Optional[str] = str(exp_rows[0]["scenario"]).strip() if has_exp_scenario else None
     fid_em = _folder_campaign_identity(folder)
     if fid_em.get("sidecar_conflict"):
         raise ValueError(str(fid_em["sidecar_conflict"]))
@@ -754,12 +755,14 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         for r in city_events
         if int(r["new_seat"]) == seat
     }
-    vienna_tile = 6811 if "theater" in scenario else 6809
-    vienna_losses = [
-        int(r["round"])
-        for r in city_events
-        if int(r["tile"]) == vienna_tile and int(r["previous_seat"]) == 2
-    ]
+    vienna_losses: List[int] = []
+    if has_cities and scenario is not None:
+        vienna_tile = 6811 if "theater" in scenario else 6809
+        vienna_losses = [
+            int(r["round"])
+            for r in city_events
+            if int(r["tile"]) == vienna_tile and int(r["previous_seat"]) == 2
+        ]
 
     # Always compute city_transfers_window directly from cities.tsv + timing.tsv (never from cached endgame.json).
     win_transfers: Optional[int] = None
@@ -1274,7 +1277,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         "final_gold": final_gold,
         "final_industry": final_industry,
         "final_food": final_food,
-        "vienna_first_loss_round": (min(vienna_losses) if vienna_losses else None) if has_cities else None,
+        "vienna_first_loss_round": (min(vienna_losses) if vienna_losses else None) if (has_cities and scenario is not None) else None,
         "city_transfers_window": win_transfers,
         "longest_rounds_without_city_loss": longest,
         "cityless_countries_count": cityless_countries_count,
@@ -3393,6 +3396,15 @@ def run_self_test() -> int:
                 raise AssertionError("Expected ValueError on conflicting experience_runs CLI --seat")
             except ValueError:
                 pass
+        # Wave 36 check (W35-4): missing experiment.tsv yields null scenario & vienna_first_loss_round instead of guessing v3 tile 6809
+        w36_scen = _make_synthetic_case(root / "w36_scen_transfer", seat=0, seed=1805, n_rounds=6)
+        (w36_scen / "experiment.tsv").write_text("scenario\tseat\tseed\nworld1805-theater.btl\t0\t1805\n", encoding="utf-8")
+        (w36_scen / "cities.tsv").write_text("round\ttile\tprevious_seat\tnew_seat\n21\t6811\t2\t0\n", encoding="utf-8")
+        em_w36_with = experience_metrics(w36_scen)
+        assert em_w36_with["scenario"] == "world1805-theater.btl" and em_w36_with["vienna_first_loss_round"] == 21, em_w36_with
+        (w36_scen / "experiment.tsv").unlink()
+        em_w36_noexp = experience_metrics(w36_scen, seat=0)
+        assert em_w36_noexp["scenario"] is None and em_w36_noexp["vienna_first_loss_round"] is None, em_w36_noexp
         print(
             f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
             f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"
