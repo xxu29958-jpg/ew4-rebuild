@@ -274,7 +274,7 @@ def jensen_shannon_divergence(counts_p: Dict[Any, float], counts_q: Dict[Any, fl
         return 0.0
     if tot_p <= 0 or tot_q <= 0:
         return 1.0
-    keys = set(counts_p.keys()) | set(counts_q.keys())
+    keys = sorted(set(counts_p.keys()) | set(counts_q.keys()), key=repr)
     jsd = 0.0
     for k in keys:
         p = max(0.0, float(counts_p.get(k, 0.0))) / tot_p
@@ -508,6 +508,9 @@ def _compute_narrative_metrics(
     folder: Path,
     city_events: Sequence[Dict[str, str]],
     rounds_by_seat_round: Dict[Tuple[int, int], Dict[str, str]],
+    *,
+    has_cities_tsv: bool = True,
+    has_rounds_tsv: bool = True,
 ) -> Dict[str, Any]:
     """Dim 8 — Historical Immersion & Emergent Narrative (Burgess & Jones 2023 + Lucat & Haahr 2015)."""
     merit_path = folder / "merit-ledger.tsv"
@@ -577,7 +580,7 @@ def _compute_narrative_metrics(
 
     # Diplomatic consequence rate within 5 rounds
     diplomatic_consequence_rate: Optional[float] = None
-    if dip_rows:
+    if dip_rows and has_cities_tsv and has_rounds_tsv:
         city_events_by_seat: Dict[int, List[int]] = defaultdict(list)
         for ce in city_events:
             r_ce = _safe_int(ce.get("round"), 0)
@@ -661,8 +664,34 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
             raise ValueError(f"Missing seat argument and experiment.tsv in {folder}")
         seat = int(exp_rows[0]["seat"])
 
+    has_cities = (folder / "cities.tsv").is_file()
     endgame_path = folder / "endgame.json"
-    report = json.loads(endgame_path.read_text(encoding="utf8")) if endgame_path.is_file() else endgame_report(folder)
+    if endgame_path.is_file():
+        report = json.loads(endgame_path.read_text(encoding="utf8"))
+    elif has_cities and (folder / "final.ew4save").is_file() and (folder / "steps.txt").is_file():
+        report = endgame_report(folder)
+    else:
+        seats_snap: Dict[int, Dict[str, str]] = {}
+        for r in records(folder / "rounds.tsv"):
+            seats_snap[int(r["seat"])] = r
+        without_c = [
+            {"seat": s_k}
+            for s_k, r_k in sorted(seats_snap.items())
+            if int(r_k["cities"]) == 0 and int(r_k["units"]) > 0
+        ]
+        win_transfers: Optional[int] = None
+        if has_cities:
+            t_played = [int(r["round"]) for r in records(folder / "timing.tsv")]
+            if t_played:
+                w_first, w_last = t_played[-50:][0], t_played[-50:][-1]
+                win_transfers = sum(
+                    1 for r in records(folder / "cities.tsv") if w_first <= int(r["round"]) <= w_last
+                )
+        report = {
+            "player_won": None,
+            "city_transfers": win_transfers,
+            "countries_with_troops_but_no_cities": without_c,
+        }
 
     round_rows = [r for r in records(folder / "rounds.tsv")]
     seat_rows = [r for r in round_rows if int(r["seat"]) == seat]
@@ -673,7 +702,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     played_rounds = [int(r["round"]) for r in timing_rows]
     played_set = set(played_rounds)
 
-    city_events = list(records(folder / "cities.tsv"))
+    city_events = list(records(folder / "cities.tsv")) if has_cities else []
     global_city_rounds = [int(r["round"]) for r in city_events]
     seat_capture_round_tiles = {
         (int(r["round"]), int(r["tile"]))
@@ -963,41 +992,49 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     early_rounds = sum(1 for r in played_rounds if 1 <= r <= 10)
     mid_rounds = sum(1 for r in played_rounds if 11 <= r <= 25)
     late_rounds = sum(1 for r in played_rounds if r >= 26)
-    early_x = mid_x = late_x = 0
-    full_city_control: Dict[int, List[int]] = {}
-    for ce in city_events:
-        r_ce = int(ce["round"])
-        if 1 <= r_ce <= 10:
-            early_x += 1
-        elif 11 <= r_ce <= 25:
-            mid_x += 1
-        elif r_ce >= 26:
-            late_x += 1
-        tile = int(ce["tile"])
-        prev_s = int(ce["previous_seat"])
-        new_s = int(ce["new_seat"])
-        if tile not in full_city_control:
-            full_city_control[tile] = [prev_s]
-        full_city_control[tile].append(new_s)
+    early_mid_late_transfer_rates: Optional[Dict[str, float]]
+    late_choke_ratio: Optional[float]
+    decisive_breakthrough_rate: Optional[float]
+    if has_cities:
+        early_x = mid_x = late_x = 0
+        full_city_control: Dict[int, List[int]] = {}
+        for ce in city_events:
+            r_ce = int(ce["round"])
+            if 1 <= r_ce <= 10:
+                early_x += 1
+            elif 11 <= r_ce <= 25:
+                mid_x += 1
+            elif r_ce >= 26:
+                late_x += 1
+            tile = int(ce["tile"])
+            prev_s = int(ce["previous_seat"])
+            new_s = int(ce["new_seat"])
+            if tile not in full_city_control:
+                full_city_control[tile] = [prev_s]
+            full_city_control[tile].append(new_s)
 
-    early_rate = early_x / early_rounds if early_rounds > 0 else 0.0
-    mid_rate = mid_x / mid_rounds if mid_rounds > 0 else 0.0
-    late_rate = late_x / late_rounds if late_rounds > 0 else 0.0
-    early_mid_late_transfer_rates = {
-        "early_r1_10": early_rate,
-        "mid_r11_25": mid_rate,
-        "late_r26_plus": late_rate,
-    }
-    late_choke_ratio: Optional[float] = (
-        (late_rate / max(0.05, early_rate)) if late_rounds > 0 else None
-    )
-    total_city_transfers = len(city_events)
-    unique_cities_changed = sum(1 for owners in full_city_control.values() if owners[0] != owners[-1])
-    decisive_breakthrough_rate = (
-        (unique_cities_changed / max(1, total_city_transfers))
-        if total_city_transfers > 0
-        else 0.0
-    )
+        early_rate = early_x / early_rounds if early_rounds > 0 else 0.0
+        mid_rate = mid_x / mid_rounds if mid_rounds > 0 else 0.0
+        late_rate = late_x / late_rounds if late_rounds > 0 else 0.0
+        early_mid_late_transfer_rates = {
+            "early_r1_10": early_rate,
+            "mid_r11_25": mid_rate,
+            "late_r26_plus": late_rate,
+        }
+        late_choke_ratio = (
+            (late_rate / max(0.05, early_rate)) if late_rounds > 0 else None
+        )
+        total_city_transfers = len(city_events)
+        unique_cities_changed = sum(1 for owners in full_city_control.values() if owners[0] != owners[-1])
+        decisive_breakthrough_rate = (
+            (unique_cities_changed / max(1, total_city_transfers))
+            if total_city_transfers > 0
+            else 0.0
+        )
+    else:
+        early_mid_late_transfer_rates = None
+        late_choke_ratio = None
+        decisive_breakthrough_rate = None
 
     # Theater metrics + Dim 9 delegation offload
     theater_path = folder / "theater-metrics.tsv"
@@ -1052,14 +1089,20 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     apt_series = [human_cmds_by_round.get(rnd, 0) for rnd in alive_seat_rounds]
     human_apt_median = float(statistics.median(apt_series)) if apt_series else 0.0
     human_apt_p95 = float(_percentile(apt_series, 95)) if apt_series else 0.0
-    high_leverage_decision_ratio = (
-        (human_high_leverage_cmds / max(1, human_total_cmds))
-        if human_total_cmds > 0
-        else 0.0
+    high_leverage_decision_ratio: Optional[float] = (
+        None
+        if (not has_cities and not (has_tactical_class or has_context_flags))
+        else (
+            (human_high_leverage_cmds / max(1, human_total_cmds))
+            if human_total_cmds > 0
+            else 0.0
+        )
     )
 
     # Dim 8 — Historical Immersion / Emergent Narrative
-    narrative = _compute_narrative_metrics(folder, city_events, rounds_by_seat_round)
+    narrative = _compute_narrative_metrics(
+        folder, city_events, rounds_by_seat_round, has_cities_tsv=has_cities, has_rounds_tsv=True
+    )
 
     plan_p95 = [int(r["planning_p95_us"]) for r in timing_rows]
     settle_p95 = [int(r["settle_p95_us"]) for r in timing_rows]
@@ -1137,16 +1180,73 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
 # Multi-Run Batch Aggregators (Dims 1, 5, 6, 7)
 # ---------------------------------------------------------------------------
 
+_COUNTRY_TAG_SEATS: Dict[str, int] = {
+    "fra": 0,
+    "gbr": 1,
+    "aus": 2,
+    "esp": 3,
+    "rus": 4,
+    "tur": 5,
+    "ott": 5,
+    "pru": 6,
+}
+
+
+def _infer_folder_seed_and_seat(folder: Path) -> Tuple[Optional[str], Optional[int]]:
+    m_s = re.search(
+        r"(?:^|[_-])(?:seed[_-]?|s)(\d{3,6})(?:$|[_-])|^\d{2}-(\d{3,6})(?:$|[_-])",
+        folder.name,
+        re.IGNORECASE,
+    )
+    hint_seed = (m_s.group(1) or m_s.group(2)) if m_s else None
+
+    hint_seat: Optional[int] = None
+    tm_p = folder / "theater-metrics.tsv"
+    if tm_p.is_file():
+        psu_seats = sorted(
+            {
+                int(r["seat"])
+                for r in records(tm_p)
+                if "seat" in r and _safe_int(r.get("player_sector_units"), 0) > 0
+            }
+        )
+        if len(psu_seats) == 1:
+            hint_seat = psu_seats[0]
+    if hint_seat is None:
+        cmd_p = folder / "commands.tsv"
+        if cmd_p.is_file():
+            with cmd_p.open(encoding="utf-8", newline="") as cs_h:
+                cr_h = csv.DictReader(cs_h, delimiter="\t")
+                if cr_h.fieldnames and "delegated" in cr_h.fieldnames and "seat" in cr_h.fieldnames:
+                    nd_seats = sorted(
+                        {
+                            int(r["seat"])
+                            for r in cr_h
+                            if str(r.get("delegated", "")).strip().lower() in ("0", "false", "no")
+                        }
+                    )
+                    if len(nd_seats) == 1:
+                        hint_seat = nd_seats[0]
+    if hint_seat is None:
+        m_c = re.search(r"(?:^|[_-])(fra|gbr|aus|esp|rus|tur|ott|pru)(?:$|[_-])", folder.name.lower())
+        if m_c:
+            hint_seat = _COUNTRY_TAG_SEATS[m_c.group(1)]
+    return hint_seed, hint_seat
+
+
 def _folder_campaign_identity(folder: Path) -> Dict[str, Any]:
     out_id: Dict[str, Any] = {}
     exp_path = folder / "experiment.tsv"
     if exp_path.is_file():
         exp_rows = list(records(exp_path))
         if exp_rows:
-            if exp_rows[0].get("seed"):
+            if exp_rows[0].get("seed") not in (None, ""):
                 out_id["exp_seed"] = str(exp_rows[0]["seed"]).strip()
             if exp_rows[0].get("seat") not in (None, ""):
                 out_id["exp_seat"] = _safe_int(exp_rows[0]["seat"], 0)
+    hint_seed, hint_seat = _infer_folder_seed_and_seat(folder)
+    out_id["hint_seed"] = out_id.get("exp_seed") if out_id.get("exp_seed") is not None else hint_seed
+    out_id["hint_seat"] = out_id.get("exp_seat") if out_id.get("exp_seat") is not None else hint_seat
     init_save = folder / "initial.ew4save"
     if init_save.is_file():
         out_id["initial_save_sha256"] = hashlib.sha256(init_save.read_bytes()).hexdigest()
@@ -1196,7 +1296,11 @@ def _extract_campaign_record(
         if not has_explicit_seed and folder_id.get("exp_seed"):
             seed = str(folder_id["exp_seed"])
         id_mismatch: Optional[str] = None
-        if has_explicit_seed and folder_id.get("exp_seed") and seed != str(folder_id["exp_seed"]):
+        if isinstance(rec_folder, str) and Path(rec_folder).is_dir() and (
+            folder_id.get("exp_seed") is None or folder_id.get("exp_seat") is None
+        ):
+            id_mismatch = f"missing experiment.tsv campaign identity in {rec_folder}"
+        elif has_explicit_seed and folder_id.get("exp_seed") and seed != str(folder_id["exp_seed"]):
             id_mismatch = f"declared seed {seed} != folder seed {folder_id['exp_seed']}"
         elif has_explicit_seat and folder_id.get("exp_seat") is not None and s_id != int(folder_id["exp_seat"]):
             id_mismatch = f"declared seat {s_id} != folder seat {folder_id['exp_seat']}"
@@ -1270,14 +1374,41 @@ def _extract_campaign_record(
     folder_id = _folder_campaign_identity(folder)
     exp_seed = folder_id.get("exp_seed")
     exp_seat = folder_id.get("exp_seat")
-    s_id = seat if seat is not None else (int(exp_seat) if exp_seat is not None else 0)
-    if exp_seed:
-        seed = str(exp_seed)
-    else:
-        m = re.search(r"(?:seed[_-]?|^\d{2}-)(\d{3,6})", folder.name)
-        seed = m.group(1) if m else folder.name
+    hint_seed = folder_id.get("hint_seed")
+    hint_seat = folder_id.get("hint_seat")
+    s_id = seat if seat is not None else (int(hint_seat) if hint_seat is not None else 0)
+    seed = str(hint_seed) if hint_seed is not None else folder.name
+    raw_id_mismatch: Optional[str] = None
+    if exp_seed is None or exp_seat is None:
+        raw_id_mismatch = f"missing experiment.tsv campaign identity in {folder}"
+    elif seat is not None and int(seat) != int(exp_seat):
+        raw_id_mismatch = f"requested seat {seat} != folder seat {exp_seat}"
 
-    seat_rows = [r for r in records(folder / "rounds.tsv") if int(r["seat"]) == s_id]
+    rounds_tsv = folder / "rounds.tsv"
+    if not rounds_tsv.is_file():
+        return {
+            "seat": s_id,
+            "seed": seed,
+            "folder": str(folder),
+            "score": 0.0,
+            "initial_cities": 0,
+            "final_cities": 0,
+            "initial_strength": 0,
+            "final_strength": 0,
+            "player_won": None,
+            "survived": False,
+            "rounds": [],
+            "power_curve": [],
+            "power_by_round": None,
+            "has_round_identity": False,
+            "_missing_rounds_tsv": True,
+            "_exp_seed": exp_seed,
+            "_exp_seat": exp_seat,
+            "_initial_save_sha256": folder_id.get("initial_save_sha256"),
+            "_identity_mismatch": raw_id_mismatch,
+        }
+
+    seat_rows = [r for r in records(rounds_tsv) if int(r["seat"]) == s_id]
     if not seat_rows:
         raise ValueError(f"No rounds.tsv snapshots for seat {s_id} in {folder}")
 
@@ -1322,7 +1453,7 @@ def _extract_campaign_record(
         "_exp_seed": exp_seed,
         "_exp_seat": exp_seat,
         "_initial_save_sha256": folder_id.get("initial_save_sha256"),
-        "_identity_mismatch": (f"requested seat {seat} != folder seat {exp_seat}" if (seat is not None and exp_seat is not None and int(seat) != int(exp_seat)) else None),
+        "_identity_mismatch": raw_id_mismatch,
     }
 
 
@@ -1386,6 +1517,8 @@ def compute_skill_trace(
         bad_id = next((r["_identity_mismatch"] for r in recs if r.get("_identity_mismatch")), None)
         if bad_id is not None and str(bad_id) not in cohort_reasons:
             cohort_reasons.append(str(bad_id))
+        if any(r.get("_missing_rounds_tsv") for r in recs):
+            cohort_reasons.append(f"missing rounds.tsv in skill_trace tier {tier_name}")
         scores = [r["score"] for r in recs]
         per_key: Dict[Tuple[int, str], float] = {}
         for r in recs:
@@ -1576,32 +1709,21 @@ def compute_replayability_metrics(
         raise ValueError("Duplicate seed run directory in replayability cohort")
 
     decl_seeds, decl_err = _normalize_declared_seeds(expected_seeds)
-    dir_seeds: List[Optional[str]] = []
-    dir_seats: List[Optional[int]] = []
-    for d in dirs:
-        fid = _folder_campaign_identity(d)
-        d_seed = str(fid["exp_seed"]).strip() if fid.get("exp_seed") is not None else None
-        if d_seed is None:
-            m_s = re.search(r"(?:seed[_-]?|^\d{2}-)(\d{3,6})", d.name)
-            if m_s:
-                d_seed = m_s.group(1)
-        d_seat = int(fid["exp_seat"]) if fid.get("exp_seat") is not None else None
-        dir_seeds.append(d_seed)
-        dir_seats.append(d_seat)
-
-    obs_seeds = [s for s in dir_seeds if s is not None]
+    fids = [_folder_campaign_identity(d) for d in dirs]
+    exp_seeds = [fid.get("exp_seed") for fid in fids]
+    exp_seats = [fid.get("exp_seat") for fid in fids]
+    obs_seeds = [str(fid["hint_seed"]).strip() for fid in fids if fid.get("hint_seed") is not None]
     distinct_seeds = sorted(set(obs_seeds))
-    obs_seats = [s for s in dir_seats if s is not None]
+    obs_seats = [int(fid["hint_seat"]) for fid in fids if fid.get("hint_seat") is not None]
     distinct_seats = sorted(set(obs_seats))
 
     cohort_reasons: List[str] = []
-    if obs_seeds:
-        if len(obs_seeds) != len(dirs):
-            cohort_reasons.append("incomplete campaign seed metadata across replayability cohort")
-        if len(distinct_seeds) < len(dirs):
-            cohort_reasons.append(
-                f"replayability cohort has {len(distinct_seeds)} distinct seed(s) across {len(dirs)} runs"
-            )
+    if any(s is None for s in exp_seeds) or any(st is None for st in exp_seats):
+        cohort_reasons.append("incomplete campaign seed metadata across replayability cohort")
+    if len(distinct_seeds) < len(obs_seeds) or len(distinct_seeds) < len(dirs):
+        cohort_reasons.append(
+            f"replayability cohort has {len(distinct_seeds)} distinct seed(s) across {len(dirs)} runs"
+        )
     if len(distinct_seats) > 1:
         cohort_reasons.append(f"cross-seat replayability cohort mixes seats {distinct_seats}")
     elif seat is not None and distinct_seats and int(seat) != distinct_seats[0]:
@@ -1609,13 +1731,13 @@ def compute_replayability_metrics(
     if decl_err is not None:
         cohort_reasons.append(decl_err)
     elif decl_seeds is not None:
-        if not obs_seeds or len(distinct_seeds) != len(decl_seeds) or set(distinct_seeds) != set(decl_seeds):
+        if len(obs_seeds) != len(dirs) or len(distinct_seeds) != len(decl_seeds) or set(distinct_seeds) != set(decl_seeds):
             cohort_reasons.append("replayability seeds disagree with declared seeds")
 
     if cohort_reasons:
         rep_seat_out: Optional[int] = (
             int(seat)
-            if (seat is not None and (not distinct_seats or distinct_seats == [int(seat)]))
+            if (seat is not None and distinct_seats == [int(seat)])
             else (distinct_seats[0] if len(distinct_seats) == 1 else None)
         )
         out_rep_inv: Dict[str, Any] = {
@@ -1623,9 +1745,9 @@ def compute_replayability_metrics(
             "cohort_valid": False,
             "cohort_error": "; ".join(cohort_reasons),
             "case_dirs": [str(d) for d in dirs],
-            "n_seeds": len(distinct_seeds) if obs_seeds else 0,
+            "n_seeds": len(distinct_seeds),
             "n_runs": len(dirs),
-            "n_seats": len(distinct_seats) if obs_seats else (1 if rep_seat_out is not None else 0),
+            "n_seats": len(distinct_seats),
             "observed_seats": distinct_seats,
             "distinct_seeds": distinct_seeds,
             "seat": rep_seat_out,
@@ -1646,20 +1768,17 @@ def compute_replayability_metrics(
         return out_rep_inv
 
     if seat is None:
-        if distinct_seats:
-            seat = distinct_seats[0]
-        else:
-            exp_path = dirs[0] / "experiment.tsv"
-            if exp_path.is_file():
-                exp_rows = list(records(exp_path))
-                seat = int(exp_rows[0]["seat"]) if exp_rows else 0
-            else:
-                seat = 0
+        seat = distinct_seats[0] if distinct_seats else 0
+
+    all_have_cities = all((d / "cities.tsv").is_file() for d in dirs)
+    all_have_dip = all((d / "diplomacy-events.tsv").is_file() for d in dirs)
+    all_have_rounds = all((d / "rounds.tsv").is_file() for d in dirs)
+    all_have_tm = all((d / "theater-metrics.tsv").is_file() for d in dirs)
 
     focal_captured_sets: List[set[int]] = []
     global_captured_sets: List[set[int]] = []
     global_conqueror_sets: List[set[Tuple[int, int]]] = []
-    dip_graph_sets: List[Optional[set[Tuple[int, int, str, str]]]] = []
+    dip_graph_sets: List[set[Tuple[int, int, str, str]]] = []
     opening_axis_global: List[Counter[Tuple[int, str]]] = []
     opening_sector_focal: List[Counter[str]] = []
     opening_target_focal: List[Counter[str]] = []
@@ -1671,86 +1790,89 @@ def compute_replayability_metrics(
     sec_by_round_seat: Dict[int, Dict[int, Counter[str]]] = defaultdict(lambda: defaultdict(Counter))
     tgt_by_round_seat: Dict[int, Dict[int, Counter[str]]] = defaultdict(lambda: defaultdict(Counter))
     run_max_rounds: List[int] = []
+    tm_max_rounds: List[int] = []
 
     for d in dirs:
-        # 1. cities.tsv
-        c_rows = list(records(d / "cities.tsv"))
-        c_rows.sort(key=lambda r: (_safe_int(r.get("round"), 0), _safe_int(r.get("step"), 0)))
-        focal_caps: set[int] = set()
-        global_caps: set[int] = set()
-        global_conq: set[Tuple[int, int]] = set()
-        f_seq: List[str] = []
-        g_seq: List[str] = []
-        for r in c_rows:
-            tile = int(r["tile"])
-            prev_s = int(r["previous_seat"])
-            new_s = int(r["new_seat"])
-            global_caps.add(tile)
-            global_conq.add((tile, new_s))
-            g_tok = f"{tile}:{new_s}"
-            if not g_seq or g_seq[-1] != g_tok:
-                g_seq.append(g_tok)
-            if new_s == seat:
-                focal_caps.add(tile)
-            if new_s == seat or prev_s == seat:
-                f_tok = f"{tile}:{new_s}"
-                if not f_seq or f_seq[-1] != f_tok:
-                    f_seq.append(f_tok)
-        focal_captured_sets.append(focal_caps)
-        global_captured_sets.append(global_caps)
-        global_conqueror_sets.append(global_conq)
-        focal_milestones.append(f_seq)
-        global_milestones.append(g_seq)
+        # 1. cities.tsv (require complete cohort)
+        if all_have_cities:
+            c_rows = list(records(d / "cities.tsv"))
+            c_rows.sort(key=lambda r: (_safe_int(r.get("round"), 0), _safe_int(r.get("step"), 0)))
+            focal_caps: set[int] = set()
+            global_caps: set[int] = set()
+            global_conq: set[Tuple[int, int]] = set()
+            f_seq: List[str] = []
+            g_seq: List[str] = []
+            for r in c_rows:
+                tile = int(r["tile"])
+                prev_s = int(r["previous_seat"])
+                new_s = int(r["new_seat"])
+                global_caps.add(tile)
+                global_conq.add((tile, new_s))
+                g_tok = f"{tile}:{new_s}"
+                if not g_seq or g_seq[-1] != g_tok:
+                    g_seq.append(g_tok)
+                if new_s == seat:
+                    focal_caps.add(tile)
+                if new_s == seat or prev_s == seat:
+                    f_tok = f"{tile}:{new_s}"
+                    if not f_seq or f_seq[-1] != f_tok:
+                        f_seq.append(f_tok)
+            focal_captured_sets.append(focal_caps)
+            global_captured_sets.append(global_caps)
+            global_conqueror_sets.append(global_conq)
+            focal_milestones.append(f_seq)
+            global_milestones.append(g_seq)
 
-        # 2. diplomacy-events.tsv (optional)
-        dip_path = d / "diplomacy-events.tsv"
-        if dip_path.is_file():
+        # 2. diplomacy-events.tsv (require complete cohort)
+        if all_have_dip:
             edges: set[Tuple[int, int, str, str]] = set()
-            for r in records(dip_path):
+            for r in records(d / "diplomacy-events.tsv"):
                 a = _safe_int(r.get("actor_a", r.get("country_a", -1)), -1)
                 b = _safe_int(r.get("actor_b", r.get("country_b", -1)), -1)
                 new_st = str(r.get("new_status", "")).strip().lower()
                 reason = str(r.get("reason", "")).strip().lower()
                 edges.add((a, b, new_st, reason))
             dip_graph_sets.append(edges)
-        else:
-            dip_graph_sets.append(None)
 
-        # 3. rounds.tsv (opening axes R1..R5 + checkpoint entropies)
-        oa_glob: Counter[Tuple[int, str]] = Counter()
-        os_foc: Counter[str] = Counter()
-        ot_foc: Counter[str] = Counter()
-        max_r = 1
-        for r in records(d / "rounds.tsv"):
-            rnd = int(r["round"])
-            c_seat = int(r["seat"])
-            if rnd > max_r:
-                max_r = rnd
-            sec = str(r.get("sector", "-1")).strip()
-            tgt = str(r.get("target", "-1")).strip()
-            if 1 <= rnd <= 5:
-                if sec != "-1":
-                    oa_glob[(c_seat, sec)] += 1
-                if c_seat == seat:
-                    if sec != "-1":
-                        os_foc[sec] += 1
-                    if tgt != "-1":
-                        ot_foc[tgt] += 1
-            if rnd in (1, 2, 6, 12, 24, 36):
-                sec_by_round_seat[rnd][c_seat][sec] += 1
-                tgt_by_round_seat[rnd][c_seat][tgt] += 1
-        run_max_rounds.append(max_r)
-        opening_axis_global.append(oa_glob)
-        opening_sector_focal.append(os_foc)
-        opening_target_focal.append(ot_foc)
-
-        # 4. theater-metrics.tsv (optional)
-        tm_path = d / "theater-metrics.tsv"
-        if tm_path.is_file():
-            for r in records(tm_path):
+        # 3. rounds.tsv (require complete cohort for opening axes + focus/target entropies)
+        if all_have_rounds:
+            oa_glob: Counter[Tuple[int, str]] = Counter()
+            os_foc: Counter[str] = Counter()
+            ot_foc: Counter[str] = Counter()
+            max_r = 1
+            for r in records(d / "rounds.tsv"):
                 rnd = int(r["round"])
+                c_seat = int(r["seat"])
+                if rnd > max_r:
+                    max_r = rnd
+                sec = str(r.get("sector", "-1")).strip()
+                tgt = str(r.get("target", "-1")).strip()
+                if 1 <= rnd <= 5:
+                    if sec != "-1":
+                        oa_glob[(c_seat, sec)] += 1
+                    if c_seat == seat:
+                        if sec != "-1":
+                            os_foc[sec] += 1
+                        if tgt != "-1":
+                            ot_foc[tgt] += 1
+                if rnd in (1, 2, 6, 12, 24, 36):
+                    sec_by_round_seat[rnd][c_seat][sec] += 1
+                    tgt_by_round_seat[rnd][c_seat][tgt] += 1
+            run_max_rounds.append(max_r)
+            opening_axis_global.append(oa_glob)
+            opening_sector_focal.append(os_foc)
+            opening_target_focal.append(ot_foc)
+
+        # 4. theater-metrics.tsv (require complete cohort so a subset never masquerades as full cohort)
+        if all_have_tm:
+            max_tm_r = 0
+            for r in records(d / "theater-metrics.tsv"):
+                rnd = int(r["round"])
+                if rnd > max_tm_r:
+                    max_tm_r = rnd
                 if rnd in (1, 2, 6, 12, 24, 36):
                     doc_by_round_seat[rnd][int(r["seat"])][r["doctrine"]] += 1
+            tm_max_rounds.append(max_tm_r)
 
     def _mean_pairwise(items: Sequence[Any], dist_fn) -> float:
         vals = [
@@ -1760,44 +1882,41 @@ def compute_replayability_metrics(
         ]
         return (sum(vals) / len(vals)) if vals else 0.0
 
-    focal_city_j = _mean_pairwise(focal_captured_sets, jaccard_distance)
-    global_city_j = _mean_pairwise(global_captured_sets, jaccard_distance)
-    global_conq_j = _mean_pairwise(global_conqueror_sets, jaccard_distance)
+    focal_city_j: Optional[float] = _mean_pairwise(focal_captured_sets, jaccard_distance) if all_have_cities else None
+    global_city_j: Optional[float] = _mean_pairwise(global_captured_sets, jaccard_distance) if all_have_cities else None
+    global_conq_j: Optional[float] = _mean_pairwise(global_conqueror_sets, jaccard_distance) if all_have_cities else None
+    dip_j: Optional[float] = _mean_pairwise(dip_graph_sets, jaccard_distance) if all_have_dip else None
 
-    valid_dip = [s for s in dip_graph_sets if s is not None]
-    dip_j: Optional[float] = (
-        _mean_pairwise(valid_dip, jaccard_distance) if len(valid_dip) >= 2 else None
-    )
+    opening_jsd_global: Optional[float] = _mean_pairwise(opening_axis_global, jensen_shannon_divergence) if all_have_rounds else None
+    opening_jsd_focal_sec: Optional[float] = _mean_pairwise(opening_sector_focal, jensen_shannon_divergence) if all_have_rounds else None
+    opening_jsd_focal_tgt: Optional[float] = _mean_pairwise(opening_target_focal, jensen_shannon_divergence) if all_have_rounds else None
 
-    opening_jsd_global = _mean_pairwise(opening_axis_global, jensen_shannon_divergence)
-    opening_jsd_focal_sec = _mean_pairwise(opening_sector_focal, jensen_shannon_divergence)
-    opening_jsd_focal_tgt = _mean_pairwise(opening_target_focal, jensen_shannon_divergence)
-
-    focal_lev = _mean_pairwise(focal_milestones, normalized_levenshtein_distance)
-    global_lev = _mean_pairwise(global_milestones, normalized_levenshtein_distance)
+    focal_lev: Optional[float] = _mean_pairwise(focal_milestones, normalized_levenshtein_distance) if all_have_cities else None
+    global_lev: Optional[float] = _mean_pairwise(global_milestones, normalized_levenshtein_distance) if all_have_cities else None
 
     # Entropy retention curve across R1..R36 (every checkpoint reached by >= 2 runs)
+    reach_rounds_src = run_max_rounds if all_have_rounds else (tm_max_rounds if all_have_tm else [])
     checkpoints = [
         ep for ep in (1, 2, 6, 12, 24, 36)
-        if sum(1 for mr in run_max_rounds if mr >= ep) >= 2
+        if sum(1 for mr in reach_rounds_src if mr >= ep) >= 2
     ]
     entropy_curve: Dict[str, Dict[str, Any]] = {}
     for ep in checkpoints:
-        doc_h = [shannon_entropy_bits(c) for c in doc_by_round_seat[ep].values() if sum(c.values()) > 0]
-        sec_h = [shannon_entropy_bits(c) for c in sec_by_round_seat[ep].values() if sum(c.values()) > 0]
-        tgt_h = [shannon_entropy_bits(c) for c in tgt_by_round_seat[ep].values() if sum(c.values()) > 0]
+        doc_h = [shannon_entropy_bits(c) for c in doc_by_round_seat[ep].values() if sum(c.values()) > 0] if all_have_tm else []
+        sec_h = [shannon_entropy_bits(c) for c in sec_by_round_seat[ep].values() if sum(c.values()) > 0] if all_have_rounds else []
+        tgt_h = [shannon_entropy_bits(c) for c in tgt_by_round_seat[ep].values() if sum(c.values()) > 0] if all_have_rounds else []
         entropy_curve[f"R{ep}"] = {
-            "seeds_reaching_round": sum(1 for mr in run_max_rounds if mr >= ep),
-            "mean_doctrine_entropy_bits": statistics.mean(doc_h) if doc_h else None,
-            "diverse_doctrine_nations": sum(1 for h in doc_h if h > 0.0) if doc_h else 0,
-            "mean_focus_sector_entropy_bits": statistics.mean(sec_h) if sec_h else 0.0,
-            "diverse_focus_sector_nations": sum(1 for h in sec_h if h > 0.0),
-            "mean_target_entropy_bits": statistics.mean(tgt_h) if tgt_h else 0.0,
-            "diverse_target_nations": sum(1 for h in tgt_h if h > 0.0),
+            "seeds_reaching_round": sum(1 for mr in reach_rounds_src if mr >= ep),
+            "mean_doctrine_entropy_bits": (statistics.mean(doc_h) if doc_h else None) if all_have_tm else None,
+            "diverse_doctrine_nations": (sum(1 for h in doc_h if h > 0.0) if doc_h else 0) if all_have_tm else None,
+            "mean_focus_sector_entropy_bits": (statistics.mean(sec_h) if sec_h else 0.0) if all_have_rounds else None,
+            "diverse_focus_sector_nations": sum(1 for h in sec_h if h > 0.0) if all_have_rounds else None,
+            "mean_target_entropy_bits": (statistics.mean(tgt_h) if tgt_h else 0.0) if all_have_rounds else None,
+            "diverse_target_nations": sum(1 for h in tgt_h if h > 0.0) if all_have_rounds else None,
         }
 
     retention_ratio: Optional[float] = None
-    if checkpoints:
+    if all_have_tm and checkpoints:
         h_first = entropy_curve[f"R{checkpoints[0]}"]["mean_doctrine_entropy_bits"]
         h_last = entropy_curve[f"R{checkpoints[-1]}"]["mean_doctrine_entropy_bits"]
         if h_first is not None and h_last is not None and h_first > 1e-9:
@@ -2069,10 +2188,14 @@ def compute_blunder_recovery_metrics(
     recovery_gain = u_enh - u_loc
     blunder_effective = damage_local > 1e-6
 
+    missing_rounds_any = any(rec.get("_missing_rounds_tsv") for rec in (clean, b_loc, b_enh))
     transient_witness: Optional[Dict[str, Any]] = None
     if not triplet_valid:
         r_rec: Optional[float] = None
         transient_alignment = "mismatched_campaign_identity"
+    elif missing_rounds_any:
+        r_rec = None
+        transient_alignment = "missing_round_identity"
     elif blunder_effective:
         r_rec = recovery_gain / damage_local
         transient_alignment = "common_round"
@@ -2465,8 +2588,10 @@ def _make_synthetic_case(
         if r <= n_rounds:
             # Wave 4 theater-metrics with player_sector_units & delegated_units
             if wave4:
-                tm_rows.append([r, 0, "fra", "continental_push", 2, 1, 6, 20, 10, 0, 0, 2, 2, 2, 4, 0, 4, 6])
-                tm_rows.append([r, 1, "gbr", "maritime_flank", 2, 1, 9, 20, 10, 0, 0, 1, 2, 1, 4, 0, 5, 5])
+                tm_rows.append([r, 0, "fra", "continental_push", 2, 1, 6, 20, 10, 0, 0, 2, 2, 2, 4, 0, 4 if seat == 0 else 0, 6 if seat == 0 else 10])
+                tm_rows.append([r, 1, "gbr", "maritime_flank", 2, 1, 9, 20, 10, 0, 0, 1, 2, 1, 4, 0, 5 if seat == 1 else 0, 5 if seat == 1 else 10])
+                if seat not in (0, 1):
+                    tm_rows.append([r, seat, "aus", "defensive_depth", 2, 1, 8, 20, 10, 0, 0, 1, 2, 1, 4, 0, 4, 6])
             else:
                 tm_rows.append([r, 0, "fra", "continental_push", 2, 1, 6, 20, 10, 0, 0, 2, 2, 2, 4, 0])
                 tm_rows.append([r, 1, "gbr", "maritime_flank", 2, 1, 9, 20, 10, 0, 0, 1, 2, 1, 4, 0])
@@ -2482,15 +2607,15 @@ def _make_synthetic_case(
                 is_del = 1 if idx_c >= 5 else 0
                 kind_str = ("attack" if idx_c < 4 else "move") if is_del == 0 else ("3" if idx_c == 5 else "1")
                 if wave4:
-                    cmd_rows.append([step, r, 0, kind_str, 6500 + idx_c, 6510 + idx_c, -1, -1, tc, flag, is_del])
+                    cmd_rows.append([step, r, seat, kind_str, 6500 + idx_c, 6510 + idx_c, -1, -1, tc, flag, is_del])
                 else:
-                    cmd_rows.append([step, r, 0, kind_str, 6500 + idx_c, 6510 + idx_c, -1, -1])
+                    cmd_rows.append([step, r, seat, kind_str, 6500 + idx_c, 6510 + idx_c, -1, -1])
                 step += 1
             # One quiet rear move by human + end turn + enemy AI attack
             if wave4:
-                cmd_rows.append([step, r, 0, "move", 6100, 6101, -1, -1, "none", "", 0])
+                cmd_rows.append([step, r, seat, "move", 6100, 6101, -1, -1, "none", "", 0])
                 step += 1
-                cmd_rows.append([step, r, 0, "end", -1, -1, -1, -1, "none", "", 0])
+                cmd_rows.append([step, r, seat, "end", -1, -1, -1, -1, "none", "", 0])
                 step += 1
                 cmd_rows.append([step, r, 1, "3", 7000, 7001, -1, -1, "focus_fire", "frontline", 1])
                 step += 1
@@ -2795,6 +2920,34 @@ def run_self_test() -> int:
         rep_cross_seat = compute_replayability_metrics([seat0_same_seed, seat2_same_seed])
         assert rep_cross_seat.get("cohort_valid") is False and rep_cross_seat["n_seeds"] == 1 and rep_cross_seat["seat"] is None, rep_cross_seat
         assert rep_cross_seat["focal_captured_city_jaccard_distance"] is None, rep_cross_seat
+
+        # Wave 33 checks: missing cities.tsv, partial theater-metrics.tsv, missing experiment.tsv sidecars, and deterministic JSD
+        w33_s1 = _make_synthetic_case(root / "w33_fra_s1805_12r", seat=0, seed=1805, n_rounds=12)
+        w33_s2 = _make_synthetic_case(root / "w33_fra_s1807_12r", seat=0, seed=1807, n_rounds=12)
+        (w33_s2 / "theater-metrics.tsv").write_text(
+            (w33_s2 / "theater-metrics.tsv").read_text(encoding="utf-8").replace("continental_push", "defensive_depth"),
+            encoding="utf-8",
+        )
+        (w33_s2 / "cities.tsv").unlink()
+        rep_no_cities = compute_replayability_metrics([w33_s1, w33_s2])
+        assert rep_no_cities["focal_captured_city_jaccard_distance"] is None and rep_no_cities["global_city_milestone_levenshtein"] is None
+        assert rep_no_cities["doctrine_entropy_retention_ratio"] == 1.0, rep_no_cities
+        em_no_cities = experience_metrics(w33_s2, seat=0)
+        assert em_no_cities["decisive_breakthrough_rate"] is None and em_no_cities["tactical_entropy"] > 0.90
+
+        w33_s3 = _make_synthetic_case(root / "w33_fra_s1806_12r", seat=0, seed=1806, n_rounds=12)
+        (w33_s3 / "theater-metrics.tsv").unlink()
+        rep_part_tm = compute_replayability_metrics([w33_s1, w33_s3])
+        assert rep_part_tm["doctrine_entropy_retention_ratio"] is None, rep_part_tm
+        assert rep_part_tm["entropy_retention_curve"]["R12"]["mean_doctrine_entropy_bits"] is None
+        assert rep_part_tm["entropy_retention_curve"]["R12"]["diverse_doctrine_nations"] is None
+
+        w33_noexp_fra = _make_synthetic_case(root / "unseen_fra_s1830_16r", seat=0, seed=1830, n_rounds=6)
+        w33_noexp_aus = _make_synthetic_case(root / "unseen_aus_s1830_16r", seat=2, seed=1830, n_rounds=6)
+        (w33_noexp_fra / "experiment.tsv").unlink()
+        (w33_noexp_aus / "experiment.tsv").unlink()
+        rep_noexp = compute_replayability_metrics([w33_noexp_fra, w33_noexp_aus], seat=0)
+        assert rep_noexp.get("cohort_valid") is False and rep_noexp["n_seeds"] == 1 and rep_noexp["n_seats"] == 2, rep_noexp
         print(
             f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
             f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"
