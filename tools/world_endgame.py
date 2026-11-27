@@ -1326,9 +1326,28 @@ def _extract_campaign_record(
     }
 
 
+def _normalize_declared_seeds(expected_seeds: Any) -> Tuple[Optional[List[str]], Optional[str]]:
+    if expected_seeds is None:
+        return None, None
+    if not isinstance(expected_seeds, (list, tuple)) or len(expected_seeds) == 0:
+        return None, "declared seeds must be a non-empty list"
+    out_s: List[str] = []
+    for item in expected_seeds:
+        if isinstance(item, bool) or item is None:
+            return None, "invalid empty or boolean item in declared seeds"
+        sv = str(item).strip()
+        if not sv:
+            return None, "invalid empty item in declared seeds"
+        out_s.append(sv)
+    if len(out_s) != len(set(out_s)):
+        return out_s, "duplicate seed ID in declared seeds"
+    return out_s, None
+
+
 def compute_skill_trace(
     tier_runs: Sequence[Union[Tuple[int, str, Sequence[Any]], Dict[str, Any]]],
     seat: Optional[int] = None,
+    expected_seeds: Any = None,
 ) -> Dict[str, Any]:
     """Dim 1 — Ludii Skill Trace across ordered capability tiers on matched seeds."""
     normalized_tiers: List[Tuple[int, str, Sequence[Any], Optional[int]]] = []
@@ -1347,6 +1366,8 @@ def compute_skill_trace(
     if len({item[0] for item in normalized_tiers}) != len(normalized_tiers):
         raise ValueError("Duplicate tier_idx in skill_trace")
 
+    decl_seeds, decl_err = _normalize_declared_seeds(expected_seeds)
+    cohort_reasons: List[str] = []
     tier_summaries: List[Dict[str, Any]] = []
     scores_by_tier_key: Dict[int, Dict[Tuple[int, str], float]] = {}
     all_tier_x: List[float] = []
@@ -1359,22 +1380,24 @@ def compute_skill_trace(
             if isinstance(c, (Path, str)):
                 norm_f = os.path.normcase(os.path.abspath(str(c)))
                 if norm_f in seen_folders_across_tiers:
-                    raise ValueError(f"Duplicate campaign folder {c} across skill_trace tiers")
+                    cohort_reasons.append(f"duplicate campaign folder {c} across skill_trace tiers")
                 seen_folders_across_tiers.add(norm_f)
         recs = [_extract_campaign_record(c, seat=tier_seat) for c in case_dirs]
         bad_id = next((r["_identity_mismatch"] for r in recs if r.get("_identity_mismatch")), None)
-        if bad_id is not None:
-            raise ValueError(str(bad_id))
+        if bad_id is not None and str(bad_id) not in cohort_reasons:
+            cohort_reasons.append(str(bad_id))
         scores = [r["score"] for r in recs]
         per_key: Dict[Tuple[int, str], float] = {}
         for r in recs:
             k = (r["seat"], r["seed"])
             if k in per_key:
-                raise ValueError(f"Duplicate (seat, seed) {k} in skill_trace tier {tier_name}")
+                cohort_reasons.append(f"duplicate (seat, seed) {k} in skill_trace tier {tier_name}")
             per_key[k] = r["score"]
             all_tier_x.append(float(tier_idx))
             all_scores_y.append(r["score"])
             key_scores[k].append((tier_idx, r["score"]))
+        if not per_key:
+            cohort_reasons.append(f"empty tier {tier_name} in skill_trace")
         scores_by_tier_key[tier_idx] = per_key
         tier_summaries.append({
             "tier_idx": tier_idx,
@@ -1388,6 +1411,75 @@ def compute_skill_trace(
             "survival_rate": sum(1 for r in recs if r["survived"]) / max(1, len(recs)),
             "scores_by_seed": {f"{k[0]}:{k[1]}": v for k, v in sorted(per_key.items())},
         })
+
+    tier_key_sets = [set(scores_by_tier_key[t["tier_idx"]].keys()) for t in tier_summaries]
+    all_obs_seats = sorted({k[0] for ks in tier_key_sets for k in ks})
+    if len(all_obs_seats) > 1:
+        cohort_reasons.append(f"cross-seat skill_trace mixes seats {all_obs_seats}")
+    if tier_key_sets and any(ks != tier_key_sets[0] for ks in tier_key_sets[1:]):
+        cohort_reasons.append("mismatched campaign (seat, seed) sets across skill_trace tiers")
+    if decl_err is not None:
+        cohort_reasons.append(decl_err)
+    elif decl_seeds is not None:
+        for t_sum in tier_summaries:
+            obs_t_seeds = {k.split(":", 1)[1] for k in t_sum["scores_by_seed"].keys() if ":" in k}
+            if len(obs_t_seeds) != len(t_sum["scores_by_seed"]) or obs_t_seeds != set(decl_seeds):
+                cohort_reasons.append("skill_trace tier seeds disagree with declared seeds")
+                break
+
+    if cohort_reasons:
+        def _null_pair(idx_lo: int, name_lo: str, idx_hi: int, name_hi: str) -> Dict[str, Any]:
+            common = sorted(set(scores_by_tier_key[idx_lo].keys()) & set(scores_by_tier_key[idx_hi].keys()))
+            return {
+                "lower_tier_idx": idx_lo,
+                "lower_tier_name": name_lo,
+                "higher_tier_idx": idx_hi,
+                "higher_tier_name": name_hi,
+                "matched_pairs": len(common),
+                "wins": None,
+                "losses": None,
+                "ties": None,
+                "win_rate": None,
+                "strict_win_rate": None,
+                "mean_delta": None,
+                "median_delta": None,
+                "sign_test_p_two_sided": None,
+                "sign_test_p_one_sided": None,
+                "wilcoxon_p_two_sided": None,
+                "wilcoxon_p_one_sided": None,
+            }
+
+        out_st_inv: Dict[str, Any] = {
+            "precision_mode": "float64_unrounded",
+            "cohort_valid": False,
+            "cohort_error": "; ".join(cohort_reasons),
+            "n_tiers": len(tier_summaries),
+            "tiers": tier_summaries,
+            "ols_slope_beta": None,
+            "tier_mean_ols_slope_beta": None,
+            "spearman_rho_skill": None,
+            "spearman_rho_raw": None,
+            "spearman_rho_tier_means": None,
+            "monotonic_tier_means": None,
+            "adjacent_comparisons": [
+                _null_pair(
+                    tier_summaries[i]["tier_idx"],
+                    tier_summaries[i]["tier_name"],
+                    tier_summaries[i + 1]["tier_idx"],
+                    tier_summaries[i + 1]["tier_name"],
+                )
+                for i in range(len(tier_summaries) - 1)
+            ],
+            "top_vs_bottom": _null_pair(
+                tier_summaries[0]["tier_idx"],
+                tier_summaries[0]["tier_name"],
+                tier_summaries[-1]["tier_idx"],
+                tier_summaries[-1]["tier_name"],
+            ),
+        }
+        if decl_seeds is not None:
+            out_st_inv["declared_seeds"] = decl_seeds
+        return out_st_inv
 
     # Seed-centered scores isolate tier skill signal from seed difficulty variance
     centered_x: List[float] = []
@@ -1473,6 +1565,7 @@ def compute_skill_trace(
 def compute_replayability_metrics(
     seed_case_dirs: Sequence[Union[Path, str]],
     seat: Optional[int] = None,
+    expected_seeds: Any = None,
 ) -> Dict[str, Any]:
     """Dim 7 — van Lent & Riedl Multi-Seed Replayability & Narrative Divergence."""
     dirs = [Path(d) for d in seed_case_dirs]
@@ -1481,22 +1574,87 @@ def compute_replayability_metrics(
     norm_dirs = [os.path.normcase(os.path.abspath(str(d))) for d in dirs]
     if len(norm_dirs) != len(set(norm_dirs)):
         raise ValueError("Duplicate seed run directory in replayability cohort")
-    seen_exp_seeds: set[Tuple[Optional[int], str]] = set()
+
+    decl_seeds, decl_err = _normalize_declared_seeds(expected_seeds)
+    dir_seeds: List[Optional[str]] = []
+    dir_seats: List[Optional[int]] = []
     for d in dirs:
         fid = _folder_campaign_identity(d)
-        if fid.get("exp_seed") is not None:
-            ek = (fid.get("exp_seat"), str(fid["exp_seed"]).strip())
-            if ek in seen_exp_seeds:
-                raise ValueError(f"Duplicate campaign seed {ek[1]} in replayability cohort")
-            seen_exp_seeds.add(ek)
+        d_seed = str(fid["exp_seed"]).strip() if fid.get("exp_seed") is not None else None
+        if d_seed is None:
+            m_s = re.search(r"(?:seed[_-]?|^\d{2}-)(\d{3,6})", d.name)
+            if m_s:
+                d_seed = m_s.group(1)
+        d_seat = int(fid["exp_seat"]) if fid.get("exp_seat") is not None else None
+        dir_seeds.append(d_seed)
+        dir_seats.append(d_seat)
+
+    obs_seeds = [s for s in dir_seeds if s is not None]
+    distinct_seeds = sorted(set(obs_seeds))
+    obs_seats = [s for s in dir_seats if s is not None]
+    distinct_seats = sorted(set(obs_seats))
+
+    cohort_reasons: List[str] = []
+    if obs_seeds:
+        if len(obs_seeds) != len(dirs):
+            cohort_reasons.append("incomplete campaign seed metadata across replayability cohort")
+        if len(distinct_seeds) < len(dirs):
+            cohort_reasons.append(
+                f"replayability cohort has {len(distinct_seeds)} distinct seed(s) across {len(dirs)} runs"
+            )
+    if len(distinct_seats) > 1:
+        cohort_reasons.append(f"cross-seat replayability cohort mixes seats {distinct_seats}")
+    elif seat is not None and distinct_seats and int(seat) != distinct_seats[0]:
+        cohort_reasons.append(f"requested seat {seat} disagrees with cohort experiment.tsv seat {distinct_seats[0]}")
+    if decl_err is not None:
+        cohort_reasons.append(decl_err)
+    elif decl_seeds is not None:
+        if not obs_seeds or len(distinct_seeds) != len(decl_seeds) or set(distinct_seeds) != set(decl_seeds):
+            cohort_reasons.append("replayability seeds disagree with declared seeds")
+
+    if cohort_reasons:
+        rep_seat_out: Optional[int] = (
+            int(seat)
+            if (seat is not None and (not distinct_seats or distinct_seats == [int(seat)]))
+            else (distinct_seats[0] if len(distinct_seats) == 1 else None)
+        )
+        out_rep_inv: Dict[str, Any] = {
+            "precision_mode": "float64_unrounded",
+            "cohort_valid": False,
+            "cohort_error": "; ".join(cohort_reasons),
+            "case_dirs": [str(d) for d in dirs],
+            "n_seeds": len(distinct_seeds) if obs_seeds else 0,
+            "n_runs": len(dirs),
+            "n_seats": len(distinct_seats) if obs_seats else (1 if rep_seat_out is not None else 0),
+            "observed_seats": distinct_seats,
+            "distinct_seeds": distinct_seeds,
+            "seat": rep_seat_out,
+            "focal_captured_city_jaccard_distance": None,
+            "global_captured_city_jaccard_distance": None,
+            "global_city_conqueror_jaccard_distance": None,
+            "diplomatic_graph_jaccard_distance": None,
+            "opening_axis_jsd": None,
+            "focal_opening_sector_jsd": None,
+            "focal_opening_target_jsd": None,
+            "focal_city_milestone_levenshtein": None,
+            "global_city_milestone_levenshtein": None,
+            "entropy_retention_curve": {},
+            "doctrine_entropy_retention_ratio": None,
+        }
+        if decl_seeds is not None:
+            out_rep_inv["declared_seeds"] = decl_seeds
+        return out_rep_inv
 
     if seat is None:
-        exp_path = dirs[0] / "experiment.tsv"
-        if exp_path.is_file():
-            exp_rows = list(records(exp_path))
-            seat = int(exp_rows[0]["seat"]) if exp_rows else 0
+        if distinct_seats:
+            seat = distinct_seats[0]
         else:
-            seat = 0
+            exp_path = dirs[0] / "experiment.tsv"
+            if exp_path.is_file():
+                exp_rows = list(records(exp_path))
+                seat = int(exp_rows[0]["seat"]) if exp_rows else 0
+            else:
+                seat = 0
 
     focal_captured_sets: List[set[int]] = []
     global_captured_sets: List[set[int]] = []
@@ -2001,18 +2159,28 @@ def run_batch_metrics(spec: Dict[str, Any]) -> Dict[str, Any]:
     """Run any combination of batch metric aggregators specified by JSON config."""
     out: Dict[str, Any] = {}
     default_seat = spec.get("seat")
+    active_streams = sum(
+        bool(spec.get(k))
+        for k in ("skill_trace", "tiers", "replayability", "blunder_recovery", "triplets")
+    )
+    outer_seeds = spec.get("seeds") if ("seeds" in spec and active_streams == 1) else None
 
-    if "skill_trace" in spec and spec["skill_trace"]:
-        st_cfg = spec["skill_trace"]
+    st_spec_key = "skill_trace" if ("skill_trace" in spec and spec["skill_trace"]) else (
+        "tiers" if ("tiers" in spec and spec["tiers"]) else None
+    )
+    if st_spec_key is not None:
+        st_cfg = spec[st_spec_key]
         st_seat = st_cfg.get("seat", default_seat) if isinstance(st_cfg, dict) else default_seat
+        st_seeds = st_cfg["seeds"] if (isinstance(st_cfg, dict) and "seeds" in st_cfg) else outer_seeds
         tiers = st_cfg["tiers"] if isinstance(st_cfg, dict) else st_cfg
-        out["skill_trace"] = compute_skill_trace(tiers, seat=st_seat)
+        out["skill_trace"] = compute_skill_trace(tiers, seat=st_seat, expected_seeds=st_seeds)
 
     if "replayability" in spec and spec["replayability"]:
         rep_cfg = spec["replayability"]
         rep_seat = rep_cfg.get("seat", default_seat) if isinstance(rep_cfg, dict) else default_seat
+        rep_seeds = rep_cfg["seeds"] if (isinstance(rep_cfg, dict) and "seeds" in rep_cfg) else outer_seeds
         rep_dirs = rep_cfg["case_dirs"] if isinstance(rep_cfg, dict) else rep_cfg
-        out["replayability"] = compute_replayability_metrics(rep_dirs, seat=rep_seat)
+        out["replayability"] = compute_replayability_metrics(rep_dirs, seat=rep_seat, expected_seeds=rep_seeds)
 
     if "agency" in spec and spec["agency"]:
         ag_cfg = spec["agency"]
@@ -2026,10 +2194,13 @@ def run_batch_metrics(spec: Dict[str, Any]) -> Dict[str, Any]:
         br_cfg = spec[br_spec_key]
         if isinstance(br_cfg, dict) and "triplets" in br_cfg:
             br_default_seat = br_cfg.get("seat", default_seat)
+            br_seeds_raw = br_cfg["seeds"] if "seeds" in br_cfg else outer_seeds
             triplets = br_cfg["triplets"]
         else:
             br_default_seat = default_seat
+            br_seeds_raw = outer_seeds
             triplets = br_cfg if isinstance(br_cfg, list) else [br_cfg]
+        decl_br_seeds, decl_br_err = _normalize_declared_seeds(br_seeds_raw)
         br_results = [
             compute_blunder_recovery_metrics(
                 t["clean_dir"],
@@ -2055,18 +2226,36 @@ def run_batch_metrics(spec: Dict[str, Any]) -> Dict[str, Any]:
                         has_duplicate_campaign = True
                     seen_br_folders.add(nf)
         has_invalid_triplet = any(r.get("triplet_valid") is False for r in br_results)
+        has_seed_decl_mismatch = (
+            decl_br_err is not None
+            or (
+                decl_br_seeds is not None
+                and (
+                    len(br_results) != len(decl_br_seeds)
+                    or {str(r["seed"]).strip() for r in br_results} != set(decl_br_seeds)
+                )
+            )
+        )
         has_missing_id = any(r.get("transient_alignment") == "missing_round_identity" for r in br_results)
         valid_r = [r["recovery_elasticity"] for r in br_results if r["recovery_elasticity"] is not None]
-        if has_invalid_triplet or has_duplicate_campaign:
-            out["blunder_recovery"] = {
+        if has_invalid_triplet or has_duplicate_campaign or has_seed_decl_mismatch:
+            align_reason = (
+                "mismatched_campaign_identity"
+                if has_invalid_triplet
+                else ("duplicate_campaign_identity" if has_duplicate_campaign else "mismatched_declared_seeds")
+            )
+            br_inv_out: Dict[str, Any] = {
                 "precision_mode": "float64_unrounded",
-                "transient_alignment": "mismatched_campaign_identity" if has_invalid_triplet else "duplicate_campaign_identity",
+                "transient_alignment": align_reason,
                 "triplet_valid": False,
                 "n_cases": len(br_results),
                 "mean_recovery_elasticity": None,
                 "enhanced_survival_rate": sum(1 for r in br_results if r["enhanced_survived"]) / max(1, len(br_results)),
                 "cases": br_results,
             }
+            if decl_br_seeds is not None:
+                br_inv_out["declared_seeds"] = decl_br_seeds
+            out["blunder_recovery"] = br_inv_out
         else:
             out["blunder_recovery"] = {
                 "precision_mode": "float64_unrounded",
@@ -2583,6 +2772,29 @@ def run_self_test() -> int:
         obs_diff = compute_observatory_diff([pingpong_dir], [decisive_dir], seat=0)
         assert obs_diff["mode"] == "non_blocking_distribution_telemetry"
         assert obs_diff["metric_distributions"]["decisive_breakthrough_rate"]["delta_mean"] > 0.8
+
+        # Wave 32 checks: declared skill-trace seed drop & cross-seat same-seed replayability cohort
+        st_drop_whole = run_batch_metrics({
+            "skill_trace": {
+                "seat": 0,
+                "seeds": [1805, 1806, 1807],
+                "tiers": [
+                    {"tier_idx": 0, "tier_name": "T0", "case_dirs": [{"seat": 0, "seed": "1805", "score": 100.0}, {"seat": 0, "seed": "1806", "score": 100.0}]},
+                    {"tier_idx": 1, "tier_name": "T1", "case_dirs": [{"seat": 0, "seed": "1805", "score": 200.0}, {"seat": 0, "seed": "1806", "score": 200.0}]},
+                ],
+            }
+        })["skill_trace"]
+        assert st_drop_whole.get("cohort_valid") is False and st_drop_whole["top_vs_bottom"]["win_rate"] is None, st_drop_whole
+        st_drop_top = compute_skill_trace([
+            (0, "T0", [{"seat": 0, "seed": "1805", "score": 100.0}, {"seat": 0, "seed": "1806", "score": 300.0}]),
+            (1, "T1", [{"seat": 0, "seed": "1805", "score": 200.0}]),
+        ])
+        assert st_drop_top.get("cohort_valid") is False and st_drop_top["top_vs_bottom"]["win_rate"] is None, st_drop_top
+        seat2_same_seed = _make_synthetic_case(root / "seat2_1805", seat=2, seed=1805, n_rounds=6)
+        seat0_same_seed = _make_synthetic_case(root / "seat0_1805", seat=0, seed=1805, n_rounds=6)
+        rep_cross_seat = compute_replayability_metrics([seat0_same_seed, seat2_same_seed])
+        assert rep_cross_seat.get("cohort_valid") is False and rep_cross_seat["n_seeds"] == 1 and rep_cross_seat["seat"] is None, rep_cross_seat
+        assert rep_cross_seat["focal_captured_city_jaccard_distance"] is None, rep_cross_seat
         print(
             f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
             f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"
