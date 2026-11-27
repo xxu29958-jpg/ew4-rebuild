@@ -69,14 +69,14 @@ inline int resolve_unit_sector(const CombatSnapshot& board, int tile, const Comb
 
 inline std::map<std::uint64_t, ReserveUnit> index_reserves(const std::vector<ReserveUnit>& pool) {
     std::map<std::uint64_t, ReserveUnit> by_id;
-    for (const auto& r : pool) by_id[r.identity] = r;
+    for (const auto& r : pool) by_id.emplace(r.identity, r);
     return by_id;
 }
 
 bool populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDefinitions& defs,
                                     const BattleRulesContext& battle, int country,
                                     const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
-                                    const std::vector<int>& sea_comp,
+                                    const SeaTopology& sea_topo,
                                     const std::vector<OwnUnitEntity>& sec_own_units,
                                     const std::vector<FriendlyCityEntity>& sec_cities,
                                     const std::vector<EnemyUnitEntity>& sec_enemies,

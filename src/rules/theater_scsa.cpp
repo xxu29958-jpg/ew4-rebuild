@@ -25,7 +25,7 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
     const std::vector<ScsaEnemyUnit>& sec_enemies, const std::vector<ScsaTargetSite>& sec_targets,
     const std::vector<ScsaAlliedUnit>& sec_allies,
     theater_search::ReachabilityCache* routes,
-    const std::vector<int>* sea_comp) {
+    const SeaTopology* sea_topo) {
     ScsaPartitionResult out{};
     const int s = sector_in.sector;
     const bool allow_split = !defs.ai_ablation.scsa_subfronts_disabled(country) &&
@@ -353,23 +353,26 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
                         res.filtered_disconnected_enemy = true;
                         continue;
                     }
-                } else if (e.category == ArmyCategory::navy && sea_comp != nullptr &&
+                } else if (e.category == ArmyCategory::navy && sea_topo != nullptr &&
                            e.tile >= 0 && e.tile < board.grid.tile_count()) {
-                    const int e_sea = (*sea_comp)[static_cast<std::size_t>(e.tile)];
+                    const auto& ecell = board.tiles[static_cast<std::size_t>(e.tile)];
+                    const int e_min_r =
+                        ecell.unit ? defs.armies.at(ecell.unit->definition_index).minimum_range : 1;
+                    const int e_max_r =
+                        ecell.unit ? defs.armies.at(ecell.unit->definition_index).maximum_range : 1;
                     if (sf.land_component < 0) {
-                        const int anchor_sea = (*sea_comp)[static_cast<std::size_t>(sf.anchor_tile)];
-                        if (e_sea < 0 || anchor_sea < 0 || e_sea != anchor_sea) {
+                        if (!sea_can_reach_tile(board, *sea_topo, e.tile, sf.anchor_tile) &&
+                            !sea_can_reach_within_range(board, *sea_topo, e.tile, sf.anchor_tile, e_min_r, e_max_r)) {
                             res.filtered_disconnected_enemy = true;
                             continue;
                         }
                     } else {
-                        const auto& ecell = board.tiles[static_cast<std::size_t>(e.tile)];
-                        const int e_min_r =
-                            ecell.unit ? defs.armies.at(ecell.unit->definition_index).minimum_range : 1;
-                        const int e_max_r =
-                            ecell.unit ? defs.armies.at(ecell.unit->definition_index).maximum_range : 1;
-                        auto sea_can_reach = [&](int t) noexcept -> bool {
-                            return t >= 0 && sea_component_within_range(board, *sea_comp, t, e_sea, e_min_r, e_max_r);
+                        if (e_max_r < 1) {
+                            res.filtered_disconnected_enemy = true;
+                            continue;
+                        }
+                        auto sea_can_reach = [&](int t) -> bool {
+                            return t >= 0 && sea_can_reach_within_range(board, *sea_topo, e.tile, t, e_min_r, e_max_r);
                         };
                         bool navy_can_threaten = sea_can_reach(sf.anchor_tile) || sea_can_reach(sf.target_tile);
                         if (!navy_can_threaten) {
@@ -388,12 +391,14 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
                                 }
                             }
                         }
-                        if (!navy_can_threaten && e_sea >= 0) {
-                            // If this nation operates any naval or embarked force in the same navigable sea
-                            // component, the enemy fleet contests that sea lane (zero magic thresholds, O(own_units)).
+                        if (!navy_can_threaten) {
+                            // If this nation operates any naval or embarked force on a sea lane mutually
+                            // reachable with this enemy warship, the enemy fleet contests that sea lane
+                            // (zero magic thresholds, zero fog leak via own formation_tiles).
                             for (int tid : formation_tiles(board, country)) {
                                 if (tid >= 0 && tid < board.grid.tile_count() &&
-                                    (*sea_comp)[static_cast<std::size_t>(tid)] == e_sea) {
+                                    (sea_can_reach_tile(board, *sea_topo, e.tile, tid) ||
+                                     sea_can_reach_tile(board, *sea_topo, tid, e.tile))) {
                                     navy_can_threaten = true;
                                     break;
                                 }

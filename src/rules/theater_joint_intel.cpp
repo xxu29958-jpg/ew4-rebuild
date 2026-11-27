@@ -488,7 +488,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         }
     }
 
-    const std::vector<int> sea_comp = compute_sea_components(board);
+    const SeaTopology sea_topo = compute_sea_topology(board);
 
     // Track genuine local enemy pressure around friendly cities (matching local distance<=3
     // and weighing allied coalition units nearby so strongly screened allies stay on offense).
@@ -516,10 +516,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                         fcell.unit ? defs.armies.at(fcell.unit->definition_index).minimum_range : 1;
                     const int foe_max_r =
                         fcell.unit ? defs.armies.at(fcell.unit->definition_index).maximum_range : 1;
-                    const int foe_sea = (foe.tile >= 0 && foe.tile < board.grid.tile_count())
-                                            ? sea_comp[static_cast<std::size_t>(foe.tile)]
-                                            : -1;
-                    if (!sea_component_within_range(board, sea_comp, city.tile, foe_sea, foe_min_r, foe_max_r)) {
+                    if (!sea_can_reach_within_range(board, sea_topo, foe.tile, city.tile, foe_min_r, foe_max_r)) {
                         continue;
                     }
                 } else if (((foe_dry && !foe_same_land) || foe_transported)) {
@@ -621,12 +618,22 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
     const auto own_formations = formation_tiles(board, country);
     collect_coalition_objectives(board, defs, country, battle.round, visible, routes, sec_own_units, sec_enemies, sectors);
 
-    // Precompute which navigable seas each dry landmass component borders, so coastal amphibious
-    // staging never credits landlocked or disconnected-lake units.
+    // Precompute entry-legal navigable sea tiles each dry landmass component and sector fleet borders,
+    // deduplicating by component on symmetric boards (O(1)) and keeping exact tiles on asymmetric sea masks.
     int max_land_comp = -1;
     for (int c : land_comp) {
         if (c > max_land_comp) max_land_comp = c;
     }
+    auto push_sea_rep = [&](std::vector<int>& dst, int sea_tile) {
+        const int sc = sea_topo.comp[static_cast<std::size_t>(sea_tile)];
+        if (sc < 0) return;
+        for (int prev : dst) {
+            if (sea_topo.has_asymmetric ? (prev == sea_tile) : (sea_topo.comp[static_cast<std::size_t>(prev)] == sc)) {
+                return;
+            }
+        }
+        dst.push_back(sea_tile);
+    };
     std::vector<std::vector<int>> land_comp_seas(static_cast<std::size_t>(std::max(0, max_land_comp + 1)));
     for (int t = 0; t < board.grid.tile_count(); ++t) {
         const int lc = land_comp[static_cast<std::size_t>(t)];
@@ -635,12 +642,10 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         auto& seas = land_comp_seas[static_cast<std::size_t>(lc)];
         for (int dir = 0; dir < 6; ++dir) {
             const int nb = nbrs[static_cast<std::size_t>(dir)];
-            if (nb < 0) continue;
-            const int sc = sea_comp[static_cast<std::size_t>(nb)];
-            if (sc < 0) continue;
+            if (nb < 0 || sea_topo.comp[static_cast<std::size_t>(nb)] < 0) continue;
             const int opp = (dir + 3) % 6;
             if ((board.tiles[static_cast<std::size_t>(nb)].sea_blocked_edges & (1u << opp)) != 0) continue;
-            if (std::find(seas.begin(), seas.end(), sc) == seas.end()) seas.push_back(sc);
+            push_sea_rep(seas, nb);
         }
     }
     std::vector<std::vector<int>> sector_navy_seas(static_cast<std::size_t>(sector_count));
@@ -648,33 +653,21 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         auto& nseas = sector_navy_seas[static_cast<std::size_t>(s)];
         for (const auto& ou : sec_own_units[static_cast<std::size_t>(s)]) {
             if (ou.category != ArmyCategory::navy && !ou.transported) continue;
-            const int sc = (ou.tile >= 0 && ou.tile < board.grid.tile_count())
-                               ? sea_comp[static_cast<std::size_t>(ou.tile)]
-                               : -1;
-            if (sc >= 0 && std::find(nseas.begin(), nseas.end(), sc) == nseas.end()) {
-                nseas.push_back(sc);
-            }
+            if (ou.tile >= 0 && ou.tile < board.grid.tile_count()) push_sea_rep(nseas, ou.tile);
         }
     }
     const bool has_embark_card = defs.cards.contains(46);
-    auto has_common_sea = [](const std::vector<int>& a, const std::vector<int>& b) noexcept -> bool {
-        for (int sa : a) {
-            if (std::find(b.begin(), b.end(), sa) != b.end()) return true;
-        }
-        return false;
-    };
-    auto tile_adjacent_to_tgt_sea = [&](int tile, const std::vector<int>& tgt_seas) noexcept -> bool {
+    auto tile_adjacent_to_tgt_sea = [&](int tile, const std::vector<int>& tgt_seas) -> bool {
+        std::vector<int> adj;
         const auto nbrs = board.grid.neighbors(tile);
         for (int dir = 0; dir < 6; ++dir) {
             const int nb = nbrs[static_cast<std::size_t>(dir)];
-            if (nb < 0) continue;
-            const int sc = sea_comp[static_cast<std::size_t>(nb)];
-            if (sc < 0) continue;
+            if (nb < 0 || sea_topo.comp[static_cast<std::size_t>(nb)] < 0) continue;
             const int opp = (dir + 3) % 6;
             if ((board.tiles[static_cast<std::size_t>(nb)].sea_blocked_edges & (1u << opp)) != 0) continue;
-            if (std::find(tgt_seas.begin(), tgt_seas.end(), sc) != tgt_seas.end()) return true;
+            push_sea_rep(adj, nb);
         }
-        return false;
+        return sea_sources_can_reach_any(board, sea_topo, adj, tgt_seas);
     };
 
     for (auto& sec : sectors) {
@@ -701,17 +694,14 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             if (!is_sea_target) {
                 for (int nb : board.grid.neighbors(tgt.tile)) {
                     if (nb >= 0 && board.tiles[nb].active && board.tiles[nb].terrain_id == 1) {
-                        const int sc = sea_comp[static_cast<std::size_t>(nb)];
-                        if (sc >= 0 && std::find(tgt_seas.begin(), tgt_seas.end(), sc) == tgt_seas.end()) {
-                            tgt_seas.push_back(sc);
-                        }
+                        push_sea_rep(tgt_seas, nb);
                     }
                 }
             }
             const bool tgt_coastal = !tgt_seas.empty();
             const bool sec_has_tgt_navy =
                 sec.has_naval_force && !tgt_seas.empty() &&
-                has_common_sea(sector_navy_seas[static_cast<std::size_t>(s)], tgt_seas);
+                sea_sources_can_reach_any(board, sea_topo, sector_navy_seas[static_cast<std::size_t>(s)], tgt_seas);
             if (!is_sea_target && !sec.has_land_force && !(sec_has_tgt_navy && tgt_coastal && tgt_known_unit)) {
                 continue;
             }
@@ -738,7 +728,8 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                         const int lc = land_comp[static_cast<std::size_t>(tile)];
                         if (sec_has_tgt_navy) {
                             amphib_coastal =
-                                lc >= 0 && has_common_sea(land_comp_seas[static_cast<std::size_t>(lc)], tgt_seas);
+                                lc >= 0 && sea_sources_can_reach_any(
+                                               board, sea_topo, land_comp_seas[static_cast<std::size_t>(lc)], tgt_seas);
                         } else {
                             amphib_coastal = tile_adjacent_to_tgt_sea(tile, tgt_seas);
                         }
@@ -784,7 +775,9 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                         if (sec_has_tgt_navy) {
                             can_support =
                                 ally_comp >= 0 &&
-                                has_common_sea(land_comp_seas[static_cast<std::size_t>(ally_comp)], tgt_seas);
+                                sea_sources_can_reach_any(board, sea_topo,
+                                                          land_comp_seas[static_cast<std::size_t>(ally_comp)],
+                                                          tgt_seas);
                         } else {
                             can_support = tile_adjacent_to_tgt_sea(ally.tile, tgt_seas);
                         }
@@ -805,10 +798,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                         fcell.unit ? defs.armies.at(fcell.unit->definition_index).minimum_range : 1;
                     const int foe_max_r =
                         fcell.unit ? defs.armies.at(fcell.unit->definition_index).maximum_range : 1;
-                    const int foe_sea = (foe.tile >= 0 && foe.tile < board.grid.tile_count())
-                                            ? sea_comp[static_cast<std::size_t>(foe.tile)]
-                                            : -1;
-                    if (!sea_component_within_range(board, sea_comp, tgt.tile, foe_sea, foe_min_r, foe_max_r)) {
+                    if (!sea_can_reach_within_range(board, sea_topo, foe.tile, tgt.tile, foe_min_r, foe_max_r)) {
                         continue;
                     }
                 } else if (((foe_dry && !foe_same_land) || foe_transported)) {
@@ -937,7 +927,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             sec.summary.player_owned) {
             const auto si = static_cast<std::size_t>(sec.summary.sector);
             const bool filtered_disconnected =
-                populate_sector_scsa_subfronts(board, defs, battle, country, visible, land_comp, sea_comp,
+                populate_sector_scsa_subfronts(board, defs, battle, country, visible, land_comp, sea_topo,
                                                sec_own_units[si], sec_cities[si], sec_enemies[si], sec_targets[si],
                                                sec_allies[si], routes, sec);
             int connected_allied = 0;

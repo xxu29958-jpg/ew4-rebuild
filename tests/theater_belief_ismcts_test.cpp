@@ -569,7 +569,7 @@ void test_1000_unit_performance_budget(const CombatDefinitions& defs) {
         tc.strength = cell.unit->strength;
         tc.seen_round = 7 - (seeded_contacts % 3);
         tc.category = static_cast<std::int8_t>(defs.armies.at(cell.unit->definition_index).category);
-        tc.movement = defs.armies.at(cell.unit->definition_index).movement;
+        tc.movement = static_cast<std::int8_t>(std::clamp(defs.armies.at(cell.unit->definition_index).movement, 0, 127));
         s.position.countries.at(0).observed_contacts[cell.unit->identity] = tc;
         ++seeded_contacts;
     }
@@ -1754,12 +1754,15 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                 };
                 const int base_mov = d_11.armies[3].movement;
                 const auto base_cat = d_11.armies[3].category;
+                // Every transition mutates exactly ONE catalog field in isolation so all 4 single-field mutants die.
                 check_live_cache(d_11, 1, 1, base_mov, base_cat, "1..1 initial");
-                check_live_cache(d_12, 1, 2, base_mov, base_cat, "1..2 max_range change");
-                check_live_cache(d_02, 0, 2, base_mov, base_cat, "0..2 min_range change");
-                check_live_cache(d_mov, 1, 1, base_mov + 2, base_cat, "movement change");
-                check_live_cache(d_cat, 1, 1, base_mov, ArmyCategory::artillery, "category change");
-                check_live_cache(d_11, 1, 1, base_mov, base_cat, "1..1 restore");
+                check_live_cache(d_12, 1, 2, base_mov, base_cat, "1..2 isolated max_range change");
+                check_live_cache(d_02, 0, 2, base_mov, base_cat, "0..2 isolated min_range change");
+                check_live_cache(d_11, 1, 1, base_mov, base_cat, "1..1 reset before movement");
+                check_live_cache(d_mov, 1, 1, base_mov + 2, base_cat, "isolated movement change");
+                check_live_cache(d_11, 1, 1, base_mov, base_cat, "1..1 reset before category");
+                check_live_cache(d_cat, 1, 1, base_mov, ArmyCategory::artillery, "isolated category change");
+                check_live_cache(d_11, 1, 1, base_mov, base_cat, "1..1 final restore");
             }
 
             // Section 14 (Wave 17): Sea-anchor/blocked-transport allies, offensive island ally,
@@ -1770,10 +1773,10 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                     auto sea_g = make_grid_state(12, 6, {2 * 12 + 2});
                     sea_g.position.player_sector = -1;
                     // Add ally country 2 allied with 0.
-                    CombatCountrySnapshot ally_c = sea_g.position.countries.at(0);
-                    ally_c.relationship_group = sea_g.position.countries.at(0).relationship_group;
-                    ally_c.local_player = false;
-                    sea_g.position.countries[2] = ally_c;
+                    CombatCountrySnapshot sea_ally_c = sea_g.position.countries.at(0);
+                    sea_ally_c.relationship_group = sea_g.position.countries.at(0).relationship_group;
+                    sea_ally_c.local_player = false;
+                    sea_g.position.countries[2] = sea_ally_c;
                     sea_g.position.diplomacy[make_diplomatic_key(0, 2)].status = DiplomaticStatus::allied;
                     sea_g.position.diplomacy[make_diplomatic_key(2, 1)].status = DiplomaticStatus::war;
                     // Make rows 0..3 open sea except dry island at (1, 10) for stranded allies.
@@ -1866,10 +1869,12 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                            "Legacy v27 1..16 must load cleanly");
 
                     for (const auto [bad_lo, bad_hi] :
-                         std::array<std::pair<std::int8_t, std::int8_t>, 5>{{{-1, -1}, {1, 17}, {127, 127}, {2, 0}, {16, 0}}}) {
+                         std::array<std::pair<int, int>, 5>{{{-1, -1}, {1, 17}, {127, 127}, {2, 0}, {16, 0}}}) {
                         bool rejected = false;
                         try {
-                            (void)decode_game_save(make_v27(bad_lo, bad_hi), "w17-v27-test", defs);
+                            (void)decode_game_save(make_v27(static_cast<std::int8_t>(bad_lo),
+                                                            static_cast<std::int8_t>(bad_hi)),
+                                                   "w17-v27-test", defs);
                         } catch (const SaveError&) {
                             rejected = true;
                         }
@@ -2115,6 +2120,105 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                     expect(base_tr.chosen() != nullptr && walled_tr.chosen() != nullptr &&
                                base_tr.chosen()->directives.at(0).target == walled_tr.chosen()->directives.at(0).target,
                            "Void-walled own infantry must not gain coastal amphibious staging credit");
+                }
+
+                // (k) Wave 19 R1: Legal two-turn unbridged river crossing (17 -> 18 -> 19) must return ETA=2 across all 4 modes.
+                {
+                    auto rg = make_grid_state(12, 4, {17});
+                    rg.position.grid.wrap_east_west = false;
+                    for (auto& tile : rg.position.tiles) tile.active = false;
+                    for (int t : {17, 18, 19}) {
+                        rg.position.tiles[static_cast<std::size_t>(t)].active = true;
+                        rg.position.tiles[static_cast<std::size_t>(t)].terrain_id = 0;
+                    }
+                    // Reciprocal unbridged river edge between 17 and 18 (dir 0 east <-> dir 3 west).
+                    rg.position.tiles[17].river_edges |= static_cast<std::uint8_t>(1u << 0);
+                    rg.position.tiles[18].river_edges |= static_cast<std::uint8_t>(1u << 3);
+                    place_unit(rg, 0, 17, 0, 100, 0);
+                    const std::vector<std::uint8_t> vis_all(rg.position.tiles.size(), 1);
+                    const auto m1 = query_movement(
+                        rg.position, defs, 17, {0, true, defs.armies[0].movement, vis_all, MovementVisibilityMode::fog_mask_units});
+                    expect(std::find(m1.destinations.begin(), m1.destinations.end(), 18) != m1.destinations.end() &&
+                               std::find(m1.destinations.begin(), m1.destinations.end(), 19) == m1.destinations.end(),
+                           "1-turn river movement must reach 18 and exclude 19");
+                    theater_search::ReachabilityCache rc(rg.position, defs, vis_all, 4);
+                    expect(rc.route(17, 19).turns == 2 && rc.route_attack(17, 19).turns == 2 &&
+                               rc.route_threat(17, 19).turns == 2 &&
+                               rc.route_virtual(17, 19, 0, ArmyCategory::infantry, defs.armies[0].movement, false).turns == 2,
+                           "2-turn legal unbridged river crossing must return ETA 2 across route/attack/threat/virtual");
+                }
+
+                // (l) Wave 19 R2: Unarmed [0,0] ship adjacent to a dry coastal city must contribute 0 SCSA threat.
+                {
+                    auto zg = make_grid_state(12, 6, {2 * 12 + 2});
+                    zg.position.grid.wrap_east_west = false;
+                    zg.position.player_sector = -1;
+                    for (auto& tile : zg.position.tiles) tile.terrain_id = 0;
+                    const int city_t = 2 * 12 + 2;
+                    const int sea_t = 2 * 12 + 3; // Adjacent sea tile (distance 1)
+                    zg.position.tiles[static_cast<std::size_t>(sea_t)].terrain_id = 1;
+                    place_city(zg, 0, city_t, 0, 3, 0, 1);
+                    place_unit(zg, 0, city_t, 0, 120, 0);
+                    auto zdefs = defs;
+                    zdefs.armies[3].minimum_range = 0;
+                    zdefs.armies[3].maximum_range = 0;
+                    place_unit(zg, 1, sea_t, 3, 150, 0);
+                    const auto sc = compute_sea_components(zg.position);
+                    expect(!sea_component_within_range(zg.position, sc, city_t, sc[static_cast<std::size_t>(sea_t)], 0, 0),
+                           "[0,0] range must not report sea_component_within_range for adjacent dry city");
+                    const auto tr = evaluate_theater_joint_tree(zg.position, zdefs, zg.battle, 0);
+                    expect(!tr.summaries.empty() && !tr.summaries[0].subfronts.empty() &&
+                               tr.summaries[0].subfronts[0].enemy_strength == 0,
+                           "Adjacent [0,0] unarmed enemy ship must contribute 0 strength to dry coastal city SCSA subfront");
+                }
+
+                // (m) Wave 19 R3: Directed asymmetric sea_blocked_edges round-tripped through persistence must agree with movement.cpp.
+                {
+                    auto dg = make_grid_state(12, 6, {2 * 12 + 5});
+                    dg.position.grid.wrap_east_west = false;
+                    dg.position.player_sector = 0;
+                    dg.content_id = "wave19-sea-dir";
+                    for (auto& tile : dg.position.tiles) tile.terrain_id = 0;
+                    const int s_a = 2 * 12 + 3;
+                    const int s_z = 2 * 12 + 4;
+                    const int city_t = 2 * 12 + 5; // Dry city adjacent to s_z (distance 2 from s_a, distance 1 from s_z)
+                    dg.position.tiles[static_cast<std::size_t>(s_a)].terrain_id = 1;
+                    dg.position.tiles[static_cast<std::size_t>(s_z)].terrain_id = 1;
+                    // One-way channel: s_a -> s_z is ALLOWED (s_z west entry bit 3 clear), s_z -> s_a is BLOCKED (s_a east bit 0 set).
+                    dg.position.tiles[static_cast<std::size_t>(s_a)].sea_blocked_edges = static_cast<std::uint8_t>(1u << 0);
+                    dg.position.tiles[static_cast<std::size_t>(s_z)].sea_blocked_edges = 0;
+                    place_city(dg, 0, city_t, 0, 3, 0, 1);
+                    place_unit(dg, 0, city_t, 0, 120, 0);
+                    auto r1defs = defs;
+                    r1defs.armies[3].minimum_range = 1;
+                    r1defs.armies[3].maximum_range = 1; // Range 1: must sail s_a -> s_z to threaten city_t!
+                    place_unit(dg, 1, s_a, 3, 150, 0);
+                    const auto saved_blob = ew4::persistence::encode_game_save(dg, 1, r1defs);
+                    auto restored = ew4::persistence::decode_game_save(saved_blob, "wave19-sea-dir", r1defs);
+                    restored.state.position.player_sector = -1;
+                    const auto& rb = restored.state.position;
+                    const auto topo = compute_sea_topology(rb);
+                    expect(topo.has_asymmetric && sea_can_reach_tile(rb, topo, s_a, s_z) &&
+                               !sea_can_reach_tile(rb, topo, s_z, s_a),
+                           "Asymmetric directed sea topology must allow s_a -> s_z and reject s_z -> s_a");
+                    expect(sea_can_reach_within_range(rb, topo, s_a, city_t, 1, 1),
+                           "Warship on s_a must reach firing hex s_z along legal directed sea edge");
+                    const auto tr_fwd = evaluate_theater_joint_tree(rb, r1defs, restored.state.battle, 0);
+                    expect(!tr_fwd.summaries.empty() && !tr_fwd.summaries[0].subfronts.empty() &&
+                               tr_fwd.summaries[0].subfronts[0].enemy_strength == 150,
+                           "Warship with legal directed sea path s_a -> s_z must be counted on dry coastal subfront");
+                    // Reverse the one-way mask (block s_a -> s_z, allow s_z -> s_a): warship at s_a can no longer reach s_z!
+                    auto rev = restored.state;
+                    rev.position.tiles[static_cast<std::size_t>(s_a)].sea_blocked_edges = 0;
+                    rev.position.tiles[static_cast<std::size_t>(s_z)].sea_blocked_edges = static_cast<std::uint8_t>(1u << 3);
+                    const auto rev_topo = compute_sea_topology(rev.position);
+                    expect(!sea_can_reach_tile(rev.position, rev_topo, s_a, s_z) &&
+                               !sea_can_reach_within_range(rev.position, rev_topo, s_a, city_t, 1, 1),
+                           "Blocked directed sea edge s_a -> s_z must not reach s_z");
+                    const auto tr_rev = evaluate_theater_joint_tree(rev.position, r1defs, rev.battle, 0);
+                    expect(!tr_rev.summaries.empty() && !tr_rev.summaries[0].subfronts.empty() &&
+                               tr_rev.summaries[0].subfronts[0].enemy_strength == 0,
+                           "Warship blocked from entering s_z must not inflate dry coastal subfront enemy_strength");
                 }
             }
         }

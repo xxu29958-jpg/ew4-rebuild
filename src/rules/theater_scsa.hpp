@@ -198,6 +198,17 @@ void finalize_arms_health(CombinedArmsProfile& arms, std::int64_t hp_sum, std::i
 // Computes dry-land connected component IDs (`terrain_id != 1`, `-1` for sea/inactive) in O(|V|).
 std::vector<int> compute_dry_land_components(const CombatSnapshot& board);
 
+// Sea topology summary: `comp` stores symmetric navigable sea component IDs (`-1` for dry/inactive),
+// and `has_asymmetric` records whether any adjacent active water pair has asymmetric `sea_blocked_edges`
+// (in which case directed reachability queries follow `movement.cpp`'s destination entry-bit rule).
+struct SeaTopology {
+    std::vector<int> comp{};
+    bool has_asymmetric = false;
+};
+
+// Computes navigable sea topology in O(|V|).
+SeaTopology compute_sea_topology(const CombatSnapshot& board);
+
 // Computes navigable sea connected component IDs (`terrain_id == 1`, respecting `sea_blocked_edges`,
 // `-1` for dry/inactive) in O(|V|).
 std::vector<int> compute_sea_components(const CombatSnapshot& board);
@@ -206,6 +217,19 @@ std::vector<int> compute_sea_components(const CombatSnapshot& board);
 // `[min_range, max_range]` of `target_tile` (clamped safely to board span).
 bool sea_component_within_range(const CombatSnapshot& board, const std::vector<int>& sea_comp, int target_tile,
                                 int target_sea_comp, int min_range, int max_range) noexcept;
+
+// Directed sea reachability matching `movement.cpp`'s destination entry-bit rule:
+// O(1) via `topo.comp` when `!topo.has_asymmetric`; exact directed BFS along legal sea entries otherwise.
+bool sea_can_reach_tile(const CombatSnapshot& board, const SeaTopology& topo, int src_sea, int dst_sea);
+
+// Directed sea bombardment reachability: returns true iff a ship on `src_sea` can reach an active sea tile
+// along legal `movement.cpp` directed sea entries within hex distance `[min_range, max_range]` of `target_tile`.
+bool sea_can_reach_within_range(const CombatSnapshot& board, const SeaTopology& topo, int src_sea, int target_tile,
+                                int min_range, int max_range);
+
+// Multi-source directed sea reachability from `src_sea_tiles` to any tile in `dst_sea_tiles`.
+bool sea_sources_can_reach_any(const CombatSnapshot& board, const SeaTopology& topo,
+                               const std::vector<int>& src_sea_tiles, const std::vector<int>& dst_sea_tiles);
 
 void compute_subfront_terrain_geometry(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                        const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
@@ -221,7 +245,7 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
     const std::vector<ScsaEnemyUnit>& sec_enemies, const std::vector<ScsaTargetSite>& sec_targets,
     const std::vector<ScsaAlliedUnit>& sec_allies,
     theater_search::ReachabilityCache* routes = nullptr,
-    const std::vector<int>* sea_comp = nullptr);
+    const SeaTopology* sea_topo = nullptr);
 
 // Builds the exact 26-feature vector for a sub-front under a specific mission (shared by live search and harvester).
 CombatFeatureVector build_subfront_combat_features(const AbstractSubFront& sf, FrontMission mission,

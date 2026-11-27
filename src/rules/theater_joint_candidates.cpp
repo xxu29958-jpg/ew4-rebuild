@@ -25,7 +25,7 @@ namespace ew4::rules::theater_joint_detail {
 bool populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDefinitions& defs,
                                     const BattleRulesContext& battle, int country,
                                     const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
-                                    const std::vector<int>& sea_comp,
+                                    const SeaTopology& sea_topo,
                                     const std::vector<OwnUnitEntity>& sec_own_units,
                                     const std::vector<FriendlyCityEntity>& sec_cities,
                                     const std::vector<EnemyUnitEntity>& sec_enemies,
@@ -41,7 +41,7 @@ bool populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDef
         sec.national_shortage,
     };
     auto res = partition_sector_scsa_subfronts(board, defs, battle, country, visible, land_comp, in, sec_own_units,
-                                               sec_cities, sec_enemies, sec_targets, sec_allies, &routes, &sea_comp);
+                                               sec_cities, sec_enemies, sec_targets, sec_allies, &routes, &sea_topo);
     sec.summary.subfront_count = res.subfront_count;
     sec.summary.primary_subfront = res.primary_subfront;
     sec.summary.subfronts = res.subfronts;

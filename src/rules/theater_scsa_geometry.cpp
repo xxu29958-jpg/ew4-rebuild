@@ -132,15 +132,35 @@ std::vector<int> compute_dry_land_components(const CombatSnapshot& board) {
     return land_comp;
 }
 
-std::vector<int> compute_sea_components(const CombatSnapshot& board) {
-    std::vector<int> sea_comp(board.tiles.size(), -1);
+SeaTopology compute_sea_topology(const CombatSnapshot& board) {
+    SeaTopology topo{};
+    topo.comp.assign(board.tiles.size(), -1);
     int next_sea = 0;
     std::vector<int> bfs;
     bfs.reserve(board.tiles.size() / 2 + 16);
-    for (int start = 0; start < board.grid.tile_count(); ++start) {
+    const int n_tiles = board.grid.tile_count();
+    for (int t = 0; t < n_tiles && !topo.has_asymmetric; ++t) {
+        const auto& cell = board.tiles[static_cast<std::size_t>(t)];
+        if (!cell.active || cell.terrain_id != 1) continue;
+        const auto nbrs = board.grid.neighbors(t);
+        for (int dir = 0; dir < 6; ++dir) {
+            const int nb = nbrs[static_cast<std::size_t>(dir)];
+            if (nb <= t) continue;
+            const auto& ncell = board.tiles[static_cast<std::size_t>(nb)];
+            if (!ncell.active || ncell.terrain_id != 1) continue;
+            const int opp = (dir + 3) % 6;
+            const bool ab_blocked = (ncell.sea_blocked_edges & (1u << opp)) != 0;
+            const bool ba_blocked = (cell.sea_blocked_edges & (1u << dir)) != 0;
+            if (ab_blocked != ba_blocked) {
+                topo.has_asymmetric = true;
+                break;
+            }
+        }
+    }
+    for (int start = 0; start < n_tiles; ++start) {
         const auto& st_cell = board.tiles[static_cast<std::size_t>(start)];
-        if (!st_cell.active || st_cell.terrain_id != 1 || sea_comp[static_cast<std::size_t>(start)] >= 0) continue;
-        sea_comp[static_cast<std::size_t>(start)] = next_sea;
+        if (!st_cell.active || st_cell.terrain_id != 1 || topo.comp[static_cast<std::size_t>(start)] >= 0) continue;
+        topo.comp[static_cast<std::size_t>(start)] = next_sea;
         bfs.clear();
         bfs.push_back(start);
         for (std::size_t head = 0; head < bfs.size(); ++head) {
@@ -149,7 +169,7 @@ std::vector<int> compute_sea_components(const CombatSnapshot& board) {
             const auto nbrs = board.grid.neighbors(cur);
             for (int dir = 0; dir < 6; ++dir) {
                 const int nb = nbrs[static_cast<std::size_t>(dir)];
-                if (nb < 0 || sea_comp[static_cast<std::size_t>(nb)] >= 0) continue;
+                if (nb < 0 || topo.comp[static_cast<std::size_t>(nb)] >= 0) continue;
                 const auto& ncell = board.tiles[static_cast<std::size_t>(nb)];
                 if (!ncell.active || ncell.terrain_id != 1) continue;
                 const int opp = (dir + 3) % 6;
@@ -157,13 +177,17 @@ std::vector<int> compute_sea_components(const CombatSnapshot& board) {
                     (cur_cell.sea_blocked_edges & (1u << dir)) != 0) {
                     continue;
                 }
-                sea_comp[static_cast<std::size_t>(nb)] = next_sea;
+                topo.comp[static_cast<std::size_t>(nb)] = next_sea;
                 bfs.push_back(nb);
             }
         }
         ++next_sea;
     }
-    return sea_comp;
+    return topo;
+}
+
+std::vector<int> compute_sea_components(const CombatSnapshot& board) {
+    return compute_sea_topology(board).comp;
 }
 
 bool sea_component_within_range(const CombatSnapshot& board, const std::vector<int>& sea_comp, int target_tile,
@@ -176,10 +200,11 @@ bool sea_component_within_range(const CombatSnapshot& board, const std::vector<i
     const std::int64_t board_span =
         std::max<std::int64_t>(1, static_cast<std::int64_t>(board.grid.width) + board.grid.height);
     const int eff_max = static_cast<int>(std::min<std::int64_t>(max_range, board_span));
+    if (eff_max <= 0) return false;
     if (eff_max <= 2) {
         for (int n1 : board.grid.neighbors(target_tile)) {
             if (n1 < 0) continue;
-            if (min_range <= 1 && sea_comp[static_cast<std::size_t>(n1)] == target_sea_comp) return true;
+            if (min_range <= 1 && eff_max >= 1 && sea_comp[static_cast<std::size_t>(n1)] == target_sea_comp) return true;
             if (eff_max >= 2) {
                 for (int n2 : board.grid.neighbors(n1)) {
                     if (n2 < 0 || n2 == target_tile) continue;
@@ -219,6 +244,132 @@ bool sea_component_within_range(const CombatSnapshot& board, const std::vector<i
             if (sea_comp[static_cast<std::size_t>(tid)] != target_sea_comp) continue;
             const int d = board.grid.distance(target_tile, tid);
             if (d >= min_range && d <= eff_max) return true;
+        }
+    }
+    return false;
+}
+
+bool sea_can_reach_tile(const CombatSnapshot& board, const SeaTopology& topo, int src_sea, int dst_sea) {
+    const int n_tiles = board.grid.tile_count();
+    if (src_sea < 0 || dst_sea < 0 || src_sea >= n_tiles || dst_sea >= n_tiles ||
+        topo.comp.size() < board.tiles.size()) {
+        return false;
+    }
+    const int sc = topo.comp[static_cast<std::size_t>(src_sea)];
+    const int dc = topo.comp[static_cast<std::size_t>(dst_sea)];
+    if (sc < 0 || dc < 0) return false;
+    if (sc == dc) return true;
+    if (!topo.has_asymmetric) return false;
+    std::vector<std::uint8_t> vis(board.tiles.size(), 0);
+    std::vector<int> q;
+    q.reserve(64);
+    vis[static_cast<std::size_t>(src_sea)] = 1;
+    q.push_back(src_sea);
+    for (std::size_t head = 0; head < q.size(); ++head) {
+        const int cur = q[head];
+        const auto nbrs = board.grid.neighbors(cur);
+        for (int dir = 0; dir < 6; ++dir) {
+            const int nb = nbrs[static_cast<std::size_t>(dir)];
+            if (nb < 0 || vis[static_cast<std::size_t>(nb)]) continue;
+            const auto& ncell = board.tiles[static_cast<std::size_t>(nb)];
+            if (!ncell.active || ncell.terrain_id != 1) continue;
+            const int opp = (dir + 3) % 6;
+            if ((ncell.sea_blocked_edges & (1u << opp)) != 0) continue;
+            if (nb == dst_sea || topo.comp[static_cast<std::size_t>(nb)] == dc) return true;
+            vis[static_cast<std::size_t>(nb)] = 1;
+            q.push_back(nb);
+        }
+    }
+    return false;
+}
+
+bool sea_can_reach_within_range(const CombatSnapshot& board, const SeaTopology& topo, int src_sea, int target_tile,
+                                int min_range, int max_range) {
+    const int n_tiles = board.grid.tile_count();
+    if (src_sea < 0 || target_tile < 0 || src_sea >= n_tiles || target_tile >= n_tiles ||
+        topo.comp.size() < board.tiles.size() || max_range < min_range || max_range < 0) {
+        return false;
+    }
+    const int sc = topo.comp[static_cast<std::size_t>(src_sea)];
+    if (sc < 0) return false;
+    if (!topo.has_asymmetric) {
+        return sea_component_within_range(board, topo.comp, target_tile, sc, min_range, max_range);
+    }
+    const std::int64_t board_span =
+        std::max<std::int64_t>(1, static_cast<std::int64_t>(board.grid.width) + board.grid.height);
+    const int eff_max = static_cast<int>(std::min<std::int64_t>(max_range, board_span));
+    const int d0 = board.grid.distance(src_sea, target_tile);
+    if (d0 >= min_range && d0 <= eff_max) return true;
+    if (eff_max <= 0) return false;
+    std::vector<std::uint8_t> vis(board.tiles.size(), 0);
+    std::vector<int> q;
+    q.reserve(64);
+    vis[static_cast<std::size_t>(src_sea)] = 1;
+    q.push_back(src_sea);
+    for (std::size_t head = 0; head < q.size(); ++head) {
+        const int cur = q[head];
+        const auto nbrs = board.grid.neighbors(cur);
+        for (int dir = 0; dir < 6; ++dir) {
+            const int nb = nbrs[static_cast<std::size_t>(dir)];
+            if (nb < 0 || vis[static_cast<std::size_t>(nb)]) continue;
+            const auto& ncell = board.tiles[static_cast<std::size_t>(nb)];
+            if (!ncell.active || ncell.terrain_id != 1) continue;
+            const int opp = (dir + 3) % 6;
+            if ((ncell.sea_blocked_edges & (1u << opp)) != 0) continue;
+            const int d = board.grid.distance(nb, target_tile);
+            if (d >= min_range && d <= eff_max) return true;
+            vis[static_cast<std::size_t>(nb)] = 1;
+            q.push_back(nb);
+        }
+    }
+    return false;
+}
+
+bool sea_sources_can_reach_any(const CombatSnapshot& board, const SeaTopology& topo,
+                               const std::vector<int>& src_sea_tiles, const std::vector<int>& dst_sea_tiles) {
+    if (src_sea_tiles.empty() || dst_sea_tiles.empty() || topo.comp.size() < board.tiles.size()) return false;
+    const int n_tiles = board.grid.tile_count();
+    if (!topo.has_asymmetric) {
+        for (int s : src_sea_tiles) {
+            if (s < 0 || s >= n_tiles) continue;
+            const int sc = topo.comp[static_cast<std::size_t>(s)];
+            if (sc < 0) continue;
+            for (int d : dst_sea_tiles) {
+                if (d >= 0 && d < n_tiles && topo.comp[static_cast<std::size_t>(d)] == sc) return true;
+            }
+        }
+        return false;
+    }
+    std::vector<std::uint8_t> target_mark(board.tiles.size(), 0);
+    for (int d : dst_sea_tiles) {
+        if (d >= 0 && d < n_tiles && topo.comp[static_cast<std::size_t>(d)] >= 0) {
+            target_mark[static_cast<std::size_t>(d)] = 1;
+        }
+    }
+    std::vector<std::uint8_t> vis(board.tiles.size(), 0);
+    std::vector<int> q;
+    q.reserve(src_sea_tiles.size() + 64);
+    for (int s : src_sea_tiles) {
+        if (s < 0 || s >= n_tiles || topo.comp[static_cast<std::size_t>(s)] < 0) continue;
+        if (target_mark[static_cast<std::size_t>(s)]) return true;
+        if (!vis[static_cast<std::size_t>(s)]) {
+            vis[static_cast<std::size_t>(s)] = 1;
+            q.push_back(s);
+        }
+    }
+    for (std::size_t head = 0; head < q.size(); ++head) {
+        const int cur = q[head];
+        const auto nbrs = board.grid.neighbors(cur);
+        for (int dir = 0; dir < 6; ++dir) {
+            const int nb = nbrs[static_cast<std::size_t>(dir)];
+            if (nb < 0 || vis[static_cast<std::size_t>(nb)]) continue;
+            const auto& ncell = board.tiles[static_cast<std::size_t>(nb)];
+            if (!ncell.active || ncell.terrain_id != 1) continue;
+            const int opp = (dir + 3) % 6;
+            if ((ncell.sea_blocked_edges & (1u << opp)) != 0) continue;
+            if (target_mark[static_cast<std::size_t>(nb)]) return true;
+            vis[static_cast<std::size_t>(nb)] = 1;
+            q.push_back(nb);
         }
     }
     return false;

@@ -22,7 +22,7 @@ void original(const char* path) {
     for (int index = 0; index < 144; ++index) {
         try {
             expect(input,"CASE");equal(read<int>(input),index,"Case sequence");const int round = read<int>(input);
-            auto before = state(input);BattleRandom random(before.random);
+            auto before = state(input);BattleRandom random(static_cast<std::int32_t>(before.random));
             expect(input,"QUERY");const auto income = country_income(before.position,defs,0);
             equal(income.money,read<int>(input),"Money income");equal(income.industry,read<int>(input),"Industry income");
             equal(income.food,read<int>(input),"Food income");equal(country_food_consumption(before.position,defs,0),read<int>(input),"Consumption");

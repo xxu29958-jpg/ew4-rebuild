@@ -57,9 +57,9 @@ next
 frame third 7448 6806
 next
 frame innsbruck 7448 6806
-frame opponent 7664 6806
-attack 7448 7664
-frame counter 7664 6806
+frame opponent 7231 6806
+attack 7448 7231
+frame counter 7231 6806
 """, start)
     reserve = scene("reserve", """
 move 6797 7014
@@ -68,11 +68,11 @@ move 7014 7016
 frame reserve 7238 6806
 move 7238 7020
 next
-move 7020 7019
-frame arrived 7019 6806
-frame vanguard 7018 6806
-attack 7019 7018
-frame cleared 7018 6806
+move 7020 7018
+frame arrived 7018 6806
+frame vanguard 7017 6806
+attack 7018 7017
+frame cleared 7017 6806
 """, start)
 
     core = opening["ulm"]["identity"]

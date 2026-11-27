@@ -1767,7 +1767,7 @@ int main(int argc, char **argv) {
                     tc.strength = cell.unit->strength;
                     tc.seen_round = std::max(1, base_game.battle.round - 1);
                     tc.category = static_cast<std::int8_t>(army.category);
-                    tc.movement = army.movement;
+                    tc.movement = static_cast<std::int8_t>(std::clamp(army.movement, 0, 127));
                     tc.transported = cell.unit->transported;
                     base_game.position.countries.at(country).observed_contacts[cell.unit->identity] = tc;
                     ++invis_contacts;
@@ -2166,7 +2166,7 @@ int main(int argc, char **argv) {
                     tc.strength = cell.unit->strength;
                     tc.seen_round = std::max(1, base.battle.round - 1);
                     tc.category = static_cast<std::int8_t>(army.category);
-                    tc.movement = army.movement;
+                    tc.movement = static_cast<std::int8_t>(std::clamp(army.movement, 0, 127));
                     tc.transported = cell.unit->transported;
                     base.position.countries.at(country).observed_contacts[cell.unit->identity] = tc;
                     ++invis_contacts;
