@@ -2263,30 +2263,38 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                            "Turn 2 movement 20->21->22 must match planner ETA 2 while preserving friendly unit at 21");
                 }
 
-                // (o) Wave 20 R1 capacity: High-mobility unit (movement=100 on 80x80) must match movement.cpp's
-                // 4000-node cap for both commander=false (direct_march guard) and commander=true (wavefront guard).
+                // (o) Wave 20-21 R1 capacity: High-mobility units (movement=100 and extreme movement=1,800,000,000 on
+                // 80x80) must match movement.cpp's 4000-node cap without int64 overflow across all modes & commanders.
                 {
-                    auto cdefs = defs;
-                    cdefs.armies[0].movement = 100;
-                    auto lg = make_grid_state(80, 80, {3240});
-                    lg.position.grid.wrap_east_west = false;
-                    place_unit(lg, 0, 3240, 0, 100, 0);
-                    lg.position.tiles[3240].unit->movement = 100;
-                    const std::vector<std::uint8_t> vis_big(lg.position.tiles.size(), 1);
                     BattleRandom br;
                     PlatformRandom pr;
-                    for (const bool with_cmd : {false, true}) {
-                        if (with_cmd) {
-                            lg.position.tiles[3240].unit->commander.emplace();
-                            lg.position.tiles[3240].unit->commander->definition_id = 1;
-                        } else {
-                            lg.position.tiles[3240].unit->commander.reset();
+                    for (const auto [mov_val, land_cost] :
+                         std::array<std::pair<int, int>, 2>{{{100, 2}, {1'800'000'000, 1}}}) {
+                        auto cdefs = defs;
+                        cdefs.armies[0].movement = mov_val;
+                        cdefs.terrain_movement[0] = land_cost;
+                        auto lg = make_grid_state(80, 80, {3240});
+                        lg.position.grid.wrap_east_west = false;
+                        for (auto& tile : lg.position.tiles) tile.movement_cost = land_cost;
+                        place_unit(lg, 0, 3240, 0, 100, 0);
+                        lg.position.tiles[3240].unit->movement = mov_val;
+                        const std::vector<std::uint8_t> vis_big(lg.position.tiles.size(), 1);
+                        for (const bool with_cmd : {false, true}) {
+                            if (with_cmd) {
+                                lg.position.tiles[3240].unit->commander.emplace();
+                                lg.position.tiles[3240].unit->commander->definition_id = 1;
+                            } else {
+                                lg.position.tiles[3240].unit->commander.reset();
+                            }
+                            theater_search::ReachabilityCache cap_cache(lg.position, cdefs, vis_big, 1);
+                            const auto exec = execute_movement(lg.position, cdefs, 0, 3240, 10, lg.battle, br, pr, true);
+                            expect(exec.status == MovementStatus::unreachable &&
+                                       cap_cache.route(3240, 10).turns == 99 &&
+                                       cap_cache.route_attack(3240, 10).turns == 99 &&
+                                       cap_cache.route_threat(3240, 10).turns == 99 &&
+                                       cap_cache.route_virtual(3240, 10, 0, ArmyCategory::infantry, mov_val, false).turns == 99,
+                                   "ReachabilityCache must agree with execute_movement 4000-node cap for high and extreme mobility");
                         }
-                        theater_search::ReachabilityCache cap_cache(lg.position, cdefs, vis_big, 1);
-                        const auto pred = cap_cache.route(3240, 10);
-                        const auto exec = execute_movement(lg.position, cdefs, 0, 3240, 10, lg.battle, br, pr, true);
-                        expect(exec.status == MovementStatus::unreachable && pred.turns == 99,
-                               "ReachabilityCache must agree with execute_movement 4000-node cap for high-mobility units");
                     }
                 }
             }

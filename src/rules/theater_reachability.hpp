@@ -241,8 +241,9 @@ class ReachabilityCache {
                 : ((s.cat == ArmyCategory::infantry || s.geography) ? s.inf_move_cost : min_land_cost_);
         if (min_possible_cost <= 0 || min_possible_cost > s.movement) return false;
         const int max_stride = s.movement / min_possible_cost;
-        // Hex ball 1 + 3*r*(r+1) < 4000 iff r <= 36; larger strides can hit query_movement's 4000-node cap.
-        if (static_cast<std::int64_t>(1) + 3LL * max_stride * (max_stride + 1) >= 4000) return false;
+        // Hex ball 1 + 3*r*(r+1) < 4000 iff r <= 36 (direct comparison avoids int64 overflow for extreme mobility).
+        constexpr int kMaxUnboundedHexRadius = 36;
+        if (max_stride > kMaxUnboundedHexRadius) return false;
 
         const std::size_t n_tiles = board_.tiles.size();
         thread_local std::vector<std::uint32_t> wf_vacant_settled;
@@ -658,8 +659,9 @@ class ReachabilityCache {
                                                          : min_land_cost_;
         if (cost <= 0 || cost > movement) return false;
         const int stride = movement / cost;
-        // Match movement.cpp::query_movement 4000-node capacity (hex ball 1 + 3*r*(r+1) < 4000 iff r <= 36).
-        if (static_cast<std::int64_t>(1) + 3LL * stride * (stride + 1) >= 4000) return false;
+        // Match movement.cpp::query_movement 4000-node capacity: 1 + 3*r*(r+1) < 4000 iff r <= 36 (overflow-free).
+        constexpr int kMaxUnboundedHexRadius = 36;
+        if (stride > kMaxUnboundedHexRadius) return false;
         const int steps = board_.grid.distance(source, target) - static_cast<int>(occupied);
         if (steps < 1 || steps > horizon * stride) return false;
         const MovementQuery query{owner, true, movement, visible_, MovementVisibilityMode::fog_mask_units};
