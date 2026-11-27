@@ -1817,6 +1817,7 @@ def compute_blunder_recovery_metrics(
     recovery_gain = u_enh - u_loc
     blunder_effective = damage_local > 1e-6
 
+    transient_witness: Optional[Dict[str, Any]] = None
     if blunder_effective:
         r_rec: Optional[float] = recovery_gain / damage_local
         transient_alignment = "common_round"
@@ -1826,12 +1827,27 @@ def compute_blunder_recovery_metrics(
             c_pbr = clean.get("power_by_round") or {}
             l_pbr = b_loc.get("power_by_round") or {}
             shared_rounds = sorted(set(c_pbr.keys()) & set(l_pbr.keys()))
-            max_gap = max((c_pbr[r] - l_pbr[r] for r in shared_rounds), default=0.0)
+            best_round = max(shared_rounds, key=lambda r: (c_pbr[r] - l_pbr[r], -r)) if shared_rounds else None
+            max_gap = (c_pbr[best_round] - l_pbr[best_round]) if best_round is not None else 0.0
             r_rec = (recovery_gain / max_gap) if max_gap > 1e-6 else None
             transient_alignment = "common_round"
+            transient_witness = {
+                "clean_power_by_round": {str(r): c_pbr[r] for r in sorted(c_pbr.keys())},
+                "blunder_local_power_by_round": {str(r): l_pbr[r] for r in sorted(l_pbr.keys())},
+                "shared_rounds": shared_rounds,
+                "max_gap_round": best_round if max_gap > 1e-6 else None,
+                "transient_gap": max_gap if max_gap > 1e-6 else None,
+            }
         elif not (clean.get("power_curve") and b_loc.get("power_curve")):
             r_rec = None
             transient_alignment = "common_round"
+            transient_witness = {
+                "clean_power_by_round": {},
+                "blunder_local_power_by_round": {},
+                "shared_rounds": [],
+                "max_gap_round": None,
+                "transient_gap": None,
+            }
         else:
             r_rec = None
             transient_alignment = "missing_round_identity"
@@ -1865,6 +1881,8 @@ def compute_blunder_recovery_metrics(
         "recovery_elasticity": r_rec,
         "trough_recovery_enhanced": trough_recovery,
     }
+    if transient_witness is not None:
+        out_br.update(transient_witness)
     if "folder" in clean and "folder" in b_loc and "folder" in b_enh:
         out_br["clean_folder"] = clean["folder"]
         out_br["blunder_local_folder"] = b_loc["folder"]
@@ -2390,6 +2408,8 @@ def run_self_test() -> int:
             seat=0,
         )
         assert abs(br_offset["recovery_elasticity"] - (448.05 / 106.45)) < 1e-12, br_offset
+        assert br_offset["shared_rounds"] == [8, 11] and br_offset["max_gap_round"] == 8, br_offset
+        assert abs(br_offset["transient_gap"] - 106.45) < 1e-12 and "8" in br_offset["clean_power_by_round"], br_offset
         obs_diff = compute_observatory_diff([pingpong_dir], [decisive_dir], seat=0)
         assert obs_diff["mode"] == "non_blocking_distribution_telemetry"
         assert obs_diff["metric_distributions"]["decisive_breakthrough_rate"]["delta_mean"] > 0.8
