@@ -23,6 +23,7 @@ import csv
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import statistics
@@ -1330,27 +1331,40 @@ def compute_skill_trace(
     seat: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Dim 1 — Ludii Skill Trace across ordered capability tiers on matched seeds."""
-    normalized_tiers: List[Tuple[int, str, Sequence[Any]]] = []
+    normalized_tiers: List[Tuple[int, str, Sequence[Any], Optional[int]]] = []
     for entry in tier_runs:
         if isinstance(entry, dict):
+            t_seat = entry.get("seat", seat) if ("seat" in entry and entry["seat"] is not None) else seat
             normalized_tiers.append(
-                (int(entry["tier_idx"]), str(entry["tier_name"]), entry["case_dirs"])
+                (int(entry["tier_idx"]), str(entry["tier_name"]), entry["case_dirs"], t_seat)
             )
         else:
             t_idx, t_name, c_dirs = entry
-            normalized_tiers.append((int(t_idx), str(t_name), c_dirs))
+            normalized_tiers.append((int(t_idx), str(t_name), c_dirs, seat))
     normalized_tiers.sort(key=lambda item: item[0])
     if len(normalized_tiers) < 2:
         raise ValueError("compute_skill_trace requires at least 2 ordered tiers")
+    if len({item[0] for item in normalized_tiers}) != len(normalized_tiers):
+        raise ValueError("Duplicate tier_idx in skill_trace")
 
     tier_summaries: List[Dict[str, Any]] = []
     scores_by_tier_key: Dict[int, Dict[Tuple[int, str], float]] = {}
     all_tier_x: List[float] = []
     all_scores_y: List[float] = []
     key_scores: Dict[Tuple[int, str], List[Tuple[int, float]]] = defaultdict(list)
+    seen_folders_across_tiers: set[str] = set()
 
-    for tier_idx, tier_name, case_dirs in normalized_tiers:
-        recs = [_extract_campaign_record(c, seat=seat) for c in case_dirs]
+    for tier_idx, tier_name, case_dirs, tier_seat in normalized_tiers:
+        for c in case_dirs:
+            if isinstance(c, (Path, str)):
+                norm_f = os.path.normcase(os.path.abspath(str(c)))
+                if norm_f in seen_folders_across_tiers:
+                    raise ValueError(f"Duplicate campaign folder {c} across skill_trace tiers")
+                seen_folders_across_tiers.add(norm_f)
+        recs = [_extract_campaign_record(c, seat=tier_seat) for c in case_dirs]
+        bad_id = next((r["_identity_mismatch"] for r in recs if r.get("_identity_mismatch")), None)
+        if bad_id is not None:
+            raise ValueError(str(bad_id))
         scores = [r["score"] for r in recs]
         per_key: Dict[Tuple[int, str], float] = {}
         for r in recs:
@@ -1464,6 +1478,17 @@ def compute_replayability_metrics(
     dirs = [Path(d) for d in seed_case_dirs]
     if len(dirs) < 2:
         raise ValueError("compute_replayability_metrics requires at least 2 seed run directories")
+    norm_dirs = [os.path.normcase(os.path.abspath(str(d))) for d in dirs]
+    if len(norm_dirs) != len(set(norm_dirs)):
+        raise ValueError("Duplicate seed run directory in replayability cohort")
+    seen_exp_seeds: set[Tuple[Optional[int], str]] = set()
+    for d in dirs:
+        fid = _folder_campaign_identity(d)
+        if fid.get("exp_seed") is not None:
+            ek = (fid.get("exp_seat"), str(fid["exp_seed"]).strip())
+            if ek in seen_exp_seeds:
+                raise ValueError(f"Duplicate campaign seed {ek[1]} in replayability cohort")
+            seen_exp_seeds.add(ek)
 
     if seat is None:
         exp_path = dirs[0] / "experiment.tsv"
@@ -1994,26 +2019,48 @@ def run_batch_metrics(spec: Dict[str, Any]) -> Dict[str, Any]:
         ag_path = ag_cfg["tsv"] if isinstance(ag_cfg, dict) else ag_cfg
         out["agency"] = compute_agency_metrics(ag_path)
 
-    if "blunder_recovery" in spec and spec["blunder_recovery"]:
-        br_cfg = spec["blunder_recovery"]
-        triplets = br_cfg if isinstance(br_cfg, list) else [br_cfg]
+    br_spec_key = "blunder_recovery" if ("blunder_recovery" in spec and spec["blunder_recovery"]) else (
+        "triplets" if ("triplets" in spec and spec["triplets"]) else None
+    )
+    if br_spec_key is not None:
+        br_cfg = spec[br_spec_key]
+        if isinstance(br_cfg, dict) and "triplets" in br_cfg:
+            br_default_seat = br_cfg.get("seat", default_seat)
+            triplets = br_cfg["triplets"]
+        else:
+            br_default_seat = default_seat
+            triplets = br_cfg if isinstance(br_cfg, list) else [br_cfg]
         br_results = [
             compute_blunder_recovery_metrics(
                 t["clean_dir"],
                 t["blunder_local_dir"],
                 t["blunder_enhanced_dir"],
-                seat=t.get("seat", default_seat),
+                seat=t["seat"] if (isinstance(t, dict) and "seat" in t and t["seat"] is not None) else br_default_seat,
                 expected_seed=t.get("seed") if isinstance(t, dict) else None,
             )
             for t in triplets
         ]
+        seen_br_campaigns: set[Tuple[int, str]] = set()
+        seen_br_folders: set[str] = set()
+        has_duplicate_campaign = False
+        for r in br_results:
+            ck = (int(r["seat"]), str(r["seed"]).strip())
+            if ck in seen_br_campaigns:
+                has_duplicate_campaign = True
+            seen_br_campaigns.add(ck)
+            for fk in ("clean_folder", "blunder_local_folder", "blunder_enhanced_folder"):
+                if isinstance(r.get(fk), str) and r[fk].strip():
+                    nf = os.path.normcase(os.path.abspath(r[fk]))
+                    if nf in seen_br_folders:
+                        has_duplicate_campaign = True
+                    seen_br_folders.add(nf)
         has_invalid_triplet = any(r.get("triplet_valid") is False for r in br_results)
         has_missing_id = any(r.get("transient_alignment") == "missing_round_identity" for r in br_results)
         valid_r = [r["recovery_elasticity"] for r in br_results if r["recovery_elasticity"] is not None]
-        if has_invalid_triplet:
+        if has_invalid_triplet or has_duplicate_campaign:
             out["blunder_recovery"] = {
                 "precision_mode": "float64_unrounded",
-                "transient_alignment": "mismatched_campaign_identity",
+                "transient_alignment": "mismatched_campaign_identity" if has_invalid_triplet else "duplicate_campaign_identity",
                 "triplet_valid": False,
                 "n_cases": len(br_results),
                 "mean_recovery_elasticity": None,
@@ -2031,13 +2078,18 @@ def run_batch_metrics(spec: Dict[str, Any]) -> Dict[str, Any]:
             }
 
     if "experience_runs" in spec and spec["experience_runs"]:
-        out["experience_runs"] = [
-            experience_metrics(
-                item["dir"] if isinstance(item, dict) else item,
-                seat=item.get("seat", default_seat) if isinstance(item, dict) else default_seat,
-            )
-            for item in spec["experience_runs"]
-        ]
+        exp_items: List[Dict[str, Any]] = []
+        seen_exp_runs: set[Tuple[str, int]] = set()
+        for item in spec["experience_runs"]:
+            d_p = item["dir"] if isinstance(item, dict) else item
+            s_p = (item["seat"] if ("seat" in item and item["seat"] is not None) else default_seat) if isinstance(item, dict) else default_seat
+            res_m = experience_metrics(d_p, seat=s_p)
+            rk = (os.path.normcase(os.path.abspath(str(d_p))), int(res_m["seat"]))
+            if rk in seen_exp_runs:
+                raise ValueError(f"Duplicate (observation_dir, seat) {rk} in experience_runs")
+            seen_exp_runs.add(rk)
+            exp_items.append(res_m)
+        out["experience_runs"] = exp_items
 
     return out
 
@@ -2509,6 +2561,25 @@ def run_self_test() -> int:
             expected_seed=1815,
         )
         assert br_cross_seed.get("triplet_valid") is False and br_cross_seed["recovery_elasticity"] is None, br_cross_seed
+        br_dup_batch = run_batch_metrics({
+            "seat": 0,
+            "blunder_recovery": [
+                {
+                    "seed": 1805,
+                    "clean_dir": {"seat": 0, "seed": "1805", "score": 1000.0, "final_cities": 30},
+                    "blunder_local_dir": {"seat": 0, "seed": "1805", "score": 400.0, "final_cities": 18},
+                    "blunder_enhanced_dir": {"seat": 0, "seed": "1805", "score": 820.0, "final_cities": 27},
+                },
+                {
+                    "seed": 1805,
+                    "clean_dir": {"seat": 0, "seed": "1805", "score": 1000.0, "final_cities": 30},
+                    "blunder_local_dir": {"seat": 0, "seed": "1805", "score": 400.0, "final_cities": 18},
+                    "blunder_enhanced_dir": {"seat": 0, "seed": "1805", "score": 820.0, "final_cities": 27},
+                },
+            ],
+        })["blunder_recovery"]
+        assert br_dup_batch.get("triplet_valid") is False and br_dup_batch["transient_alignment"] == "duplicate_campaign_identity", br_dup_batch
+        assert br_dup_batch["mean_recovery_elasticity"] is None, br_dup_batch
         obs_diff = compute_observatory_diff([pingpong_dir], [decisive_dir], seat=0)
         assert obs_diff["mode"] == "non_blocking_distribution_telemetry"
         assert obs_diff["metric_distributions"]["decisive_breakthrough_rate"]["delta_mean"] > 0.8
