@@ -571,7 +571,7 @@ def _compute_narrative_metrics(
                         linked = True
             if linked:
                 linked_honors += 1
-        causal_arc_continuity = round(linked_honors / len(honors_rows), 4)
+        causal_arc_continuity = linked_honors / len(honors_rows)
 
     # Diplomatic consequence rate within 5 rounds
     diplomatic_consequence_rate: Optional[float] = None
@@ -624,7 +624,7 @@ def _compute_narrative_metrics(
                         break
             if shifted:
                 consequential += 1
-        diplomatic_consequence_rate = round(consequential / len(dip_rows), 4)
+        diplomatic_consequence_rate = consequential / len(dip_rows)
 
     # Veteran regiment lineages from unit-lineage.tsv
     veteran_regiment_lineages = 0
@@ -800,15 +800,15 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         tactical_class_counts = {c: int(tactical_counts.get(c, 0)) for c in TACTICAL_CLASSES}
         seat_tclass_counts = {c: int(seat_tactical_counts.get(c, 0)) for c in TACTICAL_CLASSES}
         k_classes = len(TACTICAL_CLASSES)
-        w_rate = round(withdraw_adverse / withdraw_total, 4) if withdraw_total > 0 else None
-        s_rate = round(siege_fortified / siege_total, 4) if siege_total > 0 else None
-        e_rate = round(encirc_exposed / encirc_total, 4) if encirc_total > 0 else None
+        w_rate = (withdraw_adverse / withdraw_total) if withdraw_total > 0 else None
+        s_rate = (siege_fortified / siege_total) if siege_total > 0 else None
+        e_rate = (encirc_exposed / encirc_total) if encirc_total > 0 else None
         valid_app = [r for r in (w_rate, s_rate, e_rate) if r is not None]
         tactical_appropriateness: Dict[str, Optional[float]] = {
             "withdrawal_adverse_rate": w_rate,
             "siege_fortified_rate": s_rate,
             "encirclement_exposed_rate": e_rate,
-            "overall_appropriateness": round(sum(valid_app) / len(valid_app), 4) if valid_app else None,
+            "overall_appropriateness": (sum(valid_app) / len(valid_app)) if valid_app else None,
         }
     else:
         tactical_schema = "legacy"
@@ -823,16 +823,16 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         }
 
     tot_tac = sum(tactical_class_counts.values())
-    tactical_entropy = round(normalized_shannon_entropy(tactical_class_counts, k_classes), 4)
+    tactical_entropy = normalized_shannon_entropy(tactical_class_counts, k_classes)
     dead_tactic_rate = (
-        round(sum(1 for v in tactical_class_counts.values() if (v / tot_tac) < 0.01) / k_classes, 4)
+        sum(1 for v in tactical_class_counts.values() if (v / tot_tac) < 0.01) / k_classes
         if tot_tac > 0
         else 1.0
     )
     tot_seat_tac = sum(seat_tclass_counts.values())
-    seat_tactical_entropy = round(normalized_shannon_entropy(seat_tclass_counts, k_classes), 4)
+    seat_tactical_entropy = normalized_shannon_entropy(seat_tclass_counts, k_classes)
     seat_dead_tactic_rate = (
-        round(sum(1 for v in seat_tclass_counts.values() if (v / tot_seat_tac) < 0.01) / k_classes, 4)
+        sum(1 for v in seat_tclass_counts.values() if (v / tot_seat_tac) < 0.01) / k_classes
         if tot_seat_tac > 0
         else 1.0
     )
@@ -898,15 +898,15 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         delta_winner.append((pw - rival_w) / denom_w if denom_w > 1e-9 else 0.0)
 
     n_played = max(1, len(played_rounds))
-    lead_changes_per_30r = round(_count_sign_flips(delta_focal, 0.01) * (30.0 / n_played), 4)
-    global_lead_changes_per_30r = round(_count_sign_flips(delta_winner, 0.01) * (30.0 / n_played), 4)
+    lead_changes_per_30r = _count_sign_flips(delta_focal, 0.01) * (30.0 / n_played)
+    global_lead_changes_per_30r = _count_sign_flips(delta_winner, 0.01) * (30.0 / n_played)
 
     deficit_rounds = [-d for d in delta_winner if d < -1e-9]
-    ludii_drama = round(sum(math.sqrt(x) for x in deficit_rounds) / len(deficit_rounds), 4) if deficit_rounds else 0.0
-    max_comeback_deficit = round(max(deficit_rounds), 4) if deficit_rounds else 0.0
+    ludii_drama = (sum(math.sqrt(x) for x in deficit_rounds) / len(deficit_rounds)) if deficit_rounds else 0.0
+    max_comeback_deficit = max(deficit_rounds) if deficit_rounds else 0.0
 
     focal_diffs = [b - a for a, b in zip(delta_focal, delta_focal[1:])]
-    swing_volatility = round(statistics.stdev(focal_diffs), 4) if len(focal_diffs) >= 2 else 0.0
+    swing_volatility = statistics.stdev(focal_diffs) if len(focal_diffs) >= 2 else 0.0
 
     combat_intensity_series: List[float] = []
     city_transfer_series: List[float] = []
@@ -922,9 +922,9 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
             city_transfer_series[i] + city_transfer_series[i + 1]
             for i in range(len(city_transfer_series) - 1)
         ]
-        surge_territorial_coupling = round(pearson_r(combat_intensity_series[:-1], transfers_2r), 4)
+        surge_territorial_coupling = pearson_r(combat_intensity_series[:-1], transfers_2r)
     elif len(city_transfer_series) >= 2:
-        surge_territorial_coupling = round(pearson_r(combat_intensity_series, city_transfer_series), 4)
+        surge_territorial_coupling = pearson_r(combat_intensity_series, city_transfer_series)
     else:
         surge_territorial_coupling = 0.0
 
@@ -942,7 +942,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         alive_seat_rounds.append(rnd)
         if active_by_seat_round.get((seat, rnd), 0) == 0 and int(snap["mission"]) not in (1, 2):
             idle_non_prep += 1
-    idle_non_prep_ratio = round(idle_non_prep / max(1, len(alive_seat_rounds)), 4)
+    idle_non_prep_ratio = idle_non_prep / max(1, len(alive_seat_rounds))
 
     all_surviving_cr = 0
     all_idle_cr = 0
@@ -956,7 +956,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         all_surviving_cr += 1
         if active_by_seat_round.get((c_seat, rnd), 0) == 0 and int(snap["mission"]) not in (1, 2):
             all_idle_cr += 1
-    all_belligerent_idle_ratio = round(all_idle_cr / max(1, all_surviving_cr), 4)
+    all_belligerent_idle_ratio = all_idle_cr / max(1, all_surviving_cr)
 
     early_rounds = sum(1 for r in played_rounds if 1 <= r <= 10)
     mid_rounds = sum(1 for r in played_rounds if 11 <= r <= 25)
@@ -982,17 +982,17 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     mid_rate = mid_x / mid_rounds if mid_rounds > 0 else 0.0
     late_rate = late_x / late_rounds if late_rounds > 0 else 0.0
     early_mid_late_transfer_rates = {
-        "early_r1_10": round(early_rate, 4),
-        "mid_r11_25": round(mid_rate, 4),
-        "late_r26_plus": round(late_rate, 4),
+        "early_r1_10": early_rate,
+        "mid_r11_25": mid_rate,
+        "late_r26_plus": late_rate,
     }
     late_choke_ratio: Optional[float] = (
-        round(late_rate / max(0.05, early_rate), 4) if late_rounds > 0 else None
+        (late_rate / max(0.05, early_rate)) if late_rounds > 0 else None
     )
     total_city_transfers = len(city_events)
     unique_cities_changed = sum(1 for owners in full_city_control.values() if owners[0] != owners[-1])
     decisive_breakthrough_rate = (
-        round(unique_cities_changed / max(1, total_city_transfers), 4)
+        (unique_cities_changed / max(1, total_city_transfers))
         if total_city_transfers > 0
         else 0.0
     )
@@ -1023,35 +1023,35 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
                 sum_player_u = sum(_safe_int(r.get("player_sector_units"), 0) for r in played_t)
                 sum_del_u = sum(_safe_int(r.get("delegated_units"), 0) for r in played_t)
                 delegation_offload_ratio = (
-                    round(sum_del_u / max(1, sum_player_u + sum_del_u), 4)
+                    (sum_del_u / max(1, sum_player_u + sum_del_u))
                     if (sum_player_u + sum_del_u) > 0
                     else 0.0
                 )
                 delegation_source = "theater_metrics"
             else:
                 delegation_offload_ratio = (
-                    round(seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds), 4)
+                    (seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds))
                     if (human_total_cmds + seat_delegated_cmds) > 0
                     else 0.0
                 )
         else:
             delegation_offload_ratio = (
-                round(seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds), 4)
+                (seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds))
                 if (human_total_cmds + seat_delegated_cmds) > 0
                 else 0.0
             )
     else:
         delegation_offload_ratio = (
-            round(seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds), 4)
+            (seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds))
             if (human_total_cmds + seat_delegated_cmds) > 0
             else 0.0
         )
 
     apt_series = [human_cmds_by_round.get(rnd, 0) for rnd in alive_seat_rounds]
-    human_apt_median = round(float(statistics.median(apt_series)), 4) if apt_series else 0.0
-    human_apt_p95 = round(float(_percentile(apt_series, 95)), 4) if apt_series else 0.0
+    human_apt_median = float(statistics.median(apt_series)) if apt_series else 0.0
+    human_apt_p95 = float(_percentile(apt_series, 95)) if apt_series else 0.0
     high_leverage_decision_ratio = (
-        round(human_high_leverage_cmds / max(1, human_total_cmds), 4)
+        (human_high_leverage_cmds / max(1, human_total_cmds))
         if human_total_cmds > 0
         else 0.0
     )
@@ -1065,6 +1065,8 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     final = seat_rows[-1]
 
     return {
+        "precision_mode": "float64_unrounded",
+        "observation_dir": str(folder),
         # --- Preserved original keys (100% backward compatible) ---
         "scenario": scenario,
         "seat": seat,
@@ -1141,6 +1143,17 @@ def _extract_campaign_record(
     if isinstance(case_input, dict):
         s_id = int(case_input.get("seat", seat if seat is not None else 0))
         seed = str(case_input.get("seed", "unknown"))
+        pbr_raw = case_input.get("power_by_round")
+        power_curve = [float(x) for x in case_input.get("power_curve", [])]
+        if isinstance(pbr_raw, dict):
+            power_by_round = {int(k): float(v) for k, v in pbr_raw.items()}
+        elif (
+            isinstance(case_input.get("rounds"), list)
+            and len(case_input["rounds"]) == len(power_curve)
+        ):
+            power_by_round = {int(r): float(v) for r, v in zip(case_input["rounds"], power_curve)}
+        else:
+            power_by_round = {idx + 1: float(v) for idx, v in enumerate(power_curve)}
         if "score" in case_input and case_input["score"] is not None:
             score = float(case_input["score"])
             init_c = _safe_int(case_input.get("initial_cities"), 0)
@@ -1149,7 +1162,6 @@ def _extract_campaign_record(
             fin_str = _safe_int(case_input.get("final_strength"), init_str)
             won = case_input.get("player_won")
             defeated = bool(case_input.get("defeated", False))
-            power_curve = [float(x) for x in case_input.get("power_curve", [])]
             return {
                 "seat": s_id,
                 "seed": seed,
@@ -1161,6 +1173,7 @@ def _extract_campaign_record(
                 "player_won": won,
                 "survived": not defeated and (fin_c > 0 or fin_str > 0),
                 "power_curve": power_curve,
+                "power_by_round": power_by_round,
             }
         init_c = _safe_int(case_input.get("initial_cities"), 0)
         fin_c = _safe_int(case_input.get("final_cities"), init_c)
@@ -1180,14 +1193,15 @@ def _extract_campaign_record(
         return {
             "seat": s_id,
             "seed": seed,
-            "score": round(score, 4),
+            "score": score,
             "initial_cities": init_c,
             "final_cities": fin_c,
             "initial_strength": init_str,
             "final_strength": fin_str,
             "player_won": won,
             "survived": not defeated and (fin_c > 0 or fin_str > 0),
-            "power_curve": [float(x) for x in case_input.get("power_curve", [])],
+            "power_curve": power_curve,
+            "power_by_round": power_by_round,
         }
 
     folder = Path(case_input)
@@ -1224,12 +1238,14 @@ def _extract_campaign_record(
         + 0.05 * (fin_gold + fin_ind)
         + outcome_bonus
     )
-    power_curve = [_power_index(int(r["cities"]), int(r["strength"])) for r in seat_rows]
+    power_by_round = {int(r["round"]): _power_index(int(r["cities"]), int(r["strength"])) for r in seat_rows}
+    ordered_rounds = sorted(power_by_round.keys())
+    power_curve = [power_by_round[r] for r in ordered_rounds]
     return {
         "seat": s_id,
         "seed": seed,
         "folder": str(folder),
-        "score": round(score, 4),
+        "score": score,
         "initial_cities": init_c,
         "final_cities": fin_c,
         "initial_strength": init_str,
@@ -1237,6 +1253,7 @@ def _extract_campaign_record(
         "player_won": won,
         "survived": not defeated,
         "power_curve": power_curve,
+        "power_by_round": power_by_round,
     }
 
 
@@ -1279,12 +1296,12 @@ def compute_skill_trace(
             "tier_idx": tier_idx,
             "tier_name": tier_name,
             "n_runs": len(recs),
-            "mean_score": round(statistics.mean(scores), 4) if scores else 0.0,
-            "median_score": round(statistics.median(scores), 4) if scores else 0.0,
-            "std_score": round(statistics.stdev(scores), 4) if len(scores) >= 2 else 0.0,
-            "mean_final_cities": round(statistics.mean(r["final_cities"] for r in recs), 3) if recs else 0.0,
-            "win_rate": round(sum(1 for r in recs if r["player_won"] is True) / max(1, len(recs)), 4),
-            "survival_rate": round(sum(1 for r in recs if r["survived"]) / max(1, len(recs)), 4),
+            "mean_score": statistics.mean(scores) if scores else 0.0,
+            "median_score": statistics.median(scores) if scores else 0.0,
+            "std_score": statistics.stdev(scores) if len(scores) >= 2 else 0.0,
+            "mean_final_cities": statistics.mean(r["final_cities"] for r in recs) if recs else 0.0,
+            "win_rate": sum(1 for r in recs if r["player_won"] is True) / max(1, len(recs)),
+            "survival_rate": sum(1 for r in recs if r["survived"]) / max(1, len(recs)),
             "scores_by_seed": {f"{k[0]}:{k[1]}": v for k, v in sorted(per_key.items())},
         })
 
@@ -1300,11 +1317,11 @@ def compute_skill_trace(
 
     tier_xs = [float(t["tier_idx"]) for t in tier_summaries]
     tier_means = [float(t["mean_score"]) for t in tier_summaries]
-    ols_beta = round(ols_slope(all_tier_x, all_scores_y), 4)
-    tier_mean_ols_beta = round(ols_slope(tier_xs, tier_means), 4)
-    rho_raw = round(spearman_rho(all_tier_x, all_scores_y), 4)
-    rho_matched = round(spearman_rho(centered_x, centered_y), 4) if len(centered_x) >= 2 else rho_raw
-    rho_tier_means = round(spearman_rho(tier_xs, tier_means), 4)
+    ols_beta = ols_slope(all_tier_x, all_scores_y)
+    tier_mean_ols_beta = ols_slope(tier_xs, tier_means)
+    rho_raw = spearman_rho(all_tier_x, all_scores_y)
+    rho_matched = spearman_rho(centered_x, centered_y) if len(centered_x) >= 2 else rho_raw
+    rho_tier_means = spearman_rho(tier_xs, tier_means)
     monotonic_tier_means = all(a < b for a, b in zip(tier_means, tier_means[1:]))
 
     def _compare_pair(idx_lo: int, name_lo: str, idx_hi: int, name_hi: str) -> Dict[str, Any]:
@@ -1328,14 +1345,14 @@ def compute_skill_trace(
             "wins": wins,
             "losses": losses,
             "ties": ties,
-            "win_rate": round(win_rate, 4),
-            "strict_win_rate": round(strict_wr, 4),
-            "mean_delta": round(statistics.mean(diffs), 4) if diffs else 0.0,
-            "median_delta": round(statistics.median(diffs), 4) if diffs else 0.0,
-            "sign_test_p_two_sided": round(sign_p2, 6),
-            "sign_test_p_one_sided": round(sign_p1, 6),
-            "wilcoxon_p_two_sided": round(wilc_p2, 6),
-            "wilcoxon_p_one_sided": round(wilc_p1, 6),
+            "win_rate": win_rate,
+            "strict_win_rate": strict_wr,
+            "mean_delta": statistics.mean(diffs) if diffs else 0.0,
+            "median_delta": statistics.median(diffs) if diffs else 0.0,
+            "sign_test_p_two_sided": sign_p2,
+            "sign_test_p_one_sided": sign_p1,
+            "wilcoxon_p_two_sided": wilc_p2,
+            "wilcoxon_p_one_sided": wilc_p1,
         }
 
     adjacent_comparisons = [
@@ -1355,6 +1372,7 @@ def compute_skill_trace(
     )
 
     return {
+        "precision_mode": "float64_unrounded",
         "n_tiers": len(tier_summaries),
         "tiers": tier_summaries,
         "ols_slope_beta": ols_beta,
@@ -1487,7 +1505,7 @@ def compute_replayability_metrics(
             for i in range(len(items))
             for j in range(i + 1, len(items))
         ]
-        return round(sum(vals) / len(vals), 4) if vals else 0.0
+        return (sum(vals) / len(vals)) if vals else 0.0
 
     focal_city_j = _mean_pairwise(focal_captured_sets, jaccard_distance)
     global_city_j = _mean_pairwise(global_captured_sets, jaccard_distance)
@@ -1517,11 +1535,11 @@ def compute_replayability_metrics(
         tgt_h = [shannon_entropy_bits(c) for c in tgt_by_round_seat[ep].values() if sum(c.values()) > 0]
         entropy_curve[f"R{ep}"] = {
             "seeds_reaching_round": sum(1 for mr in run_max_rounds if mr >= ep),
-            "mean_doctrine_entropy_bits": round(statistics.mean(doc_h), 3) if doc_h else None,
+            "mean_doctrine_entropy_bits": statistics.mean(doc_h) if doc_h else None,
             "diverse_doctrine_nations": sum(1 for h in doc_h if h > 0.0) if doc_h else 0,
-            "mean_focus_sector_entropy_bits": round(statistics.mean(sec_h), 3) if sec_h else 0.0,
+            "mean_focus_sector_entropy_bits": statistics.mean(sec_h) if sec_h else 0.0,
             "diverse_focus_sector_nations": sum(1 for h in sec_h if h > 0.0),
-            "mean_target_entropy_bits": round(statistics.mean(tgt_h), 3) if tgt_h else 0.0,
+            "mean_target_entropy_bits": statistics.mean(tgt_h) if tgt_h else 0.0,
             "diverse_target_nations": sum(1 for h in tgt_h if h > 0.0),
         }
 
@@ -1530,9 +1548,11 @@ def compute_replayability_metrics(
         h_first = entropy_curve[f"R{checkpoints[0]}"]["mean_doctrine_entropy_bits"]
         h_last = entropy_curve[f"R{checkpoints[-1]}"]["mean_doctrine_entropy_bits"]
         if h_first is not None and h_last is not None and h_first > 1e-9:
-            retention_ratio = round(h_last / h_first, 4)
+            retention_ratio = h_last / h_first
 
     return {
+        "precision_mode": "float64_unrounded",
+        "case_dirs": [str(d) for d in dirs],
         "n_seeds": len(dirs),
         "seat": seat,
         "focal_captured_city_jaccard_distance": focal_city_j,
@@ -1579,7 +1599,9 @@ def compute_agency_metrics(
     counterfactual_tsv: Union[Path, str, Sequence[Dict[str, Any]]],
 ) -> Dict[str, Any]:
     """Dim 5 — Sid Meier Interesting Decisions: Causal Downstream Divergence & 4-Axis Pareto Non-Dominance."""
+    source_tsv: Optional[str] = None
     if isinstance(counterfactual_tsv, (Path, str)):
+        source_tsv = str(counterfactual_tsv)
         rows = list(records(Path(counterfactual_tsv)))
     else:
         rows = list(counterfactual_tsv)
@@ -1717,35 +1739,39 @@ def compute_agency_metrics(
         decision_reports.append({
             "decision_id": gid,
             "n_options": n_opt,
-            "cdd_city": round(cdd_city, 4),
-            "cdd_front": round(cdd_front, 4),
-            "cdd_str": round(cdd_str, 4),
-            "cdd_econ": round(cdd_econ, 4),
-            "cdd_composite": round(cdd_comp, 4),
+            "cdd_city": cdd_city,
+            "cdd_front": cdd_front,
+            "cdd_str": cdd_str,
+            "cdd_econ": cdd_econ,
+            "cdd_composite": cdd_comp,
             "pareto_non_dominated_count": len(non_dominated),
             "pareto_non_dominated_options": non_dominated,
             "dominated_options": dominated_by,
-            "pareto_non_dominance_ratio": round(pareto_ratio, 4),
+            "pareto_non_dominance_ratio": pareto_ratio,
             "has_no_brainer": has_no_brainer,
-            "mean_opportunity_cost": round(mean_opp_cost, 4),
+            "mean_opportunity_cost": mean_opp_cost,
         })
 
     if not decision_reports:
         raise ValueError("No counterfactual decision group had >= 2 options")
 
     n_dec = len(decision_reports)
-    return {
+    out_ag: Dict[str, Any] = {
+        "precision_mode": "float64_unrounded",
         "decisions_evaluated": n_dec,
-        "cdd_city": round(sum(d["cdd_city"] for d in decision_reports) / n_dec, 4),
-        "cdd_front": round(sum(d["cdd_front"] for d in decision_reports) / n_dec, 4),
-        "cdd_str": round(sum(d["cdd_str"] for d in decision_reports) / n_dec, 4),
-        "cdd_econ": round(sum(d["cdd_econ"] for d in decision_reports) / n_dec, 4),
-        "cdd_composite": round(sum(d["cdd_composite"] for d in decision_reports) / n_dec, 4),
-        "pareto_non_dominance_ratio": round(sum(d["pareto_non_dominance_ratio"] for d in decision_reports) / n_dec, 4),
-        "no_brainer_rate": round(sum(1 for d in decision_reports if d["has_no_brainer"]) / n_dec, 4),
-        "mean_opportunity_cost": round(sum(d["mean_opportunity_cost"] for d in decision_reports) / n_dec, 4),
+        "cdd_city": sum(d["cdd_city"] for d in decision_reports) / n_dec,
+        "cdd_front": sum(d["cdd_front"] for d in decision_reports) / n_dec,
+        "cdd_str": sum(d["cdd_str"] for d in decision_reports) / n_dec,
+        "cdd_econ": sum(d["cdd_econ"] for d in decision_reports) / n_dec,
+        "cdd_composite": sum(d["cdd_composite"] for d in decision_reports) / n_dec,
+        "pareto_non_dominance_ratio": sum(d["pareto_non_dominance_ratio"] for d in decision_reports) / n_dec,
+        "no_brainer_rate": sum(1 for d in decision_reports if d["has_no_brainer"]) / n_dec,
+        "mean_opportunity_cost": sum(d["mean_opportunity_cost"] for d in decision_reports) / n_dec,
         "decisions": decision_reports,
     }
+    if source_tsv is not None:
+        out_ag["source_tsv"] = source_tsv
+    return out_ag
 
 
 def compute_blunder_recovery_metrics(
@@ -1770,15 +1796,15 @@ def compute_blunder_recovery_metrics(
     blunder_effective = damage_local > 1e-6
 
     if blunder_effective:
-        r_rec: Optional[float] = round(recovery_gain / damage_local, 4)
+        r_rec: Optional[float] = recovery_gain / damage_local
     else:
-        # Check if an earlier transient blunder trough occurred in power curves
-        c_curve = clean.get("power_curve") or []
-        l_curve = b_loc.get("power_curve") or []
-        n_c = min(len(c_curve), len(l_curve))
-        max_gap = max((c_curve[i] - l_curve[i] for i in range(n_c)), default=0.0)
+        # Pair transient blunder troughs strictly by common campaign round (never raw array index).
+        c_pbr = clean.get("power_by_round") or {}
+        l_pbr = b_loc.get("power_by_round") or {}
+        shared_rounds = sorted(set(c_pbr.keys()) & set(l_pbr.keys()))
+        max_gap = max((c_pbr[r] - l_pbr[r] for r in shared_rounds), default=0.0)
         if max_gap > 1e-6:
-            r_rec = round(recovery_gain / max_gap, 4)
+            r_rec = recovery_gain / max_gap
         else:
             r_rec = None
 
@@ -1788,9 +1814,11 @@ def compute_blunder_recovery_metrics(
     if len(e_curve) >= 2:
         trough = min(e_curve)
         peak_ref = max(max(e_curve), 1.0)
-        trough_recovery = round((e_curve[-1] - trough) / peak_ref, 4)
+        trough_recovery = (e_curve[-1] - trough) / peak_ref
 
-    return {
+    out_br: Dict[str, Any] = {
+        "precision_mode": "float64_unrounded",
+        "transient_alignment": "common_round",
         "seat": eff_seat,
         "seed": clean["seed"],
         "clean_score": u_clean,
@@ -1802,13 +1830,18 @@ def compute_blunder_recovery_metrics(
         "clean_survived": clean["survived"],
         "local_survived": b_loc["survived"],
         "enhanced_survived": b_enh["survived"],
-        "blunder_damage_local": round(damage_local, 4),
-        "blunder_damage_enhanced": round(damage_enhanced, 4),
-        "recovery_gain_enhanced_vs_local": round(recovery_gain, 4),
+        "blunder_damage_local": damage_local,
+        "blunder_damage_enhanced": damage_enhanced,
+        "recovery_gain_enhanced_vs_local": recovery_gain,
         "blunder_effective": blunder_effective,
         "recovery_elasticity": r_rec,
         "trough_recovery_enhanced": trough_recovery,
     }
+    if "folder" in clean and "folder" in b_loc and "folder" in b_enh:
+        out_br["clean_folder"] = clean["folder"]
+        out_br["blunder_local_folder"] = b_loc["folder"]
+        out_br["blunder_enhanced_folder"] = b_enh["folder"]
+    return out_br
 
 
 # ---------------------------------------------------------------------------
@@ -1851,11 +1884,11 @@ def run_batch_metrics(spec: Dict[str, Any]) -> Dict[str, Any]:
         ]
         valid_r = [r["recovery_elasticity"] for r in br_results if r["recovery_elasticity"] is not None]
         out["blunder_recovery"] = {
+            "precision_mode": "float64_unrounded",
+            "transient_alignment": "common_round",
             "n_cases": len(br_results),
-            "mean_recovery_elasticity": round(statistics.mean(valid_r), 4) if valid_r else None,
-            "enhanced_survival_rate": round(
-                sum(1 for r in br_results if r["enhanced_survived"]) / max(1, len(br_results)), 4
-            ),
+            "mean_recovery_elasticity": statistics.mean(valid_r) if valid_r else None,
+            "enhanced_survival_rate": sum(1 for r in br_results if r["enhanced_survived"]) / max(1, len(br_results)),
             "cases": br_results,
         }
 
@@ -1869,6 +1902,74 @@ def run_batch_metrics(spec: Dict[str, Any]) -> Dict[str, Any]:
         ]
 
     return out
+
+
+def compute_observatory_diff(
+    baseline_dirs: Sequence[Union[Path, str]],
+    candidate_dirs: Sequence[Union[Path, str]],
+    seat: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Non-blocking Multi-Seed Gameplay Telemetry Observatory diff (distribution & phase-space comparison without pass/fail gates)."""
+    base_runs = [experience_metrics(Path(d), seat=seat) for d in baseline_dirs]
+    cand_runs = [experience_metrics(Path(d), seat=seat) for d in candidate_dirs]
+
+    tracked_keys = (
+        "final_cities",
+        "seat_city_gains",
+        "seat_city_losses",
+        "tactical_entropy",
+        "ludii_drama",
+        "swing_volatility",
+        "surge_territorial_coupling",
+        "decisive_breakthrough_rate",
+        "all_belligerent_idle_ratio",
+        "delegation_offload_ratio",
+        "human_apt_median",
+        "high_leverage_decision_ratio",
+    )
+
+    def _dist(vals: Sequence[float]) -> Optional[Dict[str, float]]:
+        if not vals:
+            return None
+        return {
+            "n": len(vals),
+            "mean": float(statistics.mean(vals)),
+            "median": float(statistics.median(vals)),
+            "min": float(min(vals)),
+            "max": float(max(vals)),
+            "stdev": float(statistics.stdev(vals)) if len(vals) >= 2 else 0.0,
+        }
+
+    distributions: Dict[str, Any] = {}
+    for key in tracked_keys:
+        b_vals = [float(r[key]) for r in base_runs if r.get(key) is not None]
+        c_vals = [float(r[key]) for r in cand_runs if r.get(key) is not None]
+        b_d = _dist(b_vals)
+        c_d = _dist(c_vals)
+        distributions[key] = {
+            "baseline": b_d,
+            "candidate": c_d,
+            "delta_mean": (c_d["mean"] - b_d["mean"]) if (b_d and c_d) else None,
+            "delta_median": (c_d["median"] - b_d["median"]) if (b_d and c_d) else None,
+        }
+
+    base_rep = compute_replayability_metrics(baseline_dirs, seat=seat) if len(baseline_dirs) >= 2 else None
+    cand_rep = compute_replayability_metrics(candidate_dirs, seat=seat) if len(candidate_dirs) >= 2 else None
+
+    return {
+        "schema": "ew4_telemetry_observatory_diff_v1",
+        "mode": "non_blocking_distribution_telemetry",
+        "precision_mode": "float64_unrounded",
+        "baseline_runs": len(base_runs),
+        "candidate_runs": len(cand_runs),
+        "metric_distributions": distributions,
+        "replayability_phase_shift": {
+            "baseline_global_city_jaccard": base_rep["global_captured_city_jaccard_distance"] if base_rep else None,
+            "candidate_global_city_jaccard": cand_rep["global_captured_city_jaccard_distance"] if cand_rep else None,
+            "baseline_doctrine_retention": base_rep["doctrine_entropy_retention_ratio"] if base_rep else None,
+            "candidate_doctrine_retention": cand_rep["doctrine_entropy_retention_ratio"] if cand_rep else None,
+        },
+    }
 
 
 def _write_tsv(path: Path, header: Sequence[str], rows: Sequence[Sequence[Any]]) -> None:
@@ -2253,9 +2354,19 @@ def run_self_test() -> int:
             seat=0,
         )
         assert br_snowball["recovery_elasticity"] == 0.0
+        br_offset = compute_blunder_recovery_metrics(
+            {"seat": 0, "seed": "1806", "score": 362.2, "final_cities": 28, "power_by_round": {8: 430.0, 11: 420.0}},
+            {"seat": 0, "seed": "1806", "score": 602.9, "final_cities": 29, "power_by_round": {8: 323.55, 11: 343.35}},
+            {"seat": 0, "seed": "1806", "score": 1050.95, "final_cities": 33, "power_by_round": {8: 323.55, 11: 500.0}},
+            seat=0,
+        )
+        assert abs(br_offset["recovery_elasticity"] - (448.05 / 106.45)) < 1e-12, br_offset
+        obs_diff = compute_observatory_diff([pingpong_dir], [decisive_dir], seat=0)
+        assert obs_diff["mode"] == "non_blocking_distribution_telemetry"
+        assert obs_diff["metric_distributions"]["decisive_breakthrough_rate"]["delta_mean"] > 0.8
         print(
             f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
-            f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']}"
+            f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"
         )
 
     # 5. Real R7 Verification (Prussia R121 stalemate + 10-seed replayability!)
@@ -2314,11 +2425,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--agency", type=Path, default=None, help="Compute Dim 5 agency metrics from counterfactual TSV")
     parser.add_argument("--blunder-recovery", nargs=3, type=Path, metavar=("CLEAN", "LOCAL", "ENHANCED"), default=None,
                         help="Compute Dim 6 blunder recovery elasticity from (clean, blunder_local, blunder_enhanced) dirs")
+    parser.add_argument("--observatory-diff", nargs="+", type=Path, default=None,
+                        help="Baseline run directories for non-blocking multi-seed telemetry distribution comparison")
+    parser.add_argument("--candidate-dirs", nargs="+", type=Path, default=None,
+                        help="Candidate run directories paired with --observatory-diff")
     parser.add_argument("--self-test", action="store_true", help="Run synthetic + real-log self-test suite")
     args = parser.parse_args(argv)
 
     if args.self_test:
         return run_self_test()
+
+    if args.observatory_diff is not None:
+        if not args.candidate_dirs:
+            parser.error("--observatory-diff requires --candidate-dirs")
+        print(json.dumps(compute_observatory_diff(args.observatory_diff, args.candidate_dirs, seat=args.seat), indent=2))
+        return 0
 
     if args.batch_metrics is not None:
         spec = json.loads(args.batch_metrics.read_text(encoding="utf-8-sig"))
