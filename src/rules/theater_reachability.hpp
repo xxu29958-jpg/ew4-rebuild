@@ -26,9 +26,14 @@ class ReachabilityCache {
         std::vector<int> tiles{};
     };
 
-    const Route &route(int source, int target, bool = false) { return route_impl(source, target, false); }
+    const Route &route(int source, int target, bool = false) { return route_impl(source, target, 0); }
 
-    const Route &route_attack(int source, int target) { return route_impl(source, target, true); }
+    const Route &route_attack(int source, int target) { return route_impl(source, target, 1); }
+
+    // Like route_attack, and for naval units targeting an unoccupied dry hex also checks whether
+    // the ship can reach a legal firing hex within [min_range, max_range] (filtering landlocked-lake
+    // ships while preserving open-sea coastal bombardment threats).
+    const Route &route_threat(int source, int target) { return route_impl(source, target, 2); }
 
     const Route &route_virtual(int source, int target, int actor_country, ArmyCategory cat, int movement,
                                bool transported, bool attack_only = false, int obs_min_range = -1,
@@ -85,9 +90,10 @@ class ReachabilityCache {
   private:
     int min_land_cost_ = 0;
 
-    const Route &route_impl(int source, int target, bool attack_only) {
+    const Route &route_impl(int source, int target, int mode) {
         const int horizon = max_turns_;
-        const auto [entry, fresh] = routes_.try_emplace({source, target, horizon, attack_only ? 1 : 0});
+        const bool attack_only = mode != 0;
+        const auto [entry, fresh] = routes_.try_emplace({source, target, horizon, mode});
         auto &route = entry->second;
         if (!fresh || source < 0 || target < 0 || source >= board_.grid.tile_count() ||
             target >= board_.grid.tile_count() || !visible_[source]) {
@@ -107,55 +113,43 @@ class ReachabilityCache {
         if (outside_march_radius(source, target, category, unit.transported, movement, horizon, max_range)) {
             return route;
         }
+        const bool target_sea = board_.tiles[static_cast<std::size_t>(target)].terrain_id == 1;
+        const bool dry_only = category != ArmyCategory::navy && !unit.transported && origin.terrain_id != 1;
+        const bool sea_only = category == ArmyCategory::navy;
         const bool target_occupied = visible_[target] && board_.tiles[target].unit.has_value();
         const bool target_hostile = target_occupied && target_occupied_by_hostile(actor_country, target);
+        const bool force_range_shot = (mode == 2 && sea_only && !target_sea);
+        const bool eff_occupied = target_occupied || force_range_shot;
+        const bool eff_hostile = target_hostile || force_range_shot;
         const int d0 = board_.grid.distance(source, target);
         const bool in_place_ready =
             (source == target) ||
-            (target_occupied && (target_hostile ? (d0 >= min_range && d0 <= max_range) : (d0 == 1)));
+            (eff_occupied && (eff_hostile ? (d0 >= min_range && d0 <= max_range) : (d0 == 1)));
         if (in_place_ready) {
             route = {1, {source}};
             return route;
         }
         // O(1) mathematical domain short-circuit (exact: zero behavioral change vs full BFS):
         // unembarked dry land units cannot enter sea tiles; ships cannot enter dry land tiles.
-        const bool target_sea = board_.tiles[static_cast<std::size_t>(target)].terrain_id == 1;
-        const bool dry_only = category != ArmyCategory::navy && !unit.transported && origin.terrain_id != 1;
-        const bool sea_only = category == ArmyCategory::navy;
         if (dry_only && target_sea) {
-            if (!target_occupied) return route;
-            const int check_r = target_hostile ? std::max(1, max_range) : 1;
+            if (!eff_occupied) return route;
+            const int check_r = eff_hostile ? std::max(1, max_range) : 1;
             if (check_r <= 2 && !has_active_terrain_within(target, /*want_sea=*/false, check_r)) return route;
         } else if (sea_only && !target_sea) {
-            if (!target_occupied) return route;
-            const int check_r = target_hostile ? std::max(1, max_range) : 1;
+            if (!eff_occupied) return route;
+            const int check_r = eff_hostile ? std::max(1, max_range) : 1;
             if (check_r <= 2 && !has_active_terrain_within(target, /*want_sea=*/true, check_r)) return route;
         }
-        const bool direct_ok = !target_occupied || !target_hostile || (1 >= min_range && 1 <= max_range);
+        const bool direct_ok = !force_range_shot && (!target_occupied || !target_hostile || (1 >= min_range && 1 <= max_range));
         if (direct_ok && !unit.commander && !unit.transported &&
             direct_march(source, target, actor_country, category, movement, horizon, target_occupied, route))
             return route;
-        // Bounded 1-turn fast path: avoids huge 4-turn ocean/continent flood fills for nearby targets (exact:
-        // any valid 1-turn route has minimal possible turns == 1 and preserves endpoint priority order).
-        if (horizon > 1 && !outside_march_radius(source, target, category, unit.transported, movement, 1, max_range)) {
-            const MovementQuery short_query{actor_country, true, movement, visible_,
-                                            MovementVisibilityMode::fog_mask_units};
-            auto [scached, sinserted] = searches_.try_emplace({source, 1});
-            if (sinserted) scached->second = query_movement(board_, defs_, source, short_query);
-            Route one_turn{};
-            resolve_route_from_search(source, target, actor_country, unit, movement, 1, min_range, max_range,
-                                      attack_only, target_hostile, scached->second, one_turn);
-            if (one_turn.turns < 99) {
-                route = std::move(one_turn);
-                return route;
-            }
-        }
         const MovementQuery long_query{actor_country, true, movement * horizon, visible_,
                                        MovementVisibilityMode::fog_mask_units};
         auto [cached, inserted] = searches_.try_emplace({source, horizon});
         if (inserted) cached->second = query_movement(board_, defs_, source, long_query);
         return resolve_route_from_search(source, target, actor_country, unit, movement, horizon, min_range, max_range,
-                                         attack_only, target_hostile, cached->second, route);
+                                         attack_only, target_hostile, cached->second, route, force_range_shot);
     }
 
     std::pair<int, int> category_attack_range(ArmyCategory cat, int mov = 0) const noexcept {
@@ -286,13 +280,14 @@ class ReachabilityCache {
 
     const Route &resolve_route_from_search(int source, int target, int actor_country, const CombatUnitSnapshot &unit,
                                            int movement, int horizon, int min_range, int max_range, bool attack_only,
-                                           bool target_hostile, const MovementSearch &search, Route &route) {
+                                           bool target_hostile, const MovementSearch &search, Route &route,
+                                           bool force_range_shot = false) {
         const auto &origin = board_.tiles[source];
         const auto cat = defs_.armies.at(unit.definition_index).category;
         const bool geography =
             commander_has_skill(defs_, unit, 1) || commander_has_item_function(defs_, unit, 0);
-        const bool target_occupied = visible_[target] && board_.tiles[target].unit.has_value();
-        const bool require_legal_shot = attack_only && target_hostile;
+        const bool target_occupied = (visible_[target] && board_.tiles[target].unit.has_value()) || force_range_shot;
+        const bool require_legal_shot = (attack_only && target_hostile) || force_range_shot;
         auto primary_suitable = [&](int tile) noexcept -> bool {
             if (!target_occupied) return tile == target;
             const int d = board_.grid.distance(tile, target);

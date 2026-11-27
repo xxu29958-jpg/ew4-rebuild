@@ -272,9 +272,12 @@ std::optional<CoastalAssignment> coastal_assignment(
     };
     if (!ship && !occupied) seed(target);
     else {
-        const int range = std::max(1,army.maximum_range);
+        const std::int64_t board_span =
+            std::max<std::int64_t>(1, static_cast<std::int64_t>(board.grid.width) + board.grid.height);
+        const int range = static_cast<int>(
+            std::min<std::int64_t>(std::max<std::int64_t>(1, army.maximum_range), board_span));
         std::vector<int> ring{target};
-        for (int step = 0;step < range;++step) {
+        for (int step = 0;step < range && !ring.empty();++step) {
             std::vector<int> next;
             for (int tile : ring) {
                 for (int n : board.grid.neighbors(tile)) {

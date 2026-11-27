@@ -337,7 +337,8 @@ BoardTacticalScan scan_board_tactically(const CombatSnapshot& position,
     // Mark own sites threatened by visible enemies (within distance 3) or high-confidence belief (distance 2).
     for (auto& own : scan.own_sites) {
         for (const auto& foe : scan.visible_enemies) {
-            if (position.grid.distance(own.tile, foe.tile) <= std::max(3, foe.move_radius + foe.max_range)) {
+            if (static_cast<std::int64_t>(position.grid.distance(own.tile, foe.tile)) <=
+                std::max<std::int64_t>(3, static_cast<std::int64_t>(foe.move_radius) + foe.max_range)) {
                 own.threatened = true;
                 break;
             }
@@ -3838,7 +3839,8 @@ std::vector<UnitTierClassification> classify_unit_tiers_with_scan(
                 // Close helper near Pivotal combatant -> Active helper!
                 bool near_fight = false;
                 for (const auto& foe : scan.visible_enemies) {
-                    if (position.grid.distance(metas[j].tile, foe.tile) <= metas[j].move_rad + metas[j].max_range + 2) {
+                    if (static_cast<std::int64_t>(position.grid.distance(metas[j].tile, foe.tile)) <=
+                        static_cast<std::int64_t>(metas[j].move_rad) + metas[j].max_range + 2) {
                         near_fight = true;
                         break;
                     }

@@ -198,6 +198,15 @@ void finalize_arms_health(CombinedArmsProfile& arms, std::int64_t hp_sum, std::i
 // Computes dry-land connected component IDs (`terrain_id != 1`, `-1` for sea/inactive) in O(|V|).
 std::vector<int> compute_dry_land_components(const CombatSnapshot& board);
 
+// Computes navigable sea connected component IDs (`terrain_id == 1`, respecting `sea_blocked_edges`,
+// `-1` for dry/inactive) in O(|V|).
+std::vector<int> compute_sea_components(const CombatSnapshot& board);
+
+// Returns true iff any active sea tile with component `target_sea_comp` lies within hex distance
+// `[min_range, max_range]` of `target_tile` (clamped safely to board span).
+bool sea_component_within_range(const CombatSnapshot& board, const std::vector<int>& sea_comp, int target_tile,
+                                int target_sea_comp, int min_range, int max_range) noexcept;
+
 void compute_subfront_terrain_geometry(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                        const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
                                        const std::vector<ScsaFriendlyCity>& sector_cities,
@@ -211,7 +220,8 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
     const std::vector<ScsaOwnUnit>& sec_own_units, const std::vector<ScsaFriendlyCity>& sec_cities,
     const std::vector<ScsaEnemyUnit>& sec_enemies, const std::vector<ScsaTargetSite>& sec_targets,
     const std::vector<ScsaAlliedUnit>& sec_allies,
-    theater_search::ReachabilityCache* routes = nullptr);
+    theater_search::ReachabilityCache* routes = nullptr,
+    const std::vector<int>* sea_comp = nullptr);
 
 // Builds the exact 26-feature vector for a sub-front under a specific mission (shared by live search and harvester).
 CombatFeatureVector build_subfront_combat_features(const AbstractSubFront& sf, FrontMission mission,

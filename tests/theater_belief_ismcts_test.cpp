@@ -7,6 +7,7 @@
 #include "rules/ai_front.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_influence.hpp"
+#include "rules/ai_oep_tactics.hpp"
 #include "rules/ai_plan.hpp"
 #include "rules/ai_production_plan.hpp"
 #include "rules/ai_strategy.hpp"
@@ -1734,20 +1735,31 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                 d_12.armies[3].maximum_range = 2;
                 auto d_02 = d_12;
                 d_02.armies[3].minimum_range = 0;
+                auto d_mov = d_11;
+                d_mov.armies[3].movement += 2;
+                auto d_cat = d_11;
+                d_cat.armies[3].category = ArmyCategory::artillery;
 
-                auto check_live_cache = [&](const CombatDefinitions& d, int exp_min, int exp_max, const char* step) {
+                auto check_live_cache = [&](const CombatDefinitions& d, int exp_min, int exp_max, int exp_mov,
+                                            ArmyCategory exp_cat, const char* step) {
                     (void)plan_ai_action(lg.position, d, lg.battle, 0, lg.bounds, lg.platform_random, AiPolicy::enhanced);
                     const auto* live = last_ai_plan_cached_belief();
                     const std::string m1 = std::string("Live plan_ai_action cache must populate belief at ") + step;
                     expect(live != nullptr && live->updated_contacts.contains(foe_id), m1.c_str());
                     const auto& c = live->updated_contacts.at(foe_id);
                     const std::string m2 = std::string("Live plan_ai_action cache stale at ") + step;
-                    expect(c.min_range == exp_min && c.max_range == exp_max, m2.c_str());
+                    expect(c.min_range == exp_min && c.max_range == exp_max && c.movement == exp_mov &&
+                               c.category == static_cast<std::int8_t>(exp_cat),
+                           m2.c_str());
                 };
-                check_live_cache(d_11, 1, 1, "1..1 initial");
-                check_live_cache(d_12, 1, 2, "1..2 max_range change");
-                check_live_cache(d_02, 0, 2, "0..2 min_range change");
-                check_live_cache(d_11, 1, 1, "1..1 restore");
+                const int base_mov = d_11.armies[3].movement;
+                const auto base_cat = d_11.armies[3].category;
+                check_live_cache(d_11, 1, 1, base_mov, base_cat, "1..1 initial");
+                check_live_cache(d_12, 1, 2, base_mov, base_cat, "1..2 max_range change");
+                check_live_cache(d_02, 0, 2, base_mov, base_cat, "0..2 min_range change");
+                check_live_cache(d_mov, 1, 1, base_mov + 2, base_cat, "movement change");
+                check_live_cache(d_cat, 1, 1, base_mov, ArmyCategory::artillery, "category change");
+                check_live_cache(d_11, 1, 1, base_mov, base_cat, "1..1 restore");
             }
 
             // Section 14 (Wave 17): Sea-anchor/blocked-transport allies, offensive island ally,
@@ -2000,6 +2012,109 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                                with_3rd.chosen()->directives.at(0).target ==
                                    without_3rd.chosen()->directives.at(0).target,
                            "Third-island local ally must not bleed into sector forward-model scores");
+                }
+
+                // (g) Wave 18: INT_MAX maximum_range in ai_oep_tactics (foe/helper) & ai_coastal (clamped, no hang).
+                {
+                    auto rg = make_grid_state(18, 8, {59});
+                    rg.position.player_sector = 0;
+                    rg.position.grid.wrap_east_west = false;
+                    auto rd = defs;
+                    rd.armies[1].maximum_range = std::numeric_limits<std::int32_t>::max();
+                    rd.armies[2].maximum_range = std::numeric_limits<std::int32_t>::max();
+                    rd.armies[3].maximum_range = std::numeric_limits<std::int32_t>::max();
+                    const std::vector<std::uint8_t> vis(rg.position.tiles.size(), 1);
+                    place_city(rg, 0, 57, 0, 3, 0, 1);
+                    place_unit(rg, 0, 59, 0, 110, 0);
+                    place_unit(rg, 0, 57, 2, 120, 0);
+                    rg.position.tiles[57].unit->attack_blocked = true;
+                    place_unit(rg, 1, 63, 1, 90, 0);
+                    FrontOrder ord{};
+                    ord.mission = FrontMission::advance;
+                    ord.target = 61;
+                    const auto tiers = classify_unit_tiers(rg.position, rd, 0, rg.bounds, &ord, vis);
+                    expect(!tiers.empty(), "classify_unit_tiers must handle INT_MAX foe/helper ranges safely");
+
+                    auto cg = make_grid_state(18, 8, {59});
+                    cg.position.grid.wrap_east_west = false;
+                    for (auto& tile : cg.position.tiles) tile.terrain_id = 1;
+                    place_unit(cg, 0, 59, 3, 140, 0);
+                    place_unit(cg, 1, 60, 1, 90, 0);
+                    place_city(cg, 1, 60, 3, 2, 1, 1);
+                    cg.position.tiles[58].country = 0;
+                    FrontOrder cord{};
+                    cord.mission = FrontMission::advance;
+                    cord.target = 60;
+                    cord.expedition_ship = cg.position.tiles[59].unit->identity;
+                    const std::vector<int> lands{59, 58, 77};
+                    const auto ca = coastal_assignment(cg.position, rd, 0, 59, cord, lands, vis);
+                    expect(ca.has_value(), "coastal_assignment must clamp INT_MAX naval range without hanging");
+                }
+
+                // (h) Wave 18: ReachabilityCache route() must prioritize 2-turn primary adj tile over 1-turn standoff.
+                {
+                    auto dd = defs;
+                    dd.armies[0].movement = 4;
+                    dd.armies[0].maximum_range = 1;
+                    auto g = make_grid_state(17, 9, {70});
+                    g.position.grid.wrap_east_west = false;
+                    place_unit(g, 0, 71, 0, 110, 0);
+                    place_unit(g, 1, 75, 0, 90, 0);
+                    g.position.tiles[71].unit->commander.emplace();
+                    g.position.tiles[71].unit->commander->definition_id = 1;
+                    const std::vector<std::uint8_t> vis(g.position.tiles.size(), 1);
+                    theater_search::ReachabilityCache rc(g.position, dd, vis, 4);
+                    const auto r0 = rc.route(71, 75);
+                    expect(r0.turns == 2 && !r0.tiles.empty() && r0.tiles.back() == 74 &&
+                               g.position.grid.distance(r0.tiles.back(), 75) == 1,
+                           "ReachabilityCache::route must not let 1-turn standoff preempt 2-turn primary tile");
+                }
+
+                // (i) Wave 18: Landlocked-lake enemy navy (out of range, surrounded by dry land) excluded from dry SCSA.
+                {
+                    auto lg = make_grid_state(20, 12, {85});
+                    lg.position.grid.wrap_east_west = false;
+                    lg.position.player_sector = 0;
+                    auto dd = defs;
+                    dd.armies[3].maximum_range = 1;
+                    place_city(lg, 0, 85, 0, 3, 0, 1);
+                    place_city(lg, 1, 103, 0, 3, 1, 1);
+                    place_unit(lg, 0, 86, 0, 150, 0);
+                    lg.position.tiles[88].terrain_id = 1; // 1-tile inland lake, distance 3 from 85, range 1
+                    place_unit(lg, 1, 88, 3, 400, 0);
+                    const auto tr = evaluate_theater_joint_tree(lg.position, dd, lg.battle, 0);
+                    expect(!tr.summaries.empty() && !tr.summaries[0].subfronts.empty() &&
+                               tr.summaries[0].subfronts[0].enemy_strength == 0,
+                           "Landlocked-lake enemy navy must not inflate dry SCSA subfront enemy_strength");
+                }
+
+                // (j) Wave 18: Landlocked-by-inactive-tiles own infantry excluded from coastal amphibious staging.
+                {
+                    auto sg = make_grid_state(20, 12, {107});
+                    sg.position.grid.wrap_east_west = false;
+                    sg.position.player_sector = 0;
+                    for (auto& tile : sg.position.tiles) {
+                        tile.terrain_id = 1;
+                        tile.country.reset();
+                    }
+                    // Main island: 104 (hostile coastal city) .. 107 (own city & infantry)
+                    for (int t : {104, 105, 106, 107}) sg.position.tiles[static_cast<std::size_t>(t)].terrain_id = 0;
+                    place_city(sg, 0, 107, 0, 3, 0, 1);
+                    place_unit(sg, 0, 107, 0, 120, 0);
+                    place_city(sg, 1, 104, 0, 2, 1, 1);
+                    place_unit(sg, 0, 180, 3, 120, 0); // Friendly navy in sector 0
+                    // Disconnected landlocked void-walled tile 144 (distance 2 from 104) with own infantry
+                    sg.position.tiles[144].terrain_id = 0;
+                    for (int nb : sg.position.grid.neighbors(144)) {
+                        if (nb >= 0) sg.position.tiles[static_cast<std::size_t>(nb)].active = false;
+                    }
+                    sg.position.countries.at(0).transport_technology = 0;
+                    const auto base_tr = evaluate_theater_joint_tree(sg.position, defs, sg.battle, 0);
+                    place_unit(sg, 0, 144, 0, 120, 0);
+                    const auto walled_tr = evaluate_theater_joint_tree(sg.position, defs, sg.battle, 0);
+                    expect(base_tr.chosen() != nullptr && walled_tr.chosen() != nullptr &&
+                               base_tr.chosen()->directives.at(0).target == walled_tr.chosen()->directives.at(0).target,
+                           "Void-walled own infantry must not gain coastal amphibious staging credit");
                 }
             }
         }

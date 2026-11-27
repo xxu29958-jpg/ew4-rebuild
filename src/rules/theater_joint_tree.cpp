@@ -86,6 +86,7 @@ bool insert_unique_root_candidate(std::vector<JointCandidate>& candidates,
 bool populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDefinitions& defs,
                                     const BattleRulesContext& battle, int country,
                                     const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
+                                    const std::vector<int>& sea_comp,
                                     const std::vector<OwnUnitEntity>& sec_own_units,
                                     const std::vector<FriendlyCityEntity>& sec_cities,
                                     const std::vector<EnemyUnitEntity>& sec_enemies,
@@ -101,7 +102,7 @@ bool populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDef
         sec.national_shortage,
     };
     auto res = partition_sector_scsa_subfronts(board, defs, battle, country, visible, land_comp, in, sec_own_units,
-                                               sec_cities, sec_enemies, sec_targets, sec_allies, &routes);
+                                               sec_cities, sec_enemies, sec_targets, sec_allies, &routes, &sea_comp);
     sec.summary.subfront_count = res.subfront_count;
     sec.summary.primary_subfront = res.primary_subfront;
     sec.summary.subfronts = res.subfronts;
@@ -284,7 +285,7 @@ void collect_coalition_objectives(const CombatSnapshot& board, const CombatDefin
                     if (!enemy.directly_visible || !visible[enemy.tile] || distance > 3 || enemy.category == ArmyCategory::fort) continue;
                     const auto foe = board.tiles[enemy.tile].force_country();
                     if (foe && countries_hostile(board, ally, *foe)) {
-                        if (routes.route_attack(enemy.tile, order.target).turns >= 99) continue;
+                        if (routes.route_threat(enemy.tile, order.target).turns >= 99) continue;
                         threat = std::max(threat, std::clamp(enemy.strength, 0, 1000) / std::max(1, distance));
                     }
                 }
@@ -786,6 +787,8 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         }
     }
 
+    const std::vector<int> sea_comp = compute_sea_components(board);
+
     // Track genuine local enemy pressure around friendly cities (matching local distance<=3
     // and weighing allied coalition units nearby so strongly screened allies stay on offense).
     for (auto& city : own_cities) {
@@ -807,14 +810,25 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                 const bool foe_dry = fcell.terrain_id != 1 && foe.category != ArmyCategory::navy && !foe_transported;
                 const int foe_comp = foe_dry ? land_comp[static_cast<std::size_t>(foe.tile)] : -1;
                 const bool foe_same_land = city_dry && foe_dry && city_comp >= 0 && foe_comp == city_comp;
-                if (((foe_dry && !foe_same_land) || foe_transported)) {
+                if (foe.category == ArmyCategory::navy && city_dry) {
+                    const int foe_min_r =
+                        fcell.unit ? defs.armies.at(fcell.unit->definition_index).minimum_range : 1;
+                    const int foe_max_r =
+                        fcell.unit ? defs.armies.at(fcell.unit->definition_index).maximum_range : 1;
+                    const int foe_sea = (foe.tile >= 0 && foe.tile < board.grid.tile_count())
+                                            ? sea_comp[static_cast<std::size_t>(foe.tile)]
+                                            : -1;
+                    if (!sea_component_within_range(board, sea_comp, city.tile, foe_sea, foe_min_r, foe_max_r)) {
+                        continue;
+                    }
+                } else if (((foe_dry && !foe_same_land) || foe_transported)) {
                     const int foe_max_r =
                         fcell.unit ? defs.armies.at(fcell.unit->definition_index).maximum_range : 1;
                     if (foe_dry && city_dry && foe_comp >= 0 && city_comp >= 0 && foe_comp != city_comp &&
                         foe_max_r <= 1) {
                         continue;
                     }
-                    if (routes.route_attack(foe.tile, city.tile).turns >= 99) {
+                    if (routes.route_threat(foe.tile, city.tile).turns >= 99) {
                         continue;
                     }
                 }
@@ -905,6 +919,63 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
 
     const auto own_formations = formation_tiles(board, country);
     collect_coalition_objectives(board, defs, country, battle.round, visible, routes, sec_own_units, sec_enemies, sectors);
+
+    // Precompute which navigable seas each dry landmass component borders, so coastal amphibious
+    // staging never credits landlocked or disconnected-lake units.
+    int max_land_comp = -1;
+    for (int c : land_comp) {
+        if (c > max_land_comp) max_land_comp = c;
+    }
+    std::vector<std::vector<int>> land_comp_seas(static_cast<std::size_t>(std::max(0, max_land_comp + 1)));
+    for (int t = 0; t < board.grid.tile_count(); ++t) {
+        const int lc = land_comp[static_cast<std::size_t>(t)];
+        if (lc < 0) continue;
+        const auto nbrs = board.grid.neighbors(t);
+        auto& seas = land_comp_seas[static_cast<std::size_t>(lc)];
+        for (int dir = 0; dir < 6; ++dir) {
+            const int nb = nbrs[static_cast<std::size_t>(dir)];
+            if (nb < 0) continue;
+            const int sc = sea_comp[static_cast<std::size_t>(nb)];
+            if (sc < 0) continue;
+            const int opp = (dir + 3) % 6;
+            if ((board.tiles[static_cast<std::size_t>(nb)].sea_blocked_edges & (1u << opp)) != 0) continue;
+            if (std::find(seas.begin(), seas.end(), sc) == seas.end()) seas.push_back(sc);
+        }
+    }
+    std::vector<std::vector<int>> sector_navy_seas(static_cast<std::size_t>(sector_count));
+    for (int s = 0; s < sector_count; ++s) {
+        auto& nseas = sector_navy_seas[static_cast<std::size_t>(s)];
+        for (const auto& ou : sec_own_units[static_cast<std::size_t>(s)]) {
+            if (ou.category != ArmyCategory::navy && !ou.transported) continue;
+            const int sc = (ou.tile >= 0 && ou.tile < board.grid.tile_count())
+                               ? sea_comp[static_cast<std::size_t>(ou.tile)]
+                               : -1;
+            if (sc >= 0 && std::find(nseas.begin(), nseas.end(), sc) == nseas.end()) {
+                nseas.push_back(sc);
+            }
+        }
+    }
+    const bool has_embark_card = defs.cards.contains(46);
+    auto has_common_sea = [](const std::vector<int>& a, const std::vector<int>& b) noexcept -> bool {
+        for (int sa : a) {
+            if (std::find(b.begin(), b.end(), sa) != b.end()) return true;
+        }
+        return false;
+    };
+    auto tile_adjacent_to_tgt_sea = [&](int tile, const std::vector<int>& tgt_seas) noexcept -> bool {
+        const auto nbrs = board.grid.neighbors(tile);
+        for (int dir = 0; dir < 6; ++dir) {
+            const int nb = nbrs[static_cast<std::size_t>(dir)];
+            if (nb < 0) continue;
+            const int sc = sea_comp[static_cast<std::size_t>(nb)];
+            if (sc < 0) continue;
+            const int opp = (dir + 3) % 6;
+            if ((board.tiles[static_cast<std::size_t>(nb)].sea_blocked_edges & (1u << opp)) != 0) continue;
+            if (std::find(tgt_seas.begin(), tgt_seas.end(), sc) != tgt_seas.end()) return true;
+        }
+        return false;
+    };
+
     for (auto& sec : sectors) {
         const int s = sec.summary.sector;
         if (sec.summary.player_owned) {
@@ -925,16 +996,22 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             const bool tgt_known_unit = tgt_visible && tcell.unit.has_value();
             const bool is_sea_target = tcell.terrain_id == 1;
             if (is_sea_target && !sec.has_naval_force) continue;
-            bool tgt_coastal = false;
+            std::vector<int> tgt_seas;
             if (!is_sea_target) {
                 for (int nb : board.grid.neighbors(tgt.tile)) {
                     if (nb >= 0 && board.tiles[nb].active && board.tiles[nb].terrain_id == 1) {
-                        tgt_coastal = true;
-                        break;
+                        const int sc = sea_comp[static_cast<std::size_t>(nb)];
+                        if (sc >= 0 && std::find(tgt_seas.begin(), tgt_seas.end(), sc) == tgt_seas.end()) {
+                            tgt_seas.push_back(sc);
+                        }
                     }
                 }
             }
-            if (!is_sea_target && !sec.has_land_force && !(sec.has_naval_force && tgt_coastal && tgt_known_unit)) {
+            const bool tgt_coastal = !tgt_seas.empty();
+            const bool sec_has_tgt_navy =
+                sec.has_naval_force && !tgt_seas.empty() &&
+                has_common_sea(sector_navy_seas[static_cast<std::size_t>(s)], tgt_seas);
+            if (!is_sea_target && !sec.has_land_force && !(sec_has_tgt_navy && tgt_coastal && tgt_known_unit)) {
                 continue;
             }
             int min_d = 40;
@@ -947,7 +1024,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                 if (is_sea_target) {
                     can_engage = (cat == ArmyCategory::navy || u->transported);
                 } else if (cat == ArmyCategory::navy) {
-                    can_engage = !sec.has_land_force && tgt_coastal && tgt_known_unit;
+                    can_engage = !sec.has_land_force && sec_has_tgt_navy && tgt_coastal && tgt_known_unit;
                 } else {
                     const bool same_landmass =
                         board.tiles[tile].terrain_id != 1 && land_comp[tile] >= 0 &&
@@ -955,17 +1032,14 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                     bool amphib_coastal = false;
                     if (tgt_coastal && !same_landmass && board.tiles[tile].terrain_id != 1 &&
                         (cat == ArmyCategory::infantry || cat == ArmyCategory::cavalry) &&
-                        (nation.transport_technology > 0 || sec.has_naval_force) &&
+                        (nation.transport_technology > 0 || (sec_has_tgt_navy && has_embark_card)) &&
                         board.grid.distance(tile, tgt.tile) <= 18) {
-                        if (sec.has_naval_force) {
-                            amphib_coastal = true;
+                        const int lc = land_comp[static_cast<std::size_t>(tile)];
+                        if (sec_has_tgt_navy) {
+                            amphib_coastal =
+                                lc >= 0 && has_common_sea(land_comp_seas[static_cast<std::size_t>(lc)], tgt_seas);
                         } else {
-                            for (int nb : board.grid.neighbors(tile)) {
-                                if (nb >= 0 && board.tiles[nb].active && board.tiles[nb].terrain_id == 1) {
-                                    amphib_coastal = true;
-                                    break;
-                                }
-                            }
+                            amphib_coastal = tile_adjacent_to_tgt_sea(tile, tgt_seas);
                         }
                     }
                     can_engage = u->transported || same_landmass || amphib_coastal;
@@ -1001,21 +1075,17 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                         ally_dry && !is_sea_target && ally_comp >= 0 && tgt_comp >= 0 && ally_comp != tgt_comp &&
                         (!tgt_known_unit || ally_max_r <= 1);
                     bool can_support = false;
-                    if (!cross_island_impossible && routes.route_attack(ally.tile, tgt.tile).turns < 99) {
+                    if (!cross_island_impossible && routes.route_threat(ally.tile, tgt.tile).turns < 99) {
                         can_support = true;
                     } else if (ally.is_self && ally_dry && !is_sea_target && tgt_coastal &&
                                (ally.category == ArmyCategory::infantry || ally.category == ArmyCategory::cavalry) &&
-                               (nation.transport_technology > 0 || sec.has_naval_force)) {
-                        if (sec.has_naval_force) {
-                            can_support = true;
+                               (nation.transport_technology > 0 || (sec_has_tgt_navy && has_embark_card))) {
+                        if (sec_has_tgt_navy) {
+                            can_support =
+                                ally_comp >= 0 &&
+                                has_common_sea(land_comp_seas[static_cast<std::size_t>(ally_comp)], tgt_seas);
                         } else {
-                            for (int nb : board.grid.neighbors(ally.tile)) {
-                                if (nb >= 0 && board.tiles[static_cast<std::size_t>(nb)].active &&
-                                    board.tiles[static_cast<std::size_t>(nb)].terrain_id == 1) {
-                                    can_support = true;
-                                    break;
-                                }
-                            }
+                            can_support = tile_adjacent_to_tgt_sea(ally.tile, tgt_seas);
                         }
                     }
                     if (can_support && ++local_allies >= 6) break;
@@ -1029,14 +1099,25 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                 const bool foe_dry = fcell.terrain_id != 1 && foe.category != ArmyCategory::navy && !foe_transported;
                 const int foe_comp = foe_dry ? land_comp[static_cast<std::size_t>(foe.tile)] : -1;
                 const bool foe_same_land = !is_sea_target && foe_dry && tgt_comp >= 0 && foe_comp == tgt_comp;
-                if (((foe_dry && !foe_same_land) || foe_transported)) {
+                if (foe.category == ArmyCategory::navy && !is_sea_target) {
+                    const int foe_min_r =
+                        fcell.unit ? defs.armies.at(fcell.unit->definition_index).minimum_range : 1;
+                    const int foe_max_r =
+                        fcell.unit ? defs.armies.at(fcell.unit->definition_index).maximum_range : 1;
+                    const int foe_sea = (foe.tile >= 0 && foe.tile < board.grid.tile_count())
+                                            ? sea_comp[static_cast<std::size_t>(foe.tile)]
+                                            : -1;
+                    if (!sea_component_within_range(board, sea_comp, tgt.tile, foe_sea, foe_min_r, foe_max_r)) {
+                        continue;
+                    }
+                } else if (((foe_dry && !foe_same_land) || foe_transported)) {
                     const int foe_max_r =
                         fcell.unit ? defs.armies.at(fcell.unit->definition_index).maximum_range : 1;
                     if (foe_dry && !is_sea_target && foe_comp >= 0 && tgt_comp >= 0 && foe_comp != tgt_comp &&
                         (!tgt_known_unit || foe_max_r <= 1)) {
                         continue;
                     }
-                    if (routes.route_attack(foe.tile, tgt.tile).turns >= 99) {
+                    if (routes.route_threat(foe.tile, tgt.tile).turns >= 99) {
                         continue;
                     }
                 }
@@ -1155,9 +1236,9 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             sec.summary.player_owned) {
             const auto si = static_cast<std::size_t>(sec.summary.sector);
             const bool filtered_disconnected =
-                populate_sector_scsa_subfronts(board, defs, battle, country, visible, land_comp, sec_own_units[si],
-                                               sec_cities[si], sec_enemies[si], sec_targets[si], sec_allies[si], routes,
-                                               sec);
+                populate_sector_scsa_subfronts(board, defs, battle, country, visible, land_comp, sea_comp,
+                                               sec_own_units[si], sec_cities[si], sec_enemies[si], sec_targets[si],
+                                               sec_allies[si], routes, sec);
             int connected_allied = 0;
             for (int k = 0; k < std::clamp(sec.summary.subfront_count, 1, 2); ++k) {
                 connected_allied =

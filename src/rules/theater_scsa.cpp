@@ -132,6 +132,98 @@ std::vector<int> compute_dry_land_components(const CombatSnapshot& board) {
     return land_comp;
 }
 
+std::vector<int> compute_sea_components(const CombatSnapshot& board) {
+    std::vector<int> sea_comp(board.tiles.size(), -1);
+    int next_sea = 0;
+    std::vector<int> bfs;
+    bfs.reserve(board.tiles.size() / 2 + 16);
+    for (int start = 0; start < board.grid.tile_count(); ++start) {
+        const auto& st_cell = board.tiles[static_cast<std::size_t>(start)];
+        if (!st_cell.active || st_cell.terrain_id != 1 || sea_comp[static_cast<std::size_t>(start)] >= 0) continue;
+        sea_comp[static_cast<std::size_t>(start)] = next_sea;
+        bfs.clear();
+        bfs.push_back(start);
+        for (std::size_t head = 0; head < bfs.size(); ++head) {
+            const int cur = bfs[head];
+            const auto& cur_cell = board.tiles[static_cast<std::size_t>(cur)];
+            const auto nbrs = board.grid.neighbors(cur);
+            for (int dir = 0; dir < 6; ++dir) {
+                const int nb = nbrs[static_cast<std::size_t>(dir)];
+                if (nb < 0 || sea_comp[static_cast<std::size_t>(nb)] >= 0) continue;
+                const auto& ncell = board.tiles[static_cast<std::size_t>(nb)];
+                if (!ncell.active || ncell.terrain_id != 1) continue;
+                const int opp = (dir + 3) % 6;
+                if ((ncell.sea_blocked_edges & (1u << opp)) != 0 ||
+                    (cur_cell.sea_blocked_edges & (1u << dir)) != 0) {
+                    continue;
+                }
+                sea_comp[static_cast<std::size_t>(nb)] = next_sea;
+                bfs.push_back(nb);
+            }
+        }
+        ++next_sea;
+    }
+    return sea_comp;
+}
+
+bool sea_component_within_range(const CombatSnapshot& board, const std::vector<int>& sea_comp, int target_tile,
+                                int target_sea_comp, int min_range, int max_range) noexcept {
+    if (target_sea_comp < 0 || target_tile < 0 || target_tile >= board.grid.tile_count() ||
+        sea_comp.size() < board.tiles.size() || max_range < min_range || max_range < 0) {
+        return false;
+    }
+    if (min_range <= 0 && sea_comp[static_cast<std::size_t>(target_tile)] == target_sea_comp) return true;
+    const std::int64_t board_span =
+        std::max<std::int64_t>(1, static_cast<std::int64_t>(board.grid.width) + board.grid.height);
+    const int eff_max = static_cast<int>(std::min<std::int64_t>(max_range, board_span));
+    if (eff_max <= 2) {
+        for (int n1 : board.grid.neighbors(target_tile)) {
+            if (n1 < 0) continue;
+            if (min_range <= 1 && sea_comp[static_cast<std::size_t>(n1)] == target_sea_comp) return true;
+            if (eff_max >= 2) {
+                for (int n2 : board.grid.neighbors(n1)) {
+                    if (n2 < 0 || n2 == target_tile) continue;
+                    const int d = board.grid.distance(target_tile, n2);
+                    if (d >= min_range && d <= eff_max &&
+                        sea_comp[static_cast<std::size_t>(n2)] == target_sea_comp) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+    // General radius > 2 (e.g. custom catalog long-range warship): bounded bounding-box scan clamped to board.
+    const std::int64_t w = board.grid.width;
+    const std::int64_t h = board.grid.height;
+    const std::int64_t tx = target_tile % w;
+    const std::int64_t ty = target_tile / w;
+    const std::int64_t left = std::max<std::int64_t>(0, tx - eff_max);
+    const std::int64_t right = std::min<std::int64_t>(w - 1, tx + eff_max);
+    const std::int64_t top = std::max<std::int64_t>(0, ty - eff_max);
+    const std::int64_t bottom = std::min<std::int64_t>(h - 1, ty + eff_max);
+    if (board.grid.wrap_east_west) {
+        for (std::int64_t y = top; y <= bottom; ++y) {
+            for (std::int64_t x = 0; x < w; ++x) {
+                const int tid = static_cast<int>(y * w + x);
+                if (sea_comp[static_cast<std::size_t>(tid)] != target_sea_comp) continue;
+                const int d = board.grid.distance(target_tile, tid);
+                if (d >= min_range && d <= eff_max) return true;
+            }
+        }
+        return false;
+    }
+    for (std::int64_t y = top; y <= bottom; ++y) {
+        for (std::int64_t x = left; x <= right; ++x) {
+            const int tid = static_cast<int>(y * w + x);
+            if (sea_comp[static_cast<std::size_t>(tid)] != target_sea_comp) continue;
+            const int d = board.grid.distance(target_tile, tid);
+            if (d >= min_range && d <= eff_max) return true;
+        }
+    }
+    return false;
+}
+
 void compute_subfront_terrain_geometry(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                        const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
                                        const std::vector<ScsaFriendlyCity>& sector_cities,
@@ -459,7 +551,8 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
     const std::vector<ScsaOwnUnit>& sec_own_units, const std::vector<ScsaFriendlyCity>& sec_cities,
     const std::vector<ScsaEnemyUnit>& sec_enemies, const std::vector<ScsaTargetSite>& sec_targets,
     const std::vector<ScsaAlliedUnit>& sec_allies,
-    theater_search::ReachabilityCache* routes) {
+    theater_search::ReachabilityCache* routes,
+    const std::vector<int>* sea_comp) {
     ScsaPartitionResult out{};
     const int s = sector_in.sector;
     const bool allow_split = !defs.ai_ablation.scsa_subfronts_disabled(country) &&
@@ -781,12 +874,63 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
                 res.filtered_disconnected_enemy = true;
                 continue;
             }
-            if (e.directly_visible && routes != nullptr && sf.anchor_tile >= 0 &&
-                sf.anchor_tile < board.grid.tile_count() &&
-                ((land_bound && sf.land_component < 0) || e.transported)) {
-                if (routes->route_attack(e.tile, sf.anchor_tile).turns >= 99) {
-                    res.filtered_disconnected_enemy = true;
-                    continue;
+            if (e.directly_visible && sf.anchor_tile >= 0 && sf.anchor_tile < board.grid.tile_count()) {
+                if (routes != nullptr && ((land_bound && sf.land_component < 0) || e.transported)) {
+                    if (routes->route_threat(e.tile, sf.anchor_tile).turns >= 99) {
+                        res.filtered_disconnected_enemy = true;
+                        continue;
+                    }
+                } else if (e.category == ArmyCategory::navy && sea_comp != nullptr &&
+                           e.tile >= 0 && e.tile < board.grid.tile_count()) {
+                    const int e_sea = (*sea_comp)[static_cast<std::size_t>(e.tile)];
+                    if (sf.land_component < 0) {
+                        const int anchor_sea = (*sea_comp)[static_cast<std::size_t>(sf.anchor_tile)];
+                        if (e_sea < 0 || anchor_sea < 0 || e_sea != anchor_sea) {
+                            res.filtered_disconnected_enemy = true;
+                            continue;
+                        }
+                    } else {
+                        const auto& ecell = board.tiles[static_cast<std::size_t>(e.tile)];
+                        const int e_min_r =
+                            ecell.unit ? defs.armies.at(ecell.unit->definition_index).minimum_range : 1;
+                        const int e_max_r =
+                            ecell.unit ? defs.armies.at(ecell.unit->definition_index).maximum_range : 1;
+                        auto sea_can_reach = [&](int t) noexcept -> bool {
+                            return t >= 0 && sea_component_within_range(board, *sea_comp, t, e_sea, e_min_r, e_max_r);
+                        };
+                        bool navy_can_threaten = sea_can_reach(sf.anchor_tile) || sea_can_reach(sf.target_tile);
+                        if (!navy_can_threaten) {
+                            for (const auto& c : sec_cities) {
+                                if ((!two_way || assign_cluster(c.tile, true) == k) && sea_can_reach(c.tile)) {
+                                    navy_can_threaten = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!navy_can_threaten) {
+                            for (const auto& u : sec_own_units) {
+                                if ((!two_way || assign_cluster(u.tile, true) == k) && sea_can_reach(u.tile)) {
+                                    navy_can_threaten = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!navy_can_threaten && e_sea >= 0) {
+                            // If this nation operates any naval or embarked force in the same navigable sea
+                            // component, the enemy fleet contests that sea lane (zero magic thresholds, O(own_units)).
+                            for (int tid : formation_tiles(board, country)) {
+                                if (tid >= 0 && tid < board.grid.tile_count() &&
+                                    (*sea_comp)[static_cast<std::size_t>(tid)] == e_sea) {
+                                    navy_can_threaten = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!navy_can_threaten) {
+                            res.filtered_disconnected_enemy = true;
+                            continue;
+                        }
+                    }
                 }
             }
             sf.enemy_strength = sat_add_int(sf.enemy_strength, e.strength);
