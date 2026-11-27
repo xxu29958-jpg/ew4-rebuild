@@ -2790,6 +2790,17 @@ def run_batch_metrics(spec: Dict[str, Any], cli_seat: Optional[int] = None) -> D
     return out
 
 
+def _same_tsv_records(p1: Path, p2: Path) -> bool:
+    b1 = p1.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    b2 = p2.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    if b1 == b2:
+        return True
+    try:
+        return list(records(p1)) == list(records(p2))
+    except (OSError, ValueError, csv.Error):
+        return False
+
+
 def _same_campaign_observation(d1: Path, d2: Path) -> bool:
     if os.path.normcase(os.path.abspath(str(d1))) == os.path.normcase(os.path.abspath(str(d2))):
         return True
@@ -2808,6 +2819,8 @@ def _same_campaign_observation(d1: Path, d2: Path) -> bool:
         p1 = d1 / fn
         p2 = d2 / fn
         if p1.is_file() and p2.is_file():
+            if fn.endswith(".tsv"):
+                return _same_tsv_records(p1, p2)
             return hashlib.sha256(p1.read_bytes()).hexdigest() == hashlib.sha256(p2.read_bytes()).hexdigest()
     if r1_exp and r2_exp:
         cfg_keys = ("scenario", "seat", "seed", "player_policy", "enemy_policy", "domination", "steady", "tuning")
@@ -3442,6 +3455,15 @@ def run_self_test() -> int:
             raise AssertionError("Expected ValueError on copied duplicate campaign in experience_runs")
         except ValueError as exc_dup:
             assert "Duplicate" in str(exc_dup), exc_dup
+        # Wave 38 check (W37-3): CRLF vs LF line-ending conversion on commands.tsv still caught as duplicate
+        (w37_dup_b / "commands.tsv").write_bytes((w37_dup_a / "commands.tsv").read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        (w37_dup_a / "commands.tsv").write_bytes((w37_dup_a / "commands.tsv").read_bytes().replace(b"\r\n", b"\n"))
+        assert (w37_dup_a / "commands.tsv").read_bytes() != (w37_dup_b / "commands.tsv").read_bytes()
+        try:
+            run_batch_metrics({"experience_runs": [str(w37_dup_a), str(w37_dup_b)]})
+            raise AssertionError("Expected ValueError on CRLF/LF duplicate campaign in experience_runs")
+        except ValueError as exc_crlf:
+            assert "Duplicate" in str(exc_crlf), exc_crlf
         w37_pair_b = _make_synthetic_case(root / "w37_pair_b", seat=0, seed=1805, n_rounds=6)
         (w37_pair_b / "experiment.tsv").write_text(
             (w37_pair_b / "experiment.tsv").read_text(encoding="utf-8").replace("\tstandard\n", "\tseat-ablate-joint-tree=0\n"),
