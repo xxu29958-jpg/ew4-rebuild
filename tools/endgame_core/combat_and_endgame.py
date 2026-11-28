@@ -278,10 +278,15 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
                 if ver >= 14:
                     nlr, = u_from("<I", b, o)
                     o += 4 + 4 * nlr + 1
+        player_sec = -1
+        city_ind = False
         if ver >= 18:
-            ngs, = u_from("<I", b, o + 4)
+            player_sec, ngs = u_from("<iI", b, o)
             o += 8 + ngs + 1
         if ver >= 19:
+            if b[o] > 1:
+                return None
+            city_ind = bool(b[o])
             o += 1
         if ver >= 21:
             ndip, = u_from("<I", b, o)
@@ -330,6 +335,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
             o += 4 + csl + 1
         _cmed, ntav = u_from("<iI", b, o)
         o += 8 + 108 * ntav
+        ncc = 0
         if ver >= 11:
             ncc, = u_from("<I", b, o)
             o += 4 + 4 * ncc
@@ -368,7 +374,8 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
             o += 1 + (12 if b[o] else 0)
         if o != end:
             return None
-        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "player_won": pw_val, "human_seat": (human_seats[0] if len(human_seats) == 1 else None)}
+        w_scen = ("world1805-theater.btl" if (player_sec >= 0 or city_ind) else "world1805-v3.btl") if ncc > 0 else None
+        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "player_won": pw_val, "human_seat": (human_seats[0] if len(human_seats) == 1 else None), "world_scenario": w_scen}
     except (struct.error, IndexError):
         return None
 

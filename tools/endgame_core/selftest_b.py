@@ -334,6 +334,23 @@ def run_selftest_part_b(
                 raise AssertionError(f"Expected ValueError for seat {bad53_seat} on 388B R7 command prefix")
             except ValueError as exc_53:
                 assert "focal seat 0" in str(exc_53), exc_53
+        # Wave 54 W53-1..3: mid-turn R1 country-turns.tsv (country=1), foreign v3 map rejection on R1 theater checkpoint, and separate advisor_seed
+        for rs54 in ("initial.ew4save", "final.ew4save"):
+            (w52_sc / rs54).write_bytes((r7_win_1805 / rs54).read_bytes())
+        (w52_sc / "country-turns.tsv").write_text("round\tcountry\tfirst_step\tnext_step\telapsed_us\n1\t1\t0\t13\t100\n", encoding="utf-8")
+        (w52_sc / "experiment.tsv").write_text(
+            "scenario\tseat\tseed\tplayer_policy\tenemy_policy\tdomination\tsteady\tobservation_rounds\tcontent\ttuning\tadvisor_seed\n"
+            "world1805-theater.btl\t0\t1805\tenhanced\tenhanced\t0\t1\t20\tdev\tstandard\t1806\n",
+            encoding="utf-8",
+        )
+        m_w54_ok = experience_metrics(w52_sc)
+        assert m_w54_ok["seat"] == 0 and m_w54_ok["scenario"] == "world1805-theater.btl", m_w54_ok
+        (w52_sc / "experiment.tsv").write_text((w52_sc / "experiment.tsv").read_text(encoding="utf-8").replace("world1805-theater.btl", "world1805-v3.btl"), encoding="utf-8")
+        try:
+            experience_metrics(w52_sc)
+            raise AssertionError("Expected ValueError for foreign world1805-v3.btl sidecar on theater checkpoint")
+        except ValueError as exc_54m:
+            assert "checkpoint scenario world1805-theater.btl" in str(exc_54m), exc_54m
     print(
         f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
         f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"

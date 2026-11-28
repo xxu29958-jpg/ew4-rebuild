@@ -822,6 +822,22 @@ def run_selftest_part_c(
         assert r_w53_s7["gameplay_dimensions"][2]["gates"][1]["status"] == "FAIL" and r_w53_s7["gameplay_dimensions"][2]["gates"][1]["observed"] is None
         r_w53_s0 = evaluate_all(we, longgame_dir=w52_lg.parent, seat=0)
         assert r_w53_s0["gameplay_dimensions"][2]["gates"][1]["status"] == "PASS" and r_w53_s0["gameplay_dimensions"][8]["gates"][2]["observed"] == 11.0
+        # W53-1..3: mid-turn R1 country-turns.tsv (country=1) + advisor_seed=1806 passes; foreign v3 map on theater save fails
+        for rs54 in ("initial.ew4save", "final.ew4save", "commands.tsv"):
+            (w52_lg / rs54).write_bytes((r7_w52 / rs54).read_bytes())
+        ct54_lns = (r7_w52 / "country-turns.tsv").read_text(encoding="utf-8").splitlines()
+        ct54_lns[1] = "1\t1\t0\t30\t100"
+        (w52_lg / "country-turns.tsv").write_text("\n".join(ct54_lns) + "\n", encoding="utf-8")
+        (w52_lg / "experiment.tsv").write_text(
+            "scenario\tseat\tseed\tplayer_policy\tenemy_policy\tdomination\tsteady\tobservation_rounds\tcontent\ttuning\tadvisor_seed\n"
+            "world1805-theater.btl\t0\t1805\tenhanced\tenhanced\t0\t1\t20\tdev\tstandard\t1806\n",
+            encoding="utf-8",
+        )
+        r_w54_ok = evaluate_all(we, longgame_dir=w52_lg.parent)
+        assert r_w54_ok["gameplay_dimensions"][2]["gates"][0]["status"] == "PASS" and r_w54_ok["gameplay_dimensions"][2]["gates"][0]["observed"] == 0.4918
+        (w52_lg / "experiment.tsv").write_text((w52_lg / "experiment.tsv").read_text(encoding="utf-8").replace("world1805-theater.btl", "world1805-v3.btl"), encoding="utf-8")
+        r_w54_bad = evaluate_all(we, longgame_dir=w52_lg.parent)
+        assert r_w54_bad["gameplay_dimensions"][2]["gates"][0]["status"] == "FAIL" and r_w54_bad["gameplay_dimensions"][2]["gates"][0]["observed"] is None
 
 
 

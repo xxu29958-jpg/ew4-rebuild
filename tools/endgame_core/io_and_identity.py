@@ -555,18 +555,16 @@ def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
             nd_seats = sorted({s for r in c_rows if (s := _safe_int(r.get("seat"), -1)) >= 0 and (k := str(r.get("kind", "")).strip()) and k.isascii() and k.replace("_", "").isalpha()})
             if len(nd_seats) == 1:
                 cmd_seat = nd_seats[0]
-    ct_seat: Optional[int] = None
-    ct_p = folder / "country-turns.tsv"
-    if ct_p.is_file():
-        r0_ct = next(iter(records(ct_p)), None)
-        if r0_ct is not None and r0_ct.get("next_step") is not None and _safe_int(r0_ct.get("round"), -1) == 1 and _safe_int(r0_ct.get("first_step"), -1) == 0 and (cs0 := _safe_int(r0_ct.get("country"), -1)) >= 0:
-            ct_seat = cs0
-    w_pairs = [(lbl, sv) for lbl, sv in (("initial.ew4save", init_seat), ("final.ew4save", fin_seat), ("theater-metrics", tm_seat), ("commands", cmd_seat), ("country-turns", ct_seat)) if sv is not None]
+    w_pairs = [(lbl, sv) for lbl, sv in (("initial.ew4save", init_seat), ("final.ew4save", fin_seat), ("theater-metrics", tm_seat), ("commands", cmd_seat)) if sv is not None]
     witness_conflict: Optional[str] = None
     if len({sv for _, sv in w_pairs}) > 1:
         witness_conflict = f"{w_pairs[0][0]} focal seat {w_pairs[0][1]} != {next(l for l, v in w_pairs if v != w_pairs[0][1])} focal seat {next(v for _, v in w_pairs if v != w_pairs[0][1])} in {folder}"
+    init_scen = init_sv.get("world_scenario") if init_sv is not None else None
+    fin_scen = fin_sv.get("world_scenario") if fin_sv is not None else None
+    if witness_conflict is None and init_scen is not None and fin_scen is not None and init_scen != fin_scen:
+        witness_conflict = f"initial.ew4save scenario {init_scen} != final.ew4save scenario {fin_scen} in {folder}"
     ledger_seat = w_pairs[0][1] if w_pairs else None
-    return {"save_seed": save_seed, "save_seat": (fin_seat if fin_seat is not None else init_seat), "tm_seat": tm_seat, "cmd_seat": cmd_seat, "ledger_seat": ledger_seat, "r1doc_sig": r1doc_sig, "witness_conflict": witness_conflict}
+    return {"save_seed": save_seed, "save_seat": (fin_seat if fin_seat is not None else init_seat), "save_scenario": (fin_scen if fin_scen is not None else init_scen), "init_round": (init_sv.get("round") if init_sv is not None else None), "tm_seat": tm_seat, "cmd_seat": cmd_seat, "ledger_seat": ledger_seat, "r1doc_sig": r1doc_sig, "witness_conflict": witness_conflict}
 
 
 def _infer_folder_seed_and_seat(folder: Path) -> Tuple[Optional[str], Optional[int]]:
@@ -593,11 +591,18 @@ def _infer_folder_seed_and_seat(folder: Path) -> Tuple[Optional[str], Optional[i
 def _folder_campaign_identity(folder: Path) -> Dict[str, Any]:
     out_id: Dict[str, Any] = {}
     exp_path = folder / "experiment.tsv"
+    exp_scenario: Optional[str] = None
+    has_adv_col = False
     if exp_path.is_file():
         exp_rows = list(records(exp_path))
         if exp_rows:
+            has_adv_col = "advisor_seed" in exp_rows[0]
+            if exp_rows[0].get("scenario") not in (None, ""):
+                exp_scenario = str(exp_rows[0]["scenario"]).strip()
             if exp_rows[0].get("seed") not in (None, ""):
                 out_id["exp_seed"] = str(exp_rows[0]["seed"]).strip()
+            if exp_rows[0].get("advisor_seed") not in (None, ""):
+                out_id["exp_advisor_seed"] = str(exp_rows[0]["advisor_seed"]).strip()
             if exp_rows[0].get("seat") not in (None, ""):
                 out_id["exp_seat"] = _safe_int(exp_rows[0]["seat"], 0)
     wit = _authoritative_folder_witnesses(folder)
@@ -610,24 +615,20 @@ def _folder_campaign_identity(folder: Path) -> Dict[str, Any]:
         conflict_reasons.append(str(wit["witness_conflict"]))
     exp_seed = out_id.get("exp_seed")
     exp_seat = out_id.get("exp_seat")
+    if exp_scenario is not None and wit["save_scenario"] is not None and exp_scenario != wit["save_scenario"]:
+        is_legacy_mid_resume = not has_adv_col and wit["init_round"] is not None and int(wit["init_round"]) > 1 and exp_scenario == "world1805-v3.btl" and wit["save_scenario"] == "world1805-theater.btl"
+        if not is_legacy_mid_resume:
+            conflict_reasons.append(f"experiment.tsv scenario {exp_scenario} != checkpoint scenario {wit['save_scenario']} in {folder}")
     if exp_seed is not None and wit["save_seed"] is not None and str(exp_seed) != str(wit["save_seed"]):
-        conflict_reasons.append(
-            f"experiment.tsv seed {exp_seed} != initial.ew4save seed {wit['save_seed']} in {folder}"
-        )
+        conflict_reasons.append(f"experiment.tsv seed {exp_seed} != initial.ew4save seed {wit['save_seed']} in {folder}")
     if exp_seat is not None and wit["ledger_seat"] is not None and int(exp_seat) != int(wit["ledger_seat"]):
-        conflict_reasons.append(
-            f"experiment.tsv seat {exp_seat} != telemetry focal seat {wit['ledger_seat']} in {folder}"
-        )
+        conflict_reasons.append(f"experiment.tsv seat {exp_seat} != telemetry focal seat {wit['ledger_seat']} in {folder}")
     if conflict_reasons:
         out_id["sidecar_conflict"] = "; ".join(conflict_reasons)
-        out_id["hint_seed"] = (
-            wit["save_seed"]
-            if wit["save_seed"] is not None
-            else (wit["r1doc_sig"] if wit["r1doc_sig"] is not None else hint_seed_fb)
-        )
+        out_id["hint_seed"] = wit["save_seed"] if wit["save_seed"] is not None else (wit["r1doc_sig"] if wit["r1doc_sig"] is not None else hint_seed_fb)
         out_id["hint_seat"] = wit["ledger_seat"] if wit["ledger_seat"] is not None else hint_seat_fb
     else:
-        out_id["hint_seed"] = exp_seed if exp_seed is not None else hint_seed_fb
+        out_id["hint_seed"] = exp_seed if exp_seed is not None else (hint_seed_fb if hint_seed_fb is not None else (f"adv:{out_id['exp_advisor_seed']}" if out_id.get("exp_advisor_seed") is not None else None))
         out_id["hint_seat"] = exp_seat if exp_seat is not None else hint_seat_fb
     init_save = folder / "initial.ew4save"
     if init_save.is_file():
@@ -756,7 +757,7 @@ def _same_campaign_observation(d1: Path, d2: Path) -> bool:
     if is_synth_1 and is_synth_2 and r1_exp and r2_exp:
         if (r1_exp[0].get("seed"), r1_exp[0].get("tuning")) != (r2_exp[0].get("seed"), r2_exp[0].get("tuning")):
             return False
-    cfg_keys = ("scenario", "seat", "seed", "player_policy", "enemy_policy", "domination", "steady", "tuning")
+    cfg_keys = ("scenario", "seat", "seed", "advisor_seed", "player_policy", "enemy_policy", "domination", "steady", "tuning")
     exp_same_cfg = (
         not (r1_exp and r2_exp)
         or tuple(r1_exp[0].get(k, "") for k in cfg_keys) == tuple(r2_exp[0].get(k, "") for k in cfg_keys)

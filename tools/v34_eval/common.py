@@ -674,7 +674,7 @@ def _same_campaign_observation_eval(we, d1: Path, d2: Path) -> bool:
     if is_synth_1 and is_synth_2 and r1_exp and r2_exp:
         if (r1_exp[0].get("seed"), r1_exp[0].get("tuning")) != (r2_exp[0].get("seed"), r2_exp[0].get("tuning")):
             return False
-    cfg_keys = ("scenario", "seat", "seed", "player_policy", "enemy_policy", "domination", "steady", "tuning")
+    cfg_keys = ("scenario", "seat", "seed", "advisor_seed", "player_policy", "enemy_policy", "domination", "steady", "tuning")
     exp_same_cfg = (
         not (r1_exp and r2_exp)
         or tuple(r1_exp[0].get(k, "") for k in cfg_keys) == tuple(r2_exp[0].get(k, "") for k in cfg_keys)
@@ -752,7 +752,7 @@ def _load_or_compute_runs(
                 return [], f"requested seat {seat_override} conflicts with telemetry focal seat {fid['ledger_seat']}"
     if len(dirs) >= 2:
         if any(
-            fid.get("exp_seed") is None
+            (fid.get("exp_seed") is None and (require_replayability_cohort or fid.get("exp_advisor_seed") is None))
             or (fid.get("exp_seat") is None and (require_replayability_cohort or seat_override is None))
             for fid in fids_coh
         ):
@@ -790,7 +790,8 @@ def _load_or_compute_runs(
                 sv_s = fid.get("initial_save_sha256")
                 if isinstance(sv_s, str) and sv_s:
                     if sv_s in first_lg_save_id and first_lg_save_id[sv_s] != (eff_st, seed_s):
-                        return [], "conflicting experiment.tsv identity across shared initial.ew4save"
+                        if fid.get("save_seed") is not None or fid.get("exp_advisor_seed") is None:
+                            return [], "conflicting experiment.tsv identity across shared initial.ew4save"
                     first_lg_save_id[sv_s] = (eff_st, seed_s)
                 else:
                     r1_s = fid.get("r1doc_sig")

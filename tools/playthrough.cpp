@@ -235,9 +235,45 @@ runtime::GameState start_duel(const fs::path& assets, const content::CombatCatal
     return game;
 }
 
+std::optional<std::uint32_t> recover_initial_campaign_seed(const runtime::GameState& game) noexcept {
+    const std::uint64_t br = game.battle_random.state();
+    const std::uint64_t sr = game.strategy_random.state();
+    if (br == 0 || br >= (1ULL << 31)) return std::nullopt;
+    const auto unmix = [](std::uint64_t z) noexcept {
+        z ^= (z >> 31) ^ (z >> 62);
+        z *= 0x319642B2D24D8EC3ULL;
+        z ^= (z >> 27) ^ (z >> 54);
+        z *= 0x96DE1B173F119089ULL;
+        z ^= (z >> 30) ^ (z >> 60);
+        return z;
+    };
+    for (std::uint64_t k = 0; k < 256; ++k) {
+        const std::uint64_t s0 = sr - k * 0x9E3779B97F4A7C15ULL;
+        if ((unmix(s0) ^ 0x517CC1B727220A95ULL) == br)
+            return static_cast<std::uint32_t>(br);
+    }
+    return std::nullopt;
+}
+
+std::vector<std::string> split_tsv_row(std::string line) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    std::vector<std::string> cols;
+    std::size_t start = 0;
+    for (;;) {
+        const auto pos = line.find('\t', start);
+        if (pos == std::string::npos) {
+            cols.push_back(line.substr(start));
+            break;
+        }
+        cols.push_back(line.substr(start, pos - start));
+        start = pos + 1;
+    }
+    return cols;
+}
+
 void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, const std::string& scenario,
-               std::uint32_t advisor_seed, AiPolicy human_policy, AiPolicy opposition, const fs::path& directory,
-               int limit, const std::string& tuning, const std::string& changes) {
+               std::uint32_t campaign_seed, std::uint32_t advisor_seed, AiPolicy human_policy, AiPolicy opposition,
+               const fs::path& directory, int limit, const std::string& tuning, const std::string& changes) {
     const auto human = std::find_if(game.position.countries.begin(), game.position.countries.end(),
         [](const auto& entry) { return !entry.second.ai_controlled; });
     require(human != game.position.countries.end(), "Duel needs one playable country");
@@ -247,7 +283,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
     std::set<int> ignored;
     std::optional<tools::DuelRecord> record;
     if (!directory.empty()) {
-        record.emplace(directory, scenario, human->first, advisor_seed,
+        record.emplace(directory, scenario, human->first, campaign_seed, advisor_seed,
                        human_policy == AiPolicy::local ? "local" : human_policy == AiPolicy::enhanced ? "enhanced" : "classic",
                        opposition == AiPolicy::local ? "local" : opposition == AiPolicy::enhanced ? "enhanced" : "classic",
                        content::world_scenario(scenario) && game.battle.victory_mode != 0,
@@ -350,7 +386,7 @@ void duel(const fs::path& assets, const content::CombatCatalog& catalog, const s
           bool world_domination, const fs::path& directory = {}, int limit = 0,
           const std::string& tuning = "standard", const std::string& changes = {}) {
     auto game = start_duel(assets,catalog,scenario,human_country,seed,ruleset,world_domination);
-    play_duel(std::move(game),catalog,scenario,seed,human_policy,opposition,directory,limit,tuning,changes);
+    play_duel(std::move(game),catalog,scenario,seed,seed,human_policy,opposition,directory,limit,tuning,changes);
 }
 
 // Measure a single real saved position repeatedly. Each planning sample receives the
@@ -438,15 +474,18 @@ void replay_observation(const fs::path& assets, content::CombatCatalog& catalog,
     const auto pack = text(assets/"content-id.txt");
     auto& defs = catalog.definitions;
     std::ifstream meta(folder/"experiment.tsv"), actions(folder/"commands.tsv");
-    std::string header, scenario, home, away;
-    unsigned seed;
-    int seat;
-    require(bool(std::getline(meta,header)) && bool(meta>>scenario>>seat>>seed>>home>>away),"Invalid experiment");
-    const auto home_policy = read_policy(home), away_policy = read_policy(away);
-    int domination,steady,limit;
-    std::string content,tuning = "standard";
-    require(bool(meta >> domination >> steady >> limit >> content) && content==pack,"Experiment content differs");
-    if (header.ends_with("\ttuning")) require(bool(meta >> tuning),"Missing experiment parameter");
+    std::string header, meta_row;
+    require(bool(std::getline(meta,header)) && bool(std::getline(meta,meta_row)),"Invalid experiment");
+    const auto hcols = split_tsv_row(header), rcols = split_tsv_row(meta_row);
+    require(hcols.size() >= 9 && rcols.size() == hcols.size(), "Invalid experiment");
+    const int seat = std::stoi(rcols[1]);
+    const auto home_policy = read_policy(rcols[3]), away_policy = read_policy(rcols[4]);
+    (void)std::stoi(rcols[5]); (void)std::stoi(rcols[6]); (void)std::stoi(rcols[7]);
+    require(rcols[8] == pack, "Experiment content differs");
+    std::string tuning = "standard";
+    for (std::size_t idx = 0; idx < hcols.size(); ++idx) {
+        if (hcols[idx] == "tuning" && !rcols[idx].empty()) tuning = rcols[idx];
+    }
     const auto changes = tools::apply_balance_trial(defs,tuning);
     if (!changes.empty() || fs::exists(folder/"catalog-changes.tsv"))
         require(changes==text(folder/"catalog-changes.tsv"),"Source or candidate catalog values differ");
@@ -2750,13 +2789,36 @@ int main(int argc, char **argv) {
         }
         if (mode == "resume-world") {
             require(argc == 9,"resume-world assets save advisor-seed player-policy enemy-policy additional-rounds new-directory");
-            auto game = persistence::decode_game_save(tools::read_file(argv[3]),text(assets/"content-id.txt"),catalog.definitions).state;
+            const fs::path save_path(argv[3]);
+            auto game = persistence::decode_game_save(tools::read_file(save_path),text(assets/"content-id.txt"),catalog.definitions).state;
             const auto seed = std::stoull(argv[4]);
             const int rounds = std::stoi(argv[7]);
             require(!game.battle.command_centers.empty() && !game.battle.player_won && seed <= UINT32_MAX &&
                     rounds > 0 && rounds <= game.battle.round_limit,"Expected a live world save, uint32 advisor seed and a valid round count");
+            const char* resumed_scenario = (game.position.player_sector >= 0 || game.position.city_industry)
+                ? content::theater_conquest_file
+                : content::world_conquest_file;
+            auto campaign_seed = recover_initial_campaign_seed(game);
+            if (!campaign_seed) {
+                std::ifstream sib(save_path.parent_path() / "experiment.tsv");
+                std::string sh, sr;
+                if (std::getline(sib, sh) && std::getline(sib, sr)) {
+                    const auto shc = split_tsv_row(sh), src = split_tsv_row(sr);
+                    const auto hum = std::find_if(game.position.countries.begin(), game.position.countries.end(),
+                        [](const auto& entry) { return !entry.second.ai_controlled; });
+                    if (hum != game.position.countries.end() && shc.size() >= 3 && src.size() == shc.size() && !src[2].empty()) {
+                        try {
+                            std::size_t ps = 0;
+                            const auto sv = std::stoull(src[2], &ps);
+                            if (ps == src[2].size() && sv <= UINT32_MAX && std::stoi(src[1]) == hum->first)
+                                campaign_seed = static_cast<std::uint32_t>(sv);
+                        } catch (const std::exception&) {}
+                    }
+                }
+            }
             const int last_round = std::min(game.battle.round_limit,game.battle.round + rounds - 1);
-            play_duel(std::move(game),catalog,content::world_conquest_file,static_cast<std::uint32_t>(seed),
+            const auto adv_seed = static_cast<std::uint32_t>(seed);
+            play_duel(std::move(game),catalog,resumed_scenario,campaign_seed.value_or(adv_seed),adv_seed,
                       read_policy(argv[5]),read_policy(argv[6]),argv[8],last_round,"standard",{});
             return 0;
         }
