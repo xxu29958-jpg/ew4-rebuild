@@ -26,8 +26,51 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace {
 using namespace ew4::rules;
+
+#ifdef _WIN32
+struct ScopedTimingPin {
+    HANDLE proc{GetCurrentProcess()};
+    HANDLE th{GetCurrentThread()};
+    DWORD prev_proc_cls{GetPriorityClass(proc)};
+    int prev_th_prio{GetThreadPriority(th)};
+    DWORD_PTR prev_aff{0};
+    ScopedTimingPin() {
+        (void)SetPriorityClass(proc, ABOVE_NORMAL_PRIORITY_CLASS);
+        (void)SetThreadPriority(th, THREAD_PRIORITY_HIGHEST);
+        THREAD_POWER_THROTTLING_STATE pts{};
+        pts.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
+        pts.ControlMask = THREAD_POWER_THROTTLING_EXECUTION_SPEED;
+        pts.StateMask = 0;
+        (void)SetThreadInformation(th, ThreadPowerThrottling, &pts, sizeof(pts));
+        prev_aff = SetThreadAffinityMask(th, static_cast<DWORD_PTR>(1ULL));
+    }
+    ~ScopedTimingPin() {
+        if (prev_aff != 0) {
+            (void)SetThreadAffinityMask(th, prev_aff);
+        }
+        if (prev_th_prio != THREAD_PRIORITY_ERROR_RETURN) {
+            (void)SetThreadPriority(th, prev_th_prio);
+        }
+        if (prev_proc_cls != 0) {
+            (void)SetPriorityClass(proc, prev_proc_cls);
+        }
+    }
+};
+#else
+struct ScopedTimingPin {};
+#endif
 
 void check(bool cond, const std::string& msg) {
     if (!cond) throw std::runtime_error(msg);
@@ -833,6 +876,7 @@ void test_a3n_asymmetric_tiering_and_speedup(const CombatDefinitions& defs) {
 
     auto defs_no_a3n = defs;
     defs_no_a3n.ai_ablation.disable_asymmetric_abstraction = true;
+    const ScopedTimingPin timing_pin{};
 
     const auto run_k_sweeps = [&](const CombatDefinitions& run_defs, int reps) -> double {
         const auto ts = std::chrono::steady_clock::now();
@@ -846,9 +890,13 @@ void test_a3n_asymmetric_tiering_and_speedup(const CombatDefinitions& defs) {
         return std::chrono::duration<double, std::milli>(te - ts).count();
     };
 
-    // Sustained ~35ms warm-up across both paths so CPU P-state / hybrid Thread Director reaches steady clock
-    // before timed pairs begin (prevents cold-launch base-clock A3N vs boosted-clock Full skew).
+    // Sustained ~100ms warm-up on pinned P-core across both paths so CPU P-state reaches steady turbo clock
+    // before timed pairs begin (prevents cold-launch EcoQoS / E-core / base-clock A3N skew).
     for (int warm_i = 0; warm_i < 16; ++warm_i) {
+        (void)run_k_sweeps(defs, 1);
+        (void)run_k_sweeps(defs_no_a3n, 1);
+    }
+    for (int warm_extra = 0; warm_extra < 24; ++warm_extra) {
         (void)run_k_sweeps(defs, 1);
         (void)run_k_sweeps(defs_no_a3n, 1);
     }

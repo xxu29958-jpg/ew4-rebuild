@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import struct
 
 from .audits_and_report import render_markdown_report, write_outputs
@@ -512,5 +513,45 @@ def run_selftest_part_c(
         (dp_fx / "theater-metrics.tsv").write_bytes(b"".join(tm_fx_pref))
     res_w42_fx = evaluate_all(we, tactical_path=w42_fx_json)
     assert res_w42_fx["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2, res_w42_fx["gameplay_dimensions"][1]
+
+    # W42-1: offline duplicate where commands.tsv + rounds.tsv + timing.tsv end 1 round earlier while auxiliary ledgers match
+    w43_lt_root = neg_dir / "w43_late_transfer"
+    w43_lt_a = we._make_synthetic_case(w43_lt_root / "fra_1805", seat=0, seed=1805, n_rounds=30)
+    w43_lt_b = we._make_synthetic_case(w43_lt_root / "fra_1807", seat=0, seed=1807, n_rounds=30)
+    with (w43_lt_b / "commands.tsv").open("a", encoding="utf-8") as cf_w43b:
+        cf_w43b.write("999\t2\t0\tattack\t6500\t6510\t-1\t-1\tsiege_breach\tfortified_target\t0\n")
+    w43_lt_clone = w43_lt_root / "fra_1805_r29"
+    shutil.copytree(w43_lt_a, w43_lt_clone)
+    (w43_lt_clone / "timing.tsv").write_bytes(b"".join((w43_lt_a / "timing.tsv").read_bytes().splitlines(keepends=True)[:-1]))
+    (w43_lt_clone / "rounds.tsv").write_bytes(b"".join((w43_lt_a / "rounds.tsv").read_bytes().splitlines(keepends=True)[:-2]))
+    (w43_lt_clone / "commands.tsv").write_bytes(b"".join((w43_lt_a / "commands.tsv").read_bytes().splitlines(keepends=True)[:-10]))
+    with _unrounded_we(we):
+        w43_lt_rows = [dict(we.experience_metrics(dp, seat=0)) for dp in (w43_lt_a, w43_lt_b, w43_lt_clone)]
+    shutil.rmtree(w43_lt_clone)
+    w43_lt_json = neg_dir / "w43_lt.json"
+    w43_lt_json.write_text(json.dumps({"experience_runs": w43_lt_rows}), encoding="utf-8")
+    res_w43_lt = evaluate_all(we, tactical_path=w43_lt_json)
+    assert res_w43_lt["gameplay_dimensions"][1]["status"] == "FAIL" and res_w43_lt["gameplay_dimensions"][1]["gates"][0]["observed"] is None
+
+    # W42-2: fixed intact 2-policy archive retains D2 when 1 policy's cities.tsv loses its final event or theater-metrics loses final snapshot
+    w43_sp_root = neg_dir / "w43_single_pol_pref"
+    w43_sp_a = we._make_synthetic_case(w43_sp_root / "pol_a", seat=0, seed=1805, n_rounds=8)
+    w43_sp_b = we._make_synthetic_case(w43_sp_root / "pol_b", seat=0, seed=1805, n_rounds=8)
+    (w43_sp_a / "final.ew4save").write_bytes(b"REAL_FINAL_SAVE_SPA")
+    (w43_sp_b / "final.ew4save").write_bytes(b"REAL_FINAL_SAVE_SPB")
+    (w43_sp_b / "experiment.tsv").write_text(
+        (w43_sp_b / "experiment.tsv").read_text(encoding="utf-8").replace("\tstandard\n", "\tseat-ablate-breach-seq=0\n"),
+        encoding="utf-8",
+    )
+    with (w43_sp_b / "commands.tsv").open("a", encoding="utf-8") as cf_w43sp:
+        cf_w43sp.write("999\t2\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
+    with _unrounded_we(we):
+        w43_sp_fixed = we.run_batch_metrics({"experience_runs": [str(w43_sp_a), str(w43_sp_b)]})
+    w43_sp_json = neg_dir / "w43_sp_fixed.json"
+    w43_sp_json.write_text(json.dumps(w43_sp_fixed), encoding="utf-8")
+    (w43_sp_a / "cities.tsv").write_bytes(b"".join((w43_sp_a / "cities.tsv").read_bytes().splitlines(keepends=True)[:-1]))
+    res_w43_sp_cit = evaluate_all(we, tactical_path=w43_sp_json)
+    assert res_w43_sp_cit["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2, res_w43_sp_cit["gameplay_dimensions"][1]
+
 
 

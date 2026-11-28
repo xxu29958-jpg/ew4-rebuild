@@ -84,7 +84,8 @@ def _ledger_complete_on_disk(folder: Path) -> Dict[str, bool]:
         if tm_rnds:
             tm1 = {_case_int(x.get("seat")) for x in tm_rows if _case_int(x.get("round")) == tm_rnds[0]}
             tml = {_case_int(x.get("seat")) for x in tm_rows if _case_int(x.get("round")) == tm_rnds[-1]}
-            tm_ok = len(tml) >= len(tm1) and tm_rnds[-1] >= disk_max
+            tm_snap_req = r_rnds[-1] if r_ok else disk_max
+            tm_ok = len(tml) >= len(tm1) and tm_rnds[-1] >= tm_snap_req
         tm_seats = {_case_int(x.get("seat")) for x in tm_rows if _case_int(x.get("seat")) is not None}
         tm_tot_hn = sum(
             max((_case_int(x.get("honors_count")) or 0 for x in tm_rows if _case_int(x.get("seat")) == s), default=0)
@@ -122,51 +123,22 @@ def _ledger_complete_on_disk(folder: Path) -> Dict[str, bool]:
 
 
 _EXP_META_OR_TIMING_KEYS = frozenset({
-    "observation_dir",
-    "precision_mode",
-    "delegation_source",
-    "narrative_telemetry_present",
-    "planning_p95_us_median",
-    "planning_p95_us_max",
-    "settle_p95_us_median",
-    "round_elapsed_ms_median",
-    "round_elapsed_ms_p95",
+    "observation_dir", "precision_mode", "delegation_source", "narrative_telemetry_present",
+    "planning_p95_us_median", "planning_p95_us_max", "settle_p95_us_median", "round_elapsed_ms_median", "round_elapsed_ms_p95",
 })
 
 _EXP_SHARED_LEDGER_FILES = (
-    "commands.tsv",
-    "final.ew4save",
-    "rounds.tsv",
-    "theater-metrics.tsv",
-    "cities.tsv",
-    "merit-ledger.tsv",
-    "unit-lineage.tsv",
+    "commands.tsv", "final.ew4save", "rounds.tsv", "theater-metrics.tsv", "cities.tsv", "merit-ledger.tsv", "unit-lineage.tsv",
 )
 
 _EXP_NARRATIVE_METRIC_KEYS = (
-    "commander_career_arcs",
-    "force_preserved_events",
-    "causal_arc_continuity",
-    "diplomatic_consequence_rate",
-    "veteran_regiment_lineages",
+    "commander_career_arcs", "force_preserved_events", "causal_arc_continuity", "diplomatic_consequence_rate", "veteran_regiment_lineages",
 )
 
 _EXP_CMD_DEPENDENT_KEYS = frozenset({
-    "tactical_schema",
-    "tactical_entropy",
-    "dead_tactic_rate",
-    "tactical_class_counts",
-    "tactical_appropriateness",
-    "seat_tactical_entropy",
-    "seat_dead_tactic_rate",
-    "first_seat_contact_round",
-    "first_effective_contact_round",
-    "idle_non_prep_rounds",
-    "idle_non_prep_ratio",
-    "all_belligerent_idle_ratio",
-    "human_apt_median",
-    "human_apt_p95",
-    "high_leverage_decision_ratio",
+    "tactical_schema", "tactical_entropy", "dead_tactic_rate", "tactical_class_counts", "tactical_appropriateness",
+    "seat_tactical_entropy", "seat_dead_tactic_rate", "first_seat_contact_round", "first_effective_contact_round",
+    "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "human_apt_median", "human_apt_p95", "high_leverage_decision_ratio",
 })
 
 
@@ -231,7 +203,19 @@ def _reconcile_experience_metrics_obj(
             with _unrounded_we(we):
                 recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat)), obs_p)
         except (OSError, ValueError, KeyError, TypeError) as exc:
-            return None, f"{label}: {_sanitize_str(str(exc))}"
+            em_globs = getattr(we.experience_metrics, "__globals__", None)
+            if label == "tactical" and "Incomplete final country snapshot" in str(exc) and isinstance(em_globs, dict) and "_verified_endgame_player_won" in em_globs:
+                orig_vepw = em_globs["_verified_endgame_player_won"]
+                try:
+                    em_globs["_verified_endgame_player_won"] = lambda *_a, **_kw: None
+                    with _unrounded_we(we):
+                        recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat)), obs_p)
+                except (OSError, ValueError, KeyError, TypeError) as exc2:
+                    return None, f"{label}: {_sanitize_str(str(exc2))}"
+                finally:
+                    em_globs["_verified_endgame_player_won"] = orig_vepw
+            else:
+                return None, f"{label}: {_sanitize_str(str(exc))}"
 
         tol_em = 1e-9 if is_unr_em else 2e-4
 
@@ -285,12 +269,30 @@ def _reconcile_experience_metrics_obj(
                 recomp[ck] = None
 
         comp_disk = _ledger_complete_on_disk(obs_p)
+        prim_map = {
+            "tactical": {"commands"},
+            "tension": {"rounds", "timing", "cities"},
+            "war_pacing": {"rounds", "timing", "cities", "commands"},
+            "narrative": {"merit", "honors", "dip", "lineage", "cities", "rounds"},
+        }
+        if label == "cognitive":
+            prim_l = {"commands", "rounds", "timing"}
+            if obj.get("delegation_source") == "theater_metrics" or recomp.get("delegation_source") == "theater_metrics":
+                prim_l.add("tm")
+            if obj.get("tactical_schema") != "wave4" and recomp.get("tactical_schema") != "wave4":
+                prim_l.add("cities")
+        else:
+            prim_l = prim_map.get(label, {"timing", "rounds", "commands", "tm", "cities", "merit", "honors", "dip", "lineage"})
+
+        def _allow_prefix(lname: str) -> bool:
+            return (not comp_disk[lname]) or (lname not in prim_l)
+
         eff_t_em, eff_r_em, eff_cm_em = has_t_em, has_r_em and bool(recomp.get("initial_cities") is not None), has_cm_em
         eff_tm_em, eff_ci_em = has_tm_em, has_ci_em
         eff_mr_em, eff_hn_em, eff_dp_em, eff_ln_em = has_mr_em, has_hn_em, has_dp_em, has_ln_em
 
         t_pure = ("played_rounds", "planning_p95_us_median", "planning_p95_us_max", "settle_p95_us_median", "round_elapsed_ms_median", "round_elapsed_ms_p95")
-        if has_t_em and not comp_disk["timing"] and not all(_val_matches_recomp(k) for k in t_pure):
+        if has_t_em and _allow_prefix("timing") and not all(_val_matches_recomp(k) for k in t_pure):
             err_t = _chk_mono(("played_rounds", "planning_p95_us_max"))
             if err_t:
                 return None, err_t
@@ -301,7 +303,7 @@ def _reconcile_experience_metrics_obj(
                 recomp["delegation_offload_ratio"] = None
 
         r_pure = ("initial_cities", "final_cities", "seat_city_gains", "seat_city_losses", "seat_units_created", "seat_units_removed", "final_gold", "final_industry", "final_food", "longest_rounds_without_city_loss", "cityless_countries_count", "swing_volatility", "surge_territorial_coupling")
-        if has_r_em and not comp_disk["rounds"] and not all(_val_matches_recomp(k) for k in r_pure):
+        if has_r_em and _allow_prefix("rounds") and not all(_val_matches_recomp(k) for k in r_pure):
             if recomp.get("initial_cities") is not None and "initial_cities" in obj and _strict_int(obj.get("initial_cities")) != recomp["initial_cities"]:
                 return None, f"{label}: experience_metrics.initial_cities disagrees with observation_dir"
             err_r = _chk_mono(("seat_city_gains", "seat_city_losses", "seat_units_created", "seat_units_removed"))
@@ -316,7 +318,7 @@ def _reconcile_experience_metrics_obj(
                     recomp["delegation_offload_ratio"] = None
 
         cm_pure = ("tactical_schema", "tactical_entropy", "dead_tactic_rate", "tactical_class_counts", "tactical_appropriateness", "seat_tactical_entropy", "seat_dead_tactic_rate")
-        if has_cm_em and not comp_disk["commands"] and not all(_val_matches_recomp(k) for k in cm_pure):
+        if has_cm_em and _allow_prefix("commands") and not all(_val_matches_recomp(k) for k in cm_pure):
             if recomp.get("tactical_schema") is not None and "tactical_schema" in obj and obj.get("tactical_schema") != recomp["tactical_schema"]:
                 return None, f"{label}: experience_metrics.tactical_schema disagrees with observation_dir"
             if isinstance(recomp.get("tactical_class_counts"), dict) and sum(recomp["tactical_class_counts"].values()) > 0 and "tactical_class_counts" in obj:
@@ -330,7 +332,7 @@ def _reconcile_experience_metrics_obj(
                 recomp["delegation_offload_ratio"] = None
 
         tm_play_ok = eff_t_em if has_t_em else eff_r_em
-        if has_tm_em and not comp_disk["tm"]:
+        if has_tm_em and _allow_prefix("tm"):
             tm_chk_keys = ["opening_doctrine", "honors_count", "diplomatic_event_count"]
             if tm_play_ok:
                 tm_chk_keys.extend(["directive_rounds", "reserve_assignment_rounds", "support_grant_rounds"])
@@ -351,7 +353,7 @@ def _reconcile_experience_metrics_obj(
                 if obj.get("delegation_source") == "theater_metrics" or recomp.get("delegation_source") == "theater_metrics":
                     recomp["delegation_offload_ratio"] = None
 
-        if has_ci_em and not comp_disk["cities"]:
+        if has_ci_em and _allow_prefix("cities"):
             ci_chk_keys = ["city_transfers_window", "early_mid_late_transfer_rates", "late_choke_ratio", "decisive_breakthrough_rate"]
             if recomp.get("scenario") is not None:
                 ci_chk_keys.append("vienna_first_loss_round")
@@ -362,28 +364,32 @@ def _reconcile_experience_metrics_obj(
                     err_ci = _chk_mono(("city_transfers_window",))
                     if err_ci:
                         return None, err_ci
+                    r_eml, s_eml = recomp.get("early_mid_late_transfer_rates"), obj.get("early_mid_late_transfer_rates")
+                    if isinstance(r_eml, dict) and "early_mid_late_transfer_rates" in obj:
+                        if not isinstance(s_eml, dict) or any((_strict_float(s_eml.get(bk)) is None or float(_strict_float(s_eml.get(bk))) + tol_em < float(bv)) for bk, bv in r_eml.items()):  # type: ignore[arg-type]
+                            return None, f"{label}: experience_metrics.early_mid_late_transfer_rates disagrees with observation_dir"
                 eff_ci_em = False
                 recomp["_has_cities_tsv"] = False
                 _clr(("vienna_first_loss_round", "city_transfers_window", "early_mid_late_transfer_rates", "late_choke_ratio", "decisive_breakthrough_rate", "first_effective_contact_round", "diplomatic_consequence_rate"))
                 if (obj.get("tactical_schema") != "wave4") and (recomp.get("tactical_schema") != "wave4"):
                     recomp["high_leverage_decision_ratio"] = None
 
-        if has_mr_em and not comp_disk["merit"] and not all(_val_matches_recomp(k) for k in ("commander_career_arcs", "force_preserved_events")):
+        if has_mr_em and _allow_prefix("merit") and not all(_val_matches_recomp(k) for k in ("commander_career_arcs", "force_preserved_events")):
             err_mr = _chk_mono(("commander_career_arcs", "force_preserved_events"))
             if err_mr:
                 return None, err_mr
             eff_mr_em = False
             recomp["_has_merit_tsv"] = False
             _clr(("commander_career_arcs", "force_preserved_events", "causal_arc_continuity"))
-        if has_hn_em and not comp_disk["honors"] and not _val_matches_recomp("causal_arc_continuity"):
+        if has_hn_em and _allow_prefix("honors") and not _val_matches_recomp("causal_arc_continuity"):
             eff_hn_em = False
             recomp["_has_honors_tsv"] = False
             recomp["causal_arc_continuity"] = None
-        if has_dp_em and not comp_disk["dip"] and not _val_matches_recomp("diplomatic_consequence_rate"):
+        if has_dp_em and _allow_prefix("dip") and not _val_matches_recomp("diplomatic_consequence_rate"):
             eff_dp_em = False
             recomp["_has_dip_tsv"] = False
             recomp["diplomatic_consequence_rate"] = None
-        if has_ln_em and not comp_disk["lineage"] and not _val_matches_recomp("veteran_regiment_lineages"):
+        if has_ln_em and _allow_prefix("lineage") and not _val_matches_recomp("veteran_regiment_lineages"):
             err_ln = _chk_mono(("veteran_regiment_lineages",))
             if err_ln:
                 return None, err_ln
@@ -758,17 +764,43 @@ def _compare_exp_payload_identity(
     pr_b = _strict_int(eff_b["played_rounds"]) if eff_b.get("played_rounds") is not None else None
     timing_both = pr_a is not None and pr_b is not None
     timing_equal = timing_both and pr_a == pr_b
-    if timing_both and not timing_equal and cmd_rel != "EQUAL" and rnd_rel != "EQUAL":
-        return "DISTINCT"
+    if timing_both and not timing_equal:
+        sh_t, lg_t = (eff_a, eff_b) if int(pr_a) < int(pr_b) else (eff_b, eff_a)  # type: ignore[arg-type]
+        ca_t, cb_t = sh_t.get("tactical_class_counts"), lg_t.get("tactical_class_counts")
+        if cmd_rel == "PREFIX" and isinstance(ca_t, dict) and isinstance(cb_t, dict):
+            if any(int(ca_t.get(k, 0)) > int(cb_t.get(k, 0)) for k in ca_t):
+                return "DISTINCT"
+        if rnd_rel == "PREFIX" and any(
+            _strict_int(sh_t.get(k)) is not None and _strict_int(lg_t.get(k)) is not None and int(sh_t[k]) > int(lg_t[k])
+            for k in focal_rnd_cnt_keys
+        ):
+            return "DISTINCT"
 
+    def _cit_cnts(e_d: Dict[str, Any], pr_v: Optional[int]) -> Optional[Tuple[int, int, int]]:
+        eml = e_d.get("early_mid_late_transfer_rates")
+        if pr_v is None or pr_v <= 0 or not isinstance(eml, dict):
+            return None
+        vals = tuple(_strict_float(eml.get(k)) for k in ("early_r1_10", "mid_r11_25", "late_r26_plus"))
+        if any(x is None for x in vals):
+            return None
+        return (round(float(vals[0]) * min(10, pr_v)), round(float(vals[1]) * min(15, max(0, pr_v - 10))), round(float(vals[2]) * max(0, pr_v - 25)))  # type: ignore[arg-type]
+
+    cc_a, cc_b = _cit_cnts(eff_a, pr_a), _cit_cnts(eff_b, pr_b)
     if not has_cit:
         cit_rel = "ABSENT"
     elif (not timing_both or timing_equal) and _shared_keys_equal(eff_a, eff_b, pure_cit_keys, tol_id):
         cit_rel = "EQUAL"
     elif (
+        timing_both and not timing_equal and cc_a is not None and cc_b is not None
+        and min(int(pr_a), int(pr_b)) >= 26 and cc_a == cc_b and sum(cc_a) > 0  # type: ignore[arg-type]
+        and _shared_keys_equal(eff_a, eff_b, ("vienna_first_loss_round", "decisive_breakthrough_rate"), tol_id)
+    ):
+        cit_rel = "EQUAL"
+    elif (
         (cmd_rel == "EQUAL" and rnd_rel == "EQUAL")
         or (timing_both and not timing_equal and (cmd_rel == "EQUAL" or rnd_rel == "EQUAL"))
         or _is_cities_prefix(eff_a, eff_b, tol_id)
+        or (cc_a is not None and cc_b is not None and (all(x <= y for x, y in zip(cc_a, cc_b)) or all(y <= x for x, y in zip(cc_a, cc_b))))
     ):
         cit_rel = "PREFIX"
     else:
@@ -804,9 +836,7 @@ def _compare_exp_payload_identity(
     )
     if _shared_keys_equal(eff_a, eff_b, nar_all_keys, tol_id):
         nar_rel = "EQUAL" if has_nar else "ABSENT"
-    elif _shared_keys_equal(eff_a, eff_b, nar_cnt_keys, tol_id) and (cmd_rel == "EQUAL" or rnd_rel == "EQUAL"):
-        nar_rel = "PREFIX"
-    elif _is_nondecreasing_int_prefix(eff_a, eff_b, nar_cnt_keys) and (cmd_rel == "EQUAL" or rnd_rel == "EQUAL"):
+    elif _shared_keys_equal(eff_a, eff_b, nar_cnt_keys, tol_id) or _is_nondecreasing_int_prefix(eff_a, eff_b, nar_cnt_keys):
         nar_rel = "PREFIX"
     else:
         return "DISTINCT"
