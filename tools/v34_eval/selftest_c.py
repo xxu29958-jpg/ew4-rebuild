@@ -656,6 +656,44 @@ def run_selftest_part_c(
     assert res_w47_emp_nat["gameplay_dimensions"][2]["gates"][0]["status"] == "PENDING"
     (w44_nr_a / "steps.txt").write_text("560\n", encoding="utf-8")
 
+    # W47-1: authentic cached endgame.json without final.ew4save never certifies an incomplete terminal round across all 3 D3 routes
+    w48_c_root = neg_dir / "w48_cache_midround"
+    w48_c_camp = w48_c_root / "00-1805-enhanced-enhanced"
+    w48_c_camp.mkdir(parents=True, exist_ok=True)
+    (w48_c_camp / "experiment.tsv").write_text(
+        "scenario\tseat\tseed\thuman_policy\topposition_policy\tworld_domination\trevised_combat\tobservation_rounds\tcontent_id\ttuning\n"
+        "world1805-theater.btl\t0\t1805\tenhanced\tenhanced\t1\t1\t120\tdev\tstandard\n",
+        encoding="utf-8",
+    )
+    (w48_c_camp / "rounds.tsv").write_bytes(b"".join(nr_a_lines[:-2]))
+    (w48_c_camp / "endgame.json").write_text(
+        json.dumps({"player_won": False, "last_played_round": 28, "final_snapshot_round": 28, "observed_steps": 560, "city_transfers": 5}),
+        encoding="utf-8",
+    )
+    for w48_with_step in (False, True):
+        if w48_with_step:
+            (w48_c_camp / "steps.txt").write_text("560\n", encoding="utf-8")
+        elif (w48_c_camp / "steps.txt").exists():
+            (w48_c_camp / "steps.txt").unlink()
+        with _unrounded_we(we):
+            w48_s_row = we.experience_metrics(w48_c_camp, seat=0)
+            w48_b_obj = we.run_batch_metrics({"experience_runs": [str(w48_c_camp)]})
+        assert all(w48_s_row[k] is None for k in w45_wkeys), (w48_with_step, w48_s_row)
+        assert all(w48_b_obj["experience_runs"][0][k] is None for k in w45_wkeys)
+        w48_s_json = neg_dir / f"w48_s_{int(w48_with_step)}.json"
+        w48_b_json = neg_dir / f"w48_b_{int(w48_with_step)}.json"
+        w48_s_json.write_text(json.dumps(w48_s_row), encoding="utf-8")
+        w48_b_json.write_text(json.dumps(w48_b_obj), encoding="utf-8")
+        for r_w48 in (
+            evaluate_all(we, longgame_dir=w48_c_root),
+            evaluate_all(we, tension_path=w48_s_json),
+            evaluate_all(we, tension_path=w48_b_json),
+        ):
+            d3_w48 = r_w48["gameplay_dimensions"][2]
+            g_w48 = next(g for g in d3_w48["gates"] if g["gate_id"] == "D3_ludii_drama")
+            assert g_w48["status"] == "PENDING" and g_w48["observed"] is None and g_w48["detail"] == "comeback_fraction=PENDING", g_w48
+            assert all(d3_w48["metrics"].get(dk) is None for dk in w45_d3keys), d3_w48["metrics"]
+
 
 
 

@@ -250,6 +250,28 @@ def run_selftest_part_b(
         (w46_sync / "steps.txt").write_bytes(sync_st)
         m_w46_sync = experience_metrics(w46_sync, seat=0)
         assert all(k in m_w46_sync and m_w46_sync[k] is None for k in w45_ks), m_w46_sync
+    # Wave 48 W47-1: cached endgame.json never certifies an incomplete mid-round terminal snapshot (with or without steps.txt)
+    w48_mid = root / "w48_mid_round_cache"
+    w48_mid.mkdir(parents=True, exist_ok=True)
+    (w48_mid / "experiment.tsv").write_text(
+        "scenario\tseat\tseed\thuman_policy\topposition_policy\tworld_domination\trevised_combat\tobservation_rounds\tcontent_id\ttuning\n"
+        "world1805-theater.btl\t0\t1805\tenhanced\tenhanced\t1\t1\t120\tdev\tstandard\n",
+        encoding="utf-8",
+    )
+    (w48_mid / "rounds.tsv").write_bytes(b"".join((w45_win_dir / "rounds.tsv").read_bytes().splitlines(keepends=True)[:-2]))
+    (w48_mid / "endgame.json").write_text(
+        json.dumps({"player_won": False, "last_played_round": 28, "final_snapshot_round": 28, "observed_steps": 560, "city_transfers": 5}),
+        encoding="utf-8",
+    )
+    for has_st in (False, True):
+        if has_st:
+            (w48_mid / "steps.txt").write_text("560\n", encoding="utf-8")
+        elif (w48_mid / "steps.txt").exists():
+            (w48_mid / "steps.txt").unlink()
+        m_w48_s = experience_metrics(w48_mid, seat=0)
+        m_w48_b = run_batch_metrics({"experience_runs": [str(w48_mid), str(w45_win_other)]})["experience_runs"][0]
+        assert all(k in m_w48_s and m_w48_s[k] is None for k in w45_ks), (has_st, m_w48_s)
+        assert all(k in m_w48_b and m_w48_b[k] is None for k in w45_ks), (has_st, m_w48_b)
     print(
         f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
         f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"

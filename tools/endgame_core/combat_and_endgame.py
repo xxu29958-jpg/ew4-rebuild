@@ -509,6 +509,10 @@ def _has_complete_terminal_country_snapshot(
         max_ci_r = max((int(r["round"]) for r in c_list), default=0)
         if max_ci_r > 0 and final_snap_round < max_ci_r:
             return False
+        if cnt_at_final < 2 and any(
+            int(r["round"]) == final_snap_round and _safe_int(r.get("step"), 0) > 0 for r in c_list
+        ):
+            return False
 
     ct_p = folder / "country-turns.tsv"
     ct_list: List[Dict[str, str]] = []
@@ -523,21 +527,6 @@ def _has_complete_terminal_country_snapshot(
             final_snap_round > max_ct_r or (final_snap_round == max_ct_r and cnt_at_final >= 2)
         ):
             return False
-
-    eg_p = folder / "endgame.json"
-    has_bound_eg = False
-    if eg_p.is_file():
-        try:
-            eg_obj = json.loads(eg_p.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError):
-            eg_obj = None
-        if isinstance(eg_obj, dict):
-            eg_fsr = _safe_int(eg_obj.get("final_snapshot_round"), 0)
-            if eg_fsr > 0:
-                if final_snap_round < eg_fsr:
-                    return False
-                if final_snap_round == eg_fsr:
-                    has_bound_eg = True
 
     has_bound_steps = False
     steps_p = folder / "steps.txt"
@@ -580,6 +569,21 @@ def _has_complete_terminal_country_snapshot(
         else:
             has_bound_final_save = True
 
+    if not has_bound_final_save:
+        eg_p = folder / "endgame.json"
+        if eg_p.is_file():
+            try:
+                eg_obj = json.loads(eg_p.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                eg_obj = None
+            if isinstance(eg_obj, dict):
+                eg_fsr = _safe_int(eg_obj.get("final_snapshot_round"), 0)
+                eg_lpr = _safe_int(eg_obj.get("last_played_round"), 0)
+                if eg_fsr > 0 and final_snap_round < eg_fsr:
+                    return False
+                if eg_lpr > 0 and eg_fsr > 0 and eg_lpr == eg_fsr and cnt_at_final < 2:
+                    return False
+
     has_obs_limit_reached = False
     exp_p = folder / "experiment.tsv"
     if exp_p.is_file():
@@ -593,7 +597,7 @@ def _has_complete_terminal_country_snapshot(
         or sum(1 for dv in last_defeated_by_seat.values() if dv == 0) <= 1
         or has_hegemony_win
     )
-    return bool(has_bound_final_save or has_bound_steps or has_bound_eg or has_obs_limit_reached or has_game_over)
+    return bool(has_bound_final_save or has_bound_steps or has_obs_limit_reached or has_game_over)
 
 
 def _verified_endgame_player_won(
