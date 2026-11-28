@@ -1,0 +1,808 @@
+"""Single-run 9-dimension gameplay experience metrics (Dims 2, 3, 4, 8, 9)."""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+import csv
+import math
+from pathlib import Path
+import re
+import statistics
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+
+from .combat_and_endgame import _verified_endgame_player_won
+from .io_and_identity import (
+    ADVERSE_CONTEXT_TOKENS,
+    COMMAND_KIND_NORMALIZE,
+    EXPOSED_CONTEXT_TOKENS,
+    FORTIFIED_CONTEXT_TOKENS,
+    HIGH_LEVERAGE_CONTEXT_TOKENS,
+    HIGH_LEVERAGE_KINDS,
+    LEGACY_COARSE_KINDS,
+    LEGACY_COARSE_KIND_SET,
+    TACTICAL_CLASSES,
+    TACTICAL_CLASS_SET,
+    _count_sign_flips,
+    _folder_campaign_identity,
+    _parse_flag_tokens,
+    _percentile,
+    _power_index,
+    _safe_int,
+    normalized_shannon_entropy,
+    pearson_r,
+    records,
+    round,
+)
+
+
+def _compute_narrative_metrics(
+    folder: Path,
+    city_events: Sequence[Dict[str, str]],
+    rounds_by_seat_round: Dict[Tuple[int, int], Dict[str, str]],
+    *,
+    has_cities_tsv: bool = True,
+    has_rounds_tsv: bool = True,
+) -> Dict[str, Any]:
+    """Dim 8 — Historical Immersion & Emergent Narrative (Burgess & Jones 2023 + Lucat & Haahr 2015)."""
+    merit_path = folder / "merit-ledger.tsv"
+    honors_path = folder / "honors.tsv"
+    dip_path = folder / "diplomacy-events.tsv"
+    lineage_path = folder / "unit-lineage.tsv"
+
+    telemetry_present = any(p.is_file() for p in (merit_path, honors_path, dip_path, lineage_path))
+
+    merit_rows: List[Dict[str, str]] = list(records(merit_path)) if merit_path.is_file() else []
+    honors_rows: List[Dict[str, str]] = list(records(honors_path)) if honors_path.is_file() else []
+    dip_rows: List[Dict[str, str]] = list(records(dip_path)) if dip_path.is_file() else []
+    lineage_rows: List[Dict[str, str]] = list(records(lineage_path)) if lineage_path.is_file() else []
+
+    # Merit ledger analysis: commander career arcs & force_preserved events
+    cmd_merit_count: Dict[Tuple[int, int], int] = Counter()
+    cmd_merit_by_id: Dict[int, int] = Counter()
+    cmd_merit_kinds: Dict[Tuple[int, int], set[str]] = defaultdict(set)
+    force_preserved_events = 0
+
+    for row in merit_rows:
+        country = _safe_int(row.get("country", row.get("seat", -1)), -1)
+        cmd_id = _safe_int(row.get("commander_id", -1), -1)
+        raw_kind = str(row.get("kind", row.get("event_kind", ""))).strip().lower()
+        if raw_kind in ("force_preserved", "3"):
+            force_preserved_events += 1
+        if cmd_id >= 0:
+            key = (country, cmd_id)
+            cmd_merit_count[key] += 1
+            cmd_merit_by_id[cmd_id] += 1
+            if raw_kind:
+                cmd_merit_kinds[key].add(raw_kind)
+
+    commander_career_arcs: Optional[int] = (
+        sum(
+            1 for key, cnt in cmd_merit_count.items()
+            if cnt >= 3 and len(cmd_merit_kinds[key]) >= 2
+        )
+        if (merit_path.is_file() or not telemetry_present)
+        else None
+    )
+    force_preserved_out: Optional[int] = (
+        force_preserved_events
+        if (merit_path.is_file() or not telemetry_present)
+        else None
+    )
+
+    # Causal arc continuity over honors.tsv
+    causal_arc_continuity: Optional[float] = None
+    if honors_rows and merit_path.is_file():
+        linked_honors = 0
+        n_merit = len(merit_rows)
+        for h in honors_rows:
+            linked = False
+            raw_indices = str(h.get("source_merit_indices", "")).strip()
+            if raw_indices and raw_indices not in ("none", "None", "[]"):
+                parsed_idx = [
+                    int(tok)
+                    for tok in re.findall(r"-?\d+", raw_indices)
+                    if int(tok) >= 0
+                ]
+                if parsed_idx:
+                    if n_merit == 0 or any(idx < n_merit for idx in parsed_idx):
+                        linked = True
+            if not linked:
+                h_country = _safe_int(h.get("country", h.get("seat", -1)), -1)
+                h_cmd = _safe_int(h.get("commander_id", -1), -1)
+                if h_cmd >= 0:
+                    if cmd_merit_count.get((h_country, h_cmd), 0) >= 2 or (
+                        h_country < 0 and cmd_merit_by_id.get(h_cmd, 0) >= 2
+                    ):
+                        linked = True
+            if linked:
+                linked_honors += 1
+        causal_arc_continuity = linked_honors / len(honors_rows)
+
+    # Diplomatic consequence rate within 5 rounds
+    diplomatic_consequence_rate: Optional[float] = None
+    if dip_rows and has_cities_tsv and has_rounds_tsv:
+        city_events_by_seat: Dict[int, List[int]] = defaultdict(list)
+        for ce in city_events:
+            r_ce = _safe_int(ce.get("round"), 0)
+            prev_s = _safe_int(ce.get("previous_seat"), -1)
+            new_s = _safe_int(ce.get("new_seat"), -1)
+            if prev_s >= 0:
+                city_events_by_seat[prev_s].append(r_ce)
+            if new_s >= 0:
+                city_events_by_seat[new_s].append(r_ce)
+
+        consequential = 0
+        for ev in dip_rows:
+            r_ev = _safe_int(ev.get("round"), 0)
+            actor_a = _safe_int(ev.get("actor_a", ev.get("country_a", ev.get("actor", -1))), -1)
+            actor_b = _safe_int(ev.get("actor_b", ev.get("country_b", ev.get("partner", -1))), -1)
+            actors = [a for a in (actor_a, actor_b) if a >= 0]
+            shifted = False
+            for act in actors:
+                # 1. Direct city transfer involving actor/partner in [r_ev, r_ev + 5]
+                if any(r_ev <= cr <= r_ev + 5 for cr in city_events_by_seat.get(act, ())):
+                    shifted = True
+                    break
+                # 2. City gain/loss or retention stabilization in rounds.tsv within [r_ev, r_ev + 5]
+                had_prior_loss = any(
+                    _safe_int(rounds_by_seat_round.get((act, rr), {}).get("city_losses"), 0) > 0
+                    for rr in range(max(1, r_ev - 3), r_ev + 1)
+                )
+                post_snaps = [
+                    rounds_by_seat_round[(act, rr)]
+                    for rr in range(r_ev + 1, r_ev + 6)
+                    if (act, rr) in rounds_by_seat_round
+                ]
+                if any(
+                    _safe_int(s.get("city_gains"), 0) > 0 or _safe_int(s.get("city_losses"), 0) > 0
+                    for s in post_snaps
+                ):
+                    shifted = True
+                    break
+                if had_prior_loss and len(post_snaps) >= 2:
+                    held_all = all(
+                        _safe_int(s.get("city_losses"), 0) == 0 and _safe_int(s.get("cities"), 0) > 0
+                        for s in post_snaps
+                    )
+                    if held_all:
+                        shifted = True
+                        break
+            if shifted:
+                consequential += 1
+        diplomatic_consequence_rate = consequential / len(dip_rows)
+
+    # Veteran regiment lineages from unit-lineage.tsv
+    veteran_regiment_lineages: Optional[int] = (
+        0 if (lineage_path.is_file() or not telemetry_present) else None
+    )
+    if lineage_rows:
+        unit_best: Dict[str, Tuple[int, int]] = {}
+        for idx, row in enumerate(lineage_rows):
+            uid = str(row.get("unit_identity", row.get("unit_id", row.get("identity", f"row_{idx}")))).strip()
+            bf = _safe_int(row.get("battles_fought"), 0)
+            cc = _safe_int(row.get("cities_captured"), 0)
+            prev_bf, prev_cc = unit_best.get(uid, (0, 0))
+            unit_best[uid] = (max(prev_bf, bf), max(prev_cc, cc))
+        veteran_regiment_lineages = sum(
+            1 for bf, cc in unit_best.values() if bf >= 3 or cc >= 1
+        )
+
+    return {
+        "narrative_telemetry_present": telemetry_present,
+        "causal_arc_continuity": causal_arc_continuity,
+        "commander_career_arcs": commander_career_arcs,
+        "force_preserved_events": force_preserved_out,
+        "diplomatic_consequence_rate": diplomatic_consequence_rate,
+        "veteran_regiment_lineages": veteran_regiment_lineages,
+    }
+
+
+def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> Dict[str, Any]:
+    folder = Path(folder)
+    exp_rows = list(records(folder / "experiment.tsv")) if (folder / "experiment.tsv").is_file() else []
+    has_exp_scenario = bool(exp_rows and str(exp_rows[0].get("scenario", "")).strip())
+    scenario: Optional[str] = str(exp_rows[0]["scenario"]).strip() if has_exp_scenario else None
+    fid_em = _folder_campaign_identity(folder)
+    if fid_em.get("sidecar_conflict"):
+        raise ValueError(str(fid_em["sidecar_conflict"]))
+    if seat is None:
+        if fid_em.get("exp_seat") is not None:
+            seat = int(fid_em["exp_seat"])
+        elif fid_em.get("hint_seat") is not None:
+            seat = int(fid_em["hint_seat"])
+        else:
+            raise ValueError(f"Missing seat argument and experiment.tsv in {folder}")
+    else:
+        if fid_em.get("exp_seat") is not None and int(seat) != int(fid_em["exp_seat"]):
+            raise ValueError(
+                f"Requested seat {seat} conflicts with folder experiment.tsv seat {fid_em['exp_seat']} in {folder}"
+            )
+        if fid_em.get("exp_seat") is None and fid_em.get("ledger_seat") is not None and int(seat) != int(fid_em["ledger_seat"]):
+            raise ValueError(
+                f"Requested seat {seat} conflicts with telemetry focal seat {fid_em['ledger_seat']} in {folder}"
+            )
+
+    has_cities = (folder / "cities.tsv").is_file()
+    has_rounds = (folder / "rounds.tsv").is_file()
+    has_timing = (folder / "timing.tsv").is_file()
+    has_commands = (folder / "commands.tsv").is_file()
+    has_tm = (folder / "theater-metrics.tsv").is_file()
+    has_any_narrative = any(
+        (folder / fn).is_file()
+        for fn in ("merit-ledger.tsv", "honors.tsv", "diplomacy-events.tsv", "unit-lineage.tsv")
+    )
+    if not (has_cities or has_rounds or has_timing or has_commands or has_tm or has_any_narrative):
+        raise FileNotFoundError(f"No observation telemetry ledgers found in {folder}")
+
+    timing_rows = list(records(folder / "timing.tsv")) if has_timing else []
+    played_rounds = [int(r["round"]) for r in timing_rows]
+    played_set = set(played_rounds)
+
+    city_events = list(records(folder / "cities.tsv")) if has_cities else []
+    global_city_rounds = [int(r["round"]) for r in city_events]
+    seat_capture_round_tiles = {
+        (int(r["round"]), int(r["tile"]))
+        for r in city_events
+        if int(r["new_seat"]) == seat
+    }
+    vienna_losses: List[int] = []
+    if has_cities and scenario is not None:
+        vienna_tile = 6811 if "theater" in scenario else 6809
+        vienna_losses = [
+            int(r["round"])
+            for r in city_events
+            if int(r["tile"]) == vienna_tile and int(r["previous_seat"]) == 2
+        ]
+
+    # Always compute city_transfers_window directly from cities.tsv + timing.tsv (never from cached endgame.json).
+    win_transfers: Optional[int] = None
+    if has_cities and has_timing and played_rounds:
+        w_first, w_last = played_rounds[-50:][0], played_rounds[-50:][-1]
+        win_transfers = sum(1 for r in city_events if w_first <= int(r["round"]) <= w_last)
+
+    round_rows = [r for r in records(folder / "rounds.tsv")] if has_rounds else []
+    seat_rows = [r for r in round_rows if int(r["seat"]) == seat] if has_rounds else []
+    if has_rounds and not seat_rows:
+        raise ValueError(f"No round snapshots for seat {seat} in {folder}")
+    if not has_timing and has_rounds and round_rows:
+        all_r_nums = sorted({int(r["round"]) for r in round_rows})
+        played_set = set(all_r_nums[:-1]) if len(all_r_nums) > 1 else set(all_r_nums)
+
+    # Single-pass scan over commands.tsv for existing stats + Dim 2 + Dim 4 + Dim 9
+    attack_kinds = {"3", "10", "attack", "steady_attack"}
+    move_kinds = {"1", "move"}
+    active_by_seat_round: Counter[Tuple[int, int]] = Counter()
+    seat_attack_rounds: set[int] = set()
+    global_attack_rounds: set[int] = set()
+    has_tactical_class = False
+    has_context_flags = False
+    human_cmds_by_round: Counter[int] = Counter()
+    human_total_cmds = 0
+    human_high_leverage_cmds = 0
+    seat_delegated_cmds = 0
+
+    tactical_schema: Optional[str]
+    tactical_entropy: Optional[float]
+    dead_tactic_rate: Optional[float]
+    tactical_class_counts: Optional[Dict[str, int]]
+    tactical_appropriateness: Dict[str, Optional[float]]
+    seat_tactical_entropy: Optional[float]
+    seat_dead_tactic_rate: Optional[float]
+
+    commands_path = folder / "commands.tsv"
+    if has_commands:
+        with commands_path.open(encoding="utf-8-sig", newline="") as cmd_stream:
+            cmd_reader = csv.DictReader(cmd_stream, delimiter="\t")
+            cmd_fields = set(cmd_reader.fieldnames or ())
+            has_tactical_class = "tactical_class" in cmd_fields
+            has_context_flags = "context_flags" in cmd_fields
+            has_delegated_col = "delegated" in cmd_fields
+
+            tactical_counts: Counter[str] = Counter()
+            seat_tactical_counts: Counter[str] = Counter()
+            file_has_independent_obs = False
+            withdraw_total = withdraw_adverse_obs = withdraw_adverse_legacy = 0
+            siege_total = siege_fortified_obs = siege_fortified_legacy = 0
+            encirc_total = encirc_exposed_obs = encirc_exposed_legacy = 0
+
+            for row in cmd_reader:
+                rnd = int(row["round"])
+                raw_kind = row["kind"].strip()
+                norm_kind = COMMAND_KIND_NORMALIZE.get(raw_kind, raw_kind.lower())
+                cmd_seat = int(row["seat"])
+                is_stationary_move = raw_kind in move_kinds and row["source"] == row["target"]
+
+                if raw_kind in attack_kinds:
+                    global_attack_rounds.add(rnd)
+                    if cmd_seat == seat:
+                        seat_attack_rounds.add(rnd)
+
+                if norm_kind != "end" and not is_stationary_move:
+                    active_by_seat_round[(cmd_seat, rnd)] += 1
+
+                # Dim 2 — Tactical Diversity
+                flags = _parse_flag_tokens(row.get("context_flags")) if has_context_flags else set()
+                tclass = str(row.get("tactical_class", "")).strip().lower() if has_tactical_class else ""
+                if not file_has_independent_obs and ("v6_obs" in flags or any(tok.startswith("obs_") for tok in flags)):
+                    file_has_independent_obs = True
+
+                if has_tactical_class:
+                    if tclass in TACTICAL_CLASS_SET:
+                        tactical_counts[tclass] += 1
+                        if cmd_seat == seat:
+                            seat_tactical_counts[tclass] += 1
+                        if tclass == "fighting_withdrawal":
+                            withdraw_total += 1
+                            if "obs_low_hp" in flags or "obs_outnumbered" in flags:
+                                withdraw_adverse_obs += 1
+                            if flags & ADVERSE_CONTEXT_TOKENS:
+                                withdraw_adverse_legacy += 1
+                        elif tclass == "siege_breach":
+                            siege_total += 1
+                            if "obs_fortified_site" in flags:
+                                siege_fortified_obs += 1
+                            if flags & FORTIFIED_CONTEXT_TOKENS:
+                                siege_fortified_legacy += 1
+                        elif tclass == "encirclement_flank":
+                            encirc_total += 1
+                            if "obs_geometric_pincer" in flags:
+                                encirc_exposed_obs += 1
+                            if flags & EXPOSED_CONTEXT_TOKENS:
+                                encirc_exposed_legacy += 1
+                else:
+                    if norm_kind in LEGACY_COARSE_KIND_SET and not is_stationary_move:
+                        tactical_counts[norm_kind] += 1
+                        if cmd_seat == seat:
+                            seat_tactical_counts[norm_kind] += 1
+
+                # Dim 9 — Cognitive / Micro Burden for focal seat
+                if cmd_seat == seat and norm_kind != "end" and not is_stationary_move:
+                    if has_delegated_col:
+                        is_delegated = str(row.get("delegated", "")).strip().lower() in ("1", "true", "yes")
+                    else:
+                        is_delegated = raw_kind.isdigit()
+
+                    if is_delegated:
+                        seat_delegated_cmds += 1
+                    else:
+                        human_cmds_by_round[rnd] += 1
+                        human_total_cmds += 1
+                        if has_tactical_class or has_context_flags:
+                            is_hl = (
+                                tclass in TACTICAL_CLASS_SET
+                                or norm_kind in HIGH_LEVERAGE_KINDS
+                                or bool(flags & HIGH_LEVERAGE_CONTEXT_TOKENS)
+                            )
+                        else:
+                            tgt_tile = _safe_int(row.get("target"), -1)
+                            is_hl = (
+                                norm_kind in HIGH_LEVERAGE_KINDS
+                                or (norm_kind == "move" and (rnd, tgt_tile) in seat_capture_round_tiles)
+                            )
+                        if is_hl:
+                            human_high_leverage_cmds += 1
+
+            withdraw_adverse = withdraw_adverse_obs if file_has_independent_obs else withdraw_adverse_legacy
+            siege_fortified = siege_fortified_obs if file_has_independent_obs else siege_fortified_legacy
+            encirc_exposed = encirc_exposed_obs if file_has_independent_obs else encirc_exposed_legacy
+
+        if has_tactical_class:
+            tactical_schema = "wave4"
+            tactical_class_counts = {c: int(tactical_counts.get(c, 0)) for c in TACTICAL_CLASSES}
+            seat_tclass_counts = {c: int(seat_tactical_counts.get(c, 0)) for c in TACTICAL_CLASSES}
+            k_classes = len(TACTICAL_CLASSES)
+            w_rate = (withdraw_adverse / withdraw_total) if withdraw_total > 0 else None
+            s_rate = (siege_fortified / siege_total) if siege_total > 0 else None
+            e_rate = (encirc_exposed / encirc_total) if encirc_total > 0 else None
+            valid_app = [r for r in (w_rate, s_rate, e_rate) if r is not None]
+            tactical_appropriateness = {
+                "withdrawal_adverse_rate": w_rate,
+                "siege_fortified_rate": s_rate,
+                "encirclement_exposed_rate": e_rate,
+                "overall_appropriateness": (sum(valid_app) / len(valid_app)) if valid_app else None,
+            }
+        else:
+            tactical_schema = "legacy"
+            tactical_class_counts = {c: int(tactical_counts.get(c, 0)) for c in LEGACY_COARSE_KINDS}
+            seat_tclass_counts = {c: int(seat_tactical_counts.get(c, 0)) for c in LEGACY_COARSE_KINDS}
+            k_classes = len(LEGACY_COARSE_KINDS)
+            tactical_appropriateness = {
+                "withdrawal_adverse_rate": None,
+                "siege_fortified_rate": None,
+                "encirclement_exposed_rate": None,
+                "overall_appropriateness": None,
+            }
+
+        tot_tac = sum(tactical_class_counts.values())
+        tactical_entropy = normalized_shannon_entropy(tactical_class_counts, k_classes)
+        dead_tactic_rate = (
+            sum(1 for v in tactical_class_counts.values() if (v / tot_tac) < 0.01) / k_classes
+            if tot_tac > 0
+            else 1.0
+        )
+        tot_seat_tac = sum(seat_tclass_counts.values())
+        seat_tactical_entropy = normalized_shannon_entropy(seat_tclass_counts, k_classes)
+        seat_dead_tactic_rate = (
+            sum(1 for v in seat_tclass_counts.values() if (v / tot_seat_tac) < 0.01) / k_classes
+            if tot_seat_tac > 0
+            else 1.0
+        )
+    else:
+        tactical_schema = None
+        tactical_class_counts = None
+        tactical_appropriateness = {
+            "withdrawal_adverse_rate": None,
+            "siege_fortified_rate": None,
+            "encirclement_exposed_rate": None,
+            "overall_appropriateness": None,
+        }
+        tactical_entropy = None
+        dead_tactic_rate = None
+        seat_tactical_entropy = None
+        seat_dead_tactic_rate = None
+
+    rounds_by_seat_round: Dict[Tuple[int, int], Dict[str, str]] = {}
+    longest: Optional[int] = None
+    cityless_countries_count: Optional[int] = None
+    first_effective_contact: Optional[int] = None
+    first_seat_contact: Optional[int] = None
+    idle_non_prep_out: Optional[int] = None
+    idle_non_prep_ratio: Optional[float] = None
+    all_belligerent_idle_ratio: Optional[float] = None
+    lead_changes_per_30r: Optional[float] = None
+    global_lead_changes_per_30r: Optional[float] = None
+    eventual_winner: Optional[int] = None
+    ludii_drama: Optional[float] = None
+    max_comeback_deficit: Optional[float] = None
+    swing_volatility: Optional[float] = None
+    surge_territorial_coupling: Optional[float] = None
+    alive_seat_rounds: List[int] = []
+    initial_cities: Optional[int] = None
+    final_cities: Optional[int] = None
+    seat_city_gains: Optional[int] = None
+    seat_city_losses: Optional[int] = None
+    seat_units_created: Optional[int] = None
+    seat_units_removed: Optional[int] = None
+    final_gold: Optional[int] = None
+    final_industry: Optional[int] = None
+    final_food: Optional[int] = None
+
+    if has_rounds:
+        exchanges: Dict[int, int] = {}
+        power_by_round: Dict[int, Dict[int, float]] = defaultdict(dict)
+        combat_agg_by_round: Dict[int, List[int]] = defaultdict(lambda: [0, 0, 0, 0])
+        seats_snap: Dict[int, Dict[str, str]] = {}
+
+        for row in round_rows:
+            rnd = int(row["round"])
+            c_seat = int(row["seat"])
+            seats_snap[c_seat] = row
+            rounds_by_seat_round[(c_seat, rnd)] = row
+            c_losses = int(row["city_losses"])
+            exchanges[rnd] = exchanges.get(rnd, 0) + c_losses
+            power_by_round[rnd][c_seat] = _power_index(int(row["cities"]), int(row["strength"]))
+            agg = combat_agg_by_round[rnd]
+            agg[0] += int(row["kills"])
+            agg[1] += int(row["units_removed"])
+            agg[2] += int(row["city_gains"])
+            agg[3] += c_losses
+
+        final_snap_round = max(int(r["round"]) for r in seats_snap.values()) if seats_snap else None
+        cityless_countries_count = sum(
+            1 for r_k in seats_snap.values() if int(r_k["cities"]) == 0 and int(r_k["units"]) > 0
+        )
+        player_won = _verified_endgame_player_won(folder, final_snap_round, win_transfers)
+
+        l_streak = cur_streak = 0
+        for rnd in sorted(exchanges)[1:]:
+            cur_streak = 0 if exchanges[rnd] else cur_streak + 1
+            l_streak = max(l_streak, cur_streak)
+        longest = l_streak
+
+        if has_commands:
+            seat_contact_rounds = set(seat_attack_rounds)
+            for row in seat_rows:
+                rnd = int(row["round"])
+                if int(row["city_gains"]) > 0 or int(row["city_losses"]) > 0 or int(row["kills"]) > 0:
+                    seat_contact_rounds.add(rnd)
+            first_seat_contact = min(seat_contact_rounds) if seat_contact_rounds else None
+            if has_cities:
+                global_contact_candidates = set(global_attack_rounds) | set(global_city_rounds)
+                first_effective_contact = min(global_contact_candidates) if global_contact_candidates else None
+
+        sorted_snap_rounds = sorted(power_by_round.keys())
+        final_snap_power = power_by_round[sorted_snap_rounds[-1]]
+        if player_won is True:
+            eventual_winner = seat
+        else:
+            eventual_winner = max(final_snap_power.items(), key=lambda kv: (kv[1], -kv[0]))[0]
+
+        delta_focal: List[float] = []
+        delta_winner: List[float] = []
+        for rnd in sorted_snap_rounds:
+            ps = power_by_round[rnd]
+            pf = ps.get(seat, 0.0)
+            other_active = [v for k, v in ps.items() if k != seat and v > 0.0]
+            if not other_active:
+                other_ref = max((v for k, v in ps.items() if k != seat), default=0.0)
+            elif len(other_active) == 1:
+                other_ref = other_active[0]
+            else:
+                other_ref = sum(other_active) / len(other_active)
+            denom_f = pf + other_ref
+            delta_focal.append((pf - other_ref) / denom_f if denom_f > 1e-9 else 0.0)
+
+            pw = ps.get(eventual_winner, 0.0)
+            rival_w = max((v for k, v in ps.items() if k != eventual_winner), default=0.0)
+            denom_w = pw + rival_w
+            delta_winner.append((pw - rival_w) / denom_w if denom_w > 1e-9 else 0.0)
+
+        n_played = max(1, len(played_rounds)) if has_timing else max(1, len(sorted_snap_rounds) - 1)
+        lead_changes_per_30r = _count_sign_flips(delta_focal, 0.01) * (30.0 / n_played)
+        global_lead_changes_per_30r = _count_sign_flips(delta_winner, 0.01) * (30.0 / n_played)
+
+        deficit_rounds = [-d for d in delta_winner if d < -1e-9]
+        ludii_drama = (sum(math.sqrt(x) for x in deficit_rounds) / len(deficit_rounds)) if deficit_rounds else 0.0
+        max_comeback_deficit = max(deficit_rounds) if deficit_rounds else 0.0
+
+        focal_diffs = [b - a for a, b in zip(delta_focal, delta_focal[1:])]
+        swing_volatility = statistics.stdev(focal_diffs) if len(focal_diffs) >= 2 else 0.0
+
+        combat_intensity_series: List[float] = []
+        city_transfer_series: List[float] = []
+        for idx in range(1, len(sorted_snap_rounds)):
+            prev_agg = combat_agg_by_round[sorted_snap_rounds[idx - 1]]
+            cur_agg = combat_agg_by_round[sorted_snap_rounds[idx]]
+            kills_delta = max(0, cur_agg[0] - prev_agg[0])
+            combat_intensity_series.append(float(kills_delta + cur_agg[1]))
+            city_transfer_series.append(float(cur_agg[2] + cur_agg[3]))
+
+        if len(city_transfer_series) >= 3:
+            transfers_2r = [
+                city_transfer_series[i] + city_transfer_series[i + 1]
+                for i in range(len(city_transfer_series) - 1)
+            ]
+            surge_territorial_coupling = pearson_r(combat_intensity_series[:-1], transfers_2r)
+        elif len(city_transfer_series) >= 2:
+            surge_territorial_coupling = pearson_r(combat_intensity_series, city_transfer_series)
+        else:
+            surge_territorial_coupling = 0.0
+
+        seat_by_round = {int(r["round"]): r for r in seat_rows}
+        eval_round_seq = played_rounds if has_timing else sorted(played_set)
+        idle_non_prep = 0
+        for rnd in eval_round_seq:
+            snap = seat_by_round.get(rnd)
+            if not snap or int(snap.get("defeated", 0)) != 0:
+                continue
+            if int(snap["units"]) == 0 and int(snap["cities"]) == 0:
+                continue
+            alive_seat_rounds.append(rnd)
+            if has_commands and active_by_seat_round.get((seat, rnd), 0) == 0 and int(snap["mission"]) not in (1, 2):
+                idle_non_prep += 1
+        if has_commands and has_timing:
+            idle_non_prep_out = idle_non_prep
+            idle_non_prep_ratio = idle_non_prep / max(1, len(alive_seat_rounds))
+            all_surviving_cr = 0
+            all_idle_cr = 0
+            for (c_seat, rnd), snap in rounds_by_seat_round.items():
+                if rnd not in played_set:
+                    continue
+                if int(snap.get("defeated", 0)) != 0:
+                    continue
+                if int(snap["units"]) == 0 and int(snap["cities"]) == 0:
+                    continue
+                all_surviving_cr += 1
+                if active_by_seat_round.get((c_seat, rnd), 0) == 0 and int(snap["mission"]) not in (1, 2):
+                    all_idle_cr += 1
+            all_belligerent_idle_ratio = all_idle_cr / max(1, all_surviving_cr)
+
+        final = seat_rows[-1]
+        initial_cities = int(seat_rows[0]["cities"])
+        final_cities = int(final["cities"])
+        seat_city_gains = sum(int(r["city_gains"]) for r in seat_rows)
+        seat_city_losses = sum(int(r["city_losses"]) for r in seat_rows)
+        seat_units_created = sum(int(r["units_created"]) for r in seat_rows)
+        seat_units_removed = sum(int(r["units_removed"]) for r in seat_rows)
+        final_gold = int(final["gold"])
+        final_industry = int(final["industry"])
+        final_food = int(final["food"])
+
+    early_rounds = sum(1 for r in played_rounds if 1 <= r <= 10)
+    mid_rounds = sum(1 for r in played_rounds if 11 <= r <= 25)
+    late_rounds = sum(1 for r in played_rounds if r >= 26)
+    early_mid_late_transfer_rates: Optional[Dict[str, float]]
+    late_choke_ratio: Optional[float]
+    decisive_breakthrough_rate: Optional[float]
+    if has_cities and has_timing:
+        early_x = mid_x = late_x = 0
+        full_city_control: Dict[int, List[int]] = {}
+        for ce in city_events:
+            r_ce = int(ce["round"])
+            if 1 <= r_ce <= 10:
+                early_x += 1
+            elif 11 <= r_ce <= 25:
+                mid_x += 1
+            elif r_ce >= 26:
+                late_x += 1
+            tile = int(ce["tile"])
+            prev_s = int(ce["previous_seat"])
+            new_s = int(ce["new_seat"])
+            if tile not in full_city_control:
+                full_city_control[tile] = [prev_s]
+            full_city_control[tile].append(new_s)
+
+        early_rate = early_x / early_rounds if early_rounds > 0 else 0.0
+        mid_rate = mid_x / mid_rounds if mid_rounds > 0 else 0.0
+        late_rate = late_x / late_rounds if late_rounds > 0 else 0.0
+        early_mid_late_transfer_rates = {
+            "early_r1_10": early_rate,
+            "mid_r11_25": mid_rate,
+            "late_r26_plus": late_rate,
+        }
+        late_choke_ratio = (
+            (late_rate / max(0.05, early_rate)) if late_rounds > 0 else None
+        )
+        total_city_transfers = len(city_events)
+        unique_cities_changed = sum(1 for owners in full_city_control.values() if owners[0] != owners[-1])
+        decisive_breakthrough_rate = (
+            (unique_cities_changed / max(1, total_city_transfers))
+            if total_city_transfers > 0
+            else 0.0
+        )
+    else:
+        early_mid_late_transfer_rates = None
+        late_choke_ratio = None
+        decisive_breakthrough_rate = None
+
+    # Theater metrics + Dim 9 delegation offload
+    theater_path = folder / "theater-metrics.tsv"
+    opening_doctrine = ""
+    directive_rounds: Optional[int] = 0 if (has_tm and (has_timing or has_rounds)) else None
+    reserve_assignment_rounds: Optional[int] = 0 if (has_tm and (has_timing or has_rounds)) else None
+    support_grant_rounds: Optional[int] = 0 if (has_tm and (has_timing or has_rounds)) else None
+    honors_count = dip_events = 0
+    delegation_offload_ratio: Optional[float]
+    delegation_source = "commands_fallback"
+
+    if has_tm:
+        with theater_path.open(encoding="utf-8-sig", newline="") as t_stream:
+            t_reader = csv.DictReader(t_stream, delimiter="\t")
+            t_fields = set(t_reader.fieldnames or ())
+            t_rows = [r for r in t_reader if int(r["seat"]) == seat]
+        if t_rows:
+            opening_doctrine = t_rows[0]["doctrine"]
+            played_t = [r for r in t_rows if int(r["round"]) in played_set] if (has_timing or has_rounds) else t_rows
+            if has_timing or has_rounds:
+                directive_rounds = sum(1 for r in played_t if int(r["directive_count"]) > 0)
+                reserve_assignment_rounds = sum(1 for r in played_t if int(r["assigned_reserves"]) > 0)
+                support_grant_rounds = sum(
+                    1 for r in played_t if int(r["support_money"]) > 0 or int(r["support_industry"]) > 0
+                )
+            honors_count = max(int(r["honors_count"]) for r in t_rows)
+            dip_events = max(int(r["diplomatic_events"]) for r in t_rows)
+            if "player_sector_units" in t_fields and "delegated_units" in t_fields and (has_timing or has_rounds):
+                sum_player_u = sum(_safe_int(r.get("player_sector_units"), 0) for r in played_t)
+                sum_del_u = sum(_safe_int(r.get("delegated_units"), 0) for r in played_t)
+                delegation_offload_ratio = (
+                    (sum_del_u / max(1, sum_player_u + sum_del_u))
+                    if (sum_player_u + sum_del_u) > 0
+                    else 0.0
+                )
+                delegation_source = "theater_metrics"
+            elif has_commands:
+                delegation_offload_ratio = (
+                    (seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds))
+                    if (human_total_cmds + seat_delegated_cmds) > 0
+                    else 0.0
+                )
+            else:
+                delegation_offload_ratio = None
+        elif has_commands:
+            delegation_offload_ratio = (
+                (seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds))
+                if (human_total_cmds + seat_delegated_cmds) > 0
+                else 0.0
+            )
+        else:
+            delegation_offload_ratio = None
+    elif has_commands:
+        delegation_offload_ratio = (
+            (seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds))
+            if (human_total_cmds + seat_delegated_cmds) > 0
+            else 0.0
+        )
+    else:
+        delegation_offload_ratio = None
+
+    if has_rounds and has_commands and has_timing:
+        apt_series = [human_cmds_by_round.get(rnd, 0) for rnd in alive_seat_rounds]
+        human_apt_median: Optional[float] = float(statistics.median(apt_series)) if apt_series else 0.0
+        human_apt_p95: Optional[float] = float(_percentile(apt_series, 95)) if apt_series else 0.0
+    else:
+        human_apt_median = None
+        human_apt_p95 = None
+
+    high_leverage_decision_ratio: Optional[float] = (
+        None
+        if (not has_commands or (not has_cities and not (has_tactical_class or has_context_flags)))
+        else (
+            (human_high_leverage_cmds / max(1, human_total_cmds))
+            if human_total_cmds > 0
+            else 0.0
+        )
+    )
+
+    # Dim 8 — Historical Immersion / Emergent Narrative
+    narrative = _compute_narrative_metrics(
+        folder, city_events, rounds_by_seat_round, has_cities_tsv=has_cities, has_rounds_tsv=has_rounds
+    )
+
+    plan_p95 = [int(r["planning_p95_us"]) for r in timing_rows]
+    settle_p95 = [int(r["settle_p95_us"]) for r in timing_rows]
+    elapsed_ms = [int(r["elapsed_ms"]) for r in timing_rows]
+
+    return {
+        "precision_mode": "float64_unrounded",
+        "observation_dir": str(folder),
+        # --- Preserved original keys (100% backward compatible) ---
+        "scenario": scenario,
+        "seat": seat,
+        "played_rounds": len(played_rounds) if has_timing else None,
+        "first_effective_contact_round": first_effective_contact,
+        "first_seat_contact_round": first_seat_contact,
+        "idle_non_prep_rounds": idle_non_prep_out,
+        "opening_doctrine": opening_doctrine or None,
+        "directive_rounds": directive_rounds,
+        "reserve_assignment_rounds": reserve_assignment_rounds,
+        "support_grant_rounds": support_grant_rounds,
+        "honors_count": honors_count if has_tm else None,
+        "diplomatic_event_count": dip_events if has_tm else None,
+        "initial_cities": initial_cities,
+        "final_cities": final_cities,
+        "seat_city_gains": seat_city_gains,
+        "seat_city_losses": seat_city_losses,
+        "seat_units_created": seat_units_created,
+        "seat_units_removed": seat_units_removed,
+        "final_gold": final_gold,
+        "final_industry": final_industry,
+        "final_food": final_food,
+        "vienna_first_loss_round": (min(vienna_losses) if vienna_losses else None) if (has_cities and scenario is not None) else None,
+        "city_transfers_window": win_transfers,
+        "longest_rounds_without_city_loss": longest,
+        "cityless_countries_count": cityless_countries_count,
+        "planning_p95_us_median": (int(statistics.median(plan_p95)) if plan_p95 else 0) if has_timing else None,
+        "planning_p95_us_max": (max(plan_p95) if plan_p95 else 0) if has_timing else None,
+        "settle_p95_us_median": (int(statistics.median(settle_p95)) if settle_p95 else 0) if has_timing else None,
+        "round_elapsed_ms_median": (int(statistics.median(elapsed_ms)) if elapsed_ms else 0) if has_timing else None,
+        "round_elapsed_ms_p95": _percentile(elapsed_ms, 95) if has_timing else None,
+        # --- Dim 2: Tactical Diversity ---
+        "tactical_schema": tactical_schema,
+        "tactical_entropy": tactical_entropy,
+        "dead_tactic_rate": dead_tactic_rate,
+        "tactical_class_counts": tactical_class_counts,
+        "tactical_appropriateness": tactical_appropriateness,
+        "seat_tactical_entropy": seat_tactical_entropy,
+        "seat_dead_tactic_rate": seat_dead_tactic_rate,
+        # --- Dim 3: Battle Tension / Drama ---
+        "lead_changes_per_30r": lead_changes_per_30r,
+        "global_lead_changes_per_30r": global_lead_changes_per_30r,
+        "eventual_winner_seat": eventual_winner,
+        "ludii_drama": ludii_drama,
+        "max_comeback_deficit": max_comeback_deficit,
+        "swing_volatility": swing_volatility,
+        "surge_territorial_coupling": surge_territorial_coupling,
+        # --- Dim 4: War Pacing ---
+        "idle_non_prep_ratio": idle_non_prep_ratio,
+        "all_belligerent_idle_ratio": all_belligerent_idle_ratio,
+        "early_mid_late_transfer_rates": early_mid_late_transfer_rates,
+        "late_choke_ratio": late_choke_ratio,
+        "decisive_breakthrough_rate": decisive_breakthrough_rate,
+        # --- Dim 8: Historical Immersion / Emergent Narrative ---
+        **narrative,
+        # --- Dim 9: Cognitive / Micro Burden ---
+        "delegation_offload_ratio": delegation_offload_ratio,
+        "delegation_source": delegation_source,
+        "human_apt_median": human_apt_median,
+        "human_apt_p95": human_apt_p95,
+        "high_leverage_decision_ratio": high_leverage_decision_ratio,
+    }

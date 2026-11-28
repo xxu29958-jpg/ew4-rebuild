@@ -1,0 +1,264 @@
+"""world_endgame self-test suite — Part B (Waves 32-40 regressions & real R7 checks)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import struct
+import tempfile
+from typing import Any, Dict, Tuple
+
+from .cohorts_agency_batch import run_batch_metrics
+from .cohorts_skill_replay import compute_replayability_metrics, compute_skill_trace
+from .experience import experience_metrics
+from .io_and_identity import (
+    DEFAULT_R7_PRUSSIA_STALEMATE,
+    DEFAULT_R7_SEEDS_ROOT,
+    DEFAULT_V2_PRUSSIA_LONGGAME,
+    _same_campaign_observation,
+    records,
+)
+from .observatory_and_synth import _make_synthetic_case
+from .selftest_a import run_selftest_part_a
+
+
+def run_selftest_part_b(
+    root: Path,
+    br_good: Dict[str, Any],
+    br_snowball: Dict[str, Any],
+    br_offset: Dict[str, Any],
+) -> None:
+    # Wave 32 checks: declared skill-trace seed drop & cross-seat same-seed replayability cohort
+    st_drop_whole = run_batch_metrics({
+        "skill_trace": {
+            "seat": 0,
+            "seeds": [1805, 1806, 1807],
+            "tiers": [
+                {"tier_idx": 0, "tier_name": "T0", "case_dirs": [{"seat": 0, "seed": "1805", "score": 100.0}, {"seat": 0, "seed": "1806", "score": 100.0}]},
+                {"tier_idx": 1, "tier_name": "T1", "case_dirs": [{"seat": 0, "seed": "1805", "score": 200.0}, {"seat": 0, "seed": "1806", "score": 200.0}]},
+            ],
+        }
+    })["skill_trace"]
+    assert st_drop_whole.get("cohort_valid") is False and st_drop_whole["top_vs_bottom"]["win_rate"] is None, st_drop_whole
+    st_drop_top = compute_skill_trace([
+        (0, "T0", [{"seat": 0, "seed": "1805", "score": 100.0}, {"seat": 0, "seed": "1806", "score": 300.0}]),
+        (1, "T1", [{"seat": 0, "seed": "1805", "score": 200.0}]),
+    ])
+    assert st_drop_top.get("cohort_valid") is False and st_drop_top["top_vs_bottom"]["win_rate"] is None, st_drop_top
+    seat2_same_seed = _make_synthetic_case(root / "seat2_1805", seat=2, seed=1805, n_rounds=6)
+    seat0_same_seed = _make_synthetic_case(root / "seat0_1805", seat=0, seed=1805, n_rounds=6)
+    rep_cross_seat = compute_replayability_metrics([seat0_same_seed, seat2_same_seed])
+    assert rep_cross_seat.get("cohort_valid") is False and rep_cross_seat["n_seeds"] == 1 and rep_cross_seat["seat"] is None, rep_cross_seat
+    assert rep_cross_seat["focal_captured_city_jaccard_distance"] is None, rep_cross_seat
+
+    # Wave 33 checks: missing cities.tsv, partial theater-metrics.tsv, missing experiment.tsv sidecars, and deterministic JSD
+    w33_s1 = _make_synthetic_case(root / "w33_fra_s1805_12r", seat=0, seed=1805, n_rounds=12)
+    w33_s2 = _make_synthetic_case(root / "w33_fra_s1807_12r", seat=0, seed=1807, n_rounds=12)
+    (w33_s2 / "theater-metrics.tsv").write_text(
+        (w33_s2 / "theater-metrics.tsv").read_text(encoding="utf-8").replace("continental_push", "defensive_depth"),
+        encoding="utf-8",
+    )
+    (w33_s2 / "cities.tsv").unlink()
+    rep_no_cities = compute_replayability_metrics([w33_s1, w33_s2])
+    assert rep_no_cities["focal_captured_city_jaccard_distance"] is None and rep_no_cities["global_city_milestone_levenshtein"] is None
+    assert rep_no_cities["doctrine_entropy_retention_ratio"] == 1.0, rep_no_cities
+    em_no_cities = experience_metrics(w33_s2, seat=0)
+    assert em_no_cities["decisive_breakthrough_rate"] is None and em_no_cities["tactical_entropy"] > 0.90
+
+    w33_s3 = _make_synthetic_case(root / "w33_fra_s1806_12r", seat=0, seed=1806, n_rounds=12)
+    (w33_s3 / "theater-metrics.tsv").unlink()
+    rep_part_tm = compute_replayability_metrics([w33_s1, w33_s3])
+    assert rep_part_tm["doctrine_entropy_retention_ratio"] is None, rep_part_tm
+    assert rep_part_tm["entropy_retention_curve"]["R12"]["mean_doctrine_entropy_bits"] is None
+    assert rep_part_tm["entropy_retention_curve"]["R12"]["diverse_doctrine_nations"] is None
+
+    w33_noexp_fra = _make_synthetic_case(root / "unseen_fra_s1830_16r", seat=0, seed=1830, n_rounds=6)
+    w33_noexp_aus = _make_synthetic_case(root / "unseen_aus_s1830_16r", seat=2, seed=1830, n_rounds=6)
+    (w33_noexp_fra / "experiment.tsv").unlink()
+    (w33_noexp_aus / "experiment.tsv").unlink()
+    rep_noexp = compute_replayability_metrics([w33_noexp_fra, w33_noexp_aus], seat=0)
+    assert rep_noexp.get("cohort_valid") is False and rep_noexp["n_seeds"] == 1 and rep_noexp["n_seats"] == 2, rep_noexp
+    assert len(rep_noexp["missing_experiment_dirs"]) == 2, rep_noexp
+
+    # Wave 34 checks: missing rounds.tsv in --metrics, stale endgame.json city_transfers ignored, renamed no-exp seed recovery
+    w34_norounds = _make_synthetic_case(root / "w34_fra_norounds", seat=0, seed=1807, n_rounds=12)
+    (w34_norounds / "rounds.tsv").unlink()
+    em_norounds = experience_metrics(w34_norounds, seat=0)
+    assert em_norounds["initial_cities"] is None and em_norounds["ludii_drama"] is None, em_norounds
+    assert em_norounds["city_transfers_window"] is not None and em_norounds["tactical_entropy"] > 0.90, em_norounds
+    (w33_s2 / "endgame.json").write_text(json.dumps({"city_transfers": 999, "player_won": False}), encoding="utf-8")
+    assert experience_metrics(w33_s2, seat=0)["city_transfers_window"] is None
+    (w33_s1 / "endgame.json").write_text(json.dumps({"city_transfers": 999, "player_won": False}), encoding="utf-8")
+    assert experience_metrics(w33_s1, seat=0)["city_transfers_window"] != 999
+    w34_ren_a = _make_synthetic_case(root / "run_a", seat=0, seed=1830, n_rounds=8)
+    w34_ren_b = _make_synthetic_case(root / "run_b", seat=2, seed=1830, n_rounds=8)
+    z_1830 = 1830 ^ 0x517CC1B727220A95
+    z_1830 = ((z_1830 ^ (z_1830 >> 30)) * 0xBF58476D1CE4E5B9) & ((1 << 64) - 1)
+    z_1830 = ((z_1830 ^ (z_1830 >> 27)) * 0x94D049BB133111EB) & ((1 << 64) - 1)
+    z_1830 = (z_1830 ^ (z_1830 >> 31)) & ((1 << 64) - 1)
+    sr_1830 = (z_1830 + 51 * 0x9E3779B97F4A7C15) & ((1 << 64) - 1)
+    synth_init_save = b"EW4CPPS\x00" + b"\x00" * 40 + struct.pack("<QQ", 1830, sr_1830) + b"\x00" * 24
+    (w34_ren_a / "initial.ew4save").write_bytes(synth_init_save)
+    (w34_ren_b / "initial.ew4save").write_bytes(synth_init_save)
+    (w34_ren_a / "experiment.tsv").unlink()
+    (w34_ren_b / "experiment.tsv").unlink()
+    rep_ren = compute_replayability_metrics([w34_ren_a, w34_ren_b], seat=0)
+    assert rep_ren["cohort_valid"] is False and rep_ren["n_seeds"] == 1 and rep_ren["distinct_seeds"] == ["1830"] and len(rep_ren["missing_experiment_dirs"]) == 2, rep_ren
+
+    # Wave 35 checks: W34-1 inherited seat vs CLI --seat, W34-2 transplanted sidecar, W34-4 null theater counters
+    em_notm = experience_metrics(w33_s3, seat=0)
+    assert (
+        em_notm["directive_rounds"] is None
+        and em_notm["reserve_assignment_rounds"] is None
+        and em_notm["support_grant_rounds"] is None
+        and em_notm["opening_doctrine"] is None
+    ), em_notm
+    (w34_ren_a / "experiment.tsv").write_text("scenario\tseat\tseed\nworld1805-theater.btl\t0\t1830\n", encoding="utf-8")
+    (w34_ren_b / "experiment.tsv").write_text("scenario\tseat\tseed\nworld1805-theater.btl\t0\t1831\n", encoding="utf-8")
+    rep_stale_sidecar = compute_replayability_metrics([w34_ren_a, w34_ren_b], seat=0)
+    assert (
+        rep_stale_sidecar["cohort_valid"] is False
+        and rep_stale_sidecar["n_seeds"] == 1
+        and rep_stale_sidecar["n_seats"] == 2
+        and len(rep_stale_sidecar.get("conflicting_experiment_dirs") or []) == 1
+    ), rep_stale_sidecar
+    br_inherit_conflict = run_batch_metrics(
+        {
+            "seat": 4,
+            "blunder_recovery": [
+                {
+                    "seed": 1805,
+                    "clean_dir": str(w33_s1),
+                    "blunder_local_dir": str(w33_s1),
+                    "blunder_enhanced_dir": str(w33_s1),
+                }
+            ],
+        },
+        cli_seat=0,
+    )["blunder_recovery"]
+    assert br_inherit_conflict["triplet_valid"] is False and br_inherit_conflict["mean_recovery_elasticity"] is None, br_inherit_conflict
+    for bad_exp_spec in (
+        {"seat": 0, "experience_runs": [{"dir": str(w33_s1), "seat": 0}]},
+        {"seat": 0, "experience_runs": [str(w33_s1)]},
+    ):
+        try:
+            run_batch_metrics(bad_exp_spec, cli_seat=2)
+            raise AssertionError("Expected ValueError on conflicting experience_runs CLI --seat")
+        except ValueError:
+            pass
+    # Wave 36 check (W35-4): missing experiment.tsv yields null scenario & vienna_first_loss_round instead of guessing v3 tile 6809
+    w36_scen = _make_synthetic_case(root / "w36_scen_transfer", seat=0, seed=1805, n_rounds=6)
+    (w36_scen / "experiment.tsv").write_text("scenario\tseat\tseed\nworld1805-theater.btl\t0\t1805\n", encoding="utf-8")
+    (w36_scen / "cities.tsv").write_text("round\ttile\tprevious_seat\tnew_seat\n21\t6811\t2\t0\n", encoding="utf-8")
+    em_w36_with = experience_metrics(w36_scen)
+    assert em_w36_with["scenario"] == "world1805-theater.btl" and em_w36_with["vienna_first_loss_round"] == 21, em_w36_with
+    (w36_scen / "experiment.tsv").unlink()
+    em_w36_noexp = experience_metrics(w36_scen, seat=0)
+    assert em_w36_noexp["scenario"] is None and em_w36_noexp["vienna_first_loss_round"] is None, em_w36_noexp
+    # Wave 37 check (W36-3 / W36-4): copied identical campaign in experience_runs rejected; distinct paired tuning accepted
+    w37_dup_a = _make_synthetic_case(root / "w37_dup_a", seat=0, seed=1805, n_rounds=6)
+    w37_dup_b = _make_synthetic_case(root / "w37_dup_b", seat=0, seed=1805, n_rounds=6)
+    try:
+        run_batch_metrics({"experience_runs": [str(w37_dup_a), str(w37_dup_b)]})
+        raise AssertionError("Expected ValueError on copied duplicate campaign in experience_runs")
+    except ValueError as exc_dup:
+        assert "Duplicate" in str(exc_dup), exc_dup
+    # Wave 38 check (W37-3): CRLF vs LF line-ending conversion on commands.tsv still caught as duplicate
+    (w37_dup_b / "commands.tsv").write_bytes((w37_dup_a / "commands.tsv").read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    (w37_dup_a / "commands.tsv").write_bytes((w37_dup_a / "commands.tsv").read_bytes().replace(b"\r\n", b"\n"))
+    assert (w37_dup_a / "commands.tsv").read_bytes() != (w37_dup_b / "commands.tsv").read_bytes()
+    try:
+        run_batch_metrics({"experience_runs": [str(w37_dup_a), str(w37_dup_b)]})
+        raise AssertionError("Expected ValueError on CRLF/LF duplicate campaign in experience_runs")
+    except ValueError as exc_crlf:
+        assert "Duplicate" in str(exc_crlf), exc_crlf
+    w37_pair_b = _make_synthetic_case(root / "w37_pair_b", seat=0, seed=1805, n_rounds=6)
+    (w37_pair_b / "experiment.tsv").write_text(
+        (w37_pair_b / "experiment.tsv").read_text(encoding="utf-8").replace("\tstandard\n", "\tseat-ablate-joint-tree=0\n"),
+        encoding="utf-8",
+    )
+    with (w37_pair_b / "commands.tsv").open("a", encoding="utf-8") as cf_w37:
+        cf_w37.write("999\t1\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
+    res_w37_pair = run_batch_metrics({"experience_runs": [str(w37_dup_a), str(w37_pair_b)]})
+    assert len(res_w37_pair["experience_runs"]) == 2
+
+    # Wave 39 W38-4: UTF-8 BOM on commands.tsv / experiment.tsv still decodes identically & rejects duplicate
+    w38_bom_b = _make_synthetic_case(root / "w38_bom_b", seat=0, seed=1805, n_rounds=6)
+    for bom_fn in ("commands.tsv", "experiment.tsv"):
+        raw_bf = (w38_bom_b / bom_fn).read_bytes()
+        (w38_bom_b / bom_fn).write_bytes(b"\xef\xbb\xbf" + raw_bf)
+    assert list(records(w37_dup_a / "commands.tsv")) == list(records(w38_bom_b / "commands.tsv"))
+    assert _same_campaign_observation(w37_dup_a, w38_bom_b)
+    try:
+        run_batch_metrics({"experience_runs": [str(w37_dup_a), str(w38_bom_b)]})
+        raise AssertionError("Expected UTF-8 BOM duplicate experience_runs to raise ValueError")
+    except ValueError as exc_bom:
+        assert "Duplicate" in str(exc_bom), exc_bom
+
+    # Wave 40 W39-3: interrupted commands.tsv copy (truncated last row) still detected as duplicate
+    w39_trunc_b = _make_synthetic_case(root / "w39_trunc_b", seat=0, seed=1805, n_rounds=6)
+    trunc_lines = (w39_trunc_b / "commands.tsv").read_bytes().splitlines(keepends=True)
+    (w39_trunc_b / "commands.tsv").write_bytes(b"".join(trunc_lines[:-1]))
+    assert _same_campaign_observation(w37_dup_a, w39_trunc_b)
+    try:
+        run_batch_metrics({"experience_runs": [str(w37_dup_a), str(w39_trunc_b)]})
+        raise AssertionError("Expected truncated commands.tsv duplicate experience_runs to raise ValueError")
+    except ValueError as exc_tr:
+        assert "Duplicate" in str(exc_tr), exc_tr
+    print(
+        f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
+        f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"
+    )
+
+
+def run_self_test() -> int:
+    print("=== Running tools/world_endgame.py --self-test (All 9 Gameplay Dimensions) ===")
+
+    with tempfile.TemporaryDirectory(prefix="ew4_9dim_test_") as tmp:
+        root = Path(tmp)
+        br_good, br_snowball, br_offset = run_selftest_part_a(root)
+        run_selftest_part_b(root, br_good, br_snowball, br_offset)
+
+    # 5. Real R7 Verification (Prussia R121 stalemate + 10-seed replayability!)
+    if DEFAULT_R7_PRUSSIA_STALEMATE.is_dir():
+        m_pru = experience_metrics(DEFAULT_R7_PRUSSIA_STALEMATE, seat=6)
+        assert m_pru["played_rounds"] == 120
+        assert m_pru["longest_rounds_without_city_loss"] >= 50, m_pru["longest_rounds_without_city_loss"]
+        assert m_pru["late_choke_ratio"] is not None and m_pru["late_choke_ratio"] < 0.20, m_pru["late_choke_ratio"]
+        assert m_pru["tactical_schema"] == "legacy"
+        print(
+            f"[PASS] Real R7 Prussia R121 Stalemate: longest_no_loss={m_pru['longest_rounds_without_city_loss']}, "
+            f"late_choke={m_pru['late_choke_ratio']}, early/mid/late={m_pru['early_mid_late_transfer_rates']}, "
+            f"breakthrough={m_pru['decisive_breakthrough_rate']}, all_idle={m_pru['all_belligerent_idle_ratio']}"
+        )
+    else:
+        print(f"[SKIP] Prussia R121 dir not found: {DEFAULT_R7_PRUSSIA_STALEMATE}")
+
+    if DEFAULT_V2_PRUSSIA_LONGGAME.is_dir():
+        m_v2 = experience_metrics(DEFAULT_V2_PRUSSIA_LONGGAME, seat=6)
+        assert m_v2["tactical_schema"] == "legacy"
+        print(
+            f"[PASS] Real v2 Prussia Longgame (R{m_v2['played_rounds']}): idle_ratio={m_v2['idle_non_prep_ratio']}, "
+            f"late_choke={m_v2['late_choke_ratio']}, breakthrough={m_v2['decisive_breakthrough_rate']}, "
+            f"drama={m_v2['ludii_drama']}, surge_r={m_v2['surge_territorial_coupling']}"
+        )
+
+    seed_dirs = [DEFAULT_R7_SEEDS_ROOT / f"seed_{s}" for s in range(1805, 1815)]
+    if all(d.is_dir() for d in seed_dirs):
+        rep = compute_replayability_metrics(seed_dirs, seat=0)
+        assert rep["n_seeds"] == 10
+        assert 0.0 < rep["focal_captured_city_jaccard_distance"] <= 1.0
+        assert 0.0 < rep["global_city_milestone_levenshtein"] <= 1.0
+        assert rep["doctrine_entropy_retention_ratio"] is not None and rep["doctrine_entropy_retention_ratio"] > 0.80
+        print(
+            f"[PASS] Real R7 10-Seed Replayability (1805..1814): "
+            f"J_focal_city={rep['focal_captured_city_jaccard_distance']}, "
+            f"J_global_city={rep['global_captured_city_jaccard_distance']}, "
+            f"JSD_open={rep['opening_axis_jsd']}, Lev_global={rep['global_city_milestone_levenshtein']}, "
+            f"doc_retention={rep['doctrine_entropy_retention_ratio']}"
+        )
+    else:
+        print(f"[SKIP] R7 10-seed dir not found: {DEFAULT_R7_SEEDS_ROOT}")
+
+
+    print("[PASS] ALL world_endgame.py --self-test checks PASSED!")
+    return 0

@@ -1,0 +1,416 @@
+"""v34_gameplay_eval synthetic self-test suite — Part C (Waves 33-40)."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import struct
+
+from .audits_and_report import render_markdown_report, write_outputs
+from .common import DEFAULT_V34_GATES, _unrounded_we
+from .dim6_recovery import eval_dim6_counterplay_and_recovery
+from .dim7_replayability import eval_dim7_replayability
+from .pipeline import evaluate_all
+
+
+def run_selftest_part_c(
+    we,
+    root: Path,
+    neg_dir: Path,
+    w30_inherit_wrong: Path,
+    w30_override_ok: Path,
+) -> None:
+    # Wave 33 closures: W32-1 (native missing cities.tsv), W32-2 (partial & both-missing theater-metrics.tsv + PENDING diverse_doctrine_nations),
+    # W32-3 (missing experiment.tsv sidecars with & without --seat 0), and W32-4 (deterministic JSD).
+    w33_nat_root = neg_dir / "w33_native_missing_cities"
+    w33_nat_rep = w33_nat_root / "replayability_10seed_36r"
+    w33_c1 = we._make_synthetic_case(w33_nat_rep / "fra_s1805_12r", seat=0, seed=1805, n_rounds=12)
+    w33_c2 = we._make_synthetic_case(w33_nat_rep / "fra_s1807_12r", seat=0, seed=1807, n_rounds=12)
+    (w33_c2 / "theater-metrics.tsv").write_text(
+        (w33_c2 / "theater-metrics.tsv").read_text(encoding="utf-8").replace("continental_push", "defensive_depth"),
+        encoding="utf-8",
+    )
+    (w33_c2 / "cities.tsv").unlink()
+    res_w32_1_dir = evaluate_all(we, replayability_source=w33_nat_rep)
+    res_w32_1_disc = evaluate_all(we, research_root=w33_nat_root)
+    for res_m in (res_w32_1_dir, res_w32_1_disc):
+        d7_m = res_m["gameplay_dimensions"][6]
+        g7_map = {g["gate_id"]: (g["status"], g["observed"]) for g in d7_m["gates"]}
+        assert g7_map["D7_focal_city_jaccard"] == ("PENDING", None), g7_map
+        assert g7_map["D7_doctrine_retention"] == ("PASS", 1.0), g7_map
+
+    w33_both_no_tm = neg_dir / "w33_both_no_tm"
+    w33_tm1 = we._make_synthetic_case(w33_both_no_tm / "fra_s1805_12r", seat=0, seed=1805, n_rounds=12)
+    w33_tm2 = we._make_synthetic_case(w33_both_no_tm / "fra_s1807_12r", seat=0, seed=1807, n_rounds=12)
+    (w33_tm2 / "cities.tsv").write_text("round\ttile\tprevious_seat\tnew_seat\theld_since\tstep\n2\t5999\t1\t0\t1\t5\n", encoding="utf-8")
+    full_tm_json = neg_dir / "w33_pre_tm_truth.json"
+    with _unrounded_we(we):
+        full_tm_payload = we.compute_replayability_metrics([w33_tm1, w33_tm2], seat=0)
+    full_tm_payload["doctrine_entropy_retention_ratio"] = 0.85
+    for ep_obj in full_tm_payload["entropy_retention_curve"].values():
+        ep_obj["mean_doctrine_entropy_bits"] = 1.0
+        ep_obj["diverse_doctrine_nations"] = 29
+    full_tm_payload["entropy_retention_curve"]["R12"]["mean_doctrine_entropy_bits"] = 0.85
+    full_tm_json.write_text(json.dumps(full_tm_payload), encoding="utf-8")
+    (w33_tm1 / "theater-metrics.tsv").unlink()
+    (w33_tm2 / "theater-metrics.tsv").unlink()
+    res_w32_2 = evaluate_all(we, replayability_source=full_tm_json)
+    md_w32_2 = render_markdown_report(res_w32_2)
+    g7_w32_2 = {g["gate_id"]: (g["status"], g["observed"]) for g in res_w32_2["gameplay_dimensions"][6]["gates"]}
+    assert g7_w32_2["D7_focal_city_jaccard"][0] == "PASS" and g7_w32_2["D7_doctrine_retention"] == ("PENDING", None), g7_w32_2
+    assert "| R12 | 2 | PENDING | PENDING |" in md_w32_2, md_w32_2
+
+    w33_noexp_root = neg_dir / "w33_noexp_root"
+    w33_noexp_rep = w33_noexp_root / "replayability_10seed_36r"
+    w33_ne_fra = we._make_synthetic_case(w33_noexp_rep / "unseen_fra_s1830_16r", seat=0, seed=1830, n_rounds=6)
+    w33_ne_aus = we._make_synthetic_case(w33_noexp_rep / "unseen_aus_s1830_16r", seat=2, seed=1830, n_rounds=6)
+    (w33_ne_fra / "experiment.tsv").unlink()
+    (w33_ne_aus / "experiment.tsv").unlink()
+    for s_opt in (None, 0):
+        res_ne = evaluate_all(we, replayability_source=w33_noexp_rep, seat=s_opt)
+        d7_ne = res_ne["gameplay_dimensions"][6]
+        assert d7_ne["status"] == "FAIL" and all(g["observed"] is None for g in d7_ne["gates"]), (s_opt, d7_ne)
+        assert d7_ne["metrics"].get("n_seeds") == 1 and d7_ne["metrics"].get("n_seats") == 2, (s_opt, d7_ne)
+        assert len(d7_ne["metrics"].get("missing_experiment_dirs") or []) == 2, (s_opt, d7_ne)
+
+    # Wave 34 checks: conflicting CLI --seat rejected on serialized replayability export (B1)
+    w34_fra_exp = neg_dir / "w34_fra_rep_export.json"
+    with _unrounded_we(we):
+        w34_fra_rep = we.compute_replayability_metrics([w33_tm1_full := we._make_synthetic_case(neg_dir / "w34_f1", seat=0, seed=1805, n_rounds=8), we._make_synthetic_case(neg_dir / "w34_f2", seat=0, seed=1807, n_rounds=8)], seat=0)
+    w34_fra_exp.write_text(json.dumps(w34_fra_rep), encoding="utf-8")
+    res_b1_bad = evaluate_all(we, replayability_source=w34_fra_exp, seat=2)
+    assert res_b1_bad["gameplay_dimensions"][6]["status"] == "FAIL" and all(
+        g["observed"] is None for g in res_b1_bad["gameplay_dimensions"][6]["gates"]
+    ), res_b1_bad["gameplay_dimensions"][6]
+    res_b1_ok = evaluate_all(we, replayability_source=w34_fra_exp, seat=0)
+    assert res_b1_ok["gameplay_dimensions"][6]["gates"][0]["observed"] is not None, res_b1_ok["gameplay_dimensions"][6]
+
+    # Wave 35 checks: W34-1 inherited seat vs CLI --seat, W34-2 transplanted sidecar, W34-3 partial native discovery, W34-5 pre-transfer experience JSON
+    r_w35_1_bad = eval_dim6_counterplay_and_recovery(we, None, None, w30_inherit_wrong, DEFAULT_V34_GATES, 0)
+    g_w35_1_bad = next(g for g in r_w35_1_bad["gates"] if g["gate_id"] == "D6_blunder_recovery")
+    assert g_w35_1_bad["status"] == "FAIL" and g_w35_1_bad["observed"] is None, g_w35_1_bad
+    r_w35_1_ok = eval_dim6_counterplay_and_recovery(
+        we, None, None, w30_override_ok, {**DEFAULT_V34_GATES, "d6_min_recovery_elasticity": 0.0}, 0
+    )
+    g_w35_1_ok = next(g for g in r_w35_1_ok["gates"] if g["gate_id"] == "D6_blunder_recovery")
+    assert g_w35_1_ok["status"] == "PASS" and g_w35_1_ok["observed"] == 0.0, g_w35_1_ok
+
+    w35_sc_root = neg_dir / "w35_sidecar_root" / "replayability_10seed_36r"
+    w35_sc_a = we._make_synthetic_case(w35_sc_root / "run_a", seat=0, seed=1830, n_rounds=6)
+    w35_sc_b = we._make_synthetic_case(w35_sc_root / "run_b", seat=2, seed=1830, n_rounds=6)
+    (w35_sc_b / "experiment.tsv").write_text("scenario\tseat\tseed\nworld1805-theater.btl\t0\t1831\n", encoding="utf-8")
+    res_w35_2 = evaluate_all(we, research_root=w35_sc_root.parent, seat=0)
+    d7_w35_2 = res_w35_2["gameplay_dimensions"][6]
+    assert d7_w35_2["status"] == "FAIL" and all(g["observed"] is None for g in d7_w35_2["gates"]), d7_w35_2
+    assert len(d7_w35_2["metrics"].get("conflicting_experiment_dirs") or []) == 1, d7_w35_2
+
+    w35_disc_root = neg_dir / "w35_partial_disc"
+    w35_disc_rep = w35_disc_root / "replayability_10seed_36r"
+    w35_d1 = we._make_synthetic_case(w35_disc_rep / "fra_s1805_8r", seat=0, seed=1805, n_rounds=8)
+    w35_d2 = we._make_synthetic_case(w35_disc_rep / "fra_s1807_8r", seat=0, seed=1807, n_rounds=8)
+    # Skew w35_d2 commands so 2-run tactical entropy is strictly lower than w35_d1 single-run entropy
+    with (w35_d2 / "commands.tsv").open("a", encoding="utf-8") as cf_skew:
+        for extra_s in range(9000, 9060):
+            cf_skew.write(f"{extra_s}\t1\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
+    with _unrounded_we(we):
+        em_d1_only = we.experience_metrics(w35_d1, seat=0)
+        em_d2_only = we.experience_metrics(w35_d2, seat=0)
+    (w35_disc_root / "tactical_diversity.json").write_text(json.dumps(em_d1_only), encoding="utf-8")
+    mid_cut = 0.5 * (float(em_d1_only["tactical_entropy"]) + 0.5 * (float(em_d1_only["tactical_entropy"]) + float(em_d2_only["tactical_entropy"])))
+    (w35_d2 / "rounds.tsv").unlink()
+    res_w35_3 = evaluate_all(we, research_root=w35_disc_root, gates_override={"d2_min_tactical_entropy": mid_cut})
+    g_w35_3 = res_w35_3["gameplay_dimensions"][1]["gates"][0]
+    assert g_w35_3["status"] == "FAIL" and res_w35_3["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2, res_w35_3["gameplay_dimensions"][1]
+
+    w35_pre_em_file = neg_dir / "w35_pre_tm_em.json"
+    with _unrounded_we(we):
+        w35_pre_em_file.write_text(json.dumps(we.experience_metrics(w33_tm1_full, seat=0)), encoding="utf-8")
+    (w33_tm1_full / "theater-metrics.tsv").unlink()
+    res_w35_5 = evaluate_all(we, tactical_path=w35_pre_em_file, tension_path=w35_pre_em_file, war_pacing_path=w35_pre_em_file, cognitive_path=w35_pre_em_file)
+    assert res_w35_5["gameplay_dimensions"][1]["status"] == "PASS", res_w35_5["gameplay_dimensions"][1]
+    assert res_w35_5["gameplay_dimensions"][8]["gates"][1]["status"] == "PASS", res_w35_5["gameplay_dimensions"][8]
+    _ = w33_tm1_full
+
+    # Wave 36 synthetic regression checks (W35-1 through W35-5)
+    w36_ms_root = neg_dir / "w36_multiseat_lg"
+    w36_ms_a = we._make_synthetic_case(w36_ms_root / "s0_1805", seat=0, seed=1805, n_rounds=8)
+    w36_ms_b = we._make_synthetic_case(w36_ms_root / "s1_1805", seat=1, seed=1805, n_rounds=8)
+    res_w36_1 = evaluate_all(we, longgame_dir=w36_ms_root)
+    assert res_w36_1["gameplay_dimensions"][2]["metrics"].get("n_runs") == 2, res_w36_1["gameplay_dimensions"][2]
+    assert res_w36_1["gameplay_dimensions"][3]["metrics"].get("n_runs") == 2, res_w36_1["gameplay_dimensions"][3]
+    _ = (w36_ms_a, w36_ms_b)
+
+    res_w36_2 = evaluate_all(we, longgame_dir=w35_d1, seat=2)
+    for d_idx_36 in (1, 2, 3, 7, 8):
+        blk_36 = res_w36_2["gameplay_dimensions"][d_idx_36]
+        assert blk_36["status"] == "FAIL" and all(g["status"] == "FAIL" and g["observed"] is None for g in blk_36["gates"]), blk_36
+
+    w36_mix_root = neg_dir / "w36_partial_with_lg"
+    w36_mix_rep = w36_mix_root / "replayability_10seed_36r"
+    w36_mr1 = we._make_synthetic_case(w36_mix_rep / "fra_1805", seat=0, seed=1805, n_rounds=8)
+    w36_mr2 = we._make_synthetic_case(w36_mix_rep / "fra_1807", seat=0, seed=1807, n_rounds=8)
+    w36_mlg = we._make_synthetic_case(w36_mix_root / "longgame" / "fra_1805", seat=0, seed=1805, n_rounds=8)
+    (w36_mr2 / "experiment.tsv").unlink()
+    res_w36_3_both = evaluate_all(we, replayability_source=w36_mix_rep, longgame_dir=w36_mr1)
+    res_w36_3_root = evaluate_all(we, research_root=w36_mix_root)
+    for res_w36_3 in (res_w36_3_both, res_w36_3_root):
+        assert res_w36_3["gameplay_dimensions"][1]["status"] == "PENDING", res_w36_3["gameplay_dimensions"][1]
+        assert res_w36_3["gameplay_dimensions"][1]["metrics"].get("n_runs") is None, res_w36_3["gameplay_dimensions"][1]
+    _ = w36_mlg
+
+    w36_vienna_dir = we._make_synthetic_case(neg_dir / "w36_vienna_transfer", seat=0, seed=1809, n_rounds=25)
+    (w36_vienna_dir / "experiment.tsv").write_text("scenario\tseat\tseed\nworld1805-theater.btl\t0\t1809\n", encoding="utf-8")
+    (w36_vienna_dir / "cities.tsv").write_text("round\ttile\tprevious_seat\tnew_seat\n21\t6811\t2\t0\n", encoding="utf-8")
+    w36_vienna_em = neg_dir / "w36_vienna_pre.json"
+    with _unrounded_we(we):
+        w36_vienna_em.write_text(json.dumps(we.experience_metrics(w36_vienna_dir, seat=0)), encoding="utf-8")
+    (w36_vienna_dir / "experiment.tsv").unlink()
+    res_w36_4 = evaluate_all(
+        we,
+        tactical_path=w36_vienna_em,
+        tension_path=w36_vienna_em,
+        war_pacing_path=w36_vienna_em,
+        narrative_path=w36_vienna_em,
+        cognitive_path=w36_vienna_em,
+    )
+    assert res_w36_4["gameplay_dimensions"][1]["gates"][0]["status"] == "PASS", res_w36_4["gameplay_dimensions"][1]
+
+    w36_fb_dir = we._make_synthetic_case(neg_dir / "w36_fallback_deleg", seat=1, seed=1805, n_rounds=8)
+    # Legacy theater-metrics schema without player_sector_units / delegated_units -> commands_fallback
+    (w36_fb_dir / "theater-metrics.tsv").write_text(
+        "round\tseat\tdoctrine\tdirective_count\tassigned_reserves\tsupport_money\tsupport_industry\thonors_count\tdiplomatic_events\n"
+        "1\t1\tattrition_defense\t1\t0\t0\t0\t0\t0\n",
+        encoding="utf-8",
+    )
+    with _unrounded_we(we):
+        em_fb_raw = dict(we.experience_metrics(w36_fb_dir, seat=1))
+    assert em_fb_raw["delegation_source"] == "commands_fallback", em_fb_raw
+    w36_fb_ok = neg_dir / "w36_fb_ok.json"
+    w36_fb_bad = neg_dir / "w36_fb_bad.json"
+    w36_fb_ok.write_text(json.dumps(em_fb_raw), encoding="utf-8")
+    em_fb_tampered = dict(em_fb_raw, delegation_offload_ratio=1.0 if float(em_fb_raw["delegation_offload_ratio"] or 0.0) < 0.5 else 0.0)
+    w36_fb_bad.write_text(json.dumps(em_fb_tampered), encoding="utf-8")
+    res_w36_5_ok = evaluate_all(we, cognitive_path=w36_fb_ok, gates_override={"d9_min_delegation_offload_ratio": 0.0})
+    res_w36_5_bad = evaluate_all(we, cognitive_path=w36_fb_bad, gates_override={"d9_min_delegation_offload_ratio": 0.0})
+    assert res_w36_5_ok["gameplay_dimensions"][8]["gates"][0]["status"] == "PASS", res_w36_5_ok["gameplay_dimensions"][8]
+    assert res_w36_5_bad["gameplay_dimensions"][8]["status"] == "FAIL" and all(
+        g["status"] == "FAIL" and g["observed"] is None for g in res_w36_5_bad["gameplay_dimensions"][8]["gates"]
+    ), res_w36_5_bad["gameplay_dimensions"][8]
+
+    # Wave 37 synthetic regression checks (W36-1 through W36-4)
+    w37_pm_root = neg_dir / "w37_partial_member" / "replayability_10seed_36r"
+    w37_pm_a = we._make_synthetic_case(w37_pm_root / "fra_1805", seat=0, seed=1805, n_rounds=8)
+    w37_pm_b = w37_pm_root / "fra_1807"
+    w37_pm_b.mkdir(parents=True)
+    (w37_pm_b / "initial.ew4save").write_bytes(b"EW4INIT")
+    (w37_pm_b / "steps.txt").write_text("160\n", encoding="utf-8")
+    res_w37_1a = evaluate_all(we, replayability_source=w37_pm_root, longgame_dir=w37_pm_a)
+    assert res_w37_1a["gameplay_dimensions"][1]["status"] == "PENDING", res_w37_1a["gameplay_dimensions"][1]
+    res_w37_1b = evaluate_all(we, replayability_source=w36_ms_root, longgame_dir=neg_dir / "w37_missing_lg", seat=0)
+    assert res_w37_1b["gameplay_dimensions"][3]["status"] == "PENDING", res_w37_1b["gameplay_dimensions"][3]
+
+    w37_rep_dir = neg_dir / "w37_rep_pair"
+    w37_r1 = we._make_synthetic_case(w37_rep_dir / "r1", seat=0, seed=1805, n_rounds=8)
+    w37_r2 = we._make_synthetic_case(w37_rep_dir / "r2", seat=0, seed=1806, n_rounds=8)
+    w37_rep_json = neg_dir / "w37_rep_s0.json"
+    with _unrounded_we(we):
+        w37_rep_json.write_text(json.dumps(we.compute_replayability_metrics([w37_r1, w37_r2], seat=0)), encoding="utf-8")
+    res_w37_2 = evaluate_all(we, replayability_source=w37_rep_json, longgame_dir=w36_ms_root, seat=0)
+    assert res_w37_2["gameplay_dimensions"][3]["metrics"].get("n_runs") == 2, res_w37_2["gameplay_dimensions"][3]
+
+    w37_copy_root = neg_dir / "w37_copied_lg"
+    w37_ca = we._make_synthetic_case(w37_copy_root / "copy_a", seat=0, seed=1805, n_rounds=8)
+    w37_cb = we._make_synthetic_case(w37_copy_root / "copy_b", seat=0, seed=1805, n_rounds=8)
+    res_w37_3_lg = evaluate_all(we, longgame_dir=w37_copy_root)
+    assert res_w37_3_lg["gameplay_dimensions"][1]["status"] == "PENDING", res_w37_3_lg["gameplay_dimensions"][1]
+    w37_dup_em = neg_dir / "w37_dup_er.json"
+    with _unrounded_we(we):
+        w37_dup_em.write_text(
+            json.dumps({"experience_runs": [we.experience_metrics(w37_ca, seat=0), we.experience_metrics(w37_cb, seat=0)]}),
+            encoding="utf-8",
+        )
+    res_w37_3_er = evaluate_all(we, tactical_path=w37_dup_em)
+    assert res_w37_3_er["gameplay_dimensions"][1]["status"] == "FAIL", res_w37_3_er["gameplay_dimensions"][1]
+
+    w37_pair_root = neg_dir / "w37_paired_tuning"
+    w37_pa = we._make_synthetic_case(w37_pair_root / "std", seat=0, seed=1805, n_rounds=8)
+    w37_pb = we._make_synthetic_case(w37_pair_root / "ablate", seat=0, seed=1805, n_rounds=8)
+    (w37_pb / "experiment.tsv").write_text(
+        (w37_pb / "experiment.tsv").read_text(encoding="utf-8").replace("\tstandard\n", "\tseat-ablate-joint-tree=0\n"),
+        encoding="utf-8",
+    )
+    with (w37_pb / "commands.tsv").open("a", encoding="utf-8") as cf_w37p:
+        cf_w37p.write("999\t1\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
+    res_w37_4 = evaluate_all(we, longgame_dir=w37_pair_root)
+    assert res_w37_4["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2, res_w37_4["gameplay_dimensions"][1]
+    _ = w37_pa
+
+    # Wave 38 & Wave 39 synthetic regression checks (W37-1..4 and W38-1..5)
+    assert res_w37_2["gameplay_dimensions"][8]["metrics"].get("n_runs") == 2, res_w37_2["gameplay_dimensions"][8]
+    # W38-2: w36_ms_a (seat=0, seed=1805, 8r) is a copy of w37_r1, so Dim 2 union deduplicates across cohorts to 3 distinct runs
+    assert res_w37_2["gameplay_dimensions"][1]["metrics"].get("n_runs") == 3, res_w37_2["gameplay_dimensions"][1]
+    # W37-2: one of two duplicate experience_runs backing dirs moved offline still rejects as FAIL
+    w37_cb.rename(neg_dir / "w37_cb_offline")
+    res_w38_2 = evaluate_all(we, tactical_path=w37_dup_em)
+    assert res_w38_2["gameplay_dimensions"][1]["status"] == "FAIL", res_w38_2["gameplay_dimensions"][1]
+    # W38-3: partial-ledger duplicate (timing.tsv omitted at export) moved offline still rejects as FAIL
+    w39_part_a = we._make_synthetic_case(neg_dir / "w39_part_a", seat=0, seed=1805, n_rounds=8)
+    w39_part_b = we._make_synthetic_case(neg_dir / "w39_part_b", seat=0, seed=1805, n_rounds=8)
+    (w39_part_b / "timing.tsv").unlink()
+    w39_part_em = neg_dir / "w39_part_dup.json"
+    with _unrounded_we(we):
+        w39_part_em.write_text(
+            json.dumps({"experience_runs": [we.experience_metrics(w39_part_a, seat=0), we.experience_metrics(w39_part_b, seat=0)]}),
+            encoding="utf-8",
+        )
+    w39_part_b.rename(neg_dir / "w39_part_b_offline")
+    res_w39_3 = evaluate_all(we, tactical_path=w39_part_em)
+    assert res_w39_3["gameplay_dimensions"][1]["status"] == "FAIL", res_w39_3["gameplay_dimensions"][1]
+    # W37-3 & W38-4: CRLF/LF and UTF-8 BOM on commands.tsv in native --longgame-dir still withholds PENDING
+    w38_nl_root = neg_dir / "w38_nl_lg"
+    w38_na = we._make_synthetic_case(w38_nl_root / "na", seat=0, seed=1805, n_rounds=8)
+    w38_nb = we._make_synthetic_case(w38_nl_root / "nb", seat=0, seed=1805, n_rounds=8)
+    (w38_na / "commands.tsv").write_bytes((w38_na / "commands.tsv").read_bytes().replace(b"\r\n", b"\n"))
+    (w38_nb / "commands.tsv").write_bytes(b"\xef\xbb\xbf" + (w38_nb / "commands.tsv").read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    res_w38_3 = evaluate_all(we, longgame_dir=w38_nl_root)
+    assert res_w38_3["gameplay_dimensions"][1]["status"] == "PENDING", res_w38_3["gameplay_dimensions"][1]
+    # W37-4 & W38-5: empty or report-populated --output-dir (even under reserved 'replayability' name) excluded from discovery
+    w38_out_sub = w37_pair_root / "report"
+    w38_out_sub.mkdir(parents=True, exist_ok=True)
+    res_w38_4 = evaluate_all(we, longgame_dir=w37_pair_root, output_dir=w38_out_sub)
+    assert res_w38_4["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2, res_w38_4["gameplay_dimensions"][1]
+    w39_disc_study = neg_dir / "w39_disc_study"
+    we._make_synthetic_case(w39_disc_study / "longgame" / "s1", seat=0, seed=1805, n_rounds=8)
+    we._make_synthetic_case(w39_disc_study / "longgame" / "s2", seat=0, seed=1806, n_rounds=8)
+    w39_resv_out = w39_disc_study / "replayability"
+    res_w39_5a = evaluate_all(we, research_root=w39_disc_study, output_dir=w39_resv_out)
+    write_outputs(res_w39_5a, w39_resv_out)
+    res_w39_5b = evaluate_all(we, research_root=w39_disc_study, output_dir=w39_resv_out)
+    assert res_w39_5a["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2
+    assert res_w39_5b["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2
+    # W38-1: offline serialized focal cohort does not substitute nearby cognitive_load.json
+    w39_foc_bundle = neg_dir / "w39_foc_bundle"
+    w39_foc_bundle.mkdir(parents=True, exist_ok=True)
+    (w39_foc_bundle / "cognitive_load.json").write_text(
+        json.dumps({
+            "mean_delegation_offload_ratio": 0.70,
+            "median_human_apt": 12.0,
+            "mean_human_apt_p95": 20.0,
+            "mean_high_leverage_decision_ratio": 0.60,
+        }),
+        encoding="utf-8",
+    )
+    w37_rep_dir.rename(neg_dir / "w37_rep_pair_offline")
+    (w39_foc_bundle / "replayability_summary.json").write_bytes(w37_rep_json.read_bytes())
+    res_w39_1 = evaluate_all(we, research_root=w39_foc_bundle)
+    assert res_w39_1["gameplay_dimensions"][8]["status"] == "PENDING", res_w39_1["gameplay_dimensions"][8]
+
+    # Wave 40 synthetic regression checks (W39-1 through W39-4)
+    # W39-1: partial-ledger copy missing theater-metrics.tsv (delegation_source mismatch) or commands.tsv rejected in both offline positions
+    w40_t_orig = we._make_synthetic_case(neg_dir / "w40_t_orig", seat=0, seed=1805, n_rounds=8)
+    w40_t_oth = we._make_synthetic_case(neg_dir / "w40_t_oth", seat=0, seed=1807, n_rounds=8)
+    w40_t_copy = we._make_synthetic_case(neg_dir / "w40_t_copy", seat=0, seed=1805, n_rounds=8)
+    (w40_t_copy / "theater-metrics.tsv").unlink()
+    w40_t_json = neg_dir / "w40_tm_transfer.json"
+    with _unrounded_we(we):
+        w40_t_rows = [
+            we.experience_metrics(w40_t_orig, seat=0),
+            we.experience_metrics(w40_t_oth, seat=0),
+            we.experience_metrics(w40_t_copy, seat=0),
+        ]
+    assert w40_t_rows[0]["delegation_source"] != w40_t_rows[2]["delegation_source"]
+    assert abs(float(w40_t_rows[0]["delegation_offload_ratio"]) - float(w40_t_rows[2]["delegation_offload_ratio"])) > 0.05
+    w40_t_json.write_text(json.dumps({"experience_runs": w40_t_rows}), encoding="utf-8")
+    w40_t_copy.rename(neg_dir / "w40_t_copy_held")
+    res_w40_1_copy_off = evaluate_all(we, tactical_path=w40_t_json)
+    (neg_dir / "w40_t_copy_held").rename(w40_t_copy)
+    w40_t_orig.rename(neg_dir / "w40_t_orig_held")
+    res_w40_1_orig_off = evaluate_all(we, tactical_path=w40_t_json)
+    (neg_dir / "w40_t_orig_held").rename(w40_t_orig)
+    assert res_w40_1_copy_off["gameplay_dimensions"][1]["status"] == "FAIL" and res_w40_1_copy_off["gameplay_dimensions"][1]["gates"][0]["observed"] is None
+    assert res_w40_1_orig_off["gameplay_dimensions"][1]["status"] == "FAIL" and res_w40_1_orig_off["gameplay_dimensions"][1]["gates"][0]["observed"] is None
+
+    # W39-2: disjoint partial ledgers with narrative_telemetry_present=False withhold all 20 gates (PENDING/null, n_runs=None) in readable & offline states
+    w40_dj_a = we._make_synthetic_case(neg_dir / "w40_dj" / "s1805", seat=0, seed=1805, n_rounds=8, with_narrative=False)
+    w40_dj_b = we._make_synthetic_case(neg_dir / "w40_dj" / "s1807", seat=0, seed=1807, n_rounds=8, with_narrative=False)
+    for p_rm in list(w40_dj_a.iterdir()):
+        if p_rm.name not in ("experiment.tsv", "timing.tsv"):
+            p_rm.unlink()
+    for p_rm in list(w40_dj_b.iterdir()):
+        if p_rm.name not in ("experiment.tsv", "rounds.tsv"):
+            p_rm.unlink()
+    w40_dj_json = neg_dir / "w40_disjoint.json"
+    with _unrounded_we(we):
+        w40_dj_batch = we.run_batch_metrics({"experience_runs": [str(w40_dj_a), str(w40_dj_b)]})
+    w40_dj_json.write_text(json.dumps(w40_dj_batch), encoding="utf-8")
+    res_w40_2_read = evaluate_all(
+        we,
+        tactical_path=w40_dj_json,
+        tension_path=w40_dj_json,
+        war_pacing_path=w40_dj_json,
+        narrative_path=w40_dj_json,
+        cognitive_path=w40_dj_json,
+    )
+    (neg_dir / "w40_dj").rename(neg_dir / "w40_dj_offline")
+    res_w40_2_off = evaluate_all(
+        we,
+        tactical_path=w40_dj_json,
+        tension_path=w40_dj_json,
+        war_pacing_path=w40_dj_json,
+        narrative_path=w40_dj_json,
+        cognitive_path=w40_dj_json,
+    )
+    for res_dj in (res_w40_2_read, res_w40_2_off):
+        for dim_i_dj in (1, 2, 3, 7, 8):
+            blk_dj = res_dj["gameplay_dimensions"][dim_i_dj]
+            assert blk_dj["metrics"].get("n_runs") is None and all(
+                g["status"] == "PENDING" and g["observed"] is None for g in blk_dj["gates"]
+            ), blk_dj
+
+    # W39-3: interrupted commands.tsv prefix copy rejected across native & offline-serialized routes
+    w40_ic_root = neg_dir / "w40_ic_study"
+    w40_ic_a = we._make_synthetic_case(w40_ic_root / "s1805", seat=0, seed=1805, n_rounds=8)
+    w40_ic_b = we._make_synthetic_case(w40_ic_root / "s1807", seat=0, seed=1807, n_rounds=8)
+    w40_ic_clone = we._make_synthetic_case(w40_ic_root / "copy1805", seat=0, seed=1805, n_rounds=8)
+    ic_cmd_lines = (w40_ic_clone / "commands.tsv").read_bytes().splitlines(keepends=True)
+    (w40_ic_clone / "commands.tsv").write_bytes(b"".join(ic_cmd_lines[:-5]))
+    res_w40_3_nat = evaluate_all(we, longgame_dir=w40_ic_root)
+    assert res_w40_3_nat["gameplay_dimensions"][1]["status"] == "PENDING" and res_w40_3_nat["gameplay_dimensions"][1]["metrics"].get("n_runs") is None
+    w40_ic_json = neg_dir / "w40_ic_three.json"
+    with _unrounded_we(we):
+        w40_ic_rows = [
+            we.experience_metrics(w40_ic_a, seat=0),
+            we.experience_metrics(w40_ic_b, seat=0),
+            we.experience_metrics(w40_ic_clone, seat=0),
+        ]
+    assert w40_ic_rows[0]["tactical_class_counts"] != w40_ic_rows[2]["tactical_class_counts"]
+    w40_ic_json.write_text(json.dumps({"experience_runs": w40_ic_rows}), encoding="utf-8")
+    w40_ic_clone.rename(neg_dir / "w40_ic_clone_off")
+    res_w40_3_ser = evaluate_all(we, tactical_path=w40_ic_json)
+    assert res_w40_3_ser["gameplay_dimensions"][1]["status"] == "FAIL" and res_w40_3_ser["gameplay_dimensions"][1]["gates"][0]["observed"] is None
+
+    # W39-4: relative case_dirs in replayability_summary.json resolve identically from empty sibling cwd
+    w40_rel_bundle = neg_dir / "w40_rel_bundle"
+    w40_rel_sib = neg_dir / "w40_rel_sibling"
+    w40_rel_sib.mkdir(parents=True)
+    we._make_synthetic_case(w40_rel_bundle / "members" / "s1805", seat=0, seed=1805, n_rounds=8)
+    we._make_synthetic_case(w40_rel_bundle / "members" / "s1807", seat=0, seed=1807, n_rounds=8)
+    prev_cwd_w40 = Path.cwd()
+    try:
+        os.chdir(w40_rel_bundle)
+        with _unrounded_we(we):
+            rel_rep_payload = we.compute_replayability_metrics([Path("members/s1805"), Path("members/s1807")], seat=0)
+        w40_rel_rep_file = w40_rel_bundle / "replayability_summary.json"
+        w40_rel_rep_file.write_text(json.dumps(rel_rep_payload), encoding="utf-8")
+        res_w40_4_base = evaluate_all(we, research_root=w40_rel_bundle)
+        os.chdir(w40_rel_sib)
+        res_w40_4_disc_sib = evaluate_all(we, research_root=w40_rel_bundle)
+        res_w40_4_exp_sib = evaluate_all(we, replayability_source=w40_rel_rep_file)
+    finally:
+        os.chdir(prev_cwd_w40)
+    assert res_w40_4_base["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2
+    assert res_w40_4_disc_sib["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2
+    assert res_w40_4_exp_sib["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2
+    assert res_w40_4_base["gameplay_dimensions"][1]["gates"] == res_w40_4_disc_sib["gameplay_dimensions"][1]["gates"]
+    assert res_w40_4_base["gameplay_dimensions"][1]["gates"] == res_w40_4_exp_sib["gameplay_dimensions"][1]["gates"]
+
