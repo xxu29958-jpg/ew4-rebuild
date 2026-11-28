@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-import csv
 import math
 from pathlib import Path
 import re
 import statistics
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-from .combat_and_endgame import _has_complete_initial_country_snapshot, _has_complete_terminal_country_snapshot, _verified_endgame_player_won
+from .combat_and_endgame import (
+    _file_ends_with_newline, _has_complete_initial_country_snapshot,
+    _has_complete_terminal_country_snapshot, _verified_endgame_player_won,
+)
 from .io_and_identity import (
     ADVERSE_CONTEXT_TOKENS,
     COMMAND_KIND_NORMALIZE,
@@ -23,6 +25,7 @@ from .io_and_identity import (
     TACTICAL_CLASS_SET,
     _count_sign_flips,
     _folder_campaign_identity,
+    _last_focal_interval,
     _parse_flag_tokens,
     _percentile,
     _power_index,
@@ -197,23 +200,36 @@ def _compute_narrative_metrics(
     }
 
 
-def _only_other_country_turns(folder: Path, seat: int, played_rounds: set[int]) -> bool:
-    """A complete observation with no turn for the player can measure zero player actions."""
+def _command_coverage(folder, seat, native_recording, fields, last, human_ends, settlements, timing, played):
+    """Return focal workload, tactical sample, and commands-based offload coverage."""
+    step, rnd, country = last
+    if not _file_ends_with_newline(folder / "commands.tsv"):
+        return False, False, False
     turns, steps = folder / "country-turns.tsv", folder / "steps.txt"
-    if not turns.is_file() or not steps.is_file():
-        return False
-    end = 0
-    rounds = set()
-    for row in records(turns):
-        country = _safe_int(row.get("country"), -1)
-        if country < 0 or country == seat or _safe_int(row.get("first_step"), -1) != end:
-            return False
-        next_step = _safe_int(row.get("next_step"), -1)
-        if next_step <= end:
-            return False
-        end = next_step
-        rounds.add(_safe_int(row.get("round"), -1))
-    return end > 0 and end == _safe_int(steps.read_text().strip(), -1) and played_rounds.issubset(rounds)
+    total = _safe_int(steps.read_text(encoding="utf-8-sig").strip(), -1) if _file_ends_with_newline(steps) else None
+    last_round = max(played, default=rnd)
+    expected = {int(r["round"]): _safe_int(r.get("settlements"), -1) for r in timing}
+    missing_ai = any(settlements[r] < count for r, count in expected.items())
+    if not native_recording and not turns.is_file() and total is None and rnd >= last_round and not missing_ai:
+        return rnd > 0, rnd > 0, rnd > 0  # Historical event-only samples have no native duration.
+    focal = step > 0 and step == total and rnd >= last_round
+    interval = _last_focal_interval(turns, seat, total, played) if turns.is_file() else None
+    if interval is not None:
+        focal_round, first, end, last_turn_round = interval
+        last_round = max(last_round, last_turn_round)
+        focal = step >= end or human_ends.get(focal_round, 0) > first
+    elif not turns.is_file():
+        # A later country or a focal end in the last played round closes the player turn.
+        focal |= bool(played) and rnd == last_round and (country > seat or rnd in human_ends)
+    # Eight-column R7 exports historically measure the closed, named opening sample.
+    if not native_recording and "delegated" not in fields and rnd == 1 and 1 in human_ends and country == seat:
+        return True, True, True
+    sampled_events = not turns.is_file() and "sector" not in fields
+    if not native_recording and rnd > 0:  # Historical tactical exports score the received rows.
+        return focal, True, focal and (sampled_events or (rnd >= last_round and not missing_ai))
+    settled = last_round in expected and played.issubset(expected) and settlements == Counter(expected)
+    whole = focal and (settled or (not timing and step > 0 and step == total))
+    return focal, whole, whole
 
 
 def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> Dict[str, Any]:
@@ -294,123 +310,118 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     active_by_seat_round: Counter[Tuple[int, int]] = Counter()
     seat_attack_rounds: set[int] = set()
     global_attack_rounds: set[int] = set()
-    has_tactical_class = False
-    has_context_flags = False
+    has_tactical_class = has_context_flags = False
     human_cmds_by_round: Counter[int] = Counter()
-    human_total_cmds = 0
-    human_high_leverage_cmds = 0
-    seat_delegated_cmds = 0
+    human_total_cmds = human_high_leverage_cmds = seat_delegated_cmds = 0
     max_cmd_round = 0
-    saw_player_command = False
-
-    tactical_schema: Optional[str]
-    tactical_entropy: Optional[float]
-    dead_tactic_rate: Optional[float]
-    tactical_class_counts: Optional[Dict[str, int]]
-    tactical_appropriateness: Dict[str, Optional[float]]
-    seat_tactical_entropy: Optional[float]
-    seat_dead_tactic_rate: Optional[float]
+    last_command = (0, 0, -1)
+    human_ends = {}
+    settlements: Counter[int] = Counter()
+    cmd_fields = set()
 
     commands_path = folder / "commands.tsv"
     if has_commands:
-        for cmd_fields in (set(_tsv_fieldnames(commands_path)),):
-            cmd_reader = records(commands_path)
-            has_tactical_class = "tactical_class" in cmd_fields
-            has_context_flags = "context_flags" in cmd_fields
-            has_delegated_col = "delegated" in cmd_fields
+        cmd_fields = set(_tsv_fieldnames(commands_path))
+        has_tactical_class = "tactical_class" in cmd_fields
+        has_context_flags = "context_flags" in cmd_fields
+        has_delegated_col = "delegated" in cmd_fields
 
-            tactical_counts: Counter[str] = Counter()
-            seat_tactical_counts: Counter[str] = Counter()
-            file_has_independent_obs = False
-            withdraw_total = withdraw_adverse_obs = withdraw_adverse_legacy = 0
-            siege_total = siege_fortified_obs = siege_fortified_legacy = 0
-            encirc_total = encirc_exposed_obs = encirc_exposed_legacy = 0
+        tactical_counts: Counter[str] = Counter()
+        seat_tactical_counts: Counter[str] = Counter()
+        file_has_independent_obs = False
+        withdraw_total = withdraw_adverse_obs = withdraw_adverse_legacy = 0
+        siege_total = siege_fortified_obs = siege_fortified_legacy = 0
+        encirc_total = encirc_exposed_obs = encirc_exposed_legacy = 0
 
-            for row in cmd_reader:
-                rnd = int(row["round"])
-                if rnd > max_cmd_round:
-                    max_cmd_round = rnd
-                raw_kind = row["kind"].strip()
-                norm_kind = COMMAND_KIND_NORMALIZE.get(raw_kind, raw_kind.lower())
-                cmd_seat = int(row["seat"])
-                if cmd_seat == seat and row.get("delegated") == "0":
-                    saw_player_command = True
-                is_stationary_move = raw_kind in move_kinds and row["source"] == row["target"]
+        for row in records(commands_path):
+            rnd = int(row["round"])
+            max_cmd_round = max(max_cmd_round, rnd)
+            raw_kind = row["kind"].strip()
+            norm_kind = COMMAND_KIND_NORMALIZE.get(raw_kind, raw_kind.lower())
+            cmd_seat = int(row["seat"])
+            step = _safe_int(row.get("step"))
+            last_command = (step, rnd, cmd_seat)
+            is_delegated = (row.get("delegated", "").strip().lower() in ("1", "true", "yes")
+                            if has_delegated_col else raw_kind.isdigit())
+            if is_delegated:
+                settlements[rnd] += 1
+            elif cmd_seat == seat and norm_kind == "end":
+                human_ends[rnd] = step
+            is_stationary_move = raw_kind in move_kinds and row["source"] == row["target"]
 
-                if raw_kind in attack_kinds:
-                    global_attack_rounds.add(rnd)
+            if raw_kind in attack_kinds:
+                global_attack_rounds.add(rnd)
+                if cmd_seat == seat:
+                    seat_attack_rounds.add(rnd)
+
+            if norm_kind != "end" and not is_stationary_move:
+                active_by_seat_round[(cmd_seat, rnd)] += 1
+
+            # Dim 2 — Tactical Diversity
+            flags = _parse_flag_tokens(row.get("context_flags")) if has_context_flags else set()
+            tclass = str(row.get("tactical_class", "")).strip().lower() if has_tactical_class else ""
+            if not file_has_independent_obs and ("v6_obs" in flags or any(tok.startswith("obs_") for tok in flags)):
+                file_has_independent_obs = True
+
+            if has_tactical_class:
+                if tclass in TACTICAL_CLASS_SET:
+                    tactical_counts[tclass] += 1
                     if cmd_seat == seat:
-                        seat_attack_rounds.add(rnd)
+                        seat_tactical_counts[tclass] += 1
+                    if tclass == "fighting_withdrawal":
+                        withdraw_total += 1
+                        if "obs_low_hp" in flags or "obs_outnumbered" in flags:
+                            withdraw_adverse_obs += 1
+                        if flags & ADVERSE_CONTEXT_TOKENS:
+                            withdraw_adverse_legacy += 1
+                    elif tclass == "siege_breach":
+                        siege_total += 1
+                        if "obs_fortified_site" in flags:
+                            siege_fortified_obs += 1
+                        if flags & FORTIFIED_CONTEXT_TOKENS:
+                            siege_fortified_legacy += 1
+                    elif tclass == "encirclement_flank":
+                        encirc_total += 1
+                        if "obs_geometric_pincer" in flags:
+                            encirc_exposed_obs += 1
+                        if flags & EXPOSED_CONTEXT_TOKENS:
+                            encirc_exposed_legacy += 1
+            else:
+                if norm_kind in LEGACY_COARSE_KIND_SET and not is_stationary_move:
+                    tactical_counts[norm_kind] += 1
+                    if cmd_seat == seat:
+                        seat_tactical_counts[norm_kind] += 1
 
-                if norm_kind != "end" and not is_stationary_move:
-                    active_by_seat_round[(cmd_seat, rnd)] += 1
-
-                # Dim 2 — Tactical Diversity
-                flags = _parse_flag_tokens(row.get("context_flags")) if has_context_flags else set()
-                tclass = str(row.get("tactical_class", "")).strip().lower() if has_tactical_class else ""
-                if not file_has_independent_obs and ("v6_obs" in flags or any(tok.startswith("obs_") for tok in flags)):
-                    file_has_independent_obs = True
-
-                if has_tactical_class:
-                    if tclass in TACTICAL_CLASS_SET:
-                        tactical_counts[tclass] += 1
-                        if cmd_seat == seat:
-                            seat_tactical_counts[tclass] += 1
-                        if tclass == "fighting_withdrawal":
-                            withdraw_total += 1
-                            if "obs_low_hp" in flags or "obs_outnumbered" in flags:
-                                withdraw_adverse_obs += 1
-                            if flags & ADVERSE_CONTEXT_TOKENS:
-                                withdraw_adverse_legacy += 1
-                        elif tclass == "siege_breach":
-                            siege_total += 1
-                            if "obs_fortified_site" in flags:
-                                siege_fortified_obs += 1
-                            if flags & FORTIFIED_CONTEXT_TOKENS:
-                                siege_fortified_legacy += 1
-                        elif tclass == "encirclement_flank":
-                            encirc_total += 1
-                            if "obs_geometric_pincer" in flags:
-                                encirc_exposed_obs += 1
-                            if flags & EXPOSED_CONTEXT_TOKENS:
-                                encirc_exposed_legacy += 1
+            # Dim 9 — Cognitive / Micro Burden for focal seat
+            if cmd_seat == seat and norm_kind != "end" and not is_stationary_move:
+                if is_delegated:
+                    seat_delegated_cmds += 1
                 else:
-                    if norm_kind in LEGACY_COARSE_KIND_SET and not is_stationary_move:
-                        tactical_counts[norm_kind] += 1
-                        if cmd_seat == seat:
-                            seat_tactical_counts[norm_kind] += 1
-
-                # Dim 9 — Cognitive / Micro Burden for focal seat
-                if cmd_seat == seat and norm_kind != "end" and not is_stationary_move:
-                    if has_delegated_col:
-                        is_delegated = str(row.get("delegated", "")).strip().lower() in ("1", "true", "yes")
+                    human_cmds_by_round[rnd] += 1
+                    human_total_cmds += 1
+                    if has_tactical_class or has_context_flags:
+                        is_hl = (
+                            tclass in TACTICAL_CLASS_SET
+                            or norm_kind in HIGH_LEVERAGE_KINDS
+                            or bool(flags & HIGH_LEVERAGE_CONTEXT_TOKENS)
+                        )
                     else:
-                        is_delegated = raw_kind.isdigit()
+                        tgt_tile = _safe_int(row.get("target"), -1)
+                        is_hl = (
+                            norm_kind in HIGH_LEVERAGE_KINDS
+                            or (norm_kind == "move" and (rnd, tgt_tile) in seat_capture_round_tiles)
+                        )
+                    if is_hl:
+                        human_high_leverage_cmds += 1
 
-                    if is_delegated:
-                        seat_delegated_cmds += 1
-                    else:
-                        human_cmds_by_round[rnd] += 1
-                        human_total_cmds += 1
-                        if has_tactical_class or has_context_flags:
-                            is_hl = (
-                                tclass in TACTICAL_CLASS_SET
-                                or norm_kind in HIGH_LEVERAGE_KINDS
-                                or bool(flags & HIGH_LEVERAGE_CONTEXT_TOKENS)
-                            )
-                        else:
-                            tgt_tile = _safe_int(row.get("target"), -1)
-                            is_hl = (
-                                norm_kind in HIGH_LEVERAGE_KINDS
-                                or (norm_kind == "move" and (rnd, tgt_tile) in seat_capture_round_tiles)
-                            )
-                        if is_hl:
-                            human_high_leverage_cmds += 1
-
-            withdraw_adverse = withdraw_adverse_obs if file_has_independent_obs else withdraw_adverse_legacy
-            siege_fortified = siege_fortified_obs if file_has_independent_obs else siege_fortified_legacy
-            encirc_exposed = encirc_exposed_obs if file_has_independent_obs else encirc_exposed_legacy
-    has_commands = max_cmd_round > 0
+        withdraw_adverse = withdraw_adverse_obs if file_has_independent_obs else withdraw_adverse_legacy
+        siege_fortified = siege_fortified_obs if file_has_independent_obs else siege_fortified_legacy
+        encirc_exposed = encirc_exposed_obs if file_has_independent_obs else encirc_exposed_legacy
+    snapshot_rounds = [int(r["round"]) for r in round_rows if r["seat"] == round_rows[0]["seat"]]
+    focal_commands, tactical_sample, complete_commands = _command_coverage(
+        folder, seat, fid_em["recorded_identity"] or "advisor_seed" in exp, cmd_fields, last_command,
+        human_ends, settlements, timing_rows, played_set.union(snapshot_rounds[:-1]))
+    has_commands = tactical_sample and max_cmd_round > 0
     if has_commands:
         if has_tactical_class:
             tactical_schema = "wave4"
@@ -454,18 +465,15 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
             else 1.0
         )
     else:
-        tactical_schema = None
-        tactical_class_counts = None
+        tactical_schema = tactical_class_counts = None
         tactical_appropriateness = {
             "withdrawal_adverse_rate": None,
             "siege_fortified_rate": None,
             "encirclement_exposed_rate": None,
             "overall_appropriateness": None,
         }
-        tactical_entropy = None
-        dead_tactic_rate = None
-        seat_tactical_entropy = None
-        seat_dead_tactic_rate = None
+        tactical_entropy = dead_tactic_rate = None
+        seat_tactical_entropy = seat_dead_tactic_rate = None
 
     rounds_by_seat_round: Dict[Tuple[int, int], Dict[str, str]] = {}
     longest: Optional[int] = None
@@ -522,7 +530,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
             folder,
             round_rows,
             played_rounds=played_rounds if has_timing else None,
-            max_cmd_round=max_cmd_round if has_commands else None,
+            max_cmd_round=max_cmd_round or None,
             city_events=city_events if has_cities else None,
         )
         player_won = (
@@ -536,7 +544,6 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
             cur_streak = 0 if exchanges[rnd] else cur_streak + 1
             l_streak = max(l_streak, cur_streak)
         longest = l_streak
-
         if has_commands:
             seat_contact_rounds = set(seat_attack_rounds)
             for row in seat_rows:
@@ -549,12 +556,11 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
                 first_effective_contact = min(global_contact_candidates) if global_contact_candidates else None
 
         sorted_snap_rounds = sorted(power_by_round.keys())
-        final_snap_power = power_by_round[sorted_snap_rounds[-1]]
         if final_snap_complete:
             if player_won is True:
                 eventual_winner = seat
             else:
-                eventual_winner = max(final_snap_power.items(), key=lambda kv: (kv[1], -kv[0]))[0]
+                eventual_winner = max(power_by_round[sorted_snap_rounds[-1]].items(), key=lambda kv: (kv[1], -kv[0]))[0]
 
         delta_focal: List[float] = []
         delta_winner: List[float] = []
@@ -702,10 +708,10 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     reserve_assignment_rounds: Optional[int] = 0 if (has_tm and (has_timing or has_rounds)) else None
     support_grant_rounds: Optional[int] = 0 if (has_tm and (has_timing or has_rounds)) else None
     honors_count = dip_events = 0
-    focal_commands = has_commands and (
-        "focal_seat" not in cmd_fields or saw_player_command or _only_other_country_turns(folder, seat, played_set)
+    delegation_offload_ratio = (
+        seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds)
+        if focal_commands and complete_commands else None
     )
-    delegation_offload_ratio = seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds) if focal_commands else None
     delegation_source = "commands_fallback"
 
     if has_tm:
@@ -736,17 +742,11 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         human_apt_median: Optional[float] = float(statistics.median(apt_series)) if apt_series else 0.0
         human_apt_p95: Optional[float] = float(_percentile(apt_series, 95)) if apt_series else 0.0
     else:
-        human_apt_median = None
-        human_apt_p95 = None
+        human_apt_median = human_apt_p95 = None
 
-    high_leverage_decision_ratio: Optional[float] = (
-        None
-        if (not focal_commands or (not has_cities and not (has_tactical_class or has_context_flags)))
-        else (
-            (human_high_leverage_cmds / max(1, human_total_cmds))
-            if human_total_cmds > 0
-            else 0.0
-        )
+    leverage_evidence = has_cities or has_tactical_class or has_context_flags
+    high_leverage_decision_ratio = (
+        human_high_leverage_cmds / max(1, human_total_cmds) if focal_commands and leverage_evidence else None
     )
 
     # Dim 8 — Historical Immersion / Emergent Narrative

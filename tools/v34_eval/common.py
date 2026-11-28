@@ -586,35 +586,10 @@ def _attach_ledger_flags(m: Dict[str, Any], d: Path) -> Dict[str, Any]:
 
 def _tsv_rows_fallback(path: Path) -> List[Dict[str, str]]:
     raw = path.read_bytes()
-    ends_nl = raw.endswith((b"\n", b"\r"))
-    if ends_nl:
-        with path.open(encoding="utf-8-sig", newline="") as stream:
-            reader = csv.DictReader(stream, delimiter="\t")
-            return list(reader) if reader.fieldnames else []
-    last_nl = max(raw.rfind(b"\n"), raw.rfind(b"\r"))
-    if last_nl < 0:
-        return []
-    try:
-        raw[last_nl + 1 :].decode("utf-8")
-    except UnicodeDecodeError:
-        raw = raw[: last_nl + 1]
-        ends_nl = True
-    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""), delimiter="\t")
-    fields = tuple(reader.fieldnames or ())
-    if not fields:
-        return []
-    rows = list(reader)
-    if not ends_nl and rows:
-        last_row = rows[-1]
-        last_val = last_row.get(fields[-1])
-        if (
-            None in last_row
-            or any(v is None for v in last_row.values())
-            or last_val in ("", "-", "+", ".", "-.", "+.")
-            or (isinstance(last_val, str) and last_val.endswith(("e", "e-", "e+", "E", "E-", "E+")))
-        ):
-            rows.pop()
-    return rows
+    if not raw.endswith((b"\n", b"\r")):
+        raw = raw[:max(raw.rfind(b"\n"), raw.rfind(b"\r")) + 1]
+    stream = io.StringIO(raw.decode("utf-8-sig"), newline="")
+    return list(csv.DictReader(stream, delimiter="\t"))
 
 
 def _norm_tsv_bytes_eval(p: Path) -> bytes:
@@ -651,17 +626,18 @@ def _tsv_relation_eval(p1: Path, p2: Path) -> str:
         r2 = _tsv_rows_fallback(p2)
     except (OSError, ValueError, csv.Error):
         return "DISAGREE"
-    if not r1 or not r2:
-        return "EMPTY"
-    if len(r1) == len(r2) and r1 == r2:
-        return "EQUAL"
-    sh_b, lg_b, sh_r, lg_r = (b1, b2, r1, r2) if len(b1) <= len(b2) else (b2, b1, r2, r1)
-    if len(sh_r) <= len(lg_r) and lg_r[: len(sh_r)] == sh_r:
-        return "PREFIX"
-    if not sh_b.endswith(b"\n") and len(sh_r) <= len(lg_r) and lg_r[: len(sh_r) - 1] == sh_r[:-1]:
-        sh_tail = sh_b[sh_b.rfind(b"\n") + 1 :]
-        lg_lines = lg_b.splitlines()
-        if len(sh_r) < len(lg_lines) and lg_lines[len(sh_r)].startswith(sh_tail):
+    t1 = b"" if b1.endswith(b"\n") else b1[b1.rfind(b"\n") + 1 :]
+    t2 = b"" if b2.endswith(b"\n") else b2[b2.rfind(b"\n") + 1 :]
+    if not t1 and not t2:
+        if not r1 or not r2:
+            return "EMPTY"
+        if len(r1) == len(r2) and r1 == r2:
+            return "EQUAL"
+        return "PREFIX" if (r2[: len(r1)] == r1 if len(r1) <= len(r2) else r1[: len(r2)] == r2) else "DISAGREE"
+    for sr, st, lr, lt, lb in ((r1, t1, r2, t2, b2), (r2, t2, r1, t1, b1)):
+        if not st and sr and (len(sr) < len(lr) or (len(sr) == len(lr) and bool(lt))) and lr[: len(sr)] == sr:
+            return "PREFIX"
+        if st and len(sr) <= len(lr) and lr[: len(sr)] == sr and 1 + len(sr) < len(ll := lb.splitlines()) and ll[1 + len(sr)].startswith(st):
             return "PREFIX"
     return "DISAGREE"
 

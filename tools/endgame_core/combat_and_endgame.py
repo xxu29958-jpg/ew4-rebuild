@@ -414,16 +414,10 @@ def _snapshot_matches_save(last_rows_by_seat: Dict[int, Dict[str, str]], final_s
 
 
 def _max_tsv_col(fp: Path, col: str) -> int:
-    mx = 0
     try:
-        with fp.open(encoding="utf-8-sig", newline="") as fh:
-            for row in csv.DictReader(fh, delimiter="\t"):
-                v = _safe_int(row.get(col), 0)
-                if v > mx:
-                    mx = v
+        return max((_safe_int(row.get(col), 0) for row in records(fp)), default=0)
     except (OSError, ValueError, csv.Error):
-        pass
-    return mx
+        return 0
 
 
 def _file_ends_with_newline(fp: Path) -> bool:

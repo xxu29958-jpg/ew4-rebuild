@@ -170,14 +170,14 @@ def eval_dim9_cognitive_load(
         all_off_d9 = all(r.get("delegation_offload_ratio") is not None for r in run_metrics)
         all_apt_d9 = all(
             r.get("_has_rounds_tsv", True)
-            and r.get("_has_commands_tsv", True)
+            and r.get("_has_focal_commands", r.get("_has_commands_tsv", True))
             and r.get("_has_timing_tsv", True)
             and r.get("human_apt_median") is not None
             and r.get("human_apt_p95") is not None
             for r in run_metrics
         )
         all_hldr_d9 = all(
-            r.get("_has_commands_tsv", True) and r.get("high_leverage_decision_ratio") is not None
+            r.get("_has_focal_commands", r.get("_has_commands_tsv", True)) and r.get("high_leverage_decision_ratio") is not None
             for r in run_metrics
         )
         off_raw = _raw_mean_or_none([r.get("delegation_offload_ratio") for r in run_metrics]) if all_off_d9 else None

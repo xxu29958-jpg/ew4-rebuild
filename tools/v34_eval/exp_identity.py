@@ -14,13 +14,11 @@ from .common import (
 
 def _ledger_complete_on_disk(folder: Path, we=None) -> Dict[str, bool]:
     def _ends_nl(fp: Path) -> bool:
-        if not fp.is_file():
-            return False
         try:
             raw = fp.read_bytes()
         except OSError:
             return False
-        return bool(raw) and raw.endswith((b"\n", b"\r"))
+        return raw.endswith((b"\n", b"\r"))
 
     t_p, r_p, tm_p, ci_p, cm_p = (
         folder / "timing.tsv", folder / "rounds.tsv", folder / "theater-metrics.tsv", folder / "cities.tsv", folder / "commands.tsv"
@@ -48,16 +46,12 @@ def _ledger_complete_on_disk(folder: Path, we=None) -> Dict[str, bool]:
     r_snap_ok = bool(r_rnds) and bool(r_sc) and len(set(r_sc.values())) == 1 and n_rs >= 2 and len(rl_s) == len(r_sc)
     max_r_played = r_rnds[-2] if len(r_rnds) >= 2 else (r_rnds[0] if r_rnds else 0)
 
-    max_cm = 0
-    has_cm_rows = False
+    max_cm, has_cm_rows = 0, False
     if cm_nl:
         try:
-            with cm_p.open(encoding="utf-8-sig", newline="") as cm_f:
-                for row in csv.DictReader(cm_f, delimiter="\t"):
-                    has_cm_rows = True
-                    rv = _case_int(row.get("round"))
-                    if rv is not None and rv > max_cm:
-                        max_cm = rv
+            for row in _tsv_rows_fallback(cm_p):
+                has_cm_rows = True
+                max_cm = max(max_cm, _case_int(row.get("round")) or 0)
         except (OSError, ValueError, csv.Error):
             has_cm_rows = False
 
@@ -255,6 +249,7 @@ def _reconcile_experience_metrics_obj(
                 recomp[ck] = None
 
         comp_disk = _ledger_complete_on_disk(obs_p, we)
+        comp_disk["commands"] &= recomp.get("tactical_schema") is not None
         prim_map = {
             "tactical": {"commands"},
             "tension": {"rounds", "timing", "cities"},
@@ -303,6 +298,8 @@ def _reconcile_experience_metrics_obj(
                 if obj.get("delegation_source") == "theater_metrics" or recomp.get("delegation_source") == "theater_metrics":
                     recomp["delegation_offload_ratio"] = None
 
+        workload = ("human_apt_median", "human_apt_p95", "high_leverage_decision_ratio")
+        focal_only = recomp.get("tactical_schema") is None and any(recomp.get(k) is not None for k in workload)
         cm_pure = ("tactical_schema", "tactical_entropy", "dead_tactic_rate", "tactical_class_counts", "tactical_appropriateness", "seat_tactical_entropy", "seat_dead_tactic_rate")
         if has_cm_em and _allow_prefix("commands") and not all(_val_matches_recomp(k) for k in cm_pure):
             if recomp.get("tactical_schema") is not None and "tactical_schema" in obj and obj.get("tactical_schema") != recomp["tactical_schema"]:
@@ -313,7 +310,11 @@ def _reconcile_experience_metrics_obj(
                     return None, f"{label}: experience_metrics.tactical_class_counts disagrees with observation_dir"
             eff_cm_em = False
             recomp["_has_commands_tsv"] = False
-            _clr((*cm_pure, "high_leverage_decision_ratio", "first_seat_contact_round", "first_effective_contact_round", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "human_apt_median", "human_apt_p95"))
+            _clr((*cm_pure, "first_seat_contact_round", "first_effective_contact_round", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio"))
+            if focal_only:
+                recomp["_has_focal_commands"] = True
+            else:
+                _clr(workload)
             if obj.get("delegation_source") != "theater_metrics":
                 recomp["delegation_offload_ratio"] = None
 
@@ -394,11 +395,10 @@ def _reconcile_experience_metrics_obj(
                 return eff_ci_em and (recomp.get("scenario") is not None)
             if key_name in ("city_transfers_window", "early_mid_late_transfer_rates", "late_choke_ratio", "decisive_breakthrough_rate"):
                 return eff_ci_em and eff_t_em
+            if key_name in workload:
+                return (eff_cm_em or focal_only) and recomp.get(key_name) is not None
             if key_name in cm_pure:
                 return eff_cm_em
-            if key_name == "high_leverage_decision_ratio":
-                is_w4_hl = (obj.get("tactical_schema") == "wave4") or (recomp.get("tactical_schema") == "wave4")
-                return eff_cm_em if is_w4_hl else (eff_cm_em and eff_ci_em)
             if key_name in r_pure:
                 return eff_r_em
             if key_name == "lead_changes_per_30r":
@@ -413,7 +413,7 @@ def _reconcile_experience_metrics_obj(
                 return eff_r_em and eff_cm_em
             if key_name == "first_effective_contact_round":
                 return eff_r_em and eff_cm_em and eff_ci_em
-            if key_name in ("idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "human_apt_median", "human_apt_p95"):
+            if key_name in ("idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio"):
                 return eff_r_em and eff_cm_em and eff_t_em
             if key_name in ("opening_doctrine", "honors_count", "diplomatic_event_count"):
                 return eff_tm_em
@@ -422,6 +422,8 @@ def _reconcile_experience_metrics_obj(
             if key_name in ("delegation_source", "delegation_offload_ratio"):
                 if obj.get("delegation_source") == "theater_metrics":
                     return eff_tm_em and tm_play_ok
+                if key_name == "delegation_offload_ratio" and recomp.get(key_name) is None:
+                    return False
                 return (eff_tm_em and tm_play_ok and recomp.get("delegation_source") == "theater_metrics") or eff_cm_em
             if key_name == "narrative_telemetry_present":
                 return (eff_mr_em and eff_hn_em and eff_dp_em and eff_ln_em) or (

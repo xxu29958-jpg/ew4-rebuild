@@ -153,44 +153,32 @@ def _tsv_fieldnames(path: Union[Path, str]) -> Tuple[str, ...]:
 
 
 def records(path: Union[Path, str]):
-    p = Path(path)
-    raw = p.read_bytes()
-    ends_nl = raw.endswith((b"\n", b"\r"))
-    if ends_nl:
-        with p.open(encoding="utf-8-sig", newline="") as stream:
-            reader = csv.DictReader(stream, delimiter="\t")
-            if reader.fieldnames:
-                yield from reader
-        return
-    last_nl = max(raw.rfind(b"\n"), raw.rfind(b"\r"))
-    if last_nl < 0:
-        return
-    try:
-        raw[last_nl + 1 :].decode("utf-8")
-    except UnicodeDecodeError:
-        raw = raw[: last_nl + 1]
-        ends_nl = True
-    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""), delimiter="\t")
-    fields = tuple(reader.fieldnames or ())
-    if not fields:
-        return
-    if ends_nl:
-        yield from reader
-        return
-    prev: Optional[Dict[Any, Any]] = None
-    for row in reader:
-        if prev is not None:
-            yield prev
-        prev = row
-    if prev is not None:
-        last_val = prev.get(fields[-1])
-        if (
-            None not in prev
-            and all(v is not None for v in prev.values())
-            and last_val not in ("", "-", "+", ".", "-.", "+.")
-            and not (isinstance(last_val, str) and last_val.endswith(("e", "e-", "e+", "E", "E-", "E+")))
-        ):
-            yield prev
+    """Yield committed TSV records. Ignore the final physical line until its terminator arrives."""
+    raw = Path(path).read_bytes()
+    if not raw.endswith((b"\n", b"\r")):
+        raw = raw[:max(raw.rfind(b"\n"), raw.rfind(b"\r")) + 1]
+    stream = io.StringIO(raw.decode("utf-8-sig"), newline="")
+    yield from csv.DictReader(stream, delimiter="\t")
+
+
+def _last_focal_interval(turns: Path, seat: int, total: Optional[int], played: set[int]):
+    """Bind the last focal interval (zeroes for AI-only play) and the final country-turn round."""
+    end = 0
+    focal = (0, 0, 0)
+    covered_rounds = set()
+    for row in records(turns):
+        first, following = int(row["first_step"]), int(row["next_step"])
+        country = _safe_int(row.get("country"), -1)
+        if country < 0 or first != end or following <= first:
+            return None
+        end = following
+        rnd = int(row["round"])
+        covered_rounds.add(rnd)
+        if country == seat:
+            focal = (rnd, first, end)
+    if end and (end == total or (total is None and focal[2])) and played.issubset(covered_rounds):
+        return (*focal, max(covered_rounds))
+    return None
 
 
 def _percentile(values: Sequence[Union[int, float]], pct: int):
@@ -600,25 +588,37 @@ def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
             conflict = f"Recording identity disagrees with checkpoint in {folder}"
         if init_scen and init_sv.get("strategy_rng") is not None and init_seed is None and recorded[1]:
             conflict = f"Recording claims an unrecoverable checkpoint seed in {folder}"
+    if marked and conflict is None:
+        from .observatory_and_synth import _check_unterminated_identity_tails
+        conflict = _check_unterminated_identity_tails(folder, recorded, init_sv, fin_sv, save_seed, init_seed)
     ct_path = folder / "country-turns.tsv"
     turn = next(records(ct_path), {}) if ct_path.is_file() else {}
-    if not w_pairs and turn.get("next_step"):
-        # The old cursor increases from the chosen country; wrapping to zero increments the round.
-        if turn.get("round") == "1" and turn.get("country") == "0" and turn.get("first_step") == "0":
-            ledger_seat = 0
+    round_path = folder / "rounds.tsv"
+    if not w_pairs:
+        first_country = _safe_int(turn.get("country"), -1)
+        starts_in_round_one = turn.get("round") == "1" and turn.get("first_step") == "0"
+        if starts_in_round_one and first_country == 0:
+            ledger_seat = 0  # Wrapping the country cursor would already have advanced the round.
         else:
-            conflict = f"First acting country {turn.get('country')} cannot identify the focal seat in {folder}"
+            opening = list(islice(records(round_path), 32)) if round_path.is_file() else []
+            active = ("issued", "depot_stock", "manufacturing", "in_transit", "kills")
+            initial = [r for r in opening if r.get("round") == opening[0].get("round") and r.get("units_created") == "0"]
+            progressed = initial and (initial[0]["round"] != "1" or any(
+                _safe_int(r.get(k)) > 0 for r in initial for k in active
+            ))
+            if turn:
+                # A pristine R7 opening may declare a nonzero seat even before its roster
+                # row arrives. Keep the declaration in the sidecar; the cursor is no witness.
+                sidecar = folder / "experiment.tsv"
+                meta = next(records(sidecar), {}) if sidecar.is_file() else {}
+                legacy_opening = (not marked and "advisor_seed" not in meta and starts_in_round_one
+                                  and bool(initial) and not progressed and meta.get("seat") == str(first_country))
+                if not legacy_opening:
+                    conflict = f"First acting country {first_country} cannot identify the focal seat in {folder}"
+            elif progressed:
+                conflict = f"Continued snapshot has no focal seat witness in {folder}"
     if marked and not recorded and ledger_seat is None:
         conflict = f"Incomplete recording identity in {folder}"
-    round_path = folder / "rounds.tsv"
-    if ledger_seat is None and not turn and round_path.is_file():
-        # A transferred pre-W56 snapshot can show that play has already progressed.
-        opening = list(islice(records(round_path), 32))
-        # The recorder's per-observation creation counter starts at zero, even on resume.
-        initial = [r for r in opening if r["round"] == opening[0]["round"] and r.get("units_created") == "0"]
-        active = ("issued", "depot_stock", "manufacturing", "in_transit", "kills")
-        if initial and (initial[0]["round"] != "1" or any(_safe_int(r.get(k)) > 0 for r in initial for k in active)):
-            conflict = f"Continued snapshot has no focal seat witness in {folder}"
     sv_any = init_sv if init_sv is not None else fin_sv
     return {
         "save_seed": save_seed, "save_seat": fin_seat if fin_seat is not None else init_seat,
@@ -692,7 +692,7 @@ def _folder_campaign_identity(folder: Path) -> Dict[str, Any]:
     if (wit["marked"] or has_adv_col) and exp_scenario and not rec and not wit["save_scenario"]:
         conflict_reasons.append(f"Missing scenario witness in {folder}")
     hint_seed_fb, hint_seat_fb = _infer_folder_seed_and_seat(folder, wit)
-    out_id.update(save_seed=wit["save_seed"], ledger_seat=wit["ledger_seat"], r1doc_sig=wit["r1doc_sig"])
+    out_id.update(save_seed=wit["save_seed"], ledger_seat=wit["ledger_seat"], r1doc_sig=wit["r1doc_sig"], recorded_identity=wit["marked"])
     if exp_scenario is not None and wit["save_scenario"] is not None and exp_scenario != wit["save_scenario"]:
         is_leg = (not has_adv_col and wit["save_ver"] == 26 and (wit["init_round"] or 0) > 1
                   and exp_scenario == "world1805-v3.btl" and wit["save_scenario"] == "world1805-theater.btl"
@@ -755,6 +755,8 @@ def _same_tsv_records(p1: Path, p2: Path) -> bool:
     b1, b2 = _norm_tsv_bytes(p1), _norm_tsv_bytes(p2)
     if b1 == b2:
         return True
+    if not (b1.endswith(b"\n") and b2.endswith(b"\n")):
+        return b1.rstrip(b"\n") == b2.rstrip(b"\n")
     try:
         return list(records(p1)) == list(records(p2))
     except (OSError, ValueError, csv.Error):
@@ -781,8 +783,7 @@ def _has_tsv_data_bytes(norm_b: bytes) -> bool:
 
 def _tsv_relation(p1: Path, p2: Path) -> str:
     try:
-        b1 = _norm_tsv_bytes(p1)
-        b2 = _norm_tsv_bytes(p2)
+        b1, b2 = _norm_tsv_bytes(p1), _norm_tsv_bytes(p2)
     except OSError:
         return "DISAGREE"
     if not _has_tsv_data_bytes(b1) or not _has_tsv_data_bytes(b2):
@@ -792,32 +793,26 @@ def _tsv_relation(p1: Path, p2: Path) -> str:
     if b1.startswith(b2) or b2.startswith(b1):
         return "PREFIX"
     try:
-        r1 = list(records(p1))
-        r2 = list(records(p2))
+        r1, r2 = list(records(p1)), list(records(p2))
     except (OSError, ValueError, csv.Error):
         return "DISAGREE"
-    if not r1 or not r2:
-        return "EMPTY"
-    if len(r1) == len(r2) and r1 == r2:
-        return "EQUAL"
-    sh_b, lg_b, sh_r, lg_r = (b1, b2, r1, r2) if len(b1) <= len(b2) else (b2, b1, r2, r1)
-    if len(sh_r) <= len(lg_r) and lg_r[: len(sh_r)] == sh_r:
-        return "PREFIX"
-    if not sh_b.endswith(b"\n") and len(sh_r) <= len(lg_r) and lg_r[: len(sh_r) - 1] == sh_r[:-1]:
-        sh_tail = sh_b[sh_b.rfind(b"\n") + 1 :]
-        lg_lines = lg_b.splitlines()
-        if len(sh_r) < len(lg_lines) and lg_lines[len(sh_r)].startswith(sh_tail):
+    t1 = b"" if b1.endswith(b"\n") else b1[b1.rfind(b"\n") + 1 :]
+    t2 = b"" if b2.endswith(b"\n") else b2[b2.rfind(b"\n") + 1 :]
+    if not t1 and not t2:
+        if not r1 or not r2:
+            return "EMPTY"
+        return "EQUAL" if r1 == r2 else ("PREFIX" if (r2[: len(r1)] == r1 if len(r1) <= len(r2) else r1[: len(r2)] == r2) else "DISAGREE")
+    for sr, st, lr, lt, lb in ((r1, t1, r2, t2, b2), (r2, t2, r1, t1, b1)):
+        if not st and sr and (len(sr) < len(lr) or (len(sr) == len(lr) and bool(lt))) and lr[: len(sr)] == sr:
+            return "PREFIX"
+        if st and len(sr) <= len(lr) and lr[: len(sr)] == sr and 1 + len(sr) < len(ll := lb.splitlines()) and ll[1 + len(sr)].startswith(st):
             return "PREFIX"
     return "DISAGREE"
 
 
 def _tsv_is_same_or_prefix(p1: Path, p2: Path, *, allow_prefix: bool = False) -> bool:
     rel = _tsv_relation(p1, p2)
-    if rel == "EQUAL":
-        return True
-    if allow_prefix and rel == "PREFIX":
-        return True
-    return False
+    return rel == "EQUAL" or (allow_prefix and rel == "PREFIX")
 
 
 def _same_campaign_observation(d1: Path, d2: Path) -> bool:

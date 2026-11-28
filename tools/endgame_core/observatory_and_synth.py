@@ -4,11 +4,97 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 import statistics
-from typing import Any, Dict, Optional, Sequence, Union
+from typing import Any, Dict, Optional, Sequence, Tuple, Union
 
 from .cohorts_skill_replay import compute_replayability_metrics
 from .experience import experience_metrics
 from .io_and_identity import TACTICAL_CLASSES, round
+
+
+def _check_unterminated_identity_tails(
+    folder: Path,
+    recorded: Optional[Tuple[str, str, str, str]],
+    init_sv: Optional[Dict[str, Any]],
+    fin_sv: Optional[Dict[str, Any]],
+    save_seed: Optional[str],
+    init_seed: Optional[str],
+) -> Optional[str]:
+    from .io_and_identity import _RECORDING_FIELDS, _tsv_fieldnames, _uint32, records
+    refs: list[Tuple[Optional[str], Optional[str], Optional[str], Optional[str]]] = []
+    if recorded is not None:
+        refs.append(recorded)
+    if init_sv or fin_sv:
+        sv_seat = fin_sv.get("human_seat") if (fin_sv and fin_sv.get("human_seat") is not None) else (init_sv.get("human_seat") if init_sv else None)
+        sv_scen = (init_sv.get("world_scenario") if init_sv else None) or (fin_sv.get("world_scenario") if fin_sv else None)
+        sv_seed = save_seed if save_seed is not None else (
+            "" if (init_sv and init_sv.get("world_scenario") and init_sv.get("strategy_rng") is not None and init_seed is None) else None
+        )
+        refs.append((str(sv_seat) if sv_seat is not None else None, sv_seed, None, sv_scen))
+    exp_p = folder / "experiment.tsv"
+    exp_rows = list(records(exp_p)) if exp_p.is_file() else []
+    if len(exp_rows) == 1 and None not in exp_rows[0]:
+        er = exp_rows[0]
+        if "advisor_seed" in er:
+            refs.append((er.get("seat"), er.get("seed"), er.get("advisor_seed"), er.get("scenario")))
+        else:
+            refs.append((er.get("seat") or None, er.get("seed") or None, None, er.get("scenario") or None))
+
+    def _u32_prefix(s: str) -> bool:
+        return s == "" or s == "0" or (s[0] in "123456789" and s.isascii() and s.isdigit() and int(s) <= 0xFFFFFFFF)
+
+    seen_exact: list[Optional[str]] = [None, None, None, None]
+    seen_pref: list[str] = ["", "", "", ""]
+    for name in ("rounds.tsv", "country-turns.tsv", "commands.tsv"):
+        path = folder / name
+        if not path.is_file():
+            continue
+        raw = path.read_bytes()
+        if raw.endswith((b"\n", b"\r")) or max(raw.rfind(b"\n"), raw.rfind(b"\r")) < 0:
+            continue
+        fields = _tsv_fieldnames(path)
+        if "focal_seat" not in fields:
+            continue
+        tail_b = raw[max(raw.rfind(b"\n"), raw.rfind(b"\r")) + 1 :]
+        if not tail_b:
+            continue
+        dec = None
+        for trim in range(4):
+            try:
+                dec = (tail_b[:-trim] if trim else tail_b).decode("utf-8")
+                break
+            except UnicodeDecodeError:
+                continue
+        if dec is None:
+            return f"Invalid recording identity in {path}"
+        parts = dec.split("\t")
+        m = len(parts)
+        if m > len(fields):
+            return f"Invalid recording identity in {path}"
+        for ri, fname in enumerate(_RECORDING_FIELDS):
+            if fname not in fields or (ci := fields.index(fname)) >= m:
+                continue
+            val = parts[ci]
+            if ci < m - 1:
+                ok_fmt = _uint32(val) if ri in (0, 2) else ((val == "" or _uint32(val)) if ri == 1 else bool(val))
+                if not ok_fmt:
+                    return f"Invalid recording identity in {path}"
+                if any(ref[ri] is not None and val != ref[ri] for ref in refs):
+                    return f"Conflicting recording identity in {path}"
+                if (seen_exact[ri] is not None and seen_exact[ri] != val) or (seen_pref[ri] and not val.startswith(seen_pref[ri])):
+                    return f"Conflicting recording identity in {path}"
+                seen_exact[ri] = val
+            else:
+                if ri in (0, 1, 2) and not _u32_prefix(val):
+                    return f"Invalid recording identity in {path}"
+                if any(ref[ri] is not None and not ref[ri].startswith(val) for ref in refs):
+                    return f"Conflicting recording identity in {path}"
+                if (seen_exact[ri] is not None and not seen_exact[ri].startswith(val)) or (
+                    seen_pref[ri] and not (seen_pref[ri].startswith(val) or val.startswith(seen_pref[ri]))
+                ):
+                    return f"Conflicting recording identity in {path}"
+                if len(val) > len(seen_pref[ri]):
+                    seen_pref[ri] = val
+    return None
 
 
 def compute_observatory_diff(
