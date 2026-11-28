@@ -18,82 +18,106 @@ def _check_unterminated_identity_tails(
     fin_sv: Optional[Dict[str, Any]],
     save_seed: Optional[str],
     init_seed: Optional[str],
+    *, ledger_seat: Optional[int] = None, requested_seat: Optional[int] = None, marked: bool = True,
 ) -> Optional[str]:
+    from codecs import getincrementaldecoder
     from .io_and_identity import _RECORDING_FIELDS, _tsv_fieldnames, _uint32, records
-    refs: list[Tuple[Optional[str], Optional[str], Optional[str], Optional[str]]] = []
-    if recorded is not None:
-        refs.append(recorded)
-    if init_sv or fin_sv:
-        sv_seat = fin_sv.get("human_seat") if (fin_sv and fin_sv.get("human_seat") is not None) else (init_sv.get("human_seat") if init_sv else None)
-        sv_scen = (init_sv.get("world_scenario") if init_sv else None) or (fin_sv.get("world_scenario") if fin_sv else None)
-        sv_seed = save_seed if save_seed is not None else (
-            "" if (init_sv and init_sv.get("world_scenario") and init_sv.get("strategy_rng") is not None and init_seed is None) else None
-        )
-        refs.append((str(sv_seat) if sv_seat is not None else None, sv_seed, None, sv_scen))
+
     exp_p = folder / "experiment.tsv"
+    exp_fields = ("seat", "seed", "advisor_seed", "scenario")
     exp_rows = list(records(exp_p)) if exp_p.is_file() else []
-    if len(exp_rows) == 1 and None not in exp_rows[0]:
-        er = exp_rows[0]
-        if "advisor_seed" in er:
-            refs.append((er.get("seat"), er.get("seed"), er.get("advisor_seed"), er.get("scenario")))
-        else:
-            refs.append((er.get("seat") or None, er.get("seed") or None, None, er.get("scenario") or None))
+    refs = [recorded] if recorded else []
+    if len(exp_rows) == 1:
+        row = exp_rows[0]
+        refs.append(tuple(row.get(k) if "advisor_seed" in row else row.get(k) or None for k in exp_fields))
+    init, final = init_sv or {}, fin_sv or {}
+    saved_seat = final.get("human_seat")
+    if saved_seat is None:
+        saved_seat = init.get("human_seat")
+    scenario = init.get("world_scenario") or final.get("world_scenario")
+    unknown_seed = init.get("world_scenario") and init.get("strategy_rng") is not None and init_seed is None
+    tail_seed = "" if unknown_seed else save_seed
+    seat_refs = [str(s) for s in (saved_seat, ledger_seat, requested_seat) if s is not None]
+    seen_exact: list[Optional[bytes]] = [None] * 4
+    seen_prefix = [b""] * 4
 
-    def _u32_prefix(s: str) -> bool:
-        return s == "" or s == "0" or (s[0] in "123456789" and s.isascii() and s.isdigit() and int(s) <= 0xFFFFFFFF)
-
-    seen_exact: list[Optional[str]] = [None, None, None, None]
-    seen_pref: list[str] = ["", "", "", ""]
-    for name in ("rounds.tsv", "country-turns.tsv", "commands.tsv"):
+    for name in (("rounds.tsv", "country-turns.tsv", "commands.tsv") if marked else ()) + ("experiment.tsv",):
         path = folder / name
         if not path.is_file():
             continue
         raw = path.read_bytes()
-        if raw.endswith((b"\n", b"\r")) or max(raw.rfind(b"\n"), raw.rfind(b"\r")) < 0:
+        boundary = max(raw.rfind(b"\n"), raw.rfind(b"\r"))
+        if boundary < 0 or boundary == len(raw) - 1:
             continue
-        fields = _tsv_fieldnames(path)
-        if "focal_seat" not in fields:
+        headers = _tsv_fieldnames(path)
+        experiment = name == "experiment.tsv"
+        if not experiment and "focal_seat" not in headers:
             continue
-        tail_b = raw[max(raw.rfind(b"\n"), raw.rfind(b"\r")) + 1 :]
-        if not tail_b:
-            continue
-        dec = None
-        for trim in range(4):
-            try:
-                dec = (tail_b[:-trim] if trim else tail_b).decode("utf-8")
-                break
-            except UnicodeDecodeError:
+        kind = "experiment" if experiment else "recording"
+        tail = raw[boundary + 1:]
+        cells = tail.split(b"\t")
+        if len(headers) != len(set(headers)) or len(cells) > len(headers) or (experiment and exp_rows):
+            return f"Ambiguous {kind} identity in {path}"
+        try:
+            # An incomplete final code point can still arrive. Invalid bytes cannot.
+            getincrementaldecoder("utf-8")().decode(tail, final=False)
+        except UnicodeDecodeError:
+            return f"Invalid {kind} identity in {path}"
+
+        def matches(index, expected):
+            value = str(expected).encode("utf-8")
+            if index < len(cells) - 1:
+                return value == cells[index]
+            return value.startswith(cells[index])
+
+        def column_matches(column, expected):
+            if column not in headers:
+                return True
+            index = headers.index(column)
+            return index >= len(cells) or matches(index, expected)
+
+        modern = "advisor_seed" in headers
+        for i, field in enumerate(exp_fields if experiment else _RECORDING_FIELDS):
+            if field not in headers or (ci := headers.index(field)) >= len(cells):
                 continue
-        if dec is None:
-            return f"Invalid recording identity in {path}"
-        parts = dec.split("\t")
-        m = len(parts)
-        if m > len(fields):
-            return f"Invalid recording identity in {path}"
-        for ri, fname in enumerate(_RECORDING_FIELDS):
-            if fname not in fields or (ci := fields.index(fname)) >= m:
-                continue
-            val = parts[ci]
-            if ci < m - 1:
-                ok_fmt = _uint32(val) if ri in (0, 2) else ((val == "" or _uint32(val)) if ri == 1 else bool(val))
-                if not ok_fmt:
-                    return f"Invalid recording identity in {path}"
-                if any(ref[ri] is not None and val != ref[ri] for ref in refs):
-                    return f"Conflicting recording identity in {path}"
-                if (seen_exact[ri] is not None and seen_exact[ri] != val) or (seen_pref[ri] and not val.startswith(seen_pref[ri])):
-                    return f"Conflicting recording identity in {path}"
-                seen_exact[ri] = val
-            else:
-                if ri in (0, 1, 2) and not _u32_prefix(val):
-                    return f"Invalid recording identity in {path}"
-                if any(ref[ri] is not None and not ref[ri].startswith(val) for ref in refs):
-                    return f"Conflicting recording identity in {path}"
-                if (seen_exact[ri] is not None and not seen_exact[ri].startswith(val)) or (
-                    seen_pref[ri] and not (seen_pref[ri].startswith(val) or val.startswith(seen_pref[ri]))
-                ):
-                    return f"Conflicting recording identity in {path}"
-                if len(val) > len(seen_pref[ri]):
-                    seen_pref[ri] = val
+            cell = cells[ci]
+            closed = ci < len(cells) - 1
+            numeric = i in (0, 2) or (i == 1 and (not experiment or modern))
+            if numeric and cell and (not cell.isascii() or not _uint32(cell.decode("ascii"))):
+                return f"Invalid {kind} identity in {path}"
+            if closed and not cell and i != 1:
+                return f"Invalid {kind} identity in {path}"
+            expected = [ref[i] for ref in refs if ref[i] is not None]
+            if i == 0:
+                expected.extend(seat_refs)
+            elif i == 1:
+                if experiment:
+                    if cell and scenario and save_seed is None and not (recorded and recorded[1]):
+                        return f"Unrecoverable campaign seed in {path}"
+                    if save_seed is not None and (closed and cell or not closed and modern):
+                        expected.append(save_seed)
+                elif tail_seed is not None:
+                    expected.append(tail_seed)
+            elif i == 3 and scenario:
+                # Resumed v26 R7 sidecars used the classic name for a theater checkpoint.
+                legacy_alias = (experiment and not modern and init.get("ver") == 26
+                                and init.get("round", 0) > 1 and scenario == "world1805-theater.btl"
+                                and matches(ci, "world1805-v3.btl")
+                                and column_matches("domination", init.get("domination"))
+                                and column_matches("content", init.get("content_id")))
+                if not legacy_alias:
+                    expected.append(scenario)
+            if any(not matches(ci, value) for value in expected):
+                return f"Conflicting {kind} identity in {path}"
+            exact, prefix = seen_exact[i], seen_prefix[i]
+            if exact is not None and (cell != exact if closed else not exact.startswith(cell)):
+                return f"Conflicting {kind} identity in {path}"
+            if not (cell.startswith(prefix) or (not closed and prefix.startswith(cell))):
+                return f"Conflicting {kind} identity in {path}"
+            if closed:
+                seen_exact[i] = cell
+            elif len(cell) > len(prefix):
+                seen_prefix[i] = cell
     return None
 
 

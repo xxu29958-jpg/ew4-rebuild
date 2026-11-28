@@ -9,7 +9,7 @@ import statistics
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from .combat_and_endgame import (
-    _file_ends_with_newline, _has_complete_initial_country_snapshot,
+    _decode_save_battle_round, _file_ends_with_newline, _has_complete_initial_country_snapshot,
     _has_complete_terminal_country_snapshot, _verified_endgame_player_won,
 )
 from .io_and_identity import (
@@ -200,18 +200,26 @@ def _compute_narrative_metrics(
     }
 
 
-def _command_coverage(folder, seat, native_recording, fields, last, human_ends, settlements, timing, played):
+def _command_coverage(folder, seat, native_recording, fields, last, human_ends, settlements, timing, played, round_limit, snapshot_round):
     """Return focal workload, tactical sample, and commands-based offload coverage."""
     step, rnd, country = last
-    if not _file_ends_with_newline(folder / "commands.tsv"):
+    if not fields:
         return False, False, False
     turns, steps = folder / "country-turns.tsv", folder / "steps.txt"
     total = _safe_int(steps.read_text(encoding="utf-8-sig").strip(), -1) if _file_ends_with_newline(steps) else None
+    cmd_terminated = _file_ends_with_newline(folder / "commands.tsv")
+    if total is None:
+        # The host can save/snapshot the opening of the round just beyond its observation limit.
+        for reached in (snapshot_round, _decode_save_battle_round(folder / "final.ew4save")):
+            if reached:
+                played.add(round_limit if round_limit > 0 and reached == round_limit + 1 else reached)
+    if played and rnd:
+        played.add(rnd)
     last_round = max(played, default=rnd)
     expected = {int(r["round"]): _safe_int(r.get("settlements"), -1) for r in timing}
     missing_ai = any(settlements[r] < count for r, count in expected.items())
     if not native_recording and not turns.is_file() and total is None and rnd >= last_round and not missing_ai:
-        return rnd > 0, rnd > 0, rnd > 0  # Historical event-only samples have no native duration.
+        return cmd_terminated and rnd > 0, rnd > 0, cmd_terminated and rnd > 0
     focal = step > 0 and step == total and rnd >= last_round
     interval = _last_focal_interval(turns, seat, total, played) if turns.is_file() else None
     if interval is not None:
@@ -228,7 +236,7 @@ def _command_coverage(folder, seat, native_recording, fields, last, human_ends, 
     if not native_recording and rnd > 0:  # Historical tactical exports score the received rows.
         return focal, True, focal and (sampled_events or (rnd >= last_round and not missing_ai))
     settled = last_round in expected and played.issubset(expected) and settlements == Counter(expected)
-    whole = focal and (settled or (not timing and step > 0 and step == total))
+    whole = cmd_terminated and focal and (settled or (not timing and step > 0 and step == total))
     return focal, whole, whole
 
 
@@ -236,35 +244,26 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     folder = Path(folder)
     exp = next(records(folder / "experiment.tsv"), {}) if (folder / "experiment.tsv").is_file() else {}
     scenario: Optional[str] = str(exp.get("scenario") or "").strip() or None
-    fid_em = _folder_campaign_identity(folder)
+    fid_em = _folder_campaign_identity(folder, requested_seat=seat)
     if fid_em.get("sidecar_conflict"):
         raise ValueError(str(fid_em["sidecar_conflict"]))
     if seat is None:
-        if fid_em.get("exp_seat") is not None:
-            seat = int(fid_em["exp_seat"])
-        elif fid_em.get("hint_seat") is not None:
-            seat = int(fid_em["hint_seat"])
-        else:
+        seat = fid_em["hint_seat"]
+        if seat is None:
             raise ValueError(f"Missing seat argument and experiment.tsv in {folder}")
     else:
         if fid_em.get("exp_seat") is not None and int(seat) != int(fid_em["exp_seat"]):
-            raise ValueError(
-                f"Requested seat {seat} conflicts with folder experiment.tsv seat {fid_em['exp_seat']} in {folder}"
-            )
+            raise ValueError(f"Requested seat {seat} conflicts with folder experiment.tsv seat {fid_em['exp_seat']} in {folder}")
         if fid_em.get("exp_seat") is None and fid_em.get("ledger_seat") is not None and int(seat) != int(fid_em["ledger_seat"]):
-            raise ValueError(
-                f"Requested seat {seat} conflicts with telemetry focal seat {fid_em['ledger_seat']} in {folder}"
-            )
+            raise ValueError(f"Requested seat {seat} conflicts with telemetry focal seat {fid_em['ledger_seat']} in {folder}")
 
     has_cities = (folder / "cities.tsv").is_file()
     has_rounds = (folder / "rounds.tsv").is_file()
     has_timing = (folder / "timing.tsv").is_file()
     has_commands = (folder / "commands.tsv").is_file()
     has_tm = (folder / "theater-metrics.tsv").is_file()
-    has_any_narrative = any(
-        (folder / fn).is_file()
-        for fn in ("merit-ledger.tsv", "honors.tsv", "diplomacy-events.tsv", "unit-lineage.tsv")
-    )
+    narrative_files = ("merit-ledger.tsv", "honors.tsv", "diplomacy-events.tsv", "unit-lineage.tsv")
+    has_any_narrative = any((folder / name).is_file() for name in narrative_files)
     if not (has_cities or has_rounds or has_timing or has_commands or has_tm or has_any_narrative):
         raise FileNotFoundError(f"No observation telemetry ledgers found in {folder}")
 
@@ -418,9 +417,10 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         siege_fortified = siege_fortified_obs if file_has_independent_obs else siege_fortified_legacy
         encirc_exposed = encirc_exposed_obs if file_has_independent_obs else encirc_exposed_legacy
     snapshot_rounds = [int(r["round"]) for r in round_rows if r["seat"] == round_rows[0]["seat"]]
+    known_played = set(played_rounds).union(snapshot_rounds[:-1], global_city_rounds)
     focal_commands, tactical_sample, complete_commands = _command_coverage(
-        folder, seat, fid_em["recorded_identity"] or "advisor_seed" in exp, cmd_fields, last_command,
-        human_ends, settlements, timing_rows, played_set.union(snapshot_rounds[:-1]))
+        folder, seat, fid_em["native_recording"], cmd_fields, last_command,
+        human_ends, settlements, timing_rows, known_played, _safe_int(exp.get("observation_rounds")), max(snapshot_rounds, default=0))
     has_commands = tactical_sample and max_cmd_round > 0
     if has_commands:
         if has_tactical_class:

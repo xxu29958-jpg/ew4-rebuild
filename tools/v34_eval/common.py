@@ -525,9 +525,12 @@ def _case_bool_flag(val: Any) -> Optional[bool]:
     return None
 
 
-def _folder_campaign_identity_eval(we, folder: Path) -> Dict[str, Any]:
+def _folder_campaign_identity_eval(we, folder: Path, requested_seat: Optional[int] = None) -> Dict[str, Any]:
     if hasattr(we, "_folder_campaign_identity"):
-        out_id = dict(we._folder_campaign_identity(folder))
+        from inspect import signature
+        identity = we._folder_campaign_identity
+        kwargs = {"requested_seat": requested_seat} if requested_seat is not None and "requested_seat" in signature(identity).parameters else {}
+        out_id = dict(identity(folder, **kwargs))
         if "cohort_seed" in out_id:
             return out_id
         exp_path = folder / "experiment.tsv"
@@ -724,7 +727,7 @@ def _load_or_compute_runs(
         return [], None
     if seat_override is not None and int(seat_override) < 0:
         return [], f"invalid CLI --seat override {seat_override}"
-    fids_coh = [_folder_campaign_identity_eval(we, d) for d in dirs]
+    fids_coh = [_folder_campaign_identity_eval(we, d, seat_override) for d in dirs]
     for fid in fids_coh:
         if fid.get("sidecar_conflict"):
             return [], (None if require_replayability_cohort else str(fid["sidecar_conflict"]))

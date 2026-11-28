@@ -12,7 +12,7 @@ from .common import (
 )
 
 
-def _ledger_complete_on_disk(folder: Path, we=None) -> Dict[str, bool]:
+def _ledger_complete_on_disk(folder: Path, we=None, seat=None) -> Dict[str, bool]:
     def _ends_nl(fp: Path) -> bool:
         try:
             raw = fp.read_bytes()
@@ -26,7 +26,7 @@ def _ledger_complete_on_disk(folder: Path, we=None) -> Dict[str, bool]:
     mr_p, hn_p, dp_p, ln_p = (
         folder / "merit-ledger.tsv", folder / "honors.tsv", folder / "diplomacy-events.tsv", folder / "unit-lineage.tsv"
     )
-    t_nl, r_nl, tm_nl, ci_nl, cm_nl = _ends_nl(t_p), _ends_nl(r_p), _ends_nl(tm_p), _ends_nl(ci_p), _ends_nl(cm_p)
+    t_nl, r_nl, tm_nl, ci_nl = _ends_nl(t_p), _ends_nl(r_p), _ends_nl(tm_p), _ends_nl(ci_p)
     mr_nl, hn_nl, dp_nl, ln_nl = _ends_nl(mr_p), _ends_nl(hn_p), _ends_nl(dp_p), _ends_nl(ln_p)
     t_rows = _tsv_rows_fallback(t_p) if t_nl else []
     r_rows = _tsv_rows_fallback(r_p) if r_nl else []
@@ -46,21 +46,23 @@ def _ledger_complete_on_disk(folder: Path, we=None) -> Dict[str, bool]:
     r_snap_ok = bool(r_rnds) and bool(r_sc) and len(set(r_sc.values())) == 1 and n_rs >= 2 and len(rl_s) == len(r_sc)
     max_r_played = r_rnds[-2] if len(r_rnds) >= 2 else (r_rnds[0] if r_rnds else 0)
 
-    max_cm, has_cm_rows = 0, False
-    if cm_nl:
-        try:
-            for row in _tsv_rows_fallback(cm_p):
-                has_cm_rows = True
-                max_cm = max(max_cm, _case_int(row.get("round")) or 0)
-        except (OSError, ValueError, csv.Error):
-            has_cm_rows = False
+    # The row reader discards a torn physical line. Its presence does not move any cursor.
+    cmd_rows = _tsv_rows_fallback(cm_p) if cm_p.is_file() else []
+    max_cm = max((_case_int(row.get("round")) or 0 for row in cmd_rows), default=0)
+    last_step = _case_int(cmd_rows[-1].get("step")) if cmd_rows else None
+    turns = folder / "country-turns.tsv"
+    before_focal_end = last_step is not None and seat is not None and turns.is_file() and any(
+        _case_int(row.get("country")) == seat and (_case_int(row.get("next_step")) or 0) > last_step
+        for row in _tsv_rows_fallback(turns)
+    )
 
     disk_max = max(max_t, max_r_played, max_cm)
     em_globs = getattr(getattr(we, "experience_metrics", None), "__globals__", None) if we is not None else None
     snap_fn = em_globs.get("_has_complete_terminal_country_snapshot") if isinstance(em_globs, dict) else None
     r_ok = bool(snap_fn(folder)) if callable(snap_fn) else (r_snap_ok and (r_rnds[-1] >= disk_max))
     t_ok = bool(t_rows) and (max_t >= disk_max)
-    cm_ok = cm_nl and has_cm_rows and (max_cm >= disk_max)
+    # The producer separately requires a terminator to publish native global metrics.
+    cm_ok = bool(cmd_rows) and max_cm >= disk_max
 
     tm_ok = False
     tm_tot_hn = 0
@@ -98,6 +100,7 @@ def _ledger_complete_on_disk(folder: Path, we=None) -> Dict[str, bool]:
         "timing": t_ok,
         "rounds": r_ok,
         "commands": cm_ok,
+        "before_focal_end": before_focal_end,
         "tm": tm_ok,
         "cities": ci_ok,
         "merit": mr_nl and bool(mr_rows) and (max_mr >= disk_max),
@@ -248,7 +251,7 @@ def _reconcile_experience_metrics_obj(
             for ck in c_keys:
                 recomp[ck] = None
 
-        comp_disk = _ledger_complete_on_disk(obs_p, we)
+        comp_disk = _ledger_complete_on_disk(obs_p, we, recomp.get("seat"))
         comp_disk["commands"] &= recomp.get("tactical_schema") is not None
         prim_map = {
             "tactical": {"commands"},
@@ -301,7 +304,12 @@ def _reconcile_experience_metrics_obj(
         workload = ("human_apt_median", "human_apt_p95", "high_leverage_decision_ratio")
         focal_only = recomp.get("tactical_schema") is None and any(recomp.get(k) is not None for k in workload)
         cm_pure = ("tactical_schema", "tactical_entropy", "dead_tactic_rate", "tactical_class_counts", "tactical_appropriateness", "seat_tactical_entropy", "seat_dead_tactic_rate")
-        if has_cm_em and _allow_prefix("commands") and not all(_val_matches_recomp(k) for k in cm_pure):
+        # A historical tactical sample can precede the last recorded human turn. Compare
+        # its committed counts to the frozen superset, then publish the readable sample.
+        archived_sample = (comp_disk["before_focal_end"] and recomp.get("tactical_schema") is not None
+                           and recomp.get("high_leverage_decision_ratio") is None
+                           and _is_strict_tactical_counts_subset(recomp.get("tactical_class_counts"), obj.get("tactical_class_counts")))
+        if has_cm_em and (_allow_prefix("commands") or archived_sample) and not all(_val_matches_recomp(k) for k in cm_pure):
             if recomp.get("tactical_schema") is not None and "tactical_schema" in obj and obj.get("tactical_schema") != recomp["tactical_schema"]:
                 return None, f"{label}: experience_metrics.tactical_schema disagrees with observation_dir"
             if isinstance(recomp.get("tactical_class_counts"), dict) and sum(recomp["tactical_class_counts"].values()) > 0 and "tactical_class_counts" in obj:
@@ -309,8 +317,10 @@ def _reconcile_experience_metrics_obj(
                 if not isinstance(sub_tcc, dict) or any((_strict_int(sub_tcc.get(ck)) is None or int(_strict_int(sub_tcc.get(ck))) < int(cv)) for ck, cv in recomp["tactical_class_counts"].items()):  # type: ignore[arg-type]
                     return None, f"{label}: experience_metrics.tactical_class_counts disagrees with observation_dir"
             eff_cm_em = False
-            recomp["_has_commands_tsv"] = False
-            _clr((*cm_pure, "first_seat_contact_round", "first_effective_contact_round", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio"))
+            recomp["_has_commands_tsv"] = archived_sample
+            if not archived_sample:
+                _clr(cm_pure)
+            _clr(("first_seat_contact_round", "first_effective_contact_round", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio"))
             if focal_only:
                 recomp["_has_focal_commands"] = True
             else:
@@ -465,21 +475,10 @@ def _reconcile_experience_metrics_obj(
             if not _field_source_available(k_em):
                 continue
             v_sub = obj[k_em]
-            if v_reb is None:
-                if v_sub is not None:
+            if not isinstance(v_reb, dict):
+                if not _val_matches_recomp(k_em):
                     return None, f"{label}: experience_metrics.{k_em} disagrees with observation_dir"
-            elif isinstance(v_reb, (bool, str)):
-                if v_sub != v_reb:
-                    return None, f"{label}: experience_metrics.{k_em} disagrees with observation_dir"
-            elif isinstance(v_reb, int):
-                if _strict_int(v_sub) != v_reb:
-                    return None, f"{label}: experience_metrics.{k_em} disagrees with observation_dir"
-            elif isinstance(v_reb, float):
-                sv_f = _strict_float(v_sub)
-                cmp_em = v_reb if is_unr_em else round(v_reb, 4)
-                if sv_f is None or abs(sv_f - cmp_em) > tol_em:
-                    return None, f"{label}: experience_metrics.{k_em} disagrees with observation_dir"
-            elif isinstance(v_reb, dict):
+            else:
                 if not isinstance(v_sub, dict) or set(v_sub.keys()) != set(v_reb.keys()):
                     return None, f"{label}: experience_metrics.{k_em} disagrees with observation_dir"
                 for sk_em, sv_reb in v_reb.items():

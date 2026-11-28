@@ -163,22 +163,28 @@ def records(path: Union[Path, str]):
 
 def _last_focal_interval(turns: Path, seat: int, total: Optional[int], played: set[int]):
     """Bind the last focal interval (zeroes for AI-only play) and the final country-turn round."""
-    end = 0
+    if total is None and not played:
+        return None
+    end, last_round, last_country = 0, 0, -1
     focal = (0, 0, 0)
     covered_rounds = set()
     for row in records(turns):
-        first, following = int(row["first_step"]), int(row["next_step"])
-        country = _safe_int(row.get("country"), -1)
-        if country < 0 or first != end or following <= first:
+        first, following = _safe_int(row.get("first_step"), -1), _safe_int(row.get("next_step"), -1)
+        rnd, country = _safe_int(row.get("round")), _safe_int(row.get("country"), -1)
+        if first != end or following <= first or rnd < 1 or not 0 <= country < 32:
             return None
-        end = following
-        rnd = int(row["round"])
+        if last_round and not (rnd == last_round + 1 or (rnd == last_round and country > last_country)):
+            return None
+        end, last_round, last_country = following, rnd, country
         covered_rounds.add(rnd)
         if country == seat:
             focal = (rnd, first, end)
-    if end and (end == total or (total is None and focal[2])) and played.issubset(covered_rounds):
-        return (*focal, max(covered_rounds))
-    return None
+    if not end or not played.issubset(covered_rounds):
+        return None
+    # With no duration, the final round's cursor must have reached or passed the seat.
+    if (total is None and last_country < seat) or (total is not None and end != total):
+        return None
+    return (*focal, last_round)
 
 
 def _percentile(values: Sequence[Union[int, float]], pct: int):
@@ -529,7 +535,7 @@ def _uint32(value: str) -> bool:
     return bool(re.fullmatch(r"0|[1-9][0-9]{0,9}", value)) and int(value) <= 0xFFFFFFFF
 
 
-def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
+def _authoritative_folder_witnesses(folder: Path, requested_seat: Optional[int] = None) -> Dict[str, Any]:
     from .combat_and_endgame import _decode_ew4save_summary
     init_sv, fin_sv = _decode_ew4save_summary(folder / "initial.ew4save"), _decode_ew4save_summary(folder / "final.ew4save")
     def recovered(save):
@@ -537,8 +543,7 @@ def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
             return _recover_seed_from_rng(save["battle_rng"], save["strategy_rng"], save["round"])
         return None
     init_seed, fin_seed = recovered(init_sv), recovered(fin_sv)
-    verified_seed = init_seed if init_sv else fin_seed
-    save_seed = verified_seed
+    save_seed = verified_seed = init_seed if init_sv else fin_seed
     if not init_sv and not fin_sv:
         save_seed = _recover_seed_from_initial_save(folder / "initial.ew4save")
     init_seat = init_sv.get("human_seat") if init_sv is not None else None
@@ -588,9 +593,6 @@ def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
             conflict = f"Recording identity disagrees with checkpoint in {folder}"
         if init_scen and init_sv.get("strategy_rng") is not None and init_seed is None and recorded[1]:
             conflict = f"Recording claims an unrecoverable checkpoint seed in {folder}"
-    if marked and conflict is None:
-        from .observatory_and_synth import _check_unterminated_identity_tails
-        conflict = _check_unterminated_identity_tails(folder, recorded, init_sv, fin_sv, save_seed, init_seed)
     ct_path = folder / "country-turns.tsv"
     turn = next(records(ct_path), {}) if ct_path.is_file() else {}
     round_path = folder / "rounds.tsv"
@@ -619,6 +621,10 @@ def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
                 conflict = f"Continued snapshot has no focal seat witness in {folder}"
     if marked and not recorded and ledger_seat is None:
         conflict = f"Incomplete recording identity in {folder}"
+    if conflict is None and (marked or (folder / "experiment.tsv").is_file()):
+        from .observatory_and_synth import _check_unterminated_identity_tails
+        conflict = _check_unterminated_identity_tails(folder, recorded, init_sv, fin_sv, save_seed, init_seed,
+                                                    ledger_seat=ledger_seat, requested_seat=requested_seat, marked=marked)
     sv_any = init_sv if init_sv is not None else fin_sv
     return {
         "save_seed": save_seed, "save_seat": fin_seat if fin_seat is not None else init_seat,
@@ -658,23 +664,21 @@ def _infer_folder_seed_and_seat(folder: Path, wit=None) -> Tuple[Optional[str], 
     return hint_seed, hint_seat
 
 
-def _folder_campaign_identity(folder: Path) -> Dict[str, Any]:
+def _folder_campaign_identity(folder: Path, requested_seat: Optional[int] = None) -> Dict[str, Any]:
     out_id: Dict[str, Any] = {}
     path = folder / "experiment.tsv"
     rows = list(records(path)) if path.is_file() else []
     row = rows[0] if rows else {}
-    wit = _authoritative_folder_witnesses(folder)
+    wit = _authoritative_folder_witnesses(folder, requested_seat)
     rec = wit["recorded"]
     conflict_reasons = [wit["witness_conflict"]] if wit["witness_conflict"] else []
-    headers = _tsv_fieldnames(path) if rows else ()
+    headers = _tsv_fieldnames(path) if path.is_file() else ()
     if len(rows) > 1 or len(headers) != len(set(headers)) or None in row:
         conflict_reasons.append(f"Ambiguous experiment identity in {path}")
     has_adv_col = "advisor_seed" in row
     exp_scenario, exp_content = row.get("scenario"), row.get("content")
     exp_dom = _safe_int(row["domination"], -1) if row.get("domination") else None
     exp_seed, exp_seat = row.get("seed") or None, None
-    if exp_seed is not None:
-        out_id["exp_seed"] = exp_seed
     if row.get("seat") not in ("", None):
         if _uint32(row["seat"]):
             exp_seat = out_id["exp_seat"] = int(row["seat"])
@@ -693,6 +697,7 @@ def _folder_campaign_identity(folder: Path) -> Dict[str, Any]:
         conflict_reasons.append(f"Missing scenario witness in {folder}")
     hint_seed_fb, hint_seat_fb = _infer_folder_seed_and_seat(folder, wit)
     out_id.update(save_seed=wit["save_seed"], ledger_seat=wit["ledger_seat"], r1doc_sig=wit["r1doc_sig"], recorded_identity=wit["marked"])
+    out_id["native_recording"] = wit["marked"] or "advisor_seed" in headers
     if exp_scenario is not None and wit["save_scenario"] is not None and exp_scenario != wit["save_scenario"]:
         is_leg = (not has_adv_col and wit["save_ver"] == 26 and (wit["init_round"] or 0) > 1
                   and exp_scenario == "world1805-v3.btl" and wit["save_scenario"] == "world1805-theater.btl"
@@ -707,8 +712,8 @@ def _folder_campaign_identity(folder: Path) -> Dict[str, Any]:
     unbound_seed = known_seed is None and (wit["decoded_world"] or wit["marked"] or has_adv_col or wit["turn_round"] > 1)
     if unbound_seed and exp_seed and (wit["decoded_world"] or rec):
         conflict_reasons.append(f"experiment.tsv claims an unrecoverable campaign seed in {folder}")
-    if unbound_seed:
-        out_id.pop("exp_seed", None)
+    if exp_seed is not None and not unbound_seed:
+        out_id["exp_seed"] = exp_seed
     if conflict_reasons:
         out_id["sidecar_conflict"] = "; ".join(conflict_reasons)
     evidence_seed = known_seed or wit["save_seed"] or wit["r1doc_sig"] or hint_seed_fb
