@@ -424,6 +424,33 @@ def _file_ends_with_newline(fp: Path) -> bool:
         return False
 
 
+def _has_complete_initial_country_snapshot(
+    folder: Path,
+    round_rows: Sequence[Dict[str, str]],
+    seat: int,
+    fid_em: Dict[str, Any],
+) -> bool:
+    if not round_rows:
+        return False
+    r0_seat = int(round_rows[0]["seat"])
+    obs_rounds = {int(r["round"]) for r in round_rows}
+    if len(obs_rounds) > 1 or sum(1 for r in round_rows if int(r["seat"]) == r0_seat) > 1:
+        return True
+    if not _file_ends_with_newline(folder / "rounds.tsv"):
+        return False
+    obs_seats = {int(r["seat"]) for r in round_rows}
+    init_sv = _decode_ew4save_summary(folder / "initial.ew4save")
+    if init_sv is not None and not set(init_sv["countries"]).issubset(obs_seats):
+        return False
+    if seat not in obs_seats and (
+        (fid_em.get("exp_seat") is not None and int(seat) == int(fid_em["exp_seat"]))
+        or (fid_em.get("ledger_seat") is not None and int(seat) == int(fid_em["ledger_seat"]))
+        or (init_sv is not None and int(seat) in init_sv["countries"])
+    ):
+        return False
+    return True
+
+
 def _has_complete_terminal_country_snapshot(
     folder: Path,
     round_rows: Optional[Sequence[Dict[str, str]]] = None,
@@ -568,21 +595,6 @@ def _has_complete_terminal_country_snapshot(
             has_bound_final_save = True
         else:
             has_bound_final_save = True
-
-    if not has_bound_final_save:
-        eg_p = folder / "endgame.json"
-        if eg_p.is_file():
-            try:
-                eg_obj = json.loads(eg_p.read_text(encoding="utf-8-sig"))
-            except (OSError, ValueError):
-                eg_obj = None
-            if isinstance(eg_obj, dict):
-                eg_fsr = _safe_int(eg_obj.get("final_snapshot_round"), 0)
-                eg_lpr = _safe_int(eg_obj.get("last_played_round"), 0)
-                if eg_fsr > 0 and final_snap_round < eg_fsr:
-                    return False
-                if eg_lpr > 0 and eg_fsr > 0 and eg_lpr == eg_fsr and cnt_at_final < 2:
-                    return False
 
     has_obs_limit_reached = False
     exp_p = folder / "experiment.tsv"

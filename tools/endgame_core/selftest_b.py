@@ -272,6 +272,24 @@ def run_selftest_part_b(
         m_w48_b = run_batch_metrics({"experience_runs": [str(w48_mid), str(w45_win_other)]})["experience_runs"][0]
         assert all(k in m_w48_s and m_w48_s[k] is None for k in w45_ks), (has_st, m_w48_s)
         assert all(k in m_w48_b and m_w48_b[k] is None for k in w45_ks), (has_st, m_w48_b)
+    # Wave 49 W48-1 & W48-2: older cache never suppresses step-bound terminal round; partial first snapshot preserves command metrics
+    w49_rec = _make_synthetic_case(root / "w49_step_bound_r31", seat=0, seed=1805, n_rounds=30, comeback=True)
+    (w49_rec / "final.ew4save").unlink()
+    w49_base_m = experience_metrics(w49_rec, seat=0)
+    assert w49_base_m["eventual_winner_seat"] is not None
+    (w49_rec / "endgame.json").write_text(
+        json.dumps({"player_won": False, "last_played_round": 29, "final_snapshot_round": 29, "observed_steps": 100, "city_transfers": 3}),
+        encoding="utf-8",
+    )
+    assert experience_metrics(w49_rec, seat=0)["eventual_winner_seat"] == w49_base_m["eventual_winner_seat"]
+    w49_s31 = _make_synthetic_case(root / "w49_seat31_first_snap", seat=1, seed=1805, n_rounds=10)
+    w49_s31_lines = (w49_s31 / "rounds.tsv").read_bytes().splitlines(keepends=True)
+    for cut_p in (w49_s31_lines[0] + w49_s31_lines[1][:24], b"".join(w49_s31_lines[:2])):
+        (w49_s31 / "rounds.tsv").write_bytes(cut_p)
+        m_w49_s = experience_metrics(w49_s31, seat=1)
+        m_w49_b = run_batch_metrics({"experience_runs": [str(w49_s31), str(w45_win_other)]})["experience_runs"]
+        assert m_w49_s["tactical_entropy"] is not None and m_w49_s["initial_cities"] is None and all(m_w49_s[k] is None for k in w45_ks)
+        assert m_w49_b[0]["tactical_entropy"] is not None and m_w49_b[1]["eventual_winner_seat"] == 0
     print(
         f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
         f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"

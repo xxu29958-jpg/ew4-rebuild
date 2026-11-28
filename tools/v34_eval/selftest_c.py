@@ -694,6 +694,30 @@ def run_selftest_part_c(
             assert g_w48["status"] == "PENDING" and g_w48["observed"] is None and g_w48["detail"] == "comeback_fraction=PENDING", g_w48
             assert all(d3_w48["metrics"].get(dk) is None for dk in w45_d3keys), d3_w48["metrics"]
 
+    # W48-1 & W48-2: older cache preserves verified step-bound D3; partial first country snapshot preserves D2 and withholds D3 across native & frozen exports
+    w49_r31_root = neg_dir / "w49_older_cache"
+    w49_r31 = we._make_synthetic_case(w49_r31_root / "s02_standard", seat=0, seed=1805, n_rounds=30, comeback=False)
+    (w49_r31 / "final.ew4save").unlink()
+    (w49_r31 / "endgame.json").write_text(
+        json.dumps({"player_won": False, "last_played_round": 29, "final_snapshot_round": 29, "observed_steps": 100, "city_transfers": 3}),
+        encoding="utf-8",
+    )
+    assert evaluate_all(we, longgame_dir=w49_r31_root)["gameplay_dimensions"][2]["gates"][0]["status"] == "FAIL"
+    w49_p_root = neg_dir / "w49_first_snap"
+    w49_p_s31 = we._make_synthetic_case(w49_p_root / "01-1805-enhanced-enhanced", seat=1, seed=1805, n_rounds=10)
+    with _unrounded_we(we):
+        w49_int_s = we.experience_metrics(w49_p_s31)
+    w49_frz_s = neg_dir / "w49_frz_s.json"
+    w49_frz_s.write_text(json.dumps(w49_int_s), encoding="utf-8")
+    w49_p_lines = (w49_p_s31 / "rounds.tsv").read_bytes().splitlines(keepends=True)
+    for w49_cut in (w49_p_lines[0] + w49_p_lines[1][:24], b"".join(w49_p_lines[:2])):
+        (w49_p_s31 / "rounds.tsv").write_bytes(w49_cut)
+        r_w49_nat = evaluate_all(we, longgame_dir=w49_p_root)
+        r_w49_frz = evaluate_all(we, tension_path=w49_frz_s)
+        assert r_w49_nat["gameplay_dimensions"][1]["gates"][0]["observed"] is not None
+        assert r_w49_nat["gameplay_dimensions"][2]["gates"][0]["status"] == "PENDING"
+        assert r_w49_frz["gameplay_dimensions"][2]["gates"][0]["status"] == "PENDING"
+
 
 
 

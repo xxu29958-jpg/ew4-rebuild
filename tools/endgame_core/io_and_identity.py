@@ -5,6 +5,7 @@ import builtins
 from collections import Counter
 import csv
 import hashlib
+import io
 import math
 import os
 from pathlib import Path
@@ -179,39 +180,51 @@ def _tsv_fieldnames(path: Union[Path, str]) -> Tuple[str, ...]:
     raw = p.read_bytes()
     if not raw.endswith((b"\n", b"\r")) and b"\n" not in raw and b"\r" not in raw:
         return ()
-    with p.open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
-        return tuple(reader.fieldnames or ())
+    nl_pos = [idx for idx in (raw.find(b"\n"), raw.find(b"\r")) if idx >= 0]
+    hdr_b = raw[: min(nl_pos) + 1] if nl_pos else raw
+    reader = csv.DictReader(io.StringIO(hdr_b.decode("utf-8-sig"), newline=""), delimiter="\t")
+    return tuple(reader.fieldnames or ())
 
 
 def records(path: Union[Path, str]):
     p = Path(path)
     raw = p.read_bytes()
     ends_nl = raw.endswith((b"\n", b"\r"))
-    if not ends_nl and b"\n" not in raw and b"\r" not in raw:
+    if ends_nl:
+        with p.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream, delimiter="\t")
+            if reader.fieldnames:
+                yield from reader
         return
-    with p.open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
-        fields = tuple(reader.fieldnames or ())
-        if not fields:
-            return
-        if ends_nl:
-            yield from reader
-            return
-        prev: Optional[Dict[Any, Any]] = None
-        for row in reader:
-            if prev is not None:
-                yield prev
-            prev = row
+    last_nl = max(raw.rfind(b"\n"), raw.rfind(b"\r"))
+    if last_nl < 0:
+        return
+    try:
+        raw[last_nl + 1 :].decode("utf-8")
+    except UnicodeDecodeError:
+        raw = raw[: last_nl + 1]
+        ends_nl = True
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""), delimiter="\t")
+    fields = tuple(reader.fieldnames or ())
+    if not fields:
+        return
+    if ends_nl:
+        yield from reader
+        return
+    prev: Optional[Dict[Any, Any]] = None
+    for row in reader:
         if prev is not None:
-            last_val = prev.get(fields[-1])
-            if (
-                None not in prev
-                and all(v is not None for v in prev.values())
-                and last_val not in ("", "-", "+", ".", "-.", "+.")
-                and not (isinstance(last_val, str) and last_val.endswith(("e", "e-", "e+", "E", "E-", "E+")))
-            ):
-                yield prev
+            yield prev
+        prev = row
+    if prev is not None:
+        last_val = prev.get(fields[-1])
+        if (
+            None not in prev
+            and all(v is not None for v in prev.values())
+            and last_val not in ("", "-", "+", ".", "-.", "+.")
+            and not (isinstance(last_val, str) and last_val.endswith(("e", "e-", "e+", "E", "E-", "E+")))
+        ):
+            yield prev
 
 
 def _percentile(values: Sequence[Union[int, float]], pct: int):

@@ -9,7 +9,7 @@ import re
 import statistics
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-from .combat_and_endgame import _has_complete_terminal_country_snapshot, _verified_endgame_player_won
+from .combat_and_endgame import _has_complete_initial_country_snapshot, _has_complete_terminal_country_snapshot, _verified_endgame_player_won
 from .io_and_identity import (
     ADVERSE_CONTEXT_TOKENS,
     COMMAND_KIND_NORMALIZE,
@@ -261,7 +261,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         win_transfers = sum(1 for r in city_events if w_first <= int(r["round"]) <= w_last)
 
     round_rows = [r for r in records(folder / "rounds.tsv")] if has_rounds else []
-    if has_rounds and not round_rows and (has_cities or has_timing or has_commands or has_tm or has_any_narrative):
+    if has_rounds and not _has_complete_initial_country_snapshot(folder, round_rows, int(seat), fid_em) and (bool(exp_rows) or has_cities or has_timing or has_commands or has_tm or has_any_narrative):
         has_rounds = False
     seat_rows = [r for r in round_rows if int(r["seat"]) == seat] if has_rounds else []
     if has_rounds and not seat_rows:

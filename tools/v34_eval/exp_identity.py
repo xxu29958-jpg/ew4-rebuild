@@ -173,14 +173,7 @@ def _reconcile_experience_metrics_obj(
         has_dp_em = (obs_p / "diplomacy-events.tsv").is_file()
         has_ln_em = (obs_p / "unit-lineage.tsv").is_file()
         _eg_f, _eg_o, _eg_e = _read_json_checked(obs_p / "endgame.json")
-        has_eg_em = (_eg_f and _eg_e is None and isinstance(_eg_o, dict)) or (
-            (obs_p / "final.ew4save").is_file()
-            and (obs_p / "steps.txt").is_file()
-            and has_t_em
-            and has_r_em
-            and has_ci_em
-            and has_cm_em
-        )
+        has_eg_em = _eg_f and _eg_e is None and isinstance(_eg_o, dict) and _eg_o.get("player_won") is not None
         has_all_sources = (
             has_exp_em
             and has_r_em

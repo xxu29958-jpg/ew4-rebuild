@@ -5,6 +5,7 @@ import builtins
 import contextlib
 import csv
 import hashlib
+import io
 import json
 import math
 import os
@@ -570,7 +571,7 @@ def _attach_ledger_flags(m: Dict[str, Any], d: Path) -> Dict[str, Any]:
     m["_dir_name"] = d.name
     m["_dir_path"] = str(d)
     m["_has_cities_tsv"] = (d / "cities.tsv").is_file()
-    m["_has_rounds_tsv"] = (d / "rounds.tsv").is_file()
+    m["_has_rounds_tsv"] = (d / "rounds.tsv").is_file() and m.get("initial_cities") is not None
     m["_has_timing_tsv"] = (d / "timing.tsv").is_file()
     m["_has_commands_tsv"] = (d / "commands.tsv").is_file()
     m["_has_tm_tsv"] = (d / "theater-metrics.tsv").is_file()
@@ -584,25 +585,34 @@ def _attach_ledger_flags(m: Dict[str, Any], d: Path) -> Dict[str, Any]:
 def _tsv_rows_fallback(path: Path) -> List[Dict[str, str]]:
     raw = path.read_bytes()
     ends_nl = raw.endswith((b"\n", b"\r"))
-    if not ends_nl and b"\n" not in raw and b"\r" not in raw:
+    if ends_nl:
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream, delimiter="\t")
+            return list(reader) if reader.fieldnames else []
+    last_nl = max(raw.rfind(b"\n"), raw.rfind(b"\r"))
+    if last_nl < 0:
         return []
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream, delimiter="\t")
-        fields = tuple(reader.fieldnames or ())
-        if not fields:
-            return []
-        rows = list(reader)
-        if not ends_nl and rows:
-            last_row = rows[-1]
-            last_val = last_row.get(fields[-1])
-            if (
-                None in last_row
-                or any(v is None for v in last_row.values())
-                or last_val in ("", "-", "+", ".", "-.", "+.")
-                or (isinstance(last_val, str) and last_val.endswith(("e", "e-", "e+", "E", "E-", "E+")))
-            ):
-                rows.pop()
-        return rows
+    try:
+        raw[last_nl + 1 :].decode("utf-8")
+    except UnicodeDecodeError:
+        raw = raw[: last_nl + 1]
+        ends_nl = True
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""), delimiter="\t")
+    fields = tuple(reader.fieldnames or ())
+    if not fields:
+        return []
+    rows = list(reader)
+    if not ends_nl and rows:
+        last_row = rows[-1]
+        last_val = last_row.get(fields[-1])
+        if (
+            None in last_row
+            or any(v is None for v in last_row.values())
+            or last_val in ("", "-", "+", ".", "-.", "+.")
+            or (isinstance(last_val, str) and last_val.endswith(("e", "e-", "e+", "E", "E-", "E+")))
+        ):
+            rows.pop()
+    return rows
 
 
 def _norm_tsv_bytes_eval(p: Path) -> bytes:
