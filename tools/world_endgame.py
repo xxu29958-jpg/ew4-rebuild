@@ -179,7 +179,7 @@ DEFAULT_V2_PRUSSIA_LONGGAME = Path(
 # ---------------------------------------------------------------------------
 
 def records(path: Union[Path, str]):
-    with Path(path).open(encoding="utf-8", newline="") as stream:
+    with Path(path).open(encoding="utf-8-sig", newline="") as stream:
         yield from csv.DictReader(stream, delimiter="\t")
 
 
@@ -448,7 +448,7 @@ def endgame_report(folder: Union[Path, str], window: int = 50) -> Dict[str, Any]
         raise ValueError("The observation window must be positive")
     if not (folder / "final.ew4save").is_file():
         raise ValueError(f"Missing final game save in {folder}")
-    steps = int((folder / "steps.txt").read_text(encoding="utf-8").strip())
+    steps = int((folder / "steps.txt").read_text(encoding="utf-8-sig").strip())
     played = [int(row["round"]) for row in records(folder / "timing.tsv")]
     if not played:
         raise ValueError(f"No played rounds in {folder}")
@@ -675,7 +675,7 @@ def _verified_endgame_player_won(
     endgame_path = folder / "endgame.json"
     if endgame_path.is_file():
         try:
-            eg = json.loads(endgame_path.read_text(encoding="utf-8"))
+            eg = json.loads(endgame_path.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError):
             eg = None
         if isinstance(eg, dict) and eg.get("player_won") is not None:
@@ -687,7 +687,7 @@ def _verified_endgame_player_won(
             steps_p = folder / "steps.txt"
             if steps_p.is_file() and "observed_steps" in eg:
                 try:
-                    if eg["observed_steps"] != int(steps_p.read_text(encoding="utf-8").strip()):
+                    if eg["observed_steps"] != int(steps_p.read_text(encoding="utf-8-sig").strip()):
                         ok = False
                 except ValueError:
                     ok = False
@@ -801,7 +801,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
 
     commands_path = folder / "commands.tsv"
     if has_commands:
-        with commands_path.open(encoding="utf-8", newline="") as cmd_stream:
+        with commands_path.open(encoding="utf-8-sig", newline="") as cmd_stream:
             cmd_reader = csv.DictReader(cmd_stream, delimiter="\t")
             cmd_fields = set(cmd_reader.fieldnames or ())
             has_tactical_class = "tactical_class" in cmd_fields
@@ -1176,7 +1176,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     delegation_source = "commands_fallback"
 
     if has_tm:
-        with theater_path.open(encoding="utf-8", newline="") as t_stream:
+        with theater_path.open(encoding="utf-8-sig", newline="") as t_stream:
             t_reader = csv.DictReader(t_stream, delimiter="\t")
             t_fields = set(t_reader.fieldnames or ())
             t_rows = [r for r in t_reader if int(r["seat"]) == seat]
@@ -1395,7 +1395,7 @@ def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
     cmd_seat: Optional[int] = None
     cmd_p = folder / "commands.tsv"
     if cmd_p.is_file():
-        with cmd_p.open(encoding="utf-8", newline="") as cs_h:
+        with cmd_p.open(encoding="utf-8-sig", newline="") as cs_h:
             cr_h = csv.DictReader(cs_h, delimiter="\t")
             if cr_h.fieldnames and "delegated" in cr_h.fieldnames and "seat" in cr_h.fieldnames:
                 nd_seats = sorted(
@@ -2791,8 +2791,14 @@ def run_batch_metrics(spec: Dict[str, Any], cli_seat: Optional[int] = None) -> D
 
 
 def _same_tsv_records(p1: Path, p2: Path) -> bool:
-    b1 = p1.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-    b2 = p2.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    b1 = p1.read_bytes()
+    b2 = p2.read_bytes()
+    if b1.startswith(b"\xef\xbb\xbf"):
+        b1 = b1[3:]
+    if b2.startswith(b"\xef\xbb\xbf"):
+        b2 = b2[3:]
+    b1 = b1.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    b2 = b2.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     if b1 == b2:
         return True
     try:
@@ -2815,7 +2821,7 @@ def _same_campaign_observation(d1: Path, d2: Path) -> bool:
     if is_synth_1 and is_synth_2 and r1_exp and r2_exp:
         if (r1_exp[0].get("seed"), r1_exp[0].get("tuning")) != (r2_exp[0].get("seed"), r2_exp[0].get("tuning")):
             return False
-    for fn in ("commands.tsv", "final.ew4save", "rounds.tsv", "theater-metrics.tsv"):
+    for fn in ("commands.tsv", "final.ew4save", "rounds.tsv", "theater-metrics.tsv", "cities.tsv", "merit-ledger.tsv", "unit-lineage.tsv"):
         p1 = d1 / fn
         p2 = d2 / fn
         if p1.is_file() and p2.is_file():
@@ -3473,6 +3479,19 @@ def run_self_test() -> int:
             cf_w37.write("999\t1\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
         res_w37_pair = run_batch_metrics({"experience_runs": [str(w37_dup_a), str(w37_pair_b)]})
         assert len(res_w37_pair["experience_runs"]) == 2
+
+        # Wave 39 W38-4: UTF-8 BOM on commands.tsv / experiment.tsv still decodes identically & rejects duplicate
+        w38_bom_b = _make_synthetic_case(root / "w38_bom_b", seat=0, seed=1805, n_rounds=6)
+        for bom_fn in ("commands.tsv", "experiment.tsv"):
+            raw_bf = (w38_bom_b / bom_fn).read_bytes()
+            (w38_bom_b / bom_fn).write_bytes(b"\xef\xbb\xbf" + raw_bf)
+        assert list(records(w37_dup_a / "commands.tsv")) == list(records(w38_bom_b / "commands.tsv"))
+        assert _same_campaign_observation(w37_dup_a, w38_bom_b)
+        try:
+            run_batch_metrics({"experience_runs": [str(w37_dup_a), str(w38_bom_b)]})
+            raise AssertionError("Expected UTF-8 BOM duplicate experience_runs to raise ValueError")
+        except ValueError as exc_bom:
+            assert "Duplicate" in str(exc_bom), exc_bom
         print(
             f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
             f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"
