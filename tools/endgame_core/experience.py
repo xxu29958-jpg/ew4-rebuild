@@ -512,11 +512,18 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
                 first_effective_contact = min(global_contact_candidates) if global_contact_candidates else None
 
         sorted_snap_rounds = sorted(power_by_round.keys())
+        r_raw_ok = (folder / "rounds.tsv").read_bytes().endswith((b"\n", b"\r"))
+        final_snap_complete = (
+            bool(seats_snap)
+            and r_raw_ok
+            and all(int(r["round"]) == final_snap_round for r in seats_snap.values())
+        )
         final_snap_power = power_by_round[sorted_snap_rounds[-1]]
-        if player_won is True:
-            eventual_winner = seat
-        else:
-            eventual_winner = max(final_snap_power.items(), key=lambda kv: (kv[1], -kv[0]))[0]
+        if final_snap_complete:
+            if player_won is True:
+                eventual_winner = seat
+            else:
+                eventual_winner = max(final_snap_power.items(), key=lambda kv: (kv[1], -kv[0]))[0]
 
         delta_focal: List[float] = []
         delta_winner: List[float] = []
@@ -533,18 +540,19 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
             denom_f = pf + other_ref
             delta_focal.append((pf - other_ref) / denom_f if denom_f > 1e-9 else 0.0)
 
-            pw = ps.get(eventual_winner, 0.0)
-            rival_w = max((v for k, v in ps.items() if k != eventual_winner), default=0.0)
-            denom_w = pw + rival_w
-            delta_winner.append((pw - rival_w) / denom_w if denom_w > 1e-9 else 0.0)
+            if eventual_winner is not None:
+                pw = ps.get(eventual_winner, 0.0)
+                rival_w = max((v for k, v in ps.items() if k != eventual_winner), default=0.0)
+                denom_w = pw + rival_w
+                delta_winner.append((pw - rival_w) / denom_w if denom_w > 1e-9 else 0.0)
 
         n_played = max(1, len(played_rounds)) if has_timing else max(1, len(sorted_snap_rounds) - 1)
         lead_changes_per_30r = _count_sign_flips(delta_focal, 0.01) * (30.0 / n_played)
-        global_lead_changes_per_30r = _count_sign_flips(delta_winner, 0.01) * (30.0 / n_played)
-
-        deficit_rounds = [-d for d in delta_winner if d < -1e-9]
-        ludii_drama = (sum(math.sqrt(x) for x in deficit_rounds) / len(deficit_rounds)) if deficit_rounds else 0.0
-        max_comeback_deficit = max(deficit_rounds) if deficit_rounds else 0.0
+        if eventual_winner is not None:
+            global_lead_changes_per_30r = _count_sign_flips(delta_winner, 0.01) * (30.0 / n_played)
+            deficit_rounds = [-d for d in delta_winner if d < -1e-9]
+            ludii_drama = (sum(math.sqrt(x) for x in deficit_rounds) / len(deficit_rounds)) if deficit_rounds else 0.0
+            max_comeback_deficit = max(deficit_rounds) if deficit_rounds else 0.0
 
         focal_diffs = [b - a for a, b in zip(delta_focal, delta_focal[1:])]
         swing_volatility = statistics.stdev(focal_diffs) if len(focal_diffs) >= 2 else 0.0

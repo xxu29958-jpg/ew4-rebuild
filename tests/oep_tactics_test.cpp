@@ -46,19 +46,38 @@ struct ScopedTimingPin {
     DWORD prev_proc_cls{GetPriorityClass(proc)};
     int prev_th_prio{GetThreadPriority(th)};
     DWORD_PTR prev_aff{0};
+    THREAD_POWER_THROTTLING_STATE prev_pts{};
+    BOOL has_prev_pts{FALSE};
+    BOOL changed_pts{FALSE};
+
+    ScopedTimingPin(const ScopedTimingPin&) = delete;
+    ScopedTimingPin& operator=(const ScopedTimingPin&) = delete;
+
     ScopedTimingPin() {
         (void)SetPriorityClass(proc, ABOVE_NORMAL_PRIORITY_CLASS);
         (void)SetThreadPriority(th, THREAD_PRIORITY_HIGHEST);
+        prev_pts.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
+        has_prev_pts = GetThreadInformation(th, ThreadPowerThrottling, &prev_pts, sizeof(prev_pts));
         THREAD_POWER_THROTTLING_STATE pts{};
         pts.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
-        pts.ControlMask = THREAD_POWER_THROTTLING_EXECUTION_SPEED;
-        pts.StateMask = 0;
-        (void)SetThreadInformation(th, ThreadPowerThrottling, &pts, sizeof(pts));
+        pts.ControlMask = (has_prev_pts ? prev_pts.ControlMask : 0UL) | THREAD_POWER_THROTTLING_EXECUTION_SPEED;
+        pts.StateMask = (has_prev_pts ? prev_pts.StateMask : 0UL) & ~static_cast<ULONG>(THREAD_POWER_THROTTLING_EXECUTION_SPEED);
+        changed_pts = SetThreadInformation(th, ThreadPowerThrottling, &pts, sizeof(pts));
         prev_aff = SetThreadAffinityMask(th, static_cast<DWORD_PTR>(1ULL));
     }
-    ~ScopedTimingPin() {
+
+    ~ScopedTimingPin() noexcept {
         if (prev_aff != 0) {
             (void)SetThreadAffinityMask(th, prev_aff);
+        }
+        if (changed_pts) {
+            THREAD_POWER_THROTTLING_STATE restore_pts{};
+            restore_pts.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
+            if (has_prev_pts) {
+                restore_pts.ControlMask = prev_pts.ControlMask;
+                restore_pts.StateMask = prev_pts.StateMask;
+            }
+            (void)SetThreadInformation(th, ThreadPowerThrottling, &restore_pts, sizeof(restore_pts));
         }
         if (prev_th_prio != THREAD_PRIORITY_ERROR_RETURN) {
             (void)SetThreadPriority(th, prev_th_prio);

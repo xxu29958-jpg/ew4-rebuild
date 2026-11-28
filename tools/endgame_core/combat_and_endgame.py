@@ -85,6 +85,19 @@ def _verified_endgame_player_won(
     final_snap_round: Optional[int],
     win_transfers: Optional[int],
 ) -> Optional[bool]:
+    rounds_p = folder / "rounds.tsv"
+    if rounds_p.is_file():
+        try:
+            raw_r = rounds_p.read_bytes()
+        except OSError:
+            return None
+        if not raw_r or not raw_r.endswith((b"\n", b"\r")):
+            return None
+        r_seats: Dict[int, int] = {}
+        for r_row in records(rounds_p):
+            r_seats[int(r_row["seat"])] = int(r_row["round"])
+        if not r_seats or any(rv != max(r_seats.values()) for rv in r_seats.values()):
+            return None
     endgame_path = folder / "endgame.json"
     if endgame_path.is_file():
         try:
@@ -114,7 +127,12 @@ def _verified_endgame_player_won(
         and (folder / "cities.tsv").is_file()
         and (folder / "commands.tsv").is_file()
     ):
-        rep = endgame_report(folder)
+        try:
+            rep = endgame_report(folder)
+        except ValueError as exc:
+            if "Incomplete final country snapshot" in str(exc):
+                return None
+            raise
         if rep.get("player_won") is not None:
             return bool(rep["player_won"])
     return None

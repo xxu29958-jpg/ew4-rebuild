@@ -553,5 +553,47 @@ def run_selftest_part_c(
     res_w43_sp_cit = evaluate_all(we, tactical_path=w43_sp_json)
     assert res_w43_sp_cit["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2, res_w43_sp_cit["gameplay_dimensions"][1]
 
+    # W43-1: short (<26r) no-narrative offline copy (19 vs 20 rounds) cannot increase eligible D2 population
+    w44_sh_root = neg_dir / "w44_short_copy"
+    w44_sh_a = we._make_synthetic_case(w44_sh_root / "pol_a", seat=0, seed=1805, n_rounds=20)
+    w44_sh_b = we._make_synthetic_case(w44_sh_root / "pol_b", seat=0, seed=1805, n_rounds=20)
+    (w44_sh_b / "experiment.tsv").write_text(
+        (w44_sh_b / "experiment.tsv").read_text(encoding="utf-8").replace("\tstandard\n", "\tseat-legacy-joint-eval=0\n"),
+        encoding="utf-8",
+    )
+    with (w44_sh_b / "commands.tsv").open("a", encoding="utf-8") as cf_w44b:
+        cf_w44b.write("999\t2\t0\tattack\t6500\t6510\t-1\t-1\tsiege_breach\tfortified_target\t0\n")
+    for dp_sh in (w44_sh_a, w44_sh_b):
+        for fn_nar in ("merit-ledger.tsv", "honors.tsv", "diplomacy-events.tsv", "unit-lineage.tsv"):
+            (dp_sh / fn_nar).unlink(missing_ok=True)
+    w44_sh_copy = w44_sh_root / "pol_a_r19"
+    shutil.copytree(w44_sh_a, w44_sh_copy)
+    (w44_sh_copy / "timing.tsv").write_bytes(b"".join((w44_sh_a / "timing.tsv").read_bytes().splitlines(keepends=True)[:-1]))
+    (w44_sh_copy / "rounds.tsv").write_bytes(b"".join((w44_sh_a / "rounds.tsv").read_bytes().splitlines(keepends=True)[:-2]))
+    (w44_sh_copy / "commands.tsv").write_bytes(b"".join((w44_sh_a / "commands.tsv").read_bytes().splitlines(keepends=True)[:-8]))
+    with _unrounded_we(we):
+        w44_sh_rows = [dict(we.experience_metrics(dp, seat=0)) for dp in (w44_sh_a, w44_sh_b, w44_sh_copy)]
+    shutil.rmtree(w44_sh_copy)
+    w44_sh_json = neg_dir / "w44_sh.json"
+    w44_sh_json.write_text(json.dumps({"experience_runs": w44_sh_rows}), encoding="utf-8")
+    res_w44_sh = evaluate_all(we, tactical_path=w44_sh_json)
+    assert res_w44_sh["gameplay_dimensions"][1]["metrics"].get("n_runs") is None, res_w44_sh["gameplay_dimensions"][1]
+
+    # W43-2: missing final non-focal country row in rounds.tsv (with steps.txt & final.ew4save present) keeps native & batch D2 while winner is None
+    w44_nr_root = neg_dir / "w44_native_round"
+    w44_nr_a = we._make_synthetic_case(w44_nr_root / "run0", seat=0, seed=1805, n_rounds=8)
+    w44_nr_b = we._make_synthetic_case(w44_nr_root / "run1", seat=0, seed=1807, n_rounds=8)
+    for idx_nr, dp_nr in enumerate((w44_nr_a, w44_nr_b)):
+        (dp_nr / "final.ew4save").write_bytes(f"FINAL_SAVE_NR_{idx_nr}".encode("ascii"))
+        (dp_nr / "steps.txt").write_text("500\n", encoding="utf-8")
+    (w44_nr_a / "rounds.tsv").write_bytes(b"".join((w44_nr_a / "rounds.tsv").read_bytes().splitlines(keepends=True)[:-1]))
+    w44_nr_m = we.experience_metrics(w44_nr_a, seat=0)
+    assert w44_nr_m["eventual_winner_seat"] is None and w44_nr_m["ludii_drama"] is None and w44_nr_m["tactical_entropy"] is not None
+    w44_nr_batch = we.run_batch_metrics({"experience_runs": [str(w44_nr_a), str(w44_nr_b)]})
+    assert len(w44_nr_batch["experience_runs"]) == 2
+    res_w44_nat = evaluate_all(we, longgame_dir=w44_nr_root)
+    assert res_w44_nat["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2, res_w44_nat["gameplay_dimensions"][1]
+
+
 
 

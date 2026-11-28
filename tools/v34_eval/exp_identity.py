@@ -204,12 +204,14 @@ def _reconcile_experience_metrics_obj(
                 recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat)), obs_p)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             em_globs = getattr(we.experience_metrics, "__globals__", None)
-            if label == "tactical" and "Incomplete final country snapshot" in str(exc) and isinstance(em_globs, dict) and "_verified_endgame_player_won" in em_globs:
+            if "Incomplete final country snapshot" in str(exc) and isinstance(em_globs, dict) and "_verified_endgame_player_won" in em_globs:
                 orig_vepw = em_globs["_verified_endgame_player_won"]
                 try:
                     em_globs["_verified_endgame_player_won"] = lambda *_a, **_kw: None
                     with _unrounded_we(we):
                         recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat)), obs_p)
+                    for wk in ("eventual_winner_seat", "global_lead_changes_per_30r", "ludii_drama", "max_comeback_deficit"):
+                        recomp[wk] = None
                 except (OSError, ValueError, KeyError, TypeError) as exc2:
                     return None, f"{label}: {_sanitize_str(str(exc2))}"
                 finally:
@@ -415,10 +417,12 @@ def _reconcile_experience_metrics_obj(
                 return eff_cm_em if is_w4_hl else (eff_cm_em and eff_ci_em)
             if key_name in r_pure:
                 return eff_r_em
-            if key_name in ("lead_changes_per_30r", "global_lead_changes_per_30r"):
+            if key_name == "lead_changes_per_30r":
                 return eff_r_em and eff_t_em
+            if key_name == "global_lead_changes_per_30r":
+                return eff_r_em and eff_t_em and comp_disk["rounds"]
             if key_name in ("eventual_winner_seat", "ludii_drama", "max_comeback_deficit"):
-                return eff_r_em and ((has_eg_em and eff_ci_em) or obj.get("eventual_winner_seat") != em_seat)
+                return eff_r_em and comp_disk["rounds"] and ((has_eg_em and eff_ci_em) or obj.get("eventual_winner_seat") != em_seat)
             if key_name == "first_seat_contact_round":
                 return eff_r_em and eff_cm_em
             if key_name == "first_effective_contact_round":
@@ -655,13 +659,8 @@ def _compare_exp_payload_identity(
     )
 
     pure_cmd_keys = (
-        "tactical_schema",
-        "tactical_entropy",
-        "dead_tactic_rate",
-        "tactical_class_counts",
-        "tactical_appropriateness",
-        "seat_tactical_entropy",
-        "seat_dead_tactic_rate",
+        "tactical_schema", "tactical_entropy", "dead_tactic_rate", "tactical_class_counts",
+        "tactical_appropriateness", "seat_tactical_entropy", "seat_dead_tactic_rate",
     )
     has_cmd = (
         (eff_a.get("tactical_class_counts") is not None and eff_b.get("tactical_class_counts") is not None)
@@ -679,51 +678,17 @@ def _compare_exp_payload_identity(
         return "DISTINCT"
 
     pure_rnd_keys = (
-        "initial_cities",
-        "final_cities",
-        "seat_city_gains",
-        "seat_city_losses",
-        "seat_units_created",
-        "seat_units_removed",
-        "final_gold",
-        "final_industry",
-        "final_food",
-        "longest_rounds_without_city_loss",
-        "cityless_countries_count",
-        "swing_volatility",
-        "surge_territorial_coupling",
+        "initial_cities", "final_cities", "seat_city_gains", "seat_city_losses",
+        "seat_units_created", "seat_units_removed", "final_gold", "final_industry", "final_food",
+        "longest_rounds_without_city_loss", "cityless_countries_count", "swing_volatility", "surge_territorial_coupling",
     )
-    rnd_cnt_keys = (
-        "seat_city_gains",
-        "seat_city_losses",
-        "seat_units_created",
-        "seat_units_removed",
-        "longest_rounds_without_city_loss",
-    )
+    rnd_cnt_keys = ("seat_city_gains", "seat_city_losses", "seat_units_created", "seat_units_removed", "longest_rounds_without_city_loss")
     focal_rnd_keys = (
-        "initial_cities",
-        "final_cities",
-        "seat_city_gains",
-        "seat_city_losses",
-        "seat_units_created",
-        "seat_units_removed",
-        "final_gold",
-        "final_industry",
-        "final_food",
+        "initial_cities", "final_cities", "seat_city_gains", "seat_city_losses",
+        "seat_units_created", "seat_units_removed", "final_gold", "final_industry", "final_food",
     )
-    focal_rnd_cnt_keys = (
-        "seat_city_gains",
-        "seat_city_losses",
-        "seat_units_created",
-        "seat_units_removed",
-    )
-    pure_cit_keys = (
-        "vienna_first_loss_round",
-        "city_transfers_window",
-        "early_mid_late_transfer_rates",
-        "late_choke_ratio",
-        "decisive_breakthrough_rate",
-    )
+    focal_rnd_cnt_keys = ("seat_city_gains", "seat_city_losses", "seat_units_created", "seat_units_removed")
+    pure_cit_keys = ("vienna_first_loss_round", "city_transfers_window", "early_mid_late_transfer_rates", "late_choke_ratio", "decisive_breakthrough_rate")
     has_cit = (
         (eff_a.get("city_transfers_window") is not None and eff_b.get("city_transfers_window") is not None)
         or (eff_a.get("early_mid_late_transfer_rates") is not None and eff_b.get("early_mid_late_transfer_rates") is not None)
@@ -792,7 +757,7 @@ def _compare_exp_payload_identity(
         cit_rel = "EQUAL"
     elif (
         timing_both and not timing_equal and cc_a is not None and cc_b is not None
-        and min(int(pr_a), int(pr_b)) >= 26 and cc_a == cc_b and sum(cc_a) > 0  # type: ignore[arg-type]
+        and min(int(pr_a), int(pr_b)) >= 1 and cc_a == cc_b and sum(cc_a) > 0  # type: ignore[arg-type]
         and _shared_keys_equal(eff_a, eff_b, ("vienna_first_loss_round", "decisive_breakthrough_rate"), tol_id)
     ):
         cit_rel = "EQUAL"
@@ -800,7 +765,13 @@ def _compare_exp_payload_identity(
         (cmd_rel == "EQUAL" and rnd_rel == "EQUAL")
         or (timing_both and not timing_equal and (cmd_rel == "EQUAL" or rnd_rel == "EQUAL"))
         or _is_cities_prefix(eff_a, eff_b, tol_id)
-        or (cc_a is not None and cc_b is not None and (all(x <= y for x, y in zip(cc_a, cc_b)) or all(y <= x for x, y in zip(cc_a, cc_b))))
+        or (
+            cc_a is not None and cc_b is not None
+            and (
+                (all(x <= y for x, y in zip(cc_a, cc_b)) and (cc_a[2] == 0 or (cc_a[0] == cc_b[0] and cc_a[1] == cc_b[1])) and (cc_a[1] == 0 or cc_a[0] == cc_b[0]))
+                or (all(y <= x for x, y in zip(cc_a, cc_b)) and (cc_b[2] == 0 or (cc_b[0] == cc_a[0] and cc_b[1] == cc_a[1])) and (cc_b[1] == 0 or cc_b[0] == cc_a[0]))
+            )
+        )
     ):
         cit_rel = "PREFIX"
     else:
@@ -873,5 +844,29 @@ def _compare_exp_payload_identity(
     if "EQUAL" in rels:
         return "DUPLICATE"
     if "PREFIX" in rels:
+        def _pmax(rw: Dict[str, Any], rc: Dict[str, Any], pr_v: Optional[int]) -> Optional[int]:
+            v = rc.get("planning_p95_us_max") if rc.get("planning_p95_us_max") is not None else rw.get("planning_p95_us_max")
+            return _strict_int(v) if pr_v is not None and v is not None else None
+
+        pm_a, pm_b = _pmax(raw_a, rec_a, pr_a), _pmax(raw_b, rec_b, pr_b)
+        mono_keys = (*focal_rnd_cnt_keys, "honors_count", "diplomatic_event_count", "directive_rounds", "reserve_assignment_rounds", "support_grant_rounds", *nar_cnt_keys)
+
+        def _dir_ok(s_e: Dict[str, Any], l_e: Dict[str, Any], s_c: Optional[Tuple[int, int, int]], l_c: Optional[Tuple[int, int, int]], s_pm: Optional[int], l_pm: Optional[int]) -> bool:
+            ca_d, cb_d = s_e.get("tactical_class_counts"), l_e.get("tactical_class_counts")
+            if cmd_rel == "PREFIX" and isinstance(ca_d, dict) and isinstance(cb_d, dict) and any(int(ca_d.get(k, 0)) > int(cb_d.get(k, 0)) for k in ca_d):
+                return False
+            if s_pm is not None and l_pm is not None and s_pm > l_pm:
+                return False
+            if any(_strict_int(s_e.get(k)) is not None and _strict_int(l_e.get(k)) is not None and int(s_e[k]) > int(l_e[k]) for k in mono_keys):
+                return False
+            return s_c is None or l_c is None or (all(x <= y for x, y in zip(s_c, l_c)) and (s_c[2] == 0 or (s_c[0] == l_c[0] and s_c[1] == l_c[1])) and (s_c[1] == 0 or s_c[0] == l_c[0]))
+
+        if _shared_keys_equal(eff_a, eff_b, ("first_seat_contact_round", "first_effective_contact_round"), tol_id):
+            if timing_both and not timing_equal and rels.count("PREFIX") >= 2:
+                if _dir_ok(*((eff_a, eff_b, cc_a, cc_b, pm_a, pm_b) if int(pr_a) < int(pr_b) else (eff_b, eff_a, cc_b, cc_a, pm_b, pm_a))):  # type: ignore[arg-type]
+                    return "AMBIGUOUS"
+            elif not timing_both and sum(1 for r in rels if r != "ABSENT") >= 4 and rels.count("PREFIX") >= 3:
+                if _dir_ok(eff_a, eff_b, cc_a, cc_b, pm_a, pm_b) or _dir_ok(eff_b, eff_a, cc_b, cc_a, pm_b, pm_a):
+                    return "AMBIGUOUS"
         return "DISTINCT"
     return "AMBIGUOUS"

@@ -822,8 +822,21 @@ def _load_or_compute_runs(
                 return [], None
             try:
                 m = _attach_ledger_flags(dict(we.experience_metrics(d, seat=seat_override)), d)
-            except (OSError, ValueError, KeyError, TypeError):
-                return [], None
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                em_globs = getattr(we.experience_metrics, "__globals__", None)
+                if "Incomplete final country snapshot" in str(exc) and isinstance(em_globs, dict) and "_verified_endgame_player_won" in em_globs:
+                    orig_vepw = em_globs["_verified_endgame_player_won"]
+                    try:
+                        em_globs["_verified_endgame_player_won"] = lambda *_a, **_kw: None
+                        m = _attach_ledger_flags(dict(we.experience_metrics(d, seat=seat_override)), d)
+                        for wk in ("eventual_winner_seat", "global_lead_changes_per_30r", "ludii_drama", "max_comeback_deficit"):
+                            m[wk] = None
+                    except (OSError, ValueError, KeyError, TypeError):
+                        return [], None
+                    finally:
+                        em_globs["_verified_endgame_player_won"] = orig_vepw
+                else:
+                    return [], None
             staged.append((key, m))
     for key, m in staged:
         cache[key] = m
