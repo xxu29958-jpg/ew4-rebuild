@@ -300,6 +300,13 @@ def run_selftest_part_b(
             (w50_s0_dir / "initial.ew4save").unlink()
         m_w50_s0 = experience_metrics(w50_s0_dir, seat=0)
         assert m_w50_s0["final_cities"] is None and m_w50_s0["swing_volatility"] is None and m_w50_s0["tactical_entropy"] is not None, m_w50_s0
+    # Wave 51 W50-2: sparse 4-file opening transfer {experiment.tsv, timing.tsv, steps.txt, partial rounds.tsv} withholds country fields
+    w51_sp = root / "w51_sparse_opening"
+    w51_sp.mkdir(parents=True, exist_ok=True)
+    for sp_fn in ("experiment.tsv", "timing.tsv", "steps.txt", "rounds.tsv"):
+        (w51_sp / sp_fn).write_bytes((w50_s0_dir / sp_fn).read_bytes())
+    m_w51_sp = experience_metrics(w51_sp, seat=0)
+    assert m_w51_sp["final_cities"] is None and m_w51_sp["final_gold"] is None and m_w51_sp["played_rounds"] == 10, m_w51_sp
     print(
         f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
         f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"

@@ -756,6 +756,46 @@ def run_selftest_part_c(
         r_w50_ef = evaluate_all(we, longgame_dir=w50_ef_root)
         assert [g["status"] for g in r_w50_ef["gameplay_dimensions"][2]["gates"]] == ["PENDING", "PENDING", "PENDING"], r_w50_ef["gameplay_dimensions"][2]
 
+    # W50-2 & W50-3: sparse 4-file opening transfer keeps swing/surge PENDING; tampered archived winning ludii_drama rejected even with save+cache withheld
+    w51_sp_root = neg_dir / "w51_sparse_root"
+    w51_sp_d = w51_sp_root / "00-1805-enhanced-enhanced"
+    w51_sp_d.mkdir(parents=True, exist_ok=True)
+    for fn_sp in ("experiment.tsv", "timing.tsv", "steps.txt", "rounds.tsv"):
+        (w51_sp_d / fn_sp).write_bytes((w50_ef / fn_sp).read_bytes())
+    assert [g["status"] for g in evaluate_all(we, longgame_dir=w51_sp_root)["gameplay_dimensions"][2]["gates"]] == ["PENDING", "PENDING", "PENDING"]
+    w51_w_root = neg_dir / "w51_win_drama_tamper"
+    w51_w_d = we._make_synthetic_case(w51_w_root / "s00_seed1805_win", seat=0, seed=1805, n_rounds=20, comeback=False)
+    # Give seat 1 higher final power while seat 0 wins via endgame.json player_won=True after an early deficit
+    w51_r_txt = (w51_w_d / "rounds.tsv").read_text(encoding="utf-8").splitlines()
+    w51_new_r = [w51_r_txt[0]]
+    for rl in w51_r_txt[1:]:
+        cols_r = rl.split("\t")
+        if int(cols_r[1]) == 1:
+            cols_r[7] = "20"
+            cols_r[11] = "900"
+        elif int(cols_r[0]) <= 5:
+            cols_r[7] = "5"
+        w51_new_r.append("\t".join(cols_r))
+    (w51_w_d / "rounds.tsv").write_text("\n".join(w51_new_r) + "\n", encoding="utf-8")
+    (w51_w_d / "endgame.json").write_text(
+        json.dumps({"player_won": True, "last_played_round": 20, "final_snapshot_round": 21, "observed_steps": 400, "city_transfers": int((w51_w_d / "cities.tsv").read_text(encoding="utf-8").count("\n") - 1)}),
+        encoding="utf-8",
+    )
+    with _unrounded_we(we):
+        w51_gen_s = we.experience_metrics(w51_w_d, seat=0)
+    assert w51_gen_s["player_won"] is True and w51_gen_s["eventual_winner_seat"] == 0 and 0.05 < w51_gen_s["ludii_drama"] < 0.85
+    w51_gen_p = neg_dir / "w51_gen_s.json"
+    w51_mut_p = neg_dir / "w51_mut_s.json"
+    w51_gen_p.write_text(json.dumps(w51_gen_s), encoding="utf-8")
+    w51_mut_p.write_text(json.dumps(dict(w51_gen_s, ludii_drama=0.95)), encoding="utf-8")
+    (w51_w_d / "endgame.json").unlink()
+    (w51_w_d / "final.ew4save").unlink()
+    w51_gates = {"d3_min_mean_ludii_drama": 0.90}
+    r_w51_gen = evaluate_all(we, tension_path=w51_gen_p, gates_override=w51_gates)
+    r_w51_mut = evaluate_all(we, tension_path=w51_mut_p, gates_override=w51_gates)
+    assert r_w51_gen["gameplay_dimensions"][2]["gates"][0]["status"] == "FAIL" and r_w51_gen["gameplay_dimensions"][2]["gates"][0]["observed"] is not None
+    assert r_w51_mut["gameplay_dimensions"][2]["gates"][0]["status"] == "FAIL" and r_w51_mut["gameplay_dimensions"][2]["gates"][0]["observed"] is None
+
 
 
 

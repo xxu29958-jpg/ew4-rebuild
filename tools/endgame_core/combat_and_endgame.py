@@ -436,20 +436,15 @@ def _has_complete_initial_country_snapshot(folder: Path, round_rows: Sequence[Di
     obs_seats, init_p = {int(r["seat"]) for r in round_rows}, folder / "initial.ew4save"
     init_sv, final_sv = _decode_ew4save_summary(init_p), _decode_ew4save_summary(folder / "final.ew4save")
     exp_seats = {int(k) for sv in (init_sv, final_sv) if sv is not None for k in sv["countries"]}
+    roster_ok = (init_sv is not None) or (final_sv is not None) or (obs_seats == set(range(32)))
     for fn, cols in (("country-turns.tsv", ("country",)), ("theater-metrics.tsv", ("seat",)), ("commands.tsv", ("seat",)), ("cities.tsv", ("previous_seat", "new_seat")), ("merit-ledger.tsv", ("country",)), ("unit-lineage.tsv", ("country",))):
         if (folder / fn).is_file():
-            exp_seats.update(s for r in records(folder / fn) for c in cols if (s := _safe_int(r.get(c), -1)) >= 0)
+            f_rows = list(records(folder / fn))
+            exp_seats.update(s for r in f_rows for c in cols if (s := _safe_int(r.get(c), -1)) >= 0)
+            if fn in ("country-turns.tsv", "theater-metrics.tsv") and len({_safe_int(r.get("round"), 0) for r in f_rows if _safe_int(r.get("round"), 0) > 0}) > 1:
+                roster_ok = True
     exp_seats.update(int(fid_em[fk]) for fk in ("exp_seat", "ledger_seat") if fid_em.get(fk) is not None and int(fid_em[fk]) >= 0)
-    if not exp_seats.issubset(obs_seats):
-        return False
-    if init_p.is_file() and init_sv is None and final_sv is None and len(obs_seats) < 32:
-        try:
-            ih = init_p.read_bytes()[:8]
-        except OSError:
-            return False
-        if not ih or b"EW4CPPS\x00".startswith(ih):
-            return False
-    return True
+    return bool(roster_ok and exp_seats.issubset(obs_seats))
 
 
 def _has_complete_terminal_country_snapshot(
@@ -616,6 +611,9 @@ def _has_complete_terminal_country_snapshot(
 def _verified_endgame_player_won(folder: Path, final_snap_round: Optional[int], win_transfers: Optional[int], *, _snap_verified: bool = False) -> Optional[bool]:
     if not _snap_verified and (folder / "rounds.tsv").is_file() and not _has_complete_terminal_country_snapshot(folder):
         return None
+    fin_sv = _decode_ew4save_summary(folder / "final.ew4save")
+    if fin_sv is not None:
+        return fin_sv["player_won"] if (final_snap_round is None or fin_sv["round"] == final_snap_round) else None
     endgame_path = folder / "endgame.json"
     if endgame_path.is_file():
         try:

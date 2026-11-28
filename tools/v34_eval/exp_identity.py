@@ -404,11 +404,11 @@ def _reconcile_experience_metrics_obj(
             if key_name == "lead_changes_per_30r":
                 return eff_r_em and eff_t_em
             if key_name == "player_won":
-                return eff_r_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None) and has_eg_em and eff_ci_em and eff_t_em and (obj.get("player_won") is not None)
+                return eff_r_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None) and has_eg_em and (obj.get("player_won") is not None)
             if key_name == "global_lead_changes_per_30r":
                 return eff_r_em and eff_t_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None)
             if key_name in ("eventual_winner_seat", "ludii_drama", "max_comeback_deficit"):
-                return eff_r_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None) and ((has_eg_em and eff_ci_em) or obj.get("eventual_winner_seat") != em_seat)
+                return eff_r_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None)
             if key_name == "first_seat_contact_round":
                 return eff_r_em and eff_cm_em
             if key_name == "first_effective_contact_round":
@@ -437,10 +437,26 @@ def _reconcile_experience_metrics_obj(
                 return eff_ln_em
             return has_all_sources and eff_t_em and eff_r_em and eff_cm_em and eff_tm_em and eff_ci_em
 
-        if not has_eg_em and eff_r_em and comp_disk["rounds"] and obj.get("player_won") is True and obj.get("eventual_winner_seat") == em_seat and recomp.get("eventual_winner_seat") != em_seat:
-            for wk_keep in ("eventual_winner_seat", "ludii_drama", "max_comeback_deficit"):
-                if wk_keep in obj:
-                    recomp[wk_keep] = obj[wk_keep]
+        if (
+            not has_eg_em
+            and eff_r_em
+            and comp_disk["rounds"]
+            and recomp.get("eventual_winner_seat") is not None
+            and _strict_int(obj.get("eventual_winner_seat")) == em_seat
+            and recomp.get("eventual_winner_seat") != em_seat
+            and (obj.get("player_won") is True or "player_won" not in obj)
+        ):
+            em_globs_w = getattr(we.experience_metrics, "__globals__", None)
+            if isinstance(em_globs_w, dict) and "_verified_endgame_player_won" in em_globs_w:
+                orig_vepw_w = em_globs_w["_verified_endgame_player_won"]
+                try:
+                    em_globs_w["_verified_endgame_player_won"] = lambda *_a, **_kw: True
+                    with _unrounded_we(we):
+                        recomp_win = dict(we.experience_metrics(obs_p, seat=em_seat))
+                    for wk_keep in ("eventual_winner_seat", "ludii_drama", "max_comeback_deficit", *(("global_lead_changes_per_30r",) if eff_t_em else ())):
+                        recomp[wk_keep] = recomp_win.get(wk_keep)
+                finally:
+                    em_globs_w["_verified_endgame_player_won"] = orig_vepw_w
         for k_em, v_reb in recomp.items():
             if k_em.startswith("_") or k_em in ("observation_dir", "precision_mode") or k_em not in obj:
                 continue
