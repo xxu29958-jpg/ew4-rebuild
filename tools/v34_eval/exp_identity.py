@@ -387,7 +387,7 @@ def _reconcile_experience_metrics_obj(
             if key_name == "scenario":
                 return recomp.get("scenario") is not None
             if key_name == "seat":
-                return has_exp_em or has_tm_em or has_cm_em
+                return has_exp_em or has_tm_em or has_cm_em or (obs_p / "initial.ew4save").is_file() or (obs_p / "final.ew4save").is_file()
             if key_name in t_pure:
                 return eff_t_em
             if key_name == "vienna_first_loss_round":

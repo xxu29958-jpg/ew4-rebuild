@@ -526,58 +526,41 @@ def _recover_seed_from_initial_save(save_path: Path) -> Optional[str]:
 
 
 def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
+    from .combat_and_endgame import _decode_ew4save_summary
     save_seed = _recover_seed_from_initial_save(folder / "initial.ew4save")
+    init_sv, fin_sv = _decode_ew4save_summary(folder / "initial.ew4save"), _decode_ew4save_summary(folder / "final.ew4save")
+    init_seat = init_sv.get("human_seat") if init_sv is not None else None
+    fin_seat = fin_sv.get("human_seat") if fin_sv is not None else None
     tm_seat: Optional[int] = None
     r1doc_sig: Optional[str] = None
     tm_p = folder / "theater-metrics.tsv"
     if tm_p.is_file():
         tm_all = list(records(tm_p))
-        psu_seats = sorted(
-            {
-                _safe_int(r.get("seat"), -1)
-                for r in tm_all
-                if _safe_int(r.get("seat"), -1) >= 0 and _safe_int(r.get("player_sector_units"), 0) > 0
-            }
-        )
+        psu_seats = sorted({s for r in tm_all if (s := _safe_int(r.get("seat"), -1)) >= 0 and _safe_int(r.get("player_sector_units"), 0) > 0})
         if len(psu_seats) == 1:
             tm_seat = psu_seats[0]
-        r1_docs = sorted(
-            (_safe_int(r.get("seat"), -1), str(r.get("doctrine", "")).strip())
-            for r in tm_all
-            if _safe_int(r.get("round"), 0) == 1 and _safe_int(r.get("seat"), -1) >= 0
-        )
+        r1_docs = sorted((_safe_int(r.get("seat"), -1), str(r.get("doctrine", "")).strip()) for r in tm_all if _safe_int(r.get("round"), 0) == 1 and _safe_int(r.get("seat"), -1) >= 0)
         if len(r1_docs) == 32:
-            sig = hashlib.sha256(
-                "|".join(f"{s}:{d}" for s, d in r1_docs).encode("utf-8")
-            ).hexdigest()[:12]
-            r1doc_sig = f"r1doc:{sig}"
+            r1doc_sig = f"r1doc:{hashlib.sha256('|'.join(f'{s}:{d}' for s, d in r1_docs).encode('utf-8')).hexdigest()[:12]}"
     cmd_seat: Optional[int] = None
     cmd_p = folder / "commands.tsv"
     if cmd_p.is_file():
         c_fields = _tsv_fieldnames(cmd_p)
         if "delegated" in c_fields and "seat" in c_fields:
-            nd_seats = sorted(
-                {
-                    _safe_int(r.get("seat"), -1)
-                    for r in records(cmd_p)
-                    if _safe_int(r.get("seat"), -1) >= 0
-                    and str(r.get("delegated", "")).strip().lower() in ("0", "false", "no")
-                }
-            )
+            nd_seats = sorted({s for r in records(cmd_p) if (s := _safe_int(r.get("seat"), -1)) >= 0 and str(r.get("delegated", "")).strip().lower() in ("0", "false", "no")})
             if len(nd_seats) == 1:
                 cmd_seat = nd_seats[0]
+        elif "kind" in c_fields and "seat" in c_fields:
+            c_rows = [r for r in records(cmd_p) if r.get("source") is not None]
+            nd_seats = sorted({s for r in c_rows if (s := _safe_int(r.get("seat"), -1)) >= 0 and (k := str(r.get("kind", "")).strip()) and k.isascii() and k.replace("_", "").isalpha()})
+            if len(nd_seats) == 1 and any(str(r.get("kind", "")).strip().isdigit() for r in c_rows):
+                cmd_seat = nd_seats[0]
+    w_pairs = [(lbl, sv) for lbl, sv in (("initial.ew4save", init_seat), ("final.ew4save", fin_seat), ("theater-metrics", tm_seat), ("commands", cmd_seat)) if sv is not None]
     witness_conflict: Optional[str] = None
-    if tm_seat is not None and cmd_seat is not None and tm_seat != cmd_seat:
-        witness_conflict = f"theater-metrics focal seat {tm_seat} != commands focal seat {cmd_seat} in {folder}"
-    ledger_seat = tm_seat if tm_seat is not None else cmd_seat
-    return {
-        "save_seed": save_seed,
-        "tm_seat": tm_seat,
-        "cmd_seat": cmd_seat,
-        "ledger_seat": ledger_seat,
-        "r1doc_sig": r1doc_sig,
-        "witness_conflict": witness_conflict,
-    }
+    if len({sv for _, sv in w_pairs}) > 1:
+        witness_conflict = f"{w_pairs[0][0]} focal seat {w_pairs[0][1]} != {next(l for l, v in w_pairs if v != w_pairs[0][1])} focal seat {next(v for _, v in w_pairs if v != w_pairs[0][1])} in {folder}"
+    ledger_seat = w_pairs[0][1] if w_pairs else None
+    return {"save_seed": save_seed, "save_seat": (fin_seat if fin_seat is not None else init_seat), "tm_seat": tm_seat, "cmd_seat": cmd_seat, "ledger_seat": ledger_seat, "r1doc_sig": r1doc_sig, "witness_conflict": witness_conflict}
 
 
 def _infer_folder_seed_and_seat(folder: Path) -> Tuple[Optional[str], Optional[int]]:

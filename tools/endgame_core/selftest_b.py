@@ -307,6 +307,21 @@ def run_selftest_part_b(
         (w51_sp / sp_fn).write_bytes((w50_s0_dir / sp_fn).read_bytes())
     m_w51_sp = experience_metrics(w51_sp, seat=0)
     assert m_w51_sp["final_cities"] is None and m_w51_sp["final_gold"] is None and m_w51_sp["played_rounds"] == 10, m_w51_sp
+    # Wave 52 W51-1: real EW4CPPS checkpoint !ai_controlled human_seat blocks foreign experiment.tsv seat substitution
+    r7_win_1805 = Path(r"D:\Codex-EW4\20261110\v33-algo-excellence\r7-research\asymmetric-paired-ablation\s00_seed1805_seat-ablate-combined-arms")
+    if r7_win_1805.is_dir():
+        w52_sc = root / "w52_sidecar_seat"
+        w52_sc.mkdir(parents=True, exist_ok=True)
+        for fn_52 in ("initial.ew4save", "final.ew4save", "rounds.tsv", "timing.tsv", "steps.txt", "country-turns.tsv", "cities.tsv"):
+            (w52_sc / fn_52).write_bytes((r7_win_1805 / fn_52).read_bytes())
+        (w52_sc / "experiment.tsv").write_text((r7_win_1805 / "experiment.tsv").read_text(encoding="utf-8").replace("\t0\t1805\t", "\t31\t1805\t"), encoding="utf-8")
+        try:
+            experience_metrics(w52_sc)
+            raise AssertionError("Expected ValueError for foreign seat 31 sidecar against seat-0 checkpoint")
+        except ValueError as exc_52:
+            assert "focal seat 0" in str(exc_52), exc_52
+        (w52_sc / "experiment.tsv").unlink()
+        assert experience_metrics(w52_sc, seat=0)["eventual_winner_seat"] == 0
     print(
         f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
         f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"

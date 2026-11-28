@@ -198,8 +198,13 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         countries: Dict[int, tuple[int, ...]] = {}
         tot_units = sum(unit_cnt.values())
         tot_str = sum(unit_str.values())
+        human_seats: List[int] = []
         for _ in range(n_countries):
             cid, = u_from("<i", b, o)
+            if b[o + 8] > 1:
+                return None
+            if b[o + 8] == 0:
+                human_seats.append(cid)
             o += 17
             n_terr, = u_from("<I", b, o)
             o += 4
@@ -363,7 +368,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
             o += 1 + (12 if b[o] else 0)
         if o != end:
             return None
-        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "player_won": pw_val}
+        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "player_won": pw_val, "human_seat": (human_seats[0] if len(human_seats) == 1 else None)}
     except (struct.error, IndexError):
         return None
 

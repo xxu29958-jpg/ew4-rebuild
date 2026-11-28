@@ -796,6 +796,20 @@ def run_selftest_part_c(
     assert r_w51_gen["gameplay_dimensions"][2]["gates"][0]["status"] == "FAIL" and r_w51_gen["gameplay_dimensions"][2]["gates"][0]["observed"] is not None
     assert r_w51_mut["gameplay_dimensions"][2]["gates"][0]["status"] == "FAIL" and r_w51_mut["gameplay_dimensions"][2]["gates"][0]["observed"] is None
 
+    # W51-1: replacing experiment.tsv with another seat on a single-human checkpoint rejects native --longgame-dir as FAIL / null
+    r7_w52 = Path(r"D:\Codex-EW4\20261110\v33-algo-excellence\r7-research\asymmetric-paired-ablation\s00_seed1805_seat-ablate-combined-arms")
+    if r7_w52.is_dir():
+        w52_lg = neg_dir / "w52_foreign_exp_seat" / "s00_seed1805"
+        w52_lg.mkdir(parents=True, exist_ok=True)
+        for fn52 in ("initial.ew4save", "final.ew4save", "rounds.tsv", "timing.tsv", "steps.txt", "country-turns.tsv", "cities.tsv"):
+            (w52_lg / fn52).write_bytes((r7_w52 / fn52).read_bytes())
+        (w52_lg / "experiment.tsv").write_text((r7_w52 / "experiment.tsv").read_text(encoding="utf-8").replace("\t0\t1805\t", "\t31\t1805\t"), encoding="utf-8")
+        r_w52_bad = evaluate_all(we, longgame_dir=w52_lg.parent, gates_override={"d3_min_mean_ludii_drama": 0.5})
+        assert r_w52_bad["gameplay_dimensions"][2]["gates"][0]["status"] == "FAIL" and r_w52_bad["gameplay_dimensions"][2]["gates"][0]["observed"] is None
+        (w52_lg / "experiment.tsv").write_bytes((r7_w52 / "experiment.tsv").read_bytes())
+        r_w52_ok = evaluate_all(we, longgame_dir=w52_lg.parent, gates_override={"d3_min_mean_ludii_drama": 0.5})
+        assert r_w52_ok["gameplay_dimensions"][2]["gates"][0]["status"] == "FAIL" and r_w52_ok["gameplay_dimensions"][2]["gates"][0]["observed"] == 0.4918
+
 
 
 
