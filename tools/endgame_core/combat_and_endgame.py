@@ -5,7 +5,7 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Sequence, Union
 
 from .io_and_identity import (
     _folder_campaign_identity,
@@ -29,8 +29,9 @@ def endgame_report(folder: Union[Path, str], window: int = 50) -> Dict[str, Any]
         raise ValueError(f"No played rounds in {folder}")
     window_rounds = played[-window:]
     first_round, last_round = window_rounds[0], window_rounds[-1]
+    round_rows_all = list(records(folder / "rounds.tsv"))
     seats = {}
-    for row in records(folder / "rounds.tsv"):
+    for row in round_rows_all:
         seats[int(row["seat"])] = row
 
     control = {}
@@ -46,9 +47,9 @@ def endgame_report(folder: Union[Path, str], window: int = 50) -> Dict[str, Any]
 
     # Backward compatibility: early observations omit both the defeat flag and the remnant ledger.
     # Ownership and unit counts remain observable in those runs.
-    final_round = max(int(row["round"]) for row in seats.values())
-    if any(int(row["round"]) != final_round for row in seats.values()):
+    if not seats or not _has_complete_terminal_country_snapshot(folder, round_rows_all, played_rounds=played):
         raise ValueError(f"Incomplete final country snapshot in {folder}")
+    final_round = max(int(row["round"]) for row in seats.values())
     without_cities = {seat: row for seat, row in seats.items() if int(row["cities"]) == 0 and int(row["units"]) > 0}
     actions = {seat: Counter() for seat in without_cities}
     if actions:
@@ -80,23 +81,158 @@ def endgame_report(folder: Union[Path, str], window: int = 50) -> Dict[str, Any]
     }
 
 
+def _file_ends_with_newline(fp: Path) -> bool:
+    if not fp.is_file():
+        return False
+    try:
+        sz = fp.stat().st_size
+        if sz <= 0:
+            return False
+        with fp.open("rb") as fh:
+            fh.seek(sz - 1)
+            return fh.read(1) in (b"\n", b"\r")
+    except OSError:
+        return False
+
+
+def _has_complete_terminal_country_snapshot(
+    folder: Path,
+    round_rows: Optional[Sequence[Dict[str, str]]] = None,
+    *,
+    played_rounds: Optional[Sequence[int]] = None,
+    max_cmd_round: Optional[int] = None,
+    city_events: Optional[Sequence[Dict[str, str]]] = None,
+) -> bool:
+    rounds_p = folder / "rounds.tsv"
+    if not _file_ends_with_newline(rounds_p):
+        return False
+    r_list = list(round_rows) if round_rows is not None else list(records(rounds_p))
+    if not r_list:
+        return False
+    seat_counts: Counter[int] = Counter()
+    last_round_by_seat: Dict[int, int] = {}
+    last_defeated_by_seat: Dict[int, int] = {}
+    first_seat: Optional[int] = None
+    first_seat_rounds: List[int] = []
+    for row in r_list:
+        s_id = int(row["seat"])
+        rnd = int(row["round"])
+        if first_seat is None:
+            first_seat = s_id
+        if s_id == first_seat:
+            first_seat_rounds.append(rnd)
+        seat_counts[s_id] += 1
+        last_round_by_seat[s_id] = rnd
+        last_defeated_by_seat[s_id] = _safe_int(row.get("defeated"), 0)
+
+    if len(set(seat_counts.values())) != 1:
+        return False
+    n_snaps = next(iter(seat_counts.values()))
+    if n_snaps < 2:
+        return False
+    final_snap_round = max(last_round_by_seat.values())
+    if any(rv != final_snap_round for rv in last_round_by_seat.values()):
+        return False
+    cnt_at_final = sum(1 for rv in first_seat_rounds if rv == final_snap_round)
+
+    timing_p = folder / "timing.tsv"
+    if timing_p.is_file():
+        t_rnds = list(played_rounds) if played_rounds is not None else [int(r["round"]) for r in records(timing_p)]
+        if not t_rnds or n_snaps < len(t_rnds) + 1 or final_snap_round < max(t_rnds):
+            return False
+
+    commands_p = folder / "commands.tsv"
+    if commands_p.is_file():
+        if max_cmd_round is None:
+            max_cmd_round = max((int(r["round"]) for r in records(commands_p)), default=0)
+        if max_cmd_round > 0 and not (
+            final_snap_round > max_cmd_round or (final_snap_round == max_cmd_round and cnt_at_final >= 2)
+        ):
+            return False
+
+    tm_p = folder / "theater-metrics.tsv"
+    has_hegemony_win = False
+    if tm_p.is_file():
+        tm_counts: Counter[int] = Counter()
+        max_tm_r = 0
+        for tr in records(tm_p):
+            ts = int(tr["seat"])
+            tr_r = int(tr["round"])
+            tm_counts[ts] += 1
+            if tr_r > max_tm_r:
+                max_tm_r = tr_r
+            if (
+                tr_r == final_snap_round
+                and _safe_int(tr.get("hegemony_total"), 0) > 0
+                and _safe_int(tr.get("hegemony_controlled"), 0) >= _safe_int(tr.get("hegemony_total"), 0)
+                and _safe_int(tr.get("hegemony_hold"), 0) >= 2
+            ):
+                has_hegemony_win = True
+        if tm_counts and (n_snaps < max(tm_counts.values()) or final_snap_round < max_tm_r):
+            return False
+
+    cities_p = folder / "cities.tsv"
+    if cities_p.is_file():
+        c_list = city_events if city_events is not None else list(records(cities_p))
+        max_ci_r = max((int(r["round"]) for r in c_list), default=0)
+        if max_ci_r > 0 and final_snap_round < max_ci_r:
+            return False
+
+    ct_p = folder / "country-turns.tsv"
+    if ct_p.is_file():
+        max_ct_r = max((int(r["round"]) for r in records(ct_p)), default=0)
+        if max_ct_r > 0 and not (
+            final_snap_round > max_ct_r or (final_snap_round == max_ct_r and cnt_at_final >= 2)
+        ):
+            return False
+
+    eg_p = folder / "endgame.json"
+    has_valid_eg = False
+    if eg_p.is_file():
+        try:
+            eg_obj = json.loads(eg_p.read_text(encoding="utf-8-sig"))
+            if isinstance(eg_obj, dict):
+                has_valid_eg = True
+                eg_fsr = _safe_int(eg_obj.get("final_snapshot_round"), 0)
+                if eg_fsr > 0 and final_snap_round < eg_fsr:
+                    return False
+        except (OSError, ValueError):
+            return False
+
+    has_steps = False
+    steps_p = folder / "steps.txt"
+    if steps_p.is_file():
+        try:
+            has_steps = int(steps_p.read_text(encoding="utf-8-sig").strip()) >= 0
+        except (OSError, ValueError):
+            return False
+    has_final_save = (folder / "final.ew4save").is_file() and (folder / "final.ew4save").stat().st_size > 0
+    has_obs_limit_reached = False
+    exp_p = folder / "experiment.tsv"
+    if exp_p.is_file():
+        exp_r = list(records(exp_p))
+        if exp_r and str(exp_r[0].get("observation_rounds", "")).strip():
+            obs_lim = _safe_int(exp_r[0].get("observation_rounds"), 0)
+            if obs_lim > 0 and final_snap_round >= obs_lim + 1:
+                has_obs_limit_reached = True
+    has_game_over = (
+        cnt_at_final >= 2
+        or sum(1 for dv in last_defeated_by_seat.values() if dv == 0) <= 1
+        or any(dv != 0 for dv in last_defeated_by_seat.values()) and cnt_at_final >= 2
+        or has_hegemony_win
+    )
+    return bool(has_steps or has_final_save or has_valid_eg or has_obs_limit_reached or has_game_over)
+
+
 def _verified_endgame_player_won(
     folder: Path,
     final_snap_round: Optional[int],
     win_transfers: Optional[int],
+    *,
+    _snap_verified: bool = False,
 ) -> Optional[bool]:
-    rounds_p = folder / "rounds.tsv"
-    if rounds_p.is_file():
-        try:
-            raw_r = rounds_p.read_bytes()
-        except OSError:
-            return None
-        if not raw_r or not raw_r.endswith((b"\n", b"\r")):
-            return None
-        r_seats: Dict[int, int] = {}
-        for r_row in records(rounds_p):
-            r_seats[int(r_row["seat"])] = int(r_row["round"])
-        if not r_seats or any(rv != max(r_seats.values()) for rv in r_seats.values()):
+    if not _snap_verified and (folder / "rounds.tsv").is_file():
+        if not _has_complete_terminal_country_snapshot(folder):
             return None
     endgame_path = folder / "endgame.json"
     if endgame_path.is_file():

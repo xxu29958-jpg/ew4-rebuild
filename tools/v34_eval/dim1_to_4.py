@@ -501,15 +501,47 @@ def eval_dim3_tension_drama(
 
     raw_from_runs: Optional[Tuple[Optional[float], Optional[float], Optional[float]]] = None
     if tension_json is not None:
-        summary = tension_json
+        summary = dict(tension_json)
+        if "delegation_source" in summary and "played_rounds" in summary:
+            ld_v = summary.get("ludii_drama")
+            has_w_s = (
+                ld_v is not None
+                and summary.get("max_comeback_deficit") is not None
+                and summary.get("global_lead_changes_per_30r") is not None
+            )
+            summary.setdefault("n_runs", 1)
+            summary.setdefault("mean_ludii_drama", ld_v if has_w_s else None)
+            summary.setdefault("max_ludii_drama", ld_v if has_w_s else None)
+            summary.setdefault(
+                "comeback_run_fraction",
+                (1.0 if float(ld_v) > 0.0 else 0.0) if (has_w_s and _strict_float(ld_v) is not None) else None,
+            )
+            summary.setdefault("mean_max_comeback_deficit", summary.get("max_comeback_deficit") if has_w_s else None)
+            summary.setdefault("mean_global_lead_changes_per_30r", summary.get("global_lead_changes_per_30r") if has_w_s else None)
     elif run_metrics:
         all_have_rounds_d3 = all(
-            r.get("_has_rounds_tsv", r.get("ludii_drama") is not None) for r in run_metrics
+            r.get("_has_rounds_tsv", r.get("swing_volatility") is not None) for r in run_metrics
+        )
+        all_have_winner_d3 = all_have_rounds_d3 and all(
+            r.get("ludii_drama") is not None
+            and r.get("max_comeback_deficit") is not None
+            and r.get("global_lead_changes_per_30r") is not None
+            for r in run_metrics
         )
         if all_have_rounds_d3:
-            dramas = [float(r["ludii_drama"]) for r in run_metrics if r.get("ludii_drama") is not None]
-            comeback_frac: Optional[float] = round(sum(1 for d in dramas if d > 0.0) / max(1, len(dramas)), 4) if dramas else 0.0
-            drama_raw_runs = _raw_mean_or_none(dramas) if len(dramas) == len(run_metrics) else None
+            if all_have_winner_d3:
+                dramas = [float(r["ludii_drama"]) for r in run_metrics]
+                comeback_frac: Optional[float] = round(sum(1 for d in dramas if d > 0.0) / len(dramas), 4)
+                drama_raw_runs: Optional[float] = _raw_mean_or_none(dramas)
+                max_drama_disp: Optional[float] = round(max(dramas), 4)
+                mean_glob_flips: Optional[float] = _mean_or_none([r.get("global_lead_changes_per_30r") for r in run_metrics])
+                mean_deficit: Optional[float] = _mean_or_none([r.get("max_comeback_deficit") for r in run_metrics])
+            else:
+                comeback_frac = None
+                drama_raw_runs = None
+                max_drama_disp = None
+                mean_glob_flips = None
+                mean_deficit = None
             vol_raw_runs = (
                 _raw_mean_or_none([r.get("swing_volatility") for r in run_metrics])
                 if all(r.get("swing_volatility") is not None for r in run_metrics)
@@ -520,23 +552,29 @@ def eval_dim3_tension_drama(
                 if all(r.get("surge_territorial_coupling") is not None for r in run_metrics)
                 else None
             )
-            max_drama_disp: Optional[float] = round(max(dramas), 4) if dramas else 0.0
+            mean_focal_flips = (
+                _mean_or_none([r.get("lead_changes_per_30r") for r in run_metrics])
+                if all(r.get("lead_changes_per_30r") is not None for r in run_metrics)
+                else None
+            )
         else:
-            dramas = []
             comeback_frac = None
             drama_raw_runs = None
             vol_raw_runs = None
             surge_raw_runs = None
             max_drama_disp = None
+            mean_glob_flips = None
+            mean_deficit = None
+            mean_focal_flips = None
         raw_from_runs = (drama_raw_runs, vol_raw_runs, surge_raw_runs)
         summary = {
             "n_runs": len(run_metrics),
-            "mean_lead_changes_per_30r": _mean_or_none([r.get("lead_changes_per_30r") for r in run_metrics]) if all_have_rounds_d3 else None,
-            "mean_global_lead_changes_per_30r": _mean_or_none([r.get("global_lead_changes_per_30r") for r in run_metrics]) if all_have_rounds_d3 else None,
+            "mean_lead_changes_per_30r": mean_focal_flips,
+            "mean_global_lead_changes_per_30r": mean_glob_flips,
             "mean_ludii_drama": round(drama_raw_runs, 4) if drama_raw_runs is not None else None,
             "max_ludii_drama": max_drama_disp,
             "comeback_run_fraction": comeback_frac,
-            "mean_max_comeback_deficit": _mean_or_none([r.get("max_comeback_deficit") for r in run_metrics]) if all_have_rounds_d3 else None,
+            "mean_max_comeback_deficit": mean_deficit,
             "mean_swing_volatility": round(vol_raw_runs, 4) if vol_raw_runs is not None else None,
             "mean_surge_territorial_coupling": round(surge_raw_runs, 4) if surge_raw_runs is not None else None,
         }
@@ -557,12 +595,20 @@ def eval_dim3_tension_drama(
         v_st, v_raw, v_err = _parse_metric_num(summary, ("mean_swing_volatility", "swing_volatility"), lo=0.0)
         s_st, s_raw, s_err = _parse_metric_num(summary, ("mean_surge_territorial_coupling", "surge_territorial_coupling"), lo=-1.0, hi=1.0)
 
+    cf_disp = summary.get("comeback_run_fraction")
+    if isinstance(cf_disp, float) and summary.get("precision_mode") == "float64_unrounded":
+        cf_disp = round(cf_disp, 4)
+    dr_detail = (
+        f"comeback_fraction={cf_disp}"
+        if (dr_st != "MISSING" and cf_disp is not None)
+        else ("comeback_fraction=PENDING" if dr_st == "MISSING" else "")
+    )
     gates = [
         _num_gate(
             "D3_ludii_drama", dim_name, "mean_ludii_drama", dr_st, dr_raw, dr_err,
             f">= {gates_cfg['d3_min_mean_ludii_drama']}",
             lambda x: x >= float(gates_cfg["d3_min_mean_ludii_drama"]),
-            f"comeback_fraction={summary.get('comeback_run_fraction')}",
+            dr_detail,
         ),
         _num_gate(
             "D3_swing_volatility", dim_name, "mean_swing_volatility", v_st, v_raw, v_err,

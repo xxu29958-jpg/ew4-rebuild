@@ -83,6 +83,7 @@ def run_selftest_part_b(
     w34_norounds = _make_synthetic_case(root / "w34_fra_norounds", seat=0, seed=1807, n_rounds=12)
     (w34_norounds / "rounds.tsv").unlink()
     em_norounds = experience_metrics(w34_norounds, seat=0)
+    assert "player_won" in em_norounds and em_norounds["player_won"] is None, em_norounds
     assert em_norounds["initial_cities"] is None and em_norounds["ludii_drama"] is None, em_norounds
     assert em_norounds["city_transfers_window"] is not None and em_norounds["tactical_entropy"] > 0.90, em_norounds
     (w33_s2 / "endgame.json").write_text(json.dumps({"city_transfers": 999, "player_won": False}), encoding="utf-8")
@@ -204,6 +205,22 @@ def run_selftest_part_b(
         raise AssertionError("Expected truncated commands.tsv duplicate experience_runs to raise ValueError")
     except ValueError as exc_tr:
         assert "Duplicate" in str(exc_tr), exc_tr
+    # Wave 45 W44-1 / W44-3: explicit nullable player_won + whole-snapshot & last-country winner withholding
+    w45_win_dir = _make_synthetic_case(root / "w45_winner_witness", seat=0, seed=1805, n_rounds=28, comeback=True)
+    w45_win_other = _make_synthetic_case(root / "w45_winner_other", seat=0, seed=1807, n_rounds=28, comeback=True)
+    w45_r_lines = (w45_win_dir / "rounds.tsv").read_bytes().splitlines(keepends=True)
+    w45_ks = ("player_won", "eventual_winner_seat", "ludii_drama", "max_comeback_deficit", "global_lead_changes_per_30r")
+    w45_intact = experience_metrics(w45_win_dir, seat=0)
+    assert "player_won" in w45_intact and w45_intact["eventual_winner_seat"] == 0 and w45_intact["ludii_drama"] > 0.0, w45_intact
+    for cut_rows in (1, 2):
+        (w45_win_dir / "rounds.tsv").write_bytes(b"".join(w45_r_lines[:-cut_rows]))
+        m_cut = experience_metrics(w45_win_dir, seat=0)
+        b_cut = run_batch_metrics({"experience_runs": [str(w45_win_dir), str(w45_win_other)]})["experience_runs"][0]
+        assert all(k in m_cut and m_cut[k] is None for k in w45_ks), (cut_rows, m_cut)
+        assert all(k in b_cut and b_cut[k] is None for k in w45_ks), (cut_rows, b_cut)
+        assert m_cut["tactical_entropy"] == w45_intact["tactical_entropy"]
+    (w45_win_dir / "rounds.tsv").write_bytes(b"".join(w45_r_lines))
+    assert experience_metrics(w45_win_dir, seat=0) == w45_intact
     print(
         f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
         f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"

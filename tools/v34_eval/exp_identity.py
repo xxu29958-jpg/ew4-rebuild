@@ -1,20 +1,14 @@
 """Experience payload reconciliation and cross-snapshot campaign identity comparison."""
 from __future__ import annotations
 
+from collections import Counter
 import csv
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .common import (
-    _attach_ledger_flags,
-    _case_int,
-    _read_json_checked,
-    _resolve_json_member_path,
-    _sanitize_str,
-    _strict_float,
-    _strict_int,
-    _tsv_rows_fallback,
-    _unrounded_we,
+    _attach_ledger_flags, _case_int, _read_json_checked, _resolve_json_member_path,
+    _sanitize_str, _strict_float, _strict_int, _tsv_rows_fallback, _unrounded_we,
 )
 
 
@@ -29,17 +23,10 @@ def _ledger_complete_on_disk(folder: Path) -> Dict[str, bool]:
         return bool(raw) and raw.endswith((b"\n", b"\r"))
 
     t_p, r_p, tm_p, ci_p, cm_p = (
-        folder / "timing.tsv",
-        folder / "rounds.tsv",
-        folder / "theater-metrics.tsv",
-        folder / "cities.tsv",
-        folder / "commands.tsv",
+        folder / "timing.tsv", folder / "rounds.tsv", folder / "theater-metrics.tsv", folder / "cities.tsv", folder / "commands.tsv"
     )
     mr_p, hn_p, dp_p, ln_p = (
-        folder / "merit-ledger.tsv",
-        folder / "honors.tsv",
-        folder / "diplomacy-events.tsv",
-        folder / "unit-lineage.tsv",
+        folder / "merit-ledger.tsv", folder / "honors.tsv", folder / "diplomacy-events.tsv", folder / "unit-lineage.tsv"
     )
     t_nl, r_nl, tm_nl, ci_nl, cm_nl = _ends_nl(t_p), _ends_nl(r_p), _ends_nl(tm_p), _ends_nl(ci_p), _ends_nl(cm_p)
     mr_nl, hn_nl, dp_nl, ln_nl = _ends_nl(mr_p), _ends_nl(hn_p), _ends_nl(dp_p), _ends_nl(ln_p)
@@ -54,9 +41,11 @@ def _ledger_complete_on_disk(folder: Path) -> Dict[str, bool]:
 
     max_t = max((_case_int(x.get("round")) or 0 for x in t_rows), default=0)
     r_rnds = sorted({_case_int(x.get("round")) for x in r_rows if _case_int(x.get("round")) is not None})
-    r1_s = {_case_int(x.get("seat")) for x in r_rows if r_rnds and _case_int(x.get("round")) == r_rnds[0]}
+    r_sc = Counter(_case_int(x.get("seat")) for x in r_rows if _case_int(x.get("seat")) is not None)
     rl_s = {_case_int(x.get("seat")) for x in r_rows if r_rnds and _case_int(x.get("round")) == r_rnds[-1]}
-    r_snap_ok = bool(r_rnds) and len(rl_s) >= len(r1_s)
+    n_rs, s0_r = (next(iter(r_sc.values())), next(iter(r_sc))) if r_sc else (0, -1)
+    cnt_rf = sum(1 for x in r_rows if _case_int(x.get("seat")) == s0_r and _case_int(x.get("round")) == r_rnds[-1]) if r_rnds else 0
+    r_snap_ok = bool(r_rnds) and bool(r_sc) and len(set(r_sc.values())) == 1 and n_rs >= 2 and len(rl_s) == len(r_sc)
     max_r_played = r_rnds[-2] if len(r_rnds) >= 2 else (r_rnds[0] if r_rnds else 0)
 
     max_cm = 0
@@ -73,7 +62,12 @@ def _ledger_complete_on_disk(folder: Path) -> Dict[str, bool]:
             has_cm_rows = False
 
     disk_max = max(max_t, max_r_played, max_cm)
-    r_ok = r_snap_ok and (r_rnds[-1] >= disk_max)
+    tm_sc = Counter(_case_int(x.get("seat")) for x in tm_rows if _case_int(x.get("seat")) is not None)
+    max_tm_r = max((_case_int(x.get("round")) or 0 for x in tm_rows), default=0)
+    exp_rows = _tsv_rows_fallback(folder / "experiment.tsv") if (folder / "experiment.tsv").is_file() else []
+    obs_lim = (_case_int(exp_rows[0].get("observation_rounds")) or 0) if exp_rows else 0
+    has_term = (folder / "steps.txt").is_file() or (folder / "final.ew4save").is_file() or (folder / "endgame.json").is_file() or cnt_rf >= 2 or (obs_lim > 0 and bool(r_rnds) and r_rnds[-1] >= obs_lim + 1) or any((_case_int(x.get("defeated")) or 0) != 0 for x in r_rows if r_rnds and _case_int(x.get("round")) == r_rnds[-1])
+    r_ok = r_snap_ok and (r_rnds[-1] >= disk_max) and (not t_p.is_file() or (t_nl and bool(t_rows) and n_rs >= len(t_rows) + 1 and r_rnds[-1] >= max_t)) and (not has_cm_rows or r_rnds[-1] > max_cm or (r_rnds[-1] == max_cm and cnt_rf >= 2)) and (not tm_sc or (n_rs >= max(tm_sc.values()) and r_rnds[-1] >= max_tm_r)) and has_term
     t_ok = bool(t_rows) and (max_t >= disk_max)
     cm_ok = cm_nl and has_cm_rows and (max_cm >= disk_max)
 
@@ -210,7 +204,7 @@ def _reconcile_experience_metrics_obj(
                     em_globs["_verified_endgame_player_won"] = lambda *_a, **_kw: None
                     with _unrounded_we(we):
                         recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat)), obs_p)
-                    for wk in ("eventual_winner_seat", "global_lead_changes_per_30r", "ludii_drama", "max_comeback_deficit"):
+                    for wk in ("player_won", "eventual_winner_seat", "global_lead_changes_per_30r", "ludii_drama", "max_comeback_deficit"):
                         recomp[wk] = None
                 except (OSError, ValueError, KeyError, TypeError) as exc2:
                     return None, f"{label}: {_sanitize_str(str(exc2))}"
@@ -313,7 +307,7 @@ def _reconcile_experience_metrics_obj(
                 return None, err_r
             eff_r_em = False
             recomp["_has_rounds_tsv"] = False
-            _clr((*r_pure, "lead_changes_per_30r", "global_lead_changes_per_30r", "eventual_winner_seat", "ludii_drama", "max_comeback_deficit", "first_seat_contact_round", "first_effective_contact_round", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "human_apt_median", "human_apt_p95", "diplomatic_consequence_rate"))
+            _clr((*r_pure, "player_won", "lead_changes_per_30r", "global_lead_changes_per_30r", "eventual_winner_seat", "ludii_drama", "max_comeback_deficit", "first_seat_contact_round", "first_effective_contact_round", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "human_apt_median", "human_apt_p95", "diplomatic_consequence_rate"))
             if not has_t_em:
                 _clr(("directive_rounds", "reserve_assignment_rounds", "support_grant_rounds"))
                 if obj.get("delegation_source") == "theater_metrics" or recomp.get("delegation_source") == "theater_metrics":
@@ -419,6 +413,8 @@ def _reconcile_experience_metrics_obj(
                 return eff_r_em
             if key_name == "lead_changes_per_30r":
                 return eff_r_em and eff_t_em
+            if key_name == "player_won":
+                return eff_r_em and comp_disk["rounds"] and has_eg_em and eff_ci_em and eff_t_em
             if key_name == "global_lead_changes_per_30r":
                 return eff_r_em and eff_t_em and comp_disk["rounds"]
             if key_name in ("eventual_winner_seat", "ludii_drama", "max_comeback_deficit"):

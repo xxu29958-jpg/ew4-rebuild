@@ -829,7 +829,7 @@ def _load_or_compute_runs(
                     try:
                         em_globs["_verified_endgame_player_won"] = lambda *_a, **_kw: None
                         m = _attach_ledger_flags(dict(we.experience_metrics(d, seat=seat_override)), d)
-                        for wk in ("eventual_winner_seat", "global_lead_changes_per_30r", "ludii_drama", "max_comeback_deficit"):
+                        for wk in ("player_won", "eventual_winner_seat", "global_lead_changes_per_30r", "ludii_drama", "max_comeback_deficit"):
                             m[wk] = None
                     except (OSError, ValueError, KeyError, TypeError):
                         return [], None

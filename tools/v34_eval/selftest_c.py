@@ -579,20 +579,47 @@ def run_selftest_part_c(
     res_w44_sh = evaluate_all(we, tactical_path=w44_sh_json)
     assert res_w44_sh["gameplay_dimensions"][1]["metrics"].get("n_runs") is None, res_w44_sh["gameplay_dimensions"][1]
 
-    # W43-2: missing final non-focal country row in rounds.tsv (with steps.txt & final.ew4save present) keeps native & batch D2 while winner is None
+    # W43-2 + W44-1..3: missing final non-focal country row OR missing whole final snapshot keeps D2 while withholding all 5 winner keys & cohort D3
     w44_nr_root = neg_dir / "w44_native_round"
-    w44_nr_a = we._make_synthetic_case(w44_nr_root / "run0", seat=0, seed=1805, n_rounds=8)
-    w44_nr_b = we._make_synthetic_case(w44_nr_root / "run1", seat=0, seed=1807, n_rounds=8)
+    w44_nr_a = we._make_synthetic_case(w44_nr_root / "run0", seat=0, seed=1805, n_rounds=28, comeback=True)
+    w44_nr_b = we._make_synthetic_case(w44_nr_root / "run1", seat=0, seed=1807, n_rounds=28, comeback=True)
     for idx_nr, dp_nr in enumerate((w44_nr_a, w44_nr_b)):
         (dp_nr / "final.ew4save").write_bytes(f"FINAL_SAVE_NR_{idx_nr}".encode("ascii"))
-        (dp_nr / "steps.txt").write_text("500\n", encoding="utf-8")
-    (w44_nr_a / "rounds.tsv").write_bytes(b"".join((w44_nr_a / "rounds.tsv").read_bytes().splitlines(keepends=True)[:-1]))
-    w44_nr_m = we.experience_metrics(w44_nr_a, seat=0)
-    assert w44_nr_m["eventual_winner_seat"] is None and w44_nr_m["ludii_drama"] is None and w44_nr_m["tactical_entropy"] is not None
-    w44_nr_batch = we.run_batch_metrics({"experience_runs": [str(w44_nr_a), str(w44_nr_b)]})
-    assert len(w44_nr_batch["experience_runs"]) == 2
-    res_w44_nat = evaluate_all(we, longgame_dir=w44_nr_root)
-    assert res_w44_nat["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2, res_w44_nat["gameplay_dimensions"][1]
+        (dp_nr / "steps.txt").write_text("560\n", encoding="utf-8")
+    with _unrounded_we(we):
+        w45_fixed_batch = we.run_batch_metrics({"experience_runs": [str(w44_nr_a), str(w44_nr_b)]})
+    w45_fixed_json = neg_dir / "w45_fixed_batch.json"
+    w45_fixed_json.write_text(json.dumps(w45_fixed_batch), encoding="utf-8")
+    nr_a_lines = (w44_nr_a / "rounds.tsv").read_bytes().splitlines(keepends=True)
+    nr_b_lines = (w44_nr_b / "rounds.tsv").read_bytes().splitlines(keepends=True)
+    w45_wkeys = ("player_won", "eventual_winner_seat", "ludii_drama", "max_comeback_deficit", "global_lead_changes_per_30r")
+    w45_d3keys = ("mean_global_lead_changes_per_30r", "mean_ludii_drama", "max_ludii_drama", "comeback_run_fraction", "mean_max_comeback_deficit")
+    for cut_a, cut_b in ((1, 0), (1, 1), (2, 0)):
+        (w44_nr_a / "rounds.tsv").write_bytes(b"".join(nr_a_lines[:-cut_a] if cut_a else nr_a_lines))
+        (w44_nr_b / "rounds.tsv").write_bytes(b"".join(nr_b_lines[:-cut_b] if cut_b else nr_b_lines))
+        w44_nr_m = we.experience_metrics(w44_nr_a, seat=0)
+        assert all(k in w44_nr_m and w44_nr_m[k] is None for k in w45_wkeys) and w44_nr_m["tactical_entropy"] is not None
+        with _unrounded_we(we):
+            w44_nr_batch = we.run_batch_metrics({"experience_runs": [str(w44_nr_a), str(w44_nr_b)]})
+        assert len(w44_nr_batch["experience_runs"]) == 2
+        assert all(k in w44_nr_batch["experience_runs"][0] and w44_nr_batch["experience_runs"][0][k] is None for k in w45_wkeys)
+        w45_fresh_json = neg_dir / f"w45_fresh_{cut_a}_{cut_b}.json"
+        w45_fresh_json.write_text(json.dumps(w44_nr_batch), encoding="utf-8")
+        res_w44_nat = evaluate_all(we, longgame_dir=w44_nr_root)
+        res_w45_fr = evaluate_all(we, tension_path=w45_fresh_json, tactical_path=w45_fresh_json)
+        res_w45_fx = evaluate_all(we, tactical_path=w45_fixed_json)
+        assert res_w44_nat["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2
+        assert res_w45_fr["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2
+        assert res_w45_fx["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2
+        for r_chk in (res_w44_nat, res_w45_fr):
+            d3_b = r_chk["gameplay_dimensions"][2]
+            d3_g = next(g for g in d3_b["gates"] if g["gate_id"] == "D3_ludii_drama")
+            assert d3_g["status"] == "PENDING" and d3_g["observed"] is None and d3_g["detail"] == "comeback_fraction=PENDING", d3_g
+            assert all(d3_b["metrics"].get(dk) is None for dk in w45_d3keys), d3_b["metrics"]
+            md_chk = render_markdown_report(r_chk)
+            assert "comeback_fraction=PENDING" in md_chk and "comeback_fraction=0.0" not in md_chk and "comeback_fraction=None" not in md_chk
+    (w44_nr_a / "rounds.tsv").write_bytes(b"".join(nr_a_lines))
+    (w44_nr_b / "rounds.tsv").write_bytes(b"".join(nr_b_lines))
 
 
 

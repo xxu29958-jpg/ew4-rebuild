@@ -9,7 +9,7 @@ import re
 import statistics
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-from .combat_and_endgame import _verified_endgame_player_won
+from .combat_and_endgame import _has_complete_terminal_country_snapshot, _verified_endgame_player_won
 from .io_and_identity import (
     ADVERSE_CONTEXT_TOKENS,
     COMMAND_KIND_NORMALIZE,
@@ -282,6 +282,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     human_total_cmds = 0
     human_high_leverage_cmds = 0
     seat_delegated_cmds = 0
+    max_cmd_round = 0
 
     tactical_schema: Optional[str]
     tactical_entropy: Optional[float]
@@ -308,6 +309,8 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
 
             for row in cmd_reader:
                 rnd = int(row["round"])
+                if rnd > max_cmd_round:
+                    max_cmd_round = rnd
                 raw_kind = row["kind"].strip()
                 norm_kind = COMMAND_KIND_NORMALIZE.get(raw_kind, raw_kind.lower())
                 cmd_seat = int(row["seat"])
@@ -452,6 +455,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     all_belligerent_idle_ratio: Optional[float] = None
     lead_changes_per_30r: Optional[float] = None
     global_lead_changes_per_30r: Optional[float] = None
+    player_won: Optional[bool] = None
     eventual_winner: Optional[int] = None
     ludii_drama: Optional[float] = None
     max_comeback_deficit: Optional[float] = None
@@ -492,7 +496,18 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         cityless_countries_count = sum(
             1 for r_k in seats_snap.values() if int(r_k["cities"]) == 0 and int(r_k["units"]) > 0
         )
-        player_won = _verified_endgame_player_won(folder, final_snap_round, win_transfers)
+        final_snap_complete = _has_complete_terminal_country_snapshot(
+            folder,
+            round_rows,
+            played_rounds=played_rounds if has_timing else None,
+            max_cmd_round=max_cmd_round if has_commands else None,
+            city_events=city_events if has_cities else None,
+        )
+        player_won = (
+            _verified_endgame_player_won(folder, final_snap_round, win_transfers, _snap_verified=True)
+            if final_snap_complete
+            else None
+        )
 
         l_streak = cur_streak = 0
         for rnd in sorted(exchanges)[1:]:
@@ -512,12 +527,6 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
                 first_effective_contact = min(global_contact_candidates) if global_contact_candidates else None
 
         sorted_snap_rounds = sorted(power_by_round.keys())
-        r_raw_ok = (folder / "rounds.tsv").read_bytes().endswith((b"\n", b"\r"))
-        final_snap_complete = (
-            bool(seats_snap)
-            and r_raw_ok
-            and all(int(r["round"]) == final_snap_round for r in seats_snap.values())
-        )
         final_snap_power = power_by_round[sorted_snap_rounds[-1]]
         if final_snap_complete:
             if player_won is True:
@@ -792,6 +801,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         "seat_tactical_entropy": seat_tactical_entropy,
         "seat_dead_tactic_rate": seat_dead_tactic_rate,
         # --- Dim 3: Battle Tension / Drama ---
+        "player_won": player_won,
         "lead_changes_per_30r": lead_changes_per_30r,
         "global_lead_changes_per_30r": global_lead_changes_per_30r,
         "eventual_winner_seat": eventual_winner,
