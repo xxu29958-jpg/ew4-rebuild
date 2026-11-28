@@ -290,6 +290,16 @@ def run_selftest_part_b(
         m_w49_b = run_batch_metrics({"experience_runs": [str(w49_s31), str(w45_win_other)]})["experience_runs"]
         assert m_w49_s["tactical_entropy"] is not None and m_w49_s["initial_cities"] is None and all(m_w49_s[k] is None for k in w45_ks)
         assert m_w49_b[0]["tactical_entropy"] is not None and m_w49_b[1]["eventual_winner_seat"] == 0
+    # Wave 50 W49-2: partial first snapshot where focal seat 0 already appeared + partial/missing initial.ew4save still withholds country fields
+    w50_s0_dir = _make_synthetic_case(root / "w50_seat0_first_snap", seat=0, seed=1805, n_rounds=10)
+    (w50_s0_dir / "rounds.tsv").write_bytes(b"".join((w50_s0_dir / "rounds.tsv").read_bytes().splitlines(keepends=True)[:2]))
+    for w50_ini in (b"EW4CPPS\x00" + b"\x00" * 1016, None):
+        if w50_ini is not None:
+            (w50_s0_dir / "initial.ew4save").write_bytes(w50_ini)
+        elif (w50_s0_dir / "initial.ew4save").exists():
+            (w50_s0_dir / "initial.ew4save").unlink()
+        m_w50_s0 = experience_metrics(w50_s0_dir, seat=0)
+        assert m_w50_s0["final_cities"] is None and m_w50_s0["swing_volatility"] is None and m_w50_s0["tactical_entropy"] is not None, m_w50_s0
     print(
         f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
         f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"

@@ -315,6 +315,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         pw_has = b[o]
         if pw_has > 1:
             return None
+        pw_val = bool(b[o + 1]) if pw_has else None
         o += 1 + (1 if pw_has else 0)
         nev, = u_from("<I", b, o)
         o += 4
@@ -362,7 +363,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
             o += 1 + (12 if b[o] else 0)
         if o != end:
             return None
-        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str}
+        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "player_won": pw_val}
     except (struct.error, IndexError):
         return None
 
@@ -424,30 +425,30 @@ def _file_ends_with_newline(fp: Path) -> bool:
         return False
 
 
-def _has_complete_initial_country_snapshot(
-    folder: Path,
-    round_rows: Sequence[Dict[str, str]],
-    seat: int,
-    fid_em: Dict[str, Any],
-) -> bool:
+def _has_complete_initial_country_snapshot(folder: Path, round_rows: Sequence[Dict[str, str]], seat: int, fid_em: Dict[str, Any]) -> bool:
     if not round_rows:
         return False
-    r0_seat = int(round_rows[0]["seat"])
-    obs_rounds = {int(r["round"]) for r in round_rows}
+    r0_seat, obs_rounds = int(round_rows[0]["seat"]), {int(r["round"]) for r in round_rows}
     if len(obs_rounds) > 1 or sum(1 for r in round_rows if int(r["seat"]) == r0_seat) > 1:
         return True
     if not _file_ends_with_newline(folder / "rounds.tsv"):
         return False
-    obs_seats = {int(r["seat"]) for r in round_rows}
-    init_sv = _decode_ew4save_summary(folder / "initial.ew4save")
-    if init_sv is not None and not set(init_sv["countries"]).issubset(obs_seats):
+    obs_seats, init_p = {int(r["seat"]) for r in round_rows}, folder / "initial.ew4save"
+    init_sv, final_sv = _decode_ew4save_summary(init_p), _decode_ew4save_summary(folder / "final.ew4save")
+    exp_seats = {int(k) for sv in (init_sv, final_sv) if sv is not None for k in sv["countries"]}
+    for fn, cols in (("country-turns.tsv", ("country",)), ("theater-metrics.tsv", ("seat",)), ("commands.tsv", ("seat",)), ("cities.tsv", ("previous_seat", "new_seat")), ("merit-ledger.tsv", ("country",)), ("unit-lineage.tsv", ("country",))):
+        if (folder / fn).is_file():
+            exp_seats.update(s for r in records(folder / fn) for c in cols if (s := _safe_int(r.get(c), -1)) >= 0)
+    exp_seats.update(int(fid_em[fk]) for fk in ("exp_seat", "ledger_seat") if fid_em.get(fk) is not None and int(fid_em[fk]) >= 0)
+    if not exp_seats.issubset(obs_seats):
         return False
-    if seat not in obs_seats and (
-        (fid_em.get("exp_seat") is not None and int(seat) == int(fid_em["exp_seat"]))
-        or (fid_em.get("ledger_seat") is not None and int(seat) == int(fid_em["ledger_seat"]))
-        or (init_sv is not None and int(seat) in init_sv["countries"])
-    ):
-        return False
+    if init_p.is_file() and init_sv is None and final_sv is None and len(obs_seats) < 32:
+        try:
+            ih = init_p.read_bytes()[:8]
+        except OSError:
+            return False
+        if not ih or b"EW4CPPS\x00".startswith(ih):
+            return False
     return True
 
 
@@ -612,16 +613,9 @@ def _has_complete_terminal_country_snapshot(
     return bool(has_bound_final_save or has_bound_steps or has_obs_limit_reached or has_game_over)
 
 
-def _verified_endgame_player_won(
-    folder: Path,
-    final_snap_round: Optional[int],
-    win_transfers: Optional[int],
-    *,
-    _snap_verified: bool = False,
-) -> Optional[bool]:
-    if not _snap_verified and (folder / "rounds.tsv").is_file():
-        if not _has_complete_terminal_country_snapshot(folder):
-            return None
+def _verified_endgame_player_won(folder: Path, final_snap_round: Optional[int], win_transfers: Optional[int], *, _snap_verified: bool = False) -> Optional[bool]:
+    if not _snap_verified and (folder / "rounds.tsv").is_file() and not _has_complete_terminal_country_snapshot(folder):
+        return None
     endgame_path = folder / "endgame.json"
     if endgame_path.is_file():
         try:
@@ -641,6 +635,13 @@ def _verified_endgame_player_won(
                         ok = False
                 except (OSError, ValueError):
                     ok = False
+            elif (folder / "country-turns.tsv").is_file() and "observed_steps" in eg:
+                ct_max = _max_tsv_col(folder / "country-turns.tsv", "next_step")
+                if ct_max > 0 and eg["observed_steps"] != ct_max:
+                    ok = False
+            fin_sv = _decode_ew4save_summary(folder / "final.ew4save")
+            if fin_sv is not None and (fin_sv["player_won"] != bool(eg["player_won"]) or ("final_snapshot_round" in eg and eg["final_snapshot_round"] != fin_sv["round"])):
+                ok = False
             if ok:
                 return bool(eg["player_won"])
     if all((folder / fn).is_file() for fn in ("final.ew4save", "steps.txt", "timing.tsv", "rounds.tsv", "cities.tsv", "commands.tsv")):

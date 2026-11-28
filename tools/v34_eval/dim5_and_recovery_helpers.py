@@ -113,10 +113,21 @@ def _extract_campaign_record_round_aligned(
     defeated = (int(final.get("defeated") or 0) != 0) or (fin_c == 0 and fin_str == 0)
 
     won: Optional[bool] = None
-    endgame_path = folder / "endgame.json"
-    if endgame_path.is_file():
-        eg = json.loads(endgame_path.read_text(encoding="utf-8-sig"))
-        if eg.get("player_won") is not None:
+    vepw = getattr(we, "_verified_endgame_player_won", None)
+    if callable(vepw):
+        win_t_rec: Optional[int] = None
+        if (folder / "cities.tsv").is_file() and (folder / "timing.tsv").is_file():
+            t_pl = [int(r["round"]) for r in we.records(folder / "timing.tsv")]
+            if t_pl:
+                wf, wl = t_pl[-50:][0], t_pl[-50:][-1]
+                win_t_rec = sum(1 for r in we.records(folder / "cities.tsv") if wf <= int(r["round"]) <= wl)
+        won = vepw(folder, int(final["round"]), win_t_rec)
+    elif (folder / "endgame.json").is_file():
+        try:
+            eg = json.loads((folder / "endgame.json").read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            eg = None
+        if isinstance(eg, dict) and eg.get("player_won") is not None:
             won = bool(eg["player_won"])
 
     outcome_bonus = 1000.0 if won is True else (-500.0 if (won is False or defeated) else 0.0)

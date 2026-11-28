@@ -172,8 +172,6 @@ def _reconcile_experience_metrics_obj(
         has_hn_em = (obs_p / "honors.tsv").is_file()
         has_dp_em = (obs_p / "diplomacy-events.tsv").is_file()
         has_ln_em = (obs_p / "unit-lineage.tsv").is_file()
-        _eg_f, _eg_o, _eg_e = _read_json_checked(obs_p / "endgame.json")
-        has_eg_em = _eg_f and _eg_e is None and isinstance(_eg_o, dict) and _eg_o.get("player_won") is not None
         has_all_sources = (
             has_exp_em
             and has_r_em
@@ -203,6 +201,7 @@ def _reconcile_experience_metrics_obj(
                     em_globs["_verified_endgame_player_won"] = orig_vepw
             else:
                 return None, f"{label}: {_sanitize_str(str(exc))}"
+        has_eg_em = recomp.get("player_won") is not None
 
         tol_em = 1e-9 if is_unr_em else 2e-4
 
@@ -405,7 +404,7 @@ def _reconcile_experience_metrics_obj(
             if key_name == "lead_changes_per_30r":
                 return eff_r_em and eff_t_em
             if key_name == "player_won":
-                return eff_r_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None) and has_eg_em and eff_ci_em and eff_t_em
+                return eff_r_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None) and has_eg_em and eff_ci_em and eff_t_em and (obj.get("player_won") is not None)
             if key_name == "global_lead_changes_per_30r":
                 return eff_r_em and eff_t_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None)
             if key_name in ("eventual_winner_seat", "ludii_drama", "max_comeback_deficit"):
@@ -438,6 +437,10 @@ def _reconcile_experience_metrics_obj(
                 return eff_ln_em
             return has_all_sources and eff_t_em and eff_r_em and eff_cm_em and eff_tm_em and eff_ci_em
 
+        if not has_eg_em and eff_r_em and comp_disk["rounds"] and obj.get("player_won") is True and obj.get("eventual_winner_seat") == em_seat and recomp.get("eventual_winner_seat") != em_seat:
+            for wk_keep in ("eventual_winner_seat", "ludii_drama", "max_comeback_deficit"):
+                if wk_keep in obj:
+                    recomp[wk_keep] = obj[wk_keep]
         for k_em, v_reb in recomp.items():
             if k_em.startswith("_") or k_em in ("observation_dir", "precision_mode") or k_em not in obj:
                 continue

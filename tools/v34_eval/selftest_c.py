@@ -718,6 +718,44 @@ def run_selftest_part_c(
         assert r_w49_nat["gameplay_dimensions"][2]["gates"][0]["status"] == "PENDING"
         assert r_w49_frz["gameplay_dimensions"][2]["gates"][0]["status"] == "PENDING"
 
+    # W49-1 & W49-2: foreign endgame.json preserves frozen D3/D2 exports; early focal opening prefix with partial/missing initial.ew4save keeps swing/surge PENDING
+    w50_fc_root = neg_dir / "w50_foreign_cache"
+    w50_fc = we._make_synthetic_case(w50_fc_root / "00-1805-enhanced-enhanced", seat=0, seed=1805, n_rounds=30, comeback=True)
+    (w50_fc / "endgame.json").write_text(
+        json.dumps({"player_won": False, "last_played_round": 30, "final_snapshot_round": 31, "observed_steps": 600, "city_transfers": int((w50_fc / "cities.tsv").read_text(encoding="utf-8").count("\n") - 1)}),
+        encoding="utf-8",
+    )
+    with _unrounded_we(we):
+        w50_frz_single = we.experience_metrics(w50_fc, seat=0)
+        w50_frz_batch = we.run_batch_metrics({"experience_runs": [str(w50_fc)]})
+    assert w50_frz_single["player_won"] is False and w50_frz_single["ludii_drama"] > 0.05
+    w50_fs_p = neg_dir / "w50_frz_single.json"
+    w50_fb_p = neg_dir / "w50_frz_batch.json"
+    w50_fs_p.write_text(json.dumps(w50_frz_single), encoding="utf-8")
+    w50_fb_p.write_text(json.dumps(w50_frz_batch), encoding="utf-8")
+    (w50_fc / "endgame.json").write_text(
+        json.dumps({"player_won": False, "last_played_round": 29, "final_snapshot_round": 29, "observed_steps": 44551, "city_transfers": 111}),
+        encoding="utf-8",
+    )
+    for w50_rm_save in (False, True):
+        if w50_rm_save and (w50_fc / "final.ew4save").exists():
+            (w50_fc / "final.ew4save").unlink()
+        for w50_jp in (w50_fs_p, w50_fb_p):
+            r_w50_fc = evaluate_all(we, tension_path=w50_jp, tactical_path=w50_jp)
+            assert r_w50_fc["gameplay_dimensions"][2]["gates"][0]["status"] == "PASS", (w50_rm_save, r_w50_fc["gameplay_dimensions"][2])
+            assert r_w50_fc["gameplay_dimensions"][1]["gates"][0]["observed"] is not None, (w50_rm_save, r_w50_fc["gameplay_dimensions"][1])
+    w50_ef_root = neg_dir / "w50_early_focal"
+    w50_ef = we._make_synthetic_case(w50_ef_root / "00-1805-enhanced-enhanced", seat=0, seed=1805, n_rounds=10)
+    w50_ef_lines = (w50_ef / "rounds.tsv").read_bytes().splitlines(keepends=True)
+    (w50_ef / "rounds.tsv").write_bytes(b"".join(w50_ef_lines[:2]))
+    for w50_iv in (b"EW4CPPS\x00" + b"\x00" * 1016, None):
+        if w50_iv is not None:
+            (w50_ef / "initial.ew4save").write_bytes(w50_iv)
+        elif (w50_ef / "initial.ew4save").exists():
+            (w50_ef / "initial.ew4save").unlink()
+        r_w50_ef = evaluate_all(we, longgame_dir=w50_ef_root)
+        assert [g["status"] for g in r_w50_ef["gameplay_dimensions"][2]["gates"]] == ["PENDING", "PENDING", "PENDING"], r_w50_ef["gameplay_dimensions"][2]
+
 
 
 
