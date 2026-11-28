@@ -209,7 +209,7 @@ def eval_dim7_replayability(
                     on_disk_pairs = [(fp, _folder_campaign_identity_eval(we, fp)) for fp in c_paths if fp.is_dir()]
                     on_disk_fids = [fid for _, fid in on_disk_pairs]
                     eff_hint_seeds_ev: List[Optional[str]] = [
-                        str(fid["hint_seed"]).strip() if fid.get("hint_seed") is not None else None
+                        fid.get("cohort_seed", fid.get("hint_seed"))
                         for fid in on_disk_fids
                     ]
                     conflict_idx_ev: set[int] = {
@@ -224,7 +224,8 @@ def eval_dim7_replayability(
                                 p_idx = first_save_ev[sv_sha]
                                 if eff_hint_seeds_ev[idx] != eff_hint_seeds_ev[p_idx]:
                                     conflict_idx_ev.add(idx)
-                                eff_hint_seeds_ev[idx] = eff_hint_seeds_ev[p_idx]
+                                if eff_hint_seeds_ev[idx] is not None:
+                                    eff_hint_seeds_ev[idx] = eff_hint_seeds_ev[p_idx]
                             else:
                                 first_save_ev[sv_sha] = idx
                         r1_sig = fid.get("r1doc_sig")
@@ -233,7 +234,8 @@ def eval_dim7_replayability(
                                 p_idx = first_r1doc_ev[r1_sig]
                                 if eff_hint_seeds_ev[idx] != eff_hint_seeds_ev[p_idx]:
                                     conflict_idx_ev.add(idx)
-                                eff_hint_seeds_ev[idx] = eff_hint_seeds_ev[p_idx]
+                                if eff_hint_seeds_ev[idx] is not None:
+                                    eff_hint_seeds_ev[idx] = eff_hint_seeds_ev[p_idx]
                             else:
                                 first_r1doc_ev[r1_sig] = idx
                     obs_seeds = [s for s in eff_hint_seeds_ev if s is not None]
@@ -247,6 +249,8 @@ def eval_dim7_replayability(
                     ]
                     conflicting_exp_eval = [str(on_disk_pairs[idx][0]) for idx in sorted(conflict_idx_ev)]
                     rep_id_reasons: List[str] = []
+                    if len({f["scenario"] for f in on_disk_fids if f.get("scenario")}) > 1:
+                        rep_id_reasons.append("replayability cohort mixes scenarios")
                     if conflicting_exp_eval:
                         rep_id_reasons.append("conflicting campaign sidecar metadata across replayability case_dirs")
                     if missing_exp_eval:

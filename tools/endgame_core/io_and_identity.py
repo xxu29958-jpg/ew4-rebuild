@@ -4,6 +4,8 @@ from __future__ import annotations
 import builtins
 from collections import Counter
 import csv
+from functools import lru_cache
+from itertools import islice
 import hashlib
 import io
 import math
@@ -44,43 +46,25 @@ LEGACY_COARSE_KINDS: Tuple[str, ...] = ("move", "attack", "card", "trade", "refo
 LEGACY_COARSE_KIND_SET = set(LEGACY_COARSE_KINDS)
 
 COMMAND_KIND_NORMALIZE: Dict[str, str] = {
-    "1": "move",
-    "move": "move",
-    "3": "attack",
-    "attack": "attack",
-    "10": "steady_attack",
-    "steady_attack": "steady_attack",
-    "4": "card",
-    "card": "card",
-    "9": "commander",
-    "commander": "commander",
-    "11": "manufacture",
-    "manufacture": "manufacture",
-    "12": "dispatch",
-    "dispatch": "dispatch",
-    "13": "trade",
-    "trade": "trade",
-    "15": "reform",
-    "reform": "reform",
-    "17": "repair",
-    "repair": "repair",
+    "1": "move", "move": "move",
+    "3": "attack", "attack": "attack",
+    "10": "steady_attack", "steady_attack": "steady_attack",
+    "4": "card", "card": "card",
+    "9": "commander", "commander": "commander",
+    "11": "manufacture", "manufacture": "manufacture",
+    "12": "dispatch", "dispatch": "dispatch",
+    "13": "trade", "trade": "trade",
+    "15": "reform", "reform": "reform",
+    "17": "repair", "repair": "repair",
     "aid": "aid",
     "diplomacy": "diplomacy",
     "end": "end",
 }
 
 HIGH_LEVERAGE_KINDS = {
-    "attack",
-    "steady_attack",
-    "card",
-    "trade",
-    "reform",
-    "repair",
-    "dispatch",
-    "manufacture",
-    "commander",
-    "aid",
-    "diplomacy",
+    "attack", "steady_attack", "card", "commander",
+    "trade", "reform", "repair", "dispatch", "manufacture",
+    "aid", "diplomacy",
 }
 
 ADVERSE_CONTEXT_TOKENS = {
@@ -483,31 +467,30 @@ def _unmix64_splitmix(z: int) -> int:
     return z ^ (z >> 30) ^ (z >> 60)
 
 
+@lru_cache(maxsize=1024)
 def _recover_seed_from_rng(br: int, sr: int, b_round: int = 1) -> Optional[str]:
-    m64, salt = (1 << 64) - 1, 0x517CC1B727220A95
-    if (br >> 31) in (0, 0x1FFFFFFFF):
-        c0 = br & 0xFFFFFFFF
-        s0 = (mx0 if (mx0 := _mix64_splitmix((c0 ^ salt) & m64)) != 0 else salt)
-        if (((sr - s0) * 0xF1DE83E19937733D) & m64) < 512:
-            return str(c0)
-    cands, s = [], sr & m64
-    for _ in range(max(1024, min(65536, int(b_round) * 64))):
+    """Match the native two-stream recovery domain, including late checkpoints."""
+    mask, salt = (1 << 64) - 1, 0x517CC1B727220A95
+    s = sr
+    baby = None
+    for _ in range(65536):
         cand = _unmix64_splitmix(s) ^ salt
-        if (cand >> 32) == 0 and (mx if (mx := _mix64_splitmix((cand ^ salt) & m64)) != 0 else salt) == s:
-            cands.append(cand)
-        s = (s - 0x9E3779B97F4A7C15) & m64
-    if not cands:
-        return None
-    cur, baby = (br * 214012 + 2531011) & m64, set()
-    for _ in range(1024):
-        baby.add(cur)
-        cur = (cur * 0x33532B79B9B33155) & m64
-    for cand in cands:
-        g = (((cand if cand < 0x80000000 else ((0xFFFFFFFF00000000 | cand) & m64)) * 214012) + 2531011) & m64
-        for _ in range(1024):
-            if g in baby:
+        if cand <= 0xFFFFFFFF and (_mix64_splitmix(cand ^ salt) or salt) == s:
+            initial = cand if cand < 0x80000000 else (0xFFFFFFFF00000000 | cand)
+            if initial == br:
                 return str(cand)
-            g = (g * 0xB6D0475C1673D001) & m64
+            if baby is None:
+                baby = set()
+                cur = (br * 214012 + 2531011) & mask
+                for _ in range(1024):
+                    baby.add(cur)
+                    cur = (cur * 0x33532B79B9B33155) & mask
+            g = (initial * 214012 + 2531011) & mask
+            for _ in range(1024):
+                if g in baby:
+                    return str(cand)
+                g = (g * 0xB6D0475C1673D001) & mask
+        s = (s - 0x9E3779B97F4A7C15) & mask
     return None
 
 
@@ -531,12 +514,45 @@ def _recover_seed_from_initial_save(save_path: Path) -> Optional[str]:
     return None
 
 
+_RECORDING_FIELDS = ("focal_seat", "campaign_seed", "advisor_seed", "recorded_scenario")
+
+
+def _recording_identity(folder: Path):
+    identity, marked = None, False
+    for name in ("rounds.tsv", "country-turns.tsv", "commands.tsv"):
+        path = folder / name
+        if not path.is_file() or "focal_seat" not in _tsv_fieldnames(path):
+            continue
+        marked = True
+        for row in records(path):
+            entry = tuple(row.get(field) for field in _RECORDING_FIELDS)
+            if None in entry:  # An interrupted row carries no complete identity.
+                continue
+            seat, seed, advisor, scenario = entry
+            if not (_uint32(seat) and (seed == "" or _uint32(seed)) and _uint32(advisor) and scenario):
+                return None, marked, f"Invalid recording identity in {path}"
+            if identity is not None and entry != identity:
+                return None, marked, f"Conflicting recording identity in {path}"
+            identity = entry
+    return identity, marked, None
+
+
+def _uint32(value: str) -> bool:
+    return bool(re.fullmatch(r"0|[1-9][0-9]{0,9}", value)) and int(value) <= 0xFFFFFFFF
+
+
 def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
     from .combat_and_endgame import _decode_ew4save_summary
     init_sv, fin_sv = _decode_ew4save_summary(folder / "initial.ew4save"), _decode_ew4save_summary(folder / "final.ew4save")
-    init_seed = _recover_seed_from_rng(init_sv["battle_rng"], init_sv["strategy_rng"], init_sv["round"]) if (init_sv is not None and init_sv.get("strategy_rng") is not None) else _recover_seed_from_initial_save(folder / "initial.ew4save")
-    fin_seed = _recover_seed_from_rng(fin_sv["battle_rng"], fin_sv["strategy_rng"], fin_sv["round"]) if (fin_sv is not None and fin_sv.get("strategy_rng") is not None) else None
-    save_seed = init_seed if init_seed is not None else fin_seed
+    def recovered(save):
+        if save and save["strategy_rng"] is not None:
+            return _recover_seed_from_rng(save["battle_rng"], save["strategy_rng"], save["round"])
+        return None
+    init_seed, fin_seed = recovered(init_sv), recovered(fin_sv)
+    verified_seed = init_seed if init_sv else fin_seed
+    save_seed = verified_seed
+    if not init_sv and not fin_sv:
+        save_seed = _recover_seed_from_initial_save(folder / "initial.ew4save")
     init_seat = init_sv.get("human_seat") if init_sv is not None else None
     fin_seat = fin_sv.get("human_seat") if fin_sv is not None else None
     tm_seat: Optional[int] = None
@@ -563,28 +579,66 @@ def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
             nd_seats = sorted({s for r in c_rows if (s := _safe_int(r.get("seat"), -1)) >= 0 and (k := str(r.get("kind", "")).strip()) and k.isascii() and k.replace("_", "").isalpha()})
             if len(nd_seats) == 1:
                 cmd_seat = nd_seats[0]
-    w_pairs = [(lbl, sv) for lbl, sv in (("initial.ew4save", init_seat), ("final.ew4save", fin_seat), ("theater-metrics", tm_seat), ("commands", cmd_seat)) if sv is not None]
-    witness_conflict: Optional[str] = None
-    if len({sv for _, sv in w_pairs}) > 1:
-        witness_conflict = f"{w_pairs[0][0]} focal seat {w_pairs[0][1]} != {next(l for l, v in w_pairs if v != w_pairs[0][1])} focal seat {next(v for _, v in w_pairs if v != w_pairs[0][1])} in {folder}"
-    if witness_conflict is None and init_seed is not None and fin_seed is not None and init_seed != fin_seed:
-        witness_conflict = f"initial.ew4save seed {init_seed} != final.ew4save seed {fin_seed} in {folder}"
-    init_scen = init_sv.get("world_scenario") if init_sv is not None else None
-    fin_scen = fin_sv.get("world_scenario") if fin_sv is not None else None
-    if witness_conflict is None and init_scen is not None and fin_scen is not None and init_scen != fin_scen:
-        witness_conflict = f"initial.ew4save scenario {init_scen} != final.ew4save scenario {fin_scen} in {folder}"
-    ct_seat: Optional[int] = None
-    if not w_pairs and (folder / "country-turns.tsv").is_file():
-        ct_r1 = sorted({c for r_ct in records(folder / "country-turns.tsv") if r_ct.get("next_step") not in (None, "") and _safe_int(r_ct.get("round"), 0) == 1 and _safe_int(r_ct.get("first_step"), -1) == 0 and (c := _safe_int(r_ct.get("country"), -1)) >= 0})
-        if len(ct_r1) == 1:
-            ct_seat = ct_r1[0]
-    ledger_seat = w_pairs[0][1] if w_pairs else ct_seat
+    recorded, marked, conflict = _recording_identity(folder)
+    w_pairs = [(name, seat) for name, seat in (("initial.ew4save", init_seat), ("final.ew4save", fin_seat),
+               ("theater-metrics", tm_seat), ("commands", cmd_seat)) if seat is not None]
+    if recorded:
+        w_pairs.append(("recording", int(recorded[0])))
+    ledger_seat = w_pairs[0][1] if w_pairs else None
+    for name, seat in w_pairs:
+        if seat != ledger_seat:
+            conflict = f"{name} focal seat {seat} != {w_pairs[0][0]} focal seat {ledger_seat} in {folder}"
+    if init_seed is not None and fin_seed is not None and init_seed != fin_seed:
+        conflict = f"initial.ew4save seed {init_seed} != final.ew4save seed {fin_seed} in {folder}"
+    init_scen = init_sv.get("world_scenario") if init_sv else None
+    fin_scen = fin_sv.get("world_scenario") if fin_sv else None
+    if init_scen and fin_scen and init_scen != fin_scen:
+        conflict = f"initial.ew4save scenario {init_scen} != final.ew4save scenario {fin_scen} in {folder}"
+    decoded_world = bool(init_scen or fin_scen)
+    if recorded and decoded_world:
+        if (save_seed is not None and recorded[1] != save_seed) or recorded[3] != (init_scen or fin_scen):
+            conflict = f"Recording identity disagrees with checkpoint in {folder}"
+        if init_scen and init_sv.get("strategy_rng") is not None and init_seed is None and recorded[1]:
+            conflict = f"Recording claims an unrecoverable checkpoint seed in {folder}"
+    ct_path = folder / "country-turns.tsv"
+    turn = next(records(ct_path), {}) if ct_path.is_file() else {}
+    if not w_pairs and turn.get("next_step"):
+        # The old cursor increases from the chosen country; wrapping to zero increments the round.
+        if turn.get("round") == "1" and turn.get("country") == "0" and turn.get("first_step") == "0":
+            ledger_seat = 0
+        else:
+            conflict = f"First acting country {turn.get('country')} cannot identify the focal seat in {folder}"
+    if marked and not recorded and ledger_seat is None:
+        conflict = f"Incomplete recording identity in {folder}"
+    round_path = folder / "rounds.tsv"
+    if ledger_seat is None and not turn and round_path.is_file():
+        # A transferred pre-W56 snapshot can show that play has already progressed.
+        opening = list(islice(records(round_path), 32))
+        # The recorder's per-observation creation counter starts at zero, even on resume.
+        initial = [r for r in opening if r["round"] == opening[0]["round"] and r.get("units_created") == "0"]
+        active = ("issued", "depot_stock", "manufacturing", "in_transit", "kills")
+        if initial and (initial[0]["round"] != "1" or any(_safe_int(r.get(k)) > 0 for r in initial for k in active)):
+            conflict = f"Continued snapshot has no focal seat witness in {folder}"
     sv_any = init_sv if init_sv is not None else fin_sv
-    return {"save_seed": save_seed, "save_seat": (fin_seat if fin_seat is not None else init_seat), "save_scenario": (fin_scen if fin_scen is not None else init_scen), "save_ver": (sv_any.get("ver") if sv_any is not None else None), "save_domination": (sv_any.get("domination") if sv_any is not None else None), "save_content": (sv_any.get("content_id") if sv_any is not None else None), "init_round": (init_sv.get("round") if init_sv is not None else None), "tm_seat": tm_seat, "cmd_seat": cmd_seat, "ledger_seat": ledger_seat, "r1doc_sig": r1doc_sig, "witness_conflict": witness_conflict}
+    return {
+        "save_seed": save_seed, "save_seat": fin_seat if fin_seat is not None else init_seat,
+        "save_scenario": fin_scen or init_scen, "save_ver": sv_any.get("ver") if sv_any else None,
+        "save_domination": sv_any.get("domination") if sv_any else None,
+        "save_content": sv_any.get("content_id") if sv_any else None,
+        "init_round": init_sv.get("round") if init_sv else None,
+        "tm_seat": tm_seat, "cmd_seat": cmd_seat, "ledger_seat": ledger_seat,
+        "r1doc_sig": r1doc_sig, "witness_conflict": conflict, "recorded": recorded,
+        "marked": marked, "decoded_world": decoded_world, "verified_seed": verified_seed,
+        "turn_round": _safe_int(turn.get("round")),
+    }
 
 
-def _infer_folder_seed_and_seat(folder: Path) -> Tuple[Optional[str], Optional[int]]:
-    wit = _authoritative_folder_witnesses(folder)
+def _infer_folder_seed_and_seat(folder: Path, wit=None) -> Tuple[Optional[str], Optional[int]]:
+    if wit is None:
+        wit = _authoritative_folder_witnesses(folder)
+    if wit["decoded_world"] or wit["marked"]:
+        recorded = wit["recorded"]
+        return wit["verified_seed"] or (recorded[1] if recorded else None) or None, wit["ledger_seat"]
     hint_seed = wit["save_seed"]
     if hint_seed is None:
         m_s = re.search(
@@ -606,45 +660,63 @@ def _infer_folder_seed_and_seat(folder: Path) -> Tuple[Optional[str], Optional[i
 
 def _folder_campaign_identity(folder: Path) -> Dict[str, Any]:
     out_id: Dict[str, Any] = {}
-    exp_path = folder / "experiment.tsv"
-    exp_scenario: Optional[str] = None
-    exp_dom: Optional[int] = None
-    exp_content: Optional[str] = None
-    has_adv_col = False
-    if exp_path.is_file():
-        exp_rows = list(records(exp_path))
-        if exp_rows:
-            r0 = exp_rows[0]
-            has_adv_col = "advisor_seed" in r0
-            exp_scenario = str(r0["scenario"]).strip() if r0.get("scenario") not in (None, "") else None
-            exp_dom = _safe_int(r0["domination"], -1) if r0.get("domination") not in (None, "") else None
-            exp_content = str(r0["content"]).strip() if r0.get("content") not in (None, "") else None
-            if r0.get("seed") not in (None, ""):
-                out_id["exp_seed"] = str(r0["seed"]).strip()
-            if r0.get("advisor_seed") not in (None, ""):
-                out_id["exp_advisor_seed"] = str(r0["advisor_seed"]).strip()
-            if r0.get("seat") not in (None, ""):
-                out_id["exp_seat"] = _safe_int(r0["seat"], 0)
+    path = folder / "experiment.tsv"
+    rows = list(records(path)) if path.is_file() else []
+    row = rows[0] if rows else {}
     wit = _authoritative_folder_witnesses(folder)
-    hint_seed_fb, hint_seat_fb = _infer_folder_seed_and_seat(folder)
+    rec = wit["recorded"]
+    conflict_reasons = [wit["witness_conflict"]] if wit["witness_conflict"] else []
+    headers = _tsv_fieldnames(path) if rows else ()
+    if len(rows) > 1 or len(headers) != len(set(headers)) or None in row:
+        conflict_reasons.append(f"Ambiguous experiment identity in {path}")
+    has_adv_col = "advisor_seed" in row
+    exp_scenario, exp_content = row.get("scenario"), row.get("content")
+    exp_dom = _safe_int(row["domination"], -1) if row.get("domination") else None
+    exp_seed, exp_seat = row.get("seed") or None, None
+    if exp_seed is not None:
+        out_id["exp_seed"] = exp_seed
+    if row.get("seat") not in ("", None):
+        if _uint32(row["seat"]):
+            exp_seat = out_id["exp_seat"] = int(row["seat"])
+        else:
+            conflict_reasons.append(f"Invalid experiment seat in {path}")
+    if has_adv_col:
+        if not _uint32(row.get("advisor_seed") or "") or (exp_seed and not _uint32(exp_seed)):
+            conflict_reasons.append(f"Invalid experiment seed in {path}")
+        elif rec and row["advisor_seed"] == rec[2]:
+            out_id["exp_advisor_seed"] = rec[2]
+        if wit["ledger_seat"] is None:
+            conflict_reasons.append(f"Missing focal seat witness in {folder}")
+    if rec and row and tuple(row.get(k) for k in ("seat", "seed", "advisor_seed", "scenario")) != rec:
+        conflict_reasons.append(f"experiment.tsv disagrees with recorded focal seat {rec[0]}, seeds or scenario in {folder}")
+    if (wit["marked"] or has_adv_col) and exp_scenario and not rec and not wit["save_scenario"]:
+        conflict_reasons.append(f"Missing scenario witness in {folder}")
+    hint_seed_fb, hint_seat_fb = _infer_folder_seed_and_seat(folder, wit)
     out_id.update(save_seed=wit["save_seed"], ledger_seat=wit["ledger_seat"], r1doc_sig=wit["r1doc_sig"])
-    conflict_reasons: List[str] = [str(wit["witness_conflict"])] if wit["witness_conflict"] else []
-    exp_seed, exp_seat = out_id.get("exp_seed"), out_id.get("exp_seat")
     if exp_scenario is not None and wit["save_scenario"] is not None and exp_scenario != wit["save_scenario"]:
-        is_leg = not has_adv_col and wit.get("save_ver") == 26 and wit["init_round"] is not None and int(wit["init_round"]) > 1 and exp_scenario == "world1805-v3.btl" and wit["save_scenario"] == "world1805-theater.btl" and (exp_dom is None or wit.get("save_domination") is None or exp_dom == wit["save_domination"]) and (not exp_content or not wit.get("save_content") or exp_content == wit["save_content"])
+        is_leg = (not has_adv_col and wit["save_ver"] == 26 and (wit["init_round"] or 0) > 1
+                  and exp_scenario == "world1805-v3.btl" and wit["save_scenario"] == "world1805-theater.btl"
+                  and exp_dom == wit["save_domination"] and exp_content == wit["save_content"])
         if not is_leg:
             conflict_reasons.append(f"experiment.tsv scenario {exp_scenario} != checkpoint scenario {wit['save_scenario']} in {folder}")
     if exp_seed is not None and wit["save_seed"] is not None and str(exp_seed) != str(wit["save_seed"]):
         conflict_reasons.append(f"experiment.tsv seed {exp_seed} != initial.ew4save seed {wit['save_seed']} in {folder}")
     if exp_seat is not None and wit["ledger_seat"] is not None and int(exp_seat) != int(wit["ledger_seat"]):
         conflict_reasons.append(f"experiment.tsv seat {exp_seat} != telemetry focal seat {wit['ledger_seat']} in {folder}")
+    known_seed = wit["verified_seed"] or (rec[1] if rec else None) or None
+    unbound_seed = known_seed is None and (wit["decoded_world"] or wit["marked"] or has_adv_col or wit["turn_round"] > 1)
+    if unbound_seed and exp_seed and (wit["decoded_world"] or rec):
+        conflict_reasons.append(f"experiment.tsv claims an unrecoverable campaign seed in {folder}")
+    if unbound_seed:
+        out_id.pop("exp_seed", None)
     if conflict_reasons:
         out_id["sidecar_conflict"] = "; ".join(conflict_reasons)
-        out_id["hint_seed"] = wit["save_seed"] if wit["save_seed"] is not None else (wit["r1doc_sig"] if wit["r1doc_sig"] is not None else hint_seed_fb)
-        out_id["hint_seat"] = wit["ledger_seat"] if wit["ledger_seat"] is not None else hint_seat_fb
-    else:
-        out_id["hint_seed"] = exp_seed if exp_seed is not None else hint_seed_fb
-        out_id["hint_seat"] = exp_seat if exp_seat is not None else hint_seat_fb
+    evidence_seed = known_seed or wit["save_seed"] or wit["r1doc_sig"] or hint_seed_fb
+    out_id["hint_seed"] = None if unbound_seed else (evidence_seed if conflict_reasons else exp_seed or evidence_seed)
+    out_id["hint_seat"] = wit["ledger_seat"] if wit["ledger_seat"] is not None else (exp_seat if exp_seat is not None else hint_seat_fb)
+    out_id["cohort_seed"] = out_id["hint_seed"]
+    out_id["seed_unknown"] = unbound_seed and (wit["decoded_world"] or rec is not None)
+    out_id["scenario"] = wit["save_scenario"] or (rec[3] if rec else exp_scenario)
     init_save = folder / "initial.ew4save"
     if init_save.is_file():
         out_id["initial_save_sha256"] = hashlib.sha256(init_save.read_bytes()).hexdigest()
@@ -693,7 +765,13 @@ def _norm_tsv_bytes(p: Path) -> bytes:
     b = p.read_bytes()
     if b.startswith(b"\xef\xbb\xbf"):
         b = b[3:]
-    return b.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    b = b.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    header = b[:b.find(b"\n")]
+    if header.endswith(("\t" + "\t".join(_RECORDING_FIELDS)).encode()):
+        # Compare gameplay columns across recorder generations, including a torn last row.
+        count = header.count(b"\t") + 1 - len(_RECORDING_FIELDS)
+        return b"\n".join(b"\t".join(line.split(b"\t", count)[:count]) for line in b.split(b"\n"))
+    return b
 
 
 def _has_tsv_data_bytes(norm_b: bytes) -> bool:
@@ -743,69 +821,5 @@ def _tsv_is_same_or_prefix(p1: Path, p2: Path, *, allow_prefix: bool = False) ->
 
 
 def _same_campaign_observation(d1: Path, d2: Path) -> bool:
-    if os.path.normcase(os.path.abspath(str(d1))) == os.path.normcase(os.path.abspath(str(d2))):
-        return True
-    if not (d1.is_dir() and d2.is_dir()):
-        return False
-    f1_fin = d1 / "final.ew4save"
-    f2_fin = d2 / "final.ew4save"
-    is_synth_1 = f1_fin.is_file() and f1_fin.stat().st_size == 8 and f1_fin.read_bytes() == b"EW4SYNTH"
-    is_synth_2 = f2_fin.is_file() and f2_fin.stat().st_size == 8 and f2_fin.read_bytes() == b"EW4SYNTH"
-    r1_exp = list(records(d1 / "experiment.tsv")) if (d1 / "experiment.tsv").is_file() else []
-    r2_exp = list(records(d2 / "experiment.tsv")) if (d2 / "experiment.tsv").is_file() else []
-    if is_synth_1 and is_synth_2 and r1_exp and r2_exp:
-        if (r1_exp[0].get("seed"), r1_exp[0].get("tuning")) != (r2_exp[0].get("seed"), r2_exp[0].get("tuning")):
-            return False
-    cfg_keys = ("scenario", "seat", "seed", "advisor_seed", "player_policy", "enemy_policy", "domination", "steady", "tuning")
-    exp_same_cfg = (
-        not (r1_exp and r2_exp)
-        or tuple(r1_exp[0].get(k, "") for k in cfg_keys) == tuple(r2_exp[0].get(k, "") for k in cfg_keys)
-    )
-    if not (r1_exp and r2_exp):
-        f1_init = d1 / "initial.ew4save"
-        f2_init = d2 / "initial.ew4save"
-        if f1_init.is_file() and f2_init.is_file():
-            if hashlib.sha256(f1_init.read_bytes()).hexdigest() != hashlib.sha256(f2_init.read_bytes()).hexdigest():
-                exp_same_cfg = False
-    has_non_synth_fin = f1_fin.is_file() and f2_fin.is_file() and not (is_synth_1 and is_synth_2)
-    fin_rel = "EMPTY"
-    if has_non_synth_fin:
-        b1_fin = f1_fin.read_bytes()
-        b2_fin = f2_fin.read_bytes()
-        if b1_fin and b2_fin:
-            if b1_fin == b2_fin:
-                fin_rel = "EQUAL"
-            elif exp_same_cfg and (b1_fin.startswith(b2_fin) or b2_fin.startswith(b1_fin)):
-                fin_rel = "PREFIX"
-            else:
-                return False
-    prim_rels: Dict[str, str] = {}
-    for fn in ("commands.tsv", "rounds.tsv"):
-        p1, p2 = d1 / fn, d2 / fn
-        if p1.is_file() and p2.is_file():
-            rel = _tsv_relation(p1, p2)
-            prim_rels[fn] = rel
-            if rel == "DISAGREE":
-                return False
-    aux_rels: Dict[str, str] = {}
-    for fn in ("theater-metrics.tsv", "cities.tsv", "merit-ledger.tsv", "unit-lineage.tsv", "honors.tsv", "diplomacy-events.tsv"):
-        p1, p2 = d1 / fn, d2 / fn
-        if p1.is_file() and p2.is_file():
-            rel = _tsv_relation(p1, p2)
-            aux_rels[fn] = rel
-            if rel == "DISAGREE":
-                return False
-    if fin_rel == "EQUAL" or "EQUAL" in prim_rels.values():
-        return True
-    if is_synth_1 and is_synth_2:
-        if "PREFIX" in prim_rels.values() and exp_same_cfg:
-            return True
-        if not (d1 / "commands.tsv").is_file() or not (d2 / "commands.tsv").is_file():
-            return exp_same_cfg
-        return False
-    if exp_same_cfg:
-        if fin_rel == "PREFIX" or "PREFIX" in prim_rels.values():
-            return True
-        if any(rel in ("EQUAL", "PREFIX") for rel in aux_rels.values()):
-            return True
-    return False
+    from .cohorts_agency_batch import _same_campaign_observation as compare
+    return compare(d1, d2)

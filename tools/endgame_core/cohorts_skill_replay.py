@@ -277,9 +277,7 @@ def compute_replayability_metrics(
     fids = [_folder_campaign_identity(d) for d in dirs]
     exp_seeds = [fid.get("exp_seed") for fid in fids]
     exp_seats = [fid.get("exp_seat") for fid in fids]
-    eff_hint_seeds: List[Optional[str]] = [
-        str(fid["hint_seed"]).strip() if fid.get("hint_seed") is not None else None for fid in fids
-    ]
+    eff_hint_seeds = [fid["cohort_seed"] for fid in fids]
     conflicting_idx: set[int] = {
         idx for idx, fid in enumerate(fids) if fid.get("sidecar_conflict")
     }
@@ -292,7 +290,8 @@ def compute_replayability_metrics(
                 p_idx = first_by_save_sha[sv_sha]
                 if eff_hint_seeds[idx] != eff_hint_seeds[p_idx]:
                     conflicting_idx.add(idx)
-                eff_hint_seeds[idx] = eff_hint_seeds[p_idx]
+                if eff_hint_seeds[idx] is not None:
+                    eff_hint_seeds[idx] = eff_hint_seeds[p_idx]
             else:
                 first_by_save_sha[sv_sha] = idx
         r1_sig = fid.get("r1doc_sig")
@@ -301,7 +300,8 @@ def compute_replayability_metrics(
                 p_idx = first_by_r1doc[r1_sig]
                 if eff_hint_seeds[idx] != eff_hint_seeds[p_idx]:
                     conflicting_idx.add(idx)
-                eff_hint_seeds[idx] = eff_hint_seeds[p_idx]
+                if eff_hint_seeds[idx] is not None:
+                    eff_hint_seeds[idx] = eff_hint_seeds[p_idx]
             else:
                 first_by_r1doc[r1_sig] = idx
     obs_seeds = [s for s in eff_hint_seeds if s is not None]
@@ -314,6 +314,8 @@ def compute_replayability_metrics(
     ]
     conflicting_exp_dirs = [str(dirs[idx]) for idx in sorted(conflicting_idx)]
     cohort_reasons: List[str] = []
+    if len({fid["scenario"] for fid in fids if fid["scenario"]}) > 1:
+        cohort_reasons.append("replayability cohort mixes scenarios")
     if conflicting_exp_dirs:
         cohort_reasons.append("conflicting campaign sidecar metadata across replayability cohort")
     if missing_exp_dirs:

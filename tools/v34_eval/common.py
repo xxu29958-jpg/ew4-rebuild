@@ -528,6 +528,8 @@ def _case_bool_flag(val: Any) -> Optional[bool]:
 def _folder_campaign_identity_eval(we, folder: Path) -> Dict[str, Any]:
     if hasattr(we, "_folder_campaign_identity"):
         out_id = dict(we._folder_campaign_identity(folder))
+        if "cohort_seed" in out_id:
+            return out_id
         exp_path = folder / "experiment.tsv"
         if exp_path.is_file():
             exp_rows = list(we.records(exp_path))
@@ -619,7 +621,12 @@ def _norm_tsv_bytes_eval(p: Path) -> bytes:
     b = p.read_bytes()
     if b.startswith(b"\xef\xbb\xbf"):
         b = b[3:]
-    return b.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    b = b.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    header = b[:b.find(b"\n")]
+    if header.endswith(b"\tfocal_seat\tcampaign_seed\tadvisor_seed\trecorded_scenario"):
+        count = header.count(b"\t") - 3  # Exclude the four recording identity fields.
+        return b"\n".join(b"\t".join(line.split(b"\t", count)[:count]) for line in b.split(b"\n"))
+    return b
 
 
 def _has_tsv_data_bytes_eval(norm_b: bytes) -> bool:
@@ -674,7 +681,7 @@ def _same_campaign_observation_eval(we, d1: Path, d2: Path) -> bool:
     if is_synth_1 and is_synth_2 and r1_exp and r2_exp:
         if (r1_exp[0].get("seed"), r1_exp[0].get("tuning")) != (r2_exp[0].get("seed"), r2_exp[0].get("tuning")):
             return False
-    cfg_keys = ("scenario", "seat", "seed", "advisor_seed", "player_policy", "enemy_policy", "domination", "steady", "tuning")
+    cfg_keys = ("scenario", "seat", "seed", "player_policy", "enemy_policy", "domination", "steady", "tuning")
     exp_same_cfg = (
         not (r1_exp and r2_exp)
         or tuple(r1_exp[0].get(k, "") for k in cfg_keys) == tuple(r2_exp[0].get(k, "") for k in cfg_keys)
@@ -752,15 +759,16 @@ def _load_or_compute_runs(
                 return [], f"requested seat {seat_override} conflicts with telemetry focal seat {fid['ledger_seat']}"
     if len(dirs) >= 2:
         if any(
-            (fid.get("exp_seed") is None and (require_replayability_cohort or fid.get("exp_advisor_seed") is None))
+            (fid.get("exp_seed") is None and (require_replayability_cohort or not fid.get("seed_unknown", fid.get("exp_advisor_seed") is not None)))
             or (fid.get("exp_seat") is None and (require_replayability_cohort or seat_override is None))
             for fid in fids_coh
         ):
             return [], None
-        coh_seeds = [str(fid["hint_seed"]).strip() for fid in fids_coh if fid.get("hint_seed") is not None]
         coh_seats = [int(fid["hint_seat"]) for fid in fids_coh if fid.get("hint_seat") is not None]
         if require_replayability_cohort:
-            if len(set(coh_seeds)) < len(dirs) or len(set(coh_seats)) != 1:
+            cohort_seeds = {fid.get("cohort_seed", fid.get("hint_seed")) for fid in fids_coh}
+            scenarios = {fid["scenario"] for fid in fids_coh if fid.get("scenario")}
+            if None in cohort_seeds or len(cohort_seeds) != len(dirs) or len(set(coh_seats)) != 1 or len(scenarios) > 1:
                 return [], None
             if seat_override is not None and coh_seats[0] != int(seat_override):
                 return [], f"requested seat {seat_override} conflicts with campaign seat {coh_seats[0]}"
@@ -782,16 +790,15 @@ def _load_or_compute_runs(
                 int(seat_override) if seat_override is not None else int(fid["hint_seat"])
                 for fid in fids_coh
             ]
-            first_lg_save_id: Dict[str, Tuple[int, str]] = {}
-            first_lg_r1_seed: Dict[Tuple[int, str], str] = {}
+            first_lg_save_id: Dict[str, Tuple[int, Optional[str]]] = {}
+            first_lg_r1_seed: Dict[Tuple[int, str], Optional[str]] = {}
             for idx_lg, fid in enumerate(fids_coh):
                 eff_st = eff_lg_seats[idx_lg]
-                seed_s = str(fid["hint_seed"]).strip() if fid.get("hint_seed") is not None else f"adv:{fid.get('exp_advisor_seed', '')}"
+                seed_s = fid.get("hint_seed")
                 sv_s = fid.get("initial_save_sha256")
                 if isinstance(sv_s, str) and sv_s:
                     if sv_s in first_lg_save_id and first_lg_save_id[sv_s] != (eff_st, seed_s):
-                        if fid.get("save_seed") is not None or fid.get("exp_advisor_seed") is None:
-                            return [], "conflicting experiment.tsv identity across shared initial.ew4save"
+                        return [], "conflicting experiment.tsv identity across shared initial.ew4save"
                     first_lg_save_id[sv_s] = (eff_st, seed_s)
                 else:
                     r1_s = fid.get("r1doc_sig")

@@ -618,10 +618,16 @@ inline CommandTelemetry classify_command_telemetry(const rules::CombatSnapshot& 
 class DuelRecord {
 public:
     using Clock = std::chrono::steady_clock;
+    // These are constants of this recording, including when the first acting country is an AI.
+    static constexpr std::string_view identity_columns =
+        "\tfocal_seat\tcampaign_seed\tadvisor_seed\trecorded_scenario";
     DuelRecord(const std::filesystem::path& directory, const std::string& scenario, int seat,
                std::optional<unsigned> seed, unsigned advisor_seed, const std::string& home, const std::string& away, bool domination,
                bool steady, int limit, const std::string& content,
-               const std::string& tuning, const std::string& changes) : directory_(directory), seat_(seat) {
+               const std::string& tuning, const std::string& changes)
+        : directory_(directory), seat_(seat),
+          identity_("\t" + std::to_string(seat) + "\t" + (seed ? std::to_string(*seed) : "") +
+                    "\t" + std::to_string(advisor_seed) + "\t" + scenario) {
         if (!std::filesystem::create_directory(directory))
             throw std::runtime_error("Experiment output must be a new directory");
         open(rows_, "rounds.tsv");
@@ -632,7 +638,7 @@ public:
         cities_ << "round\ttile\tprevious_seat\tnew_seat\theld_since\tstep\n";
         open(timing_, "timing.tsv");
         open(country_time_, "country-turns.tsv");
-        country_time_ << "round\tcountry\tfirst_step\tnext_step\telapsed_us\n";
+        country_time_ << "round\tcountry\tfirst_step\tnext_step\telapsed_us" << identity_columns << '\n';
         open(theater_, "theater-metrics.tsv");
         theater_ << "round\tseat\tcountry\tdoctrine\tdirective_count\tassigned_reserves\tsupport_sector"
                  << "\tsupport_money\tsupport_industry\tisolated_units\tdisrupted_cities\thonors_count"
@@ -650,8 +656,8 @@ public:
             parameters << changes;
         }
         rows_ << "round\tseat\tcountry\tgold\tindustry\tfood\ttiles\tcities\tports\tunits\tships"
-                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\tunits_created\tunits_removed\tdefeated\treserve_city\treserve_unit\treserve_tile\texpedition_transport\ttransport_tile\texpedition_ship\tship_tile\n";
-        commands_ << "step\tround\tseat\tkind\tsource\ttarget\tcard\toffer\tdelegated\tsector\tunit_cat\ttactical_class\tcontext_flags\n";
+                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\tunits_created\tunits_removed\tdefeated\treserve_city\treserve_unit\treserve_tile\texpedition_transport\ttransport_tile\texpedition_ship\tship_tile" << identity_columns << '\n';
+        commands_ << "step\tround\tseat\tkind\tsource\ttarget\tcard\toffer\tdelegated\tsector\tunit_cat\ttactical_class\tcontext_flags" << identity_columns << '\n';
         timing_ << "round\tplanning_ticks\tplanning_p95_us\tsettlements\tsettle_p95_us\telapsed_ms\n";
     }
     void command(int step, int round, int seat, const std::string& kind, int source, int target, int card, int offer,
@@ -659,7 +665,7 @@ public:
         commands_ << step << '\t' << round << '\t' << seat << '\t' << kind << '\t' << source << '\t'
                   << target << '\t' << card << '\t' << offer << '\t'
                   << tele.delegated << '\t' << tele.sector << '\t' << tele.unit_cat << '\t'
-                  << tele.tactical_class << '\t' << tele.context_flags << '\n';
+                  << tele.tactical_class << '\t' << tele.context_flags << identity_ << '\n';
     }
     void country_boundary(int round, int country, int step) {
         if (round==timed_round_ && country==timed_country_) return;
@@ -667,7 +673,7 @@ public:
         if (timed_country_>=0) {
             country_time_ << timed_round_ << '\t' << timed_country_ << '\t' << first_step_ << '\t'
                           << step << '\t' << std::chrono::duration_cast<std::chrono::microseconds>(now-country_start_).count()
-                          << '\n';
+                          << identity_ << '\n';
         }
         timed_round_=round;
         timed_country_=country;
@@ -815,7 +821,7 @@ public:
                   << '\t' << equipped << '\t' << created << '\t' << removed
                   << '\t' << rules::country_is_defeated(p,id) << '\t' << order.reserve_city << '\t'
                   << order.reserve_unit << '\t' << reserve_tile << '\t' << order.expedition_transport
-                  << '\t' << transport_tile << '\t' << order.expedition_ship << '\t' << ship_tile << '\n';
+                  << '\t' << transport_tile << '\t' << order.expedition_ship << '\t' << ship_tile << identity_ << '\n';
             int assigned_reserves = 0;
             int adv_directives = 0;
             int def_directives = 0;
@@ -997,6 +1003,7 @@ private:
     int timed_round_=-1, timed_country_=-1, first_step_=0;
     Clock::time_point country_start_;
     int seat_;
+    std::string identity_;
     std::vector<int> city_tiles_, city_owner_, held_since_;
     std::map<int,int> gains_, losses_, created_, unit_count_;
     std::map<int,std::set<std::uint64_t>> prev_unit_ids_;

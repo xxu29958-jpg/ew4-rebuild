@@ -197,11 +197,29 @@ def _compute_narrative_metrics(
     }
 
 
+def _only_other_country_turns(folder: Path, seat: int, played_rounds: set[int]) -> bool:
+    """A complete observation with no turn for the player can measure zero player actions."""
+    turns, steps = folder / "country-turns.tsv", folder / "steps.txt"
+    if not turns.is_file() or not steps.is_file():
+        return False
+    end = 0
+    rounds = set()
+    for row in records(turns):
+        country = _safe_int(row.get("country"), -1)
+        if country < 0 or country == seat or _safe_int(row.get("first_step"), -1) != end:
+            return False
+        next_step = _safe_int(row.get("next_step"), -1)
+        if next_step <= end:
+            return False
+        end = next_step
+        rounds.add(_safe_int(row.get("round"), -1))
+    return end > 0 and end == _safe_int(steps.read_text().strip(), -1) and played_rounds.issubset(rounds)
+
+
 def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> Dict[str, Any]:
     folder = Path(folder)
-    exp_rows = list(records(folder / "experiment.tsv")) if (folder / "experiment.tsv").is_file() else []
-    has_exp_scenario = bool(exp_rows and str(exp_rows[0].get("scenario", "")).strip())
-    scenario: Optional[str] = str(exp_rows[0]["scenario"]).strip() if has_exp_scenario else None
+    exp = next(records(folder / "experiment.tsv"), {}) if (folder / "experiment.tsv").is_file() else {}
+    scenario: Optional[str] = str(exp.get("scenario") or "").strip() or None
     fid_em = _folder_campaign_identity(folder)
     if fid_em.get("sidecar_conflict"):
         raise ValueError(str(fid_em["sidecar_conflict"]))
@@ -283,6 +301,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     human_high_leverage_cmds = 0
     seat_delegated_cmds = 0
     max_cmd_round = 0
+    saw_player_command = False
 
     tactical_schema: Optional[str]
     tactical_entropy: Optional[float]
@@ -314,6 +333,8 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
                 raw_kind = row["kind"].strip()
                 norm_kind = COMMAND_KIND_NORMALIZE.get(raw_kind, raw_kind.lower())
                 cmd_seat = int(row["seat"])
+                if cmd_seat == seat and row.get("delegated") == "0":
+                    saw_player_command = True
                 is_stationary_move = raw_kind in move_kinds and row["source"] == row["target"]
 
                 if raw_kind in attack_kinds:
@@ -389,7 +410,8 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
             withdraw_adverse = withdraw_adverse_obs if file_has_independent_obs else withdraw_adverse_legacy
             siege_fortified = siege_fortified_obs if file_has_independent_obs else siege_fortified_legacy
             encirc_exposed = encirc_exposed_obs if file_has_independent_obs else encirc_exposed_legacy
-
+    has_commands = max_cmd_round > 0
+    if has_commands:
         if has_tactical_class:
             tactical_schema = "wave4"
             tactical_class_counts = {c: int(tactical_counts.get(c, 0)) for c in TACTICAL_CLASSES}
@@ -680,7 +702,10 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     reserve_assignment_rounds: Optional[int] = 0 if (has_tm and (has_timing or has_rounds)) else None
     support_grant_rounds: Optional[int] = 0 if (has_tm and (has_timing or has_rounds)) else None
     honors_count = dip_events = 0
-    delegation_offload_ratio: Optional[float]
+    focal_commands = has_commands and (
+        "focal_seat" not in cmd_fields or saw_player_command or _only_other_country_turns(folder, seat, played_set)
+    )
+    delegation_offload_ratio = seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds) if focal_commands else None
     delegation_source = "commands_fallback"
 
     if has_tm:
@@ -706,32 +731,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
                     else 0.0
                 )
                 delegation_source = "theater_metrics"
-            elif has_commands:
-                delegation_offload_ratio = (
-                    (seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds))
-                    if (human_total_cmds + seat_delegated_cmds) > 0
-                    else 0.0
-                )
-            else:
-                delegation_offload_ratio = None
-        elif has_commands:
-            delegation_offload_ratio = (
-                (seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds))
-                if (human_total_cmds + seat_delegated_cmds) > 0
-                else 0.0
-            )
-        else:
-            delegation_offload_ratio = None
-    elif has_commands:
-        delegation_offload_ratio = (
-            (seat_delegated_cmds / max(1, human_total_cmds + seat_delegated_cmds))
-            if (human_total_cmds + seat_delegated_cmds) > 0
-            else 0.0
-        )
-    else:
-        delegation_offload_ratio = None
-
-    if has_rounds and has_commands and has_timing:
+    if has_rounds and focal_commands and has_timing:
         apt_series = [human_cmds_by_round.get(rnd, 0) for rnd in alive_seat_rounds]
         human_apt_median: Optional[float] = float(statistics.median(apt_series)) if apt_series else 0.0
         human_apt_p95: Optional[float] = float(_percentile(apt_series, 95)) if apt_series else 0.0
@@ -741,7 +741,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
 
     high_leverage_decision_ratio: Optional[float] = (
         None
-        if (not has_commands or (not has_cities and not (has_tactical_class or has_context_flags)))
+        if (not focal_commands or (not has_cities and not (has_tactical_class or has_context_flags)))
         else (
             (human_high_leverage_cmds / max(1, human_total_cmds))
             if human_total_cmds > 0

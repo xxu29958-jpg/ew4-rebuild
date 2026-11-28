@@ -21,6 +21,30 @@ def run_selftest_part_c(
     w30_inherit_wrong: Path,
     w30_override_ok: Path,
 ) -> None:
+    cases = [we._make_synthetic_case(neg_dir / "w56" / f"fra_s{s}", seat=0, seed=s, n_rounds=3)
+             for s in (1830, 1831)]
+    frozen = neg_dir / "w56-replayability.json"
+    with _unrounded_we(we):
+        frozen.write_text(json.dumps(we.compute_replayability_metrics(cases)), encoding="utf-8")
+    for folder in cases:
+        for name in ("final.ew4save", "commands.tsv", "theater-metrics.tsv"):
+            (folder / name).unlink()
+        (folder / "country-turns.tsv").write_text(
+            "round\tcountry\tfirst_step\tnext_step\telapsed_us\tfocal_seat\tcampaign_seed\tadvisor_seed\trecorded_scenario\n"
+            "1\t1\t0\t23\t100\t0\t\t3002\tworld1805-theater.btl\n", encoding="utf-8")
+    for source in (cases[0].parent, frozen):
+        d7 = eval_dim7_replayability(we, source, DEFAULT_V34_GATES, None)
+        assert d7["metrics"]["n_seeds"] == 0 and d7["metrics"]["cohort_valid"] is False
+        assert all(g["status"] == "FAIL" and g["observed"] is None for g in d7["gates"]), d7
+    for folder in cases:
+        (folder / "experiment.tsv").unlink()
+        (folder / "commands.tsv").write_text("round\tseat\tkind\tsource\ttarget\tdelegated\n", encoding="utf-8")
+    partial = evaluate_all(we, longgame_dir=cases[0], seat=0)["gameplay_dimensions"]
+    assert any(g["gate_id"] == "D3_swing_volatility" and g["observed"] is not None for g in partial[2]["gates"])
+    assert all(g["status"] == "PENDING" and g["observed"] is None for g in partial[8]["gates"]), partial[8]
+    crossed = evaluate_all(we, longgame_dir=cases[0].parent, seat=1)
+    for idx in (2, 8):
+        assert all(g["status"] == "FAIL" and g["observed"] is None for g in crossed["gameplay_dimensions"][idx]["gates"])
     # Wave 33 closures: W32-1 (native missing cities.tsv), W32-2 (partial & both-missing theater-metrics.tsv + PENDING diverse_doctrine_nations),
     # W32-3 (missing experiment.tsv sidecars with & without --seat 0), and W32-4 (deterministic JSD).
     w33_nat_root = neg_dir / "w33_native_missing_cities"

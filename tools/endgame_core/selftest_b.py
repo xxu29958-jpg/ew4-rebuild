@@ -22,12 +22,57 @@ from .observatory_and_synth import _make_synthetic_case
 from .selftest_a import run_selftest_part_a
 
 
+def _check_continuation_identity(root: Path) -> None:
+    folders = []
+    for donor in (1830, 1831):
+        folder = _make_synthetic_case(root / f"fra_s{donor}", seat=0, seed=donor, n_rounds=3)
+        folders.append(folder)
+        for name in ("final.ew4save", "theater-metrics.tsv", "commands.tsv"):
+            (folder / name).unlink()
+        turns = folder / "country-turns.tsv"
+        turns.write_text("round\tcountry\tfirst_step\tnext_step\telapsed_us\tfocal_seat\tcampaign_seed\tadvisor_seed\trecorded_scenario\n"
+                         "1\t1\t0\t19\t100\t0\t\t3001\tworld1805-theater.btl\n", encoding="utf-8")
+        sidecar = folder / "experiment.tsv"
+        true_meta = "scenario\tseat\tseed\tadvisor_seed\nworld1805-theater.btl\t0\t\t3001\n"
+        sidecar.write_text(true_meta, encoding="utf-8")
+        (folder / "commands.tsv").write_text("round\tseat\tkind\tsource\ttarget\tdelegated\n", encoding="utf-8")
+        partial = experience_metrics(folder)
+        assert partial["seat"] == 0 and partial["human_apt_p95"] is None
+        assert partial["swing_volatility"] is not None and partial["high_leverage_decision_ratio"] is None
+        native_commands = "round\tseat\tkind\tsource\ttarget\tdelegated\tfocal_seat\tcampaign_seed\tadvisor_seed\trecorded_scenario\n"
+        (folder / "commands.tsv").write_text(native_commands + "1\t1\t15\t1\t1\t1\t0\t\t3001\tworld1805-theater.btl\n",
+                                             encoding="utf-8")
+        assert experience_metrics(folder)["human_apt_p95"] is None, "AI-only prefix has no player workload evidence"
+        sidecar.unlink()
+        assert experience_metrics(folder)["seat"] == 0
+        try:
+            experience_metrics(folder, seat=1)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Acting Britain cannot become the focal player")
+        sidecar.write_text(true_meta.replace("\t0\t\t", f"\t0\t{donor}\t"), encoding="utf-8")
+    replay = compute_replayability_metrics(folders)
+    assert replay["n_seeds"] == 0 and not replay["cohort_valid"] and replay["distinct_seeds"] == [], replay
+    assert len(replay["conflicting_experiment_dirs"]) == 2
+    old = _make_synthetic_case(root / "old-layout", seat=0, seed=1805, n_rounds=3)
+    new = _make_synthetic_case(root / "new-layout", seat=0, seed=1805, n_rounds=3)
+    for name in ("rounds.tsv", "commands.tsv"):
+        path = new / name
+        header, *rows = path.read_text("utf-8").splitlines()
+        rows = [r + "\t0\t1805\t1805\tworld1805-theater.btl" for r in rows]
+        header += "\tfocal_seat\tcampaign_seed\tadvisor_seed\trecorded_scenario"
+        path.write_text("\n".join([header, *rows]) + "\n", encoding="utf-8")
+    assert _same_campaign_observation(old, new), "Recorder metadata must not create a second observation"
+
+
 def run_selftest_part_b(
     root: Path,
     br_good: Dict[str, Any],
     br_snowball: Dict[str, Any],
     br_offset: Dict[str, Any],
 ) -> None:
+    _check_continuation_identity(root)
     # Wave 32 checks: declared skill-trace seed drop & cross-seat same-seed replayability cohort
     st_drop_whole = run_batch_metrics({
         "skill_trace": {

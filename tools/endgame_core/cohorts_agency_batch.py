@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+import hashlib
 import os
 from pathlib import Path
 import statistics
@@ -16,7 +17,7 @@ from .io_and_identity import (
     _parse_id_set,
     _resolve_batch_path,
     _safe_float,
-    _same_campaign_observation,
+    _tsv_relation,
     jaccard_distance,
     records,
     round,
@@ -354,6 +355,75 @@ def compute_blunder_recovery_metrics(
         out_br["blunder_local_folder"] = b_loc["folder"]
         out_br["blunder_enhanced_folder"] = b_enh["folder"]
     return out_br
+
+
+def _same_campaign_observation(d1: Path, d2: Path) -> bool:
+    if os.path.normcase(os.path.abspath(str(d1))) == os.path.normcase(os.path.abspath(str(d2))):
+        return True
+    if not (d1.is_dir() and d2.is_dir()):
+        return False
+    f1_fin = d1 / "final.ew4save"
+    f2_fin = d2 / "final.ew4save"
+    is_synth_1 = f1_fin.is_file() and f1_fin.stat().st_size == 8 and f1_fin.read_bytes() == b"EW4SYNTH"
+    is_synth_2 = f2_fin.is_file() and f2_fin.stat().st_size == 8 and f2_fin.read_bytes() == b"EW4SYNTH"
+    r1_exp = list(records(d1 / "experiment.tsv")) if (d1 / "experiment.tsv").is_file() else []
+    r2_exp = list(records(d2 / "experiment.tsv")) if (d2 / "experiment.tsv").is_file() else []
+    if is_synth_1 and is_synth_2 and r1_exp and r2_exp:
+        if (r1_exp[0].get("seed"), r1_exp[0].get("tuning")) != (r2_exp[0].get("seed"), r2_exp[0].get("tuning")):
+            return False
+    cfg_keys = ("scenario", "seat", "seed", "player_policy", "enemy_policy", "domination", "steady", "tuning")
+    exp_same_cfg = (
+        not (r1_exp and r2_exp)
+        or tuple(r1_exp[0].get(k, "") for k in cfg_keys) == tuple(r2_exp[0].get(k, "") for k in cfg_keys)
+    )
+    if not (r1_exp and r2_exp):
+        f1_init = d1 / "initial.ew4save"
+        f2_init = d2 / "initial.ew4save"
+        if f1_init.is_file() and f2_init.is_file():
+            if hashlib.sha256(f1_init.read_bytes()).hexdigest() != hashlib.sha256(f2_init.read_bytes()).hexdigest():
+                exp_same_cfg = False
+    has_non_synth_fin = f1_fin.is_file() and f2_fin.is_file() and not (is_synth_1 and is_synth_2)
+    fin_rel = "EMPTY"
+    if has_non_synth_fin:
+        b1_fin = f1_fin.read_bytes()
+        b2_fin = f2_fin.read_bytes()
+        if b1_fin and b2_fin:
+            if b1_fin == b2_fin:
+                fin_rel = "EQUAL"
+            elif exp_same_cfg and (b1_fin.startswith(b2_fin) or b2_fin.startswith(b1_fin)):
+                fin_rel = "PREFIX"
+            else:
+                return False
+    prim_rels: Dict[str, str] = {}
+    for fn in ("commands.tsv", "rounds.tsv"):
+        p1, p2 = d1 / fn, d2 / fn
+        if p1.is_file() and p2.is_file():
+            rel = _tsv_relation(p1, p2)
+            prim_rels[fn] = rel
+            if rel == "DISAGREE":
+                return False
+    aux_rels: Dict[str, str] = {}
+    for fn in ("theater-metrics.tsv", "cities.tsv", "merit-ledger.tsv", "unit-lineage.tsv", "honors.tsv", "diplomacy-events.tsv"):
+        p1, p2 = d1 / fn, d2 / fn
+        if p1.is_file() and p2.is_file():
+            rel = _tsv_relation(p1, p2)
+            aux_rels[fn] = rel
+            if rel == "DISAGREE":
+                return False
+    if fin_rel == "EQUAL" or "EQUAL" in prim_rels.values():
+        return True
+    if is_synth_1 and is_synth_2:
+        if "PREFIX" in prim_rels.values() and exp_same_cfg:
+            return True
+        if not (d1 / "commands.tsv").is_file() or not (d2 / "commands.tsv").is_file():
+            return exp_same_cfg
+        return False
+    if exp_same_cfg:
+        if fin_rel == "PREFIX" or "PREFIX" in prim_rels.values():
+            return True
+        if any(rel in ("EQUAL", "PREFIX") for rel in aux_rels.values()):
+            return True
+    return False
 
 
 def run_batch_metrics(
