@@ -322,6 +322,18 @@ def run_selftest_part_b(
             assert "focal seat 0" in str(exc_52), exc_52
         (w52_sc / "experiment.tsv").unlink()
         assert experience_metrics(w52_sc, seat=0)["eventual_winner_seat"] == 0
+        # Wave 53 W52-1: opening-turn R7 commands.tsv prefix (388 B before first numeric AI row) rejects foreign sidecar & wrong --seat
+        for sv53 in ("initial.ew4save", "final.ew4save", "country-turns.tsv"):
+            (w52_sc / sv53).unlink()
+        cmd53_lns = (r7_win_1805 / "commands.tsv").read_bytes().splitlines(keepends=True)
+        (w52_sc / "commands.tsv").write_bytes(b"".join(cmd53_lns[:13]))
+        assert experience_metrics(w52_sc, seat=0)["seat"] == 0
+        for bad53_seat in (7, 31):
+            try:
+                experience_metrics(w52_sc, seat=bad53_seat)
+                raise AssertionError(f"Expected ValueError for seat {bad53_seat} on 388B R7 command prefix")
+            except ValueError as exc_53:
+                assert "focal seat 0" in str(exc_53), exc_53
     print(
         f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
         f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"

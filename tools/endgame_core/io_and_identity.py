@@ -547,15 +547,21 @@ def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
     if cmd_p.is_file():
         c_fields = _tsv_fieldnames(cmd_p)
         if "delegated" in c_fields and "seat" in c_fields:
-            nd_seats = sorted({s for r in records(cmd_p) if (s := _safe_int(r.get("seat"), -1)) >= 0 and str(r.get("delegated", "")).strip().lower() in ("0", "false", "no")})
+            nd_seats = sorted({s for r in records(cmd_p) if r.get("delegated") is not None and (s := _safe_int(r.get("seat"), -1)) >= 0 and str(r.get("delegated", "")).strip().lower() in ("0", "false", "no")})
             if len(nd_seats) == 1:
                 cmd_seat = nd_seats[0]
         elif "kind" in c_fields and "seat" in c_fields:
             c_rows = [r for r in records(cmd_p) if r.get("source") is not None]
             nd_seats = sorted({s for r in c_rows if (s := _safe_int(r.get("seat"), -1)) >= 0 and (k := str(r.get("kind", "")).strip()) and k.isascii() and k.replace("_", "").isalpha()})
-            if len(nd_seats) == 1 and any(str(r.get("kind", "")).strip().isdigit() for r in c_rows):
+            if len(nd_seats) == 1:
                 cmd_seat = nd_seats[0]
-    w_pairs = [(lbl, sv) for lbl, sv in (("initial.ew4save", init_seat), ("final.ew4save", fin_seat), ("theater-metrics", tm_seat), ("commands", cmd_seat)) if sv is not None]
+    ct_seat: Optional[int] = None
+    ct_p = folder / "country-turns.tsv"
+    if ct_p.is_file():
+        r0_ct = next(iter(records(ct_p)), None)
+        if r0_ct is not None and r0_ct.get("next_step") is not None and _safe_int(r0_ct.get("round"), -1) == 1 and _safe_int(r0_ct.get("first_step"), -1) == 0 and (cs0 := _safe_int(r0_ct.get("country"), -1)) >= 0:
+            ct_seat = cs0
+    w_pairs = [(lbl, sv) for lbl, sv in (("initial.ew4save", init_seat), ("final.ew4save", fin_seat), ("theater-metrics", tm_seat), ("commands", cmd_seat), ("country-turns", ct_seat)) if sv is not None]
     witness_conflict: Optional[str] = None
     if len({sv for _, sv in w_pairs}) > 1:
         witness_conflict = f"{w_pairs[0][0]} focal seat {w_pairs[0][1]} != {next(l for l, v in w_pairs if v != w_pairs[0][1])} focal seat {next(v for _, v in w_pairs if v != w_pairs[0][1])} in {folder}"

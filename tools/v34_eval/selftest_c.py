@@ -809,6 +809,19 @@ def run_selftest_part_c(
         (w52_lg / "experiment.tsv").write_bytes((r7_w52 / "experiment.tsv").read_bytes())
         r_w52_ok = evaluate_all(we, longgame_dir=w52_lg.parent, gates_override={"d3_min_mean_ludii_drama": 0.5})
         assert r_w52_ok["gameplay_dimensions"][2]["gates"][0]["status"] == "FAIL" and r_w52_ok["gameplay_dimensions"][2]["gates"][0]["observed"] == 0.4918
+        # W52-1: 388-byte R7 opening player-command prefix (saves withheld) rejects foreign seat-31 sidecar & explicit seat 7
+        for sv53 in ("initial.ew4save", "final.ew4save"):
+            (w52_lg / sv53).unlink()
+        (w52_lg / "commands.tsv").write_bytes(b"".join((r7_w52 / "commands.tsv").read_bytes().splitlines(keepends=True)[:13]))
+        (w52_lg / "experiment.tsv").write_text((r7_w52 / "experiment.tsv").read_text(encoding="utf-8").replace("\t0\t1805\t", "\t31\t1805\t"), encoding="utf-8")
+        r_w53_for = evaluate_all(we, longgame_dir=w52_lg.parent)
+        assert r_w53_for["gameplay_dimensions"][2]["gates"][1]["status"] == "FAIL" and r_w53_for["gameplay_dimensions"][2]["gates"][1]["observed"] is None
+        assert r_w53_for["gameplay_dimensions"][8]["gates"][2]["status"] == "FAIL" and r_w53_for["gameplay_dimensions"][8]["gates"][2]["observed"] is None
+        (w52_lg / "experiment.tsv").unlink()
+        r_w53_s7 = evaluate_all(we, longgame_dir=w52_lg.parent, seat=7)
+        assert r_w53_s7["gameplay_dimensions"][2]["gates"][1]["status"] == "FAIL" and r_w53_s7["gameplay_dimensions"][2]["gates"][1]["observed"] is None
+        r_w53_s0 = evaluate_all(we, longgame_dir=w52_lg.parent, seat=0)
+        assert r_w53_s0["gameplay_dimensions"][2]["gates"][1]["status"] == "PASS" and r_w53_s0["gameplay_dimensions"][8]["gates"][2]["observed"] == 11.0
 
 
 
