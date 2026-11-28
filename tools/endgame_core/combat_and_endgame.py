@@ -5,7 +5,9 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path
+import struct
 from typing import Any, Dict, List, Optional, Sequence, Union
+import zlib
 
 from .io_and_identity import (
     _folder_campaign_identity,
@@ -79,6 +81,176 @@ def endgame_report(folder: Union[Path, str], window: int = 50) -> Dict[str, Any]
         "city_history": [{"tile": tile, "owners": owners} for tile, owners in sorted(control.items())],
         "countries_with_troops_but_no_cities": cityless,
     }
+
+
+def _decode_save_battle_round(save_path: Path) -> Optional[int]:
+    """Decode state.battle.round from a CRC-verified EW4CPPS save file."""
+    if not save_path.is_file():
+        return None
+    try:
+        b = save_path.read_bytes()
+    except OSError:
+        return None
+    if len(b) < 200 or not b.startswith(b"EW4CPPS\x00"):
+        return None
+    ver, = struct.unpack_from("<I", b, 8)
+    if ver < 1 or ver == 17 or ver > 28:
+        return None
+    exp_crc, = struct.unpack_from("<I", b, len(b) - 4)
+    if (zlib.crc32(memoryview(b)[:-4]) & 0xFFFFFFFF) != exp_crc:
+        return None
+
+    end_cands: List[int] = []
+    pos_crc = len(b) - 4
+    if ver >= 9:
+        if b[pos_crc - 1] == 0:
+            end_cands.append(pos_crc - 1)
+        if pos_crc >= 13 and b[pos_crc - 13] == 1:
+            end_cands.append(pos_crc - 13)
+    else:
+        end_cands.append(pos_crc)
+
+    ai_ends: List[int] = []
+    tail_fixed = 128 + (8 if ver >= 21 else 0) + 8 + 16
+    for vp_start in end_cands:
+        if ver >= 6:
+            if vp_start >= 1 + tail_fixed + 16 and b[vp_start - 1] == 0:
+                ai_ends.append(vp_start - 1 - tail_fixed)
+            for n_sh in range(0, 16):
+                sh_start = vp_start - 5 - n_sh * 116
+                if sh_start < tail_fixed + 16:
+                    break
+                if b[sh_start] == 1 and struct.unpack_from("<I", b, sh_start + 1)[0] == n_sh:
+                    ai_ends.append(sh_start - tail_fixed)
+        elif vp_start >= tail_fixed + 16:
+            ai_ends.append(vp_start - tail_fixed)
+
+    def _try_parse_from(start_off: int, target_end: int) -> Optional[int]:
+        o = start_off
+        if o + 17 > target_end:
+            return None
+        gm, rnd, rlim, vmode = struct.unpack_from("<iiii", b, o)
+        o += 16
+        if not (0 <= gm <= 16 and 1 <= rnd <= 100000 and 0 <= rlim <= 100000 and 0 <= vmode <= 16):
+            return None
+        pw_has = b[o]
+        o += 1
+        if pw_has > 1:
+            return None
+        if pw_has == 1:
+            if o >= target_end or b[o] > 1:
+                return None
+            o += 1
+        if o + 4 > target_end:
+            return None
+        n_ev, = struct.unpack_from("<I", b, o)
+        o += 4
+        if n_ev > 4096 or o + n_ev * 41 > target_end:
+            return None
+        for i in range(n_ev):
+            if b[o + i * 41 + 40] > 1:
+                return None
+        o += n_ev * 41
+        if o + 8 > target_end:
+            return None
+        c_med, n_tav = struct.unpack_from("<iI", b, o)
+        o += 8
+        if c_med < 0 or n_tav > 1024 or o + n_tav * 108 > target_end:
+            return None
+        o += n_tav * 108
+        if ver >= 11:
+            if o + 4 > target_end:
+                return None
+            n_cc, = struct.unpack_from("<I", b, o)
+            o += 4
+            if n_cc > 4096 or o + n_cc * 4 > target_end:
+                return None
+            o += n_cc * 4
+        if ver >= 22:
+            if o + 8 > target_end:
+                return None
+            emode, _gver = struct.unpack_from("<iI", b, o)
+            o += 8
+            if emode not in (0, 1, 2) or o + 4 > target_end:
+                return None
+            n_req, = struct.unpack_from("<I", b, o)
+            o += 4
+            if n_req > 4096 or o + n_req * 4 + 23 > target_end:
+                return None
+            o += n_req * 4 + 16
+            if b[o] > 1:
+                return None
+            o += 5
+            if b[o] > 1 or b[o + 1] > 1:
+                return None
+            o += 2
+        if o + 9 > target_end:
+            return None
+        o += 8
+        for opt_sz in ([4] + ([4] if ver >= 3 else []) + ([16] if ver >= 4 else [])):
+            if o >= target_end or b[o] > 1:
+                return None
+            p_fl = b[o]
+            o += 1
+            if p_fl:
+                if o + opt_sz > target_end:
+                    return None
+                o += opt_sz
+        if o + 8 > target_end:
+            return None
+        o += 8
+        if ver >= 2:
+            if o + 4 > target_end:
+                return None
+            n_cr, = struct.unpack_from("<I", b, o)
+            o += 4
+            if n_cr > 4096 or o + n_cr * 4 + 4 > target_end:
+                return None
+            o += n_cr * 4
+            n_rc, = struct.unpack_from("<I", b, o)
+            o += 4
+            if n_rc > 4096:
+                return None
+            for _ in range(n_rc):
+                fixed_cs = 4 + 53 + (8 if ver >= 2 else 0)
+                if o + fixed_cs > target_end or b[o + 4 + 48] > 1:
+                    return None
+                o += fixed_cs
+                if ver >= 21:
+                    if o >= target_end or b[o] > 1:
+                        return None
+                    tr_p = b[o]
+                    o += 1
+                    if tr_p:
+                        if o + 8 > target_end:
+                            return None
+                        slen, = struct.unpack_from("<I", b, o + 4)
+                        o += 8
+                        if slen > 4096 or o + slen > target_end:
+                            return None
+                        o += slen
+        if o >= target_end or b[o] > 1:
+            return None
+        if b[o] == 1:
+            if o + 26 > target_end or b[o + 25] > 1:
+                return None
+            o += 26
+        else:
+            o += 1
+        if o >= target_end or b[o] > 1:
+            return None
+        o += 25 if b[o] == 1 else 1
+        return rnd if o == target_end else None
+
+    found: set[int] = set()
+    for ae in ai_ends:
+        lo = max(16, ae - 65536)
+        for cand in range(ae - 30, lo - 1, -1):
+            r_val = _try_parse_from(cand, ae)
+            if r_val is not None:
+                found.add(r_val)
+                break
+    return next(iter(found)) if len(found) == 1 else None
 
 
 def _file_ends_with_newline(fp: Path) -> bool:
@@ -179,34 +351,61 @@ def _has_complete_terminal_country_snapshot(
             return False
 
     ct_p = folder / "country-turns.tsv"
+    max_ct_next = 0
     if ct_p.is_file():
-        max_ct_r = max((int(r["round"]) for r in records(ct_p)), default=0)
+        ct_list = list(records(ct_p))
+        max_ct_r = max((int(r["round"]) for r in ct_list), default=0)
+        max_ct_next = max((_safe_int(r.get("next_step"), 0) for r in ct_list), default=0)
         if max_ct_r > 0 and not (
             final_snap_round > max_ct_r or (final_snap_round == max_ct_r and cnt_at_final >= 2)
         ):
             return False
 
     eg_p = folder / "endgame.json"
-    has_valid_eg = False
+    has_bound_eg = False
     if eg_p.is_file():
         try:
             eg_obj = json.loads(eg_p.read_text(encoding="utf-8-sig"))
-            if isinstance(eg_obj, dict):
-                has_valid_eg = True
-                eg_fsr = _safe_int(eg_obj.get("final_snapshot_round"), 0)
-                if eg_fsr > 0 and final_snap_round < eg_fsr:
-                    return False
         except (OSError, ValueError):
-            return False
+            eg_obj = None
+        if isinstance(eg_obj, dict):
+            eg_fsr = _safe_int(eg_obj.get("final_snapshot_round"), 0)
+            if eg_fsr > 0:
+                if final_snap_round < eg_fsr:
+                    return False
+                if final_snap_round == eg_fsr:
+                    has_bound_eg = True
 
-    has_steps = False
+    has_bound_steps = False
     steps_p = folder / "steps.txt"
     if steps_p.is_file():
         try:
-            has_steps = int(steps_p.read_text(encoding="utf-8-sig").strip()) >= 0
+            rec_steps: Optional[int] = int(steps_p.read_text(encoding="utf-8-sig").strip())
         except (OSError, ValueError):
-            return False
-    has_final_save = (folder / "final.ew4save").is_file() and (folder / "final.ew4save").stat().st_size > 0
+            rec_steps = None
+        if rec_steps is not None and rec_steps >= 0:
+            if ct_p.is_file() and rec_steps > 0 and max_ct_next < rec_steps:
+                return False
+            if rec_steps == 0 or (ct_p.is_file() and max_ct_next >= rec_steps):
+                has_bound_steps = True
+
+    has_bound_final_save = False
+    final_save_p = folder / "final.ew4save"
+    if final_save_p.is_file():
+        try:
+            fs_head = final_save_p.open("rb").read(8)
+            fs_size = final_save_p.stat().st_size
+        except OSError:
+            fs_head, fs_size = b"", 0
+        if fs_head == b"EW4CPPS\x00":
+            saved_round = _decode_save_battle_round(final_save_p)
+            if saved_round is not None:
+                if final_snap_round != saved_round:
+                    return False
+                has_bound_final_save = True
+        elif fs_size > 0:
+            has_bound_final_save = True
+
     has_obs_limit_reached = False
     exp_p = folder / "experiment.tsv"
     if exp_p.is_file():
@@ -218,10 +417,9 @@ def _has_complete_terminal_country_snapshot(
     has_game_over = (
         cnt_at_final >= 2
         or sum(1 for dv in last_defeated_by_seat.values() if dv == 0) <= 1
-        or any(dv != 0 for dv in last_defeated_by_seat.values()) and cnt_at_final >= 2
         or has_hegemony_win
     )
-    return bool(has_steps or has_final_save or has_valid_eg or has_obs_limit_reached or has_game_over)
+    return bool(has_bound_final_save or has_bound_steps or has_bound_eg or has_obs_limit_reached or has_game_over)
 
 
 def _verified_endgame_player_won(

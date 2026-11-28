@@ -621,6 +621,31 @@ def run_selftest_part_c(
     (w44_nr_a / "rounds.tsv").write_bytes(b"".join(nr_a_lines))
     (w44_nr_b / "rounds.tsv").write_bytes(b"".join(nr_b_lines))
 
+    # W45-2: pre-Wave-45 historical archive row with numeric winner fields on a 5-ledger prefix still preserves genuine 2-policy D2
+    w46_hist_root = neg_dir / "w46_hist_five_ledger"
+    w46_h_ctrl = we._make_synthetic_case(w46_hist_root / "control", seat=0, seed=1805, n_rounds=20)
+    w46_h_copy = we._make_synthetic_case(w46_hist_root / "copy", seat=0, seed=1805, n_rounds=20)
+    (w46_h_copy / "experiment.tsv").write_text(
+        (w46_h_copy / "experiment.tsv").read_text(encoding="utf-8").replace("\tstandard\n", "\tseat-ablate-breach-seq=0\n"),
+        encoding="utf-8",
+    )
+    with (w46_h_copy / "commands.tsv").open("a", encoding="utf-8") as cf_w46:
+        cf_w46.write("999\t1\t0\tattack\t6500\t6510\t-1\t-1\tsiege_breach\tfortified_target\t0\n")
+    (w46_h_copy / "country-turns.tsv").write_text("round\tcountry\tfirst_step\tnext_step\telapsed_us\n20\t1\t380\t400\t100\n", encoding="utf-8")
+    (w46_h_copy / "timing.tsv").write_bytes(b"".join((w46_h_copy / "timing.tsv").read_bytes().splitlines(keepends=True)[:-1]))
+    (w46_h_copy / "rounds.tsv").write_bytes(b"".join((w46_h_copy / "rounds.tsv").read_bytes().splitlines(keepends=True)[:-2]))
+    (w46_h_copy / "commands.tsv").write_bytes(b"".join((w46_h_copy / "commands.tsv").read_bytes().splitlines(keepends=True)[:-10]))
+    (w46_h_copy / "theater-metrics.tsv").write_bytes(b"".join((w46_h_copy / "theater-metrics.tsv").read_bytes().splitlines(keepends=True)[:-4]))
+    with _unrounded_we(we):
+        w46_r_ctrl = dict(we.experience_metrics(w46_h_ctrl, seat=0))
+        w46_r_copy = dict(we.experience_metrics(w46_h_copy, seat=0))
+    w46_r_copy.pop("player_won", None)
+    w46_r_copy.update({"eventual_winner_seat": 1, "ludii_drama": 0.0, "max_comeback_deficit": 0.0, "global_lead_changes_per_30r": 0.0})
+    w46_hist_json = neg_dir / "w46_hist_two_pol.json"
+    w46_hist_json.write_text(json.dumps({"experience_runs": [w46_r_ctrl, w46_r_copy]}), encoding="utf-8")
+    res_w46_hist = evaluate_all(we, tactical_path=w46_hist_json)
+    assert res_w46_hist["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2, res_w46_hist["gameplay_dimensions"][1]
+
 
 
 

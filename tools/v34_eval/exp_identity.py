@@ -12,7 +12,7 @@ from .common import (
 )
 
 
-def _ledger_complete_on_disk(folder: Path) -> Dict[str, bool]:
+def _ledger_complete_on_disk(folder: Path, we=None) -> Dict[str, bool]:
     def _ends_nl(fp: Path) -> bool:
         if not fp.is_file():
             return False
@@ -62,12 +62,9 @@ def _ledger_complete_on_disk(folder: Path) -> Dict[str, bool]:
             has_cm_rows = False
 
     disk_max = max(max_t, max_r_played, max_cm)
-    tm_sc = Counter(_case_int(x.get("seat")) for x in tm_rows if _case_int(x.get("seat")) is not None)
-    max_tm_r = max((_case_int(x.get("round")) or 0 for x in tm_rows), default=0)
-    exp_rows = _tsv_rows_fallback(folder / "experiment.tsv") if (folder / "experiment.tsv").is_file() else []
-    obs_lim = (_case_int(exp_rows[0].get("observation_rounds")) or 0) if exp_rows else 0
-    has_term = (folder / "steps.txt").is_file() or (folder / "final.ew4save").is_file() or (folder / "endgame.json").is_file() or cnt_rf >= 2 or (obs_lim > 0 and bool(r_rnds) and r_rnds[-1] >= obs_lim + 1) or any((_case_int(x.get("defeated")) or 0) != 0 for x in r_rows if r_rnds and _case_int(x.get("round")) == r_rnds[-1])
-    r_ok = r_snap_ok and (r_rnds[-1] >= disk_max) and (not t_p.is_file() or (t_nl and bool(t_rows) and n_rs >= len(t_rows) + 1 and r_rnds[-1] >= max_t)) and (not has_cm_rows or r_rnds[-1] > max_cm or (r_rnds[-1] == max_cm and cnt_rf >= 2)) and (not tm_sc or (n_rs >= max(tm_sc.values()) and r_rnds[-1] >= max_tm_r)) and has_term
+    em_globs = getattr(getattr(we, "experience_metrics", None), "__globals__", None) if we is not None else None
+    snap_fn = em_globs.get("_has_complete_terminal_country_snapshot") if isinstance(em_globs, dict) else None
+    r_ok = bool(snap_fn(folder)) if callable(snap_fn) else (r_snap_ok and (r_rnds[-1] >= disk_max))
     t_ok = bool(t_rows) and (max_t >= disk_max)
     cm_ok = cm_nl and has_cm_rows and (max_cm >= disk_max)
 
@@ -175,7 +172,8 @@ def _reconcile_experience_metrics_obj(
         has_hn_em = (obs_p / "honors.tsv").is_file()
         has_dp_em = (obs_p / "diplomacy-events.tsv").is_file()
         has_ln_em = (obs_p / "unit-lineage.tsv").is_file()
-        has_eg_em = (obs_p / "endgame.json").is_file() or (
+        _eg_f, _eg_o, _eg_e = _read_json_checked(obs_p / "endgame.json")
+        has_eg_em = (_eg_f and _eg_e is None and isinstance(_eg_o, dict)) or (
             (obs_p / "final.ew4save").is_file()
             and (obs_p / "steps.txt").is_file()
             and has_t_em
@@ -264,7 +262,7 @@ def _reconcile_experience_metrics_obj(
             for ck in c_keys:
                 recomp[ck] = None
 
-        comp_disk = _ledger_complete_on_disk(obs_p)
+        comp_disk = _ledger_complete_on_disk(obs_p, we)
         prim_map = {
             "tactical": {"commands"},
             "tension": {"rounds", "timing", "cities"},
@@ -414,11 +412,11 @@ def _reconcile_experience_metrics_obj(
             if key_name == "lead_changes_per_30r":
                 return eff_r_em and eff_t_em
             if key_name == "player_won":
-                return eff_r_em and comp_disk["rounds"] and has_eg_em and eff_ci_em and eff_t_em
+                return eff_r_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None) and has_eg_em and eff_ci_em and eff_t_em
             if key_name == "global_lead_changes_per_30r":
-                return eff_r_em and eff_t_em and comp_disk["rounds"]
+                return eff_r_em and eff_t_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None)
             if key_name in ("eventual_winner_seat", "ludii_drama", "max_comeback_deficit"):
-                return eff_r_em and comp_disk["rounds"] and ((has_eg_em and eff_ci_em) or obj.get("eventual_winner_seat") != em_seat)
+                return eff_r_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None) and ((has_eg_em and eff_ci_em) or obj.get("eventual_winner_seat") != em_seat)
             if key_name == "first_seat_contact_round":
                 return eff_r_em and eff_cm_em
             if key_name == "first_effective_contact_round":
