@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -83,174 +84,330 @@ def endgame_report(folder: Union[Path, str], window: int = 50) -> Dict[str, Any]
     }
 
 
-def _decode_save_battle_round(save_path: Path) -> Optional[int]:
-    """Decode state.battle.round from a CRC-verified EW4CPPS save file."""
+def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
+    """Decode CRC-verified EW4CPPS save round and per-country terminal state."""
     if not save_path.is_file():
         return None
     try:
         b = save_path.read_bytes()
     except OSError:
         return None
-    if len(b) < 200 or not b.startswith(b"EW4CPPS\x00"):
+    if len(b) < 24 or not b.startswith(b"EW4CPPS\x00"):
         return None
     ver, = struct.unpack_from("<I", b, 8)
     if ver < 1 or ver == 17 or ver > 28:
         return None
-    exp_crc, = struct.unpack_from("<I", b, len(b) - 4)
-    if (zlib.crc32(memoryview(b)[:-4]) & 0xFFFFFFFF) != exp_crc:
+    end = len(b) - 4
+    exp_crc, = struct.unpack_from("<I", b, end)
+    if (zlib.crc32(memoryview(b)[:end]) & 0xFFFFFFFF) != exp_crc:
         return None
-
-    end_cands: List[int] = []
-    pos_crc = len(b) - 4
-    if ver >= 9:
-        if b[pos_crc - 1] == 0:
-            end_cands.append(pos_crc - 1)
-        if pos_crc >= 13 and b[pos_crc - 13] == 1:
-            end_cands.append(pos_crc - 13)
-    else:
-        end_cands.append(pos_crc)
-
-    ai_ends: List[int] = []
-    tail_fixed = 128 + (8 if ver >= 21 else 0) + 8 + 16
-    for vp_start in end_cands:
-        if ver >= 6:
-            if vp_start >= 1 + tail_fixed + 16 and b[vp_start - 1] == 0:
-                ai_ends.append(vp_start - 1 - tail_fixed)
-            for n_sh in range(0, 16):
-                sh_start = vp_start - 5 - n_sh * 116
-                if sh_start < tail_fixed + 16:
-                    break
-                if b[sh_start] == 1 and struct.unpack_from("<I", b, sh_start + 1)[0] == n_sh:
-                    ai_ends.append(sh_start - tail_fixed)
-        elif vp_start >= tail_fixed + 16:
-            ai_ends.append(vp_start - tail_fixed)
-
-    def _try_parse_from(start_off: int, target_end: int) -> Optional[int]:
-        o = start_off
-        if o + 17 > target_end:
+    u_from = struct.unpack_from
+    try:
+        gen, slen = u_from("<QI", b, 12)
+        if gen == 0 or slen > 4096:
             return None
-        gm, rnd, rlim, vmode = struct.unpack_from("<iiii", b, o)
-        o += 16
-        if not (0 <= gm <= 16 and 1 <= rnd <= 100000 and 0 <= rlim <= 100000 and 0 <= vmode <= 16):
-            return None
-        pw_has = b[o]
-        o += 1
-        if pw_has > 1:
-            return None
-        if pw_has == 1:
-            if o >= target_end or b[o] > 1:
-                return None
-            o += 1
-        if o + 4 > target_end:
-            return None
-        n_ev, = struct.unpack_from("<I", b, o)
-        o += 4
-        if n_ev > 4096 or o + n_ev * 41 > target_end:
-            return None
-        for i in range(n_ev):
-            if b[o + i * 41 + 40] > 1:
-                return None
-        o += n_ev * 41
-        if o + 8 > target_end:
-            return None
-        c_med, n_tav = struct.unpack_from("<iI", b, o)
-        o += 8
-        if c_med < 0 or n_tav > 1024 or o + n_tav * 108 > target_end:
-            return None
-        o += n_tav * 108
-        if ver >= 11:
-            if o + 4 > target_end:
-                return None
-            n_cc, = struct.unpack_from("<I", b, o)
-            o += 4
-            if n_cc > 4096 or o + n_cc * 4 > target_end:
-                return None
-            o += n_cc * 4
-        if ver >= 22:
-            if o + 8 > target_end:
-                return None
-            emode, _gver = struct.unpack_from("<iI", b, o)
-            o += 8
-            if emode not in (0, 1, 2) or o + 4 > target_end:
-                return None
-            n_req, = struct.unpack_from("<I", b, o)
-            o += 4
-            if n_req > 4096 or o + n_req * 4 + 23 > target_end:
-                return None
-            o += n_req * 4 + 16
+        o = 24 + slen
+        _w, _h, n_tiles = u_from("<iiI", b, o)
+        o += 12
+        tile_ctype = [-1] * n_tiles
+        tile_u_str = [0] * n_tiles
+        tile_has_u = [False] * n_tiles
+        unit_cnt: Dict[int, int] = {}
+        unit_str: Dict[int, int] = {}
+        for ti in range(n_tiles):
             if b[o] > 1:
                 return None
-            o += 5
-            if b[o] > 1 or b[o + 1] > 1:
+            o += 9
+            c_has = b[o]
+            o += 1
+            if c_has > 1:
                 return None
-            o += 2
-        if o + 9 > target_end:
+            t_country = None
+            if c_has:
+                t_country, = u_from("<i", b, o)
+                o += 4
+            con_has = b[o]
+            o += 1
+            if con_has > 1:
+                return None
+            if con_has:
+                ctype, = u_from("<i", b, o)
+                if b[o + 12] > 1:
+                    return None
+                tile_ctype[ti] = ctype
+                o += 29 if ver >= 25 else 17
+            ins_has = b[o]
+            o += 1
+            if ins_has > 1:
+                return None
+            if ins_has:
+                o += 4
+            u_has = b[o]
+            o += 1
+            u_strength = 0
+            if u_has > 1:
+                return None
+            if u_has:
+                u_strength, = u_from("<i", b, o + 8)
+                tile_has_u[ti] = True
+                tile_u_str[ti] = u_strength
+                o += 28
+                cmd_has = b[o]
+                o += 1
+                if cmd_has > 1:
+                    return None
+                if cmd_has:
+                    if b[o + 52] > 1:
+                        return None
+                    o += 57 + (8 if ver >= 2 else 0)
+                    if ver >= 21:
+                        tr_has = b[o]
+                        o += 1
+                        if tr_has > 1:
+                            return None
+                        if tr_has:
+                            tsl, = u_from("<I", b, o + 4)
+                            if tsl > 4096:
+                                return None
+                            o += 8 + tsl
+                o += 57 + (2 if ver >= 10 else 0) + (4 if ver >= 12 else 0) + (4 if ver >= 18 else 0) + (12 if ver >= 19 else 0) + (4 if ver >= 26 else 0)
+            o += 21
+            if ver >= 19:
+                if b[o] > 1:
+                    return None
+                o += 1
+            g_country = None
+            if ver >= 24:
+                gh = b[o]
+                o += 1
+                if gh > 1:
+                    return None
+                if gh:
+                    g_country, = u_from("<i", b, o)
+                    o += 4
+            if ver >= 25:
+                o += 5
+            if u_has:
+                owner = g_country if g_country is not None else t_country
+                if owner is not None:
+                    unit_cnt[owner] = unit_cnt.get(owner, 0) + 1
+                    unit_str[owner] = unit_str.get(owner, 0) + u_strength
+
+        n_countries, = u_from("<I", b, o)
+        o += 4
+        countries: Dict[int, tuple[int, ...]] = {}
+        tot_units = sum(unit_cnt.values())
+        tot_str = sum(unit_str.values())
+        for _ in range(n_countries):
+            cid, = u_from("<i", b, o)
+            o += 17
+            n_terr, = u_from("<I", b, o)
+            o += 4
+            cities = ports = t_units = t_str = 0
+            if n_terr:
+                terrs = u_from(f"<{n_terr}i", b, o)
+                o += 4 * n_terr
+                for tid in terrs:
+                    ct = tile_ctype[tid]
+                    if ct == 0:
+                        cities += 1
+                    elif ct == 3:
+                        ports += 1
+                    if tile_has_u[tid]:
+                        t_units += 1
+                        t_str += tile_u_str[tid]
+            o += 6
+            nsl, = u_from("<I", b, o)
+            o += 4 + nsl
+            kills = sum(u_from("<22i", b, o))
+            o += 89
+            money, ind, food = u_from("<iii", b, o)
+            o += 219
+            asl, = u_from("<I", b, o)
+            o += 4 + asl + 92
+            if ver >= 5:
+                o += 1 + (32 if b[o] else 0)
+            if ver >= 7:
+                fl = b[o]
+                o += 1
+                if fl:
+                    nhd, = u_from("<I", b, o)
+                    o += 4 + 4 * nhd
+            if ver >= 8:
+                o += 1 + (4 if b[o] else 0)
+            if ver >= 10:
+                o += 1 + (4 if b[o] else 0)
+            o += (4 if ver >= 13 else 0) + (28 if ver >= 11 else 0) + (12 if ver >= 15 else 0) + (16 if ver >= 16 else 0)
+            if ver >= 19:
+                nsb, = u_from("<I", b, o)
+                o += 4 + 16 * nsb + 16
+            if ver >= 20:
+                ntd, = u_from("<I", b, o)
+                o += 4
+                for _ in range(ntd):
+                    o += 40
+                    nar, = u_from("<I", b, o)
+                    o += 4 + 8 * nar
+                    if ver >= 24:
+                        nrd, = u_from("<I", b, o)
+                        o += 4 + 12 * nrd + 4
+            if ver >= 23:
+                noc, = u_from("<I", b, o)
+                c_stride = 24 + (15 if ver >= 26 else 0) + (8 if ver >= 28 else (2 if ver == 27 else 0))
+                o += 4 + noc * c_stride
+            if ver >= 21:
+                o += 12
+            if ver >= 26:
+                nsp, = u_from("<I", b, o)
+                o += 4 + 14 * nsp
+            countries[cid] = (money, ind, food, n_terr, cities, ports, kills, unit_cnt.get(cid, 0), unit_str.get(cid, 0), t_units, t_str)
+
+        o += 8 + (4 if ver >= 10 else 0)
+        if ver >= 12:
+            ndep, = u_from("<I", b, o)
+            o += 4 + 44 * ndep
+            ncon, = u_from("<I", b, o)
+            o += 4
+            for _ in range(ncon):
+                o += 24
+                if ver >= 14:
+                    nlr, = u_from("<I", b, o)
+                    o += 4 + 4 * nlr + 1
+        if ver >= 18:
+            ngs, = u_from("<I", b, o + 4)
+            o += 8 + ngs + 1
+        if ver >= 19:
+            o += 1
+        if ver >= 21:
+            ndip, = u_from("<I", b, o)
+            o += 4 + 48 * ndip
+            ndev, = u_from("<I", b, o)
+            o += 4
+            for _ in range(ndev):
+                o += 32
+                rsl, = u_from("<I", b, o)
+                o += 4 + rsl
+            nmer, = u_from("<I", b, o)
+            o += 4
+            for _ in range(nmer):
+                o += 32
+                fsl, = u_from("<I", b, o)
+                o += 4 + fsl + (12 if ver >= 26 else 0)
+            nhon, = u_from("<I", b, o)
+            o += 4
+            for _ in range(nhon):
+                for _ in range(2):
+                    sl, = u_from("<I", b, o)
+                    o += 4 + sl
+                o += 4
+                sl, = u_from("<I", b, o)
+                o += 4 + sl + 12
+                sl, = u_from("<I", b, o)
+                o += 4 + sl
+                if ver >= 26:
+                    nsm, = u_from("<I", b, o)
+                    o += 4 + 4 * nsm
+        if ver >= 25:
+            o += 1
+
+        _gm, b_round, _rlim, _vmode = u_from("<iiii", b, o)
+        o += 16
+        pw_has = b[o]
+        if pw_has > 1:
             return None
+        o += 1 + (1 if pw_has else 0)
+        nev, = u_from("<I", b, o)
+        o += 4
+        for _ in range(nev):
+            o += 24
+            csl, = u_from("<I", b, o)
+            o += 4 + csl + 1
+        _cmed, ntav = u_from("<iI", b, o)
+        o += 8 + 108 * ntav
+        if ver >= 11:
+            ncc, = u_from("<I", b, o)
+            o += 4 + 4 * ncc
+        if ver >= 22:
+            o += 8
+            nreq, = u_from("<I", b, o)
+            o += 4 + 4 * nreq + 23
         o += 8
         for opt_sz in ([4] + ([4] if ver >= 3 else []) + ([16] if ver >= 4 else [])):
-            if o >= target_end or b[o] > 1:
-                return None
-            p_fl = b[o]
-            o += 1
-            if p_fl:
-                if o + opt_sz > target_end:
-                    return None
-                o += opt_sz
-        if o + 8 > target_end:
-            return None
+            fl = b[o]
+            o += 1 + (opt_sz if fl else 0)
         o += 8
         if ver >= 2:
-            if o + 4 > target_end:
-                return None
-            n_cr, = struct.unpack_from("<I", b, o)
+            ncr, = u_from("<I", b, o)
+            o += 4 + 4 * ncr
+            nrc, = u_from("<I", b, o)
             o += 4
-            if n_cr > 4096 or o + n_cr * 4 + 4 > target_end:
-                return None
-            o += n_cr * 4
-            n_rc, = struct.unpack_from("<I", b, o)
-            o += 4
-            if n_rc > 4096:
-                return None
-            for _ in range(n_rc):
-                fixed_cs = 4 + 53 + (8 if ver >= 2 else 0)
-                if o + fixed_cs > target_end or b[o + 4 + 48] > 1:
-                    return None
-                o += fixed_cs
+            for _ in range(nrc):
+                o += 57 + (8 if ver >= 2 else 0)
                 if ver >= 21:
-                    if o >= target_end or b[o] > 1:
-                        return None
-                    tr_p = b[o]
+                    fl = b[o]
                     o += 1
-                    if tr_p:
-                        if o + 8 > target_end:
-                            return None
-                        slen, = struct.unpack_from("<I", b, o + 4)
-                        o += 8
-                        if slen > 4096 or o + slen > target_end:
-                            return None
-                        o += slen
-        if o >= target_end or b[o] > 1:
-            return None
-        if b[o] == 1:
-            if o + 26 > target_end or b[o + 25] > 1:
-                return None
-            o += 26
-        else:
+                    if fl:
+                        tsl, = u_from("<I", b, o + 4)
+                        o += 8 + tsl
+        o += 1 + (25 if b[o] else 0)
+        o += 1 + (24 if b[o] else 0)
+        o += 16 + 8 + (8 if ver >= 21 else 0) + 132
+        if ver >= 6:
+            fl = b[o]
             o += 1
-        if o >= target_end or b[o] > 1:
+            if fl:
+                nsh, = u_from("<I", b, o)
+                o += 4 + 116 * nsh
+        if ver >= 9:
+            o += 1 + (12 if b[o] else 0)
+        if o != end:
             return None
-        o += 25 if b[o] == 1 else 1
-        return rnd if o == target_end else None
+        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str}
+    except (struct.error, IndexError):
+        return None
 
-    found: set[int] = set()
-    for ae in ai_ends:
-        lo = max(16, ae - 65536)
-        for cand in range(ae - 30, lo - 1, -1):
-            r_val = _try_parse_from(cand, ae)
-            if r_val is not None:
-                found.add(r_val)
-                break
-    return next(iter(found)) if len(found) == 1 else None
+
+def _decode_save_battle_round(save_path: Path) -> Optional[int]:
+    """Decode state.battle.round from a CRC-verified EW4CPPS save file."""
+    dec = _decode_ew4save_summary(save_path)
+    return int(dec["round"]) if dec is not None else None
+
+
+def _snapshot_matches_save(last_rows_by_seat: Dict[int, Dict[str, str]], final_snap_round: int, saved: Dict[str, Any]) -> bool:
+    cs = saved["countries"]
+    if final_snap_round != saved["round"] or set(last_rows_by_seat.keys()) != set(cs.keys()):
+        return False
+    if sum(_safe_int(r.get("units"), 0) for r in last_rows_by_seat.values()) > saved["tot_units"]:
+        return False
+    if sum(_safe_int(r.get("strength"), 0) for r in last_rows_by_seat.values()) > saved["tot_str"]:
+        return False
+    for s, r in last_rows_by_seat.items():
+        exp = cs[s]
+        got7 = (
+            _safe_int(r.get("gold"), -1), _safe_int(r.get("industry"), -1), _safe_int(r.get("food"), -1),
+            _safe_int(r.get("tiles"), -1), _safe_int(r.get("cities"), -1), _safe_int(r.get("ports"), -1), _safe_int(r.get("kills"), -1),
+        )
+        if got7 != exp[:7]:
+            return False
+        u_pair = (_safe_int(r.get("units"), -1), _safe_int(r.get("strength"), -1))
+        if saved["ver"] >= 26 and u_pair != exp[7:9]:
+            return False
+        if saved["ver"] < 26 and u_pair not in (exp[7:9], exp[9:11]):
+            return False
+    return True
+
+
+def _max_tsv_col(fp: Path, col: str) -> int:
+    mx = 0
+    try:
+        with fp.open(encoding="utf-8-sig", newline="") as fh:
+            for row in csv.DictReader(fh, delimiter="\t"):
+                v = _safe_int(row.get(col), 0)
+                if v > mx:
+                    mx = v
+    except (OSError, ValueError, csv.Error):
+        pass
+    return mx
 
 
 def _file_ends_with_newline(fp: Path) -> bool:
@@ -284,6 +441,7 @@ def _has_complete_terminal_country_snapshot(
     seat_counts: Counter[int] = Counter()
     last_round_by_seat: Dict[int, int] = {}
     last_defeated_by_seat: Dict[int, int] = {}
+    last_rows_by_seat: Dict[int, Dict[str, str]] = {}
     first_seat: Optional[int] = None
     first_seat_rounds: List[int] = []
     for row in r_list:
@@ -296,6 +454,7 @@ def _has_complete_terminal_country_snapshot(
         seat_counts[s_id] += 1
         last_round_by_seat[s_id] = rnd
         last_defeated_by_seat[s_id] = _safe_int(row.get("defeated"), 0)
+        last_rows_by_seat[s_id] = row
 
     if len(set(seat_counts.values())) != 1:
         return False
@@ -344,6 +503,7 @@ def _has_complete_terminal_country_snapshot(
             return False
 
     cities_p = folder / "cities.tsv"
+    c_list: Sequence[Dict[str, str]] = ()
     if cities_p.is_file():
         c_list = city_events if city_events is not None else list(records(cities_p))
         max_ci_r = max((int(r["round"]) for r in c_list), default=0)
@@ -351,8 +511,11 @@ def _has_complete_terminal_country_snapshot(
             return False
 
     ct_p = folder / "country-turns.tsv"
+    ct_list: List[Dict[str, str]] = []
     max_ct_next = 0
     if ct_p.is_file():
+        if not _file_ends_with_newline(ct_p):
+            return False
         ct_list = list(records(ct_p))
         max_ct_r = max((int(r["round"]) for r in ct_list), default=0)
         max_ct_next = max((_safe_int(r.get("next_step"), 0) for r in ct_list), default=0)
@@ -379,31 +542,42 @@ def _has_complete_terminal_country_snapshot(
     has_bound_steps = False
     steps_p = folder / "steps.txt"
     if steps_p.is_file():
+        if not _file_ends_with_newline(steps_p):
+            return False
         try:
-            rec_steps: Optional[int] = int(steps_p.read_text(encoding="utf-8-sig").strip())
+            rec_steps = int(steps_p.read_text(encoding="utf-8-sig").strip())
         except (OSError, ValueError):
-            rec_steps = None
-        if rec_steps is not None and rec_steps >= 0:
-            if ct_p.is_file() and rec_steps > 0 and max_ct_next < rec_steps:
+            return False
+        if rec_steps < 0:
+            return False
+        if commands_p.is_file() and rec_steps < _max_tsv_col(commands_p, "step"):
+            return False
+        if cities_p.is_file():
+            max_ci_step = max((_safe_int(r.get("step"), 0) for r in c_list), default=0)
+            if rec_steps < max_ci_step:
                 return False
-            if rec_steps == 0 or (ct_p.is_file() and max_ct_next >= rec_steps):
-                has_bound_steps = True
+        if ct_p.is_file() and ((rec_steps > 0 and not ct_list) or max_ct_next != rec_steps):
+            return False
+        if rec_steps == 0 or (ct_p.is_file() and max_ct_next == rec_steps):
+            has_bound_steps = True
 
     has_bound_final_save = False
     final_save_p = folder / "final.ew4save"
     if final_save_p.is_file():
         try:
-            fs_head = final_save_p.open("rb").read(8)
+            with final_save_p.open("rb") as fs_fh:
+                fs_head = fs_fh.read(8)
             fs_size = final_save_p.stat().st_size
         except OSError:
-            fs_head, fs_size = b"", 0
-        if fs_head == b"EW4CPPS\x00":
-            saved_round = _decode_save_battle_round(final_save_p)
-            if saved_round is not None:
-                if final_snap_round != saved_round:
-                    return False
-                has_bound_final_save = True
-        elif fs_size > 0:
+            return False
+        if fs_size <= 0:
+            return False
+        if fs_head == b"EW4CPPS\x00" or (0 < len(fs_head) < 8 and b"EW4CPPS\x00".startswith(fs_head)):
+            saved = _decode_ew4save_summary(final_save_p)
+            if saved is None or not _snapshot_matches_save(last_rows_by_seat, final_snap_round, saved):
+                return False
+            has_bound_final_save = True
+        else:
             has_bound_final_save = True
 
     has_obs_limit_reached = False
@@ -449,24 +623,15 @@ def _verified_endgame_player_won(
                 try:
                     if eg["observed_steps"] != int(steps_p.read_text(encoding="utf-8-sig").strip()):
                         ok = False
-                except ValueError:
+                except (OSError, ValueError):
                     ok = False
             if ok:
                 return bool(eg["player_won"])
-    if (
-        (folder / "final.ew4save").is_file()
-        and (folder / "steps.txt").is_file()
-        and (folder / "timing.tsv").is_file()
-        and (folder / "rounds.tsv").is_file()
-        and (folder / "cities.tsv").is_file()
-        and (folder / "commands.tsv").is_file()
-    ):
+    if all((folder / fn).is_file() for fn in ("final.ew4save", "steps.txt", "timing.tsv", "rounds.tsv", "cities.tsv", "commands.tsv")):
         try:
             rep = endgame_report(folder)
-        except ValueError as exc:
-            if "Incomplete final country snapshot" in str(exc):
-                return None
-            raise
+        except (OSError, ValueError):
+            return None
         if rep.get("player_won") is not None:
             return bool(rep["player_won"])
     return None
@@ -534,22 +699,12 @@ def _extract_campaign_record(
             won = case_input.get("player_won")
             defeated = bool(case_input.get("defeated", False))
             out_rec = {
-                "seat": s_id,
-                "seed": seed,
-                "score": score,
-                "initial_cities": init_c,
-                "final_cities": fin_c,
-                "initial_strength": init_str,
-                "final_strength": fin_str,
-                "player_won": won,
-                "survived": not defeated and (fin_c > 0 or fin_str > 0),
-                "power_curve": power_curve,
-                "power_by_round": power_by_round,
-                "has_round_identity": has_round_identity,
-                "_exp_seed": folder_id.get("exp_seed"),
-                "_exp_seat": folder_id.get("exp_seat"),
-                "_r1doc_sig": folder_id.get("r1doc_sig"),
-                "_initial_save_sha256": folder_id.get("initial_save_sha256"),
+                "seat": s_id, "seed": seed, "score": score, "initial_cities": init_c, "final_cities": fin_c,
+                "initial_strength": init_str, "final_strength": fin_str, "player_won": won,
+                "survived": not defeated and (fin_c > 0 or fin_str > 0), "power_curve": power_curve,
+                "power_by_round": power_by_round, "has_round_identity": has_round_identity,
+                "_exp_seed": folder_id.get("exp_seed"), "_exp_seat": folder_id.get("exp_seat"),
+                "_r1doc_sig": folder_id.get("r1doc_sig"), "_initial_save_sha256": folder_id.get("initial_save_sha256"),
                 "_identity_mismatch": id_mismatch,
             }
             if isinstance(rec_folder, str):
@@ -564,29 +719,14 @@ def _extract_campaign_record(
         won = case_input.get("player_won")
         defeated = bool(case_input.get("defeated", False))
         outcome_bonus = 1000.0 if won is True else (-500.0 if (won is False or defeated) else 0.0)
-        score = (
-            100.0 * (fin_c - init_c)
-            + 0.15 * (fin_str - init_str)
-            + 0.05 * (fin_gold + fin_ind)
-            + outcome_bonus
-        )
+        score = 100.0 * (fin_c - init_c) + 0.15 * (fin_str - init_str) + 0.05 * (fin_gold + fin_ind) + outcome_bonus
         out_rec2 = {
-            "seat": s_id,
-            "seed": seed,
-            "score": score,
-            "initial_cities": init_c,
-            "final_cities": fin_c,
-            "initial_strength": init_str,
-            "final_strength": fin_str,
-            "player_won": won,
-            "survived": not defeated and (fin_c > 0 or fin_str > 0),
-            "power_curve": power_curve,
-            "power_by_round": power_by_round,
-            "has_round_identity": has_round_identity,
-            "_exp_seed": folder_id.get("exp_seed"),
-            "_exp_seat": folder_id.get("exp_seat"),
-            "_r1doc_sig": folder_id.get("r1doc_sig"),
-            "_initial_save_sha256": folder_id.get("initial_save_sha256"),
+            "seat": s_id, "seed": seed, "score": score, "initial_cities": init_c, "final_cities": fin_c,
+            "initial_strength": init_str, "final_strength": fin_str, "player_won": won,
+            "survived": not defeated and (fin_c > 0 or fin_str > 0), "power_curve": power_curve,
+            "power_by_round": power_by_round, "has_round_identity": has_round_identity,
+            "_exp_seed": folder_id.get("exp_seed"), "_exp_seat": folder_id.get("exp_seat"),
+            "_r1doc_sig": folder_id.get("r1doc_sig"), "_initial_save_sha256": folder_id.get("initial_save_sha256"),
             "_identity_mismatch": id_mismatch,
         }
         if isinstance(rec_folder, str):
@@ -612,26 +752,12 @@ def _extract_campaign_record(
     rounds_tsv = folder / "rounds.tsv"
     if not rounds_tsv.is_file():
         return {
-            "seat": s_id,
-            "seed": seed,
-            "folder": str(folder),
-            "score": 0.0,
-            "initial_cities": 0,
-            "final_cities": 0,
-            "initial_strength": 0,
-            "final_strength": 0,
-            "player_won": None,
-            "survived": False,
-            "rounds": [],
-            "power_curve": [],
-            "power_by_round": None,
-            "has_round_identity": False,
-            "_missing_rounds_tsv": True,
-            "_exp_seed": exp_seed,
-            "_exp_seat": exp_seat,
-            "_r1doc_sig": folder_id.get("r1doc_sig"),
-            "_initial_save_sha256": folder_id.get("initial_save_sha256"),
-            "_identity_mismatch": raw_id_mismatch,
+            "seat": s_id, "seed": seed, "folder": str(folder), "score": 0.0,
+            "initial_cities": 0, "final_cities": 0, "initial_strength": 0, "final_strength": 0,
+            "player_won": None, "survived": False, "rounds": [], "power_curve": [],
+            "power_by_round": None, "has_round_identity": False, "_missing_rounds_tsv": True,
+            "_exp_seed": exp_seed, "_exp_seat": exp_seat, "_r1doc_sig": folder_id.get("r1doc_sig"),
+            "_initial_save_sha256": folder_id.get("initial_save_sha256"), "_identity_mismatch": raw_id_mismatch,
         }
 
     seat_rows = [r for r in records(rounds_tsv) if int(r["seat"]) == s_id]
@@ -653,33 +779,15 @@ def _extract_campaign_record(
     won = _verified_endgame_player_won(folder, int(final["round"]), win_t_rec)
 
     outcome_bonus = 1000.0 if won is True else (-500.0 if (won is False or defeated) else 0.0)
-    score = (
-        100.0 * (fin_c - init_c)
-        + 0.15 * (fin_str - init_str)
-        + 0.05 * (fin_gold + fin_ind)
-        + outcome_bonus
-    )
+    score = 100.0 * (fin_c - init_c) + 0.15 * (fin_str - init_str) + 0.05 * (fin_gold + fin_ind) + outcome_bonus
     power_by_round = {int(r["round"]): _power_index(int(r["cities"]), int(r["strength"])) for r in seat_rows}
     ordered_rounds = sorted(power_by_round.keys())
     power_curve = [power_by_round[r] for r in ordered_rounds]
     return {
-        "seat": s_id,
-        "seed": seed,
-        "folder": str(folder),
-        "score": score,
-        "initial_cities": init_c,
-        "final_cities": fin_c,
-        "initial_strength": init_str,
-        "final_strength": fin_str,
-        "player_won": won,
-        "survived": not defeated,
-        "rounds": ordered_rounds,
-        "power_curve": power_curve,
-        "power_by_round": power_by_round,
-        "has_round_identity": True,
-        "_exp_seed": exp_seed,
-        "_exp_seat": exp_seat,
-        "_r1doc_sig": folder_id.get("r1doc_sig"),
-        "_initial_save_sha256": folder_id.get("initial_save_sha256"),
+        "seat": s_id, "seed": seed, "folder": str(folder), "score": score,
+        "initial_cities": init_c, "final_cities": fin_c, "initial_strength": init_str, "final_strength": fin_str,
+        "player_won": won, "survived": not defeated, "rounds": ordered_rounds, "power_curve": power_curve,
+        "power_by_round": power_by_round, "has_round_identity": True, "_exp_seed": exp_seed, "_exp_seat": exp_seat,
+        "_r1doc_sig": folder_id.get("r1doc_sig"), "_initial_save_sha256": folder_id.get("initial_save_sha256"),
         "_identity_mismatch": raw_id_mismatch,
     }

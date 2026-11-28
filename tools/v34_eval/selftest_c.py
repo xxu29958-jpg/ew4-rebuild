@@ -450,9 +450,9 @@ def run_selftest_part_c(
         encoding="utf-8",
     )
     with (w41_pol_b / "commands.tsv").open("a", encoding="utf-8") as cf_w41:
-        cf_w41.write("999\t2\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
+        cf_w41.write("99\t2\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
     (w41_pol_a / "commands.tsv").write_text(
-        (w41_pol_a / "commands.tsv").read_text(encoding="utf-8") + "998\t2\t0\tmove\t6500\t6501\t-1\t-1\tscreen\tfrontline\t0\n",
+        (w41_pol_a / "commands.tsv").read_text(encoding="utf-8") + "98\t2\t0\tmove\t6500\t6501\t-1\t-1\tscreen\tfrontline\t0\n",
         encoding="utf-8",
     )
     tm_pref = (w41_pol_a / "theater-metrics.tsv").read_bytes().splitlines(keepends=True)[:3]
@@ -503,7 +503,7 @@ def run_selftest_part_c(
         encoding="utf-8",
     )
     with (w42_fx_b / "commands.tsv").open("a", encoding="utf-8") as cf_w42:
-        cf_w42.write("999\t2\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
+        cf_w42.write("99\t2\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
     with _unrounded_we(we):
         w42_fx_intact = we.run_batch_metrics({"experience_runs": [str(w42_fx_a), str(w42_fx_b)]})
     w42_fx_json = neg_dir / "w42_fx_intact.json"
@@ -519,7 +519,7 @@ def run_selftest_part_c(
     w43_lt_a = we._make_synthetic_case(w43_lt_root / "fra_1805", seat=0, seed=1805, n_rounds=30)
     w43_lt_b = we._make_synthetic_case(w43_lt_root / "fra_1807", seat=0, seed=1807, n_rounds=30)
     with (w43_lt_b / "commands.tsv").open("a", encoding="utf-8") as cf_w43b:
-        cf_w43b.write("999\t2\t0\tattack\t6500\t6510\t-1\t-1\tsiege_breach\tfortified_target\t0\n")
+        cf_w43b.write("310\t2\t0\tattack\t6500\t6510\t-1\t-1\tsiege_breach\tfortified_target\t0\n")
     w43_lt_clone = w43_lt_root / "fra_1805_r29"
     shutil.copytree(w43_lt_a, w43_lt_clone)
     (w43_lt_clone / "timing.tsv").write_bytes(b"".join((w43_lt_a / "timing.tsv").read_bytes().splitlines(keepends=True)[:-1]))
@@ -544,7 +544,7 @@ def run_selftest_part_c(
         encoding="utf-8",
     )
     with (w43_sp_b / "commands.tsv").open("a", encoding="utf-8") as cf_w43sp:
-        cf_w43sp.write("999\t2\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
+        cf_w43sp.write("99\t2\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
     with _unrounded_we(we):
         w43_sp_fixed = we.run_batch_metrics({"experience_runs": [str(w43_sp_a), str(w43_sp_b)]})
     w43_sp_json = neg_dir / "w43_sp_fixed.json"
@@ -562,7 +562,7 @@ def run_selftest_part_c(
         encoding="utf-8",
     )
     with (w44_sh_b / "commands.tsv").open("a", encoding="utf-8") as cf_w44b:
-        cf_w44b.write("999\t2\t0\tattack\t6500\t6510\t-1\t-1\tsiege_breach\tfortified_target\t0\n")
+        cf_w44b.write("210\t2\t0\tattack\t6500\t6510\t-1\t-1\tsiege_breach\tfortified_target\t0\n")
     for dp_sh in (w44_sh_a, w44_sh_b):
         for fn_nar in ("merit-ledger.tsv", "honors.tsv", "diplomacy-events.tsv", "unit-lineage.tsv"):
             (dp_sh / fn_nar).unlink(missing_ok=True)
@@ -630,8 +630,8 @@ def run_selftest_part_c(
         encoding="utf-8",
     )
     with (w46_h_copy / "commands.tsv").open("a", encoding="utf-8") as cf_w46:
-        cf_w46.write("999\t1\t0\tattack\t6500\t6510\t-1\t-1\tsiege_breach\tfortified_target\t0\n")
-    (w46_h_copy / "country-turns.tsv").write_text("round\tcountry\tfirst_step\tnext_step\telapsed_us\n20\t1\t380\t400\t100\n", encoding="utf-8")
+        cf_w46.write("210\t1\t0\tattack\t6500\t6510\t-1\t-1\tsiege_breach\tfortified_target\t0\n")
+    (w46_h_copy / "country-turns.tsv").write_text("round\tcountry\tfirst_step\tnext_step\telapsed_us\n19\t1\t380\t390\t100\n", encoding="utf-8")
     (w46_h_copy / "timing.tsv").write_bytes(b"".join((w46_h_copy / "timing.tsv").read_bytes().splitlines(keepends=True)[:-1]))
     (w46_h_copy / "rounds.tsv").write_bytes(b"".join((w46_h_copy / "rounds.tsv").read_bytes().splitlines(keepends=True)[:-2]))
     (w46_h_copy / "commands.tsv").write_bytes(b"".join((w46_h_copy / "commands.tsv").read_bytes().splitlines(keepends=True)[:-10]))
@@ -645,6 +645,16 @@ def run_selftest_part_c(
     w46_hist_json.write_text(json.dumps({"experience_runs": [w46_r_ctrl, w46_r_copy]}), encoding="utf-8")
     res_w46_hist = evaluate_all(we, tactical_path=w46_hist_json)
     assert res_w46_hist["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2, res_w46_hist["gameplay_dimensions"][1]
+
+    # W46-3: empty 0-byte steps.txt preserves D2 while keeping D3 PENDING across native and serialized routes
+    (w44_nr_a / "steps.txt").write_bytes(b"")
+    with _unrounded_we(we):
+        w47_emp_batch = we.run_batch_metrics({"experience_runs": [str(w44_nr_a), str(w44_nr_b)]})
+    assert all(w47_emp_batch["experience_runs"][0][k] is None for k in w45_wkeys)
+    res_w47_emp_nat = evaluate_all(we, longgame_dir=w44_nr_root)
+    assert res_w47_emp_nat["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2
+    assert res_w47_emp_nat["gameplay_dimensions"][2]["gates"][0]["status"] == "PENDING"
+    (w44_nr_a / "steps.txt").write_text("560\n", encoding="utf-8")
 
 
 

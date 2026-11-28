@@ -222,13 +222,23 @@ def run_selftest_part_b(
         assert m_cut["tactical_entropy"] == w45_intact["tactical_entropy"]
     (w45_win_dir / "rounds.tsv").write_bytes(b"".join(w45_r_lines))
     assert experience_metrics(w45_win_dir, seat=0) == w45_intact
-    # Wave 46 W45-1 & W45-3: empty/partial derived endgame.json ignored on intact campaign; lagging synchronized prefix rejected
+    # Wave 46–47 W45-1/3 & W46-1/2/3: empty/partial endgame.json ignored; empty/partial steps.txt & torn EW4CPPS save withhold winner without crashing
     w46_rep_full = json.dumps(endgame_report(w45_win_dir), indent=2).encode("utf-8")
     for bad_eg in (b"", w46_rep_full[: len(w46_rep_full) // 2]):
         (w45_win_dir / "endgame.json").write_bytes(bad_eg)
         assert endgame_report(w45_win_dir)["final_snapshot_round"] == 29
         assert experience_metrics(w45_win_dir, seat=0) == w45_intact
     (w45_win_dir / "endgame.json").unlink()
+    orig_st_b = (w45_win_dir / "steps.txt").read_bytes()
+    orig_fs_b = (w45_win_dir / "final.ew4save").read_bytes()
+    for bad_st in (b"", b"56", b"10\n"):
+        (w45_win_dir / "steps.txt").write_bytes(bad_st)
+        m_bad_st = experience_metrics(w45_win_dir, seat=0)
+        assert all(k in m_bad_st and m_bad_st[k] is None for k in w45_ks) and m_bad_st["tactical_entropy"] is not None
+    (w45_win_dir / "steps.txt").write_bytes(orig_st_b)
+    (w45_win_dir / "final.ew4save").write_bytes(b"EW4CPPS\x00" + b"\x00" * 64)
+    assert all(experience_metrics(w45_win_dir, seat=0)[k] is None for k in w45_ks)
+    (w45_win_dir / "final.ew4save").write_bytes(orig_fs_b)
     w46_sync = _make_synthetic_case(root / "w46_sync_prefix", seat=0, seed=1805, n_rounds=28, comeback=True)
     (w46_sync / "final.ew4save").unlink()
     (w46_sync / "country-turns.tsv").write_text("round\tcountry\tfirst_step\tnext_step\telapsed_us\n27\t1\t500\t520\t100\n", encoding="utf-8")
@@ -236,8 +246,10 @@ def run_selftest_part_b(
     (w46_sync / "rounds.tsv").write_bytes(b"".join((w46_sync / "rounds.tsv").read_bytes().splitlines(keepends=True)[:-2]))
     (w46_sync / "commands.tsv").write_bytes(b"".join((w46_sync / "commands.tsv").read_bytes().splitlines(keepends=True)[:-10]))
     (w46_sync / "theater-metrics.tsv").write_bytes(b"".join((w46_sync / "theater-metrics.tsv").read_bytes().splitlines(keepends=True)[:-2]))
-    m_w46_sync = experience_metrics(w46_sync, seat=0)
-    assert all(k in m_w46_sync and m_w46_sync[k] is None for k in w45_ks), m_w46_sync
+    for sync_st in (b"560\n", b"56"):
+        (w46_sync / "steps.txt").write_bytes(sync_st)
+        m_w46_sync = experience_metrics(w46_sync, seat=0)
+        assert all(k in m_w46_sync and m_w46_sync[k] is None for k in w45_ks), m_w46_sync
     print(
         f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
         f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"
