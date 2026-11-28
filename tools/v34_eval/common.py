@@ -582,11 +582,53 @@ def _attach_ledger_flags(m: Dict[str, Any], d: Path) -> Dict[str, Any]:
 
 
 def _tsv_rows_fallback(path: Path) -> List[Dict[str, str]]:
+    raw = path.read_bytes()
+    ends_nl = raw.endswith((b"\n", b"\r"))
+    if not ends_nl and b"\n" not in raw and b"\r" not in raw:
+        return []
     with path.open(encoding="utf-8-sig", newline="") as stream:
-        return list(csv.DictReader(stream, delimiter="\t"))
+        reader = csv.DictReader(stream, delimiter="\t")
+        fields = tuple(reader.fieldnames or ())
+        if not fields:
+            return []
+        rows = list(reader)
+        if not ends_nl and rows:
+            last_row = rows[-1]
+            last_val = last_row.get(fields[-1])
+            if (
+                None in last_row
+                or any(v is None for v in last_row.values())
+                or last_val in ("", "-", "+", ".", "-.", "+.")
+                or (isinstance(last_val, str) and last_val.endswith(("e", "e-", "e+", "E", "E-", "E+")))
+            ):
+                rows.pop()
+        return rows
+
+
+def _norm_tsv_bytes_eval(p: Path) -> bytes:
+    b = p.read_bytes()
+    if b.startswith(b"\xef\xbb\xbf"):
+        b = b[3:]
+    return b.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+
+def _has_tsv_data_bytes_eval(norm_b: bytes) -> bool:
+    nl = norm_b.find(b"\n")
+    return nl >= 0 and bool(norm_b[nl + 1 :].strip())
 
 
 def _tsv_relation_eval(p1: Path, p2: Path) -> str:
+    try:
+        b1 = _norm_tsv_bytes_eval(p1)
+        b2 = _norm_tsv_bytes_eval(p2)
+    except OSError:
+        return "DISAGREE"
+    if not _has_tsv_data_bytes_eval(b1) or not _has_tsv_data_bytes_eval(b2):
+        return "EMPTY"
+    if b1 == b2:
+        return "EQUAL"
+    if b1.startswith(b2) or b2.startswith(b1):
+        return "PREFIX"
     try:
         r1 = _tsv_rows_fallback(p1)
         r2 = _tsv_rows_fallback(p2)
@@ -594,11 +636,17 @@ def _tsv_relation_eval(p1: Path, p2: Path) -> str:
         return "DISAGREE"
     if not r1 or not r2:
         return "EMPTY"
-    if len(r1) == len(r2):
-        return "EQUAL" if r1 == r2 else "DISAGREE"
-    if len(r1) < len(r2):
-        return "PREFIX" if r2[: len(r1)] == r1 else "DISAGREE"
-    return "PREFIX" if r1[: len(r2)] == r2 else "DISAGREE"
+    if len(r1) == len(r2) and r1 == r2:
+        return "EQUAL"
+    sh_b, lg_b, sh_r, lg_r = (b1, b2, r1, r2) if len(b1) <= len(b2) else (b2, b1, r2, r1)
+    if len(sh_r) <= len(lg_r) and lg_r[: len(sh_r)] == sh_r:
+        return "PREFIX"
+    if not sh_b.endswith(b"\n") and len(sh_r) <= len(lg_r) and lg_r[: len(sh_r) - 1] == sh_r[:-1]:
+        sh_tail = sh_b[sh_b.rfind(b"\n") + 1 :]
+        lg_lines = lg_b.splitlines()
+        if len(sh_r) < len(lg_lines) and lg_lines[len(sh_r)].startswith(sh_tail):
+            return "PREFIX"
+    return "DISAGREE"
 
 
 def _same_campaign_observation_eval(we, d1: Path, d2: Path) -> bool:

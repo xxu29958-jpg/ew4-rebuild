@@ -463,4 +463,54 @@ def run_selftest_part_c(
     res_w41_pol_nat = evaluate_all(we, longgame_dir=w41_pol_root)
     assert res_w41_pol_nat["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2
 
+    # W41-1: 1-record rounds.tsv truncation (changing only swing_volatility) still rejects offline duplicate
+    w42_r1_root = neg_dir / "w42_r1_study"
+    w42_r1_a = we._make_synthetic_case(w42_r1_root / "s1805", seat=0, seed=1805, n_rounds=8)
+    w42_r1_b = we._make_synthetic_case(w42_r1_root / "s1807", seat=0, seed=1807, n_rounds=8)
+    w42_r1_clone = we._make_synthetic_case(w42_r1_root / "copy1805", seat=0, seed=1805, n_rounds=8)
+    for dp_r1 in (w42_r1_a, w42_r1_b, w42_r1_clone):
+        (dp_r1 / "steps.txt").unlink(missing_ok=True)
+    r1_lines = (w42_r1_clone / "rounds.tsv").read_bytes().splitlines(keepends=True)
+    (w42_r1_clone / "rounds.tsv").write_bytes(b"".join(r1_lines[:-1]))
+    with _unrounded_we(we):
+        w42_r1_rows = [we.experience_metrics(d, seat=0) for d in (w42_r1_a, w42_r1_b, w42_r1_clone)]
+    w42_r1_json = neg_dir / "w42_r1_three.json"
+    w42_r1_json.write_text(json.dumps({"experience_runs": w42_r1_rows}), encoding="utf-8")
+    w42_r1_clone.rename(neg_dir / "w42_r1_clone_off")
+    res_w42_r1 = evaluate_all(we, tactical_path=w42_r1_json)
+    assert res_w42_r1["gameplay_dimensions"][1]["status"] == "FAIL" and res_w42_r1["gameplay_dimensions"][1]["gates"][0]["observed"] is None
+
+    # W41-2: mid-digit byte prefix on cities.tsv detected by producer & native longgame
+    w42_bp_root = neg_dir / "w42_bp_study"
+    w42_bp_a = we._make_synthetic_case(w42_bp_root / "s1805", seat=0, seed=1805, n_rounds=8)
+    we._make_synthetic_case(w42_bp_root / "s1807", seat=0, seed=1807, n_rounds=8)
+    w42_bp_clone = we._make_synthetic_case(w42_bp_root / "copy1805", seat=0, seed=1805, n_rounds=8)
+    bp_orig = (w42_bp_a / "cities.tsv").read_bytes().rstrip(b"\r\n")
+    (w42_bp_clone / "cities.tsv").write_bytes(bp_orig[:-1])
+    assert we._same_campaign_observation(w42_bp_a, w42_bp_clone)
+    res_w42_bp_nat = evaluate_all(we, longgame_dir=w42_bp_root)
+    assert res_w42_bp_nat["gameplay_dimensions"][1]["status"] == "PENDING"
+
+    # W41-3: fixed intact 2-policy archive evaluated alongside partial theater-metrics.tsv prefix preserves D2 n_runs=2
+    w42_fx_root = neg_dir / "w42_fx_study"
+    w42_fx_a = we._make_synthetic_case(w42_fx_root / "pol_a", seat=0, seed=1805, n_rounds=8)
+    w42_fx_b = we._make_synthetic_case(w42_fx_root / "pol_b", seat=0, seed=1805, n_rounds=8)
+    (w42_fx_a / "final.ew4save").write_bytes(b"REAL_FINAL_SAVE_FX_A")
+    (w42_fx_b / "final.ew4save").write_bytes(b"REAL_FINAL_SAVE_FX_B")
+    (w42_fx_b / "experiment.tsv").write_text(
+        (w42_fx_b / "experiment.tsv").read_text(encoding="utf-8").replace("\tstandard\n", "\tseat-ablate-breach-seq=0\n"),
+        encoding="utf-8",
+    )
+    with (w42_fx_b / "commands.tsv").open("a", encoding="utf-8") as cf_w42:
+        cf_w42.write("999\t2\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
+    with _unrounded_we(we):
+        w42_fx_intact = we.run_batch_metrics({"experience_runs": [str(w42_fx_a), str(w42_fx_b)]})
+    w42_fx_json = neg_dir / "w42_fx_intact.json"
+    w42_fx_json.write_text(json.dumps(w42_fx_intact), encoding="utf-8")
+    tm_fx_pref = (w42_fx_a / "theater-metrics.tsv").read_bytes().splitlines(keepends=True)[:3]
+    for dp_fx in (w42_fx_a, w42_fx_b):
+        (dp_fx / "theater-metrics.tsv").write_bytes(b"".join(tm_fx_pref))
+    res_w42_fx = evaluate_all(we, tactical_path=w42_fx_json)
+    assert res_w42_fx["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2, res_w42_fx["gameplay_dimensions"][1]
+
 

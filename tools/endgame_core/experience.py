@@ -27,6 +27,7 @@ from .io_and_identity import (
     _percentile,
     _power_index,
     _safe_int,
+    _tsv_fieldnames,
     normalized_shannon_entropy,
     pearson_r,
     records,
@@ -260,6 +261,8 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         win_transfers = sum(1 for r in city_events if w_first <= int(r["round"]) <= w_last)
 
     round_rows = [r for r in records(folder / "rounds.tsv")] if has_rounds else []
+    if has_rounds and not round_rows and (has_cities or has_timing or has_commands or has_tm or has_any_narrative):
+        has_rounds = False
     seat_rows = [r for r in round_rows if int(r["seat"]) == seat] if has_rounds else []
     if has_rounds and not seat_rows:
         raise ValueError(f"No round snapshots for seat {seat} in {folder}")
@@ -290,9 +293,8 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
 
     commands_path = folder / "commands.tsv"
     if has_commands:
-        with commands_path.open(encoding="utf-8-sig", newline="") as cmd_stream:
-            cmd_reader = csv.DictReader(cmd_stream, delimiter="\t")
-            cmd_fields = set(cmd_reader.fieldnames or ())
+        for cmd_fields in (set(_tsv_fieldnames(commands_path)),):
+            cmd_reader = records(commands_path)
             has_tactical_class = "tactical_class" in cmd_fields
             has_context_flags = "context_flags" in cmd_fields
             has_delegated_col = "delegated" in cmd_fields
@@ -665,10 +667,8 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     delegation_source = "commands_fallback"
 
     if has_tm:
-        with theater_path.open(encoding="utf-8-sig", newline="") as t_stream:
-            t_reader = csv.DictReader(t_stream, delimiter="\t")
-            t_fields = set(t_reader.fieldnames or ())
-            t_rows = [r for r in t_reader if int(r["seat"]) == seat]
+        t_fields = set(_tsv_fieldnames(theater_path))
+        t_rows = [r for r in records(theater_path) if int(r["seat"]) == seat]
         if t_rows:
             opening_doctrine = t_rows[0]["doctrine"]
             played_t = [r for r in t_rows if int(r["round"]) in played_set] if (has_timing or has_rounds) else t_rows

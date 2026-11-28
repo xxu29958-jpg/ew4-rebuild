@@ -11,6 +11,7 @@ from .cohorts_skill_replay import compute_replayability_metrics, compute_skill_t
 from .combat_and_endgame import _extract_campaign_record
 from .experience import experience_metrics
 from .io_and_identity import (
+    _folder_campaign_identity,
     _normalize_declared_seeds,
     _parse_id_set,
     _resolve_batch_path,
@@ -559,6 +560,9 @@ def run_batch_metrics(
         exp_items: List[Dict[str, Any]] = []
         seen_exp_runs: set[Tuple[str, int]] = set()
         seen_exp_dirs_by_seat: Dict[int, List[Path]] = defaultdict(list)
+        pre_dirs_by_seat: Dict[int, List[Path]] = defaultdict(list)
+        pre_seen_keys: set[Tuple[str, int]] = set()
+        resolved_exp_specs: List[Tuple[Any, Optional[int]]] = []
         for item in spec["experience_runs"]:
             d_p = _resolve_batch_path(item["dir"] if isinstance(item, dict) else item, bdir)
             item_decl_seat = (
@@ -571,6 +575,22 @@ def run_batch_metrics(
                     f"CLI --seat {cli_seat} conflicts with declared experience_runs seat {item_decl_seat}"
                 )
             s_p = int(cli_seat) if cli_seat is not None else item_decl_seat
+            resolved_exp_specs.append((d_p, s_p))
+            cur_p = Path(d_p)
+            if cur_p.is_dir():
+                fid_pre = _folder_campaign_identity(cur_p)
+                if not fid_pre.get("sidecar_conflict"):
+                    hs = fid_pre.get("hint_seat")
+                    eff_pre_s = int(s_p) if s_p is not None else (int(hs) if hs is not None else None)
+                    if eff_pre_s is not None and (hs is None or int(hs) == eff_pre_s):
+                        rk_pre = (os.path.normcase(os.path.abspath(str(d_p))), eff_pre_s)
+                        if rk_pre in pre_seen_keys or any(
+                            _same_campaign_observation(prev_d, cur_p) for prev_d in pre_dirs_by_seat[eff_pre_s]
+                        ):
+                            raise ValueError(f"Duplicate campaign observation {rk_pre} in experience_runs")
+                        pre_seen_keys.add(rk_pre)
+                        pre_dirs_by_seat[eff_pre_s].append(cur_p)
+        for d_p, s_p in resolved_exp_specs:
             res_m = experience_metrics(d_p, seat=s_p)
             seat_m = int(res_m["seat"])
             cur_dir = Path(d_p)
