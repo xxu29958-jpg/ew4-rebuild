@@ -414,3 +414,53 @@ def run_selftest_part_c(
     assert res_w40_4_base["gameplay_dimensions"][1]["gates"] == res_w40_4_disc_sib["gameplay_dimensions"][1]["gates"]
     assert res_w40_4_base["gameplay_dimensions"][1]["gates"] == res_w40_4_exp_sib["gameplay_dimensions"][1]["gates"]
 
+    # W40-1: interrupted cities.tsv prefix copy rejected when either copy or original goes offline
+    w41_cit_root = neg_dir / "w41_cit_study"
+    w41_cit_a = we._make_synthetic_case(w41_cit_root / "s1805", seat=0, seed=1805, n_rounds=8)
+    w41_cit_b = we._make_synthetic_case(w41_cit_root / "s1807", seat=0, seed=1807, n_rounds=8)
+    w41_cit_clone = we._make_synthetic_case(w41_cit_root / "copy1805", seat=0, seed=1805, n_rounds=8)
+    cit_lines = (w41_cit_clone / "cities.tsv").read_bytes().splitlines(keepends=True)
+    (w41_cit_clone / "cities.tsv").write_bytes(b"".join(cit_lines[:-1]))
+    with _unrounded_we(we):
+        w41_cit_rows = [
+            we.experience_metrics(w41_cit_a, seat=0),
+            we.experience_metrics(w41_cit_b, seat=0),
+            we.experience_metrics(w41_cit_clone, seat=0),
+        ]
+    assert w41_cit_rows[0]["city_transfers_window"] != w41_cit_rows[2]["city_transfers_window"]
+    w41_cit_json = neg_dir / "w41_cit_three.json"
+    w41_cit_json.write_text(json.dumps({"experience_runs": w41_cit_rows}), encoding="utf-8")
+    w41_cit_clone.rename(neg_dir / "w41_cit_clone_off")
+    res_w41_cit_off1 = evaluate_all(we, tactical_path=w41_cit_json)
+    assert res_w41_cit_off1["gameplay_dimensions"][1]["status"] == "FAIL" and res_w41_cit_off1["gameplay_dimensions"][1]["gates"][0]["observed"] is None
+    (neg_dir / "w41_cit_clone_off").rename(w41_cit_clone)
+    w41_cit_a.rename(neg_dir / "w41_cit_orig_off")
+    res_w41_cit_off2 = evaluate_all(we, tactical_path=w41_cit_json)
+    assert res_w41_cit_off2["gameplay_dimensions"][1]["status"] == "FAIL" and res_w41_cit_off2["gameplay_dimensions"][1]["gates"][0]["observed"] is None
+
+    # W40-2: distinct policy runs sharing an identical theater-metrics.tsv opening prefix are NOT treated as duplicates
+    w41_pol_root = neg_dir / "w41_pol_study"
+    w41_pol_a = we._make_synthetic_case(w41_pol_root / "pol_a", seat=0, seed=1805, n_rounds=8)
+    w41_pol_b = we._make_synthetic_case(w41_pol_root / "pol_b", seat=0, seed=1805, n_rounds=8)
+    (w41_pol_a / "final.ew4save").write_bytes(b"REAL_FINAL_SAVE_POLICY_A")
+    (w41_pol_b / "final.ew4save").write_bytes(b"REAL_FINAL_SAVE_POLICY_B")
+    (w41_pol_b / "experiment.tsv").write_text(
+        (w41_pol_b / "experiment.tsv").read_text(encoding="utf-8").replace("\tstandard\n", "\tseat-ablate-breach-seq=0\n"),
+        encoding="utf-8",
+    )
+    with (w41_pol_b / "commands.tsv").open("a", encoding="utf-8") as cf_w41:
+        cf_w41.write("999\t2\t0\tattack\t6500\t6510\t-1\t-1\tfocus_fire\tfrontline\t0\n")
+    (w41_pol_a / "commands.tsv").write_text(
+        (w41_pol_a / "commands.tsv").read_text(encoding="utf-8") + "998\t2\t0\tmove\t6500\t6501\t-1\t-1\tscreen\tfrontline\t0\n",
+        encoding="utf-8",
+    )
+    tm_pref = (w41_pol_a / "theater-metrics.tsv").read_bytes().splitlines(keepends=True)[:3]
+    for dp_w41 in (w41_pol_a, w41_pol_b):
+        (dp_w41 / "theater-metrics.tsv").write_bytes(b"".join(tm_pref))
+    with _unrounded_we(we):
+        w41_pol_batch = we.run_batch_metrics({"experience_runs": [str(w41_pol_a), str(w41_pol_b)]})
+    assert len(w41_pol_batch["experience_runs"]) == 2
+    res_w41_pol_nat = evaluate_all(we, longgame_dir=w41_pol_root)
+    assert res_w41_pol_nat["gameplay_dimensions"][1]["metrics"].get("n_runs") == 2
+
+

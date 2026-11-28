@@ -586,9 +586,23 @@ def _tsv_rows_fallback(path: Path) -> List[Dict[str, str]]:
         return list(csv.DictReader(stream, delimiter="\t"))
 
 
+def _tsv_relation_eval(p1: Path, p2: Path) -> str:
+    try:
+        r1 = _tsv_rows_fallback(p1)
+        r2 = _tsv_rows_fallback(p2)
+    except (OSError, ValueError, csv.Error):
+        return "DISAGREE"
+    if not r1 or not r2:
+        return "EMPTY"
+    if len(r1) == len(r2):
+        return "EQUAL" if r1 == r2 else "DISAGREE"
+    if len(r1) < len(r2):
+        return "PREFIX" if r2[: len(r1)] == r1 else "DISAGREE"
+    return "PREFIX" if r1[: len(r2)] == r2 else "DISAGREE"
+
+
 def _same_campaign_observation_eval(we, d1: Path, d2: Path) -> bool:
-    if hasattr(we, "_same_campaign_observation"):
-        return bool(we._same_campaign_observation(d1, d2))
+    _ = we
     if os.path.normcase(os.path.abspath(str(d1))) == os.path.normcase(os.path.abspath(str(d2))):
         return True
     if not (d1.is_dir() and d2.is_dir()):
@@ -607,54 +621,53 @@ def _same_campaign_observation_eval(we, d1: Path, d2: Path) -> bool:
         not (r1_exp and r2_exp)
         or tuple(r1_exp[0].get(k, "") for k in cfg_keys) == tuple(r2_exp[0].get(k, "") for k in cfg_keys)
     )
+    if not (r1_exp and r2_exp):
+        f1_init = d1 / "initial.ew4save"
+        f2_init = d2 / "initial.ew4save"
+        if f1_init.is_file() and f2_init.is_file():
+            if hashlib.sha256(f1_init.read_bytes()).hexdigest() != hashlib.sha256(f2_init.read_bytes()).hexdigest():
+                exp_same_cfg = False
     has_non_synth_fin = f1_fin.is_file() and f2_fin.is_file() and not (is_synth_1 and is_synth_2)
+    fin_rel = "EMPTY"
     if has_non_synth_fin:
-        if hashlib.sha256(f1_fin.read_bytes()).hexdigest() == hashlib.sha256(f2_fin.read_bytes()).hexdigest():
-            return True
-    shared_primary: List[Tuple[Path, Path]] = []
-    for fn in ("commands.tsv", "rounds.tsv", "theater-metrics.tsv"):
-        p1 = d1 / fn
-        p2 = d2 / fn
+        b1_fin = f1_fin.read_bytes()
+        b2_fin = f2_fin.read_bytes()
+        if b1_fin and b2_fin:
+            if b1_fin == b2_fin:
+                fin_rel = "EQUAL"
+            elif exp_same_cfg and (b1_fin.startswith(b2_fin) or b2_fin.startswith(b1_fin)):
+                fin_rel = "PREFIX"
+            else:
+                return False
+    prim_rels: Dict[str, str] = {}
+    for fn in ("commands.tsv", "rounds.tsv"):
+        p1, p2 = d1 / fn, d2 / fn
         if p1.is_file() and p2.is_file():
-            shared_primary.append((p1, p2))
-            try:
-                rows1 = _tsv_rows_fallback(p1)
-                rows2 = _tsv_rows_fallback(p2)
-            except (OSError, ValueError, csv.Error):
-                continue
-            if rows1 == rows2:
-                return True
-    if shared_primary and exp_same_cfg and not has_non_synth_fin:
-        all_pref = True
-        for p1, p2 in shared_primary:
-            try:
-                rows1 = _tsv_rows_fallback(p1)
-                rows2 = _tsv_rows_fallback(p2)
-            except (OSError, ValueError, csv.Error):
-                all_pref = False
-                break
-            if not rows1 or not rows2:
-                all_pref = False
-                break
-            ok_p = (rows2[: len(rows1)] == rows1) if len(rows1) <= len(rows2) else (rows1[: len(rows2)] == rows2)
-            if not ok_p:
-                all_pref = False
-                break
-        if all_pref:
+            rel = _tsv_relation_eval(p1, p2)
+            prim_rels[fn] = rel
+            if rel == "DISAGREE":
+                return False
+    aux_rels: Dict[str, str] = {}
+    for fn in ("theater-metrics.tsv", "cities.tsv", "merit-ledger.tsv", "unit-lineage.tsv", "honors.tsv", "diplomacy-events.tsv"):
+        p1, p2 = d1 / fn, d2 / fn
+        if p1.is_file() and p2.is_file():
+            rel = _tsv_relation_eval(p1, p2)
+            aux_rels[fn] = rel
+            if rel == "DISAGREE":
+                return False
+    if fin_rel == "EQUAL" or "EQUAL" in prim_rels.values():
+        return True
+    if is_synth_1 and is_synth_2:
+        if "PREFIX" in prim_rels.values() and exp_same_cfg:
             return True
-    if has_non_synth_fin or shared_primary:
+        if not (d1 / "commands.tsv").is_file() or not (d2 / "commands.tsv").is_file():
+            return exp_same_cfg
         return False
-    for fn in ("cities.tsv", "merit-ledger.tsv", "unit-lineage.tsv"):
-        p1 = d1 / fn
-        p2 = d2 / fn
-        if p1.is_file() and p2.is_file():
-            try:
-                rows1 = _tsv_rows_fallback(p1)
-                rows2 = _tsv_rows_fallback(p2)
-            except (OSError, ValueError, csv.Error):
-                continue
-            if rows1 and rows2 and rows1 == rows2:
-                return True
+    if exp_same_cfg:
+        if fin_rel == "PREFIX" or "PREFIX" in prim_rels.values():
+            return True
+        if any(rel in ("EQUAL", "PREFIX") for rel in aux_rels.values()):
+            return True
     return False
 
 

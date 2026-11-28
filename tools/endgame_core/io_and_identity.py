@@ -652,21 +652,28 @@ def _same_tsv_records(p1: Path, p2: Path) -> bool:
         return False
 
 
-def _tsv_is_same_or_prefix(p1: Path, p2: Path, *, allow_prefix: bool = False) -> bool:
-    if _same_tsv_records(p1, p2):
-        return True
-    if not allow_prefix:
-        return False
+def _tsv_relation(p1: Path, p2: Path) -> str:
     try:
         r1 = list(records(p1))
         r2 = list(records(p2))
     except (OSError, ValueError, csv.Error):
-        return False
+        return "DISAGREE"
     if not r1 or not r2:
-        return False
-    if len(r1) <= len(r2):
-        return r2[: len(r1)] == r1
-    return r1[: len(r2)] == r2
+        return "EMPTY"
+    if len(r1) == len(r2):
+        return "EQUAL" if r1 == r2 else "DISAGREE"
+    if len(r1) < len(r2):
+        return "PREFIX" if r2[: len(r1)] == r1 else "DISAGREE"
+    return "PREFIX" if r1[: len(r2)] == r2 else "DISAGREE"
+
+
+def _tsv_is_same_or_prefix(p1: Path, p2: Path, *, allow_prefix: bool = False) -> bool:
+    rel = _tsv_relation(p1, p2)
+    if rel == "EQUAL":
+        return True
+    if allow_prefix and rel == "PREFIX":
+        return True
+    return False
 
 
 def _same_campaign_observation(d1: Path, d2: Path) -> bool:
@@ -695,45 +702,44 @@ def _same_campaign_observation(d1: Path, d2: Path) -> bool:
             if hashlib.sha256(f1_init.read_bytes()).hexdigest() != hashlib.sha256(f2_init.read_bytes()).hexdigest():
                 exp_same_cfg = False
     has_non_synth_fin = f1_fin.is_file() and f2_fin.is_file() and not (is_synth_1 and is_synth_2)
-    fin_matches = False
+    fin_rel = "EMPTY"
     if has_non_synth_fin:
-        fin_matches = hashlib.sha256(f1_fin.read_bytes()).hexdigest() == hashlib.sha256(f2_fin.read_bytes()).hexdigest()
-        if fin_matches:
-            return True
-    shared_primary: List[Tuple[Path, Path]] = []
-    for fn in ("commands.tsv", "rounds.tsv", "theater-metrics.tsv"):
-        p1 = d1 / fn
-        p2 = d2 / fn
+        b1_fin = f1_fin.read_bytes()
+        b2_fin = f2_fin.read_bytes()
+        if b1_fin and b2_fin:
+            if b1_fin == b2_fin:
+                fin_rel = "EQUAL"
+            elif exp_same_cfg and (b1_fin.startswith(b2_fin) or b2_fin.startswith(b1_fin)):
+                fin_rel = "PREFIX"
+            else:
+                return False
+    prim_rels: Dict[str, str] = {}
+    for fn in ("commands.tsv", "rounds.tsv"):
+        p1, p2 = d1 / fn, d2 / fn
         if p1.is_file() and p2.is_file():
-            shared_primary.append((p1, p2))
-            if _same_tsv_records(p1, p2):
-                return True
-    if shared_primary and exp_same_cfg and not has_non_synth_fin:
-        if all(_tsv_is_same_or_prefix(p1, p2, allow_prefix=True) for p1, p2 in shared_primary):
-            return True
+            rel = _tsv_relation(p1, p2)
+            prim_rels[fn] = rel
+            if rel == "DISAGREE":
+                return False
+    aux_rels: Dict[str, str] = {}
+    for fn in ("theater-metrics.tsv", "cities.tsv", "merit-ledger.tsv", "unit-lineage.tsv", "honors.tsv", "diplomacy-events.tsv"):
+        p1, p2 = d1 / fn, d2 / fn
+        if p1.is_file() and p2.is_file():
+            rel = _tsv_relation(p1, p2)
+            aux_rels[fn] = rel
+            if rel == "DISAGREE":
+                return False
+    if fin_rel == "EQUAL" or "EQUAL" in prim_rels.values():
+        return True
     if is_synth_1 and is_synth_2:
+        if "PREFIX" in prim_rels.values() and exp_same_cfg:
+            return True
         if not (d1 / "commands.tsv").is_file() or not (d2 / "commands.tsv").is_file():
             return exp_same_cfg
         return False
-    if has_non_synth_fin or shared_primary:
-        return False
-    checked_secondary = False
-    for fn in ("cities.tsv", "merit-ledger.tsv", "unit-lineage.tsv"):
-        p1 = d1 / fn
-        p2 = d2 / fn
-        if p1.is_file() and p2.is_file():
-            try:
-                rows1 = list(records(p1))
-                rows2 = list(records(p2))
-            except (OSError, ValueError, csv.Error):
-                continue
-            if rows1 and rows2:
-                checked_secondary = True
-                if rows1 == rows2 or (
-                    exp_same_cfg
-                    and (rows2[: len(rows1)] == rows1 if len(rows1) <= len(rows2) else rows1[: len(rows2)] == rows2)
-                ):
-                    return True
-    if not checked_secondary and r1_exp and r2_exp:
-        return exp_same_cfg
+    if exp_same_cfg:
+        if fin_rel == "PREFIX" or "PREFIX" in prim_rels.values():
+            return True
+        if any(rel in ("EQUAL", "PREFIX") for rel in aux_rels.values()):
+            return True
     return False
