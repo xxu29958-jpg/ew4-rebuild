@@ -822,6 +822,17 @@ def run_selftest_part_c(
         assert r_w53_s7["gameplay_dimensions"][2]["gates"][1]["status"] == "FAIL" and r_w53_s7["gameplay_dimensions"][2]["gates"][1]["observed"] is None
         r_w53_s0 = evaluate_all(we, longgame_dir=w52_lg.parent, seat=0)
         assert r_w53_s0["gameplay_dimensions"][2]["gates"][1]["status"] == "PASS" and r_w53_s0["gameplay_dimensions"][8]["gates"][2]["observed"] == 11.0
+        # W54-1: header-only commands + R1 country-turns.tsv rejects foreign seat 31 & explicit seat 7
+        for fn_rm55 in ("initial.ew4save", "final.ew4save", "theater-metrics.tsv"):
+            (w52_lg / fn_rm55).unlink(missing_ok=True)
+        (w52_lg / "commands.tsv").write_bytes((r7_w52 / "commands.tsv").read_bytes().splitlines(keepends=True)[0])
+        (w52_lg / "country-turns.tsv").write_bytes((r7_w52 / "country-turns.tsv").read_bytes())
+        (w52_lg / "experiment.tsv").write_text((r7_w52 / "experiment.tsv").read_text(encoding="utf-8").replace("\t0\t1805\t", "\t31\t1805\t"), encoding="utf-8")
+        r_w55_f31 = evaluate_all(we, longgame_dir=w52_lg.parent)
+        assert r_w55_f31["gameplay_dimensions"][2]["gates"][1]["status"] == "FAIL" and r_w55_f31["gameplay_dimensions"][2]["gates"][1]["observed"] is None
+        (w52_lg / "experiment.tsv").unlink()
+        r_w55_s7 = evaluate_all(we, longgame_dir=w52_lg.parent, seat=7)
+        assert r_w55_s7["gameplay_dimensions"][2]["gates"][1]["status"] == "FAIL" and r_w55_s7["gameplay_dimensions"][2]["gates"][1]["observed"] is None
         # W53-1..3: mid-turn R1 country-turns.tsv (country=1) + advisor_seed=1806 passes; foreign v3 map on theater save fails
         for rs54 in ("initial.ew4save", "final.ew4save", "commands.tsv"):
             (w52_lg / rs54).write_bytes((r7_w52 / rs54).read_bytes())

@@ -38,27 +38,9 @@ def _we_round(val: Any, ndigits: Optional[int] = None) -> Any:
 
 round = _we_round
 
-TACTICAL_CLASSES: Tuple[str, ...] = (
-    "siege_breach",
-    "encirclement_flank",
-    "focus_fire",
-    "amphibious_landing",
-    "fortified_defense",
-    "fighting_withdrawal",
-    "recon_probe",
-)
+TACTICAL_CLASSES: Tuple[str, ...] = ("siege_breach", "encirclement_flank", "focus_fire", "amphibious_landing", "fortified_defense", "fighting_withdrawal", "recon_probe")
 TACTICAL_CLASS_SET = set(TACTICAL_CLASSES)
-
-LEGACY_COARSE_KINDS: Tuple[str, ...] = (
-    "move",
-    "attack",
-    "card",
-    "trade",
-    "reform",
-    "repair",
-    "dispatch",
-    "steady_attack",
-)
+LEGACY_COARSE_KINDS: Tuple[str, ...] = ("move", "attack", "card", "trade", "reform", "repair", "dispatch", "steady_attack")
 LEGACY_COARSE_KIND_SET = set(LEGACY_COARSE_KINDS)
 
 COMMAND_KIND_NORMALIZE: Dict[str, str] = {
@@ -482,16 +464,14 @@ def _count_sign_flips(deltas: Sequence[float], threshold: float = 0.01) -> int:
     return flips
 
 
-_COUNTRY_TAG_SEATS: Dict[str, int] = {
-    "fra": 0,
-    "gbr": 1,
-    "aus": 2,
-    "esp": 3,
-    "rus": 4,
-    "tur": 5,
-    "ott": 5,
-    "pru": 6,
-}
+_COUNTRY_TAG_SEATS: Dict[str, int] = {"fra": 0, "gbr": 1, "aus": 2, "esp": 3, "rus": 4, "tur": 5, "ott": 5, "pru": 6}
+
+
+def _mix64_splitmix(z: int) -> int:
+    m = (1 << 64) - 1
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & m
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & m
+    return (z ^ (z >> 31)) & m
 
 
 def _unmix64_splitmix(z: int) -> int:
@@ -500,8 +480,35 @@ def _unmix64_splitmix(z: int) -> int:
     z = (z * 0x319642B2D24D8EC3) & ((1 << 64) - 1)
     z ^= (z >> 27) ^ (z >> 54)
     z = (z * 0x96DE1B173F119089) & ((1 << 64) - 1)
-    z ^= (z >> 30) ^ (z >> 60)
-    return z
+    return z ^ (z >> 30) ^ (z >> 60)
+
+
+def _recover_seed_from_rng(br: int, sr: int, b_round: int = 1) -> Optional[str]:
+    m64, salt = (1 << 64) - 1, 0x517CC1B727220A95
+    if (br >> 31) in (0, 0x1FFFFFFFF):
+        c0 = br & 0xFFFFFFFF
+        s0 = (mx0 if (mx0 := _mix64_splitmix((c0 ^ salt) & m64)) != 0 else salt)
+        if (((sr - s0) * 0xF1DE83E19937733D) & m64) < 512:
+            return str(c0)
+    cands, s = [], sr & m64
+    for _ in range(max(1024, min(65536, int(b_round) * 64))):
+        cand = _unmix64_splitmix(s) ^ salt
+        if (cand >> 32) == 0 and (mx if (mx := _mix64_splitmix((cand ^ salt) & m64)) != 0 else salt) == s:
+            cands.append(cand)
+        s = (s - 0x9E3779B97F4A7C15) & m64
+    if not cands:
+        return None
+    cur, baby = (br * 214012 + 2531011) & m64, set()
+    for _ in range(1024):
+        baby.add(cur)
+        cur = (cur * 0x33532B79B9B33155) & m64
+    for cand in cands:
+        g = (((cand if cand < 0x80000000 else ((0xFFFFFFFF00000000 | cand) & m64)) * 214012) + 2531011) & m64
+        for _ in range(1024):
+            if g in baby:
+                return str(cand)
+            g = (g * 0xB6D0475C1673D001) & m64
+    return None
 
 
 def _recover_seed_from_initial_save(save_path: Path) -> Optional[str]:
@@ -513,22 +520,23 @@ def _recover_seed_from_initial_save(save_path: Path) -> Optional[str]:
         return None
     if len(b) < 64 or not b.startswith(b"EW4CPPS\x00"):
         return None
-    start = max(16, len(b) - 1024)
-    for off in range(len(b) - 20, start - 1, -1):
+    m64, salt = (1 << 64) - 1, 0x517CC1B727220A95
+    for off in range(len(b) - 20, max(16, len(b) - 1024) - 1, -1):
         br, sr = struct.unpack_from("<QQ", b, off)
-        if 0 < br < (1 << 31):
-            for k in range(256):
-                s0 = (sr - k * 0x9E3779B97F4A7C15) & ((1 << 64) - 1)
-                val = _unmix64_splitmix(s0) ^ 0x517CC1B727220A95
-                if val == br:
-                    return str(val)
+        if (br >> 31) in (0, 0x1FFFFFFFF):
+            c0 = br & 0xFFFFFFFF
+            s0 = (mx0 if (mx0 := _mix64_splitmix((c0 ^ salt) & m64)) != 0 else salt)
+            if (((sr - s0) * 0xF1DE83E19937733D) & m64) < 256:
+                return str(c0)
     return None
 
 
 def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
     from .combat_and_endgame import _decode_ew4save_summary
-    save_seed = _recover_seed_from_initial_save(folder / "initial.ew4save")
     init_sv, fin_sv = _decode_ew4save_summary(folder / "initial.ew4save"), _decode_ew4save_summary(folder / "final.ew4save")
+    init_seed = _recover_seed_from_rng(init_sv["battle_rng"], init_sv["strategy_rng"], init_sv["round"]) if (init_sv is not None and init_sv.get("strategy_rng") is not None) else _recover_seed_from_initial_save(folder / "initial.ew4save")
+    fin_seed = _recover_seed_from_rng(fin_sv["battle_rng"], fin_sv["strategy_rng"], fin_sv["round"]) if (fin_sv is not None and fin_sv.get("strategy_rng") is not None) else None
+    save_seed = init_seed if init_seed is not None else fin_seed
     init_seat = init_sv.get("human_seat") if init_sv is not None else None
     fin_seat = fin_sv.get("human_seat") if fin_sv is not None else None
     tm_seat: Optional[int] = None
@@ -559,12 +567,20 @@ def _authoritative_folder_witnesses(folder: Path) -> Dict[str, Any]:
     witness_conflict: Optional[str] = None
     if len({sv for _, sv in w_pairs}) > 1:
         witness_conflict = f"{w_pairs[0][0]} focal seat {w_pairs[0][1]} != {next(l for l, v in w_pairs if v != w_pairs[0][1])} focal seat {next(v for _, v in w_pairs if v != w_pairs[0][1])} in {folder}"
+    if witness_conflict is None and init_seed is not None and fin_seed is not None and init_seed != fin_seed:
+        witness_conflict = f"initial.ew4save seed {init_seed} != final.ew4save seed {fin_seed} in {folder}"
     init_scen = init_sv.get("world_scenario") if init_sv is not None else None
     fin_scen = fin_sv.get("world_scenario") if fin_sv is not None else None
     if witness_conflict is None and init_scen is not None and fin_scen is not None and init_scen != fin_scen:
         witness_conflict = f"initial.ew4save scenario {init_scen} != final.ew4save scenario {fin_scen} in {folder}"
-    ledger_seat = w_pairs[0][1] if w_pairs else None
-    return {"save_seed": save_seed, "save_seat": (fin_seat if fin_seat is not None else init_seat), "save_scenario": (fin_scen if fin_scen is not None else init_scen), "init_round": (init_sv.get("round") if init_sv is not None else None), "tm_seat": tm_seat, "cmd_seat": cmd_seat, "ledger_seat": ledger_seat, "r1doc_sig": r1doc_sig, "witness_conflict": witness_conflict}
+    ct_seat: Optional[int] = None
+    if not w_pairs and (folder / "country-turns.tsv").is_file():
+        ct_r1 = sorted({c for r_ct in records(folder / "country-turns.tsv") if r_ct.get("next_step") not in (None, "") and _safe_int(r_ct.get("round"), 0) == 1 and _safe_int(r_ct.get("first_step"), -1) == 0 and (c := _safe_int(r_ct.get("country"), -1)) >= 0})
+        if len(ct_r1) == 1:
+            ct_seat = ct_r1[0]
+    ledger_seat = w_pairs[0][1] if w_pairs else ct_seat
+    sv_any = init_sv if init_sv is not None else fin_sv
+    return {"save_seed": save_seed, "save_seat": (fin_seat if fin_seat is not None else init_seat), "save_scenario": (fin_scen if fin_scen is not None else init_scen), "save_ver": (sv_any.get("ver") if sv_any is not None else None), "save_domination": (sv_any.get("domination") if sv_any is not None else None), "save_content": (sv_any.get("content_id") if sv_any is not None else None), "init_round": (init_sv.get("round") if init_sv is not None else None), "tm_seat": tm_seat, "cmd_seat": cmd_seat, "ledger_seat": ledger_seat, "r1doc_sig": r1doc_sig, "witness_conflict": witness_conflict}
 
 
 def _infer_folder_seed_and_seat(folder: Path) -> Tuple[Optional[str], Optional[int]]:
@@ -592,32 +608,31 @@ def _folder_campaign_identity(folder: Path) -> Dict[str, Any]:
     out_id: Dict[str, Any] = {}
     exp_path = folder / "experiment.tsv"
     exp_scenario: Optional[str] = None
+    exp_dom: Optional[int] = None
+    exp_content: Optional[str] = None
     has_adv_col = False
     if exp_path.is_file():
         exp_rows = list(records(exp_path))
         if exp_rows:
-            has_adv_col = "advisor_seed" in exp_rows[0]
-            if exp_rows[0].get("scenario") not in (None, ""):
-                exp_scenario = str(exp_rows[0]["scenario"]).strip()
-            if exp_rows[0].get("seed") not in (None, ""):
-                out_id["exp_seed"] = str(exp_rows[0]["seed"]).strip()
-            if exp_rows[0].get("advisor_seed") not in (None, ""):
-                out_id["exp_advisor_seed"] = str(exp_rows[0]["advisor_seed"]).strip()
-            if exp_rows[0].get("seat") not in (None, ""):
-                out_id["exp_seat"] = _safe_int(exp_rows[0]["seat"], 0)
+            r0 = exp_rows[0]
+            has_adv_col = "advisor_seed" in r0
+            exp_scenario = str(r0["scenario"]).strip() if r0.get("scenario") not in (None, "") else None
+            exp_dom = _safe_int(r0["domination"], -1) if r0.get("domination") not in (None, "") else None
+            exp_content = str(r0["content"]).strip() if r0.get("content") not in (None, "") else None
+            if r0.get("seed") not in (None, ""):
+                out_id["exp_seed"] = str(r0["seed"]).strip()
+            if r0.get("advisor_seed") not in (None, ""):
+                out_id["exp_advisor_seed"] = str(r0["advisor_seed"]).strip()
+            if r0.get("seat") not in (None, ""):
+                out_id["exp_seat"] = _safe_int(r0["seat"], 0)
     wit = _authoritative_folder_witnesses(folder)
     hint_seed_fb, hint_seat_fb = _infer_folder_seed_and_seat(folder)
-    out_id["save_seed"] = wit["save_seed"]
-    out_id["ledger_seat"] = wit["ledger_seat"]
-    out_id["r1doc_sig"] = wit["r1doc_sig"]
-    conflict_reasons: List[str] = []
-    if wit["witness_conflict"]:
-        conflict_reasons.append(str(wit["witness_conflict"]))
-    exp_seed = out_id.get("exp_seed")
-    exp_seat = out_id.get("exp_seat")
+    out_id.update(save_seed=wit["save_seed"], ledger_seat=wit["ledger_seat"], r1doc_sig=wit["r1doc_sig"])
+    conflict_reasons: List[str] = [str(wit["witness_conflict"])] if wit["witness_conflict"] else []
+    exp_seed, exp_seat = out_id.get("exp_seed"), out_id.get("exp_seat")
     if exp_scenario is not None and wit["save_scenario"] is not None and exp_scenario != wit["save_scenario"]:
-        is_legacy_mid_resume = not has_adv_col and wit["init_round"] is not None and int(wit["init_round"]) > 1 and exp_scenario == "world1805-v3.btl" and wit["save_scenario"] == "world1805-theater.btl"
-        if not is_legacy_mid_resume:
+        is_leg = not has_adv_col and wit.get("save_ver") == 26 and wit["init_round"] is not None and int(wit["init_round"]) > 1 and exp_scenario == "world1805-v3.btl" and wit["save_scenario"] == "world1805-theater.btl" and (exp_dom is None or wit.get("save_domination") is None or exp_dom == wit["save_domination"]) and (not exp_content or not wit.get("save_content") or exp_content == wit["save_content"])
+        if not is_leg:
             conflict_reasons.append(f"experiment.tsv scenario {exp_scenario} != checkpoint scenario {wit['save_scenario']} in {folder}")
     if exp_seed is not None and wit["save_seed"] is not None and str(exp_seed) != str(wit["save_seed"]):
         conflict_reasons.append(f"experiment.tsv seed {exp_seed} != initial.ew4save seed {wit['save_seed']} in {folder}")
@@ -628,7 +643,7 @@ def _folder_campaign_identity(folder: Path) -> Dict[str, Any]:
         out_id["hint_seed"] = wit["save_seed"] if wit["save_seed"] is not None else (wit["r1doc_sig"] if wit["r1doc_sig"] is not None else hint_seed_fb)
         out_id["hint_seat"] = wit["ledger_seat"] if wit["ledger_seat"] is not None else hint_seat_fb
     else:
-        out_id["hint_seed"] = exp_seed if exp_seed is not None else (hint_seed_fb if hint_seed_fb is not None else (f"adv:{out_id['exp_advisor_seed']}" if out_id.get("exp_advisor_seed") is not None else None))
+        out_id["hint_seed"] = exp_seed if exp_seed is not None else hint_seed_fb
         out_id["hint_seat"] = exp_seat if exp_seat is not None else hint_seat_fb
     init_save = folder / "initial.ew4save"
     if init_save.is_file():
@@ -643,30 +658,21 @@ def _normalize_declared_seeds(expected_seeds: Any) -> Tuple[Optional[List[str]],
         return None, "declared seeds must be a non-empty list"
     out_s: List[str] = []
     for item in expected_seeds:
-        if isinstance(item, bool) or item is None:
+        if isinstance(item, bool) or item is None or not (sv := str(item).strip()):
             return None, "invalid empty or boolean item in declared seeds"
-        sv = str(item).strip()
-        if not sv:
-            return None, "invalid empty item in declared seeds"
         out_s.append(sv)
-    if len(out_s) != len(set(out_s)):
-        return out_s, "duplicate seed ID in declared seeds"
-    return out_s, None
+    return (out_s, "duplicate seed ID in declared seeds") if len(out_s) != len(set(out_s)) else (out_s, None)
 
 
 def _resolve_batch_path(raw_p: Any, base_dir: Optional[Path]) -> Any:
     if isinstance(raw_p, dict) and isinstance(raw_p.get("folder"), str):
-        fp = Path(raw_p["folder"])
-        if not fp.is_absolute() and base_dir is not None:
-            return {**raw_p, "folder": _resolve_batch_path(raw_p["folder"], base_dir)}
-        return raw_p
+        return {**raw_p, "folder": _resolve_batch_path(raw_p["folder"], base_dir)} if (not Path(raw_p["folder"]).is_absolute() and base_dir is not None) else raw_p
     if not isinstance(raw_p, (str, Path)):
         return raw_p
     p = Path(raw_p)
     if p.is_absolute() or base_dir is None:
         return raw_p
-    cand = base_dir / p
-    if cand.exists():
+    if (cand := base_dir / p).exists():
         return str(cand.resolve())
     if base_dir.parent != base_dir and (base_dir.parent / p).exists():
         return str((base_dir.parent / p).resolve())
@@ -674,14 +680,7 @@ def _resolve_batch_path(raw_p: Any, base_dir: Optional[Path]) -> Any:
 
 
 def _same_tsv_records(p1: Path, p2: Path) -> bool:
-    b1 = p1.read_bytes()
-    b2 = p2.read_bytes()
-    if b1.startswith(b"\xef\xbb\xbf"):
-        b1 = b1[3:]
-    if b2.startswith(b"\xef\xbb\xbf"):
-        b2 = b2[3:]
-    b1 = b1.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-    b2 = b2.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    b1, b2 = _norm_tsv_bytes(p1), _norm_tsv_bytes(p2)
     if b1 == b2:
         return True
     try:

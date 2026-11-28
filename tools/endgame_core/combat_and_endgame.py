@@ -106,6 +106,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         gen, slen = u_from("<QI", b, 12)
         if gen == 0 or slen > 4096:
             return None
+        content_id = b[24 : 24 + slen].decode("utf-8", errors="replace")
         o = 24 + slen
         _w, _h, n_tiles = u_from("<iiI", b, o)
         o += 12
@@ -363,6 +364,8 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
                         o += 8 + tsl
         o += 1 + (25 if b[o] else 0)
         o += 1 + (24 if b[o] else 0)
+        br_s, = u_from("<Q", b, o + 16)
+        sr_s = u_from("<Q", b, o + 24)[0] if ver >= 21 else None
         o += 16 + 8 + (8 if ver >= 21 else 0) + 132
         if ver >= 6:
             fl = b[o]
@@ -375,7 +378,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         if o != end:
             return None
         w_scen = ("world1805-theater.btl" if (player_sec >= 0 or city_ind) else "world1805-v3.btl") if ncc > 0 else None
-        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "player_won": pw_val, "human_seat": (human_seats[0] if len(human_seats) == 1 else None), "world_scenario": w_scen}
+        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "player_won": pw_val, "human_seat": (human_seats[0] if len(human_seats) == 1 else None), "world_scenario": w_scen, "content_id": content_id, "domination": int(_vmode != 0), "battle_rng": br_s, "strategy_rng": sr_s}
     except (struct.error, IndexError):
         return None
 

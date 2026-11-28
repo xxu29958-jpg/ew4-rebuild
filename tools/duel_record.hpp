@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <numeric>
+#include <optional>
 
 namespace ew4::tools {
 inline rules::OpeningDoctrine parse_doctrine_name(std::string_view name) {
@@ -618,7 +619,7 @@ class DuelRecord {
 public:
     using Clock = std::chrono::steady_clock;
     DuelRecord(const std::filesystem::path& directory, const std::string& scenario, int seat,
-               unsigned seed, unsigned advisor_seed, const std::string& home, const std::string& away, bool domination,
+               std::optional<unsigned> seed, unsigned advisor_seed, const std::string& home, const std::string& away, bool domination,
                bool steady, int limit, const std::string& content,
                const std::string& tuning, const std::string& changes) : directory_(directory), seat_(seat) {
         if (!std::filesystem::create_directory(directory))
@@ -641,7 +642,7 @@ public:
         std::ofstream meta;
         open(meta, "experiment.tsv");
         meta << "scenario\tseat\tseed\tplayer_policy\tenemy_policy\tdomination\tsteady\tobservation_rounds\tcontent\ttuning\tadvisor_seed\n"
-             << scenario << '\t' << seat << '\t' << seed << '\t' << home << '\t' << away << '\t'
+             << scenario << '\t' << seat << '\t' << (seed ? std::to_string(*seed) : std::string{}) << '\t' << home << '\t' << away << '\t'
              << domination << '\t' << steady << '\t' << limit << '\t' << content << '\t' << tuning << '\t' << advisor_seed << '\n';
         if (!changes.empty()) {
             std::ofstream parameters;

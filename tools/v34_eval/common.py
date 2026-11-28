@@ -786,7 +786,7 @@ def _load_or_compute_runs(
             first_lg_r1_seed: Dict[Tuple[int, str], str] = {}
             for idx_lg, fid in enumerate(fids_coh):
                 eff_st = eff_lg_seats[idx_lg]
-                seed_s = str(fid["hint_seed"]).strip()
+                seed_s = str(fid["hint_seed"]).strip() if fid.get("hint_seed") is not None else f"adv:{fid.get('exp_advisor_seed', '')}"
                 sv_s = fid.get("initial_save_sha256")
                 if isinstance(sv_s, str) and sv_s:
                     if sv_s in first_lg_save_id and first_lg_save_id[sv_s] != (eff_st, seed_s):

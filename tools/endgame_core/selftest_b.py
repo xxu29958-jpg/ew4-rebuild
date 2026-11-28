@@ -334,8 +334,31 @@ def run_selftest_part_b(
                 raise AssertionError(f"Expected ValueError for seat {bad53_seat} on 388B R7 command prefix")
             except ValueError as exc_53:
                 assert "focal seat 0" in str(exc_53), exc_53
-        # Wave 54 W53-1..3: mid-turn R1 country-turns.tsv (country=1), foreign v3 map rejection on R1 theater checkpoint, and separate advisor_seed
-        for rs54 in ("initial.ew4save", "final.ew4save"):
+        # Wave 54–55 W53-1..3 & W54-1..4: mid-turn country-turns fallback vs save/command witness, v3 map rejection, advisor_seed, uint32 & any-round seed recovery
+        from .io_and_identity import _mix64_splitmix, _recover_seed_from_rng
+        for u32_s in (0, 1830, 2147483648, 4294967295):
+            br_u = u32_s if u32_s < 0x80000000 else ((0xFFFFFFFF00000000 | u32_s) & ((1 << 64) - 1))
+            mx_u = _mix64_splitmix((u32_s ^ 0x517CC1B727220A95) & ((1 << 64) - 1))
+            sr_u = ((mx_u if mx_u else 0x517CC1B727220A95) + 7 * 0x9E3779B97F4A7C15) & ((1 << 64) - 1)
+            assert _recover_seed_from_rng(br_u, sr_u, 1) == str(u32_s), u32_s
+        # W54-1: country-turns.tsv R1 first_step==0 fallback rejects foreign seat 31 / explicit seat 7 when saves & player commands are absent
+        for fn_rm in ("initial.ew4save", "final.ew4save", "theater-metrics.tsv"):
+            (w52_sc / fn_rm).unlink(missing_ok=True)
+        (w52_sc / "commands.tsv").write_bytes((r7_win_1805 / "commands.tsv").read_bytes().splitlines(keepends=True)[0])
+        (w52_sc / "country-turns.tsv").write_bytes((r7_win_1805 / "country-turns.tsv").read_bytes())
+        (w52_sc / "experiment.tsv").write_text((r7_win_1805 / "experiment.tsv").read_text(encoding="utf-8").replace("\t0\t1805\t", "\t31\t1805\t"), encoding="utf-8")
+        try:
+            experience_metrics(w52_sc)
+            raise AssertionError("Expected ValueError for W54-1 foreign seat 31 with header-only commands")
+        except ValueError:
+            pass
+        (w52_sc / "experiment.tsv").unlink()
+        try:
+            experience_metrics(w52_sc, seat=7)
+            raise AssertionError("Expected ValueError for W54-1 explicit seat 7 with header-only commands")
+        except ValueError:
+            pass
+        for rs54 in ("initial.ew4save", "final.ew4save", "commands.tsv"):
             (w52_sc / rs54).write_bytes((r7_win_1805 / rs54).read_bytes())
         (w52_sc / "country-turns.tsv").write_text("round\tcountry\tfirst_step\tnext_step\telapsed_us\n1\t1\t0\t13\t100\n", encoding="utf-8")
         (w52_sc / "experiment.tsv").write_text(

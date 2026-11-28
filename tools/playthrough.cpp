@@ -236,9 +236,18 @@ runtime::GameState start_duel(const fs::path& assets, const content::CombatCatal
 }
 
 std::optional<std::uint32_t> recover_initial_campaign_seed(const runtime::GameState& game) noexcept {
-    const std::uint64_t br = game.battle_random.state();
-    const std::uint64_t sr = game.strategy_random.state();
-    if (br == 0 || br >= (1ULL << 31)) return std::nullopt;
+    constexpr std::uint64_t kSalt = 0x517CC1B727220A95ULL;
+    constexpr std::uint64_t kGold = 0x9E3779B97F4A7C15ULL;
+    constexpr std::uint64_t kInvGold = 0xF1DE83E19937733DULL;
+    constexpr std::uint64_t kLcgC = 2531011ULL;
+    constexpr std::uint64_t kLcgAm1 = 214012ULL;
+    constexpr std::uint64_t kInvLcg = 0x33532B79B9B33155ULL;
+    constexpr std::uint64_t kLcgPow1024 = 0xB6D0475C1673D001ULL;
+    const auto mix64 = [](std::uint64_t z) noexcept {
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        return z ^ (z >> 31);
+    };
     const auto unmix = [](std::uint64_t z) noexcept {
         z ^= (z >> 31) ^ (z >> 62);
         z *= 0x319642B2D24D8EC3ULL;
@@ -247,10 +256,46 @@ std::optional<std::uint32_t> recover_initial_campaign_seed(const runtime::GameSt
         z ^= (z >> 30) ^ (z >> 60);
         return z;
     };
-    for (std::uint64_t k = 0; k < 256; ++k) {
-        const std::uint64_t s0 = sr - k * 0x9E3779B97F4A7C15ULL;
-        if ((unmix(s0) ^ 0x517CC1B727220A95ULL) == br)
-            return static_cast<std::uint32_t>(br);
+    const auto strat_init = [&](std::uint32_t seed) noexcept {
+        const std::uint64_t m = mix64(std::uint64_t{seed} ^ kSalt);
+        return m != 0ULL ? m : kSalt;
+    };
+    const std::uint64_t br = game.battle_random.state();
+    const std::uint64_t sr = game.strategy_random.state();
+    if ((br >> 31) == 0ULL || (br >> 31) == 0x1FFFFFFFFULL) {
+        const auto cand0 = static_cast<std::uint32_t>(br & 0xFFFFFFFFULL);
+        if ((sr - strat_init(cand0)) * kInvGold < 512ULL)
+            return cand0;
+    }
+    std::array<std::uint32_t, 16> cands{};
+    std::size_t n_cands = 0;
+    std::uint64_t s = sr;
+    for (std::uint64_t k = 0; k < 65536ULL; ++k) {
+        const std::uint64_t cand64 = unmix(s) ^ kSalt;
+        if ((cand64 >> 32) == 0ULL) {
+            const auto c32 = static_cast<std::uint32_t>(cand64);
+            if (strat_init(c32) == s && n_cands < cands.size())
+                cands[n_cands++] = c32;
+        }
+        s -= kGold;
+    }
+    if (n_cands == 0) return std::nullopt;
+    std::array<std::uint64_t, 1024> baby{};
+    std::uint64_t cur = br * kLcgAm1 + kLcgC;
+    for (auto& slot : baby) {
+        slot = cur;
+        cur *= kInvLcg;
+    }
+    std::sort(baby.begin(), baby.end());
+    for (std::size_t idx = 0; idx < n_cands; ++idx) {
+        const std::uint32_t c32 = cands[idx];
+        const std::uint64_t b0 = (c32 < 0x80000000U) ? std::uint64_t{c32} : (0xFFFFFFFF00000000ULL | std::uint64_t{c32});
+        std::uint64_t g = b0 * kLcgAm1 + kLcgC;
+        for (int i = 0; i < 1024; ++i) {
+            if (std::binary_search(baby.begin(), baby.end(), g))
+                return c32;
+            g *= kLcgPow1024;
+        }
     }
     return std::nullopt;
 }
@@ -272,7 +317,7 @@ std::vector<std::string> split_tsv_row(std::string line) {
 }
 
 void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, const std::string& scenario,
-               std::uint32_t campaign_seed, std::uint32_t advisor_seed, AiPolicy human_policy, AiPolicy opposition,
+               std::optional<std::uint32_t> campaign_seed, std::uint32_t advisor_seed, AiPolicy human_policy, AiPolicy opposition,
                const fs::path& directory, int limit, const std::string& tuning, const std::string& changes) {
     const auto human = std::find_if(game.position.countries.begin(), game.position.countries.end(),
         [](const auto& entry) { return !entry.second.ai_controlled; });
@@ -2818,7 +2863,7 @@ int main(int argc, char **argv) {
             }
             const int last_round = std::min(game.battle.round_limit,game.battle.round + rounds - 1);
             const auto adv_seed = static_cast<std::uint32_t>(seed);
-            play_duel(std::move(game),catalog,resumed_scenario,campaign_seed.value_or(adv_seed),adv_seed,
+            play_duel(std::move(game),catalog,resumed_scenario,campaign_seed,adv_seed,
                       read_policy(argv[5]),read_policy(argv[6]),argv[8],last_round,"standard",{});
             return 0;
         }
