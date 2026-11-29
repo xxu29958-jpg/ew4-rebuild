@@ -294,7 +294,7 @@ def _reconcile_experience_metrics_obj(
                 return None, err_t
             eff_t_em = False
             recomp["_has_timing_tsv"] = False
-            _clr((*t_pure, "city_transfers_window", "early_mid_late_transfer_rates", "late_choke_ratio", "decisive_breakthrough_rate", "lead_changes_per_30r", "global_lead_changes_per_30r", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "human_apt_median", "human_apt_p95"))
+            _clr((*(t_pure[1:] if (eff_r_em and comp_disk.get("snapshot", comp_disk["rounds"])) else t_pure), "city_transfers_window", "early_mid_late_transfer_rates", "late_choke_ratio", "decisive_breakthrough_rate", "lead_changes_per_30r", "global_lead_changes_per_30r", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "human_apt_median", "human_apt_p95"))
             if not (proof_args and comp_disk.get("snapshot", comp_disk["rounds"]) and comp_disk["tm"] and not comp_disk["timing"]):
                 _clr(("directive_rounds", "reserve_assignment_rounds", "support_grant_rounds"))
                 if obj.get("delegation_source") == "theater_metrics" or recomp.get("delegation_source") == "theater_metrics":
@@ -324,7 +324,7 @@ def _reconcile_experience_metrics_obj(
         cm_pure = ("tactical_schema", "tactical_entropy", "dead_tactic_rate", "tactical_class_counts", "tactical_appropriateness", "seat_tactical_entropy", "seat_dead_tactic_rate")
         # A historical tactical sample can precede the last recorded human turn. Compare
         # its committed counts to the frozen superset, then publish the readable sample.
-        archived_sample = ((comp_disk["before_focal_end"] or not comp_disk["timing"]) and comp_disk.get("archived_tactical_sample", True)
+        archived_sample = (comp_disk["before_focal_end"] and comp_disk.get("archived_tactical_sample", True)
                            and recomp.get("tactical_schema") is not None
                            and recomp.get("high_leverage_decision_ratio") is None
                            and _is_strict_tactical_counts_subset(recomp.get("tactical_class_counts"), obj.get("tactical_class_counts")))
@@ -419,7 +419,7 @@ def _reconcile_experience_metrics_obj(
             if key_name == "seat":
                 return has_exp_em or has_tm_em or has_cm_em or (obs_p / "initial.ew4save").is_file() or (obs_p / "final.ew4save").is_file()
             if key_name in t_pure:
-                return eff_t_em or (key_name == "played_rounds" and eff_r_em and recomp.get("played_rounds") is not None)
+                return eff_t_em or (key_name == "played_rounds" and eff_r_em and recomp.get("played_rounds") is not None and obj.get("played_rounds") is not None)
             if key_name == "vienna_first_loss_round":
                 return eff_ci_em and (recomp.get("scenario") is not None)
             if key_name in ("city_transfers_window", "early_mid_late_transfer_rates", "late_choke_ratio", "decisive_breakthrough_rate"):

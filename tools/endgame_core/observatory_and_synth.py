@@ -177,8 +177,8 @@ def _closing_snapshot_witness(
     final_snap_complete: bool, *, timing_rows=(), seat: int = 0, horizon_round: Optional[int] = None,
     closing_round: Optional[int] = None, domination: int = 0, expected_seats=None,
 ) -> bool:
-    from .combat_and_endgame import _decode_ew4save_summary, _file_ends_with_newline, _has_real_save_file
-    from .io_and_identity import _safe_int, _tsv_fieldnames
+    from .combat_and_endgame import _decode_ew4save_summary, _file_ends_with_newline, _has_real_save_file, _snapshot_matches_save
+    from .io_and_identity import _safe_int
     if horizon_round is None:
         if len(snapshot_rounds) < 2:
             return final_snap_complete
@@ -196,6 +196,7 @@ def _closing_snapshot_witness(
         for r in timing_rows if _safe_int(r.get("round"), 0) <= horizon_round
     )
     seat_set = set(expected_seats) if expected_seats else {int(x["seat"]) for x in round_rows}
+    width = len(seat_set)
     if rec_st >= 0 and turn_rows:
         last_tr_r = _safe_int(turn_rows[-1].get("round"), 0)
         last_tr_c = _safe_int(turn_rows[-1].get("country"), -1)
@@ -219,23 +220,20 @@ def _closing_snapshot_witness(
             return False
         if fs_head == b"EW4CPPS\x00" or (0 < len(fs_head) < 8 and b"EW4CPPS\x00".startswith(fs_head)):
             fin_sv = _decode_ew4save_summary(final_save_p)
-            if fin_sv is not None and (
-                (closing_round is not None and fin_sv["round"] != closing_round)
-                or (closing_round is None and fin_sv["round"] not in (horizon_round, horizon_round + 1))
-            ):
-                return False
+            if fin_sv is not None:
+                if closing_round is not None:
+                    if width <= 0 or len(round_rows) < width or not _snapshot_matches_save(
+                        {int(r["seat"]): r for r in round_rows[-width:]}, closing_round, fin_sv
+                    ):
+                        return False
+                elif fin_sv["round"] not in (horizon_round, horizon_round + 1) or (
+                    width > 0 and len(round_rows) >= width and len(round_rows) % width == 0
+                    and int(round_rows[-1]["round"]) == fin_sv["round"]
+                    and not _snapshot_matches_save({int(r["seat"]): r for r in round_rows[-width:]}, fin_sv["round"], fin_sv)
+                ):
+                    return False
         else:
             has_synth_final_save = True
-    if unclosed_steps:
-        if closing_round is not None:
-            return final_snap_complete
-        marked_t = any(
-            "focal_seat" in _tsv_fieldnames(folder / fn)
-            for fn in ("rounds.tsv", "commands.tsv", "country-turns.tsv") if (folder / fn).is_file()
-        )
-        first_t = int(timing_rows[0]["round"]) if timing_rows else 1
-        obs_t = round_limit > 0 and horizon_round >= round_limit and len(timing_rows) >= round_limit - first_t + 1
-        return (fin_sv is not None and (first_t == 1 or marked_t)) or (marked_t and obs_t)
     if (closing_round is not None and final_snap_complete) or fin_sv is not None or has_synth_final_save:
         return True
     first_r = snapshot_rounds[0] if snapshot_rounds else (int(timing_rows[0]["round"]) if timing_rows else 1)
@@ -252,7 +250,12 @@ def _closing_snapshot_witness(
     )
     if st_ok:
         return True
-    width = len(seat_set)
+    if (
+        closing_round is None and rec_st > 0 and bool(timing_rows) and not final_save_p.is_file() and not turn_rows
+        and not (folder / "commands.tsv").is_file() and not (folder / "cities.tsv").is_file()
+        and 0 <= rec_st - ai_ticks <= 50 * len(timing_rows)
+    ):
+        return True
     if (
         len(snapshot_rounds) >= 2 and width > 0 and len(round_rows) == len(snapshot_rounds) * width
         and (closing_round is None or closing_round == snapshot_rounds[-1])
@@ -273,7 +276,8 @@ def _closing_snapshot_witness(
         tot_fl = sum(_safe_int(r.get("flags"), 0) for r in first_blk)
         init_riv = {int(r["seat"]) for r in first_blk if int(r["seat"]) != seat and _safe_int(r.get("flags"), 0) > 0}
         heg_sn = (
-            not theater_rows and domination == 0 and snapshot_rounds[-1] == snapshot_rounds[-2] + 1
+            not any(int(tr["round"]) >= snapshot_rounds[-1] for tr in theater_rows)
+            and domination == 0 and snapshot_rounds[-1] == snapshot_rounds[-2] + 1
             and tot_fl > 0 and bool(init_riv)
             and all(
                 sum(_safe_int(r.get("flags"), 0) for r in blk) == tot_fl
@@ -281,7 +285,7 @@ def _closing_snapshot_witness(
                 and all(_safe_int(r.get("flags"), 0) == 0 for r in blk if int(r["seat"]) in init_riv)
                 for blk in (prev_blk, last_blk)
             )
-            and (rec_st < 0 or not timing_rows or 0 <= rec_st - ai_ticks <= 200 * len(timing_rows))
+            and (rec_st < 0 or not timing_rows or 0 <= rec_st - ai_ticks <= 50 * len(timing_rows))
         )
         if same_r or elim_ok or heg_tm or heg_sn:
             return True

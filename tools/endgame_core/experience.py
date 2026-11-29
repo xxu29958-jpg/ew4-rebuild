@@ -439,6 +439,9 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None, *,
         played_rounds = snapshot_played
         played_set = set(played_rounds)
         campaign_complete = True
+    duration_rounds = played_rounds if campaign_complete else (
+        snapshot_played if snapshot_played and horizon_rounds.issubset(snapshot_played)
+        and played_rounds == snapshot_played[:len(played_rounds)] else [])
     theater_complete = ((_file_ends_with_newline(theater_path) or not recorded)
                         and _theater_coverage(theater_rows, horizon_rounds,
                                               snapshot_rounds[-1] if recorded and snapshot_complete else None,
@@ -454,7 +457,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None, *,
         _ledger_coverage.update(timing=timing_complete, rounds=final_snap_complete, snapshot=snapshot_complete, tm=theater_complete,
                                 cities=cities_complete and (snapshot_complete or not horizon_rounds),
                                 commands=bool(tactical_sample and max_cmd_round >= max(horizon_rounds, default=0)
-                                              and complete_commands),
+                                              and (complete_commands or (not settlement_tape and (campaign_complete or snapshot_complete or not recorded)))),
                                 archived_tactical_sample=not settlement_tape, focal_commands=focal_commands,
                                 before_focal_end=any(_safe_int(row.get("country"), -1) == seat
                                                      and _safe_int(row.get("next_step")) > last_command[0] for row in turn_rows))
@@ -793,7 +796,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None, *,
         # --- Preserved original keys (100% backward compatible) ---
         "scenario": scenario,
         "seat": seat,
-        "played_rounds": len(played_rounds) if campaign_complete else None,
+        "played_rounds": len(duration_rounds) if duration_rounds else None,
         "first_effective_contact_round": first_effective_contact,
         "first_seat_contact_round": first_seat_contact,
         "idle_non_prep_rounds": idle_non_prep_out,

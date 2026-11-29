@@ -431,4 +431,11 @@ def run_selftest_part_b(we, root: Path, neg_dir: Path) -> Tuple[Path, Path]:
     ], DEFAULT_V34_GATES)
     g_w62_as = next(g for g in r_w62_all_short["gates"] if g["gate_id"] == "D4_min_late_choke")
     assert g_w62_as["status"] == "PENDING" and g_w62_as["observed"] is None, g_w62_as
+    # Wave 63 (W62-2): short < R26 member with timing prefix (_has_timing_tsv=False) + snapshot duration still keeps >= R26 late_choke
+    r_w63_tpref = eval_dim4_war_pacing(None, [
+        {"seat": 0, "played_rounds": 16, "late_choke_ratio": None, "_has_timing_tsv": False, "_has_rounds_tsv": True, "_has_cities_tsv": True},
+        {"seat": 0, "played_rounds": 36, "late_choke_ratio": 0.4672, "_has_timing_tsv": True, "_has_rounds_tsv": True, "_has_cities_tsv": True},
+    ], {**DEFAULT_V34_GATES, "d4_min_late_choke_ratio": 0.468})
+    g_w63_tp = next(g for g in r_w63_tpref["gates"] if g["gate_id"] == "D4_min_late_choke")
+    assert g_w63_tp["status"] == "FAIL" and abs(float(g_w63_tp["observed"]) - 0.4672) < 1e-6, g_w63_tp
     return w30_inherit_wrong, w30_override_ok

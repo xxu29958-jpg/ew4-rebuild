@@ -534,6 +534,15 @@ def run_self_test() -> int:
     else:
         print(f"[SKIP] R7 10-seed dir not found: {DEFAULT_R7_SEEDS_ROOT}")
 
+    # 6. Wave 63 checks: sparse timing transfer preserves duration; timing prefix keeps snapshot-proved duration
+    w63_sp = root / "w63_sparse_timing"
+    w63_sp.mkdir(parents=True, exist_ok=True)
+    (w63_sp / "experiment.tsv").write_text("scenario\tseat\tseed\tobservation_rounds\tcontent\nworld1805-theater.btl\t0\t1805\t120\t" + ("a" * 64) + "\n", encoding="utf-8")
+    (w63_sp / "timing.tsv").write_text("round\tplanning_ticks\tplanning_p95_us\tlements\tsettle_p95_us\telapsed_ms\n".replace("lements", "settlements") + "1\t100\t10\t50\t10\t5\n2\t120\t10\t60\t10\t5\n", encoding="utf-8")
+    (w63_sp / "steps.txt").write_text("380\n", encoding="utf-8")
+    (w63_sp / "rounds.tsv").write_text("round\tseat\tdefeated\tunits\tstrength\tkills\tunits_created\tunits_removed\ttiles\tcities\tports\tflags\tgold\tindustry\tfood\tmission\tsector\ttarget\n1\t0\t0\t10\t100\t0\t0\t0\t5\t2\t0\t0\t100\t50\t50\t0\t0\t0\n", encoding="utf-8")
+    m_w63_sp = experience_metrics(w63_sp, seat=0)
+    assert m_w63_sp["played_rounds"] == 2 and m_w63_sp["swing_volatility"] is None, m_w63_sp
 
     print("[PASS] ALL world_endgame.py --self-test checks PASSED!")
     return 0
