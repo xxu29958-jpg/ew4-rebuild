@@ -418,4 +418,17 @@ def run_selftest_part_b(we, root: Path, neg_dir: Path) -> Tuple[Path, Path]:
     ], {**DEFAULT_V34_GATES, "d4_min_late_choke_ratio": 0.468})
     g_w61_s = next(g for g in r_w61_short["gates"] if g["gate_id"] == "D4_min_late_choke")
     assert g_w61_s["status"] == "FAIL" and abs(float(g_w61_s["observed"]) - 0.4672) < 1e-6, g_w61_s
+    # Wave 62 (W61-3, W61-4): ineligible < R26 run missing timing.tsv or carrying continuation late_choke_ratio never alters D4_min_late_choke
+    r_w62_mix = eval_dim4_war_pacing(None, [
+        {"seat": 0, "played_rounds": 16, "late_choke_ratio": None, "_has_timing_tsv": False, "_has_rounds_tsv": True, "_has_cities_tsv": True},
+        {"seat": 0, "played_rounds": 1, "late_choke_ratio": 0.0, "_has_timing_tsv": True, "_has_rounds_tsv": True, "_has_cities_tsv": True},
+        {"seat": 0, "played_rounds": 36, "late_choke_ratio": 0.4672, "_has_timing_tsv": True, "_has_rounds_tsv": True, "_has_cities_tsv": True},
+    ], DEFAULT_V34_GATES)
+    g_w62_m = next(g for g in r_w62_mix["gates"] if g["gate_id"] == "D4_min_late_choke")
+    assert g_w62_m["status"] == "PASS" and abs(float(g_w62_m["observed"]) - 0.4672) < 1e-6, g_w62_m
+    r_w62_all_short = eval_dim4_war_pacing(None, [
+        {"seat": 0, "played_rounds": 1, "late_choke_ratio": 20.0, "_has_timing_tsv": True, "_has_rounds_tsv": True, "_has_cities_tsv": True},
+    ], DEFAULT_V34_GATES)
+    g_w62_as = next(g for g in r_w62_all_short["gates"] if g["gate_id"] == "D4_min_late_choke")
+    assert g_w62_as["status"] == "PENDING" and g_w62_as["observed"] is None, g_w62_as
     return w30_inherit_wrong, w30_override_ok

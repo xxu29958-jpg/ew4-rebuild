@@ -667,15 +667,25 @@ def eval_dim4_war_pacing(
             else None
         )
         has_all_chokes = (
-            all_have_timing_d4
-            and all(_strict_int(r.get("played_rounds")) is not None for r in run_metrics)
+            all(
+                _strict_int(r.get("played_rounds")) is not None
+                and (r.get("_has_timing_tsv", True) or r.get("_has_rounds_tsv", False))
+                for r in run_metrics
+            )
             and all(
-                r.get("_has_cities_tsv", True) and r.get("late_choke_ratio") is not None
+                r.get("_has_timing_tsv", True)
+                and r.get("_has_cities_tsv", True)
+                and r.get("late_choke_ratio") is not None
                 for r in run_metrics
                 if int(r["played_rounds"]) >= 26
             )
         )
-        choke_runs = [r for r in run_metrics if r.get("late_choke_ratio") is not None] if has_all_chokes else []
+        choke_runs = [
+            r for r in run_metrics
+            if _strict_int(r.get("played_rounds")) is not None
+            and int(r["played_rounds"]) >= 26
+            and r.get("late_choke_ratio") is not None
+        ] if has_all_chokes else []
         worst_choke_run = min(choke_runs, key=lambda r: float(r["late_choke_ratio"])) if choke_runs else None
         per_run = [
             _round_display_floats({
@@ -749,7 +759,8 @@ def eval_dim4_war_pacing(
         # A snapshot-derived denominator can be exported while these gates still require the timing ledger.
         timing_evidence = summary if summary.get("_has_timing_tsv", True) else {}
         id_st, all_idle, id_err = _parse_metric_num(timing_evidence, ("mean_all_belligerent_idle_ratio", "all_belligerent_idle_ratio"), lo=0.0, hi=1.0)
-        ch_st, min_choke, ch_err = _parse_metric_num(timing_evidence, ("min_late_choke_ratio", "late_choke_ratio"), lo=0.0)
+        single_short_choke = "min_late_choke_ratio" not in summary and "played_rounds" in summary and (_strict_int(summary.get("played_rounds")) or 0) < 26
+        ch_st, min_choke, ch_err = ("MISSING", None, "") if single_short_choke else _parse_metric_num(timing_evidence, ("min_late_choke_ratio", "late_choke_ratio"), lo=0.0)
         bt_st, bt_rate, bt_err = _parse_metric_num(timing_evidence, ("mean_decisive_breakthrough_rate", "decisive_breakthrough_rate"), lo=0.0, hi=1.0)
         cl_st, cityless, cl_err = _parse_metric_num(summary, ("max_cityless_countries_count", "cityless_countries_count"), as_int=True, lo=0)
         is_unr_d4 = summary.get("precision_mode") == "float64_unrounded"
@@ -813,7 +824,8 @@ def eval_dim4_war_pacing(
                             if abs(rc_ch_f - (exp_rch if is_unr_d4 else round(exp_rch, 4))) > 5e-4:
                                 pr_err = "per_run late_choke_ratio disagrees with early_mid_late_transfer_rates"
                                 break
-                        pr_chokes.append(rc_ch_f)
+                        if r_pr_v >= 26:
+                            pr_chokes.append(rc_ch_f)
                 if pr_err is None:
                     if ms_st == "OK" and max_streak != max(pr_streaks):
                         pr_err = "max_longest_rounds_without_city_loss disagrees with per_run"

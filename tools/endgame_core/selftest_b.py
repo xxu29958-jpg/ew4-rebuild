@@ -465,6 +465,20 @@ def run_selftest_part_b(
     (w61_dir / "initial.ew4save").write_bytes(b"EW4CPPS\x00" + b"\x00" * 1016)
     m_w61_ci = experience_metrics(w61_dir, seat=0)
     assert m_w61_ci["late_choke_ratio"] is None and m_w61_ci["decisive_breakthrough_rate"] is None, m_w61_ci
+    # Wave 62: step-tape / auxiliary-round duration closure & R7 hegemony witness (W61-1, W61-2, W61-5)
+    w62_dir = _make_synthetic_case(root / "w62_shortened", seat=0, seed=1805, n_rounds=6, with_narrative=False)
+    (w62_dir / "final.ew4save").unlink(missing_ok=True)
+    (w62_dir / "steps.txt").write_text("2000\n", encoding="utf-8")
+    (w62_dir / "country-turns.tsv").write_text(
+        "round\tcountry\tfirst_step\tnext_step\telapsed_us\n1\t0\t0\t50\t10\n1\t1\t50\t100\t10\n2\t0\t100\t150\t10\n2\t1\t150\t200\t10\n",
+        encoding="utf-8",
+    )
+    for fn_62, cap_62 in (("rounds.tsv", 7), ("timing.tsv", 3), ("commands.tsv", 21), ("cities.tsv", 2), ("theater-metrics.tsv", 7)):
+        ls_62 = (w62_dir / fn_62).read_bytes().splitlines(True)
+        (w62_dir / fn_62).write_bytes(b"".join(ls_62[:cap_62]))
+    (w62_dir / "experiment.tsv").write_bytes((w62_dir / "experiment.tsv").read_bytes().splitlines(True)[0])
+    m_w62 = experience_metrics(w62_dir, seat=0)
+    assert m_w62["swing_volatility"] is None and m_w62["played_rounds"] is None and m_w62["human_apt_p95"] is None, m_w62
     print(
         f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
         f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"
