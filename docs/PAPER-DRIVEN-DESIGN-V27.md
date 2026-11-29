@@ -120,3 +120,10 @@ Wave 63 多台账遥测按指标核对回合范围、终局正面闭合见证（
 
 
 
+## 八、Wave 64　四阶段观测与 G × U 仪表试点（2026-11-30）
+
+Stage 1 的共享结算和记录器提交见证覆盖 14 组、212 个状态，旧口径见[历史遥测账本](LEGACY-TELEMETRY-LEDGER.md)。Stage 2 在乌尔姆、威尼斯复验国家发令、战术选择、指令执行与实际结算，v28 从中间状态冷续并与连续运行对账。Stage 3 的 G 对 OEP 叶子使用冻结波前，U 向联合树提出带一回合物理证书的二梯队方案。119/119 CTest、各掩码 33/33 迷雾审计和独立 ISMCTS / OEP 耗时门禁均有收据。Stage 4 冻结 Observatory v2 的字典、Schema 与多入口见证，回填 192 个 D/J/O 核心历史盘及六份单位 trace。Android arm64-v8a 与 x86_64 通过 Clang -Werror 编译及链接检查。
+
+96 局均从同簇共用初存完成 16 回合，96/96 命令回放及三 RNG 通过。以 8 个种子整簇重抽样 2,000 次，焦点城市数的三席等权均值差及 95% 区间为 G 0.500 [-0.917, 1.667]、U 0.042 [0, 0.125]、G+U 0.375 [-1, 1.501]，交互 -0.167 [-0.500, 0]。两条开启 G 的臂实际建表共 2931 次。两条开启 U 的臂合计检查 768 次，物理合格提案 9 个，联合树选中 0 个。执行合规、合法开火后的突破效果以及有见证的新接触转火各自保留分母，未识别原因另列。当前研究默认 00，本轮覆盖 16 回合观测窗，主比较与长期胜率留待独立留出样本。[中文实证报告](<D:/Codex-EW4/20261110/v34-paper-research/v35-operator-formal-spec/EW4-V35-Pilot96-GU-Ablation-Report.md>) · [预注册清单](<D:/Codex-EW4/20261110/v34-paper-research/wave64-stage5-pilot96/pilot96_plan.json>) · [机器摘要](<D:/Codex-EW4/20261110/v34-paper-research/wave64-stage5-pilot96/stage5_pilot96_summary.json>)
+
+[Stage 1 结算](<D:/Codex-EW4/20261110/v34-paper-research/wave64-settlement-unification/stage1_verification_report.json>) · [Stage 2 四阶段探针](<D:/Codex-EW4/20261110/v34-paper-research/wave64-stage0b-ulm-venice/stage0b_verification_summary.json>) · [Stage 3 确定性门禁](<D:/Codex-EW4/20261110/v34-paper-research/wave64-stage3-gu-operators/stage3_gu_verification_summary.json>) · [Stage 4 观测台与双 ABI](<D:/Codex-EW4/20261110/v34-paper-research/wave64-stage4-observatory-v2/stage4_verification_summary.json>)
