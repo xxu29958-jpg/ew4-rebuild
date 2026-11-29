@@ -448,6 +448,11 @@ int main(int argc, char **argv) {
         int target = plan->destination;
         switch (plan->kind) {
         case rules::AiPlanKind::card: kind = "card"; target = plan->intermediate; break;
+        case rules::AiPlanKind::reform: kind = "reform"; target = plan->intermediate; break;
+        case rules::AiPlanKind::trade: kind = "trade"; target = plan->intermediate; break;
+        case rules::AiPlanKind::manufacture: kind = "manufacture"; target = plan->intermediate; break;
+        case rules::AiPlanKind::dispatch: kind = "dispatch"; target = plan->intermediate; break;
+        case rules::AiPlanKind::repair: kind = "repair"; target = plan->intermediate; break;
         case rules::AiPlanKind::commander: kind = "commander"; target = plan->intermediate; break;
         case rules::AiPlanKind::attack: kind = "attack"; target = plan->intermediate; break;
         case rules::AiPlanKind::move_or_wait:

@@ -34,7 +34,7 @@ struct CampaignScenario {
     int line = 0, mission = 0;
     bool originally_hidden = false, alternate = false, branch = false;
     int round_limit = 0, five_star_round = 0;
-    std::string country;
+    std::string country{};
 };
 struct CampaignCatalog {
     std::string content_id;
