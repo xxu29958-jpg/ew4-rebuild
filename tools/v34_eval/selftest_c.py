@@ -40,7 +40,7 @@ def run_selftest_part_c(
         (folder / "experiment.tsv").unlink()
         (folder / "commands.tsv").write_text("round\tseat\tkind\tsource\ttarget\tdelegated\n", encoding="utf-8")
     partial = evaluate_all(we, longgame_dir=cases[0], seat=0)["gameplay_dimensions"]
-    assert any(g["gate_id"] == "D3_swing_volatility" and g["observed"] is not None for g in partial[2]["gates"])
+    assert any(g["gate_id"] == "D3_swing_volatility" and g["status"] == "PENDING" and g["observed"] is None for g in partial[2]["gates"])
     assert all(g["status"] == "PENDING" and g["observed"] is None for g in partial[8]["gates"]), partial[8]
     crossed = evaluate_all(we, longgame_dir=cases[0].parent, seat=1)
     for idx in (2, 8):
@@ -638,7 +638,7 @@ def run_selftest_part_c(
         for r_chk in (res_w44_nat, res_w45_fr):
             d3_b = r_chk["gameplay_dimensions"][2]
             d3_g = next(g for g in d3_b["gates"] if g["gate_id"] == "D3_ludii_drama")
-            assert d3_g["status"] == "PENDING" and d3_g["observed"] is None and d3_g["detail"] == "comeback_fraction=PENDING", d3_g
+            assert d3_g["status"] == "PENDING" and d3_g["observed"] is None and any(reason in d3_g["detail"] for reason in ("missing_proved_winner", "observation_censored")), d3_g
             assert all(d3_b["metrics"].get(dk) is None for dk in w45_d3keys), d3_b["metrics"]
             md_chk = render_markdown_report(r_chk)
             assert "comeback_fraction=PENDING" in md_chk and "comeback_fraction=0.0" not in md_chk and "comeback_fraction=None" not in md_chk
@@ -715,7 +715,7 @@ def run_selftest_part_c(
         ):
             d3_w48 = r_w48["gameplay_dimensions"][2]
             g_w48 = next(g for g in d3_w48["gates"] if g["gate_id"] == "D3_ludii_drama")
-            assert g_w48["status"] == "PENDING" and g_w48["observed"] is None and g_w48["detail"] == "comeback_fraction=PENDING", g_w48
+            assert g_w48["status"] == "PENDING" and g_w48["observed"] is None and "missing_proved_winner" in g_w48["detail"], g_w48
             assert all(d3_w48["metrics"].get(dk) is None for dk in w45_d3keys), d3_w48["metrics"]
 
     # W48-1 & W48-2: older cache preserves verified step-bound D3; partial first country snapshot preserves D2 and withholds D3 across native & frozen exports
@@ -726,7 +726,7 @@ def run_selftest_part_c(
         json.dumps({"player_won": False, "last_played_round": 29, "final_snapshot_round": 29, "observed_steps": 100, "city_transfers": 3}),
         encoding="utf-8",
     )
-    assert evaluate_all(we, longgame_dir=w49_r31_root)["gameplay_dimensions"][2]["gates"][0]["status"] == "FAIL"
+    assert evaluate_all(we, longgame_dir=w49_r31_root)["gameplay_dimensions"][2]["gates"][0]["status"] == "PENDING"
     w49_p_root = neg_dir / "w49_first_snap"
     w49_p_s31 = we._make_synthetic_case(w49_p_root / "01-1805-enhanced-enhanced", seat=1, seed=1805, n_rounds=10)
     with _unrounded_we(we):
@@ -752,7 +752,7 @@ def run_selftest_part_c(
     with _unrounded_we(we):
         w50_frz_single = we.experience_metrics(w50_fc, seat=0)
         w50_frz_batch = we.run_batch_metrics({"experience_runs": [str(w50_fc)]})
-    assert w50_frz_single["player_won"] is False and w50_frz_single["ludii_drama"] > 0.05
+    assert w50_frz_single["player_won"] is False and w50_frz_single["ludii_drama"] is None and w50_frz_single["eventual_winner_seat"] is None
     w50_fs_p = neg_dir / "w50_frz_single.json"
     w50_fb_p = neg_dir / "w50_frz_batch.json"
     w50_fs_p.write_text(json.dumps(w50_frz_single), encoding="utf-8")
@@ -766,7 +766,7 @@ def run_selftest_part_c(
             (w50_fc / "final.ew4save").unlink()
         for w50_jp in (w50_fs_p, w50_fb_p):
             r_w50_fc = evaluate_all(we, tension_path=w50_jp, tactical_path=w50_jp)
-            assert r_w50_fc["gameplay_dimensions"][2]["gates"][0]["status"] == "PASS", (w50_rm_save, r_w50_fc["gameplay_dimensions"][2])
+            assert r_w50_fc["gameplay_dimensions"][2]["gates"][0]["status"] == "PENDING", (w50_rm_save, r_w50_fc["gameplay_dimensions"][2])
             assert r_w50_fc["gameplay_dimensions"][1]["gates"][0]["observed"] is not None, (w50_rm_save, r_w50_fc["gameplay_dimensions"][1])
     w50_ef_root = neg_dir / "w50_early_focal"
     w50_ef = we._make_synthetic_case(w50_ef_root / "00-1805-enhanced-enhanced", seat=0, seed=1805, n_rounds=10)

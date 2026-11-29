@@ -12,15 +12,15 @@ from .io_and_identity import TACTICAL_CLASSES, round
 
 
 def _command_coverage(folder, seat, native_recording, fields, last, human_ends, settlements, timing, played,
-                      round_limit, snapshot_round, *, final_round=None, turn_rows=None, command_bounds=None, recorded=False):
+                      round_limit, snapshot_round, *, recorded_steps, final_round=None, turn_rows=None, command_bounds=None, recorded=False):
     """Return focal workload, tactical sample, and commands-based offload coverage."""
     from .combat_and_endgame import _file_ends_with_newline
     from .io_and_identity import _safe_int
     step, rnd, country = last
     if not fields:
         return False, False, False
-    turns, steps = folder / "country-turns.tsv", folder / "steps.txt"
-    total = _safe_int(steps.read_text(encoding="utf-8-sig").strip(), -1) if _file_ends_with_newline(steps) else None
+    turns = folder / "country-turns.tsv"
+    total = recorded_steps
     cmd_terminated = _file_ends_with_newline(folder / "commands.tsv")
     if final_round is None:
         final_round = round_limit
@@ -106,44 +106,6 @@ def _focal_interval_status(turns, seat, total, played, final_round, turn_rows, c
     return (*focal, last_round), False
 
 
-def _complete_comparison_snapshots(folder, rows, identity, other_seats, played, final_round, round_limit, end):
-    """Verify one complete roster per opening and one closing roster, including same-round victories."""
-    if not rows:
-        return False
-    first = int(rows[0]["round"])
-    if identity["init_round"] is not None and first != identity["init_round"]:
-        return False
-    expected = identity["snapshot_seats"]
-    if expected is None:
-        if "focal_seat" in rows[0] and identity["scenario"] in ("world1805-v3.btl", "world1805-theater.btl"):
-            expected = set(range(32))
-        else:
-            expected = {int(row["seat"]) for row in rows} | other_seats
-    expected = set(expected)
-    width = len(expected)
-    if not width or len(rows) % width or len(rows) < 2 * width:
-        return False
-    block_rounds = []
-    for start in range(0, len(rows), width):
-        block = rows[start:start + width]
-        rnd = int(block[0]["round"])
-        if any(int(row["round"]) != rnd for row in block) or {int(row["seat"]) for row in block} != expected:
-            return False
-        block_rounds.append(rnd)
-    openings, closing = block_rounds[:-1], block_rounds[-1]
-    if openings != list(range(first, first + len(openings))) or closing not in (openings[-1], openings[-1] + 1):
-        return False
-    horizon = max(played, default=first)
-    if final_round is not None:
-        horizon = max(horizon, final_round)
-    elif end and closing != openings[-1] and round_limit > horizon:
-        from .combat_and_endgame import _file_ends_with_newline
-        steps = folder / "steps.txt"
-        if _file_ends_with_newline(steps) and steps.read_text("utf-8-sig").strip() == str(end):
-            horizon = round_limit
-    return (not played or min(played) >= first) and len(block_rounds) >= horizon - first + 2
-
-
 def _is_recorded_campaign(folder: Path, fid_em: Dict[str, Any], exp: Dict[str, Any], file_has_independent_obs: bool) -> bool:
     from .combat_and_endgame import _has_real_save_file
     exp_content = str(exp.get("content") or "").strip()
@@ -155,141 +117,6 @@ def _is_recorded_campaign(folder: Path, fid_em: Dict[str, Any], exp: Dict[str, A
         or file_has_independent_obs or (folder / "country-turns.tsv").is_file() or (folder / "isolated-forces.tsv").is_file()
         or (len(exp_content) == 64 and all(c in "0123456789abcdefABCDEF" for c in exp_content))
     )
-
-
-def _auxiliary_horizon_bounds(folder: Path, first_round: int) -> Tuple[set[int], int]:
-    from .io_and_identity import _safe_int, records
-    played_h: set[int] = set()
-    max_aux = 0
-    for fname in ("merit-ledger.tsv", "isolated-forces.tsv", "honors.tsv", "diplomacy-events.tsv"):
-        fp = folder / fname
-        if fp.is_file():
-            for row in records(fp):
-                if (r := _safe_int(row.get("round"), 0)) > 0:
-                    max_aux = max(max_aux, r)
-                    if r > first_round:
-                        played_h.add(r - 1)
-    return played_h, max_aux
-
-
-def _closing_snapshot_witness(
-    folder: Path, round_rows, snapshot_rounds, theater_rows, turn_rows, round_limit: int,
-    final_snap_complete: bool, *, timing_rows=(), seat: int = 0, horizon_round: Optional[int] = None,
-    closing_round: Optional[int] = None, domination: int = 0, expected_seats=None,
-) -> bool:
-    from .combat_and_endgame import _decode_ew4save_summary, _file_ends_with_newline, _has_real_save_file, _snapshot_matches_save
-    from .io_and_identity import _safe_int
-    if horizon_round is None:
-        if len(snapshot_rounds) < 2:
-            return final_snap_complete
-        closing_round = snapshot_rounds[-1]
-        horizon_round = snapshot_rounds[-1] if snapshot_rounds[-1] == snapshot_rounds[-2] else snapshot_rounds[-2]
-    if horizon_round <= 0:
-        return False
-    steps_p, turns_p = folder / "steps.txt", folder / "country-turns.tsv"
-    unclosed_steps = steps_p.is_file() and not _file_ends_with_newline(steps_p)
-    rec_st = _safe_int(steps_p.read_text("utf-8-sig").strip(), -2) if (steps_p.is_file() and not unclosed_steps) else -1
-    if rec_st == -2:
-        return False
-    ai_ticks = sum(
-        _safe_int(r.get("planning_ticks"), 0) + _safe_int(r.get("settlements"), 0)
-        for r in timing_rows if _safe_int(r.get("round"), 0) <= horizon_round
-    )
-    seat_set = set(expected_seats) if expected_seats else {int(x["seat"]) for x in round_rows}
-    width = len(seat_set)
-    if rec_st >= 0 and turn_rows:
-        last_tr_r = _safe_int(turn_rows[-1].get("round"), 0)
-        last_tr_c = _safe_int(turn_rows[-1].get("country"), -1)
-        last_tr_next = _safe_int(turn_rows[-1].get("next_step"), 0)
-        max_seat = max(seat_set) if seat_set else 31
-        if last_tr_next > rec_st or last_tr_r > horizon_round or (
-            last_tr_r == horizon_round and last_tr_c >= max_seat and last_tr_next < rec_st
-        ):
-            return False
-    fin_sv = None
-    has_synth_final_save = False
-    final_save_p = folder / "final.ew4save"
-    if final_save_p.is_file():
-        try:
-            with final_save_p.open("rb") as fs_fh:
-                fs_head = fs_fh.read(8)
-            fs_size = final_save_p.stat().st_size
-        except OSError:
-            return False
-        if fs_size <= 0:
-            return False
-        if fs_head == b"EW4CPPS\x00" or (0 < len(fs_head) < 8 and b"EW4CPPS\x00".startswith(fs_head)):
-            fin_sv = _decode_ew4save_summary(final_save_p)
-            if fin_sv is not None:
-                if closing_round is not None:
-                    if width <= 0 or len(round_rows) < width or not _snapshot_matches_save(
-                        {int(r["seat"]): r for r in round_rows[-width:]}, closing_round, fin_sv
-                    ):
-                        return False
-                elif fin_sv["round"] not in (horizon_round, horizon_round + 1) or (
-                    width > 0 and len(round_rows) >= width and len(round_rows) % width == 0
-                    and int(round_rows[-1]["round"]) == fin_sv["round"]
-                    and not _snapshot_matches_save({int(r["seat"]): r for r in round_rows[-width:]}, fin_sv["round"], fin_sv)
-                ):
-                    return False
-        else:
-            has_synth_final_save = True
-    if (closing_round is not None and final_snap_complete) or fin_sv is not None or has_synth_final_save:
-        return True
-    first_r = snapshot_rounds[0] if snapshot_rounds else (int(timing_rows[0]["round"]) if timing_rows else 1)
-    obs_ok = round_limit > 0 and (
-        (closing_round is not None and closing_round >= round_limit + 1 and len(snapshot_rounds) >= round_limit - first_r + 2)
-        or (closing_round is None and horizon_round >= round_limit and len(timing_rows) >= round_limit - first_r + 1)
-    )
-    if obs_ok:
-        return True
-    st_ok = rec_st == 0 or (
-        rec_st > 0 and _file_ends_with_newline(turns_p) and bool(turn_rows)
-        and int(turn_rows[-1]["next_step"]) == rec_st and int(turn_rows[-1]["round"]) == horizon_round
-        and (closing_round is None or closing_round >= horizon_round)
-    )
-    if st_ok:
-        return True
-    if (
-        closing_round is None and rec_st > 0 and bool(timing_rows) and not final_save_p.is_file() and not turn_rows
-        and not (folder / "commands.tsv").is_file() and not (folder / "cities.tsv").is_file()
-        and 0 <= rec_st - ai_ticks <= 50 * len(timing_rows)
-    ):
-        return True
-    if (
-        len(snapshot_rounds) >= 2 and width > 0 and len(round_rows) == len(snapshot_rounds) * width
-        and (closing_round is None or closing_round == snapshot_rounds[-1])
-        and horizon_round in (snapshot_rounds[-2], snapshot_rounds[-1])
-    ):
-        first_blk, prev_blk, last_blk = round_rows[:width], round_rows[-2 * width:-width], round_rows[-width:]
-        same_r = snapshot_rounds[-1] == snapshot_rounds[-2]
-        elim_ok = (
-            sum(1 for r in last_blk if _safe_int(r.get("defeated"), 0) == 0) <= 1
-            or any(int(r["seat"]) == seat and _safe_int(r.get("defeated"), 0) != 0 for r in last_blk)
-            or (domination != 0 and all(_safe_int(r.get("tiles"), 0) == 0 for r in last_blk if int(r["seat"]) != seat))
-        )
-        heg_tm = any(
-            int(tr["round"]) == snapshot_rounds[-1] and (ht := _safe_int(tr.get("hegemony_total"), 0)) > 0
-            and _safe_int(tr.get("hegemony_controlled"), 0) >= ht and _safe_int(tr.get("hegemony_hold"), 0) >= 2
-            for tr in theater_rows
-        )
-        tot_fl = sum(_safe_int(r.get("flags"), 0) for r in first_blk)
-        init_riv = {int(r["seat"]) for r in first_blk if int(r["seat"]) != seat and _safe_int(r.get("flags"), 0) > 0}
-        heg_sn = (
-            not any(int(tr["round"]) >= snapshot_rounds[-1] for tr in theater_rows)
-            and domination == 0 and snapshot_rounds[-1] == snapshot_rounds[-2] + 1
-            and tot_fl > 0 and bool(init_riv)
-            and all(
-                sum(_safe_int(r.get("flags"), 0) for r in blk) == tot_fl
-                and any(int(r["seat"]) == seat and _safe_int(r["flags"], 0) > 0 for r in blk)
-                and all(_safe_int(r.get("flags"), 0) == 0 for r in blk if int(r["seat"]) in init_riv)
-                for blk in (prev_blk, last_blk)
-            )
-            and (rec_st < 0 or not timing_rows or 0 <= rec_st - ai_ticks <= 50 * len(timing_rows))
-        )
-        if same_r or elim_ok or heg_tm or heg_sn:
-            return True
-    return not _has_real_save_file(folder) and round_limit <= 0 and 0 < width < 32
 
 
 def _theater_coverage(rows, played, closing_round, roster, recorded=False):
@@ -555,6 +382,7 @@ def _make_synthetic_case(
     ping_pong: bool = False,
     comeback: bool = True,
     with_narrative: bool = True,
+    outcome: Optional[bool] = None,
 ) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "final.ew4save").write_bytes(b"EW4SYNTH")
@@ -770,4 +598,9 @@ def _make_synthetic_case(
                 [1003, 0, "militia", 1, 0],
             ],
         )
+    if outcome is not None:
+        import json
+        report = dict(player_won=outcome, last_played_round=n_rounds, final_snapshot_round=n_rounds + 1,
+                      observed_steps=n_rounds * 20, city_transfers=sum(r[0] >= max(1, n_rounds-49) for r in city_rows))
+        (folder / "endgame.json").write_text(json.dumps(report), encoding="utf-8")
     return folder

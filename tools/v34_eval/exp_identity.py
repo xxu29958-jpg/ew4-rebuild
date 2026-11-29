@@ -1,8 +1,7 @@
 """Experience payload reconciliation and cross-snapshot campaign identity comparison."""
 from __future__ import annotations
 
-from collections import Counter
-import csv
+import hashlib
 import inspect
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -17,98 +16,12 @@ def _coverage_args(we, proof):
     return {"_ledger_coverage": proof} if "_ledger_coverage" in inspect.signature(we.experience_metrics).parameters else {}
 
 
-def _ledger_complete_on_disk(folder: Path, we=None, seat=None) -> Dict[str, bool]:
-    """Use the paired producer's coverage, with a reader for earlier standalone producers."""
-    proof: Dict[str, bool] = {}
-    if we is not None and (options := _coverage_args(we, proof)):
-        we.experience_metrics(folder, seat=seat, **options)
-        return proof
-    def closed_rows(name):
-        path = folder / name
-        try:
-            with path.open("rb") as fh:
-                fh.seek(-1, 2)
-                if fh.read(1) in (b"\n", b"\r"):
-                    return True, _tsv_rows_fallback(path)
-        except OSError:
-            pass
-        return False, []
-
-    (_, t_rows), (_, r_rows), (_, tm_rows), (ci_nl, ci_rows) = map(
-        closed_rows, ("timing.tsv", "rounds.tsv", "theater-metrics.tsv", "cities.tsv"))
-    (_, mr_rows), (_, hn_rows), (_, dp_rows), (_, ln_rows) = map(
-        closed_rows, ("merit-ledger.tsv", "honors.tsv", "diplomacy-events.tsv", "unit-lineage.tsv"))
-
-    max_t = max((_case_int(x.get("round")) or 0 for x in t_rows), default=0)
-    r_rnds = sorted({_case_int(x.get("round")) for x in r_rows if _case_int(x.get("round")) is not None})
-    r_sc = Counter(_case_int(x.get("seat")) for x in r_rows if _case_int(x.get("seat")) is not None)
-    rl_s = {_case_int(x.get("seat")) for x in r_rows if r_rnds and _case_int(x.get("round")) == r_rnds[-1]}
-    r_snap_ok = bool(r_rnds) and bool(r_sc) and len(set(r_sc.values())) == 1 and min(r_sc.values()) >= 2 and len(rl_s) == len(r_sc)
-    max_r_played = r_rnds[-2] if len(r_rnds) >= 2 else (r_rnds[0] if r_rnds else 0)
-
-    # The row reader discards a torn physical line. Its presence does not move any cursor.
-    cm_p = folder / "commands.tsv"
-    cmd_rows = _tsv_rows_fallback(cm_p) if cm_p.is_file() else []
-    max_cm = max((_case_int(row.get("round")) or 0 for row in cmd_rows), default=0)
-    last_step = _case_int(cmd_rows[-1].get("step")) if cmd_rows else None
-    turns = folder / "country-turns.tsv"
-    before_focal_end = last_step is not None and seat is not None and turns.is_file() and any(
-        _case_int(row.get("country")) == seat and (_case_int(row.get("next_step")) or 0) > last_step
-        for row in _tsv_rows_fallback(turns)
-    )
-
-    disk_max = max(max_t, max_r_played, max_cm)
-    em_globs = getattr(getattr(we, "experience_metrics", None), "__globals__", None) if we is not None else None
-    snap_fn = em_globs.get("_has_complete_terminal_country_snapshot") if isinstance(em_globs, dict) else None
-    r_ok = bool(snap_fn(folder)) if callable(snap_fn) else (r_snap_ok and (r_rnds[-1] >= disk_max))
-    t_ok = bool(t_rows) and (max_t >= disk_max)
-    cm_ok = bool(cmd_rows) and max_cm >= disk_max
-
-    tm_ok = False
-    tm_tot_hn = 0
-    if tm_rows:
-        tm_rnds = sorted({_case_int(x.get("round")) for x in tm_rows if _case_int(x.get("round")) is not None})
-        if tm_rnds:
-            tm1 = {_case_int(x.get("seat")) for x in tm_rows if _case_int(x.get("round")) == tm_rnds[0]}
-            tml = {_case_int(x.get("seat")) for x in tm_rows if _case_int(x.get("round")) == tm_rnds[-1]}
-            tm_snap_req = r_rnds[-1] if r_ok else disk_max
-            tm_ok = len(tml) >= len(tm1) and tm_rnds[-1] >= tm_snap_req
-        tm_seats = {_case_int(x.get("seat")) for x in tm_rows if _case_int(x.get("seat")) is not None}
-        tm_tot_hn = sum(
-            max((_case_int(x.get("honors_count")) or 0 for x in tm_rows if _case_int(x.get("seat")) == s), default=0)
-            for s in tm_seats
-        )
-
-    if ci_nl and r_ok:
-        sl = sum(_case_int(x.get("city_losses")) or 0 for x in r_rows)
-        mlr = max((_case_int(x.get("round")) or 0 for x in r_rows if (_case_int(x.get("city_losses")) or 0) > 0), default=0)
-        mcir = max((_case_int(x.get("round")) or 0 for x in ci_rows), default=0)
-        ci_ok = len(ci_rows) >= sl and (sl == 0 or mcir >= mlr - 1)
-    else:
-        ci_ok = ci_nl and disk_max == 0
-
-    max_mr = max((_case_int(x.get("round")) or 0 for x in mr_rows), default=0)
-    max_dp = max((_case_int(x.get("round")) or 0 for x in dp_rows), default=0)
-    r_unit_seats = {
-        _case_int(x.get("seat"))
-        for x in r_rows
-        if _case_int(x.get("seat")) is not None and ((_case_int(x.get("units")) or 0) > 0 or (_case_int(x.get("units_created")) or 0) > 0)
-    }
-    ln_seats = {_case_int(x.get("country")) for x in ln_rows if _case_int(x.get("country")) is not None}
-
-    return {
-        "timing": t_ok,
-        "rounds": r_ok,
-        "commands": cm_ok,
-        "before_focal_end": before_focal_end,
-        "tm": tm_ok,
-        "cities": ci_ok,
-        "merit": bool(mr_rows) and (tm_ok if disk_max > 0 else True) and max_mr >= disk_max,
-        "honors": bool(hn_rows) and (tm_ok and len(hn_rows) >= tm_tot_hn if disk_max > 0 else True),
-        "dip": bool(dp_rows) and (tm_ok if disk_max > 0 else True) and max_dp >= disk_max,
-        "lineage": bool(ln_rows) and disk_max == 0 and (not r_ok or r_unit_seats.issubset(ln_seats)),
-    }
-
+SETTLEMENT_METADATA = frozenset({
+    "campaign_ended", "observation_censored", "termination_status", "victory_condition", "winner_witness",
+    "missing_witness_reasons", "conflict_reasons", "committed_step", "committed_timing_round", "committed_horizon",
+    "played_rounds_upper_bound", "settlement_witness_version", "timing_end_witnesses", "rounds_sha256",
+    "terminal_absent_fields", "ledger_closure", "outcome_conflict_reasons",
+})
 
 _EXP_META_OR_TIMING_KEYS = frozenset({
     "observation_dir", "precision_mode", "delegation_source", "narrative_telemetry_present",
@@ -137,6 +50,7 @@ def _reconcile_experience_metrics_obj(
     default_seat: Optional[int] = None,
     json_path: Optional[Path] = None,
     research_root: Optional[Path] = None,
+    disk_cache=None,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     if not ("delegation_source" in obj and "played_rounds" in obj):
         return obj, None
@@ -174,31 +88,42 @@ def _reconcile_experience_metrics_obj(
             return None, f"{label}: legacy rounded experience_metrics export lacks float64_unrounded precision"
         comp_disk: Dict[str, bool] = {}
         proof_args = _coverage_args(we, comp_disk)
-        try:
-            with _unrounded_we(we):
-                recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat, **proof_args)), obs_p, comp_disk)
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            em_globs = getattr(we.experience_metrics, "__globals__", None)
-            if "Incomplete final country snapshot" in str(exc) and isinstance(em_globs, dict) and "_verified_endgame_player_won" in em_globs:
-                orig_vepw = em_globs["_verified_endgame_player_won"]
-                try:
-                    em_globs["_verified_endgame_player_won"] = lambda *_a, **_kw: None
-                    with _unrounded_we(we):
-                        recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat, **proof_args)), obs_p, comp_disk)
-                    for wk in ("player_won", "eventual_winner_seat", "global_lead_changes_per_30r", "ludii_drama", "max_comeback_deficit"):
-                        recomp[wk] = None
-                except (OSError, ValueError, KeyError, TypeError) as exc2:
-                    return None, f"{label}: {_sanitize_str(str(exc2))}"
-                finally:
-                    em_globs["_verified_endgame_player_won"] = orig_vepw
-            else:
+        key = (obs_p, em_seat)
+        if disk_cache is not None and key in disk_cache:
+            measured, coverage = disk_cache[key]
+            recomp, comp_disk = dict(measured), dict(coverage)
+        else:
+            try:
+                with _unrounded_we(we):
+                    recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat, **proof_args)), obs_p, comp_disk)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
                 return None, f"{label}: {_sanitize_str(str(exc))}"
+            if disk_cache is not None:
+                disk_cache[key] = dict(recomp), dict(comp_disk)
+        if not proof_args:
+            return None, f"{label}: repository producer lacks ledger closure evidence"
         has_eg_em = recomp.get("player_won") is not None
+
+        frozen_outcome = obj.get("winner_witness")
+        disk_final = recomp["committed_horizon"]["files"]["final.ew4save"]
+        both_outcomes = ((frozen_outcome and (recomp.get("winner_witness") or
+                          disk_final.get("round") is not None)) or
+                         (obj.get("terminal_absent_fields") and recomp.get("eventual_winner_seat") is not None))
+        if label == "tension" and both_outcomes and obj.get("settlement_witness_version") == 1:
+            for field in ("campaign_ended", "player_won", "eventual_winner_seat", "victory_condition"):
+                disk, frozen = recomp.get(field), obj.get(field)
+                disk_claim = disk is not None or field in recomp.get("terminal_absent_fields", ())
+                frozen_claim = frozen is not None or field in obj.get("terminal_absent_fields", ())
+                if disk_claim and frozen_claim and disk != frozen:
+                    witness = recomp.get("winner_witness") or "final.ew4save"
+                    why = f"frozen experience_metrics.{field}={frozen} disagrees with {witness} in observation_dir ({disk})"
+                    recomp["outcome_conflict_reasons"] = [*recomp.get("outcome_conflict_reasons", ()), why]
+                    break
 
         tol_em = 1e-9 if is_unr_em else 2e-4
 
         def _val_matches_recomp(k_chk: str) -> bool:
-            if k_chk not in obj:
+            if k_chk not in obj or (obj[k_chk] is None and k_chk not in obj.get("terminal_absent_fields", ())):
                 return True
             v_r = recomp.get(k_chk)
             v_s = obj[k_chk]
@@ -236,7 +161,7 @@ def _reconcile_experience_metrics_obj(
 
         def _chk_mono(m_keys: Sequence[str]) -> Optional[str]:
             for mk in m_keys:
-                if isinstance(recomp.get(mk), int) and mk in obj:
+                if isinstance(recomp.get(mk), int) and obj.get(mk) is not None:
                     si = _strict_int(obj.get(mk))
                     if si is None or si < int(recomp[mk]):
                         return f"{label}: experience_metrics.{mk} disagrees with observation_dir"
@@ -246,8 +171,6 @@ def _reconcile_experience_metrics_obj(
             for ck in c_keys:
                 recomp[ck] = None
 
-        if not proof_args:
-            comp_disk = _ledger_complete_on_disk(obs_p, we, recomp.get("seat"))
         source = obj.get("delegation_source")
         missing_theater = source == "theater_metrics" and not has_tm_em
         # Pre-Wave 40 exports used commands when no focal theater row had arrived.
@@ -259,12 +182,6 @@ def _reconcile_experience_metrics_obj(
             recomp.update(delegation_source=source, delegation_offload_ratio=None)
         comp_disk["rounds"] &= recomp.get("swing_volatility") is not None
         comp_disk["commands"] &= recomp.get("tactical_schema") is not None
-        submitted_rounds = _strict_int(obj.get("played_rounds"))
-        if (has_exp_em and comp_disk["timing"] and not comp_disk["rounds"] and not comp_disk["commands"]
-                and submitted_rounds is not None and submitted_rounds > (recomp.get("played_rounds") or 0)):
-            exp = next(iter(_tsv_rows_fallback(obs_p / "experiment.tsv")), {})
-            if "advisor_seed" in exp and submitted_rounds <= (_case_int(exp.get("observation_rounds")) or 0):
-                comp_disk["timing"] = False
         prim_map = {
             "tactical": {"commands"},
             "tension": {"rounds", "timing", "cities"},
@@ -294,11 +211,9 @@ def _reconcile_experience_metrics_obj(
                 return None, err_t
             eff_t_em = False
             recomp["_has_timing_tsv"] = False
-            _clr((*(t_pure[1:] if (eff_r_em and comp_disk.get("snapshot", comp_disk["rounds"])) else t_pure), "city_transfers_window", "early_mid_late_transfer_rates", "late_choke_ratio", "decisive_breakthrough_rate", "lead_changes_per_30r", "global_lead_changes_per_30r", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "human_apt_median", "human_apt_p95"))
-            if not (proof_args and comp_disk.get("snapshot", comp_disk["rounds"]) and comp_disk["tm"] and not comp_disk["timing"]):
-                _clr(("directive_rounds", "reserve_assignment_rounds", "support_grant_rounds"))
-                if obj.get("delegation_source") == "theater_metrics" or recomp.get("delegation_source") == "theater_metrics":
-                    recomp["delegation_offload_ratio"] = None
+            # Snapshot/turn witnesses can still prove duration and its dependent metrics.
+            # The producer has already withheld each value whose own window is incomplete.
+            _clr(t_pure[1:])
 
         r_pure = ("initial_cities", "final_cities", "seat_city_gains", "seat_city_losses", "seat_units_created", "seat_units_removed", "final_gold", "final_industry", "final_food", "longest_rounds_without_city_loss", "cityless_countries_count", "swing_volatility", "surge_territorial_coupling")
         if has_r_em and ((not comp_disk.get("snapshot", comp_disk["rounds"])) or ("rounds" not in prim_l)) and not all(_val_matches_recomp(k) for k in r_pure):
@@ -309,7 +224,7 @@ def _reconcile_experience_metrics_obj(
                 return None, err_r
             eff_r_em = False
             recomp["_has_rounds_tsv"] = False
-            _clr((*r_pure, "player_won", "lead_changes_per_30r", "global_lead_changes_per_30r", "eventual_winner_seat", "ludii_drama", "max_comeback_deficit", "first_seat_contact_round", "first_effective_contact_round", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "diplomatic_consequence_rate"))
+            _clr((*r_pure, "lead_changes_per_30r", "global_lead_changes_per_30r", "ludii_drama", "max_comeback_deficit", "first_seat_contact_round", "first_effective_contact_round", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "diplomatic_consequence_rate"))
             apt = ("human_apt_median", "human_apt_p95")
             recomp["_has_focal_rounds"] = all(recomp.get(k) is not None and _val_matches_recomp(k) for k in apt)
             if not recomp["_has_focal_rounds"]:
@@ -423,7 +338,7 @@ def _reconcile_experience_metrics_obj(
             if key_name == "vienna_first_loss_round":
                 return eff_ci_em and (recomp.get("scenario") is not None)
             if key_name in ("city_transfers_window", "early_mid_late_transfer_rates", "late_choke_ratio", "decisive_breakthrough_rate"):
-                return eff_ci_em and eff_t_em
+                return eff_ci_em and (eff_t_em or (eff_r_em and recomp.get("played_rounds") is not None))
             if key_name in workload:
                 return (eff_cm_em or focal_only) and recomp.get(key_name) is not None
             if key_name in cm_pure:
@@ -433,7 +348,7 @@ def _reconcile_experience_metrics_obj(
             if key_name == "lead_changes_per_30r":
                 return eff_r_em and eff_t_em
             if key_name == "player_won":
-                return eff_r_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None) and has_eg_em and (obj.get("player_won") is not None)
+                return has_eg_em and obj.get("player_won") is not None
             if key_name == "global_lead_changes_per_30r":
                 return eff_r_em and eff_t_em and comp_disk["rounds"] and (recomp.get("eventual_winner_seat") is not None)
             if key_name in ("eventual_winner_seat", "ludii_drama", "max_comeback_deficit"):
@@ -468,57 +383,47 @@ def _reconcile_experience_metrics_obj(
                 return eff_ln_em
             return has_all_sources and eff_t_em and eff_r_em and eff_cm_em and eff_tm_em and eff_ci_em
 
-        if (
-            not has_eg_em
-            and eff_r_em
-            and comp_disk["rounds"]
-            and recomp.get("eventual_winner_seat") is not None
-            and _strict_int(obj.get("eventual_winner_seat")) == em_seat
-            and recomp.get("eventual_winner_seat") != em_seat
-            and (obj.get("player_won") is True or "player_won" not in obj)
-        ):
-            em_globs_w = getattr(we.experience_metrics, "__globals__", None)
-            if isinstance(em_globs_w, dict) and "_verified_endgame_player_won" in em_globs_w:
-                orig_vepw_w = em_globs_w["_verified_endgame_player_won"]
-                try:
-                    em_globs_w["_verified_endgame_player_won"] = lambda *_a, **_kw: True
-                    with _unrounded_we(we):
-                        recomp_win = dict(we.experience_metrics(obs_p, seat=em_seat))
-                    for wk_keep in ("eventual_winner_seat", "ludii_drama", "max_comeback_deficit", *(("global_lead_changes_per_30r",) if eff_t_em else ())):
-                        recomp[wk_keep] = recomp_win.get(wk_keep)
-                finally:
-                    em_globs_w["_verified_endgame_player_won"] = orig_vepw_w
+        # An exported terminal result can bind an unchanged trajectory after its checkpoint
+        # is withheld. Recalculate its winner-conditioned numbers before accepting them.
+        frozen_source = obj.get("winner_witness")
+        winner = _strict_int(obj.get("eventual_winner_seat"))
+        if (label == "tension" and not has_eg_em and winner is not None
+                and obj.get("settlement_witness_version") == 1 and obj.get("campaign_ended") is True
+                and isinstance(obj.get("player_won"), bool)
+                and has_r_em and obj.get("rounds_sha256")
+                and obj.get("committed_horizon", {}).get("experiment_sha256") == recomp["committed_horizon"]["experiment_sha256"]
+                and obj["rounds_sha256"] == hashlib.sha256((obs_p / "rounds.tsv").read_bytes()).hexdigest()
+                and frozen_source in ("final.ew4save", "endgame.json") and not recomp.get("outcome_conflict_reasons")
+                and all(recomp["committed_horizon"]["files"][n]["state"] in ("ABSENT", "EMPTY", "UNCLOSED_PARTIAL")
+                        for n in ("final.ew4save", "endgame.json"))):
+            from endgame_core.experience import winner_trajectory
+            from endgame_core.io_and_identity import _power_index, records
+            powers = {}
+            for row in records(obs_p / "rounds.tsv"):
+                powers.setdefault(int(row["round"]), {})[int(row["seat"])] = _power_index(int(row["cities"]), int(row["strength"]))
+            if all(winner in frame for frame in powers.values()) and (not obj["player_won"] or winner == recomp["seat"]):
+                numbers = winner_trajectory(powers, winner, recomp.get("played_rounds"))
+                recomp.update(zip(("ludii_drama", "max_comeback_deficit", "global_lead_changes_per_30r"), numbers))
+                for k in ("eventual_winner_seat", "player_won", "victory_condition", "campaign_ended", "termination_status"):
+                    recomp[k] = obj.get(k)
+                recomp.update(observation_censored=False, winner_witness=f"frozen {frozen_source}")
         for k_em, v_reb in recomp.items():
-            if k_em.startswith("_") or k_em in ("observation_dir", "precision_mode") or k_em not in obj:
+            if k_em.startswith("_") or k_em in SETTLEMENT_METADATA or k_em in ("observation_dir", "precision_mode") or k_em not in obj:
                 continue
-            if not _field_source_available(k_em):
+            if k_em in cm_pure and label != "tactical":
                 continue
-            v_sub = obj[k_em]
-            if not isinstance(v_reb, dict):
-                if not _val_matches_recomp(k_em):
-                    return None, f"{label}: experience_metrics.{k_em} disagrees with observation_dir"
-            else:
-                if not isinstance(v_sub, dict) or set(v_sub.keys()) != set(v_reb.keys()):
-                    return None, f"{label}: experience_metrics.{k_em} disagrees with observation_dir"
-                for sk_em, sv_reb in v_reb.items():
-                    sv_sub = v_sub[sk_em]
-                    if sv_reb is None:
-                        if sv_sub is not None:
-                            return None, f"{label}: experience_metrics.{k_em}.{sk_em} disagrees with observation_dir"
-                    elif isinstance(sv_reb, (bool, str)):
-                        if sv_sub != sv_reb:
-                            return None, f"{label}: experience_metrics.{k_em}.{sk_em} disagrees with observation_dir"
-                    elif isinstance(sv_reb, int):
-                        if _strict_int(sv_sub) != sv_reb:
-                            return None, f"{label}: experience_metrics.{k_em}.{sk_em} disagrees with observation_dir"
-                    elif isinstance(sv_reb, float):
-                        ssf = _strict_float(sv_sub)
-                        scmp = sv_reb if is_unr_em else round(sv_reb, 4)
-                        if ssf is None or abs(ssf - scmp) > tol_em:
-                            return None, f"{label}: experience_metrics.{k_em}.{sk_em} disagrees with observation_dir"
+            if k_em in ("eventual_winner_seat", "ludii_drama", "max_comeback_deficit", "global_lead_changes_per_30r", "player_won") and (label != "tension" or recomp.get("outcome_conflict_reasons")):
+                continue
+            if _field_source_available(k_em) and not _val_matches_recomp(k_em):
+                source = "commands.tsv" if k_em in cm_pure else "recording ledgers"
+                return None, f"{label}: frozen experience_metrics.{k_em} disagrees with observation_dir ({source})"
         return recomp, None
     if not is_unr_em:
         return None, f"{label}: legacy rounded experience_metrics export lacks float64_unrounded precision"
+    # Offline archives predating settlement witnesses cannot identify the victor by final power.
+    if (obj.get("eventual_winner_seat") is None or obj.get("campaign_ended") is False
+            or (obj.get("settlement_witness_version") != 1 and obj.get("player_won") is not True)):
+        obj = dict(obj, eventual_winner_seat=None, ludii_drama=None, max_comeback_deficit=None, global_lead_changes_per_30r=None)
     if resolved_obs_p is not None and str(resolved_obs_p) != obs_dir:
         return dict(obj, observation_dir=str(resolved_obs_p)), None
     return obj, None
@@ -530,6 +435,7 @@ def _read_optional_dim_dict(
     we=None,
     default_seat: Optional[int] = None,
     research_root: Optional[Path] = None,
+    disk_cache=None,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     found, obj, err = _read_json_checked(path)
     if not found:
@@ -537,14 +443,14 @@ def _read_optional_dim_dict(
     if err is not None or not isinstance(obj, dict):
         return None, f"{label}: {err or 'malformed JSON root'}"
     return _reconcile_experience_metrics_obj(
-        obj, label, we, default_seat=default_seat, json_path=path, research_root=research_root
+        obj, label, we, default_seat=default_seat, json_path=path, research_root=research_root, disk_cache=disk_cache
     )
 
 
 def _build_eff_exp_payload(raw: Dict[str, Any], rec: Dict[str, Any]) -> Dict[str, Any]:
     eff = {
         k: (rec.get(k) if rec.get(k) is not None else raw.get(k))
-        for k in (set(raw.keys()) | set(rec.keys()))
+        for k in (set(raw.keys()) | set(rec.keys())) - SETTLEMENT_METADATA
         if not str(k).startswith("_") and k not in _EXP_META_OR_TIMING_KEYS
     }
     nar_pres = (
@@ -683,6 +589,12 @@ def _compare_exp_payload_identity(
         cmd_rel = "PREFIX"
     else:
         return "DISTINCT"
+
+    ha, hb = (x.get("committed_horizon") or {} for x in (raw_a, raw_b))
+    if ha.get("experiment_sha256") and ha["experiment_sha256"] == hb.get("experiment_sha256"):
+        a, b = sorted((ha.get("roster_digests", []), hb.get("roster_digests", [])), key=len)
+        if len(a) >= 2 and len(a) < len(b) and a == b[:len(a)] and cmd_rel in ("EQUAL", "PREFIX"):
+            return "DUPLICATE"
 
     pure_rnd_keys = (
         "initial_cities", "final_cities", "seat_city_gains", "seat_city_losses",

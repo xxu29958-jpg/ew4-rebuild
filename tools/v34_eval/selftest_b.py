@@ -418,6 +418,11 @@ def run_selftest_part_b(we, root: Path, neg_dir: Path) -> Tuple[Path, Path]:
     ], {**DEFAULT_V34_GATES, "d4_min_late_choke_ratio": 0.468})
     g_w61_s = next(g for g in r_w61_short["gates"] if g["gate_id"] == "D4_min_late_choke")
     assert g_w61_s["status"] == "FAIL" and abs(float(g_w61_s["observed"]) - 0.4672) < 1e-6, g_w61_s
+    bounded = eval_dim4_war_pacing(None, [
+        {"played_rounds": None, "played_rounds_upper_bound": 20},
+        {"played_rounds": 36, "late_choke_ratio": 0.4672}], dict(DEFAULT_V34_GATES))
+    assert next(g for g in bounded["gates"] if g["gate_id"] == "D4_min_late_choke")["observed"] == 0.4672
+
     # Wave 62 (W61-3, W61-4): ineligible < R26 run missing timing.tsv or carrying continuation late_choke_ratio never alters D4_min_late_choke
     r_w62_mix = eval_dim4_war_pacing(None, [
         {"seat": 0, "played_rounds": 16, "late_choke_ratio": None, "_has_timing_tsv": False, "_has_rounds_tsv": True, "_has_cities_tsv": True},

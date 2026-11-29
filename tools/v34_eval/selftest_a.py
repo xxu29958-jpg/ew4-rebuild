@@ -26,6 +26,12 @@ from .pipeline import evaluate_all
 
 
 def run_selftest_part_a(we, root: Path) -> Path:
+    case = we._make_synthetic_case(root / "censored", n_rounds=3)
+    (case / "final.ew4save").unlink()
+    observed = evaluate_all(we, longgame_dir=case)
+    gate = observed["gameplay_dimensions"][2]["gates"][0]
+    assert (gate["status"], gate["observed"]) == ("PENDING", None) and "observation_censored" in gate["detail"]
+
     # 1. Full Passing Synthetic Wave 5 Suite (all 9 dims + 4 audits PASS!)
     pass_root = root / "wave5_pass"
     pass_root.mkdir()

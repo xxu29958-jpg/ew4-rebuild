@@ -10,7 +10,78 @@ from .experience import experience_metrics
 from .observatory_and_synth import _make_synthetic_case, compute_observatory_diff, _write_tsv
 
 
+def _settlement_cases(root):
+    import csv
+    game = _make_synthetic_case(root / "settlement", seat=1, n_rounds=3)
+    (game / "final.ew4save").unlink()
+    censored = experience_metrics(game)
+    assert censored["campaign_ended"] is False and censored["ludii_drama"] is None
+    assert censored["eventual_winner_seat"] is None and censored["swing_volatility"] is not None
+    rounds = game / "rounds.tsv"
+    rows = list(csv.DictReader(rounds.read_text().splitlines(), delimiter="\t"))
+    for r in rows:
+        r["flags"] = str(4 * int(r["seat"]) if int(r["round"]) >= 3 else 2)
+    _write_tsv(rounds, list(rows[0]), [list(r.values()) for r in rows])
+    tm = game / "theater-metrics.tsv"
+    opening = tm.read_bytes().splitlines(True)
+    nonfocal = opening[-2].decode().split("\t")
+    nonfocal[0], nonfocal[13:16] = "4", ["0", "0", "0"]
+    tm.write_bytes(b"".join(opening) + "\t".join(nonfocal).encode())
+    proved = experience_metrics(game)
+    assert (proved["eventual_winner_seat"], proved["victory_condition"]) == (1, "hegemony_objectives")
+    short_theater = tm.read_bytes()
+    # The transfer can deliver other seats from a later flush at the same round.
+    unobserved = opening[-1].decode().split("\t")
+    unobserved[0], unobserved[13:16] = "4", ["", "", ""]
+    tm.write_bytes(short_theater + "\t".join(unobserved).encode() + "\t".join(nonfocal).encode())
+    assert experience_metrics(game)["eventual_winner_seat"] == 1
+    tm.write_bytes(short_theater)
+    focal = opening[-1].decode().split("\t")
+    focal[0], focal[13:16] = "4", ["3", "4", "1"]
+    tm.write_bytes(tm.read_bytes() + "\t".join(focal).encode())
+    assert experience_metrics(game)["eventual_winner_seat"] is None
+    focal[13:16] = ["4", "4", "2"]
+    tm.write_bytes(b"".join(opening) + "\t".join(nonfocal).encode() + "\t".join(focal).encode())
+    assert experience_metrics(game)["winner_witness"] == "theater-metrics.tsv focal seat"
+
+    tm.unlink()
+    three = []
+    for row in rows:
+        if row["seat"] == "1" and row["round"] == "4":
+            row["defeated"] = "1"
+        three.append(row)
+        if row["seat"] == "1":
+            three.append(dict(row, seat="2", defeated="0"))
+    _write_tsv(rounds, list(rows[0]), [list(r.values()) for r in three])
+    loss = experience_metrics(game)
+    assert loss["campaign_ended"] and loss["player_won"] is False
+    assert loss["eventual_winner_seat"] is None and loss["victory_condition"] == "human_defeated_multi_survivor"
+
+    for row in three:
+        if row["round"] == "4" and row["seat"] == "2":
+            row["defeated"] = "1"
+    _write_tsv(rounds, list(rows[0]), [list(row.values()) for row in three])
+    unique = experience_metrics(game)
+    assert (unique["player_won"], unique["eventual_winner_seat"], unique["victory_condition"]) == (False, 0, "ai_elimination")
+
+    # Check the battle round limit and objective-loss branches before considering global survivors.
+    from .settlement_witness import _save_condition
+    save = dict(player_won=False, human_seat=1, game_mode=2, round=6, battle_round_limit=5,
+                defeated={0: False, 1: False, 2: False}, domination=0, entry_mode=0, continuing=False,
+                theater_diplomacy=True, group_opponents=2, allied_flags=0, unallied_flags=3)
+    assert _save_condition(save) == "battle_round_limit_exceeded"
+    save.update(battle_round_limit=100)
+    assert _save_condition(save) == "all_objectives_lost"
+    save.update(player_won=True, allied_flags=3, unallied_flags=0)
+    assert _save_condition(save) == "alliance_objectives"
+    save.update(entry_mode=2, countries={0:(0,0,0,0), 1:(0,0,0,9), 2:(0,0,0,0)})
+    assert _save_condition(save) == "global_conquest"
+    save.update(entry_mode=1, defeated={0: True, 1: False, 2: True})
+    assert _save_condition(save) == "elimination"
+
+
 def run_selftest_part_a(root: Path) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+    _settlement_cases(root)
     # 1. Dim 1 — Skill Trace: Perfect monotonic ladder vs Inverted ladder
     perfect_tiers = [
         (0, "T0_random", [{"seat": 0, "seed": s, "score": 100.0 + 10.0 * i} for i, s in enumerate(range(1805, 1813))]),
@@ -41,9 +112,9 @@ def run_selftest_part_a(root: Path) -> Tuple[Dict[str, Any], Dict[str, Any], Dic
     )
 
     # 2. Dims 2, 3, 4, 8, 9 on synthetic Wave 4 decisive comeback vs ping-pong + legacy fallback
-    decisive_dir = _make_synthetic_case(root / "synth_decisive_w4", wave4=True, ping_pong=False, comeback=True, with_narrative=True)
+    decisive_dir = _make_synthetic_case(root / "synth_decisive_w4", outcome=True, wave4=True, ping_pong=False, comeback=True, with_narrative=True)
     pingpong_dir = _make_synthetic_case(root / "synth_pingpong_w4", wave4=True, ping_pong=True, comeback=True, with_narrative=False)
-    legacy_dir = _make_synthetic_case(root / "synth_legacy", wave4=False, ping_pong=False, comeback=False, with_narrative=False)
+    legacy_dir = _make_synthetic_case(root / "synth_legacy", outcome=True, wave4=False, ping_pong=False, comeback=False, with_narrative=False)
 
     m_dec = experience_metrics(decisive_dir, seat=0)
     m_pp = experience_metrics(pingpong_dir, seat=0)

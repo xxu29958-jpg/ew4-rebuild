@@ -102,7 +102,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--window", default=50, type=int, help="Endgame trailing window in rounds")
     parser.add_argument("--metrics", action="store_true", help="Output 9-dimension experience_metrics JSON")
     parser.add_argument("--seat", default=None, type=int, help="Override focal seat for --metrics or batch modes")
-    parser.add_argument("--batch-metrics", type=Path, default=None, help="JSON spec file for multi-run batch aggregators")
+    parser.add_argument("--batch-metrics", "--cohort-manifest", type=Path, default=None, help="JSON spec file for multi-run batch aggregators")
     parser.add_argument("--replayability", nargs="+", type=Path, default=None, help="Compute Dim 7 replayability across seed dirs")
     parser.add_argument("--agency", type=Path, default=None, help="Compute Dim 5 agency metrics from counterfactual TSV")
     parser.add_argument("--blunder-recovery", nargs=3, type=Path, metavar=("CLEAN", "LOCAL", "ENHANCED"), default=None,

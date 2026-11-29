@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from .audit_map_elites import eval_audit_map_elites
 from .audits_and_report import eval_audit_calibration, eval_audit_fog, eval_audit_symmetry
 from .common import (
+    _short_for_late_choke,
     DEFAULT_V34_GATES,
     _attach_ledger_flags,
     _discover_observation_dirs,
@@ -239,11 +240,12 @@ def evaluate_all(
     if not explicit_cognitive and not ensemble_runs and not has_declared_obs_dirs:
         cognitive_path = _first_existing(research_root, ["cognitive_load.json", "cognitive-load/summary.json"], exclude_dir=output_dir)
 
-    tac_json, tac_err = _read_optional_dim_dict(tactical_path, "tactical", we=we, default_seat=seat, research_root=research_root)
-    ten_json, ten_err = _read_optional_dim_dict(tension_path, "tension", we=we, default_seat=seat, research_root=research_root)
-    pac_json, pac_err = _read_optional_dim_dict(war_pacing_path, "war_pacing", we=we, default_seat=seat, research_root=research_root)
-    nar_json, nar_err = _read_optional_dim_dict(narrative_path, "narrative", we=we, default_seat=seat, research_root=research_root)
-    cog_json, cog_err = _read_optional_dim_dict(cognitive_path, "cognitive", we=we, default_seat=seat, research_root=research_root)
+    disk_cache = {}
+    tac_json, tac_err = _read_optional_dim_dict(tactical_path, "tactical", we=we, default_seat=seat, research_root=research_root, disk_cache=disk_cache)
+    ten_json, ten_err = _read_optional_dim_dict(tension_path, "tension", we=we, default_seat=seat, research_root=research_root, disk_cache=disk_cache)
+    pac_json, pac_err = _read_optional_dim_dict(war_pacing_path, "war_pacing", we=we, default_seat=seat, research_root=research_root, disk_cache=disk_cache)
+    nar_json, nar_err = _read_optional_dim_dict(narrative_path, "narrative", we=we, default_seat=seat, research_root=research_root, disk_cache=disk_cache)
+    cog_json, cog_err = _read_optional_dim_dict(cognitive_path, "cognitive", we=we, default_seat=seat, research_root=research_root, disk_cache=disk_cache)
 
     if lg_err is not None:
         if not explicit_tactical and tac_err is None:
@@ -281,6 +283,7 @@ def evaluate_all(
         seen_em_keys: set[Tuple[str, int]] = set()
         seen_items_by_seat: Dict[int, List[Tuple[Optional[Path], bool, Dict[str, Any], Dict[str, Any]]]] = defaultdict(list)
         ambiguous_dup = False
+        uncertain_pacing_population = False
         for item in er:
             if "seat" in item and item["seat"] is not None:
                 item_decl_s = _strict_int(item["seat"])
@@ -292,7 +295,7 @@ def evaluate_all(
                 return None, fallback_runs, f"{label}: CLI --seat {seat} conflicts with experience_runs seat {item_decl_s}"
             eff_item_seat = seat if seat is not None else item_decl_s
             rec_item, rec_err = _reconcile_experience_metrics_obj(
-                item, label, we, default_seat=eff_item_seat, json_path=json_path, research_root=research_root
+                item, label, we, default_seat=eff_item_seat, json_path=json_path, research_root=research_root, disk_cache=disk_cache
             )
             if rec_err is not None or rec_item is None:
                 return None, fallback_runs, rec_err or f"{label}: invalid experience_runs item"
@@ -329,11 +332,19 @@ def evaluate_all(
                     if id_cmp == "DUPLICATE":
                         return None, fallback_runs, f"{label}: duplicate campaign observation in experience_runs"
                     if id_cmp == "AMBIGUOUS":
-                        ambiguous_dup = True
+                        if label == "war_pacing" and (_short_for_late_choke(prev_rec) or _short_for_late_choke(rec_item)):
+                            # This pair cannot duplicate two eligible members of the R26 denominator.
+                            uncertain_pacing_population = True
+                        else:
+                            ambiguous_dup = True
             seen_items_by_seat[seat_val].append((cur_obs_p, cur_on_disk, item, rec_item))
             unpacked.append(rec_item)
         if ambiguous_dup:
             return None, [], None
+        if uncertain_pacing_population:
+            if all(_short_for_late_choke(row) for row in unpacked):
+                return None, [], None
+            unpacked = [dict(row, _pacing_population_unknown=True) for row in unpacked]
         return None, unpacked, None
 
     tac_json, tac_runs, tac_err = _unpack_exp_runs(tac_json, all_runs, tac_err, "tactical", json_path=tactical_path)

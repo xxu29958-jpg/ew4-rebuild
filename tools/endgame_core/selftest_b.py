@@ -62,7 +62,7 @@ def _check_continuation_identity(root: Path) -> None:
         (folder / "commands.tsv").write_text("round\tseat\tkind\tsource\ttarget\tdelegated\n", encoding="utf-8")
         partial = experience_metrics(folder)
         assert partial["seat"] == 0 and partial["human_apt_p95"] is None
-        assert partial["swing_volatility"] is not None and partial["high_leverage_decision_ratio"] is None
+        assert partial["swing_volatility"] is None and partial["high_leverage_decision_ratio"] is None
         native_commands = "round\tseat\tkind\tsource\ttarget\tdelegated\tfocal_seat\tcampaign_seed\tadvisor_seed\trecorded_scenario\n"
         (folder / "commands.tsv").write_text(native_commands + "1\t1\t15\t1\t1\t1\t0\t\t3001\tworld1805-theater.btl\n",
                                              encoding="utf-8")
@@ -277,8 +277,8 @@ def run_selftest_part_b(
     except ValueError as exc_tr:
         assert "Duplicate" in str(exc_tr), exc_tr
     # Wave 45 W44-1 / W44-3: explicit nullable player_won + whole-snapshot & last-country winner withholding
-    w45_win_dir = _make_synthetic_case(root / "w45_winner_witness", seat=0, seed=1805, n_rounds=28, comeback=True)
-    w45_win_other = _make_synthetic_case(root / "w45_winner_other", seat=0, seed=1807, n_rounds=28, comeback=True)
+    w45_win_dir = _make_synthetic_case(root / "w45_winner_witness", seat=0, seed=1805, n_rounds=28, comeback=True, outcome=True)
+    w45_win_other = _make_synthetic_case(root / "w45_winner_other", seat=0, seed=1807, n_rounds=28, comeback=True, outcome=True)
     w45_r_lines = (w45_win_dir / "rounds.tsv").read_bytes().splitlines(keepends=True)
     w45_ks = ("player_won", "eventual_winner_seat", "ludii_drama", "max_comeback_deficit", "global_lead_changes_per_30r")
     w45_intact = experience_metrics(w45_win_dir, seat=0)
@@ -297,14 +297,18 @@ def run_selftest_part_b(
     for bad_eg in (b"", w46_rep_full[: len(w46_rep_full) // 2]):
         (w45_win_dir / "endgame.json").write_bytes(bad_eg)
         assert endgame_report(w45_win_dir)["final_snapshot_round"] == 29
-        assert experience_metrics(w45_win_dir, seat=0) == w45_intact
+        assert experience_metrics(w45_win_dir, seat=0)["eventual_winner_seat"] is None
     (w45_win_dir / "endgame.json").unlink()
     orig_st_b = (w45_win_dir / "steps.txt").read_bytes()
     orig_fs_b = (w45_win_dir / "final.ew4save").read_bytes()
     for bad_st in (b"", b"56", b"10\n"):
         (w45_win_dir / "steps.txt").write_bytes(bad_st)
         m_bad_st = experience_metrics(w45_win_dir, seat=0)
-        assert all(k in m_bad_st and m_bad_st[k] is None for k in w45_ks) and m_bad_st["tactical_entropy"] is not None
+        assert m_bad_st["tactical_entropy"] is not None
+        if bad_st == b"10\n":
+            assert m_bad_st["conflict_reasons"] and m_bad_st["eventual_winner_seat"] is None
+        else:
+            assert m_bad_st["campaign_ended"] is True and m_bad_st["played_rounds"] == 28
     (w45_win_dir / "steps.txt").write_bytes(orig_st_b)
     (w45_win_dir / "final.ew4save").write_bytes(b"EW4CPPS\x00" + b"\x00" * 64)
     assert all(experience_metrics(w45_win_dir, seat=0)[k] is None for k in w45_ks)
@@ -346,7 +350,7 @@ def run_selftest_part_b(
     w49_rec = _make_synthetic_case(root / "w49_step_bound_r31", seat=0, seed=1805, n_rounds=30, comeback=True)
     (w49_rec / "final.ew4save").unlink()
     w49_base_m = experience_metrics(w49_rec, seat=0)
-    assert w49_base_m["eventual_winner_seat"] is not None
+    assert w49_base_m["observation_censored"] and w49_base_m["eventual_winner_seat"] is None
     (w49_rec / "endgame.json").write_text(
         json.dumps({"player_won": False, "last_played_round": 29, "final_snapshot_round": 29, "observed_steps": 100, "city_transfers": 3}),
         encoding="utf-8",
@@ -485,6 +489,25 @@ def run_selftest_part_b(
     )
 
 
+    # A sparse timing prefix and a terminal step count cannot identify played duration.
+    w63_sp = root / "w63_sparse_timing"
+    w63_sp.mkdir(parents=True, exist_ok=True)
+    (w63_sp / "experiment.tsv").write_text("scenario\tseat\tseed\tobservation_rounds\tcontent\nworld1805-theater.btl\t0\t1805\t120\t" + ("a" * 64) + "\n", encoding="utf-8")
+    (w63_sp / "timing.tsv").write_text("round\tplanning_ticks\tplanning_p95_us\tsettlements\tsettle_p95_us\telapsed_ms\n" + "1\t100\t10\t50\t10\t5\n2\t120\t10\t60\t10\t5\n", encoding="utf-8")
+    (w63_sp / "steps.txt").write_text("380\n", encoding="utf-8")
+    (w63_sp / "rounds.tsv").write_text("round\tseat\tdefeated\tunits\tstrength\tkills\tunits_created\tunits_removed\ttiles\tcities\tports\tflags\tgold\tindustry\tfood\tmission\tsector\ttarget\n1\t0\t0\t10\t100\t0\t0\t0\t5\t2\t0\t0\t100\t50\t50\t0\t0\t0\n", encoding="utf-8")
+    m_w63_sp = experience_metrics(w63_sp, seat=0)
+    assert m_w63_sp["played_rounds"] is None and m_w63_sp["committed_timing_round"] == 2 and m_w63_sp["swing_volatility"] is None, m_w63_sp
+
+    timing = w63_sp / "timing.tsv"
+    whole = timing.read_bytes()
+    timing.write_bytes(b"".join(whole.splitlines(True)[:-1]))
+    shorter = experience_metrics(w63_sp, seat=0)
+    assert shorter["played_rounds"] is None and shorter["committed_timing_round"] == 1
+    timing.write_bytes(whole)
+    assert experience_metrics(w63_sp, seat=0) == m_w63_sp
+
+
 def run_self_test() -> int:
     print("=== Running tools/world_endgame.py --self-test (All 9 Gameplay Dimensions) ===")
 
@@ -533,16 +556,6 @@ def run_self_test() -> int:
         )
     else:
         print(f"[SKIP] R7 10-seed dir not found: {DEFAULT_R7_SEEDS_ROOT}")
-
-    # 6. Wave 63 checks: sparse timing transfer preserves duration; timing prefix keeps snapshot-proved duration
-    w63_sp = root / "w63_sparse_timing"
-    w63_sp.mkdir(parents=True, exist_ok=True)
-    (w63_sp / "experiment.tsv").write_text("scenario\tseat\tseed\tobservation_rounds\tcontent\nworld1805-theater.btl\t0\t1805\t120\t" + ("a" * 64) + "\n", encoding="utf-8")
-    (w63_sp / "timing.tsv").write_text("round\tplanning_ticks\tplanning_p95_us\tlements\tsettle_p95_us\telapsed_ms\n".replace("lements", "settlements") + "1\t100\t10\t50\t10\t5\n2\t120\t10\t60\t10\t5\n", encoding="utf-8")
-    (w63_sp / "steps.txt").write_text("380\n", encoding="utf-8")
-    (w63_sp / "rounds.tsv").write_text("round\tseat\tdefeated\tunits\tstrength\tkills\tunits_created\tunits_removed\ttiles\tcities\tports\tflags\tgold\tindustry\tfood\tmission\tsector\ttarget\n1\t0\t0\t10\t100\t0\t0\t0\t5\t2\t0\t0\t100\t50\t50\t0\t0\t0\n", encoding="utf-8")
-    m_w63_sp = experience_metrics(w63_sp, seat=0)
-    assert m_w63_sp["played_rounds"] == 2 and m_w63_sp["swing_volatility"] is None, m_w63_sp
 
     print("[PASS] ALL world_endgame.py --self-test checks PASSED!")
     return 0

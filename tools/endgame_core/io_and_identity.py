@@ -131,11 +131,10 @@ DEFAULT_V2_PRUSSIA_LONGGAME = Path(
 
 def _tsv_fieldnames(path: Union[Path, str]) -> Tuple[str, ...]:
     p = Path(path)
-    raw = p.read_bytes()
-    if not raw.endswith((b"\n", b"\r")) and b"\n" not in raw and b"\r" not in raw:
+    with p.open("rb") as stream:
+        hdr_b = stream.readline()
+    if not hdr_b.endswith(b"\n"):
         return ()
-    nl_pos = [idx for idx in (raw.find(b"\n"), raw.find(b"\r")) if idx >= 0]
-    hdr_b = raw[: min(nl_pos) + 1] if nl_pos else raw
     reader = csv.DictReader(io.StringIO(hdr_b.decode("utf-8-sig"), newline=""), delimiter="\t")
     return tuple(reader.fieldnames or ())
 
@@ -143,8 +142,8 @@ def _tsv_fieldnames(path: Union[Path, str]) -> Tuple[str, ...]:
 def records(path: Union[Path, str]):
     """Yield committed TSV records. Ignore the final physical line until its terminator arrives."""
     raw = Path(path).read_bytes()
-    if not raw.endswith((b"\n", b"\r")):
-        raw = raw[:max(raw.rfind(b"\n"), raw.rfind(b"\r")) + 1]
+    if not raw.endswith(b"\n"):
+        raw = raw[:raw.rfind(b"\n") + 1]
     stream = io.StringIO(raw.decode("utf-8-sig"), newline="")
     yield from csv.DictReader(stream, delimiter="\t")
 
@@ -596,6 +595,7 @@ def _authoritative_folder_witnesses(folder: Path, requested_seat: Optional[int] 
                                                     ledger_seat=ledger_seat, requested_seat=requested_seat, marked=marked)
     sv_any = init_sv if init_sv is not None else fin_sv
     return {
+        "_final_save": fin_sv,
         "save_seed": save_seed, "save_seat": fin_seat if fin_seat is not None else init_seat,
         "save_scenario": fin_scen or init_scen, "save_ver": sv_any.get("ver") if sv_any else None,
         "save_domination": sv_any.get("domination") if sv_any else None,
@@ -605,8 +605,6 @@ def _authoritative_folder_witnesses(folder: Path, requested_seat: Optional[int] 
         "snapshot_seats": tuple(sv_any["countries"]) if sv_any else None,
         "final_next_unit_identity": fin_sv["next_unit_identity"] if fin_sv else None,
         "final_narrative_counts": (fin_sv["nmer"], fin_sv["nhon"], fin_sv["ndev"]) if (fin_sv and fin_sv.get("nmer") is not None) else None,
-        # The observation limit stops the native recorder at the next opening.
-        "final_played_round": fin_sv["round"] - int(fin_sv["player_won"] is None) if fin_sv else None,
         "tm_seat": tm_seat, "cmd_seat": cmd_seat, "ledger_seat": ledger_seat,
         "r1doc_sig": r1doc_sig, "witness_conflict": conflict, "recorded": recorded,
         "marked": marked, "decoded_world": decoded_world, "verified_seed": verified_seed,
@@ -672,7 +670,7 @@ def _folder_campaign_identity(folder: Path, requested_seat: Optional[int] = None
         conflict_reasons.append(f"Missing scenario witness in {folder}")
     hint_seed_fb, hint_seat_fb = _infer_folder_seed_and_seat(folder, wit)
     out_id.update(save_seed=wit["save_seed"], ledger_seat=wit["ledger_seat"], r1doc_sig=wit["r1doc_sig"], recorded_identity=wit["marked"])
-    out_id.update((key, wit[key]) for key in ("final_played_round", "init_round", "init_next_unit_identity", "snapshot_seats", "final_next_unit_identity", "final_narrative_counts"))
+    out_id.update((key, wit[key]) for key in ("_final_save", "init_round", "init_next_unit_identity", "snapshot_seats", "final_next_unit_identity", "final_narrative_counts"))
     out_id["native_recording"] = wit["marked"] or "advisor_seed" in headers
     if exp_scenario is not None and wit["save_scenario"] is not None and exp_scenario != wit["save_scenario"]:
         is_leg = (not has_adv_col and wit["save_ver"] == 26 and (wit["init_round"] or 0) > 1

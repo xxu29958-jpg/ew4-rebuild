@@ -19,6 +19,7 @@ from .common import (
     _rollup_status,
     _round_display_floats,
     _sanitize_str,
+    _short_for_late_choke,
     _strict_float,
     _strict_int,
     _unrounded_we,
@@ -602,6 +603,18 @@ def eval_dim3_tension_drama(
         if (dr_st != "MISSING" and cf_disp is not None)
         else ("comeback_fraction=PENDING" if dr_st == "MISSING" else "")
     )
+    members = [summary] if tension_json is not None else run_metrics
+    conflicts = list(dict.fromkeys(r for m in members for r in m.get("outcome_conflict_reasons", m.get("conflict_reasons", ()))))
+    if conflicts:
+        dr_st, dr_raw, dr_err, dr_detail = "INVALID", None, "; ".join(conflicts), ""
+    if dr_st == "MISSING":
+        if any(m.get("observation_censored") for m in members):
+            reason = "observation_censored"
+        elif members and all(m.get("eventual_winner_seat") is not None for m in members):
+            reason = "missing_winner_trajectory"
+        else:
+            reason = "missing_proved_winner"
+        dr_detail = f"comeback_fraction=PENDING ({reason})"
     gates = [
         _num_gate(
             "D3_ludii_drama", dim_name, "mean_ludii_drama", dr_st, dr_raw, dr_err,
@@ -645,15 +658,16 @@ def eval_dim4_war_pacing(
     if pacing_json is not None:
         summary = pacing_json
     elif run_metrics:
-        all_have_rounds_d4 = all(
+        population_known = not any(r.get("_pacing_population_unknown") for r in run_metrics)
+        all_have_rounds_d4 = population_known and all(
             r.get("_has_rounds_tsv", r.get("longest_rounds_without_city_loss") is not None) for r in run_metrics
         )
         all_have_cities_d4 = all(
             r.get("_has_cities_tsv", (r.get("decisive_breakthrough_rate") is not None or r.get("early_mid_late_transfer_rates") is not None))
             for r in run_metrics
         )
-        all_have_timing_d4 = all(
-            r.get("_has_timing_tsv", r.get("played_rounds") is not None) for r in run_metrics
+        all_have_timing_d4 = population_known and all(
+            r.get("played_rounds") is not None for r in run_metrics
         )
         all_have_cmd_d4 = all(
             r.get("_has_commands_tsv", r.get("tactical_entropy") is not None) for r in run_metrics
@@ -666,26 +680,10 @@ def eval_dim4_war_pacing(
             if has_all_streaks
             else None
         )
-        has_all_chokes = (
-            all(
-                _strict_int(r.get("played_rounds")) is not None
-                and (r.get("_has_timing_tsv", True) or r.get("_has_rounds_tsv", False))
-                for r in run_metrics
-            )
-            and all(
-                r.get("_has_timing_tsv", True)
-                and r.get("_has_cities_tsv", True)
-                and r.get("late_choke_ratio") is not None
-                for r in run_metrics
-                if int(r["played_rounds"]) >= 26
-            )
-        )
-        choke_runs = [
-            r for r in run_metrics
-            if _strict_int(r.get("played_rounds")) is not None
-            and int(r["played_rounds"]) >= 26
-            and r.get("late_choke_ratio") is not None
-        ] if has_all_chokes else []
+        eligible = [r for r in run_metrics if not _short_for_late_choke(r)]
+        has_all_chokes = all((_strict_int(r.get("played_rounds")) or 0) >= 26
+                             and r.get("late_choke_ratio") is not None for r in eligible)
+        choke_runs = eligible if has_all_chokes else []
         worst_choke_run = min(choke_runs, key=lambda r: float(r["late_choke_ratio"])) if choke_runs else None
         per_run = [
             _round_display_floats({
@@ -724,7 +722,7 @@ def eval_dim4_war_pacing(
         )
         raw_from_runs = (ms_raw, idle_raw, choke_raw, bt_raw, cl_raw)
         summary = {
-            "n_runs": len(run_metrics),
+            "n_runs": len(run_metrics) if population_known else None,
             "max_longest_rounds_without_city_loss": ms_raw,
             "worst_stalemate_run": worst_streak_run.get("_dir_name", f"seat_{worst_streak_run.get('seat')}") if worst_streak_run is not None else None,
             "mean_longest_rounds_without_city_loss": _mean_or_none([r.get("longest_rounds_without_city_loss") for r in run_metrics]) if has_all_streaks else None,
@@ -756,12 +754,11 @@ def eval_dim4_war_pacing(
         cl_st, cityless, cl_err = ("OK" if raw_from_runs[4] is not None else "MISSING"), raw_from_runs[4], ""
     else:
         ms_st, max_streak, ms_err = _parse_metric_num(summary, ("max_longest_rounds_without_city_loss", "longest_rounds_without_city_loss"), as_int=True, lo=0)
-        # A snapshot-derived denominator can be exported while these gates still require the timing ledger.
-        timing_evidence = summary if summary.get("_has_timing_tsv", True) else {}
-        id_st, all_idle, id_err = _parse_metric_num(timing_evidence, ("mean_all_belligerent_idle_ratio", "all_belligerent_idle_ratio"), lo=0.0, hi=1.0)
+        duration_evidence = summary if "played_rounds" not in summary or summary["played_rounds"] is not None else {}
+        id_st, all_idle, id_err = _parse_metric_num(duration_evidence, ("mean_all_belligerent_idle_ratio", "all_belligerent_idle_ratio"), lo=0.0, hi=1.0)
         single_short_choke = "min_late_choke_ratio" not in summary and "played_rounds" in summary and (_strict_int(summary.get("played_rounds")) or 0) < 26
-        ch_st, min_choke, ch_err = ("MISSING", None, "") if single_short_choke else _parse_metric_num(timing_evidence, ("min_late_choke_ratio", "late_choke_ratio"), lo=0.0)
-        bt_st, bt_rate, bt_err = _parse_metric_num(timing_evidence, ("mean_decisive_breakthrough_rate", "decisive_breakthrough_rate"), lo=0.0, hi=1.0)
+        ch_st, min_choke, ch_err = ("MISSING", None, "") if single_short_choke else _parse_metric_num(duration_evidence, ("min_late_choke_ratio", "late_choke_ratio"), lo=0.0)
+        bt_st, bt_rate, bt_err = _parse_metric_num(duration_evidence, ("mean_decisive_breakthrough_rate", "decisive_breakthrough_rate"), lo=0.0, hi=1.0)
         cl_st, cityless, cl_err = _parse_metric_num(summary, ("max_cityless_countries_count", "cityless_countries_count"), as_int=True, lo=0)
         is_unr_d4 = summary.get("precision_mode") == "float64_unrounded"
         if isinstance(summary.get("early_mid_late_transfer_rates"), dict) and ch_st == "OK" and min_choke is not None:

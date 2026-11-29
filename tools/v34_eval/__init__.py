@@ -1,29 +1,6 @@
 """Modularized evaluation package for V3.4 9-Dim Gameplay & 4-Audit Report Generator."""
 from __future__ import annotations
 
-import sys as _sys
-
-if _sys.argv and _sys.argv[0].replace("\\", "/").endswith("v34_gameplay_eval.py") and any(
-    a == "--longgame-json" or a.startswith("--longgame-json=") for a in _sys.argv[1:]
-):
-    _new_argv = [_sys.argv[0]]
-    _existing = {a.split("=", 1)[0] for a in _sys.argv[1:] if a.startswith("--")}
-    _idx = 1
-    while _idx < len(_sys.argv):
-        _tok = _sys.argv[_idx]
-        if _tok == "--longgame-json" and _idx + 1 < len(_sys.argv):
-            _val, _idx = _sys.argv[_idx + 1], _idx + 2
-        elif _tok.startswith("--longgame-json="):
-            _val, _idx = _tok.split("=", 1)[1], _idx + 1
-        else:
-            _new_argv.append(_tok)
-            _idx += 1
-            continue
-        for _fl in ("--tactical", "--tension", "--war-pacing", "--narrative", "--cognitive"):
-            if _fl not in _existing:
-                _new_argv.extend((_fl, _val))
-    _sys.argv[:] = _new_argv
-
 from .audit_map_elites import (
     _PRODUCER_QUADRANT_ARCHETYPES,
     _elite_rec_matches,

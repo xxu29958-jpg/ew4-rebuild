@@ -26,7 +26,11 @@ def endgame_report(folder: Union[Path, str], window: int = 50) -> Dict[str, Any]
         raise ValueError("The observation window must be positive")
     if not (folder / "final.ew4save").is_file():
         raise ValueError(f"Missing final game save in {folder}")
-    steps = int((folder / "steps.txt").read_text(encoding="utf-8-sig").strip())
+    from .settlement_witness import settlement_witness
+    proof = settlement_witness(folder)
+    steps = proof.metadata["committed_step"]
+    if not proof.timing_closed or steps is None:
+        raise ValueError(f"Incomplete recording duration in {folder}")
     played = [int(row["round"]) for row in records(folder / "timing.tsv")]
     if not played:
         raise ValueError(f"No played rounds in {folder}")
@@ -50,7 +54,7 @@ def endgame_report(folder: Union[Path, str], window: int = 50) -> Dict[str, Any]
 
     # Backward compatibility: early observations omit both the defeat flag and the remnant ledger.
     # Ownership and unit counts remain observable in those runs.
-    if not seats or not _has_complete_terminal_country_snapshot(folder, round_rows_all, played_rounds=played):
+    if not seats or not proof.snapshot_closed:
         raise ValueError(f"Incomplete final country snapshot in {folder}")
     final_round = max(int(row["round"]) for row in seats.values())
     without_cities = {seat: row for seat, row in seats.items() if int(row["cities"]) == 0 and int(row["units"]) > 0}
@@ -71,6 +75,8 @@ def endgame_report(folder: Union[Path, str], window: int = 50) -> Dict[str, Any]
                         "ports": int(row["ports"]), "gold": int(row["gold"]), "food": int(row["food"]),
                         "marches": actions[seat]["marches"], "attacks": actions[seat]["attacks"]})
     return {
+        **{key: proof.metadata[key] for key in ("settlement_witness_version", "campaign_ended", "observation_censored",
+                                               "player_won", "eventual_winner_seat", "victory_condition", "winner_witness")},
         "observed_steps": steps,
         "first_played_round": first_round, "last_played_round": last_round, "final_snapshot_round": final_round,
         "countries_holding_cities": sum(int(r["cities"]) > 0 for r in seats.values()),
@@ -110,6 +116,9 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         o = 24 + slen
         _w, _h, n_tiles = u_from("<iiI", b, o)
         o += 12
+        if n_tiles > end // 16:
+            return None
+        objectives = Counter()
         tile_ctype = [-1] * n_tiles
         tile_u_str = [0] * n_tiles
         tile_has_u = [False] * n_tiles
@@ -145,6 +154,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
                 o += 4
             u_has = b[o]
             o += 1
+            unit_flag = False
             u_strength = 0
             if u_has > 1:
                 return None
@@ -171,7 +181,10 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
                             if tsl > 4096:
                                 return None
                             o += 8 + tsl
+                unit_flag = u_from("<i", b, o + 39)[0] == 1
                 o += 57 + (2 if ver >= 10 else 0) + (4 if ver >= 12 else 0) + (4 if ver >= 18 else 0) + (12 if ver >= 19 else 0) + (4 if ver >= 26 else 0)
+            if t_country is not None and u_from("<i", b, o + 13)[0] == 1:
+                objectives[t_country] += 1
             o += 21
             if ver >= 19:
                 if b[o] > 1:
@@ -191,17 +204,20 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
             if u_has:
                 owner = g_country if g_country is not None else t_country
                 if owner is not None:
+                    objectives[owner] += int(unit_flag)
                     unit_cnt[owner] = unit_cnt.get(owner, 0) + 1
                     unit_str[owner] = unit_str.get(owner, 0) + u_strength
 
         n_countries, = u_from("<I", b, o)
         o += 4
+        defeated, groups, relations = {}, {}, {}
         countries: Dict[int, tuple[int, ...]] = {}
         tot_units = sum(unit_cnt.values())
         tot_str = sum(unit_str.values())
         human_seats: List[int] = []
         for _ in range(n_countries):
-            cid, = u_from("<i", b, o)
+            cid, group = u_from("<ii", b, o)
+            groups[cid] = group
             if b[o + 8] > 1:
                 return None
             if b[o + 8] == 0:
@@ -210,11 +226,13 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
             n_terr, = u_from("<I", b, o)
             o += 4
             cities = ports = t_units = t_str = 0
+            buildings = 0
             if n_terr:
                 terrs = u_from(f"<{n_terr}i", b, o)
                 o += 4 * n_terr
                 for tid in terrs:
                     ct = tile_ctype[tid]
+                    buildings += int(ct not in (-1, 4))
                     if ct == 0:
                         cities += 1
                     elif ct == 3:
@@ -222,6 +240,8 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
                     if tile_has_u[tid]:
                         t_units += 1
                         t_str += tile_u_str[tid]
+            survival, = u_from("<i", b, o)
+            defeated[cid] = not ((survival in (0, 2) and buildings) or (survival in (1, 2) and unit_cnt.get(cid, 0)))
             o += 6
             nsl, = u_from("<I", b, o)
             o += 4 + nsl
@@ -293,7 +313,11 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         ndev = nmer = nhon = None
         if ver >= 21:
             ndip, = u_from("<I", b, o)
-            o += 4 + 48 * ndip
+            o += 4
+            for _ in range(ndip):
+                a, c, status = u_from("<iii", b, o)
+                relations[a, c] = status
+                o += 48
             ndev, = u_from("<I", b, o)
             o += 4
             for _ in range(ndev):
@@ -326,7 +350,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         _gm, b_round, _rlim, _vmode = u_from("<iiii", b, o)
         o += 16
         pw_has = b[o]
-        if pw_has > 1:
+        if pw_has > 1 or (pw_has and b[o + 1] > 1):
             return None
         pw_val = bool(b[o + 1]) if pw_has else None
         o += 1 + (1 if pw_has else 0)
@@ -342,10 +366,15 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         if ver >= 11:
             ncc, = u_from("<I", b, o)
             o += 4 + 4 * ncc
+        entry_mode = None
+        continuing = achieved = False
         if ver >= 22:
+            entry_mode, = u_from("<i", b, o)
             o += 8
             nreq, = u_from("<I", b, o)
-            o += 4 + 4 * nreq + 23
+            o += 4 + 4 * nreq
+            achieved, continuing = bool(b[o + 16]), bool(b[o + 21])
+            o += 23
         o += 8
         for opt_sz in ([4] + ([4] if ver >= 3 else []) + ([16] if ver >= 4 else [])):
             fl = b[o]
@@ -380,7 +409,29 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         if o != end:
             return None
         w_scen = ("world1805-theater.btl" if (player_sec >= 0 or city_ind) else "world1805-v3.btl") if ncc > 0 else None
-        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "next_unit_identity": next_unit_identity, "ndev": ndev, "nmer": nmer, "nhon": nhon, "player_won": pw_val, "human_seat": (human_seats[0] if len(human_seats) == 1 else None), "world_scenario": w_scen, "content_id": content_id, "domination": int(_vmode != 0), "battle_rng": br_s, "strategy_rng": sr_s}
+        human = human_seats[0] if len(human_seats) == 1 else None
+        allied_flags = hostile_flags = None
+        theater_diplomacy = bool(city_ind and relations)
+        group_opponents = None
+        if human is not None and (theater_diplomacy or groups[human] in (1, 2, 3)):
+            allied_flags = hostile_flags = 0
+            group_opponents = 0
+            for cid in countries:
+                if defeated[cid] or (not theater_diplomacy and groups[cid] not in (1, 2, 3)):
+                    continue
+                group_allied = groups[cid] == groups[human] and groups[cid] not in (4, 5)
+                allied = cid == human or group_allied
+                if theater_diplomacy and cid != human:
+                    allied = relations.get(tuple(sorted((cid, human))), int(group_allied)) == 1
+                if allied:
+                    allied_flags += objectives[cid]
+                else:
+                    hostile_flags += objectives[cid]
+                    group_opponents += 1
+        return {"theater_diplomacy": theater_diplomacy, "group_opponents": group_opponents,
+                "game_mode": _gm, "battle_round_limit": _rlim, "entry_mode": entry_mode,
+                "continuing": continuing, "hegemony_achieved": achieved, "defeated": defeated,
+                "allied_flags": allied_flags, "unallied_flags": hostile_flags, "ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "next_unit_identity": next_unit_identity, "ndev": ndev, "nmer": nmer, "nhon": nhon, "player_won": pw_val, "human_seat": (human_seats[0] if len(human_seats) == 1 else None), "world_scenario": w_scen, "content_id": content_id, "domination": int(_vmode != 0), "battle_rng": br_s, "strategy_rng": sr_s}
     except (struct.error, IndexError):
         return None
 
@@ -400,6 +451,8 @@ def _snapshot_matches_save(last_rows_by_seat: Dict[int, Dict[str, str]], final_s
     if sum(_safe_int(r.get("strength"), 0) for r in last_rows_by_seat.values()) > saved["tot_str"]:
         return False
     for s, r in last_rows_by_seat.items():
+        if _safe_int(r.get("defeated"), -1) != int(saved["defeated"][s]):
+            return False
         exp = cs[s]
         got7 = (
             _safe_int(r.get("gold"), -1), _safe_int(r.get("industry"), -1), _safe_int(r.get("food"), -1),
@@ -445,243 +498,16 @@ def _file_ends_with_newline(fp: Path) -> bool:
             return False
         with fp.open("rb") as fh:
             fh.seek(sz - 1)
-            return fh.read(1) in (b"\n", b"\r")
+            return fh.read(1) == b"\n"
     except OSError:
         return False
 
 
-def _has_complete_initial_country_snapshot(folder: Path, round_rows: Sequence[Dict[str, str]], seat: int, fid_em: Dict[str, Any]) -> bool:
-    if not round_rows:
-        return False
-    r0_seat, obs_rounds = int(round_rows[0]["seat"]), {int(r["round"]) for r in round_rows}
-    if len(obs_rounds) > 1 or sum(1 for r in round_rows if int(r["seat"]) == r0_seat) > 1:
-        return True
-    if not _file_ends_with_newline(folder / "rounds.tsv"):
-        return False
-    obs_seats, init_p = {int(r["seat"]) for r in round_rows}, folder / "initial.ew4save"
-    init_sv, final_sv = _decode_ew4save_summary(init_p), _decode_ew4save_summary(folder / "final.ew4save")
-    exp_seats = {int(k) for sv in (init_sv, final_sv) if sv is not None for k in sv["countries"]}
-    roster_ok = (init_sv is not None) or (final_sv is not None) or (obs_seats == set(range(32)))
-    for fn, cols in (("country-turns.tsv", ("country",)), ("theater-metrics.tsv", ("seat",)), ("commands.tsv", ("seat",)), ("cities.tsv", ("previous_seat", "new_seat")), ("merit-ledger.tsv", ("country",)), ("unit-lineage.tsv", ("country",))):
-        if (folder / fn).is_file():
-            f_rows = list(records(folder / fn))
-            exp_seats.update(s for r in f_rows for c in cols if (s := _safe_int(r.get(c), -1)) >= 0)
-            if fn in ("country-turns.tsv", "theater-metrics.tsv") and len({_safe_int(r.get("round"), 0) for r in f_rows if _safe_int(r.get("round"), 0) > 0}) > 1:
-                roster_ok = True
-    exp_seats.update(int(fid_em[fk]) for fk in ("exp_seat", "ledger_seat") if fid_em.get(fk) is not None and int(fid_em[fk]) >= 0)
-    return bool(roster_ok and exp_seats.issubset(obs_seats))
-
-
-def _has_complete_terminal_country_snapshot(
-    folder: Path,
-    round_rows: Optional[Sequence[Dict[str, str]]] = None,
-    *,
-    played_rounds: Optional[Sequence[int]] = None,
-    max_cmd_round: Optional[int] = None,
-    city_events: Optional[Sequence[Dict[str, str]]] = None,
-) -> bool:
-    rounds_p = folder / "rounds.tsv"
-    if not _file_ends_with_newline(rounds_p):
-        return False
-    r_list = list(round_rows) if round_rows is not None else list(records(rounds_p))
-    if not r_list:
-        return False
-    seat_counts: Counter[int] = Counter()
-    last_round_by_seat: Dict[int, int] = {}
-    last_defeated_by_seat: Dict[int, int] = {}
-    last_rows_by_seat: Dict[int, Dict[str, str]] = {}
-    first_seat: Optional[int] = None
-    first_seat_rounds: List[int] = []
-    for row in r_list:
-        s_id = int(row["seat"])
-        rnd = int(row["round"])
-        if first_seat is None:
-            first_seat = s_id
-        if s_id == first_seat:
-            first_seat_rounds.append(rnd)
-        seat_counts[s_id] += 1
-        last_round_by_seat[s_id] = rnd
-        last_defeated_by_seat[s_id] = _safe_int(row.get("defeated"), 0)
-        last_rows_by_seat[s_id] = row
-
-    if len(set(seat_counts.values())) != 1:
-        return False
-    n_snaps = next(iter(seat_counts.values()))
-    if n_snaps < 2:
-        return False
-    final_snap_round = max(last_round_by_seat.values())
-    if any(rv != final_snap_round for rv in last_round_by_seat.values()):
-        return False
-    cnt_at_final = sum(1 for rv in first_seat_rounds if rv == final_snap_round)
-
-    timing_p = folder / "timing.tsv"
-    if timing_p.is_file():
-        t_rnds = list(played_rounds) if played_rounds is not None else [int(r["round"]) for r in records(timing_p)]
-        if t_rnds and (n_snaps < len(t_rnds) + 1 or final_snap_round < max(t_rnds)):
-            return False
-
-    commands_p = folder / "commands.tsv"
-    if commands_p.is_file():
-        if max_cmd_round is None:
-            max_cmd_round = max((int(r["round"]) for r in records(commands_p)), default=0)
-        if max_cmd_round > 0 and not (
-            final_snap_round > max_cmd_round or (final_snap_round == max_cmd_round and cnt_at_final >= 2)
-        ):
-            return False
-
-    tm_p = folder / "theater-metrics.tsv"
-    has_hegemony_win = False
-    if tm_p.is_file():
-        tm_counts: Counter[int] = Counter()
-        max_tm_r = 0
-        for tr in records(tm_p):
-            ts = int(tr["seat"])
-            tr_r = int(tr["round"])
-            tm_counts[ts] += 1
-            if tr_r > max_tm_r:
-                max_tm_r = tr_r
-            if (
-                tr_r == final_snap_round
-                and _safe_int(tr.get("hegemony_total"), 0) > 0
-                and _safe_int(tr.get("hegemony_controlled"), 0) >= _safe_int(tr.get("hegemony_total"), 0)
-                and _safe_int(tr.get("hegemony_hold"), 0) >= 2
-            ):
-                has_hegemony_win = True
-        if tm_counts and (n_snaps < max(tm_counts.values()) or final_snap_round < max_tm_r):
-            return False
-
-    cities_p = folder / "cities.tsv"
-    c_list: Sequence[Dict[str, str]] = ()
-    if cities_p.is_file():
-        c_list = city_events if city_events is not None else list(records(cities_p))
-        max_ci_r = max((int(r["round"]) for r in c_list), default=0)
-        if max_ci_r > 0 and final_snap_round < max_ci_r:
-            return False
-        if cnt_at_final < 2 and any(
-            int(r["round"]) == final_snap_round and _safe_int(r.get("step"), 0) > 0 for r in c_list
-        ):
-            return False
-
-    ct_p = folder / "country-turns.tsv"
-    ct_list: List[Dict[str, str]] = []
-    max_ct_next = 0
-    if ct_p.is_file():
-        from .observatory_and_synth import _focal_interval_status
-        ct_list = list(records(ct_p))
-        # Older timing-only ledgers can split a country's duration into adjacent intervals.
-        split_turns = bool(ct_list) and "focal_seat" not in ct_list[0]
-        _, corrupt = _focal_interval_status(ct_p, first_seat, None, set(), None, ct_list, allow_split=split_turns)
-        if corrupt:
-            return False
-        max_ct_r = int(ct_list[-1]["round"]) if ct_list else 0
-        max_ct_next = int(ct_list[-1]["next_step"]) if ct_list else 0
-        if max_ct_r > 0 and not (
-            final_snap_round > max_ct_r or (final_snap_round == max_ct_r and cnt_at_final >= 2)
-        ):
-            return False
-
-    has_bound_steps = False
-    steps_p = folder / "steps.txt"
-    unclosed_steps = steps_p.is_file() and not _file_ends_with_newline(steps_p)
-    if steps_p.is_file() and not unclosed_steps:
-        try:
-            rec_steps = int(steps_p.read_text(encoding="utf-8-sig").strip())
-        except (OSError, ValueError):
-            return False
-        if rec_steps < 0:
-            return False
-        if commands_p.is_file() and rec_steps < _max_tsv_col(commands_p, "step"):
-            return False
-        if cities_p.is_file():
-            max_ci_step = max((_safe_int(r.get("step"), 0) for r in c_list), default=0)
-            if rec_steps < max_ci_step:
-                return False
-        if max_ct_next > rec_steps:
-            return False
-        has_bound_steps = rec_steps == 0 or (bool(ct_list) and max_ct_next == rec_steps and _file_ends_with_newline(ct_p))
-
-    has_bound_final_save = False
-    matched_checkpoint = False
-    final_save_p = folder / "final.ew4save"
-    if final_save_p.is_file():
-        try:
-            with final_save_p.open("rb") as fs_fh:
-                fs_head = fs_fh.read(8)
-            fs_size = final_save_p.stat().st_size
-        except OSError:
-            return False
-        if fs_size <= 0:
-            return False
-        if fs_head == b"EW4CPPS\x00" or (0 < len(fs_head) < 8 and b"EW4CPPS\x00".startswith(fs_head)):
-            saved = _decode_ew4save_summary(final_save_p)
-            if saved is None or not _snapshot_matches_save(last_rows_by_seat, final_snap_round, saved):
-                return False
-            matched_checkpoint = True
-        has_bound_final_save = True
-
-    has_obs_limit_reached = False
-    exp_p = folder / "experiment.tsv"
-    if exp_p.is_file():
-        exp_r = list(records(exp_p))
-        if exp_r and str(exp_r[0].get("observation_rounds", "")).strip():
-            obs_lim = _safe_int(exp_r[0].get("observation_rounds"), 0)
-            has_obs_limit_reached = (obs_lim > 0 and final_snap_round >= obs_lim + 1
-                                     and n_snaps >= obs_lim - first_seat_rounds[0] + 2)
-    if unclosed_steps:
-        # Marked native snapshots can exhaust the declared observation limit on their own.
-        # Older resumed segments and opaque saves still need their own duration.
-        marked = "focal_seat" in r_list[0]
-        return (matched_checkpoint and (first_seat_rounds[0] == 1 or marked)) or (marked and has_obs_limit_reached)
-    has_game_over = (
-        cnt_at_final >= 2
-        or sum(1 for dv in last_defeated_by_seat.values() if dv == 0) <= 1
-        or has_hegemony_win
-    )
-    return bool(has_bound_final_save or has_bound_steps or has_obs_limit_reached or has_game_over)
-
-
-def _verified_endgame_player_won(folder: Path, final_snap_round: Optional[int], win_transfers: Optional[int], *, _snap_verified: bool = False) -> Optional[bool]:
-    if not _snap_verified and (folder / "rounds.tsv").is_file() and not _has_complete_terminal_country_snapshot(folder):
-        return None
-    fin_sv = _decode_ew4save_summary(folder / "final.ew4save")
-    if fin_sv is not None:
-        return fin_sv["player_won"] if (final_snap_round is None or fin_sv["round"] == final_snap_round) else None
-    endgame_path = folder / "endgame.json"
-    if endgame_path.is_file():
-        try:
-            eg = json.loads(endgame_path.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError):
-            eg = None
-        if isinstance(eg, dict) and eg.get("player_won") is not None:
-            ok = True
-            if final_snap_round is not None and "final_snapshot_round" in eg and eg["final_snapshot_round"] != final_snap_round:
-                ok = False
-            if win_transfers is not None and "city_transfers" in eg and eg["city_transfers"] != win_transfers:
-                ok = False
-            steps_p = folder / "steps.txt"
-            if steps_p.is_file() and "observed_steps" in eg:
-                try:
-                    if eg["observed_steps"] != int(steps_p.read_text(encoding="utf-8-sig").strip()):
-                        ok = False
-                except (OSError, ValueError):
-                    ok = False
-            elif (folder / "country-turns.tsv").is_file() and "observed_steps" in eg:
-                ct_max = _max_tsv_col(folder / "country-turns.tsv", "next_step")
-                if ct_max > 0 and eg["observed_steps"] != ct_max:
-                    ok = False
-            fin_sv = _decode_ew4save_summary(folder / "final.ew4save")
-            if fin_sv is not None and (fin_sv["player_won"] != bool(eg["player_won"]) or ("final_snapshot_round" in eg and eg["final_snapshot_round"] != fin_sv["round"])):
-                ok = False
-            if ok:
-                return bool(eg["player_won"])
-    if all((folder / fn).is_file() for fn in ("final.ew4save", "steps.txt", "timing.tsv", "rounds.tsv", "cities.tsv", "commands.tsv")):
-        try:
-            rep = endgame_report(folder)
-        except (OSError, ValueError):
-            return None
-        if rep.get("player_won") is not None:
-            return bool(rep["player_won"])
-    return None
+def _verified_endgame_player_won(folder: Path, final_snap_round=None, win_transfers=None, *, _snap_verified=False):
+    """Compatibility entry point for campaign-score consumers."""
+    from .settlement_witness import settlement_witness
+    proof = settlement_witness(folder)
+    return proof.metadata["player_won"]
 
 
 def _extract_campaign_record(

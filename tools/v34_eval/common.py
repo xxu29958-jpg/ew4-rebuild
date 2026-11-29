@@ -591,6 +591,12 @@ def _exp_values_equal(va: Any, vb: Any, tol_f: float) -> bool:
     return va == vb
 
 
+def _short_for_late_choke(row):
+    played = _strict_int(row.get("played_rounds"))
+    cap = _strict_int(row.get("played_rounds_upper_bound"))
+    return (played is not None and 0 < played < 26) or (cap is not None and 0 < cap < 26)
+
+
 def _attach_ledger_flags(m: Dict[str, Any], d: Path, comp: Optional[Dict[str, bool]] = None) -> Dict[str, Any]:
     c = comp or {}
     m["_dir_name"], m["_dir_path"] = d.name, str(d)
@@ -610,8 +616,8 @@ def _attach_ledger_flags(m: Dict[str, Any], d: Path, comp: Optional[Dict[str, bo
 
 def _tsv_rows_fallback(path: Path) -> List[Dict[str, str]]:
     raw = path.read_bytes()
-    if not raw.endswith((b"\n", b"\r")):
-        raw = raw[:max(raw.rfind(b"\n"), raw.rfind(b"\r")) + 1]
+    if not raw.endswith(b"\n"):
+        raw = raw[:raw.rfind(b"\n") + 1]
     stream = io.StringIO(raw.decode("utf-8-sig"), newline="")
     return list(csv.DictReader(stream, delimiter="\t"))
 
@@ -818,45 +824,20 @@ def _load_or_compute_runs(
             if key in cache:
                 staged.append((key, cache[key]))
                 continue
-            has_any_data_ledger = any(
-                (d / fn).is_file()
-                for fn in (
-                    "rounds.tsv",
-                    "timing.tsv",
-                    "cities.tsv",
-                    "commands.tsv",
-                    "theater-metrics.tsv",
-                    "merit-ledger.tsv",
-                    "honors.tsv",
-                    "diplomacy-events.tsv",
-                    "unit-lineage.tsv",
-                )
-            )
-            if not has_any_data_ledger:
+            if require_replayability_cohort and not any(
+                (d / n).is_file() for n in _CAMPAIGN_LEDGER_FILES if n not in ("experiment.tsv", "initial.ew4save")
+            ):
                 return [], None
             if fid_d.get("sidecar_conflict"):
                 return [], (None if require_replayability_cohort else str(fid_d["sidecar_conflict"]))
-            if seat_override is None and not (d / "experiment.tsv").is_file():
+            if seat_override is None and not (d / "experiment.tsv").is_file() and fid_d.get("ledger_seat") is None:
                 return [], None
             comp_d: Dict[str, bool] = {}
             cov_kw = {"_ledger_coverage": comp_d} if "_ledger_coverage" in __import__("inspect").signature(we.experience_metrics).parameters else {}
             try:
                 m = _attach_ledger_flags(dict(we.experience_metrics(d, seat=seat_override, **cov_kw)), d, comp_d)
             except (OSError, ValueError, KeyError, TypeError) as exc:
-                em_globs = getattr(we.experience_metrics, "__globals__", None)
-                if "Incomplete final country snapshot" in str(exc) and isinstance(em_globs, dict) and "_verified_endgame_player_won" in em_globs:
-                    orig_vepw = em_globs["_verified_endgame_player_won"]
-                    try:
-                        em_globs["_verified_endgame_player_won"] = lambda *_a, **_kw: None
-                        m = _attach_ledger_flags(dict(we.experience_metrics(d, seat=seat_override, **cov_kw)), d, comp_d)
-                        for wk in ("player_won", "eventual_winner_seat", "global_lead_changes_per_30r", "ludii_drama", "max_comeback_deficit"):
-                            m[wk] = None
-                    except (OSError, ValueError, KeyError, TypeError):
-                        return [], None
-                    finally:
-                        em_globs["_verified_endgame_player_won"] = orig_vepw
-                else:
-                    return [], None
+                return [], _sanitize_str(str(exc))
             staged.append((key, m))
     for key, m in staged:
         cache[key] = m
