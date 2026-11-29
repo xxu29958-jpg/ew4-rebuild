@@ -102,7 +102,19 @@ struct SeatStyleOverride {
     bool operator==(const SeatStyleOverride&) const = default;
 };
 
+struct OperatorTrial {
+    int seat = -1;
+    unsigned mask = 0;
+    bool zero_wavefront_weight = false;
+    // Deterministic execution fixture may select the admitted diversity member at the normal extraction point.
+    bool select_admitted_seed = false;
+    unsigned effective(int country) const noexcept { return country == seat ? mask : 0; }
+    bool wavefront(int country) const noexcept { return (effective(country) & 2U) != 0; }
+    bool surge(int country) const noexcept { return (effective(country) & 1U) != 0; }
+};
+
 struct AiResearchAblation {
+    OperatorTrial operator_trial{};
     int only_country = -1; // -1 applies globally; >= 0 restricts ablation strictly to one seat (asymmetric ceteris paribus).
     bool disable_breach_sequencing = false;
     bool disable_combined_screen = false;

@@ -20,6 +20,7 @@ public:
                          const rules::TheaterBeliefState*, std::span<const std::uint8_t>, rules::FrontMission,
                          int, int, int, int, int, bool) override;
     void relief_moves(std::span<const int> tiles) override { relief_moves_.assign(tiles.begin(),tiles.end()); }
+    void operator_event(int country, std::string_view event, std::int64_t value) override;
     void routine_bypass() override { bypassed_ = true; }
     void oep_candidate(int, int, bool, bool) override;
     void opportunity(const rules::CombatSnapshot&, const rules::CombatDefinitions&, int,
@@ -35,6 +36,7 @@ private:
         Tile() = default;
     };
     int contacts(int, const std::map<std::uint64_t, rules::TheaterContact>&);
+    std::ofstream operators_;
     std::ofstream choices_, actions_, settlements_, intel_, reviews_, fronts_;
     int step_ = 0, round_ = 0, seat_ = -1, ordinal_ = 0, from_ = -1, to_ = -1;
     int next_contacts_ = 0;

@@ -16,6 +16,15 @@ const CombatTileSnapshot& checked_tile(const CombatSnapshot& position, int id) {
     return position.tiles.at(static_cast<std::size_t>(id));
 }
 bool edge_set(std::uint8_t mask, int direction) { return (mask & (1U << direction)) != 0; }
+int terrain_plus_delay(int base, int delay) noexcept {
+    return static_cast<int>(std::min<std::int64_t>(std::numeric_limits<int>::max(), std::int64_t{base} + delay));
+}
+std::optional<int> occupant(const CombatTileSnapshot& cell, int tile, const MovementQuery& q, bool theater) {
+    for (const auto& change : q.occupancy) if (change.tile == tile) return change.force_country;
+    if (!cell.unit) return {};
+    if (!cell.country) throw std::invalid_argument("Occupied movement tile has no country");
+    return theater ? cell.force_country() : cell.country;
+}
 bool sea(const CombatTileSnapshot& tile) { return tile.terrain_id == 1; }
 }
 
@@ -32,14 +41,13 @@ std::int32_t movement_entry_cost(const CombatSnapshot& position, const CombatDef
     const bool can_see_unit = query.visible.empty() ||
                               query.visibility_mode != MovementVisibilityMode::fog_mask_units ||
                               query.visible[static_cast<std::size_t>(destination)] > 0;
-    if (query.check_units && can_see_unit && tile.unit) {
-        // Current supported position loader binds units to their tile country.
-        // Independent unit allegiance writers remain outside this component.
-        if (!tile.country) throw std::invalid_argument("Occupied movement tile has no country");
-        const bool can_stack = uses_theater_diplomacy(position)
-                                   ? countries_can_pass(position, active_country, *tile.force_country())
-                                   : (position.countries.at(*tile.country).relationship_group == active_group);
-        if (!can_stack) return -1;
+    if (query.check_units && can_see_unit) {
+        const bool theater = uses_theater_diplomacy(position);
+        if (const auto force = occupant(tile, destination, query, theater)) {
+            const bool may_pass = theater ? countries_can_pass(position, active_country, *force)
+                                          : position.countries.at(*force).relationship_group == active_group;
+            if (!may_pass) return -1;
+        }
     }
     if (uses_theater_diplomacy(position) && (!sea(tile) || tile.construction) && tile.country) {
         // Under explicit theater diplomacy, neutral/truce territory cannot be marched into
@@ -55,8 +63,8 @@ std::int32_t movement_entry_cost(const CombatSnapshot& position, const CombatDef
     }
     if (category == ArmyCategory::navy) return -1;
     const int fort_delay = can_see_unit ? fortification_movement_penalty(position, destination, active_country, category) : 0;
-    if (category == ArmyCategory::infantry || geography) return definitions.terrain_movement.at(0) + fort_delay;
-    return tile.movement_cost + fort_delay;
+    if (category == ArmyCategory::infantry || geography) return terrain_plus_delay(definitions.terrain_movement.at(0), fort_delay);
+    return terrain_plus_delay(tile.movement_cost, fort_delay);
 }
 
 MovementSearch query_movement(const CombatSnapshot& position, const CombatDefinitions& definitions,
@@ -109,9 +117,8 @@ MovementSearch query_movement(const CombatSnapshot& position, const CombatDefini
         if (!has_country) return -1;
         const auto& tile = position.tiles[static_cast<std::size_t>(destination)];
         const bool can_see_unit = !fog_mask || query.visible[static_cast<std::size_t>(destination)] > 0;
-        if (query.check_units && can_see_unit && tile.unit) {
-            if (!tile.country) throw std::invalid_argument("Occupied movement tile has no country");
-            const int fc = theater_dip ? *tile.force_country() : *tile.country;
+        if (const auto owner = query.check_units && can_see_unit ? occupant(tile, destination, query, theater_dip) : std::nullopt) {
+            const int fc = *owner;
             if (fc < 0 || static_cast<std::size_t>(fc) >= can_stack_cache.size() ||
                 !can_stack_cache[static_cast<std::size_t>(fc)]) {
                 return -1;
@@ -130,8 +137,8 @@ MovementSearch query_movement(const CombatSnapshot& position, const CombatDefini
         }
         if (category == ArmyCategory::navy) return -1;
         const int fort_delay = can_see_unit && tile.installation ? fortification_movement_penalty(position, destination, active_country, category) : 0;
-        if (category == ArmyCategory::infantry || geography) return inf_move_cost + fort_delay;
-        return tile.movement_cost + fort_delay;
+        if (category == ArmyCategory::infantry || geography) return terrain_plus_delay(inf_move_cost, fort_delay);
+        return terrain_plus_delay(tile.movement_cost, fort_delay);
     };
     result.nodes.push_back({source, -1, -1, budget});
     constexpr std::size_t capacity = 4000;
@@ -199,7 +206,7 @@ MovementSearch query_movement(const CombatSnapshot& position, const CombatDefini
         const bool see_unit = query.visible.empty() ||
                               query.visibility_mode != MovementVisibilityMode::fog_mask_units ||
                               query.visible[static_cast<std::size_t>(id)] > 0;
-        if (!query.check_units || !see_unit || !position.tiles.at(static_cast<std::size_t>(id)).unit)
+        if (!query.check_units || !see_unit || !occupant(position.tiles.at(static_cast<std::size_t>(id)), id, query, theater_dip))
             result.destinations.push_back(id);
     }
     return result;

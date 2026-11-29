@@ -1,4 +1,5 @@
 #include "rules/decision_observer.hpp"
+#include "rules/ai_surge_execution.hpp"
 #include "rules/ai_plan.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_coastal.hpp"
@@ -87,7 +88,8 @@ std::uint64_t compute_belief_cache_key(const CombatSnapshot& position,
     mix_cache_hash(h, (definitions.ai_ablation.dbn_disabled(country) ? 1ULL : 0ULL) |
                       (definitions.ai_ablation.active_recon_disabled(country) ? 2ULL : 0ULL) |
                       (position.delegated_turn ? 4ULL : 0ULL) |
-                      (position.dynamic_battlefield ? 8ULL : 0ULL));
+                      (position.dynamic_battlefield ? 8ULL : 0ULL) |
+                      (std::uint64_t{definitions.ai_ablation.operator_trial.effective(country)} << 4));
     mix_cache_hash(h, u32(position.player_sector));
 
     // Relevant rule definition fields read by build_theater_belief_state (army categories/movement/range & terrain costs).
@@ -371,6 +373,11 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
     }
     PlatformRandom& plan_random = position.city_industry ? local_plan_random : random;
 
+    if (world_command && oep_enabled && definitions.ai_ablation.operator_trial.surge(country) &&
+        !definitions.ai_ablation.joint_tree_disabled(country) && nation.front.reserve_unit) {
+        if (auto surge = plan_surge_continuation({position, definitions, country, battle.round, vis}, bounds, obs))
+            return surge;
+    }
     const auto reject_fort_purchase = [&](const AiPlan& candidate) {
         if (!position.city_industry || candidate.kind != AiPlanKind::card ||
             definitions.cards.at(candidate.card).kind != CardKind::fortress)

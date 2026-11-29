@@ -5,6 +5,7 @@
 #include "rules/combat_inputs.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_scsa.hpp"
+#include "rules/theater_surge_types.hpp"
 
 #include <array>
 #include <cstdint>
@@ -68,6 +69,7 @@ struct JointCandidate {
     bool operator==(const JointCandidate&) const = default;
     int id = 0;
     std::string label{};
+    std::optional<SurgeIntent> surge{};
     std::vector<TheaterDirective> directives{};
     bool feasible = true;
     std::string infeasibility_reason{};
@@ -100,6 +102,7 @@ struct JointDecisionTrace {
     int round = 0;
     int nodes_evaluated = 0;
     bool fell_back_to_local = false;
+    bool surge_considered = false, surge_admitted = false;
     std::string fallback_reason{};
     std::vector<TheaterSummary> summaries{};
     std::vector<JointCandidate> candidates{};

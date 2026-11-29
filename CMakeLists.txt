@@ -76,6 +76,11 @@ add_library(ew4_rules STATIC
     src/rules/ai_oep_portfolio.cpp
     src/rules/ai_oep_cluster.cpp
     src/rules/ai_oep_search.cpp
+    src/rules/theater_surge_entry.cpp
+    src/rules/theater_joint_surge.cpp
+    src/rules/ai_oep_surge.cpp
+    src/rules/ai_surge_execution.cpp
+    src/rules/ai_oep_wavefront.cpp
     src/rules/ai_oep_tactics.cpp
     src/rules/decision_observer.cpp
     src/rules/ai_plan.cpp

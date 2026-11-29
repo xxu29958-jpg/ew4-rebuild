@@ -1,5 +1,6 @@
 #include "rules/theater_joint_internal.hpp"
 #include "rules/ai_coastal.hpp"
+#include "rules/decision_observer.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/commander_synergy.hpp"
@@ -389,6 +390,14 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         add_candidate(std::move(c));
     }
 
+    // Keep the ordinary primary advance and the canonical alternatives already emitted.
+    if (defs.ai_ablation.operator_trial.surge(country)) {
+        trace.surge_considered = true;
+        if (static_cast<int>(candidates.size()) < config.max_candidates) {
+            if (auto surge = propose_joint_surge({board, defs, country, battle.round, visible}, candidates, reserve_pool))
+                trace.surge_admitted = add_candidate(std::move(*surge));
+        } else note_operator(country, "u_no_slot");
+    }
     // Vary a concrete objective while retaining other theaters' commitments.
     // The portfolio changes with observed sites and units and their reachable corridors.
     for (const auto& sector : ai_sectors) {
@@ -637,7 +646,10 @@ void commit_theater_joint_candidate(CombatSnapshot& board, const CombatDefinitio
             order.target = lead->target;
             order.sector = lead->target < 0 ? -1 : lead->sector;
             order.reviewed_round = battle.round;
-            if (!lead->assigned_reserves.empty() && lead->target >= 0 &&
+            if (chosen->surge && chosen->surge->sector == lead->sector) {
+                order.reserve_city = lead->target;
+                order.reserve_unit = chosen->surge->reserve;
+            } else if (!lead->assigned_reserves.empty() && lead->target >= 0 &&
                 board.tiles[lead->target].country == country) {
                 order.reserve_city = lead->target;
                 order.reserve_unit = lead->assigned_reserves.front();

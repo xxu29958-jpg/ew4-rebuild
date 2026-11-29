@@ -430,6 +430,8 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
         if (computer_turn(game.position, game.turn.current_country)) {
             const auto start = tools::DuelRecord::Clock::now();
             const bool planning = !game.ai.submitted;
+            const auto actor_id = stage ? tools::JointExecutionRecord::submitted_actor(game.position,game.ai) : 0;
+            const int actor_round = game.battle.round;
             std::optional<tools::CommandTelemetry> pre_tele;
             if (record && game.ai.submitted) {
                 const auto& pending = *game.ai.submitted;
@@ -445,6 +447,8 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
                 record->timed(planning,start);
                 if (tick.action) {
                     const auto& c = tick.action->command;
+                    if (stage) record->actor(steps,actor_round,acting_country,actor_id,c.source,c.target,
+                                             std::to_string(static_cast<int>(c.kind)));
                     if (c.kind == AiCommandKind::move || c.kind == AiCommandKind::attack || c.kind == AiCommandKind::steady_attack)
                         record->observe_cities(game,steps);
                     const auto tele = pre_tele
@@ -459,6 +463,10 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
         } else {
             const auto action = advise(game, catalog.definitions, ignored, &advisor, human_policy, &advisor_order, trace ? &*trace : nullptr);
             if (record) {
+                if (stage && action.source >= 0 && (action.kind == "move" || action.kind == "attack" || action.kind == "steady_attack")) {
+                    const auto& src = game.position.tiles.at(action.source);
+                    if (src.unit) record->actor(steps,game.battle.round,acting_country,src.unit->identity,action.source,action.target,action.kind);
+                }
                 const auto tele = tools::classify_command_telemetry(
                     game.position, catalog.definitions, game.turn.current_country, false,
                     action.kind, action.source, action.target, action.card);
@@ -2169,18 +2177,51 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (mode == "fog-turn-audit") {
-            const bool compare_mode = (argc == 8 && std::string_view(argv[6]) == "--compare");
-            require(argc == 6 || compare_mode,
-                    "fog-turn-audit ASSETS SAVED-GAME COUNTRY OUTPUT-TSV [--compare OTHER-SAVE]");
+            const char* other_save = nullptr;
+            std::string trial;
+            for (int n = 6; n < argc; n += 2) {
+                require(n + 1 < argc, "Missing fog-turn-audit option value");
+                const std::string_view option(argv[n]);
+                if (option == "--compare" && !other_save) other_save = argv[n+1];
+                else if (option == "--trial" && trial.empty()) trial = argv[n+1];
+                else throw std::invalid_argument("Invalid or duplicate fog-turn-audit option");
+            }
+            require(argc >= 6, "fog-turn-audit ASSETS SAVE COUNTRY OUTPUT [--compare SAVE] [--trial SPEC]");
+            tools::apply_balance_trial(catalog.definitions, trial);
+            const bool compare_mode = other_save != nullptr;
             const int country = std::stoi(argv[4]);
             const fs::path out_path(argv[5]);
             if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
             std::ofstream out(out_path);
             require(bool(out), "Cannot open fog-turn-audit output");
-            out << "country\tround\tperturbation\tperturbed_tiles\tticks_before_reveal\tsettled_matched\tdivergences\tstatic_pass\tstatus\n";
+            out << "country\tround\tperturbation\tperturbed_tiles\tticks_before_reveal\tsettled_matched\tdivergences\tstatic_pass\tstatus";
+            static std::array<int,4> exposure{};
+            static int audited_seat = -1;
+            audited_seat = country;
+            if (!trial.empty()) {
+                out << "\teffective_mask\tg_fields\tu_considered\tu_forecasts\tu_seeds";
+                operator_counter = [](int seat, std::string_view name, std::int64_t) {
+                    if (seat != audited_seat) return;
+                    if (name == "g_field") ++exposure[0];
+                    if (name == "u_considered" || name == "u_no_slot") ++exposure[1];
+                    if (name == "u_forecast") ++exposure[2];
+                    if (name == "u_seed") ++exposure[3];
+                };
+            }
+            struct ResetCounter { ~ResetCounter() { operator_counter = nullptr; } };
+            [[maybe_unused]] const ResetCounter reset_counter;
+            out << '\n';
+            const auto end_row = [&] {
+                if (!trial.empty()) {
+                    out << '\t' << catalog.definitions.ai_ablation.operator_trial.effective(country);
+                    for (int v : exposure) out << '\t' << v;
+                }
+                out << '\n';
+            };
 
             auto run_lockstep_audit = [&](const char* label, runtime::GameState a, runtime::GameState b,
                                           const std::set<int>& perturbed_tiles) {
+                exposure.fill(0);
                 // Static parity check first (if both have identical visibility):
                 const auto vis_a0 = compute_theater_visibility(a.position, catalog.definitions, country);
                 const auto vis_b0 = compute_theater_visibility(b.position, catalog.definitions, country);
@@ -2251,7 +2292,8 @@ int main(int argc, char **argv) {
                 }
                 out << country << '\t' << start_round << '\t' << label << '\t' << perturbed_tiles.size() << '\t'
                     << ticks << '\t' << matched << '\t' << divergences << '\t' << (static_ok ? 1 : 0) << '\t'
-                    << (divergences == 0 ? "PASS" : "FAIL") << '\n';
+                    << (divergences == 0 ? "PASS" : "FAIL");
+                end_row();
                 return divergences;
             };
 
@@ -2259,7 +2301,7 @@ int main(int argc, char **argv) {
                 auto sa = persistence::decode_game_save(tools::read_file(argv[3]), text(assets / "content-id.txt"),
                                                         catalog.definitions)
                               .state;
-                auto sb = persistence::decode_game_save(tools::read_file(argv[7]), text(assets / "content-id.txt"),
+                auto sb = persistence::decode_game_save(tools::read_file(other_save), text(assets / "content-id.txt"),
                                                         catalog.definitions)
                               .state;
                 require(sa.position.city_industry && sa.position.countries.contains(country) &&
@@ -2473,6 +2515,7 @@ int main(int argc, char **argv) {
                     if (visible_mutated > 0) break;
                 }
             }
+            exposure.fill(0);
             const auto bel_base =
                 build_theater_belief_state(base.position, catalog.definitions, base.battle, country, vis);
             const auto bel_pos =
@@ -2489,7 +2532,8 @@ int main(int argc, char **argv) {
                  jt_base.summaries != jt_pos.summaries || jt_base.candidates != jt_pos.candidates || act_b != act_p);
             out << country << '\t' << base.battle.round << "\tPOSITIVE_CONTROL_visible_mutate\t" << visible_mutated
                 << "\t1\t0\t" << (positive_detected ? 1 : 0) << '\t' << (positive_detected ? 1 : 0) << '\t'
-                << (positive_detected ? "PASS" : "FAIL") << '\n';
+                << (positive_detected ? "PASS" : "FAIL");
+            end_row();
             require(total_divs == 0, "fog-turn-audit detected hidden-information divergence!");
             require(positive_detected, "fog-turn-audit positive control failed to detect visible enemy mutation!");
             return 0;

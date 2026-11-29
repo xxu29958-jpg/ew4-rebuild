@@ -51,6 +51,7 @@ bool bound(const TheaterDirective* dir, std::uint64_t id) {
 }
 Stage0bTrace::Stage0bTrace(const std::filesystem::path& dir) {
     if (decision_observer || !std::filesystem::create_directory(dir)) throw std::runtime_error("Trace needs a fresh directory");
+    open_table(operators_,dir/"operators.tsv","step\tround\tseat\tevent\tvalue");
     open_table(choices_,dir/"opportunities.tsv",
         "step\tround\tseat\tordinal\torder_source\tsector\tmission\ttarget_tile\tissued_round\tcommitted_round\treserve_bound\tlead_reserve_bound"
         "\tanchor_tile\tanchor_unit_id\tchosen_lead_tile\tlead_unit_id\tplanner_owner\toep_gate\tplan_kind\tintermediate\tdestination"
@@ -95,6 +96,9 @@ void Stage0bTrace::front_candidate(const CombatSnapshot& b, int seat, const Fron
     if (belief) fronts_ << belief->info_set_hash;
     fronts_ << '\t' << (belief ? contacts(seat,b.countries.at(seat).observed_contacts) : -1) << '\n';
 }
+void Stage0bTrace::operator_event(int country, std::string_view event, std::int64_t value) {
+    operators_ << step_ << '\t' << round_ << '\t' << country << '\t' << event << '\t' << value << '\n';
+}
 void Stage0bTrace::oep_candidate(int landing, int target, bool wait, bool conditional) {
     if (!portfolio_.empty()) portfolio_ += ',';
     portfolio_ += wait ? "wait" : std::to_string(landing) + "/" + std::to_string(target) + (conditional ? "?" : "");
@@ -103,6 +107,7 @@ void Stage0bTrace::opportunity(const CombatSnapshot& b, const CombatDefinitions&
                               const PlanObservation& o, const std::optional<AiPlan>& p) {
     if (pending_choice_) throw std::logic_error("Missing planning disposition");
     origin_ = {step_, ordinal_++};
+    operator_event(seat, "effective_mask", defs.ai_ablation.operator_trial.effective(seat));
     const auto& nation = b.countries.at(seat);
     const bool unit_choice = p && std::string_view(o.planner_owner) != "production_or_macro";
     const int lead = unit_choice ? p->source : -1;

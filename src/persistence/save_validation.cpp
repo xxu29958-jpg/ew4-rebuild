@@ -1,4 +1,5 @@
 #include "rules/field_supply.hpp"
+#include "rules/ai_surge_execution.hpp"
 #include "persistence/game_save.hpp"
 #include "persistence/save_limits.hpp"
 #include "persistence/save_validation.hpp"
@@ -410,6 +411,8 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
             require_save_state(p.dynamic_battlefield, "Invalid pending repair order");
         p.grid.require_tile(command.source);
         p.grid.require_tile(command.target);
+        require_save_state(!command.entry_guard || restored_entry_guard(p, s.battle.round, command) == command.entry_guard,
+                           "Pending second-echelon identity does not match the v28 assignment");
         if (p.player_sector >= 0) {
             require_save_state(computer_turn(p,command.country), "Pending AI command during direct command");
             if (p.delegated_turn) {

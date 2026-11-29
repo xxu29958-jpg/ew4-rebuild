@@ -657,6 +657,12 @@ void test_1000_unit_performance_budget(const CombatDefinitions& defs) {
         expect(!trace.fell_back_to_local && trace.chosen() != nullptr, "1000-unit search must succeed");
         const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
         samples_ms.push_back(ms);
+        if (defs.ai_ablation.operator_trial.surge(0)) {
+            expect(trace.surge_considered && trace.determinizations_used > 5 && trace.expanded_nodes > 5,
+                   "active U probe and normal iterative budget");
+            std::cout << "U sample=" << ms << " admitted=" << trace.surge_admitted
+                      << " nodes=" << trace.expanded_nodes << " determinizations=" << trace.determinizations_used << "\n";
+        }
     }
     std::sort(samples_ms.begin(), samples_ms.end());
     const double p95_ms = samples_ms[static_cast<std::size_t>(((samples_ms.size() - 1) * 95) / 100)];
@@ -2369,9 +2375,14 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
-        const auto defs = make_defs();
+        auto defs = make_defs();
+        if (argc == 2 && std::string_view(argv[1]) == "--surge-timing") {
+            defs.ai_ablation.operator_trial = {0,1};
+            test_1000_unit_performance_budget(defs);
+            return 0;
+        }
         auto run = [&](const char* name, auto fn) {
             try {
                 fn(defs);

@@ -60,6 +60,11 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
             return out_state.tiles[static_cast<std::size_t>(act.via_tile_idx)].occupant_side != 2;
         };
 
+        if (act.surge_entry && !surge_path_open(ctx, out_state)) {
+            ++m.illegal_wait_degrades;
+            continue;
+        }
+
         if (act.kind == OepActionKind::move_only) {
             if (!check_via_clear() ||
                 !sim_execute_move(ctx, out_state, 1, u_slot, act.landing_idx)) {
@@ -569,7 +574,8 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
 // Rewards Turn-1 siege wall breaches, artillery screening, and amphibious staging!
 // -----------------------------------------------------------------------------
 
-int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalClusterState& s2) noexcept {
+int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalClusterState& s2,
+                                        LeafEndpoints* leaf) noexcept {
     LocalClusterState s3 = s2;
 
     // Promote nearby already-spent friendly units so they refresh & contribute on Turn 2 (e.g. siege artillery 2nd salvo!).
@@ -600,7 +606,10 @@ int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalCl
             order[static_cast<std::size_t>(active_f++)] = static_cast<std::int8_t>(f);
         }
     }
-    if (active_f == 0) return 0;
+    if (active_f == 0) {
+        if (leaf) *leaf = leaf_endpoints(ctx.root_potential, s3, 3);
+        return 0;
+    }
 
     // Napoleonic Turn-2 order: Siege/Artillery/Navy -> Sappers/Infantry -> Cavalry -> Embarked Transports.
     std::sort(order.begin(), order.begin() + active_f, [&](std::int8_t a, std::int8_t b) {
@@ -756,6 +765,7 @@ int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalCl
             }
         }
     }
+    if (leaf) *leaf = leaf_endpoints(ctx.root_potential, s3, 3);
     gain += static_cast<double>(ply3_breaches * 15) * ctx.w_siege;
     return std::max(0, static_cast<int>(std::lround(gain)));
 }
@@ -766,8 +776,15 @@ void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g,
                                OepClusterDiagnostics* diag) noexcept {
     g.ply2_delta = 0;
     g.ply3_gain = 0;
+    g.has_ply2 = g.has_ply3 = false;
     g.total_score = g.ply1_score;
-    if (!allow_flex) return;
+    g.rank_key = g.total_score;
+    const auto& field = ctx.root_potential;
+    if (!allow_flex) {
+        if (field.weight_sum) rank_wavefront_leaf(field, g, leaf_endpoints(field, s1, 1));
+        return;
+    }
+    LeafEndpoints leaf{};
 
     const bool has_ply2 = ply2_has_active_threat(ctx, s1);
     LocalClusterState s2 = s1;
@@ -780,7 +797,7 @@ void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g,
         }
     }
     if (ply3_has_continuation_opportunity(ctx, s2)) {
-        g.ply3_gain = simulate_ply3_friendly_continuation(ctx, s2);
+        g.ply3_gain = simulate_ply3_friendly_continuation(ctx, s2, field.weight_sum ? &leaf : nullptr);
         g.has_ply3 = true;
         if (diag) {
             diag->used_flexible_horizon = true;
@@ -791,6 +808,11 @@ void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g,
     g.total_score = g.ply1_score
         + static_cast<int>(std::lround(0.85 * static_cast<double>(g.ply2_delta)))
         + static_cast<int>(std::lround(0.45 * static_cast<double>(g.ply3_gain)));
+    g.rank_key = g.total_score;
+    if (field.weight_sum) {
+        if (!g.has_ply3) leaf = leaf_endpoints(field, s2, has_ply2 ? 2 : 1);
+        rank_wavefront_leaf(field, g, leaf);
+    }
 }
 
 // -----------------------------------------------------------------------------

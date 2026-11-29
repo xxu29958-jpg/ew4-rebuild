@@ -101,7 +101,8 @@ bool unit_ignores_terrain(const CombatDefinitions& defs, const CombatUnitSnapsho
 int unit_max_movement_value(const CombatDefinitions& defs, const CombatUnitSnapshot& unit) {
     const int base = defs.armies.at(unit.definition_index).movement;
     if (base <= 0) return 0;
-    return base + commander_movement_bonus(unit, defs);
+    return static_cast<int>(std::clamp<std::int64_t>(std::int64_t{base} + commander_movement_bonus(unit, defs),
+                                                     0, std::numeric_limits<int>::max()));
 }
 
 

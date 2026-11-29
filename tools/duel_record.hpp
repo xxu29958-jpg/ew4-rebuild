@@ -60,7 +60,8 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
         return val;
     };
     auto set_seat = [&](int seat) {
-        if (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat) {
+        if ((defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat) ||
+            (defs.ai_ablation.operator_trial.seat >= 0 && defs.ai_ablation.operator_trial.seat != seat)) {
             throw std::invalid_argument("Conflicting seat-only ablation country ids in compound trial");
         }
         defs.ai_ablation.only_country = seat;
@@ -87,7 +88,27 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
         const auto key = clause.substr(0, split);
         const auto rhs = clause.substr(split + 1);
 
-        if (key == "seat-style-weights") {
+        if (key == "seat-v35-operators") {
+            const auto colon = rhs.find(':');
+            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-operators=<seat>:<GU>");
+            const int seat = parse_int(rhs.substr(0, colon), 0, 255);
+            const auto bits = rhs.substr(colon + 1);
+            if (bits.size() != 2 || bits.find_first_not_of("01") != bits.npos ||
+                defs.ai_ablation.operator_trial.seat >= 0 ||
+                (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat))
+                throw std::invalid_argument("Invalid or conflicting V3.5 operator trial");
+            defs.ai_ablation.operator_trial = {seat, (bits[0] == '1' ? 2U : 0U) | (bits[1] == '1' ? 1U : 0U)};
+            rows << "ai_ablation.seat_v35_operators\t" << seat << "\t0\t00\t" << bits << '\n';
+            has_rows = true;
+        } else if (key == "seat-v35-zero-weight") {
+            const int seat = parse_int(rhs, 0, 255);
+            auto& op = defs.ai_ablation.operator_trial;
+            if (!op.wavefront(seat) || op.zero_wavefront_weight)
+                throw std::invalid_argument("Zero weight requires the same explicit enabled G trial");
+            op.zero_wavefront_weight = true;
+            rows << "ai_ablation.seat_v35_zero_weight\t" << seat << "\t0\t1\t0\n";
+            has_rows = true;
+        } else if (key == "seat-style-weights") {
             const auto colon = rhs.find(':');
             if (colon == rhs.npos) throw std::invalid_argument("Expected seat-style-weights=<seat>:<w0..w7>");
             const int seat = parse_int(rhs.substr(0, colon), 0, 255);
@@ -631,7 +652,11 @@ public:
         if (!std::filesystem::create_directory(directory))
             throw std::runtime_error("Experiment output must be a new directory");
         const auto columns = paired_archive_columns ? std::string_view{} : identity_columns;
-        if (paired_archive_columns) identity_.clear();
+        if (paired_archive_columns) {
+            identity_.clear();
+            open(actors_, "unit-actions.tsv");
+            actors_ << "step\tround\tseat\tunit_id\tsource\ttarget\tkind\n";
+        }
         open(rows_, "rounds.tsv");
         open(commands_, "commands.tsv");
         open(cities_,"cities.tsv");
@@ -668,6 +693,10 @@ public:
                   << target << '\t' << card << '\t' << offer << '\t'
                   << tele.delegated << '\t' << tele.sector << '\t' << tele.unit_cat << '\t'
                   << tele.tactical_class << '\t' << tele.context_flags << identity_ << '\n';
+    }
+    void actor(int step, int round, int seat, std::uint64_t id, int src, int dst, const std::string& kind) {
+        if (id && actors_.is_open())
+            actors_ << step << '\t' << round << '\t' << seat << '\t' << id << '\t' << src << '\t' << dst << '\t' << kind << '\n';
     }
     void country_boundary(int round, int country, int step) {
         if (round==timed_round_ && country==timed_country_) return;
@@ -1001,7 +1030,7 @@ private:
         return *it;
     }
     std::filesystem::path directory_;
-    std::ofstream rows_, commands_, timing_, cities_, country_time_, isolated_, theater_;
+    std::ofstream rows_, commands_, timing_, cities_, country_time_, isolated_, theater_, actors_;
     int timed_round_=-1, timed_country_=-1, first_step_=0;
     Clock::time_point country_start_;
     int seat_;

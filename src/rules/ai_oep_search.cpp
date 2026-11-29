@@ -427,6 +427,8 @@ std::optional<AiPlan> action_to_live_plan(const ClusterContext& ctx,
     const int src_world = ctx.friendly_world_tiles[static_cast<std::size_t>(u_slot)];
     if (!commands_unit(position, country, src_world)) return std::nullopt;
 
+    // This genome member is a hypothetical later action. Only a fresh settled root can submit it.
+    if (act.surge_entry) return std::nullopt;
     if (act.kind == OepActionKind::wait) {
         return AiPlan{-1, src_world, src_world, -1, AiPlanKind::move_or_wait};
     }

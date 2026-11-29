@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rules/movement.hpp"
+#include "rules/theater_surge_types.hpp"
 #include <span>
 
 namespace ew4::rules {
@@ -31,6 +32,7 @@ struct AiPlan {
     int destination = -1;
     AiPlanKind kind = AiPlanKind::move_or_wait;
     std::optional<FrontOrder> new_front{};
+    std::optional<EntryGuard> entry_guard{};
     bool operator==(const AiPlan&) const = default;
 };
 

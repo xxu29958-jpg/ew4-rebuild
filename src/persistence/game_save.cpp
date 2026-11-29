@@ -1,4 +1,5 @@
 #include "persistence/game_save.hpp"
+#include "rules/ai_surge_execution.hpp"
 #include "persistence/save_limits.hpp"
 #include "persistence/save_validation.hpp"
 
@@ -372,6 +373,8 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         else if constexpr (!std::is_const_v<T>) s.item_shops.reset();
         if constexpr (!std::is_const_v<T>) {
             if (a.version < 10) s.position.ruleset = offline_battle_rules(s.battle.game_mode);
+            if (a.version == 28 && s.ai.submitted)
+                s.ai.submitted->entry_guard = restored_entry_guard(s.position, s.battle.round, *s.ai.submitted);
             s.battle_random.restore_state(random);
             s.platform_random.restore(platform);
             if (a.version >= 21) s.strategy_random.restore_state(strategy);
@@ -492,6 +495,8 @@ SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view ex
     if (!saved.generation)
         corrupt("Invalid save generation");
     try {
+        if (version == 28 && state.ai.submitted)
+            state.ai.submitted->entry_guard = restored_entry_guard(state.position, state.battle.round, *state.ai.submitted);
         state.battle_random.restore_state(battle_random);
         state.platform_random.restore(platform);
         validate_game_state(state, definitions);

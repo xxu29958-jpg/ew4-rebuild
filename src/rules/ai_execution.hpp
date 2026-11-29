@@ -22,6 +22,7 @@ struct AiCommand {
     int target = -1;
     int offer = 0;
     bool instant = false;
+    std::optional<EntryGuard> entry_guard{};
 };
 struct AiFollowup {
     bool operator==(const AiFollowup&) const = default;

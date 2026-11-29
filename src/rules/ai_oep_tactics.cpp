@@ -50,6 +50,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
         vis = local_vis;
     }
 
+    if (!vis.empty() && vis.size() != position.tiles.size()) return std::nullopt;
     const bool asym_disabled = definitions.ai_ablation.asymmetric_abstraction_disabled(country);
     const bool flex_disabled = definitions.ai_ablation.flexible_horizon_disabled(country);
 
@@ -109,6 +110,10 @@ std::optional<AiPlan> plan_oep_tactical_action(
     }
     if (!has_any_non_wait) return std::nullopt;
 
+    if (definitions.ai_ablation.operator_trial.wavefront(country) && !definitions.ai_ablation.operator_trial.zero_wavefront_weight)
+        build_root_potential(ctx, position, definitions, battle.round, order, vis, belief);
+    if (definitions.ai_ablation.operator_trial.surge(country))
+        prepare_surge_seed(ctx, position, definitions, battle.round, order, vis, config);
     const std::uint64_t seed = compute_oep_seed(ctx, battle.round);
     SplitMix64 rng{seed};
 
@@ -132,6 +137,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
     std::array<OepGenome, 24> pop{};
     std::array<OepGenome, 24> next_pop{};
     LocalClusterState scratch_s1{};
+    std::optional<OepGenome> selected_fixture_seed;
 
     auto eval_ply1 = [&](OepGenome& g) {
         const auto m = simulate_ply1_genome(ctx, g, scratch_s1);
@@ -139,6 +145,9 @@ std::optional<AiPlan> plan_oep_tactical_action(
         g.ply2_delta = 0;
         g.ply3_gain = 0;
         g.total_score = m.score;
+        g.rank_key = m.score;
+        if (ctx.root_potential.weight_sum)
+            rank_wavefront_leaf(ctx.root_potential, g, leaf_endpoints(ctx.root_potential, scratch_s1, 1));
         g.has_ply2 = false;
         g.has_ply3 = false;
         if (diagnostics) ++diagnostics->total_ply1_evals;
@@ -212,12 +221,18 @@ std::optional<AiPlan> plan_oep_tactical_action(
             rnd.signature = compute_genome_signature(rnd, n_units);
             pop[static_cast<std::size_t>(i)] = rnd;
         }
+        if (i == 8 && make_surge_seed(ctx, pop[8])) {
+            if (diagnostics) ++diagnostics->surge_seeds;
+            note_operator(country, "u_seed");
+        }
         eval_ply1(pop[static_cast<std::size_t>(i)]);
+        if (i == 8 && ctx.surge.entry_action >= 0 && definitions.ai_ablation.operator_trial.select_admitted_seed)
+            selected_fixture_seed = pop[8];
     }
 
     auto sort_pop = [&](int count) {
         std::sort(pop.begin(), pop.begin() + count, [](const OepGenome& a, const OepGenome& b) {
-            if (a.total_score != b.total_score) return a.total_score > b.total_score;
+            if (a.rank_key != b.rank_key) return a.rank_key > b.rank_key;
             if (a.ply1_score != b.ply1_score) return a.ply1_score > b.ply1_score;
             return a.signature < b.signature;
         });
@@ -261,7 +276,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
         auto tournament_pick = [&]() -> const OepGenome& {
             const int i1 = rng.next_int(parent_pool);
             const int i2 = rng.next_int(parent_pool);
-            return (pop[static_cast<std::size_t>(i1)].total_score >= pop[static_cast<std::size_t>(i2)].total_score)
+            return (pop[static_cast<std::size_t>(i1)].rank_key >= pop[static_cast<std::size_t>(i2)].rank_key)
                 ? pop[static_cast<std::size_t>(i1)]
                 : pop[static_cast<std::size_t>(i2)];
         };
@@ -354,21 +369,27 @@ std::optional<AiPlan> plan_oep_tactical_action(
             }
         }
         std::sort(finalists.begin(), finalists.begin() + fin_count, [](const OepGenome& a, const OepGenome& b) {
-            if (a.total_score != b.total_score) return a.total_score > b.total_score;
+            if (a.rank_key != b.rank_key) return a.rank_key > b.rank_key;
             if (a.ply1_score != b.ply1_score) return a.ply1_score > b.ply1_score;
             return a.signature < b.signature;
         });
         pop[0] = finalists[0];
     }
 
-    const OepGenome& best = pop[0];
+    const OepGenome& best = selected_fixture_seed ? *selected_fixture_seed : pop[0];
     if (diagnostics) {
         diagnostics->best_ply1_score = best.ply1_score;
         diagnostics->best_ply2_delta = best.ply2_delta;
         diagnostics->best_ply3_gain = best.ply3_gain;
         diagnostics->best_total_score = best.total_score;
+        diagnostics->wavefront_builds = ctx.root_potential.weight_sum > 0 ? 1 : 0;
+        diagnostics->potential_numerator = best.potential_delta;
     }
 
+    if (ctx.root_potential.weight_sum) {
+        note_operator(country, "g_field");
+        note_operator(country, "g_numerator", best.potential_delta);
+    }
     const auto observe_portfolio = [&](int slot) {
         if (!decision_observer) return;
         const auto world = [&](int index) { return index < 0 ? -1 : ctx.initial_state.tiles[index].world_tile; };

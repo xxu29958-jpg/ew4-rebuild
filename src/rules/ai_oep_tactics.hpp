@@ -67,6 +67,8 @@ struct OepClusterDiagnostics {
     int best_ply2_delta = 0;
     int best_ply3_gain = 0;
     int best_total_score = 0;
+    int wavefront_builds = 0, surge_seeds = 0;
+    std::int64_t potential_numerator = 0;
     int chosen_lead_tile = -1;
     int chosen_action_count = 0;
     std::uint64_t seed_hash = 0;

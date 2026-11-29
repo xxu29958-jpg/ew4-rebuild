@@ -1,8 +1,35 @@
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_executable(operator-wavefront-test tests/operator_wavefront_test.cpp)
+    target_link_libraries(operator-wavefront-test PRIVATE ew4_persistence)
+    target_include_directories(operator-wavefront-test PRIVATE tools)
+    foreach(test IN ITEMS g_directed_field_and_bounds g_closed_walk_and_depth g_candidate_pair_dominance
+                          g_material_vs_paid_sacrifice zero_heap_in_operator_rollout zero_lambda)
+        add_test(NAME ${test} COMMAND operator-wavefront-test ${test})
+    endforeach()
+    add_executable(operator-oep-timing tests/operator_oep_timing.cpp)
+    target_link_libraries(operator-oep-timing PRIVATE ew4_persistence)
+    add_test(NAME operator_gu_oep_timing COMMAND operator-oep-timing)
+    add_executable(operator-joint-timing tests/operator_joint_timing.cpp)
+    target_link_libraries(operator-joint-timing PRIVATE ew4_persistence)
+    add_test(NAME operator_u_admitted_ismcts_timing COMMAND operator-joint-timing)
+    add_test(NAME operator_u_ismcts_timing COMMAND theater-belief-ismcts-test --surge-timing)
+    add_executable(operator-surge-test tests/operator_surge_test.cpp)
+    target_link_libraries(operator-surge-test PRIVATE ew4_persistence)
+    add_test(NAME surge_post_settlement_matched_pair COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/operator_matched_resume.py" $<TARGET_FILE:operator-surge-test>
+        "${CMAKE_CURRENT_BINARY_DIR}")
+    foreach(test IN ITEMS surge_guarded_path_rechecks_all_edges
+                          operator_queries_are_pure hidden_swap u_shot_is_not_entry u_move_budget_edges
+                          u_sovereignty_and_conflicts u_direct_capture_without_artillery)
+        add_test(NAME ${test} COMMAND operator-surge-test ${test})
+    endforeach()
     set(EW4_STAGE0B_ASSETS "" CACHE PATH "Paired v28 host asset directory")
     set(EW4_STAGE0B_RECORDING "" CACHE PATH "Paired France 1823 full recording for live resume verification")
     if(EW4_STAGE0B_ASSETS AND EW4_STAGE0B_RECORDING)
+        add_test(NAME operators_off_frozen_replay COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/operators_off_replay.py" $<TARGET_FILE:ew4-playthrough>
+            "${EW4_STAGE0B_ASSETS}" "${EW4_STAGE0B_RECORDING}" "${CMAKE_CURRENT_BINARY_DIR}")
         add_executable(stage0b-settlement-test tests/stage0b_settlement_test.cpp tools/stage0b_trace.cpp)
         target_include_directories(stage0b-settlement-test PRIVATE tools)
         target_link_libraries(stage0b-settlement-test PRIVATE ew4_persistence)

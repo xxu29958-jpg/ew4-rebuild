@@ -3,6 +3,7 @@
 #include "rules/theater_forward_model.hpp"
 #include "rules/theater_ismcts.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_surge_entry.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_front.hpp"
 
@@ -29,7 +30,7 @@ inline int sat_add_int(int a, std::int64_t b) noexcept {
 }
 
 using CommitmentKey = std::tuple<int, FrontMission, int, int, int, int, int, int, int, int,
-                                 std::vector<std::uint64_t>, std::map<std::uint64_t, int>>;
+                                 std::vector<std::uint64_t>, std::map<std::uint64_t, int>, std::optional<SurgeIntent>>;
 
 inline std::vector<CommitmentKey> commitment_signature(const JointCandidate& candidate) {
     std::vector<CommitmentKey> signature;
@@ -38,7 +39,8 @@ inline std::vector<CommitmentKey> commitment_signature(const JointCandidate& can
         signature.emplace_back(d.sector, d.mission, d.target, d.priority,
                                d.budget_floor.money, d.budget_floor.industry, d.budget_floor.food,
                                d.committed_round, d.reviewed_round, d.lead_commander_id,
-                               d.assigned_reserves, d.reserve_departures);
+                               d.assigned_reserves, d.reserve_departures,
+                               candidate.surge && candidate.surge->sector == d.sector ? candidate.surge : std::nullopt);
     }
     std::sort(signature.begin(), signature.end());
     return signature;
@@ -113,6 +115,9 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board,
                                                    ReachabilityCache& reach_cache, int target_tile, int sector,
                                                    std::size_t limit,
                                                    std::set<std::uint64_t>& already_committed);
+
+std::optional<JointCandidate> propose_joint_surge(const SurgeBoard&, const std::vector<JointCandidate>&,
+                                                 const std::vector<ReserveUnit>&);
 
 ResourceAmounts capped_floor(const CombatSnapshot& board, int country, int sector,
                              ResourceAmounts& remaining_budget, int money_wish, int industry_wish);

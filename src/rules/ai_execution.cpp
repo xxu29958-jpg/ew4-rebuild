@@ -1,4 +1,5 @@
 #include "rules/decision_observer.hpp"
+#include "rules/ai_surge_execution.hpp"
 #include "rules/ai_execution.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/ai_allegiance.hpp"
@@ -33,6 +34,19 @@ std::uint64_t identity_at(const CombatSnapshot &position, int id) {
 AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
                         HeadquartersState &headquarters, const AiCommand &command, BattleRandom &random,
                         PlatformRandom &platform) {
+    std::vector<std::uint8_t> guard_visibility;
+    if (command.entry_guard) {
+        const auto& guard = *command.entry_guard;
+        guard_visibility = compute_theater_visibility(position, definitions, command.country);
+        const auto entry = can_complete_second_echelon_entry(
+            SettledEntry{{position, definitions, command.country, battle.round, guard_visibility}}, guard.intent, command.target);
+        if (!entry || command.kind != AiCommandKind::move || command.source != guard.source ||
+            command.target != guard.landing || (guard.kind == SurgeLanding::capture) != (command.target == guard.intent.target) ||
+            entry.source != command.source || entry.reserve_id != guard.intent.reserve) {
+            retire_surge(position, guard.intent);
+            return {command, MovementResult{MovementStatus::unreachable}};
+        }
+    }
     if (position.delegated_turn) {
         bool authorized = false;
         switch (command.kind) {
@@ -66,7 +80,8 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
     case AiCommandKind::move: {
         if (decision_observer) decision_observer->before_action(position, command.country, "move", command.source, command.target);
         auto result = execute_movement(position, definitions, command.country, command.source, command.target,
-                                       battle, random, platform, command.instant, &headquarters);
+                                       battle, random, platform, command.instant, &headquarters, guard_visibility);
+        if (command.entry_guard) retire_surge(position, command.entry_guard->intent);
         if (decision_observer) decision_observer->after_action(position, result.status == MovementStatus::applied, nullptr);
         if (result.status == MovementStatus::commander_capture_required) {
             throw std::invalid_argument("AI move requires unsupported headquarters capture progression");
@@ -77,10 +92,14 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
     case AiCommandKind::attack: {
         if (decision_observer) decision_observer->before_action(position, command.country,
             command.kind == AiCommandKind::steady_attack ? "steady_attack" : "attack", command.source, command.target);
+        const auto actor = definitions.ai_ablation.operator_trial.surge(command.country) && unit_at(position, command.source)
+            ? unit_at(position, command.source)->identity : 0;
         auto result = execute_attack(position, definitions,
                                      {command.country, command.source, command.target, command.instant,
                                       command.kind == AiCommandKind::steady_attack}, battle,
                                      headquarters, random, platform);
+        if (actor && result.status == AttackStatus::applied)
+            finish_surge_attack(position, definitions, battle.round, command.country, actor, command.target);
         if (decision_observer) decision_observer->after_action(position, result.status == AttackStatus::applied, &result);
         if (result.status == AttackStatus::headquarters_commander_required) {
             throw std::invalid_argument("AI attack requires unsupported headquarters commander progression");
@@ -135,7 +154,7 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
             const auto exchange = resolve_damage_exchange(position, definitions, command.source, command.target);
             if (preferred_ai_attack(exchange)) command.kind = AiCommandKind::steady_attack;
         }
-        position.countries.at(command.country).last_command_instant = command.instant;
+        if (!command.entry_guard) position.countries.at(command.country).last_command_instant = command.instant;
         if (instant) {
             result.action = execute(position, definitions, battle, headquarters, command, random, platform);
             result.status = AiTickStatus::executed;
@@ -211,7 +230,7 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
     const auto plan = *result.plan;
     if (plan.new_front) position.countries.at(cursor.current_country).front = *plan.new_front;
     const auto command = [&](AiCommandKind kind, int source, int target) {
-        submit({kind, cursor.current_country, plan.card, source, target, 0, instant});
+        submit({kind, cursor.current_country, plan.card, source, target, 0, instant, plan.entry_guard});
     };
     switch (plan.kind) {
     case AiPlanKind::reform:
@@ -406,7 +425,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
                 case AiPlanKind::move_or_wait:
                     if (plan.source != plan.intermediate) {
                         prepared_cmd = finalize_command({AiCommandKind::move, cursor.current_country, plan.card,
-                                                         plan.source, plan.intermediate, 0, false});
+                                                         plan.source, plan.intermediate, 0, false, plan.entry_guard});
                     } else {
                         (void)position.tiles.at(plan.source);
                         is_wait = true;
@@ -427,7 +446,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
                 case AiPlanKind::move_card:
                     if (plan.source != plan.intermediate) {
                         prepared_cmd = finalize_command({AiCommandKind::move, cursor.current_country, plan.card,
-                                                         plan.source, plan.intermediate, 0, false});
+                                                         plan.source, plan.intermediate, 0, false, plan.entry_guard});
                     } else {
                         is_followup_only = true;
                     }
@@ -437,7 +456,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
                 // All validation complete; apply minimal non-throwing mutations.
                 if (plan.new_front) position.countries.at(cursor.current_country).front = *plan.new_front;
                 if (prepared_cmd) {
-                    position.countries.at(prepared_cmd->country).last_command_instant = false;
+                    if (!prepared_cmd->entry_guard) position.countries.at(prepared_cmd->country).last_command_instant = false;
                     next_execution.submitted = *prepared_cmd;
                     result.status = AiTickStatus::submitted;
                 }

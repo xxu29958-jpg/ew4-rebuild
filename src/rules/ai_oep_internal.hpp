@@ -125,6 +125,7 @@ struct OepAction {
     bool creates_pincer = false;
     bool is_standoff_screen = false;
     std::int16_t prior_score = 0;
+    bool surge_entry = false;
 };
 
 struct BlitzOption {
@@ -275,7 +276,40 @@ struct WorldToLocalMap {
     }
 };
 
+enum class FieldKnowledge : std::uint8_t { unknown, prior_only, posterior, visible };
+struct WaveCost { std::uint8_t march = 0, defense = 0, entropy = 0; };
+struct WaveNode {
+    int distance = -1, parent = -1;
+    int march = 0, defense = 0, entropy = 0;
+    FieldKnowledge knowledge = FieldKnowledge::unknown;
+};
+struct RootPotential {
+    static constexpr int quantum = 1024;
+    std::array<std::uint16_t, kMaxClusterTiles> potential{};
+    std::array<WaveNode, kMaxClusterTiles> nodes{};
+    std::array<std::int8_t, kMaxClusterFriendly> starts{}, weights{};
+    int slots = 0, weight_sum = 0, lambda = 0;
+};
+struct LeafEndpoints {
+    std::array<std::int8_t, kMaxClusterFriendly> tile{};
+    int horizon = 1;
+};
+using WaveEdges = std::array<std::array<WaveCost, 6>, kMaxClusterTiles>;
+void reverse_wavefront(const LocalClusterState&, const WaveEdges&, int target, RootPotential&) noexcept;
+int wavefront_lambda(float defense) noexcept;
+LeafEndpoints leaf_endpoints(const RootPotential&, const LocalClusterState&, int horizon) noexcept;
+std::int64_t potential_numerator(const RootPotential&, const LeafEndpoints&) noexcept;
+std::int64_t wavefront_key(const RootPotential&, int base, std::int64_t numerator) noexcept;
+
 struct ClusterContext {
+    RootPotential root_potential{};
+    struct SurgeSeed {
+        int reserve = -1, vanguard = -1, prep = -1;
+        int entry_action = -1, attack_action = -1, prep_action = -1, blitz = 0;
+        int approach = -1, target = -1, vanguard_end = -1, path_size = 0, budget = 0;
+        std::array<std::int8_t, kMaxClusterTiles> path{};
+        std::array<int, kMaxClusterTiles> cost{};
+    } surge{};
     const CombatSnapshot* board = nullptr;
     const CombatDefinitions* defs = nullptr;
     HexGrid grid{};
@@ -347,6 +381,8 @@ struct OepGenome {
     std::array<std::int8_t, kMaxClusterFriendly> action_idx{};
     std::array<std::int8_t, kMaxClusterFriendly> blitz_idx{};
     int ply1_score = std::numeric_limits<int>::min();
+    std::int64_t rank_key = std::numeric_limits<std::int64_t>::min();
+    std::int64_t potential_delta = 0;
     int ply2_delta = 0;
     int ply3_gain = 0;
     int total_score = std::numeric_limits<int>::min();
@@ -418,6 +454,14 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
                                std::array<std::int8_t, kMaxClusterTiles>& out_tiles) noexcept;
 int unit_kill_value(const SimUnit& u) noexcept;
 
+void prepare_surge_seed(ClusterContext&, const CombatSnapshot&, const CombatDefinitions&, int round,
+                        const FrontOrder*, std::span<const std::uint8_t>, const OepClusterConfig&);
+bool make_surge_seed(const ClusterContext&, OepGenome&) noexcept;
+bool surge_path_open(const ClusterContext&, const LocalClusterState&) noexcept;
+void build_root_potential(ClusterContext&, const CombatSnapshot&, const CombatDefinitions&, int round,
+                          const FrontOrder*, std::span<const std::uint8_t>, const TheaterBeliefState*);
+void rank_wavefront_leaf(const RootPotential&, OepGenome&, const LeafEndpoints&) noexcept;
+
 // --- ai_oep_rollout.cpp ---
 std::uint64_t compute_genome_signature(const OepGenome& g, int n_units) noexcept;
 Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& g,
@@ -426,7 +470,8 @@ bool ply2_has_active_threat(const ClusterContext& ctx, const LocalClusterState& 
 bool ply3_has_continuation_opportunity(const ClusterContext& ctx, const LocalClusterState& s2) noexcept;
 int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterState& s1,
                                 LocalClusterState& s2) noexcept;
-int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalClusterState& s2) noexcept;
+int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalClusterState& s2,
+                                        LeafEndpoints* leaf = nullptr) noexcept;
 void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g, const LocalClusterState& s1,
                                bool allow_flex, OepClusterDiagnostics* diag) noexcept;
 

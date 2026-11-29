@@ -108,7 +108,7 @@ void capture_followup(CombatSnapshot& position, int destination, int former_owne
 MovementResult execute_movement(CombatSnapshot& position, const CombatDefinitions& definitions,
                                 int active_country, int source, int destination,
                                 BattleRulesContext& battle, BattleRandom& random, PlatformRandom& platform_random,
-                                bool instant, HeadquartersState* headquarters) {
+                                bool instant, HeadquartersState* headquarters, std::span<const std::uint8_t> visible_path) {
     validate_territory_order(position);
     position.grid.require_tile(source);
     position.grid.require_tile(destination);
@@ -121,7 +121,7 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     if (origin.unit->movement <= 0) return {MovementStatus::exhausted};
     if (origin.unit->morale == -3) return {MovementStatus::panic};
     if (target.unit) return {MovementStatus::occupied};
-    const auto search = query_movement(position, definitions, source, {active_country, true, -1});
+    const auto search = query_movement(position, definitions, source, {active_country, true, -1, visible_path});
     const auto path = search.path_to(destination);
     if (path.empty()) return {MovementStatus::unreachable};
 

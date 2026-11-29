@@ -13,6 +13,8 @@ enum class MovementVisibilityMode : std::uint8_t {
                              // inspect tile.unit ONLY when visible[t] > 0
 };
 
+// A forecast may override only the occupied tiles of its explicitly named movers.
+struct MovementOccupancy { int tile; std::optional<int> force_country; };
 struct MovementQuery {
     // Original cost lookup uses the currently scheduled country, not the
     // source unit's country. Callers must supply that scheduler fact.
@@ -21,6 +23,7 @@ struct MovementQuery {
     std::int32_t budget_override = -1; // Only a positive value overrides.
     std::span<const std::uint8_t> visible{}; // Optional observation boundary for strategic forecasts.
     MovementVisibilityMode visibility_mode = MovementVisibilityMode::restrict_to_visible;
+    std::span<const MovementOccupancy> occupancy{};
 };
 
 struct MovementNode {

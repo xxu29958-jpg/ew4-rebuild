@@ -112,7 +112,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--candidate-dirs", nargs="+", type=Path, default=None,
                         help="Candidate run directories paired with --observatory-diff")
     parser.add_argument("--self-test", action="store_true", help="Run synthetic + real-log self-test suite")
+    parser.add_argument("--operator-smoke", action="store_true", help="Read Stage 0b and V3.5 operator probes")
     args = parser.parse_args(argv)
+    if args.operator_smoke:
+        if args.observation is None:
+            parser.error("--operator-smoke requires an observation directory")
+        from endgame_core.operator_smoke import operator_smoke
+        print(json.dumps(operator_smoke(args.observation, args.seat), indent=2))
+        return 0
 
     if args.self_test:
         return run_self_test()
