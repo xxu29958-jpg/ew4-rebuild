@@ -1,0 +1,397 @@
+{
+  "version": "ew4_observatory_witness_table_v2.0",
+  "metrics": {
+    "final_cities": {
+      "panel": "legacy",
+      "unit": "cities",
+      "evaluator": "city",
+      "required_ledgers": [
+        "rounds:round seat cities"
+      ],
+      "domain_closure_predicate": "unique focal cutoff snapshot"
+    },
+    "seat_city_gains": {
+      "panel": "legacy",
+      "unit": "transfers",
+      "evaluator": "city",
+      "required_ledgers": [
+        "rounds:round seat city_gains"
+      ],
+      "domain_closure_predicate": "all focal gain boundaries"
+    },
+    "seat_city_losses": {
+      "panel": "legacy",
+      "unit": "transfers",
+      "evaluator": "city",
+      "required_ledgers": [
+        "rounds:round seat city_losses"
+      ],
+      "domain_closure_predicate": "all focal loss boundaries"
+    },
+    "tactical_entropy": {
+      "panel": "legacy",
+      "unit": "normalized entropy",
+      "evaluator": "legacy",
+      "required_ledgers": [
+        "commands:round step seat kind"
+      ],
+      "domain_closure_predicate": "complete global command classes"
+    },
+    "ludii_drama": {
+      "panel": "legacy",
+      "unit": "drama",
+      "evaluator": "legacy",
+      "required_ledgers": [
+        "rounds:round seat cities strength",
+        "final.ew4save",
+        "steps.txt"
+      ],
+      "domain_closure_predicate": "Stage 1 settled winner and complete global power trajectory"
+    },
+    "swing_volatility": {
+      "panel": "legacy",
+      "unit": "stdev",
+      "evaluator": "legacy",
+      "required_ledgers": [
+        "rounds:round seat cities strength"
+      ],
+      "domain_closure_predicate": "all expected seats at every boundary"
+    },
+    "surge_territorial_coupling": {
+      "panel": "legacy",
+      "unit": "correlation",
+      "evaluator": "legacy",
+      "required_ledgers": [
+        "rounds:round seat kills units_removed city_gains city_losses"
+      ],
+      "domain_closure_predicate": "global combat and transfer boundary series"
+    },
+    "decisive_breakthrough_rate": {
+      "panel": "legacy",
+      "unit": "ratio",
+      "evaluator": "city",
+      "required_ledgers": [
+        "cities:round step tile previous_seat new_seat",
+        "rounds:round seat cities city_gains city_losses"
+      ],
+      "domain_closure_predicate": "both flow directions close for every country"
+    },
+    "all_belligerent_idle_ratio": {
+      "panel": "legacy",
+      "unit": "ratio",
+      "evaluator": "legacy",
+      "required_ledgers": [
+        "commands:round seat kind step",
+        "rounds:round seat units cities mission defeated"
+      ],
+      "domain_closure_predicate": "living seat-rounds and committed command windows"
+    },
+    "delegation_offload_ratio": {
+      "panel": "legacy",
+      "unit": "ratio",
+      "evaluator": "workload",
+      "required_ledgers": [
+        "theater-metrics:player_sector_units delegated_units OR commands:round seat step kind delegated"
+      ],
+      "domain_closure_predicate": "focal unit snapshots or focal committed command workload"
+    },
+    "human_apt_median": {
+      "panel": "legacy",
+      "unit": "commands/round",
+      "evaluator": "workload",
+      "required_ledgers": [
+        "commands:round seat step kind source target",
+        "rounds:round seat defeated units cities",
+        "country-turns:country first_step next_step OR commands:end"
+      ],
+      "domain_closure_predicate": "all focal living windows"
+    },
+    "high_leverage_decision_ratio": {
+      "panel": "legacy",
+      "unit": "ratio",
+      "evaluator": "workload",
+      "required_ledgers": [
+        "commands:round seat step kind source target",
+        "commands:context_flags OR cities:step tile new_seat"
+      ],
+      "domain_closure_predicate": "all focal windows and active classification schema"
+    },
+    "final_cities_w1": {
+      "panel": "D", "unit": "cities", "evaluator": "distribution",
+      "required_ledgers": ["rounds:round seat cities", "cohort_manifest:pair_id seed"],
+      "domain_closure_predicate": "paired focal cutoff populations on a common city-count scale"
+    },
+    "tactical_class_jsd": {
+      "panel": "D", "unit": "bits", "evaluator": "distribution",
+      "required_ledgers": ["commands:round step seat kind", "cohort_manifest:pair_id seed"],
+      "domain_closure_predicate": "complete paired tactical histograms in common categories"
+    },
+    "city_path": {
+      "panel": "A",
+      "unit": "tiles",
+      "evaluator": "city",
+      "required_ledgers": [
+        "cities:round step tile previous_seat new_seat",
+        "rounds:round seat cities city_gains city_losses"
+      ],
+      "domain_closure_predicate": "window ordered with two-way city-flow closure"
+    },
+    "breach_capture_xcorr": {
+      "panel": "A",
+      "unit": "correlation",
+      "evaluator": "breach_series",
+      "required_ledgers": [
+        "probe/actions:step command_id",
+        "probe/settlements:step command_id",
+        "commands:step",
+        "cities:round step tile",
+        "rounds:round seat"
+      ],
+      "domain_closure_predicate": "all corridor attacks and enemy-city transfers at both lag endpoints"
+    },
+    "doctrine_entropy": {
+      "panel": "B",
+      "unit": "bits",
+      "evaluator": "snapshot",
+      "required_ledgers": [
+        "rounds:round seat defeated units cities",
+        "theater-metrics:round seat doctrine"
+      ],
+      "domain_closure_predicate": "unique living country/checkpoint in planned seed roster"
+    },
+    "assigned_reserves": {
+      "panel": "C",
+      "unit": "reserves",
+      "evaluator": "snapshot",
+      "required_ledgers": [
+        "theater-metrics:round seat assigned_reserves"
+      ],
+      "domain_closure_predicate": "one focal checkpoint"
+    },
+    "directive_execution_compliance_rate": {
+      "panel": "C",
+      "unit": "ratio",
+      "evaluator": "unit",
+      "required_ledgers": [
+        "probe/opportunities:step round seat ordinal lead_unit_id",
+        "probe/actions:step plan_step ordinal command_id",
+        "commands:step seat kind"
+      ],
+      "domain_closure_predicate": "closed legal opportunity window and pre-RNG commit"
+    },
+    "tactical_retarget_on_new_contact": {
+      "panel": "C",
+      "unit": "ratio",
+      "evaluator": "unit",
+      "required_ledgers": [
+        "probe/opportunities:step round seat ordinal lead_unit_id",
+        "probe/actions:step plan_step ordinal command_id",
+        "commands:step seat kind"
+      ],
+      "domain_closure_predicate": "closed legal opportunity window and pre-RNG commit"
+    },
+    "retarget_count": {
+      "panel": "C",
+      "unit": "commands",
+      "evaluator": "unit",
+      "required_ledgers": [
+        "probe/opportunities:step round seat ordinal lead_unit_id",
+        "probe/actions:step plan_step ordinal command_id",
+        "commands:step seat kind"
+      ],
+      "domain_closure_predicate": "closed legal opportunity window and pre-RNG commit"
+    },
+    "breach_effect_given_executed_fire": {
+      "panel": "C",
+      "unit": "ratio",
+      "evaluator": "unit",
+      "required_ledgers": [
+        "probe/opportunities:step round seat ordinal lead_unit_id",
+        "probe/actions:step plan_step ordinal command_id",
+        "commands:step seat kind",
+        "probe/settlements:step command_id applied"
+      ],
+      "domain_closure_predicate": "all F commands have a bound post-state"
+    },
+    "capture_conversion": {
+      "panel": "C",
+      "unit": "ratio",
+      "evaluator": "breach_series",
+      "required_ledgers": [
+        "probe/actions:command_id",
+        "probe/settlements:command_id",
+        "cities:round step tile",
+        "rounds:round seat"
+      ],
+      "domain_closure_predicate": "same side and target breach episodes at three rounds"
+    },
+    "u_arrived_per_chosen": {
+      "panel": "C",
+      "unit": "ratio",
+      "evaluator": "surge",
+      "required_ledgers": [
+        "probe/operators:event value",
+        "national-decisions:chosen label IF forecast",
+        "probe/reviews:reserves IF chosen",
+        "probe/actions:actor_unit_id IF chosen",
+        "probe/settlements:command_id IF chosen"
+      ],
+      "domain_closure_predicate": "verified reserve landing against selected national review"
+    },
+    "u_arrived_per_opportunity": {
+      "panel": "C",
+      "unit": "ratio",
+      "evaluator": "surge",
+      "required_ledgers": [
+        "probe/operators:event value",
+        "national-decisions:chosen label IF forecast",
+        "probe/reviews:reserves IF chosen",
+        "probe/actions:actor_unit_id IF chosen",
+        "probe/settlements:command_id IF chosen"
+      ],
+      "domain_closure_predicate": "verified reserve landing against selected national review"
+    },
+    "no_global_combat": {
+      "panel": "D",
+      "unit": "warnings",
+      "evaluator": "sentinel",
+      "required_ledgers": [
+        "probe/opportunities:attack_tiles",
+        "probe/actions:command_id",
+        "probe/settlements:command_id",
+        "rounds:round seat",
+        "theater-metrics:active_wars"
+      ],
+      "domain_closure_predicate": "independently closed applicable sentinel windows"
+    },
+    "empty_directives": {
+      "panel": "D",
+      "unit": "warnings",
+      "evaluator": "sentinel",
+      "required_ledgers": [
+        "probe/reviews:round seat sector chosen_target",
+        "directive-exposures:round seat eligible_sectors legal_candidates commandable_units"
+      ],
+      "domain_closure_predicate": "independently closed applicable sentinel windows"
+    },
+    "round_time_spike": {
+      "panel": "D",
+      "unit": "warnings",
+      "evaluator": "sentinel",
+      "required_ledgers": [
+        "timing:round elapsed_ms",
+        "analysis.plan:matched_load_reference"
+      ],
+      "domain_closure_predicate": "independently closed applicable sentinel windows"
+    },
+    "river_pass_phase": {
+      "panel": "A",
+      "unit": "probability",
+      "evaluator": "auxiliary",
+      "required_ledgers": [
+        "front-samples:round corridor edge projection reverse_strength"
+      ],
+      "domain_closure_predicate": "predeclared population, unique event keys, complete recorded windows"
+    },
+    "front_centroid_speed": {
+      "panel": "A",
+      "unit": "tiles/round",
+      "evaluator": "auxiliary",
+      "required_ledgers": [
+        "front-samples:round corridor edge projection"
+      ],
+      "domain_closure_predicate": "predeclared population, unique event keys, complete recorded windows"
+    },
+    "pace": {
+      "panel": "A",
+      "unit": "transfers/round",
+      "evaluator": "auxiliary",
+      "required_ledgers": [
+        "cities:round step tile",
+        "rounds:seat round"
+      ],
+      "domain_closure_predicate": "predeclared population, unique event keys, complete recorded windows"
+    },
+    "cityless_fate": {
+      "panel": "A",
+      "unit": "fraction",
+      "evaluator": "auxiliary",
+      "required_ledgers": [
+        "cityless-episodes:episode unit_id fate censored"
+      ],
+      "domain_closure_predicate": "predeclared population, unique event keys, complete recorded windows"
+    },
+    "alpha_rank": {
+      "panel": "B",
+      "unit": "effective profiles",
+      "evaluator": "auxiliary",
+      "required_ledgers": [
+        "payoffs:strategy_i strategy_j row_score column_score"
+      ],
+      "domain_closure_predicate": "predeclared population, unique event keys, complete recorded windows"
+    },
+    "hodge_nti": {
+      "panel": "B",
+      "unit": "ratio",
+      "evaluator": "auxiliary",
+      "required_ledgers": [
+        "payoffs:strategy_i strategy_j row_score column_score"
+      ],
+      "domain_closure_predicate": "predeclared population, unique event keys, complete recorded windows"
+    },
+    "bd_sample_density": {
+      "panel": "B",
+      "unit": "fraction",
+      "evaluator": "auxiliary",
+      "required_ledgers": [
+        "bd-attempts:attempt bin"
+      ],
+      "domain_closure_predicate": "predeclared population, unique event keys, complete recorded windows"
+    },
+    "bd_elite_coverage": {
+      "panel": "B",
+      "unit": "fraction",
+      "evaluator": "auxiliary",
+      "required_ledgers": [
+        "bd-elites:bin elite"
+      ],
+      "domain_closure_predicate": "predeclared population, unique event keys, complete recorded windows"
+    },
+    "directive_oscillation_rate": {
+      "panel": "C",
+      "unit": "fraction",
+      "evaluator": "auxiliary",
+      "required_ledgers": [
+        "subfront-transitions:transition member_jaccard anchor_distance mission_changed physical_target_changed"
+      ],
+      "domain_closure_predicate": "predeclared population, unique event keys, complete recorded windows"
+    },
+    "aid_conversion": {
+      "panel": "C",
+      "unit": "fraction",
+      "evaluator": "auxiliary",
+      "required_ledgers": [
+        "aid-events:transaction stage"
+      ],
+      "domain_closure_predicate": "predeclared population, unique event keys, complete recorded windows"
+    },
+    "expedition_arrival": {
+      "panel": "C",
+      "unit": "fraction",
+      "evaluator": "auxiliary",
+      "required_ledgers": [
+        "expedition-events:transaction stage"
+      ],
+      "domain_closure_predicate": "predeclared population, unique event keys, complete recorded windows"
+    },
+    "amphibious_landing_rate": {
+      "panel": "C",
+      "unit": "fraction",
+      "evaluator": "auxiliary",
+      "required_ledgers": [
+        "landing-events:transaction stage"
+      ],
+      "domain_closure_predicate": "predeclared population, unique event keys, complete recorded windows"
+    }
+  }
+}

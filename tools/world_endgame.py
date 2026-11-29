@@ -109,6 +109,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="Compute Dim 6 blunder recovery elasticity from (clean, blunder_local, blunder_enhanced) dirs")
     parser.add_argument("--observatory-diff", nargs="+", type=Path, default=None,
                         help="Baseline run directories for non-blocking multi-seed telemetry distribution comparison")
+    parser.add_argument("--observatory-schema", choices=("v1", "v2"), default="v1")
+    parser.add_argument("--format", choices=("json", "markdown"), default="json")
     parser.add_argument("--candidate-dirs", nargs="+", type=Path, default=None,
                         help="Candidate run directories paired with --observatory-diff")
     parser.add_argument("--self-test", action="store_true", help="Run synthetic + real-log self-test suite")
@@ -122,7 +124,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
 
     if args.self_test:
-        return run_self_test()
+        result = run_self_test()
+        if result == 0:
+            from endgame_core.observatory_v2_selftest import run_v2_tests
+            run_v2_tests()
+        return result
+
+    if args.observatory_schema == "v2":
+        from endgame_core.observatory_v2 import cli
+        try:
+            output = cli(args, parser)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.write(output)
+        return 0
 
     if args.observatory_diff is not None:
         if not args.candidate_dirs:
