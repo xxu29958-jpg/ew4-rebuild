@@ -169,7 +169,7 @@ def eval_dim9_cognitive_load(
         sources = sorted({str(r["delegation_source"]) for r in run_metrics if r.get("delegation_source")})
         all_off_d9 = all(r.get("delegation_offload_ratio") is not None for r in run_metrics)
         all_apt_d9 = all(
-            r.get("_has_rounds_tsv", True)
+            r.get("_has_focal_rounds", r.get("_has_rounds_tsv", True))
             and r.get("_has_focal_commands", r.get("_has_commands_tsv", True))
             and r.get("_has_timing_tsv", True)
             and r.get("human_apt_median") is not None

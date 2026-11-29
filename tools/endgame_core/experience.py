@@ -9,32 +9,16 @@ import statistics
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from .combat_and_endgame import (
-    _decode_save_battle_round, _file_ends_with_newline, _has_complete_initial_country_snapshot,
+    _file_ends_with_newline, _has_complete_initial_country_snapshot,
     _has_complete_terminal_country_snapshot, _verified_endgame_player_won,
 )
 from .io_and_identity import (
-    ADVERSE_CONTEXT_TOKENS,
-    COMMAND_KIND_NORMALIZE,
-    EXPOSED_CONTEXT_TOKENS,
-    FORTIFIED_CONTEXT_TOKENS,
-    HIGH_LEVERAGE_CONTEXT_TOKENS,
-    HIGH_LEVERAGE_KINDS,
-    LEGACY_COARSE_KINDS,
-    LEGACY_COARSE_KIND_SET,
-    TACTICAL_CLASSES,
-    TACTICAL_CLASS_SET,
-    _count_sign_flips,
-    _folder_campaign_identity,
-    _last_focal_interval,
-    _parse_flag_tokens,
-    _percentile,
-    _power_index,
-    _safe_int,
-    _tsv_fieldnames,
-    normalized_shannon_entropy,
-    pearson_r,
-    records,
-    round,
+    ADVERSE_CONTEXT_TOKENS, EXPOSED_CONTEXT_TOKENS, FORTIFIED_CONTEXT_TOKENS,
+    HIGH_LEVERAGE_CONTEXT_TOKENS, HIGH_LEVERAGE_KINDS, COMMAND_KIND_NORMALIZE,
+    LEGACY_COARSE_KINDS, LEGACY_COARSE_KIND_SET, TACTICAL_CLASSES, TACTICAL_CLASS_SET,
+    _count_sign_flips, _folder_campaign_identity, _last_focal_interval,
+    _parse_flag_tokens, _percentile, _power_index, _safe_int, _tsv_fieldnames,
+    normalized_shannon_entropy, pearson_r, records, round,
 )
 
 
@@ -200,7 +184,11 @@ def _compute_narrative_metrics(
     }
 
 
-def _command_coverage(folder, seat, native_recording, fields, last, human_ends, settlements, timing, played, round_limit, snapshot_round):
+def _alive_at_snapshot(row):
+    return int(row.get("defeated", 0)) == 0 and (int(row["units"]) != 0 or int(row["cities"]) != 0)
+
+def _command_coverage(folder, seat, native_recording, fields, last, human_ends, settlements, timing, played,
+                      round_limit, snapshot_round, *, final_round=None, turn_rows=None):
     """Return focal workload, tactical sample, and commands-based offload coverage."""
     step, rnd, country = last
     if not fields:
@@ -208,11 +196,12 @@ def _command_coverage(folder, seat, native_recording, fields, last, human_ends, 
     turns, steps = folder / "country-turns.tsv", folder / "steps.txt"
     total = _safe_int(steps.read_text(encoding="utf-8-sig").strip(), -1) if _file_ends_with_newline(steps) else None
     cmd_terminated = _file_ends_with_newline(folder / "commands.tsv")
-    if total is None:
-        # The host can save/snapshot the opening of the round just beyond its observation limit.
-        for reached in (snapshot_round, _decode_save_battle_round(folder / "final.ew4save")):
-            if reached:
-                played.add(round_limit if round_limit > 0 and reached == round_limit + 1 else reached)
+    if total is not None and (step > total or (turn_rows and _safe_int(turn_rows[-1].get("next_step")) > total)):
+        return False, not native_recording and rnd > 0, False
+    if final_round is None:
+        final_round = round_limit
+    if snapshot_round:
+        played.add(snapshot_round - 1 if snapshot_round == final_round + 1 else snapshot_round)
     if played and rnd:
         played.add(rnd)
     last_round = max(played, default=rnd)
@@ -221,12 +210,12 @@ def _command_coverage(folder, seat, native_recording, fields, last, human_ends, 
     if not native_recording and not turns.is_file() and total is None and rnd >= last_round and not missing_ai:
         return cmd_terminated and rnd > 0, rnd > 0, cmd_terminated and rnd > 0
     focal = step > 0 and step == total and rnd >= last_round
-    interval = _last_focal_interval(turns, seat, total, played) if turns.is_file() else None
+    interval = _last_focal_interval(turns, seat, total, played, final_round=final_round, turn_rows=turn_rows) if turns.is_file() else None
     if interval is not None:
         focal_round, first, end, last_turn_round = interval
         last_round = max(last_round, last_turn_round)
         focal = step >= end or human_ends.get(focal_round, 0) > first
-    elif not turns.is_file():
+    elif not turns.is_file() and (not native_recording or rnd == final_round):
         # A later country or a focal end in the last played round closes the player turn.
         focal |= bool(played) and rnd == last_round and (country > seat or rnd in human_ends)
     # Eight-column R7 exports historically measure the closed, named opening sample.
@@ -303,7 +292,6 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         all_r_nums = sorted({int(r["round"]) for r in round_rows})
         played_set = set(all_r_nums[:-1]) if len(all_r_nums) > 1 else set(all_r_nums)
 
-    # Single-pass scan over commands.tsv for existing stats + Dim 2 + Dim 4 + Dim 9
     attack_kinds = {"3", "10", "attack", "steady_attack"}
     move_kinds = {"1", "move"}
     active_by_seat_round: Counter[Tuple[int, int]] = Counter()
@@ -312,7 +300,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
     has_tactical_class = has_context_flags = False
     human_cmds_by_round: Counter[int] = Counter()
     human_total_cmds = human_high_leverage_cmds = seat_delegated_cmds = 0
-    max_cmd_round = 0
+    command_rounds: set[int] = set()
     last_command = (0, 0, -1)
     human_ends = {}
     settlements: Counter[int] = Counter()
@@ -334,7 +322,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
 
         for row in records(commands_path):
             rnd = int(row["round"])
-            max_cmd_round = max(max_cmd_round, rnd)
+            command_rounds.add(rnd)
             raw_kind = row["kind"].strip()
             norm_kind = COMMAND_KIND_NORMALIZE.get(raw_kind, raw_kind.lower())
             cmd_seat = int(row["seat"])
@@ -417,10 +405,31 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         siege_fortified = siege_fortified_obs if file_has_independent_obs else siege_fortified_legacy
         encirc_exposed = encirc_exposed_obs if file_has_independent_obs else encirc_exposed_legacy
     snapshot_rounds = [int(r["round"]) for r in round_rows if r["seat"] == round_rows[0]["seat"]]
-    known_played = set(played_rounds).union(snapshot_rounds[:-1], global_city_rounds)
+    max_cmd_round = max(command_rounds, default=0)
+    theater_path = folder / "theater-metrics.tsv"
+    theater_rows = list(records(theater_path)) if has_tm else []
+    turns_path = folder / "country-turns.tsv"
+    turn_rows = list(records(turns_path)) if turns_path.is_file() else []
+    horizon_rounds = set(played_rounds).union(command_rounds, global_city_rounds, snapshot_rounds[:-1])
+    horizon_rounds.update(int(row["round"]) for row in turn_rows)
+    round_limit = _safe_int(exp.get("observation_rounds"))
+    final_round = fid_em["final_played_round"]
+    final_snap_complete = has_rounds and _has_complete_terminal_country_snapshot(
+        folder, round_rows, played_rounds=played_rounds if has_timing else None,
+        max_cmd_round=max_cmd_round or None, city_events=city_events if has_cities else None,
+    )
+    if len(snapshot_rounds) >= 2 and (final_snap_complete or snapshot_rounds[-1] == snapshot_rounds[-2]):
+        if final_round is None or snapshot_rounds[-2] <= final_round <= snapshot_rounds[-1]:
+            final_round = snapshot_rounds[-2]
+    bound = round_limit if final_round is None else final_round
+    if final_round:
+        horizon_rounds.add(final_round)
+    # Both snapshot ledgers emit the terminal position, even at the next opening.
+    for reached in {int(row["round"]) for row in theater_rows}.union(snapshot_rounds):
+        horizon_rounds.add(reached - 1 if bound and reached == bound + 1 else reached)
     focal_commands, tactical_sample, complete_commands = _command_coverage(
-        folder, seat, fid_em["native_recording"], cmd_fields, last_command,
-        human_ends, settlements, timing_rows, known_played, _safe_int(exp.get("observation_rounds")), max(snapshot_rounds, default=0))
+        folder, seat, fid_em["native_recording"], cmd_fields, last_command, human_ends, settlements,
+        timing_rows, horizon_rounds, round_limit, max(snapshot_rounds, default=0), final_round=bound, turn_rows=turn_rows)
     has_commands = tactical_sample and max_cmd_round > 0
     if has_commands:
         if has_tactical_class:
@@ -526,13 +535,6 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         cityless_countries_count = sum(
             1 for r_k in seats_snap.values() if int(r_k["cities"]) == 0 and int(r_k["units"]) > 0
         )
-        final_snap_complete = _has_complete_terminal_country_snapshot(
-            folder,
-            round_rows,
-            played_rounds=played_rounds if has_timing else None,
-            max_cmd_round=max_cmd_round or None,
-            city_events=city_events if has_cities else None,
-        )
         player_won = (
             _verified_endgame_player_won(folder, final_snap_round, win_transfers, _snap_verified=True)
             if final_snap_complete
@@ -615,13 +617,12 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
             surge_territorial_coupling = 0.0
 
         seat_by_round = {int(r["round"]): r for r in seat_rows}
+        opening_by_round = {int(r["round"]): r for r in reversed(seat_rows)}
         eval_round_seq = played_rounds if has_timing else sorted(played_set)
         idle_non_prep = 0
         for rnd in eval_round_seq:
             snap = seat_by_round.get(rnd)
-            if not snap or int(snap.get("defeated", 0)) != 0:
-                continue
-            if int(snap["units"]) == 0 and int(snap["cities"]) == 0:
+            if not snap or not _alive_at_snapshot(snap):
                 continue
             alive_seat_rounds.append(rnd)
             if has_commands and active_by_seat_round.get((seat, rnd), 0) == 0 and int(snap["mission"]) not in (1, 2):
@@ -634,9 +635,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
             for (c_seat, rnd), snap in rounds_by_seat_round.items():
                 if rnd not in played_set:
                     continue
-                if int(snap.get("defeated", 0)) != 0:
-                    continue
-                if int(snap["units"]) == 0 and int(snap["cities"]) == 0:
+                if not _alive_at_snapshot(snap):
                     continue
                 all_surviving_cr += 1
                 if active_by_seat_round.get((c_seat, rnd), 0) == 0 and int(snap["mission"]) not in (1, 2):
@@ -702,7 +701,6 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
         decisive_breakthrough_rate = None
 
     # Theater metrics + Dim 9 delegation offload
-    theater_path = folder / "theater-metrics.tsv"
     opening_doctrine = ""
     directive_rounds: Optional[int] = 0 if (has_tm and (has_timing or has_rounds)) else None
     reserve_assignment_rounds: Optional[int] = 0 if (has_tm and (has_timing or has_rounds)) else None
@@ -716,7 +714,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
 
     if has_tm:
         t_fields = set(_tsv_fieldnames(theater_path))
-        t_rows = [r for r in records(theater_path) if int(r["seat"]) == seat]
+        t_rows = [r for r in theater_rows if int(r["seat"]) == seat]
         if t_rows:
             opening_doctrine = t_rows[0]["doctrine"]
             played_t = [r for r in t_rows if int(r["round"]) in played_set] if (has_timing or has_rounds) else t_rows
@@ -737,8 +735,10 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None) -> 
                     else 0.0
                 )
                 delegation_source = "theater_metrics"
-    if has_rounds and focal_commands and has_timing:
-        apt_series = [human_cmds_by_round.get(rnd, 0) for rnd in alive_seat_rounds]
+    if (has_rounds and focal_commands and played_rounds and _file_ends_with_newline(folder / "timing.tsv")
+            and horizon_rounds.issubset(played_set) and played_set.issubset(seat_by_round)
+            and all(b == a + 1 for a, b in zip(played_rounds, played_rounds[1:]))):
+        apt_series = [human_cmds_by_round[rnd] for rnd in played_rounds if _alive_at_snapshot(opening_by_round[rnd])]
         human_apt_median: Optional[float] = float(statistics.median(apt_series)) if apt_series else 0.0
         human_apt_p95: Optional[float] = float(_percentile(apt_series, 95)) if apt_series else 0.0
     else:

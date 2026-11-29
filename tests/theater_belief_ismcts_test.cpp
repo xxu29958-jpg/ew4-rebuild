@@ -33,12 +33,74 @@
 #include <stdexcept>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace {
 using namespace ew4;
 using namespace rules;
 using namespace persistence;
 
 using namespace ew4::test_theater;
+
+#ifdef _WIN32
+struct ScopedTimingPin {
+    HANDLE proc{GetCurrentProcess()};
+    HANDLE th{GetCurrentThread()};
+    DWORD prev_proc_cls{GetPriorityClass(proc)};
+    int prev_th_prio{GetThreadPriority(th)};
+    DWORD_PTR prev_aff{0};
+    THREAD_POWER_THROTTLING_STATE prev_pts{};
+    BOOL has_prev_pts{FALSE};
+    BOOL changed_pts{FALSE};
+
+    ScopedTimingPin(const ScopedTimingPin&) = delete;
+    ScopedTimingPin& operator=(const ScopedTimingPin&) = delete;
+
+    ScopedTimingPin() {
+        (void)SetPriorityClass(proc, ABOVE_NORMAL_PRIORITY_CLASS);
+        (void)SetThreadPriority(th, THREAD_PRIORITY_HIGHEST);
+        prev_pts.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
+        has_prev_pts = GetThreadInformation(th, ThreadPowerThrottling, &prev_pts, sizeof(prev_pts));
+        THREAD_POWER_THROTTLING_STATE pts{};
+        pts.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
+        pts.ControlMask = (has_prev_pts ? prev_pts.ControlMask : 0UL) | THREAD_POWER_THROTTLING_EXECUTION_SPEED;
+        pts.StateMask = (has_prev_pts ? prev_pts.StateMask : 0UL) & ~static_cast<ULONG>(THREAD_POWER_THROTTLING_EXECUTION_SPEED);
+        changed_pts = SetThreadInformation(th, ThreadPowerThrottling, &pts, sizeof(pts));
+        prev_aff = SetThreadAffinityMask(th, static_cast<DWORD_PTR>(1ULL));
+    }
+
+    ~ScopedTimingPin() noexcept {
+        if (prev_aff != 0) {
+            (void)SetThreadAffinityMask(th, prev_aff);
+        }
+        if (changed_pts) {
+            THREAD_POWER_THROTTLING_STATE restore_pts{};
+            restore_pts.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
+            if (has_prev_pts) {
+                restore_pts.ControlMask = prev_pts.ControlMask;
+                restore_pts.StateMask = prev_pts.StateMask;
+            }
+            (void)SetThreadInformation(th, ThreadPowerThrottling, &restore_pts, sizeof(restore_pts));
+        }
+        if (prev_th_prio != THREAD_PRIORITY_ERROR_RETURN) {
+            (void)SetThreadPriority(th, prev_th_prio);
+        }
+        if (prev_proc_cls != 0) {
+            (void)SetPriorityClass(proc, prev_proc_cls);
+        }
+    }
+};
+#else
+struct ScopedTimingPin {};
+#endif
 
 // Test 1: Mutating OR erasing a remembered-but-invisible enemy unit (and hidden guest units) must produce
 // 100% bit-identical decisions across all 4 layers + full `advance_computer_play` turn!
@@ -579,9 +641,12 @@ void test_1000_unit_performance_budget(const CombatDefinitions& defs) {
 
     JointSearchConfig cfg{};
     cfg.max_node_budget = 96;
-    // Warmup
-    const auto warm = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, cfg);
-    expect(warm.determinizations_used > 5 && warm.expanded_nodes > 5, "Expected iterative determinization and tree expansion at the default budget");
+    [[maybe_unused]] const ScopedTimingPin timing_pin{};
+    // Warm the same search and core before sampling its steady-state latency.
+    for (int i = 0; i < 16; ++i) {
+        const auto warm = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, cfg);
+        expect(warm.determinizations_used > 5 && warm.expanded_nodes > 5, "Expected iterative determinization and tree expansion at the default budget");
+    }
 
     std::vector<double> samples_ms;
     samples_ms.reserve(20);

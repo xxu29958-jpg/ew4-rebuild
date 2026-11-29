@@ -41,9 +41,7 @@ def _ledger_complete_on_disk(folder: Path, we=None, seat=None) -> Dict[str, bool
     r_rnds = sorted({_case_int(x.get("round")) for x in r_rows if _case_int(x.get("round")) is not None})
     r_sc = Counter(_case_int(x.get("seat")) for x in r_rows if _case_int(x.get("seat")) is not None)
     rl_s = {_case_int(x.get("seat")) for x in r_rows if r_rnds and _case_int(x.get("round")) == r_rnds[-1]}
-    n_rs, s0_r = (next(iter(r_sc.values())), next(iter(r_sc))) if r_sc else (0, -1)
-    cnt_rf = sum(1 for x in r_rows if _case_int(x.get("seat")) == s0_r and _case_int(x.get("round")) == r_rnds[-1]) if r_rnds else 0
-    r_snap_ok = bool(r_rnds) and bool(r_sc) and len(set(r_sc.values())) == 1 and n_rs >= 2 and len(rl_s) == len(r_sc)
+    r_snap_ok = bool(r_rnds) and bool(r_sc) and len(set(r_sc.values())) == 1 and min(r_sc.values()) >= 2 and len(rl_s) == len(r_sc)
     max_r_played = r_rnds[-2] if len(r_rnds) >= 2 else (r_rnds[0] if r_rnds else 0)
 
     # The row reader discards a torn physical line. Its presence does not move any cursor.
@@ -169,14 +167,7 @@ def _reconcile_experience_metrics_obj(
         has_hn_em = (obs_p / "honors.tsv").is_file()
         has_dp_em = (obs_p / "diplomacy-events.tsv").is_file()
         has_ln_em = (obs_p / "unit-lineage.tsv").is_file()
-        has_all_sources = (
-            has_exp_em
-            and has_r_em
-            and has_t_em
-            and has_ci_em
-            and has_cm_em
-            and has_tm_em
-        )
+        has_all_sources = all((has_exp_em, has_r_em, has_t_em, has_ci_em, has_cm_em, has_tm_em))
         if not has_all_sources and not is_unr_em:
             return None, f"{label}: legacy rounded experience_metrics export lacks float64_unrounded precision"
         try:
@@ -253,6 +244,12 @@ def _reconcile_experience_metrics_obj(
 
         comp_disk = _ledger_complete_on_disk(obs_p, we, recomp.get("seat"))
         comp_disk["commands"] &= recomp.get("tactical_schema") is not None
+        submitted_rounds = _strict_int(obj.get("played_rounds"))
+        if (has_exp_em and comp_disk["timing"] and not comp_disk["rounds"] and not comp_disk["commands"]
+                and submitted_rounds is not None and submitted_rounds > (recomp.get("played_rounds") or 0)):
+            exp = next(iter(_tsv_rows_fallback(obs_p / "experiment.tsv")), {})
+            if "advisor_seed" in exp and submitted_rounds <= (_case_int(exp.get("observation_rounds")) or 0):
+                comp_disk["timing"] = False
         prim_map = {
             "tactical": {"commands"},
             "tension": {"rounds", "timing", "cities"},
@@ -295,7 +292,11 @@ def _reconcile_experience_metrics_obj(
                 return None, err_r
             eff_r_em = False
             recomp["_has_rounds_tsv"] = False
-            _clr((*r_pure, "player_won", "lead_changes_per_30r", "global_lead_changes_per_30r", "eventual_winner_seat", "ludii_drama", "max_comeback_deficit", "first_seat_contact_round", "first_effective_contact_round", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "human_apt_median", "human_apt_p95", "diplomatic_consequence_rate"))
+            _clr((*r_pure, "player_won", "lead_changes_per_30r", "global_lead_changes_per_30r", "eventual_winner_seat", "ludii_drama", "max_comeback_deficit", "first_seat_contact_round", "first_effective_contact_round", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "diplomatic_consequence_rate"))
+            apt = ("human_apt_median", "human_apt_p95")
+            recomp["_has_focal_rounds"] = all(recomp.get(k) is not None and _val_matches_recomp(k) for k in apt)
+            if not recomp["_has_focal_rounds"]:
+                _clr(apt)
             if not has_t_em:
                 _clr(("directive_rounds", "reserve_assignment_rounds", "support_grant_rounds"))
                 if obj.get("delegation_source") == "theater_metrics" or recomp.get("delegation_source") == "theater_metrics":
