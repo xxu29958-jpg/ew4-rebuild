@@ -141,7 +141,8 @@ JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatD
 // Resolves the active FrontOrder view governing `unit` under `nation.theater_directives`,
 // honoring cross-theater reserve assignments before sector ownership.
 std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, const CombatDefinitions& defs,
-                                                int country, const CombatUnitSnapshot& unit);
+                                                int country, const CombatUnitSnapshot& unit,
+                                                const TheaterDirective** consumed = nullptr);
 
 bool unit_reserved_in_directives(const CombatCountrySnapshot& nation, std::uint64_t identity);
 const char* theater_reserve_status(const TheaterDirective& directive, std::uint64_t identity, int tile);

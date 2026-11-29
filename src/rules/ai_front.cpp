@@ -1,3 +1,4 @@
+#include "rules/decision_observer.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/ai_coastal.hpp"
@@ -484,6 +485,8 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
             if (sc > best_def_score) {
                 best_def_score = sc;
                 best_def_city = tile;
+                if (decision_observer) decision_observer->front_candidate(board,country,prior,active_belief,vis,
+                    FrontMission::defend,tile,sc,own_str_3,foe_str_3,foe_adj,true);
             }
         }
     }
@@ -611,11 +614,15 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
                 best_adv_score = sc;
                 best_adv_tile = ot;
                 best_adv_approach = nearest;
+                if (decision_observer) decision_observer->front_candidate(board,country,prior,active_belief,vis,
+                    FrontMission::advance,ot,sc,local_own_6,local_foe_3,nearest,true);
             }
         } else if (sc > fallback_global_score) {
             fallback_global_score = sc;
             fallback_global_tile = ot;
             fallback_global_approach = nearest;
+            if (decision_observer) decision_observer->front_candidate(board,country,prior,active_belief,vis,
+                FrontMission::advance,ot,sc,local_own_6,local_foe_3,nearest,false);
         }
     }
     if (best_adv_tile < 0 && fallback_global_tile >= 0) {

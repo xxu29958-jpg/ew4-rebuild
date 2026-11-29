@@ -1,3 +1,4 @@
+#include "rules/decision_observer.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/battle_outcome.hpp"
@@ -179,12 +180,16 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
     if (!threatened) return {};
     const auto guard = assign_city_guard(position,definitions,country,city,true,assigned_reserve,vis);
     if (guard.relief < 0) return {};
-    if (!holder) return AiPlan{-1,guard.relief,city,-1,AiPlanKind::move_or_wait};
+    if (!holder) {
+        if (decision_observer) decision_observer->relief_moves(std::span(&city,1));
+        return AiPlan{-1,guard.relief,city,-1,AiPlanKind::move_or_wait};
+    }
 
     const auto retreat = query_movement(position,definitions,city,{country,true,-1,vis,MovementVisibilityMode::restrict_to_visible});
     const int siege_pressure = ai_nearby_threat(position,definitions,city,bounds,vis);
     int best = 0;
     int shelter = -1;
+    std::vector<int> eligible_shelters;
     for (int tile : retreat.destinations) {
         const auto& site = position.tiles[tile];
         if (site.country != country || site.terrain_id == 1 || site.fire > 0) continue;
@@ -192,12 +197,14 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
         if (pressure >= siege_pressure) continue;
         const int recovery = std::min(holder->maximum_strength-holder->strength,construction_supply(site,definitions));
         const int value = siege_pressure - pressure + 2 * recovery;
+        if (decision_observer && value > 0) eligible_shelters.push_back(tile);
         if (value > best) {
             best = value;
             shelter = tile;
         }
     }
     if (shelter < 0) return {};
+    if (decision_observer) decision_observer->relief_moves(eligible_shelters);
     return AiPlan{-1,city,shelter,-1,AiPlanKind::move_or_wait};
 }
 

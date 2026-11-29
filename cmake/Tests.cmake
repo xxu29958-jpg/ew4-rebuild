@@ -1,5 +1,17 @@
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(EW4_STAGE0B_ASSETS "" CACHE PATH "Paired v28 host asset directory")
+    set(EW4_STAGE0B_RECORDING "" CACHE PATH "Paired France 1823 full recording for live resume verification")
+    if(EW4_STAGE0B_ASSETS AND EW4_STAGE0B_RECORDING)
+        add_executable(stage0b-settlement-test tests/stage0b_settlement_test.cpp tools/stage0b_trace.cpp)
+        target_include_directories(stage0b-settlement-test PRIVATE tools)
+        target_link_libraries(stage0b-settlement-test PRIVATE ew4_persistence)
+        add_test(NAME stage0b-instant-queued-settlement COMMAND stage0b-settlement-test
+            "${EW4_STAGE0B_ASSETS}" "${EW4_STAGE0B_RECORDING}" "${CMAKE_CURRENT_BINARY_DIR}")
+        add_test(NAME stage0b-v28-cold-resume COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/stage0b_cold_resume.py" $<TARGET_FILE:ew4-playthrough>
+            "${EW4_STAGE0B_ASSETS}" "${EW4_STAGE0B_RECORDING}" "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
     foreach(script IN ITEMS classic_scenarios_test apk_archive_test art_interfaces_audit test_area_names android_ui_playthrough_test)
         add_test(NAME ${script} COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/${script}.py")
     endforeach()

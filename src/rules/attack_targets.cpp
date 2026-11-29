@@ -44,7 +44,9 @@ bool attack_range_allows(const CombatSnapshot& position, const CombatDefinitions
 }
 
 std::vector<std::int32_t> attack_targets(const CombatSnapshot& position,
-                                         const CombatDefinitions& definitions, std::int32_t source) {
+                                         const CombatDefinitions& definitions, std::int32_t source,
+                                         std::span<const std::uint8_t> visible) {
+    if (!visible.empty() && visible.size() != position.tiles.size()) throw std::invalid_argument("Invalid visibility extent");
     const auto& source_tile = checked_tile(position, source);
     if (!source_tile.unit || !attack_ready(*source_tile.unit)) return {};
     const auto& definition = definitions.armies.at(source_tile.unit->definition_index);
@@ -63,6 +65,7 @@ std::vector<std::int32_t> attack_targets(const CombatSnapshot& position,
     for (auto y = top; y <= bottom; ++y) {
         for (auto x = left; x <= right; ++x) {
             const auto target = static_cast<std::int32_t>(y * width + x);
+            if (!visible.empty() && !visible[target]) continue;
             const auto distance = position.grid.distance(source, target);
             if (distance < definition.minimum_range || distance > definition.maximum_range) continue;
             const auto& tile = position.tiles.at(static_cast<std::size_t>(target));
@@ -74,6 +77,11 @@ std::vector<std::int32_t> attack_targets(const CombatSnapshot& position,
         }
     }
     return result;
+}
+
+std::vector<std::int32_t> attack_targets(const CombatSnapshot& position,
+                                         const CombatDefinitions& definitions, std::int32_t source) {
+    return attack_targets(position, definitions, source, {});
 }
 
 void refresh_country_attack_cache(CombatSnapshot& position, const CombatDefinitions& definitions, int country_id) {

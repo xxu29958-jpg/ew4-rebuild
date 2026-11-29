@@ -624,12 +624,14 @@ public:
     DuelRecord(const std::filesystem::path& directory, const std::string& scenario, int seat,
                std::optional<unsigned> seed, unsigned advisor_seed, const std::string& home, const std::string& away, bool domination,
                bool steady, int limit, const std::string& content,
-               const std::string& tuning, const std::string& changes)
+               const std::string& tuning, const std::string& changes, bool paired_archive_columns = false)
         : directory_(directory), seat_(seat),
           identity_("\t" + std::to_string(seat) + "\t" + (seed ? std::to_string(*seed) : "") +
                     "\t" + std::to_string(advisor_seed) + "\t" + scenario) {
         if (!std::filesystem::create_directory(directory))
             throw std::runtime_error("Experiment output must be a new directory");
+        const auto columns = paired_archive_columns ? std::string_view{} : identity_columns;
+        if (paired_archive_columns) identity_.clear();
         open(rows_, "rounds.tsv");
         open(commands_, "commands.tsv");
         open(cities_,"cities.tsv");
@@ -638,7 +640,7 @@ public:
         cities_ << "round\ttile\tprevious_seat\tnew_seat\theld_since\tstep\n";
         open(timing_, "timing.tsv");
         open(country_time_, "country-turns.tsv");
-        country_time_ << "round\tcountry\tfirst_step\tnext_step\telapsed_us" << identity_columns << '\n';
+        country_time_ << "round\tcountry\tfirst_step\tnext_step\telapsed_us" << columns << '\n';
         open(theater_, "theater-metrics.tsv");
         theater_ << "round\tseat\tcountry\tdoctrine\tdirective_count\tassigned_reserves\tsupport_sector"
                  << "\tsupport_money\tsupport_industry\tisolated_units\tdisrupted_cities\thonors_count"
@@ -656,8 +658,8 @@ public:
             parameters << changes;
         }
         rows_ << "round\tseat\tcountry\tgold\tindustry\tfood\ttiles\tcities\tports\tunits\tships"
-                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\tunits_created\tunits_removed\tdefeated\treserve_city\treserve_unit\treserve_tile\texpedition_transport\ttransport_tile\texpedition_ship\tship_tile" << identity_columns << '\n';
-        commands_ << "step\tround\tseat\tkind\tsource\ttarget\tcard\toffer\tdelegated\tsector\tunit_cat\ttactical_class\tcontext_flags" << identity_columns << '\n';
+                 "\tstrength\tkills\tflags\tcity_gains\tcity_losses\tmission\tsector\ttarget\tissued\tdepot_stock\tmanufacturing\tin_transit\tequipped\tunits_created\tunits_removed\tdefeated\treserve_city\treserve_unit\treserve_tile\texpedition_transport\ttransport_tile\texpedition_ship\tship_tile" << columns << '\n';
+        commands_ << "step\tround\tseat\tkind\tsource\ttarget\tcard\toffer\tdelegated\tsector\tunit_cat\ttactical_class\tcontext_flags" << columns << '\n';
         timing_ << "round\tplanning_ticks\tplanning_p95_us\tsettlements\tsettle_p95_us\telapsed_ms\n";
     }
     void command(int step, int round, int seat, const std::string& kind, int source, int target, int card, int offer,

@@ -1,3 +1,4 @@
+#include "rules/decision_observer.hpp"
 #include "rules/ai_plan.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_coastal.hpp"
@@ -265,9 +266,9 @@ std::optional<AiPlan> plan_ai_commander(const CombatSnapshot& position, const Co
     return {};
 }
 
-std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const CombatDefinitions& definitions,
+static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                    const BattleRulesContext& battle, int country, AiSearchBounds bounds,
-                                   PlatformRandom& random, AiPolicy policy) {
+                                   PlatformRandom& random, AiPolicy policy, PlanObservation* obs) {
     if (!position.countries.contains(country) || country_is_defeated_unchecked(position, country)) return {};
     const bool enhanced = uses_enhanced_ai(policy, battle.game_mode);
     const auto& nation = position.countries.at(country);
@@ -303,7 +304,8 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
     }
     std::optional<TheaterBeliefState> local_belief_cache;
     const TheaterBeliefState* call_belief_ptr = nullptr;
-    const auto get_belief = [&]() -> const TheaterBeliefState* {
+    if (obs) { obs->visible = vis; obs->vis_key = vis_key; }
+    const auto acquire_belief = [&]() -> const TheaterBeliefState* {
         if (!position.city_industry) return nullptr;
         if (call_belief_ptr != nullptr) return call_belief_ptr;
         if (use_large_belief_cache) {
@@ -325,6 +327,11 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         }
         call_belief_ptr = &*local_belief_cache;
         return call_belief_ptr;
+    };
+    const auto get_belief = [&]() {
+        const auto* belief = acquire_belief();
+        if (obs && belief) obs->info_set_hash = belief->info_set_hash;
+        return belief;
     };
     const auto get_contact_belief = [&]() -> const TheaterBeliefState* {
         if (!position.city_industry || nation.observed_contacts.empty()) return nullptr;
@@ -395,7 +402,10 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                     if (sector == position.player_sector) continue;
                     if (dir.mission == FrontMission::defend && dir.target >= 0) {
                         if (auto relief = relieve_besieged_city(position, definitions, country, dir.target, bounds, 0, vis)) {
-                            if (commands_unit(position, country, relief->source)) return relief;
+                            if (commands_unit(position, country, relief->source)) {
+                                if (obs) obs->relief("delegated_sector", dir, relief->source);
+                                return relief;
+                            }
                         }
                     }
                 }
@@ -423,19 +433,28 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             }
             if (const auto unit = first_ai_unit(position, country)) {
                 const auto& u = *position.tiles.at(unit->source).unit;
+                const TheaterDirective* consumed = nullptr;
                 const auto dir_order = position.city_industry
-                                           ? directive_front_order(position, definitions, country, u)
+                                           ? directive_front_order(position, definitions, country, u, obs ? &consumed : nullptr)
                                            : std::nullopt;
                 const FrontOrder* del_order = dir_order ? &*dir_order : nullptr;
+                if (obs) obs->receive(consumed ? "delegated_sector" : (del_order ? "national_front" : "none"),
+                                      del_order, unit->source, consumed != nullptr);
                 if (oep_enabled) {
                     if (auto oep = plan_oep_tactical_action(position, definitions, battle, country, bounds,
                                                             *unit, del_order, vis, get_belief())) {
-                        if (commands_unit(position, country, oep->source)) return oep;
+                        if (commands_unit(position, country, oep->source)) {
+                            if (obs) obs->planner_owner = "oep_tactics";
+                            return oep;
+                        }
                     }
                 }
                 if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit,
-                                                   del_order, vis, get_belief()))
+                                                   del_order, vis, get_belief())) {
+                    if (obs) obs->planner_owner = "engagement_fallback";
                     return plan;
+                }
+                if (obs) obs->planner_owner = "strategic_unit";
                 auto plan = plan_ai_unit(position, definitions, country, bounds, plan_random, true, vis, get_belief());
                 if (!plan || plan->kind == AiPlanKind::move_card)
                     return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
@@ -489,6 +508,7 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
                                                  : plan_player_sector_front(position, definitions, battle, country, vis,
                                                                             get_contact_belief()))
                                           : order;
+        if (obs) obs->receive("local_advisor", &psec_order, -1);
         if (position.city_industry && enhanced) {
             if (world_command) {
                 if (auto provisions = front_provisions(position, definitions, country)) return provisions;
@@ -501,13 +521,22 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             if (psec_order.mission == FrontMission::defend && psec_order.target >= 0 &&
                 site_sector(position, psec_order.target) == position.player_sector) {
                 if (auto relief = relieve_besieged_city(position, definitions, country, psec_order.target, bounds, 0, vis)) {
-                    if (commands_unit(position, country, relief->source)) return relief;
+                    if (commands_unit(position, country, relief->source)) {
+                        if (obs) obs->planner_owner = "besieged_relief";
+                        return relief;
+                    }
                 }
             }
             for (int tile : nation.territory_order) {
                 if (site_sector(position, tile) != position.player_sector || !position.tiles[tile].construction) continue;
                 if (auto relief = relieve_besieged_city(position, definitions, country, tile, bounds, 0, vis)) {
-                    if (commands_unit(position, country, relief->source)) return relief;
+                    if (commands_unit(position, country, relief->source)) {
+                        if (obs) {
+                            obs->receive("local_city_relief", nullptr, relief->source);
+                            obs->planner_owner = "besieged_relief";
+                        }
+                        return relief;
+                    }
                 }
             }
             if (auto purchase = front_recruitment(position, definitions, country, psec_order, vis, get_contact_belief())) return purchase;
@@ -554,13 +583,21 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             return {};
         }
         const FrontOrder* advisor_order = (position.city_industry && enhanced && psec_order.target >= 0) ? &psec_order : nullptr;
+        if (obs) obs->receive("local_advisor", advisor_order, unit->source);
         if (oep_enabled) {
             if (auto oep = plan_oep_tactical_action(position, definitions, battle, country, bounds,
                                                     *unit, advisor_order, vis, get_belief())) {
-                if (commands_unit(position, country, oep->source)) return oep;
+                if (commands_unit(position, country, oep->source)) {
+                    if (obs) obs->planner_owner = "oep_tactics";
+                    return oep;
+                }
             }
         }
-        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, advisor_order, vis, get_belief())) return plan;
+        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, advisor_order, vis, get_belief())) {
+            if (obs) obs->planner_owner = "engagement_fallback";
+            return plan;
+        }
+        if (obs) obs->planner_owner = "strategic_unit";
         auto plan = plan_ai_unit(position, definitions, country, bounds, plan_random, true, vis, get_belief());
         if (!plan || plan->kind == AiPlanKind::move_card)
             return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
@@ -575,24 +612,33 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             for (const auto& [sector, dir] : nation.theater_directives) {
                 (void)sector;
                 if (dir.mission == FrontMission::defend && dir.target >= 0) {
-                    if (auto relief = relieve_besieged_city(position, definitions, country, dir.target, bounds, 0, vis))
+                    if (auto relief = relieve_besieged_city(position, definitions, country, dir.target, bounds, 0, vis)) {
+                        if (obs) obs->relief("joint_tree", dir, relief->source);
                         return relief;
+                    }
                     for (const auto reserve_id : dir.assigned_reserves) {
                         if (auto relief = relieve_besieged_city(position, definitions, country, dir.target, bounds,
-                                                                reserve_id, vis))
+                                                                reserve_id, vis)) {
+                            if (obs) obs->relief("joint_tree", dir, relief->source);
                             return relief;
+                        }
                     }
                 }
             }
         }
         if (order.mission == FrontMission::defend) {
-            if (auto relief = relieve_besieged_city(position,definitions,country,order.target,bounds,0,vis)) return relief;
+            if (auto relief = relieve_besieged_city(position,definitions,country,order.target,bounds,0,vis)) {
+                if (obs) { obs->receive("national_front", &order, relief->source); obs->planner_owner = "besieged_relief"; }
+                return relief;
+            }
         }
         // The named formation gets first entry into a besieged rear city.
         // Otherwise recruitment can fill the vacancy between the two moves.
         if (order.reserve_city >= 0 && order.reserve_unit) {
-            if (auto relief = relieve_besieged_city(position,definitions,country,order.reserve_city,bounds,order.reserve_unit,vis))
+            if (auto relief = relieve_besieged_city(position,definitions,country,order.reserve_city,bounds,order.reserve_unit,vis)) {
+                if (obs) { obs->receive("national_front", &order, relief->source); obs->planner_owner = "besieged_relief"; }
                 return relief;
+            }
         }
         if (!position.city_industry) {
             if (auto supply = front_equipment(position,definitions,country,order)) return supply;
@@ -659,11 +705,14 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
             if (world_command) return recover_field_army(position,definitions,battle,country,bounds,vis);
             return {};
         }
+        const TheaterDirective* consumed = nullptr;
         const auto dir_order = position.city_industry && !nation.theater_directives.empty()
                                    ? directive_front_order(position, definitions, country,
-                                                           *position.tiles.at(unit->source).unit)
+                                                           *position.tiles.at(unit->source).unit, obs ? &consumed : nullptr)
                                    : std::nullopt;
         const FrontOrder* active_order = dir_order ? &*dir_order : (directing ? &order : nullptr);
+        if (obs) obs->receive(consumed ? "joint_tree" : (active_order ? "national_front" : "none"),
+                              active_order, unit->source, consumed != nullptr);
         if (active_order && active_order->expedition_transport != 0 && definitions.cards.contains(46)) {
             const auto& lead_u = *position.tiles.at(unit->source).unit;
             if (!lead_u.transported && lead_u.identity == active_order->expedition_transport &&
@@ -679,11 +728,16 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         if (oep_enabled) {
             if (auto oep = plan_oep_tactical_action(position, definitions, battle, country, bounds,
                                                     *unit, active_order, vis, get_belief())) {
+                if (obs) obs->planner_owner = "oep_tactics";
                 return oep;
             }
         }
-        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, active_order, vis, get_belief())) return plan;
+        if (auto plan = plan_ai_engagement(position, definitions, country, bounds, *unit, active_order, vis, get_belief())) {
+            if (obs) obs->planner_owner = "engagement_fallback";
+            return plan;
+        }
     }
+    if (obs) obs->planner_owner = "strategic_unit";
     auto strategic = plan_ai_unit(position, definitions, country, bounds, plan_random, world_command, vis, get_belief());
     if (enhanced && strategic && strategic->kind == AiPlanKind::move_card &&
         strategic->source == strategic->intermediate &&
@@ -692,11 +746,14 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
     if (enhanced && position.city_industry && strategic &&
         strategic->kind == AiPlanKind::move_or_wait && strategic->source != strategic->intermediate &&
         position.tiles.at(strategic->source).unit) {
+        const TheaterDirective* consumed = nullptr;
         const auto dir_order = !nation.theater_directives.empty()
                                    ? directive_front_order(position, definitions, country,
-                                                           *position.tiles.at(strategic->source).unit)
+                                                           *position.tiles.at(strategic->source).unit, obs ? &consumed : nullptr)
                                    : std::nullopt;
         const FrontOrder* active_ord = dir_order ? &*dir_order : (directing ? &order : nullptr);
+        if (obs) obs->receive(consumed ? "joint_tree" : (active_ord ? "national_front" : "none"),
+                              active_ord, obs->anchor, consumed != nullptr);
         if (active_ord && active_ord->target >= 0) {
             const auto& dst_tile = position.tiles.at(strategic->intermediate);
             const bool hostile_cap = dst_tile.country && countries_hostile(position, country, *dst_tile.country);
@@ -708,6 +765,15 @@ std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const Comba
         }
     }
     return strategic;
+}
+std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                   const BattleRulesContext& battle, int country, AiSearchBounds bounds,
+                                   PlatformRandom& random, AiPolicy policy) {
+    if (!decision_observer) return choose_ai_action(position, definitions, battle, country, bounds, random, policy, nullptr);
+    PlanObservation observation;
+    auto result = choose_ai_action(position, definitions, battle, country, bounds, random, policy, &observation);
+    decision_observer->opportunity(position, definitions, country, observation, result);
+    return result;
 }
 const TheaterBeliefState* last_ai_plan_cached_belief() noexcept {
     return tls_ai_plan_cache.has_belief ? &tls_ai_plan_cache.belief : nullptr;

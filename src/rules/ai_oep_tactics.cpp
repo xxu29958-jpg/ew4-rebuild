@@ -1,3 +1,4 @@
+#include "rules/decision_observer.hpp"
 #include "rules/ai_oep_internal.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_garrison.hpp"
@@ -74,6 +75,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
 
     // Immediate zero-overhead bypass for Routine units under A3N!
     if (!asym_disabled && anchor_cls->tier == UnitAbstractionTier::routine) {
+        if (decision_observer) decision_observer->routine_bypass();
         if (diagnostics) diagnostics->bypassed_as_routine = true;
         return std::nullopt;
     }
@@ -367,6 +369,16 @@ std::optional<AiPlan> plan_oep_tactical_action(
         diagnostics->best_total_score = best.total_score;
     }
 
+    const auto observe_portfolio = [&](int slot) {
+        if (!decision_observer) return;
+        const auto world = [&](int index) { return index < 0 ? -1 : ctx.initial_state.tiles[index].world_tile; };
+        for (int i = 0; i < ctx.action_counts[slot]; ++i) {
+            const auto& candidate = ctx.actions[slot][i];
+            decision_observer->oep_candidate(world(candidate.landing_idx), world(candidate.target_idx),
+                                             candidate.kind == OepActionKind::wait, candidate.requires_vacant_landing);
+        }
+    };
+
     // Count non-wait actions in winning genome.
     int non_wait_actions = 0;
     for (int step = 0; step < n_units; ++step) {
@@ -385,6 +397,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
                                      [static_cast<std::size_t>(best.action_idx[static_cast<std::size_t>(u_slot)])];
         if (act.kind == OepActionKind::wait) continue;
         if (auto plan = action_to_live_plan(ctx, position, definitions, country, vis, u_slot, act)) {
+            observe_portfolio(u_slot);
             if (diagnostics) diagnostics->chosen_lead_tile = plan->source;
             return plan;
         }
@@ -406,6 +419,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
     }
     if (ctx.initial_state.enemy_count > 0 || has_contested_site) {
         if (ctx.friendly_can_wait[0]) {
+            observe_portfolio(0);
             if (diagnostics) diagnostics->chosen_lead_tile = lead_request.source;
             return AiPlan{-1, lead_request.source, lead_request.source, -1, AiPlanKind::move_or_wait};
         }

@@ -1,3 +1,4 @@
+#include "rules/decision_observer.hpp"
 #include "rules/ai_execution.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/ai_allegiance.hpp"
@@ -63,8 +64,10 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
     position.countries.at(command.country).last_command_instant = command.instant;
     switch (command.kind) {
     case AiCommandKind::move: {
+        if (decision_observer) decision_observer->before_action(position, command.country, "move", command.source, command.target);
         auto result = execute_movement(position, definitions, command.country, command.source, command.target,
                                        battle, random, platform, command.instant, &headquarters);
+        if (decision_observer) decision_observer->after_action(position, result.status == MovementStatus::applied, nullptr);
         if (result.status == MovementStatus::commander_capture_required) {
             throw std::invalid_argument("AI move requires unsupported headquarters capture progression");
         }
@@ -72,10 +75,13 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
     }
     case AiCommandKind::steady_attack:
     case AiCommandKind::attack: {
+        if (decision_observer) decision_observer->before_action(position, command.country,
+            command.kind == AiCommandKind::steady_attack ? "steady_attack" : "attack", command.source, command.target);
         auto result = execute_attack(position, definitions,
                                      {command.country, command.source, command.target, command.instant,
                                       command.kind == AiCommandKind::steady_attack}, battle,
                                      headquarters, random, platform);
+        if (decision_observer) decision_observer->after_action(position, result.status == AttackStatus::applied, &result);
         if (result.status == AttackStatus::headquarters_commander_required) {
             throw std::invalid_argument("AI attack requires unsupported headquarters commander progression");
         }
@@ -188,6 +194,7 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
                                          : !directives_current;
             if (need_review) {
                 auto trace = apply_theater_joint_plan(position, definitions, battle, cursor.current_country);
+                if (decision_observer) decision_observer->national_review(trace,position);
                 if (decision) *decision = std::move(trace);
                 position.countries.at(cursor.current_country).front.reviewed_round = battle.round;
             }

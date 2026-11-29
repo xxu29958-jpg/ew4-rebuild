@@ -1,3 +1,5 @@
+#include "stage0b_trace.hpp"
+#include "stage0b_checkpoint.hpp"
 #include "content/combat_catalog.hpp"
 #include "content/scenario_map.hpp"
 #include "file_bytes.hpp"
@@ -63,7 +65,8 @@ struct Advice {
 };
 Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
               std::set<int> &ignored, PlatformRandom *advisor_random = nullptr,
-              AiPolicy policy = AiPolicy::enhanced, FrontOrder* prior_order = nullptr) {
+              AiPolicy policy = AiPolicy::enhanced, FrontOrder* prior_order = nullptr,
+              tools::Stage0bTrace* trace = nullptr) {
     auto planning = state;
     // Optional variation belongs only to the human command search. The actual
     // battle, combat random stream and enemy planner retain their saved state.
@@ -103,9 +106,16 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
         if (plan && plan->kind == AiPlanKind::card) {
             auto trial = state;
             if (!execute_card_purchase(trial.position, defs, country, plan->card,
-                                        plan->intermediate).purchased)
+                                        plan->intermediate).purchased) {
+                if (trace) trace->finish_choice(false,"advisor_purchase_rejected");
                 plan = plan_ai_unit(planning.position, defs, country, planning.bounds,
                                     planning.platform_random, policy == AiPolicy::enhanced && !planning.battle.command_centers.empty());
+                if (trace) {
+                    PlanObservation replacement;
+                    replacement.planner_owner = "strategic_unit";
+                    trace->opportunity(planning.position,defs,country,replacement,plan);
+                }
+            }
         }
         if (!plan) return finish({});
         if (prior_order && plan->new_front) *prior_order = *plan->new_front;
@@ -137,6 +147,7 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
                 answer.kind = "move";
                 return finish(answer);
             }
+            if (trace) trace->finish_choice(false,"advisor_wait_ignored");
             require(ignored.insert(plan->source).second, "Advice repeated an ignored unit");
             auto &unit = planning.position.tiles.at(plan->source).unit;
             require(bool(unit), "Wait advice has no unit");
@@ -153,14 +164,18 @@ void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice
                 !game.battle.player_won && game.turn.prompt == TurnPrompt::none,
                 "Player command outside the commander's turn");
     if (advice.kind == "move") {
+        if (decision_observer) decision_observer->before_action(game.position,game.turn.current_country,"move",advice.source,advice.target);
         const auto result = execute_movement(game.position, defs, game.turn.current_country,
             advice.source, advice.target, game.battle, game.battle_random, game.platform_random, false, &game.headquarters);
+        if (decision_observer) decision_observer->after_action(game.position,result.status == MovementStatus::applied,nullptr);
         require(result.status == MovementStatus::applied, "Forecast move rejected");
         runtime::present_action_dialogue(game, defs, result);
     } else if (advice.kind == "attack") {
+        if (decision_observer) decision_observer->before_action(game.position,game.turn.current_country,"attack",advice.source,advice.target);
         const auto result = execute_attack(game.position, defs,
             {game.turn.current_country, advice.source, advice.target, false}, game.battle,
             game.headquarters, game.battle_random, game.platform_random);
+        if (decision_observer) decision_observer->after_action(game.position,result.status == AttackStatus::applied,&result);
         require(result.status == AttackStatus::applied, "Forecast attack rejected");
         runtime::present_action_dialogue(game, defs, result);
     } else if (advice.kind == "reform") {
@@ -353,7 +368,8 @@ void check_recorded_identity(const fs::path& folder, const std::vector<std::stri
 
 void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, const std::string& scenario,
                std::optional<std::uint32_t> campaign_seed, std::uint32_t advisor_seed, AiPolicy human_policy, AiPolicy opposition,
-               const fs::path& directory, int limit, const std::string& tuning, const std::string& changes) {
+               const fs::path& directory, int limit, const std::string& tuning, const std::string& changes,
+               const tools::Stage0bOptions* stage = nullptr) {
     const auto human = std::find_if(game.position.countries.begin(), game.position.countries.end(),
         [](const auto& entry) { return !entry.second.ai_controlled; });
     require(human != game.position.countries.end() &&
@@ -364,19 +380,33 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
     PlatformRandom advisor(advisor_seed);
     FrontOrder advisor_order;
     std::set<int> ignored;
+    const int starting_step = stage && !stage->resume.empty()
+        ? tools::restore_duel_sidecar(stage->resume,game,advisor,advisor_order,ignored,stage->experiment) : 0;
+    require(!stage || !stage->stop || stage->stop > starting_step,"Stop must follow the resumed step");
     std::optional<tools::DuelRecord> record;
     if (!directory.empty()) {
         record.emplace(directory, scenario, human->first, campaign_seed, advisor_seed,
                        human_policy == AiPolicy::local ? "local" : human_policy == AiPolicy::enhanced ? "enhanced" : "classic",
                        opposition == AiPolicy::local ? "local" : opposition == AiPolicy::enhanced ? "enhanced" : "classic",
                        content::world_scenario(scenario) && game.battle.victory_mode != 0,
-                       game.position.ruleset == BattleRuleset::steady, limit, game.content_id, tuning, changes);
+                       game.position.ruleset == BattleRuleset::steady, limit, game.content_id, tuning, changes, stage != nullptr);
         record->checkpoint(game,catalog.definitions,"initial.ew4save");
         record->snapshot(game,catalog.definitions);
     }
-    int steps = 0, round_start_step = 0, observed_round = game.battle.round;
+    std::optional<tools::Stage0bTrace> trace;
+    std::optional<tools::Stage0bCheckpoints> checkpoints;
+    if (stage) {
+        checkpoints.emplace(*stage,directory);
+        if (!stage->trace.empty()) trace.emplace(stage->trace);
+    }
+    int steps = starting_step, round_start_step = steps, observed_round = game.battle.round;
+    const auto checkpoint = [&] {
+        if (checkpoints) checkpoints->observe(steps,game,catalog.definitions,advisor,advisor_order,ignored);
+    };
+    checkpoint();
     try {
-    while (!game.battle.player_won && (!record || game.battle.round <= limit)) {
+    for (; !game.battle.player_won && (!record || game.battle.round <= limit) &&
+           (!stage || !stage->stop || steps < stage->stop); checkpoint()) {
         if (record) record->country_boundary(game.battle.round,game.turn.current_country,steps);
         if (game.battle.round != observed_round) {
             if (record) {
@@ -387,6 +417,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
             observed_round = game.battle.round;
         }
         ++steps;
+        if (trace) trace->step(steps,game.battle.round,game.turn.current_country,game.ai);
         require(steps-round_start_step <= 1000000, "Duel stopped advancing within a round");
         if (game.turn.prompt != TurnPrompt::none) {
             acknowledge_turn_prompt(game.position, catalog.definitions, game.battle, game.turn, game.battle_random);
@@ -409,6 +440,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
             }
             const auto tick = runtime::advance_computer_play(game, catalog.definitions,
                 current.relationship_group == friendly_group ? human_policy : opposition);
+            if (trace) trace->ai_tick(tick,game.ai);
             if (record) {
                 record->timed(planning,start);
                 if (tick.action) {
@@ -425,7 +457,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
                 }
             }
         } else {
-            const auto action = advise(game, catalog.definitions, ignored, &advisor, human_policy, &advisor_order);
+            const auto action = advise(game, catalog.definitions, ignored, &advisor, human_policy, &advisor_order, trace ? &*trace : nullptr);
             if (record) {
                 const auto tele = tools::classify_command_telemetry(
                     game.position, catalog.definitions, game.turn.current_country, false,
@@ -434,12 +466,14 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
                                 action.source,action.target,action.card,action.offer,tele);
             }
             apply(game, catalog.definitions, action);
+            if (trace) trace->finish_choice(true,"advisor_accepted");
             if (record && (action.kind == "move" || action.kind == "attack")) record->observe_cities(game,steps);
             if (action.kind == "end") ignored.clear();
         }
         if (record) record->observe_recruitment(acting_country,next_identity,game.position.next_unit_identity);
     }
     } catch (const std::exception& error) {
+        if (trace) trace->finish_choice(false,"failed");
         if (record) {
             std::ostringstream reason;
             reason << error.what() << " at step " << steps << " round " << game.battle.round
@@ -2877,6 +2911,52 @@ int main(int argc, char **argv) {
             else apply(before.state,catalog.definitions,{action,source,selection});
             require(before.state==after.state,"Displayed command differs from its headless settlement");
             std::cout<<"Displayed "<<action<<" and headless command match, including complete state and battle, platform and strategy RNG streams\n";
+            return 0;
+        }
+        if (mode == "stage0b-save-rng") {
+            require(argc == 4,"stage0b-save-rng assets save");
+            const auto saved = persistence::decode_game_save(tools::read_file(argv[3]),text(assets/"content-id.txt"),catalog.definitions);
+            const auto row = tools::random_states(saved.state, PlatformRandom{});
+            std::cout << row.substr(0,row.rfind('\t')) << '\n';
+            return 0;
+        }
+        if (mode == "stage0b-replay") {
+            require(argc >= 5,"stage0b-replay assets paired-recording new-directory [--cutoff step] [--stage0b-trace-dir dir] [--stop-after step] [--checkpoints] [--resume-from checkpoint]");
+            const fs::path input_dir(argv[3]);
+            tools::Stage0bOptions options;
+            for (int i = 5; i < argc; ++i) {
+                const std::string_view arg(argv[i]);
+                if (arg == "--checkpoints") { options.checkpoints = true; continue; }
+                require(i + 1 < argc,"Missing replay option value");
+                const char* value = argv[++i];
+                if (arg == "--stage0b-trace-dir") options.trace = value;
+                else if (arg == "--resume-from") options.resume = value;
+                else if (arg == "--cutoff" || arg == "--stop-after") {
+                    const int n = read_decimal<int>(value,"Invalid replay step");
+                    require(n > 0,"Expected positive replay step");
+                    (arg == "--cutoff" ? options.cutoff : options.stop) = n;
+                } else throw std::invalid_argument("Unknown stage0b option");
+            }
+            std::ifstream meta(input_dir/"experiment.tsv");
+            std::string header,row,extra;
+            require(std::getline(meta,header) && std::getline(meta,row) && !std::getline(meta,extra),"Invalid paired metadata");
+            const std::vector<std::string> fields{"scenario","seat","seed","player_policy","enemy_policy","domination","steady","observation_rounds","content","tuning"};
+            if (row.ends_with('\r')) row.pop_back();
+            options.experiment = row;
+            const auto cols = split_tsv_row(row);
+            require(split_tsv_row(header) == fields && cols.size() == fields.size(),"Expected frozen paired experiment schema");
+            const auto seed = read_decimal<std::uint32_t>(cols[2],"Invalid campaign seed");
+            const int seat = read_decimal<int>(cols[1],"Invalid paired seat");
+            const int rounds = read_decimal<int>(cols[7],"Invalid paired rounds");
+            const auto changes = tools::apply_balance_trial(catalog.definitions,cols[9]);
+            const auto save = options.resume.empty() ? input_dir/"initial.ew4save" : options.resume/"game.ew4save";
+            auto saved = persistence::decode_game_save(tools::read_file(save),text(assets/"content-id.txt"),catalog.definitions);
+            require(saved.format_version == persistence::current_game_format && saved.state.content_id == cols[8] &&
+                    saved.state.position.countries.contains(seat) && !saved.state.position.countries.at(seat).ai_controlled &&
+                    cols[0] == world_map_of(saved.state) && cols[5] == "1" && cols[6] == "1" && rounds > 0,
+                    "Stage0b recording identity differs");
+            play_duel(std::move(saved.state),catalog,cols[0],seed,seed,read_policy(cols[3]),read_policy(cols[4]),
+                      argv[4],rounds,cols[9],changes,&options);
             return 0;
         }
         if (mode == "replay-observation") {

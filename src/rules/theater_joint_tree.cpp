@@ -730,7 +730,9 @@ JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatD
 }
 
 std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, const CombatDefinitions& defs,
-                                                int country, const CombatUnitSnapshot& unit) {
+                                                int country, const CombatUnitSnapshot& unit,
+                                                const TheaterDirective** consumed) {
+    if (consumed) *consumed = nullptr;
     const auto found_country = board.countries.find(country);
     if (found_country == board.countries.end()) return std::nullopt;
     const auto& nation = found_country->second;
@@ -763,6 +765,7 @@ std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, con
     if (cat == ArmyCategory::navy && board.tiles[governing->target].terrain_id != 1) {
         return std::nullopt;
     }
+    if (consumed) *consumed = governing;
     FrontOrder order;
     order.mission = governing->mission;
     order.target = governing->target;

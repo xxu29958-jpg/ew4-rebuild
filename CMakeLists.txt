@@ -77,6 +77,7 @@ add_library(ew4_rules STATIC
     src/rules/ai_oep_cluster.cpp
     src/rules/ai_oep_search.cpp
     src/rules/ai_oep_tactics.cpp
+    src/rules/decision_observer.cpp
     src/rules/ai_plan.cpp
     src/rules/ai_execution.cpp
     src/rules/movement.cpp
@@ -134,7 +135,7 @@ add_library(ew4_runtime STATIC
 target_link_libraries(ew4_runtime PUBLIC ew4_content)
 add_executable(ew4-play-scenarios tools/play_scenarios.cpp)
 target_link_libraries(ew4-play-scenarios PRIVATE ew4_runtime ew4_persistence)
-add_executable(ew4-playthrough tools/playthrough.cpp)
+add_executable(ew4-playthrough tools/playthrough.cpp tools/stage0b_trace.cpp)
 target_link_libraries(ew4-playthrough PRIVATE ew4_runtime ew4_persistence)
 add_executable(ew4-compare-reference-round tools/compare_reference_round.cpp)
 target_link_libraries(ew4-compare-reference-round PRIVATE ew4_runtime)
