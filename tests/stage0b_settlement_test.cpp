@@ -4,6 +4,8 @@
 #include "stage0b_trace.hpp"
 #include <chrono>
 #include <iostream>
+#include <sstream>
+#include <stdexcept>
 
 namespace {
 using namespace ew4;

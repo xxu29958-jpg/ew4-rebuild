@@ -3,6 +3,7 @@
 #include "rules/attack_targets.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include <algorithm>
+#include <stdexcept>
 
 namespace ew4::tools {
 using namespace rules;

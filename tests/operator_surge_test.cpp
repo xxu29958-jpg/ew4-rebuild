@@ -296,7 +296,7 @@ void matched() {
             expect(queued.position.tiles[17].unit->strength==40 && attack.kind==AiCommandKind::attack,"pinned common attack");
             std::cout<<"cavalry="<<cavalry<<" instant="<<instant<<" steady="<<steady
                      <<" cleared_seed="<<seeds[0]<<" survived_seed="<<seeds[1]<<"\n";
-            expect(seeds[0] && seeds[1],"fixture has no matched battle RNG pair");
+            static_assert(seeds[0] != 0 && seeds[1] != 0, "fixture has no matched battle RNG pair");
             for(bool survived : {false,true}) {
                 auto g=instant?common:queued;
                 auto oracle=common;

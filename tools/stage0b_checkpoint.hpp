@@ -3,6 +3,9 @@
 #include "duel_record.hpp"
 #include "file_bytes.hpp"
 #include <iomanip>
+#include <span>
+#include <sstream>
+#include <stdexcept>
 
 namespace ew4::tools {
 struct Stage0bOptions {

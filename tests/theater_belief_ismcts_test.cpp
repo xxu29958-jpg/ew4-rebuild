@@ -1941,7 +1941,7 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                                ok16.state.position.countries.at(0).observed_contacts.at(1).max_range == 16,
                            "Legacy v27 1..16 must load cleanly");
 
-                    for (const auto [bad_lo, bad_hi] :
+                    for (const auto& [bad_lo, bad_hi] :
                          std::array<std::pair<int, int>, 5>{{{-1, -1}, {1, 17}, {127, 127}, {2, 0}, {16, 0}}}) {
                         bool rejected = false;
                         try {
@@ -2339,7 +2339,7 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
                 {
                     BattleRandom br;
                     PlatformRandom pr;
-                    for (const auto [mov_val, land_cost] :
+                    for (const auto& [mov_val, land_cost] :
                          std::array<std::pair<int, int>, 2>{{{100, 2}, {1'800'000'000, 1}}}) {
                         auto cdefs = defs;
                         cdefs.armies[0].movement = mov_val;

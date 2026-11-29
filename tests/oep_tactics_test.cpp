@@ -895,7 +895,7 @@ void test_a3n_asymmetric_tiering_and_speedup(const CombatDefinitions& defs) {
 
     auto defs_no_a3n = defs;
     defs_no_a3n.ai_ablation.disable_asymmetric_abstraction = true;
-    const ScopedTimingPin timing_pin{};
+    [[maybe_unused]] const ScopedTimingPin timing_pin{};
 
     const auto run_k_sweeps = [&](const CombatDefinitions& run_defs, int reps) -> double {
         const auto ts = std::chrono::steady_clock::now();
@@ -1354,7 +1354,7 @@ void test_directive_and_commander_counterfactuals(CombatDefinitions defs) {
 void test_open_water_objective_unseen_ship_fog_invariance(const CombatDefinitions& defs) {
     // Wave 10 (P1-1): Both small-map (<=4096) and large-map (>4096) tactical scans MUST NEVER
     // read raw open-sea `tile.country` on an unobserved open-water `objective == 1` tile.
-    for (const auto [w, h] : {std::pair{16, 6}, std::pair{80, 56}}) {
+    for (const auto& [w, h] : {std::pair{16, 6}, std::pair{80, 56}}) {
         auto tb = make_board(w, h, true);
         auto& a = tb.pos;
         const int mid = w / 2;

@@ -2,6 +2,7 @@
 #include "rules/decision_observer.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/ai_allegiance.hpp"
+#include <algorithm>
 
 namespace ew4::rules {
 namespace {
