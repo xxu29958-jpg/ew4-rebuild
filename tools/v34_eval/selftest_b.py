@@ -7,7 +7,7 @@ from typing import Tuple
 
 from .audits_and_report import _headline_metric
 from .common import DEFAULT_V34_GATES, _unrounded_we
-from .dim1_to_4 import eval_dim1_skill_trace
+from .dim1_to_4 import eval_dim1_skill_trace, eval_dim4_war_pacing
 from .dim6_recovery import eval_dim6_counterplay_and_recovery
 from .dim7_replayability import eval_dim7_replayability
 from .dim8_to_9 import eval_dim8_emergent_narrative
@@ -405,4 +405,17 @@ def run_selftest_part_b(we, root: Path, neg_dir: Path) -> Tuple[Path, Path]:
     r_w31_3 = eval_dim7_replayability(we, w31_cs_dir, DEFAULT_V34_GATES, None)
     assert r_w31_3["status"] == "FAIL" and all(g["observed"] is None for g in r_w31_3["gates"]), r_w31_3
     assert r_w31_3["metrics"].get("n_seeds") == 1 and r_w31_3["metrics"].get("n_seats") == 2, r_w31_3
+    # Wave 61 (W60-4): applicable >= R26 cohort member with unverified late_choke_ratio defers D4_min_late_choke; short < R26 run excluded
+    r_w61_defer = eval_dim4_war_pacing(None, [
+        {"seat": 0, "played_rounds": 36, "late_choke_ratio": 0.4688, "_has_timing_tsv": True, "_has_cities_tsv": True},
+        {"seat": 0, "played_rounds": 36, "late_choke_ratio": None, "_has_timing_tsv": True, "_has_cities_tsv": True},
+    ], {**DEFAULT_V34_GATES, "d4_min_late_choke_ratio": 0.468})
+    g_w61_d = next(g for g in r_w61_defer["gates"] if g["gate_id"] == "D4_min_late_choke")
+    assert g_w61_d["status"] == "PENDING" and g_w61_d["observed"] is None, g_w61_d
+    r_w61_short = eval_dim4_war_pacing(None, [
+        {"seat": 0, "played_rounds": 16, "late_choke_ratio": None, "_has_timing_tsv": True, "_has_cities_tsv": True},
+        {"seat": 0, "played_rounds": 36, "late_choke_ratio": 0.4672, "_has_timing_tsv": True, "_has_cities_tsv": True},
+    ], {**DEFAULT_V34_GATES, "d4_min_late_choke_ratio": 0.468})
+    g_w61_s = next(g for g in r_w61_short["gates"] if g["gate_id"] == "D4_min_late_choke")
+    assert g_w61_s["status"] == "FAIL" and abs(float(g_w61_s["observed"]) - 0.4672) < 1e-6, g_w61_s
     return w30_inherit_wrong, w30_override_ok

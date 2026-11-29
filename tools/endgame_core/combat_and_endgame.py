@@ -290,6 +290,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
                 return None
             city_ind = bool(b[o])
             o += 1
+        ndev = nmer = nhon = None
         if ver >= 21:
             ndip, = u_from("<I", b, o)
             o += 4 + 48 * ndip
@@ -379,7 +380,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         if o != end:
             return None
         w_scen = ("world1805-theater.btl" if (player_sec >= 0 or city_ind) else "world1805-v3.btl") if ncc > 0 else None
-        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "next_unit_identity": next_unit_identity, "player_won": pw_val, "human_seat": (human_seats[0] if len(human_seats) == 1 else None), "world_scenario": w_scen, "content_id": content_id, "domination": int(_vmode != 0), "battle_rng": br_s, "strategy_rng": sr_s}
+        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "next_unit_identity": next_unit_identity, "ndev": ndev, "nmer": nmer, "nhon": nhon, "player_won": pw_val, "human_seat": (human_seats[0] if len(human_seats) == 1 else None), "world_scenario": w_scen, "content_id": content_id, "domination": int(_vmode != 0), "battle_rng": br_s, "strategy_rng": sr_s}
     except (struct.error, IndexError):
         return None
 
@@ -419,6 +420,20 @@ def _max_tsv_col(fp: Path, col: str) -> int:
         return max((_safe_int(row.get(col), 0) for row in records(fp)), default=0)
     except (OSError, ValueError, csv.Error):
         return 0
+
+
+def _has_real_save_file(folder: Path) -> bool:
+    for nm in ("initial.ew4save", "final.ew4save"):
+        fp = folder / nm
+        if fp.is_file():
+            try:
+                with fp.open("rb") as fh:
+                    hd = fh.read(8)
+                if not hd or hd == b"EW4CPPS\x00" or (len(hd) < 8 and b"EW4CPPS\x00".startswith(hd)):
+                    return True
+            except OSError:
+                return True
+    return False
 
 
 def _file_ends_with_newline(fp: Path) -> bool:

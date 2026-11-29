@@ -601,8 +601,10 @@ def _authoritative_folder_witnesses(folder: Path, requested_seat: Optional[int] 
         "save_domination": sv_any.get("domination") if sv_any else None,
         "save_content": sv_any.get("content_id") if sv_any else None,
         "init_round": init_sv.get("round") if init_sv else None,
+        "init_next_unit_identity": init_sv["next_unit_identity"] if init_sv else None,
         "snapshot_seats": tuple(sv_any["countries"]) if sv_any else None,
         "final_next_unit_identity": fin_sv["next_unit_identity"] if fin_sv else None,
+        "final_narrative_counts": (fin_sv["nmer"], fin_sv["nhon"], fin_sv["ndev"]) if (fin_sv and fin_sv.get("nmer") is not None) else None,
         # The observation limit stops the native recorder at the next opening.
         "final_played_round": fin_sv["round"] - int(fin_sv["player_won"] is None) if fin_sv else None,
         "tm_seat": tm_seat, "cmd_seat": cmd_seat, "ledger_seat": ledger_seat,
@@ -670,7 +672,7 @@ def _folder_campaign_identity(folder: Path, requested_seat: Optional[int] = None
         conflict_reasons.append(f"Missing scenario witness in {folder}")
     hint_seed_fb, hint_seat_fb = _infer_folder_seed_and_seat(folder, wit)
     out_id.update(save_seed=wit["save_seed"], ledger_seat=wit["ledger_seat"], r1doc_sig=wit["r1doc_sig"], recorded_identity=wit["marked"])
-    out_id.update((key, wit[key]) for key in ("final_played_round", "init_round", "snapshot_seats", "final_next_unit_identity"))
+    out_id.update((key, wit[key]) for key in ("final_played_round", "init_round", "init_next_unit_identity", "snapshot_seats", "final_next_unit_identity", "final_narrative_counts"))
     out_id["native_recording"] = wit["marked"] or "advisor_seed" in headers
     if exp_scenario is not None and wit["save_scenario"] is not None and exp_scenario != wit["save_scenario"]:
         is_leg = (not has_adv_col and wit["save_ver"] == 26 and (wit["init_round"] or 0) > 1

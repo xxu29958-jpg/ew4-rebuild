@@ -591,18 +591,20 @@ def _exp_values_equal(va: Any, vb: Any, tol_f: float) -> bool:
     return va == vb
 
 
-def _attach_ledger_flags(m: Dict[str, Any], d: Path) -> Dict[str, Any]:
-    m["_dir_name"] = d.name
-    m["_dir_path"] = str(d)
-    m["_has_cities_tsv"] = (d / "cities.tsv").is_file()
-    m["_has_rounds_tsv"] = (d / "rounds.tsv").is_file() and m.get("initial_cities") is not None
-    m["_has_timing_tsv"] = (d / "timing.tsv").is_file()
-    m["_has_commands_tsv"] = (d / "commands.tsv").is_file()
-    m["_has_tm_tsv"] = (d / "theater-metrics.tsv").is_file()
-    m["_has_merit_tsv"] = (d / "merit-ledger.tsv").is_file()
-    m["_has_honors_tsv"] = (d / "honors.tsv").is_file()
-    m["_has_dip_tsv"] = (d / "diplomacy-events.tsv").is_file()
-    m["_has_lineage_tsv"] = (d / "unit-lineage.tsv").is_file()
+def _attach_ledger_flags(m: Dict[str, Any], d: Path, comp: Optional[Dict[str, bool]] = None) -> Dict[str, Any]:
+    c = comp or {}
+    m["_dir_name"], m["_dir_path"] = d.name, str(d)
+    m["_has_cities_tsv"] = (d / "cities.tsv").is_file() and c.get("cities", True)
+    m["_has_rounds_tsv"] = (d / "rounds.tsv").is_file() and c.get("snapshot", c.get("rounds", True)) and m.get("initial_cities") is not None
+    m["_has_focal_rounds"] = (d / "rounds.tsv").is_file() and m.get("human_apt_median") is not None and m.get("human_apt_p95") is not None
+    m["_has_timing_tsv"] = (d / "timing.tsv").is_file() and c.get("timing", True)
+    m["_has_commands_tsv"] = (d / "commands.tsv").is_file() and (c.get("commands", True) or (c.get("archived_tactical_sample", False) and m.get("tactical_schema") is not None))
+    m["_has_focal_commands"] = (d / "commands.tsv").is_file() and (c.get("focal_commands", False) or any(m.get(k) is not None for k in ("human_apt_median", "human_apt_p95", "high_leverage_decision_ratio")))
+    m["_has_tm_tsv"] = (d / "theater-metrics.tsv").is_file() and c.get("tm", True)
+    m["_has_merit_tsv"] = (d / "merit-ledger.tsv").is_file() and c.get("merit", True)
+    m["_has_honors_tsv"] = (d / "honors.tsv").is_file() and c.get("honors", True)
+    m["_has_dip_tsv"] = (d / "diplomacy-events.tsv").is_file() and c.get("dip", True)
+    m["_has_lineage_tsv"] = (d / "unit-lineage.tsv").is_file() and c.get("lineage", True)
     return m
 
 
@@ -836,15 +838,17 @@ def _load_or_compute_runs(
                 return [], (None if require_replayability_cohort else str(fid_d["sidecar_conflict"]))
             if seat_override is None and not (d / "experiment.tsv").is_file():
                 return [], None
+            comp_d: Dict[str, bool] = {}
+            cov_kw = {"_ledger_coverage": comp_d} if "_ledger_coverage" in __import__("inspect").signature(we.experience_metrics).parameters else {}
             try:
-                m = _attach_ledger_flags(dict(we.experience_metrics(d, seat=seat_override)), d)
+                m = _attach_ledger_flags(dict(we.experience_metrics(d, seat=seat_override, **cov_kw)), d, comp_d)
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 em_globs = getattr(we.experience_metrics, "__globals__", None)
                 if "Incomplete final country snapshot" in str(exc) and isinstance(em_globs, dict) and "_verified_endgame_player_won" in em_globs:
                     orig_vepw = em_globs["_verified_endgame_player_won"]
                     try:
                         em_globs["_verified_endgame_player_won"] = lambda *_a, **_kw: None
-                        m = _attach_ledger_flags(dict(we.experience_metrics(d, seat=seat_override)), d)
+                        m = _attach_ledger_flags(dict(we.experience_metrics(d, seat=seat_override, **cov_kw)), d, comp_d)
                         for wk in ("player_won", "eventual_winner_seat", "global_lead_changes_per_30r", "ludii_drama", "max_comeback_deficit"):
                             m[wk] = None
                     except (OSError, ValueError, KeyError, TypeError):

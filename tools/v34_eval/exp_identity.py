@@ -103,10 +103,10 @@ def _ledger_complete_on_disk(folder: Path, we=None, seat=None) -> Dict[str, bool
         "before_focal_end": before_focal_end,
         "tm": tm_ok,
         "cities": ci_ok,
-        "merit": bool(mr_rows) and max_mr >= disk_max,
-        "honors": bool(hn_rows) and (not tm_ok or len(hn_rows) >= tm_tot_hn),
-        "dip": bool(dp_rows) and max_dp >= disk_max,
-        "lineage": bool(ln_rows) and (not r_ok or r_unit_seats.issubset(ln_seats)),
+        "merit": bool(mr_rows) and (tm_ok if disk_max > 0 else True) and max_mr >= disk_max,
+        "honors": bool(hn_rows) and (tm_ok and len(hn_rows) >= tm_tot_hn if disk_max > 0 else True),
+        "dip": bool(dp_rows) and (tm_ok if disk_max > 0 else True) and max_dp >= disk_max,
+        "lineage": bool(ln_rows) and disk_max == 0 and (not r_ok or r_unit_seats.issubset(ln_seats)),
     }
 
 
@@ -176,7 +176,7 @@ def _reconcile_experience_metrics_obj(
         proof_args = _coverage_args(we, comp_disk)
         try:
             with _unrounded_we(we):
-                recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat, **proof_args)), obs_p)
+                recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat, **proof_args)), obs_p, comp_disk)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             em_globs = getattr(we.experience_metrics, "__globals__", None)
             if "Incomplete final country snapshot" in str(exc) and isinstance(em_globs, dict) and "_verified_endgame_player_won" in em_globs:
@@ -184,7 +184,7 @@ def _reconcile_experience_metrics_obj(
                 try:
                     em_globs["_verified_endgame_player_won"] = lambda *_a, **_kw: None
                     with _unrounded_we(we):
-                        recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat, **proof_args)), obs_p)
+                        recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat, **proof_args)), obs_p, comp_disk)
                     for wk in ("player_won", "eventual_winner_seat", "global_lead_changes_per_30r", "ludii_drama", "max_comeback_deficit"):
                         recomp[wk] = None
                 except (OSError, ValueError, KeyError, TypeError) as exc2:
@@ -295,13 +295,13 @@ def _reconcile_experience_metrics_obj(
             eff_t_em = False
             recomp["_has_timing_tsv"] = False
             _clr((*t_pure, "city_transfers_window", "early_mid_late_transfer_rates", "late_choke_ratio", "decisive_breakthrough_rate", "lead_changes_per_30r", "global_lead_changes_per_30r", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "human_apt_median", "human_apt_p95"))
-            if not (proof_args and comp_disk["rounds"] and comp_disk["tm"] and not comp_disk["timing"]):
+            if not (proof_args and comp_disk.get("snapshot", comp_disk["rounds"]) and comp_disk["tm"] and not comp_disk["timing"]):
                 _clr(("directive_rounds", "reserve_assignment_rounds", "support_grant_rounds"))
                 if obj.get("delegation_source") == "theater_metrics" or recomp.get("delegation_source") == "theater_metrics":
                     recomp["delegation_offload_ratio"] = None
 
         r_pure = ("initial_cities", "final_cities", "seat_city_gains", "seat_city_losses", "seat_units_created", "seat_units_removed", "final_gold", "final_industry", "final_food", "longest_rounds_without_city_loss", "cityless_countries_count", "swing_volatility", "surge_territorial_coupling")
-        if has_r_em and _allow_prefix("rounds") and not all(_val_matches_recomp(k) for k in r_pure):
+        if has_r_em and ((not comp_disk.get("snapshot", comp_disk["rounds"])) or ("rounds" not in prim_l)) and not all(_val_matches_recomp(k) for k in r_pure):
             if recomp.get("initial_cities") is not None and "initial_cities" in obj and _strict_int(obj.get("initial_cities")) != recomp["initial_cities"]:
                 return None, f"{label}: experience_metrics.initial_cities disagrees with observation_dir"
             err_r = _chk_mono(("seat_city_gains", "seat_city_losses", "seat_units_created", "seat_units_removed"))

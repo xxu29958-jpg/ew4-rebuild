@@ -398,7 +398,7 @@ def eval_dim2_tactical_diversity(
             _raw_mean_or_none([
                 (r.get("tactical_appropriateness") or {}).get("overall_appropriateness") for r in run_metrics
             ])
-            if all_have_cmd_d2
+            if (all_have_cmd_d2 and all(r.get("tactical_entropy") is not None for r in run_metrics))
             else None
         )
         raw_from_runs = (h_tac_raw_runs, dead_raw_runs, app_raw_runs)
@@ -666,11 +666,16 @@ def eval_dim4_war_pacing(
             if has_all_streaks
             else None
         )
-        choke_runs = (
-            [r for r in run_metrics if r.get("late_choke_ratio") is not None]
-            if (all_have_cities_d4 and all_have_timing_d4)
-            else []
+        has_all_chokes = (
+            all_have_timing_d4
+            and all(_strict_int(r.get("played_rounds")) is not None for r in run_metrics)
+            and all(
+                r.get("_has_cities_tsv", True) and r.get("late_choke_ratio") is not None
+                for r in run_metrics
+                if int(r["played_rounds"]) >= 26
+            )
         )
+        choke_runs = [r for r in run_metrics if r.get("late_choke_ratio") is not None] if has_all_chokes else []
         worst_choke_run = min(choke_runs, key=lambda r: float(r["late_choke_ratio"])) if choke_runs else None
         per_run = [
             _round_display_floats({

@@ -444,6 +444,27 @@ def run_selftest_part_b(
             raise AssertionError("Expected ValueError for foreign world1805-v3.btl sidecar on theater checkpoint")
         except ValueError as exc_54m:
             assert "checkpoint scenario world1805-theater.btl" in str(exc_54m), exc_54m
+    # Wave 61: multi-ledger & partial-checkpoint completeness witnesses (W60-1, W60-2, W60-3, W60-5)
+    w61_dir = _make_synthetic_case(root / "w61_recorded", seat=0, seed=1805, n_rounds=30)
+    (w61_dir / "experiment.tsv").write_text(
+        (w61_dir / "experiment.tsv").read_text(encoding="utf-8").replace("\tsynth\t", "\t" + ("a" * 64) + "\t"),
+        encoding="utf-8",
+    )
+    (w61_dir / "final.ew4save").write_bytes(b"EW4CPPS\x00" + b"\x00" * 1016)
+    r_lines_61 = (w61_dir / "rounds.tsv").read_bytes().splitlines(True)
+    for fn_61, cap_61 in (("rounds.tsv", 5), ("timing.tsv", 2), ("commands.tsv", 21), ("cities.tsv", 2)):
+        ls_61 = (w61_dir / fn_61).read_bytes().splitlines(True)
+        (w61_dir / fn_61).write_bytes(b"".join(ls_61[:cap_61]))
+    m_w61_h = experience_metrics(w61_dir, seat=0)
+    assert m_w61_h["swing_volatility"] is None, m_w61_h
+    (w61_dir / "rounds.tsv").write_bytes(b"".join(r_lines_61))
+    (w61_dir / "theater-metrics.tsv").write_bytes((w61_dir / "theater-metrics.tsv").read_bytes().splitlines(True)[0])
+    m_w61_d8 = experience_metrics(w61_dir, seat=0)
+    assert m_w61_d8["diplomatic_consequence_rate"] is None and m_w61_d8["veteran_regiment_lineages"] is None, m_w61_d8
+    (w61_dir / "rounds.tsv").unlink()
+    (w61_dir / "initial.ew4save").write_bytes(b"EW4CPPS\x00" + b"\x00" * 1016)
+    m_w61_ci = experience_metrics(w61_dir, seat=0)
+    assert m_w61_ci["late_choke_ratio"] is None and m_w61_ci["decisive_breakthrough_rate"] is None, m_w61_ci
     print(
         f"[PASS] Dim 6 Blunder Recovery: recoverable R_rec={br_good['recovery_elasticity']} vs "
         f"unrecoverable snowball R_rec={br_snowball['recovery_elasticity']} | common_round={br_offset['recovery_elasticity']:.6f}"

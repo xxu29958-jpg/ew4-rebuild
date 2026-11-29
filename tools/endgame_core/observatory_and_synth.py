@@ -95,7 +95,41 @@ def _complete_comparison_snapshots(folder, rows, identity, other_seats, played, 
     return (not played or min(played) >= first) and len(block_rounds) >= horizon - first + 2
 
 
-def _theater_coverage(rows, played, closing_round, roster):
+def _is_recorded_campaign(folder: Path, fid_em: Dict[str, Any], exp: Dict[str, Any], file_has_independent_obs: bool) -> bool:
+    from .combat_and_endgame import _has_real_save_file
+    exp_content = str(exp.get("content") or "").strip()
+    return (
+        fid_em["native_recording"] or fid_em["snapshot_seats"] is not None or _has_real_save_file(folder)
+        or file_has_independent_obs or (folder / "country-turns.tsv").is_file() or (folder / "isolated-forces.tsv").is_file()
+        or (len(exp_content) == 64 and all(c in "0123456789abcdefABCDEF" for c in exp_content))
+    )
+
+
+def _closing_snapshot_witness(
+    folder: Path, round_rows, snapshot_rounds, theater_rows, turn_rows, round_limit: int, final_snap_complete: bool,
+) -> bool:
+    if final_snap_complete or (round_limit <= 0 and not (folder / "final.ew4save").is_file()):
+        return True
+    from .combat_and_endgame import _file_ends_with_newline
+    from .io_and_identity import _safe_int
+    obs_ok = (round_limit > 0 and bool(snapshot_rounds) and snapshot_rounds[-1] >= round_limit + 1
+              and len(snapshot_rounds) >= round_limit - snapshot_rounds[0] + 2)
+    heg_ok = bool(snapshot_rounds) and any(
+        int(tr["round"]) == snapshot_rounds[-1] and (ht := _safe_int(tr.get("hegemony_total"), 0)) > 0
+        and _safe_int(tr.get("hegemony_controlled"), 0) >= ht and _safe_int(tr.get("hegemony_hold"), 0) >= 2
+        for tr in theater_rows)
+    over_ok = len(snapshot_rounds) >= 2 and (
+        snapshot_rounds[-1] == snapshot_rounds[-2] or heg_ok
+        or sum(1 for r in round_rows[-len({int(x["seat"]) for x in round_rows}):] if _safe_int(r.get("defeated"), 0) == 0) <= 1)
+    steps_p, turns_p = folder / "steps.txt", folder / "country-turns.tsv"
+    rec_st = _safe_int(steps_p.read_text("utf-8-sig").strip(), -1) if _file_ends_with_newline(steps_p) else -1
+    st_ok = rec_st == 0 or (rec_st > 0 and _file_ends_with_newline(turns_p) and bool(turn_rows)
+                            and int(turn_rows[-1]["next_step"]) == rec_st and bool(snapshot_rounds)
+                            and snapshot_rounds[-1] > int(turn_rows[-1]["round"]))
+    return obs_ok or over_ok or st_ok
+
+
+def _theater_coverage(rows, played, closing_round, roster, recorded=False):
     """Check complete theater rosters across the observed horizon, including a repeated closing round."""
     if not rows:
         return False
@@ -112,7 +146,7 @@ def _theater_coverage(rows, played, closing_round, roster):
             return False
         rounds.append(rnd)
     return (played.issubset(rounds) and (closing_round is None or rounds[-1] == closing_round)
-            and len(rounds) >= len(played) + int(closing_round is not None))
+            and len(rounds) >= len(played) + int(closing_round is not None or (recorded and bool(played))))
 
 
 def _cities_cover_snapshots(cities, snapshots):
@@ -124,8 +158,8 @@ def _cities_cover_snapshots(cities, snapshots):
     return len(cities) >= max(gains, losses) and last_transfer >= last_loss - 1
 
 
-def _narrative_coverage(folder, ledgers, recorded, horizon, snapshots, theater, next_unit_identity):
-    """Verify event horizons, cumulative theater counts and the countries represented in lineage."""
+def _narrative_coverage(folder, ledgers, recorded, horizon, snapshots, theater, next_unit_identity, save_counts=None):
+    """Verify event horizons, cumulative theater/checkpoint counts and unit-lineage tail identity."""
     from .combat_and_endgame import _file_ends_with_newline
 
     merit, honors, diplomacy, lineage = ledgers
@@ -137,22 +171,27 @@ def _narrative_coverage(folder, ledgers, recorded, horizon, snapshots, theater, 
     counters = {}
     for row in theater:
         counters[int(row["seat"])] = row
+    nmer, nhon, ndev = save_counts if save_counts is not None else (None, None, None)
 
-    def events_complete(rows, column):
+    def events_complete(rows, column, save_n):
         if counters and column in next(iter(counters.values())):
             expected = sum(int(row[column]) for row in counters.values())
             if column == "diplomatic_events":
-                return sum(1 + (row["actor_a"] != row["actor_b"]) for row in rows) == expected
-            return len(rows) == expected
-        return bool(rows) and max(int(row["round"]) for row in rows) >= horizon
+                ok = sum(1 + (row["actor_a"] != row["actor_b"]) for row in rows) == expected
+            else:
+                ok = len(rows) == expected
+            return ok and (save_n is None or len(rows) == save_n)
+        if save_n is not None:
+            return len(rows) == save_n
+        return False
 
     unit_seats = {int(r["seat"]) for r in snapshots if int(r["units"]) > 0 or int(r["units_created"]) > 0}
     lineage_seats = {int(r["country"]) for r in lineage}
-    # The recorder writes its identity-ordered map, so a closed row can still precede the tail.
-    lineage_at_end = not next_unit_identity or (lineage and int(lineage[-1]["unit_identity"]) == next_unit_identity - 1)
-    return (closed[0] and events_complete(merit, "merit_entries"),
-            closed[1] and (events_complete(honors, "honors_count") if counters else bool(honors)),
-            closed[2] and events_complete(diplomacy, "diplomatic_events"),
+    # Require an independent end-of-ledger unit-identity witness on recorded campaigns.
+    lineage_at_end = bool(next_unit_identity) and bool(lineage) and int(lineage[-1]["unit_identity"]) == next_unit_identity - 1
+    return (closed[0] and events_complete(merit, "merit_entries", nmer),
+            closed[1] and events_complete(honors, "honors_count", nhon),
+            closed[2] and events_complete(diplomacy, "diplomatic_events", ndev),
             closed[3] and bool(lineage) and unit_seats.issubset(lineage_seats) and lineage_at_end)
 
 

@@ -22,8 +22,8 @@ from .io_and_identity import (
 )
 
 from .observatory_and_synth import (
-    _cities_cover_snapshots, _complete_comparison_snapshots, _focal_interval_status,
-    _narrative_coverage, _theater_coverage,
+    _cities_cover_snapshots, _closing_snapshot_witness, _complete_comparison_snapshots,
+    _focal_interval_status, _is_recorded_campaign, _narrative_coverage, _theater_coverage,
 )
 
 
@@ -38,6 +38,7 @@ def _compute_narrative_metrics(
     horizon: int = 0,
     theater: Sequence[Dict[str, str]] = (),
     next_unit_identity: Optional[int] = None,
+    save_counts: Optional[Tuple[Optional[int], Optional[int], Optional[int]]] = None,
     coverage: Optional[Dict[str, bool]] = None,
 ) -> Dict[str, Any]:
     """Dim 8 — Historical Immersion & Emergent Narrative (Burgess & Jones 2023 + Lucat & Haahr 2015)."""
@@ -54,7 +55,7 @@ def _compute_narrative_metrics(
     lineage_rows: List[Dict[str, str]] = list(records(lineage_path)) if lineage_path.is_file() else []
     merit_ok, honors_ok, dip_ok, lineage_ok = _narrative_coverage(
         folder, (merit_rows, honors_rows, dip_rows, lineage_rows), recorded, horizon,
-        rounds_by_seat_round.values() if has_rounds_tsv else (), theater, next_unit_identity,
+        rounds_by_seat_round.values() if has_rounds_tsv else (), theater, next_unit_identity, save_counts,
     )
     if coverage is not None:
         coverage.update(merit=merit_ok, honors=honors_ok, dip=dip_ok, lineage=lineage_ok)
@@ -420,22 +421,30 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None, *,
     theater_rows = list(records(theater_path)) if has_tm else []
     turns_path = folder / "country-turns.tsv"
     turn_rows = list(records(turns_path)) if turns_path.is_file() else []
+    recorded = _is_recorded_campaign(folder, fid_em, exp, file_has_independent_obs)
+    tm_counts = Counter(int(row["seat"]) for row in theater_rows)
+    max_tm_r = max((int(row["round"]) for row in theater_rows), default=0)
     horizon_rounds = set(played_rounds).union(command_rounds, global_city_rounds)
     horizon_rounds.update(r for row in turn_rows if (r := _safe_int(row.get("round"))) > 0)
     round_limit = _safe_int(exp.get("observation_rounds"))
-    other_seats = {country for _, country in command_bounds} | {int(row["seat"]) for row in theater_rows}
+    other_seats = {country for _, country in command_bounds} | set(tm_counts)
     other_seats.update(s for row in turn_rows if 0 <= (s := _safe_int(row.get("country"), -1)) < 32)
     final_round = fid_em["final_played_round"]
     final_snap_complete = has_rounds and _has_complete_terminal_country_snapshot(
         folder, round_rows, played_rounds=played_rounds if has_timing else None,
         max_cmd_round=max_cmd_round or None, city_events=city_events if has_cities else None,
     )
-    if len(snapshot_rounds) >= 2 and (final_snap_complete or snapshot_rounds[-1] == snapshot_rounds[-2]):
+    closing_ok = _closing_snapshot_witness(
+        folder, round_rows, snapshot_rounds, theater_rows, turn_rows, round_limit, final_snap_complete)
+    if len(snapshot_rounds) >= 2 and closing_ok:
         if final_round is None or snapshot_rounds[-2] <= final_round <= snapshot_rounds[-1]:
             final_round = snapshot_rounds[-2]
-    comparison_complete = has_rounds and _complete_comparison_snapshots(
-        folder, round_rows, fid_em, other_seats, horizon_rounds, final_round, round_limit,
-        max(last_command[0], _safe_int(turn_rows[-1].get("next_step")) if turn_rows else 0))
+    comparison_complete = (
+        has_rounds and (not recorded or (_file_ends_with_newline(folder / "rounds.tsv") and closing_ok))
+        and (not tm_counts or (bool(snapshot_rounds) and snapshot_rounds[-1] >= max_tm_r and len(snapshot_rounds) >= max(tm_counts.values())))
+        and _complete_comparison_snapshots(
+            folder, round_rows, fid_em, other_seats, horizon_rounds, final_round, round_limit,
+            max(last_command[0], _safe_int(turn_rows[-1].get("next_step")) if turn_rows else 0)))
     horizon_rounds.update(snapshot_rounds[:-1])
     bound = round_limit if final_round is None else final_round
     if final_round:
@@ -443,7 +452,6 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None, *,
     # Both snapshot ledgers emit the terminal position, even at the next opening.
     for reached in {int(row["round"]) for row in theater_rows}.union(snapshot_rounds):
         horizon_rounds.add(reached - 1 if bound and reached == bound + 1 else reached)
-    recorded = fid_em["native_recording"] or fid_em["snapshot_seats"] is not None
     # Independent observation flags identify the settlement-based tactical estimator
     # even on recordings predating the campaign identity columns.
     settlement_tape = fid_em["native_recording"] or (recorded and file_has_independent_obs)
@@ -451,7 +459,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None, *,
         folder, seat, settlement_tape, cmd_fields, last_command, human_ends, settlements,
         timing_rows, horizon_rounds, round_limit, max(snapshot_rounds, default=0), final_round=bound, turn_rows=turn_rows,
         command_bounds=command_bounds if "step" in cmd_fields else None)
-    snapshot_complete = comparison_complete and (final_snap_complete or not fid_em["native_recording"])
+    snapshot_complete = comparison_complete
     timing_complete = (bool(played_rounds) and horizon_rounds.issubset(played_set)
                        and (_file_ends_with_newline(folder / "timing.tsv") or not recorded)
                        and all(b == a + 1 for a, b in zip(played_rounds, played_rounds[1:])))
@@ -468,7 +476,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None, *,
     theater_complete = ((_file_ends_with_newline(theater_path) or not recorded)
                         and _theater_coverage(theater_rows, horizon_rounds,
                                               snapshot_rounds[-1] if recorded and snapshot_complete else None,
-                                              fid_em["snapshot_seats"]))
+                                              fid_em["snapshot_seats"], recorded))
     cities_complete = (has_cities and (_file_ends_with_newline(folder / "cities.tsv") or not recorded)
                        and (_cities_cover_snapshots(city_events, round_rows) if snapshot_complete else
                             not recorded and not (folder / "rounds.tsv").is_file()))
@@ -477,7 +485,7 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None, *,
         window = played_rounds[-50:]
         win_transfers = sum(window[0] <= r <= window[-1] for r in global_city_rounds)
     if _ledger_coverage is not None:
-        _ledger_coverage.update(timing=timing_complete, rounds=final_snap_complete, tm=theater_complete,
+        _ledger_coverage.update(timing=timing_complete, rounds=final_snap_complete, snapshot=snapshot_complete, tm=theater_complete,
                                 cities=cities_complete and (snapshot_complete or not horizon_rounds),
                                 commands=bool(tactical_sample and max_cmd_round >= max(horizon_rounds, default=0)
                                               and (not settlement_tape or complete_commands)),
@@ -800,10 +808,13 @@ def experience_metrics(folder: Union[Path, str], seat: Optional[int] = None, *,
     )
 
     # Dim 8 — Historical Immersion / Emergent Narrative
+    expected_next_uid = fid_em["final_next_unit_identity"] or (
+        (fid_em["init_next_unit_identity"] + sum(int(r["units_created"]) for r in round_rows))
+        if (fid_em.get("init_next_unit_identity") is not None and snapshot_complete) else None)
     narrative = _compute_narrative_metrics(
         folder, city_events, rounds_by_seat_round, has_cities_tsv=cities_complete, has_rounds_tsv=snapshot_complete,
         recorded=recorded, horizon=max(horizon_rounds, default=0), theater=theater_rows if theater_complete else (),
-        coverage=_ledger_coverage, next_unit_identity=fid_em["final_next_unit_identity"],
+        coverage=_ledger_coverage, next_unit_identity=expected_next_uid, save_counts=fid_em.get("final_narrative_counts"),
     )
 
     plan_p95 = [int(r["planning_p95_us"]) for r in timing_rows]
