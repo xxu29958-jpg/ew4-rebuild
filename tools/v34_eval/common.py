@@ -572,6 +572,25 @@ def _folder_campaign_identity_eval(we, folder: Path, requested_seat: Optional[in
     return out_id
 
 
+def _exp_values_equal(va: Any, vb: Any, tol_f: float) -> bool:
+    if isinstance(va, bool) or isinstance(vb, bool):
+        return type(va) is type(vb) and va == vb
+    if isinstance(va, (int, float)) and isinstance(vb, (int, float)):
+        fa, fb = _strict_float(va), _strict_float(vb)
+        if fa is None or fb is None:
+            return False
+        return abs(fa - fb) <= tol_f
+    if isinstance(va, dict) and isinstance(vb, dict):
+        if set(va.keys()) != set(vb.keys()):
+            return False
+        return all(_exp_values_equal(va[sk], vb[sk], tol_f) for sk in va)
+    if isinstance(va, list) and isinstance(vb, list):
+        if len(va) != len(vb):
+            return False
+        return all(_exp_values_equal(xa, xb, tol_f) for xa, xb in zip(va, vb))
+    return va == vb
+
+
 def _attach_ledger_flags(m: Dict[str, Any], d: Path) -> Dict[str, Any]:
     m["_dir_name"] = d.name
     m["_dir_path"] = str(d)

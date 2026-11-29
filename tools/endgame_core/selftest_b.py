@@ -22,6 +22,30 @@ from .observatory_and_synth import _make_synthetic_case
 from .selftest_a import run_selftest_part_a
 
 
+def _check_comparison_and_command_prefixes(root: Path) -> None:
+    game = _make_synthetic_case(root / "comparison-prefix", n_rounds=3)
+    complete = experience_metrics(game)
+    frames = game / "rounds.tsv"
+    rows = frames.read_bytes().splitlines(keepends=True)
+    for missing in (1, 2):
+        frames.write_bytes(b"".join(rows[:-missing]))
+        current = experience_metrics(game)
+        assert current["swing_volatility"] is None and current["surge_territorial_coupling"] is None
+        assert current["human_apt_p95"] == complete["human_apt_p95"]
+    frames.write_bytes(b"".join(rows))
+    turns = game / "country-turns.tsv"
+    header = b"round\tcountry\tfirst_step\tnext_step\n"
+    end = next(r["step"] for r in records(game / "commands.tsv") if r["kind"] == "end")
+    for prefix in (header, header + f"1\t0\t0\t{end}\n".encode()):
+        turns.write_bytes(prefix)
+        current = experience_metrics(game)
+        for field in ("human_apt_p95", "high_leverage_decision_ratio", "tactical_entropy", "swing_volatility"):
+            assert current[field] is not None and current[field] == complete[field], field
+    turns.write_bytes(header + b"1\t1\t0\t10\n")
+    contradicted = experience_metrics(game)
+    assert contradicted["human_apt_p95"] is None and contradicted["tactical_entropy"] is None
+
+
 def _check_continuation_identity(root: Path) -> None:
     folders = []
     for donor in (1830, 1831):
@@ -72,6 +96,7 @@ def run_selftest_part_b(
     br_snowball: Dict[str, Any],
     br_offset: Dict[str, Any],
 ) -> None:
+    _check_comparison_and_command_prefixes(root)
     _check_continuation_identity(root)
     # Wave 32 checks: declared skill-trace seed drop & cross-seat same-seed replayability cohort
     st_drop_whole = run_batch_metrics({

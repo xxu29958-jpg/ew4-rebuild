@@ -507,7 +507,6 @@ def eval_dim3_tension_drama(
             has_w_s = (
                 ld_v is not None
                 and summary.get("max_comeback_deficit") is not None
-                and summary.get("global_lead_changes_per_30r") is not None
             )
             summary.setdefault("n_runs", 1)
             summary.setdefault("mean_ludii_drama", ld_v if has_w_s else None)
@@ -525,7 +524,6 @@ def eval_dim3_tension_drama(
         all_have_winner_d3 = all_have_rounds_d3 and all(
             r.get("ludii_drama") is not None
             and r.get("max_comeback_deficit") is not None
-            and r.get("global_lead_changes_per_30r") is not None
             for r in run_metrics
         )
         if all_have_rounds_d3:
@@ -534,7 +532,8 @@ def eval_dim3_tension_drama(
                 comeback_frac: Optional[float] = round(sum(1 for d in dramas if d > 0.0) / len(dramas), 4)
                 drama_raw_runs: Optional[float] = _raw_mean_or_none(dramas)
                 max_drama_disp: Optional[float] = round(max(dramas), 4)
-                mean_glob_flips: Optional[float] = _mean_or_none([r.get("global_lead_changes_per_30r") for r in run_metrics])
+                flips = [r.get("global_lead_changes_per_30r") for r in run_metrics]
+                mean_glob_flips: Optional[float] = _mean_or_none(flips) if all(v is not None for v in flips) else None
                 mean_deficit: Optional[float] = _mean_or_none([r.get("max_comeback_deficit") for r in run_metrics])
             else:
                 comeback_frac = None
@@ -742,9 +741,11 @@ def eval_dim4_war_pacing(
         cl_st, cityless, cl_err = ("OK" if raw_from_runs[4] is not None else "MISSING"), raw_from_runs[4], ""
     else:
         ms_st, max_streak, ms_err = _parse_metric_num(summary, ("max_longest_rounds_without_city_loss", "longest_rounds_without_city_loss"), as_int=True, lo=0)
-        id_st, all_idle, id_err = _parse_metric_num(summary, ("mean_all_belligerent_idle_ratio", "all_belligerent_idle_ratio"), lo=0.0, hi=1.0)
-        ch_st, min_choke, ch_err = _parse_metric_num(summary, ("min_late_choke_ratio", "late_choke_ratio"), lo=0.0)
-        bt_st, bt_rate, bt_err = _parse_metric_num(summary, ("mean_decisive_breakthrough_rate", "decisive_breakthrough_rate"), lo=0.0, hi=1.0)
+        # A snapshot-derived denominator can be exported while these gates still require the timing ledger.
+        timing_evidence = summary if summary.get("_has_timing_tsv", True) else {}
+        id_st, all_idle, id_err = _parse_metric_num(timing_evidence, ("mean_all_belligerent_idle_ratio", "all_belligerent_idle_ratio"), lo=0.0, hi=1.0)
+        ch_st, min_choke, ch_err = _parse_metric_num(timing_evidence, ("min_late_choke_ratio", "late_choke_ratio"), lo=0.0)
+        bt_st, bt_rate, bt_err = _parse_metric_num(timing_evidence, ("mean_decisive_breakthrough_rate", "decisive_breakthrough_rate"), lo=0.0, hi=1.0)
         cl_st, cityless, cl_err = _parse_metric_num(summary, ("max_cityless_countries_count", "cityless_countries_count"), as_int=True, lo=0)
         is_unr_d4 = summary.get("precision_mode") == "float64_unrounded"
         if isinstance(summary.get("early_mid_late_transfer_rates"), dict) and ch_st == "OK" and min_choke is not None:

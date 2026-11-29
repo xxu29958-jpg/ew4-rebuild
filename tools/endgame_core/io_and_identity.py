@@ -150,32 +150,10 @@ def records(path: Union[Path, str]):
 
 
 def _last_focal_interval(turns: Path, seat: int, total: Optional[int], played: set[int], *, final_round: Optional[int] = None, turn_rows=None):
-    """Bind the last focal interval (zeroes for AI-only play) and the final country-turn round."""
-    if total is None and not played:
-        return None
-    end, last_round, last_country = 0, 0, -1
-    focal = (0, 0, 0)
-    covered_rounds = set()
-    for row in (records(turns) if turn_rows is None else turn_rows):
-        first, following = _safe_int(row.get("first_step"), -1), _safe_int(row.get("next_step"), -1)
-        rnd, country = _safe_int(row.get("round")), _safe_int(row.get("country"), -1)
-        if first != end or following <= first or rnd < 1 or not 0 <= country < 32:
-            return None
-        if last_round and not (rnd == last_round + 1 or (rnd == last_round and country > last_country)):
-            return None
-        end, last_round, last_country = following, rnd, country
-        covered_rounds.add(rnd)
-        if country == seat:
-            focal = (rnd, first, end)
-    if not end or not played.issubset(covered_rounds):
-        return None
-    if total is not None and end > total:
-        return None
-    if end != total:
-        bound = max(played, default=0) if final_round is None else final_round
-        if not played or last_round != bound or last_country < seat:
-            return None
-    return (*focal, last_round)
+    """Return the last proven focal interval, or None for incomplete and invalid ledgers."""
+    from .observatory_and_synth import _focal_interval_status
+    interval, _ = _focal_interval_status(turns, seat, total, played, final_round, turn_rows)
+    return interval
 
 
 def _percentile(values: Sequence[Union[int, float]], pct: int):
@@ -623,6 +601,8 @@ def _authoritative_folder_witnesses(folder: Path, requested_seat: Optional[int] 
         "save_domination": sv_any.get("domination") if sv_any else None,
         "save_content": sv_any.get("content_id") if sv_any else None,
         "init_round": init_sv.get("round") if init_sv else None,
+        "snapshot_seats": tuple(sv_any["countries"]) if sv_any else None,
+        "final_next_unit_identity": fin_sv["next_unit_identity"] if fin_sv else None,
         # The observation limit stops the native recorder at the next opening.
         "final_played_round": fin_sv["round"] - int(fin_sv["player_won"] is None) if fin_sv else None,
         "tm_seat": tm_seat, "cmd_seat": cmd_seat, "ledger_seat": ledger_seat,
@@ -690,7 +670,7 @@ def _folder_campaign_identity(folder: Path, requested_seat: Optional[int] = None
         conflict_reasons.append(f"Missing scenario witness in {folder}")
     hint_seed_fb, hint_seat_fb = _infer_folder_seed_and_seat(folder, wit)
     out_id.update(save_seed=wit["save_seed"], ledger_seat=wit["ledger_seat"], r1doc_sig=wit["r1doc_sig"], recorded_identity=wit["marked"])
-    out_id["final_played_round"] = wit["final_played_round"]
+    out_id.update((key, wit[key]) for key in ("final_played_round", "init_round", "snapshot_seats", "final_next_unit_identity"))
     out_id["native_recording"] = wit["marked"] or "advisor_seed" in headers
     if exp_scenario is not None and wit["save_scenario"] is not None and exp_scenario != wit["save_scenario"]:
         is_leg = (not has_adv_col and wit["save_ver"] == 26 and (wit["init_round"] or 0) > 1

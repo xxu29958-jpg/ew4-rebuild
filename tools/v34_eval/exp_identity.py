@@ -3,39 +3,41 @@ from __future__ import annotations
 
 from collections import Counter
 import csv
+import inspect
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .common import (
     _attach_ledger_flags, _case_int, _read_json_checked, _resolve_json_member_path,
-    _sanitize_str, _strict_float, _strict_int, _tsv_rows_fallback, _unrounded_we,
+    _exp_values_equal, _sanitize_str, _strict_float, _strict_int, _tsv_rows_fallback, _unrounded_we,
 )
 
 
-def _ledger_complete_on_disk(folder: Path, we=None, seat=None) -> Dict[str, bool]:
-    def _ends_nl(fp: Path) -> bool:
-        try:
-            raw = fp.read_bytes()
-        except OSError:
-            return False
-        return raw.endswith((b"\n", b"\r"))
+def _coverage_args(we, proof):
+    return {"_ledger_coverage": proof} if "_ledger_coverage" in inspect.signature(we.experience_metrics).parameters else {}
 
-    t_p, r_p, tm_p, ci_p, cm_p = (
-        folder / "timing.tsv", folder / "rounds.tsv", folder / "theater-metrics.tsv", folder / "cities.tsv", folder / "commands.tsv"
-    )
-    mr_p, hn_p, dp_p, ln_p = (
-        folder / "merit-ledger.tsv", folder / "honors.tsv", folder / "diplomacy-events.tsv", folder / "unit-lineage.tsv"
-    )
-    t_nl, r_nl, tm_nl, ci_nl = _ends_nl(t_p), _ends_nl(r_p), _ends_nl(tm_p), _ends_nl(ci_p)
-    mr_nl, hn_nl, dp_nl, ln_nl = _ends_nl(mr_p), _ends_nl(hn_p), _ends_nl(dp_p), _ends_nl(ln_p)
-    t_rows = _tsv_rows_fallback(t_p) if t_nl else []
-    r_rows = _tsv_rows_fallback(r_p) if r_nl else []
-    tm_rows = _tsv_rows_fallback(tm_p) if tm_nl else []
-    ci_rows = _tsv_rows_fallback(ci_p) if ci_nl else []
-    mr_rows = _tsv_rows_fallback(mr_p) if mr_nl else []
-    hn_rows = _tsv_rows_fallback(hn_p) if hn_nl else []
-    dp_rows = _tsv_rows_fallback(dp_p) if dp_nl else []
-    ln_rows = _tsv_rows_fallback(ln_p) if ln_nl else []
+
+def _ledger_complete_on_disk(folder: Path, we=None, seat=None) -> Dict[str, bool]:
+    """Use the paired producer's coverage, with a reader for earlier standalone producers."""
+    proof: Dict[str, bool] = {}
+    if we is not None and (options := _coverage_args(we, proof)):
+        we.experience_metrics(folder, seat=seat, **options)
+        return proof
+    def closed_rows(name):
+        path = folder / name
+        try:
+            with path.open("rb") as fh:
+                fh.seek(-1, 2)
+                if fh.read(1) in (b"\n", b"\r"):
+                    return True, _tsv_rows_fallback(path)
+        except OSError:
+            pass
+        return False, []
+
+    (_, t_rows), (_, r_rows), (_, tm_rows), (ci_nl, ci_rows) = map(
+        closed_rows, ("timing.tsv", "rounds.tsv", "theater-metrics.tsv", "cities.tsv"))
+    (_, mr_rows), (_, hn_rows), (_, dp_rows), (_, ln_rows) = map(
+        closed_rows, ("merit-ledger.tsv", "honors.tsv", "diplomacy-events.tsv", "unit-lineage.tsv"))
 
     max_t = max((_case_int(x.get("round")) or 0 for x in t_rows), default=0)
     r_rnds = sorted({_case_int(x.get("round")) for x in r_rows if _case_int(x.get("round")) is not None})
@@ -45,6 +47,7 @@ def _ledger_complete_on_disk(folder: Path, we=None, seat=None) -> Dict[str, bool
     max_r_played = r_rnds[-2] if len(r_rnds) >= 2 else (r_rnds[0] if r_rnds else 0)
 
     # The row reader discards a torn physical line. Its presence does not move any cursor.
+    cm_p = folder / "commands.tsv"
     cmd_rows = _tsv_rows_fallback(cm_p) if cm_p.is_file() else []
     max_cm = max((_case_int(row.get("round")) or 0 for row in cmd_rows), default=0)
     last_step = _case_int(cmd_rows[-1].get("step")) if cmd_rows else None
@@ -59,7 +62,6 @@ def _ledger_complete_on_disk(folder: Path, we=None, seat=None) -> Dict[str, bool
     snap_fn = em_globs.get("_has_complete_terminal_country_snapshot") if isinstance(em_globs, dict) else None
     r_ok = bool(snap_fn(folder)) if callable(snap_fn) else (r_snap_ok and (r_rnds[-1] >= disk_max))
     t_ok = bool(t_rows) and (max_t >= disk_max)
-    # The producer separately requires a terminator to publish native global metrics.
     cm_ok = bool(cmd_rows) and max_cm >= disk_max
 
     tm_ok = False
@@ -83,7 +85,7 @@ def _ledger_complete_on_disk(folder: Path, we=None, seat=None) -> Dict[str, bool
         mcir = max((_case_int(x.get("round")) or 0 for x in ci_rows), default=0)
         ci_ok = len(ci_rows) >= sl and (sl == 0 or mcir >= mlr - 1)
     else:
-        ci_ok = ci_nl and (bool(ci_rows) or disk_max == 0)
+        ci_ok = ci_nl and disk_max == 0
 
     max_mr = max((_case_int(x.get("round")) or 0 for x in mr_rows), default=0)
     max_dp = max((_case_int(x.get("round")) or 0 for x in dp_rows), default=0)
@@ -101,10 +103,10 @@ def _ledger_complete_on_disk(folder: Path, we=None, seat=None) -> Dict[str, bool
         "before_focal_end": before_focal_end,
         "tm": tm_ok,
         "cities": ci_ok,
-        "merit": mr_nl and bool(mr_rows) and (max_mr >= disk_max),
-        "honors": hn_nl and bool(hn_rows) and (not tm_ok or len(hn_rows) >= tm_tot_hn),
-        "dip": dp_nl and bool(dp_rows) and (max_dp >= disk_max),
-        "lineage": ln_nl and bool(ln_rows) and (not r_ok or r_unit_seats.issubset(ln_seats)),
+        "merit": bool(mr_rows) and max_mr >= disk_max,
+        "honors": bool(hn_rows) and (not tm_ok or len(hn_rows) >= tm_tot_hn),
+        "dip": bool(dp_rows) and max_dp >= disk_max,
+        "lineage": bool(ln_rows) and (not r_ok or r_unit_seats.issubset(ln_seats)),
     }
 
 
@@ -170,9 +172,11 @@ def _reconcile_experience_metrics_obj(
         has_all_sources = all((has_exp_em, has_r_em, has_t_em, has_ci_em, has_cm_em, has_tm_em))
         if not has_all_sources and not is_unr_em:
             return None, f"{label}: legacy rounded experience_metrics export lacks float64_unrounded precision"
+        comp_disk: Dict[str, bool] = {}
+        proof_args = _coverage_args(we, comp_disk)
         try:
             with _unrounded_we(we):
-                recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat)), obs_p)
+                recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat, **proof_args)), obs_p)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             em_globs = getattr(we.experience_metrics, "__globals__", None)
             if "Incomplete final country snapshot" in str(exc) and isinstance(em_globs, dict) and "_verified_endgame_player_won" in em_globs:
@@ -180,7 +184,7 @@ def _reconcile_experience_metrics_obj(
                 try:
                     em_globs["_verified_endgame_player_won"] = lambda *_a, **_kw: None
                     with _unrounded_we(we):
-                        recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat)), obs_p)
+                        recomp = _attach_ledger_flags(dict(we.experience_metrics(obs_p, seat=em_seat, **proof_args)), obs_p)
                     for wk in ("player_won", "eventual_winner_seat", "global_lead_changes_per_30r", "ludii_drama", "max_comeback_deficit"):
                         recomp[wk] = None
                 except (OSError, ValueError, KeyError, TypeError) as exc2:
@@ -242,7 +246,18 @@ def _reconcile_experience_metrics_obj(
             for ck in c_keys:
                 recomp[ck] = None
 
-        comp_disk = _ledger_complete_on_disk(obs_p, we, recomp.get("seat"))
+        if not proof_args:
+            comp_disk = _ledger_complete_on_disk(obs_p, we, recomp.get("seat"))
+        source = obj.get("delegation_source")
+        missing_theater = source == "theater_metrics" and not has_tm_em
+        # Pre-Wave 40 exports used commands when no focal theater row had arrived.
+        legacy_command_source = (
+            source == "commands_fallback" and recomp.get("delegation_source") == "theater_metrics"
+            and not comp_disk["tm"] and recomp.get("opening_doctrine") is None
+        )
+        if missing_theater or legacy_command_source:
+            recomp.update(delegation_source=source, delegation_offload_ratio=None)
+        comp_disk["rounds"] &= recomp.get("swing_volatility") is not None
         comp_disk["commands"] &= recomp.get("tactical_schema") is not None
         submitted_rounds = _strict_int(obj.get("played_rounds"))
         if (has_exp_em and comp_disk["timing"] and not comp_disk["rounds"] and not comp_disk["commands"]
@@ -279,9 +294,11 @@ def _reconcile_experience_metrics_obj(
                 return None, err_t
             eff_t_em = False
             recomp["_has_timing_tsv"] = False
-            _clr((*t_pure, "city_transfers_window", "early_mid_late_transfer_rates", "late_choke_ratio", "decisive_breakthrough_rate", "lead_changes_per_30r", "global_lead_changes_per_30r", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "human_apt_median", "human_apt_p95", "directive_rounds", "reserve_assignment_rounds", "support_grant_rounds"))
-            if obj.get("delegation_source") == "theater_metrics" or recomp.get("delegation_source") == "theater_metrics":
-                recomp["delegation_offload_ratio"] = None
+            _clr((*t_pure, "city_transfers_window", "early_mid_late_transfer_rates", "late_choke_ratio", "decisive_breakthrough_rate", "lead_changes_per_30r", "global_lead_changes_per_30r", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio", "human_apt_median", "human_apt_p95"))
+            if not (proof_args and comp_disk["rounds"] and comp_disk["tm"] and not comp_disk["timing"]):
+                _clr(("directive_rounds", "reserve_assignment_rounds", "support_grant_rounds"))
+                if obj.get("delegation_source") == "theater_metrics" or recomp.get("delegation_source") == "theater_metrics":
+                    recomp["delegation_offload_ratio"] = None
 
         r_pure = ("initial_cities", "final_cities", "seat_city_gains", "seat_city_losses", "seat_units_created", "seat_units_removed", "final_gold", "final_industry", "final_food", "longest_rounds_without_city_loss", "cityless_countries_count", "swing_volatility", "surge_territorial_coupling")
         if has_r_em and _allow_prefix("rounds") and not all(_val_matches_recomp(k) for k in r_pure):
@@ -307,7 +324,8 @@ def _reconcile_experience_metrics_obj(
         cm_pure = ("tactical_schema", "tactical_entropy", "dead_tactic_rate", "tactical_class_counts", "tactical_appropriateness", "seat_tactical_entropy", "seat_dead_tactic_rate")
         # A historical tactical sample can precede the last recorded human turn. Compare
         # its committed counts to the frozen superset, then publish the readable sample.
-        archived_sample = (comp_disk["before_focal_end"] and recomp.get("tactical_schema") is not None
+        archived_sample = (comp_disk["before_focal_end"] and comp_disk.get("archived_tactical_sample", True)
+                           and recomp.get("tactical_schema") is not None
                            and recomp.get("high_leverage_decision_ratio") is None
                            and _is_strict_tactical_counts_subset(recomp.get("tactical_class_counts"), obj.get("tactical_class_counts")))
         if has_cm_em and (_allow_prefix("commands") or archived_sample) and not all(_val_matches_recomp(k) for k in cm_pure):
@@ -322,7 +340,7 @@ def _reconcile_experience_metrics_obj(
             if not archived_sample:
                 _clr(cm_pure)
             _clr(("first_seat_contact_round", "first_effective_contact_round", "idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio"))
-            if focal_only:
+            if focal_only or comp_disk.get("focal_commands"):
                 recomp["_has_focal_commands"] = True
             else:
                 _clr(workload)
@@ -425,7 +443,7 @@ def _reconcile_experience_metrics_obj(
             if key_name == "first_effective_contact_round":
                 return eff_r_em and eff_cm_em and eff_ci_em
             if key_name in ("idle_non_prep_rounds", "idle_non_prep_ratio", "all_belligerent_idle_ratio"):
-                return eff_r_em and eff_cm_em and eff_t_em
+                return eff_r_em and eff_cm_em and eff_t_em and recomp.get(key_name) is not None
             if key_name in ("opening_doctrine", "honors_count", "diplomatic_event_count"):
                 return eff_tm_em
             if key_name in ("directive_rounds", "reserve_assignment_rounds", "support_grant_rounds"):
@@ -521,25 +539,6 @@ def _read_optional_dim_dict(
     return _reconcile_experience_metrics_obj(
         obj, label, we, default_seat=default_seat, json_path=path, research_root=research_root
     )
-
-
-def _exp_values_equal(va: Any, vb: Any, tol_f: float) -> bool:
-    if isinstance(va, bool) or isinstance(vb, bool):
-        return type(va) is type(vb) and va == vb
-    if isinstance(va, (int, float)) and isinstance(vb, (int, float)):
-        fa, fb = _strict_float(va), _strict_float(vb)
-        if fa is None or fb is None:
-            return False
-        return abs(fa - fb) <= tol_f
-    if isinstance(va, dict) and isinstance(vb, dict):
-        if set(va.keys()) != set(vb.keys()):
-            return False
-        return all(_exp_values_equal(va[sk], vb[sk], tol_f) for sk in va)
-    if isinstance(va, list) and isinstance(vb, list):
-        if len(va) != len(vb):
-            return False
-        return all(_exp_values_equal(xa, xb, tol_f) for xa, xb in zip(va, vb))
-    return va == vb
 
 
 def _build_eff_exp_payload(raw: Dict[str, Any], rec: Dict[str, Any]) -> Dict[str, Any]:
@@ -873,8 +872,17 @@ def _compare_exp_payload_identity(
             if timing_both and not timing_equal and rels.count("PREFIX") >= 2:
                 if _dir_ok(*((eff_a, eff_b, cc_a, cc_b, pm_a, pm_b) if int(pr_a) < int(pr_b) else (eff_b, eff_a, cc_b, cc_a, pm_b, pm_a))):  # type: ignore[arg-type]
                     return "AMBIGUOUS"
-            elif not timing_both and sum(1 for r in rels if r != "ABSENT") >= 4 and rels.count("PREFIX") >= 3:
+            elif not timing_both and (
+                (cmd_rel == rnd_rel == "PREFIX" and (pr_a is None) != (pr_b is None))
+                or (sum(1 for r in rels if r != "ABSENT") >= 4 and rels.count("PREFIX") >= 3)
+            ):
                 if _dir_ok(eff_a, eff_b, cc_a, cc_b, pm_a, pm_b) or _dir_ok(eff_b, eff_a, cc_b, cc_a, pm_b, pm_a):
+                    # Terminal theater counters can identify a copy even when its timing denominator is missing.
+                    same_doctrine = eff_a.get("opening_doctrine") and eff_a["opening_doctrine"] == eff_b.get("opening_doctrine")
+                    if cmd_rel == rnd_rel == "PREFIX" and tm_rel == "ABSENT" and same_doctrine:
+                        census = ("honors_count", "diplomatic_event_count")
+                        if all(0 < (_strict_int(eff_a.get(k)) or 0) == _strict_int(eff_b.get(k)) for k in census):
+                            return "DUPLICATE"
                     return "AMBIGUOUS"
         return "DISTINCT"
     return "AMBIGUOUS"

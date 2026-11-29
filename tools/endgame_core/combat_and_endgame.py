@@ -268,6 +268,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
                 o += 4 + 14 * nsp
             countries[cid] = (money, ind, food, n_terr, cities, ports, kills, unit_cnt.get(cid, 0), unit_str.get(cid, 0), t_units, t_str)
 
+        next_unit_identity, = u_from("<Q", b, o)
         o += 8 + (4 if ver >= 10 else 0)
         if ver >= 12:
             ndep, = u_from("<I", b, o)
@@ -378,7 +379,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         if o != end:
             return None
         w_scen = ("world1805-theater.btl" if (player_sec >= 0 or city_ind) else "world1805-v3.btl") if ncc > 0 else None
-        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "player_won": pw_val, "human_seat": (human_seats[0] if len(human_seats) == 1 else None), "world_scenario": w_scen, "content_id": content_id, "domination": int(_vmode != 0), "battle_rng": br_s, "strategy_rng": sr_s}
+        return {"ver": ver, "round": b_round, "countries": countries, "tot_units": tot_units, "tot_str": tot_str, "next_unit_identity": next_unit_identity, "player_won": pw_val, "human_seat": (human_seats[0] if len(human_seats) == 1 else None), "world_scenario": w_scen, "content_id": content_id, "domination": int(_vmode != 0), "battle_rng": br_s, "strategy_rng": sr_s}
     except (struct.error, IndexError):
         return None
 
@@ -501,7 +502,7 @@ def _has_complete_terminal_country_snapshot(
     timing_p = folder / "timing.tsv"
     if timing_p.is_file():
         t_rnds = list(played_rounds) if played_rounds is not None else [int(r["round"]) for r in records(timing_p)]
-        if not t_rnds or n_snaps < len(t_rnds) + 1 or final_snap_round < max(t_rnds):
+        if t_rnds and (n_snaps < len(t_rnds) + 1 or final_snap_round < max(t_rnds)):
             return False
 
     commands_p = folder / "commands.tsv"
@@ -550,11 +551,15 @@ def _has_complete_terminal_country_snapshot(
     ct_list: List[Dict[str, str]] = []
     max_ct_next = 0
     if ct_p.is_file():
-        if not _file_ends_with_newline(ct_p):
-            return False
+        from .observatory_and_synth import _focal_interval_status
         ct_list = list(records(ct_p))
-        max_ct_r = max((int(r["round"]) for r in ct_list), default=0)
-        max_ct_next = max((_safe_int(r.get("next_step"), 0) for r in ct_list), default=0)
+        # Older timing-only ledgers can split a country's duration into adjacent intervals.
+        split_turns = bool(ct_list) and "focal_seat" not in ct_list[0]
+        _, corrupt = _focal_interval_status(ct_p, first_seat, None, set(), None, ct_list, allow_split=split_turns)
+        if corrupt:
+            return False
+        max_ct_r = int(ct_list[-1]["round"]) if ct_list else 0
+        max_ct_next = int(ct_list[-1]["next_step"]) if ct_list else 0
         if max_ct_r > 0 and not (
             final_snap_round > max_ct_r or (final_snap_round == max_ct_r and cnt_at_final >= 2)
         ):
@@ -562,9 +567,8 @@ def _has_complete_terminal_country_snapshot(
 
     has_bound_steps = False
     steps_p = folder / "steps.txt"
-    if steps_p.is_file():
-        if not _file_ends_with_newline(steps_p):
-            return False
+    unclosed_steps = steps_p.is_file() and not _file_ends_with_newline(steps_p)
+    if steps_p.is_file() and not unclosed_steps:
         try:
             rec_steps = int(steps_p.read_text(encoding="utf-8-sig").strip())
         except (OSError, ValueError):
@@ -577,12 +581,12 @@ def _has_complete_terminal_country_snapshot(
             max_ci_step = max((_safe_int(r.get("step"), 0) for r in c_list), default=0)
             if rec_steps < max_ci_step:
                 return False
-        if ct_p.is_file() and ((rec_steps > 0 and not ct_list) or max_ct_next != rec_steps):
+        if max_ct_next > rec_steps:
             return False
-        if rec_steps == 0 or (ct_p.is_file() and max_ct_next == rec_steps):
-            has_bound_steps = True
+        has_bound_steps = rec_steps == 0 or (bool(ct_list) and max_ct_next == rec_steps and _file_ends_with_newline(ct_p))
 
     has_bound_final_save = False
+    matched_checkpoint = False
     final_save_p = folder / "final.ew4save"
     if final_save_p.is_file():
         try:
@@ -597,9 +601,8 @@ def _has_complete_terminal_country_snapshot(
             saved = _decode_ew4save_summary(final_save_p)
             if saved is None or not _snapshot_matches_save(last_rows_by_seat, final_snap_round, saved):
                 return False
-            has_bound_final_save = True
-        else:
-            has_bound_final_save = True
+            matched_checkpoint = True
+        has_bound_final_save = True
 
     has_obs_limit_reached = False
     exp_p = folder / "experiment.tsv"
@@ -607,8 +610,13 @@ def _has_complete_terminal_country_snapshot(
         exp_r = list(records(exp_p))
         if exp_r and str(exp_r[0].get("observation_rounds", "")).strip():
             obs_lim = _safe_int(exp_r[0].get("observation_rounds"), 0)
-            if obs_lim > 0 and final_snap_round >= obs_lim + 1:
-                has_obs_limit_reached = True
+            has_obs_limit_reached = (obs_lim > 0 and final_snap_round >= obs_lim + 1
+                                     and n_snaps >= obs_lim - first_seat_rounds[0] + 2)
+    if unclosed_steps:
+        # Marked native snapshots can exhaust the declared observation limit on their own.
+        # Older resumed segments and opaque saves still need their own duration.
+        marked = "focal_seat" in r_list[0]
+        return (matched_checkpoint and (first_seat_rounds[0] == 1 or marked)) or (marked and has_obs_limit_reached)
     has_game_over = (
         cnt_at_final >= 2
         or sum(1 for dv in last_defeated_by_seat.values() if dv == 0) <= 1

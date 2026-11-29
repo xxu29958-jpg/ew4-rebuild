@@ -1,4 +1,4 @@
-"""Multi-seed telemetry observatory diff and synthetic test campaign builder."""
+"""Observation ledger checks, multi-seed observatory and synthetic campaign builder."""
 from __future__ import annotations
 
 import csv
@@ -7,8 +7,153 @@ import statistics
 from typing import Any, Dict, Optional, Sequence, Tuple, Union
 
 from .cohorts_skill_replay import compute_replayability_metrics
-from .experience import experience_metrics
 from .io_and_identity import TACTICAL_CLASSES, round
+
+
+def _focal_interval_status(turns, seat, total, played, final_round, turn_rows, command_bounds=None, *, allow_split=False):
+    """Return (interval, corrupt). A valid prefix may end before the focal turn."""
+    from .io_and_identity import records, _tsv_fieldnames
+
+    end, last_round, last_country = 0, 0, -1
+    focal = (0, 0, 0)
+    covered_rounds = set()
+    intervals = {}
+    for row in records(turns) if turn_rows is None else turn_rows:
+        try:
+            rnd, country, first, following = (int(row[k]) for k in ("round", "country", "first_step", "next_step"))
+        except (KeyError, TypeError, ValueError):
+            return None, True
+        if first != end or following <= first or rnd < 1 or not 0 <= country < 32:
+            return None, True
+        split = allow_split and rnd == last_round and country == last_country
+        if last_round and not (rnd == last_round + 1 or (rnd == last_round and country > last_country) or split):
+            return None, True
+        if split:
+            first = intervals[rnd, country][0]
+        intervals[rnd, country] = (first, following)
+        end, last_round, last_country = following, rnd, country
+        covered_rounds.add(rnd)
+        if country == seat:
+            focal = (rnd, first, end)
+    if not intervals:
+        header = _tsv_fieldnames(turns)
+        required = {"round", "country", "first_step", "next_step"}
+        return None, bool(header and (not required.issubset(header) or len(header) != len(set(header))))
+    if total is not None and end > total:
+        return None, True
+    # The recorder increments the step after opening a turn, and closes it after the last command.
+    for key, (first_cmd, last_cmd) in (command_bounds or {}).items():
+        if key in intervals:
+            start, stop = intervals[key]
+            if first_cmd <= start or last_cmd > stop:
+                return None, True
+        elif key <= (last_round, last_country) or first_cmd <= end:
+            return None, True
+    if not played.issubset(covered_rounds) or (not played and total is None):
+        return None, False
+    bound = max(played, default=0) if final_round is None else final_round
+    if end != total and (not played or last_round != bound or last_country < seat):
+        return None, False
+    return (*focal, last_round), False
+
+
+def _complete_comparison_snapshots(folder, rows, identity, other_seats, played, final_round, round_limit, end):
+    """Verify one complete roster per opening and one closing roster, including same-round victories."""
+    if not rows:
+        return False
+    first = int(rows[0]["round"])
+    if identity["init_round"] is not None and first != identity["init_round"]:
+        return False
+    expected = identity["snapshot_seats"]
+    if expected is None:
+        if "focal_seat" in rows[0] and identity["scenario"] in ("world1805-v3.btl", "world1805-theater.btl"):
+            expected = set(range(32))
+        else:
+            expected = {int(row["seat"]) for row in rows} | other_seats
+    expected = set(expected)
+    width = len(expected)
+    if not width or len(rows) % width or len(rows) < 2 * width:
+        return False
+    block_rounds = []
+    for start in range(0, len(rows), width):
+        block = rows[start:start + width]
+        rnd = int(block[0]["round"])
+        if any(int(row["round"]) != rnd for row in block) or {int(row["seat"]) for row in block} != expected:
+            return False
+        block_rounds.append(rnd)
+    openings, closing = block_rounds[:-1], block_rounds[-1]
+    if openings != list(range(first, first + len(openings))) or closing not in (openings[-1], openings[-1] + 1):
+        return False
+    horizon = max(played, default=first)
+    if final_round is not None:
+        horizon = max(horizon, final_round)
+    elif end and closing != openings[-1] and round_limit > horizon:
+        from .combat_and_endgame import _file_ends_with_newline
+        steps = folder / "steps.txt"
+        if _file_ends_with_newline(steps) and steps.read_text("utf-8-sig").strip() == str(end):
+            horizon = round_limit
+    return (not played or min(played) >= first) and len(block_rounds) >= horizon - first + 2
+
+
+def _theater_coverage(rows, played, closing_round, roster):
+    """Check complete theater rosters across the observed horizon, including a repeated closing round."""
+    if not rows:
+        return False
+    first = int(rows[0]["round"])
+    seats = set(roster) if roster is not None else {int(r["seat"]) for r in rows if int(r["round"]) == first}
+    width = len(seats)
+    if not width or len(rows) % width:
+        return False
+    rounds = []
+    for start in range(0, len(rows), width):
+        block = rows[start:start + width]
+        rnd = int(block[0]["round"])
+        if {int(r["seat"]) for r in block} != seats or any(int(r["round"]) != rnd for r in block):
+            return False
+        rounds.append(rnd)
+    return (played.issubset(rounds) and (closing_round is None or rounds[-1] == closing_round)
+            and len(rounds) >= len(played) + int(closing_round is not None))
+
+
+def _cities_cover_snapshots(cities, snapshots):
+    # A capture from a neutral tile contributes a gain but no country loss.
+    gains = sum(int(row["city_gains"]) for row in snapshots)
+    losses = sum(int(row["city_losses"]) for row in snapshots)
+    last_loss = max((int(row["round"]) for row in snapshots if int(row["city_losses"])), default=0)
+    last_transfer = max((int(row["round"]) for row in cities), default=0)
+    return len(cities) >= max(gains, losses) and last_transfer >= last_loss - 1
+
+
+def _narrative_coverage(folder, ledgers, recorded, horizon, snapshots, theater, next_unit_identity):
+    """Verify event horizons, cumulative theater counts and the countries represented in lineage."""
+    from .combat_and_endgame import _file_ends_with_newline
+
+    merit, honors, diplomacy, lineage = ledgers
+    names = ("merit-ledger.tsv", "honors.tsv", "diplomacy-events.tsv", "unit-lineage.tsv")
+    closed = [_file_ends_with_newline(folder / name) for name in names]
+    if not recorded:
+        # Standalone historical event samples have no recorder-wide census.
+        return tuple(bool(rows) or end for rows, end in zip(ledgers, closed))
+    counters = {}
+    for row in theater:
+        counters[int(row["seat"])] = row
+
+    def events_complete(rows, column):
+        if counters and column in next(iter(counters.values())):
+            expected = sum(int(row[column]) for row in counters.values())
+            if column == "diplomatic_events":
+                return sum(1 + (row["actor_a"] != row["actor_b"]) for row in rows) == expected
+            return len(rows) == expected
+        return bool(rows) and max(int(row["round"]) for row in rows) >= horizon
+
+    unit_seats = {int(r["seat"]) for r in snapshots if int(r["units"]) > 0 or int(r["units_created"]) > 0}
+    lineage_seats = {int(r["country"]) for r in lineage}
+    # The recorder writes its identity-ordered map, so a closed row can still precede the tail.
+    lineage_at_end = not next_unit_identity or (lineage and int(lineage[-1]["unit_identity"]) == next_unit_identity - 1)
+    return (closed[0] and events_complete(merit, "merit_entries"),
+            closed[1] and (events_complete(honors, "honors_count") if counters else bool(honors)),
+            closed[2] and events_complete(diplomacy, "diplomatic_events"),
+            closed[3] and bool(lineage) and unit_seats.issubset(lineage_seats) and lineage_at_end)
 
 
 def _check_unterminated_identity_tails(
@@ -127,6 +272,7 @@ def compute_observatory_diff(
     seat: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Non-blocking Multi-Seed Gameplay Telemetry Observatory diff (distribution & phase-space comparison without pass/fail gates)."""
+    from .experience import experience_metrics
     base_runs = [experience_metrics(Path(d), seat=seat) for d in baseline_dirs]
     cand_runs = [experience_metrics(Path(d), seat=seat) for d in candidate_dirs]
 
