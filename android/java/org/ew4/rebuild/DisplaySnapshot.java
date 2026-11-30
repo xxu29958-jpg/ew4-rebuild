@@ -4,8 +4,8 @@ import org.json.*;
 
 /** Reassembles immutable display rows; C++ remains the only game-state authority. */
 final class DisplaySnapshot {
-    // VisualTile in native_game.cpp ends with V2.5/V3.0 dynamic battlefield fields (index 31..38, 38 = turns_isolated).
-    private static final int TILE_FIELDS = 39;
+    // VisualTile in native_game.cpp ends with dynamic battlefield + theater fields (index 31..39: 38 = turns_isolated, 39 = command_sector).
+    static final int TILE_FIELDS = 40;
     private long revision;
     private String session = "";
     private int width;

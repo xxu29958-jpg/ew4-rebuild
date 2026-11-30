@@ -1,3 +1,4 @@
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -50,6 +51,16 @@ class FinalContinuationTest(unittest.TestCase):
     def test_unfinished_ai_times_out_instead_of_passing(self, clock, sleep):
         with self.assertRaises(TimeoutError):
             self.runner([self.state()]).wait_victory()
+
+    def test_display_snapshot_tile_fields_matches_native_visual_tile(self):
+        repo = Path(__file__).resolve().parents[1]
+        cpp = (repo / "android/native_game.cpp").read_text(encoding="utf-8")
+        java = (repo / "android/java/org/ew4/rebuild/DisplaySnapshot.java").read_text(encoding="utf-8")
+        m_cpp = re.search(r"using\s+VisualTile\s*=\s*std::array<int,\s*(\d+)>", cpp)
+        m_java = re.search(r"static\s+final\s+int\s+TILE_FIELDS\s*=\s*(\d+)\s*;", java)
+        self.assertIsNotNone(m_cpp, "VisualTile stride definition missing in android/native_game.cpp")
+        self.assertIsNotNone(m_java, "TILE_FIELDS constant missing in DisplaySnapshot.java")
+        self.assertEqual(int(m_java.group(1)), int(m_cpp.group(1)))
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ class SceneDevice:
             if ("package:"+PACKAGE) not in self.adb("shell","pm","list","packages",PACKAGE).decode().splitlines():
                 return ""
             installed=self.adb("shell","pm","path",PACKAGE).decode().strip().removeprefix("package:")
-            return self.adb("shell","sha256sum",installed).decode().split()[0] if installed else ""
+            return self.adb("shell","sha256sum",installed,timeout=180).decode().split()[0] if installed else ""
         if current()!=expected:
             self.adb("install","-r",apk,timeout=120)
             if current()!=expected: raise RuntimeError("Installed package differs from the signed candidate")

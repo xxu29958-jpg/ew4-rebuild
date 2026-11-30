@@ -19,7 +19,7 @@ final class SnapshotChecks {
     }
     static JSONArray row(int id,int strength)throws Exception {
         JSONArray row = new JSONArray();
-        for (int i = 0; i < 26; i++) row.put(0);
+        for (int i = 0; i < DisplaySnapshot.TILE_FIELDS; i++) row.put(0);
         row.put(0, id);
         row.put(5, strength);
         row.put(25, id == 2 ? 1 : 0);
