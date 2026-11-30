@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rules/combat_inputs.hpp"
+#include <span>
 
 namespace ew4::rules {
 
@@ -18,6 +19,10 @@ bool attack_range_allows(const CombatSnapshot& position, const CombatDefinitions
 // are separate consumers; this query alone does not authorize an action.
 std::vector<std::int32_t> attack_targets(const CombatSnapshot& position,
                                          const CombatDefinitions& definitions, std::int32_t source);
+// Restrict the same query to the visible tiles of an existing planning decision.
+std::vector<std::int32_t> attack_targets(const CombatSnapshot& position,
+                                         const CombatDefinitions& definitions, std::int32_t source,
+                                         std::span<const std::uint8_t> visible);
 void refresh_country_attack_cache(CombatSnapshot& position, const CombatDefinitions& definitions,
                                    std::int32_t country);
 

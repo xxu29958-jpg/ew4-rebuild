@@ -1,0 +1,451 @@
+#include "rules/decision_observer.hpp"
+#include "rules/ai_oep_internal.hpp"
+#include "rules/ai_allegiance.hpp"
+#include "rules/ai_garrison.hpp"
+#include "rules/ai_influence.hpp"
+#include "rules/attack_action.hpp"
+#include "rules/attack_targets.hpp"
+#include "rules/city_simulation.hpp"
+#include "rules/commander_synergy.hpp"
+#include "rules/damage_formula.hpp"
+#include "rules/fortification_mechanics.hpp"
+#include "rules/movement.hpp"
+#include "rules/theater_joint_tree.hpp"
+#include "rules/unit_turn.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <utility>
+#include <vector>
+
+namespace ew4::rules {
+using namespace oep_detail;
+
+std::optional<AiPlan> plan_oep_tactical_action(
+    const CombatSnapshot& position,
+    const CombatDefinitions& definitions,
+    const BattleRulesContext& battle,
+    int country,
+    AiSearchBounds bounds,
+    const AiUnitRequest& lead_request,
+    const FrontOrder* order,
+    std::span<const std::uint8_t> visible,
+    const TheaterBeliefState* belief,
+    OepClusterDiagnostics* diagnostics,
+    const OepClusterConfig& config) {
+    if (diagnostics) *diagnostics = OepClusterDiagnostics{};
+    if (definitions.ai_ablation.oep_tactics_disabled(country)) return std::nullopt;
+    if (!position.countries.contains(country)) return std::nullopt;
+    if (!commands_unit(position, country, lead_request.source)) return std::nullopt;
+
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty()) {
+        local_vis = compute_theater_visibility(position, definitions, country);
+        vis = local_vis;
+    }
+
+    if (!vis.empty() && vis.size() != position.tiles.size()) return std::nullopt;
+    const bool asym_disabled = definitions.ai_ablation.asymmetric_abstraction_disabled(country);
+    const bool flex_disabled = definitions.ai_ablation.flexible_horizon_disabled(country);
+
+    // Single tactical board scan reused by both A3N tiering and cluster extraction!
+    const auto scan = scan_board_tactically(position, definitions, country, bounds, vis, belief);
+    const auto tiers = classify_unit_tiers_with_scan(position, definitions, country, bounds, order, vis, scan);
+    int n_piv = 0, n_act = 0, n_rou = 0;
+    const UnitTierClassification* anchor_cls = nullptr;
+    for (const auto& t : tiers) {
+        if (t.tier == UnitAbstractionTier::pivotal) ++n_piv;
+        else if (t.tier == UnitAbstractionTier::active) ++n_act;
+        else ++n_rou;
+        if (t.tile == lead_request.source) anchor_cls = &t;
+    }
+    if (diagnostics) {
+        diagnostics->used_asymmetric_abstraction = !asym_disabled;
+        diagnostics->anchor_tile = lead_request.source;
+        diagnostics->pivotal_units = n_piv;
+        diagnostics->active_units = n_act;
+        diagnostics->routine_units = n_rou;
+    }
+    if (!anchor_cls) return std::nullopt;
+
+    // Immediate zero-overhead bypass for Routine units under A3N!
+    if (!asym_disabled && anchor_cls->tier == UnitAbstractionTier::routine) {
+        if (decision_observer) decision_observer->routine_bypass();
+        if (diagnostics) diagnostics->bypassed_as_routine = true;
+        return std::nullopt;
+    }
+
+    // Active units only run OEP when coupled to a Pivotal peer or directly engaging a cluster threat.
+    if (!asym_disabled && anchor_cls->tier == UnitAbstractionTier::active) {
+        bool coupled_to_pivotal = false;
+        for (const auto& t : tiers) {
+            if (t.tier == UnitAbstractionTier::pivotal &&
+                position.grid.distance(anchor_cls->tile, t.tile) <= 4) {
+                coupled_to_pivotal = true;
+                break;
+            }
+        }
+        if (!coupled_to_pivotal) return std::nullopt;
+    }
+
+    // Build L1-resident stack-allocated ClusterContext.
+    ClusterContext ctx{};
+    if (!build_cluster_context(position, definitions, country, bounds, order, vis, scan, tiers,
+                               lead_request.source, asym_disabled, config, ctx)) {
+        return std::nullopt;
+    }
+
+    const int n_units = ctx.initial_state.friendly_count;
+    bool has_any_non_wait = false;
+    bool amph_cluster = false;
+    for (int f = 0; f < n_units; ++f) {
+        if (ctx.action_counts[static_cast<std::size_t>(f)] > 1) has_any_non_wait = true;
+        if (ctx.friendly_amphibious[static_cast<std::size_t>(f)]) amph_cluster = true;
+    }
+    if (!has_any_non_wait) return std::nullopt;
+
+    if (definitions.ai_ablation.operator_trial.wavefront(country) && !definitions.ai_ablation.operator_trial.zero_wavefront_weight)
+        build_root_potential(ctx, position, definitions, battle.round, order, vis, belief);
+    if (definitions.ai_ablation.operator_trial.surge(country))
+        prepare_surge_seed(ctx, position, definitions, battle.round, order, vis, config);
+    const std::uint64_t seed = compute_oep_seed(ctx, battle.round);
+    SplitMix64 rng{seed};
+
+    if (diagnostics) {
+        diagnostics->ran_oep = true;
+        diagnostics->amphibious_cluster = amph_cluster;
+        diagnostics->cluster_friendly_count = ctx.initial_state.friendly_count;
+        diagnostics->cluster_enemy_count = ctx.initial_state.enemy_count;
+        diagnostics->cluster_tile_count = ctx.initial_state.tile_count;
+        diagnostics->seed_hash = seed;
+    }
+
+    // -------------------------------------------------------------------------
+    // Paper #4: Cluster-Scoped Online Evolutionary Planning (P = 12, G = 5, E = 4)
+    // -------------------------------------------------------------------------
+    const int pop_size = std::clamp(config.population_size, 4, 24);
+    const int gens = std::clamp(config.generations, 1, 12);
+    const int elites = std::clamp(config.elite_count, 1, pop_size / 2);
+    const int parent_pool = std::max(2, pop_size / 2); // 50% tournament survival
+
+    std::array<OepGenome, 24> pop{};
+    std::array<OepGenome, 24> next_pop{};
+    LocalClusterState scratch_s1{};
+    std::optional<OepGenome> selected_fixture_seed;
+
+    auto eval_ply1 = [&](OepGenome& g) {
+        const auto m = simulate_ply1_genome(ctx, g, scratch_s1);
+        g.ply1_score = m.score;
+        g.ply2_delta = 0;
+        g.ply3_gain = 0;
+        g.total_score = m.score;
+        g.rank_key = m.score;
+        if (ctx.root_potential.weight_sum)
+            rank_wavefront_leaf(ctx.root_potential, g, leaf_endpoints(ctx.root_potential, scratch_s1, 1));
+        g.has_ply2 = false;
+        g.has_ply3 = false;
+        if (diagnostics) ++diagnostics->total_ply1_evals;
+    };
+
+    // Seeded doctrinal initial population (pop[0..5] doctrinal, pop[6..P-1] diverse).
+    pop[0] = make_baseline_greedy_genome(ctx);
+    eval_ply1(pop[0]);
+    LocalClusterState baseline_s1 = scratch_s1;
+    // Evaluate baseline with flexible horizon too so baseline_score is on the exact same scale!
+    if (!flex_disabled) {
+        evaluate_flexible_horizon(ctx, pop[0], baseline_s1, true, diagnostics);
+    }
+    const int baseline_total_score = pop[0].total_score;
+    if (diagnostics) diagnostics->baseline_score = baseline_total_score;
+
+    for (int i = 1; i < pop_size; ++i) {
+        if (i <= 5) {
+            pop[static_cast<std::size_t>(i)] = make_doctrinal_genome(ctx, i, rng);
+        } else if (i == 6) {
+            // Explicit wait-all / defensive hold genome (ensures safe waiting is always in the pool for Paper #5!).
+            OepGenome hold{};
+            for (int u = 0; u < n_units; ++u) {
+                hold.order[static_cast<std::size_t>(u)] = static_cast<std::int8_t>(u);
+                hold.action_idx[static_cast<std::size_t>(u)] = 0;
+                hold.blitz_idx[static_cast<std::size_t>(u)] = 0;
+            }
+            hold.signature = compute_genome_signature(hold, n_units);
+            pop[static_cast<std::size_t>(i)] = hold;
+        } else if (i == 7) {
+            // Artillery/Navy-only fire + everyone else waits/screens (explicit 2-turn breach+hold seed for Paper #5!).
+            OepGenome siege_hold{};
+            for (int u = 0; u < n_units; ++u) {
+                siege_hold.order[static_cast<std::size_t>(u)] = static_cast<std::int8_t>(u);
+                const auto& su = ctx.initial_state.friendlies[static_cast<std::size_t>(u)];
+                if (su.category == ArmyCategory::artillery || su.category == ArmyCategory::navy) {
+                    int best_ranged = 0;
+                    int best_sc = -10;
+                    const int cnt = ctx.action_counts[static_cast<std::size_t>(u)];
+                    for (int a = 1; a < cnt; ++a) {
+                        const auto& ac = ctx.actions[static_cast<std::size_t>(u)][static_cast<std::size_t>(a)];
+                        if ((ac.kind == OepActionKind::attack_only || ac.kind == OepActionKind::move_attack) &&
+                            ac.prior_score > best_sc) {
+                            best_sc = ac.prior_score;
+                            best_ranged = a;
+                        }
+                    }
+                    siege_hold.action_idx[static_cast<std::size_t>(u)] = static_cast<std::int8_t>(best_ranged);
+                } else {
+                    siege_hold.action_idx[static_cast<std::size_t>(u)] = 0; // Hold / screen!
+                }
+                siege_hold.blitz_idx[static_cast<std::size_t>(u)] = 0;
+            }
+            siege_hold.signature = compute_genome_signature(siege_hold, n_units);
+            pop[static_cast<std::size_t>(i)] = siege_hold;
+        } else {
+            // Diverse permuted & action-sampled genomes.
+            OepGenome rnd{};
+            for (int u = 0; u < n_units; ++u) rnd.order[static_cast<std::size_t>(u)] = static_cast<std::int8_t>(u);
+            for (int u = n_units - 1; u > 0; --u) {
+                std::swap(rnd.order[static_cast<std::size_t>(u)],
+                          rnd.order[static_cast<std::size_t>(rng.next_int(u + 1))]);
+            }
+            for (int u = 0; u < n_units; ++u) {
+                const int cnt = ctx.action_counts[static_cast<std::size_t>(u)];
+                rnd.action_idx[static_cast<std::size_t>(u)] = static_cast<std::int8_t>(rng.next_int(cnt));
+                const int bcnt = ctx.blitz_counts[static_cast<std::size_t>(u)];
+                rnd.blitz_idx[static_cast<std::size_t>(u)] = static_cast<std::int8_t>(rng.next_int(bcnt));
+            }
+            repair_genome_choreography(ctx, rnd, rng);
+            rnd.signature = compute_genome_signature(rnd, n_units);
+            pop[static_cast<std::size_t>(i)] = rnd;
+        }
+        if (i == 8 && make_surge_seed(ctx, pop[8])) {
+            if (diagnostics) ++diagnostics->surge_seeds;
+            note_operator(country, "u_seed");
+        }
+        eval_ply1(pop[static_cast<std::size_t>(i)]);
+        if (i == 8 && ctx.surge.entry_action >= 0 && definitions.ai_ablation.operator_trial.select_admitted_seed)
+            selected_fixture_seed = pop[8];
+    }
+
+    auto sort_pop = [&](int count) {
+        std::sort(pop.begin(), pop.begin() + count, [](const OepGenome& a, const OepGenome& b) {
+            if (a.rank_key != b.rank_key) return a.rank_key > b.rank_key;
+            if (a.ply1_score != b.ply1_score) return a.ply1_score > b.ply1_score;
+            return a.signature < b.signature;
+        });
+    };
+
+    auto eval_unique_elites_flex = [&](int k_limit) {
+        if (flex_disabled || k_limit <= 0) return;
+        std::array<std::uint64_t, 8> evaluated_sigs{};
+        int eval_cnt = 0;
+        for (int i = 0; i < pop_size && eval_cnt < k_limit; ++i) {
+            auto& g = pop[static_cast<std::size_t>(i)];
+            bool dup = false;
+            for (int s = 0; s < eval_cnt; ++s) {
+                if (evaluated_sigs[static_cast<std::size_t>(s)] == g.signature) { dup = true; break; }
+            }
+            if (dup) continue;
+            evaluated_sigs[static_cast<std::size_t>(eval_cnt++)] = g.signature;
+            if (!g.has_ply2 && !g.has_ply3) {
+                (void)simulate_ply1_genome(ctx, g, scratch_s1);
+                evaluate_flexible_horizon(ctx, g, scratch_s1, true, diagnostics);
+            }
+        }
+    };
+
+    // Always evaluate defensive hold (pop[6]) and siege-hold (pop[7]) with flex horizon if they are strong
+    // candidates, plus mid-evolution feedback at Generation 2 so Ply-2/Ply-3 actively steers search!
+    sort_pop(pop_size);
+
+    for (int gen = 0; gen < gens; ++gen) {
+        if (!flex_disabled && gen == config.ply2_mid_gen) {
+            eval_unique_elites_flex(config.ply2_mid_elite_count);
+            sort_pop(pop_size);
+        }
+
+        // Keep top E elites verbatim.
+        for (int e = 0; e < elites; ++e) {
+            next_pop[static_cast<std::size_t>(e)] = pop[static_cast<std::size_t>(e)];
+        }
+
+        // Generate P - E offspring via 50% tournament selection + OX1 + Action Crossover + 3 Mutations + Repair.
+        auto tournament_pick = [&]() -> const OepGenome& {
+            const int i1 = rng.next_int(parent_pool);
+            const int i2 = rng.next_int(parent_pool);
+            return (pop[static_cast<std::size_t>(i1)].rank_key >= pop[static_cast<std::size_t>(i2)].rank_key)
+                ? pop[static_cast<std::size_t>(i1)]
+                : pop[static_cast<std::size_t>(i2)];
+        };
+
+        for (int i = elites; i < pop_size; ++i) {
+            const auto& pa = tournament_pick();
+            const auto& pb = tournament_pick();
+            OepGenome child = crossover_and_mutate(ctx, pa, pb, rng);
+            eval_ply1(child);
+            next_pop[static_cast<std::size_t>(i)] = child;
+        }
+
+        for (int i = 0; i < pop_size; ++i) pop[static_cast<std::size_t>(i)] = next_pop[static_cast<std::size_t>(i)];
+        sort_pop(pop_size);
+    }
+
+    // -------------------------------------------------------------------------
+    // Paper #5 Final Flexible Horizon Re-Ranking on Top K_elite Unique Elites
+    // (PLUS explicit safe-hold & siege-hold & preservation candidates so Ply-2
+    // traps can never be pruned out by myopic Ply-1 greediness!)
+    // -------------------------------------------------------------------------
+    if (!flex_disabled) {
+        // First rank by Ply-1 to collect top K_elite unique elites for Ply-2/Ply-3 evaluation.
+        std::array<OepGenome, 8> finalists{};
+        int fin_count = 0;
+        auto push_finalist = [&](const OepGenome& cand) {
+            if (fin_count >= 8) return;
+            for (int i = 0; i < fin_count; ++i) {
+                if (finalists[static_cast<std::size_t>(i)].signature == cand.signature) return;
+            }
+            finalists[static_cast<std::size_t>(fin_count++)] = cand;
+        };
+
+        const int k_el = std::clamp(config.ply2_elite_count, 1, 6);
+        for (int i = 0; i < pop_size && fin_count < k_el; ++i) {
+            push_finalist(pop[static_cast<std::size_t>(i)]);
+        }
+
+        // For small/tactical clusters (<= 3 units), also guarantee preservation/hold/siege-hold get a
+        // Ply-2 + Ply-3 check so myopic Ply-1 traps can never prune out safe defensive holds!
+        if (n_units <= 3) {
+            SplitMix64 eval_rng{seed ^ UINT64_C(0x517cc1b727220a95)};
+            push_finalist(make_doctrinal_genome(ctx, 3, eval_rng));
+            {
+                OepGenome hold{};
+                for (int u = 0; u < n_units; ++u) {
+                    hold.order[static_cast<std::size_t>(u)] = static_cast<std::int8_t>(u);
+                    hold.action_idx[static_cast<std::size_t>(u)] = 0;
+                    hold.blitz_idx[static_cast<std::size_t>(u)] = 0;
+                }
+                hold.signature = compute_genome_signature(hold, n_units);
+                push_finalist(hold);
+            }
+            {
+                OepGenome siege_hold{};
+                for (int u = 0; u < n_units; ++u) {
+                    siege_hold.order[static_cast<std::size_t>(u)] = static_cast<std::int8_t>(u);
+                    const auto& su = ctx.initial_state.friendlies[static_cast<std::size_t>(u)];
+                    if (su.category == ArmyCategory::artillery || su.category == ArmyCategory::navy) {
+                        int best_ranged = 0;
+                        int best_sc = -10;
+                        const int cnt = ctx.action_counts[static_cast<std::size_t>(u)];
+                        for (int a = 1; a < cnt; ++a) {
+                            const auto& ac = ctx.actions[static_cast<std::size_t>(u)][static_cast<std::size_t>(a)];
+                            if ((ac.kind == OepActionKind::attack_only || ac.kind == OepActionKind::move_attack) &&
+                                ac.prior_score > best_sc) {
+                                best_sc = ac.prior_score;
+                                best_ranged = a;
+                            }
+                        }
+                        siege_hold.action_idx[static_cast<std::size_t>(u)] = static_cast<std::int8_t>(best_ranged);
+                    } else {
+                        siege_hold.action_idx[static_cast<std::size_t>(u)] = 0;
+                    }
+                    siege_hold.blitz_idx[static_cast<std::size_t>(u)] = 0;
+                }
+                siege_hold.signature = compute_genome_signature(siege_hold, n_units);
+                push_finalist(siege_hold);
+            }
+        }
+
+        for (int i = 0; i < fin_count; ++i) {
+            auto& fg = finalists[static_cast<std::size_t>(i)];
+            if (fg.ply1_score == std::numeric_limits<int>::min()) {
+                eval_ply1(fg);
+            }
+            if (!fg.has_ply2 && !fg.has_ply3) {
+                (void)simulate_ply1_genome(ctx, fg, scratch_s1);
+                evaluate_flexible_horizon(ctx, fg, scratch_s1, true, diagnostics);
+            }
+        }
+        std::sort(finalists.begin(), finalists.begin() + fin_count, [](const OepGenome& a, const OepGenome& b) {
+            if (a.rank_key != b.rank_key) return a.rank_key > b.rank_key;
+            if (a.ply1_score != b.ply1_score) return a.ply1_score > b.ply1_score;
+            return a.signature < b.signature;
+        });
+        pop[0] = finalists[0];
+    }
+
+    const OepGenome& best = selected_fixture_seed ? *selected_fixture_seed : pop[0];
+    if (diagnostics) {
+        diagnostics->best_ply1_score = best.ply1_score;
+        diagnostics->best_ply2_delta = best.ply2_delta;
+        diagnostics->best_ply3_gain = best.ply3_gain;
+        diagnostics->best_total_score = best.total_score;
+        diagnostics->wavefront_builds = ctx.root_potential.weight_sum > 0 ? 1 : 0;
+        diagnostics->potential_numerator = best.potential_delta;
+    }
+
+    if (ctx.root_potential.weight_sum) {
+        note_operator(country, "g_field");
+        note_operator(country, "g_numerator", best.potential_delta);
+    }
+    const auto observe_portfolio = [&](int slot) {
+        if (!decision_observer) return;
+        const auto world = [&](int index) { return index < 0 ? -1 : ctx.initial_state.tiles[index].world_tile; };
+        for (int i = 0; i < ctx.action_counts[slot]; ++i) {
+            const auto& candidate = ctx.actions[slot][i];
+            decision_observer->oep_candidate(world(candidate.landing_idx), world(candidate.target_idx),
+                                             candidate.kind == OepActionKind::wait, candidate.requires_vacant_landing);
+        }
+    };
+
+    // Count non-wait actions in winning genome.
+    int non_wait_actions = 0;
+    for (int step = 0; step < n_units; ++step) {
+        const std::int8_t u_slot = best.order[static_cast<std::size_t>(step)];
+        const auto& act = ctx.actions[static_cast<std::size_t>(u_slot)]
+                                     [static_cast<std::size_t>(best.action_idx[static_cast<std::size_t>(u_slot)])];
+        if (act.kind != OepActionKind::wait) ++non_wait_actions;
+    }
+    if (diagnostics) diagnostics->chosen_action_count = non_wait_actions;
+
+    // Extract the FIRST immediately executable non-wait action in `best.order`.
+    // (Skipping `wait` entries lets active openers execute first without changing board state!)
+    for (int step = 0; step < n_units; ++step) {
+        const std::int8_t u_slot = best.order[static_cast<std::size_t>(step)];
+        const auto& act = ctx.actions[static_cast<std::size_t>(u_slot)]
+                                     [static_cast<std::size_t>(best.action_idx[static_cast<std::size_t>(u_slot)])];
+        if (act.kind == OepActionKind::wait) continue;
+        if (auto plan = action_to_live_plan(ctx, position, definitions, country, vis, u_slot, act)) {
+            observe_portfolio(u_slot);
+            if (diagnostics) diagnostics->chosen_lead_tile = plan->source;
+            return plan;
+        }
+    }
+
+    // All cluster units chose `wait`:
+    // If there are active enemies or contested hostile cities in the cluster, explicitly return WAIT
+    // for `lead_request.source` so we preserve Paper #5 safe holding (and don't fall back into a
+    // myopic Ply-1 suicidal capture or premature Turn-1 storm!).
+    // Otherwise (no enemies & no hostile cities, e.g. rear unit under A3N-disabled ablation),
+    // return nullopt so strategic movement marches the unit toward the front.
+    bool has_contested_site = false;
+    for (int i = 0; i < ctx.initial_state.tile_count; ++i) {
+        const auto& t = ctx.initial_state.tiles[static_cast<std::size_t>(i)];
+        if (t.city_value > 0 && t.owner_side == 2) {
+            has_contested_site = true;
+            break;
+        }
+    }
+    if (ctx.initial_state.enemy_count > 0 || has_contested_site) {
+        if (ctx.friendly_can_wait[0]) {
+            observe_portfolio(0);
+            if (diagnostics) diagnostics->chosen_lead_tile = lead_request.source;
+            return AiPlan{-1, lead_request.source, lead_request.source, -1, AiPlanKind::move_or_wait};
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace ew4::rules

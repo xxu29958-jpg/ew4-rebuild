@@ -9,6 +9,12 @@ function(ew4_strict_warnings target)
     endif()
 endfunction()
 
+if(MSVC)
+    add_compile_options(/W4 /WX)
+else()
+    add_compile_options(-Wall -Wextra -Wpedantic -Werror)
+endif()
+
 add_library(ew4_rules STATIC
     src/rules/battle_random.cpp
     src/rules/platform_random.cpp
@@ -49,9 +55,34 @@ add_library(ew4_rules STATIC
     src/rules/headquarters.cpp
     src/rules/field_supply.cpp
     src/rules/ai_front.cpp
+    src/rules/ai_front_economy.cpp
+    src/rules/calibrated_combat_model.cpp
+    src/rules/theater_visibility.cpp
+    src/rules/theater_belief_propagation.cpp
+    src/rules/theater_belief.cpp
     src/rules/theater_diplomacy.cpp
+    src/rules/theater_scsa_geometry.cpp
+    src/rules/theater_scsa.cpp
+    src/rules/theater_ismcts.cpp
+    src/rules/theater_forward_state.cpp
+    src/rules/theater_forward_model.cpp
+    src/rules/theater_joint_intel.cpp
+    src/rules/theater_joint_candidates.cpp
     src/rules/theater_joint_tree.cpp
     src/rules/ai_coastal.cpp
+    src/rules/ai_oep_scan.cpp
+    src/rules/ai_oep_sim.cpp
+    src/rules/ai_oep_rollout.cpp
+    src/rules/ai_oep_portfolio.cpp
+    src/rules/ai_oep_cluster.cpp
+    src/rules/ai_oep_search.cpp
+    src/rules/theater_surge_entry.cpp
+    src/rules/theater_joint_surge.cpp
+    src/rules/ai_oep_surge.cpp
+    src/rules/ai_surge_execution.cpp
+    src/rules/ai_oep_wavefront.cpp
+    src/rules/ai_oep_tactics.cpp
+    src/rules/decision_observer.cpp
     src/rules/ai_plan.cpp
     src/rules/ai_execution.cpp
     src/rules/movement.cpp
@@ -109,7 +140,7 @@ add_library(ew4_runtime STATIC
 target_link_libraries(ew4_runtime PUBLIC ew4_content)
 add_executable(ew4-play-scenarios tools/play_scenarios.cpp)
 target_link_libraries(ew4-play-scenarios PRIVATE ew4_runtime ew4_persistence)
-add_executable(ew4-playthrough tools/playthrough.cpp)
+add_executable(ew4-playthrough tools/playthrough.cpp tools/stage0b_trace.cpp)
 target_link_libraries(ew4-playthrough PRIVATE ew4_runtime ew4_persistence)
 add_executable(ew4-compare-reference-round tools/compare_reference_round.cpp)
 target_link_libraries(ew4-compare-reference-round PRIVATE ew4_runtime)
@@ -150,6 +181,16 @@ if(EW4_WITH_GLOBAL_EXPANSION)
 endif()
 
 if(ANDROID)
+    foreach(ew4_static_lib IN ITEMS ew4_rules ew4_reference ew4_content ew4_persistence ew4_runtime ew4_presentation)
+        set_target_properties(${ew4_static_lib} PROPERTIES
+            CXX_VISIBILITY_PRESET hidden
+            VISIBILITY_INLINES_HIDDEN YES)
+    endforeach()
+    if(EW4_WITH_GLOBAL_EXPANSION)
+        set_target_properties(ew4_global ew4_gles_scene PROPERTIES
+            CXX_VISIBILITY_PRESET hidden
+            VISIBILITY_INLINES_HIDDEN YES)
+    endif()
     add_library(ew4_android SHARED
         android/native_game.cpp
         android/career_snapshot.cpp
@@ -169,8 +210,12 @@ if(ANDROID)
         )
         target_link_libraries(ew4_android PRIVATE ew4_global ew4_gles_scene GLESv3)
     endif()
+    set_target_properties(ew4_android PROPERTIES
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN YES)
     target_compile_features(ew4_android PRIVATE cxx_std_20)
     target_compile_options(ew4_android PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    target_link_options(ew4_android PRIVATE -Wl,-z,max-page-size=16384 -Wl,--exclude-libs,ALL)
 endif()
 
 include(CTest)

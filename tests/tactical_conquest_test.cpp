@@ -105,7 +105,7 @@ void test_river_approach(runtime::GameState game,const CombatDefinitions& defs,i
     const int to=p.grid.neighbors(from).at(side);
     const auto foot=p.tiles.at(6800).unit;
     expect(foot.has_value(),"Missing infantry for the bridge approach");
-    for (const auto [source,target]:{std::pair{from,to},std::pair{to,from}}) {
+    for (const auto& [source,target]:{std::pair{from,to},std::pair{to,from}}) {
         auto survey=p;
         for (int tile=0;tile<survey.grid.tile_count();++tile)
             if (tile!=source && tile!=target) survey.tiles.at(tile).terrain_id=1;

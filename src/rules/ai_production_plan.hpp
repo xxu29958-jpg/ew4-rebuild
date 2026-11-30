@@ -13,13 +13,13 @@ enum class AiProductionCategory { land = 0, navy = 33, fortress = 38,
 std::optional<AiPlan> plan_ai_production_category(const CombatSnapshot& position,
     const CombatDefinitions& definitions, int country, AiSearchBounds bounds,
     const AiProductionAvailability& availability, AiProductionCategory category,
-    PlatformRandom& random);
+    PlatformRandom& random, std::span<const std::uint8_t> visible = {});
 
 // Normal production stage: derive availability, select one weighted branch,
 // then ask it for a plan. No plan means the scheduler must continue with the
 // commander stage and then the unit stage, rather than end the country turn.
 std::optional<AiPlan> plan_ai_production(const CombatSnapshot& position,
     const CombatDefinitions& definitions, int country, AiSearchBounds bounds,
-    PlatformRandom& random);
+    PlatformRandom& random, std::span<const std::uint8_t> visible = {});
 
 } // namespace ew4::rules

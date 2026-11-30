@@ -1,0 +1,333 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "1805 算子消融观测报告 v2",
+  "type": "object",
+  "required": ["schema","mode","input_manifest","baseline","candidate","analysis","hard_receipt","coverage","rows","warnings"],
+  "properties": {
+    "schema": {"const":"ew4_telemetry_observatory_diff_v2"},
+    "mode": {"const":"non_blocking_distribution_telemetry"},
+    "input_manifest": {"$ref":"#/$defs/artifact"},
+    "baseline": {"$ref":"#/$defs/arm"},
+    "candidate": {"$ref":"#/$defs/arm"},
+    "analysis": {"$ref":"#/$defs/analysis"},
+    "hard_receipt": {"anyOf":[{"$ref":"#/$defs/artifact"},{"type":"null"}]},
+    "coverage": {"$ref":"#/$defs/coverage"},
+    "rows": {"type":"array","minItems":1,"items":{"$ref":"#/$defs/row"}},
+    "warnings": {"type":"array","minItems":0,"items":{"$ref":"#/$defs/warning"}}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "required": ["path","sha256"],
+      "properties": {"path":{"type":"string","minLength":1},"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"}},
+      "additionalProperties": false
+    },
+    "arm": {
+      "type": "object",
+      "required": ["id","code_commit","source_tree_sha256","host_sha256","map_sha256","assets_sha256","config_sha256","mask"],
+      "properties": {
+        "id": {"type":"string","minLength":1},
+        "code_commit": {"type":"string","pattern":"^[0-9a-f]{40}$"},
+        "source_tree_sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+        "host_sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+        "map_sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+        "assets_sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+        "config_sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+        "mask": {"type":"string","minLength":1}
+      },
+      "additionalProperties": false
+    },
+    "analysis": {
+      "type": "object",
+      "required": ["metric_dictionary","witness_table","extractor_sha256","plan","bootstrap_seed","bootstrap_reps","quantile"],
+      "properties": {
+        "metric_dictionary": {"$ref":"#/$defs/artifact"},
+        "witness_table": {"$ref":"#/$defs/artifact"},
+        "extractor_sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+        "plan": {"$ref":"#/$defs/artifact"},
+        "bootstrap_seed": {"type":"integer","minimum":0,"maximum":4294967295},
+        "bootstrap_reps": {"type":"integer","minimum":0},
+        "quantile": {"const":"linear_n_minus_1"}
+      },
+      "additionalProperties": false
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["planned_pairs","identity_pairs","seed_clusters","baseline_only","candidate_only","neither","invalid_pairs","ledger"],
+      "properties": {
+        "planned_pairs": {"type":"integer","minimum":0},
+        "identity_pairs": {"type":"integer","minimum":0},
+        "seed_clusters": {"type":"integer","minimum":0},
+        "baseline_only": {"type":"integer","minimum":0},
+        "candidate_only": {"type":"integer","minimum":0},
+        "neither": {"type":"integer","minimum":0},
+        "invalid_pairs": {"type":"integer","minimum":0},
+        "ledger": {"$ref":"#/$defs/artifact"}
+      },
+      "additionalProperties": false
+    },
+    "quantiles": {
+      "type": "object",
+      "required": ["n","mean","p10","p50","p90","min","max","stdev"],
+      "properties": {
+        "n": {"type":"integer","minimum":1},
+        "mean": {"type":"number"},
+        "p10": {"type":"number"},
+        "p50": {"type":"number"},
+        "p90": {"type":"number"},
+        "min": {"type":"number"},
+        "max": {"type":"number"},
+        "stdev": {"anyOf":[{"type":"number"},{"type":"null"}]}
+      },
+      "additionalProperties": false
+    },
+    "cohort": {
+      "type": "object",
+      "required": ["estimate","seed_clusters"],
+      "properties": {"estimate":{"type":"number"},"seed_clusters":{"type":"integer","minimum":1}},
+      "additionalProperties": false
+    },
+    "stage": {"enum":["order_received","selection_rationale","action_executed","settlement_outcome",null]},
+    "intent": {"enum":["breach","chokepoint","screen","advance","defend","regroup","restore_supply",null]},
+    "selection_code": {"enum":["directive_target_engaged","directive_approach_maneuver","new_contact_retarget","corridor_or_zoc_blocked","out_of_range_or_state_gated","directive_superseded","budget_or_solver_fallback","unknown_reason"]},
+    "execution_bucket": {"enum":["compliant_fire","compliant_maneuver","compliant_other","tactical_retarget_on_new_contact","command_execution_gap","other_explained","no_opportunity","superseded","rejected","human_manual","unknown_reason"]},
+    "evidence_ref": {"type":"string","minLength":1,"description":"可在同一 run 的带哈希清单内解析至行、事件或存档状态"},
+    "nullable_ref": {"anyOf":[{"$ref":"#/$defs/evidence_ref"},{"type":"null"}]},
+    "tile": {"type":["integer","null"],"minimum":0},
+    "unit_id": {"type":"string","pattern":"^[1-9][0-9]*$","description":"uint64 身份按十进制字符串无损导出"},
+    "unit_opportunity": {
+      "type":"object","additionalProperties":false,
+      "required":["run_id","round","country","step","ordinal","unit_identity","order_received","selection_rationale","action_executed","settlement_outcome","gaps"],
+      "properties":{
+        "run_id":{"type":"string","minLength":1},"round":{"type":"integer","minimum":0},"country":{"type":"integer","minimum":0,"maximum":31},
+        "step":{"type":"integer","minimum":0},"ordinal":{"type":"integer","minimum":0},"unit_identity":{"$ref":"#/$defs/unit_id"},
+        "order_received":{"anyOf":[{"$ref":"#/$defs/order"},{"type":"null"}]},
+        "selection_rationale":{"anyOf":[{"$ref":"#/$defs/selection"},{"type":"null"}]},
+        "action_executed":{"anyOf":[{"$ref":"#/$defs/action"},{"type":"null"}]},
+        "settlement_outcome":{"anyOf":[{"$ref":"#/$defs/outcome"},{"type":"null"}]},
+        "gaps":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["field","code","detail"],
+          "properties":{"field":{"type":"string","minLength":1},"code":{"enum":["unknown_reason","missing_witness_reason","not_applicable","censored"]},"detail":{"type":"string","minLength":1}}}}
+      },
+      "allOf":[{"if":{"properties":{"action_executed":{"type":"object","properties":{"execution_bucket":{"const":"tactical_retarget_on_new_contact"}}}}},
+        "then":{"properties":{"selection_rationale":{"type":"object","properties":{"selection_reason_code":{"const":"new_contact_retarget"},"trigger_intel_delta":{"type":"object","properties":{"kind":{"const":"new_enemy_contact"}}}}}}}}]
+    },
+    "order": {
+      "type":"object","additionalProperties":false,
+      "required":["directive_id","directive_revision","source","front_mission","intent","intent_map_ref","target_tile","corridor","sector","constraints_ref","validity_ref","receipt_ref"],
+      "properties":{
+        "directive_id":{"type":["string","null"]},"directive_revision":{"type":["integer","null"],"minimum":0},
+        "source":{"enum":["joint_tree","local_advisor","delegated_sector","none",null]},
+        "front_mission":{"enum":["advance","defend","regroup","restore_supply",null]},"intent":{"$ref":"#/$defs/intent"},"intent_map_ref":{"$ref":"#/$defs/nullable_ref"},
+        "target_tile":{"$ref":"#/$defs/tile"},"corridor":{"type":["string","null"]},"sector":{"type":["integer","null"],"minimum":0},
+        "constraints_ref":{"$ref":"#/$defs/nullable_ref"},"validity_ref":{"$ref":"#/$defs/nullable_ref"},"receipt_ref":{"$ref":"#/$defs/evidence_ref"}
+      }
+    },
+    "selection": {
+      "type":"object","additionalProperties":false,
+      "required":["legal_action_count","eligible_target_tiles","candidate_set_ref","planner_owner","planner_path_ref","chosen_lead_tile","lead_unit_id","selection_reason_code","trigger_intel_delta"],
+      "properties":{
+        "legal_action_count":{"type":["integer","null"],"minimum":0},"eligible_target_tiles":{"type":["array","null"],"uniqueItems":true,"items":{"type":"integer","minimum":0}},
+        "candidate_set_ref":{"$ref":"#/$defs/nullable_ref","description":"可回查的 top-k/候选摘要及完整合法性输入"},
+        "planner_owner":{"enum":["oep_tactics","engagement_fallback","a3n_routine_skip","scripted_retreat","human_manual",null]},
+        "planner_path_ref":{"$ref":"#/$defs/nullable_ref"},"chosen_lead_tile":{"$ref":"#/$defs/tile"},"lead_unit_id":{"anyOf":[{"$ref":"#/$defs/unit_id"},{"type":"null"}]},
+        "selection_reason_code":{"$ref":"#/$defs/selection_code"},
+        "trigger_intel_delta":{"anyOf":[{"type":"null"},{"type":"object","additionalProperties":false,
+          "required":["kind","observer","learned_at_ref","before_ref","after_ref","decision_branch_ref"],
+          "properties":{"kind":{"enum":["new_enemy_contact","own_city_loss","ally_city_loss","supply_cut","scsa_subfront_shift","other_observed","verified_no_delta"]},
+            "observer":{"type":"integer","minimum":0,"maximum":31},"learned_at_ref":{"$ref":"#/$defs/evidence_ref"},"before_ref":{"$ref":"#/$defs/evidence_ref"},"after_ref":{"$ref":"#/$defs/evidence_ref"},"decision_branch_ref":{"$ref":"#/$defs/evidence_ref"}}}]}
+      }
+    },
+    "action": {
+      "type":"object","additionalProperties":false,
+      "required":["command_id","kind","raw_kind","from_tile","to_tile","target_entity_id","committed","legal_pre_rng","execution_bucket","pre_state_ref","commit_ref"],
+      "properties":{
+        "command_id":{"type":["string","null"]},"kind":{"enum":["move","attack","card","wait","end","other_native",null]},"raw_kind":{"type":["string","null"]},
+        "from_tile":{"$ref":"#/$defs/tile"},"to_tile":{"$ref":"#/$defs/tile"},"target_entity_id":{"type":["string","null"]},
+        "committed":{"type":["boolean","null"]},"legal_pre_rng":{"type":["boolean","null"]},"execution_bucket":{"$ref":"#/$defs/execution_bucket"},
+        "pre_state_ref":{"$ref":"#/$defs/nullable_ref"},"commit_ref":{"$ref":"#/$defs/nullable_ref"}
+      },
+      "allOf":[{"if":{"properties":{"execution_bucket":{"enum":["compliant_fire","compliant_maneuver","compliant_other","tactical_retarget_on_new_contact"]}}},
+        "then":{"properties":{"committed":{"const":true},"legal_pre_rng":{"const":true},"command_id":{"type":"string","minLength":1},"pre_state_ref":{"type":"string","minLength":1},"commit_ref":{"type":"string","minLength":1}}}},
+        {"if":{"properties":{"execution_bucket":{"const":"compliant_fire"}}},"then":{"properties":{"kind":{"const":"attack"}}}},
+        {"if":{"properties":{"execution_bucket":{"const":"compliant_maneuver"}}},"then":{"properties":{"kind":{"const":"move"}}}}]
+    },
+    "outcome": {
+      "type":"object","additionalProperties":false,
+      "required":["command_id","before_ref","after_ref","fort_durability_delta","fort_tier_drop","hp_delta","defender_cleared_or_displaced","morale_delta","tile_captured","counterattack_hp_loss"],
+      "properties":{
+        "command_id":{"type":"string","minLength":1},"before_ref":{"$ref":"#/$defs/nullable_ref"},"after_ref":{"$ref":"#/$defs/nullable_ref"},
+        "fort_durability_delta":{"type":["integer","null"]},"fort_tier_drop":{"type":["integer","null"],"minimum":0},
+        "hp_delta":{"type":["integer","null"]},"defender_cleared_or_displaced":{"type":["boolean","null"]},"morale_delta":{"type":["integer","null"]},
+        "tile_captured":{"type":["boolean","null"]},"counterattack_hp_loss":{"type":["integer","null"],"minimum":0}
+      }
+    },
+    "decision_readout": {
+      "type": "object", "additionalProperties": false,
+      "required": ["order_received","selection_rationale","action_executed","settlement_outcome","notes"],
+      "properties": {
+        "order_received": {"$ref":"#/$defs/intent"},
+        "selection_rationale": {"$ref":"#/$defs/selection_code"},
+        "action_executed": {"$ref":"#/$defs/execution_bucket"},
+        "settlement_outcome": {"anyOf":[{"type":"null"}, {
+          "type":"object", "additionalProperties":false, "required":["fort_durability_delta","hp_delta","breach_effect"],
+          "properties":{"fort_durability_delta":{"type":["integer","null"]},"hp_delta":{"type":["integer","null"]},"breach_effect":{"type":["boolean","null"]}}
+        }]},
+        "notes": {"type":"array","items":{"type":"string","minLength":1}}
+      },
+      "allOf":[
+        {"if":{"properties":{"action_executed":{"const":"tactical_retarget_on_new_contact"}}},"then":{"properties":{"selection_rationale":{"const":"new_contact_retarget"},"notes":{"contains":{"const":"受新敌情触发的合法转火/改道"}}}}},
+        {"if":{"anyOf":[{"properties":{"selection_rationale":{"const":"unknown_reason"}}},{"properties":{"action_executed":{"const":"unknown_reason"}}}]},"then":{"properties":{"notes":{"contains":{"const":"原因未知"}}}}}
+      ]
+    },
+    "slice": {
+      "type": "object",
+      "required": ["scenario","seat","role","corridor","phase","checkpoint","tau","bin","category","stage","intent","execution_bucket","selection_reason_code"],
+      "properties": {
+        "scenario": {"type":"string","minLength":1},
+        "seat": {"type":["integer","null"],"minimum":0,"maximum":31},
+        "role": {"type":"string","minLength":1},
+        "corridor": {"anyOf":[{"type":"string","minLength":1},{"type":"null"}]},
+        "phase": {"type":"string","minLength":1},
+        "checkpoint": {"anyOf":[{"type":"integer","minimum":0},{"type":"null"}]},
+        "tau": {"anyOf":[{"type":"integer","minimum":0,"maximum":3},{"type":"null"}]},
+        "bin": {"anyOf":[{"type":"array","minItems":1,"items":{"type":"integer"}},{"type":"null"}]},
+        "category": {"anyOf":[{"type":"string","minLength":1},{"type":"null"}]},
+        "stage": {"$ref":"#/$defs/stage"},
+        "intent": {"$ref":"#/$defs/intent"},
+        "execution_bucket": {"anyOf":[{"$ref":"#/$defs/execution_bucket"},{"type":"null"}]},
+        "selection_reason_code": {"anyOf":[{"$ref":"#/$defs/selection_code"},{"type":"null"}]}
+      },
+      "additionalProperties": false
+    },
+    "exposure": {
+      "type": "object",
+      "required": ["known_runs","opportunities","successes","censored"],
+      "properties": {
+        "known_runs": {"type":"integer","minimum":0},
+        "opportunities": {"anyOf":[{"type":"integer","minimum":0},{"type":"null"}]},
+        "successes": {"anyOf":[{"type":"integer","minimum":0},{"type":"null"}]},
+        "censored": {"type":"integer","minimum":0}
+      },
+      "additionalProperties": false
+    },
+    "reason": {
+      "type": "object",
+      "required": ["side","code","n"],
+      "properties": {
+        "side": {"enum":["baseline","candidate","pair"]},
+        "code": {"enum":["missing_witness_reason","unknown_reason","tactical_retarget_on_new_contact","missing_ledger","identity_conflict","duplicate","no_opportunity","censored","unsupported_probe","constant_series","zero_skew","not_identifiable","insufficient_pairs","insufficient_clusters","not_applicable"]},
+        "field": {"type":"string","minLength":1},
+        "detail": {"type":"string","minLength":1},
+        "n": {"type":"integer","minimum":1}
+      },
+      "additionalProperties": false,
+      "allOf":[{"if":{"properties":{"code":{"enum":["missing_witness_reason","unknown_reason","tactical_retarget_on_new_contact"]}}},"then":{"required":["field","detail"]}}]
+    },
+    "support": {
+      "type": "object",
+      "required": ["expected","matched","usable_pairs","seed_clusters","baseline","candidate","reasons"],
+      "properties": {
+        "expected": {"type":"integer","minimum":0},
+        "matched": {"type":"integer","minimum":0},
+        "usable_pairs": {"type":"integer","minimum":0},
+        "seed_clusters": {"type":"integer","minimum":0},
+        "baseline": {"$ref":"#/$defs/exposure"},
+        "candidate": {"$ref":"#/$defs/exposure"},
+        "reasons": {"type":"array","minItems":0,"items":{"$ref":"#/$defs/reason"}}
+      },
+      "additionalProperties": false
+    },
+    "row": {
+      "type": "object",
+      "required": [
+        "panel", "metric", "unit", "slice", "population", "method", "sources", "support", "baseline",
+        "candidate", "paired_delta", "paired_distance", "cohort_delta", "w1", "jsd_bits", "ci_target", "ci95",
+        "notes"
+      ],
+      "properties": {
+        "panel": {"enum":["legacy","A","B","C","D"]},
+        "metric": {"type":"string","minLength":1},
+        "unit": {"type":"string","minLength":1},
+        "slice": {"$ref":"#/$defs/slice"},
+        "population": {"enum":["all_declared","matched_only"]},
+        "method": {"enum":["per_run_delta","paired_distance","cohort_contrast","descriptive"]},
+        "sources": {"type":"array","minItems":1,"items":{"$ref":"#/$defs/artifact"}},
+        "support": {"$ref":"#/$defs/support"},
+        "baseline": {"anyOf":[{"$ref":"#/$defs/quantiles"},{"$ref":"#/$defs/cohort"},{"type":"null"}]},
+        "candidate": {"anyOf":[{"$ref":"#/$defs/quantiles"},{"$ref":"#/$defs/cohort"},{"type":"null"}]},
+        "paired_delta": {"anyOf":[{"$ref":"#/$defs/quantiles"},{"type":"null"}]},
+        "paired_distance": {"anyOf":[{"$ref":"#/$defs/quantiles"},{"type":"null"}]},
+        "cohort_delta": {"anyOf":[{"type":"number"},{"type":"null"}]},
+        "w1": {"anyOf":[{"type":"number","minimum":0},{"type":"null"}]},
+        "jsd_bits": {"anyOf":[{"type":"number","minimum":0,"maximum":1},{"type":"null"}]},
+        "ci_target": {"enum":["mean_delta","mean_distance","cohort_delta","w1","jsd_bits",null]},
+        "ci95": {
+          "anyOf": [
+            {"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"number"},{"type":"number"}],"items":false},
+            {"type":"null"}
+          ]
+        },
+        "notes": {"type":"array","items":{"type":"string","minLength":1}},
+        "opportunity_samples": {"type":"array","items":{"$ref":"#/$defs/unit_opportunity"}},
+        "readouts": {"type":"array","items":{"$ref":"#/$defs/decision_readout"}}
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {"if":{"properties":{"metric":{"const":"directive_execution_compliance_rate"}}},"then":{"properties":{"panel":{"const":"C"},"slice":{"properties":{"stage":{"const":"action_executed"}}}}}},
+        {"if":{"properties":{"metric":{"const":"breach_effect_given_executed_fire"}}},"then":{"properties":{"panel":{"const":"C"},"slice":{"properties":{"stage":{"const":"settlement_outcome"},"intent":{"const":"breach"},"execution_bucket":{"const":"compliant_fire"}}}}}},
+        {"if":{"properties":{"metric":{"const":"breach_capture_xcorr"}}},"then":{"properties":{"panel":{"const":"A"},"slice":{"properties":{"stage":{"const":"settlement_outcome"}}}}}},
+        {"if":{"properties":{"metric":{"const":"capture_conversion"}}},"then":{"properties":{"panel":{"const":"C"},"slice":{"properties":{"stage":{"const":"settlement_outcome"}}}}}},
+        {"if":{"properties":{"slice":{"properties":{"execution_bucket":{"const":"tactical_retarget_on_new_contact"}}}}},"then":{"properties":{"notes":{"contains":{"const":"受新敌情触发的合法转火/改道"}}}}},
+        {"if":{"properties":{"slice":{"properties":{"execution_bucket":{"const":"tactical_retarget_on_new_contact"}}},"support":{"properties":{"reasons":{"contains":{"properties":{"code":{"const":"tactical_retarget_on_new_contact"}}}}}}}},"then":{"properties":{"slice":{"properties":{"selection_reason_code":{"const":"new_contact_retarget"}}}}}},
+        {"if":{"properties":{"support":{"properties":{"reasons":{"contains":{"properties":{"code":{"const":"tactical_retarget_on_new_contact"}}}}}}}},"then":{"properties":{"notes":{"contains":{"const":"受新敌情触发的合法转火/改道"}}}}},
+        {"if":{"anyOf":[{"properties":{"slice":{"properties":{"selection_reason_code":{"const":"unknown_reason"}}}}},{"properties":{"slice":{"properties":{"execution_bucket":{"const":"unknown_reason"}}}}},{"properties":{"support":{"properties":{"reasons":{"contains":{"properties":{"code":{"const":"unknown_reason"}}}}}}}}]},"then":{"properties":{"notes":{"contains":{"const":"原因未知"}}}}},
+        {"if":{"properties":{"population":{"const":"all_declared"}}},"then":{"properties":{"method":{"const":"descriptive"}}}},
+        {
+          "if": {"properties":{"method":{"const":"per_run_delta"}}},
+          "then": {"properties":{"paired_distance":{"type":"null"},"cohort_delta":{"type":"null"}}}
+        },
+        {
+          "if": {"properties":{"method":{"const":"paired_distance"}}},
+          "then": {"properties":{"paired_delta":{"type":"null"},"cohort_delta":{"type":"null"}}}
+        },
+        {
+          "if": {"properties":{"method":{"const":"cohort_contrast"}}},
+          "then": {"properties":{"paired_delta":{"type":"null"},"paired_distance":{"type":"null"}}}
+        },
+        {
+          "if": {"properties":{"method":{"const":"descriptive"}}},
+          "then": {"properties":{"paired_delta":{"type":"null"},"paired_distance":{"type":"null"},"cohort_delta":{"type":"null"}}}
+        },
+        {
+          "if": {"properties":{"support":{"properties":{"usable_pairs":{"const":0}}}}},
+          "then": {"properties":{"paired_delta":{"type":"null"},"paired_distance":{"type":"null"},"cohort_delta":{"type":"null"}}}
+        },
+        {
+          "if": {"properties":{"ci_target":{"type":"null"}}},
+          "then": {"properties":{"ci95":{"type":"null"}}},
+          "else": {"properties":{"ci95":{"type":"array"}}}
+        }
+      ]
+    },
+    "warning": {
+      "type": "object",
+      "required": ["severity","code","run_id","round_window","exposures","evidence"],
+      "properties": {
+        "severity": {"const":"warning"},
+        "code": {"enum":["no_global_combat","round_time_spike","empty_directives"]},
+        "run_id": {"type":"string","minLength":1},
+        "round_window": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "prefixItems": [{"type":"integer","minimum":0},{"type":"integer","minimum":0}],
+          "items": false
+        },
+        "exposures": {"type":"integer","minimum":0},
+        "evidence": {"type":"array","minItems":1,"items":{"$ref":"#/$defs/artifact"}}
+      },
+      "additionalProperties": false
+    }
+  }
+}

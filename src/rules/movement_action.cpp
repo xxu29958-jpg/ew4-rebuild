@@ -5,6 +5,7 @@
 #include "rules/commander_progression.hpp"
 #include "rules/commander_synergy.hpp"
 #include "rules/morale.hpp"
+#include "rules/theater_belief.hpp"
 #include "rules/trigger_effect.hpp"
 #include "rules/unit_turn.hpp"
 
@@ -107,7 +108,7 @@ void capture_followup(CombatSnapshot& position, int destination, int former_owne
 MovementResult execute_movement(CombatSnapshot& position, const CombatDefinitions& definitions,
                                 int active_country, int source, int destination,
                                 BattleRulesContext& battle, BattleRandom& random, PlatformRandom& platform_random,
-                                bool instant, HeadquartersState* headquarters) {
+                                bool instant, HeadquartersState* headquarters, std::span<const std::uint8_t> visible_path) {
     validate_territory_order(position);
     position.grid.require_tile(source);
     position.grid.require_tile(destination);
@@ -120,7 +121,7 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
     if (origin.unit->movement <= 0) return {MovementStatus::exhausted};
     if (origin.unit->morale == -3) return {MovementStatus::panic};
     if (target.unit) return {MovementStatus::occupied};
-    const auto search = query_movement(position, definitions, source, {active_country, true, -1});
+    const auto search = query_movement(position, definitions, source, {active_country, true, -1, visible_path});
     const auto path = search.path_to(destination);
     if (path.empty()) return {MovementStatus::unreachable};
 
@@ -238,7 +239,11 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
             }
         }
         if (next.city_industry && former_owner && countries_hostile(next, active_country, *former_owner)) {
-            const auto& dest_tile = next.tiles.at(static_cast<std::size_t>(destination));
+            auto& dest_tile = next.tiles.at(static_cast<std::size_t>(destination));
+            if (dest_tile.construction && dest_tile.construction->type != 4 && dest_tile.unit &&
+                dest_tile.unit->cities_captured < 65535u) {
+                ++dest_tile.unit->cities_captured;
+            }
             if (dest_tile.construction &&
                 (dest_tile.objective == 1 || dest_tile.construction->capital_id >= 0 ||
                  (dest_tile.construction->type == 0 && dest_tile.construction->level >= 2))) {
@@ -250,13 +255,95 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
                 if (record_war_merit(next, MeritEntry{
                         next_battle.round, active_country, cmd_id, unit_id, MeritEventKind::objective_captured,
                         destination, cap_points,
-                        "cap:" + std::to_string(active_country) + ":" + std::to_string(destination)})) {
+                        "cap:" + std::to_string(active_country) + ":" + std::to_string(destination),
+                        site_sector(next, destination), *former_owner, -1})) {
                     evaluate_national_honors(next, active_country, next_battle.round);
                 }
             }
         }
     } else
         undo.territory_changes = result.territory_changes;
+    // Emergent Narrative v26: fighting withdrawal (`force_preserved`) when a wounded commanded or
+    // veteran (>=2) formation extracts from >=2 visible hostile fire-lanes onto a friendly supplied
+    // city, fort, or intact trench/bunker tile.
+    if (next.city_industry) {
+        const auto& dest_tile = next.tiles.at(static_cast<std::size_t>(destination));
+        if (dest_tile.unit && dest_tile.unit->identity != 0 &&
+            (dest_tile.unit->commander.has_value() || dest_tile.unit->veteran_level >= 2) &&
+            std::int64_t{dest_tile.unit->strength} * 100 <= std::int64_t{dest_tile.unit->maximum_strength} * 40) {
+            const bool friendly_dest =
+                dest_tile.country == active_country ||
+                (dest_tile.country && countries_allied(next, active_country, *dest_tile.country));
+            const bool supplied_or_fortified =
+                construction_supply(dest_tile, definitions) > 0 ||
+                (dest_tile.installation.has_value() &&
+                 (!next.dynamic_battlefield || dest_tile.installation_durability >= 30));
+            if (friendly_dest && supplied_or_fortified) {
+                const auto vis_before = compute_theater_visibility(position, definitions, active_country);
+                std::int64_t max_wrange = 1;
+                for (const auto& a : definitions.armies) max_wrange = std::max<std::int64_t>(max_wrange, a.maximum_range);
+                int threat_country = -1;
+                auto count_visible_threats = [&](const CombatSnapshot& snap,
+                                                 std::span<const std::uint8_t> vis, int center) {
+                    int cnt = 0;
+                    const int w = snap.grid.width;
+                    const int h = snap.grid.height;
+                    const int cx = center % w;
+                    const int cy = center / w;
+                    const std::int64_t scan_r64 = std::min<std::int64_t>(max_wrange, static_cast<std::int64_t>(w) + h);
+                    const int row_lo = static_cast<int>(std::max<std::int64_t>(0, static_cast<std::int64_t>(cy) - scan_r64));
+                    const int row_hi =
+                        static_cast<int>(std::min<std::int64_t>(h - 1, static_cast<std::int64_t>(cy) + scan_r64));
+                    const bool full_row = snap.grid.wrap_east_west && scan_r64 * 2 + 3 >= w;
+                    auto check_threat = [&](int row, int col) {
+                        const int tid = row * w + col;
+                        const int d = snap.grid.distance(center, tid);
+                        if (d <= 0 || static_cast<std::int64_t>(d) > max_wrange) return;
+                        if (!is_tile_directly_visible(snap, vis, tid)) return;
+                        const auto& nt = snap.tiles[static_cast<std::size_t>(tid)];
+                        if (!nt.active || !nt.unit || !tile_hostile_to(snap, active_country, nt)) return;
+                        const auto& ea = definitions.armies.at(nt.unit->definition_index);
+                        if (d >= ea.minimum_range && d <= ea.maximum_range) {
+                            ++cnt;
+                            if (threat_country < 0 && nt.force_country()) threat_country = *nt.force_country();
+                        }
+                    };
+                    for (int row = row_lo; row <= row_hi; ++row) {
+                        if (full_row) {
+                            for (int col = 0; col < w; ++col) check_threat(row, col);
+                        } else {
+                            const int scan_r = static_cast<int>(scan_r64);
+                            for (int dc = -scan_r - 1; dc <= scan_r + 1; ++dc) {
+                                int col = cx + dc;
+                                if (snap.grid.wrap_east_west) col = ((col % w) + w) % w;
+                                if (col < 0 || col >= w) continue;
+                                check_threat(row, col);
+                            }
+                        }
+                    }
+                    return cnt;
+                };
+                const int danger_before = count_visible_threats(position, vis_before, source);
+                if (danger_before >= 2) {
+                    const auto vis_after = compute_theater_visibility(next, definitions, active_country);
+                    const int danger_after = count_visible_threats(next, vis_after, destination);
+                    if (danger_after < danger_before) {
+                        const int cmd_id = dest_tile.unit->commander ? dest_tile.unit->commander->definition_id : -1;
+                        const std::uint64_t unit_id = dest_tile.unit->identity;
+                        if (record_war_merit(next, MeritEntry{
+                                next_battle.round, active_country, cmd_id, unit_id, MeritEventKind::force_preserved,
+                                destination, 10,
+                                "preserve:" + std::to_string(active_country) + ":" + std::to_string(unit_id) +
+                                    ":r" + std::to_string(next_battle.round),
+                                site_sector(next, destination), threat_country, -1})) {
+                            evaluate_national_honors(next, active_country, next_battle.round);
+                            undo_allowed = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
     std::erase_if(undo.territory_changes, [source](const auto& change) { return change.tile == source; });
     // Original arrival 4f74a publishes this unit's attack indicator before the
     // final neighborhood morale update. Do not refresh other countries here.

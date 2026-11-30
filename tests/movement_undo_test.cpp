@@ -36,12 +36,6 @@ void original(std::istream& input) {
     require(read<int>(input) == 12,"Missing full movement observations");
     const auto defs = definitions();
     int available_count = 0, applied_count = 0;
-    int captures = 0;
-    int events = 0;
-    int defeats = 0;
-    int random_changes = 0;
-    int diplomacy_changes = 0;
-    int warning_changes = 0;
     for (int index = 0; index < 12; ++index) {
         try {
             expect(input,"CASE");
@@ -104,17 +98,9 @@ void original(std::istream& input) {
                     if (id == 0 && commander) tile.unit->commander = CommanderSnapshot{42,{},0,{-1,-1}};
                 }
             }
-            const int old_group = position.countries.at(1).relationship_group;
-            const bool old_warning = position.countries.at(1).capture_warning_issued;
             const auto result = execute_movement(position,defs,0,0,destination,battle,random, random_platform,false);
             require(result.status == MovementStatus::applied,"Movement did not apply");
             require(result.path.front()==0 && result.path.back()==destination,"Movement endpoints differ");
-            captures += !result.territory_changes.empty();
-            events += static_cast<int>(result.consumed_events.size());
-            defeats += !result.removed_units.empty();
-            random_changes += random.state() != seed;
-            diplomacy_changes += position.countries.at(1).relationship_group != old_group;
-            warning_changes += position.countries.at(1).capture_warning_issued != old_warning;
             expect(input,"UNDO");
             const bool available=boolean(input), applied=boolean(input), remains=boolean(input);
             auto opportunity = result.undo;

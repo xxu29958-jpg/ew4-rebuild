@@ -59,9 +59,10 @@ AiStrategyContext ai_strategy_context(const CombatDefinitions& definitions, cons
 }
 
 std::optional<AiPlan> plan_ai_unit(const CombatSnapshot& position,
-    const CombatDefinitions& definitions, int country, AiSearchBounds bounds, PlatformRandom& random, bool world_conquest) {
+    const CombatDefinitions& definitions, int country, AiSearchBounds bounds, PlatformRandom& random,
+    bool world_conquest, std::span<const std::uint8_t> visible, const TheaterBeliefState* belief) {
     auto context = ai_strategy_context(definitions,ai_production_availability(position,definitions,country));
     context.world_conquest = world_conquest;
-    return plan_ai_unit(position,definitions,country,bounds,context,random);
+    return plan_ai_unit(position,definitions,country,bounds,context,random,visible,belief);
 }
 } // namespace ew4::rules

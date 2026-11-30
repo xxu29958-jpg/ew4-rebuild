@@ -28,13 +28,21 @@ class ApkArchiveTests(unittest.TestCase):
                         archive.writestr(entry, payloads[name])
                 dex = root / (str(index) + ".dex")
                 dex.write_bytes(b"compiled-dex")
+                so_file = root / (str(index) + ".so")
+                so_file.write_bytes(b"\x7fELF" + b"\x00" * 64)
                 os.utime(dex, (1000000000 + index * 100, 1000000000 + index * 100))
+                os.utime(so_file, (1000000000 + index * 100, 1000000000 + index * 100))
                 output = root / ("output-" + str(index) + ".apk")
-                assemble_apk(source, output, [(dex, "classes.dex")])
+                assemble_apk(source, output, [(dex, "classes.dex"), (so_file, "lib/arm64-v8a/libew4_android.so")])
                 outputs.append(output.read_bytes())
                 with zipfile.ZipFile(output) as archive:
-                    self.assertEqual(archive.namelist(), sorted([*payloads, "classes.dex"]))
+                    self.assertEqual(
+                        archive.namelist(), sorted([*payloads, "classes.dex", "lib/arm64-v8a/libew4_android.so"])
+                    )
                     self.assertEqual(archive.read("classes.dex"), b"compiled-dex")
+                    self.assertEqual(
+                        archive.getinfo("lib/arm64-v8a/libew4_android.so").compress_type, zipfile.ZIP_STORED
+                    )
                     for name, data in payloads.items():
                         self.assertEqual(archive.read(name), data)
                     self.assertEqual(archive.getinfo("assets/visual/music.mp3").compress_type, zipfile.ZIP_STORED)
@@ -68,6 +76,12 @@ class ApkArchiveTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 assemble_apk(Path(directory) / "unused.apk", output, [])
             self.assertEqual(output.read_bytes(), b"protected")
+
+    def test_repository_android_builder_requests_16kib_page_alignment(self):
+        builder = (Path(__file__).resolve().parents[1] / "tools" / "build_android.py").read_text(encoding="utf-8")
+        self.assertIn("'-f','-P','16','4'", builder)
+        self.assertIn("'-c','-P','16','-v','4'", builder)
+        self.assertNotIn("'-f','-p','4'", builder)
 
 
 if __name__ == "__main__":

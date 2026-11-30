@@ -33,6 +33,9 @@ frame ocean 28224 6794
 end
 frame handoff 6794 6794
 step
+frame approached 14336 6794
+step
+step
 frame queued 14120 6794
 step
 frame settled 14120 6794
@@ -41,7 +44,8 @@ frame following 28224 6794""")
     assert direct["local"]["unit_sector"] == direct["ocean"]["player_sector"] == "6"
     assert direct["ocean"]["unit_sector"] == "11" and direct["ocean"]["identity"] == "8"
     assert direct["handoff"]["delegated"] == "1" and direct["following"]["delegated"] == "0"
-    assert (direct["queued"]["pending_from"], direct["queued"]["pending_to"]) == ("13687", "14120")
+    assert (direct["approached"]["pending_from"], direct["approached"]["pending_to"]) == ("13687", "14336")
+    assert (direct["queued"]["pending_from"], direct["queued"]["pending_to"]) == ("14336", "14120")
     assert int(direct["settled"]["strength"]) < int(direct["queued"]["strength"])
     assert direct["following"]["round"] == "2" and direct["following"]["identity"] != "8"
     base = args.output / "continuous"

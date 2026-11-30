@@ -26,6 +26,7 @@ final class WorldCityLabels {
     private static final ArrayList<RectF> rectPool = new ArrayList<>();
     private static final RectF scratchPill = new RectF();
     private static final RectF scratchCand = new RectF();
+    private static final RectF scratchCandB = new RectF();
 
     private static final ArrayList<int[]> placedSites = new ArrayList<>();
     private static final ArrayList<String> placedNames = new ArrayList<>();
@@ -39,9 +40,11 @@ final class WorldCityLabels {
     private static final ArrayList<RectF> placedBoxes = new ArrayList<>();
     private static final ArrayList<Boolean> placedPills = new ArrayList<>();
 
-    private static final float[] SLOT_X = {0f, 0.56f, -0.56f, 0f, 0.56f, -0.56f, 0f, 0f};
-    private static final float[] SLOT_Y = {0.88f, 0.62f, 0.62f, -0.94f, -0.70f, -0.70f, 0.88f, 0.50f};
-    private static final float[] SLOT_PREF = {0f, 4f, 5f, 7f, 10f, 11f, 14f, 19f};
+    // 8 canonical cartographic PFLP positions (Christensen, Marks & Shieber, ACM TOG 1995):
+    // 0: S, 1: SE, 2: SW, 3: N, 4: NE, 5: NW, 6: E (flank), 7: W (flank).
+    private static final float[] SLOT_X = {0f, 0.56f, -0.56f, 0f, 0.56f, -0.56f, 0.52f, -0.52f};
+    private static final float[] SLOT_Y = {0.88f, 0.62f, 0.62f, -0.94f, -0.70f, -0.70f, 0.22f, 0.22f};
+    private static final float[] SLOT_PREF = {0f, 3.5f, 4.5f, 6.5f, 9f, 10f, 12f, 13f};
     private static final Comparator<int[]> SITE_ORDER = new Comparator<int[]>() {
         @Override
         public int compare(int[] a, int[] b) {
@@ -100,11 +103,22 @@ final class WorldCityLabels {
         return energy;
     }
 
+    private static float slotCenterX(int slotIdx, float baseX, float radius, float half) {
+        if (slotIdx == 6) return baseX + half + radius * SLOT_X[6];
+        if (slotIdx == 7) return baseX - half + radius * SLOT_X[7];
+        return baseX + radius * SLOT_X[slotIdx];
+    }
+
+    private static float slotBaselineY(int slotIdx, float baseY, float radius) {
+        return baseY + radius * SLOT_Y[slotIdx];
+    }
+
     private static void setCandidateBounds(RectF out, int slotIdx, float baseX, float baseY,
                                            float radius, float half, float ts) {
-        float x = baseX + radius * SLOT_X[slotIdx];
-        float y = baseY + radius * SLOT_Y[slotIdx] + (slotIdx == 6 ? ts * 1.12f : 0f);
-        out.set(x - half, y - ts - 2f, x + half, y + 4.5f);
+        float x = slotCenterX(slotIdx, baseX, radius, half);
+        float y = slotBaselineY(slotIdx, baseY, radius);
+        float u = Math.max(1f, ts / 15f);
+        out.set(x - half, y - ts * 0.90f - 2.3f * u, x + half, y + ts * 0.28f + 2.3f * u);
     }
 
     static void draw(Canvas canvas, BattlefieldArt art, JSONObject names, Map<Integer, int[]> tiles,
@@ -168,7 +182,7 @@ final class WorldCityLabels {
             float padX = (tier == 3 ? 5.5f : nameplate ? 4.6f : 2.5f) * u;
             float starLead = tier == 3 ? 7.5f * u : 0f;
             float half = pen.measureText(name) / 2f + padX + starLead * 0.5f;
-            int maxSlots = tier == 3 ? 8 : tier == 2 ? 7 : 4;
+            int maxSlots = tier == 3 ? 8 : tier == 2 ? 8 : 6;
             int bestSlot = -1;
             float bestEnergy = Float.POSITIVE_INFINITY;
             int fallbackSlot = -1;
@@ -210,7 +224,7 @@ final class WorldCityLabels {
             boolean improved = false;
             for (int i = 0; i < n; ++i) {
                 int tier = placedTiers.get(i).intValue();
-                int maxSlots = tier == 3 ? 8 : tier == 2 ? 7 : 4;
+                int maxSlots = tier == 3 ? 8 : tier == 2 ? 8 : 6;
                 int curSlot = placedSlots.get(i).intValue();
                 float ts = placedTs.get(i).floatValue();
                 float baseX = placedBaseX.get(i).floatValue();
@@ -237,6 +251,49 @@ final class WorldCityLabels {
             }
             if (!improved) break;
         }
+        // Pass 3: 2-opt pairwise joint escape for overlapping neighbor pairs trapped in symmetric local minima.
+        for (int i = 0; i < n; ++i) {
+            RectF boxI = placedBoxes.get(i);
+            for (int j = i + 1; j < n; ++j) {
+                RectF boxJ = placedBoxes.get(j);
+                if (!RectF.intersects(boxI, boxJ)) continue;
+                int tierI = placedTiers.get(i).intValue(), tierJ = placedTiers.get(j).intValue();
+                int maxI = tierI >= 2 ? 8 : 6, maxJ = tierJ >= 2 ? 8 : 6;
+                int origI = placedSlots.get(i).intValue(), origJ = placedSlots.get(j).intValue();
+                float tsI = placedTs.get(i).floatValue(), tsJ = placedTs.get(j).floatValue();
+                float bxI = placedBaseX.get(i).floatValue(), byI = placedBaseY.get(i).floatValue();
+                float bxJ = placedBaseX.get(j).floatValue(), byJ = placedBaseY.get(j).floatValue();
+                float hI = placedHalf.get(i).floatValue(), hJ = placedHalf.get(j).floatValue();
+                float bestPairE = candidateEnergy(boxI, origI, i, placedBoxes, obstacleCount, tsI)
+                        + candidateEnergy(boxJ, origJ, j, placedBoxes, obstacleCount, tsJ);
+                int bestSI = origI, bestSJ = origJ;
+                for (int si = 0; si < maxI; ++si) {
+                    setCandidateBounds(scratchCand, si, bxI, byI, radius, hI, tsI);
+                    if (scratchCand.left < 2 || scratchCand.right > cw - 2 ||
+                            scratchCand.top < 2 || scratchCand.bottom > ch - 2) continue;
+                    boxI.set(scratchCand);
+                    for (int sj = 0; sj < maxJ; ++sj) {
+                        if (si == origI && sj == origJ) continue;
+                        setCandidateBounds(scratchCandB, sj, bxJ, byJ, radius, hJ, tsJ);
+                        if (scratchCandB.left < 2 || scratchCandB.right > cw - 2 ||
+                                scratchCandB.top < 2 || scratchCandB.bottom > ch - 2) continue;
+                        if (RectF.intersects(boxI, scratchCandB)) continue;
+                        boxJ.set(scratchCandB);
+                        float pairE = candidateEnergy(boxI, si, i, placedBoxes, obstacleCount, tsI)
+                                + candidateEnergy(boxJ, sj, j, placedBoxes, obstacleCount, tsJ);
+                        if (pairE + 1.0f < bestPairE) {
+                            bestPairE = pairE;
+                            bestSI = si;
+                            bestSJ = sj;
+                        }
+                    }
+                }
+                placedSlots.set(i, Integer.valueOf(bestSI));
+                placedSlots.set(j, Integer.valueOf(bestSJ));
+                setCandidateBounds(boxI, bestSI, bxI, byI, radius, hI, tsI);
+                setCandidateBounds(boxJ, bestSJ, bxJ, byJ, radius, hJ, tsJ);
+            }
+        }
 
         for (int i = 0; i < n; ++i) {
             int tier = placedTiers.get(i).intValue();
@@ -245,8 +302,8 @@ final class WorldCityLabels {
             float half = placedHalf.get(i).floatValue();
             float starLead = placedStarLead.get(i).floatValue();
             int slot = placedSlots.get(i).intValue();
-            float x = placedBaseX.get(i).floatValue() + radius * SLOT_X[slot];
-            float y = placedBaseY.get(i).floatValue() + radius * SLOT_Y[slot] + (slot == 6 ? ts * 1.12f : 0f);
+            float x = slotCenterX(slot, placedBaseX.get(i).floatValue(), radius, half);
+            float y = slotBaselineY(slot, placedBaseY.get(i).floatValue(), radius);
             boolean nameplate = placedPills.get(i).booleanValue();
             pen.setTypeface(tier >= 3 ? SANS_BOLD : SANS_MEDIUM);
             pen.setTextSize(ts);

@@ -30,7 +30,7 @@ void original_scheduler(const char* path) {
             before.position.countries.at(1).elimination_reported = skip_ai;
             BattleRulesContext battle{mode,round,limit,1,{}};
             BattleTurnCursor cursor{current};
-            BattleRandom random(before.random);
+            BattleRandom random(static_cast<std::int32_t>(before.random));
             const auto result = advance_battle_turn(before.position,defs,battle,cursor,random);
             expect(input,"RESULT");
             const int expected_round = read<int>(input), expected_country = read<int>(input);
@@ -56,7 +56,7 @@ void event_state(std::istream& input, CombatSnapshot& position, BattleRulesConte
                  BattleRandom& random, bool initialize) {
     expect(input,"STATE");
     const auto rng = read<std::uint64_t>(input);
-    if (initialize) random = BattleRandom(rng);
+    if (initialize) random = BattleRandom(static_cast<std::int32_t>(rng));
     else equal(random.state(),rng,"Event RNG");
     for (auto& event : battle.events) {
         const bool consumed = read<int>(input) != 0;

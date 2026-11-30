@@ -1,223 +1,177 @@
-"""Read the final played rounds of a completed EW4 observation or continuation."""
+"""Read completed EW4 observations and evaluate all 9 Gameplay Dimensions.
+
+Backward-compatible single-run API & CLI:
+  endgame_report(folder, window=50)
+  experience_metrics(folder, seat=None)
+  python tools/world_endgame.py <observation_dir> [--window 50] [--metrics] [--seat N]
+
+Multi-run V3.4 Gameplay Dimension aggregators & CLI:
+  compute_skill_trace(tier_runs, seat=None)                       # Dim 1 (Ludii Skill Trace)
+  compute_agency_metrics(counterfactual_tsv)                      # Dim 5 (Sid Meier Opportunity Cost + Pareto)
+  compute_blunder_recovery_metrics(clean, local, enhanced, seat)  # Dim 6 (Gomme & Bartle R_rec)
+  compute_replayability_metrics(seed_case_dirs, seat=None)        # Dim 7 (van Lent & Riedl Replayability)
+  python tools/world_endgame.py --batch-metrics <spec.json>
+  python tools/world_endgame.py --self-test
+
+Pure Python 3.11 standard library (zero external dependencies).
+"""
+from __future__ import annotations
+
 import argparse
-from collections import Counter
-import csv
 import json
 from pathlib import Path
-import statistics
+import sys
+from typing import Optional, Sequence
+
+_TOOLS_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_DIR)
+
+from endgame_core import (  # noqa: E402
+    ADVERSE_CONTEXT_TOKENS,
+    COMMAND_KIND_NORMALIZE,
+    DEFAULT_R7_PRUSSIA_STALEMATE,
+    DEFAULT_R7_SEEDS_ROOT,
+    DEFAULT_V2_PRUSSIA_LONGGAME,
+    EXPOSED_CONTEXT_TOKENS,
+    FORTIFIED_CONTEXT_TOKENS,
+    HIGH_LEVERAGE_CONTEXT_TOKENS,
+    HIGH_LEVERAGE_KINDS,
+    LEGACY_COARSE_KINDS,
+    LEGACY_COARSE_KIND_SET,
+    TACTICAL_CLASSES,
+    TACTICAL_CLASS_SET,
+    _COUNTRY_TAG_SEATS,
+    _authoritative_folder_witnesses,
+    _average_ranks,
+    _compute_narrative_metrics,
+    _count_sign_flips,
+    _extract_campaign_record,
+    _first_present,
+    _first_present_str,
+    _folder_campaign_identity,
+    _infer_folder_seed_and_seat,
+    _make_synthetic_case,
+    _norm_pairwise_diff,
+    _normalize_declared_seeds,
+    _pareto_dominates,
+    _parse_flag_tokens,
+    _parse_id_set,
+    _percentile,
+    _power_index,
+    _recover_seed_from_initial_save,
+    _register_facade_module,
+    _resolve_batch_path,
+    _safe_float,
+    _safe_int,
+    _same_campaign_observation,
+    _same_tsv_records,
+    _tsv_is_same_or_prefix,
+    _unmix64_splitmix,
+    _verified_endgame_player_won,
+    _write_tsv,
+    compute_agency_metrics,
+    compute_blunder_recovery_metrics,
+    compute_observatory_diff,
+    compute_replayability_metrics,
+    compute_skill_trace,
+    endgame_report,
+    exact_sign_test_p,
+    experience_metrics,
+    jaccard_distance,
+    jensen_shannon_divergence,
+    normalized_levenshtein_distance,
+    normalized_shannon_entropy,
+    ols_slope,
+    pearson_r,
+    records,
+    run_batch_metrics,
+    run_self_test,
+    shannon_entropy_bits,
+    spearman_rho,
+    wilcoxon_signed_rank_p,
+)
+
+if __name__ in sys.modules:
+    _register_facade_module(sys.modules[__name__])
 
 
-def records(path):
-    with path.open(encoding="utf-8", newline="") as stream:
-        yield from csv.DictReader(stream, delimiter="\t")
-
-
-def endgame_report(folder, window=50):
-    if window <= 0:
-        raise ValueError("The observation window must be positive")
-    if not (folder / "final.ew4save").is_file():
-        raise ValueError(f"Missing final game save in {folder}")
-    steps = int((folder / "steps.txt").read_text(encoding="utf-8").strip())
-    played = [int(row["round"]) for row in records(folder / "timing.tsv")]
-    if not played:
-        raise ValueError(f"No played rounds in {folder}")
-    window_rounds = played[-window:]
-    first_round, last_round = window_rounds[0], window_rounds[-1]
-    seats = {}
-    for row in records(folder / "rounds.tsv"):
-        seats[int(row["seat"])] = row
-
-    control = {}
-    for row in records(folder / "cities.tsv"):
-        if not first_round <= int(row["round"]) <= last_round:
-            continue
-        tile, before, after = (int(row[key]) for key in ("tile", "previous_seat", "new_seat"))
-        if tile not in control:
-            control[tile] = [before]
-        if control[tile][-1] != before:
-            raise ValueError(f"Broken city ownership history at hex {tile}, step {row['step']}")
-        control[tile].append(after)
-
-    # Backward compatibility: early observations omit both the defeat flag and the remnant ledger.
-    # Ownership and unit counts remain observable in those runs.
-    final_round = max(int(row["round"]) for row in seats.values())
-    if any(int(row["round"]) != final_round for row in seats.values()):
-        raise ValueError(f"Incomplete final country snapshot in {folder}")
-    without_cities = {seat: row for seat, row in seats.items() if int(row["cities"]) == 0 and int(row["units"]) > 0}
-    actions = {seat: Counter() for seat in without_cities}
-    if actions:
-        for row in records(folder / "commands.tsv"):
-            seat = int(row["seat"])
-            if seat not in actions or not first_round <= int(row["round"]) <= last_round:
-                continue
-            kind = row["kind"]
-            if kind in ("1", "move") and row["source"] != row["target"]:
-                actions[seat]["marches"] += 1
-            if kind in ("3", "10", "attack", "steady_attack"):
-                actions[seat]["attacks"] += 1
-    cityless = []
-    for seat, row in sorted(without_cities.items()):
-        cityless.append({"country": row["country"], "seat": seat, "units": int(row["units"]),
-                        "ports": int(row["ports"]), "gold": int(row["gold"]), "food": int(row["food"]),
-                        "marches": actions[seat]["marches"], "attacks": actions[seat]["attacks"]})
-    return {
-        "observed_steps": steps,
-        "first_played_round": first_round, "last_played_round": last_round, "final_snapshot_round": final_round,
-        "countries_holding_cities": sum(int(r["cities"]) > 0 for r in seats.values()),
-        "surviving_countries": (sum(int(r["defeated"]) == 0 for r in seats.values())
-                                if "defeated" in next(iter(seats.values())) else None),
-        "city_transfers": sum(len(owners) - 1 for owners in control.values()),
-        "distinct_cities_transferred": len(control),
-        "cities_with_changed_final_owner": sum(owners[0] != owners[-1] for owners in control.values()),
-        "city_history": [{"tile": tile, "owners": owners} for tile, owners in sorted(control.items())],
-        "countries_with_troops_but_no_cities": cityless,
-    }
-
-
-def _percentile(values, pct):
-    if not values:
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("observation", nargs="?", type=Path, help="Single observation directory")
+    parser.add_argument("--window", default=50, type=int, help="Endgame trailing window in rounds")
+    parser.add_argument("--metrics", action="store_true", help="Output 9-dimension experience_metrics JSON")
+    parser.add_argument("--seat", default=None, type=int, help="Override focal seat for --metrics or batch modes")
+    parser.add_argument("--batch-metrics", "--cohort-manifest", type=Path, default=None, help="JSON spec file for multi-run batch aggregators")
+    parser.add_argument("--replayability", nargs="+", type=Path, default=None, help="Compute Dim 7 replayability across seed dirs")
+    parser.add_argument("--agency", type=Path, default=None, help="Compute Dim 5 agency metrics from counterfactual TSV")
+    parser.add_argument("--blunder-recovery", nargs=3, type=Path, metavar=("CLEAN", "LOCAL", "ENHANCED"), default=None,
+                        help="Compute Dim 6 blunder recovery elasticity from (clean, blunder_local, blunder_enhanced) dirs")
+    parser.add_argument("--observatory-diff", nargs="+", type=Path, default=None,
+                        help="Baseline run directories for non-blocking multi-seed telemetry distribution comparison")
+    parser.add_argument("--observatory-schema", choices=("v1", "v2"), default="v1")
+    parser.add_argument("--format", choices=("json", "markdown"), default="json")
+    parser.add_argument("--candidate-dirs", nargs="+", type=Path, default=None,
+                        help="Candidate run directories paired with --observatory-diff")
+    parser.add_argument("--self-test", action="store_true", help="Run synthetic + real-log self-test suite")
+    parser.add_argument("--operator-smoke", action="store_true", help="Read Stage 0b and V3.5 operator probes")
+    args = parser.parse_args(argv)
+    if args.operator_smoke:
+        if args.observation is None:
+            parser.error("--operator-smoke requires an observation directory")
+        from endgame_core.operator_smoke import operator_smoke
+        print(json.dumps(operator_smoke(args.observation, args.seat), indent=2))
         return 0
-    ordered = sorted(values)
-    idx = (len(ordered) * pct + 99) // 100 - 1
-    return ordered[max(0, min(len(ordered) - 1, idx))]
 
+    if args.self_test:
+        result = run_self_test()
+        if result == 0:
+            from endgame_core.observatory_v2_selftest import run_v2_tests
+            run_v2_tests()
+        return result
 
-def experience_metrics(folder, seat=None):
-    exp_rows = list(records(folder / "experiment.tsv")) if (folder / "experiment.tsv").is_file() else []
-    scenario = exp_rows[0]["scenario"] if exp_rows else "world1805-v3.btl"
-    if seat is None:
-        if not exp_rows:
-            raise ValueError(f"Missing seat argument and experiment.tsv in {folder}")
-        seat = int(exp_rows[0]["seat"])
+    if args.observatory_schema == "v2":
+        from endgame_core.observatory_v2 import cli
+        try:
+            output = cli(args, parser)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.write(output)
+        return 0
 
-    endgame_path = folder / "endgame.json"
-    report = json.loads(endgame_path.read_text(encoding="utf8")) if endgame_path.is_file() else endgame_report(folder)
+    if args.observatory_diff is not None:
+        if not args.candidate_dirs:
+            parser.error("--observatory-diff requires --candidate-dirs")
+        print(json.dumps(compute_observatory_diff(args.observatory_diff, args.candidate_dirs, seat=args.seat), indent=2))
+        return 0
 
-    round_rows = [r for r in records(folder / "rounds.tsv")]
-    seat_rows = [r for r in round_rows if int(r["seat"]) == seat]
-    if not seat_rows:
-        raise ValueError(f"No round snapshots for seat {seat} in {folder}")
+    if args.batch_metrics is not None:
+        spec = json.loads(args.batch_metrics.read_text(encoding="utf-8-sig"))
+        print(json.dumps(run_batch_metrics(spec, cli_seat=args.seat, base_dir=args.batch_metrics.parent), indent=2))
+        return 0
 
-    timing_rows = list(records(folder / "timing.tsv"))
-    played_rounds = [int(r["round"]) for r in timing_rows]
+    if args.replayability is not None:
+        print(json.dumps(compute_replayability_metrics(args.replayability, seat=args.seat), indent=2))
+        return 0
 
-    attack_kinds = {"3", "10", "attack", "steady_attack"}
-    move_kinds = {"1", "move"}
-    active_by_round = Counter()
-    seat_attack_rounds = set()
-    global_attack_rounds = set()
-    for row in records(folder / "commands.tsv"):
-        rnd = int(row["round"])
-        kind = row["kind"]
-        cmd_seat = int(row["seat"])
-        if kind in attack_kinds:
-            global_attack_rounds.add(rnd)
-            if cmd_seat == seat:
-                seat_attack_rounds.add(rnd)
-        if cmd_seat == seat:
-            if kind in move_kinds and row["source"] == row["target"]:
-                continue
-            active_by_round[rnd] += 1
+    if args.agency is not None:
+        print(json.dumps(compute_agency_metrics(args.agency), indent=2))
+        return 0
 
-    city_events = list(records(folder / "cities.tsv"))
-    global_city_rounds = [int(r["round"]) for r in city_events]
-    vienna_tile = 6811 if "theater" in scenario else 6809
-    vienna_losses = [
-        int(r["round"])
-        for r in city_events
-        if int(r["tile"]) == vienna_tile and int(r["previous_seat"]) == 2
-    ]
+    if args.blunder_recovery is not None:
+        clean_d, loc_d, enh_d = args.blunder_recovery
+        print(json.dumps(compute_blunder_recovery_metrics(clean_d, loc_d, enh_d, seat=args.seat), indent=2))
+        return 0
 
-    exchanges = {}
-    for row in round_rows:
-        rnd = int(row["round"])
-        exchanges[rnd] = exchanges.get(rnd, 0) + int(row["city_losses"])
-    longest = streak = 0
-    for rnd in sorted(exchanges)[1:]:
-        streak = 0 if exchanges[rnd] else streak + 1
-        longest = max(longest, streak)
+    if args.observation is None:
+        parser.error("Provide an observation directory, --batch-metrics, --replayability, --agency, --blunder-recovery, or --self-test")
 
-    seat_contact_rounds = set(seat_attack_rounds)
-    for row in seat_rows:
-        rnd = int(row["round"])
-        if int(row["city_gains"]) > 0 or int(row["city_losses"]) > 0 or int(row["kills"]) > 0:
-            seat_contact_rounds.add(rnd)
-
-    global_contact_candidates = set(global_attack_rounds) | set(global_city_rounds)
-
-    # §11.4: active defend (1) or regroup (2) preparation does NOT count as meaningless waiting.
-    idle_non_prep = 0
-    seat_by_round = {int(r["round"]): r for r in seat_rows}
-    for rnd in played_rounds:
-        snap = seat_by_round.get(rnd)
-        if not snap or int(snap.get("defeated", 0)) != 0:
-            continue
-        if int(snap["units"]) == 0 and int(snap["cities"]) == 0:
-            continue
-        if active_by_round.get(rnd, 0) == 0 and int(snap["mission"]) not in (1, 2):
-            idle_non_prep += 1
-
-    theater_path = folder / "theater-metrics.tsv"
-    opening_doctrine = ""
-    directive_rounds = reserve_assignment_rounds = support_grant_rounds = honors_count = dip_events = 0
-    if theater_path.is_file():
-        t_rows = [r for r in records(theater_path) if int(r["seat"]) == seat]
-        if t_rows:
-            opening_doctrine = t_rows[0]["doctrine"]
-            played_set = set(played_rounds)
-            played_t = [r for r in t_rows if int(r["round"]) in played_set]
-            directive_rounds = sum(1 for r in played_t if int(r["directive_count"]) > 0)
-            reserve_assignment_rounds = sum(1 for r in played_t if int(r["assigned_reserves"]) > 0)
-            support_grant_rounds = sum(
-                1 for r in played_t if int(r["support_money"]) > 0 or int(r["support_industry"]) > 0
-            )
-            honors_count = max(int(r["honors_count"]) for r in t_rows)
-            dip_events = max(int(r["diplomatic_events"]) for r in t_rows)
-
-    plan_p95 = [int(r["planning_p95_us"]) for r in timing_rows]
-    settle_p95 = [int(r["settle_p95_us"]) for r in timing_rows]
-    elapsed_ms = [int(r["elapsed_ms"]) for r in timing_rows]
-    final = seat_rows[-1]
-
-    return {
-        "scenario": scenario,
-        "seat": seat,
-        "played_rounds": len(played_rounds),
-        "first_effective_contact_round": min(global_contact_candidates) if global_contact_candidates else None,
-        "first_seat_contact_round": min(seat_contact_rounds) if seat_contact_rounds else None,
-        "idle_non_prep_rounds": idle_non_prep,
-        "opening_doctrine": opening_doctrine or None,
-        "directive_rounds": directive_rounds,
-        "reserve_assignment_rounds": reserve_assignment_rounds,
-        "support_grant_rounds": support_grant_rounds,
-        "honors_count": honors_count,
-        "diplomatic_event_count": dip_events,
-        "initial_cities": int(seat_rows[0]["cities"]),
-        "final_cities": int(final["cities"]),
-        "seat_city_gains": sum(int(r["city_gains"]) for r in seat_rows),
-        "seat_city_losses": sum(int(r["city_losses"]) for r in seat_rows),
-        "seat_units_created": sum(int(r["units_created"]) for r in seat_rows),
-        "seat_units_removed": sum(int(r["units_removed"]) for r in seat_rows),
-        "final_gold": int(final["gold"]),
-        "final_industry": int(final["industry"]),
-        "final_food": int(final["food"]),
-        "vienna_first_loss_round": min(vienna_losses) if vienna_losses else None,
-        "city_transfers_window": report["city_transfers"],
-        "longest_rounds_without_city_loss": longest,
-        "cityless_countries_count": len(report["countries_with_troops_but_no_cities"]),
-        "planning_p95_us_median": int(statistics.median(plan_p95)) if plan_p95 else 0,
-        "planning_p95_us_max": max(plan_p95) if plan_p95 else 0,
-        "settle_p95_us_median": int(statistics.median(settle_p95)) if settle_p95 else 0,
-        "round_elapsed_ms_median": int(statistics.median(elapsed_ms)) if elapsed_ms else 0,
-        "round_elapsed_ms_p95": _percentile(elapsed_ms, 95),
-    }
+    data = experience_metrics(args.observation, seat=args.seat) if args.metrics else endgame_report(args.observation, args.window)
+    print(json.dumps(data, indent=2))
+    return 0
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("observation", type=Path)
-    parser.add_argument("--window", default=50, type=int)
-    parser.add_argument("--metrics", action="store_true")
-    args = parser.parse_args()
-    data = experience_metrics(args.observation) if args.metrics else endgame_report(args.observation, args.window)
-    print(json.dumps(data, indent=2))
+    sys.exit(main())

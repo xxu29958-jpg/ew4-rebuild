@@ -31,7 +31,7 @@ def run(label,cmd):
     (out/(label+'.log')).write_text(result.stdout+result.stderr,encoding='utf-8')
     assert result.returncode==0,result.stdout+result.stderr
 def sign(name):
-    run(name+'-align',[bt/'zipalign.exe','-f','-p','4',out/(name+'-base.apk'),out/(name+'-aligned.apk')])
+    run(name+'-align',[bt/'zipalign.exe','-f','-P','16','4',out/(name+'-base.apk'),out/(name+'-aligned.apk')])
     run(name+'-sign',['java','-jar',bt/'lib/apksigner.jar','sign','--ks',key,'--ks-pass','pass:android','--key-pass','pass:android','--out',out/(name+'.apk'),out/(name+'-aligned.apk')])
     run(name+'-verify',['java','-jar',bt/'lib/apksigner.jar','verify','--verbose',out/(name+'.apk')])
     for suffix in ['-base.apk','-aligned.apk']:(out/(name+suffix)).unlink()

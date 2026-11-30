@@ -5,6 +5,7 @@
 #include "rules/city_simulation.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/morale.hpp"
+#include "rules/theater_belief.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -66,15 +67,18 @@ float tile_fort_reduction_for_copy(const CombatSnapshot& position, const CombatD
 
 TacticalTargetForecast compute_tactical_forecast(const CombatSnapshot& position,
                                                  const CombatDefinitions& definitions,
-                                                 int source, int target) {
+                                                 int source, int target,
+                                                 std::span<const std::uint8_t> visible,
+                                                 const TileRelocation* reloc) {
     TacticalTargetForecast out;
     if (source < 0 || target < 0 || source == target) return out;
-    const auto& src_tile = position.tiles.at(static_cast<std::size_t>(source));
     const auto& dst_tile = position.tiles.at(static_cast<std::size_t>(target));
-    if (!src_tile.unit || !dst_tile.unit) return out;
+    const auto* src_unit = relocated_unit_at(position, source, reloc);
+    const auto* dst_unit = relocated_unit_at(position, target, reloc);
+    if (!src_unit || !dst_unit) return out;
 
-    const auto& src_army = definitions.armies.at(src_tile.unit->definition_index);
-    const auto exchange = resolve_damage_exchange(position, definitions, source, target);
+    const auto& src_army = definitions.armies.at(src_unit->definition_index);
+    const auto exchange = resolve_damage_exchange(position, definitions, source, target, reloc);
     const auto steady = steady_attack_profile(exchange);
     const bool use_steady = steady && steady->steady_kill_chance > steady->ordinary_kill_chance + 0.000001;
 
@@ -86,12 +90,12 @@ TacticalTargetForecast compute_tactical_forecast(const CombatSnapshot& position,
     for (int i = 0; i < kForecastSamples; ++i) {
         auto sample = deterministic_draw(i);
         const auto res = calculate_damage(exchange, sample, use_steady ? &*steady : nullptr);
-        const int dealt = std::min(res.damage_to_defender, dst_tile.unit->strength);
+        const int dealt = std::min(res.damage_to_defender, dst_unit->strength);
         min_d = std::min(min_d, res.damage_to_defender);
         max_d = std::max(max_d, res.damage_to_defender);
         sum_dealt += res.damage_to_defender;
-        sum_taken += std::min(res.damage_to_attacker, src_tile.unit->strength);
-        if (dealt >= dst_tile.unit->strength) ++kills;
+        sum_taken += std::min(res.damage_to_attacker, src_unit->strength);
+        if (dealt >= dst_unit->strength) ++kills;
     }
     if (min_d > max_d) min_d = 0;
     out.min_dealt = min_d;
@@ -109,13 +113,34 @@ TacticalTargetForecast compute_tactical_forecast(const CombatSnapshot& position,
         out.city_defense_pct = static_cast<int>(std::lround(
             construction_reduction_only(definitions, *dst_tile.construction, position.dynamic_battlefield) * 100.0f));
     }
-    out.flank_envelopment = has_opposed_enemies(position, target);
+    if (reloc && reloc->active()) {
+        if (const auto dst_fc = relocated_force_country_at(position, target, reloc)) {
+            const int dst_group = position.countries.at(*dst_fc).relationship_group;
+            const auto nbrs = position.grid.neighbors(target);
+            const bool use_dip = uses_theater_diplomacy(position);
+            auto is_opp_enemy = [&](int tid) {
+                if (tid < 0 || !relocated_unit_at(position, tid, reloc)) return false;
+                const auto fc = relocated_force_country_at(position, tid, reloc);
+                if (!fc) return false;
+                if (use_dip) return countries_hostile(position, *dst_fc, *fc);
+                return position.countries.at(*fc).relationship_group != dst_group;
+            };
+            for (std::size_t d = 0; d < 3; ++d) {
+                if (is_opp_enemy(nbrs[d]) && is_opp_enemy(nbrs[d + 3])) {
+                    out.flank_envelopment = true;
+                    break;
+                }
+            }
+        }
+    } else {
+        out.flank_envelopment = has_opposed_enemies(position, target);
+    }
 
     if (position.dynamic_battlefield) {
         auto copy = dst_tile;
         if (copy.installation) {
             const int before = copy.installation_durability;
-            apply_fortification_combat_wear(copy, &*src_tile.unit, definitions, out.avg_dealt);
+            apply_fortification_combat_wear(copy, src_unit, definitions, out.avg_dealt);
             const int after = copy.installation ? copy.installation_durability : 0;
             out.trench_durability_drop = std::max(0, before - after);
             if ((before >= 70 && after < 70) || (before >= 30 && after < 30)) {
@@ -134,7 +159,13 @@ TacticalTargetForecast compute_tactical_forecast(const CombatSnapshot& position,
     }
 
     // Local Lanchester concentration ratio around engagement axes (radius 2 around source or target).
-    if (const auto src_country = src_tile.force_country()) {
+    if (const auto src_country = relocated_force_country_at(position, source, reloc)) {
+        std::vector<std::uint8_t> local_vis;
+        std::span<const std::uint8_t> vis = visible;
+        if (position.city_industry && vis.empty() && position.countries.contains(*src_country)) {
+            local_vis = compute_theater_visibility(position, definitions, *src_country);
+            vis = local_vis;
+        }
         int friendly_power = 0;
         int hostile_power = 0;
         const int w = position.grid.width;
@@ -148,14 +179,16 @@ TacticalTargetForecast compute_tactical_forecast(const CombatSnapshot& position,
             if (std::find(visited_buf.begin(), visited_buf.end(), nid) != visited_buf.end()) return;
             if (position.grid.distance(source, nid) > 2 && position.grid.distance(target, nid) > 2) return;
             visited_buf.push_back(nid);
+            if (position.city_industry && !is_tile_directly_visible(position, vis, nid)) return;
             const auto& nt = position.tiles[static_cast<std::size_t>(nid)];
-            if (!nt.active || !nt.unit || !nt.force_country()) return;
-            const auto& ua = definitions.armies.at(nt.unit->definition_index);
-            const int power = std::max(1, nt.unit->strength * (ua.maximum_attack + 12) / 32);
-            if (*nt.force_country() == *src_country ||
-                countries_allied(position, *src_country, *nt.force_country())) {
+            const auto* nu = nt.active ? relocated_unit_at(position, nid, reloc) : nullptr;
+            const auto nfc = nu ? relocated_force_country_at(position, nid, reloc) : std::nullopt;
+            if (!nu || !nfc) return;
+            const auto& ua = definitions.armies.at(nu->definition_index);
+            const int power = std::max(1, nu->strength * (ua.maximum_attack + 12) / 32);
+            if (*nfc == *src_country || countries_allied(position, *src_country, *nfc)) {
                 friendly_power += power;
-            } else if (tile_hostile_to(position, *src_country, nt)) {
+            } else if (countries_hostile(position, *src_country, *nfc)) {
                 hostile_power += power;
             }
         };
@@ -176,7 +209,7 @@ TacticalTargetForecast compute_tactical_forecast(const CombatSnapshot& position,
         }
     }
 
-    const int src_hp = src_tile.unit->strength;
+    const int src_hp = src_unit->strength;
     if (out.kill_percent >= 50 || (out.avg_dealt >= out.avg_taken * 2 && out.avg_dealt >= 18) ||
         (out.avg_taken == 0 && out.avg_dealt >= 22)) {
         out.grade = 0;
@@ -189,7 +222,8 @@ TacticalTargetForecast compute_tactical_forecast(const CombatSnapshot& position,
     return out;
 }
 
-int envelopment_bonus(const CombatSnapshot& position, int country, int candidate_landing, int target_tile) {
+int envelopment_bonus(const CombatSnapshot& position, int country, int candidate_landing, int target_tile,
+                      const TileRelocation* reloc) {
     if (!position.dynamic_battlefield || target_tile < 0 ||
         static_cast<std::size_t>(target_tile) >= position.tiles.size()) {
         return 0;
@@ -204,23 +238,23 @@ int envelopment_bonus(const CombatSnapshot& position, int country, int candidate
             ++adjacent_friendly;
             const int opp = neighbors[static_cast<std::size_t>((d + 3) % 6)];
             if (opp >= 0) {
-                const auto& opp_tile = position.tiles[static_cast<std::size_t>(opp)];
-                if (opp_tile.unit && opp_tile.force_country() &&
-                    (*opp_tile.force_country() == country ||
-                     countries_allied(position, country, *opp_tile.force_country()))) {
+                const auto* opp_u = relocated_unit_at(position, opp, reloc);
+                const auto opp_fc = opp_u ? relocated_force_country_at(position, opp, reloc) : std::nullopt;
+                if (opp_u && opp_fc &&
+                    (*opp_fc == country || countries_allied(position, country, *opp_fc))) {
                     bonus += is_connected_trench_line(position, target_tile) ? 5 : 12;
                 }
             }
         } else {
-            const auto& nt = position.tiles[static_cast<std::size_t>(nid)];
-            if (nt.unit && nt.force_country() &&
-                (*nt.force_country() == country || countries_allied(position, country, *nt.force_country()))) {
+            const auto* nu = relocated_unit_at(position, nid, reloc);
+            const auto nfc = nu ? relocated_force_country_at(position, nid, reloc) : std::nullopt;
+            if (nu && nfc && (*nfc == country || countries_allied(position, country, *nfc))) {
                 ++adjacent_friendly;
             }
         }
     }
     if (adjacent_friendly >= 2) bonus += 4;
-    if (const auto& def_u = position.tiles[static_cast<std::size_t>(target_tile)].unit;
+    if (const auto* def_u = relocated_unit_at(position, target_tile, reloc);
         def_u && def_u->turns_isolated > 0) {
         bonus += 6;
     }
@@ -276,9 +310,18 @@ int chokepoint_value(const CombatSnapshot& position, const CombatDefinitions& de
 }
 
 int artillery_screen_value(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                           int country, int landing, ArmyCategory category) {
+                           int country, int landing, ArmyCategory category,
+                           std::span<const std::uint8_t> visible,
+                           const TileRelocation* reloc) {
     if (!position.dynamic_battlefield || category != ArmyCategory::artillery) return 0;
     if (landing < 0 || static_cast<std::size_t>(landing) >= position.tiles.size()) return 0;
+
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty() && position.countries.contains(country)) {
+        local_vis = compute_theater_visibility(position, definitions, country);
+        vis = local_vis;
+    }
 
     const auto& tile = position.tiles[static_cast<std::size_t>(landing)];
     const bool own_trench = is_trench_or_bunker(tile.installation) && tile.installation_durability >= 30;
@@ -289,11 +332,14 @@ int artillery_screen_value(const CombatSnapshot& position, const CombatDefinitio
         if (nid < 0 || static_cast<std::size_t>(nid) >= position.tiles.size()) continue;
         const auto& nt = position.tiles[static_cast<std::size_t>(nid)];
         if (!nt.active) continue;
-        if (nt.unit && nt.force_country()) {
-            const auto ncat = definitions.armies.at(nt.unit->definition_index).category;
-            if (*nt.force_country() == country || countries_allied(position, country, *nt.force_country())) {
+        const bool can_see = is_tile_directly_visible(position, vis, nid);
+        const auto* nu = can_see ? relocated_unit_at(position, nid, reloc) : nullptr;
+        const auto nfc = nu ? relocated_force_country_at(position, nid, reloc) : std::nullopt;
+        if (nu && nfc) {
+            const auto ncat = definitions.armies.at(nu->definition_index).category;
+            if (*nfc == country || countries_allied(position, country, *nfc)) {
                 if (ncat == ArmyCategory::infantry || ncat == ArmyCategory::cavalry) ++friendly_screen;
-            } else if (tile_hostile_to(position, country, nt)) {
+            } else if (countries_hostile(position, country, *nfc)) {
                 if (ncat == ArmyCategory::infantry || ncat == ArmyCategory::cavalry) ++hostile_melee;
             }
         } else if (is_trench_or_bunker(nt.installation) && nt.installation_durability >= 30 &&
@@ -310,9 +356,17 @@ int artillery_screen_value(const CombatSnapshot& position, const CombatDefinitio
 
 std::vector<TacticalHotspot> compute_tactical_hotspots(const CombatSnapshot& position,
                                                        const CombatDefinitions& definitions,
-                                                       int perspective_country) {
+                                                       int perspective_country,
+                                                       std::span<const std::uint8_t> visible) {
     std::vector<TacticalHotspot> result;
     if (!position.dynamic_battlefield || perspective_country < 0) return result;
+
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty() && position.countries.contains(perspective_country)) {
+        local_vis = compute_theater_visibility(position, definitions, perspective_country);
+        vis = local_vis;
+    }
 
     const int n_tiles = static_cast<int>(position.tiles.size());
     const int w = position.grid.width;
@@ -320,6 +374,7 @@ std::vector<TacticalHotspot> compute_tactical_hotspots(const CombatSnapshot& pos
     std::vector<std::uint8_t> candidate(static_cast<std::size_t>(n_tiles), 0);
 
     for (int tid = 0; tid < n_tiles; ++tid) {
+        if (position.city_industry && !is_tile_directly_visible(position, vis, tid)) continue;
         const auto& t = position.tiles[static_cast<std::size_t>(tid)];
         if (!t.active || !t.unit) continue;
         const int tx = tid % w;
@@ -354,6 +409,7 @@ std::vector<TacticalHotspot> compute_tactical_hotspots(const CombatSnapshot& pos
                 const int col = ((raw_col % w) + w) % w;
                 const int nid = row * w + col;
                 if (position.grid.distance(tid, nid) > 2) continue;
+                if (position.city_industry && !is_tile_directly_visible(position, vis, nid)) continue;
                 const auto& nt = position.tiles[static_cast<std::size_t>(nid)];
                 if (!nt.active || !nt.unit || !nt.force_country()) continue;
                 const auto& ua = definitions.armies.at(nt.unit->definition_index);
@@ -373,7 +429,9 @@ std::vector<TacticalHotspot> compute_tactical_hotspots(const CombatSnapshot& pos
         if (cp >= 8) {
             raw.push_back({tid, 2, std::clamp(cp * 6 + tension / 3, 25, 100)});
         }
-        if (t.unit || t.construction || is_trench_or_bunker(t.installation) || tension >= 55) {
+        const bool tile_vis = !position.city_industry || is_tile_directly_visible(position, vis, tid);
+        const bool visible_unit = tile_vis && t.unit.has_value();
+        if (visible_unit || t.construction || (tile_vis && is_trench_or_bunker(t.installation)) || tension >= 55) {
             const int intensity = std::clamp(tension / 2, 18, 100);
             raw.push_back({tid, 1, intensity});
         }
@@ -408,18 +466,18 @@ std::vector<TacticalHotspot> compute_tactical_hotspots(const CombatSnapshot& pos
 
 float target_defense_reduction_after_hit(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                          int opener_tile, int target_tile, ArmyCategory finisher_category,
-                                         int dealt_damage) {
+                                         int dealt_damage, const TileRelocation* reloc) {
     if (!position.dynamic_battlefield ||
         opener_tile < 0 || static_cast<std::size_t>(opener_tile) >= position.tiles.size() ||
         target_tile < 0 || static_cast<std::size_t>(target_tile) >= position.tiles.size()) {
-        return tile_defense_reduction(position, definitions, target_tile, finisher_category, false);
+        return tile_defense_reduction(position, definitions, target_tile, finisher_category, false, reloc);
     }
-    const auto& opener_u = position.tiles[static_cast<std::size_t>(opener_tile)].unit;
-    if (!opener_u) return tile_defense_reduction(position, definitions, target_tile, finisher_category, false);
+    const auto* opener_u = relocated_unit_at(position, opener_tile, reloc);
+    if (!opener_u) return tile_defense_reduction(position, definitions, target_tile, finisher_category, false, reloc);
 
     auto copy = position.tiles[static_cast<std::size_t>(target_tile)];
     if (copy.installation) {
-        apply_fortification_combat_wear(copy, &*opener_u, definitions, dealt_damage);
+        apply_fortification_combat_wear(copy, opener_u, definitions, dealt_damage);
     }
     if (copy.construction) {
         const auto& opener_army = definitions.armies.at(opener_u->definition_index);
@@ -441,17 +499,23 @@ float target_defense_reduction_after_hit(const CombatSnapshot& position, const C
     }
     if (copy.country && copy.force_country()) {
         if (const auto it = position.countries.find(*copy.force_country()); it != position.countries.end()) {
-            if (it->second.ai_controlled) reduction += it->second.defense_bonus;
+            if (!position.city_industry && it->second.ai_controlled) reduction += it->second.defense_bonus;
         }
     }
     return std::clamp(reduction, 0.0f, 0.9f);
 }
 
 std::optional<AiPlan> plan_ai_repair(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                                     int country, AiSearchBounds bounds) {
-    (void)definitions;
+                                     int country, AiSearchBounds bounds,
+                                     std::span<const std::uint8_t> visible) {
     (void)bounds;
     if (!position.dynamic_battlefield || !position.countries.contains(country)) return {};
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty()) {
+        local_vis = compute_theater_visibility(position, definitions, country);
+        vis = local_vis;
+    }
     const auto& nation = position.countries.at(country);
 
     int best_score = 0;
@@ -475,10 +539,18 @@ std::optional<AiPlan> plan_ai_repair(const CombatSnapshot& position, const Comba
         int hostile_str = 0;
         const int width = position.grid.width;
         const int tx = tile_id % width, ty = tile_id / width;
+        std::vector<int> visited;
+        visited.reserve(32);
         for (int row = std::max(0, ty - 2); row <= std::min(position.grid.height - 1, ty + 2); ++row) {
-            for (int col = std::max(0, tx - 2); col <= std::min(width - 1, tx + 2); ++col) {
+            for (int dc = -3; dc <= 3; ++dc) {
+                const int raw_col = tx + dc;
+                if (!position.grid.wrap_east_west && (raw_col < 0 || raw_col >= width)) continue;
+                const int col = ((raw_col % width) + width) % width;
                 const int nid = row * width + col;
+                if (std::find(visited.begin(), visited.end(), nid) != visited.end()) continue;
                 if (position.grid.distance(tile_id, nid) > 2) continue;
+                visited.push_back(nid);
+                if (position.city_industry && !is_tile_directly_visible(position, vis, nid)) continue;
                 const auto& nt = position.tiles[static_cast<std::size_t>(nid)];
                 if (!nt.unit || !nt.force_country()) continue;
                 if (*nt.force_country() == country || countries_allied(position, country, *nt.force_country())) {
@@ -505,11 +577,18 @@ std::optional<AiPlan> plan_ai_repair(const CombatSnapshot& position, const Comba
 }
 
 std::optional<AiPlan> plan_ai_fieldworks(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                                         int country, AiSearchBounds bounds, int round) {
+                                         int country, AiSearchBounds bounds, int round,
+                                         std::span<const std::uint8_t> visible) {
     (void)bounds;
     if (!position.dynamic_battlefield || round < 2 || !position.countries.contains(country)) return {};
     const auto& nation = position.countries.at(country);
     if (nation.resources.money < 120 || nation.resources.industry < 70) return {};
+    std::vector<std::uint8_t> local_vis;
+    std::span<const std::uint8_t> vis = visible;
+    if (position.city_industry && vis.empty()) {
+        local_vis = compute_theater_visibility(position, definitions, country);
+        vis = local_vis;
+    }
 
     int best_score = 21;
     std::optional<AiPlan> best;
@@ -541,11 +620,19 @@ std::optional<AiPlan> plan_ai_fieldworks(const CombatSnapshot& position, const C
         int near_artillery = 0;
         int near_cavalry = 0;
         const int tx = tile_id % width, ty = tile_id / width;
+        std::vector<int> visited;
+        visited.reserve(64);
         for (int row = std::max(0, ty - 4); row <= std::min(position.grid.height - 1, ty + 4); ++row) {
-            for (int col = std::max(0, tx - 4); col <= std::min(width - 1, tx + 4); ++col) {
+            for (int dc = -5; dc <= 5; ++dc) {
+                const int raw_col = tx + dc;
+                if (!position.grid.wrap_east_west && (raw_col < 0 || raw_col >= width)) continue;
+                const int col = ((raw_col % width) + width) % width;
                 const int nid = row * width + col;
+                if (std::find(visited.begin(), visited.end(), nid) != visited.end()) continue;
                 const int d = position.grid.distance(tile_id, nid);
                 if (d <= 0 || d > 4) continue;
+                visited.push_back(nid);
+                if (position.city_industry && !is_tile_directly_visible(position, vis, nid)) continue;
                 const auto& nt = position.tiles[static_cast<std::size_t>(nid)];
                 if (!nt.unit || !tile_hostile_to(position, country, nt)) continue;
                 const auto cat = definitions.armies.at(nt.unit->definition_index).category;

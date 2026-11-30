@@ -1,0 +1,409 @@
+#include "rules/theater_joint_internal.hpp"
+#include "rules/ai_coastal.hpp"
+#include "rules/ai_garrison.hpp"
+#include "rules/ai_influence.hpp"
+#include "rules/commander_synergy.hpp"
+#include "rules/country_turn.hpp"
+#include "rules/field_supply.hpp"
+#include "rules/fortification_mechanics.hpp"
+#include "rules/movement.hpp"
+#include "rules/theater_diplomacy.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <queue>
+#include <set>
+#include <tuple>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+
+namespace ew4::rules::theater_joint_detail {
+
+bool populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                    const BattleRulesContext& battle, int country,
+                                    const std::vector<std::uint8_t>& visible, const std::vector<int>& land_comp,
+                                    const SeaTopology& sea_topo,
+                                    const std::vector<OwnUnitEntity>& sec_own_units,
+                                    const std::vector<FriendlyCityEntity>& sec_cities,
+                                    const std::vector<EnemyUnitEntity>& sec_enemies,
+                                    const std::vector<ScoredTargetEntity>& sec_targets,
+                                    const std::vector<ScsaAlliedUnit>& sec_allies, ReachabilityCache& routes,
+                                    SectorData& sec) {
+    const ScsaSectorInput in{
+        sec.summary.sector,
+        sec.summary.intel_confidence,
+        sec.summary.player_owned,
+        sec.has_interrupted_link,
+        sec.interrupted_link_tile,
+        sec.national_shortage,
+    };
+    auto res = partition_sector_scsa_subfronts(board, defs, battle, country, visible, land_comp, in, sec_own_units,
+                                               sec_cities, sec_enemies, sec_targets, sec_allies, &routes, &sea_topo);
+    sec.summary.subfront_count = res.subfront_count;
+    sec.summary.primary_subfront = res.primary_subfront;
+    sec.summary.subfronts = res.subfronts;
+    sec.subfront_isolated_units = res.isolated_units;
+    sec.subfront_owned_cities = res.owned_cities;
+    sec.subfront_target_unobserved_prior = res.target_unobserved_prior;
+    sec.subfront_own_unit_ids = std::move(res.own_unit_ids);
+    sec.subfront_visible_enemy_ids = std::move(res.visible_enemy_ids);
+
+    // Align sector directive anchor & rearward depth fallback to primary_subfront!
+    // When a large multi-subfront theater (e.g. Rhine-Danube + Southern France) has an undefended minor rear
+    // subfront facing a secondary threat while the main army (>= 2x own strength) is on an active offensive
+    // and no national capital is endangered, keep the sector primary axis on the main offensive force rather
+    // than pulling the entire theater's main army off its front.
+    if (sec.summary.subfront_count == 2) {
+        int pri_idx = sec.summary.primary_subfront;
+        const int alt_idx = 1 - pri_idx;
+        const auto& sf_pri = sec.summary.subfronts[static_cast<std::size_t>(pri_idx)];
+        const auto& sf_alt = sec.summary.subfronts[static_cast<std::size_t>(alt_idx)];
+        const bool pri_is_capital =
+            sf_pri.best_defend_city >= 0 && board.tiles[sf_pri.best_defend_city].construction &&
+            board.tiles[sf_pri.best_defend_city].construction->capital_id >= 0;
+        if (sf_pri.suggested_mission == FrontMission::defend && !pri_is_capital &&
+            sf_pri.own_units == 0 && sf_alt.suggested_mission == FrontMission::advance &&
+            sf_alt.target_tile >= 0 && sf_alt.own_units >= 4 && sf_alt.own_strength >= 600) {
+            pri_idx = alt_idx;
+            sec.summary.primary_subfront = pri_idx;
+        }
+    }
+    const auto& pri = sec.summary.subfronts[static_cast<std::size_t>(sec.summary.primary_subfront)];
+    if (sec.summary.subfront_count == 2) {
+        sec.summary.suggested_mission = pri.suggested_mission;
+        if (pri.suggested_mission == FrontMission::restore_supply && sec.interrupted_link_tile >= 0) {
+            sec.summary.target_tile = sec.interrupted_link_tile;
+        } else if (pri.suggested_mission == FrontMission::defend && pri.best_defend_city >= 0) {
+            sec.summary.target_tile = pri.best_defend_city;
+            sec.best_defend_city = pri.best_defend_city;
+        } else if (pri.suggested_mission == FrontMission::advance && pri.target_tile >= 0) {
+            sec.summary.target_tile = pri.target_tile;
+            sec.best_attack_target = pri.target_tile;
+        } else if (pri.key_city_tile >= 0) {
+            sec.summary.target_tile = pri.key_city_tile;
+        }
+        if (pri.key_city_tile >= 0) sec.summary.key_city = pri.key_city_tile;
+        sec.summary.urgency = std::max(sec.summary.urgency, pri.urgency);
+    }
+    if (!defs.ai_ablation.legacy_eval(country) && !defs.ai_ablation.lanchester_uncalibrated(country)) {
+        sec.depth_fallback_tile = pri.geometry.depth_fallback_tile;
+        if (pri.geometry.strategic_depth_hexes < 2 || pri.geometry.fallback_corridor_width < 2 ||
+            pri.geometry.depth_fallback_tile < 0) {
+            sec.depth_fallback_value = 0;
+        } else if (sec.depth_fallback_value <= 0) {
+            sec.depth_fallback_value = std::min(40, pri.geometry.strategic_depth_hexes * 8);
+        }
+    }
+    return res.filtered_disconnected_enemy;
+}
+
+
+std::vector<ReserveUnit> collect_reserve_pool(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
+                                              const std::vector<std::uint8_t>& visible,
+                                              const std::map<int, TheaterDirective>& prior_directives) {
+    const auto& nation = board.countries.at(country);
+    const bool protect_human_sector = !nation.ai_controlled && board.player_sector >= 0;
+    std::set<std::uint64_t> previously_assigned;
+    for (const auto& [sector, directive] : prior_directives) {
+        (void)sector;
+        for (const auto id : directive.assigned_reserves) previously_assigned.insert(id);
+    }
+
+    std::vector<int> enemy_tiles;
+    for (int tile = 0; tile < board.grid.tile_count(); ++tile) {
+        if (!visible[tile]) continue;
+        const auto& cell = board.tiles[tile];
+        if (!cell.unit || !cell.force_country() || !countries_hostile(board, country, *cell.force_country())) continue;
+        if (defs.armies.at(cell.unit->definition_index).category != ArmyCategory::fort) enemy_tiles.push_back(tile);
+    }
+
+    std::vector<ReserveUnit> pool;
+    for (int tile : formation_tiles(board, country)) {
+        const auto& cell = board.tiles[tile];
+        if (!cell.unit) continue;
+        const auto& unit = *cell.unit;
+        if (unit.identity == 0) continue;
+        const auto& army = defs.armies.at(unit.definition_index);
+        if (army.category == ArmyCategory::fort) continue;
+        const int unit_sector = resolve_unit_sector(board, tile, unit);
+        if (protect_human_sector && unit_sector == board.player_sector) continue;
+
+        // Protect a wounded fortress-holder currently pinned under immediate siege unless already designated reserve.
+        const bool was_reserve = previously_assigned.contains(unit.identity);
+        if (!was_reserve && std::int64_t{unit.strength} * 3 < unit.maximum_strength) continue;
+        if (!was_reserve && cell.construction && cell.construction->type == 0) {
+            bool close_enemy = false;
+            for (int foe : enemy_tiles) {
+                if (board.grid.distance(tile, foe) <= 2) {
+                    close_enemy = true;
+                    break;
+                }
+            }
+            if (close_enemy && (cell.objective == 1 || cell.construction->capital_id >= 0)) continue;
+        }
+        const int weight = unit.strength / 4 + army.movement * 4 + (unit.commander ? 18 : 0);
+        pool.push_back(ReserveUnit{tile, unit.identity, unit_sector, army.category, unit.strength, army.movement,
+                                   unit.commander.has_value(), weight});
+    }
+    std::sort(pool.begin(), pool.end(), [](const ReserveUnit& a, const ReserveUnit& b) {
+        return std::tie(b.score_weight, a.identity) < std::tie(a.score_weight, b.identity);
+    });
+    return pool;
+}
+
+// Joint orders are public to the two partners. They describe intent, never additional
+// troops in the DBN. Use actual allied formations and route one partner sector to each call.
+void collect_coalition_objectives(const CombatSnapshot& board, const CombatDefinitions& defs, int country, int round,
+                                  const std::vector<std::uint8_t>& visible, ReachabilityCache& routes,
+                                  const std::vector<std::vector<OwnUnitEntity>>& own,
+                                  const std::vector<std::vector<EnemyUnitEntity>>& enemies,
+                                  std::vector<SectorData>& sectors) {
+    if (!board.city_industry || defs.ai_ablation.legacy_eval(country) || defs.ai_ablation.joint_tree_disabled(country)) return;
+    const int aid = resolve_doctrine_profile(defs, board.countries.at(country), country).coalition_aid_priority;
+    for (const auto& [ally, partner] : board.countries) {
+        if (ally == country || !countries_allied(board, country, ally) || partner.theater_directives.empty()) continue;
+        const auto relation = board.diplomacy.find(make_diplomatic_key(country, ally));
+        const int trust = relation == board.diplomacy.end() ? 0 : std::clamp(relation->second.trust, -100, 100);
+        const auto allied_forces = formation_tiles(board, ally);
+        for (const auto& [sector, order] : partner.theater_directives) {
+            if (order.target < 0 || order.target >= board.grid.tile_count() ||
+                order.reviewed_round > round || static_cast<std::int64_t>(round) - order.reviewed_round > 1) continue;
+            const auto& site = board.tiles[order.target];
+            const bool naval = site.terrain_id == 1;
+            const bool fleet_contact = naval && !site.construction;
+            if (!site.active || (fleet_contact && (!visible[order.target] || !site.unit))) continue;
+            int urgency = 0;
+            if (order.mission == FrontMission::advance) {
+                if (fleet_contact && order.assigned_reserves.empty()) continue;
+                const auto opponent = visible[order.target] && site.unit ? site.force_country() : site.country;
+                if (!opponent || !countries_hostile(board, country, *opponent) || !countries_hostile(board, ally, *opponent)) continue;
+                int mass = 0, corps = 0;
+                bool reserve_present = false;
+                // At sea an escort's duel creates no territorial foothold. A reported fleet
+                // concentration must still be able to intercept before the contact moves.
+                const auto committed = [&] {
+                    return fleet_contact ? (corps >= 2 && reserve_present && mass >= 160)
+                                         : (mass >= 160 || (reserve_present && mass >= 40));
+                };
+                for (int tile : allied_forces) {
+                    if (board.grid.distance(tile, order.target) > 7) continue;
+                    const auto& cell = board.tiles[tile];
+                    if (!cell.unit || cell.force_country() != ally) continue;
+                    const auto& unit = *cell.unit;
+                    const auto category = defs.armies.at(unit.definition_index).category;
+                    if (category == ArmyCategory::fort || unit.transported || (category == ArmyCategory::navy) != naval) continue;
+                    const bool assigned = unit.identity && std::find(order.assigned_reserves.begin(),
+                        order.assigned_reserves.end(), unit.identity) != order.assigned_reserves.end();
+                    if ((!assigned && resolve_unit_sector(board, tile, unit) != sector) ||
+                        routes.route(tile, order.target).turns > (fleet_contact ? 1 : 3)) continue;
+                    corps = std::min(2, corps + 1);
+                    mass = std::min(200, mass + std::clamp(unit.strength, 0, 200));
+                    reserve_present = reserve_present || assigned;
+                    if (committed()) break;
+                }
+                if (!committed()) continue;
+                urgency = (fleet_contact ? 14 : 28) + std::min(12, mass / 15);
+            } else if (order.mission == FrontMission::defend) {
+                if (site.country != ally || !site.construction || site.construction->type == 4 ||
+                    (site.construction->capital_id < 0 && !site.objective && site.construction->level < 3)) continue;
+                int threat = 0;
+                for (const auto& front : enemies) for (const auto& enemy : front) {
+                    const int distance = board.grid.distance(enemy.tile, order.target);
+                    if (!enemy.directly_visible || !visible[enemy.tile] || distance > 3 || enemy.category == ArmyCategory::fort) continue;
+                    const auto foe = board.tiles[enemy.tile].force_country();
+                    if (foe && countries_hostile(board, ally, *foe)) {
+                        if (routes.route_threat(enemy.tile, order.target).turns >= 99) continue;
+                        threat = std::max(threat, std::clamp(enemy.strength, 0, 1000) / std::max(1, distance));
+                    }
+                }
+                const int guard = visible[order.target] && site.unit ? std::clamp(site.unit->strength, 0, 1000) : 0;
+                if (threat < std::max(20, guard / 2)) continue;
+                urgency = 60 + std::min(35, threat / 3);
+            } else continue;
+
+            int best_sector = -1, best_eta = 4, nearest = 99;
+            const OwnUnitEntity* responder = nullptr;
+            for (const auto& sec : sectors) {
+                if (sec.summary.player_owned) continue;
+                for (const auto& unit : own[static_cast<std::size_t>(sec.summary.sector)]) {
+                    const int distance = board.grid.distance(unit.tile, order.target);
+                    if (unit.category == ArmyCategory::fort || (unit.category == ArmyCategory::navy) != naval ||
+                        unit.transported || distance > 8) continue;
+                    const int eta = routes.route(unit.tile, order.target).turns;
+                    if (eta <= (fleet_contact ? 1 : 3) && std::tie(eta, distance) < std::tie(best_eta, nearest)) {
+                        best_eta = eta;
+                        nearest = distance;
+                        best_sector = sec.summary.sector;
+                        responder = &unit;
+                    }
+                }
+            }
+            if (!responder) continue;
+            const int value = urgency * std::clamp(aid, 0, 200) * (100 + trust / 2) / (10000 + 2000 * (best_eta - 1));
+            auto& goal = sectors[static_cast<std::size_t>(best_sector)].coalition;
+            if (value > goal.value) {
+                goal = {order.target, order.mission, value, responder->identity, std::clamp(responder->strength, 0, 200), naval};
+            }
+        }
+    }
+}
+
+
+void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
+                                    const std::vector<std::uint8_t>& visible,
+                                    const std::map<std::uint64_t, ReserveUnit>& by_id,
+                                    ReachabilityCache& reach_cache, const JointSearchConfig& config,
+                                    JointCandidate& cand) {
+    const auto& nation = board.countries.at(country);
+    const bool protect_human = !nation.ai_controlled && board.player_sector >= 0;
+    std::set<std::uint64_t> used_reserves;
+    ResourceAmounts floor_sum{};
+    for (const auto& dir : cand.directives) {
+        if (protect_human && dir.sector == board.player_sector && !dir.assigned_reserves.empty()) {
+            cand.feasible = false;
+            cand.infeasibility_reason = "player_sector_reserve_violation";
+            return;
+        }
+        if (dir.budget_floor.money < 0 || dir.budget_floor.industry < 0) {
+            cand.feasible = false;
+            cand.infeasibility_reason = "negative_budget_floor";
+            return;
+        }
+        floor_sum.money += dir.budget_floor.money;
+        floor_sum.industry += dir.budget_floor.industry;
+        for (const auto id : dir.assigned_reserves) {
+            if (!used_reserves.insert(id).second) {
+                cand.feasible = false;
+                cand.infeasibility_reason = "duplicate_reserve_identity";
+                return;
+            }
+            const auto found = by_id.find(id);
+            if (found == by_id.end()) {
+                cand.feasible = false;
+                cand.infeasibility_reason = "missing_or_ineligible_reserve";
+                return;
+            }
+            if (protect_human && found->second.home_sector == board.player_sector) {
+                cand.feasible = false;
+                cand.infeasibility_reason = "player_unit_usurpation";
+                return;
+            }
+            if (dir.target >= 0 &&
+                !reach_cache.can_reach(found->second.tile, dir.target, board.tiles[found->second.tile].unit->definition_index)) {
+                cand.feasible = false;
+                cand.infeasibility_reason = "unreachable_reserve";
+                return;
+            }
+        }
+        if (dir.mission == FrontMission::advance && dir.target < 0) {
+            cand.feasible = false;
+            cand.infeasibility_reason = "missing_advance_target";
+            return;
+        }
+        if (!defs.ai_ablation.legacy_eval(country) && dir.mission == FrontMission::advance &&
+            (dir.target >= board.grid.tile_count() ||
+             (is_target_known_non_hostile(board, country, visible, dir.target) &&
+              static_cast<std::int64_t>(dir.reviewed_round) - dir.committed_round >= 2))) {
+            cand.feasible = false;
+            cand.infeasibility_reason = "non_hostile_advance_target";
+            return;
+        }
+        (void)config;
+    }
+    if (floor_sum.money > nation.resources.money || floor_sum.industry > nation.resources.industry) {
+        cand.feasible = false;
+        cand.infeasibility_reason = "budget_floor_exceeds_national_holdings";
+    }
+}
+
+std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, const std::vector<ReserveUnit>& pool,
+                                                   ReachabilityCache& reach_cache, int target_tile, int sector,
+                                                   std::size_t limit, std::set<std::uint64_t>& already_committed) {
+    std::vector<std::uint64_t> picked;
+    if (target_tile < 0 || limit == 0) return picked;
+    // Pre-order candidates by primary keys (local, score_weight, distance, identity) and cap pathfinding probes
+    // so large 1000-unit maps never expand 60+ unreachable distant reserves while preserving exact top-K selection.
+    std::vector<const ReserveUnit*> candidates;
+    candidates.reserve(pool.size());
+    for (const auto& r : pool) {
+        if (already_committed.contains(r.identity)) continue;
+        candidates.push_back(&r);
+    }
+    std::sort(candidates.begin(), candidates.end(), [&](const ReserveUnit* a, const ReserveUnit* b) {
+        const int a_local = a->home_sector == sector ? 1 : 0;
+        const int b_local = b->home_sector == sector ? 1 : 0;
+        const int da = board.grid.distance(a->tile, target_tile);
+        const int db = board.grid.distance(b->tile, target_tile);
+        return std::tie(b_local, b->score_weight, da, a->identity) <
+               std::tie(a_local, a->score_weight, db, b->identity);
+    });
+    std::vector<std::pair<const ReserveUnit*, int>> ranked;
+    const std::size_t effective_limit = std::min<std::size_t>(limit, 6);
+    const std::size_t max_probes = std::max<std::size_t>(effective_limit * 2, 10);
+    std::size_t probed = 0;
+    for (const ReserveUnit* r : candidates) {
+        if (ranked.size() >= effective_limit) {
+            const auto* cutoff = ranked[effective_limit - 1].first;
+            const int r_local = r->home_sector == sector ? 1 : 0;
+            const int c_local = cutoff->home_sector == sector ? 1 : 0;
+            if (r_local < c_local || (r_local == c_local && r->score_weight < cutoff->score_weight) ||
+                probed >= max_probes) {
+                break;
+            }
+        }
+        if (probed >= max_probes * 2) break;
+        ++probed;
+        const int eta = reach_cache.arrival_turns(r->tile, target_tile, board.tiles[r->tile].unit->definition_index);
+        if (eta < 99) {
+            ranked.emplace_back(r, eta);
+        }
+    }
+    std::sort(ranked.begin(), ranked.end(), [&](const auto& pa, const auto& pb) {
+        const ReserveUnit* a = pa.first;
+        const ReserveUnit* b = pb.first;
+        const int a_local = a->home_sector == sector ? 1 : 0;
+        const int b_local = b->home_sector == sector ? 1 : 0;
+        const int da = board.grid.distance(a->tile, target_tile);
+        const int db = board.grid.distance(b->tile, target_tile);
+        return std::tie(b_local, b->score_weight, pa.second, da, a->identity) <
+               std::tie(a_local, a->score_weight, pb.second, db, b->identity);
+    });
+    for (const auto& [r, eta] : ranked) {
+        (void)eta;
+        picked.push_back(r->identity);
+        already_committed.insert(r->identity);
+        if (picked.size() >= limit) break;
+    }
+    return picked;
+}
+
+ResourceAmounts capped_floor(const CombatSnapshot& board, int country, int sector, ResourceAmounts& remaining_budget,
+                             int money_wish, int industry_wish) {
+    const auto local = sector_funds(board, country, sector);
+    ResourceAmounts floor{};
+    floor.money = std::min({remaining_budget.money, local.money + remaining_budget.money / 3, money_wish});
+    floor.industry =
+        std::min({remaining_budget.industry, local.industry + remaining_budget.industry / 3, industry_wish});
+    floor.money = std::max(0, floor.money);
+    floor.industry = std::max(0, floor.industry);
+    remaining_budget.money -= floor.money;
+    remaining_budget.industry -= floor.industry;
+    return floor;
+}
+
+} // namespace ew4::rules::theater_joint_detail
+
+namespace ew4::rules::theater_search {
+std::vector<JointCandidate> deduplicate_root_candidates(std::vector<JointCandidate> proposals) {
+    std::vector<JointCandidate> kept;
+    kept.reserve(proposals.size());
+    std::map<std::vector<theater_joint_detail::CommitmentKey>, std::size_t> root_plans;
+    for (auto& plan : proposals) {
+        theater_joint_detail::insert_unique_root_candidate(kept, root_plans, std::move(plan));
+    }
+    return kept;
+}
+} // namespace ew4::rules::theater_search

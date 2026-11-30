@@ -1,0 +1,423 @@
+#include "operator_fixture.hpp"
+#include "rules/theater_reachability.hpp"
+#include "rules/fortification_mechanics.hpp"
+#include <array>
+#include <filesystem>
+#include <fstream>
+
+namespace {
+using namespace operator_test;
+void projection() {
+    Fixture f;
+    auto c=can_complete_second_echelon_entry(ForecastEntry{f.view(),9},f.intent,17);
+    expect(c && c.eta_if_clear==1 && c.reserve_id==f.intent.reserve && c.path==std::vector<int>{15,16,17},
+           "forecast path 15->16->17");
+    expect(!can_complete_second_echelon_entry(ForecastEntry{f.view(),9},f.intent,9),"vanguard's new position occupied");
+    f.bind();
+    expect(!can_complete_second_echelon_entry(SettledEntry{f.view()},f.intent,17),"unsettled target");
+    Fixture settled;
+    settled.cleared();
+    const auto verify=[&] { return can_complete_second_echelon_entry(SettledEntry{settled.view()},settled.intent,17); };
+    expect(static_cast<bool>(verify()),"settled open");
+    auto blocker=*settled.g.position.tiles[34].unit;
+    settled.g.position.tiles[16].unit=blocker;
+    settled.g.position.tiles[16].guest_country=1;
+    expect(!verify(),"middle enemy invalidates witness");
+    settled.g.position.tiles[16].guest_country.reset();
+    expect(!verify(),"specifically vacated approach still occupied");
+    auto ordinary=query_movement(settled.g.position,settled.defs,15,{0,true,-1,settled.vis});
+    expect(std::ranges::find(ordinary.destinations,17)!=ordinary.destinations.end(),"ordinary friendly transit allowed");
+}
+void movement() {
+    Fixture f; f.cleared(); auto& board=f.g.position;
+    const auto check=[&] { return can_complete_second_echelon_entry(SettledEntry{f.view()},f.intent,17); };
+    auto& e=*board.tiles[15].unit;
+    expect(check().remaining==0,"ordinary two edges");
+    e.definition_index=2;
+    expect(static_cast<bool>(check()),"mobile artillery can enter");
+    e.movement=0; expect(!check(),"spent army");
+    e.movement=2; expect(!check(),"no second overbudget edge");
+    e.movement=1;
+    auto reach=query_movement(board,f.defs,15,{0,true,-1,f.vis});
+    expect(reach.path_to(16)==std::vector<int>{15,16} && reach.path_to(17).empty(),"first edge exception");
+    e.movement=4;
+    board.tiles[16].river_edges=1U<<3;
+    expect(!check(),"unbridged river consumes whole current budget");
+    board.tiles[16].bridge_edges[1]=1U<<3;
+    expect(static_cast<bool>(check()),"bridge restores second step");
+    board.tiles[17].installation=0;
+    for(auto [dur,extra] : std::array<std::pair<int,int>,4>{{{29,0},{30,1},{69,1},{70,3}}}) {
+        board.tiles[17].installation_durability=dur;
+        e.movement=4+extra;
+        auto proof=check();
+        expect(proof && proof.remaining==0,"fort cost threshold");
+        --e.movement; expect(!check(),"insufficient fort budget");
+    }
+    board.tiles[17].installation.reset();
+    e.movement=4; e.morale=-3; expect(!check(),"panic"); e.morale=0;
+    board.tiles[16].terrain_id=1; board.tiles[16].sea_blocked_edges=63;
+    expect(!check(),"sea barrier"); e.transported=true; expect(!check(),"non-land actor");
+}
+void shot() {
+    Fixture f; f.bind();
+    auto& board=f.g.position;
+    auto i=f.intent; i.reserve=i.prep; i.prep=0;
+    board.tiles[9].active=false;
+    expect(attack_range_allows(board,f.defs,3,3,17),"ranged control");
+    theater_search::ReachabilityCache cache(board,f.defs,f.vis,4);
+    const auto route=cache.route_attack(3,17);
+    expect(route.turns==1 && route.tiles==std::vector<int>{3},"in-place ETA=1 baseline");
+    expect(!can_complete_second_echelon_entry(ForecastEntry{f.view(),9},i,17),"ranged readiness is not entry");
+    board.tiles[3].terrain_id=1; board.tiles[3].unit->definition_index=3;
+    expect(attack_range_allows(board,f.defs,3,3,17),"naval shot");
+    expect(!can_complete_second_echelon_entry(ForecastEntry{f.view(),9},i,17),"naval dry city");
+    Fixture settled; settled.cleared();
+    settled.g.position.tiles[15].unit->behavior=3;
+    expect(!can_complete_second_echelon_entry(SettledEntry{settled.view()},settled.intent,17),"stationary");
+}
+void authority() {
+    Fixture f; f.bind();
+    auto& b=f.g.position;
+    auto forecast=[&] { return can_complete_second_echelon_entry(ForecastEntry{f.view(),9},f.intent,17); };
+    const auto initial=f.bytes();
+    expect(forecast() && forecast() && initial==f.bytes(),"two independent private choices");
+    f.intent.prep=f.intent.reserve; expect(!forecast(),"duplicated role"); f.intent.prep=b.tiles[3].unit->identity;
+    b.countries[0].theater_directives[1].assigned_reserves={f.intent.reserve};
+    expect(!forecast(),"cross-directive commitment"); b.countries[0].theater_directives.erase(1);
+    b.countries[0].ai_controlled=false; expect(!forecast(),"player sovereignty");
+    b.delegated_turn=true; expect(!forecast(),"delegation protects player sector");
+    b.delegated_turn=false; b.countries[0].ai_controlled=true; b.tiles[15].guest_country=1;
+    expect(!forecast(),"foreign guest"); b.tiles[15].guest_country.reset();
+    expect(static_cast<bool>(forecast()),"rights restored");
+}
+void purity(bool swap) {
+    for(unsigned mask=0;mask<4;++mask) {
+        Fixture a; a.bind(); a.defs.ai_ablation.operator_trial={0,mask};
+        auto before=a.bytes();
+        auto collect=[&](Fixture& f) {
+            const auto& b=f.g.position;
+            auto belief=build_theater_belief_state(b,f.defs,f.g.battle,0,f.vis);
+            const auto r=evaluate_theater_joint_tree(b,f.defs,f.g.battle,0);
+            OepClusterDiagnostics diag{};
+            auto plan=plan_oep_tactical_action(b,f.defs,f.g.battle,0,f.g.bounds,{16,{AiCategory::attack}},
+                                               &b.countries.at(0).front,f.vis,&belief,&diag);
+            auto forecast=can_complete_second_echelon_entry(ForecastEntry{f.view(),9},f.intent,17);
+            auto ctx=cluster(f,belief);
+            return std::tuple{r.candidates,r.chosen_candidate_id,plan,diag,forecast.path,ctx.root_potential.potential};
+        };
+        auto one=collect(a);
+        expect(one==collect(a) && a.bytes()==before,"queries changed state, RNG or outputs");
+        if (!swap) continue;
+        Fixture b=a;
+        expect(!a.vis[34],"dark control tile");
+        auto shadow=a;
+        auto& dark=shadow.g.position.tiles[34];
+        dark.terrain_id=1;
+        // Both boards have the same public coast, countries and visibility.
+        shadow.g.position.countries.emplace(2,shadow.g.position.countries.at(1));
+        shadow.g.position.countries.at(2).territory_order.clear();
+        auto before_swap=collect(shadow);
+        dark.unit->definition_index=3;
+        dark.unit->strength=1;
+        set_guest_country(shadow.g.position,34,2);
+        expect(collect(shadow)==before_swap,"dark guest or naval class changed decision");
+        b.g.position.tiles[34].unit.reset();
+        b.g.position.tiles[34].installation=2; b.g.position.tiles[34].installation_durability=1;
+        b.g.position.next_unit_identity+=240;
+        expect(collect(b)==one,"dark swap changed decisions");
+        // Visible reoccupation/terrain barrier must change a real physical certificate.
+        if (mask&1U) {
+            b.g.position.tiles[16].terrain_id=1;
+            expect(std::get<4>(collect(b))!=std::get<4>(one),"visible control");
+        }
+    }
+}
+void direct_capture() {
+    for(unsigned mask : {0U,1U}) {
+        for(bool artillery:{false,true}) {
+            Fixture assault(false,artillery);
+            auto& b=assault.g.position;
+            b.tiles[15].unit.reset();
+            if (artillery) b.tiles[17].unit.reset();
+            else b.tiles[17].unit->strength=1;
+            assault.defs.ai_ablation.operator_trial={0,mask};
+            auto trace=apply_theater_joint_plan(b,assault.defs,assault.g.battle,0);
+            expect(std::ranges::none_of(trace.candidates,[](const auto& c){return c.surge.has_value();}),"one-mover/empty objectives");
+            for(int k=0;k<3 && (artillery?b.tiles[17].country!=0:bool(b.tiles[17].unit));++k) {
+                (void)tick(assault.g,assault.defs,true);
+            }
+            if (artillery)
+                expect(b.tiles[17].country==0 && b.tiles[17].unit && b.tiles[17].unit->identity==assault.intent.vanguard,
+                       "available battery must preserve direct infantry capture");
+            else expect(!b.tiles[17].unit || b.tiles[17].unit->identity==assault.intent.vanguard,
+                        "one-unit breach without preparation");
+        }
+        Fixture f(false,false);
+        auto& b=f.g.position;
+        b.tiles[17].unit.reset(); b.tiles[15].unit.reset();
+        f.defs.ai_ablation.operator_trial={0,mask};
+        auto trace=apply_theater_joint_plan(b,f.defs,f.g.battle,0);
+        expect(std::ranges::none_of(trace.candidates,[](const auto& c){return c.surge.has_value();}),"missing second echelon");
+        auto r=tick(f.g,f.defs,true);
+        expect(r.plan && r.plan->kind==AiPlanKind::move_or_wait && r.plan->source==16 && r.plan->intermediate==17 &&
+               r.action && b.tiles[17].unit && b.tiles[17].unit->identity==f.intent.vanguard &&
+               b.tiles[17].country==0,"unassisted direct capture");
+    }
+}
+std::filesystem::path checkpoint_dir;
+void store_checkpoint(const std::string& label,const runtime::GameState& g,const CombatDefinitions& d) {
+    if (checkpoint_dir.empty()) return;
+    const auto bytes=persistence::encode_game_save(g,1,d);
+    std::ofstream out(checkpoint_dir/(label+".ew4save"), std::ios::binary);
+    out.exceptions(std::ios::failbit|std::ios::badbit);
+    out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
+}
+void matched();
+void resume_branch(const std::filesystem::path& dir, std::string_view label) {
+    auto defs=definitions();
+    defs.ai_ablation.operator_trial.select_admitted_seed=true;
+    auto read=[&](std::string_view suffix) {
+        std::ifstream stream(dir/(std::string(label)+std::string(suffix)),std::ios::binary|std::ios::ate);
+        stream.exceptions(std::ios::failbit|std::ios::badbit);
+        const auto n=stream.tellg();
+        stream.seekg(0);
+        std::vector<std::byte> bytes(static_cast<std::size_t>(n));
+        stream.read(reinterpret_cast<char*>(bytes.data()),n);
+        return bytes;
+    };
+    const bool survived=label.ends_with("survived");
+    const bool cavalry=label.starts_with("cavalry");
+    const bool instant=label.find("instant")!=std::string_view::npos;
+    auto root=persistence::decode_game_save(read("-attack.ew4save"),"v35-tier1-7x5",defs);
+    expect(root.format_version==28 && !root.state.ai.submitted && !root.state.ai.followup,"cold attack cutpoint");
+    auto& g=root.state;
+    const auto reserve=g.position.tiles.at(15).unit->identity;
+    for(int i=0;i<(cavalry && !survived?2:1);++i) {
+        auto r=tick(g,defs,instant);
+        if(!survived) {
+            const bool final=!cavalry || i==1;
+            expect(r.plan && (final ? r.plan->entry_guard && r.plan->entry_guard->intent.reserve==reserve :
+                                     r.plan->source==16 && r.plan->intermediate==17),"fresh process role");
+            if(!instant) r.action=settle(g,defs);
+            const auto& move=std::get<MovementResult>(r.action->action);
+            expect(move.status==MovementStatus::applied,"fresh process movement");
+            if(final) expect(move.path==(cavalry?std::vector<int>{15,16}:std::vector<int>{15,16,17}),"fresh path");
+        } else expect(!r.plan || !r.plan->entry_guard,"fresh survival replan");
+    }
+    expect(persistence::encode_game_save(g,1,defs)==read("-terminal.ew4save"),"fresh process terminal bytes/RNG");
+    std::cout<<label<<" reserve_id="<<reserve<<" v28 terminal and three RNG identical\n";
+}
+}
+int main(int argc,char**argv) try {
+    if (argc==4 && std::string_view(argv[1])=="--resume") { resume_branch(argv[2],argv[3]); return 0; }
+    if (argc==3) checkpoint_dir=argv[2];
+    else if (argc!=2) return 2;
+    std::string_view t=argv[1];
+    if(t=="surge_guarded_path_rechecks_all_edges") projection();
+    else if(t=="u_move_budget_edges") movement();
+    else if(t=="u_shot_is_not_entry") shot();
+    else if(t=="u_sovereignty_and_conflicts") authority();
+    else if(t=="operator_queries_are_pure" || t=="hidden_swap") purity(t=="hidden_swap");
+    else if(t=="u_direct_capture_without_artillery") direct_capture();
+    else if(t=="surge_post_settlement_matched_pair") matched();
+    else return 2;
+    return 0;
+} catch(const std::exception& e) { std::cerr<<e.what()<<'\n';return 1; }
+
+namespace {
+void matched() {
+    // A three-role plan submits only its artillery preparation. A surviving defender retires the attempted entry.
+    for(bool instant:{false,true}) {
+        Fixture prep;
+        prep.g.position.tiles[17].unit->strength=100;
+        prep.defs.ai_ablation.operator_trial.select_admitted_seed=true;
+        auto trace=evaluate_theater_joint_tree(prep.g.position,prep.defs,prep.g.battle,0);
+        auto selected=std::ranges::find_if(trace.candidates,[&](const auto& c) {
+            return c.feasible && c.surge && *c.surge==prep.intent;
+        });
+        expect(selected!=trace.candidates.end(),"three-role joint candidate");
+        commit_theater_joint_candidate(prep.g.position,prep.defs,prep.g.battle,0,trace,&*selected);
+        auto first=tick(prep.g,prep.defs,instant);
+        expect(first.plan && first.plan->source==3 && first.plan->intermediate==17,"admitted three-role preparation");
+        if (!instant) first.action=settle(prep.g,prep.defs);
+        expect(first.action && std::get<AttackResult>(first.action->action).status==AttackStatus::applied &&
+               prep.g.position.tiles[17].unit && !selected_surge(prep.view()) &&
+               prep.g.position.tiles[15].unit->movement==4 && !prep.g.ai.followup,"post-prep retirement");
+    }
+    for(bool cavalry : {false,true}) {
+        Fixture f(cavalry,false);
+        f.defs.ai_ablation.operator_trial.select_admitted_seed=true;
+        auto& b=f.g.position;
+        const auto root=f.bytes();
+        store_checkpoint(cavalry?"root-cavalry":"root-infantry",f.g,f.defs);
+        auto trace=evaluate_theater_joint_tree(b,f.defs,f.g.battle,0);
+        const auto chosen=std::ranges::find_if(trace.candidates,[&](const auto& c) {
+            return c.feasible && c.surge && c.surge->reserve==f.intent.reserve && c.surge->vanguard==f.intent.vanguard;
+        });
+        if (chosen==trace.candidates.end()) {
+            for(const auto& c:trace.candidates) {
+                std::cerr<<c.label<<" feasible="<<c.feasible<<" ";
+                for(const auto& d:c.directives) std::cerr<<int(d.mission)<<"@"<<d.target<<" ";
+                std::cerr<<c.infeasibility_reason<<"\n";
+            }
+            throw std::runtime_error("No admitted matching COA");
+        }
+        expect(f.bytes()==root,"proposal changed root");
+        commit_theater_joint_candidate(b,f.defs,f.g.battle,0,trace,&*chosen);
+        auto selected=selected_surge(f.view());
+        expect(selected && *selected==f.intent,"chosen binding");
+        expect(can_complete_second_echelon_entry(ForecastEntry{f.view(),cavalry?17:9},*selected,cavalry?16:17).path ==
+               (cavalry?std::vector<int>{15,16}:std::vector<int>{15,16,17}), "conditional binding");
+        for(bool instant : {false,true}) {
+            auto common=f.g;
+            if (!cavalry) {
+                const auto open=tick(common,f.defs,instant);
+                expect(open.plan && open.plan->kind==AiPlanKind::move_attack && open.plan->source==16 &&
+                       open.plan->intermediate==9 && open.plan->destination==17,"admitted opening 16->9");
+                if (!instant) {
+                    expect(tick(common,f.defs,false).status==AiTickStatus::awaiting_command,"duplicate movement");
+                    expect(std::get<MovementResult>(settle(common,f.defs).action).status==MovementStatus::applied,"move to 9");
+                }
+                expect(common.position.tiles[9].unit->identity==f.intent.vanguard && common.ai.followup &&
+                       common.ai.followup->expected_unit==f.intent.vanguard,"same-actor attack followup");
+            }
+            const int src=cavalry?16:9;
+            auto queued=common;
+            auto submit=tick(queued,f.defs,false);
+            expect(submit.status==AiTickStatus::submitted && queued.ai.submitted && queued.ai.submitted->source==src &&
+                   queued.ai.submitted->target==17,"actual submitted attack");
+            queued=cold(queued,f.defs);
+            const auto attack=*queued.ai.submitted;
+            store_checkpoint(std::string(cavalry?"cavalry":"infantry")+(instant?"-instant":"-queued")+"-pending",queued,f.defs);
+            const bool steady=attack.kind==AiCommandKind::steady_attack;
+            expect(steady || attack.kind==AiCommandKind::attack,"actual attack kind");
+            // First clear/survive seeds from the independent 1..4096 attack-oracle calibration.
+            constexpr std::array<int,2> seeds{7,1};
+            expect(queued.position.tiles[17].unit->strength==40 && attack.kind==AiCommandKind::attack,"pinned common attack");
+            std::cout<<"cavalry="<<cavalry<<" instant="<<instant<<" steady="<<steady
+                     <<" cleared_seed="<<seeds[0]<<" survived_seed="<<seeds[1]<<"\n";
+            static_assert(seeds[0] != 0 && seeds[1] != 0, "fixture has no matched battle RNG pair");
+            for(bool survived : {false,true}) {
+                auto g=instant?common:queued;
+                auto oracle=common;
+                const auto seed=seeds[survived?1:0];
+                g.battle_random.restore_state(seed); oracle.battle_random.restore_state(seed);
+                auto hit=execute_attack(oracle.position,f.defs,{0,src,17,instant,steady},oracle.battle,oracle.headquarters,
+                                        oracle.battle_random,oracle.platform_random);
+                const auto action=instant?tick(g,f.defs,true).action.value():settle(g,f.defs);
+                expect(action.command.kind==attack.kind && std::get<AttackResult>(action.action).status==hit.status &&
+                       g.position.tiles==oracle.position.tiles && g.battle_random.state()==oracle.battle_random.state() &&
+                       g.platform_random.state()==oracle.platform_random.state() && g.strategy_random.state()==oracle.strategy_random.state(),
+                       "real attack/RNG disagrees with direct settlement");
+                expect(bool(g.position.tiles[17].unit)==survived && !g.ai.followup && !g.ai.submitted,"attack cutpoint");
+                auto resumed=cold(g,f.defs);
+                const std::string branch=std::string(cavalry?"cavalry":"infantry")+(instant?"-instant":"-queued")+
+                                         (survived?"-survived":"-cleared");
+                store_checkpoint(branch+"-attack",g,f.defs);
+                if (survived) {
+                    expect(g.position.countries.at(0).front.reserve_unit==0 && g.position.tiles[15].unit->movement==4,
+                           "surviving defender retires only attempted entry");
+                    auto ordinary=g;
+                    auto normal_defs=f.defs;
+                    normal_defs.ai_ablation.operator_trial.mask&=~1U;
+                    const auto expected=tick(ordinary,normal_defs,instant);
+                    auto one=tick(g,f.defs,instant), two=tick(resumed,f.defs,instant);
+                    expect(one.plan==two.plan && one.plan==expected.plan && one.status==expected.status &&
+                           (!one.plan || !one.plan->entry_guard) && g==resumed && g==ordinary,
+                           "survival must match independent ordinary legal replan");
+                } else {
+                    if (cavalry) {
+                        expect(g.position.tiles[16].unit->movement>0,"blitz unavailable after kill");
+                        for(auto* state : {&g,&resumed}) {
+                            auto first=tick(*state,f.defs,instant);
+                            expect(first.plan && first.plan->source==16 && first.plan->intermediate==17,"live blitz capture");
+                            if (!instant) (void)settle(*state,f.defs);
+                            expect(state->position.tiles[17].unit->identity==f.intent.vanguard,"blitz occupier");
+                        }
+                    }
+                    if (cavalry) {
+                        auto blocked=g;
+                        for (int tile:blocked.position.grid.neighbors(17)) {
+                            if (tile<0 || !blocked.position.tiles[tile].active || blocked.position.tiles[tile].unit) continue;
+                            auto u=*blocked.position.tiles[15].unit; u.identity=allocate_unit_identity(blocked.position);
+                            blocked.position.tiles[tile].unit=u;
+                        }
+                        auto visible=compute_theater_visibility(blocked.position,f.defs,0);
+                        expect(!plan_surge_continuation({blocked.position,f.defs,0,1,visible},blocked.bounds,nullptr),"all screens blocked");
+                    }
+                    const int landing=cavalry?16:17;
+                    auto oracle_move=g;
+                    auto mv=execute_movement(oracle_move.position,f.defs,0,15,landing,oracle_move.battle,
+                               oracle_move.battle_random,oracle_move.platform_random,instant,&oracle_move.headquarters);
+                    expect(mv.status==MovementStatus::applied,"movement oracle");
+                    for(auto* state : {&g,&resumed}) {
+                        auto entry=tick(*state,f.defs,instant);
+                        if (!entry.plan || !entry.plan->entry_guard) {
+                            auto visible=compute_theater_visibility(state->position,f.defs,0);
+                            SurgeBoard view{state->position,f.defs,0,state->battle.round,visible};
+                            auto binding=selected_surge(view);
+                            std::cerr<<"screen="<<cavalry<<" bound="<<bool(binding)<<" current_round="<<view.round
+                                     <<" rights="<<state->position.countries.at(0).front.reserve_unit<<" status="<<int(entry.status)
+                                     <<" src="<<(entry.plan?entry.plan->source:-1)<<" proof="
+                                     <<int(can_complete_second_echelon_entry(SettledEntry{view}, f.intent, landing).failure)
+                                     <<" prompt="<<int(state->turn.prompt)<<"\n";
+                        }
+                        expect(entry.plan && entry.plan->entry_guard && entry.plan->entry_guard->intent.reserve==f.intent.reserve &&
+                               entry.plan->source==15 && entry.plan->intermediate==landing,"same bound entry order");
+                        if (!instant) {
+                            expect(tick(*state,f.defs,false).status==AiTickStatus::awaiting_command,"duplicate entry");
+                            if (state==&g) {
+                                auto prompted=cold(*state,f.defs);
+                                prompted.turn.prompt=TurnPrompt::round_notice;
+                                auto before_prompt=prompted;
+                                bool waited=false;
+                                try { (void)settle(prompted,f.defs); } catch(const std::invalid_argument&) { waited=true; }
+                                expect(waited && before_prompt==prompted && tick(prompted,f.defs,false).status==AiTickStatus::awaiting_prompt,
+                                       "prompt must suspend pending entry without consuming it");
+                                for (int probe=0;probe<4;++probe) {
+                                    auto stale=cold(*state,f.defs);
+                                    if (probe==0) stale.position.tiles[15].unit->identity=allocate_unit_identity(stale.position);
+                                    if (probe==1) stale.position.tiles[landing].unit=stale.position.tiles[34].unit;
+                                    if (probe==2) stale.position.tiles[15].unit->movement=0;
+                                    if (probe==3) stale.position.countries.at(0).theater_directives.at(0).target=34;
+                                    auto expected=stale;
+                                    expected.ai.submitted.reset();
+                                    if(probe!=3) {
+                                        expected.position.countries.at(0).front.reserve_unit=0;
+                                        expected.position.countries.at(0).front.reserve_city=-1;
+                                    }
+                                    const auto before=stale;
+                                    auto refused=settle(stale,f.defs);
+                                    expect(std::get<MovementResult>(refused.action).status!=MovementStatus::applied &&
+                                           expected==stale && before.position.tiles==stale.position.tiles &&
+                                           before.battle_random.state()==stale.battle_random.state() &&
+                                           before.platform_random.state()==stale.platform_random.state() &&
+                                           before.strategy_random.state()==stale.strategy_random.state() && !stale.ai.submitted &&
+                                           before.position.countries.at(0).last_command_instant==stale.position.countries.at(0).last_command_instant,
+                                           "stale guard mutation or substitute move");
+                                }
+                            }
+                            *state=cold(*state,f.defs);
+                            entry.action=settle(*state,f.defs);
+                        }
+                        const auto& movement=std::get<MovementResult>(entry.action->action);
+                        expect(movement.status==MovementStatus::applied && movement.path==mv.path &&
+                               movement.path==(cavalry?std::vector<int>{15,16}:std::vector<int>{15,16,17}) &&
+                               state->position.tiles==oracle_move.position.tiles && state->position.tiles[landing].unit->identity==f.intent.reserve &&
+                               state->position.tiles[17].country==0 && !state->ai.followup,"guarded movement result");
+                    }
+                }
+                expect(g==resumed && persistence::encode_game_save(g,1,f.defs)==persistence::encode_game_save(resumed,1,f.defs),
+                       "continuous vs cold terminal bytes or RNG mismatch");
+                store_checkpoint(branch+"-terminal",g,f.defs);
+                if (!survived && !instant) {
+                    const auto done=g;
+                    bool empty=false;
+                    try { (void)settle(g,f.defs); } catch(const std::invalid_argument&) { empty=true; }
+                    expect(empty && done==g,"repeated settlement changed state");
+                }
+            }
+        }
+    }
+}
+}

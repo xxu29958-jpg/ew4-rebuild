@@ -77,16 +77,18 @@ float fortification_defense_reduction(const CombatSnapshot& position, const Comb
 }
 
 float fortification_assault_multiplier(const CombatSnapshot& position, int from_tile, int to_tile,
-                                       ArmyCategory attacker_category) {
+                                       ArmyCategory attacker_category,
+                                       const TileRelocation* reloc) {
     if (!position.dynamic_battlefield) return 1.0f;
     if (attacker_category != ArmyCategory::infantry && attacker_category != ArmyCategory::cavalry) return 1.0f;
     const auto& target = position.tiles.at(static_cast<std::size_t>(to_tile));
     if (!is_trench_or_bunker(target.installation) || target.installation_durability < 30) return 1.0f;
     if (from_tile >= 0 && static_cast<std::size_t>(from_tile) < position.tiles.size()) {
         const auto& src = position.tiles.at(static_cast<std::size_t>(from_tile));
-        if (is_trench_or_bunker(src.installation) && src.force_country() && target.force_country() &&
-            (*src.force_country() == *target.force_country() ||
-             countries_allied(position, *src.force_country(), *target.force_country()))) {
+        const auto src_fc = relocated_force_country_at(position, from_tile, reloc);
+        const auto dst_fc = relocated_force_country_at(position, to_tile, reloc);
+        if (is_trench_or_bunker(src.installation) && src_fc && dst_fc &&
+            (*src_fc == *dst_fc || countries_allied(position, *src_fc, *dst_fc))) {
             return 1.0f;
         }
     }

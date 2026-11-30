@@ -1,4 +1,5 @@
 #include "persistence/game_save.hpp"
+#include "rules/ai_surge_execution.hpp"
 #include "persistence/save_limits.hpp"
 #include "persistence/save_validation.hpp"
 
@@ -223,10 +224,35 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         if (a.version >= 12) a(s.equipment);
         if (a.version >= 18) a(s.command_sector);
         if (a.version >= 19) a(s.turns_isolated, s.supply_cost, s.industrial_replacements);
+        if (a.version >= 26) a(s.battles_fought, s.cities_captured);
     } else if constexpr (std::is_same_v<V, ResourceAmounts>)
         a(s.money, s.industry, s.food);
-    else if constexpr (std::is_same_v<V, TheaterContact>)
+    else if constexpr (std::is_same_v<V, TheaterContact>) {
         a(s.owner, s.last_tile, s.strength, s.seen_round);
+        if (a.version >= 26) a(s.category, s.movement, s.transported, s.prev_tile, s.prev_strength, s.prev_seen_round);
+        if (a.version >= 28) {
+            a(s.min_range, s.max_range);
+        } else if (a.version == 27) {
+            std::int8_t lo = 0, hi = 0;
+            a(lo, hi);
+            if constexpr (std::is_same_v<Archive, Reader>) {
+                if (lo == 0 && hi == 0) {
+                    s.min_range = -1;
+                    s.max_range = -1;
+                } else if (lo >= 0 && hi > 0 && lo <= hi && hi <= 16) {
+                    s.min_range = lo;
+                    s.max_range = hi;
+                } else {
+                    // Reject legacy v27 bytes outside original [0..16] domain via save validation.
+                    s.min_range = -2;
+                    s.max_range = -2;
+                }
+            }
+        } else if constexpr (std::is_same_v<Archive, Reader>) {
+            s.min_range = -1;
+            s.max_range = -1;
+        }
+    }
     else if constexpr (std::is_same_v<V, TheaterDirective>) {
         a(s.sector, s.mission, s.target, s.priority, s.budget_floor, s.committed_round, s.reviewed_round,
           s.assigned_reserves);
@@ -252,6 +278,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         if (a.version >= 20) a(s.theater_directives);
         if (a.version >= 23) a(s.observed_contacts);
         if (a.version >= 21) a(s.opening_doctrine, s.doctrine_committed_round, s.strategic_bias_sector);
+        if (a.version >= 26) a(s.sector_posture_prior);
     }
     else if constexpr (std::is_same_v<V, DiplomaticPairKey>)
         a(s.a, s.b);
@@ -260,11 +287,15 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
           s.aid_until_round);
     else if constexpr (std::is_same_v<V, DiplomaticEvent>)
         a(s.round, s.actor_a, s.actor_b, s.old_status, s.new_status, s.aid_transferred, s.reason);
-    else if constexpr (std::is_same_v<V, MeritEntry>)
+    else if constexpr (std::is_same_v<V, MeritEntry>) {
         a(s.round, s.country, s.commander_id, s.unit_identity, s.kind, s.target_tile, s.merit_points, s.fact_key);
-    else if constexpr (std::is_same_v<V, NationalHonorAward>)
+        if (a.version >= 26) a(s.sector, s.opponent_country, s.causal_parent_index);
+    }
+    else if constexpr (std::is_same_v<V, NationalHonorAward>) {
         a(s.award_id, s.title, s.provenance, s.source_note, s.round_awarded, s.country, s.commander_id,
           s.fact_summary);
+        if (a.version >= 26) a(s.source_merit_indices);
+    }
     else if constexpr (std::is_same_v<V, Arsenal>) a(s.stock,s.production,s.ready_round);
     else if constexpr (std::is_same_v<V, Consignment>) {
         a(s.country,s.tile,s.destination,s.recipient,s.item);
@@ -342,6 +373,8 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         else if constexpr (!std::is_const_v<T>) s.item_shops.reset();
         if constexpr (!std::is_const_v<T>) {
             if (a.version < 10) s.position.ruleset = offline_battle_rules(s.battle.game_mode);
+            if (a.version == 28 && s.ai.submitted)
+                s.ai.submitted->entry_guard = restored_entry_guard(s.position, s.battle.round, *s.ai.submitted);
             s.battle_random.restore_state(random);
             s.platform_random.restore(platform);
             if (a.version >= 21) s.strategy_random.restore_state(strategy);
@@ -462,6 +495,8 @@ SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view ex
     if (!saved.generation)
         corrupt("Invalid save generation");
     try {
+        if (version == 28 && state.ai.submitted)
+            state.ai.submitted->entry_guard = restored_entry_guard(state.position, state.battle.round, *state.ai.submitted);
         state.battle_random.restore_state(battle_random);
         state.platform_random.restore(platform);
         validate_game_state(state, definitions);
@@ -504,7 +539,13 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 30)
+    if (version >= 33)
+        battle_schema = 28;
+    else if (version >= 32)
+        battle_schema = 27;
+    else if (version >= 31)
+        battle_schema = 26;
+    else if (version >= 30)
         battle_schema = 25;
     else if (version >= 29)
         battle_schema = 24;

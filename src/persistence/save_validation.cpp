@@ -1,4 +1,5 @@
 #include "rules/field_supply.hpp"
+#include "rules/ai_surge_execution.hpp"
 #include "persistence/game_save.hpp"
 #include "persistence/save_limits.hpp"
 #include "persistence/save_validation.hpp"
@@ -158,7 +159,24 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         for (const auto& [identity, contact] : country.observed_contacts) {
             require_save_state(p.city_industry && identity > 0 && p.countries.contains(contact.owner) &&
                 contact.last_tile >= 0 && contact.last_tile < p.grid.tile_count() && contact.strength > 0 &&
-                contact.seen_round >= 0 && contact.seen_round <= s.battle.round, "Invalid last observed theater contact");
+                contact.seen_round >= 0 && contact.seen_round <= s.battle.round &&
+                contact.category >= -1 && contact.category <= 4 &&
+                contact.movement >= 0 && contact.movement <= 32 &&
+                contact.prev_tile >= -1 && contact.prev_tile < p.grid.tile_count() &&
+                contact.prev_strength >= 0 &&
+                contact.prev_seen_round >= 0 && contact.prev_seen_round <= s.battle.round &&
+                ((contact.min_range == -1 && contact.max_range == -1) ||
+                 (contact.min_range >= 0 && contact.max_range >= contact.min_range)),
+                "Invalid last observed theater contact");
+        }
+        for (const auto& [posture_sec, probs] : country.sector_posture_prior) {
+            require_save_state(p.city_industry && valid_sector(posture_sec), "Invalid saved sector posture prior key");
+            int sum = 0;
+            for (const std::int16_t pr : probs) {
+                require_save_state(pr >= 0 && pr <= 1000, "Invalid saved sector posture probability");
+                sum += pr;
+            }
+            require_save_state(sum == 1000, "Saved sector posture prior must sum to 1000");
         }
         std::set<std::uint64_t> committed_reserves;
         for (const auto& [sec_key, dir] : country.theater_directives) {
@@ -262,7 +280,11 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         const int mk = static_cast<int>(m.kind);
         require_save_state(
             m.round >= 0 && p.countries.contains(m.country) && mk >= 0 && mk <= 4 &&
-            m.merit_points > 0 && !m.fact_key.empty() && seen_merit_keys.insert(m.fact_key).second,
+            m.merit_points > 0 && !m.fact_key.empty() && seen_merit_keys.insert(m.fact_key).second &&
+            (m.sector == -1 || valid_sector(m.sector)) &&
+            (m.opponent_country == -1 || p.countries.contains(m.opponent_country)) &&
+            m.causal_parent_index >= -1 &&
+            m.causal_parent_index < static_cast<std::int32_t>(p.merit_ledger.size()),
             "Invalid or duplicate saved war merit entry");
     }
     std::set<std::tuple<int, int, std::string>> seen_honors;
@@ -273,6 +295,10 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
             (hp == 0 || hp == 1) && h.round_awarded >= 0 && p.countries.contains(h.country) &&
             seen_honors.emplace(h.country, h.commander_id, h.award_id).second,
             "Invalid or duplicate saved national honor award");
+        for (const std::int32_t idx : h.source_merit_indices) {
+            require_save_state(idx >= 0 && idx < static_cast<std::int32_t>(p.merit_ledger.size()),
+                               "Invalid saved honor merit source index");
+        }
     }
     const auto field_item = [](OrdnanceId id) {
         return std::find(field_equipment.begin(),field_equipment.end(),id) != field_equipment.end();
@@ -385,15 +411,39 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
             require_save_state(p.dynamic_battlefield, "Invalid pending repair order");
         p.grid.require_tile(command.source);
         p.grid.require_tile(command.target);
+        require_save_state(!command.entry_guard || restored_entry_guard(p, s.battle.round, command) == command.entry_guard,
+                           "Pending second-echelon identity does not match the v28 assignment");
         if (p.player_sector >= 0) {
             require_save_state(computer_turn(p,command.country), "Pending AI command during direct command");
             if (p.delegated_turn) {
-                const bool formation_order = command.kind == AiCommandKind::move || command.kind == AiCommandKind::attack ||
-                    command.kind == AiCommandKind::steady_attack;
-                const bool site_repair = command.kind == AiCommandKind::repair && p.dynamic_battlefield &&
-                    commands_site(p, command.country, command.target);
-                require_save_state((formation_order && commands_unit(p,command.country,command.source)) || site_repair,
-                    "Pending order outside delegated formation command");
+                bool authorized = false;
+                switch (command.kind) {
+                case AiCommandKind::move:
+                case AiCommandKind::attack:
+                case AiCommandKind::steady_attack:
+                case AiCommandKind::dispatch:
+                case AiCommandKind::commander:
+                    authorized = commands_unit(p, command.country, command.source);
+                    break;
+                case AiCommandKind::card:
+                    if (definitions.cards.contains(command.card)) {
+                        const auto &cdef = definitions.cards.at(command.card);
+                        const bool site_order =
+                            cdef.kind == CardKind::recruit || cdef.kind == CardKind::fortress || command.card == 44;
+                        authorized = site_order ? commands_site(p, command.country, command.target)
+                                                : commands_unit(p, command.country, command.source);
+                    }
+                    break;
+                case AiCommandKind::reform:
+                case AiCommandKind::trade:
+                case AiCommandKind::manufacture:
+                    authorized = commands_site(p, command.country, command.target);
+                    break;
+                case AiCommandKind::repair:
+                    authorized = p.dynamic_battlefield && commands_site(p, command.country, command.target);
+                    break;
+                }
+                require_save_state(authorized, "Pending order outside delegated formation command");
             }
         }
     }

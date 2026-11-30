@@ -75,6 +75,81 @@ struct RecruitDefinition {
 };
 struct ArmyProfile { std::size_t definition_index; };
 
+enum class OpeningDoctrine : std::uint8_t {
+    balanced = 0,
+    continental_push = 1,
+    defensive_depth = 2,
+    maritime_flank = 3,
+    coalition_support = 4
+};
+
+struct DoctrineWeightProfile {
+    std::int32_t offense_tempo = 100;
+    std::int32_t depth_defense = 100;
+    std::int32_t siege_concentration = 100;
+    std::int32_t amphibious_projection = 100;
+    std::int32_t coalition_aid_priority = 100;
+    std::int32_t economic_development = 100;
+    std::int32_t reserve_retention = 100;
+    std::int32_t flank_maneuver = 100;
+    bool operator==(const DoctrineWeightProfile&) const = default;
+};
+
+struct SeatStyleOverride {
+    DoctrineWeightProfile weights{};
+    std::optional<OpeningDoctrine> forced_doctrine{};
+    bool lock_profile = true;
+    bool operator==(const SeatStyleOverride&) const = default;
+};
+
+struct OperatorTrial {
+    int seat = -1;
+    unsigned mask = 0;
+    bool zero_wavefront_weight = false;
+    // Deterministic execution fixture may select the admitted diversity member at the normal extraction point.
+    bool select_admitted_seed = false;
+    unsigned effective(int country) const noexcept { return country == seat ? mask : 0; }
+    bool wavefront(int country) const noexcept { return (effective(country) & 2U) != 0; }
+    bool surge(int country) const noexcept { return (effective(country) & 1U) != 0; }
+};
+
+struct AiResearchAblation {
+    OperatorTrial operator_trial{};
+    int only_country = -1; // -1 applies globally; >= 0 restricts ablation strictly to one seat (asymmetric ceteris paribus).
+    bool disable_breach_sequencing = false;
+    bool disable_combined_screen = false;
+    bool disable_joint_tree = false;
+    bool disable_stall_rotation = false;
+    bool legacy_joint_eval = false;
+    bool disable_dbn_belief = false;
+    bool disable_ismcts_ensemble = false;
+    bool disable_active_recon = false;
+    bool use_lanchester_uncalibrated = false;
+    bool disable_scsa_subfronts = false;
+    bool disable_oep_tactics = false;
+    bool disable_flexible_horizon = false;
+    bool disable_asymmetric_abstraction = false;
+    bool joint_ply1_only = false;
+    std::map<int, SeatStyleOverride> seat_style_overrides{};
+    std::map<OpeningDoctrine, DoctrineWeightProfile> doctrine_preset_overrides{};
+
+    bool applies_to(int country) const { return only_country < 0 || only_country == country; }
+    bool breach_disabled(int country) const { return disable_breach_sequencing && applies_to(country); }
+    bool combined_disabled(int country) const { return disable_combined_screen && applies_to(country); }
+    bool joint_tree_disabled(int country) const { return disable_joint_tree && applies_to(country); }
+    bool stall_rot_disabled(int country) const { return disable_stall_rotation && applies_to(country); }
+    bool legacy_eval(int country) const { return legacy_joint_eval && applies_to(country); }
+    bool dbn_disabled(int country) const { return disable_dbn_belief && applies_to(country); }
+    bool ismcts_disabled(int country) const { return disable_ismcts_ensemble && applies_to(country); }
+    bool active_recon_disabled(int country) const { return disable_active_recon && applies_to(country); }
+    bool lanchester_uncalibrated(int country) const { return use_lanchester_uncalibrated && applies_to(country); }
+    bool scsa_subfronts_disabled(int country) const { return disable_scsa_subfronts && applies_to(country); }
+    bool oep_tactics_disabled(int country) const { return disable_oep_tactics && applies_to(country); }
+    bool flexible_horizon_disabled(int country) const { return disable_flexible_horizon && applies_to(country); }
+    bool asymmetric_abstraction_disabled(int country) const { return disable_asymmetric_abstraction && applies_to(country); }
+    bool ply1_only(int country) const { return joint_ply1_only && applies_to(country); }
+};
+
 // Content data only. IDs are retained; missing referenced definitions fail
 // visibly instead of silently turning an unparsed effect into zero.
 struct CombatDefinitions {
@@ -99,10 +174,17 @@ struct CombatDefinitions {
     std::map<int, std::vector<std::vector<RecruitDefinition>>> construction_recruits;
     // Explicit original maximum; the city has seven data rows but a cap of six.
     std::map<int, int> construction_maximum_level;
+    // Host-only algorithmic ablation controls (always false in normal play and Android builds).
+    AiResearchAblation ai_ablation{};
 };
 
+struct CombatCountrySnapshot;
 const ArmyProfile* find_army(const CombatDefinitions& definitions, std::string_view country,
                             int type, int grade);
+DoctrineWeightProfile default_doctrine_profile(OpeningDoctrine doctrine);
+DoctrineWeightProfile resolve_doctrine_profile(const CombatDefinitions& defs,
+                                               const CombatCountrySnapshot& nation,
+                                               int country_id);
 
 struct CommanderTraits {
     std::int8_t risk_appetite = 0;      // -2 cautious .. +2 bold
@@ -169,6 +251,9 @@ struct CombatUnitSnapshot {
     int turns_isolated = 0;
     int supply_cost = -1;
     int industrial_replacements = 0;
+    // V3.4 schema v26 additive unit service records (0 for pre-v26 saves).
+    std::uint16_t battles_fought = 0;
+    std::uint16_t cities_captured = 0;
     // Retired version-10 action flags are consumed by the save codec.
 };
 
@@ -193,6 +278,16 @@ struct TheaterContact {
     int last_tile = -1;
     int strength = 0;
     int seen_round = 0;
+    // V3.4 schema v26 additive DBN reconnaissance metadata (safe defaults for pre-v26 saves).
+    std::int8_t category = -1;
+    std::int8_t movement = 0;
+    bool transported = false;
+    std::int32_t prev_tile = -1;
+    std::int32_t prev_strength = 0;
+    std::int32_t prev_seen_round = 0;
+    // V3.4 schema v27/v28 additive observed attack range metadata (-1 = unknown/legacy save; >=0 exact catalog bounds).
+    std::int32_t min_range = -1;
+    std::int32_t max_range = -1;
 };
 
 struct TheaterDirective {
@@ -255,6 +350,10 @@ struct MeritEntry {
     std::int32_t target_tile = -1;
     std::int32_t merit_points = 0;
     std::string fact_key{};
+    // V3.4 schema v26 additive causal attribution fields.
+    std::int32_t sector = -1;
+    std::int32_t opponent_country = -1;
+    std::int32_t causal_parent_index = -1;
     bool operator==(const MeritEntry&) const = default;
 };
 struct NationalHonorAward {
@@ -266,16 +365,11 @@ struct NationalHonorAward {
     std::int32_t country = -1;
     std::int32_t commander_id = -1;
     std::string fact_summary{};
+    // V3.4 schema v26 additive provenance links into merit_ledger.
+    std::vector<std::int32_t> source_merit_indices{};
     bool operator==(const NationalHonorAward&) const = default;
 };
 
-enum class OpeningDoctrine : std::uint8_t {
-    balanced = 0,
-    continental_push = 1,
-    defensive_depth = 2,
-    maritime_flank = 3,
-    coalition_support = 4
-};
 struct CombatCountrySnapshot {
     bool operator==(const CombatCountrySnapshot&) const = default;
     // Original country +0 / serialized country +16. Several distinct countries
@@ -330,6 +424,8 @@ struct CombatCountrySnapshot {
     OpeningDoctrine opening_doctrine = OpeningDoctrine::balanced;
     std::int32_t doctrine_committed_round = 0;
     std::int32_t strategic_bias_sector = -1;
+    // V3.4 schema v26 additive DBN 5-state sector posture priors (permille summing to 1000).
+    std::map<std::int32_t, std::array<std::int16_t, 5>> sector_posture_prior{};
     int reform_level(ReformTrack track) const { return reforms.at(static_cast<std::size_t>(track)); }
 };
 struct ConstructionSnapshot {
@@ -427,17 +523,61 @@ bool commander_has_skill(const CombatDefinitions& definitions, const CombatUnitS
 bool commander_has_item_function(const CombatDefinitions& definitions, const CombatUnitSnapshot& unit,
                                  std::int32_t function);
 
+// Zero-copy hypothetical single-unit relocation overlay for const combat/forecast queries.
+struct TileRelocation {
+    std::int32_t from = -1;
+    std::int32_t to = -1;
+    std::optional<std::int32_t> country{};
+    bool claim_territory = false;
+    bool active() const noexcept { return from >= 0 && to >= 0 && from != to; }
+};
+
+inline const CombatUnitSnapshot* relocated_unit_at(const CombatSnapshot& position, std::int32_t id,
+                                                   const TileRelocation* reloc) noexcept {
+    if (reloc && reloc->active()) {
+        if (id == reloc->from) return nullptr;
+        if (id == reloc->to) {
+            const auto& u = position.tiles[static_cast<std::size_t>(reloc->from)].unit;
+            return u ? &*u : nullptr;
+        }
+    }
+    const auto& u = position.tiles[static_cast<std::size_t>(id)].unit;
+    return u ? &*u : nullptr;
+}
+
+inline std::optional<int> relocated_force_country_at(const CombatSnapshot& position, std::int32_t id,
+                                                     const TileRelocation* reloc) noexcept {
+    if (reloc && reloc->active()) {
+        if (id == reloc->from) return position.tiles[static_cast<std::size_t>(id)].country;
+        if (id == reloc->to) {
+            return reloc->country ? reloc->country
+                                  : position.tiles[static_cast<std::size_t>(reloc->from)].force_country();
+        }
+    }
+    return position.tiles[static_cast<std::size_t>(id)].force_country();
+}
+
+inline std::optional<int> relocated_tile_country_at(const CombatSnapshot& position, std::int32_t id,
+                                                    const TileRelocation* reloc) noexcept {
+    if (reloc && reloc->active() && id == reloc->to && reloc->claim_territory && reloc->country) {
+        return reloc->country;
+    }
+    return position.tiles[static_cast<std::size_t>(id)].country;
+}
+
 float tile_defense_reduction(const CombatSnapshot& position, const CombatDefinitions& definitions,
                              std::int32_t target, ArmyCategory source_category,
-                             bool ignore_construction);
+                             bool ignore_construction, const TileRelocation* reloc = nullptr);
 DamageUnitInput resolve_damage_unit(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                                    std::int32_t tile);
+                                    std::int32_t tile, const TileRelocation* reloc = nullptr);
 enum class CounterattackStatus { available, rocket_exchange, broken_morale, fort_cooling, out_of_range };
 CounterattackStatus counterattack_status(const CombatSnapshot& position, const CombatDefinitions& definitions,
-                                        std::int32_t attacker, std::int32_t defender);
+                                        std::int32_t attacker, std::int32_t defender,
+                                        const TileRelocation* reloc = nullptr);
 DamageExchangeInput resolve_damage_exchange(const CombatSnapshot& position,
                                             const CombatDefinitions& definitions,
-                                            std::int32_t attacker, std::int32_t defender);
+                                            std::int32_t attacker, std::int32_t defender,
+                                            const TileRelocation* reloc = nullptr);
 DamageResult calculate_combat(const CombatSnapshot& position, const CombatDefinitions& definitions,
                               std::int32_t attacker, std::int32_t defender, BattleRandom& random);
 

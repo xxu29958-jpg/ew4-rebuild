@@ -62,7 +62,8 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
                                 std::int32_t active_country, std::int32_t source,
                                 std::int32_t destination, BattleRulesContext& battle,
                                 BattleRandom& random, PlatformRandom& platform_random, bool instant = false,
-                                HeadquartersState* headquarters = nullptr);
+                                HeadquartersState* headquarters = nullptr,
+                                std::span<const std::uint8_t> visible_path = {});
 
 // Restore the moved unit and recorded owners in original insertion order,
 // reset movement from the current definition/commander, then refresh morale at

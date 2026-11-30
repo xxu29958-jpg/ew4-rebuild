@@ -164,6 +164,19 @@ void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& def
         if (total.money && credited.money > 0) local.money += int(3LL * credited.money * weight.money / (4LL * total.money));
         if (total.industry && credited.industry > 0) local.industry += int(3LL * credited.industry * weight.industry / (4LL * total.industry));
     }
+    if (!opening) {
+        // Prevent quiet colonial/interior AI sectors (and extreme late-game overflow in player_sector above a generous
+        // 1100g / 550i war chest) from locking national treasury up to the 9999 cap and starving sister theaters/markets.
+        for (auto& [sector, local] : nation.sector_budgets) {
+            if (!nation.ai_controlled && sector == board.player_sector) {
+                if (local.money > 1100) local.money = 1100;
+                if (local.industry > 550) local.industry = 550;
+                continue;
+            }
+            if (local.money > 380) local.money = 380;
+            if (local.industry > 170) local.industry = 170;
+        }
+    }
     for (const auto& [sector,local] : nation.sector_budgets) {
         reserve.money -= local.money;
         reserve.industry -= local.industry;
@@ -209,6 +222,35 @@ void allocate_theater_income(CombatSnapshot& board, const CombatDefinitions& def
                 const int grant_i = std::min(extra_industry, dir.budget_floor.industry - local.industry);
                 local.industry += grant_i;
                 extra_industry -= grant_i;
+            }
+        }
+        if (extra_money > 0) {
+            // Ensure grain-importing markets (facility == 1) in low-unit rear sectors have liquid funds scaled to
+            // actual multi-batch ration shortfall (up to 5x250 food trades = 800 gold), preventing gold-rich empires
+            // with 100+ regiments (e.g. Qing China, Portugal, Britain) from starving.
+            const int upkeep = country_food_consumption(board, definitions, country);
+            const int post_upkeep_food = std::max(0, nation.resources.food - upkeep);
+            const int ration_target = (nation.resources.money >= 600 ? 3 : 2) * upkeep;
+            if (upkeep > 0 && post_upkeep_food < ration_target) {
+                const int deficit = ration_target - post_upkeep_food;
+                const int needed_trades = std::clamp((deficit + 249) / 250, 1, 5);
+                const int target_market_money = needed_trades * 160;
+                int market_sec = -1;
+                for (int id : nation.territory_order) {
+                    const auto& tile = board.tiles[id];
+                    if (!tile.active || !tile.construction || tile.construction->facility != 1) continue;
+                    const int sec = board.geographic_sectors.at(id);
+                    if (!nation.ai_controlled && sec == board.player_sector && market_sec >= 0) continue;
+                    market_sec = sec;
+                    if (nation.ai_controlled || sec != board.player_sector) break;
+                }
+                if (market_sec >= 0) {
+                    auto& m_local = nation.sector_budgets[market_sec];
+                    const int needed_m = std::max(0, target_market_money - m_local.money);
+                    const int grant_m = std::min(extra_money, needed_m);
+                    m_local.money += grant_m;
+                    extra_money -= grant_m;
+                }
             }
         }
         if ((extra_money > 0 || extra_industry > 0) && !need.empty()) {

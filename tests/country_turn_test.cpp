@@ -22,7 +22,7 @@ void original(const char* path) {
     for (int index = 0; index < 144; ++index) {
         try {
             expect(input,"CASE");equal(read<int>(input),index,"Case sequence");const int round = read<int>(input);
-            auto before = state(input);BattleRandom random(before.random);
+            auto before = state(input);BattleRandom random(static_cast<std::int32_t>(before.random));
             expect(input,"QUERY");const auto income = country_income(before.position,defs,0);
             equal(income.money,read<int>(input),"Money income");equal(income.industry,read<int>(input),"Industry income");
             equal(income.food,read<int>(input),"Food income");equal(country_food_consumption(before.position,defs,0),read<int>(input),"Consumption");
@@ -43,7 +43,7 @@ void natural(char** argv) {
     auto battle = content::initialize_battle_rules(saved.battle,static_cast<int>(saved.header.game_mode),static_cast<int>(saved.header.game_round));
     BattleRandom random;
     ew4::rules::PlatformRandom random_platform;
-    for (const auto [source,target] : {std::pair{2786,2943},std::pair{2953,2955}}) {
+    for (const auto& [source,target] : {std::pair{2786,2943},std::pair{2953,2955}}) {
         require(execute_movement(position,catalog.definitions,0,source,target,battle,random, random_platform).status == MovementStatus::applied,
                 "Natural initial movements failed");
     }

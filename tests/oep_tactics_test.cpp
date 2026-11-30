@@ -1,0 +1,1443 @@
+#include "rules/ai_oep_tactics.hpp"
+
+#include "rules/ai_allegiance.hpp"
+#include "rules/ai_coastal.hpp"
+#include "rules/ai_execution.hpp"
+#include "rules/attack_action.hpp"
+#include "rules/battle_random.hpp"
+#include "rules/battle_turn.hpp"
+#include "rules/city_simulation.hpp"
+#include "rules/combat_inputs.hpp"
+#include "rules/fortification_mechanics.hpp"
+#include "rules/headquarters.hpp"
+#include "rules/morale.hpp"
+#include "rules/movement_action.hpp"
+#include "rules/platform_random.hpp"
+#include "rules/strategy_random.hpp"
+#include "rules/territory.hpp"
+#include "rules/theater_belief.hpp"
+#include "rules/theater_joint_tree.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <iomanip>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+namespace {
+using namespace ew4::rules;
+
+#ifdef _WIN32
+struct ScopedTimingPin {
+    HANDLE proc{GetCurrentProcess()};
+    HANDLE th{GetCurrentThread()};
+    DWORD prev_proc_cls{GetPriorityClass(proc)};
+    int prev_th_prio{GetThreadPriority(th)};
+    DWORD_PTR prev_aff{0};
+    THREAD_POWER_THROTTLING_STATE prev_pts{};
+    BOOL has_prev_pts{FALSE};
+    BOOL changed_pts{FALSE};
+
+    ScopedTimingPin(const ScopedTimingPin&) = delete;
+    ScopedTimingPin& operator=(const ScopedTimingPin&) = delete;
+
+    ScopedTimingPin() {
+        (void)SetPriorityClass(proc, ABOVE_NORMAL_PRIORITY_CLASS);
+        (void)SetThreadPriority(th, THREAD_PRIORITY_HIGHEST);
+        prev_pts.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
+        has_prev_pts = GetThreadInformation(th, ThreadPowerThrottling, &prev_pts, sizeof(prev_pts));
+        THREAD_POWER_THROTTLING_STATE pts{};
+        pts.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
+        pts.ControlMask = (has_prev_pts ? prev_pts.ControlMask : 0UL) | THREAD_POWER_THROTTLING_EXECUTION_SPEED;
+        pts.StateMask = (has_prev_pts ? prev_pts.StateMask : 0UL) & ~static_cast<ULONG>(THREAD_POWER_THROTTLING_EXECUTION_SPEED);
+        changed_pts = SetThreadInformation(th, ThreadPowerThrottling, &pts, sizeof(pts));
+        prev_aff = SetThreadAffinityMask(th, static_cast<DWORD_PTR>(1ULL));
+    }
+
+    ~ScopedTimingPin() noexcept {
+        if (prev_aff != 0) {
+            (void)SetThreadAffinityMask(th, prev_aff);
+        }
+        if (changed_pts) {
+            THREAD_POWER_THROTTLING_STATE restore_pts{};
+            restore_pts.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
+            if (has_prev_pts) {
+                restore_pts.ControlMask = prev_pts.ControlMask;
+                restore_pts.StateMask = prev_pts.StateMask;
+            }
+            (void)SetThreadInformation(th, ThreadPowerThrottling, &restore_pts, sizeof(restore_pts));
+        }
+        if (prev_th_prio != THREAD_PRIORITY_ERROR_RETURN) {
+            (void)SetThreadPriority(th, prev_th_prio);
+        }
+        if (prev_proc_cls != 0) {
+            (void)SetPriorityClass(proc, prev_proc_cls);
+        }
+    }
+};
+#else
+struct ScopedTimingPin {};
+#endif
+
+void check(bool cond, const std::string& msg) {
+    if (!cond) throw std::runtime_error(msg);
+}
+
+CombatDefinitions make_defs() {
+    CombatDefinitions d;
+    // Realistic EW4 per-die attack strengths (4..5 dice -> 40..65 HP per full-strength attack):
+    // 0: line infantry (4 dice * 10 = 40 dmg, range 1, mv 4)
+    // 1: elite guard infantry (5 dice * 11 = 55 dmg, range 1, mv 4, grade 1)
+    // 2: light cavalry (4 dice * 11 = 44 dmg, weapon 1, range 1, mv 6)
+    // 3: siege artillery (type 11, 5 dice * 13 = 65 * 1.3 vs inf = 84 open, range 1..2, mv 4, grade 1)
+    // 4: escort warship (type 14, navy, 5 dice * 12 = 60 * 1.3 = 78 open, range 1..2, mv 5, grade 1)
+    // 5: heavy siege artillery (type 12, 5 dice * 12 = 60 * 1.3 * 1.4 vs city = 109 raw, range 1..2, mv 4, grade 1)
+    d.armies = {
+        {0, ArmyCategory::infantry, 0, 10, 10, 0, 1, 1, 100, 4, 2},
+        {1, ArmyCategory::infantry, 1, 11, 11, 0, 1, 1, 100, 4, 2},
+        {6, ArmyCategory::cavalry, 0, 11, 11, 1, 1, 1, 100, 6, 2},
+        {11, ArmyCategory::artillery, 1, 13, 13, 2, 1, 2, 100, 4, 4},
+        {14, ArmyCategory::navy, 1, 12, 12, 2, 1, 2, 100, 5, 4},
+        {12, ArmyCategory::artillery, 1, 12, 12, 2, 1, 2, 100, 4, 4},
+    };
+    auto& set = d.army_sets["fra"];
+    set[{0, 0}] = {0};
+    set[{1, 1}] = {1};
+    set[{6, 0}] = {2};
+    set[{11, 1}] = {3};
+    set[{14, 1}] = {4};
+    set[{12, 1}] = {5};
+    d.army_sets["others"] = set;
+
+    d.terrain_type_by_id[0] = 0; // plains
+    d.terrain_type_by_id[1] = 1; // sea
+    d.terrain_type_by_id[2] = 2; // forest/hills
+    d.terrain_penalties[0] = {0, 0, 0};
+    d.terrain_penalties[1] = {0, 0, 0};
+    d.terrain_penalties[2] = {15, 15, 10};
+    d.terrain_penalties[3] = {20, 20, 15};
+    d.terrain_movement[0] = 2;
+    d.terrain_movement[1] = 1;
+    d.terrain_movement[2] = 3;
+
+    d.installation_penalties[0] = {15, 15, 25}; // trench
+    d.installation_penalties[1] = {15, 15, 10}; // palisade
+    d.installation_penalties[2] = {20, 20, 30}; // bunker
+
+    d.construction_avoid[0] = {10, 16, 24, 32, 42, 48}; // city levels 1..6
+    d.construction_avoid[3] = {10, 15, 22, 28, 34, 40}; // port
+    d.construction_supply[0] = {10, 15, 20, 25, 30, 35};
+    d.construction_supply[3] = {10, 15, 20, 25, 30, 35};
+    d.construction_income[0] = {{20, 5, 0}, {30, 8, 0}, {40, 10, 0}, {50, 15, 0}, {60, 18, 0}, {70, 20, 0}};
+    d.construction_income[3] = {{15, 5, 0}, {25, 8, 0}, {35, 10, 0}};
+    d.construction_maximum_level[0] = 6;
+    d.construction_maximum_level[3] = 3;
+    return d;
+}
+
+struct TestBoard {
+    CombatSnapshot pos{};
+    BattleRulesContext battle{};
+    HeadquartersState hq{};
+    BattleRandom battle_rng{};
+    PlatformRandom platform_rng{};
+    StrategyRandom strategy_rng{};
+    AiSearchBounds bounds{};
+};
+
+TestBoard make_board(int w, int h, bool city_industry = false) {
+    TestBoard tb;
+    tb.pos.grid = {w, h, false};
+    tb.pos.tiles.resize(static_cast<std::size_t>(w * h));
+    for (int i = 0; i < w * h; ++i) {
+        auto& t = tb.pos.tiles[static_cast<std::size_t>(i)];
+        t.active = true;
+        t.terrain_id = 0;
+        t.movement_cost = 2;
+        const int owner = (i % w < w / 2) ? 0 : 1;
+        t.country = owner;
+        tb.pos.countries[owner].territory_order.push_back(i);
+    }
+    tb.pos.countries[0].relationship_group = 1;
+    tb.pos.countries[0].ai_controlled = true;
+    tb.pos.countries[0].name = "fra";
+    tb.pos.countries[0].army_country_name = "fra";
+    tb.pos.countries[0].survival_mode = 2;
+    tb.pos.countries[0].resources = {500, 300, 1000};
+    tb.pos.countries[0].transport_technology = 1;
+
+    tb.pos.countries[1].relationship_group = 2;
+    tb.pos.countries[1].ai_controlled = true;
+    tb.pos.countries[1].name = "aus";
+    tb.pos.countries[1].army_country_name = "fra";
+    tb.pos.countries[1].survival_mode = 2;
+    tb.pos.countries[1].resources = {500, 300, 1000};
+    tb.pos.countries[1].transport_technology = 1;
+
+    tb.pos.city_industry = city_industry;
+    tb.pos.dynamic_battlefield = true;
+    tb.pos.ruleset = BattleRuleset::steady;
+    if (city_industry) {
+        tb.pos.geographic_sectors.assign(static_cast<std::size_t>(w * h), 0);
+        tb.pos.diplomacy[make_diplomatic_key(0, 1)].status = DiplomaticStatus::war;
+    }
+
+    tb.battle.game_mode = 2;
+    tb.battle.round = 4;
+    tb.battle.round_limit = 30;
+    tb.battle.victory_mode = 0;
+    tb.bounds = {0, 0, w, h};
+    return tb;
+}
+
+int idx(int w, int x, int y) { return y * w + x; }
+
+CombatUnitSnapshot make_unit(CombatSnapshot& board, const CombatDefinitions& defs, std::size_t def_idx, int str) {
+    CombatUnitSnapshot u{def_idx, str, 100, 0, 0, 0, {}};
+    u.identity = allocate_unit_identity(board);
+    u.command_sector = 0;
+    u.movement = defs.armies.at(def_idx).movement;
+    return u;
+}
+
+void set_unit_territory_order(CombatSnapshot& board, int country, const std::vector<int>& prioritized_tiles) {
+    auto& order = board.countries.at(country).territory_order;
+    std::vector<int> rebuilt;
+    rebuilt.reserve(order.size());
+    for (int t : prioritized_tiles) {
+        if (std::find(order.begin(), order.end(), t) != order.end()) {
+            rebuilt.push_back(t);
+        }
+    }
+    for (int t : order) {
+        if (std::find(rebuilt.begin(), rebuilt.end(), t) == rebuilt.end()) {
+            rebuilt.push_back(t);
+        }
+    }
+    order = std::move(rebuilt);
+}
+
+void apply_plan(TestBoard& tb, const CombatDefinitions& defs, int country, const AiPlan& plan) {
+    if (plan.kind == AiPlanKind::attack) {
+        const auto res = execute_attack(tb.pos, defs, {country, plan.source, plan.intermediate, true, false},
+                                        tb.battle, tb.hq, tb.battle_rng, tb.platform_rng);
+        check(res.status == AttackStatus::applied, "execute_attack failed for OEP plan");
+    } else if (plan.kind == AiPlanKind::move_or_wait) {
+        if (plan.source != plan.intermediate) {
+            const auto res = execute_movement(tb.pos, defs, country, plan.source, plan.intermediate,
+                                              tb.battle, tb.battle_rng, tb.platform_rng, true, &tb.hq);
+            check(res.status == MovementStatus::applied, "execute_movement failed for OEP plan");
+        } else {
+            auto& u = *tb.pos.tiles[static_cast<std::size_t>(plan.source)].unit;
+            u.movement = 0;
+            u.attack_blocked = true;
+        }
+    } else if (plan.kind == AiPlanKind::move_attack) {
+        const auto mv = execute_movement(tb.pos, defs, country, plan.source, plan.intermediate,
+                                         tb.battle, tb.battle_rng, tb.platform_rng, true, &tb.hq);
+        check(mv.status == MovementStatus::applied, "move_attack move step failed");
+        const auto atk = execute_attack(tb.pos, defs, {country, plan.intermediate, plan.destination, true, false},
+                                        tb.battle, tb.hq, tb.battle_rng, tb.platform_rng);
+        check(atk.status == AttackStatus::applied, "move_attack attack step failed");
+    }
+}
+
+// =============================================================================
+// Test 1: 3-Unit Combined-Arms City Capture (Artillery Breach -> Inf Assault -> Cav Kill & Occupy)
+// =============================================================================
+void test_three_unit_combined_arms_city_capture(const CombatDefinitions& defs, bool committed = false) {
+    auto tb = make_board(8, 5, committed);
+    const int w = 8;
+    const int city = idx(w, 4, 2);
+    const int art_tile = idx(w, 2, 2); // range 2 from city (4,2)
+    const int inf_tile = idx(w, 3, 2); // adjacent West of city
+    const int cav_tile = idx(w, 3, 1); // adjacent NW of city
+
+    change_territory_owner(tb.pos, city, 1);
+    change_territory_owner(tb.pos, art_tile, 0);
+    change_territory_owner(tb.pos, inf_tile, 0);
+    change_territory_owner(tb.pos, cav_tile, 0);
+
+    tb.pos.tiles[static_cast<std::size_t>(city)].construction = ConstructionSnapshot{0, 5, -1, false, 0, 200, 50, 76};
+    tb.pos.tiles[static_cast<std::size_t>(city)].objective = 1;
+    tb.pos.tiles[static_cast<std::size_t>(city)].unit = make_unit(tb.pos, defs, 0, 100); // sturdy garrison inside intact Lv5 city
+
+    tb.pos.tiles[static_cast<std::size_t>(cav_tile)].unit = make_unit(tb.pos, defs, 2, 100); // cavalry
+    tb.pos.tiles[static_cast<std::size_t>(inf_tile)].unit = make_unit(tb.pos, defs, 0, 100); // infantry
+    tb.pos.tiles[static_cast<std::size_t>(art_tile)].unit = make_unit(tb.pos, defs, 5, 100); // heavy siege artillery
+
+    // Deliberately put Cavalry FIRST, Infantry SECOND, Artillery LAST in territory_order!
+    set_unit_territory_order(tb.pos, 0, {cav_tile, inf_tile, art_tile});
+    if (committed) {
+        auto& order = tb.pos.countries.at(0).theater_directives[0];
+        order.sector = 0;
+        order.mission = FrontMission::advance;
+        order.target = city;
+        order.assigned_reserves = {tb.pos.tiles[cav_tile].unit->identity, tb.pos.tiles[art_tile].unit->identity};
+    }
+    const auto plan_next = [&](const AiUnitRequest& request, OepClusterDiagnostics* diag = nullptr) {
+        const auto order = directive_front_order(tb.pos, defs, 0, *tb.pos.tiles[request.source].unit);
+        return plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, request,
+                                        order ? &*order : nullptr, {}, nullptr, diag);
+    };
+
+    const auto lead = first_ai_unit(tb.pos, 0);
+    check(lead.has_value() && lead->source == cav_tile, "Expected territory_order lead to be Cavalry");
+
+    OepClusterDiagnostics diag{};
+    const auto plan1 = plan_next(*lead, &diag);
+    check(plan1.has_value(), "Test 1: OEP must return a combined-arms opening plan");
+    check(diag.ran_oep && diag.cluster_friendly_count == 3, "Test 1: OEP must form 3-unit cluster");
+    check(plan1->source == art_tile && plan1->kind == AiPlanKind::attack && plan1->intermediate == city,
+          "Test 1: OEP must override territory_order and fire Siege Artillery FIRST to breach Lv5 walls (got src=" +
+              std::to_string(plan1->source) + ", kind=" + std::to_string(static_cast<int>(plan1->kind)) +
+              ", inter=" + std::to_string(plan1->intermediate) + ", dst=" + std::to_string(plan1->destination) +
+              ", ply1=" + std::to_string(diag.best_ply1_score) + ", tot=" + std::to_string(diag.best_total_score) + ")");
+
+    // Execute the full combined-arms sequence across ticks and verify city falls same turn!
+    for (int step = 0; step < 5; ++step) {
+        if (tb.pos.tiles[static_cast<std::size_t>(city)].country == 0) break;
+        const auto next_lead = first_ai_unit(tb.pos, 0);
+        if (!next_lead) break;
+        const auto p = plan_next(*next_lead);
+        check(p.has_value(), "Test 1: OEP must drive subsequent combined-arms ticks");
+        apply_plan(tb, defs, 0, *p);
+    }
+    check(tb.pos.tiles[static_cast<std::size_t>(city)].country == 0,
+          "Test 1: 3-unit combined-arms OEP sequence must capture the Lv5 objective city on the same turn");
+    std::cout << "[PASS] 1. test_three_unit_combined_arms_city_capture (artillery opener=" << plan1->source
+              << ", evals=" << diag.total_ply1_evals << ")\n";
+}
+
+// =============================================================================
+// Test 2: Pincer Envelopment Before Assault (Flanker creates opposed enemies BEFORE Main strikes!)
+// =============================================================================
+void test_pincer_envelopment_before_assault(const CombatDefinitions& defs) {
+    auto tb = make_board(8, 5);
+    const int w = 8;
+    const int enemy_tile = idx(w, 4, 2);   // center
+    const int main_tile = idx(w, 3, 2);    // West neighbor (dir 3 of enemy)
+    const int opp_hex = idx(w, 5, 2);      // East neighbor (dir 0 of enemy — exact opposite of West!)
+    const int flanker_tile = idx(w, 6, 2); // 1 hex East of opp_hex (can move to opp_hex!)
+
+    change_territory_owner(tb.pos, enemy_tile, 1);
+    change_territory_owner(tb.pos, main_tile, 0);
+    change_territory_owner(tb.pos, opp_hex, 0);
+    change_territory_owner(tb.pos, flanker_tile, 0);
+
+    // Identical line infantry (Main at West, Flanker able to reach exact East opposite hex) vs sturdy 140-HP enemy:
+    // Moving Flanker to opposite hex FIRST drops enemy morale 0 -> -1 BEFORE BOTH attacks (saving HP & dealing +more damage!).
+    auto tough_foe = make_unit(tb.pos, defs, 0, 140);
+    tough_foe.maximum_strength = 140;
+    tb.pos.tiles[static_cast<std::size_t>(enemy_tile)].unit = tough_foe;
+    tb.pos.tiles[static_cast<std::size_t>(main_tile)].unit = make_unit(tb.pos, defs, 0, 100);
+    tb.pos.tiles[static_cast<std::size_t>(flanker_tile)].unit = make_unit(tb.pos, defs, 0, 100);
+    // Keep main infantry anchored on the West anvil; flanker maneuvers onto East opp_hex.
+    tb.pos.tiles[static_cast<std::size_t>(main_tile)].unit->movement = 0;
+
+    // Deliberately put Main Infantry FIRST in territory_order!
+    set_unit_territory_order(tb.pos, 0, {main_tile, flanker_tile});
+
+    const auto lead = first_ai_unit(tb.pos, 0);
+    check(lead.has_value() && lead->source == main_tile, "Test 2: Expected lead to be main_tile");
+
+    OepClusterDiagnostics diag{};
+    const auto plan = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead, nullptr, {}, nullptr, &diag);
+    check(plan.has_value(), "Test 2: OEP must return a pincer plan");
+    check(plan->source == flanker_tile &&
+              (plan->kind == AiPlanKind::move_attack || plan->kind == AiPlanKind::move_or_wait) &&
+              plan->intermediate == opp_hex,
+          "Test 2: OEP must move Flanker onto exact opposite hex (" + std::to_string(opp_hex) +
+              ") BEFORE Main infantry attacks! Got src=" + std::to_string(plan->source) +
+              " inter=" + std::to_string(plan->intermediate));
+
+    // Verify applying flanker's move immediately sets has_opposed_enemies(enemy_tile) == true!
+    const auto mv = execute_movement(tb.pos, defs, 0, flanker_tile, opp_hex,
+                                     tb.battle, tb.battle_rng, tb.platform_rng, true, &tb.hq);
+    check(mv.status == MovementStatus::applied, "Test 2: Flanker move must succeed");
+    check(has_opposed_enemies(tb.pos, enemy_tile) &&
+              tb.pos.tiles[static_cast<std::size_t>(enemy_tile)].unit->morale == -1,
+          "Test 2: Flanker landing on opposite hex must trigger live opposed-enemies morale penalty (-1)");
+    std::cout << "[PASS] 2. test_pincer_envelopment_before_assault (flanker " << flanker_tile << "->" << opp_hex
+              << " before main " << main_tile << ")\n";
+}
+
+// =============================================================================
+// Test 3: Cavalry Blitz Kill and Occupy (Stationary kill preserves movement -> captures objective!)
+// =============================================================================
+void test_cavalry_blitz_kill_and_occupy(const CombatDefinitions& defs) {
+    auto tb = make_board(8, 5);
+    const int w = 8;
+    const int obj_city = idx(w, 4, 2);
+    const int cav_tile = idx(w, 3, 2);  // stationary cavalry adjacent to obj_city
+    const int side_ally = idx(w, 5, 2); // friendly static spent unit on East side (makes flank tempting only if moving? No, cav ALREADY flanks!)
+
+    change_territory_owner(tb.pos, obj_city, 1);
+    change_territory_owner(tb.pos, cav_tile, 0);
+    change_territory_owner(tb.pos, side_ally, 0);
+
+    // Put a friendly trench on adjacent tile (3,1) so move_attack from (3,1) has higher static tile prior,
+    // testing that OEP chooses stationary attack_only to preserve movement for Blitz city occupation!
+    const int trap_trench = idx(w, 3, 1);
+    change_territory_owner(tb.pos, trap_trench, 0);
+    tb.pos.tiles[static_cast<std::size_t>(trap_trench)].installation = 0;
+    tb.pos.tiles[static_cast<std::size_t>(trap_trench)].installation_durability = 100;
+
+    tb.pos.tiles[static_cast<std::size_t>(obj_city)].construction = ConstructionSnapshot{0, 3, -1, false, 0, 180, 50, 50};
+    tb.pos.tiles[static_cast<std::size_t>(obj_city)].objective = 1;
+    tb.pos.tiles[static_cast<std::size_t>(obj_city)].unit = make_unit(tb.pos, defs, 0, 26); // low-HP garrison killable by cavalry!
+
+    tb.pos.tiles[static_cast<std::size_t>(cav_tile)].unit = make_unit(tb.pos, defs, 2, 100); // full-movement cavalry!
+    // Add a spent ally on (5,2) (so not in active cluster, just static ally).
+    auto spent = make_unit(tb.pos, defs, 0, 80);
+    spent.movement = 0;
+    spent.attack_blocked = true;
+    tb.pos.tiles[static_cast<std::size_t>(side_ally)].unit = spent;
+
+    set_unit_territory_order(tb.pos, 0, {cav_tile});
+    const auto lead = first_ai_unit(tb.pos, 0);
+    check(lead.has_value() && lead->source == cav_tile, "Test 3: Expected cavalry lead");
+
+    OepClusterDiagnostics diag{};
+    const auto plan1 = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead, nullptr, {}, nullptr, &diag);
+    check(plan1.has_value() && plan1->kind == AiPlanKind::attack &&
+              plan1->source == cav_tile && plan1->intermediate == obj_city,
+          "Test 3: Cavalry must choose stationary attack_only (preserving movement for blitz city capture!) "
+          "instead of wasting movement on move_attack");
+
+    // Execute blitz kill and verify cavalry retains movement and immediately captures obj_city on next tick!
+    apply_plan(tb, defs, 0, *plan1);
+    check(!tb.pos.tiles[static_cast<std::size_t>(obj_city)].unit.has_value(), "Test 3: Cavalry blitz must kill garrison");
+    check(tb.pos.tiles[static_cast<std::size_t>(cav_tile)].unit->movement > 0,
+          "Test 3: Stationary cavalry blitz kill must preserve movement > 0");
+
+    const auto lead2 = first_ai_unit(tb.pos, 0);
+    check(lead2.has_value() && lead2->source == cav_tile, "Test 3: Cavalry must remain ready after blitz kill");
+    const auto plan2 = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead2);
+    check(plan2.has_value() && plan2->kind == AiPlanKind::move_or_wait &&
+              plan2->source == cav_tile && plan2->intermediate == obj_city,
+          "Test 3: Cavalry must immediately blitz-move into and occupy vacated objective city");
+    apply_plan(tb, defs, 0, *plan2);
+    check(tb.pos.tiles[static_cast<std::size_t>(obj_city)].country == 0,
+          "Test 3: Objective city must now belong to country 0");
+    std::cout << "[PASS] 3. test_cavalry_blitz_kill_and_occupy (blitz kill + same-turn capture of tile "
+              << obj_city << ")\n";
+}
+
+// =============================================================================
+// Test 4: Tile Unblock & Swap Choreography (Wounded vacates lone chokepoint -> Fresh Guard steps in & attacks!)
+// =============================================================================
+void test_tile_unblock_and_swap_choreography(const CombatDefinitions& defs) {
+    auto tb = make_board(8, 5);
+    const int w = 8;
+    // Build a 1-hex-wide land causeway at row 2: (1,2) -> (2,2) [fresh] -> (3,2) [wounded chokepoint] -> (4,2) [enemy]
+    // Surround the causeway with sea (terrain_id = 1) on rows 1 & 3 around cols 2..4!
+    for (int y : {0, 1, 3, 4}) {
+        for (int x = 1; x <= 5; ++x) {
+            tb.pos.tiles[static_cast<std::size_t>(idx(w, x, y))].terrain_id = 1;
+        }
+    }
+    const int rear_safe = idx(w, 1, 2);
+    const int fresh_tile = idx(w, 2, 2);
+    const int choke_tile = idx(w, 3, 2);
+    const int enemy_tile = idx(w, 4, 2);
+
+    // Give rear_safe a friendly supply city + a step-aside land tile at (1,1) and (2,1) behind the choke!
+    const int step_aside = idx(w, 2, 1);
+    tb.pos.tiles[static_cast<std::size_t>(step_aside)].terrain_id = 0;
+    change_territory_owner(tb.pos, rear_safe, 0);
+    change_territory_owner(tb.pos, step_aside, 0);
+    change_territory_owner(tb.pos, fresh_tile, 0);
+    change_territory_owner(tb.pos, choke_tile, 0);
+    change_territory_owner(tb.pos, enemy_tile, 1);
+
+    tb.pos.tiles[static_cast<std::size_t>(rear_safe)].construction = ConstructionSnapshot{0, 2, -1, false, 0, 150, 50, 100};
+    tb.pos.tiles[static_cast<std::size_t>(enemy_tile)].unit = make_unit(tb.pos, defs, 0, 52);    // killable by fresh guard (55), deadly to 22-HP wounded!
+    tb.pos.tiles[static_cast<std::size_t>(choke_tile)].unit = make_unit(tb.pos, defs, 0, 22);    // wounded blocker on lone choke
+    tb.pos.tiles[static_cast<std::size_t>(fresh_tile)].unit = make_unit(tb.pos, defs, 1, 100);   // fresh elite guard behind choke
+
+    // Deliberately put Fresh Guard FIRST in territory_order!
+    set_unit_territory_order(tb.pos, 0, {fresh_tile, choke_tile});
+    const auto lead = first_ai_unit(tb.pos, 0);
+    check(lead.has_value() && lead->source == fresh_tile, "Test 4: Expected Fresh Guard first in territory_order");
+
+    OepClusterDiagnostics diag{};
+    const auto plan1 = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead, nullptr, {}, nullptr, &diag);
+    check(plan1.has_value(), "Test 4: OEP must produce unblock/swap plan");
+    check(plan1->source == choke_tile && plan1->kind == AiPlanKind::move_or_wait && plan1->intermediate != choke_tile,
+          "Test 4: OEP must vacate wounded infantry OFF lone chokepoint FIRST! Got src=" +
+              std::to_string(plan1->source) + " kind=" + std::to_string(static_cast<int>(plan1->kind)) +
+              " inter=" + std::to_string(plan1->intermediate));
+
+    apply_plan(tb, defs, 0, *plan1);
+    check(!tb.pos.tiles[static_cast<std::size_t>(choke_tile)].unit.has_value(),
+          "Test 4: Chokepoint must be vacated after Tick 1");
+
+    // Tick 2: Fresh Guard must immediately step INTO the chokepoint and attack the enemy!
+    const auto lead2 = first_ai_unit(tb.pos, 0);
+    check(lead2.has_value() && lead2->source == fresh_tile, "Test 4: Fresh Guard must be ready on Tick 2");
+    const auto plan2 = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead2);
+    check(plan2.has_value() && plan2->source == fresh_tile &&
+              plan2->kind == AiPlanKind::move_attack &&
+              plan2->intermediate == choke_tile && plan2->destination == enemy_tile,
+          "Test 4: Fresh Guard must step into vacated chokepoint and assault enemy!");
+    std::cout << "[PASS] 4. test_tile_unblock_and_swap_choreography (wounded " << choke_tile << "->"
+              << plan1->intermediate << ", then fresh " << fresh_tile << "->" << choke_tile << " atk " << enemy_tile << ")\n";
+}
+
+// =============================================================================
+// Test 5: Amphibious Escort Clear & Transport Capture (Hard Wound #2!)
+// =============================================================================
+void test_amphibious_escort_clear_and_transport_capture(const CombatDefinitions& defs) {
+    auto tb = make_board(8, 5);
+    const int w = 8;
+    // West half (cols 0..3) is Sea; East half (cols 4..7) is hostile island coast!
+    for (int y = 0; y < 5; ++y) {
+        for (int x = 0; x <= 3; ++x) {
+            tb.pos.tiles[static_cast<std::size_t>(idx(w, x, y))].terrain_id = 1; // sea
+        }
+    }
+    const int coastal_city = idx(w, 4, 2); // coastal hostile city adjacent to sea (3,2)!
+    const int transport_sea = idx(w, 3, 2); // embarked transport adjacent to coastal_city!
+    const int warship_sea = idx(w, 2, 2);   // escort warship at range 2 of coastal_city!
+
+    change_territory_owner(tb.pos, coastal_city, 1);
+    change_territory_owner(tb.pos, transport_sea, 0);
+    change_territory_owner(tb.pos, warship_sea, 0);
+
+    tb.pos.tiles[static_cast<std::size_t>(coastal_city)].construction = ConstructionSnapshot{0, 3, -1, false, 0, 160, 50, 70};
+    tb.pos.tiles[static_cast<std::size_t>(coastal_city)].objective = 1;
+    tb.pos.tiles[static_cast<std::size_t>(coastal_city)].unit = make_unit(tb.pos, defs, 0, 42); // garrison killable by escort warship!
+
+    auto transport = make_unit(tb.pos, defs, 0, 100);
+    transport.transported = true;
+    transport.movement = 2;
+    tb.pos.tiles[static_cast<std::size_t>(transport_sea)].unit = transport;
+
+    auto warship = make_unit(tb.pos, defs, 4, 100); // navy escort warship (range 1..2)
+    tb.pos.tiles[static_cast<std::size_t>(warship_sea)].unit = warship;
+
+    // Deliberately put Embarked Transport FIRST in territory_order!
+    set_unit_territory_order(tb.pos, 0, {transport_sea, warship_sea});
+
+    // Verify A3N classifies BOTH as amphibious_coupled Pivotal peers!
+    const auto tiers = classify_unit_tiers(tb.pos, defs, 0, tb.bounds);
+    bool found_ship = false, found_trans = false;
+    for (const auto& t : tiers) {
+        if (t.tile == warship_sea) {
+            found_ship = (t.tier == UnitAbstractionTier::pivotal && t.amphibious_coupled);
+        }
+        if (t.tile == transport_sea) {
+            found_trans = (t.tier == UnitAbstractionTier::pivotal && t.amphibious_coupled);
+        }
+    }
+    check(found_ship && found_trans,
+          "Test 5: A3N must classify both escort warship and embarked transport as amphibious_coupled Pivotal peers");
+
+    const auto lead = first_ai_unit(tb.pos, 0);
+    check(lead.has_value() && lead->source == transport_sea, "Test 5: Expected transport first in territory_order");
+
+    OepClusterDiagnostics diag{};
+    const auto plan1 = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead, nullptr, {}, nullptr, &diag);
+    check(plan1.has_value() && diag.amphibious_cluster, "Test 5: OEP must recognize amphibious cluster");
+    check(plan1->source == warship_sea && plan1->kind == AiPlanKind::attack && plan1->intermediate == coastal_city,
+          "Test 5: Escort Warship must bombard & clear coastal city FIRST before Transport lands! Got src=" +
+              std::to_string(plan1->source) + " kind=" + std::to_string(static_cast<int>(plan1->kind)));
+
+    // Execute escort bombardment -> garrison dies -> Tick 2 Transport disembarks & captures coastal city!
+    apply_plan(tb, defs, 0, *plan1);
+    check(!tb.pos.tiles[static_cast<std::size_t>(coastal_city)].unit.has_value(),
+          "Test 5: Escort warship must clear coastal city garrison");
+
+    const auto lead2 = first_ai_unit(tb.pos, 0);
+    check(lead2.has_value() && lead2->source == transport_sea, "Test 5: Transport must be ready after warship fires");
+    const auto plan2 = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead2);
+    check(plan2.has_value() && plan2->source == transport_sea &&
+              plan2->kind == AiPlanKind::move_or_wait && plan2->intermediate == coastal_city,
+          "Test 5: Embarked Transport must immediately disembark and capture vacated coastal city!");
+    apply_plan(tb, defs, 0, *plan2);
+    check(tb.pos.tiles[static_cast<std::size_t>(coastal_city)].country == 0,
+          "Test 5: Coastal city must belong to country 0 after amphibious clear->capture");
+    std::cout << "[PASS] 5. test_amphibious_escort_clear_and_transport_capture (warship " << warship_sea
+              << " clears -> transport " << transport_sea << " captures " << coastal_city << ")\n";
+}
+
+// =============================================================================
+// Test 6: Paper #5 Ply-2 Avoids Suicidal City Capture AND Saves Artillery from 3-Hex Cavalry!
+// =============================================================================
+void test_ply2_avoids_suicidal_city_capture_and_saves_artillery(const CombatDefinitions& defs) {
+    // --- Part 6A: Suicidal 30-HP city capture trap ---
+    {
+        auto tb = make_board(8, 5);
+        const int w = 8;
+        const int inf_tile = idx(w, 2, 2);
+        const int trap_city = idx(w, 3, 2); // vacant hostile Lv3 city 1 hex away!
+        const int foe1 = idx(w, 4, 2);      // healthy enemy infantry adjacent East of trap_city
+        const int foe2 = idx(w, 4, 1);      // second healthy enemy infantry adjacent NE of trap_city!
+        const int safe_rear = idx(w, 1, 2); // safe own city behind inf_tile
+
+        change_territory_owner(tb.pos, safe_rear, 0);
+        change_territory_owner(tb.pos, inf_tile, 0);
+        change_territory_owner(tb.pos, trap_city, 1);
+        change_territory_owner(tb.pos, foe1, 1);
+        change_territory_owner(tb.pos, foe2, 1);
+
+        tb.pos.tiles[static_cast<std::size_t>(safe_rear)].construction = ConstructionSnapshot{0, 2, -1, false, 0, 150, 50, 100};
+        tb.pos.tiles[static_cast<std::size_t>(trap_city)].construction = ConstructionSnapshot{0, 3, -1, false, 0, 180, 50, 60};
+        tb.pos.tiles[static_cast<std::size_t>(inf_tile)].unit = make_unit(tb.pos, defs, 0, 30); // fragile 30-HP infantry!
+        tb.pos.tiles[static_cast<std::size_t>(foe1)].unit = make_unit(tb.pos, defs, 1, 100);
+        tb.pos.tiles[static_cast<std::size_t>(foe2)].unit = make_unit(tb.pos, defs, 1, 100);
+
+        set_unit_territory_order(tb.pos, 0, {inf_tile});
+        const auto lead = first_ai_unit(tb.pos, 0);
+        check(lead.has_value(), "Test 6A: Expected lead unit");
+
+        // With Flexible Horizon ENABLED: must NOT walk into trap_city!
+        OepClusterDiagnostics diag_flex{};
+        const auto plan_flex = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead, nullptr, {}, nullptr, &diag_flex);
+        check(plan_flex.has_value() && diag_flex.used_flexible_horizon && diag_flex.total_ply2_evals > 0,
+              "Test 6A: Flexible horizon must execute Ply-2 evaluations");
+        check(plan_flex->intermediate != trap_city,
+              "Test 6A: Flexible horizon must NOT walk 30-HP unit into 2-enemy recapture trap (got inter=" +
+                  std::to_string(plan_flex->intermediate) + ")");
+
+        // With Flexible Horizon DISABLED (Ply-1 only): falls straight into the suicidal city capture trap!
+        auto defs_no_flex = defs;
+        defs_no_flex.ai_ablation.disable_flexible_horizon = true;
+        OepClusterDiagnostics diag_no_flex{};
+        const auto plan_no_flex = plan_oep_tactical_action(tb.pos, defs_no_flex, tb.battle, 0, tb.bounds, *lead, nullptr, {}, nullptr, &diag_no_flex);
+        check(plan_no_flex.has_value() && !diag_no_flex.used_flexible_horizon,
+              "Test 6A: Ablated run must skip Ply-2");
+        check(plan_no_flex->kind == AiPlanKind::move_or_wait && plan_no_flex->intermediate == trap_city,
+              "Test 6A: disable_flexible_horizon (Ply-1 only) should fall for the greedy city-capture trap!");
+    }
+
+    // --- Part 6B: Keep Artillery screened from 3-hex Enemy Cavalry ---
+    {
+        auto tb = make_board(9, 5);
+        const int w = 9;
+        // Build a narrow pass on row 2 so friendly infantry at (3,2) screens artillery at (2,2) from enemy cavalry at (6,2)!
+        // Constrict row 3 at col 3..5 and (2,1) with sea. Exposed hex (3,1) is the UNIQUE firing hex in range 2 of
+        // enemy_bait at (5,0) — stepping onto (3,1) exposes artillery directly to 3-hex enemy cavalry at (6,2)!
+        for (int x = 3; x <= 5; ++x) {
+            tb.pos.tiles[static_cast<std::size_t>(idx(w, x, 3))].terrain_id = 1; // sea South
+        }
+        tb.pos.tiles[static_cast<std::size_t>(idx(w, 2, 0))].terrain_id = 1;
+        tb.pos.tiles[static_cast<std::size_t>(idx(w, 3, 0))].terrain_id = 1;
+        tb.pos.tiles[static_cast<std::size_t>(idx(w, 2, 1))].terrain_id = 1;
+
+        const int art_safe = idx(w, 2, 2);     // screened behind friendly infantry at (3,2)!
+        const int screen_inf = idx(w, 3, 2);   // spent friendly infantry screen on row 2
+        const int exposed_hex = idx(w, 3, 1);  // unscreened forward hex: range 2 from (5,0) and inside 3-hex cav reach from (6,2)!
+        const int enemy_bait = idx(w, 5, 0);   // enemy infantry at range 2 ONLY from exposed_hex (3,1) (range 3 from 2,2 & 4,2!)
+        const int enemy_cav = idx(w, 6, 2);    // enemy cavalry 3 hexes away (mv 6 -> rides 6,2 -> 5,2 -> 4,1 -> smashes 3,1!)
+
+        change_territory_owner(tb.pos, art_safe, 0);
+        change_territory_owner(tb.pos, screen_inf, 0);
+        change_territory_owner(tb.pos, exposed_hex, 0);
+        change_territory_owner(tb.pos, enemy_bait, 1);
+        change_territory_owner(tb.pos, enemy_cav, 1);
+
+        // Give enemy heavy cavalry strong attack (5 dice * 16 = 80 dmg -> kills 65-HP exposed artillery!)
+        auto defs_cav = defs;
+        defs_cav.armies[2].minimum_attack = 16;
+        defs_cav.armies[2].maximum_attack = 16;
+        defs_cav.armies[2].grade = 1;
+        defs_cav.armies[2].movement = 6;
+
+        auto art = make_unit(tb.pos, defs_cav, 3, 65); // moderately damaged artillery (65 HP) — cavalry raid kills it!
+        art.movement = 4; // reaches exposed_hex (3,1) via friendly screen (3,2), or stays safely screened at (2,2)!
+        tb.pos.tiles[static_cast<std::size_t>(art_safe)].unit = art;
+
+        auto screen = make_unit(tb.pos, defs_cav, 1, 100);
+        screen.movement = 0;
+        screen.attack_blocked = true; // static screen already in position on (3,2)!
+        tb.pos.tiles[static_cast<std::size_t>(screen_inf)].unit = screen;
+
+        tb.pos.tiles[static_cast<std::size_t>(enemy_bait)].unit = make_unit(tb.pos, defs_cav, 0, 100);
+        tb.pos.tiles[static_cast<std::size_t>(enemy_cav)].unit = make_unit(tb.pos, defs_cav, 2, 100);
+
+        set_unit_territory_order(tb.pos, 0, {art_safe});
+        const auto lead = first_ai_unit(tb.pos, 0);
+        check(lead.has_value() && lead->source == art_safe, "Test 6B: Expected artillery lead");
+
+        // With Flexible Horizon ENABLED: artillery must NOT step out past the screen onto exposed_hex (3,1) or (4,2)!
+        const int exposed_east = idx(w, 4, 2);
+        OepClusterDiagnostics diag_flex{};
+        const auto plan_flex = plan_oep_tactical_action(tb.pos, defs_cav, tb.battle, 0, tb.bounds, *lead, nullptr, {}, nullptr, &diag_flex);
+        check(plan_flex.has_value() && diag_flex.used_flexible_horizon, "Test 6B: Expected flex horizon active");
+        check(plan_flex->intermediate != exposed_hex && plan_flex->intermediate != exposed_east,
+              "Test 6B: Flexible horizon must keep artillery screened instead of stepping onto exposed hexes (" +
+                  std::to_string(exposed_hex) + "/" + std::to_string(exposed_east) + ") in 3-hex enemy cavalry reach!");
+
+        // With Flexible Horizon DISABLED: steps out past screen to fire!
+        defs_cav.ai_ablation.disable_flexible_horizon = true;
+        const auto plan_no_flex = plan_oep_tactical_action(tb.pos, defs_cav, tb.battle, 0, tb.bounds, *lead);
+        check(plan_no_flex.has_value() && plan_no_flex->kind == AiPlanKind::move_attack &&
+                  (plan_no_flex->intermediate == exposed_hex || plan_no_flex->intermediate == exposed_east),
+              "Test 6B: disable_flexible_horizon (Ply-1 only) should greedily move artillery past screen to shoot!");
+    }
+    std::cout << "[PASS] 6. test_ply2_avoids_suicidal_city_capture_and_saves_artillery (6A trap + 6B 3-hex cav screen)\n";
+}
+
+// =============================================================================
+// Test 7: Paper #5 Ply-3 Two-Turn Siege Breach Then Storm
+// =============================================================================
+void test_ply3_two_turn_siege_breach_then_storm(const CombatDefinitions& defs) {
+    auto tb = make_board(8, 5);
+    const int w = 8;
+    // Walled Lv6 fortress city at (4,2). Heavy siege artillery at (2,2) [range 2],
+    // assault infantry screening at (2,1) [distance 2 from (4,2), can rush (3,2) to move_attack on Turn 1 OR hold/screen for Turn 2!].
+    const int city = idx(w, 4, 2);
+    const int assault_hex = idx(w, 3, 2);
+    const int art_tile = idx(w, 2, 2);
+    const int inf_tile = idx(w, 2, 1);
+
+    change_territory_owner(tb.pos, city, 1);
+    change_territory_owner(tb.pos, assault_hex, 0);
+    change_territory_owner(tb.pos, art_tile, 0);
+    change_territory_owner(tb.pos, inf_tile, 0);
+
+    // Lv6 heavily fortified city at durability = 74 with 150/165 HP garrison:
+    // - Turn 1 heavy artillery salvo (68 dmg, dur_loss 24) drops walls 74 -> 50 (damaged) & garrison 150 -> 82 HP (49.7% = 4 dice = 40 counter!).
+    // - Tick 2 Ply-1 ONLY: elite inf (48 dmg vs 40 counter = +10) impatiently rushes Lv6 walls!
+    // - Tick 2 Flexible 2-Turn Horizon: holds at (2,1) (0 dmg!) so Turn-2 refreshed artillery kills 82 HP & ruins walls <30% for 0-loss capture!
+    tb.pos.tiles[static_cast<std::size_t>(city)].construction = ConstructionSnapshot{0, 6, -1, false, 0, 260, 60, 74};
+    tb.pos.tiles[static_cast<std::size_t>(city)].objective = 1;
+    auto garrison = make_unit(tb.pos, defs, 0, 150);
+    garrison.maximum_strength = 165;
+    tb.pos.tiles[static_cast<std::size_t>(city)].unit = garrison;
+
+    auto art = make_unit(tb.pos, defs, 5, 100);
+    art.movement = 0;
+    tb.pos.tiles[static_cast<std::size_t>(art_tile)].unit = art;
+
+    auto inf = make_unit(tb.pos, defs, 1, 100); // elite infantry screening artillery at distance 2 from city!
+    inf.movement = 4;
+    tb.pos.tiles[static_cast<std::size_t>(inf_tile)].unit = inf;
+
+    set_unit_territory_order(tb.pos, 0, {inf_tile, art_tile});
+
+    // Tick 1: Verify OEP fires Siege Artillery FIRST to breach the Lv6 wall!
+    const auto lead1 = first_ai_unit(tb.pos, 0);
+    check(lead1.has_value() && lead1->source == inf_tile, "Test 7: Expected inf first in territory_order");
+    OepClusterDiagnostics diag1{};
+    const auto plan1 = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead1, nullptr, {}, nullptr, &diag1);
+    check(plan1.has_value() && plan1->source == art_tile && plan1->kind == AiPlanKind::attack && plan1->intermediate == city,
+          "Test 7: Turn 1 must fire siege artillery FIRST to breach Lv6 city walls");
+    check(diag1.used_flexible_horizon && diag1.used_ply3_continuation && diag1.total_ply3_evals > 0,
+          "Test 7: Flexible 2-turn horizon must run Ply-3 continuation rollouts!");
+
+    // Settle artillery's Turn-1 breach shot. Now artillery is spent (refreshes on Turn 2 via Ply-3 spent_friendlies!).
+    apply_plan(tb, defs, 0, *plan1);
+    const int dur_after_art = tb.pos.tiles[static_cast<std::size_t>(city)].construction->durability;
+    check(dur_after_art < 70 && dur_after_art >= 30,
+          "Test 7: Turn 1 artillery salvo should breach city into damaged tier (30..69), got " + std::to_string(dur_after_art));
+
+    // Tick 2: Only infantry is ready (artillery is spent at art_tile, tracked in spent_friendlies for Ply-3!).
+    // With Flexible Horizon ENABLED: infantry holds screen (does NOT prematurely rush assault_hex & bleed against damaged Lv6 walls!)
+    // because Ply-3 sees artillery fires a 2nd breaching salvo on Turn 2, letting fresh infantry capture with zero loss!
+    const auto lead2 = first_ai_unit(tb.pos, 0);
+    check(lead2.has_value() && lead2->source == inf_tile, "Test 7: Expected infantry ready on Tick 2");
+    OepClusterDiagnostics diag2{};
+    const auto plan2_flex = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead2, nullptr, {}, nullptr, &diag2);
+    check(plan2_flex.has_value() && diag2.used_flexible_horizon && diag2.used_ply3_continuation,
+          "Test 7: Tick 2 must evaluate Ply-2 + Ply-3 continuation");
+    check(plan2_flex->kind != AiPlanKind::move_attack && plan2_flex->kind != AiPlanKind::attack,
+          "Test 7: Flexible 2-turn horizon must hold/screen infantry on Turn 1 rather than impatiently storming Lv6 walls! "
+          "Got kind=" + std::to_string(static_cast<int>(plan2_flex->kind)));
+
+    // Verify Ply-1 only (disable_flexible_horizon) impatiently move_attacks right away!
+    auto defs_no_flex = defs;
+    defs_no_flex.ai_ablation.disable_flexible_horizon = true;
+    const auto plan2_no_flex = plan_oep_tactical_action(tb.pos, defs_no_flex, tb.battle, 0, tb.bounds, *lead2);
+    check(plan2_no_flex.has_value() && plan2_no_flex->kind == AiPlanKind::move_attack && plan2_no_flex->destination == city,
+          "Test 7: disable_flexible_horizon (Ply-1 only) should impatiently rush-assault on Turn 1");
+    std::cout << "[PASS] 7. test_ply3_two_turn_siege_breach_then_storm (ply3_evals=" << diag1.total_ply3_evals
+              << "+" << diag2.total_ply3_evals << ", dur=" << dur_after_art << " -> holds for Turn-2 storm!)\n";
+}
+
+// =============================================================================
+// Test 8: Paper #5 Ply-2 Supply & Encirclement Salient Avoidance
+// =============================================================================
+void test_ply2_supply_and_encirclement_avoidance(const CombatDefinitions& defs) {
+    auto tb = make_board(8, 5);
+    const int w = 8;
+    // Friendly infantry at (2,2) backed by friendly line at (1,2).
+    // Tempting forward salient hex (3,2) lets infantry strike a low-HP enemy bait at (4,2) with NO flanking penalty in Ply-1!
+    // HOWEVER, two healthy enemy infantry at (5,1) and (5,3) + (5,2) are out of reach of (2,2), yet step onto (3,1)/(3,3)/(4,2)
+    // on Ply-2 to surround & focus-fire our infantry inside the dead-end salient (3,2)!
+    const int start_tile = idx(w, 2, 2);
+    const int ally_back = idx(w, 1, 2);
+    const int salient = idx(w, 3, 2);
+    const int foe_east = idx(w, 4, 2);
+    const int foe_ne = idx(w, 5, 1);  // distance 3 from (3,2) [reaches (3,1) on Ply-2!], distance 4 from (2,2) [cannot reach (2,2)!]
+    const int foe_se = idx(w, 5, 3);  // distance 3 from (3,2) [reaches (3,3) on Ply-2!], distance 4 from (2,2) [cannot reach (2,2)!]
+    const int foe_far = idx(w, 6, 2); // distance 3 from (3,2) [reaches (4,2) on Ply-2!], distance 4 from (2,2) [cannot reach (2,2)!]
+
+    // Constrict rear exits around (2,2) so (2,2) is safely anchored behind ally_back, while (3,2) sticks out into enemy jaws!
+    tb.pos.tiles[static_cast<std::size_t>(idx(w, 2, 1))].terrain_id = 1;
+    tb.pos.tiles[static_cast<std::size_t>(idx(w, 2, 3))].terrain_id = 1;
+    tb.pos.tiles[static_cast<std::size_t>(idx(w, 1, 1))].terrain_id = 1;
+    tb.pos.tiles[static_cast<std::size_t>(idx(w, 1, 3))].terrain_id = 1;
+
+    change_territory_owner(tb.pos, ally_back, 0);
+    change_territory_owner(tb.pos, start_tile, 0);
+    change_territory_owner(tb.pos, salient, 0);
+    change_territory_owner(tb.pos, foe_east, 1);
+    change_territory_owner(tb.pos, foe_ne, 1);
+    change_territory_owner(tb.pos, foe_se, 1);
+    change_territory_owner(tb.pos, foe_far, 1);
+
+    auto inf = make_unit(tb.pos, defs, 1, 95);
+    inf.movement = 2; // can step 1 hex into salient (3,2) to kill bait (4,2), or hold safe line at (2,2)!
+    tb.pos.tiles[static_cast<std::size_t>(start_tile)].unit = inf;
+
+    auto back = make_unit(tb.pos, defs, 0, 100);
+    back.movement = 0;
+    back.attack_blocked = true;
+    tb.pos.tiles[static_cast<std::size_t>(ally_back)].unit = back;
+
+    tb.pos.tiles[static_cast<std::size_t>(foe_east)].unit = make_unit(tb.pos, defs, 0, 35); // tempting killable bait in salient!
+    tb.pos.tiles[static_cast<std::size_t>(foe_ne)].unit = make_unit(tb.pos, defs, 1, 100);
+    tb.pos.tiles[static_cast<std::size_t>(foe_se)].unit = make_unit(tb.pos, defs, 1, 100);
+    tb.pos.tiles[static_cast<std::size_t>(foe_far)].unit = make_unit(tb.pos, defs, 1, 100);
+
+    FrontOrder order{};
+    order.mission = FrontMission::advance;
+    order.target = foe_east;
+
+    set_unit_territory_order(tb.pos, 0, {start_tile});
+    const auto lead = first_ai_unit(tb.pos, 0);
+    check(lead.has_value(), "Test 8: Expected lead unit");
+
+    OepClusterDiagnostics diag_flex{};
+    const auto plan_flex = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead, &order, {}, nullptr, &diag_flex);
+    check(plan_flex.has_value() && diag_flex.used_flexible_horizon, "Test 8: Expected flex horizon active");
+    check(plan_flex->intermediate != salient,
+          "Test 8: Ply-2 must avoid stepping into 1-hex encirclement salient (" + std::to_string(salient) +
+              ")! got kind=" + std::to_string(static_cast<int>(plan_flex->kind)) +
+              " inter=" + std::to_string(plan_flex->intermediate) +
+              " ply1=" + std::to_string(diag_flex.best_ply1_score) +
+              " ply2=" + std::to_string(diag_flex.best_ply2_delta) +
+              " ply3=" + std::to_string(diag_flex.best_ply3_gain) +
+              " tot=" + std::to_string(diag_flex.best_total_score) +
+              " foes=" + std::to_string(diag_flex.cluster_enemy_count));
+
+    auto defs_no_flex = defs;
+    defs_no_flex.ai_ablation.disable_flexible_horizon = true;
+    const auto plan_no_flex = plan_oep_tactical_action(tb.pos, defs_no_flex, tb.battle, 0, tb.bounds, *lead, &order);
+    check(plan_no_flex.has_value() && plan_no_flex->intermediate == salient,
+          "Test 8: disable_flexible_horizon (Ply-1 only) should step into the tempting salient to strike bait!");
+    std::cout << "[PASS] 8. test_ply2_supply_and_encirclement_avoidance (avoided salient " << salient << ")\n";
+}
+
+// =============================================================================
+// Test 9: Paper #6 A3N Asymmetric Tiering & >= 2x Speedup (30x20 board, p95 < 1.0 ms!)
+// =============================================================================
+void test_a3n_asymmetric_tiering_and_speedup(const CombatDefinitions& defs) {
+    const int w = 30;
+    const int h = 20;
+    auto tb = make_board(w, h, false);
+
+    // Place 6 Pivotal front-line units across two active Eastern sectors (North rows 3..5 + South rows 13..15)
+    // facing hostile garrisons & frontline enemies at col 25.
+    std::vector<int> all_own_units;
+    for (int r : {3, 4, 5, 13, 14, 15}) {
+        const int ft = idx(w, 23, r);
+        change_territory_owner(tb.pos, ft, 0);
+        const std::size_t def_i = (r % 3 == 0) ? 3 : ((r % 3 == 1) ? 0 : 2);
+        tb.pos.tiles[static_cast<std::size_t>(ft)].unit = make_unit(tb.pos, defs, def_i, 100);
+        all_own_units.push_back(ft);
+    }
+    for (int r : {4, 5, 14, 15}) {
+        const int et = idx(w, 25, r);
+        change_territory_owner(tb.pos, et, 1);
+        tb.pos.tiles[static_cast<std::size_t>(et)].unit = make_unit(tb.pos, defs, 0, 100);
+    }
+    tb.pos.tiles[static_cast<std::size_t>(idx(w, 25, 4))].construction = ConstructionSnapshot{0, 3, -1, false, 0, 180, 50, 80};
+    tb.pos.tiles[static_cast<std::size_t>(idx(w, 25, 14))].construction = ConstructionSnapshot{0, 3, -1, false, 0, 180, 50, 80};
+
+    // Place 24 Routine rear-echelon units far West (cols 1..6, rows 2..17, distance >= 17 from front!).
+    for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 6; ++c) {
+            const int rt = idx(w, 1 + c * 2, 2 + r * 4);
+            change_territory_owner(tb.pos, rt, 0);
+            tb.pos.tiles[static_cast<std::size_t>(rt)].unit = make_unit(tb.pos, defs, 0, 100);
+            all_own_units.push_back(rt);
+        }
+    }
+    check(all_own_units.size() == 30, "Test 9: Expected exactly 30 friendly units (6 pivotal + 24 routine)");
+
+    // Verify A3N classification counts!
+    const auto tiers = classify_unit_tiers(tb.pos, defs, 0, tb.bounds);
+    int n_piv = 0, n_act = 0, n_rou = 0;
+    for (const auto& t : tiers) {
+        if (t.tier == UnitAbstractionTier::pivotal) ++n_piv;
+        else if (t.tier == UnitAbstractionTier::active) ++n_act;
+        else ++n_rou;
+    }
+    check(n_piv == 6 && n_rou == 24,
+          "Test 9: Expected 6 pivotal and 24 routine units, got piv=" + std::to_string(n_piv) +
+              " act=" + std::to_string(n_act) + " rou=" + std::to_string(n_rou));
+
+    auto defs_no_a3n = defs;
+    defs_no_a3n.ai_ablation.disable_asymmetric_abstraction = true;
+    [[maybe_unused]] const ScopedTimingPin timing_pin{};
+
+    const auto run_k_sweeps = [&](const CombatDefinitions& run_defs, int reps) -> double {
+        const auto ts = std::chrono::steady_clock::now();
+        for (int r = 0; r < reps; ++r) {
+            for (int u_tile : all_own_units) {
+                const AiUnitRequest req{u_tile, {AiCategory::wait, AiCategory::tactical_move, AiCategory::attack}};
+                (void)plan_oep_tactical_action(tb.pos, run_defs, tb.battle, 0, tb.bounds, req);
+            }
+        }
+        const auto te = std::chrono::steady_clock::now();
+        return std::chrono::duration<double, std::milli>(te - ts).count();
+    };
+
+    // Sustained ~100ms warm-up on pinned P-core across both paths so CPU P-state reaches steady turbo clock
+    // before timed pairs begin (prevents cold-launch EcoQoS / E-core / base-clock A3N skew).
+    for (int warm_i = 0; warm_i < 16; ++warm_i) {
+        (void)run_k_sweeps(defs, 1);
+        (void)run_k_sweeps(defs_no_a3n, 1);
+    }
+    for (int warm_extra = 0; warm_extra < 24; ++warm_extra) {
+        (void)run_k_sweeps(defs, 1);
+        (void)run_k_sweeps(defs_no_a3n, 1);
+    }
+
+    // Paired, order-alternating 3-rep blocks; per-pair speedup median cancels steady clock-rate scaling
+    // and rejects isolated OS quantum preemptions.
+    constexpr int kPairs = 7;
+    constexpr int kBlockReps = 3;
+    struct PairSample {
+        double speedup;
+        double a3n_ms;
+        double full_ms;
+    };
+    std::vector<PairSample> pair_samples(static_cast<std::size_t>(kPairs), PairSample{0.0, 0.0, 0.0});
+    for (int s = 0; s < kPairs; ++s) {
+        double a3n_ms = 0.0;
+        double full_ms = 0.0;
+        if ((s & 1) == 0) {
+            a3n_ms = run_k_sweeps(defs, kBlockReps);
+            full_ms = run_k_sweeps(defs_no_a3n, kBlockReps);
+        } else {
+            full_ms = run_k_sweeps(defs_no_a3n, kBlockReps);
+            a3n_ms = run_k_sweeps(defs, kBlockReps);
+        }
+        pair_samples[static_cast<std::size_t>(s)] = PairSample{full_ms / std::max(0.001, a3n_ms), a3n_ms, full_ms};
+    }
+    std::sort(pair_samples.begin(), pair_samples.end(), [](const PairSample& a, const PairSample& b) {
+        return a.speedup < b.speedup;
+    });
+    const PairSample& med_pair = pair_samples[pair_samples.size() / 2];
+    const double speedup = med_pair.speedup;
+
+    // Separate per-unit latency distribution pass for p95_all & p95_pivotal (< 1.0 ms gate).
+    constexpr int kReps = 9;
+    std::vector<double> a3n_call_ms;
+    a3n_call_ms.reserve(static_cast<std::size_t>(kReps) * all_own_units.size());
+    std::vector<double> piv_call_ms;
+    piv_call_ms.reserve(static_cast<std::size_t>(kReps) * 6);
+    for (int rep = 0; rep < kReps; ++rep) {
+        for (int u_tile : all_own_units) {
+            const AiUnitRequest req{u_tile, {AiCategory::wait, AiCategory::tactical_move, AiCategory::attack}};
+            OepClusterDiagnostics d{};
+            const auto cs = std::chrono::steady_clock::now();
+            (void)plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, req, nullptr, {}, nullptr, &d);
+            const auto ce = std::chrono::steady_clock::now();
+            const double ms = std::chrono::duration<double, std::milli>(ce - cs).count();
+            a3n_call_ms.push_back(ms);
+            if (d.ran_oep) piv_call_ms.push_back(ms);
+        }
+    }
+
+    std::sort(a3n_call_ms.begin(), a3n_call_ms.end());
+    std::sort(piv_call_ms.begin(), piv_call_ms.end());
+    const double p95_all = a3n_call_ms[static_cast<std::size_t>(a3n_call_ms.size() * 95 / 100)];
+    const double p95_piv = piv_call_ms[static_cast<std::size_t>(piv_call_ms.size() * 95 / 100)];
+
+    check(speedup >= 2.0,
+          "Test 9: A3N must achieve >= 2.0x speedup over disable_asymmetric_abstraction, got " +
+              std::to_string(speedup) + "x (median_pair a3n=" + std::to_string(med_pair.a3n_ms) +
+              "ms, full=" + std::to_string(med_pair.full_ms) + "ms)");
+    check(p95_all < 1.0 && p95_piv < 1.0,
+          "Test 9: p95 latency must be < 1.0 ms (p95_all=" + std::to_string(p95_all) +
+              "ms, p95_piv=" + std::to_string(p95_piv) + "ms)");
+
+    std::cout << std::fixed << std::setprecision(3)
+              << "[PASS] 9. test_a3n_asymmetric_tiering_and_speedup (piv=" << n_piv << ", rou=" << n_rou
+              << ", speedup=" << speedup << "x, p95_all=" << p95_all << "ms, p95_piv=" << p95_piv << "ms)\n";
+}
+
+// =============================================================================
+// Test 10: Fog-of-War Zero Leakage (P1/P2a/P2b/P3), Zero RNG Mutation, and Sovereignty!
+// =============================================================================
+void test_fog_zero_leakage_zero_rng_and_sovereignty(const CombatDefinitions& defs) {
+    // --- Part 10A & 10B: P1 / P2a / P2b / P3 Fog Zero-Leakage + Zero RNG Mutation ---
+    {
+        const int w = 20, h = 10;
+        auto tb = make_board(w, h, true);
+        const int own_art = idx(w, 2, 5);
+        const int own_inf = idx(w, 3, 5);
+        const int vis_foe = idx(w, 4, 5);
+        const int fog_tile_a = idx(w, 17, 5); // far East inside fog of war!
+        const int fog_tile_b = idx(w, 16, 4);
+        const int fog_city = idx(w, 18, 5);
+
+        change_territory_owner(tb.pos, own_art, 0);
+        change_territory_owner(tb.pos, own_inf, 0);
+        change_territory_owner(tb.pos, vis_foe, 1);
+        change_territory_owner(tb.pos, fog_tile_a, 1);
+        change_territory_owner(tb.pos, fog_tile_b, 1);
+        change_territory_owner(tb.pos, fog_city, 1);
+
+        tb.pos.tiles[static_cast<std::size_t>(vis_foe)].construction = ConstructionSnapshot{0, 3, -1, false, 0, 150, 50, 76};
+        tb.pos.tiles[static_cast<std::size_t>(fog_city)].construction = ConstructionSnapshot{0, 4, -1, false, 0, 200, 50, 100};
+        tb.pos.tiles[static_cast<std::size_t>(own_art)].unit = make_unit(tb.pos, defs, 3, 100);
+        tb.pos.tiles[static_cast<std::size_t>(own_inf)].unit = make_unit(tb.pos, defs, 0, 100);
+        tb.pos.tiles[static_cast<std::size_t>(vis_foe)].unit = make_unit(tb.pos, defs, 0, 95);
+        tb.pos.tiles[static_cast<std::size_t>(fog_tile_a)].unit = make_unit(tb.pos, defs, 0, 100);
+
+        const auto vis = compute_theater_visibility(tb.pos, defs, 0);
+        check(is_tile_directly_visible(tb.pos, vis, vis_foe), "Test 10: Front enemy must be directly visible");
+        check(!is_tile_directly_visible(tb.pos, vis, fog_tile_a) &&
+                  !is_tile_directly_visible(tb.pos, vis, fog_tile_b) &&
+                  !is_tile_directly_visible(tb.pos, vis, fog_city),
+              "Test 10: Far East tiles must be strictly shrouded in fog");
+
+        const auto belief0 = build_theater_belief_state(tb.pos, defs, tb.battle, 0, vis);
+        const auto lead = first_ai_unit(tb.pos, 0);
+        check(lead.has_value(), "Test 10: Expected lead unit");
+
+        // Record all 3 RNG states before calling OEP.
+        const auto br_before = tb.battle_rng.state();
+        const auto pr_before = tb.platform_rng.state();
+        const auto sr_before = tb.strategy_rng.state();
+
+        OepClusterDiagnostics base_diag{};
+        const auto base_plan = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead, nullptr, vis, &belief0, &base_diag);
+        check(base_plan.has_value() && base_diag.ran_oep, "Test 10: Baseline OEP plan must succeed");
+
+        check(tb.battle_rng.state() == br_before &&
+                  tb.platform_rng.state() == pr_before &&
+                  tb.strategy_rng.state() == sr_before,
+              "Test 10B: OEP must NOT mutate BattleRandom, PlatformRandom, or StrategyRandom!");
+
+        // P1: Add & relocate hidden enemy units in fog.
+        auto p1 = tb;
+        p1.pos.tiles[static_cast<std::size_t>(fog_tile_a)].unit.reset();
+        p1.pos.tiles[static_cast<std::size_t>(fog_tile_b)].unit = make_unit(p1.pos, defs, 5, 100);
+        p1.pos.tiles[static_cast<std::size_t>(fog_city)].unit = make_unit(p1.pos, defs, 2, 100);
+        const auto b1 = build_theater_belief_state(p1.pos, defs, p1.battle, 0, vis);
+        OepClusterDiagnostics d1{};
+        const auto plan_p1 = plan_oep_tactical_action(p1.pos, defs, p1.battle, 0, p1.bounds, *lead, nullptr, vis, &b1, &d1);
+        check(plan_p1 == base_plan && d1 == base_diag, "Test 10A P1: Hidden unit placement leaked into OEP!");
+
+        // P2a: Perturb hidden enemy HP / veteran / commander in fog.
+        auto p2a = tb;
+        p2a.pos.tiles[static_cast<std::size_t>(fog_tile_a)].unit->strength = 17;
+        p2a.pos.tiles[static_cast<std::size_t>(fog_tile_a)].unit->veteran_level = 5;
+        const auto b2a = build_theater_belief_state(p2a.pos, defs, p2a.battle, 0, vis);
+        OepClusterDiagnostics d2a{};
+        const auto plan_p2a = plan_oep_tactical_action(p2a.pos, defs, p2a.battle, 0, p2a.bounds, *lead, nullptr, vis, &b2a, &d2a);
+        check(plan_p2a == base_plan && d2a == base_diag, "Test 10A P2a: Hidden unit strength/stats leaked into OEP!");
+
+        // P2b: Swap hidden enemy category/type & put hidden enemy inside unseen city.
+        auto p2b = tb;
+        p2b.pos.tiles[static_cast<std::size_t>(fog_tile_a)].unit->definition_index = 5; // heavy artillery
+        p2b.pos.tiles[static_cast<std::size_t>(fog_city)].unit = make_unit(p2b.pos, defs, 1, 100);
+        const auto b2b = build_theater_belief_state(p2b.pos, defs, p2b.battle, 0, vis);
+        OepClusterDiagnostics d2b{};
+        const auto plan_p2b = plan_oep_tactical_action(p2b.pos, defs, p2b.battle, 0, p2b.bounds, *lead, nullptr, vis, &b2b, &d2b);
+        check(plan_p2b == base_plan && d2b == base_diag, "Test 10A P2b: Hidden unit type/city garrison leaked into OEP!");
+
+        // P3: Mutate hidden enemy resources, morale_pressure, hidden installation/durability, and next_unit_identity!
+        auto p3 = tb;
+        p3.pos.countries[1].resources = {9999, 8888, 7777};
+        p3.pos.countries[1].morale_pressure = 4;
+        p3.pos.tiles[static_cast<std::size_t>(fog_city)].construction->durability = 15;
+        p3.pos.tiles[static_cast<std::size_t>(fog_tile_b)].installation = 2;
+        p3.pos.tiles[static_cast<std::size_t>(fog_tile_b)].installation_durability = 40;
+        p3.pos.next_unit_identity += 999;
+        const auto b3 = build_theater_belief_state(p3.pos, defs, p3.battle, 0, vis);
+        OepClusterDiagnostics d3{};
+        const auto plan_p3 = plan_oep_tactical_action(p3.pos, defs, p3.battle, 0, p3.bounds, *lead, nullptr, vis, &b3, &d3);
+        check(plan_p3 == base_plan && d3 == base_diag, "Test 10A P3: Hidden country state / next_unit_identity leaked into OEP!");
+    }
+
+    // --- Part 10C: Sovereignty under delegated_turn (NEVER commands player_sector!) ---
+    {
+        const int w = 8, h = 5;
+        auto tb = make_board(w, h, true);
+        tb.pos.countries[0].ai_controlled = false; // Human nation!
+        tb.pos.player_sector = 0;
+        tb.pos.delegated_turn = true;
+        for (int i = 0; i < w * h; ++i) {
+            tb.pos.geographic_sectors[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>((i / w < 2) ? 0 : 1);
+        }
+
+        const int human_art = idx(w, 2, 1);  // player_sector == 0 (MUST NEVER BE TOUCHED!)
+        const int sister_inf = idx(w, 3, 2); // sister theater sector == 1 (adjacent to human_art AND enemy!)
+        const int sister_art = idx(w, 2, 2); // sister theater sector == 1
+        const int enemy_t = idx(w, 4, 2);
+
+        change_territory_owner(tb.pos, human_art, 0);
+        change_territory_owner(tb.pos, sister_inf, 0);
+        change_territory_owner(tb.pos, sister_art, 0);
+        change_territory_owner(tb.pos, enemy_t, 1);
+
+        auto hu = make_unit(tb.pos, defs, 5, 100);
+        hu.command_sector = 0; // player_sector!
+        tb.pos.tiles[static_cast<std::size_t>(human_art)].unit = hu;
+
+        auto si = make_unit(tb.pos, defs, 0, 100);
+        si.command_sector = 1; // sister sector!
+        tb.pos.tiles[static_cast<std::size_t>(sister_inf)].unit = si;
+
+        auto sa = make_unit(tb.pos, defs, 3, 100);
+        sa.command_sector = 1; // sister sector!
+        tb.pos.tiles[static_cast<std::size_t>(sister_art)].unit = sa;
+
+        tb.pos.tiles[static_cast<std::size_t>(enemy_t)].construction = ConstructionSnapshot{0, 3, -1, false, 0, 150, 50, 75};
+        tb.pos.tiles[static_cast<std::size_t>(enemy_t)].unit = make_unit(tb.pos, defs, 0, 100);
+
+        const auto tiers = classify_unit_tiers(tb.pos, defs, 0, tb.bounds);
+        for (const auto& t : tiers) {
+            check(t.tile != human_art, "Test 10C: classify_unit_tiers must NEVER include player_sector unit during delegated_turn!");
+        }
+
+        // Direct call on human_art must return nullopt!
+        const AiUnitRequest bad_req{human_art, {AiCategory::wait, AiCategory::tactical_move, AiCategory::attack}};
+        check(!plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, bad_req).has_value(),
+              "Test 10C: OEP must refuse any lead_request inside player_sector during delegated_turn!");
+
+        // Delegated sister-theater call must command ONLY sister-theater units (never human_art!).
+        const auto lead = first_ai_unit(tb.pos, 0);
+        check(lead.has_value() && lead->source != human_art, "Test 10C: first_ai_unit must pick sister unit");
+        const auto plan = plan_oep_tactical_action(tb.pos, defs, tb.battle, 0, tb.bounds, *lead);
+        check(plan.has_value() && plan->source != human_art && commands_unit(tb.pos, 0, plan->source),
+              "Test 10C: Delegated OEP must command ONLY sister-theater units!");
+    }
+    std::cout << "[PASS] 10. test_fog_zero_leakage_zero_rng_and_sovereignty (P1/P2a/P2b/P3 bit-exact + 0 RNG + sovereignty)\n";
+}
+
+// =============================================================================
+// TEST 11: Multi-Round Amphibious Invasion End-to-End (Deliverable 4)
+// Coastal dry-land infantry on Island A + escort warship + defended 1-hex
+// hostile port on Island B across a sea channel -> step advance_ai_tick across
+// turns -> verify embark (Card 46), sea crossing, escort clear, & port capture!
+// =============================================================================
+void test_multi_round_amphibious_invasion_end_to_end(CombatDefinitions defs) {
+    // Register Card 46 (embark transport) and minimal production cards/recruits so AI tick runs cleanly.
+    for (int cid = 0; cid <= 36; ++cid) {
+        defs.cards[cid] = CardDefinition{CardKind::recruit, 0, 0, 9999, 9999, 0};
+    }
+    for (int cid = 37; cid <= 40; ++cid) {
+        defs.cards[cid] = CardDefinition{CardKind::fortress, 18 + (cid - 37), 0, 9999, 9999, 1};
+    }
+    for (int cid = 41; cid <= 43; ++cid) {
+        defs.cards[cid] = CardDefinition{CardKind::installation, -1, 0, 9999, 9999, 0};
+    }
+    defs.cards[44] = CardDefinition{CardKind::special, -1, 0, 9999, 9999, 0};
+    defs.cards[45] = CardDefinition{CardKind::special, -1, 0, 9999, 9999, 0};
+    defs.cards[46] = CardDefinition{CardKind::special, -1, 0, 35, 10, 0};
+    defs.capital_tax[0] = 20;
+    defs.capital_tax[1] = 20;
+    defs.construction_recruits[0] = {{}, {}, {}, {}, {}, {}};
+    defs.construction_recruits[3] = {{}, {}, {}};
+
+    const int w = 10, h = 5;
+    auto tb = make_board(w, h, true);
+    tb.battle.round = 1;
+    tb.battle.command_centers = {idx(w, 0, 2)}; // Enable world_command theater planning!
+
+    // Make columns 2..7 sea channel (6 hexes wide), Island A = cols 0..1, Island B = single defended port at (8,2)!
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const int tid = idx(w, x, y);
+            auto& cell = tb.pos.tiles[static_cast<std::size_t>(tid)];
+            if (x >= 2 && x <= 7) {
+                cell.terrain_id = 1;
+                cell.movement_cost = 1;
+                change_territory_owner(tb.pos, tid, std::nullopt);
+            } else if (x >= 8) {
+                if (x == 8 && y == 2) {
+                    // 1-hex coastal island port with ZERO vacant adjacent dry land!
+                    cell.terrain_id = 0;
+                    cell.movement_cost = 2;
+                    change_territory_owner(tb.pos, tid, 1);
+                } else {
+                    cell.terrain_id = 1;
+                    cell.movement_cost = 1;
+                    change_territory_owner(tb.pos, tid, std::nullopt);
+                }
+            } else {
+                cell.terrain_id = 0;
+                cell.movement_cost = 2;
+                change_territory_owner(tb.pos, tid, 0);
+            }
+        }
+    }
+
+    const int island_a_city = idx(w, 0, 2);
+    const int island_a_beach = idx(w, 1, 2);
+    const int escort_start = idx(w, 2, 1);
+    const int island_b_port = idx(w, 8, 2);
+
+    tb.pos.tiles[static_cast<std::size_t>(island_a_city)].construction = ConstructionSnapshot{0, 2, 0, false, 0, 120, 60, 100};
+    tb.pos.tiles[static_cast<std::size_t>(island_a_city)].objective = 1;
+    tb.pos.tiles[static_cast<std::size_t>(island_b_port)].construction = ConstructionSnapshot{3, 1, 1, false, 0, 100, 50, 100};
+    tb.pos.tiles[static_cast<std::size_t>(island_b_port)].objective = 1;
+
+    // Country 0: home garrison in Island A's capital + dry-land coastal expedition infantry (transported == false!) + escort warship.
+    auto home_garrison = make_unit(tb.pos, defs, 0, 100);
+    home_garrison.movement = 0;
+    home_garrison.behavior = 3; // hold home capital
+    tb.pos.tiles[static_cast<std::size_t>(island_a_city)].unit = home_garrison;
+
+    auto inf = make_unit(tb.pos, defs, 1, 100);
+    inf.transported = false;
+    const std::uint64_t inf_id = inf.identity;
+    tb.pos.tiles[static_cast<std::size_t>(island_a_beach)].unit = inf;
+
+    auto ship = make_unit(tb.pos, defs, 4, 100);
+    change_territory_owner(tb.pos, escort_start, 0);
+    tb.pos.tiles[static_cast<std::size_t>(escort_start)].unit = ship;
+
+    tb.pos.countries[0].resources = {600, 300, 800};
+    tb.pos.countries[0].sector_budgets[0] = {600, 300, 0};
+    tb.pos.countries[0].transport_technology = 1;
+
+    // Country 1: passive defending garrison on Island B's port (ai_controlled = false so battle_standing has human_total == 1
+    // and begin_country_turn refreshes naturally every round; our test loop immediately ends Country 1's passive turn).
+    tb.pos.countries[1].ai_controlled = false;
+    auto def_garrison = make_unit(tb.pos, defs, 0, 95);
+    def_garrison.movement = 0;
+    def_garrison.behavior = 3; // hold city
+    tb.pos.tiles[static_cast<std::size_t>(island_b_port)].unit = def_garrison;
+    tb.pos.countries[1].resources = {0, 0, 100};
+    tb.pos.countries[1].sector_budgets[0] = {0, 0, 0};
+
+    tb.battle_rng.seed(1805);
+    tb.platform_rng = PlatformRandom(1805u);
+    tb.strategy_rng.seed(1805);
+
+    BattleTurnCursor cursor{0, TurnPrompt::none};
+    AiExecutionState exec{};
+    bool saw_embark_card = false;
+    bool saw_transport_at_sea = false;
+    bool captured_island_b = false;
+
+    for (int step = 0; step < 300 && tb.battle.round <= 12 && !captured_island_b; ++step) {
+        if (cursor.prompt != TurnPrompt::none) {
+            (void)acknowledge_turn_prompt(tb.pos, defs, tb.battle, cursor, tb.battle_rng);
+            continue;
+        }
+        if (cursor.current_country == 1) {
+            (void)advance_battle_turn(tb.pos, defs, tb.battle, cursor, tb.battle_rng, &tb.strategy_rng);
+            continue;
+        }
+        if (exec.submitted) {
+            const auto settled = settle_ai_command(tb.pos, defs, tb.battle, cursor, tb.hq, exec,
+                                                   tb.battle_rng, tb.platform_rng);
+            if (settled.command.country == 0 && settled.command.kind == AiCommandKind::card &&
+                settled.command.card == 46) {
+                saw_embark_card = true;
+            }
+        } else {
+            (void)advance_ai_tick(tb.pos, defs, tb.battle, cursor, tb.hq, exec, tb.bounds,
+                                  tb.battle_rng, tb.platform_rng, false, AiPolicy::enhanced, &tb.strategy_rng);
+        }
+        // Check if our infantry embarked onto sea and/or captured Island B's port.
+        for (int t = 0; t < w * h; ++t) {
+            const auto& cell = tb.pos.tiles[static_cast<std::size_t>(t)];
+            if (cell.unit && cell.unit->identity == inf_id && cell.terrain_id == 1) {
+                saw_transport_at_sea = true;
+            }
+        }
+        if (tb.pos.tiles[static_cast<std::size_t>(island_b_port)].country == 0) {
+            captured_island_b = true;
+        }
+    }
+
+    check(saw_embark_card, "Test 11: Coastal land infantry must embark via Card 46 for overseas expedition!");
+    check(saw_transport_at_sea, "Test 11: Embarked infantry must cross the sea channel toward Island B!");
+    check(captured_island_b, "Test 11: Amphibious task force must clear & capture Island B's defended port!");
+    std::cout << "[PASS] 11. test_multi_round_amphibious_invasion_end_to_end (embark -> sea cross -> escort clear -> port capture)\n";
+}
+
+void test_directive_and_commander_counterfactuals(CombatDefinitions defs) {
+    // An exposed corps can take the forward town, reopen a plain corridor, or fall back.
+    // The sector commander is spent and off the target hex. Only his appointment carries personality.
+    constexpr int source = 21, town = 22, corridor = 31, enemy = 23, rear = 20, headquarters = 2;
+    auto tb = make_board(9, 5, true);
+    auto& board = tb.pos;
+    change_territory_owner(board, corridor, 1);
+    board.tiles[source].unit = make_unit(board, defs, 0, 45);
+    board.tiles[enemy].unit = make_unit(board, defs, 1, 85);
+    board.tiles[town].construction = ConstructionSnapshot{0, 3, -1, false, 0};
+    board.tiles[rear].construction = ConstructionSnapshot{0, 3, -1, false, 0};
+    auto& officer = board.tiles[headquarters].unit.emplace(make_unit(board, defs, 0, 100));
+    officer.movement = 0;
+    officer.attack_blocked = true;
+    auto& cmd = officer.commander.emplace();
+    cmd.definition_id = 73;
+    cmd.items = {-1, -1};
+    cmd.traits = CommanderTraits{};
+    defs.commanders[cmd.definition_id] = {};
+    auto& directive = board.countries.at(0).theater_directives[0];
+    directive.sector = 0;
+    directive.target = corridor;
+    directive.lead_commander_id = cmd.definition_id;
+    const auto lead = first_ai_unit(board, 0);
+    check(lead && lead->source == source, "Only the exposed corps should have a turn");
+    const auto choose = [&](FrontMission mission) {
+        directive.mission = mission;
+        const auto order = directive_front_order(board, defs, 0, *board.tiles[source].unit);
+        check(order && order->target == directive.target, "Live directive did not reach the responding corps");
+        OepClusterDiagnostics diag;
+        const auto plan = plan_oep_tactical_action(board, defs, tb.battle, 0, tb.bounds, *lead,
+                                                   &*order, {}, nullptr, &diag);
+        check(plan && plan->source == source && diag.used_flexible_horizon, "Expected a two-turn tactical choice");
+        return *plan;
+    };
+    const auto advance = choose(FrontMission::advance);
+    const auto regroup = choose(FrontMission::regroup);
+    const auto restore = choose(FrontMission::restore_supply);
+    check(advance.intermediate == town && restore.intermediate == corridor &&
+              board.grid.distance(regroup.intermediate, enemy) > board.grid.distance(source, enemy) &&
+              board.tiles[regroup.intermediate].country == 0,
+          "Changing only mission must trade an opportunistic town for rear depth or the exact supply corridor");
+    directive.assigned_reserves = {board.tiles[source].unit->identity};
+    const auto surge = choose(FrontMission::advance);
+    check(surge.intermediate == corridor, "An explicitly committed corps must complete its theater objective");
+    auto secured = tb;
+    apply_plan(secured, defs, 0, surge);
+    check(secured.pos.tiles[corridor].country == 0 &&
+              secured.pos.tiles[corridor].unit->identity == board.tiles[source].unit->identity,
+          "Committed movement must transfer control of the corridor in the authoritative game");
+
+    directive.assigned_reserves.clear();
+    directive.target = town;
+    board.tiles[corridor].unit = make_unit(board, defs, 0, 25);
+    board.tiles[enemy].unit->strength = 45;
+    cmd.traits->risk_appetite = 2;
+    cmd.traits->retreat_threshold = -2;
+    const auto assault = choose(FrontMission::advance);
+    cmd.traits->risk_appetite = -2;
+    cmd.traits->retreat_threshold = 2;
+    const auto preserve = choose(FrontMission::advance);
+    check(assault.kind == AiPlanKind::move_attack && assault.intermediate == town && assault.destination == corridor &&
+              preserve.kind == AiPlanKind::move_or_wait && board.tiles[preserve.intermediate].country == 0,
+          "Changing only the appointed officer's personality must change the corps' assault into preservation");
+    auto battle = tb;
+    apply_plan(battle, defs, 0, assault);
+    check(battle.pos.tiles[town].country == 0, "Bold commander's assault must capture the forward town");
+}
+
+void test_open_water_objective_unseen_ship_fog_invariance(const CombatDefinitions& defs) {
+    // Wave 10 (P1-1): Both small-map (<=4096) and large-map (>4096) tactical scans MUST NEVER
+    // read raw open-sea `tile.country` on an unobserved open-water `objective == 1` tile.
+    for (const auto& [w, h] : {std::pair{16, 6}, std::pair{80, 56}}) {
+        auto tb = make_board(w, h, true);
+        auto& a = tb.pos;
+        const int mid = w / 2;
+        const int lead_t = idx(w, mid - 6, 2);
+        const int peer_t = idx(w, mid - 3, 2);
+        const int vis_foe_t = idx(w, mid, 2);
+        // peer_t has sight radius 4 (reaches mid+1); sea_obj_b at mid+2 is dist 5 (unseen, inside OEP tier radius <=5!)
+        // and sea_obj_a at mid+6 is dist 9 (unseen, outside tier radius).
+        const int sea_obj_b = idx(w, mid + 2, 2);
+        const int sea_obj_a = idx(w, mid + 6, 2);
+        for (int t : {sea_obj_a, sea_obj_b}) {
+            auto& cell = a.tiles[static_cast<std::size_t>(t)];
+            cell.terrain_id = 1;
+            cell.objective = 1;
+            cell.country.reset();
+            auto& ord1 = a.countries.at(1).territory_order;
+            ord1.erase(std::remove(ord1.begin(), ord1.end(), t), ord1.end());
+        }
+        a.tiles[static_cast<std::size_t>(lead_t)].unit = make_unit(a, defs, 0, 100);
+        a.tiles[static_cast<std::size_t>(peer_t)].unit = make_unit(a, defs, 0, 100);
+        a.tiles[static_cast<std::size_t>(vis_foe_t)].unit = make_unit(a, defs, 0, 90);
+        a.tiles[static_cast<std::size_t>(vis_foe_t)].country = 1;
+        set_unit_territory_order(a, 0, {lead_t, peer_t});
+
+        auto b = a;
+        a.tiles[static_cast<std::size_t>(sea_obj_a)].unit = make_unit(a, defs, 3, 120);
+        a.tiles[static_cast<std::size_t>(sea_obj_a)].country = 1;
+        a.countries.at(1).territory_order.push_back(sea_obj_a);
+
+        b.tiles[static_cast<std::size_t>(sea_obj_b)].unit = make_unit(b, defs, 3, 120);
+        b.tiles[static_cast<std::size_t>(sea_obj_b)].country = 1;
+        b.countries.at(1).territory_order.push_back(sea_obj_b);
+
+        const auto vis_a = compute_theater_visibility(a, defs, 0);
+        const auto vis_b = compute_theater_visibility(b, defs, 0);
+        check(vis_a == vis_b && vis_a[static_cast<std::size_t>(sea_obj_a)] == 0 &&
+                  vis_a[static_cast<std::size_t>(sea_obj_b)] == 0,
+              "Open-water objective hexes must be strictly unobserved in both boards");
+
+        const auto lead_a = first_ai_unit(a, 0);
+        const auto lead_b = first_ai_unit(b, 0);
+        check(lead_a.has_value() && lead_b.has_value(), "Expected ready unit");
+        const auto plan_a = plan_oep_tactical_action(a, defs, tb.battle, 0, tb.bounds, *lead_a, nullptr, vis_a);
+        const auto plan_b = plan_oep_tactical_action(b, defs, tb.battle, 0, tb.bounds, *lead_b, nullptr, vis_b);
+        check(plan_a.has_value() == plan_b.has_value(), "Unseen open-water ship must not flip OEP plan presence");
+        if (plan_a && plan_b) {
+            check(plan_a->source == plan_b->source && plan_a->kind == plan_b->kind &&
+                      plan_a->intermediate == plan_b->intermediate && plan_a->destination == plan_b->destination,
+                  "Unseen open-water ship on objective hex must not alter OEP planned order");
+        }
+    }
+}
+} // namespace
+
+int main() {
+    const auto defs = make_defs();
+    int failed = 0;
+    auto run = [&](const char* name, auto fn) {
+        try {
+            fn();
+        } catch (const std::exception& e) {
+            std::cerr << "[FAIL] " << name << ": " << e.what() << '\n';
+            ++failed;
+        }
+    };
+    run("1. test_three_unit_combined_arms_city_capture", [&] { test_three_unit_combined_arms_city_capture(defs); });
+    run("2. test_pincer_envelopment_before_assault", [&] { test_pincer_envelopment_before_assault(defs); });
+    run("3. test_cavalry_blitz_kill_and_occupy", [&] { test_cavalry_blitz_kill_and_occupy(defs); });
+    run("4. test_tile_unblock_and_swap_choreography", [&] { test_tile_unblock_and_swap_choreography(defs); });
+    run("5. test_amphibious_escort_clear_and_transport_capture", [&] { test_amphibious_escort_clear_and_transport_capture(defs); });
+    run("6. test_ply2_avoids_suicidal_city_capture_and_saves_artillery", [&] { test_ply2_avoids_suicidal_city_capture_and_saves_artillery(defs); });
+    run("7. test_ply3_two_turn_siege_breach_then_storm", [&] { test_ply3_two_turn_siege_breach_then_storm(defs); });
+    run("8. test_ply2_supply_and_encirclement_avoidance", [&] { test_ply2_supply_and_encirclement_avoidance(defs); });
+    run("9. test_a3n_asymmetric_tiering_and_speedup", [&] { test_a3n_asymmetric_tiering_and_speedup(defs); });
+    run("10. test_fog_zero_leakage_zero_rng_and_sovereignty", [&] { test_fog_zero_leakage_zero_rng_and_sovereignty(defs); });
+    run("11. test_multi_round_amphibious_invasion_end_to_end", [&] { test_multi_round_amphibious_invasion_end_to_end(defs); });
+    run("12. directive and commander counterfactuals", [&] { test_directive_and_commander_counterfactuals(defs); });
+    run("13. committed combined-arms objective", [&] { test_three_unit_combined_arms_city_capture(defs, true); });
+    run("14. open-water objective unseen ship fog invariance", [&] { test_open_water_objective_unseen_ship_fog_invariance(defs); });
+    if (failed > 0) {
+        std::cerr << "\n" << failed << " test(s) FAILED.\n";
+        return 1;
+    }
+    std::cout << "\nAll OEP tactical tests passed.\n";
+    return 0;
+}

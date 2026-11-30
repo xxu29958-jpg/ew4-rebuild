@@ -344,6 +344,7 @@ void original(char** argv) {
         const auto& army = catalog.definitions.armies.at(unit.definition_index);
         const auto owner = position.tiles.at(static_cast<std::size_t>(id)).country.value();
         const auto* profile = catalog.find_army(saved.battle.countries.at(static_cast<std::size_t>(owner)).army_country_name(), army.type, army.grade);
+        (void)profile;
         const std::array<int, 17> fields{army.type, static_cast<int>(army.category), army.grade, army.base_strength, army.movement,
             army.minimum_attack, army.maximum_attack, army.weapon, army.minimum_range, army.maximum_range, army.consumption,
             unit.strength, unit.maximum_strength, unit.morale, unit.veteran_level, unit.fort_cooldown, unit.movement};

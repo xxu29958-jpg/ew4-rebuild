@@ -114,8 +114,8 @@ void assign_theater_commands(GameState& state, std::string_view roster, const ru
             throw std::invalid_argument("Opening unit has no theater");
         board.geographic_sectors.push_back(static_cast<std::uint8_t>(rules::nearest_sector(board.grid, centers, i)));
     }
-    for (const auto& [country,nation] : board.countries)
-        rules::allocate_theater_income(board,definitions,country,nation.resources,true);
+    for (const auto& [cid, nation] : board.countries)
+        rules::allocate_theater_income(board,definitions,cid,nation.resources,true);
     rules::initialize_theater_diplomacy(board, definitions, state.battle, state.strategy_random);
     rules::initialize_theater_hegemony(board, state.battle, state.battle.victory_mode != 0);
     rules::initialize_dynamic_battlefield(board, definitions);

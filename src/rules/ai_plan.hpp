@@ -10,6 +10,8 @@ inline bool uses_enhanced_ai(AiPolicy policy, int game_mode) {
     return policy != AiPolicy::classic && (game_mode == 1 || game_mode == 2);
 }
 
+struct TheaterBeliefState;
+
 std::optional<AiPlan> plan_ai_commander(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                      const BattleRulesContext& battle, int country);
 
@@ -18,5 +20,8 @@ std::optional<AiPlan> plan_ai_commander(const CombatSnapshot& position, const Co
 std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                    const BattleRulesContext& battle, int country, AiSearchBounds bounds,
                                    PlatformRandom& random, AiPolicy policy = AiPolicy::classic);
+
+// Read-only view of the live thread-local large-map belief cache populated by `plan_ai_action`.
+const TheaterBeliefState* last_ai_plan_cached_belief() noexcept;
 
 } // namespace ew4::rules

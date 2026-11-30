@@ -18,11 +18,18 @@ std::string text(const fs::path &path) {
     std::ostringstream output; output << input.rdbuf(); return output.str();
 }
 runtime::CampaignCatalog fixture_catalog() {
+    auto scenario = [](int line, int mission, bool alternate = false) {
+        runtime::CampaignScenario entry{};
+        entry.line = line;
+        entry.mission = mission;
+        entry.alternate = alternate;
+        return entry;
+    };
     runtime::CampaignCatalog catalog{"achievements-test", {}};
-    catalog.scenarios["first"] = {.line=0, .mission=0};
-    catalog.scenarios["second"] = {.line=0, .mission=1};
-    catalog.scenarios["other-line"] = {.line=1, .mission=0};
-    catalog.scenarios["alternate"] = {.line=0, .mission=0, .alternate=true};
+    catalog.scenarios["first"] = scenario(0, 0);
+    catalog.scenarios["second"] = scenario(0, 1);
+    catalog.scenarios["other-line"] = scenario(1, 0);
+    catalog.scenarios["alternate"] = scenario(0, 0, true);
     return catalog;
 }
 runtime::CareerState fixture_career() {

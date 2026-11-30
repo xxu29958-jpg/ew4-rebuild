@@ -202,6 +202,10 @@ for abi,target in [('x86_64','android-x86_64'),('arm64-v8a','android-arm64')]:
     libraries.append((source,'lib/'+abi+'/libew4_android.so'))
     run([sdk/'ndk/26.3.11579264/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-readelf.exe','-d',source],'dependencies-'+abi)
     if 'libeuropean-war-4' in (out/('dependencies-'+abi+'.log')).read_text():raise ValueError('Original library dependency')
+    run([sdk/'ndk/26.3.11579264/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-objdump.exe','-p',source],'elf-align-'+abi)
+    load_lines=[ln.strip() for ln in (out/('elf-align-'+abi+'.log')).read_text().splitlines() if ln.strip().startswith('LOAD ')]
+    if not load_lines or any('align 2**14' not in ln and 'align 2**15' not in ln and 'align 2**16' not in ln for ln in load_lines):
+        raise ValueError(f'ELF PT_LOAD 16-KiB alignment check failed for {abi}: {load_lines}')
 classes=out/'classes'; classes.mkdir()
 sources=sorted((repo/'android/java').rglob('*.java'))
 run([jdk/'javac.exe','-encoding','UTF-8','--release','8','-classpath',android,'-d',classes,*sources],'javac')
@@ -226,13 +230,14 @@ if args.with_global_expansion:
 run([bt/'aapt2.exe','link',*resource_args,'-o',out/'base.apk','--manifest',application_manifest,'-I',android,'-A',assets,'-0','wav','-0','mp3','-0','ewg3','--auto-add-overlay'],'aapt2')
 assemble_apk(out/'base.apk', out/'unsigned.apk',
              [*libraries, *((path, path.name) for path in sorted(dex.glob('classes*.dex')))])
-run([bt/'zipalign.exe','-f','-p','4',out/'unsigned.apk',out/'aligned.apk'],'zipalign')
+run([bt/'zipalign.exe','-f','-P','16','4',out/'unsigned.apk',out/'aligned.apk'],'zipalign')
 if not args.keystore.exists():
     args.keystore.parent.mkdir(parents=True,exist_ok=True)
     run([jdk/'keytool.exe','-genkeypair','-keystore',args.keystore,'-storepass','android','-alias','rebuild-dev','-keypass','android',
          '-keyalg','RSA','-keysize','2048','-validity','10000','-dname','CN=EW4 Independent Development'],'keytool')
 apk=out/'ew4-independent-dev.apk'
 run([jdk/'java.exe','-jar',bt/'lib/apksigner.jar','sign','--ks',args.keystore,'--ks-pass','pass:android','--key-pass','pass:android','--out',apk,out/'aligned.apk'],'sign')
+run([bt/'zipalign.exe','-c','-P','16','-v','4',apk],'verify-alignment')
 run([jdk/'java.exe','-jar',bt/'lib/apksigner.jar','verify','--verbose',apk],'verify-signature')
 with zipfile.ZipFile(apk) as archive:
     names=archive.namelist()

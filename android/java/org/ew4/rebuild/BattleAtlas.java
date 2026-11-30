@@ -238,7 +238,7 @@ final class BattleAtlas {
                 for (int i = 0; i < orders.length(); ++i) {
                     JSONArray row = orders.optJSONArray(i);
                     int target = row.optInt(2);
-                    String area = areaNames.optString(Integer.toString(target), "地块 " + target);
+                    String area = resolveTargetAreaName(target, areaNames);
                     String sector = book.optJSONArray("regions").optJSONObject(row.optInt(3)).optString("name");
                     String hostileFleet = row.optString(9);
                     String objective = hostileFleet.isEmpty() ? missions[row.optInt(1)] + " " + area : "追击" + hostileFleet;
@@ -246,7 +246,7 @@ final class BattleAtlas {
                     focusItem(list, label, target);
                     int reserveCity = row.optInt(5, -1);
                     if (reserveCity >= 0) {
-                        String city = areaNames.optString(Integer.toString(reserveCity), "地块 " + reserveCity);
+                        String city = resolveTargetAreaName(reserveCity, areaNames);
                         String action = row.optInt(6) == reserveCity ? "预备队驻守 " : "预备队增援 ";
                         focusItem(list, row.optString(0) + " · " + action + city, reserveCity);
                     }
@@ -348,6 +348,38 @@ final class BattleAtlas {
                 }
             }
         }
+    }
+
+    private String resolveTargetAreaName(int target, JSONObject names) {
+        if (target < 0) return "本区";
+        if (names != null) {
+            String direct = names.optString(Integer.toString(target), "");
+            if (!direct.isEmpty()) return direct;
+        }
+        int[] cell = tiles.get(target);
+        boolean isSea = cell != null && cell[1] == 1;
+        int w = Math.max(1, boardWidth);
+        int r0 = target / w, c0 = target % w;
+        String bestCity = "";
+        int bestDist2 = Integer.MAX_VALUE;
+        for (Map.Entry<String, Integer> entry : cityTileByName.entrySet()) {
+            int ct = entry.getValue() != null ? entry.getValue().intValue() : -1;
+            if (ct < 0 || entry.getKey().isEmpty()) continue;
+            int r1 = ct / w, c1 = ct % w;
+            int dc = Math.abs(c0 - c1);
+            if (w >= 180) dc = Math.min(dc, w - dc);
+            int dr = Math.abs(r0 - r1);
+            int d2 = dc * dc + dr * dr;
+            if (d2 < bestDist2) {
+                bestDist2 = d2;
+                bestCity = entry.getKey();
+            }
+        }
+        if (!bestCity.isEmpty()) {
+            if (isSea) return bestDist2 > 144 ? bestCity + "外海" : bestCity + "近海";
+            return bestCity + "近郊";
+        }
+        return isSea ? "远洋海域" : "前沿阵地";
     }
 
     private void indexCountryTags(JSONObject snap) {
@@ -592,7 +624,7 @@ final class BattleAtlas {
                     else committed++;
                 }
                 int target = d.optInt("target", -1);
-                String tName = target >= 0 ? areaNames.optString(Integer.toString(target), "地块 " + target) : "本区";
+                String tName = resolveTargetAreaName(target, areaNames);
                 sb.append("• ").append(d.optString("countryName")).append("：")
                   .append(missions[mIdx]).append(" ").append(tName);
                 String lead = commanders.optString(Integer.toString(d.optInt("leadCommander", -1)));
@@ -607,10 +639,30 @@ final class BattleAtlas {
         }
         JSONArray supports = snapshot.optJSONArray("supportSectors");
         if (supports != null && supports.length() > 0) {
+            JSONArray regions = book != null ? book.optJSONArray("regions") : null;
             for (int i = 0; i < supports.length(); ++i) {
                 JSONObject s = supports.optJSONObject(i);
-                sb.append("• ").append(s.optString("countryName")).append("国家重点拨付：金+")
-                  .append(s.optInt("money")).append(" 工+").append(s.optInt("industry")).append("\n");
+                if (s == null) continue;
+                int sectorIdx = s.optInt("sector", -1);
+                int centerTile = s.optInt("centerTile", -1);
+                String areaName = "";
+                if (regions != null && sectorIdx >= 0 && sectorIdx < regions.length()) {
+                    JSONObject secObj = regions.optJSONObject(sectorIdx);
+                    if (secObj != null) areaName = secObj.optString("name", "");
+                }
+                if (areaName.isEmpty() && centerTile >= 0) {
+                    areaName = resolveTargetAreaName(centerTile, areaNames);
+                }
+                sb.append("• ").append(s.optString("countryName")).append("国家重点拨付");
+                if (!areaName.isEmpty()) {
+                    sb.append("（").append(areaName);
+                    if (!areaName.endsWith("战区") && !areaName.endsWith("防区")) {
+                        sb.append("战区");
+                    }
+                    sb.append("）");
+                }
+                sb.append("：金+").append(s.optInt("money"))
+                  .append(" 工+").append(s.optInt("industry")).append("\n");
             }
         }
 
@@ -1081,15 +1133,33 @@ final class BattleAtlas {
             }
         }
 
-        // Map country -> live directive target if available
-        HashMap<Integer, Integer> liveCountryTarget = new HashMap<>();
+        // Map country -> all live directives ([sector, targetTile]) so multi-theater allied directives are preserved
+        HashMap<Integer, ArrayList<int[]>> liveCountryTargets = new HashMap<>();
         if (snapshot != null) {
             JSONArray dirs = snapshot.optJSONArray("friendlyDirectives");
             for (int i = 0; dirs != null && i < dirs.length(); i++) {
                 JSONObject d = dirs.optJSONObject(i);
                 if (d != null && d.optInt("target", -1) >= 0) {
-                    liveCountryTarget.put(d.optInt("country", -1), d.optInt("target", -1));
+                    int cid = d.optInt("country", -1);
+                    if (cid < 0) continue;
+                    ArrayList<int[]> list = liveCountryTargets.get(cid);
+                    if (list == null) {
+                        list = new ArrayList<>();
+                        liveCountryTargets.put(cid, list);
+                    }
+                    list.add(new int[]{d.optInt("sector", -1), d.optInt("target", -1)});
                 }
+            }
+        }
+
+        // Index region key -> sector index for matching corps theater metadata
+        HashMap<String, Integer> regionKeyToSector = new HashMap<>();
+        JSONArray allRegions = book != null ? book.optJSONArray("regions") : null;
+        for (int i = 0; allRegions != null && i < allRegions.length(); i++) {
+            JSONObject reg = allRegions.optJSONObject(i);
+            if (reg != null) {
+                String rKey = reg.optString("key", "");
+                if (!rKey.isEmpty()) regionKeyToSector.put(rKey, i);
             }
         }
 
@@ -1118,14 +1188,16 @@ final class BattleAtlas {
             if (lead == null) continue;
 
             float lx = x(lead[0]), ly = y(lead[0]);
-            int targetTile = -1;
-            String targetName = f.isNull("target") ? "" : f.optString("target", "");
-            if (!targetName.isEmpty() && cityTileByName.containsKey(targetName)) {
-                targetTile = cityTileByName.get(targetName);
-            }
             int forceCid = BattlefieldArt.forceCountry(lead);
-            if (targetTile < 0 && liveCountryTarget.containsKey(forceCid)) {
-                targetTile = liveCountryTarget.get(forceCid);
+            int unitCmdSector = lead.length > 39 ? lead[39] : -1;
+            Integer fallbackSec = regionKeyToSector.get(f.optString("theatre", ""));
+            int targetTile = resolveLiveDirectiveTarget(forceCid, lead[0], unitCmdSector,
+                    fallbackSec != null ? fallbackSec.intValue() : -1, allRegions, liveCountryTargets);
+            if (targetTile < 0 && !liveCountryTargets.containsKey(forceCid)) {
+                String targetName = f.isNull("target") ? "" : f.optString("target", "");
+                if (!targetName.isEmpty() && cityTileByName.containsKey(targetName)) {
+                    targetTile = cityTileByName.get(targetName);
+                }
             }
 
             boolean leadInBounds = lx >= -20f && lx <= 960f && ly >= -20f && ly <= 456f;
@@ -1163,7 +1235,8 @@ final class BattleAtlas {
             int side = strategicSide(t, true);
             if (side > 2) continue;
             int forceCid = BattlefieldArt.forceCountry(t);
-            int targetTile = liveCountryTarget.containsKey(forceCid) ? liveCountryTarget.get(forceCid) : -1;
+            int unitCmdSector = t.length > 39 ? t[39] : -1;
+            int targetTile = resolveLiveDirectiveTarget(forceCid, t[0], unitCmdSector, -1, allRegions, liveCountryTargets);
             String corpsTitle = cmdName + (t[1] == 1 ? "分舰队" : "纵队");
             regionCorps.add(new LiveCorps(corpsTitle, t[0], lx, ly, side,
                     1, Math.max(1, t[5]), targetTile, t[1] == 1, false));
@@ -1176,6 +1249,100 @@ final class BattleAtlas {
             if (priA != priB) return Integer.compare(priB, priA);
             return Integer.compare(b.strengthSum, a.strengthSum);
         });
+    }
+
+    private int inferTileSector(int tile, JSONArray allRegions) {
+        if (tile < 0 || tile >= lon.length || allRegions == null || allRegions.length() == 0) {
+            return -1;
+        }
+        double tLon = lon[tile], tLat = lat[tile];
+        int bestSector = -1;
+        double bestDist2 = Double.MAX_VALUE;
+        for (int i = 0; i < allRegions.length(); i++) {
+            JSONObject reg = allRegions.optJSONObject(i);
+            if (reg == null) continue;
+            double cx = reg.optDouble("cx", Double.NaN);
+            double cy = reg.optDouble("cy", Double.NaN);
+            if (Double.isNaN(cx) || Double.isNaN(cy)) continue;
+            double dLon = Math.abs(tLon - cx);
+            if (dLon > 180.0) dLon = 360.0 - dLon;
+            double cosLat = Math.cos(Math.toRadians((tLat + cy) * 0.5));
+            double dx = dLon * cosLat;
+            double dy = tLat - cy;
+            double d2 = dx * dx + dy * dy;
+            if (d2 < bestDist2) {
+                bestDist2 = d2;
+                bestSector = i;
+            }
+        }
+        return bestSector;
+    }
+
+    private int tileGridDist2(int a, int b) {
+        int w = Math.max(1, boardWidth);
+        int r0 = a / w, c0 = a % w;
+        int r1 = b / w, c1 = b % w;
+        int dc = Math.abs(c0 - c1);
+        if (w >= 180) dc = Math.min(dc, w - dc);
+        int dr = Math.abs(r0 - r1);
+        return dc * dc + dr * dr;
+    }
+
+    private int resolveLiveDirectiveTarget(int countryId, int leadTile, int commandSector, int fallbackSector,
+                                           JSONArray allRegions,
+                                           HashMap<Integer, ArrayList<int[]>> liveCountryTargets) {
+        ArrayList<int[]> directives = liveCountryTargets.get(countryId);
+        if (directives == null || directives.isEmpty()) return -1;
+
+        int bestTarget = -1;
+        int bestDist2 = Integer.MAX_VALUE;
+        if (commandSector >= 0) {
+            for (int[] dir : directives) {
+                if (dir[0] == commandSector) {
+                    int d2 = leadTile >= 0 ? tileGridDist2(leadTile, dir[1]) : 0;
+                    if (d2 < bestDist2) {
+                        bestDist2 = d2;
+                        bestTarget = dir[1];
+                    }
+                }
+            }
+            // Authoritative commandSector owns this formation: never substitute another sector's order.
+            return bestTarget;
+        }
+        if (directives.size() == 1) return directives.get(0)[1];
+        int leadSector = inferTileSector(leadTile, allRegions);
+        if (leadSector >= 0) {
+            for (int[] dir : directives) {
+                if (dir[0] == leadSector) {
+                    int d2 = leadTile >= 0 ? tileGridDist2(leadTile, dir[1]) : 0;
+                    if (d2 < bestDist2) {
+                        bestDist2 = d2;
+                        bestTarget = dir[1];
+                    }
+                }
+            }
+            if (bestTarget >= 0) return bestTarget;
+        }
+        if (fallbackSector >= 0 && fallbackSector != leadSector) {
+            for (int[] dir : directives) {
+                if (dir[0] == fallbackSector) {
+                    int d2 = leadTile >= 0 ? tileGridDist2(leadTile, dir[1]) : 0;
+                    if (d2 < bestDist2) {
+                        bestDist2 = d2;
+                        bestTarget = dir[1];
+                    }
+                }
+            }
+            if (bestTarget >= 0) return bestTarget;
+        }
+        for (int[] dir : directives) {
+            int d2 = leadTile >= 0 ? tileGridDist2(leadTile, dir[1]) : 0;
+            if (d2 < bestDist2) {
+                bestDist2 = d2;
+                bestTarget = dir[1];
+            }
+        }
+        return bestTarget;
     }
 
     private void choose() {

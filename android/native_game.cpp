@@ -138,7 +138,7 @@ bool inland_transport(const runtime::GameState& state, int id, const CombatTileS
     return state.position.grid.width == water_chart.width && state.position.grid.height == water_chart.height &&
            water_chart.cells.at(id)[9] == std::byte{63};
 }
-using VisualTile = std::array<int, 39>;
+using VisualTile = std::array<int, 40>;
 
 // Public relations relative to the player's country: own, ally, hostile, or other.
 std::map<int,int> displayed_relations(const runtime::GameState& state) {
@@ -180,7 +180,8 @@ VisualTile visual_tile_values(const runtime::GameState &s, int id, const std::ma
         static_cast<int>(t.battlefield_scars),
         t.construction ? t.construction->population : 0,
         t.construction ? t.construction->prosperity : 0,
-        unit ? unit->turns_isolated : 0};
+        unit ? unit->turns_isolated : 0,
+        unit ? unit->command_sector : -1};
 }
 void write_visual_tile(std::ostream &out, const VisualTile &values) {
     out << '[';

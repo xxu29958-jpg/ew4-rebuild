@@ -18,9 +18,13 @@ void require(bool value, const char *message) {
 CampaignCatalog catalog() {
     CampaignCatalog data{"completion-test", {}};
     for (int line = 0; line < 6; ++line)
-        for (int mission = 0; mission < 3; ++mission)
-            data.scenarios[std::to_string(line)+"-"+std::to_string(mission)] =
-                {.line=line, .mission=mission, .originally_hidden=mission==2};
+        for (int mission = 0; mission < 3; ++mission) {
+            CampaignScenario scenario{};
+            scenario.line = line;
+            scenario.mission = mission;
+            scenario.originally_hidden = mission == 2;
+            data.scenarios[std::to_string(line)+"-"+std::to_string(mission)] = std::move(scenario);
+        }
     return data;
 }
 CareerState career(int line = 0) {

@@ -298,6 +298,19 @@ void test_physical_presentation_motion_invariants() {
     expect(std::abs(harbor_track[path_substeps + 1].roll) < 1e-4f,
            "Entering port berth must damp roll smoothly to 0");
 
+    // 2b. Dry-land march gently rounds sharp hex corners with strictly zero roll.
+    const std::vector<PathTile> land_turn{
+        {map_center(0, 12), false, 0, false},
+        {map_center(1, 12), false, 0, false},
+        {map_center(1 + 12, 12), false, 0, false},
+    };
+    const auto land_track = movement_track(land_turn, -1);
+    expect(std::abs(land_track[path_substeps].at.x - land_turn[1].center.x) > 0.f,
+           "Multi-hex dry-land march must gently fillet sharp hex corner");
+    for (const auto& samp : land_track) {
+        expect(std::abs(samp.roll) < 1e-5f, "Dry-land march must never induce hull roll");
+    }
+
     // 3. Shot track profiles per ShotKind.
     const Point from{100.f, 100.f};
     const Point to{280.f, 100.f};

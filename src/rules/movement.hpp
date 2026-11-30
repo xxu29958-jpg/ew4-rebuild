@@ -6,6 +6,15 @@
 
 namespace ew4::rules {
 
+enum class MovementVisibilityMode : std::uint8_t {
+    unrestricted = 0,        // Classic mode & authoritative execute_movement
+    restrict_to_visible = 1, // 1-turn executable AI moves: cannot step into !visible[t]
+    fog_mask_units = 2       // Multi-turn planning corridors: traverse public terrain/borders through fog,
+                             // inspect tile.unit ONLY when visible[t] > 0
+};
+
+// A forecast may override only the occupied tiles of its explicitly named movers.
+struct MovementOccupancy { int tile; std::optional<int> force_country; };
 struct MovementQuery {
     // Original cost lookup uses the currently scheduled country, not the
     // source unit's country. Callers must supply that scheduler fact.
@@ -13,6 +22,8 @@ struct MovementQuery {
     bool check_units = true;
     std::int32_t budget_override = -1; // Only a positive value overrides.
     std::span<const std::uint8_t> visible{}; // Optional observation boundary for strategic forecasts.
+    MovementVisibilityMode visibility_mode = MovementVisibilityMode::restrict_to_visible;
+    std::span<const MovementOccupancy> occupancy{};
 };
 
 struct MovementNode {
