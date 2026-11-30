@@ -1,5 +1,12 @@
 # 当前状态
 
+## 2026-11-30 Wave 64 / V3.5 G×U 阶段工程收口完成（D024）
+
+依据 Owner 确立的阶段交付策略（[D024](DECISIONS.md#d024)），本阶段已达到全部 6 项强制工程交付门槛并完成收口，全部提交严格留在本地 `main`（`02dcb96` → `035c3dd` → `2dac384`，未执行 `git push`）。默认掩码维持 `00`，未为 96 局 U 选中率修改联合树、放宽门槛或强迫 U 入 OEP，保留独立消融开关与 96 局实证记录。
+
+- **收口期间捕获并修复的两项真实缺陷**：① `src/rules/theater_joint_tree.cpp:230-233` 中 `res0.empty()` 与 `std::move(res0)` 同参求值序导致 MSVC/Clang 跨平台分歧（`02dcb96`，同步修复 `operator_wavefront_test.cpp` Android API 26 `posix_memalign` 兼容并补充回归测试）；② `android/java/org/ew4/rebuild/DisplaySnapshot.java` `TILE_FIELDS = 39` 与 `native_game.cpp` `VisualTile`（40 字段）失配导致真实 Android 端打开 1805 全球征服报错（`035c3dd`，同步在 `tests/android_ui_playthrough_test.py` 加静态契约守卫）。
+- **已核验交付指纹与门槛**：Windows Release `ew4-playthrough.exe`（`b9eb0f38...`）串行 CTest `119/119 PASS`、四臂迷雾 `33/33 PASS`（0 泄漏）、UBSan `14/14` + 溢出陷阱、零堆分配 `0/0/0/0`、栈水位 `8,000 B`、隔离 OEP `0.0326/0.0373 ms`（A3N `5.088×`）与 ISMCTS `2.19–6.74 ms`、`world_front_replay.py` 5,204 步全态+三路 RNG 通过；Windows↔Android（`EW4_delivery` API 36 `x86_64`）22/22 份 Surge v28 检查点、`2a4c919` R1 冻结基线、法国 1823 R1–R3 五臂（`standard/00/10/01/11`）及 G 激活种子 `3636471239`（`00/10/11`）100% 一致；双 ABI 签名包 `ew4-independent-dev.apk`（`890e4f6d...`，`git_dirty: false`，16-KiB 对齐，22 JNI / 0 私有导出）在 `EW4_delivery` 零崩溃通过 `tests/android_global_theater.py` 端到端闭环（含手操炮兵移动 `compare-world-command`、R1 AI 快进、冷杀重启 `compare-world-saves` 与战区战报）。`arm64-v8a` 完成严格编译与符号/对齐检查（尚未执行物理 ARM64 真机运行）。详见[工程收口验收回执](v35/EW4-V35-GU-Engineering-Closure-Receipt.md)。
+
 ## 2026-11-30 Wave 64　G/U 算子与 96 局试点
 
 本地研究分支以 `db713edf` Release 为本轮候选。Stage 1 从落子前后态复核共享结算，记录器保留权威提交见证，旧指标口径登记于[历史遥测账本](LEGACY-TELEMETRY-LEDGER.md)。Stage 2 完成乌尔姆与威尼斯四阶段被动探针、v28 冷读续局。Stage 3 接入单席 G/U，取得 119/119 CTest、四臂各 33/33 迷雾审计和隔离耗时收据。Stage 4 交付 Observatory v2、历史回填及 Android arm64-v8a / x86_64 的 Clang 严格编译验证。
