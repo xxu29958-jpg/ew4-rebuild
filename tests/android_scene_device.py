@@ -25,7 +25,7 @@ class SceneDevice:
             if ("package:"+PACKAGE) not in self.adb("shell","pm","list","packages",PACKAGE).decode().splitlines():
                 return ""
             installed=self.adb("shell","pm","path",PACKAGE).decode().strip().removeprefix("package:")
-            return self.adb("shell","sha256sum",installed).decode().split()[0] if installed else ""
+            return self.adb("shell","sha256sum",installed,timeout=180).decode().split()[0] if installed else ""
         if current()!=expected:
             self.adb("install","-r",apk,timeout=120)
             if current()!=expected: raise RuntimeError("Installed package differs from the signed candidate")
@@ -76,14 +76,19 @@ class SceneDevice:
         # Window focus can change while accessibility attaches to a newly
         # opened dialog. Retry only an unavailable capture, never a game action.
         errors=[]
-        for attempt in range(3):
-            raw=self.adb("exec-out","uiautomator","dump","/dev/tty")
+        for attempt in range(8):
+            try:
+                raw=self.adb("exec-out","uiautomator","dump","/dev/tty",timeout=120)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                errors.append(str(exc)[-400:])
+                if attempt<7:time.sleep(1.0)
+                continue
             start,end=raw.find(b"<?xml"),raw.find(b"</hierarchy>")
             if start>=0 and end>=start:
                 nodes=ET.fromstring(raw[start:end+len(b"</hierarchy>")]).iter("node")
                 return [(n.get("content-desc") or n.get("text") or "",n) for n in nodes if n.get("package")==PACKAGE]
             errors.append(raw[-400:].decode(errors="replace") or "<empty capture>")
-            if attempt<2:time.sleep(.25)
+            if attempt<7:time.sleep(1.0)
         raise RuntimeError(f"Android returned no complete view tree: {errors}")
 
     def control(self, prefix, controls=None):

@@ -1155,6 +1155,53 @@ void test_scsa_zero_fog_leakage(const CombatDefinitions& base_defs) {
            "Chosen COA must be 100% invariant to fog-hidden enemy mutations");
 }
 
+void test_split_reserves_preserves_primary_target_with_nonempty_reserves(const CombatDefinitions& defs) {
+    // Regression for C++ argument-evaluation-order bug (MSVC right-to-left vs Clang left-to-right):
+    // In `multi_theater_split_reserves`, evaluating `res0.empty()` in the same argument list as
+    // `std::move(res0)` caused MSVC to observe an already-moved-from empty vector and overwrite a
+    // valid offensive primary target with `best_defend_city`.
+    auto s = make_multi_theater_state(true);
+    place_city(s, 0, 2 + 1 * 24, 4, 0, 1);
+    place_unit(s, 0, 3 + 1 * 24, 1, 180, 0);
+    place_unit(s, 0, 4 + 1 * 24, 1, 180, 0);
+
+    // Primary sector (sector 1): owns a defendable city at (9,1) AND has an offensive objective at (12,1).
+    const int own_defend_city = 9 + 1 * 24;
+    const int hostile_objective = 12 + 1 * 24;
+    place_city(s, 0, own_defend_city, 3, -1, 0);
+    place_unit(s, 0, 10 + 1 * 24, 0, 160, 1);
+    place_unit(s, 0, 11 + 1 * 24, 1, 180, 1);
+    place_city(s, 1, hostile_objective, 4, -1, 1);
+    place_unit(s, 1, hostile_objective, 0, 80, 1);
+
+    // Secondary sector (sector 2): active secondary front so multi_theater_split_reserves is generated.
+    place_city(s, 0, 20 + 1 * 24, 3, -1, 0);
+    place_unit(s, 0, 19 + 1 * 24, 0, 160, 2);
+    place_unit(s, 1, 21 + 1 * 24, 0, 120, 2);
+
+    const auto trace = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
+    const TheaterSummary* primary = nullptr;
+    for (const auto& sm : trace.summaries) {
+        if (sm.sector == 1) primary = &sm;
+    }
+    expect(primary != nullptr && primary->suggested_mission == FrontMission::advance &&
+               primary->target_tile == hostile_objective,
+           "Primary sector must propose advancing on hostile_objective while also owning own_defend_city");
+
+    const auto it = std::find_if(trace.candidates.begin(), trace.candidates.end(), [](const JointCandidate& c) {
+        return c.label == "multi_theater_split_reserves";
+    });
+    expect(it != trace.candidates.end() && it->feasible,
+           "multi_theater_split_reserves candidate must be present and feasible");
+    const auto d = std::find_if(it->directives.begin(), it->directives.end(), [](const TheaterDirective& td) {
+        return td.sector == 1;
+    });
+    expect(d != it->directives.end() && !d->assigned_reserves.empty(),
+           "multi_theater_split_reserves must commit non-empty reserves to primary sector");
+    expect(d->mission == FrontMission::advance && d->target == hostile_objective,
+           "Non-empty res0 must preserve primary suggested_mission/target_tile instead of falling back to best_defend_city");
+}
+
 } // namespace
 
 int main() {
@@ -1175,7 +1222,8 @@ int main() {
         test_scsa_bounded_disjoint_subfront_splitting(defs);
         test_honest_withdrawal_no_phantom_troops_and_real_rearward_depth(defs);
         test_scsa_zero_fog_leakage(defs);
-        std::cout << "All 15 theater joint coordination tree tests passed.\n";
+        test_split_reserves_preserves_primary_target_with_nonempty_reserves(defs);
+        std::cout << "All 16 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
