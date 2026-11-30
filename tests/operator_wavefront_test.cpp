@@ -5,6 +5,8 @@
 #include <new>
 #ifdef _MSC_VER
 #include <malloc.h>
+#else
+#include <stdlib.h>
 #endif
 #include <limits>
 #include <cmath>
@@ -26,7 +28,8 @@ void* operator new(std::size_t n, std::align_val_t align) {
 #ifdef _MSC_VER
     void* p=_aligned_malloc(std::max<std::size_t>(1,n),a);
 #else
-    void* p=std::aligned_alloc(a,std::max(a,((n+a-1)/a)*a));
+    void* p=nullptr;
+    if (::posix_memalign(&p, std::max(a, sizeof(void*)), std::max<std::size_t>(1,n)) != 0) p=nullptr;
 #endif
     if (p) return p;
     throw std::bad_alloc();

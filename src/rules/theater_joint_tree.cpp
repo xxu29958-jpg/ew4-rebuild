@@ -227,9 +227,10 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                                             secondary->summary.enemy_threat == 0)
                                                ? 60
                                                : 82));
+        const bool res0_empty = res0.empty();
         c.directives.push_back(make_directive(
-            primary, res0.empty() && primary.best_defend_city >= 0 ? FrontMission::defend : primary.summary.suggested_mission,
-            res0.empty() && primary.best_defend_city >= 0 ? primary.best_defend_city : primary.summary.target_tile, pri_prio,
+            primary, res0_empty && primary.best_defend_city >= 0 ? FrontMission::defend : primary.summary.suggested_mission,
+            res0_empty && primary.best_defend_city >= 0 ? primary.best_defend_city : primary.summary.target_tile, pri_prio,
             capped_floor(board, country, primary.summary.sector, avail, 80, 25), std::move(res0)));
         c.directives.push_back(make_directive(
             *secondary, secondary->summary.suggested_mission, secondary->summary.target_tile, sec_prio,
