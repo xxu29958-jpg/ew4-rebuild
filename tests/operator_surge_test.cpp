@@ -212,6 +212,42 @@ void no_shortlist_displacement() {
         }
     }
 }
+void min_root_visits_matched_budget() {
+    Fixture f;
+    JointSearchConfig cfg{};
+    cfg.max_candidates = 8;
+    cfg.max_node_budget = 96;
+
+    for (unsigned mask : {0U, 1U}) {
+        auto defs = f.defs;
+        defs.ai_ablation.operator_trial = {0, mask, false, false, true};
+        const auto tr = evaluate_theater_joint_tree(f.g.position, defs, f.g.battle, 0, cfg);
+        expect(tr.nodes_evaluated <= cfg.max_node_budget, "min_root_visits exceeded total budget");
+        const int canon_end = tr.ordinary_shortlist_count + (tr.surge_admitted ? 1 : 0);
+        int sum_visits = 0;
+        for (int i = 0; i < static_cast<int>(tr.candidates.size()); ++i) {
+            const auto& c = tr.candidates[i];
+            sum_visits += c.root_visits;
+            if (i < canon_end && c.feasible && tr.candidates.size() > 1) {
+                expect(c.root_visits >= 1, "canonical candidate starved under min_root_visits");
+            }
+        }
+        if (tr.candidates.size() > 1) {
+            expect(sum_visits == tr.determinizations_used, "root_visits sum mismatch under min_root_visits");
+        }
+    }
+
+    // Also verify tight-budget multi-candidate coverage (budget=32) never exceeds budget and covers canonical roots.
+    JointSearchConfig tight{};
+    tight.max_candidates = 8;
+    tight.max_node_budget = 32;
+    auto defs_on = f.defs;
+    defs_on.ai_ablation.operator_trial = {0, 1U, false, false, true};
+    const auto tr_tight = evaluate_theater_joint_tree(f.g.position, defs_on, f.g.battle, 0, tight);
+    expect(tr_tight.nodes_evaluated <= tight.max_node_budget, "tight budget exceeded");
+    expect(tr_tight.surge_admitted && tr_tight.candidates[tr_tight.ordinary_shortlist_count].root_visits >= 1,
+           "tight budget starved surge candidate");
+}
 void matched();
 void resume_branch(const std::filesystem::path& dir, std::string_view label) {
     auto defs=definitions();
@@ -260,6 +296,7 @@ int main(int argc,char**argv) try {
     else if(t=="operator_queries_are_pure" || t=="hidden_swap") purity(t=="hidden_swap");
     else if(t=="u_direct_capture_without_artillery") direct_capture();
     else if(t=="u_no_shortlist_displacement") no_shortlist_displacement();
+    else if(t=="u_min_root_visits_matched_budget") min_root_visits_matched_budget();
     else if(t=="surge_post_settlement_matched_pair") matched();
     else return 2;
     return 0;

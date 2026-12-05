@@ -75,6 +75,7 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
     };
 
     std::size_t start = 0;
+    bool saw_v35_operators = false;
     while (start <= trial.size()) {
         const auto semi = trial.find(';', start);
         const auto clause = semi == trial.npos ? trial.substr(start) : trial.substr(start, semi - start);
@@ -93,11 +94,14 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
             if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-operators=<seat>:<GU>");
             const int seat = parse_int(rhs.substr(0, colon), 0, 255);
             const auto bits = rhs.substr(colon + 1);
-            if (bits.size() != 2 || bits.find_first_not_of("01") != bits.npos ||
-                defs.ai_ablation.operator_trial.seat >= 0 ||
+            auto& op = defs.ai_ablation.operator_trial;
+            if (bits.size() != 2 || bits.find_first_not_of("01") != bits.npos || saw_v35_operators ||
+                (op.seat >= 0 && op.seat != seat) ||
                 (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat))
                 throw std::invalid_argument("Invalid or conflicting V3.5 operator trial");
-            defs.ai_ablation.operator_trial = {seat, (bits[0] == '1' ? 2U : 0U) | (bits[1] == '1' ? 1U : 0U)};
+            saw_v35_operators = true;
+            op.seat = seat;
+            op.mask = (bits[0] == '1' ? 2U : 0U) | (bits[1] == '1' ? 1U : 0U);
             rows << "ai_ablation.seat_v35_operators\t" << seat << "\t0\t00\t" << bits << '\n';
             has_rows = true;
         } else if (key == "seat-v35-zero-weight") {
@@ -107,6 +111,20 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
                 throw std::invalid_argument("Zero weight requires the same explicit enabled G trial");
             op.zero_wavefront_weight = true;
             rows << "ai_ablation.seat_v35_zero_weight\t" << seat << "\t0\t1\t0\n";
+            has_rows = true;
+        } else if (key == "seat-v35-min-root-visits") {
+            const auto colon = rhs.find(':');
+            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-min-root-visits=<seat>:<0|1>");
+            const int seat = parse_int(rhs.substr(0, colon), 0, 255);
+            const int enabled = parse_int(rhs.substr(colon + 1), 0, 1);
+            auto& op = defs.ai_ablation.operator_trial;
+            if ((op.seat >= 0 && op.seat != seat) ||
+                (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat)) {
+                throw std::invalid_argument("Conflicting seat for seat-v35-min-root-visits");
+            }
+            op.seat = seat;
+            op.min_canonical_root_visits = (enabled != 0);
+            rows << "ai_ablation.seat_v35_min_root_visits\t" << seat << "\t0\t0\t" << enabled << '\n';
             has_rows = true;
         } else if (key == "seat-style-weights") {
             const auto colon = rhs.find(':');

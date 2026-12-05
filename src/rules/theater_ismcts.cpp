@@ -545,10 +545,30 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
         std::vector<ReachableActor> actors(candidates.size());
         const int canonical = static_cast<int>(
             std::count_if(legal.begin(), legal.end(), [&](int i) { return static_cast<size_t>(i) < canonical_count; }));
+        const int min_canon_visits =
+            std::max(config.min_canonical_root_visits, defs.ai_ablation.operator_trial.min_root_visits(country) ? 1 : 0);
         auto transitions = config;
         transitions.max_node_budget = budget;
         int iterations = 0;
         while (trace.nodes_evaluated < budget && iterations < 512) {
+            int remaining_canon_visits = 0;
+            if (min_canon_visits > 0) {
+                for (int i : legal) {
+                    if (static_cast<size_t>(i) >= canonical_count) continue;
+                    const int v = roots[i] >= 0 ? arena[roots[i]].visits : 0;
+                    if (v < min_canon_visits) remaining_canon_visits += (min_canon_visits - v);
+                }
+            }
+            const bool in_min_visit_pass = remaining_canon_visits > 0;
+            const int rem_budget = budget - trace.nodes_evaluated;
+            if (in_min_visit_pass) {
+                const int per_visit_cap = std::max(3, rem_budget / remaining_canon_visits);
+                transitions.max_node_budget = std::min(budget, trace.nodes_evaluated + per_visit_cap);
+            } else {
+                transitions.max_node_budget = budget;
+            }
+            const bool allow_ply4 = !in_min_visit_pass || (rem_budget >= remaining_canon_visits * 12);
+
             auto det = sample_belief_determinization(board, belief, observed, iterations);
             const int width = std::min(static_cast<int>(legal.size()),
                                        std::max(1, canonical) + static_cast<int>(std::sqrt(iterations) / 2));
@@ -563,7 +583,7 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
             auto [after, base] = simulate_friendly_action_on_world(board, defs, round, country, visible, det, reserves,
                                                                    by_id, routes, config, c, notes);
             int value = base;
-            auto reactions = eval_cursor < budget
+            auto reactions = eval_cursor < transitions.max_node_budget
                                  ? enumerate_and_simulate_opponent_reactions(board, defs, country, routes, after, base,
                                                                              nation, transitions, eval_cursor)
                                  : std::vector<SimulatedReaction>{};
@@ -587,7 +607,7 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
                 if (grandchild >= 0) path[depth++] = grandchild;
                 const auto &counter = options[reply];
                 value = std::min(base, counter.post_counter_eval);
-                if (config.max_node_budget >= 64 && eval_cursor < budget && grandchild >= 0) {
+                if (allow_ply4 && config.max_node_budget >= 64 && eval_cursor < transitions.max_node_budget && grandchild >= 0) {
                     auto next = enumerate_and_simulate_opponent_reactions(board, defs, country, routes, counter.world,
                                                                           counter.post_counter_eval, nation,
                                                                           transitions, eval_cursor);
@@ -640,7 +660,8 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
             trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
             c.nodes_evaluated += spent;
             ++iterations;
-            if (budget - trace.nodes_evaluated < 2) break;
+            const int min_tail = (min_canon_visits > 0 && remaining_canon_visits > 1) ? 1 : 2;
+            if (budget - trace.nodes_evaluated < min_tail) break;
         }
         trace.expanded_nodes = static_cast<int>(arena.size()) - 1;
         trace.determinizations_used = std::max(1, iterations);

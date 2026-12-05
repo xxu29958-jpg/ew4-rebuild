@@ -108,9 +108,11 @@ struct OperatorTrial {
     bool zero_wavefront_weight = false;
     // Deterministic execution fixture may select the admitted diversity member at the normal extraction point.
     bool select_admitted_seed = false;
+    bool min_canonical_root_visits = false;
     unsigned effective(int country) const noexcept { return country == seat ? mask : 0; }
     bool wavefront(int country) const noexcept { return (effective(country) & 2U) != 0; }
     bool surge(int country) const noexcept { return (effective(country) & 1U) != 0; }
+    bool min_root_visits(int country) const noexcept { return country == seat && min_canonical_root_visits; }
 };
 
 struct AiResearchAblation {
