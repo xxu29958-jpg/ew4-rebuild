@@ -113,9 +113,64 @@ void finish_surge_attack(CombatSnapshot& board, const CombatDefinitions& defs, i
     SurgeBoard view{board, defs, country, round, mask};
     auto i = selected_surge(view);
     if (!i || (actor != i->vanguard && actor != i->prep)) return;
+
+    // A preparatory artillery shot that weakens (without killing) the defender must NOT silently retire
+    // the sequence before the vanguard acts. Revalidate live fog-legal feasibility for (vanguard, reserve).
+    if (actor == i->prep) {
+        if (!board.tiles[target].unit) {
+            note_operator(country, "u_cancel_prep_cleared");
+            retire_surge(board, *i);
+            return;
+        }
+        const int p_tile = surge_role_tile(view, i->prep);
+        const int v_tile = surge_role_tile(view, i->vanguard);
+        bool still_feasible = false;
+        if (p_tile >= 0 && board.tiles[static_cast<std::size_t>(p_tile)].unit &&
+            board.tiles[static_cast<std::size_t>(p_tile)].unit->strength > 0 &&
+            board.tiles[static_cast<std::size_t>(p_tile)].unit->morale != -3 &&
+            v_tile >= 0 && v_tile == i->approach && board.tiles[static_cast<std::size_t>(v_tile)].unit &&
+            !board.tiles[static_cast<std::size_t>(v_tile)].unit->attack_blocked) {
+            SurgeIntent check = *i;
+            check.prep = 0; // prep has already fired this round; revalidate remaining (vanguard, reserve) legs.
+            const auto v_cat = defs.armies.at(board.tiles[static_cast<std::size_t>(v_tile)].unit->definition_index).category;
+            if (v_cat == ArmyCategory::cavalry &&
+                can_complete_second_echelon_entry(ForecastEntry{view, target}, check, i->approach)) {
+                still_feasible = true;
+            }
+            if (!still_feasible) {
+                for (int b : board.grid.neighbors(target)) {
+                    if (b < 0 || !mask[static_cast<std::size_t>(b)] || b == v_tile || board.tiles[static_cast<std::size_t>(b)].unit) continue;
+                    if (can_complete_second_echelon_entry(ForecastEntry{view, b}, check, target)) {
+                        still_feasible = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (still_feasible) {
+            note_operator(country, "u_prep_kept");
+            return;
+        }
+        note_operator(country, "u_cancel_prep_invalidated");
+        retire_surge(board, *i);
+        return;
+    }
+
     const auto entry = can_complete_second_echelon_entry(SettledEntry{view}, *i, target);
     note_operator(country, entry ? "u_after_attack_open" : "u_after_attack_closed");
-    if (surge_role_tile(view, i->vanguard) < 0 || board.tiles[target].unit)
+    if (surge_role_tile(view, i->vanguard) < 0) {
+        note_operator(country, "u_cancel_vanguard_lost");
         retire_surge(board, *i);
+    } else if (board.tiles[target].unit) {
+        note_operator(country, "u_cancel_defender_survived");
+        retire_surge(board, *i);
+    } else {
+        const auto dit = nation.theater_directives.find(i->sector);
+        const bool v_departed = (dit != nation.theater_directives.end() && dit->second.reserve_departures.contains(i->vanguard));
+        if (v_departed && !entry) {
+            note_operator(country, "u_cancel_entry_closed");
+            retire_surge(board, *i);
+        }
+    }
 }
 } // namespace ew4::rules

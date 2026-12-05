@@ -10,6 +10,7 @@
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_surge_entry.hpp"
 #include "rules/unit_turn.hpp"
 
 #include <algorithm>
@@ -131,6 +132,36 @@ bool build_cluster_context(const CombatSnapshot& position,
     std::vector<int> selected_cls{anchor_cls_idx};
     const int max_f = std::clamp(config.max_cluster_units, 1, kMaxClusterFriendly);
 
+    // If an active fog-legal surge binds this sector/target and the cluster anchor participates in it
+    // (or sits within 4 hexes of the target), include the bound surge roles in the cluster before generic fill
+    // so joint-tree evaluation and OEP cluster construction share the same participating actors.
+    std::optional<SurgeIntent> active_surge;
+    if (order && order->reviewed_round > 0 && definitions.ai_ablation.operator_trial.surge(country) &&
+        position.countries.at(country).front.reserve_unit != 0) {
+        if (auto binding = selected_surge({position, definitions, country, order->reviewed_round, vis});
+            binding && binding->sector == order->sector && binding->target == order->target) {
+            const auto& anchor_u = position.tiles[static_cast<std::size_t>(anchor_tile)].unit;
+            const bool anchor_in_surge =
+                anchor_u &&
+                (anchor_u->identity == binding->vanguard || anchor_u->identity == binding->reserve ||
+                 (binding->prep && anchor_u->identity == binding->prep));
+            if (anchor_in_surge || position.grid.distance(anchor_tile, binding->target) <= 4) {
+                active_surge = binding;
+                for (std::uint64_t rid : {binding->vanguard, binding->reserve, binding->prep}) {
+                    if (!rid || static_cast<int>(selected_cls.size()) >= max_f) continue;
+                    for (int i = 0; i < static_cast<int>(tiers.size()); ++i) {
+                        if (std::find(selected_cls.begin(), selected_cls.end(), i) != selected_cls.end()) continue;
+                        const auto& u = position.tiles[static_cast<std::size_t>(tiers[static_cast<std::size_t>(i)].tile)].unit;
+                        if (u && u->identity == rid) {
+                            selected_cls.push_back(i);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Iteratively pull in coupled Pivotal/Active units (or nearby units when A3N is disabled).
     std::vector<int> candidate_indices;
     for (int i = 0; i < static_cast<int>(tiers.size()); ++i) {
@@ -151,7 +182,10 @@ bool build_cluster_context(const CombatSnapshot& position,
         return ca.tile < cb.tile;
     });
 
-    int pivotal_in_cluster = (tiers[static_cast<std::size_t>(anchor_cls_idx)].tier == UnitAbstractionTier::pivotal) ? 1 : 0;
+    int pivotal_in_cluster = 0;
+    for (int si : selected_cls) {
+        if (tiers[static_cast<std::size_t>(si)].tier == UnitAbstractionTier::pivotal) ++pivotal_in_cluster;
+    }
     bool progress = true;
     while (progress && static_cast<int>(selected_cls.size()) < max_f) {
         progress = false;
@@ -210,10 +244,11 @@ bool build_cluster_context(const CombatSnapshot& position,
         for (int si : selected_cls) {
             min_d = std::min(min_d, position.grid.distance(tiers[static_cast<std::size_t>(si)].tile, foe.tile));
         }
-        if (min_d <= 5) {
-            int prio = (6 - min_d) * 30 + (foe.on_site ? 45 : 0) + (foe.is_objective ? 40 : 0) +
+        if (min_d <= 5 || (active_surge && foe.tile == active_surge->target)) {
+            int prio = (6 - std::min(min_d, 6)) * 30 + (foe.on_site ? 45 : 0) + (foe.is_objective ? 40 : 0) +
                        (foe.has_commander ? 20 : 0);
             if (ctx.mission_weight > 0 && foe.tile == ctx.directive_target) prio += 120;
+            if (active_surge && foe.tile == active_surge->target) prio += 300;
             enemy_ranked.emplace_back(prio, ei);
         }
     }
@@ -327,8 +362,14 @@ bool build_cluster_context(const CombatSnapshot& position,
         (void)prio;
         (void)add_sim_tile(scan.visible_enemies[static_cast<std::size_t>(ei)].tile);
     }
-    // Priority (b): nearby hostile cities/ports/objectives & threatened own cities.
-    if (ctx.mission_weight > 0 && position.grid.distance(anchor_tile, ctx.directive_target) <= 6) {
+    // Priority (b): nearby hostile cities/ports/objectives & threatened own cities (plus active surge tiles).
+    if (active_surge) {
+        ctx.objective_idx = add_sim_tile(active_surge->target);
+        if (active_surge->approach >= 0) (void)add_sim_tile(active_surge->approach);
+        for (int nb : position.grid.neighbors(active_surge->target)) {
+            if (nb >= 0 && is_tile_directly_visible(position, vis, nb)) (void)add_sim_tile(nb);
+        }
+    } else if (ctx.mission_weight > 0 && position.grid.distance(anchor_tile, ctx.directive_target) <= 6) {
         ctx.objective_idx = add_sim_tile(ctx.directive_target);
     }
     for (const auto& hs : scan.hostile_sites) {

@@ -569,7 +569,7 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
             for (const auto& cl : cand_landings) {
                 if (act_cnt >= max_actions) break;
                 if (cl.requires_vacant) continue;
-                add_action({OepActionKind::move_only, cl.local_idx, -1, -1, -1, false, false, false, false, false, false, 0});
+                add_action({OepActionKind::move_only, cl.local_idx, -1, -1, -1, false, false, false, false, false, false, 0, false, true});
             }
         }
     } else {

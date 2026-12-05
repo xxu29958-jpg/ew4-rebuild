@@ -127,6 +127,7 @@ struct OepAction {
     bool is_standoff_screen = false;
     std::int16_t prior_score = 0;
     bool surge_entry = false;
+    bool is_filler = false;
 };
 
 struct BlitzOption {

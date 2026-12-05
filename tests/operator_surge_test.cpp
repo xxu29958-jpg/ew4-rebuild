@@ -1,4 +1,5 @@
 #include "operator_fixture.hpp"
+#include "rules/decision_observer.hpp"
 #include "rules/theater_reachability.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include <array>
@@ -248,6 +249,125 @@ void min_root_visits_matched_budget() {
     expect(tr_tight.surge_admitted && tr_tight.candidates[tr_tight.ordinary_shortlist_count].root_visits >= 1,
            "tight budget starved surge candidate");
 }
+void oep_slot_protection_and_parity() {
+    struct EventCapture final : DecisionObserver {
+        std::map<std::string, int> counts;
+        void front_candidate(const CombatSnapshot&, int, const FrontOrder&, const TheaterBeliefState*,
+                             std::span<const std::uint8_t>, FrontMission, int, int, int, int, int, bool) override {}
+        void national_review(const JointDecisionTrace&, const CombatSnapshot&) override {}
+        void relief_moves(std::span<const int>) override {}
+        void routine_bypass() override {}
+        void oep_candidate(int, int, bool, bool) override {}
+        void opportunity(const CombatSnapshot&, const CombatDefinitions&, int,
+                         const PlanObservation&, const std::optional<AiPlan>&) override {}
+        void before_action(const CombatSnapshot&, int, std::string_view, int, int) override {}
+        void after_action(const CombatSnapshot&, bool, const AttackResult*) override {}
+        void operator_event(int, std::string_view event, std::int64_t value) override {
+            counts[std::string(event)] += static_cast<int>(value);
+        }
+    };
+
+    // 1. Reserve portfolio padded to cap=12 by filler vacant moves MUST NOT block prepare_surge_seed.
+    {
+        Fixture f(false, false);
+        f.bind();
+        auto belief = build_theater_belief_state(f.g.position, f.defs, f.g.battle, 0, f.vis);
+        auto ctx = cluster(f, belief);
+        int e_slot = -1, v_slot = -1;
+        for (int u = 0; u < ctx.initial_state.friendly_count; ++u) {
+            const auto id = f.g.position.tiles[ctx.friendly_world_tiles[u]].unit->identity;
+            if (id == f.intent.reserve) e_slot = u;
+            if (id == f.intent.vanguard) v_slot = u;
+        }
+        expect(e_slot >= 0 && v_slot >= 0, "surge roles present in cluster");
+        // Artificially pad e_slot to full pivotal cap (12) with filler moves (exact failure mode seen on 80% of 1805 states).
+        OepClusterConfig cfg{};
+        const int e_cap = cfg.max_pivotal_actions;
+        ctx.friendly_tiers[e_slot] = UnitAbstractionTier::pivotal;
+        while (ctx.action_counts[e_slot] < e_cap) {
+            OepAction filler{};
+            filler.kind = OepActionKind::move_only;
+            filler.landing_idx = ctx.initial_state.friendlies[e_slot].tile_idx;
+            filler.is_filler = true;
+            ctx.actions[e_slot][ctx.action_counts[e_slot]++] = filler;
+        }
+        expect(ctx.action_counts[e_slot] == e_cap, "reserve padded to full cap");
+        // Also prune vanguard to Active cap=4 with ONLY stationary attack_only + filler (dropping move_attack).
+        ctx.friendly_tiers[v_slot] = UnitAbstractionTier::active;
+        ctx.action_counts[v_slot] = 1; // action[0] = wait
+        OepAction stat_atk{};
+        stat_atk.kind = OepActionKind::attack_only;
+        stat_atk.landing_idx = ctx.initial_state.friendlies[v_slot].tile_idx;
+        stat_atk.target_idx = ctx.tile_map.find(f.intent.target);
+        stat_atk.target_enemy_slot = ctx.initial_state.tiles[stat_atk.target_idx].occupant_slot;
+        stat_atk.prior_score = 100;
+        ctx.actions[v_slot][ctx.action_counts[v_slot]++] = stat_atk;
+        while (ctx.action_counts[v_slot] < cfg.max_active_actions) {
+            OepAction filler{};
+            filler.kind = OepActionKind::move_only;
+            filler.landing_idx = ctx.initial_state.friendlies[v_slot].tile_idx;
+            filler.is_filler = true;
+            ctx.actions[v_slot][ctx.action_counts[v_slot]++] = filler;
+        }
+        ctx.surge = {};
+        oep_detail::prepare_surge_seed(ctx, f.g.position, f.defs, f.g.battle.round,
+                                       &f.g.position.countries.at(0).front, f.vis, cfg);
+        expect(ctx.surge.entry_action >= 1 && ctx.surge.entry_action < e_cap && ctx.action_counts[e_slot] == e_cap,
+               "protected reserve surge_entry must evict filler without exceeding cap");
+        expect(ctx.surge.attack_action >= 1 && ctx.surge.attack_action < cfg.max_active_actions &&
+               ctx.action_counts[v_slot] == cfg.max_active_actions &&
+               ctx.actions[v_slot][ctx.surge.attack_action].kind == OepActionKind::move_attack,
+               "protected active vanguard move_attack must be restored within cap");
+    }
+
+    // 2. Preparatory artillery shot leaving defender alive MUST keep surge active until vanguard acts,
+    //    and state invalidation after prep MUST explicitly cancel with u_cancel_prep_invalidated.
+    {
+        Fixture prep;
+        prep.g.position.tiles[17].unit->strength = 100;
+        prep.defs.ai_ablation.operator_trial.select_admitted_seed = true;
+        auto trace = evaluate_theater_joint_tree(prep.g.position, prep.defs, prep.g.battle, 0);
+        auto selected = std::ranges::find_if(trace.candidates, [&](const auto& c) {
+            return c.feasible && c.surge && *c.surge == prep.intent;
+        });
+        expect(selected != trace.candidates.end(), "three-role joint candidate for prep revalidation");
+        commit_theater_joint_candidate(prep.g.position, prep.defs, prep.g.battle, 0, trace, &*selected);
+
+        EventCapture cap;
+        decision_observer = &cap;
+        auto first = tick(prep.g, prep.defs, true);
+        expect(first.plan && first.plan->source == 3 && first.plan->intermediate == 17, "prep shot fired first");
+        expect(prep.g.position.tiles[17].unit && selected_surge(prep.view()).has_value(),
+               "non-lethal prep shot must keep surge active for vanguard");
+        expect(cap.counts["u_prep_kept"] == 1, "explicit u_prep_kept trace event");
+
+        // Branch A: vanguard continues next (16 -> 9 attacking 17); surviving defender then retires cleanly.
+        auto cont = prep.g;
+        auto second = tick(cont, prep.defs, true);
+        expect(second.plan && second.plan->kind == AiPlanKind::move_attack && second.plan->source == 16 &&
+               second.plan->intermediate == 9 && second.plan->destination == 17,
+               "vanguard must follow up immediately after surviving prep shot");
+        auto third = tick(cont, prep.defs, true);
+        expect(third.action && std::get<AttackResult>(third.action->action).status == AttackStatus::applied,
+               "vanguard attack settled");
+        if (cont.position.tiles[17].unit) {
+            expect(!selected_surge({cont.position, prep.defs, 0, cont.battle.round, prep.vis}).has_value() &&
+                   cap.counts["u_cancel_defender_survived"] >= 1,
+                   "surviving defender after vanguard attack retires with explicit cancellation");
+        }
+
+        // Branch B: if state changes so vanguard is immobilized before prep finishes, prep explicitly cancels!
+        Fixture inv;
+        inv.g.position.tiles[17].unit->strength = 100;
+        inv.bind();
+        inv.g.position.tiles[16].unit->movement = 0; // State invalidated vanguard's march!
+        cap.counts.clear();
+        finish_surge_attack(inv.g.position, inv.defs, inv.g.battle.round, 0, inv.intent.prep, 17);
+        expect(!selected_surge(inv.view()).has_value() && cap.counts["u_cancel_prep_invalidated"] == 1,
+               "invalidated state after prep must emit u_cancel_prep_invalidated");
+        decision_observer = nullptr;
+    }
+}
 void matched();
 void resume_branch(const std::filesystem::path& dir, std::string_view label) {
     auto defs=definitions();
@@ -297,6 +417,7 @@ int main(int argc,char**argv) try {
     else if(t=="u_direct_capture_without_artillery") direct_capture();
     else if(t=="u_no_shortlist_displacement") no_shortlist_displacement();
     else if(t=="u_min_root_visits_matched_budget") min_root_visits_matched_budget();
+    else if(t=="u_oep_slot_protection_and_parity") oep_slot_protection_and_parity();
     else if(t=="surge_post_settlement_matched_pair") matched();
     else return 2;
     return 0;
@@ -304,7 +425,8 @@ int main(int argc,char**argv) try {
 
 namespace {
 void matched() {
-    // A three-role plan submits only its artillery preparation. A surviving defender retires the attempted entry.
+    // A three-role plan submits its artillery preparation first; if the defender survives, the sequence
+    // revalidates and stays active for vanguard's follow-up, retiring only if the defender survives vanguard.
     for(bool instant:{false,true}) {
         Fixture prep;
         prep.g.position.tiles[17].unit->strength=100;
@@ -319,8 +441,18 @@ void matched() {
         expect(first.plan && first.plan->source==3 && first.plan->intermediate==17,"admitted three-role preparation");
         if (!instant) first.action=settle(prep.g,prep.defs);
         expect(first.action && std::get<AttackResult>(first.action->action).status==AttackStatus::applied &&
+               prep.g.position.tiles[17].unit && selected_surge(prep.view()).has_value() &&
+               prep.g.position.tiles[15].unit->movement==4 && !prep.g.ai.followup,"post-prep kept for vanguard");
+        // Now vanguard opens 16->9 and attacks 17; surviving 100-HP defender retires the attempted entry.
+        auto open=tick(prep.g,prep.defs,instant);
+        expect(open.plan && open.plan->kind==AiPlanKind::move_attack && open.plan->source==16 &&
+               open.plan->intermediate==9 && open.plan->destination==17,"post-prep vanguard opening 16->9");
+        if (!instant) (void)settle(prep.g,prep.defs);
+        auto strike=tick(prep.g,prep.defs,instant);
+        if (!instant) strike.action=settle(prep.g,prep.defs);
+        expect(strike.action && std::get<AttackResult>(strike.action->action).status==AttackStatus::applied &&
                prep.g.position.tiles[17].unit && !selected_surge(prep.view()) &&
-               prep.g.position.tiles[15].unit->movement==4 && !prep.g.ai.followup,"post-prep retirement");
+               prep.g.position.tiles[15].unit->movement==4 && !prep.g.ai.followup,"post-vanguard survival retirement");
     }
     for(bool cavalry : {false,true}) {
         Fixture f(cavalry,false);

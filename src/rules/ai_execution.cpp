@@ -43,6 +43,7 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
         if (!entry || command.kind != AiCommandKind::move || command.source != guard.source ||
             command.target != guard.landing || (guard.kind == SurgeLanding::capture) != (command.target == guard.intent.target) ||
             entry.source != command.source || entry.reserve_id != guard.intent.reserve) {
+            note_operator(command.country, "u_cancel_guard_stale");
             retire_surge(position, guard.intent);
             return {command, MovementResult{MovementStatus::unreachable}};
         }

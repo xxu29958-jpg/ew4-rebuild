@@ -11,6 +11,7 @@
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_surge_entry.hpp"
 #include "rules/unit_turn.hpp"
 
 #include <algorithm>
@@ -74,15 +75,29 @@ std::optional<AiPlan> plan_oep_tactical_action(
     }
     if (!anchor_cls) return std::nullopt;
 
-    // Immediate zero-overhead bypass for Routine units under A3N!
-    if (!asym_disabled && anchor_cls->tier == UnitAbstractionTier::routine) {
+    bool anchor_is_bound_surge_role = false;
+    if (order && definitions.ai_ablation.operator_trial.surge(country) &&
+        position.countries.at(country).front.reserve_unit != 0) {
+        if (auto binding = selected_surge({position, definitions, country, battle.round, vis});
+            binding && binding->sector == order->sector && binding->target == order->target) {
+            const auto& cell = position.tiles[static_cast<std::size_t>(lead_request.source)];
+            if (cell.unit &&
+                (cell.unit->identity == binding->vanguard || cell.unit->identity == binding->reserve ||
+                 (binding->prep && cell.unit->identity == binding->prep))) {
+                anchor_is_bound_surge_role = true;
+            }
+        }
+    }
+
+    // Immediate zero-overhead bypass for Routine units under A3N (unless bound as an active surge role).
+    if (!asym_disabled && !anchor_is_bound_surge_role && anchor_cls->tier == UnitAbstractionTier::routine) {
         if (decision_observer) decision_observer->routine_bypass();
         if (diagnostics) diagnostics->bypassed_as_routine = true;
         return std::nullopt;
     }
 
-    // Active units only run OEP when coupled to a Pivotal peer or directly engaging a cluster threat.
-    if (!asym_disabled && anchor_cls->tier == UnitAbstractionTier::active) {
+    // Active units only run OEP when coupled to a Pivotal peer, engaging a cluster threat, or bound in an active surge.
+    if (!asym_disabled && !anchor_is_bound_surge_role && anchor_cls->tier == UnitAbstractionTier::active) {
         bool coupled_to_pivotal = false;
         for (const auto& t : tiers) {
             if (t.tier == UnitAbstractionTier::pivotal &&
@@ -138,6 +153,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
     std::array<OepGenome, 24> next_pop{};
     LocalClusterState scratch_s1{};
     std::optional<OepGenome> selected_fixture_seed;
+    std::optional<std::uint64_t> admitted_surge_sig;
 
     auto eval_ply1 = [&](OepGenome& g) {
         const auto m = simulate_ply1_genome(ctx, g, scratch_s1);
@@ -222,6 +238,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
             pop[static_cast<std::size_t>(i)] = rnd;
         }
         if (i == 8 && make_surge_seed(ctx, pop[8])) {
+            admitted_surge_sig = pop[8].signature;
             if (diagnostics) ++diagnostics->surge_seeds;
             note_operator(country, "u_seed");
         }
@@ -377,6 +394,12 @@ std::optional<AiPlan> plan_oep_tactical_action(
     }
 
     const OepGenome& best = selected_fixture_seed ? *selected_fixture_seed : pop[0];
+    if (ctx.surge.entry_action >= 0 && ctx.surge.reserve >= 0 && ctx.surge.reserve < n_units) {
+        const bool best_uses_surge =
+            (admitted_surge_sig && best.signature == *admitted_surge_sig) ||
+            (best.action_idx[static_cast<std::size_t>(ctx.surge.reserve)] == ctx.surge.entry_action);
+        if (best_uses_surge) note_operator(country, "u_seed_selected");
+    }
     if (diagnostics) {
         diagnostics->best_ply1_score = best.ply1_score;
         diagnostics->best_ply2_delta = best.ply2_delta;
