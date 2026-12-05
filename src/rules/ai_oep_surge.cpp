@@ -128,7 +128,9 @@ void prepare_surge_seed(ClusterContext& ctx, const CombatSnapshot& board, const 
     const auto& st = ctx.initial_state;
     if (t < 0 || a < 0 || v < 0 || e < 0 || (prep_pending && p < 0) ||
         st.tiles[static_cast<std::size_t>(t)].occupant_side != 2) {
-        note_operator(ctx.country, "u_seed_skip_cluster");
+        if (t >= 0 || v >= 0 || e >= 0 || p >= 0) {
+            note_operator(ctx.country, "u_seed_skip_cluster");
+        }
         return;
     }
 

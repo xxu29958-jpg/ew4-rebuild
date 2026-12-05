@@ -135,29 +135,44 @@ bool build_cluster_context(const CombatSnapshot& position,
     // If an active fog-legal surge binds this sector/target and the cluster anchor participates in it
     // (or sits within 4 hexes of the target), include the bound surge roles in the cluster before generic fill
     // so joint-tree evaluation and OEP cluster construction share the same participating actors.
+    std::optional<SurgeIntent> sector_surge;
     std::optional<SurgeIntent> active_surge;
+    auto is_surge_role_id = [](const SurgeIntent& s, std::uint64_t id) {
+        return id != 0 && (id == s.vanguard || id == s.reserve || (s.prep && id == s.prep));
+    };
+    auto pull_surge_roles = [&](const SurgeIntent& s) {
+        for (std::uint64_t rid : {s.vanguard, s.reserve, s.prep}) {
+            if (!rid) continue;
+            int found_i = -1;
+            for (int i = 0; i < static_cast<int>(tiers.size()); ++i) {
+                const auto& u = position.tiles[static_cast<std::size_t>(tiers[static_cast<std::size_t>(i)].tile)].unit;
+                if (u && u->identity == rid) { found_i = i; break; }
+            }
+            if (found_i < 0 || std::find(selected_cls.begin(), selected_cls.end(), found_i) != selected_cls.end()) continue;
+            if (static_cast<int>(selected_cls.size()) < max_f) {
+                selected_cls.push_back(found_i);
+            } else {
+                // Evict the last non-anchor, non-surge peer so a bound surge role never acts without its triad.
+                for (int k = static_cast<int>(selected_cls.size()) - 1; k >= 1; --k) {
+                    const auto& eu = position.tiles[static_cast<std::size_t>(tiers[static_cast<std::size_t>(selected_cls[static_cast<std::size_t>(k)])].tile)].unit;
+                    if (!eu || !is_surge_role_id(s, eu->identity)) {
+                        selected_cls[static_cast<std::size_t>(k)] = found_i;
+                        break;
+                    }
+                }
+            }
+        }
+    };
     if (order && order->reviewed_round > 0 && definitions.ai_ablation.operator_trial.surge(country) &&
         position.countries.at(country).front.reserve_unit != 0) {
         if (auto binding = selected_surge({position, definitions, country, order->reviewed_round, vis});
             binding && binding->sector == order->sector && binding->target == order->target) {
+            sector_surge = binding;
             const auto& anchor_u = position.tiles[static_cast<std::size_t>(anchor_tile)].unit;
-            const bool anchor_in_surge =
-                anchor_u &&
-                (anchor_u->identity == binding->vanguard || anchor_u->identity == binding->reserve ||
-                 (binding->prep && anchor_u->identity == binding->prep));
+            const bool anchor_in_surge = anchor_u && is_surge_role_id(*binding, anchor_u->identity);
             if (anchor_in_surge || position.grid.distance(anchor_tile, binding->target) <= 4) {
                 active_surge = binding;
-                for (std::uint64_t rid : {binding->vanguard, binding->reserve, binding->prep}) {
-                    if (!rid || static_cast<int>(selected_cls.size()) >= max_f) continue;
-                    for (int i = 0; i < static_cast<int>(tiers.size()); ++i) {
-                        if (std::find(selected_cls.begin(), selected_cls.end(), i) != selected_cls.end()) continue;
-                        const auto& u = position.tiles[static_cast<std::size_t>(tiers[static_cast<std::size_t>(i)].tile)].unit;
-                        if (u && u->identity == rid) {
-                            selected_cls.push_back(i);
-                            break;
-                        }
-                    }
-                }
+                pull_surge_roles(*binding);
             }
         }
     }
@@ -231,6 +246,18 @@ bool build_cluster_context(const CombatSnapshot& position,
                 selected_cls.push_back(ci);
                 if (cand.tier == UnitAbstractionTier::pivotal) ++pivotal_in_cluster;
                 progress = true;
+            }
+        }
+    }
+    // If cluster expansion pulled in any bound surge role from a peripheral anchor, activate the surge
+    // and pull its remaining triad roles so OEP never moves a surge role blind without the surge seed.
+    if (sector_surge && !active_surge) {
+        for (int si : selected_cls) {
+            const auto& su = position.tiles[static_cast<std::size_t>(tiers[static_cast<std::size_t>(si)].tile)].unit;
+            if (su && is_surge_role_id(*sector_surge, su->identity)) {
+                active_surge = sector_surge;
+                pull_surge_roles(*sector_surge);
+                break;
             }
         }
     }
