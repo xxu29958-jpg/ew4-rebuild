@@ -273,6 +273,7 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                                    PlatformRandom& random, AiPolicy policy, PlanObservation* obs) {
     if (!position.countries.contains(country) || country_is_defeated_unchecked(position, country)) return {};
     const bool enhanced = uses_enhanced_ai(policy, battle.game_mode);
+    const bool coord_handoff = definitions.ai_ablation.operator_trial.coord_handoff(country);
     const auto& nation = position.countries.at(country);
     const auto& order = nation.front;
     const bool world_command = policy == AiPolicy::enhanced && !battle.command_centers.empty();
@@ -391,6 +392,39 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                (world_command && ai_nearby_threat(position, definitions, candidate.intermediate, bounds, vis) == 0);
     };
 
+    const auto relieve_sector_cities = [&](bool delegated_only, const char* obs_tag) -> std::optional<AiPlan> {
+        if (!coord_handoff || !position.city_industry || nation.theater_directives.empty()) return {};
+        for (int pass = 0; pass < 2; ++pass) {
+            for (int tile : nation.territory_order) {
+                const auto& cell = position.tiles[static_cast<std::size_t>(tile)];
+                if (!cell.construction || cell.construction->type == 4 || cell.terrain_id == 1) continue;
+                const bool high_prio = objective_value(cell) > 0;
+                if ((pass == 0) != high_prio) continue;
+                const int sec = site_sector(position, tile);
+                if (delegated_only && sec == position.player_sector) continue;
+                const auto dit = nation.theater_directives.find(sec);
+                if (dit == nation.theater_directives.end()) continue;
+                if (auto relief = relieve_besieged_city(position, definitions, country, tile, bounds, 0, vis)) {
+                    if (!delegated_only || commands_unit(position, country, relief->source)) {
+                        if (obs) obs->relief(obs_tag, dit->second, relief->source);
+                        return relief;
+                    }
+                }
+            }
+        }
+        return {};
+    };
+    const auto blocks_directive_desertion = [&](const AiPlan& p, const FrontOrder* ord) -> bool {
+        if (!position.city_industry || !ord || ord->target < 0 ||
+            p.kind != AiPlanKind::move_or_wait || p.source == p.intermediate) return false;
+        const auto& dst_tile = position.tiles.at(p.intermediate);
+        const bool hostile_cap = dst_tile.country && countries_hostile(position, country, *dst_tile.country) &&
+            (!coord_handoff || dst_tile.construction.has_value() || dst_tile.objective == 1);
+        const int d_before = position.grid.distance(p.source, ord->target);
+        const int d_after = position.grid.distance(p.intermediate, ord->target);
+        return !hostile_cap && d_before <= 22 && d_after > d_before;
+    };
+
     if (position.player_sector >= 0 && !nation.ai_controlled) {
         if (position.delegated_turn) {
             // On Round 1, execute mobile sister-theater moves/attacks before production to preserve opening parity;
@@ -414,8 +448,20 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                                 return relief;
                             }
                         }
+                        if (coord_handoff) {
+                            for (const auto reserve_id : dir.assigned_reserves) {
+                                if (auto relief = relieve_besieged_city(position, definitions, country, dir.target, bounds,
+                                                                        reserve_id, vis)) {
+                                    if (commands_unit(position, country, relief->source)) {
+                                        if (obs) obs->relief("delegated_sector", dir, relief->source);
+                                        return relief;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+                if (auto relief = relieve_sector_cities(true, "delegated_sector")) return relief;
                 if (auto purchase = front_recruitment(position, definitions, country, order, vis, get_contact_belief())) return purchase;
                 if (auto plan = plan_ai_production(position, definitions, country, bounds, plan_random, vis)) {
                     if (plan->kind == AiPlanKind::move_card) {
@@ -465,15 +511,8 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                 auto plan = plan_ai_unit(position, definitions, country, bounds, plan_random, true, vis, get_belief());
                 if (!plan || plan->kind == AiPlanKind::move_card)
                     return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
-                if (position.city_industry && del_order && del_order->target >= 0 &&
-                    plan->kind == AiPlanKind::move_or_wait && plan->source != plan->intermediate) {
-                    const auto& dst_tile = position.tiles.at(plan->intermediate);
-                    const bool hostile_cap = dst_tile.country && countries_hostile(position, country, *dst_tile.country);
-                    const int d_before = position.grid.distance(plan->source, del_order->target);
-                    const int d_after = position.grid.distance(plan->intermediate, del_order->target);
-                    if (!hostile_cap && d_before <= 22 && d_after > d_before) {
-                        return AiPlan{-1, plan->source, plan->source, -1, AiPlanKind::move_or_wait};
-                    }
+                if (blocks_directive_desertion(*plan, del_order)) {
+                    return AiPlan{-1, plan->source, plan->source, -1, AiPlanKind::move_or_wait};
                 }
                 return plan;
             }
@@ -608,6 +647,8 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         auto plan = plan_ai_unit(position, definitions, country, bounds, plan_random, true, vis, get_belief());
         if (!plan || plan->kind == AiPlanKind::move_card)
             return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
+        if (coord_handoff && blocks_directive_desertion(*plan, advisor_order))
+            return AiPlan{-1, plan->source, plan->source, -1, AiPlanKind::move_or_wait};
         return plan;
     }
 
@@ -632,6 +673,7 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                     }
                 }
             }
+            if (auto relief = relieve_sector_cities(false, "joint_tree")) return relief;
         }
         if (order.mission == FrontMission::defend) {
             if (auto relief = relieve_besieged_city(position,definitions,country,order.target,bounds,0,vis)) {
@@ -761,14 +803,8 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         const FrontOrder* active_ord = dir_order ? &*dir_order : (directing ? &order : nullptr);
         if (obs) obs->receive(consumed ? "joint_tree" : (active_ord ? "national_front" : "none"),
                               active_ord, obs->anchor, consumed != nullptr);
-        if (active_ord && active_ord->target >= 0) {
-            const auto& dst_tile = position.tiles.at(strategic->intermediate);
-            const bool hostile_cap = dst_tile.country && countries_hostile(position, country, *dst_tile.country);
-            const int d_before = position.grid.distance(strategic->source, active_ord->target);
-            const int d_after = position.grid.distance(strategic->intermediate, active_ord->target);
-            if (!hostile_cap && d_before <= 22 && d_after > d_before) {
-                return AiPlan{-1, strategic->source, strategic->source, -1, AiPlanKind::move_or_wait};
-            }
+        if (blocks_directive_desertion(*strategic, active_ord)) {
+            return AiPlan{-1, strategic->source, strategic->source, -1, AiPlanKind::move_or_wait};
         }
     }
     return strategic;

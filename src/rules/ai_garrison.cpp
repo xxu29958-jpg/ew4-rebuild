@@ -175,8 +175,12 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
                    holder->movement <= 0 || holder->morale == -3 || holder->behavior < 0 || holder->behavior > 3 ||
                    holder->behavior_round > 0 ||
                    definitions.armies.at(holder->definition_index).category == ArmyCategory::fort)) return {};
-    const bool threatened = assigned_reserve ? enemy_can_enter(position,definitions,city,vis)
-                                             : threatened_objective(position,definitions,city,true,vis) > 0;
+    const bool coord_handoff = definitions.ai_ablation.operator_trial.coord_handoff(country);
+    const bool non_farm_land = stronghold.terrain_id != 1 && stronghold.construction->type != 4;
+    const bool threatened =
+        (assigned_reserve || (coord_handoff && non_farm_land))
+            ? enemy_can_enter(position,definitions,city,vis)
+            : threatened_objective(position,definitions,city,true,vis) > 0;
     if (!threatened) return {};
     const auto guard = assign_city_guard(position,definitions,country,city,true,assigned_reserve,vis);
     if (guard.relief < 0) return {};

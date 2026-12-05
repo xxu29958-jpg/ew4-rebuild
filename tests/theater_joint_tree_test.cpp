@@ -1294,6 +1294,160 @@ void test_staged_budget_allocator_invariants(const CombatDefinitions& defs) {
            "Appending a rejected dominated candidate must not perturb staged winner");
 }
 
+void test_coord_handoff_contract(const CombatDefinitions& orig_defs) {
+    CombatDefinitions base_defs = orig_defs;
+    base_defs.construction_supply[0] = {10, 15, 20, 25, 30, 35};
+    base_defs.construction_supply[3] = {10, 15, 20};
+    base_defs.installation_penalties[0] = {15, 15, 25};
+    base_defs.installation_penalties[1] = {15, 15, 10};
+    base_defs.installation_penalties[2] = {20, 20, 30};
+    for (int fc = 37; fc <= 40; ++fc) base_defs.cards[fc] = {CardKind::fortress, 18 + (fc - 37), 0, 100, 50, 0};
+    base_defs.cards[41] = {CardKind::installation, -1, 0, 25, 10, 0};
+    base_defs.cards[42] = {CardKind::installation, -1, 1, 20, 10, 0};
+    base_defs.cards[43] = {CardKind::installation, -1, 2, 35, 15, 0};
+    base_defs.cards[44] = {CardKind::special, -1, 0, 100, 30, 0};
+    base_defs.cards[45] = {CardKind::special, -1, 1, 100, 30, 0};
+    base_defs.cards[46] = {CardKind::special, -1, 0, 50, 20, 0};
+    CombatDefinitions coord_defs = base_defs;
+    coord_defs.ai_ablation.operator_trial.seat = 0;
+    coord_defs.ai_ablation.operator_trial.coord_handoff_contract = true;
+
+    const char* stage = "case1";
+    try {
+
+    // 1. Coalition allied defend reserve binding + convergence (and fog invariance).
+    {
+        auto s = make_multi_theater_state(true);
+        CombatCountrySnapshot ally{1, true, 0.0f}; // Same relationship_group=1 as country 0!
+        ally.name = "rus";
+        ally.army_country_name = "others";
+        s.position.countries.emplace(2, ally);
+        const int ally_city = 12 + 1 * 24;
+        place_city(s, 2, ally_city, 3, -1, 0);
+        place_unit(s, 2, ally_city, 0, 120, 1); // Allied city currently occupied
+        const int reserve_tile = 7 + 1 * 24;    // 5 hexes away from allied city
+        const auto res_id = place_unit(s, 0, reserve_tile, 0, 160, 0);
+        place_city(s, 0, 2 + 1 * 24, 4, 0, 0);
+        // Deep-fog enemy far away at x=22 (unseen from x=7 and x=12!)
+        place_unit(s, 1, 22 + 1 * 24, 0, 160, 2);
+
+        TheaterDirective dir{};
+        dir.sector = 1;
+        dir.mission = FrontMission::defend;
+        dir.target = ally_city;
+        dir.assigned_reserves = {res_id};
+        s.position.countries.at(0).theater_directives[1] = dir;
+
+        const auto& u = *s.position.tiles[reserve_tile].unit;
+        const auto ord_off = directive_front_order(s.position, base_defs, 0, u);
+        const auto ord_on = directive_front_order(s.position, coord_defs, 0, u);
+        expect(ord_off.has_value() && ord_off->reserve_city == -1 && ord_off->reserve_unit == 0,
+               "Default OFF must leave coalition defend reserve binding unchanged");
+        expect(ord_on.has_value() && ord_on->reserve_city == ally_city && ord_on->reserve_unit == res_id,
+               "coord_handoff ON must bind reserve_city/reserve_unit for allied coalition defend target");
+
+        const auto vis = compute_theater_visibility(s.position, coord_defs, 0);
+        expect(vis[22 + 1 * 24] == 0, "Deep-fog enemy tile must remain unseen in coalition reserve test");
+        AiUnitRequest req{reserve_tile, {AiCategory::tactical_move, AiCategory::attack, AiCategory::wait}};
+        const auto eng_off = plan_ai_engagement(s.position, base_defs, 0, s.bounds, req, &*ord_off, vis);
+        const auto eng_on = plan_ai_engagement(s.position, coord_defs, 0, s.bounds, req, &*ord_on, vis);
+        expect(!eng_off.has_value(), "Baseline engagement drops quiet allied coalition defend reserve");
+        expect(eng_on.has_value() && eng_on->intermediate != reserve_tile &&
+                   s.position.grid.distance(eng_on->intermediate, ally_city) <
+                       s.position.grid.distance(reserve_tile, ally_city),
+               "coord_handoff ON must converge coalition defend reserve toward allied city");
+
+        // Fog-invariance check: mutate hidden enemy in deep fog!
+        auto alt = s;
+        alt.position.tiles[22 + 1 * 24].unit->strength = 40;
+        place_unit(alt, 1, 23 + 2 * 24, 1, 180, 2);
+        const auto alt_vis = compute_theater_visibility(alt.position, coord_defs, 0);
+        const auto eng_alt = plan_ai_engagement(alt.position, coord_defs, 0, alt.bounds, req, &*ord_on, alt_vis);
+        expect(eng_alt.has_value() && eng_alt->intermediate == eng_on->intermediate,
+               "coord_handoff coalition convergence must be strictly invariant to hidden fog mutations");
+    }
+
+    // 2. strategic_unit non-desertion: do not walk away from defended city onto empty hostile open grass.
+    stage = "case2";
+    {
+        auto s = make_multi_theater_state(true);
+        s.battle.round = 2;
+        s.position.dynamic_battlefield = false;
+        const int own_city = 11 + 1 * 24;
+        place_city(s, 0, own_city, 3, -1, 0);
+        place_unit(s, 0, own_city, 0, 160, 1);
+        s.position.tiles[own_city].unit->movement = 0;
+        s.position.tiles[own_city].unit->attack_blocked = true;
+        // Defender right next to defended city at (12,1); empty hostile plains strictly farther away at (14,1..16,1).
+        const int def_tile = 12 + 1 * 24;
+        place_unit(s, 0, def_tile, 0, 160, 1);
+        for (int x = 14; x <= 17; ++x) {
+            s.position.tiles[x + 1 * 24].country = 1;
+            s.position.countries.at(1).territory_order.push_back(x + 1 * 24);
+        }
+        s.position.countries.at(0).resources = {0, 0, 500}; // No production actions
+        TheaterDirective dir{};
+        dir.sector = 1;
+        dir.mission = FrontMission::defend;
+        dir.target = own_city;
+        s.position.countries.at(0).theater_directives[1] = dir;
+        s.position.countries.at(0).front = {FrontMission::defend, own_city, 1};
+
+        PlatformRandom rng_off{12345u};
+        PlatformRandom rng_on{12345u};
+        const auto plan_off = plan_ai_action(s.position, base_defs, s.battle, 0, s.bounds, rng_off, AiPolicy::enhanced);
+        const auto plan_on = plan_ai_action(s.position, coord_defs, s.battle, 0, s.bounds, rng_on, AiPolicy::enhanced);
+        expect(plan_off.has_value() && plan_off->source == def_tile &&
+                   s.position.grid.distance(plan_off->intermediate, own_city) >
+                       s.position.grid.distance(def_tile, own_city),
+               "Baseline strategic_unit deserts defended city onto empty hostile grass");
+        expect(plan_on.has_value() && plan_on->source == def_tile && plan_on->intermediate == def_tile,
+               "coord_handoff ON must block strategic_unit desertion onto empty hostile grass");
+    }
+
+    // 3. Sector-wide besieged-city crisis relief parity for a second vacant non-capital city.
+    stage = "case3";
+    {
+        auto s = make_multi_theater_state(true);
+        s.battle.round = 3;
+        s.position.dynamic_battlefield = false;
+        s.position.countries.at(0).resources = {0, 0, 500};
+        // Sector 1 has TWO own cities: City A at (9,1) is dir.target and safely held;
+        // City B at (13,1) is a VACANT level-2 non-capital city with an adjacent hostile infantry at (14,1)!
+        const int city_a = 9 + 1 * 24;
+        const int city_b = 13 + 1 * 24;
+        const int relief_src = 11 + 1 * 24;
+        const int foe_tile = 14 + 1 * 24;
+        place_city(s, 0, city_a, 3, -1, 0);
+        place_unit(s, 0, city_a, 0, 160, 1);
+        s.position.tiles[city_a].unit->movement = 0;
+        s.position.tiles[city_a].unit->attack_blocked = true;
+        place_city(s, 0, city_b, 2, -1, 0); // Non-capital, non-objective, VACANT!
+        place_unit(s, 0, relief_src, 0, 160, 1); // Can reach city_b in 1 turn (dist=2, move=8)
+        place_unit(s, 1, foe_tile, 0, 150, 1);   // Adjacent to city_b -> enemy_can_enter == true!
+
+        TheaterDirective dir{};
+        dir.sector = 1;
+        dir.mission = FrontMission::defend;
+        dir.target = city_a;
+        s.position.countries.at(0).theater_directives[1] = dir;
+        s.position.countries.at(0).front = {FrontMission::defend, city_a, 1};
+
+        PlatformRandom rng_off{54321u};
+        PlatformRandom rng_on{54321u};
+        const auto plan_off = plan_ai_action(s.position, base_defs, s.battle, 0, s.bounds, rng_off, AiPolicy::enhanced);
+        const auto plan_on = plan_ai_action(s.position, coord_defs, s.battle, 0, s.bounds, rng_on, AiPolicy::enhanced);
+        expect(plan_on.has_value() && plan_on->kind == AiPlanKind::move_or_wait &&
+                   plan_on->source == relief_src && plan_on->intermediate == city_b,
+               "coord_handoff ON must relieve secondary vacant besieged non-capital city in sector");
+        expect(!plan_off.has_value() || plan_off->intermediate != city_b,
+               "Baseline without coord_handoff misses secondary vacant non-capital city relief");
+    }
+    } catch (const std::exception& e) {
+        throw std::runtime_error(std::string("test_coord_handoff_contract[") + stage + "]: " + e.what());
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1316,7 +1470,8 @@ int main() {
         test_scsa_zero_fog_leakage(defs);
         test_split_reserves_preserves_primary_target_with_nonempty_reserves(defs);
         test_staged_budget_allocator_invariants(defs);
-        std::cout << "All 17 theater joint coordination tree tests passed.\n";
+        test_coord_handoff_contract(defs);
+        std::cout << "All 18 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

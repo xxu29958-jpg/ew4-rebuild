@@ -870,10 +870,18 @@ std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, con
         order.expedition_ship = nation.front.expedition_ship;
         order.expedition_transport = nation.front.expedition_transport;
     }
+    const bool coord_handoff = defs.ai_ablation.operator_trial.coord_handoff(country);
     if (assigned_as_reserve && governing->mission == FrontMission::defend && governing->target >= 0 &&
-        governing->target < board.grid.tile_count() && board.tiles[governing->target].country == country) {
-        order.reserve_city = governing->target;
-        order.reserve_unit = unit.identity;
+        governing->target < board.grid.tile_count()) {
+        const auto& tcell = board.tiles[static_cast<std::size_t>(governing->target)];
+        const bool friendly_defend =
+            tcell.country == country ||
+            (coord_handoff && tcell.country && (tcell.terrain_id != 1 || tcell.construction.has_value()) &&
+             countries_allied(board, country, *tcell.country));
+        if (friendly_defend) {
+            order.reserve_city = governing->target;
+            order.reserve_unit = unit.identity;
+        }
     }
     return order;
 }

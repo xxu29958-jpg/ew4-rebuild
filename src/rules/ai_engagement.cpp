@@ -53,11 +53,18 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         local_vis = compute_theater_visibility(position, definitions, country);
         vis = local_vis;
     }
+    const bool coord_handoff = definitions.ai_ablation.operator_trial.coord_handoff(country);
     const bool garrison = order && reserve_ai_garrison(position, definitions, source, true, vis);
     FrontOrder relief_order;
+    const bool reserve_city_friendly =
+        order && order->reserve_city >= 0 && order->reserve_city < position.grid.tile_count() &&
+        (position.tiles[static_cast<std::size_t>(order->reserve_city)].country == country ||
+         (coord_handoff && position.tiles[static_cast<std::size_t>(order->reserve_city)].country &&
+          (position.tiles[static_cast<std::size_t>(order->reserve_city)].terrain_id != 1 ||
+           position.tiles[static_cast<std::size_t>(order->reserve_city)].construction.has_value()) &&
+          countries_allied(position, country, *position.tiles[static_cast<std::size_t>(order->reserve_city)].country)));
     const bool reserve = order && order->reserve_unit!=0 && order->reserve_unit==unit.identity &&
-        order->reserve_city>=0 && position.tiles.at(order->reserve_city).country==country &&
-        (!garrison || source==order->reserve_city);
+        reserve_city_friendly && (!garrison || source==order->reserve_city);
     if (reserve) {
         relief_order=*order;
         relief_order.target=order->reserve_city;
@@ -227,16 +234,31 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         return (tcell.terrain_id != 1 || tcell.construction.has_value()) && tcell.country.has_value() &&
                countries_hostile(position, country, *tcell.country);
     }();
+    const bool target_is_friendly = [&]() {
+        if (!directed || order->target < 0 || order->target >= position.grid.tile_count()) return false;
+        const auto& tcell = position.tiles[static_cast<std::size_t>(order->target)];
+        if (tcell.country == country) return true;
+        if (!coord_handoff) return false;
+        const bool known_owner = !position.city_industry || vis.empty() ||
+                                 is_tile_directly_visible(position, vis, order->target) ||
+                                 tcell.terrain_id != 1 || tcell.construction.has_value();
+        return known_owner && tcell.country.has_value() && countries_allied(position, country, *tcell.country);
+    }();
     const bool target_is_threatened =
-        directed && order->target >= 0 && order->target < position.grid.tile_count() &&
-        position.tiles[order->target].country == country &&
+        target_is_friendly &&
         ai_nearby_threat(position, definitions, order->target, bounds, vis) > 0;
     const bool target_needs_garrison =
-        directed && order->mission == FrontMission::defend && order->target >= 0 &&
-        order->target < position.grid.tile_count() && position.tiles[order->target].country == country &&
-        !position.tiles[order->target].unit;
+        target_is_friendly && order->mission == FrontMission::defend &&
+        (!coord_handoff || !position.city_industry || vis.empty() ||
+         position.tiles[static_cast<std::size_t>(order->target)].country == country ||
+         is_tile_directly_visible(position, vis, order->target)) &&
+        !position.tiles[static_cast<std::size_t>(order->target)].unit;
+    const bool target_defend_staging =
+        coord_handoff && target_is_friendly && order->mission == FrontMission::defend &&
+        (reserve || position.grid.distance(source, order->target) > 2);
     const bool directed_active =
-        !position.city_industry || target_is_hostile || target_is_threatened || target_needs_garrison;
+        !position.city_industry || target_is_hostile || target_is_threatened || target_needs_garrison ||
+        target_defend_staging;
     const bool art_can_reach_siege_r2 =
         src_army.category == ArmyCategory::artillery && order &&
         order->mission == FrontMission::advance && order->target >= 0 &&
