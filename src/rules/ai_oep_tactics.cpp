@@ -75,6 +75,45 @@ std::optional<AiPlan> plan_oep_tactical_action(
     }
     if (!anchor_cls) return std::nullopt;
 
+    const auto emit_oep_telemetry = [&](const char* outcome, const ClusterContext* c_ptr,
+                                        const OepGenome* best_ptr, int base_sc, int non_wait_cnt,
+                                        int chosen_tile) {
+        if (!decision_observer) return;
+        OepDecisionTelemetry tel;
+        tel.country = country;
+        tel.anchor_tile = lead_request.source;
+        const auto& acell = position.tiles[static_cast<std::size_t>(lead_request.source)];
+        tel.anchor_unit_id = acell.unit ? acell.unit->identity : 0;
+        tel.sector = order ? order->sector : -1;
+        tel.directive_target = order ? order->target : -1;
+        tel.directive_mission = order ? order->mission : FrontMission::advance;
+        tel.anchor_is_assigned_reserve =
+            tel.anchor_unit_id != 0 && unit_reserved_in_directives(position.countries.at(country), tel.anchor_unit_id);
+        tel.outcome = outcome;
+        tel.tier = anchor_cls->tier == UnitAbstractionTier::pivotal
+                       ? 2
+                       : (anchor_cls->tier == UnitAbstractionTier::active ? 1 : 0);
+        if (c_ptr) {
+            tel.mission_weight = c_ptr->mission_weight;
+            tel.objective_in_cluster = (c_ptr->objective_idx >= 0);
+            tel.cluster_friendlies = c_ptr->initial_state.friendly_count;
+            tel.cluster_enemies = c_ptr->initial_state.enemy_count;
+        }
+        tel.non_wait_actions = non_wait_cnt;
+        tel.chosen_unit_tile = chosen_tile;
+        if (chosen_tile >= 0 && static_cast<std::size_t>(chosen_tile) < position.tiles.size() &&
+            position.tiles[static_cast<std::size_t>(chosen_tile)].unit) {
+            tel.chosen_unit_id = position.tiles[static_cast<std::size_t>(chosen_tile)].unit->identity;
+        }
+        tel.baseline_score = base_sc;
+        if (best_ptr) {
+            tel.best_ply1_score = best_ptr->ply1_score;
+            tel.best_ply2_delta = best_ptr->ply2_delta;
+            tel.best_total_score = best_ptr->total_score;
+        }
+        decision_observer->oep_decision(tel);
+    };
+
     bool anchor_is_bound_surge_role = false;
     if (order && definitions.ai_ablation.operator_trial.surge(country) &&
         position.countries.at(country).front.reserve_unit != 0) {
@@ -92,6 +131,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
     // Immediate zero-overhead bypass for Routine units under A3N (unless bound as an active surge role).
     if (!asym_disabled && !anchor_is_bound_surge_role && anchor_cls->tier == UnitAbstractionTier::routine) {
         if (decision_observer) decision_observer->routine_bypass();
+        emit_oep_telemetry("routine_bypass", nullptr, nullptr, 0, 0, -1);
         if (diagnostics) diagnostics->bypassed_as_routine = true;
         return std::nullopt;
     }
@@ -106,13 +146,17 @@ std::optional<AiPlan> plan_oep_tactical_action(
                 break;
             }
         }
-        if (!coupled_to_pivotal) return std::nullopt;
+        if (!coupled_to_pivotal) {
+            emit_oep_telemetry("active_uncoupled", nullptr, nullptr, 0, 0, -1);
+            return std::nullopt;
+        }
     }
 
     // Build L1-resident stack-allocated ClusterContext.
     ClusterContext ctx{};
     if (!build_cluster_context(position, definitions, country, bounds, order, vis, scan, tiers,
                                lead_request.source, asym_disabled, config, ctx)) {
+        emit_oep_telemetry("no_cluster_context", &ctx, nullptr, 0, 0, -1);
         return std::nullopt;
     }
 
@@ -123,7 +167,10 @@ std::optional<AiPlan> plan_oep_tactical_action(
         if (ctx.action_counts[static_cast<std::size_t>(f)] > 1) has_any_non_wait = true;
         if (ctx.friendly_amphibious[static_cast<std::size_t>(f)]) amph_cluster = true;
     }
-    if (!has_any_non_wait) return std::nullopt;
+    if (!has_any_non_wait) {
+        emit_oep_telemetry("no_non_wait", &ctx, nullptr, 0, 0, -1);
+        return std::nullopt;
+    }
 
     if (definitions.ai_ablation.operator_trial.wavefront(country) && !definitions.ai_ablation.operator_trial.zero_wavefront_weight)
         build_root_potential(ctx, position, definitions, battle.round, order, vis, belief);
@@ -442,6 +489,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
         if (act.kind == OepActionKind::wait) continue;
         if (auto plan = action_to_live_plan(ctx, position, definitions, country, vis, u_slot, act)) {
             observe_portfolio(u_slot);
+            emit_oep_telemetry("oep_accepted", &ctx, &best, baseline_total_score, non_wait_actions, plan->source);
             if (diagnostics) diagnostics->chosen_lead_tile = plan->source;
             return plan;
         }
@@ -464,10 +512,12 @@ std::optional<AiPlan> plan_oep_tactical_action(
     if (ctx.initial_state.enemy_count > 0 || has_contested_site) {
         if (ctx.friendly_can_wait[0]) {
             observe_portfolio(0);
+            emit_oep_telemetry("oep_explicit_wait", &ctx, &best, baseline_total_score, non_wait_actions, lead_request.source);
             if (diagnostics) diagnostics->chosen_lead_tile = lead_request.source;
             return AiPlan{-1, lead_request.source, lead_request.source, -1, AiPlanKind::move_or_wait};
         }
     }
+    emit_oep_telemetry("oep_wait_fallback", &ctx, &best, baseline_total_score, non_wait_actions, -1);
     return std::nullopt;
 }
 

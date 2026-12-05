@@ -37,6 +37,29 @@ struct PlanObservation {
     }
 };
 
+struct OepDecisionTelemetry {
+    int country = -1;
+    int anchor_tile = -1;
+    std::uint64_t anchor_unit_id = 0;
+    int sector = -1;
+    int directive_target = -1;
+    FrontMission directive_mission = FrontMission::advance;
+    float mission_weight = 0.0f;
+    bool objective_in_cluster = false;
+    bool anchor_is_assigned_reserve = false;
+    const char* outcome = "none";
+    int tier = 0;
+    int cluster_friendlies = 0;
+    int cluster_enemies = 0;
+    int non_wait_actions = 0;
+    int chosen_unit_tile = -1;
+    std::uint64_t chosen_unit_id = 0;
+    int baseline_score = 0;
+    int best_ply1_score = 0;
+    int best_ply2_delta = 0;
+    int best_total_score = 0;
+};
+
 class DecisionObserver {
 public:
     virtual ~DecisionObserver() = default;
@@ -47,6 +70,7 @@ public:
     virtual void relief_moves(std::span<const int> destinations) = 0;
     virtual void routine_bypass() = 0;
     virtual void operator_event(int, std::string_view, std::int64_t) {}
+    virtual void oep_decision(const OepDecisionTelemetry&) {}
     virtual void oep_candidate(int landing, int attack_target, bool wait, bool conditional) = 0;
     virtual void opportunity(const CombatSnapshot&, const CombatDefinitions&, int country,
                              const PlanObservation&, const std::optional<AiPlan>&) = 0;
