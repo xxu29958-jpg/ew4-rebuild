@@ -22,7 +22,7 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_BINARY_DIR}")
     foreach(test IN ITEMS surge_guarded_path_rechecks_all_edges
                           operator_queries_are_pure hidden_swap u_shot_is_not_entry u_move_budget_edges
-                          u_sovereignty_and_conflicts u_direct_capture_without_artillery)
+                          u_sovereignty_and_conflicts u_direct_capture_without_artillery u_no_shortlist_displacement)
         add_test(NAME ${test} COMMAND operator-surge-test ${test})
     endforeach()
     set(EW4_STAGE0B_ASSETS "" CACHE PATH "Paired v28 host asset directory")

@@ -172,6 +172,46 @@ void store_checkpoint(const std::string& label,const runtime::GameState& g,const
     out.exceptions(std::ios::failbit|std::ios::badbit);
     out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
 }
+void no_shortlist_displacement() {
+    Fixture f;
+    // Cap max_candidates to the exact ordinary shortlist size (1 here, and also verify with 2) so any pre-shortlist
+    // insertion would displace an ordinary candidate.
+    for (int max_cands : {1, 2, 8}) {
+        JointSearchConfig cfg{};
+        cfg.max_candidates = max_cands;
+        cfg.max_node_budget = 96;
+        auto defs_off = f.defs;
+        defs_off.ai_ablation.operator_trial = {0, 0U};
+        auto defs_on = f.defs;
+        defs_on.ai_ablation.operator_trial = {0, 1U};
+
+        const auto off = evaluate_theater_joint_tree(f.g.position, defs_off, f.g.battle, 0, cfg);
+        const auto on = evaluate_theater_joint_tree(f.g.position, defs_on, f.g.battle, 0, cfg);
+        expect(off.ordinary_shortlist_count > 0 && off.ordinary_shortlist_count == on.ordinary_shortlist_count,
+               "ordinary shortlist count must be invariant under U");
+        for (int i = 0; i < off.ordinary_shortlist_count; ++i) {
+            expect(off.candidates[i].id == on.candidates[i].id &&
+                   off.candidates[i].label == on.candidates[i].label &&
+                   off.candidates[i].directives == on.candidates[i].directives &&
+                   off.candidates[i].feasible == on.candidates[i].feasible &&
+                   !on.candidates[i].surge.has_value(),
+                   "ordinary shortlisted candidate displaced or reordered by U");
+        }
+        expect(on.surge_admitted && static_cast<int>(on.candidates.size()) > on.ordinary_shortlist_count &&
+               on.candidates[on.ordinary_shortlist_count].surge.has_value(),
+               "surge must be appended after ordinary shortlist");
+        expect(off.nodes_evaluated <= cfg.max_node_budget && on.nodes_evaluated <= cfg.max_node_budget,
+               "matched total node budget exceeded");
+        int visits_off = 0, visits_on = 0;
+        for (const auto& c : off.candidates) visits_off += c.root_visits;
+        for (const auto& c : on.candidates) visits_on += c.root_visits;
+        expect(visits_on == on.determinizations_used && visits_on > 0,
+               "explicit root_visits must reconcile with ISMCTS determinizations");
+        if (off.candidates.size() > 1) {
+            expect(visits_off == off.determinizations_used, "U-off root_visits reconciliation");
+        }
+    }
+}
 void matched();
 void resume_branch(const std::filesystem::path& dir, std::string_view label) {
     auto defs=definitions();
@@ -219,6 +259,7 @@ int main(int argc,char**argv) try {
     else if(t=="u_sovereignty_and_conflicts") authority();
     else if(t=="operator_queries_are_pure" || t=="hidden_swap") purity(t=="hidden_swap");
     else if(t=="u_direct_capture_without_artillery") direct_capture();
+    else if(t=="u_no_shortlist_displacement") no_shortlist_displacement();
     else if(t=="surge_post_settlement_matched_pair") matched();
     else return 2;
     return 0;

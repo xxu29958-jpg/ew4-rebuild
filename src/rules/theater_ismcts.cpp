@@ -525,6 +525,7 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
                 deepen_candidate_adversarial(board, defs, country, by_id, routes, branch, trace.nodes_evaluated,
                                              screens[i], candidates[i]);
                 candidates[i].nodes_evaluated += trace.nodes_evaluated - before;
+                candidates[i].root_visits = 1;
             }
         } else {
             for (int i : legal)
@@ -647,6 +648,7 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
             auto &c = candidates[i];
             if (roots[i] < 0) continue;
             const auto &root = arena[roots[i]];
+            c.root_visits = root.visits;
             c.expected_belief_score = static_cast<int>(root.sum / root.visits);
             c.worst_belief_score = lower_quartile(root, samples);
             int voi = 0, risk = 0, commanders = 0;

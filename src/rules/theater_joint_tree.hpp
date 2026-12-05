@@ -25,6 +25,7 @@ struct JointSearchConfig {
     int max_node_budget = 96;
     int switch_hysteresis_base = 24;
     int reserve_reach_turns = 4;
+    int min_canonical_root_visits = 0;
 };
 
 struct TheaterSummary {
@@ -74,6 +75,7 @@ struct JointCandidate {
     bool feasible = true;
     std::string infeasibility_reason{};
     int nodes_evaluated = 0;
+    int root_visits = 0;
     int base_score = 0;
     int adversary_penalty = 0;
     int counter_mitigation_bonus = 0;
@@ -113,6 +115,7 @@ struct JointDecisionTrace {
     int determinizations_used = 1;
     int expanded_nodes = 0;
     int max_search_depth = 0;
+    int ordinary_shortlist_count = 0;
 
     const JointCandidate* chosen() const;
 };

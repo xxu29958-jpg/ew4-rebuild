@@ -391,14 +391,6 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         add_candidate(std::move(c));
     }
 
-    // Keep the ordinary primary advance and the canonical alternatives already emitted.
-    if (defs.ai_ablation.operator_trial.surge(country)) {
-        trace.surge_considered = true;
-        if (static_cast<int>(candidates.size()) < config.max_candidates) {
-            if (auto surge = propose_joint_surge({board, defs, country, battle.round, visible}, candidates, reserve_pool))
-                trace.surge_admitted = add_candidate(std::move(*surge));
-        } else note_operator(country, "u_no_slot");
-    }
     // Vary a concrete objective while retaining other theaters' commitments.
     // The portfolio changes with observed sites and units and their reachable corridors.
     for (const auto& sector : ai_sectors) {
@@ -547,6 +539,19 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                                                   capped_floor(board, country, sec.summary.sector, avail, 35, 12), {}));
         }
         add_candidate(std::move(c));
+    }
+
+    // Freeze the ordinary shortlisted canonical candidates before considering experimental U proposals
+    // so enabling U never removes or reorders any ordinary shortlisted candidate prior to evaluation.
+    trace.ordinary_shortlist_count = static_cast<int>(candidates.size());
+    if (defs.ai_ablation.operator_trial.surge(country)) {
+        trace.surge_considered = true;
+        if (config.max_candidates > 0) {
+            if (auto surge = propose_joint_surge({board, defs, country, battle.round, visible}, candidates, reserve_pool))
+                trace.surge_admitted = add_candidate(std::move(*surge));
+        } else {
+            note_operator(country, "u_no_slot");
+        }
     }
 
     const size_t canonical_count = candidates.size();
