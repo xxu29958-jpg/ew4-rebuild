@@ -368,6 +368,107 @@ void oep_slot_protection_and_parity() {
         decision_observer = nullptr;
     }
 }
+void surge_expand_toggle_and_purity() {
+    Fixture f;
+    auto& board = f.g.position;
+    // Place the existing surge setup {3,9,15,16,17} in Sector 2 (a tertiary AI sector not chosen as lead in COA 0..7).
+    for (int t : {3, 9, 15, 16, 17}) {
+        board.geographic_sectors[static_cast<std::size_t>(t)] = 2;
+        if (board.tiles[static_cast<std::size_t>(t)].unit && board.tiles[static_cast<std::size_t>(t)].force_country() == 0) {
+            board.tiles[static_cast<std::size_t>(t)].unit->command_sector = 2;
+        }
+    }
+    auto activate = [&](int t, int owner, int sec) {
+        auto& cell = board.tiles[static_cast<std::size_t>(t)];
+        cell.active = true;
+        cell.terrain_id = 0;
+        cell.movement_cost = 2;
+        cell.country = owner;
+        board.geographic_sectors[static_cast<std::size_t>(t)] = static_cast<std::uint8_t>(sec);
+        board.countries[owner].territory_order.push_back(t);
+    };
+    auto place_u = [&](int t, std::size_t def_idx, int hp, int sec) {
+        CombatUnitSnapshot u{};
+        u.identity = allocate_unit_identity(board);
+        u.definition_index = def_idx;
+        u.strength = u.maximum_strength = hp;
+        u.movement = 4;
+        u.command_sector = sec;
+        board.tiles[static_cast<std::size_t>(t)].unit = u;
+    };
+    // Sector 0 (primary): heavily threatened own capital at 28 + enemy force at 29, 30.
+    activate(28, 0, 0);
+    activate(29, 1, 0);
+    activate(30, 1, 0);
+    board.tiles[28].construction = ConstructionSnapshot{0, 2, 0, false, 0, 0, 100, 100};
+    board.tiles[28].objective = 1;
+    f.g.battle.command_centers.push_back(28);
+    place_u(28, 0, 40, 0);
+    place_u(29, 0, 100, 0);
+    place_u(30, 0, 100, 0);
+    // Sector 1 (secondary): threatened own city at 7 + enemy at 0 (clear of 15/16 ZOC and keeps 34 dark).
+    activate(7, 0, 1);
+    activate(0, 1, 1);
+    board.tiles[7].construction = ConstructionSnapshot{0, 2, -1, false, 0, 0, 100, 100};
+    board.tiles[7].objective = 1;
+    f.g.battle.command_centers = {28, 7, 17};
+    place_u(7, 0, 50, 1);
+    place_u(0, 0, 90, 1);
+    // Keep tile 34 strictly unobserved (dark) in Sector 0 for fog-purity verification.
+    board.geographic_sectors[34] = 0;
+    const auto vis = compute_theater_visibility(board, f.defs, 0);
+    expect(vis[17] != 0 && vis[34] == 0, "test fixture requires visible target 17 and dark tile 34");
+
+    JointSearchConfig cfg{};
+    cfg.max_candidates = 8;
+    cfg.max_node_budget = 96;
+
+    auto defs_off = f.defs;
+    defs_off.ai_ablation.operator_trial = {0, 0U, false, false, true, false};
+    auto defs_u_only = f.defs;
+    defs_u_only.ai_ablation.operator_trial = {0, 1U, false, false, true, false};
+    auto defs_expand = f.defs;
+    defs_expand.ai_ablation.operator_trial = {0, 1U, false, false, true, true};
+
+    const auto tr_off = evaluate_theater_joint_tree(board, defs_off, f.g.battle, 0, cfg);
+    const auto tr_u = evaluate_theater_joint_tree(board, defs_u_only, f.g.battle, 0, cfg);
+    const auto tr_exp = evaluate_theater_joint_tree(board, defs_expand, f.g.battle, 0, cfg);
+
+    expect(!tr_u.surge_admitted, "without surge_expand, tertiary sector 2 target must stay gated");
+    expect(tr_exp.surge_admitted, "surge_expand toggle must uncover natural non-lead AI-sector city 17");
+    expect(tr_exp.nodes_evaluated <= cfg.max_node_budget, "surge_expand exceeded matched node budget");
+    expect(tr_off.ordinary_shortlist_count == tr_exp.ordinary_shortlist_count,
+           "surge_expand must not change ordinary shortlist count");
+    for (int i = 0; i < tr_off.ordinary_shortlist_count; ++i) {
+        expect(tr_off.candidates[static_cast<std::size_t>(i)].label ==
+                   tr_exp.candidates[static_cast<std::size_t>(i)].label &&
+               tr_off.candidates[static_cast<std::size_t>(i)].directives ==
+                   tr_exp.candidates[static_cast<std::size_t>(i)].directives &&
+               !tr_exp.candidates[static_cast<std::size_t>(i)].surge.has_value(),
+               "surge_expand displaced or altered an ordinary shortlisted candidate");
+    }
+    const auto& sc = tr_exp.candidates[static_cast<std::size_t>(tr_exp.ordinary_shortlist_count)];
+    expect(sc.surge.has_value() && sc.surge->target == 17 && sc.surge->sector == 2 &&
+               sc.label == "second_echelon_surge_exp" && sc.root_visits >= 1,
+           "expanded surge candidate must target sector 2 tile 17 and receive >= 1 root visit");
+
+    // Fog-of-war purity: mutating dark tile 34 must produce an identical trace.
+    auto dark_mut = board;
+    dark_mut.tiles[34].unit.reset();
+    dark_mut.next_unit_identity += 999;
+    const auto tr_exp_mut = evaluate_theater_joint_tree(dark_mut, defs_expand, f.g.battle, 0, cfg);
+    expect(tr_exp_mut.chosen_candidate_id == tr_exp.chosen_candidate_id &&
+               tr_exp_mut.candidates == tr_exp.candidates,
+           "dark tile mutation affected surge_expand evaluation");
+
+    // Human-sector sovereignty: protecting Sector 2 as player_sector must forbid expanded surge on Sector 2.
+    auto sov = board;
+    sov.countries[0].ai_controlled = false;
+    sov.delegated_turn = true;
+    sov.player_sector = 2;
+    const auto tr_sov = evaluate_theater_joint_tree(sov, defs_expand, f.g.battle, 0, cfg);
+    expect(!tr_sov.surge_admitted, "surge_expand must respect player_sector sovereignty");
+}
 void matched();
 void resume_branch(const std::filesystem::path& dir, std::string_view label) {
     auto defs=definitions();
@@ -418,6 +519,7 @@ int main(int argc,char**argv) try {
     else if(t=="u_no_shortlist_displacement") no_shortlist_displacement();
     else if(t=="u_min_root_visits_matched_budget") min_root_visits_matched_budget();
     else if(t=="u_oep_slot_protection_and_parity") oep_slot_protection_and_parity();
+    else if(t=="u_surge_expand_toggle_and_purity") surge_expand_toggle_and_purity();
     else if(t=="surge_post_settlement_matched_pair") matched();
     else return 2;
     return 0;

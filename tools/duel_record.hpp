@@ -126,6 +126,20 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
             op.min_canonical_root_visits = (enabled != 0);
             rows << "ai_ablation.seat_v35_min_root_visits\t" << seat << "\t0\t0\t" << enabled << '\n';
             has_rows = true;
+        } else if (key == "seat-v35-surge-expand") {
+            const auto colon = rhs.find(':');
+            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-surge-expand=<seat>:<0|1>");
+            const int seat = parse_int(rhs.substr(0, colon), 0, 255);
+            const int enabled = parse_int(rhs.substr(colon + 1), 0, 1);
+            auto& op = defs.ai_ablation.operator_trial;
+            if ((op.seat >= 0 && op.seat != seat) ||
+                (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat)) {
+                throw std::invalid_argument("Conflicting seat for seat-v35-surge-expand");
+            }
+            op.seat = seat;
+            op.surge_expand_targets = (enabled != 0);
+            rows << "ai_ablation.seat_v35_surge_expand\t" << seat << "\t0\t0\t" << enabled << '\n';
+            has_rows = true;
         } else if (key == "seat-style-weights") {
             const auto colon = rhs.find(':');
             if (colon == rhs.npos) throw std::invalid_argument("Expected seat-style-weights=<seat>:<w0..w7>");
