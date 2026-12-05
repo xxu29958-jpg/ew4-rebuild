@@ -1202,6 +1202,98 @@ void test_split_reserves_preserves_primary_target_with_nonempty_reserves(const C
            "Non-empty res0 must preserve primary suggested_mission/target_tile instead of falling back to best_defend_city");
 }
 
+void test_staged_budget_allocator_invariants(const CombatDefinitions& defs) {
+    // Multi-theater fixture with multiple feasible COAs and asymmetric threat.
+    auto s = make_multi_theater_state(true);
+    place_city(s, 0, 10 + 1 * 24, 5, 0, 1);
+    place_city(s, 0, 20 + 1 * 24, 3, -1, 2);
+    place_city(s, 1, 13 + 1 * 24, 3, -1, 1);
+    place_city(s, 1, 22 + 1 * 24, 3, -1, 2);
+    place_unit(s, 0, 2 + 1 * 24, 1, 200, 0);
+    place_unit(s, 0, 9 + 1 * 24, 0, 160, 1);
+    place_unit(s, 0, 11 + 1 * 24, 1, 145, 1);
+    place_unit(s, 0, 19 + 1 * 24, 0, 165, 2);
+    place_unit(s, 0, 18 + 1 * 24, 1, 150, 2);
+    place_unit(s, 1, 12 + 1 * 24, 0, 210, 1);
+    place_unit(s, 1, 21 + 1 * 24, 0, 155, 2);
+
+    // 1. Default behavior remains ismcts_ucb when staged_budget_allocator is false.
+    JointSearchConfig def_cfg{};
+    const auto base_tr = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, def_cfg);
+    expect(base_tr.adjudication_mode == "ismcts_ucb" && base_tr.nodes_evaluated <= 96,
+           "Default allocator must remain ismcts_ucb within 96 nodes");
+
+    // 2. Staged allocator enforces hard 96-node cap, stage-budget accounting, and equal finalist panel invariants.
+    JointSearchConfig stg_cfg{};
+    stg_cfg.staged_budget_allocator = true;
+    const auto stg_tr = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, stg_cfg);
+    expect(stg_tr.chosen() != nullptr && stg_tr.nodes_evaluated <= 96,
+           "Staged allocator must pick a valid candidate within hard 96-node cap");
+    expect(stg_tr.screen_nodes_spent + stg_tr.contender_nodes_spent + stg_tr.final_nodes_spent == stg_tr.nodes_evaluated,
+           "Staged allocator stage budgets must sum cleanly to nodes_evaluated");
+    expect(stg_tr.adjudication_finalists >= 2 && stg_tr.adjudication_panel_draws >= 1,
+           "Staged allocator must adjudicate >=2 finalists on a common panel");
+
+    int max_stage = 0;
+    for (const auto& c : stg_tr.candidates) {
+        if (!c.feasible) continue;
+        expect(c.allocator_stage_reached >= 1 && c.effective_visits >= 1 && c.risk_support >= 1,
+               "Every feasible candidate must be screened under staged allocator");
+        max_stage = std::max(max_stage, c.allocator_stage_reached);
+    }
+    int fin_cnt = 0;
+    for (const auto& c : stg_tr.candidates) {
+        if (!c.feasible || c.allocator_stage_reached != max_stage) continue;
+        ++fin_cnt;
+        expect(c.belief_draws == stg_tr.adjudication_panel_draws &&
+                   c.search_horizon == stg_tr.adjudication_panel_horizon &&
+                   c.panel_reply_cap == stg_tr.adjudication_panel_reply_cap &&
+                   c.effective_visits == stg_tr.adjudication_panel_draws &&
+                   c.risk_support == stg_tr.adjudication_panel_draws,
+               "All finalists must share identical panel draws, horizon, reply cap, effective visits, and risk support");
+    }
+    expect(fin_cnt == stg_tr.adjudication_finalists &&
+               stg_tr.chosen()->allocator_stage_reached == max_stage,
+           "Winner must come strictly from the common-condition finalist panel");
+
+    // 3. Candidate-order invariance: reversing the candidate pool must yield identical directives and score.
+    std::vector<JointCandidate> rev_pool = stg_tr.candidates;
+    std::reverse(rev_pool.begin(), rev_pool.end());
+    const auto rev_tr = evaluate_theater_joint_candidates(s.position, defs, s.battle, 0, rev_pool,
+                                                          static_cast<std::size_t>(stg_tr.ordinary_shortlist_count), stg_cfg);
+    expect(rev_tr.chosen() != nullptr &&
+               rev_tr.chosen()->directives == stg_tr.chosen()->directives &&
+               rev_tr.chosen()->total_score == stg_tr.chosen()->total_score &&
+               rev_tr.nodes_evaluated == stg_tr.nodes_evaluated &&
+               rev_tr.adjudication_mode == stg_tr.adjudication_mode,
+           "Staged allocator must be strictly invariant to candidate ordering");
+
+    // 4. Tight-budget comparable fallback (b=10): must never exceed 10 nodes or fall back to local.
+    JointSearchConfig tight_cfg{};
+    tight_cfg.max_node_budget = 10;
+    tight_cfg.staged_budget_allocator = true;
+    const auto tight_tr = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, tight_cfg);
+    expect(!tight_tr.fell_back_to_local && tight_tr.chosen() != nullptr &&
+               tight_tr.nodes_evaluated <= 10 &&
+               tight_tr.adjudication_mode == "staged_comparable_screen_fallback",
+           "Tight budget must trigger explicit comparable screen fallback within 10 nodes");
+
+    // 5. Rejected-extra-candidate control: appending a clearly inferior regroup-all candidate must not flip winner.
+    std::vector<JointCandidate> extra_pool = stg_tr.candidates;
+    JointCandidate dominated = extra_pool.front();
+    dominated.label = "dominated_extra_control";
+    for (auto& d : dominated.directives) {
+        d.mission = FrontMission::regroup;
+        d.assigned_reserves.clear();
+    }
+    extra_pool.push_back(dominated);
+    const auto extra_tr = evaluate_theater_joint_candidates(s.position, defs, s.battle, 0, extra_pool,
+                                                            static_cast<std::size_t>(stg_tr.ordinary_shortlist_count), stg_cfg);
+    expect(extra_tr.chosen() != nullptr && extra_tr.nodes_evaluated <= 96 &&
+               extra_tr.chosen()->directives == stg_tr.chosen()->directives,
+           "Appending a rejected dominated candidate must not perturb staged winner");
+}
+
 } // namespace
 
 int main() {
@@ -1223,7 +1315,8 @@ int main() {
         test_honest_withdrawal_no_phantom_troops_and_real_rearward_depth(defs);
         test_scsa_zero_fog_leakage(defs);
         test_split_reserves_preserves_primary_target_with_nonempty_reserves(defs);
-        std::cout << "All 16 theater joint coordination tree tests passed.\n";
+        test_staged_budget_allocator_invariants(defs);
+        std::cout << "All 17 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

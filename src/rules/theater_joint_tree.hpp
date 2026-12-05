@@ -26,6 +26,7 @@ struct JointSearchConfig {
     int switch_hysteresis_base = 24;
     int reserve_reach_turns = 4;
     int min_canonical_root_visits = 0;
+    bool staged_budget_allocator = false;
 };
 
 struct TheaterSummary {
@@ -76,6 +77,13 @@ struct JointCandidate {
     std::string infeasibility_reason{};
     int nodes_evaluated = 0;
     int root_visits = 0;
+    int belief_draws = 0;
+    int opponent_reply_coverage = 0;
+    int panel_reply_cap = 0;
+    int effective_visits = 0;
+    int search_horizon = 0;
+    int risk_support = 0;
+    int allocator_stage_reached = 0;
     int base_score = 0;
     int adversary_penalty = 0;
     int counter_mitigation_bonus = 0;
@@ -116,6 +124,14 @@ struct JointDecisionTrace {
     int expanded_nodes = 0;
     int max_search_depth = 0;
     int ordinary_shortlist_count = 0;
+    std::string adjudication_mode{};
+    int adjudication_panel_draws = 0;
+    int adjudication_panel_horizon = 0;
+    int adjudication_panel_reply_cap = 0;
+    int adjudication_finalists = 0;
+    int screen_nodes_spent = 0;
+    int contender_nodes_spent = 0;
+    int final_nodes_spent = 0;
 
     const JointCandidate* chosen() const;
 };
@@ -125,6 +141,14 @@ struct JointDecisionTrace {
 JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, const CombatDefinitions& defs,
                                                const BattleRulesContext& battle, int country,
                                                const JointSearchConfig& config = {});
+
+// Pure read-only evaluation of an explicitly supplied candidate pool on the exact same fog-safe
+// belief state and search allocator (for matched-pool, permutation, and extra-candidate controls).
+JointDecisionTrace evaluate_theater_joint_candidates(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                                     const BattleRulesContext& battle, int country,
+                                                     std::vector<JointCandidate> candidates,
+                                                     std::size_t canonical_count,
+                                                     const JointSearchConfig& config = {});
 
 // Extracts exact fog-safe SCSA sub-front samples & Lanchester baselines for all active contested sub-fronts of `country`.
 std::vector<SubFrontFeatureSample> extract_theater_combat_samples(

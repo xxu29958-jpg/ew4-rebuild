@@ -176,13 +176,15 @@ std::vector<SimulatedReaction>
 enumerate_and_simulate_opponent_reactions(const CombatSnapshot &board, const CombatDefinitions &defs, int country,
                                           ReachabilityCache &reach_cache, const AbstractTheaterWorld &post_action,
                                           int post_action_eval, const CombatCountrySnapshot &nation,
-                                          const JointSearchConfig &config, int &nodes_evaluated);
+                                          const JointSearchConfig &config, int &nodes_evaluated,
+                                          bool *budget_truncated = nullptr);
 
 CounteractionOutcome simulate_best_friendly_counteraction(const CombatSnapshot &board, const CombatDefinitions &defs,
                                                           int country, ReachabilityCache &reach_cache,
                                                           const SimulatedReaction &reaction,
                                                           const CombatCountrySnapshot &nation,
                                                           const JointSearchConfig &config, int &nodes_evaluated,
-                                                          std::vector<CounteractionOutcome> *alternatives = nullptr);
+                                                          std::vector<CounteractionOutcome> *alternatives = nullptr,
+                                                          bool *budget_truncated = nullptr);
 
 } // namespace ew4::rules::theater_search

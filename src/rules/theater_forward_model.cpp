@@ -60,7 +60,7 @@ ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCac
 std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
     const CombatSnapshot& board, const CombatDefinitions& defs, int country, ReachabilityCache& reach_cache,
     const AbstractTheaterWorld& post_action, int post_action_eval, const CombatCountrySnapshot& nation,
-    const JointSearchConfig& config, int& nodes_evaluated) {
+    const JointSearchConfig& config, int& nodes_evaluated, bool* budget_truncated) {
     const bool calibrated = !post_action.legacy_eval;
     const bool bayes = post_action.use_bayesian_eval && !post_action.legacy_eval;
     std::vector<SimulatedReaction> sims;
@@ -119,7 +119,10 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         if (s.enemy_strength > 0 &&
             (static_cast<std::int64_t>(s.enemy_strength) * 5 > static_cast<std::int64_t>(s.own_strength) * 2 ||
              s.home_thinned_amount > 0 || subfront_outnumbered)) {
-            if (nodes_evaluated >= config.max_node_budget) break;
+            if (nodes_evaluated >= config.max_node_budget) {
+                if (budget_truncated) *budget_truncated = true;
+                break;
+            }
             ++nodes_evaluated;
             const std::string kind = s.home_thinned_amount > 0 ? "exploit_thinned_flank" : "counterattack";
             const int dst_tile = s.key_city_tile >= 0 ? s.key_city_tile : s.target_tile;
@@ -204,7 +207,10 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
 
         // Reaction B: Interdict extended supply line behind advancing or stressed column.
         if ((s.mission == FrontMission::advance || s.supply_health < 85) && s.enemy_strength >= 80) {
-            if (nodes_evaluated >= config.max_node_budget) break;
+            if (nodes_evaluated >= config.max_node_budget) {
+                if (budget_truncated) *budget_truncated = true;
+                break;
+            }
             ++nodes_evaluated;
             const int link_tile = s.interrupted_link_tile >= 0
                                       ? s.interrupted_link_tile
@@ -251,7 +257,10 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         // Reaction C: Shift enemy theater reserves to block an ongoing offensive objective.
         if (s.enemy_strength > 0 && s.mission == FrontMission::advance &&
             (s.target_captured || (bayes && pri_ro.p_siege_capture >= 0.35f))) {
-            if (nodes_evaluated >= config.max_node_budget) break;
+            if (nodes_evaluated >= config.max_node_budget) {
+                if (budget_truncated) *budget_truncated = true;
+                break;
+            }
             ++nodes_evaluated;
             AbstractTheaterWorld w = post_action;
             auto* tgt = w.find(s.sector);
@@ -326,8 +335,11 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
 
         // Reaction D: Envelop exposed salient when advancing under low reconnaissance confidence (< 80).
         if (s.mission == FrontMission::advance && s.intel_confidence < 80 &&
-            (s.enemy_strength >= 60 || (calibrated && s.target_unobserved_prior >= 50)) &&
-            nodes_evaluated < config.max_node_budget) {
+            (s.enemy_strength >= 60 || (calibrated && s.target_unobserved_prior >= 50))) {
+            if (nodes_evaluated >= config.max_node_budget) {
+                if (budget_truncated) *budget_truncated = true;
+                break;
+            }
             ++nodes_evaluated;
             AbstractTheaterWorld w = post_action;
             auto* tgt = w.find(s.sector);
@@ -382,7 +394,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
 CounteractionOutcome simulate_best_friendly_counteraction(
     const CombatSnapshot& board, const CombatDefinitions& defs, int country, ReachabilityCache& reach_cache,
     const SimulatedReaction& reaction, const CombatCountrySnapshot& nation, const JointSearchConfig& config,
-    int& nodes_evaluated, std::vector<CounteractionOutcome>* alternatives) {
+    int& nodes_evaluated, std::vector<CounteractionOutcome>* alternatives, bool* budget_truncated) {
     const int sec_id = reaction.response.target_sector;
     const auto* sec = reaction.world.find(sec_id);
     const int default_to = sec ? (sec->key_city_tile >= 0 ? sec->key_city_tile : sec->target_tile) : -1;
@@ -468,7 +480,10 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                 donor_cat = picked_cat;
             }
         }
-        if (available_pool > 0 && donor_sector >= 0 && nodes_evaluated < config.max_node_budget) {
+        if (available_pool > 0 && donor_sector >= 0) {
+            if (nodes_evaluated >= config.max_node_budget) {
+                if (budget_truncated) *budget_truncated = true;
+            } else {
             ++nodes_evaluated;
             AbstractTheaterWorld w = reaction.world;
             if (auto* src = w.find(donor_sector)) {
@@ -512,6 +527,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                 consider(CounteractionOutcome{"counter_reinforce", std::move(w), eval, donor_unit_id, donor_from_tile,
                                             dst_tile, eta});
             }
+            }
         }
     }
 
@@ -541,7 +557,11 @@ CounteractionOutcome simulate_best_friendly_counteraction(
             const bool pressured = !pri_ro.key_city_held || pri_ro.p_front_hold < 0.50f ||
                                    static_cast<std::int64_t>(pri_ro.state.own_strength) * 3 <
                                        static_cast<std::int64_t>(pri_ro.state.enemy_strength) * 2;
-            if (real_rear_depth && pressured && nodes_evaluated < config.max_node_budget) {
+            if (real_rear_depth && pressured) {
+                if (nodes_evaluated >= config.max_node_budget) {
+                    if (budget_truncated) *budget_truncated = true;
+                    return;
+                }
                 ++nodes_evaluated;
                 AbstractTheaterWorld w = reaction.world;
                 if (auto* tgt = w.find(sec_id)) {
@@ -586,7 +606,11 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         // Legacy uncalibrated Lanchester fallback (preserved strictly for ablation comparison).
         if ((!sec->key_city_held ||
              static_cast<std::int64_t>(sec->own_strength) * 3 < static_cast<std::int64_t>(sec->enemy_strength) * 2) &&
-            sec->depth_fallback_value > 0 && nodes_evaluated < config.max_node_budget) {
+            sec->depth_fallback_value > 0) {
+            if (nodes_evaluated >= config.max_node_budget) {
+                if (budget_truncated) *budget_truncated = true;
+                return;
+            }
             ++nodes_evaluated;
             AbstractTheaterWorld w = reaction.world;
             if (auto* tgt = w.find(sec_id)) {
@@ -605,7 +629,11 @@ CounteractionOutcome simulate_best_friendly_counteraction(
 
     auto eval_restore_link = [&]() {
         // Counter 3: Reopen cut supply corridor using local detachments / mobile screen.
-        if (sec->supply_cut && nodes_evaluated < config.max_node_budget) {
+        if (sec->supply_cut) {
+            if (nodes_evaluated >= config.max_node_budget) {
+                if (budget_truncated) *budget_truncated = true;
+                return;
+            }
             ++nodes_evaluated;
             AbstractTheaterWorld w = reaction.world;
             if (auto* tgt = w.find(sec_id)) {
@@ -641,7 +669,11 @@ CounteractionOutcome simulate_best_friendly_counteraction(
     }
 
     // Counter 4: Exploit enemy thinning in secondary theater if opponent committed reserves away.
-    if (reaction.response.kind == "reinforce_defense" && nodes_evaluated < config.max_node_budget) {
+    if (reaction.response.kind == "reinforce_defense") {
+        if (nodes_evaluated >= config.max_node_budget) {
+            if (budget_truncated) *budget_truncated = true;
+            return best;
+        }
         ++nodes_evaluated;
         AbstractTheaterWorld w = reaction.world;
         bool exploited = false;

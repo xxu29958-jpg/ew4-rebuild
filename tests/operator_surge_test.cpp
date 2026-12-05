@@ -468,6 +468,31 @@ void surge_expand_toggle_and_purity() {
     sov.player_sector = 2;
     const auto tr_sov = evaluate_theater_joint_tree(sov, defs_expand, f.g.battle, 0, cfg);
     expect(!tr_sov.surge_admitted, "surge_expand must respect player_sector sovereignty");
+
+    // Staged budget allocator fog-of-war purity & zero-U-privilege verification on the same fixture.
+    for (unsigned mask : {0U, 1U}) {
+        auto d_stg = f.defs;
+        d_stg.ai_ablation.operator_trial = {0, mask, false, false, false, mask != 0U, true};
+        const auto tr_s = evaluate_theater_joint_tree(board, d_stg, f.g.battle, 0, cfg);
+        expect(tr_s.chosen() != nullptr && tr_s.nodes_evaluated <= cfg.max_node_budget,
+               "staged allocator exceeded budget with operator_trial toggle");
+        expect(tr_s.screen_nodes_spent + tr_s.contender_nodes_spent + tr_s.final_nodes_spent == tr_s.nodes_evaluated,
+               "staged allocator stage budgets did not reconcile");
+        const auto tr_s_mut = evaluate_theater_joint_tree(dark_mut, d_stg, f.g.battle, 0, cfg);
+        expect(tr_s_mut.chosen_candidate_id == tr_s.chosen_candidate_id &&
+                   tr_s_mut.candidates == tr_s.candidates,
+               "dark tile mutation affected staged budget allocator");
+        // Verify candidate-order invariance even when surge candidate is present!
+        auto rev = tr_s.candidates;
+        std::reverse(rev.begin(), rev.end());
+        const auto tr_s_rev = evaluate_theater_joint_candidates(board, d_stg, f.g.battle, 0, rev,
+                                                                static_cast<std::size_t>(tr_s.ordinary_shortlist_count), cfg);
+        expect(tr_s_rev.chosen() != nullptr &&
+                   tr_s_rev.chosen()->directives == tr_s.chosen()->directives &&
+                   tr_s_rev.chosen()->surge == tr_s.chosen()->surge &&
+                   tr_s_rev.chosen()->total_score == tr_s.chosen()->total_score,
+               "staged allocator was sensitive to candidate order with surge candidate");
+    }
 }
 void matched();
 void resume_branch(const std::filesystem::path& dir, std::string_view label) {

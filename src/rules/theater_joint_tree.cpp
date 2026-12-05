@@ -609,6 +609,81 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     return trace;
 }
 
+JointDecisionTrace evaluate_theater_joint_candidates(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                                     const BattleRulesContext& battle, int country,
+                                                     std::vector<JointCandidate> candidates,
+                                                     std::size_t canonical_count,
+                                                     const JointSearchConfig& config) {
+    JointDecisionTrace trace;
+    trace.country = country;
+    trace.round = battle.round;
+    if (battle.command_centers.empty() || !board.countries.contains(country) || candidates.empty()) {
+        trace.fell_back_to_local = true;
+        trace.fallback_reason = "no_candidates";
+        return trace;
+    }
+    const auto& nation = board.countries.at(country);
+    const auto visible = compute_theater_visibility(board, defs, country);
+    const auto belief = build_theater_belief_state(board, defs, battle, country, visible);
+    trace.contacts = belief.updated_contacts;
+    trace.sector_posture_priors = belief.updated_sector_posture_priors;
+    trace.info_set_hash = belief.info_set_hash;
+    const auto reserve_pool = collect_reserve_pool(board, defs, country, visible, nation.theater_directives);
+    const auto by_id = index_reserves(reserve_pool);
+    ReachabilityCache reach_cache(board, defs, visible, config.reserve_reach_turns);
+    const auto land_comp = std::make_shared<const std::vector<int>>(compute_dry_land_components(board));
+    auto sector_data =
+        build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief, reach_cache, *land_comp);
+    for (const auto& s : sector_data) trace.summaries.push_back(s.summary);
+
+    for (std::size_t idx = 0; idx < candidates.size(); ++idx) {
+        auto& c = candidates[idx];
+        c.id = static_cast<int>(idx);
+        c.feasible = true;
+        c.infeasibility_reason.clear();
+        c.nodes_evaluated = 0;
+        c.root_visits = 0;
+        c.belief_draws = 0;
+        c.opponent_reply_coverage = 0;
+        c.panel_reply_cap = 0;
+        c.effective_visits = 0;
+        c.search_horizon = 0;
+        c.risk_support = 0;
+        c.allocator_stage_reached = 0;
+        c.base_score = 0;
+        c.adversary_penalty = 0;
+        c.counter_mitigation_bonus = 0;
+        c.switch_penalty = 0;
+        c.total_score = 0;
+        c.anticipated_counter = OpponentResponse{};
+        c.counter_mitigation_sectors.clear();
+        c.counteraction_kind.clear();
+        c.counter_unit_id = 0;
+        c.counter_from_tile = -1;
+        c.counter_to_tile = -1;
+        c.counter_eta_rounds = 0;
+        c.counter_path.clear();
+        c.execution_bindings.clear();
+        c.projected_cities_held_delta = 0;
+        c.projected_supply_delta = 0;
+        c.commander_attribution.clear();
+        c.expected_belief_score = 0;
+        c.worst_belief_score = 0;
+        c.binding_determinization.clear();
+        validate_candidate_feasibility(board, defs, country, visible, by_id, reach_cache, config, c);
+        if (c.surge) trace.surge_admitted = true;
+    }
+    trace.ordinary_shortlist_count = static_cast<int>(std::min(canonical_count, candidates.size()));
+    trace.candidates = std::move(candidates);
+    search_theater_actions(board, defs, battle.round, country, visible, belief, sector_data, reserve_pool, by_id,
+                           reach_cache, config, std::min(canonical_count, trace.candidates.size()), trace, land_comp);
+    if (!trace.chosen()) {
+        trace.fell_back_to_local = true;
+        trace.fallback_reason = "no_feasible_joint_candidate";
+    }
+    return trace;
+}
+
 void commit_theater_joint_candidate(CombatSnapshot& board, const CombatDefinitions& defs,
                                     const BattleRulesContext& battle, int country,
                                     const JointDecisionTrace& trace,
