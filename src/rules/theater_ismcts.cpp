@@ -635,26 +635,20 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
     };
 
     // -------------------------------------------------------------------------
-    // Stage 1: Comparable screening of ALL N feasible roots on common det_0.
+    // Stage 1: Cheap comparable Ply-1 screening of ALL N feasible roots on common det_0
+    // (1 node per root; cached and reused in Stage 2 so zero work is discarded and
+    // sufficient budget remains for multi-draw Ply-4 finalist adjudication).
     // -------------------------------------------------------------------------
     const int s1_before = trace.nodes_evaluated;
-    int screen_ply = 1;
-    int screen_rc = 0;
-    if (budget >= N * 3 + 24) {
-        screen_ply = 2;
-        screen_rc = std::min(2, config.max_adversary_responses);
-    } else if (budget >= N * 2 + 8) {
-        screen_ply = 2;
-        screen_rc = std::min(1, config.max_adversary_responses);
-    }
+    const int screen_ply = 1;
+    const int screen_rc = 0;
     const auto &det0 = get_det(0);
-    bool all_s1_ply2_complete = (screen_ply == 2);
+    bool all_s1_ply2_complete = false;
     for (int i : ordered) {
         auto &c = candidates[static_cast<std::size_t>(i)];
         auto &tk = track[static_cast<std::size_t>(i)];
         c.doctrine_tag = opening_doctrine_name(nation.opening_doctrine);
         if (trace.nodes_evaluated >= budget) {
-            all_s1_ply2_complete = false;
             continue;
         }
         int cursor = trace.nodes_evaluated + 1; // +1 for Ply-1 on det_0
@@ -664,39 +658,12 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
         tk.s1_base = base;
         tk.s1_val = base;
         c.base_score = base;
+        c.counteraction_kind = "ply1_screened";
         auto &ce = tk.cache[0];
         ce.has_ply1 = true;
         ce.after = std::move(after);
         ce.base = base;
 
-        if (screen_ply >= 2 && screen_rc > 0) {
-            auto rx_cfg = config;
-            rx_cfg.max_node_budget = budget;
-            rx_cfg.max_adversary_responses = screen_rc;
-            bool trunc = false;
-            auto rxs = cursor < budget ? enumerate_and_simulate_opponent_reactions(
-                                             board, defs, country, routes, ce.after, base, nation, rx_cfg, cursor, &trunc)
-                                       : (trunc = true, std::vector<SimulatedReaction>{});
-            tk.s1_replies = static_cast<int>(rxs.size());
-            tk.total_replies += tk.s1_replies;
-            if (!trunc) {
-                tk.s1_ply2_ok = true;
-                if (const auto *wrx = pick_worst_rx(rxs)) {
-                    tk.s1_val = std::min(base, wrx->post_reaction_eval);
-                    CounteractionOutcome hold{"hold_line", wrx->world, wrx->post_reaction_eval};
-                    if (tk.s1_val < tk.worst_binding_val) {
-                        tk.worst_binding_val = tk.s1_val;
-                        update_candidate_binding_snapshot(c, base, *wrx, hold, 0, tk.best_actor);
-                    }
-                } else {
-                    c.counteraction_kind = "uncontested";
-                }
-            } else {
-                all_s1_ply2_complete = false;
-            }
-        } else {
-            c.counteraction_kind = "ply1_screened";
-        }
         const int spent = std::max(1, cursor - trace.nodes_evaluated);
         trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
         c.nodes_evaluated += spent;
@@ -704,7 +671,7 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
     }
     trace.screen_nodes_spent = trace.nodes_evaluated - s1_before;
 
-    const int effective_s1_ply = all_s1_ply2_complete ? 2 : 1;
+    const int effective_s1_ply = all_s1_ply2_complete ? 2 : screen_ply;
     const int effective_s1_rc = all_s1_ply2_complete ? screen_rc : 0;
     trace.max_search_depth = std::max(trace.max_search_depth, effective_s1_ply);
 
@@ -731,16 +698,18 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
     });
 
     // Sequential Halving #1: eliminate clearly inferior roots, keeping close contenders symmetrically.
-    int k1 = std::min(static_cast<int>(s1_pool.size()), std::clamp((static_cast<int>(s1_pool.size()) + 1) / 2, 2, 4));
-    if (k1 < static_cast<int>(s1_pool.size()) && k1 < 5 &&
+    int k1 = (budget >= N * 20)
+                 ? static_cast<int>(s1_pool.size())
+                 : std::min(static_cast<int>(s1_pool.size()), std::clamp((static_cast<int>(s1_pool.size()) + 1) / 2, 3, 5));
+    if (k1 < static_cast<int>(s1_pool.size()) && k1 < 6 &&
         (s1_scores[static_cast<std::size_t>(s1_pool[static_cast<std::size_t>(k1 - 1)])] -
          s1_scores[static_cast<std::size_t>(s1_pool[static_cast<std::size_t>(k1)])]) <= 25 &&
-        (budget - trace.nodes_evaluated) >= (k1 + 1) * 10) {
+        (budget - trace.nodes_evaluated) >= (k1 + 1) * 11) {
         ++k1;
     }
     const int rem_after_s1 = budget - trace.nodes_evaluated;
-    if (rem_after_s1 < k1 * 5) {
-        k1 = std::min(k1, rem_after_s1 / 5);
+    if (rem_after_s1 < k1 * 6) {
+        k1 = std::min(k1, rem_after_s1 / 6);
     }
     std::vector<int> s2_pool;
     if (k1 >= 2) {
@@ -854,7 +823,9 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
     if (!s2_pool.empty()) {
         if (run_ply3_draw_for_pool(s2_pool, 0)) {
             stage2_draws = 1;
-            if ((budget - trace.nodes_evaluated) >= static_cast<int>(s2_pool.size()) * 7 + 14) {
+            // Only spend a second Stage-2 Ply-3 draw when ample budget remains to ALSO
+            // complete >= 2 full Ply-4 draws in Stage 3 (e.g., high-budget references).
+            if ((budget - trace.nodes_evaluated) >= static_cast<int>(s2_pool.size()) * 10 + 40) {
                 if (run_ply3_draw_for_pool(s2_pool, 1)) {
                     stage2_draws = 2;
                 }
@@ -888,9 +859,12 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
             return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];
         });
         int k2 = std::min<int>(2, static_cast<int>(s2_pool.size()));
+        // Widen to 3 finalists ONLY if #3 is close (<= 20 pts) AND remaining budget can still
+        // afford >= 2 complete shared Ply-4 draws (det_0 upgrade + fresh det_1) for all 3 finalists,
+        // avoiding a collapse to single-draw variance (risk_support = 1).
         if (s2_pool.size() >= 3 &&
             (s2_scores[static_cast<std::size_t>(s2_pool[1])] - s2_scores[static_cast<std::size_t>(s2_pool[2])]) <= 20 &&
-            (budget - trace.nodes_evaluated) >= 3 * std::max(5, stage2_draws * 4)) {
+            (budget - trace.nodes_evaluated) >= 3 * std::max(18, stage2_draws * 5 + 13)) {
             k2 = 3;
         }
         finalists.assign(s2_pool.begin(), s2_pool.begin() + k2);
