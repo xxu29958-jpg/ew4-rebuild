@@ -338,6 +338,9 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
     int best_tactical_score = std::numeric_limits<int>::min();
     std::optional<OepAction> best_retreat_move;
     int best_retreat_score = std::numeric_limits<int>::min();
+    const bool coord_oep_relief = definitions.ai_ablation.operator_trial.coord_oep_relief(country);
+    std::optional<OepAction> best_relief_move;
+    int best_relief_val = -1;
 
     // Check whether this unit is blocking an ally behind it (enables step-aside choreography!).
     bool has_blocked_ally_behind = false;
@@ -369,6 +372,20 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
     for (const auto& cl : cand_landings) {
         const auto& lt = st.tiles[static_cast<std::size_t>(cl.local_idx)];
         if (lt.fire > 0) continue;
+
+        if (coord_oep_relief && !cl.requires_vacant && lt.city_value >= 60 && lt.owner_side == 1 &&
+            lt.occupant_side == 0 && lt.initially_threatened_own_site &&
+            city_entry_threatened(position, definitions, cl.world_tile, vis)) {
+            const int rval = static_cast<int>(lt.city_value);
+            if (rval > best_relief_val) {
+                best_relief_val = rval;
+                OepAction ra{};
+                ra.kind = OepActionKind::move_only;
+                ra.landing_idx = cl.local_idx;
+                ra.is_city_relief = true;
+                best_relief_move = ra;
+            }
+        }
 
         // 4a. Objective / city / chokepoint swap-unblock capture move_only.
         const bool hostile_obj = (lt.city_value > 0 && lt.owner_side == 2);
@@ -572,6 +589,26 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
                 add_action({OepActionKind::move_only, cl.local_idx, -1, -1, -1, false, false, false, false, false, false, 0, false, true});
             }
         }
+        // - Non-emergency vacant own-city relief admitted without displacing or reordering ordinary options:
+        //   if already present in the portfolio, tag in-place; else append if under cap or replace final BFS filler.
+        if (best_relief_move) {
+            bool tagged = false;
+            for (int i = 0; i < act_cnt; ++i) {
+                auto& ex = act_arr[static_cast<std::size_t>(i)];
+                if (ex.kind == OepActionKind::move_only && ex.landing_idx == best_relief_move->landing_idx) {
+                    ex.is_city_relief = true;
+                    tagged = true;
+                    break;
+                }
+            }
+            if (!tagged) {
+                if (act_cnt < max_actions) {
+                    add_action(*best_relief_move);
+                } else if (act_cnt > 0 && act_arr[static_cast<std::size_t>(act_cnt - 1)].is_filler) {
+                    act_arr[static_cast<std::size_t>(act_cnt - 1)] = *best_relief_move;
+                }
+            }
+        }
     } else {
         // Paper #6 Active 4-action compact helper portfolio:
         // [0] wait, [1] best attack/move_attack, [2] best objective/tactical move, [3] retreat (or 2nd best attack).
@@ -593,6 +630,19 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
             add_action(*best_tactical_move);
         } else if (best_retreat_move) {
             add_action(*best_retreat_move);
+        }
+        // Admit non-emergency relief on Active units only by tagging an existing entry or filling a spare slot (<= 4).
+        if (best_relief_move) {
+            bool tagged = false;
+            for (int i = 0; i < act_cnt; ++i) {
+                auto& ex = act_arr[static_cast<std::size_t>(i)];
+                if (ex.kind == OepActionKind::move_only && ex.landing_idx == best_relief_move->landing_idx) {
+                    ex.is_city_relief = true;
+                    tagged = true;
+                    break;
+                }
+            }
+            if (!tagged && act_cnt < max_actions) add_action(*best_relief_move);
         }
     }
 

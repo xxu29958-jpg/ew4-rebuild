@@ -2,6 +2,7 @@
 #include "persistence/save_validation.hpp"
 #include "rules/ai_engagement.hpp"
 #include "rules/ai_front.hpp"
+#include "rules/ai_oep_tactics.hpp"
 #include "rules/ai_plan.hpp"
 #include "rules/ai_strategy.hpp"
 #include "rules/theater_diplomacy.hpp"
@@ -1448,6 +1449,152 @@ void test_coord_handoff_contract(const CombatDefinitions& orig_defs) {
     }
 }
 
+void test_coord_oep_relief_comparison(const CombatDefinitions& orig_defs) {
+    CombatDefinitions base_defs = orig_defs;
+    base_defs.construction_supply[0] = {10, 15, 20, 25, 30, 35};
+    base_defs.construction_supply[3] = {10, 15, 20};
+    base_defs.installation_penalties[0] = {15, 15, 25};
+    base_defs.installation_penalties[1] = {15, 15, 10};
+    base_defs.installation_penalties[2] = {20, 20, 30};
+    for (int fc = 37; fc <= 40; ++fc) base_defs.cards[fc] = {CardKind::fortress, 18 + (fc - 37), 0, 100, 50, 0};
+    base_defs.cards[41] = {CardKind::installation, -1, 0, 25, 10, 0};
+    base_defs.cards[42] = {CardKind::installation, -1, 1, 20, 10, 0};
+    base_defs.cards[43] = {CardKind::installation, -1, 2, 35, 15, 0};
+    base_defs.cards[44] = {CardKind::special, -1, 0, 100, 30, 0};
+    base_defs.cards[45] = {CardKind::special, -1, 1, 100, 30, 0};
+    base_defs.cards[46] = {CardKind::special, -1, 0, 50, 20, 0};
+    CombatDefinitions mode1_defs = base_defs;
+    mode1_defs.ai_ablation.operator_trial.seat = 0;
+    mode1_defs.ai_ablation.operator_trial.coord_handoff_contract = true;
+    mode1_defs.ai_ablation.operator_trial.coord_handoff_oep_relief = false;
+    CombatDefinitions mode2_defs = mode1_defs;
+    mode2_defs.ai_ablation.operator_trial.coord_handoff_oep_relief = true;
+
+    // 1. Genuine emergency preserved pre-OEP under mode 2: vacant capital with adjacent enemy still triggers relief!
+    {
+        auto s = make_multi_theater_state(true);
+        s.battle.round = 3;
+        s.position.dynamic_battlefield = true;
+        s.position.countries.at(0).resources = {0, 0, 500};
+        const int cap_tile = 11 + 1 * 24;
+        const int relief_src = 9 + 1 * 24;
+        const int foe_tile = 12 + 1 * 24;
+        place_city(s, 0, cap_tile, 4, 0, 0); // Capital (capital_id=0), VACANT!
+        place_unit(s, 0, relief_src, 0, 160, 1);
+        place_unit(s, 1, foe_tile, 0, 150, 1);
+        TheaterDirective dir{};
+        dir.sector = 1;
+        dir.mission = FrontMission::defend;
+        dir.target = cap_tile;
+        s.position.countries.at(0).theater_directives[1] = dir;
+        s.position.countries.at(0).front = {FrontMission::defend, cap_tile, 1};
+        PlatformRandom rng{777u};
+        const auto plan = plan_ai_action(s.position, mode2_defs, s.battle, 0, s.bounds, rng, AiPolicy::enhanced);
+        expect(plan.has_value() && plan->kind == AiPlanKind::move_or_wait &&
+                   plan->source == relief_src && plan->intermediate == cap_tile,
+               "mode 2 must preserve pre-OEP genuine emergency relief on a vacant capital");
+    }
+
+    // 2. Non-emergency vacant city compared in OEP (FRA-like): attack+capture beats yanking striker into minor town!
+    {
+        auto s = make_multi_theater_state(true);
+        s.battle.round = 3;
+        s.position.dynamic_battlefield = true;
+        s.position.countries.at(0).resources = {0, 0, 500};
+        // Own vacant non-capital cityL2 at (10,1); weak 12-HP enemy inside hostile cityL3 at (11,1);
+        // our stationary shooter at (12,1) (mv=0, can attack (11,1)!) and full-strength cavalry at (8,1) (can reach (10,1) or (11,1)!).
+        const int vac_city = 10 + 1 * 24;
+        const int foe_city = 11 + 1 * 24;
+        const int shooter = 12 + 1 * 24;
+        const int cav_src = 8 + 1 * 24;
+        place_city(s, 0, vac_city, 2, -1, 0);
+        place_city(s, 1, foe_city, 3, -1, 0);
+        place_unit(s, 1, foe_city, 0, 12, 1);
+        s.position.tiles[foe_city].unit->maximum_strength = 60;
+        place_unit(s, 0, shooter, 0, 160, 1);
+        s.position.tiles[shooter].unit->movement = 0; // Ready to shoot foe_city!
+        place_unit(s, 0, cav_src, 1, 180, 1); // Can reach vac_city (dist 2) or foe_city (dist 3)
+        TheaterDirective dir{};
+        dir.sector = 1;
+        dir.mission = FrontMission::advance;
+        dir.target = foe_city;
+        s.position.countries.at(0).theater_directives[1] = dir;
+        s.position.countries.at(0).front = {FrontMission::advance, foe_city, 1};
+
+        PlatformRandom r1{111u}, r2{111u};
+        const auto p1 = plan_ai_action(s.position, mode1_defs, s.battle, 0, s.bounds, r1, AiPolicy::enhanced);
+        const auto p2 = plan_ai_action(s.position, mode2_defs, s.battle, 0, s.bounds, r2, AiPolicy::enhanced);
+        expect(p1.has_value() && p1->source == cav_src && p1->intermediate == vac_city,
+               "mode 1 pre-OEP override yanks cavalry into vacant minor city");
+        expect(p2.has_value() && !(p2->source == cav_src && p2->intermediate == vac_city),
+               "mode 2 compares inside OEP and prefers killing/capturing over yanking cavalry into vacant minor city");
+    }
+
+    // 3. Non-emergency vacant city chosen by OEP when warranted (AUS-like): unkillable enemy adjacent -> OEP relieves!
+    {
+        auto s = make_multi_theater_state(true);
+        s.battle.round = 3;
+        s.position.dynamic_battlefield = true;
+        s.position.countries.at(0).resources = {0, 0, 500};
+        const int vac_city = 11 + 1 * 24;
+        const int def_src = 9 + 1 * 24;
+        const int foe_tile = 12 + 1 * 24;
+        place_city(s, 0, vac_city, 2, -1, 0); // Non-capital, non-objective, VACANT!
+        place_unit(s, 0, def_src, 0, 120, 1); // Can step into vac_city (dist 2), cannot kill foe
+        place_unit(s, 1, foe_tile, 0, 260, 1); // Strong enemy adjacent to vac_city
+        // Deep-fog enemy far away for fog-invariance check
+        place_unit(s, 1, 22 + 1 * 24, 0, 150, 2);
+        TheaterDirective dir{};
+        dir.sector = 1;
+        dir.mission = FrontMission::defend;
+        dir.target = 2 + 1 * 24; // Different defended target so vac_city is secondary non-emergency!
+        place_city(s, 0, 2 + 1 * 24, 3, -1, 0);
+        s.position.countries.at(0).theater_directives[1] = dir;
+        s.position.countries.at(0).front = {FrontMission::defend, 2 + 1 * 24, 1};
+
+        PlatformRandom r2{222u};
+        const auto p2 = plan_ai_action(s.position, mode2_defs, s.battle, 0, s.bounds, r2, AiPolicy::enhanced);
+        expect(p2.has_value() && p2->kind == AiPlanKind::move_or_wait &&
+                   p2->source == def_src && p2->intermediate == vac_city,
+               "mode 2 OEP Ply-2 comparison must select relieving vacant city threatened by unkillable enemy");
+
+        // Fog-invariance check
+        auto alt = s;
+        alt.position.tiles[22 + 1 * 24].unit->strength = 30;
+        place_unit(alt, 1, 23 + 2 * 24, 1, 180, 2);
+        PlatformRandom r2_alt{222u};
+        const auto p2_alt = plan_ai_action(alt.position, mode2_defs, alt.battle, 0, alt.bounds, r2_alt, AiPolicy::enhanced);
+        expect(p2_alt.has_value() && p2_alt->source == p2->source && p2_alt->intermediate == p2->intermediate,
+               "mode 2 OEP-compared relief must be strictly invariant to hidden fog mutations");
+    }
+
+    // 4. Strict zero-extra-eval OEP budget invariant on n_units >= 4 cluster (Ply-1 and Ply-2 evals <= baseline).
+    {
+        auto s = make_multi_theater_state(true);
+        s.battle.round = 3;
+        s.position.dynamic_battlefield = true;
+        s.position.countries.at(0).resources = {0, 0, 500};
+        const int vac_city = 11 + 1 * 24;
+        place_city(s, 0, vac_city, 2, -1, 0);
+        place_unit(s, 0, 9 + 1 * 24, 0, 120, 1);
+        place_unit(s, 0, 9 + 2 * 24, 0, 110, 1);
+        place_unit(s, 0, 10 + 2 * 24, 1, 130, 1);
+        place_unit(s, 0, 8 + 1 * 24, 0, 100, 1);
+        place_unit(s, 1, 12 + 1 * 24, 0, 240, 1);
+        place_unit(s, 1, 12 + 2 * 24, 0, 180, 1);
+        FrontOrder ord{FrontMission::defend, vac_city, 1};
+        const auto vis = compute_theater_visibility(s.position, base_defs, 0);
+        AiUnitRequest lead{9 + 1 * 24, {AiCategory::tactical_move, AiCategory::attack, AiCategory::wait}};
+        OepClusterDiagnostics d0{}, d2{};
+        (void)plan_oep_tactical_action(s.position, base_defs, s.battle, 0, s.bounds, lead, &ord, vis, nullptr, &d0);
+        (void)plan_oep_tactical_action(s.position, mode2_defs, s.battle, 0, s.bounds, lead, &ord, vis, nullptr, &d2);
+        expect(d0.ran_oep && d2.ran_oep && d2.cluster_friendly_count >= 4,
+               "Budget invariant test requires a >=4-unit OEP cluster");
+        expect(d2.total_ply1_evals <= d0.total_ply1_evals && d2.total_ply2_evals <= d0.total_ply2_evals,
+               "mode 2 must not exceed baseline OEP Ply-1 or Ply-2 evaluation counts");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1471,7 +1618,8 @@ int main() {
         test_split_reserves_preserves_primary_target_with_nonempty_reserves(defs);
         test_staged_budget_allocator_invariants(defs);
         test_coord_handoff_contract(defs);
-        std::cout << "All 18 theater joint coordination tree tests passed.\n";
+        test_coord_oep_relief_comparison(defs);
+        std::cout << "All 19 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

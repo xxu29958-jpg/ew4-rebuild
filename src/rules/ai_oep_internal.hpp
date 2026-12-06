@@ -128,6 +128,7 @@ struct OepAction {
     std::int16_t prior_score = 0;
     bool surge_entry = false;
     bool is_filler = false;
+    bool is_city_relief = false;
 };
 
 struct BlitzOption {

@@ -325,6 +325,36 @@ std::optional<AiPlan> plan_oep_tactical_action(
     // candidates, plus mid-evolution feedback at Generation 2 so Ply-2/Ply-3 actively steers search!
     sort_pop(pop_size);
 
+    const bool coord_oep_relief_on = definitions.ai_ablation.operator_trial.coord_oep_relief(country);
+    std::optional<OepGenome> budget_relief_cand;
+    auto build_relief_variant = [&](const OepGenome& base_g) -> std::optional<OepGenome> {
+        int best_ru = -1, best_ra = -1, best_rscore = -1;
+        for (int u = 0; u < n_units; ++u) {
+            const int cnt = ctx.action_counts[static_cast<std::size_t>(u)];
+            const int cur_a = std::clamp<int>(base_g.action_idx[static_cast<std::size_t>(u)], 0, std::max(0, cnt - 1));
+            const bool busy_hostile_cap =
+                ctx.actions[static_cast<std::size_t>(u)][static_cast<std::size_t>(cur_a)].is_objective_capture;
+            for (int a = 1; a < cnt; ++a) {
+                const auto& ac = ctx.actions[static_cast<std::size_t>(u)][static_cast<std::size_t>(a)];
+                if (!ac.is_city_relief || ac.landing_idx < 0) continue;
+                const int rscore =
+                    static_cast<int>(ctx.initial_state.tiles[static_cast<std::size_t>(ac.landing_idx)].city_value) * 2 +
+                    (busy_hostile_cap ? 0 : 1);
+                if (rscore > best_rscore) {
+                    best_rscore = rscore;
+                    best_ru = u;
+                    best_ra = a;
+                }
+            }
+        }
+        if (best_ru < 0) return std::nullopt;
+        OepGenome rel = base_g;
+        rel.action_idx[static_cast<std::size_t>(best_ru)] = static_cast<std::int8_t>(best_ra);
+        rel.blitz_idx[static_cast<std::size_t>(best_ru)] = 0;
+        rel.signature = compute_genome_signature(rel, n_units);
+        return rel;
+    };
+
     for (int gen = 0; gen < gens; ++gen) {
         if (!flex_disabled && gen == config.ply2_mid_gen) {
             eval_unique_elites_flex(config.ply2_mid_elite_count);
@@ -346,6 +376,16 @@ std::optional<AiPlan> plan_oep_tactical_action(
         };
 
         for (int i = elites; i < pop_size; ++i) {
+            // Under opt-in mode 2 (n_units >= 4), spend the final offspring slot of the last generation on a
+            // ceteris-paribus relief variant of pop[0] so zero extra Ply-1 evaluations are added.
+            if (coord_oep_relief_on && n_units >= 4 && gen == gens - 1 && i == pop_size - 1) {
+                if (auto rel = build_relief_variant(pop[0])) {
+                    eval_ply1(*rel);
+                    budget_relief_cand = *rel;
+                    next_pop[static_cast<std::size_t>(i)] = *rel;
+                    continue;
+                }
+            }
             const auto& pa = tournament_pick();
             const auto& pb = tournament_pick();
             OepGenome child = crossover_and_mutate(ctx, pa, pb, rng);
@@ -377,6 +417,23 @@ std::optional<AiPlan> plan_oep_tactical_action(
         const int k_el = std::clamp(config.ply2_elite_count, 1, 6);
         for (int i = 0; i < pop_size && fin_count < k_el; ++i) {
             push_finalist(pop[static_cast<std::size_t>(i)]);
+        }
+
+        // Strict zero-extra-eval finalist substitution: only replace the final slot if it has not yet
+        // consumed a Ply-2 evaluation, keeping total Ply-1 and Ply-2 evaluations <= baseline budget.
+        if (budget_relief_cand && fin_count == k_el &&
+            !finalists[static_cast<std::size_t>(k_el - 1)].has_ply2 &&
+            !finalists[static_cast<std::size_t>(k_el - 1)].has_ply3) {
+            bool dup = false;
+            for (int i = 0; i < fin_count; ++i) {
+                if (finalists[static_cast<std::size_t>(i)].signature == budget_relief_cand->signature) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) {
+                finalists[static_cast<std::size_t>(k_el - 1)] = *budget_relief_cand;
+            }
         }
 
         // For small/tactical clusters (<= 3 units), also guarantee preservation/hold/siege-hold get a

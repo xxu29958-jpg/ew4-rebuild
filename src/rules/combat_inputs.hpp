@@ -112,6 +112,7 @@ struct OperatorTrial {
     bool surge_expand_targets = false;
     bool staged_budget_alloc = false;
     bool coord_handoff_contract = false;
+    bool coord_handoff_oep_relief = false;
     unsigned effective(int country) const noexcept { return country == seat ? mask : 0; }
     bool wavefront(int country) const noexcept { return (effective(country) & 2U) != 0; }
     bool surge(int country) const noexcept { return (effective(country) & 1U) != 0; }
@@ -119,6 +120,12 @@ struct OperatorTrial {
     bool surge_expand(int country) const noexcept { return surge(country) && surge_expand_targets; }
     bool staged_alloc(int country) const noexcept { return country == seat && staged_budget_alloc; }
     bool coord_handoff(int country) const noexcept { return country == seat && coord_handoff_contract; }
+    bool coord_pre_oep_non_emerg_relief(int country) const noexcept {
+        return coord_handoff(country) && !coord_handoff_oep_relief;
+    }
+    bool coord_oep_relief(int country) const noexcept {
+        return coord_handoff(country) && coord_handoff_oep_relief;
+    }
 };
 
 struct AiResearchAblation {

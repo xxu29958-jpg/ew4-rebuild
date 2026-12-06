@@ -6,6 +6,8 @@ namespace ew4::rules {
 int garrison_income(const CombatTileSnapshot& tile, const CombatUnitSnapshot& unit,
                     const CombatCountrySnapshot& country, const CombatDefinitions& definitions);
 int objective_value(const CombatTileSnapshot& tile);
+bool city_entry_threatened(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile,
+                           std::span<const std::uint8_t> visible = {});
 int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile,
                          bool world_front, std::span<const std::uint8_t> visible = {});
 // Named by tile so that a casualty or a move immediately changes the available relief.

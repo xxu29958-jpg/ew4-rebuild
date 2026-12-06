@@ -213,6 +213,9 @@ OepGenome make_doctrinal_genome(const ClusterContext& ctx, int doctrine_seed, Sp
         }
     }
 
+    const bool coord_oep_relief =
+        ctx.defs != nullptr && ctx.defs->ai_ablation.operator_trial.coord_oep_relief(ctx.country);
+    std::array<bool, kMaxClusterTiles> relief_claimed{};
     for (int u = 0; u < n; ++u) {
         const auto& su = ctx.initial_state.friendlies[static_cast<std::size_t>(u)];
         const int cnt = ctx.action_counts[static_cast<std::size_t>(u)];
@@ -227,15 +230,30 @@ OepGenome make_doctrinal_genome(const ClusterContext& ctx, int doctrine_seed, Sp
                 }
             }
         } else if (doctrine_seed == 3) {
-            // Look for swap/unblock or screened standoff or hold!
-            int best_s = 0;
-            for (int a = 1; a < cnt; ++a) {
-                const auto& ac = ctx.actions[static_cast<std::size_t>(u)][static_cast<std::size_t>(a)];
-                int s = ac.prior_score;
-                if (ac.requires_vacant_landing) s += 45;
-                if (ac.is_standoff_screen) s += 35;
-                if (su.category == ArmyCategory::artillery && ac.is_retreat) s += 40;
-                if (s > best_s) { best_s = s; pick = a; }
+            bool picked_relief = false;
+            if (coord_oep_relief && n <= 3) {
+                for (int a = 1; a < cnt; ++a) {
+                    const auto& ac = ctx.actions[static_cast<std::size_t>(u)][static_cast<std::size_t>(a)];
+                    if (ac.is_city_relief && ac.landing_idx >= 0 &&
+                        !relief_claimed[static_cast<std::size_t>(ac.landing_idx)]) {
+                        pick = a;
+                        relief_claimed[static_cast<std::size_t>(ac.landing_idx)] = true;
+                        picked_relief = true;
+                        break;
+                    }
+                }
+            }
+            if (!picked_relief) {
+                // Look for swap/unblock or screened standoff or hold!
+                int best_s = 0;
+                for (int a = 1; a < cnt; ++a) {
+                    const auto& ac = ctx.actions[static_cast<std::size_t>(u)][static_cast<std::size_t>(a)];
+                    int s = ac.prior_score;
+                    if (ac.requires_vacant_landing) s += 45;
+                    if (ac.is_standoff_screen) s += 35;
+                    if (su.category == ArmyCategory::artillery && ac.is_retreat) s += 40;
+                    if (s > best_s) { best_s = s; pick = a; }
+                }
             }
         } else if ((doctrine_seed == 1 || doctrine_seed == 2) && u == dedicated_occupier) {
             for (int a = 1; a < cnt; ++a) {

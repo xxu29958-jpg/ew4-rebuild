@@ -56,6 +56,11 @@ bool enemy_can_enter(const CombatSnapshot& position, const CombatDefinitions& de
 }
 } // namespace
 
+bool city_entry_threatened(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile,
+                           std::span<const std::uint8_t> visible) {
+    return enemy_can_enter(position, definitions, tile, visible);
+}
+
 int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile,
                          bool world_front, std::span<const std::uint8_t> visible) {
     const auto& site = position.tiles.at(tile);
@@ -175,10 +180,11 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
                    holder->movement <= 0 || holder->morale == -3 || holder->behavior < 0 || holder->behavior > 3 ||
                    holder->behavior_round > 0 ||
                    definitions.armies.at(holder->definition_index).category == ArmyCategory::fort)) return {};
-    const bool coord_handoff = definitions.ai_ablation.operator_trial.coord_handoff(country);
+    const bool coord_pre_oep_relief =
+        definitions.ai_ablation.operator_trial.coord_pre_oep_non_emerg_relief(country);
     const bool non_farm_land = stronghold.terrain_id != 1 && stronghold.construction->type != 4;
     const bool threatened =
-        (assigned_reserve || (coord_handoff && non_farm_land))
+        (assigned_reserve || (coord_pre_oep_relief && non_farm_land))
             ? enemy_can_enter(position,definitions,city,vis)
             : threatened_objective(position,definitions,city,true,vis) > 0;
     if (!threatened) return {};

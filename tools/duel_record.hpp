@@ -156,17 +156,18 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
             has_rows = true;
         } else if (key == "seat-v35-coord-handoff") {
             const auto colon = rhs.find(':');
-            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-coord-handoff=<seat>:<0|1>");
+            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-coord-handoff=<seat>:<0|1|2>");
             const int seat = parse_int(rhs.substr(0, colon), 0, 255);
-            const int enabled = parse_int(rhs.substr(colon + 1), 0, 1);
+            const int mode = parse_int(rhs.substr(colon + 1), 0, 2);
             auto& op = defs.ai_ablation.operator_trial;
             if ((op.seat >= 0 && op.seat != seat) ||
                 (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat)) {
                 throw std::invalid_argument("Conflicting seat for seat-v35-coord-handoff");
             }
             op.seat = seat;
-            op.coord_handoff_contract = (enabled != 0);
-            rows << "ai_ablation.seat_v35_coord_handoff\t" << seat << "\t0\t0\t" << enabled << '\n';
+            op.coord_handoff_contract = (mode != 0);
+            op.coord_handoff_oep_relief = (mode == 2);
+            rows << "ai_ablation.seat_v35_coord_handoff\t" << seat << "\t0\t0\t" << mode << '\n';
             has_rows = true;
         } else if (key == "seat-style-weights") {
             const auto colon = rhs.find(':');
