@@ -1604,7 +1604,10 @@ void test_psec_scsa_tactical_handoff(const CombatDefinitions& base_defs_in) {
     base_defs.construction_supply[0] = {10, 15, 20, 25, 30, 35};
     CombatDefinitions scsa_defs = base_defs;
     scsa_defs.ai_ablation.operator_trial.seat = 0;
-    scsa_defs.ai_ablation.operator_trial.coord_handoff_psec_scsa = true;
+    scsa_defs.ai_ablation.operator_trial.coord_handoff_psec_scsa_mode = 1;
+    CombatDefinitions guarded_defs = base_defs;
+    guarded_defs.ai_ablation.operator_trial.seat = 0;
+    guarded_defs.ai_ablation.operator_trial.coord_handoff_psec_scsa_mode = 2;
 
     struct AdvisorOrderObserver final : public DecisionObserver {
         std::optional<FrontOrder> last_order{};
@@ -1713,9 +1716,77 @@ void test_psec_scsa_tactical_handoff(const CombatDefinitions& base_defs_in) {
         decision_observer = nullptr;
         expect(pf == p1 && obs_f.last_order == obs1.last_order,
                "Opt-in SCSA tactical handoff must be strictly invariant to hidden fog mutations");
+
+        // 1b. Guarded dual mode (mode 2): reserve already committed to threatened primary defense (`issued_round < round`,
+        // unengaged `ai_nearby_threat == 0`) stays on `defend@east_city`, while engaged west unit (`west_unit`, dist=4)
+        // STILL receives valid secondary `advance@west_foe` (no blanket disable) and remains strictly fog-invariant.
+        {
+            auto s_guard = s;
+            const int rear_reserve = 7 + 1 * 24; // dist 7 from west_foe (unengaged), dist 4 from west_city (in west sf)
+            place_unit(s_guard, 0, rear_reserve, 0, 140, 0);
+            s_guard.position.countries.at(0).front.issued_round = 2; // Committed prior to round 3.
+
+            // First check engaged west_unit (acts first): STILL gets secondary advance@west_foe under guarded mode,
+            // and OEP must NOT hijack unengaged rear_reserve under that secondary offense order.
+            AdvisorOrderObserver obs_gw{};
+            decision_observer = &obs_gw;
+            PlatformRandom rgw{42u};
+            const auto pgw = plan_ai_action(s_guard.position, guarded_defs, s_guard.battle, 0, s_guard.bounds, rgw, AiPolicy::enhanced);
+            decision_observer = nullptr;
+            expect(pgw.has_value() && pgw->source != rear_reserve &&
+                       obs_gw.last_order.has_value() && obs_gw.last_order->target == west_foe,
+                   "Guarded dual mode must NOT blanket-disable engaged secondary-front actions or let OEP hijack protected reserves");
+
+            // Now spend west_unit and east_unit so rear_reserve acts next: unguarded reassigns rear_reserve to west_foe,
+            // guarded keeps rear_reserve on threatened primary defense (east_city)!
+            auto s_res = s_guard;
+            s_res.position.tiles[west_unit].unit->movement = 0;
+            s_res.position.tiles[west_unit].unit->attack_blocked = true;
+            s_res.position.tiles[east_unit].unit->movement = 0;
+            s_res.position.tiles[east_unit].unit->attack_blocked = true;
+
+            AdvisorOrderObserver obs_ru{}, obs_rg{}, obs_rf{};
+            decision_observer = &obs_ru;
+            PlatformRandom rru{42u};
+            const auto pru = plan_ai_action(s_res.position, scsa_defs, s_res.battle, 0, s_res.bounds, rru, AiPolicy::enhanced);
+            decision_observer = &obs_rg;
+            PlatformRandom rrg{42u};
+            const auto prg = plan_ai_action(s_res.position, guarded_defs, s_res.battle, 0, s_res.bounds, rrg, AiPolicy::enhanced);
+            decision_observer = nullptr;
+            expect(pru.has_value() && pru->source == rear_reserve &&
+                       obs_ru.last_order.has_value() && obs_ru.last_order->target == west_foe,
+                   "Unguarded dual mode reassigns unengaged west-side reserve to secondary offense");
+            expect(prg.has_value() && prg->source == rear_reserve &&
+                       obs_rg.last_order.has_value() && obs_rg.last_order->target == east_city &&
+                       obs_rg.last_order->mission == FrontMission::defend,
+                   "Guarded dual mode must keep unengaged reserve committed to threatened primary defense");
+
+            // Verify explicit FrontOrder::reserve_unit stays protected even when issued_round == battle.round.
+            auto s_exp = s_res;
+            s_exp.position.countries.at(0).front.issued_round = s_exp.battle.round;
+            s_exp.position.countries.at(0).front.reserve_unit = s_exp.position.tiles[rear_reserve].unit->identity;
+            AdvisorOrderObserver obs_exp{};
+            decision_observer = &obs_exp;
+            PlatformRandom rexp{42u};
+            const auto pexp = plan_ai_action(s_exp.position, guarded_defs, s_exp.battle, 0, s_exp.bounds, rexp, AiPolicy::enhanced);
+            decision_observer = nullptr;
+            expect(pexp.has_value() && obs_exp.last_order.has_value() && obs_exp.last_order->target == east_city,
+                   "Guarded dual mode must protect explicit FrontOrder::reserve_unit even on same-turn defense");
+
+            // Verify strict dark-fog invariance under guarded dual mode.
+            auto s_rfog = s_res;
+            s_rfog.position.tiles[11 + 3 * 24].unit->strength = 35;
+            place_unit(s_rfog, 1, 13 + 3 * 24, 1, 175, 0);
+            decision_observer = &obs_rf;
+            PlatformRandom rrf{42u};
+            const auto prf = plan_ai_action(s_rfog.position, guarded_defs, s_rfog.battle, 0, s_rfog.bounds, rrf, AiPolicy::enhanced);
+            decision_observer = nullptr;
+            expect(prf == prg && obs_rf.last_order == obs_rg.last_order,
+                   "Guarded dual mode must be strictly invariant to hidden fog mutations");
+        }
     }
 
-    // 2. Single-front compact player_sector (subfront_count == 1): opt-in is bit-for-bit identical to default.
+    // 2. Single-front compact player_sector (subfront_count == 1): both opt-in modes stay bit-for-bit identical to default.
     {
         auto s = make_multi_theater_state(false);
         s.battle.round = 3;
@@ -1734,16 +1805,19 @@ void test_psec_scsa_tactical_handoff(const CombatDefinitions& base_defs_in) {
         place_unit(s, 1, 12 + 1 * 24, 0, 180, 0);
         s.position.countries.at(0).front = plan_player_sector_front(s.position, base_defs, s.battle, 0);
 
-        AdvisorOrderObserver o0{}, o1{};
+        AdvisorOrderObserver o0{}, o1{}, o2{};
         decision_observer = &o0;
         PlatformRandom r0{99u};
         const auto p0 = plan_ai_action(s.position, base_defs, s.battle, 0, s.bounds, r0, AiPolicy::enhanced);
         decision_observer = &o1;
         PlatformRandom r1{99u};
         const auto p1 = plan_ai_action(s.position, scsa_defs, s.battle, 0, s.bounds, r1, AiPolicy::enhanced);
+        decision_observer = &o2;
+        PlatformRandom r2{99u};
+        const auto p2 = plan_ai_action(s.position, guarded_defs, s.battle, 0, s.bounds, r2, AiPolicy::enhanced);
         decision_observer = nullptr;
-        expect(p0 == p1 && o0.last_order == o1.last_order,
-               "Compact one-front player_sector must stay bit-for-bit identical under opt-in SCSA handoff");
+        expect(p0 == p1 && o0.last_order == o1.last_order && p0 == p2 && o0.last_order == o2.last_order,
+               "Compact one-front player_sector must stay bit-for-bit identical under both opt-in SCSA handoff modes");
     }
 }
 

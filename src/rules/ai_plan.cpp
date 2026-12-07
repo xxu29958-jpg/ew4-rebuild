@@ -46,8 +46,10 @@ struct PerTurnVisibilityBeliefCache {
     bool has_psec_scsa = false;
     std::uint64_t psec_scsa_key = 0;
     bool psec_scsa_active = false;
+    int psec_scsa_primary_index = 0;
     std::array<FrontOrder, 2> psec_scsa_orders{};
     std::array<int, 2> psec_scsa_land_comps{-1, -1};
+    std::array<bool, 2> psec_scsa_threatened{false, false};
     std::array<std::vector<std::uint64_t>, 2> psec_scsa_unit_ids{};
 };
 
@@ -69,8 +71,10 @@ std::uint64_t compute_static_geo_key(const CombatSnapshot& position) {
 
 struct PsecScsaPlan {
     bool active = false;
+    int primary_index = 0;
     std::array<FrontOrder, 2> orders{};
     std::array<int, 2> land_comps{-1, -1};
+    std::array<bool, 2> subfront_threatened{false, false};
     std::array<std::vector<std::uint64_t>, 2> unit_ids{};
 };
 
@@ -124,6 +128,7 @@ PsecScsaPlan build_psec_scsa_plan(const CombatSnapshot& position, const CombatDe
         if (fo.target < 0 || fo.target >= position.grid.tile_count()) return out;
         sf_ord[ks] = fo;
         out.land_comps[ks] = sf.land_component;
+        out.subfront_threatened[ks] = sf.city_threatened;
         out.unit_ids[ks].reserve(psec_data->subfront_own_unit_ids[ks].size());
         for (const auto& [uid, hp] : psec_data->subfront_own_unit_ids[ks]) {
             (void)hp;
@@ -133,8 +138,9 @@ PsecScsaPlan build_psec_scsa_plan(const CombatSnapshot& position, const CombatDe
     if (sf_ord[0].target == sf_ord[1].target) return out;
 
     // Preserve the existing primary local-advisor order on its own subfront while reusing the second SCSA subfront.
+    int k_psec = std::clamp(psec_data->summary.primary_subfront, 0, 1);
     if (psec_order.target >= 0 && psec_order.target < position.grid.tile_count()) {
-        int k_psec = -1;
+        k_psec = -1;
         if (out.land_comps[0] >= 0 && out.land_comps[1] >= 0 && out.land_comps[0] != out.land_comps[1] &&
             position.tiles[static_cast<std::size_t>(psec_order.target)].terrain_id != 1) {
             const int tc = land_comp[static_cast<std::size_t>(psec_order.target)];
@@ -152,28 +158,78 @@ PsecScsaPlan build_psec_scsa_plan(const CombatSnapshot& position, const CombatDe
     }
 
     out.active = true;
+    out.primary_index = k_psec;
     out.orders = sf_ord;
     return out;
 }
 
 std::optional<FrontOrder> select_psec_scsa_order_for_unit(const CombatSnapshot& position,
+                                                          const CombatDefinitions& definitions,
+                                                          const BattleRulesContext& battle,
+                                                          AiSearchBounds bounds,
+                                                          std::span<const std::uint8_t> vis,
+                                                          const FrontOrder& psec_order,
                                                           const PsecScsaPlan& plan,
-                                                          int unit_source) {
+                                                          int unit_source,
+                                                          bool guarded) {
     if (!plan.active || unit_source < 0 || unit_source >= position.grid.tile_count()) return std::nullopt;
     const auto& cell = position.tiles[static_cast<std::size_t>(unit_source)];
     if (!cell.unit) return std::nullopt;
     const std::uint64_t uid = cell.unit->identity;
+    int chosen_k = -1;
     if (uid != 0) {
         for (int k = 0; k < 2; ++k) {
             const auto& ids = plan.unit_ids[static_cast<std::size_t>(k)];
             if (std::find(ids.begin(), ids.end(), uid) != ids.end()) {
-                return plan.orders[static_cast<std::size_t>(k)];
+                chosen_k = k;
+                break;
             }
         }
     }
-    const int d0 = position.grid.distance(unit_source, plan.orders[0].target);
-    const int d1 = position.grid.distance(unit_source, plan.orders[1].target);
-    return plan.orders[d0 <= d1 ? 0 : 1];
+    if (chosen_k < 0) {
+        const int d0 = position.grid.distance(unit_source, plan.orders[0].target);
+        const int d1 = position.grid.distance(unit_source, plan.orders[1].target);
+        chosen_k = (d0 <= d1) ? 0 : 1;
+    }
+
+    // Opt-in reserve-guarded dual handoff (mode 2): a reserve already committed to a threatened primary
+    // defense cannot be reassigned by an unthreatened secondary offense during that turn, while locally
+    // engaged units on the secondary front and defensive secondary subfronts remain unaffected.
+    if (guarded && chosen_k != plan.primary_index &&
+        psec_order.mission == FrontMission::defend &&
+        psec_order.target >= 0 && psec_order.target < position.grid.tile_count()) {
+        const auto sec_k = static_cast<std::size_t>(chosen_k);
+        const auto pri_k = static_cast<std::size_t>(plan.primary_index);
+        const bool secondary_offense =
+            plan.orders[sec_k].mission == FrontMission::advance && !plan.subfront_threatened[sec_k];
+        if (secondary_offense) {
+            const bool primary_threatened =
+                plan.subfront_threatened[pri_k] ||
+                ai_nearby_threat(position, definitions, psec_order.target, bounds, vis) > 0;
+            if (primary_threatened) {
+                const bool explicit_reserve =
+                    (uid != 0 && psec_order.reserve_unit == uid) ||
+                    unit_source == psec_order.target;
+                const bool prior_primary_commitment =
+                    psec_order.issued_round > 0 && psec_order.issued_round < battle.round;
+                const bool target_is_sea =
+                    position.tiles[static_cast<std::size_t>(psec_order.target)].terrain_id == 1;
+                const auto cat = definitions.armies.at(cell.unit->definition_index).category;
+                const bool domain_compatible =
+                    cat != ArmyCategory::fort &&
+                    (target_is_sea ? (cat == ArmyCategory::navy || cell.unit->transported)
+                                   : (cat != ArmyCategory::navy));
+                const bool unengaged_reserve =
+                    domain_compatible &&
+                    ai_nearby_threat(position, definitions, unit_source, bounds, vis) == 0;
+                if (explicit_reserve || (prior_primary_commitment && unengaged_reserve)) {
+                    return psec_order;
+                }
+            }
+        }
+    }
+
+    return plan.orders[static_cast<std::size_t>(chosen_k)];
 }
 
 thread_local PerTurnVisibilityBeliefCache tls_ai_plan_cache;
@@ -768,6 +824,8 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
             return {};
         }
         FrontOrder resolved_advisor_order = psec_order;
+        std::optional<PsecScsaPlan> active_psec_scsa;
+        const bool scsa_guarded = definitions.ai_ablation.operator_trial.coord_psec_scsa_guarded(country);
         if (definitions.ai_ablation.operator_trial.coord_psec_scsa(country) &&
             position.city_industry && enhanced && psec_order.target >= 0 && !battle.command_centers.empty()) {
             if (const auto* belief_ptr = get_belief()) {
@@ -781,6 +839,8 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                     mix_cache_hash(skey, static_cast<std::uint64_t>(position.player_sector + 10));
                     mix_cache_hash(skey, static_cast<std::uint64_t>(static_cast<int>(psec_order.mission)));
                     mix_cache_hash(skey, static_cast<std::uint64_t>(static_cast<std::uint32_t>(psec_order.target)));
+                    mix_cache_hash(skey, static_cast<std::uint64_t>(psec_order.issued_round));
+                    mix_cache_hash(skey, psec_order.reserve_unit);
                     mix_cache_hash(skey, belief_ptr->info_set_hash);
                     mix_cache_hash(skey, (definitions.ai_ablation.scsa_subfronts_disabled(country) ? 1ULL : 0ULL) |
                                              (definitions.ai_ablation.legacy_eval(country) ? 2ULL : 0ULL));
@@ -808,21 +868,28 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                         tls_cache.has_psec_scsa = true;
                         tls_cache.psec_scsa_key = skey;
                         tls_cache.psec_scsa_active = built.active;
+                        tls_cache.psec_scsa_primary_index = built.primary_index;
                         tls_cache.psec_scsa_orders = built.orders;
                         tls_cache.psec_scsa_land_comps = built.land_comps;
+                        tls_cache.psec_scsa_threatened = built.subfront_threatened;
                         tls_cache.psec_scsa_unit_ids = built.unit_ids;
                     }
-                    PsecScsaPlan cached{tls_cache.psec_scsa_active, tls_cache.psec_scsa_orders,
-                                        tls_cache.psec_scsa_land_comps, tls_cache.psec_scsa_unit_ids};
-                    if (const auto sub_ord = select_psec_scsa_order_for_unit(position, cached, unit->source)) {
+                    active_psec_scsa = PsecScsaPlan{tls_cache.psec_scsa_active, tls_cache.psec_scsa_primary_index,
+                                                    tls_cache.psec_scsa_orders, tls_cache.psec_scsa_land_comps,
+                                                    tls_cache.psec_scsa_threatened, tls_cache.psec_scsa_unit_ids};
+                    if (const auto sub_ord = select_psec_scsa_order_for_unit(
+                            position, definitions, battle, bounds, vis, psec_order, *active_psec_scsa, unit->source,
+                            scsa_guarded)) {
                         resolved_advisor_order = *sub_ord;
                     }
                 } else {
                     const auto land_comp = compute_dry_land_components(position);
                     const auto sea_topo = compute_sea_topology(position);
-                    const auto built = build_psec_scsa_plan(position, definitions, battle, country, vis_vec,
+                    active_psec_scsa = build_psec_scsa_plan(position, definitions, battle, country, vis_vec,
                                                             *belief_ptr, psec_order, land_comp, sea_topo);
-                    if (const auto sub_ord = select_psec_scsa_order_for_unit(position, built, unit->source)) {
+                    if (const auto sub_ord = select_psec_scsa_order_for_unit(
+                            position, definitions, battle, bounds, vis, psec_order, *active_psec_scsa, unit->source,
+                            scsa_guarded)) {
                         resolved_advisor_order = *sub_ord;
                     }
                 }
@@ -836,7 +903,17 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         if (oep_enabled) {
             if (auto oep = plan_oep_tactical_action(position, definitions, battle, country, bounds,
                                                     *unit, advisor_order, vis, get_belief())) {
-                if (commands_unit(position, country, oep->source)) {
+                bool oep_reserve_conflict = false;
+                if (scsa_guarded && active_psec_scsa &&
+                    resolved_advisor_order.target != psec_order.target &&
+                    oep->source != unit->source) {
+                    if (const auto oep_ord = select_psec_scsa_order_for_unit(
+                            position, definitions, battle, bounds, vis, psec_order, *active_psec_scsa,
+                            oep->source, /*guarded=*/true)) {
+                        oep_reserve_conflict = (oep_ord->target != resolved_advisor_order.target);
+                    }
+                }
+                if (!oep_reserve_conflict && commands_unit(position, country, oep->source)) {
                     if (obs) obs->planner_owner = "oep_tactics";
                     return oep;
                 }
