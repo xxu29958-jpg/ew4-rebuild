@@ -31,11 +31,11 @@ bool populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDef
                                     const std::vector<EnemyUnitEntity>& sec_enemies,
                                     const std::vector<ScoredTargetEntity>& sec_targets,
                                     const std::vector<ScsaAlliedUnit>& sec_allies, ReachabilityCache& routes,
-                                    SectorData& sec) {
+                                    SectorData& sec, bool split_player_sector) {
     const ScsaSectorInput in{
         sec.summary.sector,
         sec.summary.intel_confidence,
-        sec.summary.player_owned,
+        sec.summary.player_owned && !split_player_sector,
         sec.has_interrupted_link,
         sec.interrupted_link_tile,
         sec.national_shortage,

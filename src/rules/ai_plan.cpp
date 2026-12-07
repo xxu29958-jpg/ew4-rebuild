@@ -8,6 +8,7 @@
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_oep_tactics.hpp"
 #include "rules/theater_belief.hpp"
+#include "rules/theater_joint_internal.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/ai_engagement.hpp"
 #include "rules/card_action.hpp"
@@ -36,7 +37,144 @@ struct PerTurnVisibilityBeliefCache {
     int belief_country = -1;
     int belief_round = -1;
     TheaterBeliefState belief;
+
+    bool has_psec_geo = false;
+    std::uint64_t psec_geo_key = 0;
+    std::vector<int> psec_land_comp{};
+    SeaTopology psec_sea_topo{};
+
+    bool has_psec_scsa = false;
+    std::uint64_t psec_scsa_key = 0;
+    bool psec_scsa_active = false;
+    std::array<FrontOrder, 2> psec_scsa_orders{};
+    std::array<int, 2> psec_scsa_land_comps{-1, -1};
+    std::array<std::vector<std::uint64_t>, 2> psec_scsa_unit_ids{};
 };
+
+std::uint64_t compute_static_geo_key(const CombatSnapshot& position) {
+    std::uint64_t h = UINT64_C(0x94d049bb133111eb);
+    mix_cache_hash(h, static_cast<std::uint64_t>(position.grid.width));
+    mix_cache_hash(h, static_cast<std::uint64_t>(position.grid.height));
+    mix_cache_hash(h, position.grid.wrap_east_west ? 1ULL : 0ULL);
+    mix_cache_hash(h, static_cast<std::uint64_t>(position.tiles.size()));
+    for (const auto& cell : position.tiles) {
+        const std::uint64_t tag =
+            (cell.active ? 1ULL : 0ULL) |
+            (static_cast<std::uint64_t>(static_cast<std::uint8_t>(cell.terrain_id)) << 1) |
+            (static_cast<std::uint64_t>(cell.sea_blocked_edges) << 9);
+        h = (h ^ tag) * UINT64_C(0x100000001b3);
+    }
+    return h;
+}
+
+struct PsecScsaPlan {
+    bool active = false;
+    std::array<FrontOrder, 2> orders{};
+    std::array<int, 2> land_comps{-1, -1};
+    std::array<std::vector<std::uint64_t>, 2> unit_ids{};
+};
+
+PsecScsaPlan build_psec_scsa_plan(const CombatSnapshot& position, const CombatDefinitions& definitions,
+                                  const BattleRulesContext& battle, int country,
+                                  const std::vector<std::uint8_t>& visible, const TheaterBeliefState& belief,
+                                  const FrontOrder& psec_order,
+                                  const std::vector<int>& land_comp,
+                                  const SeaTopology& sea_topo) {
+    PsecScsaPlan out{};
+    const int psec = position.player_sector;
+    if (psec < 0 || battle.command_centers.empty()) return out;
+
+    theater_search::ReachabilityCache routes(position, definitions, visible, country);
+    const std::vector<theater_search::ReserveUnit> empty_res{};
+    const auto secs = theater_joint_detail::build_sector_summaries(
+        position, definitions, battle, country, empty_res, visible, belief, routes, land_comp,
+        /*split_player_sector=*/true, /*only_sector=*/psec, &sea_topo);
+
+    const theater_search::SectorData* psec_data = nullptr;
+    for (const auto& sd : secs) {
+        if (sd.summary.sector == psec) {
+            psec_data = &sd;
+            break;
+        }
+    }
+    if (!psec_data || psec_data->summary.subfront_count != 2) return out;
+
+    std::array<FrontOrder, 2> sf_ord{};
+    for (int k = 0; k < 2; ++k) {
+        const auto ks = static_cast<std::size_t>(k);
+        const auto& sf = psec_data->summary.subfronts[ks];
+        // Both subfronts must face active hostile contact or city threat to justify splitting tactical orders.
+        if (sf.enemy_strength <= 0 && !sf.city_threatened) return out;
+        FrontOrder fo{};
+        fo.sector = psec;
+        fo.mission = sf.suggested_mission;
+        if (sf.suggested_mission == FrontMission::restore_supply && psec_data->interrupted_link_tile >= 0) {
+            fo.target = psec_data->interrupted_link_tile;
+        } else if (sf.suggested_mission == FrontMission::defend && sf.best_defend_city >= 0) {
+            fo.target = sf.best_defend_city;
+        } else if (sf.suggested_mission == FrontMission::advance && sf.target_tile >= 0) {
+            fo.target = sf.target_tile;
+        } else if (sf.key_city_tile >= 0) {
+            fo.target = sf.key_city_tile;
+        } else {
+            fo.target = sf.anchor_tile;
+        }
+        fo.issued_round = battle.round;
+        fo.reviewed_round = battle.round;
+        if (fo.target < 0 || fo.target >= position.grid.tile_count()) return out;
+        sf_ord[ks] = fo;
+        out.land_comps[ks] = sf.land_component;
+        out.unit_ids[ks].reserve(psec_data->subfront_own_unit_ids[ks].size());
+        for (const auto& [uid, hp] : psec_data->subfront_own_unit_ids[ks]) {
+            (void)hp;
+            out.unit_ids[ks].push_back(uid);
+        }
+    }
+    if (sf_ord[0].target == sf_ord[1].target) return out;
+
+    // Preserve the existing primary local-advisor order on its own subfront while reusing the second SCSA subfront.
+    if (psec_order.target >= 0 && psec_order.target < position.grid.tile_count()) {
+        int k_psec = -1;
+        if (out.land_comps[0] >= 0 && out.land_comps[1] >= 0 && out.land_comps[0] != out.land_comps[1] &&
+            position.tiles[static_cast<std::size_t>(psec_order.target)].terrain_id != 1) {
+            const int tc = land_comp[static_cast<std::size_t>(psec_order.target)];
+            if (tc == out.land_comps[0]) k_psec = 0;
+            else if (tc == out.land_comps[1]) k_psec = 1;
+        }
+        if (k_psec < 0) {
+            const int d0 = position.grid.distance(psec_order.target, sf_ord[0].target);
+            const int d1 = position.grid.distance(psec_order.target, sf_ord[1].target);
+            if (d0 != d1) k_psec = (d0 < d1) ? 0 : 1;
+            else k_psec = std::clamp(psec_data->summary.primary_subfront, 0, 1);
+        }
+        sf_ord[static_cast<std::size_t>(k_psec)] = psec_order;
+        if (sf_ord[0].target == sf_ord[1].target) return out;
+    }
+
+    out.active = true;
+    out.orders = sf_ord;
+    return out;
+}
+
+std::optional<FrontOrder> select_psec_scsa_order_for_unit(const CombatSnapshot& position,
+                                                          const PsecScsaPlan& plan,
+                                                          int unit_source) {
+    if (!plan.active || unit_source < 0 || unit_source >= position.grid.tile_count()) return std::nullopt;
+    const auto& cell = position.tiles[static_cast<std::size_t>(unit_source)];
+    if (!cell.unit) return std::nullopt;
+    const std::uint64_t uid = cell.unit->identity;
+    if (uid != 0) {
+        for (int k = 0; k < 2; ++k) {
+            const auto& ids = plan.unit_ids[static_cast<std::size_t>(k)];
+            if (std::find(ids.begin(), ids.end(), uid) != ids.end()) {
+                return plan.orders[static_cast<std::size_t>(k)];
+            }
+        }
+    }
+    const int d0 = position.grid.distance(unit_source, plan.orders[0].target);
+    const int d1 = position.grid.distance(unit_source, plan.orders[1].target);
+    return plan.orders[d0 <= d1 ? 0 : 1];
+}
 
 thread_local PerTurnVisibilityBeliefCache tls_ai_plan_cache;
 
@@ -300,6 +438,7 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
             tls_cache.vis_country = country;
             tls_cache.vis_tile_count = position.tiles.size();
             tls_cache.has_belief = false;
+            tls_cache.has_psec_scsa = false;
         }
         vis = tls_cache.visible;
     } else {
@@ -628,7 +767,71 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                 return recover_field_army(position, definitions, battle, country, bounds, vis);
             return {};
         }
-        const FrontOrder* advisor_order = (position.city_industry && enhanced && psec_order.target >= 0) ? &psec_order : nullptr;
+        FrontOrder resolved_advisor_order = psec_order;
+        if (definitions.ai_ablation.operator_trial.coord_psec_scsa(country) &&
+            position.city_industry && enhanced && psec_order.target >= 0 && !battle.command_centers.empty()) {
+            if (const auto* belief_ptr = get_belief()) {
+                const auto& vis_vec = tls_cache.visible;
+                if (use_large_belief_cache) {
+                    // Key strictly on fog-visible state consumed by build_sector_summaries (excluding unit.movement /
+                    // attack_blocked so wait-retries within a turn hit cache in O(1) while staying 100% stateless).
+                    std::uint64_t skey = vis_key ^ UINT64_C(0x7f4a7c159e3779b9);
+                    mix_cache_hash(skey, static_cast<std::uint64_t>(country + 1));
+                    mix_cache_hash(skey, static_cast<std::uint64_t>(battle.round));
+                    mix_cache_hash(skey, static_cast<std::uint64_t>(position.player_sector + 10));
+                    mix_cache_hash(skey, static_cast<std::uint64_t>(static_cast<int>(psec_order.mission)));
+                    mix_cache_hash(skey, static_cast<std::uint64_t>(static_cast<std::uint32_t>(psec_order.target)));
+                    mix_cache_hash(skey, belief_ptr->info_set_hash);
+                    mix_cache_hash(skey, (definitions.ai_ablation.scsa_subfronts_disabled(country) ? 1ULL : 0ULL) |
+                                             (definitions.ai_ablation.legacy_eval(country) ? 2ULL : 0ULL));
+                    for (int vt : tls_cache.visible_tiles) {
+                        const auto& vc = position.tiles[static_cast<std::size_t>(vt)];
+                        if (vc.country) mix_cache_hash(skey, (static_cast<std::uint64_t>(vt) << 8) ^ static_cast<std::uint64_t>(*vc.country + 1));
+                        if (vc.unit && vc.force_country()) {
+                            mix_cache_hash(skey, vc.unit->identity ^ (static_cast<std::uint64_t>(vt) << 32) ^
+                                                     (static_cast<std::uint64_t>(vc.unit->strength) << 16) ^
+                                                     (vc.unit->transported ? 1ULL : 0ULL) ^
+                                                     (vc.unit->turns_isolated > 0 ? 2ULL : 0ULL));
+                        }
+                    }
+                    if (!tls_cache.has_psec_scsa || tls_cache.psec_scsa_key != skey) {
+                        const std::uint64_t gkey = compute_static_geo_key(position);
+                        if (!tls_cache.has_psec_geo || tls_cache.psec_geo_key != gkey) {
+                            tls_cache.psec_land_comp = compute_dry_land_components(position);
+                            tls_cache.psec_sea_topo = compute_sea_topology(position);
+                            tls_cache.psec_geo_key = gkey;
+                            tls_cache.has_psec_geo = true;
+                        }
+                        const auto built = build_psec_scsa_plan(position, definitions, battle, country, vis_vec,
+                                                                *belief_ptr, psec_order, tls_cache.psec_land_comp,
+                                                                tls_cache.psec_sea_topo);
+                        tls_cache.has_psec_scsa = true;
+                        tls_cache.psec_scsa_key = skey;
+                        tls_cache.psec_scsa_active = built.active;
+                        tls_cache.psec_scsa_orders = built.orders;
+                        tls_cache.psec_scsa_land_comps = built.land_comps;
+                        tls_cache.psec_scsa_unit_ids = built.unit_ids;
+                    }
+                    PsecScsaPlan cached{tls_cache.psec_scsa_active, tls_cache.psec_scsa_orders,
+                                        tls_cache.psec_scsa_land_comps, tls_cache.psec_scsa_unit_ids};
+                    if (const auto sub_ord = select_psec_scsa_order_for_unit(position, cached, unit->source)) {
+                        resolved_advisor_order = *sub_ord;
+                    }
+                } else {
+                    const auto land_comp = compute_dry_land_components(position);
+                    const auto sea_topo = compute_sea_topology(position);
+                    const auto built = build_psec_scsa_plan(position, definitions, battle, country, vis_vec,
+                                                            *belief_ptr, psec_order, land_comp, sea_topo);
+                    if (const auto sub_ord = select_psec_scsa_order_for_unit(position, built, unit->source)) {
+                        resolved_advisor_order = *sub_ord;
+                    }
+                }
+            }
+        }
+        const FrontOrder* advisor_order =
+            (position.city_industry && enhanced && resolved_advisor_order.target >= 0)
+                ? &resolved_advisor_order
+                : nullptr;
         if (obs) obs->receive("local_advisor", advisor_order, unit->source);
         if (oep_enabled) {
             if (auto oep = plan_oep_tactical_action(position, definitions, battle, country, bounds,

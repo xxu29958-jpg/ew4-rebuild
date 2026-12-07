@@ -5,6 +5,7 @@
 #include "rules/ai_oep_tactics.hpp"
 #include "rules/ai_plan.hpp"
 #include "rules/ai_strategy.hpp"
+#include "rules/decision_observer.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/theater_joint_tree.hpp"
 
@@ -1595,6 +1596,157 @@ void test_coord_oep_relief_comparison(const CombatDefinitions& orig_defs) {
     }
 }
 
+void test_psec_scsa_tactical_handoff(const CombatDefinitions& base_defs_in) {
+    CombatDefinitions base_defs = base_defs_in;
+    for (int c = 1; c <= 48; ++c) {
+        if (!base_defs.cards.contains(c)) base_defs.cards[c] = {CardKind::fortress, 0, 0, 9999, 9999, 0};
+    }
+    base_defs.construction_supply[0] = {10, 15, 20, 25, 30, 35};
+    CombatDefinitions scsa_defs = base_defs;
+    scsa_defs.ai_ablation.operator_trial.seat = 0;
+    scsa_defs.ai_ablation.operator_trial.coord_handoff_psec_scsa = true;
+
+    struct AdvisorOrderObserver final : public DecisionObserver {
+        std::optional<FrontOrder> last_order{};
+        void front_candidate(const CombatSnapshot&, int, const FrontOrder&, const TheaterBeliefState*,
+                             std::span<const std::uint8_t>, FrontMission, int, int, int, int, int, bool) override {}
+        void national_review(const JointDecisionTrace&, const CombatSnapshot&) override {}
+        void relief_moves(std::span<const int>) override {}
+        void routine_bypass() override {}
+        void oep_decision(const OepDecisionTelemetry&) override {}
+        void oep_candidate(int, int, bool, bool) override {}
+        void opportunity(const CombatSnapshot&, const CombatDefinitions&, int,
+                         const PlanObservation& o, const std::optional<AiPlan>&) override {
+            last_order = o.order;
+        }
+        void before_action(const CombatSnapshot&, int, std::string_view, int, int) override {}
+        void after_action(const CombatSnapshot&, bool, const AttackResult*) override {}
+    };
+
+    // 1. Two-subfront player_sector (diameter > 8, both active): default sends both units east; opt-in splits orders.
+    {
+        auto s = make_multi_theater_state(false);
+        s.battle.round = 3;
+        s.position.dynamic_battlefield = true;
+        s.position.player_sector = 0;
+        s.position.delegated_turn = false;
+        s.position.countries.at(0).ai_controlled = false;
+        s.position.countries.at(0).resources = {0, 0, 500};
+        s.position.countries.at(0).army_technology[0] = 0;
+        s.position.countries.at(0).army_technology[6] = 0;
+        s.position.geographic_sectors.assign(s.position.tiles.size(), 0);
+
+        const int west_foe = 0 + 1 * 24;
+        const int west_city = 3 + 1 * 24;
+        const int west_unit = 4 + 1 * 24;
+        const int east_unit = 18 + 1 * 24;
+        const int east_city = 20 + 1 * 24;
+        const int east_foe1 = 21 + 1 * 24;
+        const int east_foe2 = 22 + 1 * 24;
+
+        place_city(s, 1, west_foe, 2, -1, 0);
+        place_unit(s, 1, west_foe, 0, 120, 0);
+        place_city(s, 0, west_city, 3, -1, 0);
+        place_unit(s, 0, west_unit, 0, 160, 0); // Acts first in territory_order!
+
+        place_city(s, 0, east_city, 3, -1, 1);
+        place_unit(s, 0, east_city, 0, 140, 0);
+        s.position.tiles[east_city].unit->movement = 0;
+        s.position.tiles[east_city].unit->attack_blocked = true;
+        place_unit(s, 0, east_unit, 0, 160, 0);
+        place_unit(s, 1, east_foe1, 0, 220, 0);
+        place_unit(s, 1, east_foe2, 0, 180, 0);
+        // Dark fog unit midway south (dist >= 7 from all friendly units/cities, outside vision radius 4)
+        place_unit(s, 1, 11 + 3 * 24, 0, 150, 0);
+
+        const auto pord = plan_player_sector_front(s.position, base_defs, s.battle, 0);
+        expect(pord.mission == FrontMission::defend && pord.target == east_city,
+               "Primary local-advisor order must be defend@east_city");
+        s.position.countries.at(0).front = pord;
+
+        // First verify pre-OEP emergency relief is untouched when east_city is vacant!
+        {
+            auto s_emerg = s;
+            s_emerg.position.tiles[east_city].unit.reset();
+            PlatformRandom re0{42u}, re1{42u};
+            const auto pe0 = plan_ai_action(s_emerg.position, base_defs, s_emerg.battle, 0, s_emerg.bounds, re0, AiPolicy::enhanced);
+            const auto pe1 = plan_ai_action(s_emerg.position, scsa_defs, s_emerg.battle, 0, s_emerg.bounds, re1, AiPolicy::enhanced);
+            expect(pe0 == pe1 && pe1.has_value() && pe1->source == east_unit && pe1->intermediate == east_city,
+                   "Pre-OEP emergency relief policy must remain unchanged under opt-in SCSA tactical handoff");
+        }
+
+        AdvisorOrderObserver obs0{}, obs1{};
+        decision_observer = &obs0;
+        PlatformRandom r0{42u};
+        const auto p0 = plan_ai_action(s.position, base_defs, s.battle, 0, s.bounds, r0, AiPolicy::enhanced);
+        decision_observer = &obs1;
+        PlatformRandom r1{42u};
+        const auto p1 = plan_ai_action(s.position, scsa_defs, s.battle, 0, s.bounds, r1, AiPolicy::enhanced);
+        decision_observer = nullptr;
+
+        expect(p0.has_value() && obs0.last_order.has_value() && obs0.last_order->target == east_city,
+               "Default single local-advisor must hand east_city order even to west subfront unit");
+        expect(p1.has_value() && obs1.last_order.has_value() && obs1.last_order->target == west_foe,
+               "Opt-in SCSA tactical handoff must hand west subfront unit its west SCSA target");
+
+        // Verify east unit still keeps primary local-advisor order (defend@east_city) once west unit has moved.
+        auto s_east = s;
+        s_east.position.tiles[west_unit].unit->movement = 0;
+        s_east.position.tiles[west_unit].unit->attack_blocked = true;
+        AdvisorOrderObserver obs_e{};
+        decision_observer = &obs_e;
+        PlatformRandom re{42u};
+        const auto pe = plan_ai_action(s_east.position, scsa_defs, s_east.battle, 0, s_east.bounds, re, AiPolicy::enhanced);
+        decision_observer = nullptr;
+        expect(pe.has_value() && obs_e.last_order.has_value() && obs_e.last_order->target == east_city &&
+                   obs_e.last_order->mission == FrontMission::defend,
+               "Opt-in SCSA tactical handoff must preserve primary psec_order on its own subfront");
+
+        // Verify strict fog invariance against hidden enemy mutation.
+        auto s_fog = s;
+        s_fog.position.tiles[11 + 3 * 24].unit->strength = 40;
+        place_unit(s_fog, 1, 12 + 3 * 24, 1, 180, 0);
+        AdvisorOrderObserver obs_f{};
+        decision_observer = &obs_f;
+        PlatformRandom rf{42u};
+        const auto pf = plan_ai_action(s_fog.position, scsa_defs, s_fog.battle, 0, s_fog.bounds, rf, AiPolicy::enhanced);
+        decision_observer = nullptr;
+        expect(pf == p1 && obs_f.last_order == obs1.last_order,
+               "Opt-in SCSA tactical handoff must be strictly invariant to hidden fog mutations");
+    }
+
+    // 2. Single-front compact player_sector (subfront_count == 1): opt-in is bit-for-bit identical to default.
+    {
+        auto s = make_multi_theater_state(false);
+        s.battle.round = 3;
+        s.position.dynamic_battlefield = true;
+        s.position.player_sector = 0;
+        s.position.delegated_turn = false;
+        s.position.countries.at(0).ai_controlled = false;
+        s.position.countries.at(0).resources = {0, 0, 500};
+        s.position.countries.at(0).army_technology[0] = 0;
+        s.position.countries.at(0).army_technology[6] = 0;
+        s.position.geographic_sectors.assign(s.position.tiles.size(), 0);
+
+        place_city(s, 0, 10 + 1 * 24, 3, -1, 1);
+        place_unit(s, 0, 9 + 1 * 24, 0, 160, 0);
+        place_unit(s, 0, 11 + 1 * 24, 0, 140, 0);
+        place_unit(s, 1, 12 + 1 * 24, 0, 180, 0);
+        s.position.countries.at(0).front = plan_player_sector_front(s.position, base_defs, s.battle, 0);
+
+        AdvisorOrderObserver o0{}, o1{};
+        decision_observer = &o0;
+        PlatformRandom r0{99u};
+        const auto p0 = plan_ai_action(s.position, base_defs, s.battle, 0, s.bounds, r0, AiPolicy::enhanced);
+        decision_observer = &o1;
+        PlatformRandom r1{99u};
+        const auto p1 = plan_ai_action(s.position, scsa_defs, s.battle, 0, s.bounds, r1, AiPolicy::enhanced);
+        decision_observer = nullptr;
+        expect(p0 == p1 && o0.last_order == o1.last_order,
+               "Compact one-front player_sector must stay bit-for-bit identical under opt-in SCSA handoff");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1619,7 +1771,8 @@ int main() {
         test_staged_budget_allocator_invariants(defs);
         test_coord_handoff_contract(defs);
         test_coord_oep_relief_comparison(defs);
-        std::cout << "All 19 theater joint coordination tree tests passed.\n";
+        test_psec_scsa_tactical_handoff(defs);
+        std::cout << "All 20 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

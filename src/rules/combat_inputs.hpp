@@ -113,6 +113,7 @@ struct OperatorTrial {
     bool staged_budget_alloc = false;
     bool coord_handoff_contract = false;
     bool coord_handoff_oep_relief = false;
+    bool coord_handoff_psec_scsa = false;
     unsigned effective(int country) const noexcept { return country == seat ? mask : 0; }
     bool wavefront(int country) const noexcept { return (effective(country) & 2U) != 0; }
     bool surge(int country) const noexcept { return (effective(country) & 1U) != 0; }
@@ -125,6 +126,9 @@ struct OperatorTrial {
     }
     bool coord_oep_relief(int country) const noexcept {
         return coord_handoff(country) && coord_handoff_oep_relief;
+    }
+    bool coord_psec_scsa(int country) const noexcept {
+        return country == seat && coord_handoff_psec_scsa;
     }
 };
 

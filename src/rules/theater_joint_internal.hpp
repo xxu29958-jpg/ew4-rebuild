@@ -84,7 +84,7 @@ bool populate_sector_scsa_subfronts(const CombatSnapshot& board, const CombatDef
                                     const std::vector<EnemyUnitEntity>& sec_enemies,
                                     const std::vector<ScoredTargetEntity>& sec_targets,
                                     const std::vector<ScsaAlliedUnit>& sec_allies, ReachabilityCache& routes,
-                                    SectorData& sec);
+                                    SectorData& sec, bool split_player_sector = false);
 
 std::vector<ReserveUnit> collect_reserve_pool(const CombatSnapshot& board, const CombatDefinitions& defs,
                                               int country, const std::vector<std::uint8_t>& visible,
@@ -102,7 +102,10 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                                                const std::vector<ReserveUnit>& reserve_pool,
                                                const std::vector<std::uint8_t>& visible,
                                                const TheaterBeliefState& belief, ReachabilityCache& routes,
-                                               const std::vector<int>& land_comp);
+                                               const std::vector<int>& land_comp,
+                                               bool split_player_sector = false,
+                                               int only_sector = -1,
+                                               const SeaTopology* precomputed_sea_topo = nullptr);
 
 void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                     const std::vector<std::uint8_t>& visible,

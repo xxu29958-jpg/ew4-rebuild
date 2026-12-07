@@ -27,7 +27,10 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                                                const std::vector<ReserveUnit>& reserve_pool,
                                                const std::vector<std::uint8_t>& visible,
                                                const TheaterBeliefState& belief, ReachabilityCache& routes,
-                                               const std::vector<int>& land_comp) {
+                                               const std::vector<int>& land_comp,
+                                               bool split_player_sector,
+                                               int only_sector,
+                                               const SeaTopology* precomputed_sea_topo) {
     const int sector_count = static_cast<int>(battle.command_centers.size());
     const auto& nation = board.countries.at(country);
     const int upkeep = country_food_consumption(board, defs, country);
@@ -317,6 +320,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
     // nominate a visible hostile tile whose recapture actually restores land supply to `iso_tile`.
     if (board.city_industry && !own_cities.empty()) {
         for (int s = 0; s < sector_count; ++s) {
+            if (only_sector >= 0 && s != only_sector) continue;
             auto& sec = sectors[static_cast<std::size_t>(s)];
             if (sec.has_interrupted_link) continue;
             // Find highest-strength isolated own land unit in this sector.
@@ -488,11 +492,14 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
         }
     }
 
-    const SeaTopology sea_topo = compute_sea_topology(board);
+    std::optional<SeaTopology> local_sea_topo;
+    if (!precomputed_sea_topo) local_sea_topo = compute_sea_topology(board);
+    const SeaTopology& sea_topo = precomputed_sea_topo ? *precomputed_sea_topo : *local_sea_topo;
 
     // Track genuine local enemy pressure around friendly cities (matching local distance<=3
     // and weighing allied coalition units nearby so strongly screened allies stay on offense).
     for (auto& city : own_cities) {
+        if (only_sector >= 0 && city.sector != only_sector) continue;
         auto& city_sec = sectors[city.sector];
         if (city.tile != city_sec.summary.key_city) {
             city_sec.depth_fallback_value += std::min(40, city.value / 2);
@@ -672,6 +679,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
 
     for (auto& sec : sectors) {
         const int s = sec.summary.sector;
+        if (only_sector >= 0 && s != only_sector) continue;
         if (sec.summary.player_owned) {
             int closest_enemy = 99;
             for (int pt : player_unit_tiles) {
@@ -923,13 +931,14 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
     // Keep only sectors where the nation actually holds forces, sites, supply links, or player authority.
     std::vector<SectorData> active;
     for (auto& sec : sectors) {
+        if (only_sector >= 0 && sec.summary.sector != only_sector) continue;
         if (sec.summary.own_units > 0 || sec.summary.key_city >= 0 || sec.has_interrupted_link ||
             sec.summary.player_owned) {
             const auto si = static_cast<std::size_t>(sec.summary.sector);
             const bool filtered_disconnected =
                 populate_sector_scsa_subfronts(board, defs, battle, country, visible, land_comp, sea_topo,
                                                sec_own_units[si], sec_cities[si], sec_enemies[si], sec_targets[si],
-                                               sec_allies[si], routes, sec);
+                                               sec_allies[si], routes, sec, split_player_sector);
             int connected_allied = 0;
             for (int k = 0; k < std::clamp(sec.summary.subfront_count, 1, 2); ++k) {
                 connected_allied =
