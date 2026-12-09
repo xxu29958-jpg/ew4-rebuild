@@ -1821,6 +1821,111 @@ void test_psec_scsa_tactical_handoff(const CombatDefinitions& base_defs_in) {
     }
 }
 
+void test_psec_defend_hold_handoff(const CombatDefinitions& base_defs_in) {
+    CombatDefinitions base_defs = base_defs_in;
+    CombatDefinitions hold_defs = base_defs_in;
+    hold_defs.ai_ablation.operator_trial.seat = 0;
+    hold_defs.ai_ablation.operator_trial.coord_handoff_psec_defend_hold = true;
+
+    auto s = make_multi_theater_state(false);
+    s.battle.round = 11;
+    s.position.dynamic_battlefield = true;
+    s.position.player_sector = 0;
+    s.position.delegated_turn = false;
+    s.position.countries.at(0).ai_controlled = false;
+    s.position.countries.at(0).resources = {0, 0, 500};
+    s.position.geographic_sectors.assign(s.position.tiles.size(), 0);
+
+    // City A (prior.target, reviewed_round == 11) has 1 adjacent enemy and an unsettled mobile defender (mv > 0).
+    // City B (newly threatened/captured mid-turn) has 2 adjacent enemies -> higher raw defense score than City A.
+    const int city_a = 4 + 1 * 24;
+    const int foe_a = 5 + 1 * 24;
+    const int city_b = 10 + 1 * 24;
+    const int foe_b1 = 11 + 1 * 24;
+    const int foe_b2 = 10 + 2 * 24;
+    const int dark_fog_foe = 21 + 2 * 24; // dist >= 10 from all friendly tiles (strictly dark fog)
+
+    place_city(s, 0, city_a, 3, -1, 0);
+    place_unit(s, 0, city_a, 0, 160, 0); // movement > 0 (unsettled)
+    place_unit(s, 1, foe_a, 0, 180, 0);
+
+    place_city(s, 0, city_b, 3, -1, 0);
+    place_unit(s, 0, city_b, 0, 220, 0);
+    s.position.tiles[city_b].unit->movement = 0; // Already settled inside newly captured city_b
+    place_unit(s, 1, foe_b1, 0, 200, 0);
+    place_unit(s, 1, foe_b2, 0, 200, 0);
+    place_unit(s, 1, dark_fog_foe, 0, 150, 0);
+
+    s.position.countries.at(0).front = {FrontMission::defend, city_a, 0, 9, 11};
+
+    // 1. Default OFF retargets mid-turn to city_b despite city_a having an unsettled defender.
+    const auto ord_off = plan_player_sector_front(s.position, base_defs, s.battle, 0);
+    expect(ord_off.mission == FrontMission::defend && ord_off.target == city_b,
+           "Default OFF must retarget mid-turn to higher-score threatened city_b");
+
+    // 2. Opt-in ON holds defend@city_a while city_a is threatened and its defender can still move.
+    const auto ord_hold_mobile = plan_player_sector_front(s.position, hold_defs, s.battle, 0);
+    expect(ord_hold_mobile.mission == FrontMission::defend && ord_hold_mobile.target == city_a &&
+               ord_hold_mobile.issued_round == 9 && ord_hold_mobile.reviewed_round == 11,
+           "Opt-in defend-hold must keep threatened prior defend city_a while defender is unsettled");
+
+    // 3. Opt-in ON also holds defend@city_a when city_a is temporarily vacant during the turn.
+    {
+        auto s_vac = s;
+        s_vac.position.tiles[city_a].unit.reset();
+        const auto ord_vac = plan_player_sector_front(s_vac.position, hold_defs, s_vac.battle, 0);
+        expect(ord_vac.mission == FrontMission::defend && ord_vac.target == city_a,
+               "Opt-in defend-hold must keep threatened prior defend city_a while city_a is vacant");
+    }
+
+    // 4. Opt-in ON releases immediately once city_a's defender settles (movement == 0).
+    {
+        auto s_settled = s;
+        s_settled.position.tiles[city_a].unit->movement = 0;
+        const auto ord_settled = plan_player_sector_front(s_settled.position, hold_defs, s_settled.battle, 0);
+        expect(ord_settled.mission == FrontMission::defend && ord_settled.target == city_b,
+               "Opt-in defend-hold must release to city_b once city_a defender has movement == 0");
+    }
+
+    // 5. Opt-in ON releases once city_a's defender is stationary garrison behavior (behavior == 3).
+    {
+        auto s_beh = s;
+        s_beh.position.tiles[city_a].unit->behavior = 3;
+        const auto ord_beh = plan_player_sector_front(s_beh.position, hold_defs, s_beh.battle, 0);
+        expect(ord_beh.mission == FrontMission::defend && ord_beh.target == city_b,
+               "Opt-in defend-hold must release to city_b when city_a defender cannot move (behavior == 3)");
+    }
+
+    // 6. Opt-in ON releases immediately once city_a's threat clears.
+    {
+        auto s_clear = s;
+        s_clear.position.tiles[foe_a].unit.reset();
+        const auto ord_clear = plan_player_sector_front(s_clear.position, hold_defs, s_clear.battle, 0);
+        expect(ord_clear.mission == FrontMission::defend && ord_clear.target == city_b,
+               "Opt-in defend-hold must release to city_b once city_a is no longer threatened");
+    }
+
+    // 7. Opt-in ON releases on a new round (reviewed_round != battle.round).
+    {
+        auto s_next = s;
+        s_next.battle.round = 12;
+        const auto ord_next = plan_player_sector_front(s_next.position, hold_defs, s_next.battle, 0);
+        expect(ord_next.mission == FrontMission::defend && ord_next.target == city_b &&
+                   ord_next.reviewed_round == 12,
+               "Opt-in defend-hold must only hold within the same turn (reviewed_round == battle.round)");
+    }
+
+    // 8. Strict dark-fog invariance under opt-in defend-hold.
+    {
+        auto s_fog = s;
+        s_fog.position.tiles[dark_fog_foe].unit->strength = 45;
+        place_unit(s_fog, 1, 22 + 2 * 24, 1, 190, 0);
+        const auto ord_fog = plan_player_sector_front(s_fog.position, hold_defs, s_fog.battle, 0);
+        expect(ord_fog == ord_hold_mobile,
+               "Opt-in defend-hold must be strictly invariant to hidden dark-fog enemy mutations");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1846,7 +1951,8 @@ int main() {
         test_coord_handoff_contract(defs);
         test_coord_oep_relief_comparison(defs);
         test_psec_scsa_tactical_handoff(defs);
-        std::cout << "All 20 theater joint coordination tree tests passed.\n";
+        test_psec_defend_hold_handoff(defs);
+        std::cout << "All 21 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

@@ -452,6 +452,16 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
     }
 
     // 1. Check whether a key city/capital in player_sector faces genuine ground siege pressure (Lanchester threat ratio).
+    const bool hold_prior_defend =
+        defs.ai_ablation.operator_trial.coord_psec_defend_hold(country) &&
+        prior.sector == psec && prior.mission == FrontMission::defend &&
+        prior.reviewed_round == battle.round && prior.target >= 0 &&
+        prior.target < board.grid.tile_count();
+    bool prior_def_unsettled_threat = false;
+    int prior_def_sc = 0;
+    int prior_def_own_str_3 = 0;
+    int prior_def_foe_str_3 = 0;
+    int prior_def_foe_adj = 0;
     int best_def_score = std::numeric_limits<int>::min();
     int best_def_city = -1;
     for (int tile : nation.territory_order) {
@@ -482,12 +492,36 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
         if (foe_adj > 0 || (is_key && foe_str_3 * 4 >= std::max(1, own_str_3) * 3)) {
             const int sc = foe_str_3 / 4 + (foe_adj * 35) + (cell.construction->capital_id >= 0 ? 80 : 0) +
                            (cell.objective == 1 ? 60 : 0) + cell.construction->level * 8;
+            if (hold_prior_defend && tile == prior.target) {
+                const auto fc = cell.force_country();
+                const bool defender_can_move =
+                    cell.unit && fc.has_value() && *fc == country &&
+                    cell.unit->movement > 0 && cell.unit->morale != -3 &&
+                    cell.unit->behavior >= 0 && cell.unit->behavior <= 2;
+                const bool defender_settled =
+                    cell.unit && fc.has_value() && !countries_hostile(board, country, *fc) && !defender_can_move;
+                if (!defender_settled) {
+                    prior_def_unsettled_threat = true;
+                    prior_def_sc = sc;
+                    prior_def_own_str_3 = own_str_3;
+                    prior_def_foe_str_3 = foe_str_3;
+                    prior_def_foe_adj = foe_adj;
+                }
+            }
             if (sc > best_def_score) {
                 best_def_score = sc;
                 best_def_city = tile;
                 if (decision_observer) decision_observer->front_candidate(board,country,prior,active_belief,vis,
                     FrontMission::defend,tile,sc,own_str_3,foe_str_3,foe_adj,true);
             }
+        }
+    }
+    if (prior_def_unsettled_threat && best_def_city != prior.target) {
+        best_def_city = prior.target;
+        if (decision_observer) {
+            decision_observer->front_candidate(board, country, prior, active_belief, vis,
+                FrontMission::defend, prior.target, prior_def_sc,
+                prior_def_own_str_3, prior_def_foe_str_3, prior_def_foe_adj, true);
         }
     }
     if (best_def_city >= 0) {
