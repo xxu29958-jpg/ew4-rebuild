@@ -452,8 +452,9 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
     }
 
     // 1. Check whether a key city/capital in player_sector faces genuine ground siege pressure (Lanchester threat ratio).
+    const int defend_hold_mode = defs.ai_ablation.operator_trial.coord_psec_defend_hold_mode(country);
     const bool hold_prior_defend =
-        defs.ai_ablation.operator_trial.coord_psec_defend_hold(country) &&
+        defend_hold_mode > 0 &&
         prior.sector == psec && prior.mission == FrontMission::defend &&
         prior.reviewed_round == battle.round && prior.target >= 0 &&
         prior.target < board.grid.tile_count();
@@ -493,14 +494,22 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
             const int sc = foe_str_3 / 4 + (foe_adj * 35) + (cell.construction->capital_id >= 0 ? 80 : 0) +
                            (cell.objective == 1 ? 60 : 0) + cell.construction->level * 8;
             if (hold_prior_defend && tile == prior.target) {
-                const auto fc = cell.force_country();
-                const bool defender_can_move =
-                    cell.unit && fc.has_value() && *fc == country &&
-                    cell.unit->movement > 0 && cell.unit->morale != -3 &&
-                    cell.unit->behavior >= 0 && cell.unit->behavior <= 2;
-                const bool defender_settled =
-                    cell.unit && fc.has_value() && !countries_hostile(board, country, *fc) && !defender_can_move;
-                if (!defender_settled) {
+                bool should_hold = false;
+                if (defend_hold_mode >= 2) {
+                    should_hold = commands_unit(board, country, tile) &&
+                                  cell.unit->movement > 0 && cell.unit->morale != -3 &&
+                                  cell.unit->behavior >= 0 && cell.unit->behavior <= 2;
+                } else {
+                    const auto fc = cell.force_country();
+                    const bool defender_can_move =
+                        cell.unit && fc.has_value() && *fc == country &&
+                        cell.unit->movement > 0 && cell.unit->morale != -3 &&
+                        cell.unit->behavior >= 0 && cell.unit->behavior <= 2;
+                    const bool defender_settled =
+                        cell.unit && fc.has_value() && !countries_hostile(board, country, *fc) && !defender_can_move;
+                    should_hold = !defender_settled;
+                }
+                if (should_hold) {
                     prior_def_unsettled_threat = true;
                     prior_def_sc = sc;
                     prior_def_own_str_3 = own_str_3;

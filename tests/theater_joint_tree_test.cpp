@@ -1823,9 +1823,12 @@ void test_psec_scsa_tactical_handoff(const CombatDefinitions& base_defs_in) {
 
 void test_psec_defend_hold_handoff(const CombatDefinitions& base_defs_in) {
     CombatDefinitions base_defs = base_defs_in;
-    CombatDefinitions hold_defs = base_defs_in;
-    hold_defs.ai_ablation.operator_trial.seat = 0;
-    hold_defs.ai_ablation.operator_trial.coord_handoff_psec_defend_hold = true;
+    CombatDefinitions hold1_defs = base_defs_in;
+    hold1_defs.ai_ablation.operator_trial.seat = 0;
+    hold1_defs.ai_ablation.operator_trial.coord_handoff_psec_defend_hold_mode = 1;
+    CombatDefinitions hold2_defs = base_defs_in;
+    hold2_defs.ai_ablation.operator_trial.seat = 0;
+    hold2_defs.ai_ablation.operator_trial.coord_handoff_psec_defend_hold_mode = 2;
 
     auto s = make_multi_theater_state(false);
     s.battle.round = 11;
@@ -1846,7 +1849,7 @@ void test_psec_defend_hold_handoff(const CombatDefinitions& base_defs_in) {
     const int dark_fog_foe = 21 + 2 * 24; // dist >= 10 from all friendly tiles (strictly dark fog)
 
     place_city(s, 0, city_a, 3, -1, 0);
-    place_unit(s, 0, city_a, 0, 160, 0); // movement > 0 (unsettled)
+    place_unit(s, 0, city_a, 0, 160, 0); // movement > 0, command_sector == 0 == player_sector
     place_unit(s, 1, foe_a, 0, 180, 0);
 
     place_city(s, 0, city_b, 3, -1, 0);
@@ -1863,66 +1866,92 @@ void test_psec_defend_hold_handoff(const CombatDefinitions& base_defs_in) {
     expect(ord_off.mission == FrontMission::defend && ord_off.target == city_b,
            "Default OFF must retarget mid-turn to higher-score threatened city_b");
 
-    // 2. Opt-in ON holds defend@city_a while city_a is threatened and its defender can still move.
-    const auto ord_hold_mobile = plan_player_sector_front(s.position, hold_defs, s.battle, 0);
-    expect(ord_hold_mobile.mission == FrontMission::defend && ord_hold_mobile.target == city_a &&
-               ord_hold_mobile.issued_round == 9 && ord_hold_mobile.reviewed_round == 11,
-           "Opt-in defend-hold must keep threatened prior defend city_a while defender is unsettled");
+    // 2. Both mode 1 and mode 2 hold defend@city_a while city_a is threatened and has a mobile commandable defender.
+    const auto ord_hold1 = plan_player_sector_front(s.position, hold1_defs, s.battle, 0);
+    const auto ord_hold2 = plan_player_sector_front(s.position, hold2_defs, s.battle, 0);
+    expect(ord_hold1.mission == FrontMission::defend && ord_hold1.target == city_a &&
+               ord_hold1.issued_round == 9 && ord_hold1.reviewed_round == 11,
+           "Opt-in mode 1 defend-hold must keep threatened prior defend city_a while defender is unsettled");
+    expect(ord_hold2 == ord_hold1,
+           "Opt-in mode 2 defend-hold must keep threatened prior defend city_a when occupied by a mobile commandable defender");
 
-    // 3. Opt-in ON also holds defend@city_a when city_a is temporarily vacant during the turn.
+    // 3. Key mode-1 vs mode-2 distinction: when city_a is ALREADY EMPTY, mode 1 holds it, mode 2 releases to city_b!
     {
         auto s_vac = s;
         s_vac.position.tiles[city_a].unit.reset();
-        const auto ord_vac = plan_player_sector_front(s_vac.position, hold_defs, s_vac.battle, 0);
-        expect(ord_vac.mission == FrontMission::defend && ord_vac.target == city_a,
-               "Opt-in defend-hold must keep threatened prior defend city_a while city_a is vacant");
+        const auto ord_vac1 = plan_player_sector_front(s_vac.position, hold1_defs, s_vac.battle, 0);
+        const auto ord_vac2 = plan_player_sector_front(s_vac.position, hold2_defs, s_vac.battle, 0);
+        expect(ord_vac1.mission == FrontMission::defend && ord_vac1.target == city_a,
+               "Mode 1 defend-hold keeps vacant prior defend city_a");
+        expect(ord_vac2.mission == FrontMission::defend && ord_vac2.target == city_b,
+               "Mode 2 defend-hold must NOT reserve an already-empty city_a; must release to higher-threat city_b");
     }
 
-    // 4. Opt-in ON releases immediately once city_a's defender settles (movement == 0).
+    // 4. Mode 2 must NOT hold when city_a's unit belongs to a different command_sector (not commandable in this turn).
+    {
+        auto s_noncmd = s;
+        s_noncmd.position.tiles[city_a].unit->command_sector = 1; // != player_sector(0)
+        const auto ord_nc2 = plan_player_sector_front(s_noncmd.position, hold2_defs, s_noncmd.battle, 0);
+        expect(ord_nc2.mission == FrontMission::defend && ord_nc2.target == city_b,
+               "Mode 2 defend-hold must NOT hold when city_a's unit is not commandable in this turn");
+    }
+
+    // 5. Both modes release immediately once city_a's defender settles (movement == 0) or has broken morale (-3).
     {
         auto s_settled = s;
         s_settled.position.tiles[city_a].unit->movement = 0;
-        const auto ord_settled = plan_player_sector_front(s_settled.position, hold_defs, s_settled.battle, 0);
-        expect(ord_settled.mission == FrontMission::defend && ord_settled.target == city_b,
-               "Opt-in defend-hold must release to city_b once city_a defender has movement == 0");
+        const auto ord_s1 = plan_player_sector_front(s_settled.position, hold1_defs, s_settled.battle, 0);
+        const auto ord_s2 = plan_player_sector_front(s_settled.position, hold2_defs, s_settled.battle, 0);
+        expect(ord_s1.mission == FrontMission::defend && ord_s1.target == city_b && ord_s2 == ord_s1,
+               "Both modes must release to city_b once city_a defender has movement == 0");
+
+        auto s_broken = s;
+        s_broken.position.tiles[city_a].unit->morale = -3;
+        const auto ord_m2 = plan_player_sector_front(s_broken.position, hold2_defs, s_broken.battle, 0);
+        expect(ord_m2.mission == FrontMission::defend && ord_m2.target == city_b,
+               "Mode 2 must release to city_b when city_a defender has morale == -3 (immobile)");
     }
 
-    // 5. Opt-in ON releases once city_a's defender is stationary garrison behavior (behavior == 3).
+    // 6. Both modes release once city_a's defender is stationary garrison behavior (behavior == 3).
     {
         auto s_beh = s;
         s_beh.position.tiles[city_a].unit->behavior = 3;
-        const auto ord_beh = plan_player_sector_front(s_beh.position, hold_defs, s_beh.battle, 0);
-        expect(ord_beh.mission == FrontMission::defend && ord_beh.target == city_b,
-               "Opt-in defend-hold must release to city_b when city_a defender cannot move (behavior == 3)");
+        const auto ord_b1 = plan_player_sector_front(s_beh.position, hold1_defs, s_beh.battle, 0);
+        const auto ord_b2 = plan_player_sector_front(s_beh.position, hold2_defs, s_beh.battle, 0);
+        expect(ord_b1.mission == FrontMission::defend && ord_b1.target == city_b && ord_b2 == ord_b1,
+               "Both modes must release to city_b when city_a defender cannot move (behavior == 3)");
     }
 
-    // 6. Opt-in ON releases immediately once city_a's threat clears.
+    // 7. Both modes release immediately once city_a's threat clears.
     {
         auto s_clear = s;
         s_clear.position.tiles[foe_a].unit.reset();
-        const auto ord_clear = plan_player_sector_front(s_clear.position, hold_defs, s_clear.battle, 0);
-        expect(ord_clear.mission == FrontMission::defend && ord_clear.target == city_b,
-               "Opt-in defend-hold must release to city_b once city_a is no longer threatened");
+        const auto ord_c1 = plan_player_sector_front(s_clear.position, hold1_defs, s_clear.battle, 0);
+        const auto ord_c2 = plan_player_sector_front(s_clear.position, hold2_defs, s_clear.battle, 0);
+        expect(ord_c1.mission == FrontMission::defend && ord_c1.target == city_b && ord_c2 == ord_c1,
+               "Both modes must release to city_b once city_a is no longer threatened");
     }
 
-    // 7. Opt-in ON releases on a new round (reviewed_round != battle.round).
+    // 8. Both modes release on a new round (reviewed_round != battle.round).
     {
         auto s_next = s;
         s_next.battle.round = 12;
-        const auto ord_next = plan_player_sector_front(s_next.position, hold_defs, s_next.battle, 0);
-        expect(ord_next.mission == FrontMission::defend && ord_next.target == city_b &&
-                   ord_next.reviewed_round == 12,
-               "Opt-in defend-hold must only hold within the same turn (reviewed_round == battle.round)");
+        const auto ord_n1 = plan_player_sector_front(s_next.position, hold1_defs, s_next.battle, 0);
+        const auto ord_n2 = plan_player_sector_front(s_next.position, hold2_defs, s_next.battle, 0);
+        expect(ord_n1.mission == FrontMission::defend && ord_n1.target == city_b &&
+                   ord_n1.reviewed_round == 12 && ord_n2 == ord_n1,
+               "Both modes must only hold within the same turn (reviewed_round == battle.round)");
     }
 
-    // 8. Strict dark-fog invariance under opt-in defend-hold.
+    // 9. Strict dark-fog invariance under both opt-in modes.
     {
         auto s_fog = s;
         s_fog.position.tiles[dark_fog_foe].unit->strength = 45;
         place_unit(s_fog, 1, 22 + 2 * 24, 1, 190, 0);
-        const auto ord_fog = plan_player_sector_front(s_fog.position, hold_defs, s_fog.battle, 0);
-        expect(ord_fog == ord_hold_mobile,
-               "Opt-in defend-hold must be strictly invariant to hidden dark-fog enemy mutations");
+        const auto ord_f1 = plan_player_sector_front(s_fog.position, hold1_defs, s_fog.battle, 0);
+        const auto ord_f2 = plan_player_sector_front(s_fog.position, hold2_defs, s_fog.battle, 0);
+        expect(ord_f1 == ord_hold1 && ord_f2 == ord_hold2,
+               "Both defend-hold modes must be strictly invariant to hidden dark-fog enemy mutations");
     }
 }
 
