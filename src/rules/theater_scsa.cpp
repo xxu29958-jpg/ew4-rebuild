@@ -288,6 +288,7 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             }
         }
 
+        const bool opt_ally_reach = defs.ai_ablation.operator_trial.coord_ally_reachability(country);
         for (const auto& al : sec_allies) {
             const bool land_bound = al.tile >= 0 && al.tile < board.grid.tile_count() &&
                                     board.tiles[static_cast<std::size_t>(al.tile)].terrain_id != 1 && !al.transported &&
@@ -302,6 +303,28 @@ ScsaPartitionResult partition_sector_scsa_subfronts(
             }
             auto can_support_subfront = [&](int idx) -> bool {
                 const auto& cand_sf = res.subfronts[static_cast<std::size_t>(idx)];
+                if (opt_ally_reach) {
+                    const bool has_anchor =
+                        cand_sf.anchor_tile >= 0 && cand_sf.anchor_tile < board.grid.tile_count();
+                    const bool has_target =
+                        cand_sf.target_tile >= 0 && cand_sf.target_tile < board.grid.tile_count() &&
+                        cand_sf.target_tile != cand_sf.anchor_tile;
+                    if (!has_anchor && !has_target) return true;
+                    const auto ref_reachable = [&](int ref_tile) -> bool {
+                        const auto& rcell = board.tiles[static_cast<std::size_t>(ref_tile)];
+                        if (land_bound && al_comp >= 0 && rcell.terrain_id != 1) {
+                            const int rcomp = land_comp[static_cast<std::size_t>(ref_tile)];
+                            if (rcomp >= 0 && rcomp != al_comp) return false;
+                        }
+                        if (routes != nullptr) {
+                            return routes->route(al.tile, ref_tile).turns < 99;
+                        }
+                        return !(rcell.terrain_id == 1 && land_bound);
+                    };
+                    if (has_anchor && ref_reachable(cand_sf.anchor_tile)) return true;
+                    if (has_target && ref_reachable(cand_sf.target_tile)) return true;
+                    return false;
+                }
                 if (land_bound && al_comp >= 0 && cand_sf.land_component >= 0) {
                     return cand_sf.land_component == al_comp;
                 }

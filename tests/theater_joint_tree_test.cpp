@@ -2291,6 +2291,138 @@ void test_reserve_eligibility_dispatch_consistency(const CombatDefinitions& base
     }
 }
 
+void test_ally_reachability_anchor_and_objective_contract(const CombatDefinitions& base_defs) {
+    // 32x14 flat dry grid (single sector 0) with catalog infantry movement=4, terrain cost=2 => 2 hexes/turn.
+    // Over JointSearchConfig::reserve_reach_turns=4, operational reach is 8 hexes.
+    CombatDefinitions defs = base_defs;
+    defs.armies[0].movement = 4; // 2 hexes/turn on cost-2 plains => 4-turn horizon = 8 hexes
+
+    CombatDefinitions opt_defs = defs;
+    opt_defs.ai_ablation.operator_trial.seat = 0;
+    opt_defs.ai_ablation.operator_trial.coord_handoff_ally_reachability = true;
+
+    auto make_ally_board = []() {
+        runtime::GameState s;
+        s.content_id = "ally-reach-test/v1";
+        s.position.grid = {32, 14};
+        s.position.tiles.resize(32 * 14);
+        s.position.city_industry = true;
+        s.position.ruleset = BattleRuleset::steady;
+        s.battle = {2, 1, 50, 0, {}};
+        s.turn.current_country = 0;
+        s.battle.command_centers = {15 + 1 * 32};
+        s.position.player_sector = -1;
+        s.bounds = {0, 0, 32, 14};
+
+        CombatCountrySnapshot self{1, true, 0.0f};
+        self.name = "fra";
+        self.army_country_name = "fra";
+        self.resources = {400, 140, 600};
+        CombatCountrySnapshot enemy{2, true, 0.0f};
+        enemy.name = "aus";
+        enemy.army_country_name = "others";
+        enemy.resources = {300, 100, 500};
+        CombatCountrySnapshot ally{1, true, 0.0f};
+        ally.name = "rus";
+        ally.army_country_name = "others";
+        ally.resources = {300, 100, 500};
+        s.position.countries.emplace(0, self);
+        s.position.countries.emplace(1, enemy);
+        s.position.countries.emplace(2, ally);
+
+        s.position.geographic_sectors.assign(32 * 14, 0);
+        for (auto& tile : s.position.tiles) {
+            tile.active = true;
+            tile.terrain_id = 0;
+            tile.movement_cost = 2;
+        }
+
+        // Own anchor city at (2, 1) and own unit at (3, 1); max pairwise own distance = 1 <= 8 (single subfront).
+        place_city(s, 0, 2 + 1 * 32, 3, 0, 0);
+        place_unit(s, 0, 3 + 1 * 32, 0, 100, 0);
+        s.position.tiles[3 + 1 * 32].unit->movement = 4;
+
+        // Hostile objective city at (14, 1) (d=12 from anchor (2,1) -> beyond 8-hex horizon from anchor!).
+        place_city(s, 1, 14 + 1 * 32, 3, -1, 1);
+        place_unit(s, 1, 14 + 1 * 32, 0, 180, 0);
+        place_unit(s, 1, 13 + 1 * 32, 0, 180, 0);
+
+        // Ally A (anchor support): (5, 1), d=3 from anchor, d=9 from target, movement=0 (turn ended).
+        place_unit(s, 2, 5 + 1 * 32, 0, 120, 0);
+        s.position.tiles[5 + 1 * 32].unit->movement = 0;
+
+        // Ally B (objective support): (16, 1), d=14 from anchor (>8), d=2 from target (14, 1) — MUST BE RETAINED!
+        place_unit(s, 2, 16 + 1 * 32, 0, 150, 0);
+        s.position.tiles[16 + 1 * 32].unit->movement = 0;
+
+        // Ally C (distant unreachable): (30, 1), d=28 from anchor, d=16 from target — MUST BE EXCLUDED!
+        place_unit(s, 2, 30 + 1 * 32, 0, 900, 0);
+        s.position.tiles[30 + 1 * 32].unit->movement = 4;
+        return s;
+    };
+
+    // 1. Default OFF keeps all same-landmass allies (120 + 150 + 900 = 1170).
+    {
+        auto s = make_ally_board();
+        const auto off = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
+        expect(!off.summaries.empty() && off.summaries[0].subfront_count == 1,
+               "Expected single-subfront summary for ally-reach OFF baseline");
+        expect(off.summaries[0].subfronts[0].anchor_tile == 2 + 1 * 32 &&
+                   off.summaries[0].subfronts[0].target_tile == 14 + 1 * 32,
+               "Expected anchor=(2,1) and target=(14,1)");
+        expect(off.summaries[0].subfronts[0].allied_strength == 1170,
+               "Default OFF must retain legacy unbounded same-landmass allied_strength (1170)");
+
+        // Explicit 0:0 opt-out matches default OFF bit-for-bit.
+        CombatDefinitions off_explicit = defs;
+        off_explicit.ai_ablation.operator_trial.seat = 0;
+        off_explicit.ai_ablation.operator_trial.coord_handoff_ally_reachability = false;
+        const auto off2 = evaluate_theater_joint_tree(s.position, off_explicit, s.battle, 0);
+        expect(off.summaries == off2.summaries && off.chosen_candidate_id == off2.chosen_candidate_id &&
+                   off.nodes_evaluated == off2.nodes_evaluated && off.candidates == off2.candidates,
+               "Explicit seat-v35-ally-reach=0:0 must match default OFF bit-for-bit");
+    }
+
+    // 2. Opt-in ON excludes distant Ally C (900) while retaining BOTH anchor-support Ally A (120, mv=0)
+    //    AND objective-support Ally B (150, d=14 from anchor, d=2 from target) => 270.
+    {
+        auto s = make_ally_board();
+        const auto on = evaluate_theater_joint_tree(s.position, opt_defs, s.battle, 0);
+        expect(!on.summaries.empty() && on.summaries[0].subfront_count == 1,
+               "Expected single-subfront summary for ally-reach ON");
+        expect(on.summaries[0].subfronts[0].allied_strength == 270,
+               "Opt-in ON must exclude distant ally (900) while retaining anchor ally (120, mv=0) and objective ally (150)");
+    }
+
+    // 3. Seat isolation: enabling opt-in ON for seat 0 must not change country 2's evaluation.
+    {
+        auto s = make_ally_board();
+        const auto c2_off = evaluate_theater_joint_tree(s.position, defs, s.battle, 2);
+        const auto c2_on = evaluate_theater_joint_tree(s.position, opt_defs, s.battle, 2);
+        expect(c2_off.summaries == c2_on.summaries && c2_off.chosen_candidate_id == c2_on.chosen_candidate_id &&
+                   c2_off.candidates == c2_on.candidates,
+               "Seat-isolated ally-reach flag on seat 0 must not alter country 2");
+    }
+
+    // 4. Strict dark-fog invariance under opt-in ON (mutating dark enemy at row 13, d >= 12 from all friendly/allied units).
+    {
+        auto s = make_ally_board();
+        const int dark_tile = 2 + 13 * 32;
+        place_unit(s, 1, dark_tile, 0, 160, 0);
+        const auto t1 = evaluate_theater_joint_tree(s.position, opt_defs, s.battle, 0);
+
+        auto s_fog = s;
+        s_fog.position.tiles[dark_tile].unit->strength = 40;
+        place_unit(s_fog, 1, 20 + 13 * 32, 0, 220, 0);
+        const auto t2 = evaluate_theater_joint_tree(s_fog.position, opt_defs, s_fog.battle, 0);
+        expect(t1.summaries == t2.summaries && t1.chosen_candidate_id == t2.chosen_candidate_id &&
+                   t1.chosen() != nullptr && t2.chosen() != nullptr &&
+                   t1.chosen()->directives == t2.chosen()->directives &&
+                   t1.nodes_evaluated == t2.nodes_evaluated,
+               "Opt-in ally reachability must remain strictly invariant to dark-fog hidden mutations");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -2318,7 +2450,8 @@ int main() {
         test_psec_scsa_tactical_handoff(defs);
         test_psec_defend_hold_handoff(defs);
         test_reserve_eligibility_dispatch_consistency(defs);
-        std::cout << "All 22 theater joint coordination tree tests passed.\n";
+        test_ally_reachability_anchor_and_objective_contract(defs);
+        std::cout << "All 23 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
