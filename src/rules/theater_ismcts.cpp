@@ -22,6 +22,44 @@ std::uint64_t splitmix64_next(std::uint64_t &state) {
     z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
     return z ^ (z >> 31);
 }
+
+// Authoritative game city classification for projected-city telemetry only
+// (matches battle_outcome.cpp:22, movement_action.cpp:189, theater_joint_intel.cpp:143,
+// theater_joint_tree.cpp:1004-1006, and playthrough.cpp:1656: non-farm construction (`type != 4`) owned by a hostile country).
+// Public map state only (never reads hidden unit state); does not alter search scoring or decisions.
+bool is_hostile_capturable_city(const CombatSnapshot &board, int country, int tile) noexcept {
+    if (tile < 0 || tile >= board.grid.tile_count()) return false;
+    const auto &cell = board.tiles[static_cast<std::size_t>(tile)];
+    return cell.construction.has_value() && cell.construction->type != 4 && cell.country.has_value() &&
+           countries_hostile(board, country, *cell.country);
+}
+
+bool sector_projected_city_capture(const CombatSnapshot &board, int country, const AbstractTheaterWorld &world,
+                                   const AbstractSectorState &st) noexcept {
+    if (!st.target_captured) return false;
+    if (world.use_bayesian_eval && !world.legacy_eval) {
+        const int n_sf = std::clamp(st.subfront_count, 1, 2);
+        for (int k = 0; k < n_sf; ++k) {
+            const auto &ssf = st.sim_subfronts[static_cast<std::size_t>(k)];
+            if (ssf.target_captured && is_hostile_capturable_city(board, country, ssf.state.target_tile)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    return is_hostile_capturable_city(board, country, st.target_tile);
+}
+
+int compute_projected_cities_held_delta(const CombatSnapshot &board, int country,
+                                        const AbstractTheaterWorld &world) noexcept {
+    int delta = 0;
+    for (const auto &st : world.sectors) {
+        if (st.player_owned) continue;
+        const int cap = sector_projected_city_capture(board, country, world, st) ? 1 : 0;
+        delta += static_cast<int>(st.key_city_held) + cap - static_cast<int>(st.initial_key_city_held);
+    }
+    return delta;
+}
 void add_ghost_contact(const CombatSnapshot &board, AbstractTheaterWorld &w, const PropagatedContact &vc, int tile,
                        int strength, bool threaten_nearby_city) {
     if (tile < 0 || tile >= board.grid.tile_count() || strength <= 0) return;
@@ -246,21 +284,17 @@ void deepen_candidate_adversarial(const CombatSnapshot &board, const CombatDefin
         }
     }
 
-    int init_cities = 0;
-    int end_cities = 0;
+    cand.projected_cities_held_delta =
+        compute_projected_cities_held_delta(board, country, binding_counter.world);
     int init_sup_sum = 0;
     int end_sup_sum = 0;
     int ai_sector_cnt = 0;
     for (const auto &s : binding_counter.world.sectors) {
         if (s.player_owned) continue;
         ++ai_sector_cnt;
-        if (s.initial_key_city_held) ++init_cities;
-        if (s.key_city_held) ++end_cities;
-        if (s.target_captured) ++end_cities;
         init_sup_sum += s.initial_supply_health;
         end_sup_sum += s.supply_health;
     }
-    cand.projected_cities_held_delta = end_cities - init_cities;
     cand.projected_supply_delta = ai_sector_cnt > 0 ? (end_sup_sum - init_sup_sum) / ai_sector_cnt : 0;
 
     cand.base_score = post_action_eval;
@@ -542,8 +576,8 @@ RiskScoreSummary compute_unchanged_risk_score(const AbstractTheaterWorld &initia
     return out;
 }
 
-void update_candidate_binding_snapshot(JointCandidate &c, int base, const SimulatedReaction &rx,
-                                       const CounteractionOutcome &counter, int draw_idx,
+void update_candidate_binding_snapshot(const CombatSnapshot &board, int country, JointCandidate &c, int base,
+                                       const SimulatedReaction &rx, const CounteractionOutcome &counter, int draw_idx,
                                        ReachableActor &actor_out) {
     actor_out = rx.actor;
     c.anticipated_counter = rx.response;
@@ -556,11 +590,10 @@ void update_candidate_binding_snapshot(JointCandidate &c, int base, const Simula
     c.counter_to_tile = counter.to_tile;
     c.counter_eta_rounds = counter.eta_rounds;
     c.binding_determinization = draw_idx ? "posterior_" + std::to_string(draw_idx) : "nominal_map";
-    c.projected_cities_held_delta = 0;
+    c.projected_cities_held_delta = compute_projected_cities_held_delta(board, country, counter.world);
     int supply = 0, sectors_count = 0;
     for (const auto &st : counter.world.sectors) {
         if (st.player_owned) continue;
-        c.projected_cities_held_delta += st.key_city_held + st.target_captured - st.initial_key_city_held;
         supply += st.supply_health - st.initial_supply_health;
         ++sectors_count;
     }
@@ -843,7 +876,8 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
                 const auto &ce = tk.cache[draw_idx];
                 if (ce.has_rx && trial_vals[idx] < tk.worst_binding_val) {
                     tk.worst_binding_val = trial_vals[idx];
-                    update_candidate_binding_snapshot(c, ce.base, ce.worst_rx, ce.best_counter, draw_idx, tk.best_actor);
+                    update_candidate_binding_snapshot(board, country, c, ce.base, ce.worst_rx, ce.best_counter,
+                                                      draw_idx, tk.best_actor);
                 } else if (!ce.has_rx && c.counteraction_kind == "ply1_screened") {
                     c.counteraction_kind = "uncontested";
                 }
@@ -1008,7 +1042,8 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
                     const auto &ce = tk.cache[draw_idx];
                     if (ce.has_rx && trial_vals[idx] < tk.worst_binding_val) {
                         tk.worst_binding_val = trial_vals[idx];
-                        update_candidate_binding_snapshot(c, ce.base, ce.worst_rx, ce.best_counter, draw_idx, tk.best_actor);
+                        update_candidate_binding_snapshot(board, country, c, ce.base, ce.worst_rx, ce.best_counter,
+                                                      draw_idx, tk.best_actor);
                     }
                 }
                 trace.max_search_depth = std::max(trace.max_search_depth, 4);
@@ -1328,12 +1363,10 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
                     c.counter_to_tile = counter.to_tile;
                     c.counter_eta_rounds = counter.eta_rounds;
                     c.binding_determinization = iterations ? "posterior_" + std::to_string(iterations) : "nominal_map";
-                    c.projected_cities_held_delta = 0;
+                    c.projected_cities_held_delta = compute_projected_cities_held_delta(board, country, counter.world);
                     int supply = 0, sectors_count = 0;
                     for (const auto &st : counter.world.sectors) {
                         if (st.player_owned) continue;
-                        c.projected_cities_held_delta +=
-                            st.key_city_held + st.target_captured - st.initial_key_city_held;
                         supply += st.supply_health - st.initial_supply_health;
                         ++sectors_count;
                     }

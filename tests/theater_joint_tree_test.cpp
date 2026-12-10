@@ -2593,6 +2593,197 @@ void test_staged_stage1_signature_diversity_trial(const CombatDefinitions& defs)
            "Pass 2 must retain reserve-split variants in Stage 2 when distinct signatures < k1");
 }
 
+void test_projected_city_telemetry_contract(const CombatDefinitions& base_defs_in) {
+    CombatDefinitions base_defs = base_defs_in;
+    // Def index 2: Artillery (siege combined arms so p_siege_capture reliably clears 0.50 after Ply-2 reactions)
+    base_defs.armies.push_back({10, ArmyCategory::artillery, 0, 26, 32, 0, 1, 2, 160, 6, 4});
+    base_defs.army_sets["fra"][{10, 0}] = {2};
+    base_defs.army_sets["others"][{10, 0}] = {2};
+    base_defs.construction_avoid[4] = {0, 0, 0};
+    base_defs.construction_maximum_level[4] = 3;
+    base_defs.construction_recruits[4] = {{}, {}, {}};
+    base_defs.construction_income[4] = {{10, 0, 0}, {15, 0, 0}, {20, 0, 0}};
+    base_defs.construction_supply[0] = {10, 15, 20, 25, 30, 35};
+    base_defs.construction_supply[3] = {10, 15, 20};
+    base_defs.construction_supply[4] = {0, 0, 0};
+    base_defs.installation_penalties[0] = {15, 15, 25};
+    base_defs.installation_penalties[1] = {15, 15, 10};
+    base_defs.installation_penalties[2] = {20, 20, 30};
+    for (int fc = 37; fc <= 40; ++fc) base_defs.cards[fc] = {CardKind::fortress, 18 + (fc - 37), 0, 100, 50, 0};
+    base_defs.cards[41] = {CardKind::installation, -1, 0, 25, 10, 0};
+    base_defs.cards[42] = {CardKind::installation, -1, 1, 20, 10, 0};
+    base_defs.cards[43] = {CardKind::installation, -1, 2, 35, 15, 0};
+    base_defs.cards[44] = {CardKind::special, -1, 0, 100, 30, 0};
+    base_defs.cards[45] = {CardKind::special, -1, 1, 100, 30, 0};
+    base_defs.cards[46] = {CardKind::special, -1, 0, 50, 20, 0};
+
+    auto make_target_board = [&](int target_kind) {
+        // target_kind: 0 = open-field non-city unit, 1 = type-4 farm (non-city), 2 = genuine hostile lvl-1 city.
+        auto s = make_multi_theater_state(true);
+        s.battle.victory_mode = 1; // enable hostile field-unit targets just like 1805 campaign
+        s.position.dynamic_battlefield = true;
+        s.position.player_sector = -1;
+        s.position.countries.at(0).resources = {0, 0, 500}; // avoid recruitment noise during tactical advance check
+        // Allied corps in Sector 1 so calibrated p_siege_capture stays well above 0.50 even after Ply-2 reactions.
+        CombatCountrySnapshot ally{1, true, 0.0f};
+        ally.name = "rus";
+        ally.army_country_name = "others";
+        ally.resources = {300, 100, 500};
+        s.position.countries.emplace(2, ally);
+
+        // Separate Sector 0 from Sector 1 with an inactive barrier at col=6 so Sector 0 defends its own
+        // threatened capital (drawing the binding Ply-2 reaction) while only Sector 1 targets tgt=(12,1).
+        for (int row = 0; row < 4; ++row) {
+            s.position.tiles[6 + row * 24].active = false;
+        }
+        place_city(s, 0, 2 + 1 * 24, 4, 0, 0);
+        place_unit(s, 0, 2 + 1 * 24, 0, 220, 0);
+        place_unit(s, 0, 1 + 1 * 24, 0, 220, 0);
+        place_unit(s, 1, 3 + 1 * 24, 0, 280, 0);
+
+        // Sector 1: own city + overwhelming combined-arms assault force targeting tgt=(12,1) (target_captured == true).
+        place_city(s, 0, 9 + 1 * 24, 2, -1, 0);
+        place_unit(s, 0, 10 + 1 * 24, 1, 260, 1);
+        place_unit(s, 0, 11 + 1 * 24, 0, 260, 1);
+        place_unit(s, 0, 11 + 2 * 24, 2, 220, 1);
+        place_unit(s, 2, 10 + 2 * 24, 0, 360, 1);
+
+        const int tgt = 12 + 1 * 24;
+        place_unit(s, 1, tgt, 0, 40, 1);
+        if (target_kind == 1) {
+            auto& cell = s.position.tiles.at(tgt);
+            cell.country = 1;
+            cell.construction = ConstructionSnapshot{4, 1, -1, false, 0};
+            cell.construction->durability = 20; // dur_tier == 0.0 -> f13 == 0.0 (matches target_kind == 2)
+        } else if (target_kind == 2) {
+            place_city(s, 1, tgt, 1, -1, 0);
+            s.position.tiles.at(tgt).construction->durability = 20; // dur_tier == 0.0 -> f13 == 0.0 (matches target_kind == 1)
+        }
+        return s;
+    };
+
+    CombatDefinitions legacy_defs = base_defs;
+    legacy_defs.ai_ablation.legacy_joint_eval = true;
+    JointSearchConfig cur_cfg{};
+    JointSearchConfig stg_cfg{};
+    stg_cfg.staged_budget_allocator = true;
+
+    const int tgt_tile = 12 + 1 * 24;
+    auto has_advance_on_target = [&](const JointCandidate& c) {
+        return std::any_of(c.directives.begin(), c.directives.end(), [&](const TheaterDirective& d) {
+            return d.sector == 1 && d.mission == FrontMission::advance && d.target == tgt_tile;
+        });
+    };
+
+    // 1. Open-field non-city objective (!construction): MUST NEVER credit +1 projected city gain across
+    //    ismcts_ucb, staged_budget_allocator, or legacy_eval, AND legal field advance must still execute.
+    {
+        auto s = make_target_board(0);
+        expect(!s.position.tiles[tgt_tile].construction.has_value(), "Open-field target must have no construction");
+        for (const auto& [name, d, cfg] : std::vector<std::tuple<const char*, const CombatDefinitions*, JointSearchConfig>>{
+                 {"ismcts_ucb", &base_defs, cur_cfg},
+                 {"staged_b96", &base_defs, stg_cfg},
+                 {"legacy_eval", &legacy_defs, cur_cfg}}) {
+            const auto tr = evaluate_theater_joint_tree(s.position, *d, s.battle, 0, cfg);
+            expect(tr.chosen() != nullptr && tr.nodes_evaluated <= 96, name);
+            expect(has_advance_on_target(*tr.chosen()), "Open-field non-city objective must remain selectable");
+            expect(!tr.chosen()->anticipated_counter.kind.empty() && tr.chosen()->anticipated_counter.kind != "none",
+                   "Fixture must trigger Ply-2/3 reaction so binding snapshot runs");
+            for (const auto& c : tr.candidates) {
+                if (!c.feasible) continue;
+                expect(c.projected_cities_held_delta <= 0,
+                       "Non-city open-field objective must never increase projected_cities_held_delta");
+            }
+            expect(tr.chosen()->projected_cities_held_delta == 0,
+                   "Chosen open-field non-city plan must report projected_cities_held_delta == 0");
+        }
+
+        // Legal field advance still executes after applying the theater plan.
+        const auto applied = apply_theater_joint_plan(s.position, base_defs, s.battle, 0);
+        expect(applied.chosen() != nullptr && applied.chosen()->projected_cities_held_delta == 0,
+               "Applied open-field plan must report projected_cities_held_delta == 0");
+        PlatformRandom rng{1805u};
+        const auto act = plan_ai_action(s.position, base_defs, s.battle, 0, s.bounds, rng, AiPolicy::enhanced);
+        expect(act.has_value() &&
+                   (act->kind == AiPlanKind::attack || act->kind == AiPlanKind::move_attack ||
+                    (act->kind == AiPlanKind::move_or_wait && act->destination != act->source)),
+               "Legal non-city field advance must still execute in tactical planner");
+    }
+
+    // 2. Hostile type-4 construction (non-city per authoritative game city classification): MUST NOT credit +1.
+    {
+        auto s = make_target_board(1);
+        s.battle.victory_mode = 0; // restrict hostile_targets to constructions so type-4 is the sole target
+        s.position.countries.at(0).morale_pressure = 1; // shortage admits type-4 into hostile_targets
+        expect(s.position.tiles[tgt_tile].construction.has_value() &&
+                   s.position.tiles[tgt_tile].construction->type == 4,
+               "Type-4 fixture must have construction->type == 4");
+        for (const auto& [name, d, cfg] : std::vector<std::tuple<const char*, const CombatDefinitions*, JointSearchConfig>>{
+                 {"ismcts_ucb_type4", &base_defs, cur_cfg},
+                 {"staged_b96_type4", &base_defs, stg_cfg},
+                 {"legacy_eval_type4", &legacy_defs, cur_cfg}}) {
+            const auto tr = evaluate_theater_joint_tree(s.position, *d, s.battle, 0, cfg);
+            expect(tr.chosen() != nullptr && tr.nodes_evaluated <= 96, name);
+            expect(has_advance_on_target(*tr.chosen()), "Type-4 target must be evaluated in fixture");
+            expect(!tr.chosen()->anticipated_counter.kind.empty() && tr.chosen()->anticipated_counter.kind != "none",
+                   "Type-4 fixture must trigger Ply-2/3 reaction");
+            for (const auto& c : tr.candidates) {
+                if (!c.feasible) continue;
+                expect(c.projected_cities_held_delta <= 0,
+                       "Non-city type-4 farm construction must never increase projected_cities_held_delta");
+            }
+            expect(tr.chosen()->projected_cities_held_delta == 0,
+                   "Chosen type-4 farm plan must report projected_cities_held_delta == 0");
+        }
+    }
+
+    // 3. Genuine hostile city (construction->type == 0 != 4): MUST still credit +1 projected city gain.
+    {
+        auto s = make_target_board(2);
+        s.battle.victory_mode = 0; // isolate genuine hostile city as Sector 1 target while Sector 0 enemy at (3,1) drives Ply-2 reaction
+        expect(s.position.tiles[tgt_tile].construction.has_value() &&
+                   s.position.tiles[tgt_tile].construction->type == 0,
+               "Real city fixture must have construction->type == 0");
+        for (const auto& [name, d, cfg] : std::vector<std::tuple<const char*, const CombatDefinitions*, JointSearchConfig>>{
+                 {"ismcts_ucb_city", &base_defs, cur_cfg},
+                 {"staged_b96_city", &base_defs, stg_cfg},
+                 {"legacy_eval_city", &legacy_defs, cur_cfg}}) {
+            const auto tr = evaluate_theater_joint_tree(s.position, *d, s.battle, 0, cfg);
+            expect(tr.chosen() != nullptr && tr.nodes_evaluated <= 96, name);
+            expect(has_advance_on_target(*tr.chosen()), "Real city objective must be selected in fixture");
+            expect(!tr.chosen()->anticipated_counter.kind.empty() && tr.chosen()->anticipated_counter.kind != "none",
+                   "Real city fixture must trigger Ply-2/3 reaction");
+            if (tr.chosen()->projected_cities_held_delta != 1) {
+                throw std::runtime_error(
+                    std::string("Genuine hostile city capture failed in ") + name +
+                    " pC=" + std::to_string(tr.chosen()->projected_cities_held_delta) +
+                    " rx=" + tr.chosen()->anticipated_counter.kind +
+                    " label=" + tr.chosen()->label);
+            }
+        }
+    }
+
+    // 4. Dark-fog invariance on projected-city telemetry.
+    {
+        auto s = make_target_board(0);
+        const int dark_tile = 23 + 3 * 24;
+        place_unit(s, 1, dark_tile, 0, 180, 2);
+        const auto t1 = evaluate_theater_joint_tree(s.position, base_defs, s.battle, 0, stg_cfg);
+
+        auto s_fog = s;
+        s_fog.position.tiles[dark_tile].unit->strength = 30;
+        place_unit(s_fog, 1, 22 + 3 * 24, 1, 200, 2);
+        const auto t2 = evaluate_theater_joint_tree(s_fog.position, base_defs, s_fog.battle, 0, stg_cfg);
+        expect(t1.chosen() != nullptr && t2.chosen() != nullptr &&
+                   t1.chosen_candidate_id == t2.chosen_candidate_id &&
+                   t1.chosen()->total_score == t2.chosen()->total_score &&
+                   t1.chosen()->projected_cities_held_delta == t2.chosen()->projected_cities_held_delta &&
+                   t1.chosen()->directives == t2.chosen()->directives &&
+                   t1.nodes_evaluated == t2.nodes_evaluated,
+               "Projected-city telemetry must remain strictly invariant to dark-fog hidden unit mutations");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -2622,7 +2813,8 @@ int main() {
         test_reserve_eligibility_dispatch_consistency(defs);
         test_ally_reachability_anchor_and_objective_contract(defs);
         test_staged_stage1_signature_diversity_trial(defs);
-        std::cout << "All 24 theater joint coordination tree tests passed.\n";
+        test_projected_city_telemetry_contract(defs);
+        std::cout << "All 25 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';
