@@ -2423,6 +2423,176 @@ void test_ally_reachability_anchor_and_objective_contract(const CombatDefinition
     }
 }
 
+void test_staged_stage1_signature_diversity_trial(const CombatDefinitions& defs) {
+    auto make_board = [&]() {
+        auto s = make_multi_theater_state(true);
+        place_city(s, 0, 10 + 1 * 24, 5, 0, 1);
+        place_city(s, 0, 20 + 1 * 24, 3, -1, 2);
+        place_city(s, 1, 13 + 1 * 24, 3, -1, 1);
+        place_city(s, 1, 22 + 1 * 24, 3, -1, 2);
+        place_unit(s, 0, 2 + 1 * 24, 1, 200, 0);
+        place_unit(s, 0, 3 + 1 * 24, 0, 150, 0);
+        place_unit(s, 0, 9 + 1 * 24, 0, 160, 1);
+        place_unit(s, 0, 11 + 1 * 24, 1, 145, 1);
+        place_unit(s, 0, 19 + 1 * 24, 0, 165, 2);
+        place_unit(s, 0, 18 + 1 * 24, 1, 150, 2);
+        place_unit(s, 1, 12 + 1 * 24, 0, 210, 1);
+        place_unit(s, 1, 21 + 1 * 24, 0, 155, 2);
+        return s;
+    };
+
+    auto s = make_board();
+
+    // 1. Default OFF parity and orthogonality (sig-div alone does not enable staged allocator).
+    JointSearchConfig def_cfg{};
+    JointSearchConfig sig_only_cfg{};
+    sig_only_cfg.staged_signature_diversity = true;
+    const auto base_tr = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, def_cfg);
+    const auto sig_only_tr = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, sig_only_cfg);
+    expect(base_tr.adjudication_mode == "ismcts_ucb" && sig_only_tr.adjudication_mode == "ismcts_ucb" &&
+               base_tr.chosen_candidate_id == sig_only_tr.chosen_candidate_id &&
+               base_tr.nodes_evaluated == sig_only_tr.nodes_evaluated &&
+               base_tr.candidates == sig_only_tr.candidates,
+           "staged_signature_diversity alone must not alter default ismcts_ucb behavior");
+
+    // Seat isolation: enabling staged + sig-div for seat 0 via OperatorTrial must not affect country 1.
+    CombatDefinitions seat0_defs = defs;
+    seat0_defs.ai_ablation.operator_trial.seat = 0;
+    seat0_defs.ai_ablation.operator_trial.staged_budget_alloc = true;
+    seat0_defs.ai_ablation.operator_trial.staged_sig_diversity = true;
+    const auto c1_off = evaluate_theater_joint_tree(s.position, defs, s.battle, 1, def_cfg);
+    const auto c1_on = evaluate_theater_joint_tree(s.position, seat0_defs, s.battle, 1, def_cfg);
+    expect(c1_off.adjudication_mode == c1_on.adjudication_mode &&
+               c1_off.chosen_candidate_id == c1_on.chosen_candidate_id &&
+               c1_off.nodes_evaluated == c1_on.nodes_evaluated &&
+               c1_off.candidates == c1_on.candidates,
+           "Seat-isolated staged-sig-div flag on seat 0 must not alter country 1");
+
+    // 2. Pool with 5 same-signature reserve/priority variants + 3 distinct signatures (N=8 -> k1=4 or 5):
+    //    Verify all 8 variants remain in pool, distinct signatures get Stage-2 slots before extra duplicates,
+    //    hard 96-node cap + exact stage sum + equal-panel finalist invariants + candidate-order invariance.
+    JointSearchConfig stg_off{};
+    stg_off.staged_budget_allocator = true;
+    JointSearchConfig stg_div = stg_off;
+    stg_div.staged_signature_diversity = true;
+
+    const auto seed_tr = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, stg_off);
+    expect(seed_tr.candidates.size() >= 4, "Expected at least 4 canonical candidates in multi-theater fixture");
+
+    // Pick 4 candidates with distinct (sector, mission, target) signatures from seed_tr.
+    auto sig_of = [](const JointCandidate& c) {
+        std::vector<std::tuple<int, FrontMission, int>> sig;
+        for (const auto& d : c.directives) sig.emplace_back(d.sector, d.mission, d.target);
+        std::sort(sig.begin(), sig.end());
+        return sig;
+    };
+    std::vector<JointCandidate> distinct;
+    std::set<std::vector<std::tuple<int, FrontMission, int>>> seen;
+    for (const auto& c : seed_tr.candidates) {
+        if (!c.feasible) continue;
+        if (seen.insert(sig_of(c)).second) distinct.push_back(c);
+        if (distinct.size() == 4) break;
+    }
+    expect(distinct.size() >= 3, "Expected at least 3 distinct directive signatures in fixture");
+
+    // Build controlled pool: 5 variants of distinct[0] (varying priorities/reserves) + remaining distinct signatures.
+    std::vector<JointCandidate> pool;
+    for (int v = 0; v < 5; ++v) {
+        JointCandidate dup = distinct[0];
+        dup.id = static_cast<int>(pool.size());
+        dup.label = "sig0_variant_" + std::to_string(v);
+        if (!dup.directives.empty()) {
+            dup.directives[0].priority = 95 - v;
+            if (v >= 2 && dup.directives[0].assigned_reserves.size() > 1) {
+                dup.directives[0].assigned_reserves.resize(1);
+            } else if (v == 4) {
+                dup.directives[0].assigned_reserves.clear();
+            }
+        }
+        pool.push_back(std::move(dup));
+    }
+    for (std::size_t k = 1; k < distinct.size(); ++k) {
+        JointCandidate alt = distinct[k];
+        alt.id = static_cast<int>(pool.size());
+        alt.label = "distinct_sig_" + std::to_string(k);
+        pool.push_back(std::move(alt));
+    }
+
+    const auto tr_div = evaluate_theater_joint_candidates(s.position, defs, s.battle, 0, pool, pool.size(), stg_div);
+    expect(tr_div.chosen() != nullptr && tr_div.candidates.size() == pool.size(),
+           "Signature-diversity trial must not delete any variant from the initial pool");
+    expect(tr_div.nodes_evaluated <= 96 &&
+               tr_div.screen_nodes_spent + tr_div.contender_nodes_spent + tr_div.final_nodes_spent ==
+                   tr_div.nodes_evaluated,
+           "Signature-diversity trial must respect hard 96-node cap and exact stage-budget sum");
+
+    int max_stage = 0;
+    std::set<std::vector<std::tuple<int, FrontMission, int>>> s2_sigs;
+    for (const auto& c : tr_div.candidates) {
+        if (!c.feasible) continue;
+        expect(c.allocator_stage_reached >= 1 && c.effective_visits >= 1,
+               "Every feasible candidate must still complete Stage-1 screening");
+        if (c.allocator_stage_reached >= 2) s2_sigs.insert(sig_of(c));
+        max_stage = std::max(max_stage, c.allocator_stage_reached);
+    }
+    expect(s2_sigs.size() == distinct.size(),
+           "All distinct directive signatures (<= k1) must reach Stage 2 before duplicate reserve splits fill remaining slots");
+
+    int fin_cnt = 0;
+    for (const auto& c : tr_div.candidates) {
+        if (!c.feasible || c.allocator_stage_reached != max_stage) continue;
+        ++fin_cnt;
+        expect(c.belief_draws == tr_div.adjudication_panel_draws &&
+                   c.search_horizon == tr_div.adjudication_panel_horizon &&
+                   c.panel_reply_cap == tr_div.adjudication_panel_reply_cap &&
+                   c.effective_visits == tr_div.adjudication_panel_draws &&
+                   c.risk_support == tr_div.adjudication_panel_draws,
+               "All finalists under sig-div must share identical evaluation panel");
+    }
+    expect(fin_cnt == tr_div.adjudication_finalists && tr_div.chosen()->allocator_stage_reached == max_stage,
+           "Winner under sig-div must come strictly from the equal finalist panel");
+
+    // 3. Candidate-order invariance under staged_signature_diversity=true.
+    std::vector<JointCandidate> rev_pool = pool;
+    std::reverse(rev_pool.begin(), rev_pool.end());
+    for (std::size_t i = 0; i < rev_pool.size(); ++i) rev_pool[i].id = static_cast<int>(i);
+    const auto tr_rev = evaluate_theater_joint_candidates(s.position, defs, s.battle, 0, rev_pool, rev_pool.size(), stg_div);
+    expect(tr_rev.chosen() != nullptr &&
+               tr_rev.chosen()->directives == tr_div.chosen()->directives &&
+               tr_rev.chosen()->total_score == tr_div.chosen()->total_score &&
+               tr_rev.nodes_evaluated == tr_div.nodes_evaluated &&
+               tr_rev.screen_nodes_spent == tr_div.screen_nodes_spent &&
+               tr_rev.contender_nodes_spent == tr_div.contender_nodes_spent &&
+               tr_rev.final_nodes_spent == tr_div.final_nodes_spent &&
+               tr_rev.adjudication_mode == tr_div.adjudication_mode,
+           "Signature-diversity trial must remain strictly invariant to candidate ordering");
+
+    // 4. Pass-2 reserve-split retention when distinct signatures < k1 (2 signatures, 6 candidates -> k1 >= 3).
+    std::vector<JointCandidate> two_sig_pool;
+    for (int v = 0; v < 4; ++v) {
+        JointCandidate dup = distinct[0];
+        dup.id = static_cast<int>(two_sig_pool.size());
+        dup.label = "sig0_res_" + std::to_string(v);
+        if (!dup.directives.empty()) dup.directives[0].priority = 95 - v;
+        two_sig_pool.push_back(std::move(dup));
+    }
+    for (int v = 0; v < 2; ++v) {
+        JointCandidate dup = distinct[1];
+        dup.id = static_cast<int>(two_sig_pool.size());
+        dup.label = "sig1_res_" + std::to_string(v);
+        if (!dup.directives.empty()) dup.directives[0].priority = 90 - v;
+        two_sig_pool.push_back(std::move(dup));
+    }
+    const auto tr_two = evaluate_theater_joint_candidates(s.position, defs, s.battle, 0, two_sig_pool,
+                                                          two_sig_pool.size(), stg_div);
+    int s2_cnt = 0;
+    for (const auto& c : tr_two.candidates) {
+        if (c.feasible && c.allocator_stage_reached >= 2) ++s2_cnt;
+    }
+    expect(s2_cnt >= 3 && tr_two.nodes_evaluated <= 96,
+           "Pass 2 must retain reserve-split variants in Stage 2 when distinct signatures < k1");
+}
+
 } // namespace
 
 int main() {
@@ -2451,7 +2621,8 @@ int main() {
         test_psec_defend_hold_handoff(defs);
         test_reserve_eligibility_dispatch_consistency(defs);
         test_ally_reachability_anchor_and_objective_contract(defs);
-        std::cout << "All 23 theater joint coordination tree tests passed.\n";
+        test_staged_stage1_signature_diversity_trial(defs);
+        std::cout << "All 24 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

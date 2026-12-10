@@ -27,6 +27,7 @@ struct JointSearchConfig {
     int reserve_reach_turns = 4;
     int min_canonical_root_visits = 0;
     bool staged_budget_allocator = false;
+    bool staged_signature_diversity = false;
 };
 
 struct TheaterSummary {

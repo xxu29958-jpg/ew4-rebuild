@@ -111,6 +111,7 @@ struct OperatorTrial {
     bool min_canonical_root_visits = false;
     bool surge_expand_targets = false;
     bool staged_budget_alloc = false;
+    bool staged_sig_diversity = false; // opt-in: prioritize distinct directive signatures in Stage-1 before reserve-split duplicates (default off)
     bool coord_handoff_contract = false;
     bool coord_handoff_oep_relief = false;
     int coord_handoff_psec_scsa_mode = 0; // 0 = off (default), 1 = unguarded <=2 SCSA, 2 = reserve-guarded <=2 SCSA
@@ -123,6 +124,7 @@ struct OperatorTrial {
     bool min_root_visits(int country) const noexcept { return country == seat && min_canonical_root_visits; }
     bool surge_expand(int country) const noexcept { return surge(country) && surge_expand_targets; }
     bool staged_alloc(int country) const noexcept { return country == seat && staged_budget_alloc; }
+    bool staged_sig_div(int country) const noexcept { return country == seat && staged_sig_diversity; }
     bool coord_handoff(int country) const noexcept { return country == seat && coord_handoff_contract; }
     bool coord_pre_oep_non_emerg_relief(int country) const noexcept {
         return coord_handoff(country) && !coord_handoff_oep_relief;

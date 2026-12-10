@@ -154,6 +154,20 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
             op.staged_budget_alloc = (enabled != 0);
             rows << "ai_ablation.seat_v35_staged_alloc\t" << seat << "\t0\t0\t" << enabled << '\n';
             has_rows = true;
+        } else if (key == "seat-v35-staged-sig-div") {
+            const auto colon = rhs.find(':');
+            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-staged-sig-div=<seat>:<0|1>");
+            const int seat = parse_int(rhs.substr(0, colon), 0, 255);
+            const int enabled = parse_int(rhs.substr(colon + 1), 0, 1);
+            auto& op = defs.ai_ablation.operator_trial;
+            if ((op.seat >= 0 && op.seat != seat) ||
+                (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat)) {
+                throw std::invalid_argument("Conflicting seat for seat-v35-staged-sig-div");
+            }
+            op.seat = seat;
+            op.staged_sig_diversity = (enabled != 0);
+            rows << "ai_ablation.seat_v35_staged_sig_div\t" << seat << "\t0\t0\t" << enabled << '\n';
+            has_rows = true;
         } else if (key == "seat-v35-coord-handoff") {
             const auto colon = rhs.find(':');
             if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-coord-handoff=<seat>:<0|1|2>");

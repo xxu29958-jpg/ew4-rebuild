@@ -468,6 +468,17 @@ using SurgeKey = std::tuple<bool, int, int, int, std::uint64_t, std::uint64_t, s
 using DirectiveKey = std::tuple<int, FrontMission, int, int, int, int, int, int, int, int,
                                 std::vector<std::uint64_t>, std::map<std::uint64_t, int>>;
 using CanonicalCandidateKey = std::pair<std::vector<DirectiveKey>, SurgeKey>;
+using DirectiveSignature = std::vector<std::tuple<int, FrontMission, int>>;
+
+DirectiveSignature make_directive_signature(const JointCandidate &c) {
+    DirectiveSignature sig;
+    sig.reserve(c.directives.size());
+    for (const auto &d : c.directives) {
+        sig.emplace_back(d.sector, d.mission, d.target);
+    }
+    std::sort(sig.begin(), sig.end());
+    return sig;
+}
 
 CanonicalCandidateKey make_canonical_key(const JointCandidate &c) {
     std::vector<DirectiveKey> dkeys;
@@ -711,9 +722,31 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
     if (rem_after_s1 < k1 * 6) {
         k1 = std::min(k1, rem_after_s1 / 6);
     }
+    const bool use_sig_div =
+        config.staged_signature_diversity || defs.ai_ablation.operator_trial.staged_sig_div(country);
     std::vector<int> s2_pool;
     if (k1 >= 2) {
-        s2_pool.assign(s1_pool.begin(), s1_pool.begin() + k1);
+        if (use_sig_div && k1 < static_cast<int>(s1_pool.size())) {
+            s2_pool.reserve(static_cast<std::size_t>(k1));
+            std::set<DirectiveSignature> seen_sigs;
+            std::vector<int> deferred;
+            deferred.reserve(s1_pool.size());
+            for (int idx : s1_pool) {
+                const auto sig = make_directive_signature(candidates[static_cast<std::size_t>(idx)]);
+                if (seen_sigs.insert(sig).second) {
+                    s2_pool.push_back(idx);
+                    if (static_cast<int>(s2_pool.size()) == k1) break;
+                } else {
+                    deferred.push_back(idx);
+                }
+            }
+            for (int idx : deferred) {
+                if (static_cast<int>(s2_pool.size()) == k1) break;
+                s2_pool.push_back(idx);
+            }
+        } else {
+            s2_pool.assign(s1_pool.begin(), s1_pool.begin() + k1);
+        }
         std::sort(s2_pool.begin(), s2_pool.end(), [&](int a, int b) {
             return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];
         });
