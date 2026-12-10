@@ -115,6 +115,7 @@ struct OperatorTrial {
     bool coord_handoff_oep_relief = false;
     int coord_handoff_psec_scsa_mode = 0; // 0 = off (default), 1 = unguarded <=2 SCSA, 2 = reserve-guarded <=2 SCSA
     int coord_handoff_psec_defend_hold_mode = 0; // 0 = off (default), 1 = unsettled/vacant hold, 2 = occupied mobile-commandable defender hold only
+    bool coord_handoff_reserve_eligibility = false; // opt-in: align reserve eligibility/feasibility/dispatch via unit_can_execute_directive (default off)
     unsigned effective(int country) const noexcept { return country == seat ? mask : 0; }
     bool wavefront(int country) const noexcept { return (effective(country) & 2U) != 0; }
     bool surge(int country) const noexcept { return (effective(country) & 1U) != 0; }
@@ -142,6 +143,9 @@ struct OperatorTrial {
     }
     bool coord_psec_defend_hold(int country) const noexcept {
         return coord_psec_defend_hold_mode(country) > 0;
+    }
+    bool coord_reserve_eligibility(int country) const noexcept {
+        return country == seat && coord_handoff_reserve_eligibility;
     }
 };
 

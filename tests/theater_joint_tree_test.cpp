@@ -1955,6 +1955,342 @@ void test_psec_defend_hold_handoff(const CombatDefinitions& base_defs_in) {
     }
 }
 
+void test_reserve_eligibility_dispatch_consistency(const CombatDefinitions& base_defs_in) {
+    CombatDefinitions base_defs = base_defs_in;
+    // Def index 2: Ship of the Line (navy, range 1..2, move 10)
+    base_defs.armies.push_back({14, ArmyCategory::navy, 0, 32, 42, 0, 1, 2, 320, 10, 6});
+    // Def index 3: Coastal Fort (fort, range 1..2, move 0)
+    base_defs.armies.push_back({18, ArmyCategory::fort, 0, 22, 28, 0, 1, 2, 200, 0, 4});
+    // Def index 4: Field Artillery (artillery, range 1..2, move 6)
+    base_defs.armies.push_back({10, ArmyCategory::artillery, 0, 26, 32, 0, 1, 2, 160, 6, 4});
+    // Def index 5: Static non-fort infantry (infantry, move 0)
+    base_defs.armies.push_back({1, ArmyCategory::infantry, 0, 18, 22, 0, 1, 1, 140, 0, 4});
+    base_defs.terrain_type_by_id[1] = 1;
+    base_defs.terrain_penalties[1] = {0, 0, 0};
+    base_defs.terrain_movement[1] = 2;
+    base_defs.construction_supply[0] = {10, 15, 20, 25, 30, 35};
+    base_defs.construction_supply[3] = {10, 15, 20};
+    base_defs.installation_penalties[0] = {15, 15, 25};
+    base_defs.installation_penalties[1] = {15, 15, 10};
+    base_defs.installation_penalties[2] = {20, 20, 30};
+    for (int fc = 37; fc <= 40; ++fc) base_defs.cards[fc] = {CardKind::fortress, 18 + (fc - 37), 0, 100, 50, 0};
+    base_defs.cards[41] = {CardKind::installation, -1, 0, 25, 10, 0};
+    base_defs.cards[42] = {CardKind::installation, -1, 1, 20, 10, 0};
+    base_defs.cards[43] = {CardKind::installation, -1, 2, 35, 15, 0};
+    base_defs.cards[44] = {CardKind::special, -1, 0, 100, 30, 0};
+    base_defs.cards[45] = {CardKind::special, -1, 1, 100, 30, 0};
+    base_defs.cards[46] = {CardKind::special, -1, 0, 50, 20, 0};
+    base_defs.army_sets["fra"][{14, 0}] = {2};
+    base_defs.army_sets["fra"][{10, 0}] = {4};
+    base_defs.army_sets["others"][{14, 0}] = {2};
+    base_defs.army_sets["others"][{10, 0}] = {4};
+
+    CombatDefinitions elig_defs = base_defs;
+    elig_defs.ai_ablation.operator_trial.seat = 0;
+    elig_defs.ai_ablation.operator_trial.coord_handoff_reserve_eligibility = true;
+
+    // 1. Authoritative predicate truth table: firing range alone never grants occupation eligibility.
+    {
+        auto s = make_multi_theater_state(true);
+        const int land_tile = 11 + 1 * 24;
+        const int sea_tile = 11 + 3 * 24;
+        const int inactive_tile = 12 + 3 * 24;
+        s.position.tiles[sea_tile].terrain_id = 1;
+        s.position.tiles[inactive_tile].active = false;
+
+        CombatUnitSnapshot warship{};
+        warship.definition_index = 2;
+        warship.strength = 300;
+        warship.movement = 10;
+        CombatUnitSnapshot infantry{};
+        infantry.definition_index = 0;
+        infantry.strength = 160;
+        infantry.movement = 8;
+        CombatUnitSnapshot embarked = infantry;
+        embarked.transported = true;
+        CombatUnitSnapshot fort{};
+        fort.definition_index = 3;
+        fort.strength = 200;
+        fort.movement = 0;
+        CombatUnitSnapshot artillery{};
+        artillery.definition_index = 4;
+        artillery.strength = 160;
+        artillery.movement = 6;
+        CombatUnitSnapshot static_inf{};
+        static_inf.definition_index = 5;
+        static_inf.strength = 140;
+        static_inf.movement = 0;
+
+        expect(!unit_can_execute_directive(s.position, base_defs, warship, land_tile),
+               "Warship must NOT be eligible to execute a dry land directive");
+        expect(unit_can_execute_directive(s.position, base_defs, warship, sea_tile),
+               "Warship must be eligible to execute a sea/water directive");
+        expect(unit_can_execute_directive(s.position, base_defs, infantry, land_tile),
+               "Land infantry must be eligible to execute a dry land directive");
+        expect(!unit_can_execute_directive(s.position, base_defs, infantry, sea_tile),
+               "Unembarked land infantry must NOT be eligible to execute a sea directive");
+        expect(!unit_can_execute_directive(s.position, base_defs, artillery, sea_tile),
+               "Unembarked land artillery within firing range must NOT be eligible to execute a sea directive");
+        expect(unit_can_execute_directive(s.position, base_defs, embarked, sea_tile),
+               "Embarked land unit must be eligible to execute a sea directive");
+        expect(unit_can_execute_directive(s.position, base_defs, embarked, land_tile),
+               "Embarked land unit must be eligible to execute a dry land directive");
+        expect(!unit_can_execute_directive(s.position, base_defs, fort, land_tile) &&
+                   !unit_can_execute_directive(s.position, base_defs, fort, sea_tile) &&
+                   !unit_can_execute_directive(s.position, base_defs, static_inf, land_tile),
+               "Fort or zero-movement unit must never be eligible to execute a movement/occupation directive");
+        expect(!unit_can_execute_directive(s.position, base_defs, infantry, -1) &&
+                   !unit_can_execute_directive(s.position, base_defs, infantry, s.position.grid.tile_count()) &&
+                   !unit_can_execute_directive(s.position, base_defs, infantry, inactive_tile),
+               "Invalid or inactive target tiles must fail unit_can_execute_directive");
+    }
+
+    // 2. Coastal firing-range trap (analog of FRA R12 s11 u8@sea -> occupied coastal dry land city):
+    //    - Default OFF preserves legacy mismatch (warship picked into assigned_reserves while dispatch drops it).
+    //    - Opt-in ON excludes warship across pick_reachable_reserves, validate_candidate_feasibility, and dispatch,
+    //      while preserving legal coastal bombardment via OEP and NOT relabeling fire as mission progress.
+    {
+        auto s = make_multi_theater_state(true);
+        s.position.dynamic_battlefield = true;
+        s.position.countries.at(0).resources = {0, 0, 500}; // no recruitment noise during coastal-fire check
+        for (int col = 0; col < 24; ++col) {
+            s.position.tiles[col + 3 * 24].terrain_id = 1; // offshore sea lane (row 3)
+        }
+
+        // Sector 0 (friendly land rear, isolated from coastal Sector 1 by an inactive barrier at col=7 so no land
+        // unit can reach Sector 1's coastal city):
+        for (int row = 0; row <= 2; ++row) {
+            s.position.tiles[7 + row * 24].active = false;
+        }
+        place_city(s, 0, 2 + 1 * 24, 3, 0, 0);
+        place_unit(s, 0, 2 + 1 * 24, 0, 160, 0);
+
+        // Sector 1: hostile dry coastal city at (11, 1) = tile 35, occupied by hostile garrison;
+        // friendly warship at (11, 3) = tile 83 (sea, dist == 2 == warship.max_range!).
+        const int coastal_land_city = 11 + 1 * 24;
+        const int ship_tile = 11 + 3 * 24;
+        place_city(s, 1, coastal_land_city, 3, -1, 1);
+        place_unit(s, 1, coastal_land_city, 0, 140, 1);
+        const auto ship_id = place_unit(s, 0, ship_tile, 2, 320, 1);
+        s.position.tiles[ship_tile].unit->movement = 10;
+
+        // Sector 2: active inland friendly/enemy theater so multi-theater joint tree runs cleanly.
+        place_city(s, 0, 19 + 1 * 24, 3, -1, 1);
+        place_unit(s, 0, 19 + 1 * 24, 0, 180, 2);
+        place_city(s, 1, 21 + 1 * 24, 3, -1, 1);
+        place_unit(s, 1, 21 + 1 * 24, 0, 160, 2);
+        // Dark-fog unit strictly outside vision (col=23, row=0 -> dist >= 10 from Sector 1, check dark fog on col=0,row=0)
+        // Place dark-fog enemy at (0, 3) sea? No, dist(0,3 -> 2,1)=2. Use a separate sea corner far from friendly tiles:
+        // Friendly tiles are at x=2 (sec 0), x=11 (sec 1), x=19 (sec 2). All tiles within 24x4 are within dist 6 of some unit;
+        // dark-fog invariance is checked below on a clean isolated sub-fixture.
+
+        // Seed a stale prior directive assigning ship_id to coastal_land_city (exact R11->R12 carryover case).
+        TheaterDirective stale{};
+        stale.sector = 1;
+        stale.mission = FrontMission::advance;
+        stale.target = coastal_land_city;
+        stale.priority = 70;
+        stale.committed_round = 1;
+        stale.reviewed_round = 1;
+        stale.assigned_reserves = {ship_id};
+        s.position.countries.at(0).theater_directives[1] = stale;
+
+        // 2a. Default OFF reproduces legacy behavior: warship stays allocated to dry coastal city while dispatch drops it.
+        const auto trace_off = evaluate_theater_joint_tree(s.position, base_defs, s.battle, 0);
+        expect(!trace_off.fell_back_to_local && trace_off.chosen() != nullptr, "Default OFF must find a feasible COA");
+        bool off_has_ship_on_land = false;
+        for (const auto& cand : trace_off.candidates) {
+            if (!cand.feasible) continue;
+            for (const auto& d : cand.directives) {
+                if (d.target >= 0 && s.position.tiles[d.target].terrain_id != 1 &&
+                    std::find(d.assigned_reserves.begin(), d.assigned_reserves.end(), ship_id) !=
+                        d.assigned_reserves.end()) {
+                    off_has_ship_on_land = true;
+                }
+            }
+        }
+        expect(off_has_ship_on_land,
+               "Default OFF fixture must reproduce firing-range allocation of warship to occupied dry land city");
+        expect(!directive_front_order(s.position, base_defs, 0, *s.position.tiles[ship_tile].unit).has_value(),
+               "Default OFF dispatch drops warship assigned to dry land city");
+
+        // 2b. Opt-in ON rejects stale COA 5 with reserve_cannot_execute_directive and never binds warship to any land directive.
+        const auto trace_on = evaluate_theater_joint_tree(s.position, elig_defs, s.battle, 0);
+        expect(!trace_on.fell_back_to_local && trace_on.chosen() != nullptr, "Opt-in ON must find a feasible COA");
+        expect(trace_on.nodes_evaluated <= 96, "Opt-in ON must stay strictly within the 96-node budget");
+        bool saw_coa5_rejected = false;
+        for (const auto& cand : trace_on.candidates) {
+            if (cand.label == "maintain_prior_commitments") {
+                expect(!cand.feasible && cand.infeasibility_reason == "reserve_cannot_execute_directive",
+                       "Opt-in ON must reject stale warship->land carryover via reserve_cannot_execute_directive");
+                saw_coa5_rejected = true;
+            }
+            if (!cand.feasible) continue;
+            for (const auto& d : cand.directives) {
+                if (d.target >= 0 && s.position.tiles[d.target].terrain_id != 1) {
+                    expect(std::find(d.assigned_reserves.begin(), d.assigned_reserves.end(), ship_id) ==
+                               d.assigned_reserves.end(),
+                           "Opt-in ON must never allocate a warship to a dry land directive in any feasible candidate");
+                }
+            }
+        }
+        expect(saw_coa5_rejected, "Expected maintain_prior_commitments candidate to be validated and rejected");
+
+        // Apply opt-in ON plan and check dispatch + legal coastal bombardment preservation.
+        auto s_exec = s;
+        const auto applied = apply_theater_joint_plan(s_exec.position, elig_defs, s_exec.battle, 0);
+        expect(!applied.fell_back_to_local, "apply_theater_joint_plan must succeed under opt-in ON");
+        expect(!unit_reserved_in_directives(s_exec.position.countries.at(0), ship_id),
+               "Warship must not remain reserved for coastal dry land city after apply_theater_joint_plan");
+        expect(!directive_front_order(s_exec.position, elig_defs, 0, *s_exec.position.tiles[ship_tile].unit).has_value(),
+               "Dispatch must consistently refuse warship execution of dry land directive");
+
+        // Restrict acting units to just the warship (setland units movement=0 & attack_blocked=true) so plan_ai_action
+        // evaluates the warship's legal coastal firing directly.
+        s_exec.position.tiles[2 + 1 * 24].unit->movement = 0;
+        s_exec.position.tiles[2 + 1 * 24].unit->attack_blocked = true;
+        s_exec.position.tiles[19 + 1 * 24].unit->movement = 0;
+        s_exec.position.tiles[19 + 1 * 24].unit->attack_blocked = true;
+        PlatformRandom rng{42u};
+        const auto fire_plan =
+            plan_ai_action(s_exec.position, elig_defs, s_exec.battle, 0, s_exec.bounds, rng, AiPolicy::enhanced);
+        expect(fire_plan.has_value() &&
+                   (fire_plan->kind == AiPlanKind::attack || fire_plan->kind == AiPlanKind::move_attack) &&
+                   fire_plan->source == ship_tile && fire_plan->destination == coastal_land_city,
+               "Opt-in ON must preserve legal coastal naval bombardment of hostile land garrison");
+        // Verify firing does not relabel an unmoved reserve as in_transit/arrived.
+        expect(std::string_view(theater_reserve_status(stale, ship_id, ship_tile)) == "committed",
+               "theater_reserve_status must remain committed without movement (no relabeling fire as progress)");
+
+        // 2c. Seat isolation: seat=0 opt-in must NOT alter country=1 behavior.
+        CombatDefinitions seat1_only = base_defs;
+        seat1_only.ai_ablation.operator_trial.seat = 1;
+        seat1_only.ai_ablation.operator_trial.coord_handoff_reserve_eligibility = true;
+        const auto trace_other_seat = evaluate_theater_joint_tree(s.position, seat1_only, s.battle, 0);
+        expect(trace_other_seat.chosen() != nullptr && trace_off.chosen() != nullptr &&
+                   trace_other_seat.chosen_candidate_id == trace_off.chosen_candidate_id &&
+                   trace_other_seat.chosen()->directives == trace_off.chosen()->directives &&
+                   trace_other_seat.nodes_evaluated == trace_off.nodes_evaluated &&
+                   trace_other_seat.candidates.size() == trace_off.candidates.size(),
+               "Opt-in reserve eligibility must be strictly isolated to configured seat");
+    }
+
+    // 3. Legal naval directive (terrain_id == 1) + unembarked coastal artillery exclusion + embarked land + expedition_ship:
+    {
+        auto s = make_multi_theater_state(true);
+        s.position.dynamic_battlefield = true;
+        for (int col = 0; col < 24; ++col) {
+            s.position.tiles[col + 3 * 24].terrain_id = 1; // row 3 sea lane
+        }
+        // Hostile water port at (11, 3) = tile 83 (terrain_id == 1, construction port/city + enemy ship).
+        const int sea_target = 11 + 3 * 24;
+        place_city(s, 1, sea_target, 3, -1, 1);
+        place_unit(s, 1, sea_target, 2, 180, 1);
+        // Friendly warship at (9, 3) = tile 81 (sea, dist 2 -> eligible for sea_target).
+        const int own_ship_tile = 9 + 3 * 24;
+        const auto own_ship_id = place_unit(s, 0, own_ship_tile, 2, 320, 1);
+        s.position.tiles[own_ship_tile].unit->movement = 10;
+        // Friendly unembarked artillery at (11, 1) = tile 35 (dry land, dist 2 == max_range from sea_target -> INELIGIBLE!).
+        const int coastal_arty_tile = 11 + 1 * 24;
+        const auto arty_id = place_unit(s, 0, coastal_arty_tile, 4, 160, 1);
+        s.position.tiles[coastal_arty_tile].unit->movement = 6;
+        // Friendly rear city so Sector 0 exists.
+        place_city(s, 0, 2 + 1 * 24, 3, 0, 0);
+        place_unit(s, 0, 2 + 1 * 24, 0, 160, 0);
+
+        const auto trace_sea = apply_theater_joint_plan(s.position, elig_defs, s.battle, 0);
+        expect(!trace_sea.fell_back_to_local && trace_sea.chosen() != nullptr, "Legal naval directive must be feasible");
+        const auto& dirs = s.position.countries.at(0).theater_directives;
+        expect(dirs.contains(1) && dirs.at(1).target == sea_target,
+               "Sector 1 must retain legal naval directive on sea_target");
+        const auto& s1_res = dirs.at(1).assigned_reserves;
+        expect(std::find(s1_res.begin(), s1_res.end(), own_ship_id) != s1_res.end(),
+               "Legal naval directive must allocate friendly warship as reserve under opt-in ON");
+        expect(std::find(s1_res.begin(), s1_res.end(), arty_id) == s1_res.end(),
+               "Unembarked coastal artillery in firing range must NOT be allocated to occupy sea_target");
+        const auto ship_ord = directive_front_order(s.position, elig_defs, 0, *s.position.tiles[own_ship_tile].unit);
+        expect(ship_ord.has_value() && ship_ord->target == sea_target,
+               "Warship must dispatch cleanly on legal naval directive");
+        expect(!directive_front_order(s.position, elig_defs, 0, *s.position.tiles[coastal_arty_tile].unit).has_value(),
+               "Unembarked land artillery must not dispatch occupation order onto sea_target");
+
+        // Embarked land unit (transported == true) targeting dry coastal city must dispatch cleanly.
+        const int dry_beach = 15 + 2 * 24;
+        const int embark_tile = 15 + 3 * 24;
+        const auto embarked_id = place_unit(s, 0, embark_tile, 0, 160, 2);
+        s.position.tiles[embark_tile].unit->transported = true;
+        TheaterDirective amph{};
+        amph.sector = 2;
+        amph.mission = FrontMission::advance;
+        amph.target = dry_beach;
+        amph.assigned_reserves = {embarked_id};
+        s.position.countries.at(0).theater_directives[2] = amph;
+        const auto emb_ord = directive_front_order(s.position, elig_defs, 0, *s.position.tiles[embark_tile].unit);
+        expect(emb_ord.has_value() && emb_ord->target == dry_beach,
+               "Embarked land reserve must dispatch cleanly onto coastal dry land directive");
+
+        // Unassigned expedition_ship escort must still route via nation.front.expedition_ship short-circuit.
+        const int escort_tile = 17 + 3 * 24;
+        const auto escort_id = place_unit(s, 0, escort_tile, 2, 300, 2);
+        FrontOrder escort_front{};
+        escort_front.mission = FrontMission::advance;
+        escort_front.target = dry_beach;
+        escort_front.sector = 2;
+        escort_front.issued_round = 1;
+        escort_front.reviewed_round = 1;
+        escort_front.expedition_ship = escort_id;
+        s.position.countries.at(0).front = escort_front;
+        const auto escort_ord = directive_front_order(s.position, elig_defs, 0, *s.position.tiles[escort_tile].unit);
+        expect(escort_ord.has_value() && escort_ord->target == dry_beach && escort_ord->expedition_ship == escort_id,
+               "Unassigned expedition_ship escort must retain nation.front short-circuit under opt-in ON");
+
+        // Unassigned expedition_transport staging on dry land for an overseas water port must also retain short-circuit.
+        const int staging_tile = 18 + 2 * 24;
+        const auto staging_id = place_unit(s, 0, staging_tile, 0, 160, 2);
+        FrontOrder trans_front{};
+        trans_front.mission = FrontMission::advance;
+        trans_front.target = sea_target;
+        trans_front.sector = 2;
+        trans_front.issued_round = 1;
+        trans_front.reviewed_round = 1;
+        trans_front.expedition_transport = staging_id;
+        s.position.countries.at(0).front = trans_front;
+        const auto trans_ord = directive_front_order(s.position, elig_defs, 0, *s.position.tiles[staging_tile].unit);
+        expect(trans_ord.has_value() && trans_ord->target == sea_target &&
+                   trans_ord->expedition_transport == staging_id,
+               "Unassigned expedition_transport must retain nation.front short-circuit under opt-in ON");
+    }
+
+    // 4. Strict dark-fog invariance under opt-in ON.
+    {
+        auto s = make_multi_theater_state(true);
+        s.position.dynamic_battlefield = true;
+        for (int col = 0; col < 24; ++col) {
+            s.position.tiles[col + 3 * 24].terrain_id = 1;
+        }
+        place_city(s, 0, 2 + 1 * 24, 3, 0, 0);
+        place_unit(s, 0, 2 + 1 * 24, 0, 160, 0);
+        place_city(s, 1, 6 + 1 * 24, 3, -1, 1);
+        place_unit(s, 1, 6 + 1 * 24, 0, 140, 1);
+        place_unit(s, 0, 6 + 3 * 24, 2, 320, 1); // warship dist 2 from coastal city
+        // Dark-fog enemy strictly > 10 hexes away from all friendly tiles (x=21..22).
+        const int dark_tile = 22 + 1 * 24;
+        place_unit(s, 1, dark_tile, 0, 180, 2);
+
+        const auto t1 = evaluate_theater_joint_tree(s.position, elig_defs, s.battle, 0);
+        auto s_fog = s;
+        s_fog.position.tiles[dark_tile].unit->strength = 40;
+        place_unit(s_fog, 1, 23 + 2 * 24, 1, 200, 2);
+        const auto t2 = evaluate_theater_joint_tree(s_fog.position, elig_defs, s_fog.battle, 0);
+        expect(t1.chosen() != nullptr && t2.chosen() != nullptr &&
+                   t1.chosen_candidate_id == t2.chosen_candidate_id &&
+                   t1.chosen()->directives == t2.chosen()->directives &&
+                   t1.nodes_evaluated == t2.nodes_evaluated &&
+                   t1.candidates.size() == t2.candidates.size(),
+               "Opt-in reserve eligibility must remain strictly invariant to dark-fog hidden mutations");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -1981,7 +2317,8 @@ int main() {
         test_coord_oep_relief_comparison(defs);
         test_psec_scsa_tactical_handoff(defs);
         test_psec_defend_hold_handoff(defs);
-        std::cout << "All 21 theater joint coordination tree tests passed.\n";
+        test_reserve_eligibility_dispatch_consistency(defs);
+        std::cout << "All 22 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

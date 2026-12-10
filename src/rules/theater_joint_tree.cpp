@@ -120,6 +120,11 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         return d;
     };
 
+    auto pick_res = [&](int target_tile, int sector_id, std::size_t limit, std::set<std::uint64_t>& committed) {
+        return pick_reachable_reserves(board, reserve_pool, reach_cache, target_tile, sector_id, limit, committed,
+                                       &defs, country);
+    };
+
     auto fallback_hold = [](const SectorData& sec) -> std::pair<FrontMission, int> {
         if (sec.best_defend_city >= 0) return {FrontMission::defend, sec.best_defend_city};
         if (sec.summary.key_city >= 0) return {FrontMission::defend, sec.summary.key_city};
@@ -176,8 +181,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         std::set<std::uint64_t> committed;
         ResourceAmounts avail = nation.resources;
         const std::size_t primary_cap = std::max<std::size_t>(2, reserve_pool.size());
-        auto res0 = pick_reachable_reserves(board, reserve_pool, reach_cache, primary.summary.target_tile,
-                                            primary.summary.sector, primary_cap, committed);
+        auto res0 = pick_res(primary.summary.target_tile, primary.summary.sector, primary_cap, committed);
         const int money_wish = std::max(0, std::min(120, avail.money / 2));
         const int ind_wish = std::max(0, std::min(40, avail.industry / 2));
         c.directives.push_back(make_directive(
@@ -204,13 +208,11 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         std::vector<std::uint64_t> res1;
         if (reserve_pool.size() >= 2) {
             const std::size_t share0 = (reserve_pool.size() + 1) / 2;
-            res0 = pick_reachable_reserves(board, reserve_pool, reach_cache, primary.summary.target_tile,
-                                           primary.summary.sector, share0, committed);
-            res1 = pick_reachable_reserves(board, reserve_pool, reach_cache, secondary->summary.target_tile,
-                                           secondary->summary.sector, reserve_pool.size() - res0.size(), committed);
+            res0 = pick_res(primary.summary.target_tile, primary.summary.sector, share0, committed);
+            res1 = pick_res(secondary->summary.target_tile, secondary->summary.sector,
+                            reserve_pool.size() - res0.size(), committed);
         } else if (reserve_pool.size() == 1) {
-            res1 = pick_reachable_reserves(board, reserve_pool, reach_cache, secondary->summary.target_tile,
-                                           secondary->summary.sector, 1, committed);
+            res1 = pick_res(secondary->summary.target_tile, secondary->summary.sector, 1, committed);
         }
         const bool secondary_got_sole_reserve = res0.empty() && !res1.empty();
         const bool bias_leads_secondary =
@@ -251,8 +253,8 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         std::set<std::uint64_t> committed;
         ResourceAmounts avail = nation.resources;
         const auto sec_tgt = secondary->best_attack_target >= 0 ? secondary->best_attack_target : secondary->summary.target_tile;
-        auto res1 = pick_reachable_reserves(board, reserve_pool, reach_cache, sec_tgt, secondary->summary.sector,
-                                            std::max<std::size_t>(1, reserve_pool.size()), committed);
+        auto res1 = pick_res(sec_tgt, secondary->summary.sector,
+                             std::max<std::size_t>(1, reserve_pool.size()), committed);
         const auto [pri_miss, pri_tgt] = fallback_hold(primary);
         c.directives.push_back(make_directive(primary, pri_miss, pri_tgt, 65,
                                               capped_floor(board, country, primary.summary.sector, avail, 50, 20), {}));
@@ -288,8 +290,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             (void)hold_miss;
             auto res = (sec.best_defend_city >= 0 || sec.has_interrupted_link || offshore_naval ||
                         (miss == FrontMission::defend && sec.summary.enemy_threat > 0 && tgt >= 0))
-                           ? pick_reachable_reserves(board, reserve_pool, reach_cache, tgt, sec.summary.sector, 1,
-                                                     committed)
+                           ? pick_res(tgt, sec.summary.sector, 1, committed)
                            : std::vector<std::uint64_t>{};
             c.directives.push_back(make_directive(
                 sec, miss, tgt, std::max(10, 85 - 20 * static_cast<int>(i)),
@@ -307,18 +308,15 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         ResourceAmounts avail = nation.resources;
         const std::size_t total_commit = reserve_pool.size() - 1;
         const std::size_t pri_limit = secondary && total_commit >= 2 ? (total_commit + 1) / 2 : total_commit;
-        auto res0 = pick_reachable_reserves(board, reserve_pool, reach_cache, primary.summary.target_tile,
-                                            primary.summary.sector, pri_limit, committed);
+        auto res0 = pick_res(primary.summary.target_tile, primary.summary.sector, pri_limit, committed);
         c.directives.push_back(make_directive(
             primary, primary.summary.suggested_mission, primary.summary.target_tile, 85,
             capped_floor(board, country, primary.summary.sector, avail, 80, 25), std::move(res0)));
         if (secondary) {
             const std::size_t sec_limit = total_commit > committed.size() ? total_commit - committed.size() : 0;
-            auto res1 =
-                sec_limit > 0
-                    ? pick_reachable_reserves(board, reserve_pool, reach_cache, secondary->summary.target_tile,
-                                              secondary->summary.sector, sec_limit, committed)
-                    : std::vector<std::uint64_t>{};
+            auto res1 = sec_limit > 0 ? pick_res(secondary->summary.target_tile, secondary->summary.sector,
+                                                 sec_limit, committed)
+                                      : std::vector<std::uint64_t>{};
             const auto [miss, tgt] = fallback_hold(*secondary);
             const bool can_push = secondary->best_attack_target >= 0 && !res1.empty();
             const auto sec_miss = can_push ? FrontMission::advance
@@ -375,10 +373,8 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                         sec.has_interrupted_link || sec.summary.enemy_threat > 0;
                     const std::size_t desired = std::max<std::size_t>(1, prev->second.assigned_reserves.size());
                     auto refreshed_res =
-                        needs_reserves
-                            ? pick_reachable_reserves(board, reserve_pool, reach_cache, tgt, sec.summary.sector,
-                                                      desired, committed)
-                            : std::vector<std::uint64_t>{};
+                        needs_reserves ? pick_res(tgt, sec.summary.sector, desired, committed)
+                                       : std::vector<std::uint64_t>{};
                     c.directives.push_back(
                         make_directive(sec, sec.summary.suggested_mission, tgt, prev->second.priority,
                                        prev->second.budget_floor, std::move(refreshed_res)));
@@ -408,7 +404,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             for (const auto& other : variation.directives)
                 if (other.sector != selected->sector)
                     used.insert(other.assigned_reserves.begin(), other.assigned_reserves.end());
-            auto actors = pick_reachable_reserves(board, reserve_pool, reach_cache, tile, selected->sector, 1, used);
+            auto actors = pick_res(tile, selected->sector, 1, used);
             if (actors.empty()) continue;
             selected->mission = FrontMission::advance;
             selected->target = tile;
@@ -441,17 +437,13 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         std::vector<std::uint64_t> res0;
         std::vector<std::uint64_t> res1;
         if (lead_secondary) {
-            res1 = pick_reachable_reserves(board, reserve_pool, reach_cache, secondary->best_attack_target,
-                                           secondary->summary.sector, share_lead, committed);
-            res0 = pick_reachable_reserves(
-                board, reserve_pool, reach_cache, primary.best_attack_target, primary.summary.sector,
-                reserve_pool.size() > committed.size() ? reserve_pool.size() - committed.size() : 0, committed);
+            res1 = pick_res(secondary->best_attack_target, secondary->summary.sector, share_lead, committed);
+            res0 = pick_res(primary.best_attack_target, primary.summary.sector,
+                            reserve_pool.size() > committed.size() ? reserve_pool.size() - committed.size() : 0, committed);
         } else {
-            res0 = pick_reachable_reserves(board, reserve_pool, reach_cache, primary.best_attack_target,
-                                           primary.summary.sector, share_lead, committed);
-            res1 = pick_reachable_reserves(
-                board, reserve_pool, reach_cache, secondary->best_attack_target, secondary->summary.sector,
-                reserve_pool.size() > committed.size() ? reserve_pool.size() - committed.size() : 0, committed);
+            res0 = pick_res(primary.best_attack_target, primary.summary.sector, share_lead, committed);
+            res1 = pick_res(secondary->best_attack_target, secondary->summary.sector,
+                            reserve_pool.size() > committed.size() ? reserve_pool.size() - committed.size() : 0, committed);
         }
         c.directives.push_back(make_directive(
             primary, FrontMission::advance, primary.best_attack_target, lead_secondary ? 89 : 92,
@@ -498,9 +490,8 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                 std::set<std::uint64_t> committed;
                 ResourceAmounts avail = nation.resources;
                 const auto& doc_sec = ai_sectors[doc_idx];
-                auto res_doc = pick_reachable_reserves(
-                    board, reserve_pool, reach_cache, doc_sec.best_attack_target, doc_sec.summary.sector,
-                    std::max<std::size_t>(1, (reserve_pool.size() + 1) / 2), committed);
+                auto res_doc = pick_res(doc_sec.best_attack_target, doc_sec.summary.sector,
+                                        std::max<std::size_t>(1, (reserve_pool.size() + 1) / 2), committed);
                 c.directives.push_back(make_directive(
                     doc_sec, FrontMission::advance, doc_sec.best_attack_target, 96,
                     capped_floor(board, country, doc_sec.summary.sector, avail, 95, 32), std::move(res_doc)));
@@ -527,8 +518,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         ResourceAmounts avail = nation.resources;
         const int depth_tgt = primary.best_defend_city >= 0 ? primary.best_defend_city : primary.depth_fallback_tile;
         const std::size_t keep_one = reserve_pool.size() > 1 ? reserve_pool.size() - 1 : reserve_pool.size();
-        auto res0 = pick_reachable_reserves(board, reserve_pool, reach_cache, depth_tgt, primary.summary.sector,
-                                            keep_one, committed);
+        auto res0 = pick_res(depth_tgt, primary.summary.sector, keep_one, committed);
         c.directives.push_back(make_directive(
             primary, FrontMission::defend, depth_tgt, 95,
             capped_floor(board, country, primary.summary.sector, avail, 75, 28), std::move(res0)));
@@ -581,11 +571,11 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                 c.id = static_cast<int>(candidates.size());
                 c.label = "joint_missions_" + std::to_string(c.id);
                 c.directives[0] = make_directive(primary, m0, t0, 95, capped_floor(board, country, primary.summary.sector, funds, 85, 30),
-                    pick_reachable_reserves(board, reserve_pool, reach_cache, t0, primary.summary.sector,
-                        assignment == 0 ? reserve_pool.size() : assignment == 1 ? 1 : 0, assigned));
+                    pick_res(t0, primary.summary.sector,
+                             assignment == 0 ? reserve_pool.size() : assignment == 1 ? 1 : 0, assigned));
                 c.directives[1] = make_directive(*secondary, m1, t1, 82, capped_floor(board, country, secondary->summary.sector, funds, 55, 20),
-                    pick_reachable_reserves(board, reserve_pool, reach_cache, t1, secondary->summary.sector,
-                        assignment == 0 ? 0 : reserve_pool.size(), assigned));
+                    pick_res(t1, secondary->summary.sector,
+                             assignment == 0 ? 0 : reserve_pool.size(), assigned));
                 for (size_t i = 2; i < c.directives.size(); ++i) {
                     const auto& sector = ai_sectors[i];
                     const auto [mission, target] = local_initiative_or_hold(sector, assigned);
@@ -854,9 +844,15 @@ std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, con
         }
     }
     if (!governing || governing->target < 0 || governing->target >= board.grid.tile_count()) return std::nullopt;
-    const auto cat = defs.armies.at(unit.definition_index).category;
-    if (cat == ArmyCategory::navy && board.tiles[governing->target].terrain_id != 1) {
-        return std::nullopt;
+    if (defs.ai_ablation.operator_trial.coord_reserve_eligibility(country)) {
+        if (!unit_can_execute_directive(board, defs, unit, governing->target)) {
+            return std::nullopt;
+        }
+    } else {
+        const auto cat = defs.armies.at(unit.definition_index).category;
+        if (cat == ArmyCategory::navy && board.tiles[governing->target].terrain_id != 1) {
+            return std::nullopt;
+        }
     }
     if (consumed) *consumed = governing;
     FrontOrder order;

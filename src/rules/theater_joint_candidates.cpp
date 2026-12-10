@@ -291,8 +291,15 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
                 cand.infeasibility_reason = "player_unit_usurpation";
                 return;
             }
+            const auto& res_unit = board.tiles[found->second.tile].unit;
+            if (defs.ai_ablation.operator_trial.coord_reserve_eligibility(country) &&
+                (!res_unit || !unit_can_execute_directive(board, defs, *res_unit, dir.target))) {
+                cand.feasible = false;
+                cand.infeasibility_reason = "reserve_cannot_execute_directive";
+                return;
+            }
             if (dir.target >= 0 &&
-                !reach_cache.can_reach(found->second.tile, dir.target, board.tiles[found->second.tile].unit->definition_index)) {
+                !reach_cache.can_reach(found->second.tile, dir.target, res_unit->definition_index)) {
                 cand.feasible = false;
                 cand.infeasibility_reason = "unreachable_reserve";
                 return;
@@ -321,15 +328,22 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
 
 std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, const std::vector<ReserveUnit>& pool,
                                                    ReachabilityCache& reach_cache, int target_tile, int sector,
-                                                   std::size_t limit, std::set<std::uint64_t>& already_committed) {
+                                                   std::size_t limit, std::set<std::uint64_t>& already_committed,
+                                                   const CombatDefinitions* defs, int country) {
     std::vector<std::uint64_t> picked;
     if (target_tile < 0 || limit == 0) return picked;
+    const bool enforce_exec_elig =
+        defs != nullptr && country >= 0 && defs->ai_ablation.operator_trial.coord_reserve_eligibility(country);
     // Pre-order candidates by primary keys (local, score_weight, distance, identity) and cap pathfinding probes
     // so large 1000-unit maps never expand 60+ unreachable distant reserves while preserving exact top-K selection.
     std::vector<const ReserveUnit*> candidates;
     candidates.reserve(pool.size());
     for (const auto& r : pool) {
         if (already_committed.contains(r.identity)) continue;
+        if (enforce_exec_elig) {
+            const auto& ru = board.tiles[r.tile].unit;
+            if (!ru || !unit_can_execute_directive(board, *defs, *ru, target_tile)) continue;
+        }
         candidates.push_back(&r);
     }
     std::sort(candidates.begin(), candidates.end(), [&](const ReserveUnit* a, const ReserveUnit* b) {
@@ -395,6 +409,21 @@ ResourceAmounts capped_floor(const CombatSnapshot& board, int country, int secto
 }
 
 } // namespace ew4::rules::theater_joint_detail
+
+namespace ew4::rules {
+bool unit_can_execute_directive(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                const CombatUnitSnapshot& unit, int target_tile) {
+    if (target_tile < 0 || target_tile >= board.grid.tile_count()) return false;
+    const auto& dst = board.tiles[static_cast<std::size_t>(target_tile)];
+    if (!dst.active) return false;
+    const auto& army = defs.armies.at(unit.definition_index);
+    if (army.category == ArmyCategory::fort || army.movement <= 0) return false;
+    if (dst.terrain_id == 1) {
+        return army.category == ArmyCategory::navy || unit.transported;
+    }
+    return army.category != ArmyCategory::navy;
+}
+} // namespace ew4::rules
 
 namespace ew4::rules::theater_search {
 std::vector<JointCandidate> deduplicate_root_candidates(std::vector<JointCandidate> proposals) {

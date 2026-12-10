@@ -168,6 +168,11 @@ JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatD
                                             const BattleRulesContext& battle, int country,
                                             const JointSearchConfig& config = {});
 
+// Single authoritative predicate for whether `unit` can legally execute a movement/occupation
+// theater directive onto `target_tile` (firing range alone does not confer occupation eligibility).
+bool unit_can_execute_directive(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                const CombatUnitSnapshot& unit, int target_tile);
+
 // Resolves the active FrontOrder view governing `unit` under `nation.theater_directives`,
 // honoring cross-theater reserve assignments before sector ownership.
 std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, const CombatDefinitions& defs,

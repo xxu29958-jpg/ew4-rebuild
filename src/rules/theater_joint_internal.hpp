@@ -117,7 +117,9 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board,
                                                    const std::vector<ReserveUnit>& pool,
                                                    ReachabilityCache& reach_cache, int target_tile, int sector,
                                                    std::size_t limit,
-                                                   std::set<std::uint64_t>& already_committed);
+                                                   std::set<std::uint64_t>& already_committed,
+                                                   const CombatDefinitions* defs = nullptr,
+                                                   int country = -1);
 
 std::optional<JointCandidate> propose_joint_surge(const SurgeBoard&, const std::vector<JointCandidate>&,
                                                  const std::vector<ReserveUnit>&);

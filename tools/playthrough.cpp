@@ -1156,15 +1156,31 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (mode == "joint-trace") {
-            require(argc >= 6 && argc <= 8,
-                    "joint-trace ASSETS SAVED-GAME COUNTRY OUTPUT-TSV [MAX-CANDIDATES [NODE-BUDGET]]");
+            require(argc >= 6 && argc <= 10,
+                    "joint-trace ASSETS SAVED-GAME COUNTRY OUTPUT-TSV [MAX-CANDIDATES [NODE-BUDGET]] [--trial SPEC]");
             const auto saved = persistence::decode_game_save(tools::read_file(argv[3]), text(assets / "content-id.txt"),
                                                              catalog.definitions);
             const int target_country = std::stoi(argv[4]);
             JointSearchConfig cfg{};
-            if (argc >= 7) cfg.max_candidates = std::stoi(argv[6]);
-            if (argc >= 8) cfg.max_node_budget = std::stoi(argv[7]);
-            const auto eval = evaluate_theater_joint_tree(saved.state.position, catalog.definitions, saved.state.battle,
+            std::string trial_spec;
+            int pos_arg = 0;
+            for (int i = 6; i < argc; ++i) {
+                if (std::string_view(argv[i]) == "--trial") {
+                    require(i + 1 < argc, "Missing --trial value");
+                    trial_spec = argv[++i];
+                } else if (pos_arg == 0) {
+                    cfg.max_candidates = std::stoi(argv[i]);
+                    ++pos_arg;
+                } else if (pos_arg == 1) {
+                    cfg.max_node_budget = std::stoi(argv[i]);
+                    ++pos_arg;
+                } else {
+                    throw std::invalid_argument("Unexpected joint-trace argument");
+                }
+            }
+            CombatDefinitions defs = catalog.definitions;
+            if (!trial_spec.empty()) (void)tools::apply_balance_trial(defs, trial_spec);
+            const auto eval = evaluate_theater_joint_tree(saved.state.position, defs, saved.state.battle,
                                                           target_country, cfg);
             const fs::path out_path(argv[5]);
             if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
@@ -3016,18 +3032,21 @@ int main(int argc, char **argv) {
             return 0;
         }
         if (mode == "resume-world") {
-            require(argc == 9,"resume-world assets save advisor-seed player-policy enemy-policy additional-rounds new-directory");
+            require(argc == 9 || argc == 10,
+                    "resume-world assets save advisor-seed player-policy enemy-policy additional-rounds new-directory [trial]");
             const fs::path save_path(argv[3]);
             auto game = persistence::decode_game_save(tools::read_file(save_path),text(assets/"content-id.txt"),catalog.definitions).state;
             const auto advisor_seed = read_decimal<std::uint32_t>(argv[4], "Invalid uint32 advisor seed");
             const int rounds = read_decimal<int>(argv[7], "Invalid additional round count");
             require(!game.battle.command_centers.empty() && !game.battle.player_won &&
                     rounds > 0 && rounds <= game.battle.round_limit,"Expected a live world save, uint32 advisor seed and a valid round count");
+            const std::string tuning = argc == 10 ? argv[9] : "standard";
+            const auto changes = tools::apply_balance_trial(catalog.definitions, tuning);
             const char* resumed_scenario = world_map_of(game);
             const auto campaign_seed = recover_initial_campaign_seed(game);
             const int last_round = std::min(game.battle.round_limit,game.battle.round + rounds - 1);
             play_duel(std::move(game),catalog,resumed_scenario,campaign_seed,advisor_seed,
-                      read_policy(argv[5]),read_policy(argv[6]),argv[8],last_round,"standard",{});
+                      read_policy(argv[5]),read_policy(argv[6]),argv[8],last_round,tuning,changes);
             return 0;
         }
         if (mode == "observe") {
