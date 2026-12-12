@@ -8,6 +8,7 @@
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_oep_tactics.hpp"
 #include "rules/theater_belief.hpp"
+#include "rules/theater_sight_sources.hpp"
 #include "rules/theater_joint_internal.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/ai_engagement.hpp"
@@ -212,24 +213,11 @@ std::uint64_t compute_visibility_cache_key(const CombatSnapshot& position,
     mix_cache_hash(h, static_cast<std::uint64_t>(position.grid.height));
     mix_cache_hash(h, position.grid.wrap_east_west ? 1u : 0u);
     mix_cache_hash(h, static_cast<std::uint64_t>(position.tiles.size()));
-    for (const auto& [id, nation] : position.countries) {
-        (void)nation;
-        if (id != country && !countries_allied(position, country, id)) continue;
-        mix_cache_hash(h, static_cast<std::uint64_t>(id + 1000));
-        for (int tile : territory_and_posts(position, id)) {
-            const auto& cell = position.tiles[static_cast<std::size_t>(tile)];
-            if (!cell.active) continue;
-            int radius = cell.country == id && cell.construction && cell.construction->type != 4
-                             ? (id == country ? 4 : 3)
-                             : 0;
-            if (cell.unit && cell.force_country() == id) {
-                const auto category = definitions.armies.at(cell.unit->definition_index).category;
-                const bool scout = category == ArmyCategory::cavalry || category == ArmyCategory::navy;
-                radius = std::max(radius, scout ? (id == country ? 6 : 5) : 4);
-            }
-            mix_cache_hash(h, (static_cast<std::uint64_t>(tile) << 4) | static_cast<std::uint64_t>(radius & 15));
-        }
-    }
+    belief_detail::visit_sight_sources(position, definitions, country,
+        [&](int id) { mix_cache_hash(h, static_cast<std::uint64_t>(id) + 1000); },
+        [&](int tile, int radius) {
+            mix_cache_hash(h, (static_cast<std::uint64_t>(tile) << 4) | static_cast<std::uint64_t>(radius));
+        });
     return h;
 }
 
@@ -734,7 +722,7 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                                           ? ((order.target >= 0 && order.sector == position.player_sector)
                                                  ? order
                                                  : plan_player_sector_front(position, definitions, battle, country, vis,
-                                                                            get_contact_belief()))
+                                                                            get_belief()))
                                           : order;
         if (obs) obs->receive("local_advisor", &psec_order, -1);
         if (position.city_industry && enhanced) {

@@ -1,4 +1,5 @@
 #include "rules/theater_belief_internal.hpp"
+#include "rules/theater_sight_sources.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_tactics.hpp"
 
@@ -26,24 +27,11 @@ std::vector<std::uint8_t> compute_theater_visibility(const CombatSnapshot& board
     std::vector<std::uint8_t> sight(board.tiles.size(), 0);
     if (!board.countries.contains(country)) return sight;
     std::array<std::vector<int>, 8> bands;
-    for (const auto& [id, nation] : board.countries) {
-        (void)nation;
-        if (id != country && !countries_allied(board, country, id)) continue;
-        for (int tile : territory_and_posts(board, id)) {
-            const auto& cell = board.tiles[static_cast<std::size_t>(tile)];
-            int radius = cell.country == id && cell.construction && cell.construction->type != 4
-                             ? (id == country ? 4 : 3)
-                             : 0;
-            if (cell.unit && cell.force_country() == id) {
-                const auto category = defs.armies.at(cell.unit->definition_index).category;
-                const bool scout = category == ArmyCategory::cavalry || category == ArmyCategory::navy;
-                radius = std::max(radius, scout ? (id == country ? 6 : 5) : 4);
-            }
-            sight[static_cast<std::size_t>(tile)] =
-                std::max(sight[static_cast<std::size_t>(tile)], static_cast<std::uint8_t>(radius + 1));
-            if (radius > 0) bands[static_cast<std::size_t>(radius + 1)].push_back(tile);
-        }
-    }
+    visit_sight_sources(board, defs, country, [](int) {}, [&](int tile, int radius) {
+        auto& strength = sight[static_cast<std::size_t>(tile)];
+        strength = std::max(strength, static_cast<std::uint8_t>(radius + 1));
+        if (radius > 0) bands[static_cast<std::size_t>(radius + 1)].push_back(tile);
+    });
     for (int band = 7; band > 1; --band) {
         for (int tile : bands[static_cast<std::size_t>(band)]) {
             for (int neighbor : board.grid.neighbors(tile)) {

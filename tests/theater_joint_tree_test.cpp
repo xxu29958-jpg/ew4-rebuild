@@ -2009,8 +2009,11 @@ void test_psec_scsa_tactical_handoff(const CombatDefinitions& base_defs_in) {
 
     struct AdvisorOrderObserver final : public DecisionObserver {
         std::optional<FrontOrder> last_order{};
-        void front_candidate(const CombatSnapshot&, int, const FrontOrder&, const TheaterBeliefState*,
-                             std::span<const std::uint8_t>, FrontMission, int, int, int, int, int, bool) override {}
+        bool shared_belief = false;
+        void front_candidate(const CombatSnapshot&, int, const FrontOrder&, const TheaterBeliefState* belief,
+                             std::span<const std::uint8_t>, FrontMission, int, int, int, int, int, bool) override {
+            shared_belief = belief && belief == last_ai_plan_cached_belief();
+        }
         void national_review(const JointDecisionTrace&, const CombatSnapshot&) override {}
         void relief_moves(std::span<const int>) override {}
         void routine_bypass() override {}
@@ -2114,6 +2117,20 @@ void test_psec_scsa_tactical_handoff(const CombatDefinitions& base_defs_in) {
             const auto cold = decide(large);
             expect(cold.first.target == east_city, "Western threat no longer belongs to this theater");
             expect(warm == cold, "A cached subfront survived a change in geographic sector assignment");
+
+            // With no primary order and no prior contacts, the front planner
+            // still needs the same current picture as tactical planning.
+            large.position.countries.at(0).front = {};
+            AdvisorOrderObserver local{};
+            decision_observer = &local;
+            PlatformRandom rng{42u};
+            const auto before = rng.state();
+            const auto plan = plan_ai_action(large.position, base_defs, large.battle, 0, large.bounds,
+                                             rng, AiPolicy::enhanced);
+            decision_observer = nullptr;
+            expect(plan && local.last_order && local.last_order->target == east_city && before == rng.state(),
+                   "Local advisor lost the primary order or consumed random state");
+            expect(local.shared_belief, "Local advisor rebuilt a private belief before tactical selection");
         }
 
         // Verify east unit still keeps primary local-advisor order (defend@east_city) once west unit has moved.
