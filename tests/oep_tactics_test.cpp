@@ -402,12 +402,25 @@ void test_static_blocker_detour(const CombatDefinitions& defs) {
             const auto& action = ctx.actions[0][i];
             found |= action.landing_idx == target && action.requires_vacant_landing && action.via_tile_idx < 0;
         }
+        if (ctx.theater_rollout) {
+            bool blitz = false;
+            for (int i = 0; i < ctx.blitz_counts[0]; ++i) {
+                const auto& follow = ctx.blitz_options[0][i];
+                blitz |= follow.kind == OepActionKind::move_only && follow.dest_idx == target;
+            }
+            check(blitz == !path.empty(), "A post-kill cavalry move still depends on the real detour");
+        }
         return found;
     };
     check(run(6, true) && !run(4, true), "A visible legal detour requires sufficient movement after the target clears");
     if (CandidateDecision::built) {
         const CandidateDecision active(0, true);
+        check(!run(6, false) && !run(4, false), "A lone unit cannot clear its own first landing");
+        change_territory_owner(b, 13, 0);
+        b.tiles[13].unit = make_unit(b, cfg, 3, 100);
         check(run(6, false) && !run(4, false), "An unmodeled blocker cannot grant a shortcut after a kill");
+        b.tiles[13].unit->attack_blocked = true;
+        check(!run(6, false), "An expended attack cannot open the landing for a peer");
     }
 }
 

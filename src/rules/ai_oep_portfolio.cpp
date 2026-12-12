@@ -221,6 +221,13 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
     auto& vacant_worlds = ctx.legal_vacant_world_landings[static_cast<std::size_t>(u_slot)];
     vacant_worlds.clear();
 
+    // One primary action per unit. Only a peer can clear a hostile
+    // landing before this unit moves. Cavalry follow-ups are separate.
+    bool can_follow_clear = !ctx.theater_rollout;
+    for (int f = 0; f < st.friendly_count && !can_follow_clear; ++f)
+        can_follow_clear = f != u_slot && ctx.friendly_can_attack[static_cast<std::size_t>(f)];
+    const bool can_blitz = su.category == ArmyCategory::cavalry && can_attack;
+
     if (can_move) {
         MovementSearch local_reach;
         const MovementSearch& reach = cached_reach
@@ -246,7 +253,7 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
             }
         }
         // Clear->Occupy enemy-occupied tiles (strictly restrict_to_visible + only when a visible enemy sits on a reachable site/choke!).
-        if (st.enemy_count > 0) {
+        if (st.enemy_count > 0 && (can_follow_clear || can_blitz)) {
             bool has_clearable_target_near = false;
             const int mrad = std::max(1, estimate_move_hex_radius(position, definitions, src_world,
                 *position.tiles[static_cast<std::size_t>(src_world)].unit));
@@ -378,6 +385,7 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
     }
 
     for (const auto& cl : cand_landings) {
+        if (cl.is_enemy_clear && !can_follow_clear) continue;
         const auto& lt = st.tiles[static_cast<std::size_t>(cl.local_idx)];
         if (lt.fire > 0) continue;
 
@@ -649,7 +657,7 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
     int& b_cnt = ctx.blitz_counts[static_cast<std::size_t>(u_slot)];
     b_cnt = 0;
     b_arr[static_cast<std::size_t>(b_cnt++)] = {OepActionKind::wait, -1, -1};
-    if (su.category == ArmyCategory::cavalry && can_attack) {
+    if (can_blitz) {
         // Prefer stepping into adjacent enemy-held city/objective (vacated by stationary blitz kill!).
         for (const auto& cl : cand_landings) {
             if (b_cnt >= kMaxBlitzOptions - 1) break;
