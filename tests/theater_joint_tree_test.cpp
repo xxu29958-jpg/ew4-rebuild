@@ -3949,6 +3949,54 @@ void test_repair_funding_request(const CombatDefinitions& defs) {
                plan_theater_repair_floors(control, defs, trial.battle, 0).empty() &&
                funded.countries.at(0).theater_directives == orders && !can_repair_construction(funded, 0, city),
            "A one-time request was missing, leaked to control or paid before allocation");
+    for (int type : {0, 3}) {
+        auto prior = trial;
+        auto& site = prior.position.tiles[city];
+        site.construction->type = type;
+        if (type == 3) site.terrain_id = 1;
+        auto fresh = prior;
+        site.construction->used = true;
+        expect(plan_theater_repair_floors(prior.position, on, prior.battle, 0) == requests &&
+                   site.construction->used && !can_repair_construction(prior.position, 0, city),
+               "A previous owner's use affected a new request or was cleared before allocation");
+        for (auto* state : {&prior, &fresh})
+            (void)begin_battle_turn(state->position, on, state->battle, state->turn, state->battle_random);
+        expect(prior == fresh && prior.position.countries.at(0).theater_directives == orders &&
+                   can_repair_construction(prior.position, 0, city),
+               "Next-period allocation depended on previous-period use");
+        auto& payer_state = prior.position.countries.at(0);
+        payer_state.sector_budgets[payer] = {cost.money * 2, cost.industry * 2, 0};
+        expect(execute_repair_construction(prior.position, 0, city), "New repair refused after allocation");
+        const auto paid_once = prior.position;
+        expect(!execute_repair_construction(prior.position, 0, city) && paid_once == prior.position,
+               "Ignoring stale usage in quotes allowed double execution");
+    }
+    {
+        auto both_sites = trial;
+        auto& pos = both_sites.position;
+        auto& gov = pos.countries.at(0);
+        const int nearby = city + 1;
+        place_city(both_sites, 0, nearby, 2);
+        place_unit(both_sites, 0, nearby, 0, 100, 1);
+        auto& cheaper = pos.tiles[nearby];
+        cheaper.construction->durability = 5;
+        cheaper.unit->turns_isolated = 2;
+        cheaper.construction->used = true;
+        gov.sector_budgets[payer] = {};
+        const auto next = repair_construction_cost(*cheaper.construction);
+        const auto competing = theater_joint_detail::isolated_hub_costs(pos, 0);
+        expect(site_sector(pos, nearby) == payer && competing.size() == 1 && competing.at(payer) == next,
+               "Competing sites did not share one complete funding request");
+        gov.resources.money = next.money - 1;
+        gov.theater_directives.at(payer).budget_floor = {};
+        expect(plan_theater_repair_floors(pos, on, trial.battle, 0).empty(),
+               "Funding promised money missing from the treasury");
+        gov.resources.money = 400;
+        gov.sector_budgets[payer] = {next.money - 1, next.industry, 0};
+        const auto cash = plan_theater_repair_floors(pos, on, trial.battle, 0);
+        expect(cash.size() == 1 && cash.at(payer).money == next.money && !cash.at(payer).industry,
+               "Cash-only gap created a second industry claim");
+    }
     auto opening = trial.battle;
     opening.round = 1;
     expect(plan_theater_repair_floors(funded, on, opening, 0).empty(), "Request leaked into opening allocation");

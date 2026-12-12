@@ -474,7 +474,10 @@ std::map<int, ResourceAmounts> isolated_hub_costs(const CombatSnapshot& board, i
         const auto& cell = board.tiles.at(tile);
         if (!cell.unit || cell.unit->turns_isolated <= 0 || cell.unit->supply_cost >= 0 ||
             !cell.active || !commands_site(board, country, tile) || cell.fire > 0 || cell.industry_disrupted ||
-            !cell.construction || cell.construction->type >= 4 || cell.construction->used ||
+            // Quotes are for the upcoming action period. begin_country_turn
+            // resets used on owned sites after allocation, even on capture.
+            // Actual repairs still require the current period's unused site.
+            !cell.construction || cell.construction->type >= 4 ||
             durability_tier(cell.construction->durability) != 0) continue;
         const int sector = site_sector(board, tile);
         const auto cost = repair_construction_cost(*cell.construction);
