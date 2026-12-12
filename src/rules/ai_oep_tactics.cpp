@@ -249,6 +249,9 @@ std::optional<AiPlan> plan_oep_tactical_action(
         if (scores) scores->remember(evaluation_key(ctx, pop[0], !propagate), pop[0]);
     }
     const int baseline_total_score = pop[0].total_score;
+    // Retain a copy independently of the breeding population. A later
+    // shallow score can displace a plan already evaluated against a reply.
+    OepGenome earlier = pop[0];
     if (diagnostics) diagnostics->baseline_score = baseline_total_score;
 
     for (int i = 1; i < pop_size; ++i) {
@@ -317,12 +320,13 @@ std::optional<AiPlan> plan_oep_tactical_action(
             selected_fixture_seed = pop[8];
     }
 
+    const auto better = [](const OepGenome& a, const OepGenome& b) {
+        if (a.rank_key != b.rank_key) return a.rank_key > b.rank_key;
+        if (a.ply1_score != b.ply1_score) return a.ply1_score > b.ply1_score;
+        return a.signature < b.signature;
+    };
     auto sort_pop = [&](int count) {
-        std::sort(pop.begin(), pop.begin() + count, [](const OepGenome& a, const OepGenome& b) {
-            if (a.rank_key != b.rank_key) return a.rank_key > b.rank_key;
-            if (a.ply1_score != b.ply1_score) return a.ply1_score > b.ply1_score;
-            return a.signature < b.signature;
-        });
+        std::sort(pop.begin(), pop.begin() + count, better);
     };
 
     auto deepen = [&](OepGenome& g) {
@@ -345,6 +349,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
             if (dup) continue;
             evaluated_sigs[static_cast<std::size_t>(eval_cnt++)] = g.signature;
             deepen(g);
+            if (better(g, earlier)) earlier = g;
         }
         if (propagate) {
             for (int i = 0; i < pop_size; ++i) {
@@ -528,13 +533,15 @@ std::optional<AiPlan> plan_oep_tactical_action(
             deepen(fg);
         }
         // Only the winner is consumed. Avoid sorting the rest of the fixed buffer.
-        const auto better = [](const OepGenome& a, const OepGenome& b) {
-            if (a.rank_key != b.rank_key) return a.rank_key > b.rank_key;
-            if (a.ply1_score != b.ply1_score) return a.ply1_score > b.ply1_score;
-            return a.signature < b.signature;
-        };
         if (fin_count > 0)
             pop[0] = *std::min_element(finalists.begin(), finalists.begin() + fin_count, better);
+        if (diagnostics) {
+            diagnostics->earlier_rank = earlier.rank_key;
+            diagnostics->finalist_rank = pop[0].rank_key;
+        }
+        // Only compare after both sides have used the same horizon policy.
+        // Keep the original finalist on ties, without taking a search slot.
+        if (ctx.theater_rollout && earlier.rank_key > pop[0].rank_key) pop[0] = earlier;
     }
 
     const OepGenome& best = selected_fixture_seed ? *selected_fixture_seed : pop[0];
@@ -548,6 +555,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
         diagnostics->best_ply2_delta = best.ply2_delta;
         diagnostics->best_ply3_gain = best.ply3_gain;
         diagnostics->best_total_score = best.total_score;
+        diagnostics->selected_rank = best.rank_key;
         diagnostics->wavefront_builds = ctx.root_potential.weight_sum > 0 ? 1 : 0;
         diagnostics->potential_numerator = best.potential_delta;
     }

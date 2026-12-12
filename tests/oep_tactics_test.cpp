@@ -937,6 +937,31 @@ void test_omitted_visible_foe(const CombatDefinitions& defs) {
     }
 }
 
+void test_completed_horizon_retention(const CombatDefinitions& defs) {
+    const CandidateDecision active(0, true);
+    auto tb = make_board(10, 6, true);
+    auto& b = tb.pos;
+    for (int y = 0; y < 6; ++y) {
+        b.tiles[idx(10, 4, y)].unit = make_unit(b, defs, y % 3, 35 + 9 * y);
+        b.tiles[idx(10, 5, y)].unit = make_unit(b, defs, (y + 2) % 4, 91 - 6 * y);
+    }
+    const auto lead = first_ai_unit(b, 0);
+    check(lead.has_value(), "Expected a contested front");
+    for (int round = 1; round <= 8; ++round) {
+        tb.battle.round = round;
+        OepClusterDiagnostics diag{};
+        const auto plan = plan_oep_tactical_action(b, defs, tb.battle, 0, tb.bounds, *lead, nullptr, {}, nullptr, &diag);
+        check(plan && diag.ran_oep && diag.cluster_friendly_count > 3 && diag.total_ply2_evals > 0,
+              "Expected competing full-horizon plans");
+        check(diag.total_ply1_evals <= 52 && diag.ply1_replays <= 6 &&
+                  diag.total_ply2_evals <= 7 && diag.total_ply3_evals <= 7,
+              "Retention must not add evaluations");
+        if (diag.selected_rank != std::max(diag.earlier_rank, diag.finalist_rank))
+            throw std::runtime_error("Lost completed evaluation in round " + std::to_string(round) +
+                " earlier=" + std::to_string(diag.earlier_rank) + " finalist=" + std::to_string(diag.finalist_rank));
+    }
+}
+
 void test_projected_support(const CombatDefinitions& base) {
     using namespace oep_detail;
     using enum DiplomaticStatus;
@@ -2162,6 +2187,7 @@ int main() {
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });
     if (CandidateDecision::built) run("test_blitz_entry", [&] { test_blitz_entry(defs); });
+    if (CandidateDecision::built) run("test_completed_horizon_retention", [&] { test_completed_horizon_retention(defs); });
     if (CandidateDecision::built) run("test_projected_support", [&] { test_projected_support(defs); });
     if (CandidateDecision::built) run("test_moving_flank_support", [&] { test_moving_flank_support(defs); });
     run("test_opponent_turn_order", [&] { test_opponent_turn_order(defs); });
