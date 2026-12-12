@@ -499,12 +499,45 @@ void real_map(const char *cat, const char *map, const char *original) {
     std::cout << "Original-map initialized state preserved: " << s.position.tiles.size() << " tiles, "
               << s.position.countries.size() << " countries, " << bytes.size() << " save bytes\n";
 }
+
+// Write actual wire bytes for the independent Python outcome reader, including
+// a landing before support is settled again. No telemetry accompanies the saves.
+void evaluator_fixtures(const fs::path& root) {
+    require(fs::create_directories(root), "Evaluator fixture needs a fresh directory");
+    const auto d = landing_definitions();
+    auto game = landing_state(10, d);
+    const auto emit = [&](const char* name) {
+        const auto bytes = encode_game_save(game, 1, d);
+        require(decode_game_save(bytes, game.content_id, d).state == game, "Fixture failed round trip");
+        write_bytes(root / name, bytes);
+    };
+    emit("sea");
+    const auto movement = execute_movement(game.position, d, 0, 10, 23, game.battle,
+                                           game.battle_random, game.platform_random, true, &game.headquarters);
+    require(movement.status == MovementStatus::applied, "Evaluator landing rejected");
+    game.battle.player_won = true;
+    emit("landed");
+    auto& unit = *game.position.tiles[23].unit;
+    unit.supply_cost = theater_land_supply_limit;
+    unit.extended_sea_supply = false;
+    emit("win");
+    game.position.countries.at(0).ai_controlled = true;
+    game.position.countries.at(1).ai_controlled = false;
+    game.battle.player_won = false;
+    emit("loss");
+    unit.supply_cost = theater_sea_supply_limit;
+    unit.extended_sea_supply = true;
+    emit("landed-loss");
+}
 } // namespace
+
 int main(int argc, char **argv) {
     try {
         const auto d = definitions();
         if (argc == 1)
             codec();
+        else if (argc == 3 && std::string(argv[1]) == "--evaluator")
+            evaluator_fixtures(argv[2]);
         else if (argc == 3 && std::string(argv[1]) == "--store")
             store_tests(argv[2]);
         else if (argc == 3 && std::string(argv[1]) == "--write") {
