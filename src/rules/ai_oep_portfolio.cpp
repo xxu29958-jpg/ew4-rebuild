@@ -283,9 +283,11 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
                     for (std::size_t pi = 1; pi + 1 < path.size(); ++pi) {
                         const std::int8_t mid = ctx.tile_map.find(path[pi]);
                         if (mid < 0) { enemy_blockers = 99; break; }
-                        // A static foe cannot be cleared by an earlier genome member.
-                        const auto side = st.tiles[static_cast<std::size_t>(mid)].occupant_side;
-                        if (side == SimTile::static_foe) {
+                        // An occupant outside the actor set cannot be removed by an earlier action.
+                        const auto& via = st.tiles[static_cast<std::size_t>(mid)];
+                        const auto side = via.occupant_side;
+                        if (side == SimTile::static_foe ||
+                            (side == SimTile::bystander && !(ctx.passage.rights[via.force].transit & 1u))) {
                             // The unit-free search found a blocked shortcut. Only clear
                             // the proposed endpoint, keeping the real occupancy en route.
                             const MovementOccupancy cleared{node.tile, std::nullopt};

@@ -363,8 +363,6 @@ void test_static_blocker_detour(const CombatDefinitions& defs) {
     auto tb = make_board(9, 5, true);
     auto& b = tb.pos;
     auto cfg = defs;
-    cfg.ai_ablation.operator_trial.seat = 0;
-    cfg.ai_ablation.operator_trial.retain_static_foes = true;
     change_territory_owner(b, 21, 1);
     b.tiles[20].unit = make_unit(b, cfg, 2, 100);
     b.tiles[21].unit = make_unit(b, cfg, 0, 15);
@@ -374,7 +372,9 @@ void test_static_blocker_detour(const CombatDefinitions& defs) {
     order.target = 22;
     order.mission = FrontMission::advance;
     order.sector = 0;
-    const auto run = [&](int budget) {
+    const auto run = [&](int budget, bool trial) {
+        cfg.ai_ablation.operator_trial.seat = trial ? 0 : -1;
+        cfg.ai_ablation.operator_trial.retain_static_foes = trial;
         b.tiles[20].unit->movement = budget;
         const auto vis = compute_theater_visibility(b, cfg, 0);
         const MovementOccupancy cleared{22, std::nullopt};
@@ -393,7 +393,8 @@ void test_static_blocker_detour(const CombatDefinitions& defs) {
         const auto target = ctx.tile_map.find(22), blocked = ctx.tile_map.find(21);
         const auto& st = ctx.initial_state;
         check(target >= 0 && blocked >= 0 && st.tiles[target].occupant_side == 2 &&
-                  st.tiles[blocked].occupant_side == SimTile::static_foe && st.enemy_count == 1,
+                  st.tiles[blocked].occupant_side == (trial ? SimTile::static_foe : SimTile::bystander) &&
+                  st.enemy_count == 1,
               "The only removable unit is at the destination");
         bool found = false;
         for (int i = 0; i < ctx.action_counts[0]; ++i) {
@@ -402,7 +403,11 @@ void test_static_blocker_detour(const CombatDefinitions& defs) {
         }
         return found;
     };
-    check(run(6) && !run(4), "A visible legal detour requires sufficient movement after the target clears");
+    check(run(6, true) && !run(4, true), "A visible legal detour requires sufficient movement after the target clears");
+    if (CandidateDecision::built) {
+        const CandidateDecision active(0, true);
+        check(run(6, false) && !run(4, false), "An unmodeled blocker cannot grant a shortcut after a kill");
+    }
 }
 
 void test_oep_evaluation_identity() {
