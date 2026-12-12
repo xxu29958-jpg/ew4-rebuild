@@ -57,7 +57,7 @@ struct PreparedDecision {
     const std::vector<ReserveUnit> reserve_pool;
     const std::map<std::uint64_t, ReserveUnit> by_id;
     ReachabilityCache reach_cache;
-    const std::shared_ptr<const std::vector<int>> land_comp;
+    const std::shared_ptr<const TheaterConnectivity> connectivity;
     const std::vector<SectorData> sector_data;
     std::optional<AbstractTheaterWorld> initial;
     JointEvaluationBatch* counters;
@@ -72,9 +72,9 @@ struct PreparedDecision {
           belief(build_theater_belief_state(board, defs, battle, country, visible)),
           reserve_pool(collect_reserve_pool(board, defs, country, visible, board.countries.at(country).theater_directives)),
           by_id(index_reserves(reserve_pool)), reach_cache(board, defs, visible, config.reserve_reach_turns),
-          land_comp(std::make_shared<const std::vector<int>>(compute_dry_land_components(board))),
+          connectivity(theater_connectivity(board)),
           sector_data(build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief,
-                                             reach_cache, *land_comp)), counters(stats) {
+                                             reach_cache, *connectivity)), counters(stats) {
         if (counters) ++counters->preparations;
     }
     PreparedDecision(const PreparedDecision&) = delete;
@@ -93,7 +93,8 @@ struct PreparedDecision {
 
     JointDecisionTrace resolve(JointDecisionTrace trace, std::size_t canonical_count) {
         if (!initial) {
-            initial.emplace(build_initial_world(board, defs, country, sector_data, land_comp));
+            initial.emplace(build_initial_world(board, defs, country, sector_data,
+                                                {connectivity, &connectivity->land}));
             if (counters) ++counters->initial_world_builds;
         }
         search_theater_actions(board, defs, battle.round, country, visible, belief, sector_data, reserve_pool, by_id,
@@ -1312,9 +1313,9 @@ std::vector<SubFrontFeatureSample> extract_theater_combat_samples(
     const auto belief = build_theater_belief_state(board, defs, battle, country, visible);
     const auto reserve_pool = collect_reserve_pool(board, defs, country, visible, nation.theater_directives);
     ReachabilityCache routes(board, defs, visible, 2);
-    const auto land_comp = compute_dry_land_components(board);
+    const auto connectivity = theater_connectivity(board);
     const auto sector_data =
-        build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief, routes, land_comp);
+        build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief, routes, *connectivity);
 
     for (const auto& sec : sector_data) {
         if (sec.summary.player_owned) continue;

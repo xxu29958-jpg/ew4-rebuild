@@ -27,10 +27,11 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                                                const std::vector<ReserveUnit>& reserve_pool,
                                                const std::vector<std::uint8_t>& visible,
                                                const TheaterBeliefState& belief, ReachabilityCache& routes,
-                                               const std::vector<int>& land_comp,
+                                               const TheaterConnectivity& connectivity,
                                                bool split_player_sector,
-                                               int only_sector,
-                                               const SeaTopology* precomputed_sea_topo) {
+                                               int only_sector) {
+    const auto& land_comp = connectivity.land;
+    const auto& sea_topo = connectivity.sea;
     const int sector_count = static_cast<int>(battle.command_centers.size());
     const auto& nation = board.countries.at(country);
     const int upkeep = country_food_consumption(board, defs, country);
@@ -497,10 +498,6 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             }
         }
     }
-
-    std::optional<SeaTopology> local_sea_topo;
-    if (!precomputed_sea_topo) local_sea_topo = compute_sea_topology(board);
-    const SeaTopology& sea_topo = precomputed_sea_topo ? *precomputed_sea_topo : *local_sea_topo;
 
     // Track genuine local enemy pressure around friendly cities (matching local distance<=3
     // and weighing allied coalition units nearby so strongly screened allies stay on offense).

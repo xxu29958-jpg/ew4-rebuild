@@ -3,6 +3,7 @@
 #include "rules/theater_forward_model.hpp"
 #include "rules/theater_ismcts.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_connectivity.hpp"
 #include "rules/theater_surge_entry.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_front.hpp"
@@ -102,10 +103,9 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                                                const std::vector<ReserveUnit>& reserve_pool,
                                                const std::vector<std::uint8_t>& visible,
                                                const TheaterBeliefState& belief, ReachabilityCache& routes,
-                                               const std::vector<int>& land_comp,
+                                               const TheaterConnectivity& connectivity,
                                                bool split_player_sector = false,
-                                               int only_sector = -1,
-                                               const SeaTopology* precomputed_sea_topo = nullptr);
+                                               int only_sector = -1);
 
 void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                     const std::vector<std::uint8_t>& visible,

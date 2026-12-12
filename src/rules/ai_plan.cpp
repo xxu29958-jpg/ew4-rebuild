@@ -37,28 +37,7 @@ struct PerTurnVisibilityBeliefCache {
     int belief_country = -1;
     int belief_round = -1;
     TheaterBeliefState belief;
-
-    bool has_psec_geo = false;
-    std::uint64_t psec_geo_key = 0;
-    std::vector<int> psec_land_comp{};
-    SeaTopology psec_sea_topo{};
 };
-
-std::uint64_t compute_static_geo_key(const CombatSnapshot& position) {
-    std::uint64_t h = UINT64_C(0x94d049bb133111eb);
-    mix_cache_hash(h, static_cast<std::uint64_t>(position.grid.width));
-    mix_cache_hash(h, static_cast<std::uint64_t>(position.grid.height));
-    mix_cache_hash(h, position.grid.wrap_east_west ? 1ULL : 0ULL);
-    mix_cache_hash(h, static_cast<std::uint64_t>(position.tiles.size()));
-    for (const auto& cell : position.tiles) {
-        const std::uint64_t tag =
-            (cell.active ? 1ULL : 0ULL) |
-            (cell.terrain_id == 1 ? 2ULL : 0ULL) |
-            (static_cast<std::uint64_t>(cell.sea_blocked_edges) << 2);
-        h = (h ^ tag) * UINT64_C(0x100000001b3);
-    }
-    return h;
-}
 
 struct PsecScsaPlan {
     bool active = false;
@@ -72,18 +51,17 @@ struct PsecScsaPlan {
 PsecScsaPlan build_psec_scsa_plan(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                   const BattleRulesContext& battle, int country,
                                   const std::vector<std::uint8_t>& visible, const TheaterBeliefState& belief,
-                                  const FrontOrder& psec_order,
-                                  const std::vector<int>& land_comp,
-                                  const SeaTopology& sea_topo) {
+                                  const FrontOrder& psec_order) {
     PsecScsaPlan out{};
     const int psec = position.player_sector;
     if (psec < 0 || battle.command_centers.empty()) return out;
 
     theater_search::ReachabilityCache routes(position, definitions, visible, JointSearchConfig{}.reserve_reach_turns);
+    const auto connectivity = theater_connectivity(position);
     const std::vector<theater_search::ReserveUnit> empty_res{};
     const auto secs = theater_joint_detail::build_sector_summaries(
-        position, definitions, battle, country, empty_res, visible, belief, routes, land_comp,
-        /*split_player_sector=*/true, /*only_sector=*/psec, &sea_topo);
+        position, definitions, battle, country, empty_res, visible, belief, routes, *connectivity,
+        /*split_player_sector=*/true, /*only_sector=*/psec);
 
     const theater_search::SectorData* psec_data = nullptr;
     for (const auto& sd : secs) {
@@ -134,7 +112,7 @@ PsecScsaPlan build_psec_scsa_plan(const CombatSnapshot& position, const CombatDe
         k_psec = -1;
         if (out.land_comps[0] >= 0 && out.land_comps[1] >= 0 && out.land_comps[0] != out.land_comps[1] &&
             position.tiles[static_cast<std::size_t>(psec_order.target)].terrain_id != 1) {
-            const int tc = land_comp[static_cast<std::size_t>(psec_order.target)];
+            const int tc = connectivity->land[static_cast<std::size_t>(psec_order.target)];
             if (tc == out.land_comps[0]) k_psec = 0;
             else if (tc == out.land_comps[1]) k_psec = 1;
         }
@@ -841,19 +819,9 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
             if (const auto* belief_ptr = get_belief()) {
                 // Sector summaries also depend on the current geography, supplies, equipment
                 // and command state. A belief hash cannot identify a tactical assignment.
-                // Share the plan with OEP only inside this decision. Across decisions only
-                // reuse the public land/sea connectivity for matching large maps.
-                const auto gkey = use_large_belief_cache ? compute_static_geo_key(position) : 0;
-                if (!use_large_belief_cache || !tls_cache.has_psec_geo || tls_cache.psec_geo_key != gkey) {
-                    tls_cache.has_psec_geo = false;
-                    tls_cache.psec_land_comp = compute_dry_land_components(position);
-                    tls_cache.psec_sea_topo = compute_sea_topology(position);
-                    tls_cache.psec_geo_key = gkey;
-                    tls_cache.has_psec_geo = use_large_belief_cache;
-                }
+                // Share the plan with OEP only inside this decision.
                 active_psec_scsa = build_psec_scsa_plan(position, definitions, battle, country, tls_cache.visible,
-                                                        *belief_ptr, psec_order, tls_cache.psec_land_comp,
-                                                        tls_cache.psec_sea_topo);
+                                                        *belief_ptr, psec_order);
                 if (const auto sub_ord = select_psec_scsa_order_for_unit(
                         position, definitions, battle, bounds, vis, psec_order, *active_psec_scsa, unit->source,
                         scsa_guarded)) {

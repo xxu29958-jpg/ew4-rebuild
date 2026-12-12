@@ -125,6 +125,48 @@ void place_city(runtime::GameState& s, int country, int tile, int level, int cap
     if (std::find(order.begin(), order.end(), tile) == order.end()) order.push_back(tile);
 }
 
+void test_public_connectivity_reuse() {
+    CombatSnapshot board{};
+    board.grid = {4, 1};
+    board.tiles.resize(4);
+    for (auto& t : board.tiles) t.active = true;
+    board.tiles[1].terrain_id = board.tiles[2].terrain_id = 1;
+    const auto open = theater_connectivity(board);
+    auto other = board;
+    other.tiles[0].terrain_id = 257;
+    other.tiles[0].movement_cost = 9;
+    other.tiles[0].river_edges = 1;
+    other.tiles[2].country = 9;
+    other.tiles[2].unit = CombatUnitSnapshot{};
+    other.geographic_sectors = {1, 1, 0, 0};
+    expect(theater_connectivity(other) == open, "Only component inputs should invalidate connectivity");
+    expect(open->land[0] != open->land[3] && open->sea.comp[1] == open->sea.comp[2], "Open geometry");
+
+    board.tiles[2].sea_blocked_edges = 1 << 3;
+    const auto directed = theater_connectivity(board);
+    expect(directed->sea.has_asymmetric && !sea_can_reach_tile(board, directed->sea, 1, 2) &&
+               sea_can_reach_tile(board, directed->sea, 2, 1), "One-way sea entry was reused as open");
+    board.tiles[1].sea_blocked_edges = 1;
+    const auto closed = theater_connectivity(board);
+    expect(closed->sea.comp == directed->sea.comp && !closed->sea.has_asymmetric &&
+               !sea_can_reach_tile(board, closed->sea, 2, 1), "Second closure retained directed entry");
+    board.grid.wrap_east_west = true;
+    const auto wrapped = theater_connectivity(board);
+    expect(wrapped->land[0] == wrapped->land[3], "Wrap did not connect opposite coasts");
+    board.tiles[2].terrain_id = 257;
+    const auto dry = theater_connectivity(board);
+    expect(dry->land[2] == dry->land[3] && dry->sea.comp[2] == -1, "Truncated terrain reused water");
+    board.tiles[2].active = false;
+    const auto inactive = theater_connectivity(board);
+    expect(inactive->land[2] == -1, "Deactivated tile retained a land component");
+    board.grid = {2, 2, true};
+    const auto reshaped = theater_connectivity(board);
+    expect(reshaped != inactive && reshaped->land == compute_dry_land_components(board) &&
+               reshaped->sea.comp == compute_sea_topology(board).comp, "Same-size map reshaped");
+    expect(open->land[0] != open->land[3] && open->sea.comp[1] == open->sea.comp[2] &&
+               directed->sea.has_asymmetric, "A later map mutated a live decision's geometry");
+}
+
 void test_transport_capable_land_formations(const CombatDefinitions& defs) {
     const CandidateDecision scope(0, true);
     // The same directive, first with a plain infantryman, then with transport
@@ -4466,6 +4508,7 @@ void test_repair_funding_request(const CombatDefinitions& defs) {
 int main() {
     try {
         const auto defs = make_defs();
+        test_public_connectivity_reuse();
         test_transport_capable_land_formations(defs);
         test_reserve_probe_budget(defs);
         test_multi_reserve_cross_theater_allocation(defs);

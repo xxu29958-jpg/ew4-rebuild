@@ -9,6 +9,7 @@
 #include "rules/card_action.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_connectivity.hpp"
 #include <algorithm>
 #include <limits>
 #include <tuple>
@@ -363,7 +364,8 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
     const auto& nation = board.countries.at(country);
     const FrontOrder& prior = nation.front;
 
-    const auto land_comp = compute_dry_land_components(board);
+    const auto connectivity = theater_connectivity(board);
+    const auto& land_comp = connectivity->land;
 
     struct OwnUnitInfo {
         int tile = -1;

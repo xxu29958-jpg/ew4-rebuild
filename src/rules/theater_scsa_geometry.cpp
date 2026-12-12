@@ -1,4 +1,5 @@
 #include "rules/theater_scsa.hpp"
+#include "rules/theater_connectivity.hpp"
 
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_influence.hpp"
@@ -188,6 +189,35 @@ SeaTopology compute_sea_topology(const CombatSnapshot& board) {
 
 std::vector<int> compute_sea_components(const CombatSnapshot& board) {
     return compute_sea_topology(board).comp;
+}
+
+std::shared_ptr<const TheaterConnectivity> theater_connectivity(const CombatSnapshot& board) {
+    struct Entry {
+        HexGrid grid{};
+        std::vector<std::uint16_t> cells;
+        std::shared_ptr<const TheaterConnectivity> components;
+    };
+    // One entry per thread. Compare every input of both component traversals
+    // exactly, even when the same board object is edited or reloaded in place.
+    static thread_local Entry last;
+    const auto tag = [](const CombatTileSnapshot& tile) -> std::uint16_t {
+        if (!tile.active) return 0;
+        if (tile.terrain_id != 1) return 1;
+        return static_cast<std::uint16_t>(2 + tile.sea_blocked_edges);
+    };
+    if (last.components && last.grid == board.grid &&
+        std::equal(board.tiles.begin(), board.tiles.end(), last.cells.begin(), last.cells.end(),
+                   [&](const auto& tile, auto saved) { return tag(tile) == saved; })) {
+        return last.components;
+    }
+    Entry fresh;
+    fresh.grid = board.grid;
+    fresh.cells.reserve(board.tiles.size());
+    for (const auto& cell : board.tiles) fresh.cells.push_back(tag(cell));
+    fresh.components = std::make_shared<const TheaterConnectivity>(
+        TheaterConnectivity{compute_dry_land_components(board), compute_sea_topology(board)});
+    last = std::move(fresh);
+    return last.components;
 }
 
 bool sea_component_within_range(const CombatSnapshot& board, const std::vector<int>& sea_comp, int target_tile,
