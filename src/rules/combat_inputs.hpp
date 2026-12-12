@@ -134,6 +134,8 @@ struct OperatorTrial {
     bool coord_stale_objective_ownership_guard(int country) const noexcept {
         return coord_handoff_stale_objective_ownership_guard && (seat < 0 || country == seat);
     }
+    bool repair_funding = false;
+    bool request_repair_funds(int country) const noexcept { return country == seat && repair_funding; }
     bool correct_counter_skills = false;
     bool counter_skills(int country) const noexcept { return country == seat && correct_counter_skills; }
     bool check_followup_attack = false;

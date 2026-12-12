@@ -144,7 +144,7 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
                    key == "seat-v35-local-orders" || key == "seat-v35-followup-check" || key == "seat-v35-static-foes" ||
                    key == "seat-v35-contact-once" || key == "seat-v35-own-forces" ||
                    key == "seat-v35-counter-skills" || key == "seat-v35-oep-reuse" ||
-                   key == "seat-v35-objective-owner" ||
+                   key == "seat-v35-objective-owner" || key == "seat-v35-repair-funds" ||
                    key == "seat-v35-fresh-objective" || key == "seat-v35-field-payer" ||
                    key == "seat-v35-legal-slots" || key == "seat-v35-aid-cap" || key == "seat-v35-plan-seed") {
             const auto colon = rhs.find(':');
@@ -169,6 +169,7 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
             else if (key == "seat-v35-static-foes") op.retain_static_foes = enabled != 0;
             else if (key == "seat-v35-counter-skills") op.correct_counter_skills = enabled != 0;
             else if (key == "seat-v35-objective-owner") op.coord_handoff_stale_objective_ownership_guard = enabled != 0;
+            else if (key == "seat-v35-repair-funds") op.repair_funding = enabled != 0;
             else if (key == "seat-v35-oep-reuse") op.oep_reuse_mode = enabled;
             else op.omit_plan_unit_ids = enabled != 0;
             std::string field(key);

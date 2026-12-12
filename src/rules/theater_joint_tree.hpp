@@ -157,6 +157,10 @@ std::vector<SubFrontFeatureSample> extract_theater_combat_samples(
     const CombatSnapshot& board, const CombatDefinitions& defs, const BattleRulesContext& battle, int country,
     std::optional<FrontMission> override_mission = std::nullopt, int override_sector = -1);
 
+// Optional AI requests valid only for the upcoming allocation, never part of the operational order.
+std::map<int, ResourceAmounts> plan_theater_repair_floors(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                                        const BattleRulesContext& battle, int country);
+
 // Commits a selected `JointDecisionTrace` candidate (or safe local fallback) into `board.countries[country]`,
 // updating observed contacts, DBN posture priors, theater directives, and national `front` order.
 void commit_theater_joint_candidate(CombatSnapshot& board, const CombatDefinitions& defs,

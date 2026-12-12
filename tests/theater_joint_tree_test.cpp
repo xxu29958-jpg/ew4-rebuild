@@ -11,6 +11,10 @@
 #include "rules/decision_observer.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_joint_internal.hpp"
+#include "rules/city_simulation.hpp"
+#include "rules/country_turn.hpp"
+#include "rules/field_supply.hpp"
 #include "rules/unit_turn.hpp"
 
 #include <algorithm>
@@ -3777,6 +3781,126 @@ void test_stale_objective_ownership_guard(const CombatDefinitions& base_defs) {
     }
 }
 
+void test_repair_funding_request(const CombatDefinitions& defs) {
+    auto s = make_multi_theater_state();
+    auto& board = s.position;
+    board.dynamic_battlefield = true;
+    const int city = 11 + 24;
+    const int payer = site_sector(board, city);
+    place_city(s, 0, city, 3);
+    place_unit(s, 0, city, 0, 100, 0);
+    auto& tile = board.tiles.at(city);
+    tile.construction->durability = 2;
+    tile.unit->turns_isolated = 1;
+    auto& nation = board.countries.at(0);
+    const auto cost = repair_construction_cost(*tile.construction);
+    nation.sector_budgets[payer] = {cost.money, cost.industry - 1, 0};
+    const auto quotes = theater_joint_detail::isolated_hub_costs(board, 0);
+    expect(quotes.size() == 1 && quotes.contains(payer) && payer != tile.unit->command_sector,
+           "Funding requested from the garrison sector instead of the site");
+    JointCandidate proposal;
+    proposal.directives.push_back(TheaterDirective{payer, FrontMission::defend, city, 55,
+                                                   {cost.money, cost.industry - 1, 0}});
+    proposal.directives.push_back(TheaterDirective{0, FrontMission::regroup, 0, 70, {10, 20, 0}});
+    const auto old = proposal;
+    const auto snapshot = nation.sector_budgets;
+    theater_joint_detail::request_hub_funding(nation, quotes, proposal);
+    const auto raised = proposal;
+    theater_joint_detail::request_hub_funding(nation, quotes, proposal);
+    expect(proposal == raised && proposal.directives[0].budget_floor.industry == cost.industry &&
+               proposal.directives[1] == old.directives[1] && nation.sector_budgets == snapshot &&
+               !can_repair_construction(board, 0, city),
+           "Request repeated a claim, used another sector's floor, or paid before allocation");
+    auto poor = nation;
+    poor.resources.industry = cost.industry - 1 + 20;
+    auto limited = old;
+    theater_joint_detail::request_hub_funding(poor, quotes, limited);
+    expect(limited == old, "Floor sum exceeded national holdings");
+    poor = nation;
+    poor.sector_budgets[0].industry = poor.resources.industry - (cost.industry - 1);
+    theater_joint_detail::request_hub_funding(poor, quotes, limited);
+    expect(limited == old, "Reserved industry was double counted");
+
+    // A copied root can already include the first request. Avoid promising the
+    // same unallocated industrial unit a second time when refining its sibling.
+    auto two = old;
+    auto scarce = nation;
+    two.directives[1].budget_floor = old.directives[0].budget_floor;
+    scarce.sector_budgets[0] = scarce.sector_budgets.at(payer);
+    scarce.resources.industry = cost.industry * 2;
+    scarce.sector_budgets[2].industry = 1;
+    auto both = quotes;
+    both[0] = cost;
+    theater_joint_detail::request_hub_funding(scarce, both, two);
+    const auto copy = two;
+    theater_joint_detail::request_hub_funding(scarce, both, two);
+    expect(two == copy && two.directives[0].budget_floor.industry + two.directives[1].budget_floor.industry ==
+               2 * cost.industry - 1, "A variation pledged the same free industrial unit twice");
+
+    auto on = defs;
+    on.ai_ablation.operator_trial.seat = 0;
+    on.ai_ablation.operator_trial.repair_funding = true;
+    expect(!defs.ai_ablation.operator_trial.request_repair_funds(0) &&
+               !on.ai_ablation.operator_trial.request_repair_funds(1), "Repair request escaped its seat");
+    const auto tr = evaluate_theater_joint_tree(board, on, s.battle, 0);
+    const auto off = evaluate_theater_joint_tree(board, defs, s.battle, 0);
+    expect(tr.chosen() && off.candidates == tr.candidates && off.chosen_candidate_id == tr.chosen_candidate_id &&
+               off.nodes_evaluated == tr.nodes_evaluated && nation.sector_budgets == snapshot,
+           "Future repair affected the current search or local ledger");
+    // Give both arms the same standing orders. Exercise the actual AI country boundary.
+    auto control_state = s;
+    for (const auto& d : old.directives)
+        control_state.position.countries.at(0).theater_directives.emplace(d.sector, d);
+    control_state.battle.round = 2;
+    auto trial = control_state;
+    auto& control = control_state.position;
+    auto& funded = trial.position;
+    const auto orders = funded.countries.at(0).theater_directives;
+    const auto requests = plan_theater_repair_floors(funded, on, trial.battle, 0);
+    expect(requests.size() == 1 && requests.at(payer).industry == cost.industry &&
+               plan_theater_repair_floors(control, defs, trial.battle, 0).empty() &&
+               funded.countries.at(0).theater_directives == orders && !can_repair_construction(funded, 0, city),
+           "A one-time request was missing, leaked to control or paid before allocation");
+    auto opening = trial.battle;
+    opening.round = 1;
+    expect(plan_theater_repair_floors(funded, on, opening, 0).empty(), "Request leaked into opening allocation");
+    (void)begin_battle_turn(control, defs, control_state.battle, control_state.turn, control_state.battle_random);
+    (void)begin_battle_turn(funded, on, trial.battle, trial.turn, trial.battle_random);
+    expect(funded.countries.at(0).theater_directives == orders &&
+               control.countries.at(0).theater_directives == orders &&
+               trial.battle_random.state() == control_state.battle_random.state() &&
+               funded.countries.at(0).resources == control.countries.at(0).resources,
+           "Temporary request leaked into commitments, national balance or random stream");
+    expect(!can_repair_construction(control, 0, city) && can_repair_construction(funded, 0, city) &&
+               sector_funds(control, 0, payer).industry == cost.industry - 1 &&
+               sector_funds(funded, 0, payer).industry == cost.industry,
+           "A one-unit funding shortfall did not survive through real allocation");
+    expect(theater_joint_detail::isolated_hub_costs(funded, 0).empty(), "Already funded repair asked twice");
+    const auto before = funded.countries.at(0).resources;
+    expect(execute_repair_construction(funded, 0, city), "Funded legal repair was rejected");
+    const auto& paid = funded.countries.at(0);
+    expect(paid.resources.money == before.money - cost.money &&
+               paid.resources.industry == before.industry - cost.industry &&
+               paid.sector_budgets.at(payer).industry == 0 && funded.tiles[city].construction->durability == 37,
+           "Repair failed to pay the actual quote or restore the hub");
+    auto support_defs = defs;
+    support_defs.construction_supply[0] = {5, 10, 15};
+    settle_theater_support(funded, support_defs, 0);
+    expect(funded.tiles[city].unit->turns_isolated == 0 && funded.tiles[city].unit->supply_cost == 0,
+           "Repaired site did not supply its isolated formation");
+    expect(plan_theater_repair_floors(funded, on, trial.battle, 0).empty(), "Repair renewed after recovery");
+    tile.unit->turns_isolated = 0;
+    expect(theater_joint_detail::isolated_hub_costs(board, 0).empty(), "Healthy formation requested emergency funding");
+    tile.unit->turns_isolated = 1;
+    tile.construction->durability = 30;
+    expect(theater_joint_detail::isolated_hub_costs(board, 0).empty(), "Operating hub requested emergency funding");
+    tile.construction->durability = 2;
+    nation.ai_controlled = false;
+    expect(theater_joint_detail::isolated_hub_costs(board, 0).empty(), "Player finances were altered");
+    nation.ai_controlled = true;
+
+}
+
 } // namespace
 
 int main() {
@@ -3809,7 +3933,8 @@ int main() {
         test_projected_city_telemetry_contract(defs);
         test_stationary_garrison_off_tile_reserve_guard(defs);
         test_stale_objective_ownership_guard(defs);
-        std::cout << "All 27 theater joint coordination tree tests passed.\n";
+        test_repair_funding_request(defs);
+        std::cout << "All 28 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

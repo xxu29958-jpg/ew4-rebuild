@@ -2,6 +2,7 @@
 #include "rules/ai_allegiance.hpp"
 #include "rules/commander_synergy.hpp"
 #include "rules/theater_diplomacy.hpp"
+#include "rules/theater_joint_tree.hpp"
 #include "rules/trigger_effect.hpp"
 
 #include <algorithm>
@@ -60,7 +61,20 @@ BattleTurnAdvance start(CombatSnapshot& position, const CombatDefinitions& defin
                          BattleRulesContext& battle, BattleTurnCursor& cursor, BattleRandom& random,
                          StrategyRandom* strategy_random) {
     BattleTurnAdvance result;
-    result.country_start = begin_country_turn(position,definitions,cursor.current_country,battle.round);
+    // start() runs on a transactional copy. A one-time AI request must not become a
+    // standing order or change the next review's search portfolio.
+    const int country = cursor.current_country;
+    if (definitions.ai_ablation.operator_trial.request_repair_funds(country)) {
+        auto requests = plan_theater_repair_floors(position, definitions, battle, country);
+        for (auto& [sector, floor] : requests)
+            std::swap(position.countries.at(country).theater_directives.at(sector).budget_floor, floor);
+        result.country_start = begin_country_turn(position, definitions, country, battle.round);
+        // The country start replaces the snapshot. Reacquire directives after settlement.
+        for (const auto& [sector, floor] : requests)
+            position.countries.at(country).theater_directives.at(sector).budget_floor = floor;
+    } else {
+        result.country_start = begin_country_turn(position, definitions, country, battle.round);
+    }
     if (uses_theater_diplomacy(position)) {
         evaluate_theater_diplomacy(position, definitions, battle, cursor.current_country, strategy_random, nullptr);
         evaluate_national_honors(position, cursor.current_country, battle.round);

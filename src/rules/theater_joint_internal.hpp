@@ -124,6 +124,11 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board,
 std::optional<JointCandidate> propose_joint_surge(const SurgeBoard&, const std::vector<JointCandidate>&,
                                                  const std::vector<ReserveUnit>&);
 
+// Cost of restoring one ruined supply source under a cut-off formation, by paying sector.
+std::map<int, ResourceAmounts> isolated_hub_costs(const CombatSnapshot& board, int country);
+void request_hub_funding(const CombatCountrySnapshot& nation, const std::map<int, ResourceAmounts>& costs,
+                         JointCandidate& candidate);
+
 ResourceAmounts capped_floor(const CombatSnapshot& board, int country, int sector,
                              ResourceAmounts& remaining_budget, int money_wish, int industry_wish);
 

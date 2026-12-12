@@ -1,5 +1,6 @@
 #include "rules/theater_joint_internal.hpp"
 #include "rules/ai_coastal.hpp"
+#include "rules/city_simulation.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/commander_synergy.hpp"
@@ -419,6 +420,70 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, 
     return picked;
 }
 
+std::map<int, ResourceAmounts> isolated_hub_costs(const CombatSnapshot& board, int country) {
+    std::map<int, ResourceAmounts> result;
+    const auto& nation = board.countries.at(country);
+    if (!nation.ai_controlled || !board.city_industry || !board.dynamic_battlefield ||
+        board.geographic_sectors.empty()) return result;
+    for (int tile : formation_tiles(board, country)) {
+        const auto& cell = board.tiles.at(tile);
+        if (!cell.unit || cell.unit->turns_isolated <= 0 || cell.unit->supply_cost >= 0 ||
+            !cell.active || !commands_site(board, country, tile) || cell.fire > 0 || cell.industry_disrupted ||
+            !cell.construction || cell.construction->type >= 4 || cell.construction->used ||
+            durability_tier(cell.construction->durability) != 0) continue;
+        const int sector = site_sector(board, tile);
+        const auto cost = repair_construction_cost(*cell.construction);
+        const auto funds = sector_funds(board, country, sector);
+        if (funds.money >= cost.money && funds.industry >= cost.industry) continue;
+        // Multiple competing repairs share one local account. Request the cheapest complete quote.
+        auto [it, inserted] = result.emplace(sector, cost);
+        if (!inserted && cost.money < it->second.money) it->second = cost;
+    }
+    return result;
+}
+
+void request_hub_funding(const CombatCountrySnapshot& nation, const std::map<int, ResourceAmounts>& costs,
+                         JointCandidate& candidate) {
+    if (costs.empty()) return;
+    // Existing balances back local spending. Future floors are requests, never a second balance.
+    auto free = nation.resources;
+    for (const auto& [sector, balance] : nation.sector_budgets) {
+        (void)sector;
+        free.money -= balance.money;
+        free.industry -= balance.industry;
+    }
+    auto room = nation.resources;
+    for (const auto& d : candidate.directives) {
+        room.money -= d.budget_floor.money;
+        room.industry -= d.budget_floor.industry;
+        const auto it = nation.sector_budgets.find(d.sector);
+        const auto balance = it == nation.sector_budgets.end() ? ResourceAmounts{} : it->second;
+        // A derived candidate may inherit requests already made in its parent.
+        free.money -= std::max(0, d.budget_floor.money - balance.money);
+        free.industry -= std::max(0, d.budget_floor.industry - balance.industry);
+    }
+    for (auto& d : candidate.directives) {
+        const auto repair = costs.find(d.sector);
+        if (repair == costs.end()) continue;
+        const auto it = nation.sector_budgets.find(d.sector);
+        const auto local = it == nation.sector_budgets.end() ? ResourceAmounts{} : it->second;
+        auto& floor = d.budget_floor;
+        const auto& cost = repair->second;
+        const int m = local.money < cost.money ? std::max(0, cost.money - floor.money) : 0;
+        const int i = local.industry < cost.industry ? std::max(0, cost.industry - floor.industry) : 0;
+        const int dm = std::max(0, cost.money - std::max(local.money, floor.money));
+        const int di = std::max(0, cost.industry - std::max(local.industry, floor.industry));
+        if (m > room.money || i > room.industry || dm > std::max(0, free.money) ||
+            di > std::max(0, free.industry)) continue;
+        floor.money += m;
+        floor.industry += i;
+        room.money -= m;
+        room.industry -= i;
+        free.money -= dm;
+        free.industry -= di;
+    }
+}
+
 ResourceAmounts capped_floor(const CombatSnapshot& board, int country, int sector, ResourceAmounts& remaining_budget,
                              int money_wish, int industry_wish) {
     const auto local = sector_funds(board, country, sector);
@@ -436,6 +501,28 @@ ResourceAmounts capped_floor(const CombatSnapshot& board, int country, int secto
 } // namespace ew4::rules::theater_joint_detail
 
 namespace ew4::rules {
+std::map<int, ResourceAmounts> plan_theater_repair_floors(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                                        const BattleRulesContext& battle, int country) {
+    if (!defs.ai_ablation.operator_trial.request_repair_funds(country) || battle.round <= 1 ||
+        battle.command_centers.empty() || !board.countries.contains(country)) return {};
+    const auto& nation = board.countries.at(country);
+    if (nation.theater_directives.empty()) return {};
+    const auto costs = theater_joint_detail::isolated_hub_costs(board, country);
+    if (costs.empty()) return {};
+    JointCandidate plan;
+    for (const auto& [sector, d] : nation.theater_directives) {
+        if (d.sector != sector) return {};
+        plan.directives.push_back(d);
+    }
+    theater_joint_detail::request_hub_funding(nation, costs, plan);
+    std::map<int, ResourceAmounts> requests;
+    for (const auto& d : plan.directives) {
+        if (d.budget_floor != nation.theater_directives.at(d.sector).budget_floor)
+            requests.emplace(d.sector, d.budget_floor);
+    }
+    return requests;
+}
+
 bool unit_can_execute_directive(const CombatSnapshot& board, const CombatDefinitions& defs,
                                 const CombatUnitSnapshot& unit, int target_tile) {
     if (target_tile < 0 || target_tile >= board.grid.tile_count()) return false;
