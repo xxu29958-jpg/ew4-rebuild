@@ -298,6 +298,41 @@ void store_checkpoint(const std::string& label,const runtime::GameState& g,const
     out.exceptions(std::ios::failbit|std::ios::badbit);
     out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
 }
+void surge_selection_receipt() {
+    for (const bool cavalry : {false, true}) for (const bool prep : {false, true}) {
+        Fixture f(cavalry, true);
+        if (!prep) f.intent.prep = 0;
+        f.bind();
+        const auto belief = build_theater_belief_state(f.g.position, f.defs, f.g.battle, 0, f.vis);
+        const auto ctx = cluster(f, belief);
+        const auto& s = ctx.surge;
+        OepGenome g{};
+        expect(make_surge_seed(ctx, g) && (s.prep >= 0) == prep && (s.blitz > 0) == cavalry &&
+               retains_surge_sequence(ctx, g), "bound plan should be observed");
+        auto changed = g;
+        std::swap(changed.order[prep ? 1 : 0], changed.order[prep ? 2 : 1]);
+        expect(!retains_surge_sequence(ctx, changed), "reserve ordered before opening");
+        changed = g;
+        changed.action_idx[s.vanguard] = 0;
+        expect(!retains_surge_sequence(ctx, changed), "entry slot alone counted as full plan");
+        if (cavalry) {
+            changed = g;
+            changed.blitz_idx[s.vanguard] = 0;
+            expect(!retains_surge_sequence(ctx, changed), "missing cavalry occupation");
+        }
+        changed = g;
+        if (prep) {
+            std::swap(changed.order[0], changed.order[1]);
+            expect(!retains_surge_sequence(ctx, changed), "late preparation");
+            changed = g;
+            changed.action_idx[s.prep] = 0;
+            expect(!retains_surge_sequence(ctx, changed), "missing preparation");
+        } else {
+            std::swap(changed.order[1], changed.order[2]);
+            expect(retains_surge_sequence(ctx, changed), "unrelated slot broke role order");
+        }
+    }
+}
 void optional_preparation() {
     CandidateDecision enabled(0, true);
     JointSearchConfig cfg{};
@@ -1235,6 +1270,7 @@ int main(int argc,char**argv) try {
     else if(t=="u_direct_capture_without_artillery") direct_capture();
     else if(t=="u_no_shortlist_displacement") no_shortlist_displacement();
     else if(t=="u_optional_preparation") optional_preparation();
+    else if(t=="u_selection_receipt") surge_selection_receipt();
     else if(t=="u_min_root_visits_matched_budget") min_root_visits_matched_budget();
     else if(t=="u_bound_cluster_order") bound_cluster_order();
     else if(t=="u_bound_cluster_links") bound_cluster_links();

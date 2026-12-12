@@ -292,6 +292,27 @@ bool make_surge_seed(const ClusterContext& ctx, OepGenome& genome) noexcept {
     return true;
 }
 
+// A selected sequence describes the plan only. Actual entry still needs the
+// settlement witness. Other formations may act between the bound roles.
+bool retains_surge_sequence(const ClusterContext& ctx, const OepGenome& genome) noexcept {
+    const auto& s = ctx.surge;
+    const int count = ctx.initial_state.friendly_count;
+    if (s.entry_action < 0 || s.reserve < 0 || s.reserve >= count || s.vanguard < 0 || s.vanguard >= count ||
+        s.prep >= count || genome.action_idx[s.reserve] != s.entry_action ||
+        genome.action_idx[s.vanguard] != s.attack_action ||
+        (s.blitz && genome.blitz_idx[s.vanguard] != s.blitz) ||
+        (s.prep >= 0 && genome.action_idx[s.prep] != s.prep_action)) return false;
+    bool prepared = s.prep < 0;
+    bool struck = false;
+    for (int n = 0; n < count; ++n) {
+        const int slot = genome.order[n];
+        if (slot == s.prep) prepared = true;
+        if (slot == s.vanguard) struck = prepared;
+        if (slot == s.reserve) return struck;
+    }
+    return false;
+}
+
 bool surge_path_open(const ClusterContext& ctx, const LocalClusterState& st) noexcept {
     const auto& s = ctx.surge;
     auto fit = [&](int role) { return st.friendlies[role].alive && st.friendlies[role].morale != -3; };

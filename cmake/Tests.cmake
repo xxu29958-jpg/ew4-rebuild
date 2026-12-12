@@ -31,7 +31,7 @@ if(BUILD_TESTING)
                           operator_queries_are_pure hidden_swap u_shot_is_not_entry u_move_budget_edges
                           u_sovereignty_and_conflicts u_direct_capture_without_artillery
                           u_no_shortlist_displacement u_min_root_visits_matched_budget u_optional_preparation
-                          u_bound_cluster_order u_bound_cluster_links
+                          u_bound_cluster_order u_bound_cluster_links u_selection_receipt
                           u_failed_seed_preserves_portfolio u_protected_slot_is_not_spare
                           u_oep_slot_protection_and_parity u_surge_expand_toggle_and_purity)
         add_test(NAME ${test} COMMAND operator-surge-test ${test})

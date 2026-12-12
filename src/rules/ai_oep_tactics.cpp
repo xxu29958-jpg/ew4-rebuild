@@ -200,7 +200,6 @@ std::optional<AiPlan> plan_oep_tactical_action(
     std::array<OepGenome, 24> next_pop{};
     LocalClusterState scratch_s1{};
     std::optional<OepGenome> selected_fixture_seed;
-    std::optional<std::uint64_t> admitted_surge_sig;
 
     const int reuse = definitions.ai_ablation.operator_trial.oep_reuse(country);
     const bool propagate = reuse == 2 || reuse == 4;
@@ -310,7 +309,6 @@ std::optional<AiPlan> plan_oep_tactical_action(
             pop[static_cast<std::size_t>(i)] = rnd;
         }
         if (i == 8 && make_surge_seed(ctx, pop[8])) {
-            admitted_surge_sig = pop[8].signature;
             if (diagnostics) ++diagnostics->surge_seeds;
             note_operator(country, "u_seed");
         }
@@ -540,11 +538,10 @@ std::optional<AiPlan> plan_oep_tactical_action(
     }
 
     const OepGenome& best = selected_fixture_seed ? *selected_fixture_seed : pop[0];
-    if (ctx.surge.entry_action >= 0 && ctx.surge.reserve >= 0 && ctx.surge.reserve < n_units) {
-        const bool best_uses_surge =
-            (admitted_surge_sig && best.signature == *admitted_surge_sig) ||
-            (best.action_idx[static_cast<std::size_t>(ctx.surge.reserve)] == ctx.surge.entry_action);
-        if (best_uses_surge) note_operator(country, "u_seed_selected");
+    const auto& surge = ctx.surge;
+    if (surge.entry_action >= 0 && surge.reserve >= 0 && surge.reserve < n_units &&
+        best.action_idx[surge.reserve] == surge.entry_action) {
+        note_operator(country, retains_surge_sequence(ctx, best) ? "u_seed_selected" : "u_entry_without_sequence");
     }
     if (diagnostics) {
         diagnostics->best_ply1_score = best.ply1_score;
