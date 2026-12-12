@@ -12,6 +12,8 @@ from endgame_core.combat_and_endgame import _decode_ew4save_summary
 DAY = 86400
 SCENARIO = "world1805-theater.btl"
 ENTRY_COLUMNS = "step round seat phase sector city source landing role vanguard reserve unit".split()
+EXCHANGE_COLUMNS = ("step round seat source target defender actor victim applied "
+                    "actor_hp victim_hp actor_loss victim_loss").split()
 
 
 def digest(path):
@@ -96,14 +98,138 @@ def guarded_entries(folder, expected):
     return receipts
 
 
-def review_window(folder, last, entry_sha256=None):
+def exchange_log(folder):
+    path = folder / "exchanges.tsv"
+    with path.open(encoding="utf-8-sig") as stream:
+        if stream.readline(256) != "\t".join(EXCHANGE_COLUMNS) + "\n":
+            raise ValueError("exchange header mismatch")
+    return path
+
+
+def exchange_rows(folder, expected):
+    path = exchange_log(folder)
+    if digest(path) != expected:
+        raise ValueError("exchange checksum mismatch")
+    # Check only closed games. Live polling may see a partial final row.
+    with path.open("rb") as stream:
+        stream.seek(-1, 2)
+        if stream.read(1) != b"\n":
+            raise ValueError("truncated exchange")
+    for row in rows(path):
+        if None in row or None in row.values():
+            raise ValueError("incomplete exchange")
+        yield {k: int(v) for k, v in row.items()}
+
+
+def direction():
+    return dict(attacks=0, direct_loss=0, counter_loss=0, target_kills=0, attacker_deaths=0, shared_targets=0)
+
+
+class ExchangeReview:
+    """Join in command order. Keep this round's first attackers and confirmed casualties."""
+
+    def __init__(self, folder, expected, countries, last):
+        self.stream = exchange_rows(folder, expected)
+        self.countries = countries
+        self.last = last
+        self.applied = self.rejected = self.step = self.turn = 0
+        self.pairs = {}
+        self.directions = {}
+        self.first_actor = {}
+        self.dead = set()
+        self.units = {}
+        self.fights = Counter()
+        # The supervisor always starts a new campaign. Both direct participants
+        # accrue one battle in the rules core, even when one dies in that hit.
+        for row in rows(folder / "unit-lineage.tsv"):
+            if None in row or None in row.values():
+                raise ValueError("incomplete unit history")
+            unit = int(row["unit_identity"])
+            if unit in self.units or unit <= 0:
+                raise ValueError("invalid unit identity")
+            self.units[unit] = (int(row["country"]), int(row["battles_fought"]))
+
+    def observe(self, command):
+        hit = next(self.stream, None)
+        if not hit or any(hit[k] != int(command[k]) for k in ("step", "round", "seat", "source", "target")):
+            raise ValueError("attack settlement disagrees with command")
+        step, turn, seat = hit["step"], hit["round"], hit["seat"]
+        if step <= self.step or not max(1, self.turn) <= turn <= self.last or seat not in self.countries:
+            raise ValueError("invalid attack order")
+        self.step = step
+        if turn != self.turn:
+            self.turn = turn
+            self.directions.clear()
+            self.first_actor.clear()
+        actor, victim, other = hit["actor"], hit["victim"], hit["defender"]
+        counter, direct = hit["actor_loss"], hit["victim_loss"]
+        if hit["applied"] == 0:
+            if counter or direct:
+                raise ValueError("rejected attack caused damage")
+            self.rejected += 1
+            return
+        if (hit["applied"] != 1 or other not in self.countries or other == seat
+                or min(actor, victim, hit["actor_hp"], hit["victim_hp"]) <= 0 or actor == victim
+                or actor in self.dead or victim in self.dead
+                or not 0 <= counter <= hit["actor_hp"] or not 0 < direct <= hit["victim_hp"]):
+            raise ValueError("invalid combat settlement")
+        for unit, owner in ((actor, seat), (victim, other)):
+            if unit not in self.units or self.units[unit][0] != owner:
+                raise ValueError("combat participant disagrees with unit history")
+            self.fights[unit] += 1
+        if direct == hit["victim_hp"]:
+            self.dead.add(victim)
+        if counter == hit["actor_hp"]:
+            self.dead.add(actor)
+        self.applied += 1
+        a, b = sorted((seat, other))
+        # One round with both sides initiating attacks counts once. Passive
+        # counter damage alone cannot establish a return to the offensive.
+        mask = self.directions.get((a, b), 0)
+        new_mask = mask | (1 if seat == a else 2)
+        self.directions[a, b] = new_mask
+        key = seat, other, victim
+        first = self.first_actor.setdefault(key, actor)
+        shared = first != 0 and first != actor
+        if shared:
+            self.first_actor[key] = 0
+        window = ("1-40", "41-80", "81-120", "121+")[min(3, (turn - 1) // 40)]
+        for label in ([window, "last_50"] if turn > self.last - 50 else [window]):
+            k = label, a, b
+            if k not in self.pairs:
+                self.pairs[k] = dict(window=label, a=self.countries[a], b=self.countries[b],
+                                     a_to_b=direction(), b_to_a=direction(), both_initiated=0)
+            stats = self.pairs[k]
+            stats["both_initiated"] += int(mask != 3 and new_mask == 3)
+            side = stats["a_to_b" if seat == a else "b_to_a"]
+            side["attacks"] += 1
+            side["direct_loss"] += direct
+            side["counter_loss"] += counter
+            side["target_kills"] += int(direct == hit["victim_hp"])
+            side["attacker_deaths"] += int(counter == hit["actor_hp"])
+            side["shared_targets"] += int(shared)
+
+    def finish(self):
+        if next(self.stream, None) is not None:
+            raise ValueError("exchange without an attack command")
+        if any(min(65535, self.fights[unit]) != count for unit, (_, count) in self.units.items()):
+            raise ValueError("attack count disagrees with unit history")
+        return dict(applied=self.applied, rejected=self.rejected, units_checked=len(self.units),
+                    pairs=[p for p in self.pairs.values() if p["window"] != "last_50"],
+                    last_50=[p for p in self.pairs.values() if p["window"] == "last_50"])
+
+
+def review_window(folder, last, entry_sha256=None, exchange_sha256=None):
     # The terminal settlement can repeat the last round number. Count one
     # opening, but reconcile both transitions before collapsing rows.
     openings = {}
+    countries = {}
     previous = {}
     balances = dict(checked=0, mismatches=0, examples=[])
     for row in rows(folder / "rounds.tsv"):
         seat, units = int(row["seat"]), int(row["units"])
+        if countries.setdefault(seat, row["country"]) != row["country"]:
+            raise ValueError("seat identity changed")
         if seat in previous:
             created, removed = int(row["units_created"]), int(row["units_removed"])
             balances["checked"] += 1
@@ -132,6 +258,7 @@ def review_window(folder, last, entry_sha256=None):
             info["rebuilt_after_gap"] += 1
     attacks = Counter()
     entries = guarded_entries(folder, entry_sha256)
+    exchanges = ExchangeReview(folder, exchange_sha256, countries, last) if exchange_sha256 is not None else None
     verified = []
     for row in rows(folder / "commands.tsv"):
         if entries and (entry := entries.pop(int(row["step"]), None)):
@@ -139,14 +266,18 @@ def review_window(folder, last, entry_sha256=None):
                     (("round", "round"), ("seat", "seat"), ("source", "source"), ("target", "landing"))):
                 raise ValueError("guarded settlement disagrees with command")
             verified.append(entry)
-        if int(row["round"]) > last - 50 and row["kind"] in {"3", "10", "attack", "steady_attack"}:
-            attacks[row["seat"]] += 1
+        if row["kind"] in {"3", "10", "attack", "steady_attack"}:
+            if exchanges:
+                exchanges.observe(row)
+            if int(row["round"]) > last - 50:
+                attacks[row["seat"]] += 1
     if entries:
         raise ValueError("missing guarded command")
     frames = [dict(round=r, country=c, **{k: int(row[k]) for k in
               ("cities", "units", "strength", "gold", "industry", "food")})
               for (r, c), row in openings.items() if r in (40, 120, last)]
     return dict(economy=stats, openings=frames, last_50_attack_commands_by_seat=attacks, unit_balance=balances,
+                combat=exchanges.finish() if exchanges else None,
                 guarded_entries=verified if entry_sha256 is not None else None)
 
 
@@ -199,7 +330,8 @@ def evaluate(folder, seat, seed, event):
             "directive_rounds", "reserve_assignment_rounds", "support_grant_rounds",
             "planning_p95_us_max", "settle_p95_us_median", "round_elapsed_ms_p95")
     return dict(name=folder.name, **summary, **{k: metrics[k] for k in keys},
-                **review_window(folder, summary["last_played_round"], event.get("entry_sha256")))
+                **review_window(folder, summary["last_played_round"], event.get("entry_sha256"),
+                                event.get("exchange_sha256")))
 
 
 def audit(root):
@@ -246,6 +378,8 @@ def audit(root):
             # Only the final qualification requires the candidate log.
             if begin.get("release") == "final" and not event.get("entry_sha256"):
                 errors.append(f"{name} missing candidate observer evidence")
+            if begin.get("release") == "final" and not event.get("exchange_sha256"):
+                errors.append(f"{name} missing attack settlements")
             try:
                 games.append(evaluate(root / name, seat, seed, event))
             except (ValueError, KeyError, OSError, StopIteration) as exc:
@@ -295,6 +429,19 @@ def report(root, output):
                   f"R{game['final_snapshot_round']}，{game['victory_condition']}，存活 {game['surviving_countries']} 国，"
                   f"证据 {game['winner_witness']}。末段 {game['city_transfers']} 次城权变化，"
                   f"{game['cities_with_changed_final_owner']} 座首尾归属改变。单轮耗时 P95 为 {game['round_elapsed_ms_p95']} ms。"]
+        combat = game["combat"]
+        if combat is None:
+            lines.append("- 本局缺少双方结算记录，仅保留命令统计。")
+        else:
+            lines.append(f"- 攻击已结算 {combat['applied']} 次，拒绝 {combat['rejected']} 次，"
+                         f"核对了 {combat['units_checked']} 支部队的参战次数。"
+                         "末 50 轮按交战次数列出前三组，损失按直接受击与反击合计，排除波及和升级恢复。")
+            for pair in sorted(combat["last_50"], key=lambda p: -sum(p[k]["attacks"] for k in ("a_to_b", "b_to_a")))[:3]:
+                left, right = pair["a_to_b"], pair["b_to_a"]
+                lines.append(f"- {pair['a']} 与 {pair['b']} 分别主动攻击 {left['attacks']}、{right['attacks']} 次，"
+                             f"双方都主动攻击的回合有 {pair['both_initiated']} 个。"
+                             f"双方分别损失 {left['counter_loss'] + right['direct_loss']}、"
+                             f"{right['counter_loss'] + left['direct_loss']} 点。")
         balance = game["unit_balance"]
         lines.append(f"- 核对各国部队数 {balance['checked']} 次，征募与移除记录有 {balance['mismatches']} 处差额。")
         if balance["mismatches"]:

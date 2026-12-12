@@ -10,7 +10,8 @@ import shutil
 import subprocess as sp
 import time
 
-from soak_report import DAY, SCENARIO, digest, entry_log, report, schedule, verify_activation, verify_opening, verify_saves
+from soak_report import (DAY, SCENARIO, digest, entry_log, exchange_log, report, schedule,
+                         verify_activation, verify_opening, verify_saves)
 
 ASSETS = {SCENARIO, "combat-catalog.txt", "content-id.txt", "theater/world1805.bin",
           "theater/command-centers.txt", "theater/command-roster.txt",
@@ -130,6 +131,7 @@ def monitor(proc, folder, elapsed, emit, seat):
                     return "opening_save_verification_failed"
                 try:
                     entry_log(folder)
+                    exchange_log(folder)
                 except (OSError, ValueError):
                     return "observer_evidence_failed"
                 next_sample = 0
@@ -173,6 +175,7 @@ def run_games(root, exe, assets, expected, elapsed, emit):
         # A quick game may have finished before the first sample.
         try:
             recorded["entry_sha256"] = digest(entry_log(dest))
+            recorded["exchange_sha256"] = digest(exchange_log(dest))
         except (OSError, ValueError):
             emit("game_end", **recorded)
             return "observer_evidence_failed"

@@ -925,7 +925,47 @@ public:
         prev_unit_ids_[*owner].insert(before);
         remember_unit(tile, defs);
     }
-    void observe_attack(const rules::AttackResult& attack) {
+    void enable_exchanges() {
+        open(exchanges_, "exchanges.tsv");
+        exchanges_ << "step\tround\tseat\tsource\ttarget\tdefender\tactor\tvictim\tapplied"
+                      "\tactor_hp\tvictim_hp\tactor_loss\tvictim_loss\n" << std::flush;
+    }
+    // Neither territory ownership nor the survivors identify the two original forces.
+    struct Exchange {
+        int step, round, seat, source, target, defender;
+        std::uint64_t actor, victim;
+        int actor_hp, victim_hp;
+    };
+    Exchange participants(const rules::CombatSnapshot& position, int step, int round,
+                          int seat, int source, int target) const {
+        if (!exchanges_.is_open()) return {};
+        const auto& from = position.tiles.at(source);
+        const auto& to = position.tiles.at(target);
+        return {step, round, seat, source, target, to.force_country().value_or(-1),
+                from.unit ? from.unit->identity : 0, to.unit ? to.unit->identity : 0,
+                from.unit ? from.unit->strength : 0, to.unit ? to.unit->strength : 0};
+    }
+    void observe_attack(const rules::AttackResult& attack, const Exchange& pair) {
+        if (exchanges_.is_open()) {
+            if (!pair.step) throw std::logic_error("Missing pre-attack observation");
+            const bool applied = attack.status == rules::AttackStatus::applied;
+            int actor_loss = 0, victim_loss = 0;
+            if (applied) {
+                // Settlement orders the counter first, then the direct hit.
+                // Measure damage before veteran recovery. Exclude collateral hits.
+                const auto& counter = attack.damage_steps.at(0);
+                const auto& direct = attack.damage_steps.at(1);
+                if (counter.tile != pair.source || counter.unit_identity != pair.actor ||
+                    direct.tile != pair.target || direct.unit_identity != pair.victim)
+                    throw std::logic_error("Attack participants changed during settlement");
+                actor_loss = std::min(counter.damage, pair.actor_hp);
+                victim_loss = std::min(direct.damage, pair.victim_hp);
+            }
+            exchanges_ << pair.step << '\t' << pair.round << '\t' << pair.seat << '\t' << pair.source << '\t'
+                       << pair.target << '\t' << pair.defender << '\t' << pair.actor << '\t' << pair.victim << '\t'
+                       << applied << '\t' << pair.actor_hp << '\t' << pair.victim_hp << '\t'
+                       << actor_loss << '\t' << victim_loss << '\n';
+        }
         if (attack.status != rules::AttackStatus::applied) return;
         for (const auto& hit : attack.damage_steps) {
             auto it = unit_lineage_.find(hit.unit_identity);
@@ -1148,6 +1188,7 @@ public:
     }
     void complete(int steps, const runtime::GameState* game = nullptr,
                   const rules::CombatDefinitions* defs = nullptr) {
+        if (exchanges_.is_open()) exchanges_.close();
         if (game) {
             const auto& p = game->position;
             if (defs) for (const auto& t : p.tiles) remember_unit(t, *defs);
@@ -1246,6 +1287,7 @@ private:
     }
     std::filesystem::path directory_;
     std::ofstream rows_, commands_, timing_, cities_, country_time_, isolated_, theater_, actors_;
+    std::ofstream exchanges_;
     int timed_round_=-1, timed_country_=-1, first_step_=0;
     Clock::time_point country_start_;
     int seat_;

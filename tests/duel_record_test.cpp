@@ -36,6 +36,7 @@ void verify(const fs::path& dir) {
     {
         tools::DuelRecord record(dir, "fixture", 0, 1, 1, "enhanced", "enhanced",
                                  true, true, 2, g.content_id, "standard", "");
+        record.enable_exchanges();
         record.snapshot(g, f.defs);
         expect(execute_card_purchase(board, f.defs, 1, 0, 17).purchased, "recruit failed");
         record.observe_recruitment(board, f.defs, 17, recruit);
@@ -43,16 +44,29 @@ void verify(const fs::path& dir) {
         expect(!execute_card_purchase(board, f.defs, 1, 0, 17).purchased, "occupied purchase accepted");
         record.observe_recruitment(board, f.defs, 17, next);
         board.tiles[17].unit->strength = 1;
+        const auto pair = record.participants(board, 1, g.battle.round, 0, 16, 17);
         const auto attack = execute_attack(board, f.defs, {0, 16, 17, true}, g.battle,
                                            g.headquarters, g.battle_random, g.platform_random);
         expect(attack.status == AttackStatus::applied && !board.tiles[17].unit, "expected fatal hit");
-        record.observe_attack(attack);
+        record.observe_attack(attack, pair);
+        const auto empty = record.participants(board, 2, g.battle.round, 0, 3, 17);
+        const auto rejected = execute_attack(board, f.defs, {0, 3, 17, true}, g.battle,
+                                             g.headquarters, g.battle_random, g.platform_random);
+        expect(rejected.status == AttackStatus::no_unit, "expected the second target to be gone");
+        record.observe_attack(rejected, empty);
         ++g.battle.round;
         record.snapshot(g, f.defs);
         ++g.battle.round;
         record.snapshot(g, f.defs);
         record.complete(2, &g, &f.defs);
     }
+    const auto hits = read_rows(dir / "exchanges.tsv");
+    expect(hits.size() == 2 && hits[0].at("applied") == "1" && hits[0].at("defender") == "1" &&
+           hits[0].at("victim") == std::to_string(recruit) && hits[0].at("victim_loss") == "1",
+           "use the defeated unit's actual seat and cap direct damage by its remaining strength");
+    expect(hits[1].at("applied") == "0" && hits[1].at("victim") == "0" &&
+           hits[1].at("actor_loss") == "0" && hits[1].at("victim_loss") == "0",
+           "rejected follow-up cannot inherit the previous target or damage");
     int found = 0;
     for (const auto& row : read_rows(dir / "unit-lineage.tsv")) {
         if (row.at("unit_identity") != std::to_string(recruit)) continue;

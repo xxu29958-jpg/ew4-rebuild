@@ -13,6 +13,8 @@ import natural_1805 as runner
 import soak_report as audit
 
 ENTRY_HEADER = "step\tround\tseat\tphase\tsector\tcity\tsource\tlanding\trole\tvanguard\treserve\tunit\n"
+EXCHANGE_HEADER = ("step\tround\tseat\tsource\ttarget\tdefender\tactor\tvictim\tapplied"
+                   "\tactor_hp\tvictim_hp\tactor_loss\tvictim_loss\n")
 
 
 class NaturalTest(unittest.TestCase):
@@ -93,6 +95,7 @@ class NaturalTest(unittest.TestCase):
 
     def test_opening_before_long_game(self):
         # A snapshot row is written only after the C++ checkpoint has closed.
+        (self.root / "exchanges.tsv").write_text(EXCHANGE_HEADER, encoding="utf-8")
         (self.root / "guarded-entries.tsv").write_text(ENTRY_HEADER, encoding="utf-8")
         valid = dict(ver=29, human_seat=2, player_won=None)
         for save in (None, dict(valid, human_seat=0), dict(valid, player_won=False), valid):
@@ -114,6 +117,7 @@ class NaturalTest(unittest.TestCase):
                 self.assertEqual(emit.call_count, 1)  # No attempt to decode a partial opening.
 
     def test_observer_must_publish_entry_log_before_opening(self):
+        (self.root / "exchanges.tsv").write_text(EXCHANGE_HEADER, encoding="utf-8")
         for contents in (None, "", "seat\tunit\n", ENTRY_HEADER.rstrip()):
             if contents is not None:
                 (self.root / "guarded-entries.tsv").write_text(contents, encoding="utf-8")
@@ -134,6 +138,7 @@ class NaturalTest(unittest.TestCase):
                 root = Path(tmp)
                 folder = root / name
                 folder.mkdir()
+                (folder / "exchanges.tsv").write_text(EXCHANGE_HEADER, encoding="utf-8")
                 for file in ("initial.ew4save", "final.ew4save"):
                     (folder / file).write_bytes(b"fixture")
                 if header is not None:
@@ -155,6 +160,7 @@ class NaturalTest(unittest.TestCase):
                 if header == ENTRY_HEADER:
                     self.assertEqual(result, "deadline")
                     self.assertEqual(events[-1][1]["entry_sha256"], audit.digest(folder / "guarded-entries.tsv"))
+                    self.assertEqual(events[-1][1]["exchange_sha256"], audit.digest(folder / "exchanges.tsv"))
                     check.assert_called_once()
                 else:
                     self.assertEqual(result, "observer_evidence_failed")
@@ -192,6 +198,8 @@ class NaturalTest(unittest.TestCase):
         # the candidate-only stream this cannot qualify the final run.
         self.assertFalse(verify())
         events[2]["entry_sha256"] = self.sha
+        self.assertFalse(verify())
+        events[2]["exchange_sha256"] = self.sha
         self.assertTrue(verify())
         receipt.unlink()
         self.assertFalse(verify())
@@ -268,6 +276,81 @@ class NaturalTest(unittest.TestCase):
             commands.write_text(header + wrong, encoding="utf-8")
             with self.assertRaises(ValueError):
                 review(submit + apply)
+
+    def test_exchange_identity_and_reciprocal_attacks(self):
+        turns = ("round\tseat\tcountry\tdefeated\tcities\tstrength\tfood\tgold\tindustry\tunits\tunits_created\tunits_removed\n"
+                 "1\t0\tfra\t0\t1\t100\t5\t6\t7\t1\t0\t0\n"
+                 "1\t2\taus\t0\t2\t100\t8\t9\t1\t2\t0\t0\n")
+        (self.root / "rounds.tsv").write_text(turns, encoding="utf-8")
+        ledger = self.root / "unit-lineage.tsv"
+        units = ("unit_identity\tcountry\tbattles_fought\n"
+                 "11\t2\t2\n12\t0\t2\n13\t2\t2\n14\t0\t2\n")
+        ledger.write_text(units, encoding="utf-8")
+        header = "step\tround\tseat\tkind\tsource\ttarget\n"
+        commands = ("2\t40\t2\tattack\t3\t4\n4\t40\t2\t3\t5\t4\n"
+                    "5\t40\t0\t10\t7\t3\n6\t41\t0\t3\t7\t5\n7\t121\t2\t3\t5\t7\n")
+        (self.root / "commands.tsv").write_text(header + commands, encoding="utf-8")
+        self.assertIsNone(audit.review_window(self.root, 121)["combat"])
+        path = self.root / "exchanges.tsv"
+        one = "2\t40\t2\t3\t4\t0\t11\t12\t1\t50\t38\t4\t10\n"
+        two = "4\t40\t2\t5\t4\t0\t13\t12\t1\t70\t28\t0\t28\n"
+        other = "5\t40\t0\t7\t3\t2\t14\t11\t1\t100\t46\t5\t46\n"
+        rejected = "6\t41\t0\t7\t5\t2\t14\t13\t0\t95\t70\t0\t0\n"
+        late = "7\t121\t2\t5\t7\t0\t13\t14\t1\t70\t95\t70\t2\n"
+        body = one + two + other + rejected + late
+
+        def review(lines):
+            path.write_text(EXCHANGE_HEADER + lines, encoding="utf-8")
+            return audit.review_window(self.root, 121, exchange_sha256=audit.digest(path))["combat"]
+
+        result = review(body)
+        self.assertEqual((result["applied"], result["rejected"]), (4, 1))
+        early, end = result["pairs"]
+        self.assertEqual((early["window"], early["a"], early["b"], early["both_initiated"]), ("1-40", "fra", "aus", 1))
+        self.assertEqual(early["b_to_a"], dict(attacks=2, direct_loss=38, counter_loss=4,
+                                             target_kills=1, attacker_deaths=0, shared_targets=1))
+        self.assertEqual((end["window"], end["both_initiated"], end["b_to_a"]["attacker_deaths"]), ("121+", 0, 1))
+        self.assertEqual(result["last_50"][0]["b_to_a"]["attacks"], 1)
+        self.assertEqual(result["last_50"][0]["a_to_b"]["attacks"], 0)
+        for broken in (units.replace("12\t0\t2", "12\t2\t2"), units.replace("14\t0\t2", "14\t0\t1"),
+                       units + "15\t2\t1\n", units + "12\t0\t2\n"):
+            ledger.write_text(broken, encoding="utf-8")
+            with self.subTest(ledger=broken), self.assertRaises(ValueError):
+                review(body)
+        ledger.write_text(units, encoding="utf-8")
+        # Removing both the command and its matching exchange must not hide a fight.
+        (self.root / "commands.tsv").write_text(header + commands.split("\n", 1)[1], encoding="utf-8")
+        with self.assertRaises(ValueError):
+            review(body[len(one):])
+        (self.root / "commands.tsv").write_text(header + commands, encoding="utf-8")
+        for bad in (body[:-len(late)], one + body, body + late, body.replace(one, two), body.rstrip(),
+                    body.replace("38\t4\t10", "38\t4\t0"),
+                    body.replace(other, other.replace("14\t11", "12\t11")),
+                    body.replace(late, late.replace("13\t14", "13\t11")),
+                    body.replace("38\t4\t10", "38\t4\t39"),
+                    body.replace("4\t0\t11\t12", "4\t2\t11\t12"),
+                    body.replace("70\t0\t0", "70\t0\t1"),
+                    body.replace("4\t0\t11\t12", "4\t8\t11\t12"),
+                    body.replace("4\t0\t11\t12", "4\t0\t12\t12")):
+            with self.subTest(record=bad), self.assertRaises(ValueError):
+                review(bad)
+        with self.assertRaises(ValueError):
+            audit.review_window(self.root, 121, exchange_sha256="f" * 64)
+
+    def test_missing_exchange_header_stops_early(self):
+        (self.root / "guarded-entries.tsv").write_text(ENTRY_HEADER, encoding="utf-8")
+        for header in (None, "", "step\tactor\n", EXCHANGE_HEADER.rstrip()):
+            if header is not None:
+                (self.root / "exchanges.tsv").write_text(header, encoding="utf-8")
+            proc = Mock(returncode=0)
+            proc.poll.side_effect = [None, None, 0]
+            with patch.object(runner, "room", return_value=True), \
+                    patch.object(runner, "last_round", return_value=1), \
+                    patch.object(runner, "sample", return_value={}), \
+                    patch.object(runner, "verify_opening", return_value=29):
+                self.assertEqual(runner.monitor(proc, self.root, lambda: (10, 10), Mock(), 2),
+                                 "observer_evidence_failed")
+            proc.terminate.assert_called_once()
 
     def test_no_terminal_witness(self):
         (self.root / "initial.ew4save").write_bytes(b"bad")

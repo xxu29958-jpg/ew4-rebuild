@@ -161,7 +161,7 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
     throw std::runtime_error("Advice did not converge");
 }
 void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice &advice,
-           tools::DuelRecord* record = nullptr) {
+           tools::DuelRecord* record = nullptr, int step = 0) {
     if (game.position.player_sector >= 0)
         require(!computer_turn(game.position, game.turn.current_country) && !game.ai.submitted &&
                 !game.battle.player_won && game.turn.prompt == TurnPrompt::none,
@@ -174,13 +174,16 @@ void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice
         require(result.status == MovementStatus::applied, "Forecast move rejected");
         runtime::present_action_dialogue(game, defs, result);
     } else if (advice.kind == "attack") {
+        tools::DuelRecord::Exchange pair{};
+        if (record) pair = record->participants(game.position, step, game.battle.round,
+                                                 game.turn.current_country, advice.source, advice.target);
         if (decision_observer) decision_observer->before_action(game.position,game.turn.current_country,"attack",advice.source,advice.target);
         const auto result = execute_attack(game.position, defs,
             {game.turn.current_country, advice.source, advice.target, false}, game.battle,
             game.headquarters, game.battle_random, game.platform_random);
         if (decision_observer) decision_observer->after_action(game.position,result.status == AttackStatus::applied,&result);
         require(result.status == AttackStatus::applied, "Forecast attack rejected");
-        if (record) record->observe_attack(result);
+        if (record) record->observe_attack(result, pair);
         runtime::present_action_dialogue(game, defs, result);
     } else if (advice.kind == "reform") {
         require(!game.battle.command_centers.empty() && develop_country(game.position,game.turn.current_country,
@@ -401,6 +404,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
             guarded_entries.exceptions(std::ios::failbit | std::ios::badbit);
             guarded_entries.open(directory / "guarded-entries.tsv");
             guarded_entries << tools::guarded_entry_header << std::flush;
+            record->enable_exchanges();
         }
         record->checkpoint(game,catalog.definitions,"initial.ew4save");
         record->snapshot(game,catalog.definitions);
@@ -445,8 +449,12 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
             const auto actor_id = stage ? tools::JointExecutionRecord::submitted_actor(game.position,game.ai) : 0;
             const int actor_round = game.battle.round;
             std::optional<tools::CommandTelemetry> pre_tele;
+            tools::DuelRecord::Exchange pair{};
             if (record && game.ai.submitted) {
                 const auto& pending = *game.ai.submitted;
+                if (pending.kind == AiCommandKind::attack || pending.kind == AiCommandKind::steady_attack)
+                    pair = record->participants(game.position, steps, actor_round, pending.country,
+                                                pending.source, pending.target);
                 pre_tele = tools::classify_command_telemetry(
                     game.position, catalog.definitions, pending.country, true,
                     std::to_string(static_cast<int>(pending.kind)),
@@ -462,7 +470,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
                 if (tick.action) {
                     const auto& c = tick.action->command;
                     if (const auto* attack = std::get_if<AttackResult>(&tick.action->action))
-                        record->observe_attack(*attack);
+                        record->observe_attack(*attack, pair);
                     if (c.kind == AiCommandKind::card)
                         record->observe_recruitment(game.position,catalog.definitions,c.target,next_identity);
                     if (stage) record->actor(steps,actor_round,acting_country,actor_id,c.source,c.target,
@@ -491,7 +499,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
                 record->command(steps,game.battle.round,game.turn.current_country,action.kind,
                                 action.source,action.target,action.card,action.offer,tele);
             }
-            apply(game, catalog.definitions, action, record ? &*record : nullptr);
+            apply(game, catalog.definitions, action, record ? &*record : nullptr, steps);
             if (record && action.kind == "card")
                 record->observe_recruitment(game.position,catalog.definitions,action.target,next_identity);
             if (trace) trace->finish_choice(true,"advisor_accepted");
