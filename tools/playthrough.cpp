@@ -802,6 +802,8 @@ void write_settled_joint_row(std::ostream& out, const CombatSnapshot& board, con
         dirs.push_back(dir);
     }
     std::ostringstream reserve_pos;
+    // A reserve may be stationed on an ally’s territory.
+    const auto formations = formation_tiles(board, country);
     bool first = true;
     for (const auto& d : dirs) {
         for (const auto rid : d.assigned_reserves) {
@@ -809,7 +811,7 @@ void write_settled_joint_row(std::ostream& out, const CombatSnapshot& board, con
             first = false;
             int found_tile = -1;
             int strength = 0;
-            for (const int t : nation.territory_order) {
+            for (const int t : formations) {
                 const auto& u = board.tiles[t].unit;
                 if (u && u->identity == rid) {
                     found_tile = t;

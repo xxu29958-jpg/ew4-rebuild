@@ -144,7 +144,7 @@ int main(int argc, char **argv) {
                     if (side >= 0 && state.position.tiles[side].unit) side_hp = state.position.tiles[side].unit->strength;
                 }
                 const auto settled = settle_ai_command(state.position, catalog.definitions, state.battle, state.turn,
-                    state.headquarters, state.ai, state.battle_random, state.platform_random);
+                    state.headquarters, state.ai, state.battle_random, state.platform_random, policy);
                 if (const auto* movement = std::get_if<MovementResult>(&settled.action))
                     runtime::present_action_dialogue(state, catalog.definitions, *movement);
                 else if (const auto* attack = std::get_if<AttackResult>(&settled.action)) {

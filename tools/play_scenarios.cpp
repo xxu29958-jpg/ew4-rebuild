@@ -41,7 +41,7 @@ int next_player_round(runtime::GameState &state, const CombatDefinitions &defini
             const auto before = state;
             const auto result =
                 settle_ai_command(state.position, definitions, state.battle, state.turn, state.headquarters,
-                                  state.ai, state.battle_random, state.platform_random);
+                                  state.ai, state.battle_random, state.platform_random, AiPolicy::enhanced);
             if (const auto *card = std::get_if<CardPurchaseResult>(&result.action); card && !card->purchased) {
                 // A native planner can submit an ineligible purchase. Refusal is
                 // a completed command, not a successful purchase or a fatal turn.
