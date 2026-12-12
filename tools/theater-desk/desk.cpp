@@ -3,6 +3,10 @@
 #define UNICODE
 #define _UNICODE
 #include "session.hpp"
+
+#ifndef EW4_DESK_ENGINE
+#define EW4_DESK_ENGINE L"local"
+#endif
 #include "rules/decision_observer.hpp"
 #include <windows.h>
 #include <windowsx.h>
@@ -303,7 +307,7 @@ int APIENTRY wWinMain(HINSTANCE app,HINSTANCE,LPWSTR,int how) try {
     wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     wc.lpszClassName=L"EW4TheaterDesk";
     if(!RegisterClassW(&wc)) throw std::runtime_error("Window class unavailable");
-    const auto win=CreateWindowW(wc.lpszClassName,L"1805  ·  乌尔姆战区推演    /    8612347",
+    const auto win=CreateWindowW(wc.lpszClassName,L"1805  ·  乌尔姆战区推演    /    " EW4_DESK_ENGINE,
         WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1180,770,nullptr,nullptr,app,nullptr);
     if(!win || !SetTimer(win,1,16,nullptr))throw std::runtime_error("Window unavailable");
     ShowWindow(win,how);

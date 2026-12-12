@@ -4,12 +4,12 @@
 
 ## 构建
 
-引擎版本为 `8612347`。使用 x64 MSVC 开发环境，先执行项目磁盘预检，指定空的外部构建目录为 `$build`，可写的独立交付目录为 `$stage`，项目根目录为 `$repo`。本地受控资源与存档不随源码分发。
+交付引擎版本为 `7cdcd2c`。使用 x64 MSVC 开发环境，先执行项目磁盘预检，指定空的外部构建目录为 `$build`，可写的独立交付目录为 `$stage`，项目根目录为 `$repo`。本地受控资源与存档不随源码分发。
 
 ```powershell
 cmake -S $repo -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEW4_1805_CANDIDATE=ON
 cmake --build $build --target ew4_presentation ew4_runtime ew4_persistence ew4_content ew4_reference ew4_rules
-cl.exe /nologo /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG /std:c++20 /MD /W4 /WX /utf-8 /DEW4_1805_CANDIDATE=1 "/I$repo/src" "/I$repo/tools" "/Fo$stage/desk.obj" "/Fe$stage/TheaterDesk.exe" "$repo/tools/theater-desk/desk.cpp" "$build/ew4_presentation.lib" user32.lib gdi32.lib "$build/ew4_runtime.lib" "$build/ew4_persistence.lib" "$build/ew4_content.lib" "$build/ew4_reference.lib" "$build/ew4_rules.lib" /link /SUBSYSTEM:WINDOWS
+cl.exe '/DEW4_DESK_ENGINE=L"7cdcd2c"' /nologo /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG /std:c++20 /MD /W4 /WX /utf-8 /DEW4_1805_CANDIDATE=1 "/I$repo/src" "/I$repo/tools" "/Fo$stage/desk.obj" "/Fe$stage/TheaterDesk.exe" "$repo/tools/theater-desk/desk.cpp" "$build/ew4_presentation.lib" user32.lib gdi32.lib "$build/ew4_runtime.lib" "$build/ew4_persistence.lib" "$build/ew4_content.lib" "$build/ew4_reference.lib" "$build/ew4_rules.lib" /link /SUBSYSTEM:WINDOWS
 ```
 
 在程序旁放置已验证的 `challenge.ew4save`，以及匹配的 `assets/content-id.txt` 和 `assets/combat-catalog.txt`。需要 x64 VC++ 运行库。请从可写目录直接启动 `TheaterDesk.exe`。三个档各自从起点开始，自动存档在程序旁的 `progress/slot-N`。启动默认读取一号档，切换到其他档可继续各自的尝试。保留旧进度时请解压到新目录。
