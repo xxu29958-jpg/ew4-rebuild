@@ -511,7 +511,7 @@ void resume_branch(const std::filesystem::path& dir, std::string_view label) {
     const bool cavalry=label.starts_with("cavalry");
     const bool instant=label.find("instant")!=std::string_view::npos;
     auto root=persistence::decode_game_save(read("-attack.ew4save"),"v35-tier1-7x5",defs);
-    expect(root.format_version==28 && !root.state.ai.submitted && !root.state.ai.followup,"cold attack cutpoint");
+    expect(root.format_version==persistence::current_game_format && !root.state.ai.submitted && !root.state.ai.followup,"cold attack cutpoint");
     auto& g=root.state;
     const auto reserve=g.position.tiles.at(15).unit->identity;
     for(int i=0;i<(cavalry && !survived?2:1);++i) {

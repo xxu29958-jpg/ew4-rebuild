@@ -1,4 +1,4 @@
-"""Branch the live duel into fresh processes at six natural v28 boundaries."""
+"""Branch the live duel into fresh processes at six natural v29 boundaries."""
 import csv
 import hashlib
 import json
@@ -20,7 +20,7 @@ def raw_suffix(path, after):
 
 def main():
     exe, assets, experiment, build = map(Path, sys.argv[1:])
-    root = Path(tempfile.mkdtemp(prefix="v28-cold-", dir=build))
+    root = Path(tempfile.mkdtemp(prefix="v29-cold-", dir=build))
     horizon = 180
     command = [str(exe), "stage0b-replay", str(assets), str(experiment)]
     base = root / "uninterrupted"
@@ -30,7 +30,7 @@ def main():
 
     run(base, "--checkpoints", "--cutoff", str(horizon))
     original = (base / "final.ew4save").read_bytes()
-    assert int.from_bytes(original[8:12], "little") == 28
+    assert int.from_bytes(original[8:12], "little") == 29
     assert original == (base / "cutoff/game.ew4save").read_bytes()
     command_path = base / "commands.tsv"
     commands = command_path.read_bytes().splitlines(keepends=True)
@@ -70,7 +70,7 @@ def main():
     mismatch = subprocess.run([str(exe), "stage0b-replay", str(assets), str(wrong_seed), str(root / "rejected"),
                                "--resume-from", str(base / "advisor")], capture_output=True, text=True)
     assert mismatch.returncode and "Duel experiment differs" in mismatch.stderr and not (root / "rejected").exists()
-    summary = {"mismatched_experiment_rejected": True, "version": 28, "horizon": horizon, "fresh_process_branches": evidence,
+    summary = {"mismatched_experiment_rejected": True, "version": 29, "horizon": horizon, "fresh_process_branches": evidence,
                "commands": len(commands)-1, "rng_after_every_tick": True,
                "sha256_terminal": hashlib.sha256(original).hexdigest(),
                "sha256_commands": hashlib.sha256(command_path.read_bytes()).hexdigest()}

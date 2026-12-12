@@ -47,7 +47,8 @@ void verify(const fs::path& assets, const fs::path& recorded, const fs::path& wo
     std::ostringstream content;
     content << content_file.rdbuf();
     auto saved = persistence::decode_game_save(tools::read_file(recorded/"initial.ew4save"),content.str(),catalog.definitions);
-    check(saved.format_version == 28,"Expected the current paired v28 game");
+    check(saved.format_version == 28 || saved.format_version == persistence::current_game_format,
+          "Expected a v28 or current paired game");
     auto& g = saved.state;
     g.turn.current_country = 0;
     g.turn.prompt = TurnPrompt::none;

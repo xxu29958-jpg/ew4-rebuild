@@ -3,6 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import mkdtemp
 import json
+import zlib
 import os
 import shutil
 import subprocess
@@ -18,6 +19,16 @@ GOLD = {
 }
 def dig(p):
     return sha256(p.read_bytes()).hexdigest()
+
+def check_recording(p, expected):
+    data = p.read_bytes()
+    if p.suffix == ".ew4save" and data[8:12] == (29).to_bytes(4, "little"):
+        # Frozen v28 has no landed sea-range costs. Compare every payload
+        # byte against that archive, including the original generation.
+        assert zlib.crc32(data[:-4]) == int.from_bytes(data[-4:], "little")
+        prior = data[:8] + (28).to_bytes(4, "little") + data[12:-4]
+        data = prior + zlib.crc32(prior).to_bytes(4, "little")
+    assert sha256(data).hexdigest() == expected, p.name
 
 def main():
     exe, assets, rec, build = map(Path, sys.argv[1:])
@@ -43,13 +54,12 @@ def main():
         args = [str(exe),"stage0b-replay",str(assets),str(inp)]
         subprocess.run([*args,str(dest),"--checkpoints"], check=True)
         for name, expected in GOLD.items():
-            actual=dig(dest/name)
-            assert actual==expected,(arm,name,actual,expected)
+            check_recording(dest/name, expected)
         assert len((dest/"rng.tsv").read_bytes().splitlines())==545
         checkpoint=dest/"submitted"
         suffix=folder/(dest.name+"-cold")
         subprocess.run([*args,str(suffix),"--resume-from",str(checkpoint)], check=True)
-        assert dig(suffix/"final.ew4save")==GOLD["final.ew4save"]
+        check_recording(suffix/"final.ew4save", GOLD["final.ew4save"])
         step = int((checkpoint/"duel.tsv").read_text().splitlines()[0].split()[1])
         for name in ("commands.tsv", "unit-actions.tsv", "rng.tsv"):
             original = (dest/name).read_bytes().splitlines(keepends=True)

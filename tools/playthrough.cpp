@@ -3011,7 +3011,8 @@ int main(int argc, char **argv) {
             const auto changes = tools::apply_balance_trial(catalog.definitions,cols[9]);
             const auto save = options.resume.empty() ? input_dir/"initial.ew4save" : options.resume/"game.ew4save";
             auto saved = persistence::decode_game_save(tools::read_file(save),text(assets/"content-id.txt"),catalog.definitions);
-            require(saved.format_version == persistence::current_game_format && saved.state.content_id == cols[8] &&
+            require((saved.format_version == 28 || saved.format_version == persistence::current_game_format) &&
+                    saved.state.content_id == cols[8] &&
                     saved.state.position.countries.contains(seat) && !saved.state.position.countries.at(seat).ai_controlled &&
                     cols[0] == world_map_of(saved.state) && cols[5] == "1" && cols[6] == "1" && rounds > 0,
                     "Stage0b recording identity differs");
