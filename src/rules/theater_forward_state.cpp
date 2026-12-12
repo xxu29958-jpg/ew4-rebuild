@@ -465,6 +465,20 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
         st.lead_enemy_strength = s.lead_enemy_strength;
         st.lead_enemy_movement = s.lead_enemy_movement;
         st.visible_enemies = s.visible_enemies;
+        if (world.use_bayesian_eval && (defs.ai_ablation.operator_trial.reinforcement(country) & 4)) {
+            // The SCSA seed which assigned a visible force need not be its final anchor.
+            const auto credited_front = [&](std::uint64_t id) {
+                for (int k = 0; k < std::clamp(s.summary.subfront_count, 1, 2); ++k) {
+                    const auto& credits = s.subfront_visible_enemy_ids[static_cast<std::size_t>(k)];
+                    if (std::any_of(credits.begin(), credits.end(), [id](auto entry) { return entry.first == id; }))
+                        return k;
+                }
+                return -2;
+            };
+            st.lead_enemy_front = credited_front(st.lead_enemy_unit_id);
+            for (auto& actor : st.visible_enemies)
+                if (!actor.is_virtual) actor.accounted_front = credited_front(actor.id);
+        }
         st.suggested_mission = s.summary.suggested_mission;
         st.player_owned = s.summary.player_owned;
         st.has_naval_force = s.has_naval_force;

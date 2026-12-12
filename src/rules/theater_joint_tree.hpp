@@ -174,12 +174,22 @@ JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatD
 bool unit_can_execute_directive(const CombatSnapshot& board, const CombatDefinitions& defs,
                                 const CombatUnitSnapshot& unit, int target_tile);
 
+// Single shared eligibility rule matching tactical movement legality (ai_tactics.cpp:71,
+// ai_oep_scan.cpp:306, ai_oep_rollout.cpp:604): stationary garrisons (behavior outside 0..2,
+// notably classic order 3) may hold an on-tile objective (unit_tile == target_tile), but cannot
+// take an off-tile mobile reserve assignment that the tactical layer cannot move to execute.
+bool unit_can_take_reserve_assignment(const CombatUnitSnapshot& unit, int unit_tile, int target_tile);
+
 // Resolves the active FrontOrder view governing `unit` under `nation.theater_directives`,
 // honoring cross-theater reserve assignments before sector ownership.
 std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, const CombatDefinitions& defs,
                                                 int country, const CombatUnitSnapshot& unit,
                                                 const TheaterDirective** consumed = nullptr);
 
+// For own units already selected by the tactical planner. A null directive checks all sectors.
+// Raw membership remains available separately for strategic roster accounting.
+bool has_tactical_reserve_assignment(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                     int country, int tile, const TheaterDirective* directive = nullptr);
 bool unit_reserved_in_directives(const CombatCountrySnapshot& nation, std::uint64_t identity);
 const char* theater_reserve_status(const TheaterDirective& directive, std::uint64_t identity, int tile);
 

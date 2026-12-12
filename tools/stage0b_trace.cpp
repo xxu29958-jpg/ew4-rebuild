@@ -2,6 +2,7 @@
 #include "rules/ai_allegiance.hpp"
 #include "rules/attack_targets.hpp"
 #include "rules/theater_diplomacy.hpp"
+#include "rules/theater_joint_tree.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -45,9 +46,6 @@ int known_owner(const CombatSnapshot& b, int tile, std::span<const std::uint8_t>
     const auto& cell = b.tiles.at(tile);
     if (b.city_industry && cell.terrain_id == 1 && !is_tile_directly_visible(b,visible,tile)) return -2;
     return cell.country.value_or(-1);
-}
-bool bound(const TheaterDirective* dir, std::uint64_t id) {
-    return dir && id && std::find(dir->assigned_reserves.begin(), dir->assigned_reserves.end(), id) != dir->assigned_reserves.end();
 }
 }
 Stage0bTrace::Stage0bTrace(const std::filesystem::path& dir) {
@@ -118,7 +116,8 @@ void Stage0bTrace::opportunity(const CombatSnapshot& b, const CombatDefinitions&
     const auto* directive = dir == nation.theater_directives.end() ? nullptr : &dir->second;
     const auto reserve = [&](int tile) {
         const auto id = identity(b,tile);
-        return bound(directive,id) || (order && id && order->reserve_unit == id);
+        return (directive && has_tactical_reserve_assignment(b, defs, seat, tile, directive)) ||
+               (order && id && order->reserve_unit == id);
     };
     auto a = legal(b,defs,seat,lead,o.visible);
     // A wounded standing garrison can rotate to shelter even when its routine unit order forbids a march.

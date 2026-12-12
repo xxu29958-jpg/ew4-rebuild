@@ -7,6 +7,7 @@
 #include "rules/ai_influence.hpp"
 #include "rules/ai_plan.hpp"
 #include "rules/ai_production_plan.hpp"
+#include "rules/card_action.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/field_supply.hpp"
@@ -260,10 +261,125 @@ void test_influence_envelopment_and_fieldworks(const CombatDefinitions& defs) {
               (fw->card == 41 || fw->card == 42 || fw->card == 43),
           "Round 2+ AI infantry adjacent to friendly trench near enemy should plan connected fieldworks");
 
+    {
+        auto trial = defs;
+        auto& op = trial.ai_ablation.operator_trial;
+        op.fieldworks_check_payer = true;
+        op.seat = 1;
+        auto cross = f.position;
+        auto& n = cross.countries.at(1);
+        const auto price = card_cost(defs, fw->card, &cross.tiles.at(11));
+        const ResourceAmounts at_floor{55 + price.money, 25 + price.industry, 0};
+        const auto plan = [&](const CombatDefinitions& config) {
+            return plan_ai_fieldworks(cross, config, 1, f.bounds, 2);
+        };
+        check(site_sector(cross, 11) == 1 && cross.tiles.at(11).unit->command_sector == 0,
+              "Fieldworks on a different sector from the builder");
+        n.sector_budgets.at(0) = at_floor;
+        --n.sector_budgets.at(0).money;
+        check(plan(defs) == fw && !plan(trial), "A rich site cannot cover the payer's reserve");
+        op.seat = 0;
+        check(plan(trial) == fw, "Payer experiment must be seat-local");
+        op.seat = 1;
+        n.sector_budgets.at(0) = at_floor;
+        --n.sector_budgets.at(0).industry;
+        check(!plan(trial), "Both resources must remain above the reserve");
+        n.sector_budgets.at(0) = at_floor;
+        n.sector_budgets.at(1) = {};
+        check(!plan(defs) && plan(trial) == fw, "Exact reserve at payer suffices with an empty site budget");
+        auto same = cross;
+        same.geographic_sectors.at(11) = 0;
+        check(plan_ai_fieldworks(same, trial, 1, f.bounds, 2) == fw &&
+              plan_ai_fieldworks(same, defs, 1, f.bounds, 2) == fw, "Local payment stays unchanged");
+        const auto before = n.resources;
+        const auto purchase = execute_card_purchase(cross, trial, 1, fw->card, 11);
+        const auto& paid = cross.countries.at(1);
+        check(purchase.purchased && cross.tiles.at(11).installation == fw->card - 41 &&
+              paid.sector_budgets.at(0) == ResourceAmounts{55, 25, 0} && paid.sector_budgets.at(1) == ResourceAmounts{} &&
+              paid.resources == balance_after_card(before, fw->card, price),
+              "The installed card must debit the forecast payer and the treasury exactly once");
+    }
+
     f.position.countries[1].resources = {50, 30, 0};
     f.position.countries[1].sector_budgets[0] = {50, 30, 0};
     check(!plan_ai_fieldworks(f.position, defs, 1, f.bounds, 2).has_value(),
           "Low-treasury AI must not overspend on fieldworks");
+}
+
+void test_sector_purchase_without_national_target(const CombatDefinitions& defs) {
+    auto game = make_board();
+    auto& b = game.position;
+    auto cfg = defs;
+    cfg.cards[0] = {CardKind::recruit, 0, 0, 40, 10, 0};
+    // The general production fallback inspects the full fortress, upgrade and transport catalog.
+    for (int id : {37, 38, 39, 40, 44, 46}) cfg.cards[id] = {CardKind::special, -1, 0, 9999, 9999, 0};
+    b.tiles[10].construction = ConstructionSnapshot{0, 2, -1, false, 0};
+    b.countries.at(1).army_technology.fill(0);
+    b.tiles[11].unit = make_unit(b, 0, 100);
+    b.tiles[11].unit->command_sector = 1;
+    initialize_dynamic_battlefield(b, cfg);
+    // Keep the existing marketless ration-reform priority out of this fixture.
+    b.countries.at(1).resources.money = 180;
+    b.countries.at(1).sector_budgets[0].money = 90;
+    b.countries.at(1).sector_budgets[1].money = 90;
+    check(!front_provisions(b, cfg, 1), "Local recruitment fixture must not preempt a ration decision");
+    JointCandidate candidate;
+    TheaterDirective empty;
+    empty.sector = 0;
+    empty.priority = 95;
+    empty.mission = FrontMission::defend;
+    empty.committed_round = empty.reviewed_round = game.battle.round;
+    auto local = empty;
+    local.sector = 1;
+    local.priority = 80;
+    local.target = 10;
+    candidate.directives = {empty, local};
+    commit_theater_joint_candidate(b, cfg, game.battle, 1, {}, &candidate);
+    const auto& order = b.countries.at(1).front;
+    check(order.target < 0 && b.countries.at(1).theater_directives.at(1).target == 10,
+          "A national vacancy must coexist with the current local order");
+    const auto purchase = front_recruitment(b, cfg, 1, order);
+    check(purchase && purchase->kind == AiPlanKind::card && purchase->intermediate == 10 &&
+              can_play_card(b, cfg, 1, purchase->card, 10), "A legal local recruit must be available");
+    const auto plan = [&](const auto& board, int seat) {
+        auto test = cfg;
+        test.ai_ablation.operator_trial.seat = seat;
+        test.ai_ablation.operator_trial.local_recruitment = seat >= 0;
+        auto rng = game.platform_random;
+        return plan_ai_action(board, test, game.battle, 1, game.bounds, rng, AiPolicy::enhanced);
+    };
+    const auto action = plan(b, 1);
+    check(action == purchase, "Independent theater recruitment must reach the enhanced AI");
+    check(plan(b, -1) == plan(b, 0), "The trial cannot affect another country");
+    auto priority = b;
+    priority.countries.at(1).resources.money = 500;
+    priority.countries.at(1).sector_budgets[0].money = 250;
+    priority.countries.at(1).sector_budgets[1].money = 250;
+    const auto provisions = front_provisions(priority, cfg, 1);
+    check(provisions && plan(priority, 1) == provisions && plan(priority, -1) == provisions,
+          "The local order cannot displace an existing ration or market decision");
+    auto copy = b;
+    auto& n = copy.countries.at(1);
+    n.resources.food = 0;
+    check(plan(copy, 1) == plan(copy, -1), "Do not bypass the ration guard");
+    copy = b;
+    copy.countries.at(1).theater_directives.at(1).reviewed_round--;
+    check(plan(copy, 1) == plan(copy, -1), "Ignore expired local reviews");
+    copy = b;
+    copy.countries.at(1).theater_directives.at(1).target = -1;
+    check(plan(copy, 1) == plan(copy, -1), "No anchor, no local purchase");
+    copy = b;
+    copy.countries.at(1).front.target = 10;
+    copy.countries.at(1).front.sector = 1;
+    check(plan(copy, 1) == plan(copy, -1), "Preserve an active national front");
+    auto paid = b;
+    const auto prior = sector_funds(b, 1, 1);
+    const auto other = sector_funds(b, 1, 0);
+    check(execute_card_purchase(paid, cfg, 1, action->card, action->intermediate).purchased &&
+              paid.tiles[10].unit && sector_funds(paid, 1, 0) == other &&
+              sector_funds(paid, 1, 1).money == prior.money - 40 &&
+              sector_funds(paid, 1, 1).industry == prior.industry - 10,
+          "Use the normal purchase path and charge only the recruiting sector");
 }
 
 void test_settled_followup(const CombatDefinitions& defs) {
@@ -693,6 +809,8 @@ int main() {
     const char* stage = "make_defs";
     try {
         const auto defs = make_defs();
+        stage = "test_sector_purchase_without_national_target";
+        test_sector_purchase_without_national_target(defs);
         stage = "test_settled_followup";
         test_settled_followup(defs);
         stage = "test_ai_repair_tick_settle_and_save";

@@ -9,6 +9,7 @@
 #include "rules/movement.hpp"
 #include "rules/movement_action.hpp"
 #include "rules/strategy_random.hpp"
+#include "rules/theater_belief.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/theater_joint_tree.hpp"
 
@@ -169,6 +170,100 @@ void test_strategy_random_isolation_and_bounded_floor() {
     expect(distinct_openings.size() >= 2, "Expected distinct multi-seed opening doctrines or theater biases");
 }
 
+void test_diplomatic_contact_identity() {
+    const auto defs = make_defs();
+    auto trial = defs;
+    trial.ai_ablation.operator_trial.seat = 2;
+    trial.ai_ablation.operator_trial.ignore_relocated_contacts = true;
+    auto other = trial;
+    other.ai_ablation.operator_trial.seat = 1;
+    auto g = make_diplomacy_state();
+    add_city(g, 2, 26, 3);
+    add_city(g, 1, 35, 3);
+    add_city(g, 0, 44, 3);
+    const auto id = add_unit(g, 0, 30, 0, 100, 0);
+    const auto unseen = add_unit(g, 0, 45, 0, 100, 0);
+    g.position.tiles[31].country = 0;
+    g.position.countries.at(0).territory_order.push_back(31);
+    initialize_theater_diplomacy(g.position, defs, g.battle, g.strategy_random);
+    const auto vis = compute_theater_visibility(g.position, defs, 2);
+    expect(vis[30] && !vis[31] && !vis[45] && g.position.grid.distance(35, 31) == 4 &&
+               g.position.grid.distance(35, 30) == 5, "Only the old sighting can threaten the ally");
+    auto decide = [&](const CombatDefinitions& config, int round, std::uint64_t remembered, int strength, int seed) {
+        auto s = g;
+        s.battle.round = round;
+        s.position.tiles[45].unit->strength = strength;
+        auto& contacts = s.position.countries.at(2).observed_contacts;
+        if (remembered) contacts[remembered] = TheaterContact{0, 31, 100, 1};
+        const auto prior = contacts;
+        s.strategy_random.seed(seed);
+        evaluate_theater_diplomacy(s.position, config, s.battle, 2, &s.strategy_random, &s.ai);
+        expect(contacts == prior && s.battle_random.state() == g.battle_random.state() &&
+               s.platform_random.state() == g.platform_random.state(), "Observing strength must not update memory or combat RNG");
+        return std::pair{s.strategy_random.state(), s.position.diplomatic_events};
+    };
+    bool saw_aid = false;
+    for (int seed = 1; seed <= 32; ++seed) {
+        const auto clean = decide(defs, 2, 0, 100, seed);
+        const auto duplicate = decide(defs, 2, id, 100, seed);
+        expect(duplicate.first != clean.first && duplicate == decide(other, 2, id, 100, seed),
+               "A stale location should reproduce the extra diplomatic draw only outside the trial");
+        saw_aid |= duplicate.second != clean.second;
+        expect(decide(trial, 2, id, 100, seed) == clean && decide(trial, 2, id, 12, seed) == clean,
+               "Known movement removes the former threat regardless of hidden strength");
+        expect(decide(trial, 2, unseen, 100, seed) == duplicate &&
+               decide(trial, 5, unseen, 100, seed).first != decide(trial, 5, 0, 100, seed).first &&
+               decide(trial, 6, unseen, 100, seed) == decide(trial, 6, 0, 100, seed),
+               "A different identity is credible for four rounds only");
+    }
+    expect(saw_aid, "Stale threat must affect an actual decision for at least one seed");
+}
+
+void test_strategic_review_counts_own_forces() {
+    const auto defs = make_defs();
+    auto trial = defs;
+    trial.ai_ablation.operator_trial.seat = 2;
+    trial.ai_ablation.operator_trial.review_owned_formations = true;
+    auto base = make_diplomacy_state();
+    base.position.countries.at(2).name = "minor";
+    base.position.countries.at(2).army_country_name = "others";
+    add_city(base, 2, 26, 2);
+    add_city(base, 1, 44, 2);
+    for (int tile = 0; tile < 15; ++tile) {
+        base.position.tiles[tile].country = 2;
+        base.position.countries.at(2).territory_order.push_back(tile);
+    }
+    for (int tile = 0; tile < 5; ++tile) add_unit(base, 2, tile, 0, 100, 0);
+    initialize_theater_diplomacy(base.position, defs, base.battle, base.strategy_random);
+    base.battle.round = 16;
+    base.position.countries.at(2).doctrine_committed_round = 1;
+    auto guest = base, sixth = base, abroad = base;
+    add_unit(guest, 2, 5, 0, 100, 0);
+    set_guest_country(guest.position, 5, 1);
+    add_unit(sixth, 2, 5, 0, 100, 0);
+    add_unit(abroad, 1, 45, 0, 100, 0);
+    set_guest_country(abroad.position, 45, 2);
+    const auto review = [](runtime::GameState s, const CombatDefinitions& cfg, int seed) {
+        s.strategy_random.seed(seed);
+        evaluate_theater_diplomacy(s.position, cfg, s.battle, 2, &s.strategy_random, &s.ai);
+        const auto& n = s.position.countries.at(2);
+        expect(n.doctrine_committed_round == 16, "Fixture must run a full strategic review");
+        return n.opening_doctrine;
+    };
+    bool distinct = false;
+    for (int seed = 1; seed <= 64; ++seed) {
+        const auto five = review(base, defs, seed);
+        const auto six = review(sixth, defs, seed);
+        distinct |= five != six;
+        expect(review(guest, defs, seed) == six && review(abroad, defs, seed) == five,
+               "Legacy territorial count must reproduce guest and foreign-post errors");
+        expect(review(guest, trial, seed) == five && review(abroad, trial, seed) == six &&
+               review(base, trial, seed) == five && review(sixth, trial, seed) == six,
+               "Stationing cannot change the force-count prior for a sovereign army");
+    }
+    expect(distinct, "Require seeds distinguishing five formations from six");
+}
+
 void test_atomic_diplomatic_change_and_cache() {
     const auto defs = make_defs();
     auto s = make_diplomacy_state();
@@ -219,8 +314,7 @@ void test_atomic_diplomatic_change_and_cache() {
     expect(s.position.diplomatic_events.size() >= 2, "Diplomatic transitions should log events");
 }
 
-void test_conserved_aid_and_multiround_schedule() {
-    const auto defs = make_defs();
+runtime::GameState aid_scenario(const CombatDefinitions& defs) {
     auto s = make_diplomacy_state();
     add_city(s, 0, 2 + 1 * 24, 3, 1, 1);
     add_city(s, 1, 11 + 1 * 24, 2);
@@ -233,6 +327,132 @@ void test_conserved_aid_and_multiround_schedule() {
     allocate_theater_income(s.position, defs, 2, s.position.countries.at(2).resources, true);
     allocate_theater_income(s.position, defs, 3, s.position.countries.at(3).resources, true);
 
+    return s;
+}
+
+void test_expired_aid_processing_order() {
+    const auto defs = make_defs();
+    auto trial = defs;
+    auto& op = trial.ai_ablation.operator_trial;
+    op.seat = 2;
+    op.reconsider_expired_aid = true;
+    auto other = trial;
+    other.ai_ablation.operator_trial.seat = 1;
+
+    auto start = aid_scenario(defs);
+    start.battle.round = 1;
+    expect(grant_diplomatic_aid(start.position, 2, 3, {1, 1, 0}, 1, 1, "expiry_control"),
+           "Set up a one-round pledge");
+    start.battle.round = 2;
+    auto recurring = start;
+    recurring.position.diplomacy.at(make_diplomatic_key(2, 3)).aid_until_round = 2;
+    auto human = start;
+    human.position.countries.at(2).ai_controlled = false;
+    auto run = [](runtime::GameState state, const CombatDefinitions& policy, int seed, bool clear_first) {
+        state.strategy_random.seed(seed);
+        if (clear_first)
+            evaluate_theater_diplomacy(state.position, policy, state.battle, 0, nullptr, nullptr);
+        evaluate_theater_diplomacy(state.position, policy, state.battle, 2, &state.strategy_random, &state.ai);
+        return state;
+    };
+    auto totals = [](const runtime::GameState& state) {
+        ResourceAmounts all{};
+        for (const auto& [id, country] : state.position.countries) {
+            (void)id;
+            all.money += country.resources.money;
+            all.industry += country.resources.industry;
+            all.food += country.resources.food;
+        }
+        return all;
+    };
+    bool witnessed_difference = false;
+    for (int seed = 1; seed <= 64; ++seed) {
+        const auto first = run(start, defs, seed, false);
+        const auto late = run(start, defs, seed, true);
+        const auto candidate = run(start, trial, seed, false);
+        witnessed_difference |= first.position.diplomatic_events != late.position.diplomatic_events;
+        expect(candidate == late && candidate == run(start, trial, seed, true),
+               "Expired record cleanup order must not change AI settlement, diplomacy or RNG");
+        expect(totals(candidate) == totals(start) && candidate.battle_random.state() == start.battle_random.state() &&
+                   candidate.platform_random.state() == start.platform_random.state(),
+               "A fresh offer must preserve resources, battle and platform RNG");
+        expect(first == run(start, other, seed, false) &&
+                   run(human, defs, seed, false) == run(human, trial, seed, false),
+               "Unselected donors and human decisions must retain the original policy");
+        expect(run(recurring, defs, seed, false) == run(recurring, trial, seed, false),
+               "An active pledge must retain its original payment and decision order");
+    }
+    expect(witnessed_difference, "The expiry fixture must distinguish the two legacy cleanup orders");
+}
+
+void test_full_aid_recipient_does_not_consume_diplomacy() {
+    const auto defs = make_defs();
+    auto fixture = aid_scenario(defs);
+    fixture.battle.round = 3;
+    expect(apply_diplomatic_change(fixture.position, defs, nullptr, 2, 1, DiplomaticStatus::military_access,
+                                   2, "fixture_access"), "Prepare a possible alliance");
+    auto trial = defs;
+    auto& op = trial.ai_ablation.operator_trial;
+    expect(!op.filter_full_recipient, "Aid capacity trial must default off");
+    op.seat = 2;
+    op.filter_full_recipient = true;
+    auto peer = trial;
+    peer.ai_ablation.operator_trial.seat = 1;
+    auto run = [&](const CombatDefinitions& policy, int seed, int money, int industry, int pressure) {
+        auto state = fixture;
+        auto& ally = state.position.countries.at(3);
+        ally.resources.money = money;
+        ally.resources.industry = industry;
+        ally.morale_pressure = pressure;
+        state.strategy_random.seed(seed);
+        evaluate_theater_diplomacy(state.position, policy, state.battle, 2, &state.strategy_random, &state.ai);
+        // Normalize the sole changed input in the no-pressure comparison.
+        state.position.countries.at(3).morale_pressure = 1;
+        return state;
+    };
+    for (const int room_money : {0, 1}) {
+        const int room_industry = 1 - room_money;
+        auto branch = fixture;
+        auto& recipient = branch.position.countries.at(3).resources;
+        recipient.money = 9999 - room_money;
+        recipient.industry = 9999 - room_industry;
+        const auto before = branch.position.countries.at(2).resources;
+        expect(grant_diplomatic_aid(branch.position, 2, 3, {1, 1, 0}, 3, 1, "capacity_control"),
+               "One remaining resource slot must allow a partial transfer");
+        const auto& after = branch.position.countries.at(2).resources;
+        expect(before.money - after.money == room_money && before.industry - after.industry == room_industry &&
+                   recipient.money == 9999 && recipient.industry == 9999,
+               "Direct payment must conserve the capped amounts");
+    }
+    for (int seed = 1; seed <= 64; ++seed) {
+        const auto old = run(defs, seed, 9999, 9999, 1);
+        const auto full = run(trial, seed, 9999, 9999, 1);
+        const auto control = run(defs, seed, 9999, 9999, 0);
+        expect(full == control && old == run(peer, seed, 9999, 9999, 1),
+               "A full ally must consume no extra draw in the donor trial and leave unrelated seats alone");
+        expect(full.position.countries.at(2).resources == fixture.position.countries.at(2).resources &&
+                   full.battle_random.state() == fixture.battle_random.state() &&
+                   full.platform_random.state() == fixture.platform_random.state(),
+               "Zero-capacity aid must not debit the donor or consume settlement RNG");
+        for (const int room_money : {0, 1}) {
+            const int room_industry = 1 - room_money;
+            const auto base = run(defs, seed, 9999 - room_money, 9999 - room_industry, 1);
+            expect(base == run(trial, seed, 9999 - room_money, 9999 - room_industry, 1),
+                   "A one-resource partial grant must remain available and deterministic");
+            const auto& paid = base.position.countries.at(2).resources;
+            const auto& initial = fixture.position.countries.at(2).resources;
+            if (paid == initial) continue;
+            const auto& received = base.position.countries.at(3).resources;
+            expect(initial.money - paid.money == room_money && initial.industry - paid.industry == room_industry &&
+                       received.money == 9999 && received.industry == 9999,
+                   "Actual grant must conserve both resources at capacity");
+        }
+    }
+}
+
+void test_conserved_aid_and_multiround_schedule() {
+    const auto defs = make_defs();
+    auto s = aid_scenario(defs);
     const int total_m_before =
         s.position.countries.at(2).resources.money + s.position.countries.at(3).resources.money;
     const int total_i_before =
@@ -903,7 +1123,11 @@ int main() {
     };
     try {
         run("test_strategy_random_isolation_and_bounded_floor", test_strategy_random_isolation_and_bounded_floor);
+        run("test_diplomatic_contact_identity", test_diplomatic_contact_identity);
+        run("test_strategic_review_counts_own_forces", test_strategic_review_counts_own_forces);
         run("test_atomic_diplomatic_change_and_cache", test_atomic_diplomatic_change_and_cache);
+        run("test_expired_aid_processing_order", test_expired_aid_processing_order);
+        run("test_full_aid_recipient_does_not_consume_diplomacy", test_full_aid_recipient_does_not_consume_diplomacy);
         run("test_conserved_aid_and_multiround_schedule", test_conserved_aid_and_multiround_schedule);
         run("test_commander_synergy_attribution", test_commander_synergy_attribution);
         run("test_commander_changes_applied_orders", test_commander_changes_applied_orders);

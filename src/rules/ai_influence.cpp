@@ -656,7 +656,9 @@ std::optional<AiPlan> plan_ai_fieldworks(const CombatSnapshot& position, const C
             card = 41;
         }
         if (!can_play_card(position, definitions, country, card, tile_id)) continue;
-        const auto sec = site_sector(position, tile_id);
+        // Installations 41..43 on occupied tiles are charged to the unit's command.
+        const auto sec = definitions.ai_ablation.operator_trial.field_payer(country)
+            ? u.command_sector : site_sector(position, tile_id);
         const auto price = card_cost(definitions, card, &tile);
         const auto remain = balance_after_card(sector_funds(position, country, sec), card, price);
         if (remain.money < 55 || remain.industry < 25) continue;

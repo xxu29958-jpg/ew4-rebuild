@@ -21,7 +21,8 @@ std::optional<AiPlan> front_equipment(const CombatSnapshot& board, const CombatD
 std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const CombatDefinitions& definitions,
                                         int country, const FrontOrder& order,
                                         std::span<const std::uint8_t> visible = {},
-                                        const TheaterBeliefState* belief = nullptr);
+                                        const TheaterBeliefState* belief = nullptr,
+                                        int directive_round = -1);
 std::optional<AiPlan> recover_field_army(const CombatSnapshot& board, const CombatDefinitions& definitions,
                                        const BattleRulesContext& battle, int country, AiSearchBounds bounds,
                                        std::span<const std::uint8_t> visible = {});

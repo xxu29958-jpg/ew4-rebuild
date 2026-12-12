@@ -139,7 +139,11 @@ struct BlitzOption {
 
 struct SimTile {
     std::int32_t world_tile = -1;
-    std::int8_t occupant_side = 0;   // 0 empty, 1 friendly cluster, 2 enemy cluster, 3 static ally
+    // Only sides 1, 2 and 3 have an indexed actor or ally. A visible enemy
+    // outside the actor budget occupies space, without a slot or a turn.
+    static constexpr std::int8_t static_foe = 4;
+    std::int8_t occupant_side = 0;   // 0 empty, 1 friendly cluster, 2 enemy cluster, 3 static ally, 4 static foe
+    bool hostile_occupant() const noexcept { return occupant_side == 2 || occupant_side == static_foe; }
     std::int8_t occupant_slot = -1;
     std::int8_t owner_side = 0;      // 0 none/neutral, 1 friendly, 2 hostile, 3 allied non-self
     std::int8_t terrain_id = 0;
@@ -394,6 +398,93 @@ struct OepGenome {
     std::uint64_t signature = 0;
 };
 
+
+// Evaluation identity is local to one immutable cluster and one action table.
+// Preserve the original genome (including idle slots) for crossover, U and ties.
+using OepEvaluationKey = std::array<std::uint16_t, kMaxClusterFriendly>;
+
+inline OepEvaluationKey evaluation_key(const ClusterContext& ctx, const OepGenome& g,
+                                       bool skip_wait) noexcept {
+    static_assert(kMaxClusterFriendly <= 8 && kMaxUnitActions <= 16 && kMaxBlitzOptions <= 16);
+    OepEvaluationKey key{};
+    int length = 0;
+    for (int i = 0; i < ctx.initial_state.friendly_count; ++i) {
+        const int u = g.order[i];
+        const int a = g.action_idx[u];
+        if (skip_wait && ctx.actions[u][a].kind == OepActionKind::wait) continue;
+        key[length++] = static_cast<std::uint16_t>(((u + 1) << 8) | (a << 4) | g.blitz_idx[u]);
+    }
+    return key;
+}
+
+inline int refill_oep_finalists(const ClusterContext& ctx, std::array<OepGenome, 8>& finalists,
+                                int count, int ordinary, std::span<const OepGenome> candidates) noexcept {
+    std::array<OepEvaluationKey, 8> keys{};
+    int kept = 0, released = 0;
+    for (int i = 0; i < count; ++i) {
+        const auto key = evaluation_key(ctx, finalists[i], true);
+        const auto found = std::find(keys.begin(), keys.begin() + kept, key);
+        if (found != keys.begin() + kept) {
+            auto& previous = finalists[found - keys.begin()];
+            if (finalists[i].signature < previous.signature) previous = finalists[i];
+            if (i < ordinary) ++released;
+            continue;
+        }
+        keys[kept] = key;
+        finalists[kept++] = finalists[i];
+    }
+    for (const auto& g : candidates) {
+        if (!released || kept >= count) break;
+        const auto key = evaluation_key(ctx, g, true);
+        if (std::find(keys.begin(), keys.begin() + kept, key) != keys.begin() + kept) continue;
+        keys[kept] = key;
+        finalists[kept++] = g;
+        --released;
+    }
+    return kept;
+}
+
+struct OepEvaluationCache {
+    struct Entry {
+        OepEvaluationKey key;
+        OepGenome result;
+    };
+    // One baseline, at most 24 mid-generation elites, and at most 8 finalists.
+    std::array<Entry, 1 + 24 + 8> deep;
+    int count = 0;
+    // Direct-mapped shallow cache. A collision only causes recomputation.
+    std::array<Entry, 32> shallow;
+
+    static void copy_scores(OepGenome& dst, const OepGenome& src) noexcept {
+        dst.ply1_score = src.ply1_score;
+        dst.ply2_delta = src.ply2_delta;
+        dst.ply3_gain = src.ply3_gain;
+        dst.total_score = src.total_score;
+        dst.rank_key = src.rank_key;
+        dst.potential_delta = src.potential_delta;
+        dst.has_ply2 = src.has_ply2;
+        dst.has_ply3 = src.has_ply3;
+    }
+
+    bool restore(const OepEvaluationKey& key, OepGenome& g) const noexcept {
+        for (int i = 0; i < count; ++i) {
+            if (deep[i].key != key) continue;
+            copy_scores(g, deep[i].result);
+            return true;
+        }
+        return false;
+    }
+
+    Entry& shallow_slot(const OepEvaluationKey& key) noexcept {
+        unsigned hash = 0;
+        for (auto x : key) hash = (hash ^ x) * 16777619u;
+        return shallow[(hash ^ (hash >> 16)) % shallow.size()];
+    }
+
+    void remember(const OepEvaluationKey& key, const OepGenome& g) noexcept {
+        if (count < static_cast<int>(deep.size())) deep[count++] = {key, g};
+    }
+};
 
 struct Ply1SimMetrics {
     int score = 0;

@@ -474,9 +474,8 @@ bool build_cluster_context(const CombatSnapshot& position,
         if (li < 0) continue;
         const int slot = st.friendly_count++;
         const auto& u = *position.tiles[static_cast<std::size_t>(cls.tile)].unit;
-        if (directive && ctx.mission_weight > 0 && u.identity != 0 &&
-            std::find(directive->assigned_reserves.begin(), directive->assigned_reserves.end(), u.identity) !=
-                directive->assigned_reserves.end()) {
+        if (directive && ctx.mission_weight > 0 &&
+            has_tactical_reserve_assignment(position, definitions, country, cls.tile, directive)) {
             ctx.mission_weight = std::min(1.8f, ctx.mission_weight + 0.4f);
         }
         st.friendlies[static_cast<std::size_t>(slot)] =
@@ -542,6 +541,9 @@ bool build_cluster_context(const CombatSnapshot& position,
                 st.spent_friendlies[static_cast<std::size_t>(st.spent_friendly_count++)] =
                     make_sim_unit(position, definitions, t.world_tile, static_cast<std::int8_t>(i), u, country, true, false);
             }
+        } else if (definitions.ai_ablation.operator_trial.static_foes(country) &&
+                   countries_hostile(position, country, fc)) {
+            t.occupant_side = SimTile::static_foe;
         }
     }
 

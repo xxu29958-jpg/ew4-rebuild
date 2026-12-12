@@ -116,10 +116,46 @@ struct OperatorTrial {
     bool coord_handoff_oep_relief = false;
     int coord_handoff_psec_scsa_mode = 0; // 0 = off (default), 1 = unguarded <=2 SCSA, 2 = reserve-guarded <=2 SCSA
     int coord_handoff_psec_defend_hold_mode = 0; // 0 = off (default), 1 = unsettled/vacant hold, 2 = occupied mobile-commandable defender hold only
+    bool coord_eligibility_reserves_only = false;
     bool coord_handoff_reserve_eligibility = false; // opt-in: align reserve eligibility/feasibility/dispatch via unit_can_execute_directive (default off)
     bool coord_handoff_ally_reachability = false; // opt-in: require operational reachability to subfront anchor or objective for allied support (default off)
+    // Staged allocator only. 1 reserves stable screening capacity, 2 also tests the optional close-score seat.
+    int staged_screen_mode = 0;
+    bool reconsider_expired_aid = false;
+    bool coord_handoff_stationary_reserve_guard = false;
+    bool omit_plan_unit_ids = false;
+    bool recover_rejected_slots = false;
+    bool filter_full_recipient = false;
+    bool retain_static_foes = false;
+    bool static_foes(int country) const noexcept { return country == seat && retain_static_foes; }
+    int oep_reuse_mode = 0;
+    int oep_reuse(int country) const noexcept { return country == seat ? oep_reuse_mode : 0; }
+    bool correct_counter_skills = false;
+    bool counter_skills(int country) const noexcept { return country == seat && correct_counter_skills; }
     bool check_followup_attack = false;
     bool followup_check(int country) const noexcept { return country == seat && check_followup_attack; }
+    bool ignore_relocated_contacts = false;
+    bool review_owned_formations = false;
+    bool contact_once(int country) const noexcept { return country == seat && ignore_relocated_contacts; }
+    bool own_forces(int country) const noexcept { return country == seat && review_owned_formations; }
+    bool reset_changed_objective = false;
+    bool fieldworks_check_payer = false;
+    bool local_recruitment = false;
+    bool local_orders(int country) const noexcept { return country == seat && local_recruitment; }
+    bool fresh_objective(int country) const noexcept { return country == seat && reset_changed_objective; }
+    bool field_payer(int country) const noexcept { return country == seat && fieldworks_check_payer; }
+    // Reaction C bits: 1 arriving donor, 2 primary objective, 4 balance transfers,
+    // 8 skip a structurally empty counter-push before charging a node.
+    int reinforcement_mode = 0;
+    int reinforcement(int country) const noexcept { return country == seat ? reinforcement_mode : 0; }
+    bool legal_slots(int country) const noexcept { return country == seat && recover_rejected_slots; }
+    bool aid_capacity(int country) const noexcept { return country == seat && filter_full_recipient; }
+    bool plan_without_unit_ids(int country) const noexcept { return country == seat && omit_plan_unit_ids; }
+    bool coord_stationary_reserve_guard(int country) const noexcept {
+        return country == seat && coord_handoff_stationary_reserve_guard;
+    }
+    bool reconsider_aid(int country) const noexcept { return country == seat && reconsider_expired_aid; }
+    int screen_mode(int country) const noexcept { return country == seat ? staged_screen_mode : 0; }
     unsigned effective(int country) const noexcept { return country == seat ? mask : 0; }
     bool wavefront(int country) const noexcept { return (effective(country) & 2U) != 0; }
     bool surge(int country) const noexcept { return (effective(country) & 1U) != 0; }
@@ -148,6 +184,9 @@ struct OperatorTrial {
     }
     bool coord_psec_defend_hold(int country) const noexcept {
         return coord_psec_defend_hold_mode(country) > 0;
+    }
+    bool reserve_scope_only(int country) const noexcept {
+        return coord_reserve_eligibility(country) && coord_eligibility_reserves_only;
     }
     bool coord_reserve_eligibility(int country) const noexcept {
         return country == seat && coord_handoff_reserve_eligibility;

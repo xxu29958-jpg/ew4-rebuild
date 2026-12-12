@@ -164,10 +164,28 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     std::map<std::vector<CommitmentKey>, std::size_t> root_plans;
     const bool distinct_search = board.city_industry && !defs.ai_ablation.ismcts_disabled(country) &&
                                  !defs.ai_ablation.legacy_eval(country) && !defs.ai_ablation.ply1_only(country);
+    // Retain rejected rows and their IDs for diagnostics. Limit replacement work
+    // even on maps where every alternative is rejected.
+    const bool reclaim = distinct_search && defs.ai_ablation.operator_trial.legal_slots(country);
+    int legal_count = 0;
+    const auto occupied = [&] { return reclaim ? legal_count : static_cast<int>(candidates.size()); };
+    const auto ordinary_full = [&] {
+        return occupied() >= config.max_candidates ||
+               (reclaim && static_cast<int>(candidates.size()) - legal_count >= config.max_candidates);
+    };
     auto add_candidate = [&](JointCandidate&& plan) {
+        if (reclaim) {
+            // A variation can inherit a rejection on an objective it just replaced.
+            plan.feasible = true;
+            plan.infeasibility_reason.clear();
+        }
         validate_candidate_feasibility(board, defs, country, visible, by_id, reach_cache, config, plan);
         if (distinct_search) {
-            return insert_unique_root_candidate(candidates, root_plans, std::move(plan));
+            const bool legal = plan.feasible;
+            const bool inserted = insert_unique_root_candidate(candidates, root_plans, std::move(plan));
+            // Also counts a legal replacement for a rejected duplicate exactly once.
+            if (inserted && legal) ++legal_count;
+            return inserted && (!reclaim || legal);
         }
         plan.id = static_cast<int>(candidates.size());
         candidates.push_back(std::move(plan));
@@ -198,7 +216,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
 
     // COA 1: Multi-theater parallel allocation (distribute distinct reserves across top-2 theaters;
     // in a controlled single-reserve scenario, allocate the reserve to secondary to prove opportunity cost).
-    if (secondary && static_cast<int>(candidates.size()) < config.max_candidates) {
+    if (secondary && !ordinary_full()) {
         JointCandidate c;
         c.id = static_cast<int>(candidates.size());
         c.label = "multi_theater_split_reserves";
@@ -246,7 +264,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
 
     // COA 2: Flank diversion / push attacking theater nearest strategic reward while holding primary defendable city.
     if (secondary && (secondary->best_attack_target >= 0 || secondary->summary.enemy_threat > 0) &&
-        static_cast<int>(candidates.size()) < config.max_candidates) {
+        !ordinary_full()) {
         JointCandidate c;
         c.id = static_cast<int>(candidates.size());
         c.label = "flank_diversion_hold_primary";
@@ -269,7 +287,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     }
 
     // COA 3: Supply & rear consolidation (protect capitals, preserve treasury, keep offshore naval engagements).
-    if (static_cast<int>(candidates.size()) < config.max_candidates) {
+    if (!ordinary_full()) {
         JointCandidate c;
         c.id = static_cast<int>(candidates.size());
         c.label = "consolidate_supply_and_rear";
@@ -300,7 +318,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     }
 
     // COA 4: Operational reserve retention across multi-theater states (commit up to N-1 reserves, keeping 1 for Ply 3 counteraction).
-    if (secondary && reserve_pool.size() >= 2 && static_cast<int>(candidates.size()) < config.max_candidates) {
+    if (secondary && reserve_pool.size() >= 2 && !ordinary_full()) {
         JointCandidate c;
         c.id = static_cast<int>(candidates.size());
         c.label = "balanced_keep_operational_reserve";
@@ -337,7 +355,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
 
     // COA 5: Preserve still-live existing directives if prior plan exists; replace completed (`!hostile`) targets
     // cleanly while retaining operational reserve allocations rather than dropping reserves to empty.
-    if (!nation.theater_directives.empty() && static_cast<int>(candidates.size()) < config.max_candidates) {
+    if (!nation.theater_directives.empty() && !ordinary_full()) {
         JointCandidate c;
         c.id = static_cast<int>(candidates.size());
         c.label = "maintain_prior_commitments";
@@ -390,7 +408,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     // Vary a concrete objective while retaining other theaters' commitments.
     // The portfolio changes with observed sites and units and their reachable corridors.
     for (const auto& sector : ai_sectors) {
-        if (static_cast<int>(candidates.size()) >= config.max_candidates || candidates.empty()) break;
+        if (ordinary_full() || candidates.empty()) break;
         auto ranked = sector.scored_targets;
         std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
         for (const auto& [score, tile] : ranked) {
@@ -406,12 +424,18 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                     used.insert(other.assigned_reserves.begin(), other.assigned_reserves.end());
             auto actors = pick_res(tile, selected->sector, 1, used);
             if (actors.empty()) continue;
+            // A new objective cannot inherit the template's progress clock.
+            if (defs.ai_ablation.operator_trial.fresh_objective(country) &&
+                (selected->mission != FrontMission::advance || selected->target != tile)) {
+                selected->committed_round = battle.round;
+                selected->reviewed_round = battle.round;
+            }
             selected->mission = FrontMission::advance;
             selected->target = tile;
             selected->assigned_reserves = std::move(actors);
             variation.id = static_cast<int>(candidates.size());
             variation.label = "observed_objective_" + std::to_string(tile);
-            if (add_candidate(std::move(variation))) break;
+            if (add_candidate(std::move(variation)) || ordinary_full()) break;
         }
     }
 
@@ -419,7 +443,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     // offensive targets and sufficient combined force. Within a balanced operational indifference band
     // (no endangered key city and urgency gap <= 15), bounded-floor `strategic_bias_sector` designates main effort.
     if (secondary && primary.best_attack_target >= 0 && secondary->best_attack_target >= 0 &&
-        static_cast<int>(candidates.size()) < config.max_candidates) {
+        !ordinary_full()) {
         JointCandidate c;
         c.id = static_cast<int>(candidates.size());
         c.label = "converging_pincer_assault";
@@ -467,7 +491,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
     // `secondary` COA 2) and `primary` is not under existential capital siege, generate an explicit doctrine-aligned
     // COA so historical dice priors survive candidate generation across multi-theater empires.
     if (!defs.ai_ablation.legacy_eval(country) && ai_sectors.size() >= 3 &&
-        static_cast<int>(candidates.size()) < config.max_candidates) {
+        !ordinary_full()) {
         const bool primary_capital_siege =
             primary.best_defend_city >= 0 && board.tiles[primary.best_defend_city].construction &&
             (board.tiles[primary.best_defend_city].construction->capital_id >= 0 ||
@@ -510,7 +534,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
 
     // COA 7 (Situation-Driven): Elastic depth defense with mobile counter-punch reserve when primary theater is heavily pressured.
     if (primary.depth_fallback_tile >= 0 && primary.summary.enemy_threat > 0 &&
-        static_cast<int>(candidates.size()) < config.max_candidates) {
+        !ordinary_full()) {
         JointCandidate c;
         c.id = static_cast<int>(candidates.size());
         c.label = "elastic_depth_counterpunch";
@@ -562,9 +586,14 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         };
         const auto primary_options = options(primary);
         const auto secondary_options = options(*secondary);
-        const size_t limit = canonical_count + static_cast<size_t>(std::sqrt(config.max_node_budget) / 2);
+        const auto extra = static_cast<size_t>(std::sqrt(config.max_node_budget) / 2);
+        const auto limit = static_cast<size_t>(occupied()) + extra;
+        const auto widening_full = [&] {
+            return static_cast<size_t>(occupied()) >= limit ||
+                   (reclaim && candidates.size() - canonical_count >= 2 * extra);
+        };
         for (auto [m0, t0] : primary_options) for (auto [m1, t1] : secondary_options) {
-            for (int assignment = 0; assignment < 3 && candidates.size() < limit; ++assignment) {
+            for (int assignment = 0; assignment < 3 && !widening_full(); ++assignment) {
                 std::set<std::uint64_t> assigned;
                 auto funds = nation.resources;
                 auto c = candidates.front();
@@ -610,6 +639,12 @@ JointDecisionTrace evaluate_theater_joint_candidates(const CombatSnapshot& board
     if (battle.command_centers.empty() || !board.countries.contains(country) || candidates.empty()) {
         trace.fell_back_to_local = true;
         trace.fallback_reason = "no_candidates";
+        return trace;
+    }
+    // A caller-supplied pool can bypass the generated tree's budget guard.
+    if (config.max_node_budget <= 0) {
+        trace.fell_back_to_local = true;
+        trace.fallback_reason = "node_budget_exhausted";
         return trace;
     }
     const auto& nation = board.countries.at(country);
@@ -822,11 +857,26 @@ std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, con
     if (nation.theater_directives.empty()) return std::nullopt;
     const TheaterDirective* governing = nullptr;
     bool assigned_as_reserve = false;
+    const bool enforce_stationary_guard =
+        defs.ai_ablation.operator_trial.coord_stationary_reserve_guard(country);
     if (unit.identity != 0) {
         for (const auto& [sector, dir] : nation.theater_directives) {
             (void)sector;
             if (std::find(dir.assigned_reserves.begin(), dir.assigned_reserves.end(), unit.identity) !=
                 dir.assigned_reserves.end()) {
+                // A prior binding may be stale after loading or rotating a garrison.
+                // Look up own formations lazily without inspecting an unseen target.
+                if (enforce_stationary_guard && (unit.behavior < 0 || unit.behavior > 2)) {
+                    int unit_tile = -1;
+                    for (int tile : formation_tiles(board, country)) {
+                        const auto& cell = board.tiles[static_cast<std::size_t>(tile)];
+                        if (cell.unit && cell.unit->identity == unit.identity) {
+                            unit_tile = tile;
+                            break;
+                        }
+                    }
+                    if (!unit_can_take_reserve_assignment(unit, unit_tile, dir.target)) continue;
+                }
                 governing = &dir;
                 assigned_as_reserve = true;
                 break;
@@ -844,7 +894,10 @@ std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, con
         }
     }
     if (!governing || governing->target < 0 || governing->target >= board.grid.tile_count()) return std::nullopt;
-    if (defs.ai_ablation.operator_trial.coord_reserve_eligibility(country)) {
+    // A local order can guide a mixed group even when its anchor is not
+    // the formation which can occupy the objective. Check actual reserve obligations.
+    const auto& trial = defs.ai_ablation.operator_trial;
+    if (trial.coord_reserve_eligibility(country) && (assigned_as_reserve || !trial.reserve_scope_only(country))) {
         if (!unit_can_execute_directive(board, defs, unit, governing->target)) {
             return std::nullopt;
         }
@@ -888,6 +941,27 @@ const char* theater_reserve_status(const TheaterDirective& directive, std::uint6
     const auto start = directive.reserve_departures.find(identity);
     if (start != directive.reserve_departures.end() && start->second != tile) return "in_transit";
     return "committed";
+}
+
+bool has_tactical_reserve_assignment(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                     int country, int tile, const TheaterDirective* directive) {
+    if (tile < 0 || static_cast<std::size_t>(tile) >= board.tiles.size()) return false;
+    const auto& cell = board.tiles[static_cast<std::size_t>(tile)];
+    if (!cell.unit || !cell.unit->identity) return false;
+    const auto& unit = *cell.unit;
+    const auto& trial = defs.ai_ablation.operator_trial;
+    const auto matches = [&](const TheaterDirective& dir) {
+        const auto& ids = dir.assigned_reserves;
+        if (std::find(ids.begin(), ids.end(), unit.identity) == ids.end()) return false;
+        if (!trial.coord_stationary_reserve_guard(country))
+            return !trial.reserve_scope_only(country) || unit_can_execute_directive(board, defs, unit, dir.target);
+        return unit_can_take_reserve_assignment(unit, tile, dir.target) &&
+               (!trial.coord_reserve_eligibility(country) ||
+                unit_can_execute_directive(board, defs, unit, dir.target));
+    };
+    if (directive) return matches(*directive);
+    const auto& directives = board.countries.at(country).theater_directives;
+    return std::any_of(directives.begin(), directives.end(), [&](const auto& item) { return matches(item.second); });
 }
 
 bool unit_reserved_in_directives(const CombatCountrySnapshot& nation, std::uint64_t identity) {

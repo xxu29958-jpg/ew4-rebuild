@@ -30,6 +30,7 @@ struct SectorActor {
     bool transported = false;
     int min_range = -1;
     int max_range = -1;
+    int accounted_front = -1; // -1 unspecified, -2 excluded by SCSA
 };
 
 struct CoalitionObjective {

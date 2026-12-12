@@ -137,9 +137,9 @@ bool sim_dir_has_enemy_unit(const LocalClusterState& st, int idx, int dir, std::
     const int nb = tile.nbr[static_cast<std::size_t>(dir)];
     const bool is_friendly = (side == 1 || side == 3);
     if (nb >= 0) {
-        const std::int8_t occ = st.tiles[static_cast<std::size_t>(nb)].occupant_side;
-        if (occ == 0) return false;
-        return is_friendly ? (occ == 2) : (occ == 1 || occ == 3);
+        const auto& neighbor = st.tiles[static_cast<std::size_t>(nb)];
+        return is_friendly ? neighbor.hostile_occupant()
+                           : (neighbor.occupant_side == 1 || neighbor.occupant_side == 3);
     }
     const std::uint8_t mask = is_friendly ? tile.ext_hostile_unit_mask : tile.ext_friendly_unit_mask;
     return (mask & static_cast<std::uint8_t>(1u << dir)) != 0;
@@ -286,12 +286,15 @@ int sim_expected_one_way_damage(const ClusterContext& ctx, const LocalClusterSta
     const int src_rolls = sim_damage_roll_count(src);
     const int dst_rolls = sim_damage_roll_count(dst);
 
+    // calculate_damage rolls these two effects for the primary attack only.
+    const bool primary_skills = !is_counterattack || !ctx.defs ||
+        !ctx.defs->ai_ablation.operator_trial.counter_skills(ctx.country);
     float expected_sum = 0.0f;
     if (src.max_attack <= src.min_attack) {
         expected_sum = static_cast<float>(src_rolls * src.min_attack);
     } else {
         const float half_max = 0.5f * static_cast<float>(src.max_attack);
-        const float face_avg = src.has_skill_31
+        const float face_avg = primary_skills && src.has_skill_31
             ? (0.90f * half_max + 0.10f * static_cast<float>(src.max_attack))
             : half_max;
         expected_sum = static_cast<float>(src_rolls) * face_avg;
@@ -371,7 +374,7 @@ int sim_expected_one_way_damage(const ClusterContext& ctx, const LocalClusterSta
 
     const float scaled_f = (1.0f - def_red) * mult * raw;
     int dmg = std::max(1, static_cast<int>(scaled_f));
-    if (dst.has_skill_32) {
+    if (primary_skills && dst.has_skill_32) {
         dmg = std::max(1, static_cast<int>(std::lround(0.90 * static_cast<double>(dmg) + 0.10)));
     }
     return dmg;
@@ -625,7 +628,7 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
             if (nt.occupant_side != 0) {
                 const bool can_pass = (mover_side == 1)
                     ? (nt.occupant_side == 1 || nt.occupant_side == 3)
-                    : (nt.occupant_side == 2);
+                    : nt.hostile_occupant();
                 if (!can_pass) continue;
             }
 

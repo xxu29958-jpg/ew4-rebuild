@@ -410,6 +410,61 @@ void test_dedup_preserves_distinct_priority_and_budget_floors(const CombatDefini
     expect(keep_sec1_round == 1 && fresh_sec1_round == 7,
            "Preserved roots must carry their distinct committed_round timestamps (1 vs 7)");
 
+    // Keep the distinction above even when the cloned template has an older commitment.
+    auto trial = defs;
+    auto& experiment = trial.ai_ablation.operator_trial;
+    experiment.seat = 0;
+    experiment.reset_changed_objective = true;
+    const auto renewed = evaluate_theater_joint_tree(aged_game.position, trial, aged_game.battle, 0);
+    const auto find_plan = [](const JointDecisionTrace& t, const char* name) -> const JointCandidate& {
+        const auto it = std::find_if(t.candidates.begin(), t.candidates.end(),
+                                     [name](const auto& c) { return c.label == name; });
+        expect(it != t.candidates.end() && it->feasible, "Expected feasible objective");
+        return *it;
+    };
+    expect(find_plan(renewed, "maintain_prior_commitments").directives == keep_prior->directives &&
+               find_plan(renewed, "observed_objective_54").directives == fresh_obj->directives,
+           "A fresh offer for the same goal and its incumbent must still be distinct");
+
+    auto changed = two_fronts();
+    changed.battle.round = 7;
+    for (auto d : seed_trace.candidates.front().directives) {
+        d.committed_round = 1;
+        d.reviewed_round = 6;
+        changed.position.countries.at(0).theater_directives[d.sector] = d;
+    }
+    const auto before = evaluate_theater_joint_tree(changed.position, defs, changed.battle, 0);
+    const auto after = evaluate_theater_joint_tree(changed.position, trial, changed.battle, 0);
+    const auto& old_offer = find_plan(before, "observed_objective_54");
+    const auto& new_offer = find_plan(after, "observed_objective_54");
+    auto expected = old_offer.directives;
+    bool updated = false;
+    for (auto& d : expected) {
+        if (d.sector != 1) continue;
+        const auto& previous = changed.position.countries.at(0).theater_directives.at(1);
+        expect(d.target == 54 && previous.target != d.target && d.committed_round == 1 &&
+                   d.reviewed_round == 7 && !d.assigned_reserves.empty(),
+               "Fixture must reproduce unrelated inherited age");
+        d.committed_round = 7;
+        updated = true;
+    }
+    expect(updated && new_offer.directives == expected, "Only the changed objective must start at the current review");
+    experiment.seat = 1;
+    const auto peer = evaluate_theater_joint_tree(changed.position, trial, changed.battle, 0);
+    expect(find_plan(peer, "observed_objective_54").directives == old_offer.directives, "Other seats keep legacy dates");
+    experiment.seat = 0;
+    commit_theater_joint_candidate(changed.position, trial, changed.battle, 0, after, &new_offer);
+    const auto& assigned = changed.position.countries.at(0).theater_directives.at(1);
+    bool found_reserve = false;
+    for (const auto& cell : changed.position.tiles) {
+        if (!cell.unit || cell.unit->identity != assigned.assigned_reserves.at(0)) continue;
+        const auto order = directive_front_order(changed.position, trial, 0, *cell.unit);
+        expect(order && order->target == 54 && order->issued_round == 7 && order->reviewed_round == 7,
+               "Tactical consumer must receive the changed objective's actual age");
+        found_reserve = true;
+    }
+    expect(found_reserve, "Changed objective must have a live consumer");
+
     // Wave 13 (P3-1 mutation-killing matrix): Every single one of the 12 elements in CommitmentKey
     // (all 10 TheaterDirective members including reviewed_round and reserve_departures) MUST keep
     // distinct plans separate, while an exact duplicate collapses and a feasible duplicate replaces

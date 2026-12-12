@@ -283,7 +283,20 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
                     for (std::size_t pi = 1; pi + 1 < path.size(); ++pi) {
                         const std::int8_t mid = ctx.tile_map.find(path[pi]);
                         if (mid < 0) { enemy_blockers = 99; break; }
-                        if (st.tiles[static_cast<std::size_t>(mid)].occupant_side == 2) {
+                        // A static foe cannot be cleared by an earlier genome member.
+                        const auto side = st.tiles[static_cast<std::size_t>(mid)].occupant_side;
+                        if (side == SimTile::static_foe) {
+                            // The unit-free search found a blocked shortcut. Only clear
+                            // the proposed endpoint, keeping the real occupancy en route.
+                            const MovementOccupancy cleared{node.tile, std::nullopt};
+                            const auto detour = query_movement(position, definitions, src_world,
+                                {country, true, -1, vis, MovementVisibilityMode::restrict_to_visible, {&cleared, 1}});
+                            const auto& legal = detour.destinations;
+                            enemy_blockers = std::find(legal.begin(), legal.end(), node.tile) != legal.end() ? 0 : 2;
+                            via_idx = -1;
+                            break;
+                        }
+                        if (side == 2) {
                             ++enemy_blockers;
                             via_idx = mid;
                         }

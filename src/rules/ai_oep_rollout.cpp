@@ -57,7 +57,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
 
         auto check_via_clear = [&]() -> bool {
             if (act.via_tile_idx < 0) return true;
-            return out_state.tiles[static_cast<std::size_t>(act.via_tile_idx)].occupant_side != 2;
+            return !out_state.tiles[static_cast<std::size_t>(act.via_tile_idx)].hostile_occupant();
         };
 
         if (act.surge_entry && !surge_path_open(ctx, out_state)) {

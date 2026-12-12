@@ -1,4 +1,5 @@
 #include "rules/ai_oep_tactics.hpp"
+#include "rules/ai_oep_internal.hpp"
 
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_coastal.hpp"
@@ -306,6 +307,39 @@ void test_three_unit_combined_arms_city_capture(const CombatDefinitions& defs, b
               ", inter=" + std::to_string(plan1->intermediate) + ", dst=" + std::to_string(plan1->destination) +
               ", ply1=" + std::to_string(diag.best_ply1_score) + ", tot=" + std::to_string(diag.best_total_score) + ")");
 
+    // Boundaries of the evaluation caches. Do not prescribe the winning move
+    // when sharing previously known feedback or changing finalist diversity.
+    for (int mode : {1, 2, 3, 4}) {
+        auto cfg = defs;
+        auto& trial = cfg.ai_ablation.operator_trial;
+        trial.seat = 0;
+        trial.oep_reuse_mode = mode;
+        const auto front = directive_front_order(tb.pos, cfg, 0, *tb.pos.tiles[lead->source].unit);
+        const auto run = [&](OepClusterDiagnostics& d, OepClusterConfig budget = {}) {
+            return plan_oep_tactical_action(tb.pos, cfg, tb.battle, 0, tb.bounds, *lead,
+                                            front ? &*front : nullptr, {}, nullptr, &d, budget);
+        };
+        OepClusterDiagnostics active{}, repeat{}, other{};
+        auto choice = run(active);
+        check(choice == run(repeat) && active == repeat && active.ran_oep &&
+              active.reused_ply1 + active.reused_horizons > 0 &&
+              active.total_ply1_evals + active.ply1_replays <= 64 &&
+              active.total_ply2_evals <= 10 && active.total_ply3_evals <= 10,
+              "Bounded deterministic reuse on a live cluster");
+        if (mode == 1) {
+            check(choice == plan1 && active.best_total_score == diag.best_total_score &&
+                  active.best_ply2_delta == diag.best_ply2_delta && active.best_ply3_gain == diag.best_ply3_gain &&
+                  active.total_ply1_evals < diag.total_ply1_evals, "Memoization preserves the live decision");
+        }
+        OepClusterConfig wide{};
+        wide.population_size = 24;
+        wide.ply2_mid_elite_count = 100;
+        OepClusterDiagnostics extreme{};
+        (void)run(extreme, wide);
+        check(extreme.ran_oep && extreme.total_ply2_evals <= 33, "Large mid-generation requests fit storage");
+        trial.seat = 1;
+        check(run(other) == plan1 && other == diag, "Reuse stays on the selected seat");
+    }
     // Execute the full combined-arms sequence across ticks and verify city falls same turn!
     for (int step = 0; step < 5; ++step) {
         if (tb.pos.tiles[static_cast<std::size_t>(city)].country == 0) break;
@@ -324,6 +358,250 @@ void test_three_unit_combined_arms_city_capture(const CombatDefinitions& defs, b
 // =============================================================================
 // Test 2: Pincer Envelopment Before Assault (Flanker creates opposed enemies BEFORE Main strikes!)
 // =============================================================================
+void test_static_blocker_detour(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    auto tb = make_board(9, 5, true);
+    auto& b = tb.pos;
+    auto cfg = defs;
+    cfg.ai_ablation.operator_trial.seat = 0;
+    cfg.ai_ablation.operator_trial.retain_static_foes = true;
+    change_territory_owner(b, 21, 1);
+    b.tiles[20].unit = make_unit(b, cfg, 2, 100);
+    b.tiles[21].unit = make_unit(b, cfg, 0, 15);
+    b.tiles[22].unit = make_unit(b, cfg, 0, 100);
+    b.tiles[22].construction = ConstructionSnapshot{0, 2, -1, false, 0};
+    FrontOrder order;
+    order.target = 22;
+    order.mission = FrontMission::advance;
+    order.sector = 0;
+    const auto run = [&](int budget) {
+        b.tiles[20].unit->movement = budget;
+        const auto vis = compute_theater_visibility(b, cfg, 0);
+        const MovementOccupancy cleared{22, std::nullopt};
+        const auto real = query_movement(b, cfg, 20,
+            {0, true, -1, vis, MovementVisibilityMode::restrict_to_visible, {&cleared, 1}});
+        const auto path = real.path_to(22);
+        check((budget == 6 && path.size() == 4) || (budget == 4 && path.empty()),
+              "An extra step must be necessary to avoid the visible blocker");
+        auto scan = scan_board_tactically(b, cfg, 0, tb.bounds, vis, nullptr);
+        auto tiers = classify_unit_tiers_with_scan(b, cfg, 0, tb.bounds, &order, vis, scan);
+        OepClusterConfig limits{};
+        limits.max_cluster_enemies = 1;
+        ClusterContext ctx{};
+        check(build_cluster_context(b, cfg, 0, tb.bounds, &order, vis, scan, tiers, 20, false, limits, ctx),
+              "Build the detour cluster");
+        const auto target = ctx.tile_map.find(22), blocked = ctx.tile_map.find(21);
+        const auto& st = ctx.initial_state;
+        check(target >= 0 && blocked >= 0 && st.tiles[target].occupant_side == 2 &&
+                  st.tiles[blocked].occupant_side == SimTile::static_foe && st.enemy_count == 1,
+              "The only removable unit is at the destination");
+        bool found = false;
+        for (int i = 0; i < ctx.action_counts[0]; ++i) {
+            const auto& action = ctx.actions[0][i];
+            found |= action.landing_idx == target && action.requires_vacant_landing && action.via_tile_idx < 0;
+        }
+        return found;
+    };
+    check(run(6) && !run(4), "A visible legal detour requires sufficient movement after the target clears");
+}
+
+void test_oep_evaluation_identity() {
+    using namespace ew4::rules::oep_detail;
+    ClusterContext ctx{};
+    ctx.initial_state.friendly_count = 4;
+    for (int i = 0; i < 4; ++i) {
+        ctx.actions[i][0].kind = OepActionKind::wait;
+        ctx.actions[i][1].kind = OepActionKind::move_only;
+        ctx.actions[i][2].kind = OepActionKind::attack_only;
+        ctx.action_counts[i] = 3;
+    }
+    OepGenome a{};
+    a.order = {0, 1, 2, 3};
+    a.action_idx = {1, 0, 2, 0};
+    a.signature = compute_genome_signature(a, 4);
+    auto b = a;
+    b.order = {3, 0, 2, 1};
+    b.blitz_idx[1] = 1;
+    b.signature = compute_genome_signature(b, 4);
+    check(evaluation_key(ctx, a, false) != evaluation_key(ctx, b, false) &&
+          evaluation_key(ctx, a, true) == evaluation_key(ctx, b, true),
+          "Idle ordering is inert for execution but distinct for mutation");
+    for (int i = 0; i < 3; ++i) {
+        auto other = b;
+        if (i == 0) std::swap(other.order[1], other.order[2]);
+        if (i == 1) other.action_idx[0] = 2;
+        if (i == 2) other.blitz_idx[2] = 1;
+        check(evaluation_key(ctx, other, true) != evaluation_key(ctx, a, true),
+              "Preserve active order, selected action and blitz");
+    }
+    auto inverse = a;
+    std::swap(inverse.order[0], inverse.order[2]);
+    a.signature = 50;
+    inverse.signature = 30;
+    b.signature = 10;
+    std::array<OepGenome, 8> admitted{a, inverse, b};
+    check(refill_oep_finalists(ctx, admitted, 3, 3, {}) == 2 && admitted[0].signature == 10,
+          "Preserve the original tie winner even if a shallow copy was ranked later");
+    auto extra = a;
+    extra.action_idx[0] = 2;
+    extra.signature = 1;
+    const std::array candidates{a, b, extra};
+    admitted = {a, b, inverse};
+    check(refill_oep_finalists(ctx, admitted, 3, 2, candidates) == 3 &&
+          admitted[1].signature == 30 && admitted[2].signature == 1,
+          "Keep the protected entry and fill one released ordinary slot");
+    admitted = {a, inverse, b};
+    check(refill_oep_finalists(ctx, admitted, 3, 2, candidates) == 2,
+          "A redundant protection slot is not a new ordinary search slot");
+    OepEvaluationCache cache{};
+    a.ply1_score = 0;
+    a.ply2_delta = -24;
+    a.total_score = -20;
+    a.rank_key = -42;
+    a.potential_delta = -2;
+    a.has_ply2 = true;
+    auto duplicate = a;
+    duplicate.rank_key = 0;
+    duplicate.has_ply2 = false;
+    cache.remember(evaluation_key(ctx, a, false), a);
+    check(cache.restore(evaluation_key(ctx, duplicate, false), duplicate) &&
+          duplicate.rank_key == -42 && duplicate.has_ply2 && duplicate.potential_delta == -2,
+          "A shallow copy cannot evade a completed negative evaluation");
+    check(!cache.restore(evaluation_key(ctx, b, false), b), "No cross-genotype deep feedback");
+    OepEvaluationCache flat{};
+    a.has_ply2 = false;
+    a.ply2_delta = a.total_score = a.ply1_score = 0;
+    a.rank_key = 0;
+    a.potential_delta = 0;
+    flat.remember(evaluation_key(ctx, a, true), a);
+    const auto before = b;
+    check(flat.restore(evaluation_key(ctx, b, true), b) && !b.has_ply2 && !b.has_ply3 &&
+          b.rank_key == 0 && b.order == before.order && b.blitz_idx == before.blitz_idx &&
+          b.signature == before.signature, "A horizon with no reply is complete and preserves genes");
+}
+
+void test_counterattack_skill_direction(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    auto cfg = defs;
+    cfg.armies.at(0).maximum_attack = 20;
+    auto tb = make_board(9, 5, true);
+    auto& b = tb.pos;
+    change_territory_owner(b, 21, 1);
+    change_territory_owner(b, 22, 0);
+    b.tiles[21].unit = make_unit(b, cfg, 0, 100);
+    b.tiles[22].unit = make_unit(b, cfg, 0, 100);
+    const auto vis = compute_theater_visibility(b, cfg, 0);
+    const auto scan = scan_board_tactically(b, cfg, 0, tb.bounds, vis, nullptr);
+    const auto tiers = classify_unit_tiers_with_scan(b, cfg, 0, tb.bounds, nullptr, vis, scan);
+    ClusterContext ctx{};
+    check(build_cluster_context(b, cfg, 0, tb.bounds, nullptr, vis, scan, tiers, 22, false, {}, ctx),
+          "Build adjacent exchange");
+    const auto& st = ctx.initial_state;
+    const auto& us = st.friendlies[0];
+    const auto& them = st.enemies[0];
+    const auto actual = resolve_damage_exchange(b, cfg, 22, 21);
+    check(actual.counterattack_eligible &&
+          sim_counterattack_eligible(ctx, st, us.tile_idx, them.tile_idx, us, them), "Both sides can exchange");
+    for (int seed = 1; seed <= 64; ++seed) {
+        BattleRandom rng(seed);
+        const auto ref = calculate_damage(actual, rng);
+        for (int skill : {31, 32}) {
+            auto changed = actual;
+            changed.defender.has_skill_31 = skill == 31;
+            changed.attacker.has_skill_32 = skill == 32;
+            BattleRandom same(seed);
+            const auto paid = calculate_damage(changed, same);
+            check(paid.damage_to_attacker == ref.damage_to_attacker &&
+                      paid.damage_to_defender == ref.damage_to_defender &&
+                      paid.attack_rolls.values == ref.attack_rolls.values &&
+                      paid.counterattack_rolls.values == ref.counterattack_rolls.values &&
+                      same.state() == rng.state(), "Only the original attacker can trigger 31 and defender 32");
+        }
+    }
+    const auto predict = [&](bool counter, int skill) {
+        auto src = counter ? them : us;
+        auto dst = counter ? us : them;
+        src.has_skill_31 = skill == 31;
+        dst.has_skill_32 = skill == 32;
+        return sim_expected_one_way_damage(ctx, st, src.tile_idx, dst.tile_idx, src, dst,
+                                           counter ? 2 : 1, counter ? 1 : 2, counter);
+    };
+    auto& trial = cfg.ai_ablation.operator_trial;
+    const auto reference = predict(true, 0);
+    for (int seat : {-1, 1, 0}) {
+        trial.seat = seat;
+        trial.correct_counter_skills = seat >= 0;
+        check(predict(false, 31) > predict(false, 0) && predict(false, 32) < predict(false, 0),
+              "Retain the original attack modifiers");
+        if (seat == 0) {
+            check(predict(true, 31) == reference && predict(true, 32) == reference,
+                  "A counterattack cannot trigger either primary attack modifier");
+        } else {
+            check(predict(true, 31) > reference && predict(true, 32) < reference,
+                  "Off and unrelated seats must retain the existing forecast");
+        }
+    }
+}
+
+void test_omitted_visible_foe(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    auto tb = make_board(9, 5, true);
+    auto& b = tb.pos;
+    change_territory_owner(b, 21, 1);
+    b.tiles[12].unit = make_unit(b, defs, 0, 100);
+    b.tiles[12].unit->base_morale = -2;
+    b.tiles[12].unit->morale = -2;
+    b.tiles[21].unit = make_unit(b, defs, 0, 100);
+    b.tiles[23].unit = make_unit(b, defs, 0, 100);
+    auto vis = compute_theater_visibility(b, defs, 0);
+    check(vis[21] && vis[22] && vis[23], "Landing and both opposing units must be visible");
+    auto actual = tb;
+    const auto result = execute_movement(actual.pos, defs, 0, 12, 22, actual.battle,
+                                         actual.battle_rng, actual.platform_rng);
+    check(result.status == MovementStatus::applied && actual.pos.tiles[22].unit->morale == -3,
+          "Settled reference must be an opposed landing");
+    const auto simulate = [&](int seat, int cap, bool remove_active = false) {
+        auto config = defs;
+        config.ai_ablation.operator_trial.seat = seat;
+        config.ai_ablation.operator_trial.retain_static_foes = seat >= 0;
+        auto scan = scan_board_tactically(b, config, 0, tb.bounds, vis, nullptr);
+        auto tiers = classify_unit_tiers_with_scan(b, config, 0, tb.bounds, nullptr, vis, scan);
+        OepClusterConfig limits{};
+        limits.max_cluster_enemies = cap;
+        ClusterContext ctx{};
+        check(build_cluster_context(b, config, 0, tb.bounds, nullptr, vis, scan, tiers, 12, false, limits, ctx),
+              "Expected a local cluster");
+        auto st = ctx.initial_state;
+        const auto other = ctx.tile_map.find(23);
+        const auto first = ctx.tile_map.find(21);
+        const auto landing = ctx.tile_map.find(22);
+        check(first >= 0 && other >= 0 && landing >= 0 && st.enemy_count == cap, "No additional actor slots");
+        if (cap == 1 && seat == 0 && vis[23]) {
+            const auto& t = st.tiles[other];
+            check(t.occupant_side == SimTile::static_foe && t.occupant_slot == -1,
+                  "A visible omitted unit occupies its tile without becoming an actor");
+            auto copy = st;
+            check(!sim_execute_move(ctx, copy, 1, 0, other), "A static enemy blocks a simulated landing");
+        }
+        if (remove_active) {
+            check(st.tiles[first].occupant_side == 2, "Expected first foe in the dynamic slot");
+            st.enemies[st.tiles[first].occupant_slot].alive = false;
+            st.tiles[first].occupant_side = 0;
+            st.tiles[first].occupant_slot = -1;
+        }
+        check(sim_execute_move(ctx, st, 1, 0, landing), "Expected empty landing");
+        return st.friendlies[0].morale;
+    };
+    check(simulate(-1, 1) == -2 && simulate(1, 1) == -2 && simulate(-1, 2) == -3,
+          "Reproduce the actor cap discontinuity and isolate the trial seat");
+    check(simulate(0, 1) == -3 && simulate(0, 2) == -3 && simulate(0, 1, true) == -2,
+          "Correct opposition without retaining a removed unit");
+    vis[23] = 0;
+    check(simulate(0, 1) == -2, "An unseen foe cannot create a simulated pincer");
+    b.tiles[23].unit.reset();
+    check(simulate(0, 1) == -2, "Hidden occupancy must not affect the prediction");
+}
+
 void test_pincer_envelopment_before_assault(const CombatDefinitions& defs) {
     auto tb = make_board(8, 5);
     const int w = 8;
@@ -1420,6 +1698,10 @@ int main() {
             ++failed;
         }
     };
+    run("test_static_blocker_detour", [&] { test_static_blocker_detour(defs); });
+    run("test_oep_evaluation_identity", [&] { test_oep_evaluation_identity(); });
+    run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
+    run("test_omitted_visible_foe", [&] { test_omitted_visible_foe(defs); });
     run("1. test_three_unit_combined_arms_city_capture", [&] { test_three_unit_combined_arms_city_capture(defs); });
     run("2. test_pincer_envelopment_before_assault", [&] { test_pincer_envelopment_before_assault(defs); });
     run("3. test_cavalry_blitz_kill_and_occupy", [&] { test_cavalry_blitz_kill_and_occupy(defs); });

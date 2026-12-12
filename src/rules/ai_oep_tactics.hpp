@@ -60,6 +60,8 @@ struct OepClusterDiagnostics {
     int cluster_enemy_count = 0;
     int cluster_tile_count = 0;
     int total_ply1_evals = 0;
+    int ply1_replays = 0;
+    int reused_ply1 = 0, reused_horizons = 0;
     int total_ply2_evals = 0;
     int total_ply3_evals = 0;
     int baseline_score = 0;

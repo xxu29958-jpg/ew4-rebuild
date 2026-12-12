@@ -14,6 +14,7 @@
 #include "rules/ai_tactics.hpp"
 #include "rules/combat_inputs.hpp"
 #include "rules/commander_synergy.hpp"
+#include "rules/decision_observer.hpp"
 #include "rules/movement.hpp"
 #include "rules/movement_action.hpp"
 #include "rules/theater_belief.hpp"
@@ -838,6 +839,189 @@ void test_v26_v31_save_roundtrip_and_doctrine_overrides(const CombatDefinitions&
            "Styled joint tree evaluation must succeed cleanly");
 }
 
+void test_reinforcement_source_and_subfront(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto game = make_grid_state(24, 6, {26, 44});
+    place_city(game, 0, 26, 0, 3, 0, 0);
+    place_city(game, 1, 44, 0, 3, 1, 0);
+    place_unit(game, 0, 27, 0, 160, 0);
+    const auto resident = place_unit(game, 1, 28, 0, 50, 0);
+    const auto neighbor = place_unit(game, 1, 29, 0, 20, 0);
+    const auto visible = compute_theater_visibility(game.position, defs, 0);
+    expect(visible.at(28) && visible.at(29), "Both candidate units must be directly observed");
+    AbstractTheaterWorld world;
+    auto& sector = world.sectors.emplace_back();
+    sector.sector = 0;
+    sector.own_strength = 300;
+    sector.enemy_strength = 70;
+    sector.target_tile = 28;
+    sector.mission = FrontMission::advance;
+    sector.lead_enemy_unit_id = resident;
+    sector.lead_enemy_tile = 28;
+    sector.lead_enemy_strength = 50;
+    sector.subfront_count = 2;
+    sector.primary_subfront = 1;
+    auto& primary = sector.sim_subfronts[1];
+    primary.state.own_strength = 300;
+    primary.state.enemy_strength = 70;
+    primary.state.target_tile = 28;
+    primary.mission = FrontMission::advance;
+    primary.p_siege_capture = 0.60f;
+    auto& secondary = sector.sim_subfronts[0];
+    secondary.state.target_tile = 44;
+    sector.visible_enemies = {{resident, 28, 50, 8, false, false, 1, ArmyCategory::infantry, false},
+                              {neighbor, 29, 20, 8, false, false, 1, ArmyCategory::infantry, false}};
+    expect(defs.ai_ablation.operator_trial.reinforcement_mode == 0, "Reinforcement trials default off");
+    const auto simulate = [&](int mode, int seat = 0) {
+        auto trial = defs;
+        auto& op = trial.ai_ablation.operator_trial;
+        op.seat = seat;
+        op.reinforcement_mode = mode;
+        ReachabilityCache routes(game.position, trial, visible, 4);
+        int spent = 0;
+        auto reactions = enumerate_and_simulate_opponent_reactions(
+            game.position, trial, 0, routes, world, 0, game.position.countries.at(0), {}, spent);
+        expect(reactions.size() <= 1 && (reactions.empty() || reactions.front().response.kind == "reinforce_defense"),
+               "Fixture must isolate the reinforcement response");
+        const auto actor = reactions.empty() ? std::uint64_t{0} : reactions.front().actor.id;
+        return std::pair{actor, spent};
+    };
+    const auto original = simulate(0);
+    expect(original.first == resident && original.second == 1 && simulate(3, 1) == original,
+           "OFF and a different seat must reproduce the on-target donor");
+    expect(simulate(1) == std::pair{neighbor, 1}, "Continue looking for another donor after skipping a resident");
+    sector.visible_enemies.pop_back();
+    sector.visible_enemies.front().is_virtual = true;
+    expect(simulate(1) == std::pair{std::uint64_t{0}, 1},
+           "A sampled resident cannot reinforce itself, but the failed query is still charged");
+    primary.p_siege_capture = 0.31f;
+    secondary.target_captured = true;
+    sector.target_captured = true;
+    expect(simulate(0) == original && simulate(2) == std::pair{std::uint64_t{0}, 0},
+           "Secondary capture cannot create a reinforcement query against a different primary objective");
+    primary.target_captured = true;
+    expect(simulate(2) == original, "Primary capture remains eligible when its probability is low");
+    primary.state.target_tile = 44;
+    expect(simulate(2) == std::pair{std::uint64_t{0}, 0}, "Primary objective must match the requested destination");
+}
+
+void test_reinforcement_debit_and_counter_budget(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto game = make_grid_state(24, 6, {26, 44});
+    place_city(game, 0, 26, 0, 3, 0, 0);
+    place_city(game, 1, 44, 0, 3, 1, 0);
+    place_unit(game, 0, 27, 0, 160, 0);
+    const auto resident = place_unit(game, 1, 28, 0, 70, 0);
+    const auto neighbor = place_unit(game, 1, 29, 0, 100, 1);
+    const auto visible = compute_theater_visibility(game.position, defs, 0);
+    expect(visible.at(28) && visible.at(29), "Both donors must be on the visible board");
+    AbstractTheaterWorld post;
+    post.sectors.resize(2);
+    auto& dst = post.sectors[0];
+    dst.sector = 0;
+    dst.mission = FrontMission::advance;
+    dst.target_tile = 28;
+    dst.own_strength = 300;
+    dst.enemy_strength = 70;
+    dst.lead_enemy_unit_id = resident;
+    dst.lead_enemy_tile = 28;
+    dst.lead_enemy_strength = 70;
+    auto& target = dst.sim_subfronts[0];
+    target.state.own_strength = target.initial_own_strength = 300;
+    target.state.enemy_strength = 70;
+    target.initial_enemy_strength = 79;
+    target.state.target_tile = 28;
+    target.mission = FrontMission::advance;
+    target.p_siege_capture = 0.60f;
+    auto& donor = post.sectors[1];
+    donor.sector = 1;
+    donor.subfront_count = 2;
+    donor.primary_subfront = 0;
+    donor.enemy_strength = 120;
+    donor.lead_enemy_unit_id = neighbor;
+    donor.lead_enemy_tile = 29;
+    donor.lead_enemy_strength = 100;
+    auto& distant = donor.sim_subfronts[0];
+    distant.state.anchor_tile = 44;
+    distant.state.enemy_strength = distant.initial_enemy_strength = 20;
+    auto& nearby = donor.sim_subfronts[1];
+    nearby.state.anchor_tile = 29;
+    nearby.state.enemy_strength = 100;
+    nearby.initial_enemy_strength = 111;
+    const auto react = [&](int mode, int seat = 0) {
+        auto trial = defs;
+        trial.ai_ablation.operator_trial.seat = seat;
+        trial.ai_ablation.operator_trial.reinforcement_mode = mode;
+        ReachabilityCache routes(game.position, trial, visible, 4);
+        int spent = 0;
+        auto replies = enumerate_and_simulate_opponent_reactions(
+            game.position, trial, 0, routes, post, 0, game.position.countries.at(0), {}, spent);
+        expect(replies.size() == 1 && replies[0].response.kind == "reinforce_defense" &&
+                   replies[0].actor.id == neighbor && replies[0].actor.eta <= 1,
+               "The same neighboring donor must be used in both arms");
+        return replies[0];
+    };
+    const auto before = react(0);
+    const auto after = react(4);
+    const auto& sent = after.world.sectors[1];
+    const auto& received = after.world.sectors[0].sim_subfronts[0];
+    expect(before.world.sectors[1].enemy_strength == react(4, 1).world.sectors[1].enemy_strength,
+           "Non-trial seats must use the original transfer");
+    expect(sent.enemy_strength == 20 && sent.sim_subfronts[0].state.enemy_strength == 20 &&
+               sent.sim_subfronts[1].state.enemy_strength == 0 && received.state.enemy_strength == 170,
+           "The moving donor must debit its own subfront, without creating enemy strength");
+    expect(sent.sim_subfronts[1].initial_enemy_strength == 11 && received.initial_enemy_strength == 179,
+           "Previous casualties must survive a transfer without counting the donor as new losses");
+    nearby.state.enemy_strength = 63;
+    donor.enemy_strength = 83;
+    const auto partial = react(4);
+    expect(partial.world.sectors[1].enemy_strength == 20 && partial.world.sectors[0].enemy_strength == 133,
+           "A depleted donor cannot borrow the other subfront's strength");
+
+    // SCSA membership must take precedence over the closest final anchor.
+    donor.lead_enemy_front = 0;
+    const auto recorded = react(4);
+    expect(recorded.world.sectors[1].sim_subfronts[0].state.enemy_strength == 0 &&
+               recorded.world.sectors[0].enemy_strength == 90, "Respect the original visible-force ledger");
+    donor.lead_enemy_front = 1;
+    target.initial_enemy_strength = std::numeric_limits<int>::max();
+    auto capped_defs = defs;
+    capped_defs.ai_ablation.operator_trial.seat = 0;
+    capped_defs.ai_ablation.operator_trial.reinforcement_mode = 5;
+    ReachabilityCache cap_routes(game.position, capped_defs, visible, 4);
+    int calls = 0;
+    const auto capped = enumerate_and_simulate_opponent_reactions(
+        game.position, capped_defs, 0, cap_routes, post, 0, game.position.countries.at(0), {}, calls);
+    expect(capped.empty() && calls > 0, "Zero transfer must not produce a damaging reinforcement");
+    auto single = before;
+    single.world.sectors.resize(1);
+    const auto counter = [&](const SimulatedReaction& response, int mode, int used) {
+        auto trial = defs;
+        trial.ai_ablation.operator_trial.seat = 0;
+        trial.ai_ablation.operator_trial.reinforcement_mode = mode;
+        ReachabilityCache routes(game.position, trial, visible, 4);
+        JointSearchConfig cfg;
+        cfg.max_node_budget = 96;
+        bool truncated = false;
+        simulate_best_friendly_counteraction(game.position, trial, 0, routes, response,
+                                             game.position.countries.at(0), cfg, used, nullptr, &truncated);
+        return std::pair{used, truncated};
+    };
+    expect(counter(single, 8, 95) == std::pair{95, false} && counter(single, 8, 96) == std::pair{96, false},
+           "Without a second theater there is no push to evaluate or truncate");
+    auto opportunity = before;
+    auto& push = opportunity.world.sectors[1];
+    push.own_strength = 200;
+    expect(counter(opportunity, 8, 96) == std::pair{96, false}, "No target or actor, no push query");
+    push.target_tile = 44;
+    expect(counter(opportunity, 8, 96) == std::pair{96, false}, "No actor, no push query");
+    push.lead_own_tile = 27;
+    push.lead_own_unit_id = game.position.tiles[27].unit->identity;
+    expect(counter(opportunity, 8, 95) == std::pair{96, false} && counter(opportunity, 8, 96) == std::pair{96, true},
+           "A possible second front still pays for its reachability check");
+}
+
+
 void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
     // 1. P1-1: Hidden enemy fortification on an invisible tile MUST NOT alter strategy scores or orders.
     {
@@ -894,6 +1078,47 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
         const auto pa = plan_ai_action(a.position, defs, a.battle, 0, bounds, ra, AiPolicy::enhanced);
         const auto pb = plan_ai_action(b.position, defs, b.battle, 0, bounds, rb, AiPolicy::enhanced);
         expect(pa == pb, "Global next_unit_identity allocator must never alter tactical AI plan");
+    }
+
+    // 2c. Advance the allocator BEFORE adding a friendly unit. This tests the indirect
+    // dependency missed by changing only the next free ID on an already populated board.
+    {
+        auto a = make_grid_state(24, 6, {26, 44});
+        place_city(a, 0, 26, 0, 3, 0, 0);
+        place_city(a, 1, 44, 0, 3, 1, 0);
+        place_unit(a, 1, 30, 0, 110, 0);
+        auto b = a;
+        b.position.next_unit_identity += 24;
+        const auto first = place_unit(a, 0, 27, 0, 120, 0);
+        const auto second = place_unit(b, 0, 27, 0, 120, 0);
+        expect(first != second, "Recruit IDs must differ in this fixture");
+        auto trial = defs;
+        auto& op = trial.ai_ablation.operator_trial;
+        expect(!op.omit_plan_unit_ids, "Local plan seed experiment must default off");
+        op.seat = 1;
+        op.omit_plan_unit_ids = true;
+        expect(!op.plan_without_unit_ids(0), "Local plan seed experiment must respect seat isolation");
+        op.seat = 0;
+        static thread_local std::int64_t seed = -1;
+        struct RestoreCounter {
+            OperatorEventSink saved = operator_counter;
+            ~RestoreCounter() { operator_counter = saved; }
+        } restore;
+        operator_counter = [](int seat, std::string_view name, std::int64_t value) {
+            if (seat == 0 && name == "local_plan_seed") seed = value;
+        };
+        const auto sample = [&](const auto& g) {
+            seed = -1;
+            PlatformRandom rng(1805);
+            const auto prior = rng.state();
+            const auto plan = plan_ai_action(g.position, trial, g.battle, 0, {0, 0, 24, 6}, rng, AiPolicy::enhanced);
+            expect(seed > 0 && rng.state() == prior, "Observe a local seed without consuming settlement RNG");
+            return std::pair{seed, plan};
+        };
+        const auto reference = sample(a);
+        expect(reference == sample(b), "Hidden spawns cannot change the planning seed via new friendly serials");
+        b.position.tiles[27].unit->strength -= 1;
+        expect(sample(b).first != reference.first, "Visible strength still contributes to the local planning seed");
     }
 
     // 3. P2-6: INT32_MAX prev_strength (2,147,483,647) with same-round resight must not overflow signed 32-bit
@@ -2401,8 +2626,10 @@ int main(int argc, char** argv) {
         run("test_theater_symmetry_zero_ai_cheat", test_theater_symmetry_zero_ai_cheat);
         run("test_portugal_single_port_emergency_food_purchase", test_portugal_single_port_emergency_food_purchase);
         run("test_v26_v31_save_roundtrip_and_doctrine_overrides", test_v26_v31_save_roundtrip_and_doctrine_overrides);
+        run("test_reinforcement_source_and_subfront", test_reinforcement_source_and_subfront);
+        run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
         run("test_wave6_hardening_invariants", test_wave6_hardening_invariants);
-        std::cout << "All 12 theater belief, SO-ISMCTS, active recon, symmetry, v26 & wave6 tests passed.\n";
+        std::cout << "All 13 theater belief, SO-ISMCTS, active recon, symmetry, v26 & wave6 tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

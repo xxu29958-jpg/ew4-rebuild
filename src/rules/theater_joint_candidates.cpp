@@ -298,6 +298,12 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
                 cand.infeasibility_reason = "reserve_cannot_execute_directive";
                 return;
             }
+            if (defs.ai_ablation.operator_trial.coord_stationary_reserve_guard(country) &&
+                (!res_unit || !unit_can_take_reserve_assignment(*res_unit, found->second.tile, dir.target))) {
+                cand.feasible = false;
+                cand.infeasibility_reason = "stationary_garrison_off_tile_reserve";
+                return;
+            }
             if (dir.target >= 0 &&
                 !reach_cache.can_reach(found->second.tile, dir.target, res_unit->definition_index)) {
                 cand.feasible = false;
@@ -334,6 +340,8 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, 
     if (target_tile < 0 || limit == 0) return picked;
     const bool enforce_exec_elig =
         defs != nullptr && country >= 0 && defs->ai_ablation.operator_trial.coord_reserve_eligibility(country);
+    const bool enforce_stationary_guard =
+        defs != nullptr && country >= 0 && defs->ai_ablation.operator_trial.coord_stationary_reserve_guard(country);
     // Pre-order candidates by primary keys (local, score_weight, distance, identity) and cap pathfinding probes
     // so large 1000-unit maps never expand 60+ unreachable distant reserves while preserving exact top-K selection.
     std::vector<const ReserveUnit*> candidates;
@@ -343,6 +351,10 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, 
         if (enforce_exec_elig) {
             const auto& ru = board.tiles[r.tile].unit;
             if (!ru || !unit_can_execute_directive(board, *defs, *ru, target_tile)) continue;
+        }
+        if (enforce_stationary_guard) {
+            const auto& ru = board.tiles[r.tile].unit;
+            if (!ru || !unit_can_take_reserve_assignment(*ru, r.tile, target_tile)) continue;
         }
         candidates.push_back(&r);
     }
@@ -422,6 +434,14 @@ bool unit_can_execute_directive(const CombatSnapshot& board, const CombatDefinit
         return army.category == ArmyCategory::navy || unit.transported;
     }
     return army.category != ArmyCategory::navy;
+}
+
+bool unit_can_take_reserve_assignment(const CombatUnitSnapshot& unit, int unit_tile, int target_tile) {
+    if (unit_tile < 0 || target_tile < 0) return false;
+    if (unit_tile != target_tile && (unit.behavior < 0 || unit.behavior > 2)) {
+        return false;
+    }
+    return true;
 }
 } // namespace ew4::rules
 

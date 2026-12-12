@@ -196,7 +196,7 @@ std::optional<AiPlan> front_equipment(const CombatSnapshot& board,const CombatDe
 std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const CombatDefinitions& defs,
                                         int country, const FrontOrder& order,
                                         std::span<const std::uint8_t> visible,
-                                        const TheaterBeliefState* belief) {
+                                        const TheaterBeliefState* belief, int directive_round) {
     const auto& nation = board.countries.at(country);
     if (!board.city_industry) {
         if (order.target < 0 || order.mission == FrontMission::regroup) return {};
@@ -264,6 +264,7 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
     const bool human_home_turn = !nation.ai_controlled && board.player_sector >= 0 && !board.delegated_turn;
     if (!human_home_turn) {
         for (const auto& [sector, dir] : nation.theater_directives) {
+            if (directive_round >= 0 && dir.reviewed_round != directive_round) continue;
             if (dir.target >= 0 && dir.mission != FrontMission::regroup) {
                 anchors.push_back({sector, dir.target, dir.mission, dir.priority});
             }

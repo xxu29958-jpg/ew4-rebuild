@@ -140,19 +140,38 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
             op.surge_expand_targets = (enabled != 0);
             rows << "ai_ablation.seat_v35_surge_expand\t" << seat << "\t0\t0\t" << enabled << '\n';
             has_rows = true;
-        } else if (key == "seat-v35-followup-check") {
+        } else if (key == "seat-v35-aid-expiry" || key == "seat-v35-stationary-reserve" ||
+                   key == "seat-v35-local-orders" || key == "seat-v35-followup-check" || key == "seat-v35-static-foes" ||
+                   key == "seat-v35-contact-once" || key == "seat-v35-own-forces" ||
+                   key == "seat-v35-counter-skills" || key == "seat-v35-oep-reuse" ||
+                   key == "seat-v35-fresh-objective" || key == "seat-v35-field-payer" ||
+                   key == "seat-v35-legal-slots" || key == "seat-v35-aid-cap" || key == "seat-v35-plan-seed") {
             const auto colon = rhs.find(':');
-            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-followup-check=<seat>:<0|1>");
+            if (colon == rhs.npos) throw std::invalid_argument("Expected " + std::string(key) + "=<seat>:<mode>");
             const int seat = parse_int(rhs.substr(0, colon), 0, 255);
-            const int enabled = parse_int(rhs.substr(colon + 1), 0, 1);
+            const int enabled = parse_int(rhs.substr(colon + 1), 0, key == "seat-v35-oep-reuse" ? 4 : 1);
             auto& op = defs.ai_ablation.operator_trial;
             if ((op.seat >= 0 && op.seat != seat) ||
-                (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat)) {
-                throw std::invalid_argument("Conflicting seat for seat-v35-followup-check");
-            }
+                (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat))
+                throw std::invalid_argument("Conflicting seat for " + std::string(key));
             op.seat = seat;
-            op.check_followup_attack = (enabled != 0);
-            rows << "ai_ablation.seat_v35_followup_check\t" << seat << "\t0\t0\t" << enabled << '\n';
+            if (key == "seat-v35-aid-expiry") op.reconsider_expired_aid = enabled != 0;
+            else if (key == "seat-v35-stationary-reserve") op.coord_handoff_stationary_reserve_guard = enabled != 0;
+            else if (key == "seat-v35-legal-slots") op.recover_rejected_slots = enabled != 0;
+            else if (key == "seat-v35-aid-cap") op.filter_full_recipient = enabled != 0;
+            else if (key == "seat-v35-fresh-objective") op.reset_changed_objective = enabled != 0;
+            else if (key == "seat-v35-field-payer") op.fieldworks_check_payer = enabled != 0;
+            else if (key == "seat-v35-contact-once") op.ignore_relocated_contacts = enabled != 0;
+            else if (key == "seat-v35-own-forces") op.review_owned_formations = enabled != 0;
+            else if (key == "seat-v35-followup-check") op.check_followup_attack = enabled != 0;
+            else if (key == "seat-v35-local-orders") op.local_recruitment = enabled != 0;
+            else if (key == "seat-v35-static-foes") op.retain_static_foes = enabled != 0;
+            else if (key == "seat-v35-counter-skills") op.correct_counter_skills = enabled != 0;
+            else if (key == "seat-v35-oep-reuse") op.oep_reuse_mode = enabled;
+            else op.omit_plan_unit_ids = enabled != 0;
+            std::string field(key);
+            std::replace(field.begin(), field.end(), '-', '_');
+            rows << "ai_ablation." << field << '\t' << seat << "\t0\t0\t" << enabled << '\n';
             has_rows = true;
         } else if (key == "seat-v35-staged-alloc") {
             const auto colon = rhs.find(':');
@@ -179,8 +198,38 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
                 throw std::invalid_argument("Conflicting seat for seat-v35-staged-sig-div");
             }
             op.seat = seat;
+            if (enabled && op.staged_screen_mode)
+                throw std::invalid_argument("Choose one staged screening trial");
             op.staged_sig_diversity = (enabled != 0);
             rows << "ai_ablation.seat_v35_staged_sig_div\t" << seat << "\t0\t0\t" << enabled << '\n';
+            has_rows = true;
+        } else if (key == "seat-v35-staged-screen") {
+            const auto colon = rhs.find(':');
+            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-staged-screen=<seat>:<0|1|2>");
+            const int seat = parse_int(rhs.substr(0, colon), 0, 255);
+            const int mode = parse_int(rhs.substr(colon + 1), 0, 2);
+            auto& op = defs.ai_ablation.operator_trial;
+            if ((op.seat >= 0 && op.seat != seat) ||
+                (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat))
+                throw std::invalid_argument("Conflicting seat for seat-v35-staged-screen");
+            if (mode && op.staged_sig_diversity)
+                throw std::invalid_argument("Choose one staged screening trial");
+            op.seat = seat;
+            op.staged_screen_mode = mode;
+            rows << "ai_ablation.seat_v35_staged_screen\t" << seat << "\t0\t0\t" << mode << '\n';
+            has_rows = true;
+        } else if (key == "seat-v35-reinforcement") {
+            const auto colon = rhs.find(':');
+            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-reinforcement=<seat>:<0..15>");
+            const int seat = parse_int(rhs.substr(0, colon), 0, 255);
+            const int mode = parse_int(rhs.substr(colon + 1), 0, 15);
+            auto& op = defs.ai_ablation.operator_trial;
+            if ((op.seat >= 0 && op.seat != seat) ||
+                (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat))
+                throw std::invalid_argument("Conflicting seat for seat-v35-reinforcement");
+            op.seat = seat;
+            op.reinforcement_mode = mode;
+            rows << "ai_ablation.seat_v35_reinforcement\t" << seat << "\t0\t0\t" << mode << '\n';
             has_rows = true;
         } else if (key == "seat-v35-coord-handoff") {
             const auto colon = rhs.find(':');
@@ -227,9 +276,9 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
             has_rows = true;
         } else if (key == "seat-v35-reserve-elig") {
             const auto colon = rhs.find(':');
-            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-reserve-elig=<seat>:<0|1>");
+            if (colon == rhs.npos) throw std::invalid_argument("Expected seat-v35-reserve-elig=<seat>:<0|1|2>");
             const int seat = parse_int(rhs.substr(0, colon), 0, 255);
-            const int enabled = parse_int(rhs.substr(colon + 1), 0, 1);
+            const int enabled = parse_int(rhs.substr(colon + 1), 0, 2);
             auto& op = defs.ai_ablation.operator_trial;
             if ((op.seat >= 0 && op.seat != seat) ||
                 (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat)) {
@@ -237,6 +286,7 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
             }
             op.seat = seat;
             op.coord_handoff_reserve_eligibility = (enabled != 0);
+            op.coord_eligibility_reserves_only = (enabled == 2);
             rows << "ai_ablation.seat_v35_reserve_elig\t" << seat << "\t0\t0\t" << enabled << '\n';
             has_rows = true;
         } else if (key == "seat-v35-ally-reach") {

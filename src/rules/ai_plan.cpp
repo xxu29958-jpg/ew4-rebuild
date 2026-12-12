@@ -545,6 +545,9 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
     // state — NEVER mix global `next_unit_identity` or hidden enemy state!
     PlatformRandom local_plan_random{};
     if (position.city_industry) {
+        // A newly recruited unit's serial number also depends on earlier hidden spawns.
+        // The trial retains identity for binding and omits it only from this local seed.
+        const bool omit_ids = definitions.ai_ablation.operator_trial.plan_without_unit_ids(country);
         std::uint64_t seed_h = UINT64_C(0x517cc1b727220a95);
         mix_cache_hash(seed_h, static_cast<std::uint64_t>(battle.round));
         mix_cache_hash(seed_h, static_cast<std::uint64_t>(country + 1));
@@ -562,9 +565,10 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                                    (static_cast<std::uint64_t>(u->strength & 65535) << 8) ^
                                    (static_cast<std::uint64_t>(u->movement & 127) << 1) ^
                                    (u->attack_blocked ? 1u : 0u));
-            mix_cache_hash(seed_h, u->identity);
+            if (!omit_ids) mix_cache_hash(seed_h, u->identity);
         }
         const std::uint32_t local_seed = static_cast<std::uint32_t>((seed_h ^ (seed_h >> 32)) | 1u);
+        if (omit_ids) note_operator(country, "local_plan_seed", local_seed);
         local_plan_random = PlatformRandom(local_seed);
     }
     PlatformRandom& plan_random = position.city_industry ? local_plan_random : random;
@@ -935,10 +939,19 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
     if (world_command) {
         if (auto provisions = front_provisions(position,definitions,country)) return provisions;
     }
-    if (directing) {
+    // A high-priority theater may have no target while another sector still
+    // needs relief or recruitment. Never pass a missing target to national planning.
+    const bool local_only = !directing && world_command && position.city_industry && nation.ai_controlled &&
+        definitions.ai_ablation.operator_trial.local_orders(country) &&
+        std::any_of(nation.theater_directives.begin(), nation.theater_directives.end(), [&](const auto& entry) {
+            const auto& d = entry.second;
+            return d.reviewed_round == battle.round && d.target >= 0 && d.mission != FrontMission::regroup;
+        });
+    if (directing || local_only) {
         if (position.city_industry && !nation.theater_directives.empty()) {
             for (const auto& [sector, dir] : nation.theater_directives) {
                 (void)sector;
+                if (local_only && dir.reviewed_round != battle.round) continue;
                 if (dir.mission == FrontMission::defend && dir.target >= 0) {
                     if (auto relief = relieve_besieged_city(position, definitions, country, dir.target, bounds, 0, vis)) {
                         if (obs) obs->relief("joint_tree", dir, relief->source);
@@ -953,9 +966,11 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                     }
                 }
             }
-            if (auto relief = relieve_sector_cities(false, "joint_tree")) return relief;
+            if (!local_only) {
+                if (auto relief = relieve_sector_cities(false, "joint_tree")) return relief;
+            }
         }
-        if (order.mission == FrontMission::defend) {
+        if (directing && order.mission == FrontMission::defend) {
             if (auto relief = relieve_besieged_city(position,definitions,country,order.target,bounds,0,vis)) {
                 if (obs) { obs->receive("national_front", &order, relief->source); obs->planner_owner = "besieged_relief"; }
                 return relief;
@@ -963,7 +978,7 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         }
         // The named formation gets first entry into a besieged rear city.
         // Otherwise recruitment can fill the vacancy between the two moves.
-        if (order.reserve_city >= 0 && order.reserve_unit) {
+        if (directing && order.reserve_city >= 0 && order.reserve_unit) {
             if (auto relief = relieve_besieged_city(position,definitions,country,order.reserve_city,bounds,order.reserve_unit,vis)) {
                 if (obs) { obs->receive("national_front", &order, relief->source); obs->planner_owner = "besieged_relief"; }
                 return relief;
@@ -972,7 +987,8 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         if (!position.city_industry) {
             if (auto supply = front_equipment(position,definitions,country,order)) return supply;
         }
-        if (auto purchase = front_recruitment(position,definitions,country,order,vis,get_contact_belief())) return purchase;
+        if (auto purchase = front_recruitment(position, definitions, country, order, vis, get_contact_belief(),
+                                              local_only ? battle.round : -1)) return purchase;
     }
     if (enhanced && position.dynamic_battlefield) {
         if (auto repair = plan_ai_repair(position, definitions, country, bounds, vis)) return repair;
@@ -1028,6 +1044,27 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
     if (enhanced && position.dynamic_battlefield) {
         if (auto fieldworks = plan_ai_fieldworks(position, definitions, country, bounds, battle.round, vis)) return fieldworks;
     }
+    // The national front may mirror a primary assignment saved under older
+    // eligibility rules. Do not restore a rejected binding on tactical fallback.
+    // Independent rear cover and surge (second reserve) have different contracts.
+    const auto tactical_order = [&](int tile, std::optional<FrontOrder>& local) -> const FrontOrder* {
+        if (local) return &*local;
+        if (!directing) return nullptr;
+        if (!position.city_industry || !definitions.ai_ablation.operator_trial.reserve_scope_only(country) ||
+            !order.reserve_unit || order.reserve_city != order.target) return &order;
+        const auto& actor = position.tiles.at(tile).unit;
+        if (!actor || actor->identity != order.reserve_unit) return &order;
+        const auto it = nation.theater_directives.find(order.sector);
+        if (it == nation.theater_directives.end()) return &order;
+        const auto& task = it->second;
+        if (task.target != order.target || task.mission != order.mission || task.assigned_reserves.empty() ||
+            task.assigned_reserves.front() != actor->identity ||
+            has_tactical_reserve_assignment(position, definitions, country, tile, &task)) return &order;
+        local = order;
+        local->reserve_city = -1;
+        local->reserve_unit = 0;
+        return &*local;
+    };
     if (enhanced) {
         const auto unit = first_ai_unit(position, country);
         if (!unit) {
@@ -1035,11 +1072,11 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
             return {};
         }
         const TheaterDirective* consumed = nullptr;
-        const auto dir_order = position.city_industry && !nation.theater_directives.empty()
+        auto dir_order = position.city_industry && !nation.theater_directives.empty()
                                    ? directive_front_order(position, definitions, country,
                                                            *position.tiles.at(unit->source).unit, obs ? &consumed : nullptr)
                                    : std::nullopt;
-        const FrontOrder* active_order = dir_order ? &*dir_order : (directing ? &order : nullptr);
+        const auto* active_order = tactical_order(unit->source, dir_order);
         if (obs) obs->receive(consumed ? "joint_tree" : (active_order ? "national_front" : "none"),
                               active_order, unit->source, consumed != nullptr);
         if (active_order && active_order->expedition_transport != 0 && definitions.cards.contains(46)) {
@@ -1076,11 +1113,11 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         strategic->kind == AiPlanKind::move_or_wait && strategic->source != strategic->intermediate &&
         position.tiles.at(strategic->source).unit) {
         const TheaterDirective* consumed = nullptr;
-        const auto dir_order = !nation.theater_directives.empty()
+        auto dir_order = !nation.theater_directives.empty()
                                    ? directive_front_order(position, definitions, country,
                                                            *position.tiles.at(strategic->source).unit, obs ? &consumed : nullptr)
                                    : std::nullopt;
-        const FrontOrder* active_ord = dir_order ? &*dir_order : (directing ? &order : nullptr);
+        const auto* active_ord = tactical_order(strategic->source, dir_order);
         if (obs) obs->receive(consumed ? "joint_tree" : (active_ord ? "national_front" : "none"),
                               active_ord, obs->anchor, consumed != nullptr);
         if (blocks_directive_desertion(*strategic, active_ord)) {

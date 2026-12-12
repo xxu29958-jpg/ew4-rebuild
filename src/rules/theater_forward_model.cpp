@@ -13,9 +13,11 @@ namespace ew4::rules::theater_search {
 
 ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCache& reach_cache,
                                     const AbstractSectorState& s, int dst_tile, bool calibrated, int horizon,
-                                    const AbstractTheaterWorld* border_world) {
+                                    const AbstractTheaterWorld* border_world, bool arriving_only = false,
+                                    bool credited_only = false) {
     if (dst_tile < 0 || dst_tile >= board.grid.tile_count()) return {};
-    if (s.lead_enemy_unit_id != 0 && s.lead_enemy_tile >= 0) {
+    if (s.lead_enemy_unit_id != 0 && s.lead_enemy_tile >= 0 && (!arriving_only || s.lead_enemy_tile != dst_tile) &&
+        (!credited_only || s.lead_enemy_front != -2)) {
         const int lead_eta = reach_cache.route_attack(s.lead_enemy_tile, dst_tile).turns;
         if (lead_eta < 99) {
             return {s.lead_enemy_unit_id, s.lead_enemy_tile, s.lead_enemy_strength, lead_eta, false};
@@ -25,6 +27,8 @@ ReachableActor pick_reachable_enemy(const CombatSnapshot& board, ReachabilityCac
     auto scan = [&](const std::vector<SectorActor>& pool, int skip_tile, ReachableActor& best) {
         for (const auto& actor : pool) {
             if (actor.id == 0 || actor.tile < 0 || (!actor.is_virtual && actor.tile == skip_tile)) continue;
+            if (arriving_only && actor.tile == dst_tile) continue;
+            if (credited_only && actor.accounted_front == -2) continue;
             if (best.id != 0 && actor.strength < best.strength) continue;
             const std::int64_t range_pad = std::max<std::int64_t>(2, actor.max_range);
             if (static_cast<std::int64_t>(board.grid.distance(actor.tile, dst_tile)) >
@@ -63,6 +67,8 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
     const JointSearchConfig& config, int& nodes_evaluated, bool* budget_truncated) {
     const bool calibrated = !post_action.legacy_eval;
     const bool bayes = post_action.use_bayesian_eval && !post_action.legacy_eval;
+    const int reinforcement = defs.ai_ablation.operator_trial.reinforcement(country);
+    const bool arriving_only = (reinforcement & 1) != 0;
     std::vector<SimulatedReaction> sims;
 
     auto snapshot_pre_reaction = [](AbstractSectorState& sec_st) {
@@ -255,8 +261,13 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         }
 
         // Reaction C: Shift enemy theater reserves to block an ongoing offensive objective.
-        if (s.enemy_strength > 0 && s.mission == FrontMission::advance &&
-            (s.target_captured || (bayes && pri_ro.p_siege_capture >= 0.35f))) {
+        // s.target_captured combines both subfronts. A secondary success can be
+        // unrelated to the tile which a reinforcer would actually approach.
+        const bool threatened_objective = bayes && (reinforcement & 2)
+            ? pri_ro.state.target_tile == s.target_tile &&
+                  (pri_ro.target_captured || pri_ro.p_siege_capture >= 0.35f)
+            : s.target_captured || (bayes && pri_ro.p_siege_capture >= 0.35f);
+        if (s.enemy_strength > 0 && s.mission == FrontMission::advance && threatened_objective) {
             if (nodes_evaluated >= config.max_node_budget) {
                 if (budget_truncated) *budget_truncated = true;
                 break;
@@ -269,16 +280,43 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             ReachableActor donor{};
             int donor_sec_id = -1;
             int donor_transferred = 0;
+            const bool balance = bayes && (reinforcement & 4);
+            int source_front = -1;
+            int balanced_transfer = 0;
+            const auto arrival_percent = [](int eta) {
+                return eta <= 1 ? 100 : (eta == 2 ? 70 : (eta == 3 ? 45 : 25));
+            };
 
             // Opponent reinforcement draws down enemy reserves in another sector if one exists.
             for (auto& other : w.sectors) {
                 if (!other.player_owned && other.sector != s.sector && other.enemy_strength > 80) {
                     const auto candidate = pick_reachable_enemy(board, reach_cache, other, s.target_tile, calibrated,
-                                                                config.reserve_reach_turns, nullptr);
+                                                                config.reserve_reach_turns, nullptr, arriving_only, balance);
                     if (candidate.id != 0 && candidate.eta < 99) {
                         const int strength = std::min(other.enemy_strength, candidate.strength);
-                        other.enemy_strength -= strength;
-                        tgt->enemy_strength = sat_add_int(tgt->enemy_strength, strength);
+                        if (balance) {
+                            source_front = -1;
+                            if (!candidate.is_virtual) {
+                                if (candidate.id == other.lead_enemy_unit_id) source_front = other.lead_enemy_front;
+                                else for (const auto& actor : other.visible_enemies)
+                                    if (actor.id == candidate.id) { source_front = actor.accounted_front; break; }
+                            }
+                            if (source_front < 0)
+                                source_front = resolve_subfront_for_tile(board, w, other, candidate.tile);
+                            const auto& src = other.sim_subfronts[static_cast<std::size_t>(source_front)];
+                            const auto& dst = tgt->sim_subfronts[static_cast<std::size_t>(pri_idx)];
+                            const int arriving = static_cast<int>(
+                                (static_cast<std::int64_t>(strength) * arrival_percent(candidate.eta)) / 100LL);
+                            balanced_transfer = std::min({arriving, src.state.enemy_strength,
+                                std::numeric_limits<int>::max() - dst.state.enemy_strength,
+                                std::numeric_limits<int>::max() - dst.initial_enemy_strength});
+                            if (balanced_transfer <= 0) continue;
+                            // Debit the selected line once, after ETA adjustment. The sector
+                            // aggregate will be derived from the two subfronts below.
+                        } else {
+                            other.enemy_strength -= strength;
+                            tgt->enemy_strength = sat_add_int(tgt->enemy_strength, strength);
+                        }
                         donor = candidate;
                         donor_sec_id = other.sector;
                         donor_transferred = strength;
@@ -288,23 +326,28 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
             }
             if (donor.id == 0) {
                 donor = pick_reachable_enemy(board, reach_cache, s, s.target_tile, calibrated,
-                                             config.reserve_reach_turns, nullptr);
+                                             config.reserve_reach_turns, nullptr, arriving_only);
             }
             if (bayes) {
                 if (donor.id != 0 && donor.eta < 99) {
-                    const int eta_pct = donor.eta <= 1 ? 100 : (donor.eta == 2 ? 70 : (donor.eta == 3 ? 45 : 25));
+                    const int eta_pct = arrival_percent(donor.eta);
                     if (donor_sec_id >= 0 && donor_transferred > 0) {
-                        const int eff_xfer =
+                        int eff_xfer =
                             static_cast<int>((static_cast<std::int64_t>(donor_transferred) * eta_pct) / 100LL);
-                        if (auto* donor_sec = w.find(donor_sec_id)) {
-                            const int dpri = std::clamp(donor_sec->primary_subfront, 0,
-                                                        std::clamp(donor_sec->subfront_count, 1, 2) - 1);
-                            donor_sec->sim_subfronts[static_cast<std::size_t>(dpri)].state.enemy_strength = std::max(
-                                0, donor_sec->sim_subfronts[static_cast<std::size_t>(dpri)].state.enemy_strength -
-                                       eff_xfer);
-                            refresh_sector_bayes(*donor_sec, dpri);
-                        }
                         auto& pri_dst = tgt->sim_subfronts[static_cast<std::size_t>(pri_idx)];
+                        if (auto* donor_sec = w.find(donor_sec_id)) {
+                            const int index = balance ? source_front : std::clamp(
+                                donor_sec->primary_subfront, 0, std::clamp(donor_sec->subfront_count, 1, 2) - 1);
+                            auto& src = donor_sec->sim_subfronts[static_cast<std::size_t>(index)];
+                            if (balance) {
+                                eff_xfer = balanced_transfer;
+                                // Carry the casualty baseline as well. Retreat is not attrition.
+                                src.initial_enemy_strength = std::max(0, src.initial_enemy_strength - eff_xfer);
+                                pri_dst.initial_enemy_strength += eff_xfer;
+                            }
+                            src.state.enemy_strength = std::max(0, src.state.enemy_strength - eff_xfer);
+                            refresh_sector_bayes(*donor_sec, index);
+                        }
                         pri_dst.state.enemy_strength = sat_add_int(pri_dst.state.enemy_strength, eff_xfer);
                     } else if (donor.strength > 0) {
                         auto& pri_dst = tgt->sim_subfronts[static_cast<std::size_t>(pri_idx)];
@@ -670,6 +713,16 @@ CounteractionOutcome simulate_best_friendly_counteraction(
 
     // Counter 4: Exploit enemy thinning in secondary theater if opponent committed reserves away.
     if (reaction.response.kind == "reinforce_defense") {
+        const bool screen = (defs.ai_ablation.operator_trial.reinforcement(country) & 8) != 0;
+        const auto push_candidate = [sec_id, calibrated, screen](const AbstractSectorState& other) {
+            if (other.player_owned || other.sector == sec_id || other.own_strength <= other.enemy_strength ||
+                other.enemy_strength <= 0) return false;
+            return !screen || ((other.target_tile >= 0 || other.key_city_tile >= 0) &&
+                               (other.lead_own_tile >= 0 || (calibrated && other.land_lead_tile >= 0)));
+        };
+        // Reaching a candidate still costs a node even if its route fails.
+        if (screen && std::none_of(reaction.world.sectors.begin(), reaction.world.sectors.end(), push_candidate))
+            return best;
         if (nodes_evaluated >= config.max_node_budget) {
             if (budget_truncated) *budget_truncated = true;
             return best;
@@ -682,8 +735,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         int push_to = -1;
         int push_eta = 1;
         for (auto& other : w.sectors) {
-            if (!other.player_owned && other.sector != sec_id && other.own_strength > other.enemy_strength &&
-                other.enemy_strength > 0) {
+            if (push_candidate(other)) {
                 push_to = other.target_tile >= 0 ? other.target_tile : other.key_city_tile;
                 const auto actor = resolve_own_actor(other, push_to);
                 push_unit = actor.id;

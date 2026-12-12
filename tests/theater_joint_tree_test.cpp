@@ -5,9 +5,13 @@
 #include "rules/ai_oep_tactics.hpp"
 #include "rules/ai_plan.hpp"
 #include "rules/ai_strategy.hpp"
+#include "rules/attack_action.hpp"
+#include "rules/attack_targets.hpp"
+#include "rules/theater_belief.hpp"
 #include "rules/decision_observer.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/unit_turn.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -1225,6 +1229,48 @@ void test_staged_budget_allocator_invariants(const CombatDefinitions& defs) {
     expect(base_tr.adjudication_mode == "ismcts_ucb" && base_tr.nodes_evaluated <= 96,
            "Default allocator must remain ismcts_ucb within 96 nodes");
 
+    // A rejected prior commitment stays in the trace, without blocking the next legal alternative.
+    {
+        auto stale = s;
+        TheaterDirective missing;
+        missing.mission = FrontMission::defend;
+        missing.target = 10 + 1 * 24;
+        missing.sector = 1;
+        missing.assigned_reserves = {999999};
+        stale.position.countries.at(0).theater_directives[1] = missing;
+        const auto available = evaluate_theater_joint_tree(stale.position, defs, stale.battle, 0);
+        const auto rejected = std::find_if(available.candidates.begin(), available.candidates.end(),
+            [](const auto& c) { return c.label == "maintain_prior_commitments" && !c.feasible; });
+        expect(rejected != available.candidates.end(), "Need a rejected inherited commitment");
+        auto narrow = def_cfg;
+        narrow.max_candidates = rejected->id + 1;
+        const auto original = evaluate_theater_joint_tree(stale.position, defs, stale.battle, 0, narrow);
+        auto trial = defs;
+        auto& op = trial.ai_ablation.operator_trial;
+        expect(!op.recover_rejected_slots, "Rejected-slot experiment defaults off");
+        op.recover_rejected_slots = true;
+        op.seat = 1;
+        const auto peer = evaluate_theater_joint_tree(stale.position, trial, stale.battle, 0, narrow);
+        expect(peer.candidates == original.candidates, "Changing another seat must not alter the shortlist");
+        op.seat = 0;
+        for (const bool staged : {false, true}) {
+            narrow.staged_budget_allocator = staged;
+            const auto filled = evaluate_theater_joint_tree(stale.position, trial, stale.battle, 0, narrow);
+            const auto stop = filled.candidates.begin() + filled.ordinary_shortlist_count;
+            expect(filled.ordinary_shortlist_count == original.ordinary_shortlist_count + 1 &&
+                       std::count_if(filled.candidates.begin(), stop, [](const auto& c) { return c.feasible; }) ==
+                           narrow.max_candidates,
+                   "A rejected ordinary root must free one slot for a legal proposal");
+            const auto& diagnostic = filled.candidates.at(static_cast<std::size_t>(rejected->id));
+            expect(!diagnostic.feasible && diagnostic.nodes_evaluated == 0 &&
+                       diagnostic.infeasibility_reason == rejected->infeasibility_reason,
+                   "Preserve rejection identity and reason without charging a search node");
+            expect(filled.chosen() && filled.chosen()->feasible && filled.nodes_evaluated <= narrow.max_node_budget &&
+                       std::count_if(stop, filled.candidates.end(), [](const auto& c) { return c.feasible; }) <= 4,
+                   "Recovery must respect the separate widening and search budgets");
+        }
+    }
+
     // 2. Staged allocator enforces hard 96-node cap, stage-budget accounting, and equal finalist panel invariants.
     JointSearchConfig stg_cfg{};
     stg_cfg.staged_budget_allocator = true;
@@ -2158,6 +2204,70 @@ void test_reserve_eligibility_dispatch_consistency(const CombatDefinitions& base
                    (fire_plan->kind == AiPlanKind::attack || fire_plan->kind == AiPlanKind::move_attack) &&
                    fire_plan->source == ship_tile && fire_plan->destination == coastal_land_city,
                "Opt-in ON must preserve legal coastal naval bombardment of hostile land garrison");
+        // An old save can name the same ineligible reserve in both records.
+        auto scoped = elig_defs;
+        scoped.ai_ablation.operator_trial.coord_eligibility_reserves_only = true;
+        auto inherited = s;
+        auto& owner = inherited.position.countries.at(0);
+        auto& front = owner.front;
+        auto& task = owner.theater_directives.at(1);
+        const int defended = 11 + 2 * 24;
+        place_city(inherited, 0, defended, 3, -1, 1);
+        place_unit(inherited, 0, defended, 0, 160, 1);
+        front.target = front.reserve_city = task.target = defended;
+        front.sector = task.sector = 1;
+        front.mission = task.mission = FrontMission::defend;
+        front.issued_round = task.committed_round = 1;
+        front.reviewed_round = task.reviewed_round = inherited.battle.round;
+        front.reserve_unit = ship_id;
+        for (int tile : {2 + 1 * 24, 19 + 1 * 24, defended}) {
+            inherited.position.tiles[tile].unit->movement = 0;
+            inherited.position.tiles[tile].unit->attack_blocked = true;
+        }
+        const auto observe = [&](const auto& defs) {
+            struct Probe final : DecisionObserver {
+                std::optional<FrontOrder> result;
+                void front_candidate(const CombatSnapshot&, int, const FrontOrder&, const TheaterBeliefState*,
+                                     std::span<const std::uint8_t>, FrontMission, int, int, int, int, int, bool) override {}
+                void national_review(const JointDecisionTrace&, const CombatSnapshot&) override {}
+                void relief_moves(std::span<const int>) override {}
+                void routine_bypass() override {}
+                void oep_candidate(int, int, bool, bool) override {}
+                void opportunity(const CombatSnapshot&, const CombatDefinitions&, int,
+                                 const PlanObservation& o, const std::optional<AiPlan>&) override { result = o.order; }
+                void before_action(const CombatSnapshot&, int, std::string_view, int, int) override {}
+                void after_action(const CombatSnapshot&, bool, const AttackResult*) override {}
+            } probe;
+            PlatformRandom rng{42u};
+            auto* previous = decision_observer;
+            decision_observer = &probe;
+            const auto selected = plan_ai_action(inherited.position, defs, inherited.battle, 0, inherited.bounds,
+                                                 rng, AiPolicy::enhanced);
+            decision_observer = previous;
+            return std::pair{selected, probe.result};
+        };
+
+
+        for (bool fallback : {false, true}) {
+            scoped.ai_ablation.disable_oep_tactics = fallback;
+            const auto prior = front;
+            const auto legacy = observe(elig_defs);
+            const auto filtered = observe(scoped);
+            expect(legacy.second == prior && filtered.second && filtered.second->target == defended &&
+                       !filtered.second->reserve_unit && filtered.second->reserve_city == -1 &&
+                       front == prior && unit_reserved_in_directives(owner, ship_id),
+                   "An ineligible primary reserve cannot regain tactical status via the national front");
+            front.reserve_unit = 0;
+            front.reserve_city = -1;
+            expect(filtered.first && filtered.first->source == ship_tile && filtered == observe(scoped),
+                   "A rejected binding must leave the same ordinary tactical choices as an unbound front");
+            front = prior;
+            front.reserve_city = 2 + 1 * 24;
+            front.reserve_unit = inherited.position.tiles[front.reserve_city].unit->identity;
+            expect(observe(scoped).second == front, "Independent rear cover must survive tactical fallback");
+            front = prior;
+        }
+
         // Verify firing does not relabel an unmoved reserve as in_transit/arrived.
         expect(std::string_view(theater_reserve_status(stale, ship_id, ship_tile)) == "committed",
                "theater_reserve_status must remain committed without movement (no relabeling fire as progress)");
@@ -2213,6 +2323,26 @@ void test_reserve_eligibility_dispatch_consistency(const CombatDefinitions& base
                "Warship must dispatch cleanly on legal naval directive");
         expect(!directive_front_order(s.position, elig_defs, 0, *s.position.tiles[coastal_arty_tile].unit).has_value(),
                "Unembarked land artillery must not dispatch occupation order onto sea_target");
+
+        auto scoped = elig_defs;
+        scoped.ai_ablation.operator_trial.coord_eligibility_reserves_only = true;
+        const auto& artillery = *s.position.tiles[coastal_arty_tile].unit;
+        const auto local = directive_front_order(s.position, scoped, 0, artillery);
+        expect(local && local == directive_front_order(s.position, base_defs, 0, artillery) &&
+                   local->target == sea_target && !has_tactical_reserve_assignment(s.position, scoped, 0, coastal_arty_tile),
+               "A local anchor may receive context without becoming the occupying reserve");
+        expect(directive_front_order(s.position, scoped, 0, *s.position.tiles[own_ship_tile].unit) == ship_ord &&
+                   has_tactical_reserve_assignment(s.position, scoped, 0, own_ship_tile),
+               "A valid assigned ship must retain its mission and tactical binding");
+        auto stale = s.position;
+        stale.countries.at(0).theater_directives.at(1).assigned_reserves.push_back(arty_id);
+        expect(!directive_front_order(stale, scoped, 0, *stale.tiles[coastal_arty_tile].unit) &&
+                   !has_tactical_reserve_assignment(stale, scoped, 0, coastal_arty_tile),
+               "A stale explicit assignment cannot turn the anchor into an eligible sea reserve");
+        const auto full = evaluate_theater_joint_tree(s.position, elig_defs, s.battle, 0);
+        const auto narrow = evaluate_theater_joint_tree(s.position, scoped, s.battle, 0);
+        expect(narrow.candidates == full.candidates && narrow.chosen_candidate_id == full.chosen_candidate_id &&
+                   narrow.nodes_evaluated == full.nodes_evaluated, "Dispatch scope must not perturb the joint pool");
 
         // Embarked land unit (transported == true) targeting dry coastal city must dispatch cleanly.
         const int dry_beach = 15 + 2 * 24;
@@ -2567,6 +2697,106 @@ void test_staged_stage1_signature_diversity_trial(const CombatDefinitions& defs)
                tr_rev.adjudication_mode == tr_div.adjudication_mode,
            "Signature-diversity trial must remain strictly invariant to candidate ordering");
 
+    // Screening is a separate seat-scoped trial, inert under UCB. A zero budget must
+    // never attempt to adjudicate an empty panel on the caller-supplied pool path.
+    auto trial = defs;
+    auto& op = trial.ai_ablation.operator_trial;
+    op.seat = 0;
+    op.staged_screen_mode = 2;
+    const auto inert = evaluate_theater_joint_tree(s.position, trial, s.battle, 0, def_cfg);
+    expect(inert.candidates == base_tr.candidates && inert.chosen_candidate_id == base_tr.chosen_candidate_id,
+           "Screening trial must not enable staged search");
+    op.seat = 1;
+    const auto other = evaluate_theater_joint_tree(s.position, trial, s.battle, 0, stg_off);
+    expect(other.candidates == seed_tr.candidates && other.chosen_candidate_id == seed_tr.chosen_candidate_id,
+           "Screening must leave another seat's staged allocator intact");
+    op.seat = 0;
+    for (int budget : {-1, 0}) {
+        auto empty_cfg = stg_off;
+        empty_cfg.max_node_budget = budget;
+        const auto empty = evaluate_theater_joint_candidates(s.position, trial, s.battle, 0, pool, pool.size(), empty_cfg);
+        expect(!empty.chosen() && empty.fell_back_to_local && empty.nodes_evaluated == 0 &&
+                   empty.fallback_reason == "node_budget_exhausted",
+               "Nonpositive caller budget needs an explicit no-search result");
+    }
+    // Vary only a canonical tie breaker above the same priority threshold. The
+    // last variant is screened but is outside the deep pool, even on a cutoff tie.
+    std::vector<JointCandidate> tied;
+    for (int i = 0; i < 9; ++i) {
+        tied.push_back(distinct.front());
+        tied.back().directives.front().priority = 70 + i;
+    }
+    auto extended = tied;
+    extended.push_back(distinct.front());
+    extended.back().directives.front().priority = 90;
+    for (int mode : {1, 2}) {
+        op.staged_screen_mode = mode;
+        for (int budget : {1, 3, 24, 48, 63, 64, 95, 96, 97, 128, 192}) {
+            auto cfg = stg_off;
+            cfg.max_node_budget = budget;
+            auto run = [&](const auto& roots) {
+                return evaluate_theater_joint_candidates(s.position, trial, s.battle, 0, roots, roots.size(), cfg);
+            };
+            const auto normal = run(pool);
+            const auto reversed = run(rev_pool);
+            expect(normal.chosen() && reversed.chosen() && normal.chosen()->directives == reversed.chosen()->directives &&
+                       normal.chosen()->total_score == reversed.chosen()->total_score &&
+                       normal.nodes_evaluated == reversed.nodes_evaluated && normal.nodes_evaluated <= budget &&
+                       normal.screen_nodes_spent + normal.contender_nodes_spent + normal.final_nodes_spent == normal.nodes_evaluated,
+                   "Stable screening must respect the cap and canonical order, including partial panels");
+            int panel = 0;
+            int billed = 0;
+            for (const auto& c : normal.candidates) {
+                billed += c.nodes_evaluated;
+                if (c.search_horizon != normal.adjudication_panel_horizon) continue;
+                ++panel;
+                expect(c.belief_draws == normal.adjudication_panel_draws &&
+                           c.effective_visits == normal.adjudication_panel_draws &&
+                           c.panel_reply_cap == normal.adjudication_panel_reply_cap,
+                       "Every finalist needs the same completed panel");
+            }
+            expect(panel == normal.adjudication_finalists && billed == normal.nodes_evaluated &&
+                       normal.chosen()->search_horizon == normal.adjudication_panel_horizon,
+                   "Bill partial work without using incomplete draws to adjudicate");
+            if (budget < 64) continue;
+            const auto before = run(tied);
+            const auto after = run(extended);
+            expect(after.candidates.back().allocator_stage_reached == 1 && after.candidates.back().nodes_evaluated == 1 &&
+                       before.nodes_evaluated + 1 == after.nodes_evaluated &&
+                       before.contender_nodes_spent == after.contender_nodes_spent &&
+                       before.final_nodes_spent == after.final_nodes_spent &&
+                       before.chosen_candidate_id == after.chosen_candidate_id &&
+                       std::equal(before.candidates.begin(), before.candidates.end(), after.candidates.begin()),
+                   "One rejected extra root within capacity must only cost its own screen node");
+        }
+    }
+
+    // Two equivalent rally points, six same-mission variants. On equal
+    // screens the optional seat may change, never one of the five fixed seats.
+    auto rally = tied;
+    rally.resize(7);
+    for (std::size_t i = 0; i < rally.size(); ++i) {
+        auto& d = rally[i].directives.front();
+        d.mission = FrontMission::regroup;
+        d.assigned_reserves.clear();
+        d.reserve_departures.clear();
+        d.target = i == 6 ? 27 : 26;
+    }
+    auto screen = [&](int mode) {
+        op.staged_screen_mode = mode;
+        return evaluate_theater_joint_candidates(s.position, trial, s.battle, 0, rally, rally.size(), stg_off);
+    };
+    const auto fixed = screen(1);
+    const auto diverse = screen(2);
+    for (std::size_t i = 0; i < rally.size(); ++i) {
+        expect(fixed.candidates[i].feasible && diverse.candidates[i].feasible &&
+                   fixed.candidates[i].base_score == fixed.candidates[0].base_score,
+               "Controlled rally variants must tie on the screening draw");
+        expect((fixed.candidates[i].allocator_stage_reached >= 2) == (i != 6) &&
+                   (diverse.candidates[i].allocator_stage_reached >= 2) == (i != 5),
+               "Only the optional slot can yield to a close underrepresented task");
+    }
+
     // 4. Pass-2 reserve-split retention when distinct signatures < k1 (2 signatures, 6 candidates -> k1 >= 3).
     std::vector<JointCandidate> two_sig_pool;
     for (int v = 0; v < 4; ++v) {
@@ -2784,6 +3014,396 @@ void test_projected_city_telemetry_contract(const CombatDefinitions& base_defs_i
     }
 }
 
+void test_stationary_garrison_off_tile_reserve_guard(const CombatDefinitions& base_defs_in) {
+    CombatDefinitions base_defs = base_defs_in;
+    base_defs.construction_supply[0] = {10, 15, 20, 25, 30, 35};
+    base_defs.construction_supply[3] = {10, 15, 20};
+    base_defs.installation_penalties[0] = {15, 15, 25};
+    base_defs.installation_penalties[1] = {15, 15, 10};
+    base_defs.installation_penalties[2] = {20, 20, 30};
+    for (int fc = 37; fc <= 40; ++fc) base_defs.cards[fc] = {CardKind::fortress, 18 + (fc - 37), 0, 100, 50, 0};
+    base_defs.cards[41] = {CardKind::installation, -1, 0, 25, 10, 0};
+    base_defs.cards[42] = {CardKind::installation, -1, 1, 20, 10, 0};
+    base_defs.cards[43] = {CardKind::installation, -1, 2, 35, 15, 0};
+    base_defs.cards[44] = {CardKind::special, -1, 0, 100, 30, 0};
+    base_defs.cards[45] = {CardKind::special, -1, 1, 100, 30, 0};
+    base_defs.cards[46] = {CardKind::special, -1, 0, 50, 20, 0};
+    expect(!base_defs.ai_ablation.operator_trial.coord_handoff_stationary_reserve_guard,
+           "coord_handoff_stationary_reserve_guard must default OFF");
+
+    CombatDefinitions guard_defs = base_defs;
+    guard_defs.ai_ablation.operator_trial.seat = 0;
+    guard_defs.ai_ablation.operator_trial.coord_handoff_stationary_reserve_guard = true;
+
+    // 1. Direct shared eligibility predicate checks.
+    {
+        CombatUnitSnapshot u{};
+        u.strength = 200;
+        u.maximum_strength = 200;
+        u.movement = 8;
+        for (int beh : {0, 1, 2}) {
+            u.behavior = beh;
+            expect(unit_can_take_reserve_assignment(u, 10, 10), "Mobile behavior must pass on-tile reserve check");
+            expect(unit_can_take_reserve_assignment(u, 10, 14), "Mobile behavior must pass off-tile reserve check");
+        }
+        u.behavior = 3;
+        expect(unit_can_take_reserve_assignment(u, 10, 10),
+               "Stationary garrison (behavior=3) must stay eligible on its own tile (unit_tile == target_tile)");
+        expect(!unit_can_take_reserve_assignment(u, 10, 14),
+               "Stationary garrison (behavior=3) must NOT be eligible for off-tile mobile reserve assignment");
+        u.behavior = -1;
+        expect(!unit_can_take_reserve_assignment(u, 10, 14),
+               "Behavior outside 0..2 must NOT be eligible for off-tile mobile reserve assignment");
+        u.behavior = 0;
+        expect(!unit_can_take_reserve_assignment(u, -1, 14) && !unit_can_take_reserve_assignment(u, 10, -1),
+               "Invalid tiles must fail unit_can_take_reserve_assignment");
+    }
+
+    // Helper: 2-sector fixture mirroring GBR_3032_r12 s11 (stationary garrison u_stat at d=3 from empty city,
+    // plus optional mobile replacement u_mob at d=1, and a second active theater in Sector 0).
+    auto make_fixture = [&](bool include_mobile_replacement, bool stationary_on_target) {
+        auto s = make_multi_theater_state(true);
+        s.position.dynamic_battlefield = true;
+        s.position.countries.at(0).resources = {0, 0, 500}; // avoid recruitment noise in tactical checks
+
+        // Sector 0 (west): active friendly/enemy theater
+        place_city(s, 0, 2 + 1 * 24, 3, 0, 0);
+        place_unit(s, 0, 2 + 1 * 24, 0, 150, 0);
+        place_city(s, 1, 5 + 1 * 24, 2, -1, 1);
+        place_unit(s, 1, 5 + 1 * 24, 0, 140, 0);
+
+        // Inactive barrier between Sector 0 and Sector 1 at col=8 so Sector 0 forces cannot reach Sector 1
+        for (int row = 0; row < 4; ++row) {
+            s.position.tiles[8 + row * 24].active = false;
+        }
+
+        // Sector 1 (central): threatened friendly city at (14,1)=38
+        const int defend_city = 14 + 1 * 24;
+        const int stat_tile = stationary_on_target ? defend_city : (11 + 1 * 24); // d=0 or d=3
+        const int mob_tile = 13 + 1 * 24;                                         // d=1
+        const int foe_tile = 15 + 1 * 24;                                         // adjacent enemy threatening defend_city
+        place_city(s, 0, defend_city, 2, -1, 1);
+        if (!stationary_on_target) {
+            place_city(s, 0, stat_tile, 3, -1, 1);
+        }
+        const auto stat_id = place_unit(s, 0, stat_tile, 0, 275, 1);
+        s.position.tiles[stat_tile].unit->behavior = 3;
+        s.position.tiles[stat_tile].unit->pending_behavior = 2;
+        s.position.tiles[stat_tile].unit->behavior_round = 15;
+
+        std::uint64_t mob_id = 0;
+        if (include_mobile_replacement) {
+            mob_id = place_unit(s, 0, mob_tile, 0, 90, 1);
+            s.position.tiles[mob_tile].unit->behavior = 0;
+        }
+        place_unit(s, 1, foe_tile, 0, 180, 1);
+
+        // Stale prior directive committing stat_id to defend_city
+        TheaterDirective prior{};
+        prior.sector = 1;
+        prior.mission = FrontMission::defend;
+        prior.target = defend_city;
+        prior.priority = 75;
+        prior.committed_round = 5;
+        prior.reviewed_round = 11;
+        prior.assigned_reserves = {stat_id};
+        s.position.countries.at(0).theater_directives[1] = prior;
+        s.battle.round = 12;
+        return std::tuple{s, defend_city, stat_tile, stat_id, mob_tile, mob_id, foe_tile};
+    };
+
+    // Exercise the actual OEP cluster and its telemetry on inherited directives.
+    auto observe_reserve = [](const auto& state, CombatDefinitions defs, int tile, const FrontOrder& order) {
+        struct Probe final : DecisionObserver {
+            OepDecisionTelemetry last{};
+            void front_candidate(const CombatSnapshot&, int, const FrontOrder&, const TheaterBeliefState*,
+                                 std::span<const std::uint8_t>, FrontMission, int, int, int, int, int, bool) override {}
+            void national_review(const JointDecisionTrace&, const CombatSnapshot&) override {}
+            void relief_moves(std::span<const int>) override {}
+            void routine_bypass() override {}
+            void oep_decision(const OepDecisionTelemetry& info) override { last = info; }
+            void oep_candidate(int, int, bool, bool) override {}
+            void opportunity(const CombatSnapshot&, const CombatDefinitions&, int,
+                             const PlanObservation&, const std::optional<AiPlan>&) override {}
+            void before_action(const CombatSnapshot&, int, std::string_view, int, int) override {}
+            void after_action(const CombatSnapshot&, bool, const AttackResult*) override {}
+        } probe;
+        defs.ai_ablation.disable_asymmetric_abstraction = true;
+        const auto vis = compute_theater_visibility(state.position, defs, 0);
+        const AiUnitRequest lead{tile, {AiCategory::attack, AiCategory::wait}};
+        auto* previous = decision_observer;
+        decision_observer = &probe;
+        (void)plan_oep_tactical_action(state.position, defs, state.battle, 0, state.bounds, lead, &order, vis);
+        decision_observer = previous;
+        expect(probe.last.anchor_tile == tile && probe.last.mission_weight > 0,
+               "Reserve test must enter OEP with the intended anchor and sector mission");
+        return probe.last;
+    };
+
+    // 2. Off-tile stationary garrison: OFF reproduces legacy mismatch; ON blocks off-tile assignment cleanly
+    //    across pick_reachable_reserves, validate_candidate_feasibility, and directive_front_order.
+    {
+        auto [s, defend_city, stat_tile, stat_id, mob_tile, mob_id, foe_tile] = make_fixture(true, false);
+        (void)mob_tile;
+        (void)foe_tile;
+
+        // 2a. Default OFF reproduces legacy off-tile assignment & stale reserve dispatch.
+        const auto tr_off = evaluate_theater_joint_tree(s.position, base_defs, s.battle, 0);
+        expect(!tr_off.fell_back_to_local && tr_off.chosen() != nullptr, "Default OFF must find feasible COA");
+        bool off_assigned_stat_off_tile = false;
+        for (const auto& c : tr_off.candidates) {
+            if (!c.feasible) continue;
+            for (const auto& d : c.directives) {
+                if (d.target != stat_tile &&
+                    std::find(d.assigned_reserves.begin(), d.assigned_reserves.end(), stat_id) !=
+                        d.assigned_reserves.end()) {
+                    off_assigned_stat_off_tile = true;
+                }
+            }
+        }
+        expect(off_assigned_stat_off_tile, "Default OFF must reproduce legacy off-tile stationary garrison assignment");
+        const auto dfo_off = directive_front_order(s.position, base_defs, 0, *s.position.tiles[stat_tile].unit);
+        expect(dfo_off.has_value() && dfo_off->reserve_unit == stat_id,
+               "Default OFF dispatch binds stale off-tile stationary reserve");
+
+        // 2b. Opt-in ON rejects stale COA 5 and blocks off-tile stationary garrison in all feasible candidates.
+        JointSearchConfig budget{};
+        budget.max_node_budget = 96;
+        const auto tr_on = evaluate_theater_joint_tree(s.position, guard_defs, s.battle, 0, budget);
+        expect(!tr_on.fell_back_to_local && tr_on.chosen() != nullptr, "Opt-in ON must find feasible COA");
+        expect(tr_on.nodes_evaluated <= budget.max_node_budget, "Respect the configured search budget");
+        bool saw_coa5_rejected = false;
+        bool saw_mobile_selected = false;
+        for (const auto& c : tr_on.candidates) {
+            if (c.label == "maintain_prior_commitments") {
+                expect(!c.feasible && c.infeasibility_reason == "stationary_garrison_off_tile_reserve",
+                       "Opt-in ON must reject stale off-tile stationary carryover via stationary_garrison_off_tile_reserve");
+                saw_coa5_rejected = true;
+            }
+            if (!c.feasible) continue;
+            for (const auto& d : c.directives) {
+                if (d.target != stat_tile) {
+                    expect(std::find(d.assigned_reserves.begin(), d.assigned_reserves.end(), stat_id) ==
+                               d.assigned_reserves.end(),
+                           "Opt-in ON must never assign off-tile stationary garrison in any feasible candidate");
+                }
+                if (d.sector == 1 && d.target == defend_city &&
+                    std::find(d.assigned_reserves.begin(), d.assigned_reserves.end(), mob_id) !=
+                        d.assigned_reserves.end()) {
+                    saw_mobile_selected = true;
+                }
+            }
+        }
+        expect(saw_coa5_rejected, "Expected stale maintain_prior_commitments to be validated and rejected");
+        expect(saw_mobile_selected, "Opt-in ON should allow eligible nearby mobile unit to be picked for defend_city");
+
+        // 2c. Pre-review dispatch refuses stale off-tile stationary reserve binding.
+        const auto dfo_on = directive_front_order(s.position, guard_defs, 0, *s.position.tiles[stat_tile].unit);
+        expect(dfo_on && dfo_on->sector == 1 && dfo_on->target == defend_city && dfo_on->reserve_unit == 0,
+               "Stale assignment must leave the ordinary home-sector order intact");
+        auto peer = guard_defs;
+        peer.ai_ablation.operator_trial.seat = 1;
+        const auto legacy = observe_reserve(s, base_defs, stat_tile, *dfo_off);
+        const auto untouched = observe_reserve(s, peer, stat_tile, *dfo_off);
+        const auto guarded = observe_reserve(s, guard_defs, stat_tile, *dfo_on);
+        expect(legacy.anchor_is_assigned_reserve && legacy.mission_weight > 1.0f &&
+                   untouched.anchor_is_assigned_reserve && untouched.mission_weight == legacy.mission_weight,
+               "OFF and an unrelated seat must retain the old reserve credit");
+        auto ordinary = s;
+        ordinary.position.countries.at(0).theater_directives.at(1).assigned_reserves.clear();
+        auto ordinary_order = *dfo_on;
+        ordinary_order.reserve_unit = 0;
+        const auto reference = observe_reserve(ordinary, guard_defs, stat_tile, ordinary_order);
+        expect(!guarded.anchor_is_assigned_reserve && guarded.mission_weight == reference.mission_weight,
+               "Ordinary home-sector mission must not inherit the stale OEP reserve bonus");
+        auto other = s;
+        other.position.tiles[stat_tile].unit->command_sector = 0;
+        const auto fallback = directive_front_order(other.position, guard_defs, 0, *other.position.tiles[stat_tile].unit);
+        expect(!fallback, "No home directive may resurrect an off-tile cross-sector assignment");
+
+        // 2d. No-replacement control: when no mobile unit is reachable, opt-in ON leaves Sector 1 reserves empty
+        //     rather than forcing any unit or keeping the stationary garrison.
+        auto [s_empty, dc2, st2, sid2, mt2, mid2, ft2] = make_fixture(false, false);
+        (void)mt2;
+        (void)mid2;
+        (void)ft2;
+        const auto tr_empty = evaluate_theater_joint_tree(s_empty.position, guard_defs, s_empty.battle, 0);
+        expect(!tr_empty.fell_back_to_local && tr_empty.chosen() != nullptr,
+               "No-replacement fixture must still select a feasible COA");
+        bool checked_empty = false;
+        for (const auto& c : tr_empty.candidates) {
+            if (!c.feasible) continue;
+            for (const auto& d : c.directives) {
+                if (d.sector == 1 && d.target == dc2) {
+                    checked_empty = true;
+                    expect(d.assigned_reserves.empty() &&
+                               std::find(d.assigned_reserves.begin(), d.assigned_reserves.end(), sid2) ==
+                                   d.assigned_reserves.end(),
+                           "Without a reachable mobile unit, off-tile stationary garrison must not be assigned");
+                }
+            }
+        }
+        expect(checked_empty, "No-replacement control requires a feasible home-sector mission");
+        (void)st2;
+    }
+
+    // 3. Actual stationary defense invariant: on-tile garrison retains local defense value, on-tile assignment,
+    //    legal local counter-attack, and legal hold (never vacating its tile).
+    {
+        auto [s, defend_city, stat_tile, stat_id, mob_tile, mob_id, foe_tile] = make_fixture(false, true);
+        (void)mob_tile;
+        (void)mob_id;
+        expect(stat_tile == defend_city, "On-tile fixture must place stationary garrison directly on defend_city");
+        const auto local = directive_front_order(s.position, guard_defs, 0, *s.position.tiles[stat_tile].unit);
+        expect(local && local->reserve_unit == stat_id, "Local defense must retain the on-tile assignment");
+        const auto observed = observe_reserve(s, guard_defs, stat_tile, *local);
+        expect(observed.anchor_is_assigned_reserve && observed.mission_weight > 1.0f,
+               "On-tile assigned garrison keeps its OEP reserve credit");
+        const auto tr_on = evaluate_theater_joint_tree(s.position, guard_defs, s.battle, 0);
+        expect(!tr_on.fell_back_to_local && tr_on.chosen() != nullptr, "On-tile stationary garrison fixture must succeed");
+
+        bool found_s1_summary = false;
+        for (const auto& sum : tr_on.summaries) {
+            if (sum.sector == 1) {
+                expect(sum.own_strength >= 275, "Stationary garrison must retain its local defense own_strength");
+                found_s1_summary = true;
+            }
+        }
+        expect(found_s1_summary, "Expected Sector 1 summary");
+
+        bool coa5_feasible_on_tile = false;
+        for (const auto& c : tr_on.candidates) {
+            if (c.label == "maintain_prior_commitments") {
+                expect(c.feasible, "On-tile stationary garrison carryover must remain feasible under opt-in ON");
+                coa5_feasible_on_tile = true;
+            }
+        }
+        expect(coa5_feasible_on_tile, "Expected on-tile maintain_prior_commitments to remain feasible");
+
+        const auto dfo_on = directive_front_order(s.position, guard_defs, 0, *s.position.tiles[stat_tile].unit);
+        expect(dfo_on.has_value() && dfo_on->target == defend_city && dfo_on->reserve_unit == stat_id,
+               "On-tile stationary garrison must keep its on-tile defend reserve order");
+
+        // Check the capability independently of the policy's decision.
+        auto engaged = s;
+        engaged.position.tiles[2 + 1 * 24].unit->movement = 0;
+        engaged.position.tiles[2 + 1 * 24].unit->attack_blocked = true;
+        auto control = engaged;
+        const auto attack = execute_attack(control.position, guard_defs, {0, stat_tile, foe_tile, false},
+                                           control.battle, control.headquarters, control.battle_random,
+                                           control.platform_random);
+        expect(attack.status == AttackStatus::applied, "The stationary defender may attack in place");
+
+        for (bool adjacent : {true, false}) {
+            auto state = engaged;
+            if (!adjacent) state.position.tiles[foe_tile].unit.reset();
+            const auto visible = compute_theater_visibility(state.position, guard_defs, 0);
+            const auto targets = attack_targets(state.position, guard_defs, stat_tile, visible);
+            expect((std::find(targets.begin(), targets.end(), foe_tile) != targets.end()) == adjacent,
+                   "The attack set must reflect the current adjacent occupant");
+            PlatformRandom random{42u};
+            const auto plan = plan_ai_action(state.position, guard_defs, state.battle, 0, state.bounds,
+                                             random, AiPolicy::enhanced);
+            if (!plan || plan->source != stat_tile) continue;
+            if (plan->kind == AiPlanKind::attack) {
+                expect(std::find(targets.begin(), targets.end(), plan->intermediate) != targets.end(),
+                       "Chosen local attack must have a legal target");
+            }
+            if (plan->kind == AiPlanKind::move_or_wait || plan->kind == AiPlanKind::move_attack ||
+                plan->kind == AiPlanKind::move_card) {
+                expect(plan->intermediate == stat_tile, "Stationary defense cannot vacate its post");
+            }
+        }
+    }
+
+    // 4. Scenario-timed release invariant (behavior=3, pending_behavior=2, behavior_round=15):
+    //    blocked at R14 before unlock; automatically unlocked at R15 via begin_unit_turn.
+    {
+        auto [s, defend_city, stat_tile, stat_id, mob_tile, mob_id, foe_tile] = make_fixture(false, false);
+        (void)mob_tile;
+        (void)mob_id;
+        (void)foe_tile;
+
+        s.battle.round = 14;
+        const auto r14_refresh =
+            begin_unit_turn(*s.position.tiles[stat_tile].unit, guard_defs, s.position.countries.at(0), 14);
+        expect(!r14_refresh.scheduled_behavior_applied && s.position.tiles[stat_tile].unit->behavior == 3,
+               "Unit must remain behavior=3 prior to behavior_round=15");
+        expect(!unit_can_take_reserve_assignment(*s.position.tiles[stat_tile].unit, stat_tile, defend_city),
+               "Timed garrison must remain ineligible off-tile at R14");
+        const auto tr_r14 = evaluate_theater_joint_tree(s.position, guard_defs, s.battle, 0);
+        for (const auto& c : tr_r14.candidates) {
+            if (!c.feasible) continue;
+            for (const auto& d : c.directives) {
+                if (d.target != stat_tile) {
+                    expect(std::find(d.assigned_reserves.begin(), d.assigned_reserves.end(), stat_id) ==
+                               d.assigned_reserves.end(),
+                           "Timed garrison must remain excluded from off-tile reserves at R14");
+                }
+            }
+        }
+
+        s.battle.round = 15;
+        const auto r15_refresh =
+            begin_unit_turn(*s.position.tiles[stat_tile].unit, guard_defs, s.position.countries.at(0), 15);
+        expect(r15_refresh.scheduled_behavior_applied && s.position.tiles[stat_tile].unit->behavior == 2 &&
+                   s.position.tiles[stat_tile].unit->behavior_round == 0,
+               "Scenario-timed unlock must flip behavior 3 -> 2 at R15");
+        expect(unit_can_take_reserve_assignment(*s.position.tiles[stat_tile].unit, stat_tile, defend_city),
+               "Unlocked unit must immediately pass unit_can_take_reserve_assignment off-tile at R15");
+        const auto tr_r15 = evaluate_theater_joint_tree(s.position, guard_defs, s.battle, 0);
+        bool r15_admitted_unlocked = false;
+        for (const auto& c : tr_r15.candidates) {
+            if (!c.feasible) continue;
+            for (const auto& d : c.directives) {
+                if (d.sector == 1 && d.target == defend_city &&
+                    std::find(d.assigned_reserves.begin(), d.assigned_reserves.end(), stat_id) !=
+                        d.assigned_reserves.end()) {
+                    r15_admitted_unlocked = true;
+                }
+            }
+        }
+        expect(r15_admitted_unlocked,
+               "After R15 scenario-timed unlock, unit must naturally become eligible for off-tile reserve assignment");
+    }
+
+    // 5. Dark-fog purity invariant under opt-in ON: mutating hidden units strictly outside vision must not alter trace.
+    {
+        auto [s, defend_city, stat_tile, stat_id, mob_tile, mob_id, foe_tile] = make_fixture(true, false);
+        (void)defend_city;
+        (void)stat_tile;
+        (void)stat_id;
+        (void)mob_tile;
+        (void)mob_id;
+        (void)foe_tile;
+        const auto vis = compute_theater_visibility(s.position, guard_defs, 0);
+        const int dark_tile = 23 + 3 * 24;
+        expect(vis[dark_tile] == 0 && vis[22 + 3 * 24] == 0, "Dark-fog mutation tiles must lie strictly outside vision");
+
+        auto s_base = s;
+        place_unit(s_base, 1, dark_tile, 0, 120, 2);
+        const auto t1 = evaluate_theater_joint_tree(s_base.position, guard_defs, s_base.battle, 0);
+
+        auto s_mut = s;
+        place_unit(s_mut, 1, dark_tile, 0, 500, 2);
+        place_unit(s_mut, 1, 22 + 3 * 24, 1, 500, 2);
+        const auto t2 = evaluate_theater_joint_tree(s_mut.position, guard_defs, s_mut.battle, 0);
+
+        expect(t1.chosen() != nullptr && t2.chosen() != nullptr &&
+                   t1.chosen_candidate_id == t2.chosen_candidate_id &&
+                   t1.nodes_evaluated == t2.nodes_evaluated &&
+                   t1.chosen()->total_score == t2.chosen()->total_score &&
+                   t1.chosen()->directives == t2.chosen()->directives &&
+                   t1.candidates.size() == t2.candidates.size(),
+               "Stationary-garrison reserve guard must be strictly dark-fog pure");
+        for (std::size_t i = 0; i < t1.candidates.size(); ++i) {
+            expect(t1.candidates[i].feasible == t2.candidates[i].feasible &&
+                       t1.candidates[i].infeasibility_reason == t2.candidates[i].infeasibility_reason,
+                   "Candidate feasibility under stationary reserve guard must not leak dark-fog state");
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -2814,7 +3434,8 @@ int main() {
         test_ally_reachability_anchor_and_objective_contract(defs);
         test_staged_stage1_signature_diversity_trial(defs);
         test_projected_city_telemetry_contract(defs);
-        std::cout << "All 25 theater joint coordination tree tests passed.\n";
+        test_stationary_garrison_off_tile_reserve_guard(defs);
+        std::cout << "All 26 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

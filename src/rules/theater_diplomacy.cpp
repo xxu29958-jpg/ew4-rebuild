@@ -153,11 +153,12 @@ int initial_pair_trust(const CombatCountrySnapshot& ca, const CombatCountrySnaps
 }
 
 std::vector<StrategyRandom::BoundedFloorOption> doctrine_priors(const CombatSnapshot& board,
-                                                                const CombatCountrySnapshot& nation, int country_id) {
+                                                                const CombatCountrySnapshot& nation, int country_id,
+                                                                int owned_units = -1) {
     bool has_sea = false;
-    int total_units = 0;
+    int total_units = std::max(0, owned_units);
     for (int tile : nation.territory_order) {
-        if (board.tiles[tile].unit) ++total_units;
+        if (owned_units < 0 && board.tiles[tile].unit) ++total_units;
         if (board.tiles[tile].construction && board.tiles[tile].construction->type == 3) has_sea = true;
     }
     int push_w = 25;
@@ -235,6 +236,8 @@ std::map<int, CountryPowerSummary> summarize_world_powers(const CombatSnapshot& 
         if (country_is_defeated_unchecked(board, id)) continue;
         const bool full_intel =
             !board.city_industry || id == observer_country || countries_allied(board, observer_country, id);
+        const bool dedup = !full_intel && defs.ai_ablation.operator_trial.contact_once(observer_country);
+        std::set<std::uint64_t> seen;
         for (int tile : territory_and_posts(board, id)) {
             const auto& cell = board.tiles[tile];
             const bool directly_seen = full_intel || (static_cast<std::size_t>(tile) < visible.size() && visible[tile] > 0);
@@ -246,14 +249,16 @@ std::map<int, CountryPowerSummary> summarize_world_powers(const CombatSnapshot& 
                 }
             }
             if (directly_seen && cell.unit && cell.force_country() == id) {
+                if (dedup && cell.unit->identity) seen.insert(cell.unit->identity);
                 st.unit_tiles.push_back(tile);
                 st.unit_strength += cell.unit->strength;
             }
         }
         if (!full_intel && obs_it != board.countries.end()) {
             for (const auto& [cid, last] : obs_it->second.observed_contacts) {
-                (void)cid;
-                if (last.owner != id) continue;
+                // Diplomacy runs before this turn's contact refresh. A newly seen unit
+                // cannot also threaten from its previous, now invisible, tile.
+                if (last.owner != id || (dedup && seen.contains(cid))) continue;
                 if (last.last_tile < 0 || static_cast<std::size_t>(last.last_tile) >= visible.size()) continue;
                 if (visible[last.last_tile] > 0) continue;
                 if (round - last.seen_round > 4) continue;
@@ -450,6 +455,12 @@ bool apply_diplomatic_change(CombatSnapshot& board, const CombatDefinitions& def
     return true;
 }
 
+static ResourceAmounts receivable_aid(const ResourceAmounts& held, ResourceAmounts amount) {
+    amount.money = std::min(amount.money, std::max(0, 9999 - held.money));
+    amount.industry = std::min(amount.industry, std::max(0, 9999 - held.industry));
+    return amount;
+}
+
 bool grant_diplomatic_aid(CombatSnapshot& board, int donor, int recipient, ResourceAmounts amount, int round,
                           int duration_rounds, std::string reason) {
     if (donor == recipient || !board.countries.contains(donor) || !board.countries.contains(recipient)) return false;
@@ -459,8 +470,7 @@ bool grant_diplomatic_aid(CombatSnapshot& board, int donor, int recipient, Resou
 
     auto& donor_nation = board.countries.at(donor);
     auto& rec_nation = board.countries.at(recipient);
-    amount.money = std::min(amount.money, std::max(0, 9999 - rec_nation.resources.money));
-    amount.industry = std::min(amount.industry, std::max(0, 9999 - rec_nation.resources.industry));
+    amount = receivable_aid(rec_nation.resources, amount);
     if (amount.money == 0 && amount.industry == 0) return false;
 
     const ResourceAmounts res_free = national_reserve(board, donor);
@@ -577,7 +587,10 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
     for (const auto& [d, r, amt] : due_subsidies) {
         grant_diplomatic_aid(board, d, r, amt, battle.round, 0, "recurring_coalition_subsidy");
     }
-    const bool skip_new_aid = !due_subsidies.empty() || cleared_aid_for_donor;
+    // Expired records are purged globally by the first country to act. In the
+    // donor trial, this bookkeeping order must not veto a new AI decision.
+    const bool reconsider = nation.ai_controlled && defs.ai_ablation.operator_trial.reconsider_aid(country);
+    const bool skip_new_aid = !due_subsidies.empty() || (cleared_aid_for_donor && !reconsider);
 
     if (nation.morale_pressure > 0 || !rng) return;
 
@@ -604,7 +617,10 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
             mutable_nation.strategic_bias_sector >= 0 && !sector_weights.contains(mutable_nation.strategic_bias_sector);
         const bool epoch_elapsed = battle.round - mutable_nation.doctrine_committed_round >= 15;
         if ((stale_bias || epoch_elapsed) && !sector_weights.empty()) {
-            auto doc_opts = doctrine_priors(board, mutable_nation, country);
+            // Self intelligence already includes our units abroad and excludes guests.
+            const int units = defs.ai_ablation.operator_trial.own_forces(country)
+                ? static_cast<int>(self_stats.unit_tiles.size()) : -1;
+            auto doc_opts = doctrine_priors(board, mutable_nation, country, units);
             for (auto& opt : doc_opts) {
                 if (opt.id == static_cast<int>(OpeningDoctrine::defensive_depth) && self_stats.threatened_cities >= 2) {
                     opt.weight += 24;
@@ -674,6 +690,11 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
             if (rel_it->second.aid_until_round >= battle.round) continue;
             if (aid_already_settled_this_round(board, country, other_id, battle.round)) continue;
             if (recipient_aided_this_round(board, other_id, battle.round)) continue;
+            if (curr_nation.ai_controlled && defs.ai_ablation.operator_trial.aid_capacity(country)) {
+                // Do not spend a strategy draw or end diplomacy with a zero-value grant.
+                const auto room = receivable_aid(other.resources, affordable);
+                if (!room.money && !room.industry) continue;
+            }
 
             const auto& other_stats = power_stats.at(other_id);
             const bool pressured_minor =

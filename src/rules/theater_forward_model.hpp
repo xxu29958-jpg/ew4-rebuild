@@ -64,6 +64,7 @@ struct AbstractSectorState {
     int land_lead_movement = 2;
     std::uint64_t lead_enemy_unit_id = 0;
     int lead_enemy_tile = -1;
+    int lead_enemy_front = -1;
     int lead_enemy_movement = 2;
     std::vector<SectorActor> visible_enemies{};
     std::vector<SectorActor> uncommitted_reserves{};

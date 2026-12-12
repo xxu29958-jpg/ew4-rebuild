@@ -88,7 +88,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
         tel.directive_target = order ? order->target : -1;
         tel.directive_mission = order ? order->mission : FrontMission::advance;
         tel.anchor_is_assigned_reserve =
-            tel.anchor_unit_id != 0 && unit_reserved_in_directives(position.countries.at(country), tel.anchor_unit_id);
+            has_tactical_reserve_assignment(position, definitions, country, lead_request.source);
         tel.outcome = outcome;
         tel.tier = anchor_cls->tier == UnitAbstractionTier::pivotal
                        ? 2
@@ -202,7 +202,30 @@ std::optional<AiPlan> plan_oep_tactical_action(
     std::optional<OepGenome> selected_fixture_seed;
     std::optional<std::uint64_t> admitted_surge_sig;
 
+    const int reuse = definitions.ai_ablation.operator_trial.oep_reuse(country);
+    const bool propagate = reuse == 2 || reuse == 4;
+    const bool diverse_final = reuse == 3 || reuse == 4;
+    std::optional<OepEvaluationCache> scores;
+    if (reuse) scores.emplace();
+    const auto reuse_deep = [&](OepGenome& g) {
+        // In propagation modes, share feedback only between exact genotypes.
+        if (!scores || !scores->restore(evaluation_key(ctx, g, !propagate), g)) return false;
+        if (diagnostics) ++diagnostics->reused_horizons;
+        return true;
+    };
     auto eval_ply1 = [&](OepGenome& g) {
+        OepEvaluationCache::Entry* slot = nullptr;
+        OepEvaluationKey key{};
+        if (scores) {
+            if (propagate && reuse_deep(g)) return;
+            key = evaluation_key(ctx, g, true);
+            slot = &scores->shallow_slot(key);
+            if (slot->result.ply1_score != std::numeric_limits<int>::min() && slot->key == key) {
+                OepEvaluationCache::copy_scores(g, slot->result);
+                if (diagnostics) ++diagnostics->reused_ply1;
+                return;
+            }
+        }
         const auto m = simulate_ply1_genome(ctx, g, scratch_s1);
         g.ply1_score = m.score;
         g.ply2_delta = 0;
@@ -213,6 +236,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
             rank_wavefront_leaf(ctx.root_potential, g, leaf_endpoints(ctx.root_potential, scratch_s1, 1));
         g.has_ply2 = false;
         g.has_ply3 = false;
+        if (slot) *slot = {key, g};
         if (diagnostics) ++diagnostics->total_ply1_evals;
     };
 
@@ -223,6 +247,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
     // Evaluate baseline with flexible horizon too so baseline_score is on the exact same scale!
     if (!flex_disabled) {
         evaluate_flexible_horizon(ctx, pop[0], baseline_s1, true, diagnostics);
+        if (scores) scores->remember(evaluation_key(ctx, pop[0], !propagate), pop[0]);
     }
     const int baseline_total_score = pop[0].total_score;
     if (diagnostics) diagnostics->baseline_score = baseline_total_score;
@@ -302,9 +327,16 @@ std::optional<AiPlan> plan_oep_tactical_action(
         });
     };
 
+    auto deepen = [&](OepGenome& g) {
+        if (g.has_ply2 || g.has_ply3 || reuse_deep(g)) return;
+        (void)simulate_ply1_genome(ctx, g, scratch_s1);
+        if (diagnostics) ++diagnostics->ply1_replays;
+        evaluate_flexible_horizon(ctx, g, scratch_s1, true, diagnostics);
+        if (scores) scores->remember(evaluation_key(ctx, g, !propagate), g);
+    };
     auto eval_unique_elites_flex = [&](int k_limit) {
         if (flex_disabled || k_limit <= 0) return;
-        std::array<std::uint64_t, 8> evaluated_sigs{};
+        std::array<std::uint64_t, 24> evaluated_sigs{};
         int eval_cnt = 0;
         for (int i = 0; i < pop_size && eval_cnt < k_limit; ++i) {
             auto& g = pop[static_cast<std::size_t>(i)];
@@ -314,9 +346,12 @@ std::optional<AiPlan> plan_oep_tactical_action(
             }
             if (dup) continue;
             evaluated_sigs[static_cast<std::size_t>(eval_cnt++)] = g.signature;
-            if (!g.has_ply2 && !g.has_ply3) {
-                (void)simulate_ply1_genome(ctx, g, scratch_s1);
-                evaluate_flexible_horizon(ctx, g, scratch_s1, true, diagnostics);
+            deepen(g);
+        }
+        if (propagate) {
+            for (int i = 0; i < pop_size; ++i) {
+                auto& g = pop[static_cast<std::size_t>(i)];
+                if (!g.has_ply2 && !g.has_ply3) reuse_deep(g);
             }
         }
     };
@@ -436,6 +471,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
             }
         }
 
+        const int ordinary_finalists = fin_count;
         // For small/tactical clusters (<= 3 units), also guarantee preservation/hold/siege-hold get a
         // Ply-2 + Ply-3 check so myopic Ply-1 traps can never prune out safe defensive holds!
         if (n_units <= 3) {
@@ -479,15 +515,19 @@ std::optional<AiPlan> plan_oep_tactical_action(
             }
         }
 
+        if (diverse_final) {
+            // Preserve all original admissions (including relief and small-group
+            // safeguards) before filling redundant ordinary slots. Equal actions
+            // have equal deep scores, so keep the original lowest-signature tie.
+            fin_count = refill_oep_finalists(ctx, finalists, fin_count, ordinary_finalists,
+                                             std::span<const OepGenome>(pop.data(), pop_size));
+        }
         for (int i = 0; i < fin_count; ++i) {
             auto& fg = finalists[static_cast<std::size_t>(i)];
             if (fg.ply1_score == std::numeric_limits<int>::min()) {
                 eval_ply1(fg);
             }
-            if (!fg.has_ply2 && !fg.has_ply3) {
-                (void)simulate_ply1_genome(ctx, fg, scratch_s1);
-                evaluate_flexible_horizon(ctx, fg, scratch_s1, true, diagnostics);
-            }
+            deepen(fg);
         }
         std::sort(finalists.begin(), finalists.begin() + fin_count, [](const OepGenome& a, const OepGenome& b) {
             if (a.rank_key != b.rank_key) return a.rank_key > b.rank_key;

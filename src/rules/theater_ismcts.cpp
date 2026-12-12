@@ -514,6 +514,26 @@ DirectiveSignature make_directive_signature(const JointCandidate &c) {
     return sig;
 }
 
+constexpr int screen_close_gap = 25;
+
+// Only the optional close-score seat can move. Keep the mandatory prefix
+// fixed and measure every challenger against its last score. This prevents a
+// losing extra root from moving the cutoff or displacing a second allocation.
+int close_screen_seat(const std::vector<JointCandidate> &candidates, const std::vector<int> &ranked,
+                      const std::vector<int> &scores, std::size_t prefix) {
+    std::map<DirectiveSignature, int> counts;
+    for (std::size_t j = 0; j < prefix; ++j)
+        ++counts[make_directive_signature(candidates[static_cast<std::size_t>(ranked[j])])];
+    const int cutoff = scores[static_cast<std::size_t>(ranked[prefix - 1])];
+    for (std::size_t j = prefix; j < ranked.size(); ++j) {
+        const auto i = static_cast<std::size_t>(ranked[j]);
+        if (static_cast<std::int64_t>(cutoff) - scores[i] > screen_close_gap) break;
+        const auto it = counts.find(make_directive_signature(candidates[i]));
+        if (it == counts.end() || it->second < 2) return ranked[j];
+    }
+    return ranked[prefix];
+}
+
 CanonicalCandidateKey make_canonical_key(const JointCandidate &c) {
     std::vector<DirectiveKey> dkeys;
     dkeys.reserve(c.directives.size());
@@ -614,8 +634,20 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
     auto &candidates = trace.candidates;
     const auto &nation = board.countries.at(country);
     const AbstractTheaterWorld observed = build_observed_world(initial, sectors);
-    const int budget = std::min(2048, config.max_node_budget);
+    const int limit = std::min(2048, config.max_node_budget);
     const int N = static_cast<int>(feasible_legal.size());
+    const bool use_sig_div =
+        config.staged_signature_diversity || defs.ai_ablation.operator_trial.staged_sig_div(country);
+    const int mode = use_sig_div ? 0 : defs.ai_ablation.operator_trial.screen_mode(country);
+    // Reserve space for canonical roots, normal widening and one extra probe.
+    // Unused slots are not evaluated or billed. Oversized pools use their actual width.
+    int width = N;
+    if (mode) {
+        const int widening = limit >= 64 ? static_cast<int>(std::sqrt(limit) / 2) : 0;
+        const int capacity = std::clamp(config.max_candidates, 1, limit) + widening + 1;
+        width = std::max(N, std::min((limit - trace.nodes_evaluated) / 4, capacity));
+    }
+    const int budget = limit - (width - N);
 
     // Canonical order-invariant keys so candidate ordering never alters screening, halving, belief draws, or adjudication.
     std::vector<CanonicalCandidateKey> canon_keys(candidates.size());
@@ -742,12 +774,14 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
     });
 
     // Sequential Halving #1: eliminate clearly inferior roots, keeping close contenders symmetrically.
-    int k1 = (budget >= N * 20)
+    const int ranked_width = mode ? width : static_cast<int>(s1_pool.size());
+    int k1 = (width <= limit / 20)
                  ? static_cast<int>(s1_pool.size())
-                 : std::min(static_cast<int>(s1_pool.size()), std::clamp((static_cast<int>(s1_pool.size()) + 1) / 2, 3, 5));
+                 : std::min(static_cast<int>(s1_pool.size()), std::clamp((ranked_width + 1) / 2, 3, 5));
+    const int mandatory = k1;
     if (k1 < static_cast<int>(s1_pool.size()) && k1 < 6 &&
-        (s1_scores[static_cast<std::size_t>(s1_pool[static_cast<std::size_t>(k1 - 1)])] -
-         s1_scores[static_cast<std::size_t>(s1_pool[static_cast<std::size_t>(k1)])]) <= 25 &&
+        (static_cast<std::int64_t>(s1_scores[static_cast<std::size_t>(s1_pool[static_cast<std::size_t>(k1 - 1)])]) -
+         s1_scores[static_cast<std::size_t>(s1_pool[static_cast<std::size_t>(k1)])]) <= screen_close_gap &&
         (budget - trace.nodes_evaluated) >= (k1 + 1) * 11) {
         ++k1;
     }
@@ -755,8 +789,6 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
     if (rem_after_s1 < k1 * 6) {
         k1 = std::min(k1, rem_after_s1 / 6);
     }
-    const bool use_sig_div =
-        config.staged_signature_diversity || defs.ai_ablation.operator_trial.staged_sig_div(country);
     std::vector<int> s2_pool;
     if (k1 >= 2) {
         if (use_sig_div && k1 < static_cast<int>(s1_pool.size())) {
@@ -779,6 +811,8 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
             }
         } else {
             s2_pool.assign(s1_pool.begin(), s1_pool.begin() + k1);
+            if (mode == 2 && k1 > mandatory)
+                s2_pool.back() = close_screen_seat(candidates, s1_pool, s1_scores, static_cast<std::size_t>(mandatory));
         }
         std::sort(s2_pool.begin(), s2_pool.end(), [&](int a, int b) {
             return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];
@@ -1090,7 +1124,7 @@ void run_staged_halving_search(const CombatSnapshot &board, const CombatDefiniti
         trace.adjudication_panel_draws = stage2_draws;
         trace.adjudication_panel_horizon = 3;
         trace.adjudication_panel_reply_cap = full_rc;
-        adj_pool = finalists.empty() ? s2_pool : finalists;
+        adj_pool = (mode || finalists.empty()) ? s2_pool : finalists;
     } else {
         trace.adjudication_mode = "staged_comparable_screen_fallback";
         trace.adjudication_panel_draws = 1;
@@ -1191,6 +1225,12 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
                             const std::map<std::uint64_t, ReserveUnit> &by_id, ReachabilityCache &routes,
                             const JointSearchConfig &config, size_t canonical_count, JointDecisionTrace &trace,
                             std::shared_ptr<const std::vector<int>> land_components) {
+    if (trace.nodes_evaluated >= std::min(2048, config.max_node_budget)) {
+        trace.chosen_candidate_id = -1;
+        trace.fell_back_to_local = true;
+        trace.fallback_reason = "node_budget_exhausted";
+        return;
+    }
     auto &candidates = trace.candidates;
     const auto &nation = board.countries.at(country);
     const auto initial = build_initial_world(board, defs, country, sectors, std::move(land_components));
