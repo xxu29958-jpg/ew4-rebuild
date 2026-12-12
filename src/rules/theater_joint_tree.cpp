@@ -960,11 +960,19 @@ static void commit_decision(CombatSnapshot& board, const CombatDefinitions& defs
                     const auto& cell = board.tiles[id];
                     if (!cell.unit) continue;
                     if (protect_human && resolve_unit_sector(board, id, *cell.unit) == board.player_sector) continue;
-                    const auto cat = defs.armies.at(cell.unit->definition_index).category;
-                    const bool can_occupy =
-                        cat != ArmyCategory::fort &&
-                        (sea_tgt ? (cat == ArmyCategory::navy || cell.unit->transported)
-                                 : (cat != ArmyCategory::navy && !cell.unit->transported && cell.terrain_id != 1));
+                    // A transport upgrade does not embark a formation. Progress
+                    // towards a land target still excludes units currently at sea.
+                    bool can_occupy;
+                    if (CandidateDecision::active(country)) {
+                        can_occupy = (sea_tgt || cell.terrain_id != 1) &&
+                                     unit_can_execute_directive(board, defs, *cell.unit, order.target);
+                    } else {
+                        const auto cat = defs.armies.at(cell.unit->definition_index).category;
+                        can_occupy = cat != ArmyCategory::fort &&
+                                     (sea_tgt ? (cat == ArmyCategory::navy || cell.unit->transported)
+                                              : (cat != ArmyCategory::navy && !cell.unit->transported &&
+                                                 cell.terrain_id != 1));
+                    }
                     if (can_occupy) nearest = std::min(nearest, board.grid.distance(id, order.target));
                 }
                 order.approach = nearest;

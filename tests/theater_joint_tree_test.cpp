@@ -125,6 +125,101 @@ void place_city(runtime::GameState& s, int country, int tile, int level, int cap
     if (std::find(order.begin(), order.end(), tile) == order.end()) order.push_back(tile);
 }
 
+void test_transport_capable_land_formations(const CombatDefinitions& defs) {
+    const CandidateDecision scope(0, true);
+    // The same directive, first with a plain infantryman, then with transport
+    // unlocked. A nearer formation at sea and a player unit must not count.
+    auto s = make_multi_theater_state(false);
+    auto& b = s.position;
+    place_city(s, 0, 33, 2);
+    place_city(s, 1, 38, 2);
+    place_unit(s, 0, 35, 0, 160, 1);
+    place_unit(s, 0, 36, 0, 160, 1);
+    b.tiles[36].terrain_id = 1;
+    b.tiles[36].unit->transported = true;
+    place_unit(s, 0, 37, 0, 160, 0);
+    auto& prior = b.countries.at(0).front;
+    prior.mission = FrontMission::advance;
+    prior.target = 38;
+    prior.sector = 1;
+    prior.approach = 4;
+    prior.stalled = 2;
+    prior.reviewed_round = 1;
+    s.battle.round = 2;
+    JointCandidate intent;
+    intent.directives.push_back(TheaterDirective{1, FrontMission::advance, 38, 60, {}, 1, 2, {}});
+    const auto commit = [&](bool transport, bool hold_distance = false) {
+        auto copy = s;
+        copy.position.tiles[35].unit->transported = transport;
+        if (hold_distance) copy.position.countries.at(0).front.approach = b.grid.distance(35, 38);
+        commit_theater_joint_candidate(copy.position, defs, copy.battle, 0, {}, &intent);
+        const auto& order = copy.position.countries.at(0).front;
+        expect(order.reviewed_round == 2 && order.target == 38, "Fixed advance was not committed");
+        return order;
+    };
+    const auto plain = commit(false);
+    const auto equipped = commit(true);
+    expect(plain.approach == b.grid.distance(35, 38) && plain.stalled == 0,
+           "Approach counted a player formation or a unit still at sea");
+
+    auto advisor = make_multi_theater_state(false);
+    place_city(advisor, 0, 24, 2);
+    place_city(advisor, 1, 29, 2);
+    place_unit(advisor, 0, 26, 0, 160, 0);
+    const auto advise = [&] { return plan_player_sector_front(advisor.position, defs, advisor.battle, 0); };
+    const auto foot = advise();
+    advisor.position.tiles[26].unit->transported = true;
+    const auto land = advise();
+    advisor.position.tiles[26].terrain_id = 1;
+    const auto sea = advise();
+    expect(foot.target == 29 && foot.mission == FrontMission::advance && sea.target != 29,
+           "Inland advisor control confused land and sea");
+
+    // Single land corridor with a visible cut. A stronger isolated unit at
+    // sea must not displace the land formation during the strongest-unit scan.
+    auto cut = make_multi_theater_state();
+    auto& board = cut.position;
+    for (auto& tile : board.tiles) tile.active = false;
+    for (int tile : {33, 34, 35, 36, 37, 38}) board.tiles[tile].active = true;
+    place_city(cut, 0, 33, 2);
+    board.tiles[35].country = 1;
+    board.countries.at(1).territory_order.push_back(35);
+    place_unit(cut, 0, 37, 0, 130, 1);
+    place_unit(cut, 0, 38, 0, 180, 1);
+    board.tiles[38].terrain_id = 1;
+    board.tiles[38].unit->transported = true;
+    settle_theater_support(board, defs, 0);
+    expect(board.tiles[37].unit->turns_isolated && board.tiles[38].unit->turns_isolated,
+           "Supply fixture did not isolate both formations");
+    const auto detects_cut = [&] {
+        const auto trace = evaluate_theater_joint_tree(board, defs, cut.battle, 0);
+        return std::any_of(trace.summaries.begin(), trace.summaries.end(), [](const auto& sec) {
+            return sec.sector == 1 && sec.suggested_mission == FrontMission::restore_supply && sec.target_tile == 35;
+        });
+    };
+    expect(detects_cut(), "Plain land unit did not expose the supply cut");
+    board.tiles[37].unit->transported = true;
+    const bool equipped_cut = detects_cut();
+    board.tiles[35].country.reset();
+    board.countries.at(1).territory_order.clear();
+    settle_theater_support(board, defs, 0);
+    expect(board.tiles[37].unit->supply_cost == 4 && !board.tiles[37].unit->turns_isolated && !detects_cut(),
+           "Opening the corridor did not retire the land supply objective");
+
+    if (CandidateDecision::built) {
+        expect(equipped.approach == plain.approach && equipped.stalled == 0,
+               "Transport on land erased real advance progress");
+        expect(commit(true, true).stalled == prior.stalled + 1,
+               "Unchanged distance must still advance the stall counter");
+        expect(land.target == foot.target && land.approach == foot.approach && land.mission == foot.mission,
+               "Transport on land hid an inland objective from the advisor");
+        expect(equipped_cut, "Transport on land hid a visible supply cut");
+    } else {
+        expect(equipped.approach == b.grid.tile_count() && land.target != foot.target && !equipped_cut,
+               "The disabled reference build changed its treatment of transport");
+    }
+}
+
 void test_reserve_probe_budget(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto state = make_multi_theater_state();
@@ -4280,6 +4375,7 @@ void test_repair_funding_request(const CombatDefinitions& defs) {
 int main() {
     try {
         const auto defs = make_defs();
+        test_transport_capable_land_formations(defs);
         test_reserve_probe_budget(defs);
         test_multi_reserve_cross_theater_allocation(defs);
         test_single_reserve_contention_scenario(defs);
@@ -4309,7 +4405,7 @@ int main() {
         test_stationary_garrison_off_tile_reserve_guard(defs);
         test_stale_objective_ownership_guard(defs);
         test_repair_funding_request(defs);
-        std::cout << "All 28 theater joint coordination tree tests passed.\n";
+        std::cout << "Theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

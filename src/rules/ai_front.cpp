@@ -11,7 +11,6 @@
 #include "rules/theater_joint_tree.hpp"
 #include <algorithm>
 #include <limits>
-#include <queue>
 #include <tuple>
 
 namespace ew4::rules {
@@ -364,31 +363,7 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
     const auto& nation = board.countries.at(country);
     const FrontOrder& prior = nation.front;
 
-    // Connected dry-land components prevent un-embarked home-theater armies (e.g. France Sector 6)
-    // from locking onto unreachable cross-sea objectives (e.g. London across the Channel).
-    std::vector<int> land_comp(board.tiles.size(), -1);
-    {
-        int next_comp = 0;
-        std::queue<int> bfs;
-        for (int start = 0; start < board.grid.tile_count(); ++start) {
-            const auto& st_cell = board.tiles[start];
-            if (!st_cell.active || st_cell.terrain_id == 1 || land_comp[start] >= 0) continue;
-            land_comp[start] = next_comp;
-            bfs.push(start);
-            while (!bfs.empty()) {
-                const int cur = bfs.front();
-                bfs.pop();
-                for (int nb : board.grid.neighbors(cur)) {
-                    if (nb < 0 || !board.tiles[nb].active || board.tiles[nb].terrain_id == 1 || land_comp[nb] >= 0) {
-                        continue;
-                    }
-                    land_comp[nb] = next_comp;
-                    bfs.push(nb);
-                }
-            }
-            ++next_comp;
-        }
-    }
+    const auto land_comp = compute_dry_land_components(board);
 
     struct OwnUnitInfo {
         int tile = -1;
@@ -585,15 +560,19 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
         }
     }
 
-    // Check whether any hostile site/unit exists on the same dry-land landmass as un-embarked units in player_sector.
-    // Island powers (e.g. Britain on Great Britain, Haiti on Hispaniola, Japan) must project across sea straits
-    // toward coastal objectives even before regiments step into the water (`ou.transported`).
+    // Transport is an ability acquired on land. Only the current terrain
+    // determines whether a regiment is already at sea.
+    const bool enabled = CandidateDecision::active(country);
+    const auto on_same_land = [&](const OwnUnitInfo& unit, int target) {
+        return !unit.on_sea && unit.cat != ArmyCategory::navy && (enabled || !unit.transported) &&
+               unit.comp >= 0 && unit.comp == land_comp[target];
+    };
     bool has_same_land_hostile = false;
     for (int ot : objective_tiles) {
         const auto& cell = board.tiles[ot];
         if (cell.terrain_id == 1) continue;
         for (const auto& ou : own_units) {
-            if (!ou.on_sea && !ou.transported && ou.cat != ArmyCategory::navy && ou.comp == land_comp[ot]) {
+            if (on_same_land(ou, ot)) {
                 has_same_land_hostile = true;
                 break;
             }
@@ -622,7 +601,7 @@ FrontOrder plan_player_sector_front(const CombatSnapshot& board, const CombatDef
                     if (d <= 6) ++local_own_6;
                 }
             } else {
-                if (!ou.on_sea && !ou.transported && ou.cat != ArmyCategory::navy && ou.comp == land_comp[ot]) {
+                if (on_same_land(ou, ot)) {
                     nearest_same_land = std::min(nearest_same_land, d);
                     if (d <= 6) ++local_own_6;
                 } else if (coastal_tgt && (ou.transported || (!has_same_land_hostile && ou.cat != ArmyCategory::navy))) {

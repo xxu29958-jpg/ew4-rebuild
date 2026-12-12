@@ -329,7 +329,11 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             int iso_tile = -1;
             int iso_strength = 0;
             for (const auto& ou : sec_own_units[static_cast<std::size_t>(s)]) {
-                if (ou.category == ArmyCategory::navy || ou.category == ArmyCategory::fort || ou.transported) continue;
+                if (ou.category == ArmyCategory::navy || ou.category == ArmyCategory::fort) continue;
+                // Filter before comparing strength so an embarked regiment
+                // cannot displace the land formation whose route is cut.
+                if (CandidateDecision::active(country) ? board.tiles[ou.tile].terrain_id == 1 : ou.transported)
+                    continue;
                 if (ou.isolated && ou.strength > iso_strength) {
                     iso_strength = ou.strength;
                     iso_tile = ou.tile;
@@ -338,7 +342,7 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
             if (iso_tile < 0 || board.tiles[static_cast<std::size_t>(iso_tile)].terrain_id == 1) continue;
 
             // Collect working own (cost 0) and allied (cost 1) supply hubs within land_limit (8) hexes of `iso_tile`.
-            constexpr int kLandSupplyLimit = 8;
+            constexpr int kLandSupplyLimit = theater_land_supply_limit;
             std::vector<std::pair<int, int>> candidate_hubs; // (tile, init_cost)
             for (const auto& city : own_cities) {
                 const auto& ccell = board.tiles[static_cast<std::size_t>(city.tile)];
