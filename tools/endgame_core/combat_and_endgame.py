@@ -130,6 +130,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         unit_cnt: Dict[int, int] = {}
         unit_str: Dict[int, int] = {}
         has_supply_state = False
+        has_equipment = False
         for ti in range(n_tiles):
             if b[o] > 1:
                 return None
@@ -190,7 +191,12 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
                                 return None
                             o += 8 + tsl
                 unit_flag = u_from("<i", b, o + 39)[0] == 1
-                o += 57 + (2 if ver >= 10 else 0) + (4 if ver >= 12 else 0) + (4 if ver >= 18 else 0)
+                o += 57 + (2 if ver >= 10 else 0)
+                if ver >= 12:
+                    has_equipment |= u_from("<i", b, o)[0] != 0
+                    o += 4
+                if ver >= 18:
+                    o += 4  # command sector
                 if ver >= 19:
                     isolated, supply_cost, replacements = u_from("<iii", b, o)
                     o += 12
@@ -334,7 +340,9 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
                 return None
             city_ind = bool(b[o])
             o += 1
-            if has_supply_state and not city_ind:
+            # The mode follows the tiles. Equipment is legal only outside
+            # city industry, while theater supply requires city industry.
+            if (has_supply_state and not city_ind) or (has_equipment and city_ind):
                 return None
         ndev = nmer = nhon = None
         if ver >= 21:

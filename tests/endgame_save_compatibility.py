@@ -65,6 +65,9 @@ def check(root):
         "non-boolean provenance": envelope(high[:flag] + b"\2" + high[flag + 1:]),
         "unexpected provenance": envelope(low[:flag] + b"\1" + low[flag:]),
         "isolated": envelope(high[:cost - 4] + struct.pack("<i", 1) + high[cost:]),
+        # Equipment precedes the command sector and isolated-turn count.
+        "equipped in city industry": envelope(high[:cost - 12] + struct.pack("<i", 1) + high[cost - 8:]),
+        "equipped in city industry v28": envelope(low[:cost - 12] + struct.pack("<i", 1) + low[cost - 8:], 28),
         "over limit": envelope(high[:cost] + struct.pack("<i", 17) + high[cost + 4:]),
         "negative": envelope(low[:cost] + struct.pack("<i", -2) + low[cost + 4:]),
         "truncated": envelope(high[:flag]),
