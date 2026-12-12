@@ -67,4 +67,27 @@ for w in windows:
 late = [r for r in read("late") if r["round"] == "121" and r["sectors"]]
 assert len(late) == 4 and sum(len(r["sectors"].split(",")) for r in late) == 5
 assert all(int(r["occupant"]) >= 0 and r["hostile_unit"] == r["adj_open"] == r["adj_hostile"] == "0" for r in late)
-print("OK: admission, plans, settlements, recruits, country totals, pair totals and late orders")
+routes = read("routes76")
+for step, count in (("123668", 6), ("123669", 0), ("123813", 0)):
+    paths = [r for r in routes if r["after_step"] == step and r["goal"] in ("6576", "6578")
+             and r["horizon"] == "12"]
+    assert len(paths) == 6
+    found = [r for r in paths if r["turns"] != "99"]
+    assert len(found) == count and all("5497" in r["path"].split(",") for r in found)
+directions = defaultdict(list)
+for d in read("directives76"):
+    directions[d["candidate"]].append(d)
+assert len(directions) == 12 and sum(int(x[0]["nodes"]) for x in directions.values()) == 77
+assert len({tuple(sorted((d["sector"], d["mission"], d["target"]) for d in x))
+            for x in directions.values()}) == 6
+assert len(read("ranks76")) == 49
+moves = {r["to"]: r for r in read("decision76")}
+assert [int(moves[t]["eta12"]) for t in ("5728", "5943", "5513")] == [4, 5, 3]
+for move in ("5513", "5943"):
+    handover = [r for r in read("handover76") if r["first_move"] == move and r["round"] == "77"
+                and r["lead_unit_id"] == "1099" and r["lead_reserve_bound"] == "1"]
+    assert len(handover) == 1 and handover[0]["legal_action_count"] == "1"
+    austria = [r for r in read("sides76") if r["first_move"] == move and r["country"] == "aus"
+               and r["snapshot"] in ("78", "79")]
+    assert len(austria) == 2 and all(r["prior_round_attacks"] == r["prior_round_received"] == "0" for r in austria)
+print("OK: admission, plans, settlements, recruits, country totals, pairs, routes and handovers")
