@@ -1,5 +1,14 @@
 # 当前状态
 
+## 2026-12-13 · 1805 启用验收版 f07076c，等待连续运行与体验验收
+
+依据 [D025](DECISIONS.md#d025--2026-12-12-启用验收版与搜索边界)，研究分支 `exp/system-coordination` 的验收构建在增强席启用 G/U（`11`）。历史 `00` 用于复现、回归与消融。96 节点用于同预算比较，保留评分与合法性约束。整套 AI 尚未并入主线。
+
+- **试玩**　Windows 开启 TheaterDesk 的奥地利挑战，可从 6797 主动出击或留守。Android 首次进挑战，经暂停、关卡、主菜单进入 1805 全球征服。见[产物指纹、启用记录、双端冷启与性能](../evidence/ai-coordination-20261212/final29.md)。模拟器后期快进仍有长帧，普通手机与 Owner 体验待验。
+- **正确性**　[搜索核与决策上下文](../evidence/ai-coordination-20261212/search.md)和[存档独立判定](../evidence/ai-coordination-20261212/natural.md)分开核查。V29 登陆后补给来源与城市工业装备约束已分别通过 [#81](https://github.com/xxu29958-jpg/ew4-rebuild/pull/81)、[#82](https://github.com/xxu29958-jpg/ew4-rebuild/pull/82) 合入远端主线。
+- **对局**　[同一世界第 40 与 120 轮](../evidence/ai-coordination-20261212/pairs27.md)有英法相互施压、法军重建和多国停滞的记录。末档仍有 27 国存续，不能据丢城或交战次数推断调度优劣和最终胜者。
+- **长测**　北京时间 12 月 13 日 06:32:25 已启动唯一一次自然运行，预计 14 日 06:32:25 到期。无需另开。交付目录双击“查看长测进度.cmd”，或给[只读脚本](../evidence/ai-coordination-20261212/show-run.ps1)传入 `-Receipt` 和本机 `running.json` 路径。最终检查本轮 `report/summary.json` 中的 `final_run_verified`、停止原因、时长和未完成尾局。时长与记录通过后仍需单独评价玩法。
+
 ## 2026-11-30 Wave 64 / V3.5 G×U 阶段工程收口完成（D024）
 
 依据 Owner 确立的阶段交付策略（[D024](DECISIONS.md#d024)），本阶段已达到全部 6 项强制工程交付门槛并完成收口，全部提交严格留在本地 `main`（`02dcb96` → `035c3dd` → `2dac384`，未执行 `git push`）。默认掩码维持 `00`，未为 96 局 U 选中率修改联合树、放宽门槛或强迫 U 入 OEP，保留独立消融开关与 96 局实证记录。
