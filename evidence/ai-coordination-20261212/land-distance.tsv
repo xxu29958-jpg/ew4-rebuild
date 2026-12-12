@@ -1,0 +1,5 @@
+build	round	seat	target	saved_distance	saved_stall	nearest_legacy	nearest_dry	unit	unit_tile	transport	terrain	same_target	committed_distance	committed_stall
+2a3db7a	106	2	8520	7	3	7	4	1246	8091	1	9	1	7	4
+2a3db7a	121	2	8520	7	6	7	2	1246	8089	1	9	1	7	7
+c7a19cd	106	2	8520	7	3	7	4	1246	8091	1	9	1	4	0
+c7a19cd	121	2	8520	7	6	7	2	1246	8089	1	9	1	2	0

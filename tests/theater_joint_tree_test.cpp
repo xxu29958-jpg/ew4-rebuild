@@ -650,6 +650,41 @@ void test_v33_tertiary_initiative_and_coastal_expedition_binding(const CombatDef
     defs.terrain_penalties[1] = {0, 0, 0};
     defs.terrain_movement[1] = 2;
 
+    // A nearby regiment with transport can approach a coastal objective on
+    // foot. The same hex distance across a strait still needs a crossing.
+    if (CandidateDecision::built) {
+        const CandidateDecision enabled(0, true);
+        auto coast = make_multi_theater_state();
+        place_city(coast, 0, 33, 2);
+        place_city(coast, 1, 38, 2);
+        const auto infantry = place_unit(coast, 0, 35, 0, 160, 1);
+        coast.position.tiles[35].unit->transported = true;
+        coast.position.tiles[37].terrain_id = 1;
+        const auto escort = place_unit(coast, 0, 37, 2, 200, 1);
+        JointCandidate fixed;
+        fixed.directives.push_back(TheaterDirective{1, FrontMission::advance, 38, 60, {}});
+        const auto bind = [&](bool strait, bool continuing) {
+            auto copy = coast;
+            if (strait)
+                for (int row = 0; row < 4; ++row) copy.position.tiles[24 * row + 13].terrain_id = 1;
+            auto& lead = copy.position.countries.at(0).front;
+            if (continuing) {
+                lead.target = 38;
+                lead.mission = FrontMission::advance;
+                lead.expedition_ship = escort;
+                lead.expedition_transport = infantry;
+            }
+            commit_theater_joint_candidate(copy.position, defs, copy.battle, 0, {}, &fixed);
+            expect(lead.target == 38 && lead.approach == 3, "Coast fixture lost the committed advance");
+            return lead;
+        };
+        const auto local = bind(false, false);
+        expect(!local.expedition_ship && !local.expedition_transport, "Nearby land approach tied up the fleet");
+        for (const auto& crossing : {bind(true, false), bind(false, true)})
+            expect(crossing.expedition_ship == escort && crossing.expedition_transport == infantry,
+                   "Lost an overseas or continuing expedition");
+    }
+
     // 1. Multi-theater (3 active AI sectors: 0, 1, 2) local offensive initiative on separated tertiary sector
     auto tri = make_multi_theater_state(true);
     // Separate sector 2 across a sea channel (cols 16..18) so primary/secondary cannot strip sector 2's land corps!

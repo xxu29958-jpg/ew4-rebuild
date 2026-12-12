@@ -1,0 +1,5 @@
+arm	ship	transport	anchor	sector	target	friendly	enemy	chosen	baseline	ply1	ply2_delta	total
+0	0	0	1737	7	10248	4	11	1809	-120	41	-55	33
+1	1782	0	1737	7	10248	3	11	1737	-63	34	-34	43
+2	0	350	1737	7	10248	4	11	1809	-120	41	-55	33
+3	1782	350	1737	7	10248	3	11	1737	-63	34	-34	43

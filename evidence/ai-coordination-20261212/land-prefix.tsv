@@ -1,0 +1,8 @@
+file	before	after	matching_prefix	old_step	new_step	first_fields	recaptured_rows
+commands.tsv	6685	6666	1405	6063	6063	source,tactical_class,context_flags	1772
+rng.tsv	16	16	4	7412	7389	step,battle	5
+probe/actions.tsv	5981	5991	1239	6063	6063	actor_unit_id,from_tile,attacker_hp_before	1577
+probe/settlements.tsv	5981	5991	1239	6063	6063	actor_hp_after	1577
+probe/opportunities.tsv	21079	20934	1386	1854	1854	order_source,committed_round	5582
+probe/operators.tsv	43058	42712	9429	6066	6066	value	11364
+probe/reviews.tsv	1143	1131	259	6125	6121	step,candidate,info_set_hash	300
