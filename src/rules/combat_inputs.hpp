@@ -118,6 +118,8 @@ struct OperatorTrial {
     int coord_handoff_psec_defend_hold_mode = 0; // 0 = off (default), 1 = unsettled/vacant hold, 2 = occupied mobile-commandable defender hold only
     bool coord_handoff_reserve_eligibility = false; // opt-in: align reserve eligibility/feasibility/dispatch via unit_can_execute_directive (default off)
     bool coord_handoff_ally_reachability = false; // opt-in: require operational reachability to subfront anchor or objective for allied support (default off)
+    bool check_followup_attack = false;
+    bool followup_check(int country) const noexcept { return country == seat && check_followup_attack; }
     unsigned effective(int country) const noexcept { return country == seat ? mask : 0; }
     bool wavefront(int country) const noexcept { return (effective(country) & 2U) != 0; }
     bool surge(int country) const noexcept { return (effective(country) & 1U) != 0; }

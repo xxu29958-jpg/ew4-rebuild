@@ -1,6 +1,8 @@
 #include "rules/decision_observer.hpp"
 #include "rules/ai_surge_execution.hpp"
 #include "rules/ai_execution.hpp"
+#include "rules/attack_targets.hpp"
+#include "rules/theater_belief.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_front.hpp"
@@ -29,6 +31,32 @@ std::uint64_t identity_at(const CombatSnapshot &position, int id) {
     if (unit->identity == 0)
         throw std::invalid_argument("AI continuation requires an assigned unit identity");
     return unit->identity;
+}
+
+// Both transactional and fast ticks must inspect the same settled board before
+// submitting a continuation. Movement can change morale after the attack cache was set.
+bool continue_order(const CombatSnapshot& position, const CombatDefinitions& definitions, int country,
+                    bool enhanced, std::optional<AiFollowup>& pending) {
+    const auto& follow = *pending;
+    if (follow.kind == AiCommandKind::card) {
+        if (!enhanced || can_play_card(position, definitions, country, follow.card, follow.target)) return true;
+    } else if (enhanced && definitions.ai_ablation.operator_trial.followup_check(country)) {
+        const auto visible = position.city_industry ? compute_theater_visibility(position, definitions, country)
+                                                    : std::vector<std::uint8_t>{};
+        if (follow.expected_unit && is_tile_directly_visible(position, visible, follow.source) &&
+            is_tile_directly_visible(position, visible, follow.target) &&
+            commands_unit(position, country, follow.source) &&
+            identity_at(position, follow.source) == follow.expected_unit) {
+            const auto targets = attack_targets(position, definitions, follow.source, visible);
+            if (std::find(targets.begin(), targets.end(), follow.target) != targets.end()) return true;
+        }
+    } else if (unit_at(position, follow.target)) {
+        // Classic instant move-attacks retain a null remembered pointer when replanning.
+        if (!follow.expected_unit) return false;
+        if (identity_at(position, follow.source) == follow.expected_unit) return true;
+    }
+    pending.reset();
+    return false;
 }
 
 AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
@@ -178,24 +206,8 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
 
     if (execution.followup) {
         const auto follow = *execution.followup;
-        bool execute_follow = follow.kind == AiCommandKind::card;
-        if (execute_follow && uses_enhanced_ai(policy, battle.game_mode) &&
-            !can_play_card(position, definitions, cursor.current_country, follow.card, follow.target)) {
-            execution.followup.reset();
-            execute_follow = false;
-        } else if (!execute_follow) {
-            if (!unit_at(position, follow.target))
-                execution.followup.reset();
-            else if (follow.expected_unit != 0) {
-                if (identity_at(position, follow.source) == follow.expected_unit)
-                    execute_follow = true;
-                else
-                    execution.followup.reset();
-            }
-            // A live target and null remembered pointer replans without clearing
-            // the pending record. Instant move-attack exhibits this behavior.
-        }
-        if (execute_follow) {
+        if (continue_order(position, definitions, cursor.current_country, uses_enhanced_ai(policy, battle.game_mode),
+                           execution.followup)) {
             submit({follow.kind, cursor.current_country, follow.card, follow.source, follow.target, 0, instant});
             execution.followup.reset();
             return result;
@@ -345,22 +357,8 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
             };
             if (next_execution.followup) {
                 const auto follow = *next_execution.followup;
-                bool execute_follow = follow.kind == AiCommandKind::card;
-                if (execute_follow && uses_enhanced_ai(policy, battle.game_mode) &&
-                    !can_play_card(position, definitions, cursor.current_country, follow.card, follow.target)) {
-                    next_execution.followup.reset();
-                    execute_follow = false;
-                } else if (!execute_follow) {
-                    if (!unit_at(position, follow.target))
-                        next_execution.followup.reset();
-                    else if (follow.expected_unit != 0) {
-                        if (identity_at(position, follow.source) == follow.expected_unit)
-                            execute_follow = true;
-                        else
-                            next_execution.followup.reset();
-                    }
-                }
-                if (execute_follow) {
+                if (continue_order(position, definitions, cursor.current_country,
+                                   uses_enhanced_ai(policy, battle.game_mode), next_execution.followup)) {
                     const auto cmd = finalize_command(
                         {follow.kind, cursor.current_country, follow.card, follow.source, follow.target, 0, false});
                     position.countries.at(cmd.country).last_command_instant = false;

@@ -266,6 +266,51 @@ void test_influence_envelopment_and_fieldworks(const CombatDefinitions& defs) {
           "Low-treasury AI must not overspend on fieldworks");
 }
 
+void test_settled_followup(const CombatDefinitions& defs) {
+    auto start = make_board();
+    start.position.tiles[7].construction = ConstructionSnapshot{0, 3, -1, false, 0};
+    start.position.tiles[10].construction = ConstructionSnapshot{0, 3, -1, false, 0};
+    start.position.tiles[8].unit = make_unit(start.position, 0, 100);
+    start.position.tiles[10].unit = make_unit(start.position, 0, 100);
+    initialize_dynamic_battlefield(start.position, defs);
+    const auto id = start.position.tiles[10].unit->identity;
+    start.ai.submitted = AiCommand{AiCommandKind::move, 1, -1, 10, 9, 0, false};
+    start.ai.followup = AiFollowup{AiCommandKind::attack, -1, 9, 8, id};
+    const auto result = settle_ai_command(start.position, defs, start.battle, start.turn, start.headquarters,
+                                          start.ai, start.battle_random, start.platform_random);
+    check(std::get<MovementResult>(result.action).status == MovementStatus::applied &&
+          start.position.tiles[9].unit->identity == id, "Expected an actual movement before follow-up");
+    auto run = [&](int seat, int morale, bool instant, bool pending, bool fast) {
+        auto g = start;
+        if (fast) g.position.countries.at(1).front.reviewed_round = g.battle.round;
+        auto config = defs;
+        auto& trial = config.ai_ablation.operator_trial;
+        trial.seat = seat;
+        trial.check_followup_attack = true;
+        // Force a stale cache, as when a post-move morale update breaks the unit.
+        auto& actor = g.position.tiles[9].unit.value();
+        actor.morale = morale;
+        actor.attack_available_cached = true;
+        if (!pending) g.ai.followup.reset();
+        const auto tick = advance_ai_tick(g.position, config, g.battle, g.turn, g.headquarters, g.ai, g.bounds,
+                                          g.battle_random, g.platform_random, instant, AiPolicy::enhanced);
+        const bool queued = g.ai.submitted && g.ai.submitted->source == 9 && g.ai.submitted->target == 8;
+        const bool executed = tick.action && tick.action->command.source == 9 && tick.action->command.target == 8;
+        if (seat == 1 && morale == -3) check(!queued && !executed, "Cannot issue a broken unit's follow-up");
+        if (morale == -2) check(queued && !tick.plan && !g.ai.followup, "Retain a legal attack");
+        if (seat == 0) check(queued && !tick.plan, "Peer retains legacy submission");
+        return g;
+    };
+    for (bool fast : {false, true}) {
+        check(run(1, -3, false, true, fast) == run(1, -3, false, false, fast),
+              "Invalid continuation must match normal replanning with identical RNG");
+        (void)run(1, -2, false, true, fast);
+        (void)run(0, -3, false, true, fast);
+    }
+    check(run(1, -3, true, true, false) == run(1, -3, true, false, false),
+          "Invalid instant continuation must match fresh planning and settlement");
+}
+
 void test_paper_qsr_pgs_and_hotspots(const CombatDefinitions& defs) {
     // 1. QSR chokepoint_value: constricted pass between water neighbors (row 1 col 2 = tile 8 has N/S neighbors 2/3 & 14/15)
     auto s = make_board();
@@ -648,6 +693,8 @@ int main() {
     const char* stage = "make_defs";
     try {
         const auto defs = make_defs();
+        stage = "test_settled_followup";
+        test_settled_followup(defs);
         stage = "test_ai_repair_tick_settle_and_save";
         test_ai_repair_tick_settle_and_save(defs, stage);
         stage = "test_combined_arms_breach_and_forecast";
