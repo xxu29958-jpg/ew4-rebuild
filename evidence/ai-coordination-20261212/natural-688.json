@@ -1,0 +1,1306 @@
+{
+  "build": "2a3db7ac3f2394696c38b66066809712360e868c",
+  "frozen": false,
+  "wall_s": 1550.695,
+  "awake_s": 1550.695,
+  "stop": "interrupted",
+  "errors": [
+    "space_floor"
+  ],
+  "duration_ok": false,
+  "final_run_verified": false,
+  "peak_sample_mib": 67.67,
+  "unfinished_game": "g0001-0-4238957571",
+  "games": [
+    {
+      "name": "g0000-2-3939080997",
+      "settlement_witness_version": 1,
+      "campaign_ended": true,
+      "observation_censored": false,
+      "player_won": false,
+      "eventual_winner_seat": null,
+      "victory_condition": "human_defeated_multi_survivor",
+      "winner_witness": "final.ew4save",
+      "observed_steps": 949038,
+      "first_played_round": 639,
+      "last_played_round": 688,
+      "final_snapshot_round": 688,
+      "countries_holding_cities": 25,
+      "surviving_countries": 27,
+      "city_transfers": 20,
+      "distinct_cities_transferred": 9,
+      "cities_with_changed_final_owner": 4,
+      "city_history": [
+        {
+          "tile": 2932,
+          "owners": [
+            1,
+            4,
+            1
+          ]
+        },
+        {
+          "tile": 3797,
+          "owners": [
+            1,
+            4,
+            1,
+            4,
+            1
+          ]
+        },
+        {
+          "tile": 4018,
+          "owners": [
+            4,
+            1,
+            4
+          ]
+        },
+        {
+          "tile": 4228,
+          "owners": [
+            1,
+            4,
+            1,
+            4,
+            1
+          ]
+        },
+        {
+          "tile": 4231,
+          "owners": [
+            1,
+            4,
+            1,
+            4,
+            1
+          ]
+        },
+        {
+          "tile": 5103,
+          "owners": [
+            4,
+            1
+          ]
+        },
+        {
+          "tile": 5967,
+          "owners": [
+            4,
+            1
+          ]
+        },
+        {
+          "tile": 6172,
+          "owners": [
+            2,
+            6
+          ]
+        },
+        {
+          "tile": 7906,
+          "owners": [
+            4,
+            1
+          ]
+        }
+      ],
+      "countries_with_troops_but_no_cities": [],
+      "seat": 2,
+      "seat_units_created": 56,
+      "seat_units_removed": 61,
+      "first_effective_contact_round": 1,
+      "directive_rounds": 688,
+      "reserve_assignment_rounds": 31,
+      "support_grant_rounds": 34,
+      "planning_p95_us_max": 10860,
+      "settle_p95_us_median": 5804,
+      "round_elapsed_ms_p95": 2761,
+      "economy": {
+        "fra": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "gbr": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "aus": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0,
+          "without_units": 653,
+          "from_round": 36,
+          "to_round": 688
+        },
+        "spa": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "rus": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "ned": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "pru": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "tur": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "usa": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "por": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "swe": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "chi": {
+          "active_openings": 688,
+          "food_zero": 9,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "mhr": {
+          "active_openings": 688,
+          "food_zero": 59,
+          "industry_zero": 0,
+          "gold_zero": 0,
+          "without_units": 260,
+          "from_round": 429,
+          "to_round": 688
+        },
+        "koi": {
+          "active_openings": 688,
+          "food_zero": 12,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "bav": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0,
+          "without_units": 215,
+          "from_round": 127,
+          "to_round": 341,
+          "rebuilt_after_gap": 1
+        },
+        "den": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "nap": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0,
+          "without_units": 175,
+          "from_round": 514,
+          "to_round": 688
+        },
+        "che": {
+          "active_openings": 54,
+          "food_zero": 16,
+          "industry_zero": 0,
+          "gold_zero": 0,
+          "without_units": 1,
+          "from_round": 54,
+          "to_round": 54
+        },
+        "per": {
+          "active_openings": 688,
+          "food_zero": 50,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "mar": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 1,
+          "gold_zero": 0
+        },
+        "jap": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "kor": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 1,
+          "gold_zero": 0
+        },
+        "sia": {
+          "active_openings": 31,
+          "food_zero": 15,
+          "industry_zero": 0,
+          "gold_zero": 0,
+          "without_units": 1,
+          "from_round": 31,
+          "to_round": 31
+        },
+        "sax": {
+          "active_openings": 24,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "pie": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "egy": {
+          "active_openings": 183,
+          "food_zero": 6,
+          "industry_zero": 1,
+          "gold_zero": 0
+        },
+        "alg": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "sik": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "vnm": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "pap": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 1,
+          "without_units": 1,
+          "from_round": 144,
+          "to_round": 144
+        },
+        "bur": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 0
+        },
+        "hai": {
+          "active_openings": 688,
+          "food_zero": 0,
+          "industry_zero": 0,
+          "gold_zero": 5
+        }
+      },
+      "openings": [
+        {
+          "round": 40,
+          "country": "fra",
+          "cities": 24,
+          "units": 29,
+          "strength": 3507,
+          "gold": 5400,
+          "industry": 1048,
+          "food": 654
+        },
+        {
+          "round": 40,
+          "country": "gbr",
+          "cities": 57,
+          "units": 102,
+          "strength": 8731,
+          "gold": 8670,
+          "industry": 1416,
+          "food": 1794
+        },
+        {
+          "round": 40,
+          "country": "aus",
+          "cities": 1,
+          "units": 0,
+          "strength": 0,
+          "gold": 239,
+          "industry": 245,
+          "food": 700
+        },
+        {
+          "round": 40,
+          "country": "spa",
+          "cities": 35,
+          "units": 46,
+          "strength": 3640,
+          "gold": 5423,
+          "industry": 1035,
+          "food": 847
+        },
+        {
+          "round": 40,
+          "country": "rus",
+          "cities": 41,
+          "units": 59,
+          "strength": 4889,
+          "gold": 5072,
+          "industry": 1085,
+          "food": 1091
+        },
+        {
+          "round": 40,
+          "country": "ned",
+          "cities": 16,
+          "units": 53,
+          "strength": 4328,
+          "gold": 815,
+          "industry": 195,
+          "food": 838
+        },
+        {
+          "round": 40,
+          "country": "pru",
+          "cities": 7,
+          "units": 18,
+          "strength": 1271,
+          "gold": 188,
+          "industry": 260,
+          "food": 161
+        },
+        {
+          "round": 40,
+          "country": "tur",
+          "cities": 26,
+          "units": 49,
+          "strength": 3722,
+          "gold": 259,
+          "industry": 395,
+          "food": 731
+        },
+        {
+          "round": 40,
+          "country": "usa",
+          "cities": 14,
+          "units": 28,
+          "strength": 2323,
+          "gold": 395,
+          "industry": 122,
+          "food": 345
+        },
+        {
+          "round": 40,
+          "country": "por",
+          "cities": 16,
+          "units": 46,
+          "strength": 3689,
+          "gold": 315,
+          "industry": 160,
+          "food": 444
+        },
+        {
+          "round": 40,
+          "country": "swe",
+          "cities": 8,
+          "units": 16,
+          "strength": 1523,
+          "gold": 832,
+          "industry": 102,
+          "food": 297
+        },
+        {
+          "round": 40,
+          "country": "chi",
+          "cities": 45,
+          "units": 45,
+          "strength": 3437,
+          "gold": 9900,
+          "industry": 2376,
+          "food": 855
+        },
+        {
+          "round": 40,
+          "country": "mhr",
+          "cities": 8,
+          "units": 22,
+          "strength": 1715,
+          "gold": 204,
+          "industry": 121,
+          "food": 147
+        },
+        {
+          "round": 40,
+          "country": "koi",
+          "cities": 8,
+          "units": 12,
+          "strength": 737,
+          "gold": 166,
+          "industry": 178,
+          "food": 46
+        },
+        {
+          "round": 40,
+          "country": "bav",
+          "cities": 6,
+          "units": 21,
+          "strength": 1268,
+          "gold": 122,
+          "industry": 599,
+          "food": 233
+        },
+        {
+          "round": 40,
+          "country": "den",
+          "cities": 11,
+          "units": 37,
+          "strength": 3088,
+          "gold": 137,
+          "industry": 504,
+          "food": 337
+        },
+        {
+          "round": 40,
+          "country": "nap",
+          "cities": 11,
+          "units": 23,
+          "strength": 2038,
+          "gold": 435,
+          "industry": 33,
+          "food": 408
+        },
+        {
+          "round": 40,
+          "country": "che",
+          "cities": 2,
+          "units": 2,
+          "strength": 80,
+          "gold": 355,
+          "industry": 310,
+          "food": 0
+        },
+        {
+          "round": 40,
+          "country": "per",
+          "cities": 15,
+          "units": 28,
+          "strength": 2205,
+          "gold": 808,
+          "industry": 31,
+          "food": 1414
+        },
+        {
+          "round": 40,
+          "country": "mar",
+          "cities": 9,
+          "units": 20,
+          "strength": 1375,
+          "gold": 74,
+          "industry": 34,
+          "food": 540
+        },
+        {
+          "round": 40,
+          "country": "jap",
+          "cities": 18,
+          "units": 29,
+          "strength": 2795,
+          "gold": 1762,
+          "industry": 338,
+          "food": 564
+        },
+        {
+          "round": 40,
+          "country": "kor",
+          "cities": 8,
+          "units": 14,
+          "strength": 1218,
+          "gold": 1945,
+          "industry": 108,
+          "food": 868
+        },
+        {
+          "round": 40,
+          "country": "sia",
+          "cities": 0,
+          "units": 0,
+          "strength": 0,
+          "gold": 182,
+          "industry": 112,
+          "food": 16
+        },
+        {
+          "round": 40,
+          "country": "sax",
+          "cities": 0,
+          "units": 0,
+          "strength": 0,
+          "gold": 192,
+          "industry": 271,
+          "food": 806
+        },
+        {
+          "round": 40,
+          "country": "pie",
+          "cities": 8,
+          "units": 27,
+          "strength": 2069,
+          "gold": 591,
+          "industry": 53,
+          "food": 356
+        },
+        {
+          "round": 40,
+          "country": "egy",
+          "cities": 14,
+          "units": 30,
+          "strength": 2581,
+          "gold": 830,
+          "industry": 41,
+          "food": 513
+        },
+        {
+          "round": 40,
+          "country": "alg",
+          "cities": 3,
+          "units": 7,
+          "strength": 343,
+          "gold": 10,
+          "industry": 123,
+          "food": 726
+        },
+        {
+          "round": 40,
+          "country": "sik",
+          "cities": 10,
+          "units": 22,
+          "strength": 1765,
+          "gold": 1659,
+          "industry": 593,
+          "food": 817
+        },
+        {
+          "round": 40,
+          "country": "vnm",
+          "cities": 9,
+          "units": 30,
+          "strength": 2706,
+          "gold": 34,
+          "industry": 120,
+          "food": 1354
+        },
+        {
+          "round": 40,
+          "country": "pap",
+          "cities": 7,
+          "units": 17,
+          "strength": 1417,
+          "gold": 218,
+          "industry": 75,
+          "food": 160
+        },
+        {
+          "round": 40,
+          "country": "bur",
+          "cities": 8,
+          "units": 31,
+          "strength": 2375,
+          "gold": 57,
+          "industry": 85,
+          "food": 403
+        },
+        {
+          "round": 40,
+          "country": "hai",
+          "cities": 5,
+          "units": 18,
+          "strength": 1265,
+          "gold": 191,
+          "industry": 31,
+          "food": 500
+        },
+        {
+          "round": 120,
+          "country": "fra",
+          "cities": 24,
+          "units": 30,
+          "strength": 3652,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 642
+        },
+        {
+          "round": 120,
+          "country": "gbr",
+          "cities": 64,
+          "units": 129,
+          "strength": 10952,
+          "gold": 9815,
+          "industry": 9987,
+          "food": 2191
+        },
+        {
+          "round": 120,
+          "country": "aus",
+          "cities": 1,
+          "units": 0,
+          "strength": 0,
+          "gold": 1917,
+          "industry": 1147,
+          "food": 1888
+        },
+        {
+          "round": 120,
+          "country": "spa",
+          "cities": 35,
+          "units": 48,
+          "strength": 3760,
+          "gold": 9815,
+          "industry": 9987,
+          "food": 876
+        },
+        {
+          "round": 120,
+          "country": "rus",
+          "cities": 41,
+          "units": 66,
+          "strength": 5314,
+          "gold": 9849,
+          "industry": 9999,
+          "food": 1155
+        },
+        {
+          "round": 120,
+          "country": "ned",
+          "cities": 16,
+          "units": 70,
+          "strength": 6003,
+          "gold": 9815,
+          "industry": 9999,
+          "food": 1348
+        },
+        {
+          "round": 120,
+          "country": "pru",
+          "cities": 7,
+          "units": 19,
+          "strength": 1469,
+          "gold": 9999,
+          "industry": 3503,
+          "food": 251
+        },
+        {
+          "round": 120,
+          "country": "tur",
+          "cities": 27,
+          "units": 57,
+          "strength": 4446,
+          "gold": 9853,
+          "industry": 9999,
+          "food": 1067
+        },
+        {
+          "round": 120,
+          "country": "usa",
+          "cities": 14,
+          "units": 33,
+          "strength": 2672,
+          "gold": 9935,
+          "industry": 6504,
+          "food": 703
+        },
+        {
+          "round": 120,
+          "country": "por",
+          "cities": 16,
+          "units": 45,
+          "strength": 3965,
+          "gold": 9969,
+          "industry": 9999,
+          "food": 841
+        },
+        {
+          "round": 120,
+          "country": "swe",
+          "cities": 8,
+          "units": 17,
+          "strength": 1583,
+          "gold": 9969,
+          "industry": 2205,
+          "food": 314
+        },
+        {
+          "round": 120,
+          "country": "chi",
+          "cities": 45,
+          "units": 51,
+          "strength": 3840,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 894
+        },
+        {
+          "round": 120,
+          "country": "mhr",
+          "cities": 8,
+          "units": 22,
+          "strength": 1715,
+          "gold": 9999,
+          "industry": 3899,
+          "food": 465
+        },
+        {
+          "round": 120,
+          "country": "koi",
+          "cities": 15,
+          "units": 51,
+          "strength": 4336,
+          "gold": 9809,
+          "industry": 4724,
+          "food": 816
+        },
+        {
+          "round": 120,
+          "country": "bav",
+          "cities": 1,
+          "units": 1,
+          "strength": 43,
+          "gold": 3715,
+          "industry": 2237,
+          "food": 308
+        },
+        {
+          "round": 120,
+          "country": "den",
+          "cities": 12,
+          "units": 44,
+          "strength": 3606,
+          "gold": 9969,
+          "industry": 9999,
+          "food": 661
+        },
+        {
+          "round": 120,
+          "country": "nap",
+          "cities": 10,
+          "units": 27,
+          "strength": 2300,
+          "gold": 9879,
+          "industry": 4939,
+          "food": 475
+        },
+        {
+          "round": 120,
+          "country": "che",
+          "cities": 0,
+          "units": 0,
+          "strength": 0,
+          "gold": 390,
+          "industry": 329,
+          "food": 25
+        },
+        {
+          "round": 120,
+          "country": "per",
+          "cities": 15,
+          "units": 28,
+          "strength": 2205,
+          "gold": 9999,
+          "industry": 5677,
+          "food": 6850
+        },
+        {
+          "round": 120,
+          "country": "mar",
+          "cities": 9,
+          "units": 26,
+          "strength": 1594,
+          "gold": 9939,
+          "industry": 2928,
+          "food": 1211
+        },
+        {
+          "round": 120,
+          "country": "jap",
+          "cities": 18,
+          "units": 29,
+          "strength": 2795,
+          "gold": 9934,
+          "industry": 9999,
+          "food": 546
+        },
+        {
+          "round": 120,
+          "country": "kor",
+          "cities": 8,
+          "units": 15,
+          "strength": 1328,
+          "gold": 9999,
+          "industry": 5082,
+          "food": 2822
+        },
+        {
+          "round": 120,
+          "country": "sia",
+          "cities": 0,
+          "units": 0,
+          "strength": 0,
+          "gold": 182,
+          "industry": 112,
+          "food": 16
+        },
+        {
+          "round": 120,
+          "country": "sax",
+          "cities": 0,
+          "units": 0,
+          "strength": 0,
+          "gold": 192,
+          "industry": 271,
+          "food": 806
+        },
+        {
+          "round": 120,
+          "country": "pie",
+          "cities": 8,
+          "units": 31,
+          "strength": 2470,
+          "gold": 9969,
+          "industry": 5843,
+          "food": 461
+        },
+        {
+          "round": 120,
+          "country": "egy",
+          "cities": 14,
+          "units": 30,
+          "strength": 2698,
+          "gold": 9999,
+          "industry": 8169,
+          "food": 480
+        },
+        {
+          "round": 120,
+          "country": "alg",
+          "cities": 3,
+          "units": 26,
+          "strength": 1681,
+          "gold": 1836,
+          "industry": 1059,
+          "food": 2349
+        },
+        {
+          "round": 120,
+          "country": "sik",
+          "cities": 10,
+          "units": 22,
+          "strength": 1765,
+          "gold": 9999,
+          "industry": 8775,
+          "food": 4187
+        },
+        {
+          "round": 120,
+          "country": "vnm",
+          "cities": 9,
+          "units": 30,
+          "strength": 2735,
+          "gold": 9999,
+          "industry": 2124,
+          "food": 4750
+        },
+        {
+          "round": 120,
+          "country": "pap",
+          "cities": 0,
+          "units": 1,
+          "strength": 90,
+          "gold": 845,
+          "industry": 379,
+          "food": 646
+        },
+        {
+          "round": 120,
+          "country": "bur",
+          "cities": 8,
+          "units": 34,
+          "strength": 2644,
+          "gold": 9999,
+          "industry": 5313,
+          "food": 484
+        },
+        {
+          "round": 120,
+          "country": "hai",
+          "cities": 5,
+          "units": 18,
+          "strength": 1265,
+          "gold": 9999,
+          "industry": 3431,
+          "food": 4170
+        },
+        {
+          "round": 688,
+          "country": "fra",
+          "cities": 25,
+          "units": 28,
+          "strength": 3499,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 660
+        },
+        {
+          "round": 688,
+          "country": "gbr",
+          "cities": 81,
+          "units": 152,
+          "strength": 12931,
+          "gold": 9604,
+          "industry": 9889,
+          "food": 2656
+        },
+        {
+          "round": 688,
+          "country": "aus",
+          "cities": 1,
+          "units": 0,
+          "strength": 0,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 9999
+        },
+        {
+          "round": 688,
+          "country": "spa",
+          "cities": 35,
+          "units": 48,
+          "strength": 3760,
+          "gold": 9849,
+          "industry": 9999,
+          "food": 850
+        },
+        {
+          "round": 688,
+          "country": "rus",
+          "cities": 24,
+          "units": 23,
+          "strength": 1954,
+          "gold": 9929,
+          "industry": 9961,
+          "food": 590
+        },
+        {
+          "round": 688,
+          "country": "ned",
+          "cities": 16,
+          "units": 70,
+          "strength": 6100,
+          "gold": 9849,
+          "industry": 9999,
+          "food": 1367
+        },
+        {
+          "round": 688,
+          "country": "pru",
+          "cities": 7,
+          "units": 25,
+          "strength": 1989,
+          "gold": 9969,
+          "industry": 9999,
+          "food": 402
+        },
+        {
+          "round": 688,
+          "country": "tur",
+          "cities": 35,
+          "units": 69,
+          "strength": 5765,
+          "gold": 9849,
+          "industry": 9999,
+          "food": 1349
+        },
+        {
+          "round": 688,
+          "country": "usa",
+          "cities": 14,
+          "units": 29,
+          "strength": 2714,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 674
+        },
+        {
+          "round": 688,
+          "country": "por",
+          "cities": 16,
+          "units": 45,
+          "strength": 3965,
+          "gold": 9849,
+          "industry": 9999,
+          "food": 949
+        },
+        {
+          "round": 688,
+          "country": "swe",
+          "cities": 8,
+          "units": 17,
+          "strength": 1540,
+          "gold": 9969,
+          "industry": 9999,
+          "food": 343
+        },
+        {
+          "round": 688,
+          "country": "chi",
+          "cities": 84,
+          "units": 118,
+          "strength": 10230,
+          "gold": 9939,
+          "industry": 9999,
+          "food": 2040
+        },
+        {
+          "round": 688,
+          "country": "mhr",
+          "cities": 1,
+          "units": 0,
+          "strength": 0,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 5895
+        },
+        {
+          "round": 688,
+          "country": "koi",
+          "cities": 15,
+          "units": 53,
+          "strength": 4456,
+          "gold": 9939,
+          "industry": 9999,
+          "food": 829
+        },
+        {
+          "round": 688,
+          "country": "bav",
+          "cities": 1,
+          "units": 7,
+          "strength": 800,
+          "gold": 9939,
+          "industry": 9999,
+          "food": 310
+        },
+        {
+          "round": 688,
+          "country": "den",
+          "cities": 12,
+          "units": 45,
+          "strength": 3382,
+          "gold": 9939,
+          "industry": 9999,
+          "food": 709
+        },
+        {
+          "round": 688,
+          "country": "nap",
+          "cities": 1,
+          "units": 0,
+          "strength": 0,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 3566
+        },
+        {
+          "round": 688,
+          "country": "che",
+          "cities": 0,
+          "units": 0,
+          "strength": 0,
+          "gold": 390,
+          "industry": 329,
+          "food": 25
+        },
+        {
+          "round": 688,
+          "country": "per",
+          "cities": 0,
+          "units": 0,
+          "strength": 0,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 1012
+        },
+        {
+          "round": 688,
+          "country": "mar",
+          "cities": 9,
+          "units": 23,
+          "strength": 1594,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 258
+        },
+        {
+          "round": 688,
+          "country": "jap",
+          "cities": 18,
+          "units": 29,
+          "strength": 2795,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 528
+        },
+        {
+          "round": 688,
+          "country": "kor",
+          "cities": 8,
+          "units": 15,
+          "strength": 1328,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 9885
+        },
+        {
+          "round": 688,
+          "country": "sia",
+          "cities": 0,
+          "units": 0,
+          "strength": 0,
+          "gold": 182,
+          "industry": 112,
+          "food": 16
+        },
+        {
+          "round": 688,
+          "country": "sax",
+          "cities": 0,
+          "units": 0,
+          "strength": 0,
+          "gold": 192,
+          "industry": 271,
+          "food": 806
+        },
+        {
+          "round": 688,
+          "country": "pie",
+          "cities": 8,
+          "units": 31,
+          "strength": 2470,
+          "gold": 9969,
+          "industry": 9999,
+          "food": 465
+        },
+        {
+          "round": 688,
+          "country": "egy",
+          "cities": 0,
+          "units": 0,
+          "strength": 0,
+          "gold": 9979,
+          "industry": 9984,
+          "food": 18
+        },
+        {
+          "round": 688,
+          "country": "alg",
+          "cities": 3,
+          "units": 26,
+          "strength": 1685,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 8561
+        },
+        {
+          "round": 688,
+          "country": "sik",
+          "cities": 10,
+          "units": 22,
+          "strength": 1765,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 9844
+        },
+        {
+          "round": 688,
+          "country": "vnm",
+          "cities": 9,
+          "units": 47,
+          "strength": 4217,
+          "gold": 9939,
+          "industry": 9999,
+          "food": 815
+        },
+        {
+          "round": 688,
+          "country": "pap",
+          "cities": 0,
+          "units": 0,
+          "strength": 0,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 9999
+        },
+        {
+          "round": 688,
+          "country": "bur",
+          "cities": 8,
+          "units": 34,
+          "strength": 2680,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 474
+        },
+        {
+          "round": 688,
+          "country": "hai",
+          "cities": 5,
+          "units": 18,
+          "strength": 1265,
+          "gold": 9999,
+          "industry": 9999,
+          "food": 9909
+        }
+      ],
+      "last_50_attack_commands_by_seat": {
+        "18": 6,
+        "1": 243,
+        "4": 168,
+        "11": 25
+      }
+    }
+  ]
+}
