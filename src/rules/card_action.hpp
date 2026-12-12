@@ -4,6 +4,9 @@
 
 namespace ew4::rules {
 
+// Budget owner for the order at this target, shared with the planning guard.
+int card_sector(const CombatSnapshot& board, int card, int tile);
+
 // Placement is independent of affordability and the card's global cooldown.
 bool can_place_card(const CombatSnapshot& position, const CombatDefinitions& definitions,
                     int country, int card, int target);

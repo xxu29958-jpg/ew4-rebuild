@@ -1,5 +1,6 @@
 #include "content/combat_catalog.hpp"
 #include "rules/ai_plan.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/card_action.hpp"
 #include "rules/country_turn.hpp"
 #include <fstream>
@@ -191,7 +192,69 @@ void original(const char *catalog_path, const char *matrix_path) {
         std::cout << "Branch " << category << ": " << total << " successful plans\n";
 }
 
+void guest_transport() {
+    CombatDefinitions defs;
+    defs.cards.emplace(46, CardDefinition{CardKind::special, -1, 0, 40, 5, 0});
+    defs.armies.push_back({0, ArmyCategory::infantry, 0, 1, 2, 0, 1, 1, 100, 6, 3});
+    defs.commanders.emplace(7, CommanderDefinition{{26, -1, -1, -1}});
+    CombatSnapshot p{{3, 3}, std::vector<CombatTileSnapshot>(9), {}};
+    p.city_industry = true;
+    p.player_sector = 0;
+    p.geographic_sectors.assign(9, 0);
+    p.countries.emplace(0, CombatCountrySnapshot{1, true, 0});
+    p.countries.emplace(1, CombatCountrySnapshot{2, true, 0});
+    p.diplomacy[{0, 1}].status = DiplomaticStatus::military_access;
+    for (int id = 0; id < 9; ++id) {
+        p.tiles[id].active = true;
+        p.tiles[id].country = 1;
+        p.countries.at(1).territory_order.push_back(id);
+    }
+    p.tiles[1].terrain_id = 1;
+    p.tiles[4].unit = CombatUnitSnapshot{0, 100, 100, 0, 0, 0, CommanderSnapshot{7, {}, 1, {-1, -1}}};
+    p.tiles[4].unit->command_sector = 1;
+    set_guest_country(p, 4, 0);
+    auto& army = p.countries.at(0);
+    army.resources = {20, 5, 0};
+    army.sector_budgets[1] = army.resources;
+    auto& host = p.countries.at(1);
+    host.resources = {100, 20, 0};
+    host.sector_budgets[0] = host.resources;
+    PlatformRandom random(37);
+    const auto initial = random.state();
+    const auto availability = ai_production_availability(p, defs, 0);
+    const auto plan = [&](int country, AiProductionAvailability quote) {
+        const CandidateDecision active(country, true);
+        return plan_ai_production_category(p, defs, country, {0, 0, 3, 3}, quote,
+                                           AiProductionCategory::transport, random);
+    };
+    const auto before = p;
+    const auto first = plan(0, availability);
+    require(can_play_card(p, defs, 0, 46, 4) && first && first->source == 4 && first->card == 46,
+            "Eligible guest missing from transport candidates");
+    auto full_price = availability;
+    full_price.transport = 0;
+    require(plan(0, full_price).has_value(), "A full-price estimate hid an affordable commander discount");
+    full_price.transport = 1;
+    require(!plan(1, full_price) && p == before && random.state() == initial, "Host cannot order a guest");
+    army.card_cooldowns[46] = 1;
+    require(!plan(0, full_price), "Cooldown still blocks a new offer");
+    army.card_cooldowns[46] = 0;
+    army.sector_budgets[1].industry = 4;
+    require(!plan(0, full_price), "Discount cannot draw on host industry");
+    army.sector_budgets[1].industry = 5;
+    army.ai_controlled = false;
+    require(!plan(0, full_price), "Manual control cannot cross the assigned sector");
+    p.delegated_turn = true;
+    require(plan(0, full_price).has_value(), "Delegated sector must retain guest command");
+    const auto purchase = execute_card_purchase(p, defs, 0, 46, 4);
+    require(purchase.purchased && p.countries.at(1) == before.countries.at(1) &&
+            p.countries.at(0).sector_budgets.at(1) == ResourceAmounts{} &&
+            p.countries.at(0).resources == ResourceAmounts{} && p.tiles[4].unit->transported &&
+            !plan(0, full_price), "Debit guest command once, leave host untouched");
+}
+
 void transport_purchase() {
+    if (CandidateDecision::built) guest_transport();
     CombatDefinitions definitions;
     definitions.cards.emplace(46, CardDefinition{CardKind::special, -1, 0, 40, 0, 0});
     definitions.armies.push_back({0, ArmyCategory::infantry, 0, 1, 2, 0, 1, 1, 100, 6, 3});

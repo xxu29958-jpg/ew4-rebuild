@@ -1,5 +1,6 @@
 #include "rules/ai_production_plan.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/card_action.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/movement.hpp"
@@ -84,15 +85,19 @@ struct ProductionPlanner {
         return AiPlan{card, target, target, destination ? target : -1, AiPlanKind::card};
     }
     std::optional<AiPlan> transport() const {
-        // Native checks != 0, not > 0, and does not recheck placement here.
-        if (availability.transport == 0) return {};
+        // A national full-price estimate cannot authorize a specific unit or
+        // rule out a discounted purchase. Preserve the original category draw.
+        const bool specific = CandidateDecision::active(country_id) && position.city_industry;
+        if (specific ? !definitions.cards.contains(46) : availability.transport == 0) return {};
         const bool scoped = position.city_industry || position.player_sector >= 0;
         int best = -1, target = -1;
-        for (const int id : country().territory_order) {
+        const auto formations = specific ? formation_tiles(position, country_id) : std::vector<int>{};
+        for (const int id : specific ? formations : country().territory_order) {
             const auto& tile = position.tiles.at(id);
             if (!tile.unit || tile.unit->transported || !coastal(id) || tile.fire > 0
                 || definitions.armies.at(tile.unit->definition_index).category == ArmyCategory::fort) continue;
-            if (scoped && !commands_unit(position, country_id, id)) continue;
+            if (specific ? !can_play_card(position, definitions, country_id, 46, id)
+                         : scoped && !commands_unit(position, country_id, id)) continue;
             const int count = sea_count(id, 1);
             if (count != 0 && count > best) { best = count; target = id; }
         }

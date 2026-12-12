@@ -8,12 +8,12 @@
 #include <stdexcept>
 
 namespace ew4::rules {
-namespace {
 int card_sector(const CombatSnapshot& board, int card, int tile) {
     const auto& unit = board.tiles.at(tile).unit;
     return unit && card != 44 ? unit->command_sector : site_sector(board,tile);
 }
 
+namespace {
 bool has_action(const CombatUnitSnapshot& unit) {
     return (unit.movement > 0 && unit.morale != -3)
         || (unit.fort_cooldown <= 0 && !unit.attack_blocked);
