@@ -1,0 +1,11 @@
+branch	step	round	seat	order_source	sector	mission	target_tile	issued_round	anchor_unit_id	lead_unit_id	planner_owner	chosen_lead_tile	intermediate	destination	legal_action_count	wait	move_tiles	attack_tiles	disposition
+stay	46862	36	4	joint_tree	8	1	2074	28	681	681	strategic_unit	6172	6172	-1	7	1	6173,6388,5956,6174,6389,5741	-	ai_wait_applied
+stay	47063	36	7	joint_tree	5	0	6172	36	975	304	oep_tactics	6171	5956	-1	5	1	6170,5953,5738,5956	-	ai_submitted
+stay	47069	36	7	joint_tree	5	0	6172	36	745	745	oep_tactics	6387	6387	-1	8	1	6388,6604,6605,6820,6818,6602,6170	-	ai_wait_applied
+stay	47084	36	7	joint_tree	5	0	6172	36	304	304	oep_tactics	5956	5956	-1	1	1	-	-	ai_wait_applied
+6173	47105	36	7	joint_tree	5	0	6172	36	952	304	oep_tactics	6171	6172	-1	6	1	6172,6170,5953,5738,5956	-	ai_submitted
+6388	47128	36	7	joint_tree	5	0	6172	36	952	745	oep_tactics	6387	6172	-1	8	1	6604,6386,6172,6605,6820,6602,6170	-	ai_submitted
+5956	47105	36	7	joint_tree	5	0	6172	36	952	304	oep_tactics	6171	6172	-1	5	1	6172,6170,5953,5738	-	ai_submitted
+6174	47105	36	7	joint_tree	5	0	6172	36	952	304	oep_tactics	6171	6172	-1	6	1	6172,6170,5953,5738,5956	-	ai_submitted
+6389	47105	36	7	joint_tree	5	0	6172	36	952	304	oep_tactics	6171	6172	-1	6	1	6172,6170,5953,5738,5956	-	ai_submitted
+5741	47107	36	7	joint_tree	5	0	6172	36	952	304	oep_tactics	6171	6172	-1	6	1	6172,6170,5953,5738,5956	-	ai_submitted
