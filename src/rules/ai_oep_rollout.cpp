@@ -428,6 +428,7 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
         if (!eu.alive || eu.tile_idx < 0 || eu.morale == -3) continue;
 
         const std::int8_t orig_idx = eu.tile_idx;
+        const int vacated = ctx.theater_rollout ? orig_idx : -1;
         const bool hold_own_city = (s2.tiles[static_cast<std::size_t>(orig_idx)].city_value >= 100 &&
                                     s2.tiles[static_cast<std::size_t>(orig_idx)].owner_side == 2);
 
@@ -468,15 +469,7 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
             if (fu.category == ArmyCategory::artillery) sc += 65; // Cavalry/melee raids love exposed artillery!
             if (eff_counter >= eu.strength && eff_dealt < fu.strength) sc -= 80;
             // Bonus if from_idx creates opposed flank on fu.
-            if (d == 1) {
-                for (int dir = 0; dir < 6; ++dir) {
-                    if (ft.nbr[static_cast<std::size_t>(dir)] == from_idx) {
-                        const int opp = (dir + 3) % 6;
-                        if (sim_dir_has_enemy_unit(s2, f_idx, opp, 1)) sc += 32;
-                        break;
-                    }
-                }
-            }
+            if (d == 1 && sim_flank_support(s2, f_idx, from_idx, vacated, 1)) sc += 32;
             if (sc > best_score) {
                 best_score = sc;
                 best_kind = (from_idx == orig_idx) ? OepActionKind::attack_only : OepActionKind::move_attack;
@@ -506,14 +499,7 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
                 if (nb < 0) continue;
                 const auto& nt = s2.tiles[static_cast<std::size_t>(nb)];
                 if (nt.occupant_side != 1) continue;
-                for (int dir = 0; dir < 6; ++dir) {
-                    if (nt.nbr[static_cast<std::size_t>(dir)] == land) {
-                        if (sim_dir_has_enemy_unit(s2, nb, (dir + 3) % 6, 1)) {
-                            land_bonus += 38;
-                        }
-                        break;
-                    }
-                }
+                if (sim_flank_support(s2, nb, land, vacated, 1)) land_bonus += 38;
             }
             if (land_bonus > best_score) {
                 best_score = land_bonus;

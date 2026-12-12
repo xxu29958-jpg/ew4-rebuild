@@ -169,23 +169,9 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
                 sc += 28;
             }
         }
-        out_pincer = false;
-        if (d == 1 && !sim_is_connected_trench(ctx, st, eu.tile_idx)) {
-            for (int dir = 0; dir < 6; ++dir) {
-                if (et.nbr[static_cast<std::size_t>(dir)] == land_idx) {
-                    const int opp = (dir + 3) % 6;
-                    const int opp_idx = et.nbr[static_cast<std::size_t>(opp)];
-                    if (opp_idx != src_idx &&
-                        ((opp_idx >= 0 && (st.tiles[static_cast<std::size_t>(opp_idx)].occupant_side == 1 ||
-                                           st.tiles[static_cast<std::size_t>(opp_idx)].occupant_side == 3)) ||
-                         (opp_idx < 0 && (et.ext_friendly_unit_mask & static_cast<std::uint8_t>(1u << opp)) != 0))) {
-                        out_pincer = true;
-                        sc += 22;
-                    }
-                    break;
-                }
-            }
-        }
+        out_pincer = d == 1 && !sim_is_connected_trench(ctx, st, eu.tile_idx) &&
+                     sim_flank_support(st, eu.tile_idx, land_idx, src_idx, 2);
+        if (out_pincer) sc += 22;
         out_standoff = false;
         if ((su.category == ArmyCategory::artillery || su.category == ArmyCategory::navy) && d >= 2) {
             out_standoff = true;
@@ -430,21 +416,11 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
         for (int es = 0; es < st.enemy_count; ++es) {
             const auto& eu = st.enemies[static_cast<std::size_t>(es)];
             const auto& et = st.tiles[static_cast<std::size_t>(eu.tile_idx)];
-            if (ctx.grid.distance(cl.world_tile, et.world_tile) == 1 && !sim_is_connected_trench(ctx, st, eu.tile_idx)) {
-                for (int dir = 0; dir < 6; ++dir) {
-                    if (et.nbr[static_cast<std::size_t>(dir)] == cl.local_idx) {
-                        const int opp = (dir + 3) % 6;
-                        const int opp_idx = et.nbr[static_cast<std::size_t>(opp)];
-                        if (opp_idx != src_idx &&
-                            ((opp_idx >= 0 && (st.tiles[static_cast<std::size_t>(opp_idx)].occupant_side == 1 ||
-                                               st.tiles[static_cast<std::size_t>(opp_idx)].occupant_side == 3)) ||
-                             (opp_idx < 0 && (et.ext_friendly_unit_mask & static_cast<std::uint8_t>(1u << opp)) != 0))) {
-                            creates_pincer = true;
-                            tsc += 55;
-                        }
-                        break;
-                    }
-                }
+            if (ctx.grid.distance(cl.world_tile, et.world_tile) == 1 &&
+                !sim_is_connected_trench(ctx, st, eu.tile_idx) &&
+                sim_flank_support(st, eu.tile_idx, cl.local_idx, src_idx, 2)) {
+                creates_pincer = true;
+                tsc += 55;
             }
         }
         // Artillery screening: melee unit stepping between friendly artillery and hostile cavalry/melee!

@@ -924,6 +924,50 @@ void test_omitted_visible_foe(const CombatDefinitions& defs) {
     }
 }
 
+void test_moving_flank_support(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    auto tb = make_board(8, 5, true);
+    auto& b = tb.pos;
+    constexpr int west = 18, center = 19, east = 20;
+    change_territory_owner(b, west, 1);
+    b.tiles[center].unit = make_unit(b, defs, 0, 100);
+    b.tiles[west].unit = make_unit(b, defs, 2, 100);
+    const auto vis = compute_theater_visibility(b, defs, 0);
+    const auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
+    const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, nullptr, vis, scan);
+    auto build = [&](ClusterContext& ctx, bool enabled) {
+        const CandidateDecision active(0, enabled);
+        check(build_cluster_context(b, defs, 0, tb.bounds, nullptr, vis, scan, tiers, center, true, {}, ctx) &&
+              ctx.initial_state.friendly_count == 1 && ctx.initial_state.enemy_count == 1,
+              "Expected a lone opponent facing one defender");
+    };
+    ClusterContext ctx{};
+    build(ctx, true);
+    auto& st = ctx.initial_state;
+    const auto w = ctx.tile_map.find(west), c = ctx.tile_map.find(center), e = ctx.tile_map.find(east);
+    check(w >= 0 && c >= 0 && e >= 0 && st.tiles[c].nbr[0] == e && st.tiles[c].nbr[3] == w,
+          "Expected opposing local neighbors");
+    std::array<std::int8_t, kMaxClusterTiles> reach{};
+    const int count = sim_reachable_vacant_tiles(ctx, st, st.enemies[0], 2, reach);
+    check(std::find(reach.begin(), reach.begin() + count, e) != reach.begin() + count,
+          "The cavalry can go round the defender");
+    LocalClusterState reply{};
+    simulate_ply2_opponent_turn(ctx, st, reply);
+    check(reply.friendlies[0].strength < 100 && reply.enemies[0].tile_idx == w,
+          "A mover counted its own departure as flank support");
+    // The historical selector rewarded the apparent second attacker.
+    ClusterContext control{};
+    build(control, false);
+    simulate_ply2_opponent_turn(control, control.initial_state, reply);
+    check(reply.enemies[0].tile_idx == control.tile_map.find(east), "Changed the disabled selector");
+    check(!sim_flank_support(st, c, e, w, 1) && sim_flank_support(st, c, e, e, 1),
+          "Distinguish departure from the support of another unit");
+    st.tiles[c].nbr[3] = -1;
+    check(!sim_flank_support(st, c, e, e, 1), "An unseen neighbor cannot supply flank support");
+    st.tiles[c].ext_hostile_unit_mask |= 1u << 3;
+    check(sim_flank_support(st, c, e, e, 1), "Keep visible flank support beyond the cluster");
+}
+
 void test_pincer_envelopment_before_assault(const CombatDefinitions& defs) {
     auto tb = make_board(8, 5);
     const int w = 8;
@@ -2025,6 +2069,7 @@ int main() {
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });
     if (CandidateDecision::built) run("test_blitz_entry", [&] { test_blitz_entry(defs); });
+    if (CandidateDecision::built) run("test_moving_flank_support", [&] { test_moving_flank_support(defs); });
     run("test_opponent_turn_order", [&] { test_opponent_turn_order(defs); });
     run("test_peer_order_endpoint", [&] { test_peer_order_endpoint(defs); });
     run("test_omitted_visible_foe", [&] { test_omitted_visible_foe(defs); });

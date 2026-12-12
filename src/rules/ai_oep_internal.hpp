@@ -543,6 +543,8 @@ int sim_effective_morale(const SimUnit& u) noexcept;
 bool sim_is_trench_or_bunker(std::int8_t inst) noexcept;
 bool sim_is_connected_trench(const ClusterContext& ctx, const LocalClusterState& st, int idx) noexcept;
 bool sim_dir_has_enemy_unit(const LocalClusterState& st, int idx, int dir, std::int8_t side) noexcept;
+bool sim_flank_support(const LocalClusterState& st, int target, int approach,
+                       int vacated, std::int8_t defender_side) noexcept;
 bool sim_has_opposed_enemies(const LocalClusterState& st, int idx, std::int8_t side) noexcept;
 bool sim_is_surrounded(const LocalClusterState& st, int idx, std::int8_t side) noexcept;
 void sim_update_unit_morale_at(const ClusterContext& ctx, LocalClusterState& st, int idx) noexcept;
