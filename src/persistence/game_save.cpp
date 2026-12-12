@@ -512,6 +512,7 @@ SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view ex
         state.platform_random.restore(platform);
         validate_game_state(state, definitions);
         validate_viewport(saved.viewport);
+        reconcile_guest_eliminations(state.position, state.turn);
     } catch (const std::exception &error) {
         throw SaveError(SaveErrorKind::corrupt, std::string("Invalid saved state: ") + error.what());
     }
@@ -629,6 +630,8 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
             corrupt("Invalid career save framing");
         validate_career_state(saved.state, definitions);
         validate_viewport(saved.viewport);
+        if (saved.state.battle)
+            reconcile_guest_eliminations(saved.state.battle->position, saved.state.battle->turn);
         require_save_state(!saved.viewport || saved.state.battle.has_value(), "Viewport requires a saved career battle");
     } catch (const std::exception &error) {
         throw SaveError(SaveErrorKind::corrupt, std::string("Invalid saved career: ") + error.what());

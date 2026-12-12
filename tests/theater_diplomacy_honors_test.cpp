@@ -1,4 +1,5 @@
 #include "persistence/game_save.hpp"
+#include "runtime/battle_messages.hpp"
 #include "persistence/save_validation.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_execution.hpp"
@@ -756,6 +757,84 @@ void test_endgame_alliance_incentives() {
     expect(withdrawals(0, true) == 0, "An active shared enemy must prevent peaceful-endgame pact withdrawal");
 }
 
+void test_guest_survives_loss_of_last_tile() {
+    auto defs = make_defs();
+    defs.army_sets["aus"][{0, 0}] = {0};
+    defs.construction_recruits[0] = {{{0, 0}}, {{0, 0}}, {{0, 0}}};
+    defs.construction_avoid[0] = {0, 0, 0};
+    defs.installation_penalties[0] = {0, 0, 0};
+    defs.cards[46] = {CardKind::special, 0, 0, 90, 10, 0};
+    auto base = make_diplomacy_state();
+    base.turn.current_country = 2;
+    add_city(base, 0, 26, 3);
+    add_city(base, 1, 35, 2);
+    add_city(base, 2, 44, 2);
+    const auto guest = add_unit(base, 0, 27, 0, 140, 0);
+    set_guest_country(base.position, 27, 3);
+    base.position.tiles.at(27).unit->movement = 0;
+    base.position.tiles.at(27).unit->attack_blocked = true;
+    add_unit(base, 1, 28, 0, 40, 0);
+    initialize_theater_diplomacy(base.position, defs, base.battle, base.strategy_random);
+    apply_diplomatic_change(base.position, defs, nullptr, 0, 3, DiplomaticStatus::allied, 1, "allied_host");
+    apply_diplomatic_change(base.position, defs, nullptr, 1, 3, DiplomaticStatus::war, 1, "outside_war");
+    const auto restore = [&](const runtime::GameState& s) {
+        return decode_game_save(encode_game_save(s, 1, defs), s.content_id, defs).state;
+    };
+    for (int survival : {1, 2}) {
+        auto s = base;
+        s.position.countries.at(3).survival_mode = survival;
+        expect(!country_is_defeated(s.position, 3), "The visiting formation sustains its own country");
+        const auto before = s;
+        expect(!runtime::pending_country_elimination(s) && !runtime::present_country_elimination(s) && s == before,
+               "Notification skipped a surviving guest nation");
+        expect(!report_next_elimination(s.position, s.battle, true) && s == before,
+               "Instant updates must use the same survival test");
+        auto legacy = s;
+        legacy.position.countries.at(3).elimination_reported = true;
+        expect(restore(legacy) == s, "A previously acknowledged false notification must not suppress a restored turn");
+        legacy.turn.prompt = TurnPrompt::country_eliminated;
+        legacy.turn.eliminated_country = 3;
+        expect(restore(legacy) == s, "A pending false notification must not survive a cold start");
+        runtime::CareerState career{};
+        career.content_id = s.content_id;
+        career.profile_content_id = "guest-survival-test";
+        career.battle_slot = "guest";
+        career.battle = legacy;
+        const auto bytes = encode_career_save(career, 2, defs);
+        const auto resumed = decode_career_save(bytes, career.content_id, career.profile_content_id, defs);
+        career.battle = s;
+        expect(resumed.state == career, "Embedded saves must repair the same stale elimination flag");
+        advance_battle_turn(s.position, defs, s.battle, s.turn, s.battle_random, &s.strategy_random);
+        expect(s.turn.current_country == 3 && s.position.tiles[27].unit->movement > 0 &&
+               commands_unit(s.position, 3, 27) && !commands_unit(s.position, 0, 27),
+               "Only the visiting nation can receive the turn and command the unit");
+        auto fast = restore(s);
+        const auto action = runtime::advance_computer_play(s, defs, AiPolicy::enhanced);
+        expect(action.status == AiTickStatus::submitted && s.ai.submitted && s.ai.submitted->country == 3 &&
+               s.ai.submitted->source == 27 && s.position.tiles[27].unit->identity == guest,
+               "A landless seat must reach a real first command");
+        s = restore(s);
+        const auto result = runtime::advance_computer_play(s, defs, AiPolicy::enhanced);
+        expect(result.action && result.action->command.country == 3 && s.position.tiles[27].country == 0,
+               "The guest action must settle without annexing the host");
+        expect(runtime::advance_computer_batch(fast, defs, AiPolicy::enhanced, 2) == 2 && fast == s,
+               "Fast and cold queued paths must agree including random streams");
+    }
+    for (bool building_only : {false, true}) {
+        auto ended = base;
+        if (building_only) ended.position.countries.at(3).survival_mode = 0;
+        else {
+            ended.position.tiles[27].unit.reset();
+            set_guest_country(ended.position, 27, std::nullopt);
+        }
+        expect(country_is_defeated(ended.position, 3) && runtime::pending_country_elimination(ended) == 3 &&
+               runtime::present_country_elimination(ended) && ended.turn.eliminated_country == 3 &&
+               restore(ended) == ended, "A real defeat must still be delivered once and survive reload");
+        acknowledge_turn_prompt(ended.position, defs, ended.battle, ended.turn, ended.battle_random);
+        expect(!runtime::pending_country_elimination(ended), "Duplicate defeat notice");
+    }
+}
+
 void test_stationing_and_unification() {
     const auto defs = make_defs();
     auto s = make_diplomacy_state();
@@ -1173,6 +1252,7 @@ int main() {
         run("test_commander_synergy_attribution", test_commander_synergy_attribution);
         run("test_commander_changes_applied_orders", test_commander_changes_applied_orders);
         run("test_endgame_alliance_incentives", test_endgame_alliance_incentives);
+        if constexpr (CandidateDecision::built) run("guest_survival", test_guest_survives_loss_of_last_tile);
         run("test_stationing_and_unification", test_stationing_and_unification);
         run("test_reserves_report_actual_departures", test_reserves_report_actual_departures);
         run("test_merit_idempotent_honors_and_v21_save", test_merit_idempotent_honors_and_v21_save);

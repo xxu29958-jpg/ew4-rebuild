@@ -50,6 +50,12 @@ void validate_cursor(const CombatSnapshot& position, const BattleRulesContext& b
     if (!position.countries.contains(cursor.current_country)) throw std::invalid_argument("No current country");
 }
 
+bool surviving_guest_nation(const CombatSnapshot& position, int country) {
+    return CandidateDecision::built && position.city_industry && !position.guest_tiles.empty() &&
+           position.countries.at(country).territory_order.empty() &&
+           !country_is_defeated_unchecked(position, country);
+}
+
 void set_event_prompt(BattleTurnCursor& cursor, const RoundEventBatch& events) {
     cursor.quote.reset();
     cursor.eliminated_country.reset();
@@ -110,11 +116,31 @@ RoundEventBatch process_round_events(CombatSnapshot& position, const CombatDefin
     return result;
 }
 
+std::optional<std::int32_t> next_elimination_notice(const CombatSnapshot& position) {
+    for (const auto& [id, country] : position.countries) {
+        if (country.relationship_group != 4 && !country.elimination_reported && country.territory_order.empty() &&
+            !surviving_guest_nation(position, id)) return id;
+    }
+    return {};
+}
+
+void reconcile_guest_eliminations(CombatSnapshot& position, BattleTurnCursor& cursor) {
+    if (!CandidateDecision::built || !position.city_industry || position.guest_tiles.empty()) return;
+    for (auto& [id, country] : position.countries) {
+        if (!country.elimination_reported || !surviving_guest_nation(position, id)) continue;
+        country.elimination_reported = false;
+        if (cursor.prompt == TurnPrompt::country_eliminated && cursor.eliminated_country == id) {
+            cursor.prompt = TurnPrompt::none;
+            cursor.eliminated_country.reset();
+        }
+    }
+}
+
 std::optional<std::int32_t> report_next_elimination(CombatSnapshot& position,
                                                   const BattleRulesContext& battle, bool instant) {
     validate_territory_order(position);
-    for (auto& [id,country] : position.countries) {
-        if (country.relationship_group == 4 || country.elimination_reported || !country.territory_order.empty()) continue;
+    if (const auto id = next_elimination_notice(position)) {
+        auto& country = position.countries.at(*id);
         country.elimination_reported = true;
         if (!position.city_industry && battle.game_mode == 2 && !instant) {
             const auto player = std::find_if(position.countries.begin(),position.countries.end(),

@@ -17,6 +17,9 @@ struct RoundEventBatch {
 RoundEventBatch process_round_events(CombatSnapshot& position, const CombatDefinitions& definitions,
                                     BattleRulesContext& battle, BattleRandom& random);
 
+// An empty home roster may still have formations under its command abroad.
+std::optional<std::int32_t> next_elimination_notice(const CombatSnapshot& position);
+
 // One notification per update, in country record order. The normal animated
 // conquest update adjusts allied AI income; the original instant loop does not.
 std::optional<std::int32_t> report_next_elimination(CombatSnapshot& position,
@@ -31,6 +34,9 @@ struct BattleTurnCursor {
     std::optional<std::int32_t> eliminated_country{};
     std::optional<CommanderQuoteRequest> quote{};
 };
+// Called after validating a legacy battle or an embedded career battle.
+void reconcile_guest_eliminations(CombatSnapshot& position, BattleTurnCursor& cursor);
+
 struct BattleTurnAdvance {
     bool round_advanced = false;
     std::optional<CountryTurnStart> country_start{};

@@ -43,11 +43,7 @@ std::optional<std::int32_t> pending_country_elimination(const GameState &state) 
   if (state.battle.player_won || state.turn.prompt != rules::TurnPrompt::none ||
       state.ai.submitted)
     return {};
-  for (const auto &[id, country] : state.position.countries)
-    if (country.relationship_group != 4 && !country.elimination_reported &&
-        country.territory_order.empty())
-      return id;
-  return {};
+  return rules::next_elimination_notice(state.position);
 }
 bool present_country_elimination(GameState &state) {
   if (!pending_country_elimination(state))
