@@ -1129,6 +1129,8 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
 std::optional<AiPlan> plan_ai_action(const CombatSnapshot& position, const CombatDefinitions& definitions,
                                    const BattleRulesContext& battle, int country, AiSearchBounds bounds,
                                    PlatformRandom& random, AiPolicy policy) {
+    // Also covers direct enhanced planning on an advisor's private copy.
+    const CandidateDecision decision_scope(country, candidate_theater_policy(position, battle, policy));
     if (!decision_observer) return choose_ai_action(position, definitions, battle, country, bounds, random, policy, nullptr);
     PlanObservation observation;
     auto result = choose_ai_action(position, definitions, battle, country, bounds, random, policy, &observation);

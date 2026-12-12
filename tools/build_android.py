@@ -23,6 +23,7 @@ parser.add_argument('--keystore', type=Path, required=True)
 parser.add_argument('--art-production', type=Path)
 parser.add_argument('--art-manifest', type=Path)
 parser.add_argument('--application-id', default='org.ew4.rebuild')
+parser.add_argument('--candidate-1805', action='store_true', help='Select the integrated enhanced AI for 1805')
 parser.add_argument('--with-global-expansion', action='store_true', help='Include the non-original 1805 global map')
 parser.add_argument('--sdk', type=Path, default=Path(os.environ['LOCALAPPDATA'])/'Android/Sdk')
 parser.add_argument('--cmake', type=Path, default=Path('C:/Program Files/Microsoft Visual Studio/2022/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'))
@@ -195,6 +196,7 @@ for abi,target in [('x86_64','android-x86_64'),('arm64-v8a','android-arm64')]:
          '-DANDROID_ABI='+abi,'-DANDROID_PLATFORM=android-26','-DANDROID_STL=c++_static',
          '-DCMAKE_BUILD_TYPE=Release','-DBUILD_TESTING=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
          '-DEW4_WITH_GLOBAL_EXPANSION=OFF',
+         '-DEW4_1805_CANDIDATE='+('ON' if args.candidate_1805 else 'OFF'),
          '-DCMAKE_CXX_FLAGS:STRING='+native_flags,'-DCMAKE_CXX_FLAGS_RELEASE:STRING='],
         'configure-'+abi)
     run([cmake,'--build',args.build_root/target,'--target','ew4_android','-j','4'],'native-'+abi)
@@ -251,6 +253,7 @@ with zipfile.ZipFile(apk) as archive:
     assert archive.testzip() is None
 source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',*sorted((repo/'android').glob('*.cpp')),*sorted((repo/'android').glob('*.hpp')),*sorted((repo/'cmake').glob('*.cmake')),*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__),repo/'tools/presentation_assets.py']
 receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':profile_assets,'assets':copied,'presentation':presentation,
+         'candidate_1805':args.candidate_1805,
          'edition':'classic-with-global-expansion' if args.with_global_expansion else 'classic',
          'sources':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files},
          'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},

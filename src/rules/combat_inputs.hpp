@@ -1,4 +1,5 @@
 #pragma once
+#include "rules/ai_candidate.hpp"
 #include "rules/ordnance.hpp"
 #include "rules/reform.hpp"
 
@@ -137,9 +138,9 @@ struct OperatorTrial {
     bool repair_funding = false;
     bool request_repair_funds(int country) const noexcept { return country == seat && repair_funding; }
     bool correct_counter_skills = false;
-    bool counter_skills(int country) const noexcept { return country == seat && correct_counter_skills; }
+    bool counter_skills(int country) const noexcept { return CandidateDecision::active(country) || (country == seat && correct_counter_skills); }
     bool check_followup_attack = false;
-    bool followup_check(int country) const noexcept { return country == seat && check_followup_attack; }
+    bool followup_check(int country) const noexcept { return CandidateDecision::active(country) || (country == seat && check_followup_attack); }
     bool ignore_relocated_contacts = false;
     bool review_owned_formations = false;
     bool contact_once(int country) const noexcept { return country == seat && ignore_relocated_contacts; }

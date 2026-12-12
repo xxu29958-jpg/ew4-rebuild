@@ -10,6 +10,11 @@ inline bool uses_enhanced_ai(AiPolicy policy, int game_mode) {
     return policy != AiPolicy::classic && (game_mode == 1 || game_mode == 2);
 }
 
+inline bool candidate_theater_policy(const CombatSnapshot& board, const BattleRulesContext& battle, AiPolicy policy) {
+    return policy == AiPolicy::enhanced && uses_enhanced_ai(policy, battle.game_mode) &&
+           board.city_industry && !battle.command_centers.empty();
+}
+
 struct TheaterBeliefState;
 
 std::optional<AiPlan> plan_ai_commander(const CombatSnapshot& position, const CombatDefinitions& definitions,

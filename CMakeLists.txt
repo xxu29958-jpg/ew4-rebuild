@@ -90,6 +90,10 @@ add_library(ew4_rules STATIC
     src/rules/territory.cpp
     src/rules/battle_outcome.cpp
 )
+option(EW4_1805_CANDIDATE "Use the integrated policy for enhanced 1805 decisions" OFF)
+if(EW4_1805_CANDIDATE)
+    target_compile_definitions(ew4_rules PUBLIC EW4_1805_CANDIDATE=1)
+endif()
 target_include_directories(ew4_rules PUBLIC src)
 target_compile_features(ew4_rules PUBLIC cxx_std_20)
 ew4_strict_warnings(ew4_rules)

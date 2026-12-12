@@ -528,6 +528,17 @@ void test_counterattack_skill_direction(const CombatDefinitions& defs) {
     };
     auto& trial = cfg.ai_ablation.operator_trial;
     const auto reference = predict(true, 0);
+    if (CandidateDecision::built) {
+        for (int country : {0, 1}) {
+            const CandidateDecision active(country, true);
+            const auto prior_country = ctx.country;
+            ctx.country = country;
+            check(predict(true, 31) == reference && predict(true, 32) == reference &&
+                      predict(false, 31) > predict(false, 0) && predict(false, 32) < predict(false, 0),
+                  "All candidate seats need the same primary and retaliation skill direction");
+            ctx.country = prior_country;
+        }
+    }
     for (int seat : {-1, 1, 0}) {
         trial.seat = seat;
         trial.correct_counter_skills = seat >= 0;

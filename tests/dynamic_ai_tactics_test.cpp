@@ -414,7 +414,9 @@ void test_settled_followup(const CombatDefinitions& defs) {
         const bool executed = tick.action && tick.action->command.source == 9 && tick.action->command.target == 8;
         if (seat == 1 && morale == -3) check(!queued && !executed, "Cannot issue a broken unit's follow-up");
         if (morale == -2) check(queued && !tick.plan && !g.ai.followup, "Retain a legal attack");
-        if (seat == 0) check(queued && !tick.plan, "Peer retains legacy submission");
+        if (seat == 0 && !CandidateDecision::built) check(queued && !tick.plan, "Peer retains legacy submission");
+        if (morale == -3 && CandidateDecision::built)
+            check(!queued && !executed, "Candidate must recheck every enhanced seat");
         return g;
     };
     for (bool fast : {false, true}) {
@@ -422,9 +424,39 @@ void test_settled_followup(const CombatDefinitions& defs) {
               "Invalid continuation must match normal replanning with identical RNG");
         (void)run(1, -2, false, true, fast);
         (void)run(0, -3, false, true, fast);
+        if (CandidateDecision::built)
+            check(run(-1, -3, false, true, fast) == run(-1, -3, false, false, fast),
+                  "Production follow-up needs no experiment seat");
     }
     check(run(1, -3, true, true, false) == run(1, -3, true, false, false),
           "Invalid instant continuation must match fresh planning and settlement");
+    if (CandidateDecision::built) {
+        auto delegated = [&](int reason, bool instant, bool pending) {
+            auto g = start;
+            g.position.countries.at(1).ai_controlled = false;
+            g.position.delegated_turn = true;
+            g.position.countries.at(1).front.reviewed_round = g.battle.round;
+            auto& actor = *g.position.tiles[9].unit;
+            actor.command_sector = reason == 2 ? 0 : 1;
+            if (reason == 1) actor.identity = allocate_unit_identity(g.position);
+            if (reason == 3) g.position.countries.at(0).relationship_group = 2;
+            if (!pending) g.ai.followup.reset();
+            const auto tick = advance_ai_tick(g.position, defs, g.battle, g.turn, g.headquarters, g.ai, g.bounds,
+                                              g.battle_random, g.platform_random, instant, AiPolicy::enhanced,
+                                              &g.strategy_random);
+            if (reason == 0)
+                check(!tick.plan && !g.ai.followup && (instant ? bool(tick.action) : bool(g.ai.submitted)),
+                      "Legal delegated follow-up was lost");
+            return g;
+        };
+        for (bool instant : {false, true}) {
+            (void)delegated(0, instant, true);
+            for (int reason : {1, 2, 3})
+                check(delegated(reason, instant, true) == delegated(reason, instant, false),
+                      "Replaced, unauthorized or non-hostile follow-up bypassed replanning");
+        }
+        check(!CandidateDecision::active(1), "Candidate leaked to the next caller");
+    }
 }
 
 void test_paper_qsr_pgs_and_hotspots(const CombatDefinitions& defs) {

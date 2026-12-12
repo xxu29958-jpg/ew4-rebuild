@@ -321,6 +321,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
                              AiExecutionState &execution, AiSearchBounds bounds, BattleRandom &battle_random,
                              PlatformRandom &platform_random, bool instant, AiPolicy policy,
                              StrategyRandom *strategy_random, JointDecisionTrace *decision) {
+    const CandidateDecision decision_scope(cursor.current_country, candidate_theater_policy(position, battle, policy));
     // Zero-copy strong-exception-safe fast path for non-instant planning ticks after the
     // turn's theater review has already run (eliminates cloning multi-MB CombatSnapshot
     // on ~98% of ticks while preserving exact semantics and rollback guarantees).
