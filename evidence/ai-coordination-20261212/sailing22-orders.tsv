@@ -1,0 +1,16 @@
+variant	round	step	unit	source	directive_target	intermediate	legal_count	planner	result
+before	46	69660	1143	20789	21005	20789	27	strategic_unit	ai_wait_applied
+before	46	69661	1202	21437	21005	21437	27	strategic_unit	ai_wait_applied
+after	46	69660	1143	20789	21005	20789	27	strategic_unit	ai_wait_applied
+after	46	69661	1202	21437	21005	21007	27	strategic_unit	ai_submitted
+after	46	69695	1202	21007	21005	21007	1	strategic_unit	ai_wait_applied
+before	47	71507	1143	20789	21005	20789	27	strategic_unit	ai_wait_applied
+before	47	71508	1202	21437	21005	21437	27	strategic_unit	ai_wait_applied
+after	47	71496	1143	20789	21005	20789	27	strategic_unit	ai_wait_applied
+after	47	71497	1202	21007	21005	20573	28	strategic_unit	ai_submitted
+after	47	71529	1202	20573	21005	20573	1	strategic_unit	ai_wait_applied
+before	51	79051	1143	20789	21005	20789	27	strategic_unit	ai_wait_applied
+before	51	79052	1202	21437	21005	21437	27	strategic_unit	ai_wait_applied
+after	51	79051	1143	20789	21005	20789	27	strategic_unit	ai_wait_applied
+after	51	79052	1202	21437	21005	21007	27	strategic_unit	ai_submitted
+after	51	79078	1202	21007	21005	21007	1	strategic_unit	ai_wait_applied

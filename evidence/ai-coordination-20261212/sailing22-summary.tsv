@@ -1,0 +1,4 @@
+round	before_next	after_next	before_commands	after_commands	before_actions	after_actions	other_commands_equal	other_settlements_equal	battle_equal	platform_equal	strategy_equal	advisor_equal
+46	69711	69713	18	19	17	18	1	1	1	1	1	1
+47	71554	71545	16	17	14	15	1	1	0	0	1	1
+51	79095	79097	16	17	15	16	1	1	1	1	1	1
