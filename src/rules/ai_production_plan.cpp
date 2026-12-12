@@ -227,11 +227,14 @@ struct ProductionPlanner {
             return {};
         return card_plan(selected, target, false);
     }
+    bool step_aside() const {
+        return definitions.ai_ablation.operator_trial.can_step_aside(country_id);
+    }
     int move_out(int source) {
         const auto& origin = position.tiles.at(source);
-        const bool check_advisor_reach =
-            position.city_industry && !country().ai_controlled && position.player_sector >= 0 && !position.delegated_turn;
-        const auto legal_reach = check_advisor_reach
+        const bool check_reach = step_aside() ||
+            (position.city_industry && !country().ai_controlled && position.player_sector >= 0 && !position.delegated_turn);
+        const auto legal_reach = check_reach
                                      ? query_movement(position, definitions, source,
                                                       {country_id, true, -1, vis, MovementVisibilityMode::restrict_to_visible})
                                      : MovementSearch{};
@@ -239,8 +242,9 @@ struct ProductionPlanner {
         for (const int id : position.grid.neighbors(source)) {
             if (id < 0) continue;
             const auto& tile = position.tiles.at(id);
+            if (step_aside() && !is_tile_directly_visible(position, vis, id)) continue;
             if (!tile.active || tile.unit) continue;
-            if (check_advisor_reach) {
+            if (check_reach) {
                 if (tile.fire > 0) continue;
                 if (std::find(legal_reach.destinations.begin(), legal_reach.destinations.end(), id) ==
                     legal_reach.destinations.end()) {
@@ -313,9 +317,10 @@ struct ProductionPlanner {
             if (!tile.construction || (navy ? tile.construction->type != 3 : tile.construction->type < 0 || tile.construction->type > 2)) continue;
             if (scoped && !commands_site(position, country_id, id)) continue;
             if (tile.unit) {
-                if (position.delegated_turn && !commands_unit(position, country_id, id)) continue;
+                if ((position.delegated_turn || step_aside()) && !commands_unit(position, country_id, id)) continue;
                 const auto& unit = *tile.unit;
                 if (unit.movement <= 0 || unit.morale == -3 || unit.behavior == 3) continue;
+                if (step_aside() && (unit.behavior < 0 || unit.behavior > 2)) continue;
                 move = move_out(id);
                 if (move < 0) continue;
             }
@@ -340,7 +345,17 @@ struct ProductionPlanner {
         }
         if (target < 0) return {};
         const auto card = recruit_card(target, navy);
-        if (!card || !can_place_card(position, definitions, country_id, *card, target)) return {};
+        if (!card) return {};
+        if (position.tiles.at(target).unit && step_aside()) {
+            if (target_move < 0 || definitions.cards.at(*card).kind != CardKind::recruit) return {};
+            // Only the site occupancy changes for this quote. No purchase,
+            // move, or claim is committed until the real commands settle.
+            auto vacated = position;
+            vacated.tiles.at(target).unit.reset();
+            if (!can_play_card(vacated, definitions, country_id, *card, target)) return {};
+            return AiPlan{*card, target, target_move, target, AiPlanKind::move_card};
+        }
+        if (!can_place_card(position, definitions, country_id, *card, target)) return {};
         if (position.tiles.at(target).unit) {
             if (target_move < 0) return {};
             return AiPlan{*card, target, target_move, target, AiPlanKind::move_card};

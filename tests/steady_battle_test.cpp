@@ -5,6 +5,8 @@
 #include "rules/ai_production_plan.hpp"
 #include "rules/ai_strategy.hpp"
 #include "rules/attack_action.hpp"
+#include "rules/card_action.hpp"
+#include "rules/ai_execution.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/territory.hpp"
@@ -443,6 +445,129 @@ void isolated_movement_one_strategy(CombatDefinitions d) {
     require(threw, "Classic mode must preserve original movement < 2 domain_error check");
 }
 
+void step_aside_recruitment(CombatDefinitions d) {
+    auto g = battle(BattleRuleset::steady);
+    auto& p = g.position;
+    p.city_industry = true;
+    p.geographic_sectors.assign(p.tiles.size(), 0);
+    g.battle.command_centers = {0, 8};
+    auto& n = p.countries.at(0);
+    n.ai_controlled = true;
+    n.army_country_name = "others";
+    n.resources = {200, 100, 500};
+    n.sector_budgets[0] = {200, 100, 0};
+    n.army_technology[0] = 0;
+    d.army_sets["others"][{0, 0}] = ArmyProfile{0};
+    d.cards[0] = CardDefinition{CardKind::recruit, 0, 0, 60, 0, 0};
+    d.construction_recruits[0] = {{{0, 0}}};
+    d.construction_income[0] = {{20, 10, 40}};
+    d.construction_maximum_level[0] = 6;
+    for (auto& x : p.tiles) x.unit.reset();
+    p.tiles[0].construction = ConstructionSnapshot{0, 1};
+    place(p, 0, 50);
+    p.tiles[0].unit->command_sector = 0;
+    const auto id = p.tiles[0].unit->identity;
+    const CandidateDecision scope(0, true);
+    const auto probe = [&](const CombatSnapshot& b, int seed, bool see_exit = true) {
+        PlatformRandom random(seed);
+        std::vector<std::uint8_t> visible(b.tiles.size(), 1);
+        if (!see_exit) visible[1] = 0;
+        return plan_ai_production_category(b, d, 0, g.bounds, {}, AiProductionCategory::land, random, visible);
+    };
+    auto empty = p;
+    empty.tiles[0].unit.reset();
+    require(can_play_card(empty, d, 0, 0, 0) && !can_play_card(p, d, 0, 0, 0), "Only the empty city may recruit");
+    auto broke = p;
+    broke.countries.at(0).sector_budgets[0].money = 0;
+    auto blocked = p;
+    blocked.tiles[1].fire = 1;
+    auto unknown = p;
+    unknown.tiles[0].unit->behavior = 77;
+    auto guest = p;
+    set_guest_country(guest, 0, 1);
+    auto& trial = d.ai_ablation.operator_trial;
+    trial.seat = 0;
+    for (int seed = 1; seed <= 32; ++seed) require(!probe(p, seed), "Default must retain the production baseline");
+    trial.step_aside_recruitment = true;
+    bool offered = false;
+    for (int seed = 1; seed <= 32; ++seed) {
+        require(!probe(unknown, seed), "An unknown behavior must not release the garrison");
+        require(!probe(broke, seed) && !probe(blocked, seed) && !probe(guest, seed) && !probe(p, seed, false),
+                "No departure with an unfunded site, blocked exit, guest or unseen destination");
+        if (auto plan = probe(p, seed)) {
+            require(plan->kind == AiPlanKind::move_card && plan->source == 0 && plan->intermediate == 1 &&
+                    plan->destination == 0 && plan->card == 0, "Recruitment requires a legal departure and return to the site");
+            offered = true;
+        }
+    }
+    require(offered, "Vacant-after-departure city was rejected before the move");
+    require(p.tiles[0].unit->identity == id && !p.tiles[1].unit && n.resources.money == 200,
+            "Planning changed occupancy or paid in advance");
+    // Force no strategy or result. Look for a seed where the ordinary
+    // production scheduler selects this branch before unit fallback.
+    for (int card = 37; card <= 46; ++card) d.cards[card] = CardDefinition{CardKind::special, 0, 0, 999, 0, 0};
+    p.geographic_sectors[1] = 1;
+    d.cards[17] = CardDefinition{CardKind::recruit, 6, 0, 999, 0, 0};
+    n.army_technology[6] = -1;
+    n.reforms.fill(maximum_reform_level); // Do not confound the two budgets with an earlier reform purchase.
+    n.resources = {700, 250, 500};
+    n.sector_budgets[1] = {500, 150, 0};
+    n.front.reviewed_round = g.battle.round;
+    const auto offer = [&](const CombatSnapshot& board, int seed) {
+        PlatformRandom random(seed);
+        auto plan = plan_ai_action(board, d, g.battle, 0, g.bounds, random, AiPolicy::enhanced);
+        return plan && plan->kind == AiPlanKind::move_card && plan->card == 0;
+    };
+    for (bool delegated : {false, true}) {
+        auto h = g;
+        auto& board = h.position;
+        board.countries.at(0).ai_controlled = !delegated;
+        board.delegated_turn = delegated;
+        board.player_sector = delegated ? 2 : -1;
+        int seed = 1;
+        while (seed <= 32 && !offer(board, seed)) ++seed;
+        require(seed <= 32, "The real scheduler never offered a legal step-aside");
+        if (!delegated) {
+            auto regroup = board;
+            auto& owner = regroup.countries.at(0);
+            owner.front.mission = FrontMission::regroup;
+            owner.front.target = 2;
+            require(!offer(regroup, seed), "A rich adjacent sector bypassed the home regroup guard");
+            std::swap(owner.sector_budgets[0], owner.sector_budgets[1]);
+            require(offer(regroup, seed), "An adjacent sector blocked a funded home regroup");
+        }
+        h.platform_random = PlatformRandom(seed);
+        const auto submit = [&] {
+            return advance_ai_tick(board, d, h.battle, h.turn, h.headquarters, h.ai, h.bounds,
+                                   h.battle_random, h.platform_random, false, AiPolicy::enhanced);
+        };
+        const auto settle = [&] {
+            return settle_ai_command(board, d, h.battle, h.turn, h.headquarters, h.ai, h.battle_random,
+                                     h.platform_random, AiPolicy::enhanced);
+        };
+        require(submit().status == AiTickStatus::submitted && h.ai.submitted->kind == AiCommandKind::move &&
+                h.ai.followup && h.ai.followup->target == 0, "The move needs a pending purchase at the city");
+        require(std::get<MovementResult>(settle().action).status == MovementStatus::applied &&
+                !board.tiles[0].unit && board.countries.at(0).resources.money == 700, "Departure cannot prepay");
+        auto stale = h;
+        auto& treasury = stale.position.countries.at(0);
+        treasury.sector_budgets.at(0).money = 0;
+        treasury.sector_budgets.at(1).money = 700;
+        const auto retry = advance_ai_tick(stale.position, d, stale.battle, stale.turn, stale.headquarters, stale.ai,
+                                           stale.bounds, stale.battle_random, stale.platform_random, false, AiPolicy::enhanced);
+        require((retry.status != AiTickStatus::submitted || stale.ai.submitted->kind != AiCommandKind::card ||
+                 stale.ai.submitted->card != 0) && !stale.position.tiles[0].unit &&
+                stale.position.countries.at(0).resources.money == 700, "The city lost funding after departure");
+        require(submit().status == AiTickStatus::submitted && h.ai.submitted->kind == AiCommandKind::card &&
+                h.ai.submitted->target == 0, "The queued card must return to the city");
+        require(std::get<CardPurchaseResult>(settle().action).purchased && board.tiles[1].unit &&
+                board.tiles[1].unit->identity == id &&
+                board.tiles[0].unit && board.tiles[0].unit->identity != id && !h.ai.followup &&
+                board.countries.at(0).resources.money == 640 && board.countries.at(0).sector_budgets.at(0).money == 140 &&
+                board.countries.at(0).sector_budgets.at(1).money == 500, "Post-move recruitment pays exactly once");
+    }
+}
+
 void fort_only_recovery_and_cityless_fort_guard(CombatDefinitions d) {
     // Add a fort army definition (index 2, type 21, ArmyCategory::fort) and a recruit card 0.
     d.armies.push_back({21, ArmyCategory::fort, 0, 10, 10, 0, 1, 2, 100, 0});
@@ -485,5 +610,6 @@ int main() {
         sea_allied_and_sector_budgets(d);
         isolated_movement_one_strategy(d);
         fort_only_recovery_and_cityless_fort_guard(d);
+        if constexpr (CandidateDecision::built) step_aside_recruitment(d);
     } catch(const std::exception& ex) { std::cerr<<ex.what()<<'\n'; return 1; }
 }

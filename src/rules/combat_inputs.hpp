@@ -216,6 +216,11 @@ struct OperatorTrial {
     bool coord_reserve_eligibility(int country) const noexcept {
         return CandidateDecision::active(country) || (country == seat && coord_handoff_reserve_eligibility);
     }
+    // Development trial only. No production client opts in.
+    bool step_aside_recruitment = false;
+    bool can_step_aside(int country) const noexcept {
+        return step_aside_recruitment && country == seat && CandidateDecision::active(country);
+    }
     bool coord_ally_reachability(int country) const noexcept {
         return country == seat && coord_handoff_ally_reachability;
     }
