@@ -886,6 +886,108 @@ void test_guest_survives_loss_of_last_tile() {
     }
 }
 
+void test_delegated_coastal_march() {
+    auto defs = make_defs();
+    defs.terrain_type_by_id[1] = 1;
+    defs.terrain_penalties[1] = {};
+    defs.terrain_movement[1] = 1;
+    defs.construction_recruits[0].resize(4);
+    defs.construction_maximum_level[0] = 4;
+    defs.construction_avoid[0] = {3, 6, 9, 12};
+    defs.installation_penalties[0] = {0, 0, 0};
+    for (int i = 37; i < 46; ++i)
+        defs.cards[i] = {CardKind::special, -1, 0, 9999, 9999, 0};
+    defs.cards[17] = {CardKind::recruit, 6, 0, 9999, 9999, 0};
+    defs.cards[46] = {CardKind::special, -1, 0, 40, 10, 0};
+    auto g = make_diplomacy_state();
+    auto& board = g.position;
+    board.countries.erase(3); // No empty nation to interrupt batch execution with an elimination prompt.
+    board.delegated_turn = true;
+    auto& country = board.countries.at(0);
+    country.card_cooldowns.fill(-1);
+    country.resources = {80, 40, 500};
+    country.sector_budgets[1] = {80, 40, 0};
+    add_city(g, 0, 26, 2, 0);
+    add_city(g, 1, 46, 2, 1);
+    add_city(g, 2, 47, 2, 2);
+    for (int i = 0; i < 24; ++i) board.tiles[i].terrain_id = 1;
+    for (int i = 24; i < 44; ++i) change_territory_owner(board, i, 0);
+    const auto mover = add_unit(g, 0, 33, 0, 160, 1);
+    board.tiles[33].unit->behavior = 1;
+    g.strategy_random.seed(1805);
+    initialize_theater_diplomacy(board, defs, g.battle, g.strategy_random);
+    initialize_theater_hegemony(board, g.battle, true, 2);
+    country.front.reviewed_round = g.battle.round;
+    const auto resume = [&](const runtime::GameState& state) {
+        auto restored = decode_game_save(encode_game_save(state, 1, defs), state.content_id, defs).state;
+        expect(restored == state, "Coastal march changed across save and resume");
+        return restored;
+    };
+    const auto step = [&](runtime::GameState& state) {
+        return runtime::advance_computer_play(state, defs, AiPolicy::enhanced);
+    };
+    auto poor = g;
+    poor.position.countries.at(0).resources.money = 0;
+    poor.position.countries.at(0).sector_budgets[1].money = 0;
+    const auto plain = step(poor);
+    expect(plain.plan && plain.plan->source == 33 && plain.plan->intermediate == 37 &&
+               !poor.ai.followup, "Unfunded coastal march needs no card");
+
+    auto queued = g;
+    const auto proposed = step(queued);
+    expect(proposed.plan && proposed.plan->kind == AiPlanKind::move_card && queued.ai.submitted &&
+               queued.ai.submitted->kind == AiCommandKind::move && queued.ai.submitted->target == 37 &&
+               queued.ai.followup && queued.ai.followup->card == 46 && queued.ai.followup->expected_unit == mover,
+           "Transport eligibility erased or detached a delegated march");
+    queued = resume(queued);
+    const auto march = step(queued);
+    expect(march.action && std::get<MovementResult>(march.action->action).status == MovementStatus::applied &&
+               queued.position.tiles[37].unit && queued.position.tiles[37].unit->identity == mover &&
+               queued.position.countries.at(0).resources == country.resources, "Charged before transport settlement");
+    queued = resume(queued);
+    for (bool replace : {false, true}) {
+        auto stale = queued;
+        auto& b = stale.position;
+        if (replace) b.tiles[37].unit->identity = allocate_unit_identity(b);
+        else b.countries.at(0).sector_budgets[1].money = 0;
+        const auto next = step(stale);
+        expect(!stale.ai.followup && (!stale.ai.submitted || stale.ai.submitted->card != 46 || next.plan) &&
+                   b.countries.at(0).resources == country.resources, "Stale transport order survived revalidation");
+    }
+    step(queued);
+    expect(queued.ai.submitted && queued.ai.submitted->kind == AiCommandKind::card &&
+               queued.ai.submitted->card == 46 && !queued.ai.followup &&
+               queued.position.countries.at(0).resources == country.resources, "Missing queued transport purchase");
+    queued = resume(queued);
+    const auto purchase = step(queued);
+    const auto& paid = queued.position.countries.at(0);
+    expect(purchase.action && std::get<CardPurchaseResult>(purchase.action->action).purchased &&
+               queued.position.tiles[37].unit->transported && paid.resources.money == 40 &&
+               paid.resources.industry == 30 && paid.sector_budgets.at(1).money == 40 &&
+               paid.sector_budgets.at(1).industry == 30, "Transport must debit the acting sector exactly once");
+    auto fast = g;
+    expect(runtime::advance_computer_batch(fast, defs, AiPolicy::enhanced, 4) == 4 && fast == queued,
+           "Batched transport differed from queued settlement");
+    auto instant = g;
+    for (int i = 0; i < 2; ++i) {
+        const auto tick = advance_ai_tick(instant.position, defs, instant.battle, instant.turn, instant.headquarters,
+                                          instant.ai, instant.bounds, instant.battle_random, instant.platform_random,
+                                          true, AiPolicy::enhanced, &instant.strategy_random);
+        expect(tick.action && (i == 0 ? instant.ai.followup && instant.ai.followup->expected_unit == mover
+                                      : !instant.ai.followup), "Instant transport lost its formation");
+    }
+    expect(instant.position.tiles == queued.position.tiles && instant.position.countries.at(0).resources == paid.resources &&
+               instant.battle_random.state() == queued.battle_random.state() &&
+               instant.strategy_random.state() == queued.strategy_random.state() &&
+               instant.platform_random.state() == queued.platform_random.state(),
+           "Instant transport differed from queued settlement");
+    auto protected_unit = g;
+    protected_unit.position.tiles[33].unit->command_sector = 0;
+    step(protected_unit);
+    expect(!protected_unit.ai.followup && (!protected_unit.ai.submitted || protected_unit.ai.submitted->source != 33),
+           "A delegated march took a player formation");
+}
+
 void test_host_recovery_after_guest_departure() {
     auto defs = make_defs();
     defs.construction_recruits[0] = {{{0, 0}}, {{0, 0}}, {{0, 0}}, {{0, 0}}};
@@ -1384,6 +1486,7 @@ int main() {
         if constexpr (CandidateDecision::built) run("guest_survival", test_guest_survives_loss_of_last_tile);
         run("test_stationing_and_unification", test_stationing_and_unification);
         run("test_host_recovery_after_guest_departure", test_host_recovery_after_guest_departure);
+        if constexpr (CandidateDecision::built) run("delegated_coastal_march", test_delegated_coastal_march);
         run("test_reserves_report_actual_departures", test_reserves_report_actual_departures);
         run("test_merit_idempotent_honors_and_v21_save", test_merit_idempotent_honors_and_v21_save);
         run("test_autonomous_ai_diplomacy_and_sovereignty", test_autonomous_ai_diplomacy_and_sovereignty);

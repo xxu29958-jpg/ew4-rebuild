@@ -33,13 +33,21 @@ std::uint64_t identity_at(const CombatSnapshot &position, int id) {
     return unit->identity;
 }
 
+AiFollowup card_followup(const CombatSnapshot& position, int country, const AiPlan& plan) {
+    const auto mover = CandidateDecision::active(country) && is_transport_march(plan)
+                           ? identity_at(position, plan.source) : 0;
+    return {AiCommandKind::card, plan.card, plan.destination, plan.destination, mover};
+}
+
 // Both transactional and fast ticks must inspect the same settled board before
 // submitting a continuation. Movement can change morale after the attack cache was set.
 bool continue_order(const CombatSnapshot& position, const CombatDefinitions& definitions, int country,
                     bool enhanced, std::optional<AiFollowup>& pending) {
     const auto& follow = *pending;
     if (follow.kind == AiCommandKind::card) {
-        if (!enhanced || can_play_card(position, definitions, country, follow.card, follow.target)) return true;
+        if (!enhanced && !follow.expected_unit) return true;
+        const bool same_mover = !follow.expected_unit || identity_at(position, follow.target) == follow.expected_unit;
+        if (same_mover && can_play_card(position, definitions, country, follow.card, follow.target)) return true;
     } else if (enhanced && definitions.ai_ablation.operator_trial.followup_check(country)) {
         const auto visible = position.city_industry ? compute_theater_visibility(position, definitions, country)
                                                     : std::vector<std::uint8_t>{};
@@ -320,13 +328,15 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
                                         uses_enhanced_ai(policy, battle.game_mode) ? moving_unit : identity_at(position, plan.source)};
         break;
     }
-    case AiPlanKind::move_card:
+    case AiPlanKind::move_card: {
+        const auto follow = card_followup(position, cursor.current_country, plan);
         if (plan.source != plan.intermediate)
             command(AiCommandKind::move, plan.source, plan.intermediate);
-        execution.followup = AiFollowup{AiCommandKind::card, plan.card, plan.destination, plan.destination, 0};
+        execution.followup = follow;
         if (plan.source == plan.intermediate)
             result.status = AiTickStatus::followup_scheduled;
         break;
+    }
     }
     return result;
 }
@@ -466,7 +476,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
                     } else {
                         is_followup_only = true;
                     }
-                    next_followup = AiFollowup{AiCommandKind::card, plan.card, plan.destination, plan.destination, 0};
+                    next_followup = card_followup(position, cursor.current_country, plan);
                     break;
                 }
                 // All validation complete; apply minimal non-throwing mutations.

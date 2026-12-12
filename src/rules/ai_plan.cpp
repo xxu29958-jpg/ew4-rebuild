@@ -582,9 +582,12 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         }
         return {};
     };
+    const auto transport_march = [&](const AiPlan& p) {
+        return CandidateDecision::active(country) && is_transport_march(p);
+    };
     const auto blocks_directive_desertion = [&](const AiPlan& p, const FrontOrder* ord) -> bool {
         if (!position.city_industry || !ord || ord->target < 0 ||
-            p.kind != AiPlanKind::move_or_wait || p.source == p.intermediate) return false;
+            (p.kind != AiPlanKind::move_or_wait && !transport_march(p)) || p.source == p.intermediate) return false;
         const auto& dst_tile = position.tiles.at(p.intermediate);
         const bool hostile_cap = dst_tile.country && countries_hostile(position, country, *dst_tile.country) &&
             (!coord_handoff || dst_tile.construction.has_value() || dst_tile.objective == 1);
@@ -679,7 +682,7 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                 }
                 if (obs) obs->planner_owner = "strategic_unit";
                 auto plan = plan_ai_unit(position, definitions, country, bounds, plan_random, true, vis, get_belief());
-                if (!plan || plan->kind == AiPlanKind::move_card)
+                if (!plan || (plan->kind == AiPlanKind::move_card && !transport_march(*plan)))
                     return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
                 if (blocks_directive_desertion(*plan, del_order)) {
                     return AiPlan{-1, plan->source, plan->source, -1, AiPlanKind::move_or_wait};
@@ -847,6 +850,9 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         }
         if (obs) obs->planner_owner = "strategic_unit";
         auto plan = plan_ai_unit(position, definitions, country, bounds, plan_random, true, vis, get_belief());
+        // Local advice recommends one action. A purchase still belongs to the player.
+        if (plan && transport_march(*plan))
+            plan = AiPlan{-1, plan->source, plan->intermediate, -1, AiPlanKind::move_or_wait};
         if (!plan || plan->kind == AiPlanKind::move_card)
             return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
         if (coord_handoff && blocks_directive_desertion(*plan, advisor_order))

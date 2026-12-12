@@ -15,6 +15,13 @@ inline bool candidate_theater_policy(const CombatSnapshot& board, const BattleRu
            board.city_industry && !battle.command_centers.empty();
 }
 
+// A transport order follows the mover. Recruitment after stepping aside
+// targets the original city and must retain its own permission checks.
+inline bool is_transport_march(const AiPlan& plan) {
+    return plan.kind == AiPlanKind::move_card && plan.card == 46 && plan.source != plan.intermediate &&
+           plan.destination == plan.intermediate;
+}
+
 struct TheaterBeliefState;
 
 std::optional<AiPlan> plan_ai_commander(const CombatSnapshot& position, const CombatDefinitions& definitions,
