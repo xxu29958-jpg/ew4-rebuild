@@ -142,7 +142,7 @@ struct SimTile {
     // Only sides 1, 2 and 3 have an indexed actor or ally. A visible enemy
     // outside the actor budget occupies space, without a slot or a turn.
     static constexpr std::int8_t static_foe = 4;
-    static constexpr std::int8_t bystander = 5; // visible noncombatant, blocks landing
+    static constexpr std::int8_t bystander = 5; // visible occupancy without an actor or combat bonus
     std::int8_t occupant_side = 0;   // 0 empty, 1 friendly cluster, 2 enemy cluster, 3 static ally, 4 static foe
     bool hostile_occupant() const noexcept { return occupant_side == 2 || occupant_side == static_foe; }
     std::int8_t occupant_slot = -1;

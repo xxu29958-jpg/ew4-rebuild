@@ -584,9 +584,10 @@ bool build_cluster_context(const CombatSnapshot& position,
         } else if (definitions.ai_ablation.operator_trial.static_foes(country) &&
                    countries_hostile(position, country, fc)) {
             t.occupant_side = SimTile::static_foe;
-        } else if (explicit_passage && !countries_hostile(position, country, fc)) {
-            t.occupant_side = SimTile::bystander;
         }
+        // The actor and support limits bound replies and combat bonuses only.
+        // Every visible formation still occupies its tile.
+        if (explicit_passage && !t.occupant_side) t.occupant_side = SimTile::bystander;
     }
     if (explicit_passage) prepare_passage(position, ctx);
 

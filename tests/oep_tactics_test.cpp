@@ -676,6 +676,17 @@ void test_omitted_visible_foe(const CombatDefinitions& defs) {
         const auto first = ctx.tile_map.find(21);
         const auto landing = ctx.tile_map.find(22);
         check(first >= 0 && other >= 0 && landing >= 0 && st.enemy_count == cap, "No additional actor slots");
+        if (CandidateDecision::active(0) && cap == 1 && seat < 0) {
+            auto copy = st;
+            const auto& t = st.tiles[other];
+            check(t.occupant_slot == -1 && !t.hostile_occupant() &&
+                  sim_execute_move(ctx, copy, 1, 0, other) == !vis[23],
+                  "Actor cap cannot erase visible occupancy or reveal hidden occupancy");
+            std::array<std::int8_t, kMaxClusterTiles> out{};
+            const int n = sim_reachable_vacant_tiles(ctx, st, st.friendlies[0], 1, out);
+            check((std::find(out.begin(), out.begin() + n, other) != out.begin() + n) == !vis[23],
+                  "Reachable landings must respect overflow occupancy");
+        }
         if (cap == 1 && seat == 0 && vis[23]) {
             const auto& t = st.tiles[other];
             check(t.occupant_side == SimTile::static_foe && t.occupant_slot == -1,
@@ -696,10 +707,37 @@ void test_omitted_visible_foe(const CombatDefinitions& defs) {
           "Reproduce the actor cap discontinuity and isolate the trial seat");
     check(simulate(0, 1) == -3 && simulate(0, 2) == -3 && simulate(0, 1, true) == -2,
           "Correct opposition without retaining a removed unit");
+    if (CandidateDecision::built) {
+        const CandidateDecision active(0, true);
+        check(simulate(-1, 1) == -2, "Occupancy alone adds no pincer");
+        vis[23] = 0;
+        check(simulate(-1, 1) == -2, "Hidden blockade must not affect morale");
+    }
     vis[23] = 0;
     check(simulate(0, 1) == -2, "An unseen foe cannot create a simulated pincer");
     b.tiles[23].unit.reset();
     check(simulate(0, 1) == -2, "Hidden occupancy must not affect the prediction");
+    if (CandidateDecision::built) {
+        const CandidateDecision active(0, true);
+        for (int k = 0; k < b.grid.tile_count(); ++k) {
+            if (k == 12 || k == 21) continue;
+            change_territory_owner(b, k, 0);
+            b.tiles[k].unit = make_unit(b, defs, 0, 100);
+            b.tiles[k].unit->movement = 0;
+            b.tiles[k].unit->attack_blocked = true;
+        }
+        vis = compute_theater_visibility(b, defs, 0);
+        auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
+        auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, nullptr, vis, scan);
+        ClusterContext ctx{};
+        check(build_cluster_context(b, defs, 0, tb.bounds, nullptr, vis, scan, tiers, 12, false, {}, ctx),
+              "Dense friendly cluster");
+        const auto& st = ctx.initial_state;
+        check(st.static_ally_count == kMaxClusterStaticAllies && st.tile_count > st.static_ally_count + 2,
+              "Exercise overflow beyond the support slots");
+        for (int k = 0; k < st.tile_count; ++k)
+            check(st.tiles[k].occupant_side != 0, "A visible friendly cannot disappear at the support cap");
+    }
 }
 
 void test_pincer_envelopment_before_assault(const CombatDefinitions& defs) {
