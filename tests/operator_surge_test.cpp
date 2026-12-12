@@ -1,4 +1,6 @@
 #include "operator_fixture.hpp"
+#include "guarded_entry.hpp"
+#include <sstream>
 #include "rules/theater_joint_internal.hpp"
 #include "runtime/battle_messages.hpp"
 #include "rules/decision_observer.hpp"
@@ -761,6 +763,10 @@ void pending_move_resume() {
             const auto initial = g;
             const bool guarded = CandidateDecision::built && policy == AiPolicy::enhanced && !occupied;
             const auto queued = runtime::advance_computer_play(g, f.defs, policy);
+            std::ostringstream receipts;
+            tools::write_guarded_entry(receipts, 1, queued, g.ai, board);
+            expect(guarded ? receipts.str().find("\tsubmitted\t") != std::string::npos : receipts.str().empty(),
+                   "only a submitted guarded order should be recorded");
             expect(queued.plan && g.ai.submitted && g.ai.submitted->kind == AiCommandKind::move &&
                        g.ai.submitted->source == 15 && g.ai.submitted->target == 17 &&
                        g.ai.submitted->entry_guard.has_value() == guarded, "expected ordinary or guarded march");
@@ -800,6 +806,10 @@ void pending_move_resume() {
                 stale.position.tiles[16].unit->identity = allocate_unit_identity(stale.position);
                 auto loaded = cold(stale, f.defs);
                 const auto result = runtime::advance_computer_play(loaded, f.defs, policy);
+                std::ostringstream rejection;
+                tools::write_guarded_entry(rejection, 2, result, loaded.ai, loaded.position);
+                expect(rejection.str().find("\trejected\t") != std::string::npos &&
+                       rejection.str().ends_with("\t0\n"), "blocked march recorded as an arrival");
                 expect(result.action && result.action->command.entry_guard &&
                            std::get<MovementResult>(result.action->action).status == MovementStatus::unreachable &&
                            loaded.position.tiles == stale.position.tiles &&
@@ -809,6 +819,13 @@ void pending_move_resume() {
                        "stale guard downgraded to an independent move");
             }
             const auto action = runtime::advance_computer_play(g, f.defs, policy);
+            tools::write_guarded_entry(receipts, 2, action, g.ai, board);
+            if (guarded) {
+                const auto id = std::to_string(f.intent.reserve);
+                expect(receipts.str().find("\tapplied\t") != std::string::npos &&
+                       receipts.str().ends_with("\t" + id + "\t" + id + "\n"), "missing settled reserve identity");
+                std::cout << tools::guarded_entry_header << receipts.str();
+            } else expect(receipts.str().empty(), "ordinary move counted as a surge");
             for (auto* state : {&resumed, &*restored.state.battle}) {
                 const auto applied = runtime::advance_computer_play(*state, f.defs, policy);
                 expect(applied.action && applied.action->command.entry_guard.has_value() == guarded &&

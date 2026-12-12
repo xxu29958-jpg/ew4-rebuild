@@ -114,6 +114,42 @@ class NaturalTest(unittest.TestCase):
         events.pop(42)
         self.assertFalse(verify())
 
+    def test_guarded_entries(self):
+        # Same source and destination as the ordinary move in surge_pending_move_resume.
+        (self.root / "rounds.tsv").write_text("round\tcountry\n", encoding="utf-8")
+        commands = self.root / "commands.tsv"
+        header = "step\tround\tseat\tkind\tsource\ttarget\n"
+        move = "2\t1\t0\t1\t15\t17\n"
+        commands.write_text(header + move, encoding="utf-8")
+        self.assertIsNone(audit.review_window(self.root, 1)["guarded_entries"])
+        path = self.root / "guarded-entries.tsv"
+        columns = "step\tround\tseat\tphase\tsector\tcity\tsource\tlanding\trole\tvanguard\treserve\tunit\n"
+        submit = "1\t1\t0\tsubmitted\t0\t17\t15\t17\tcapture\t2\t1\t1\n"
+        apply = "2\t1\t0\tapplied\t0\t17\t15\t17\tcapture\t2\t1\t1\n"
+
+        def review(body):
+            path.write_text(columns + body, encoding="utf-8")
+            return audit.review_window(self.root, 1, audit.digest(path))["guarded_entries"]
+
+        self.assertEqual(review(""), [])
+        self.assertTrue(review(submit + apply)[0]["arrived"])
+        screen = (submit + apply).replace("17\t15", "16\t15").replace("capture", "screen")
+        self.assertEqual(review(screen)[0]["role"], "screen")
+        self.assertFalse(review(submit + apply[:-2] + "3\n")[0]["arrived"])
+        rejected = apply.replace("applied", "rejected")[:-2] + "0\n"
+        self.assertFalse(review(submit + rejected)[0]["arrived"])
+        for bad in (submit, apply, submit + submit, submit + apply + apply,
+                    submit + apply.replace("applied", "rejected"), submit + apply.replace("15", "14"),
+                    submit[:-2] + "7\n" + apply, submit + apply.rstrip()[:-1]):
+            with self.assertRaises(ValueError):
+                review(bad)
+        with self.assertRaises(ValueError):
+            audit.review_window(self.root, 1, "0" * 64)
+        for wrong in ("", move.replace("17", "16"), move.replace("\t1\t15", "\t3\t15")):
+            commands.write_text(header + wrong, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                review(submit + apply)
+
     def test_no_terminal_witness(self):
         (self.root / "initial.ew4save").write_bytes(b"bad")
         with self.assertRaises(ValueError):

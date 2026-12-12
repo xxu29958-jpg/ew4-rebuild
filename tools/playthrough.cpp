@@ -4,6 +4,7 @@
 #include "content/scenario_map.hpp"
 #include "file_bytes.hpp"
 #include "duel_record.hpp"
+#include "guarded_entry.hpp"
 #include "joint_execution_record.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_front.hpp"
@@ -395,6 +396,12 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
         record->snapshot(game,catalog.definitions);
     }
     std::optional<tools::Stage0bTrace> trace;
+    std::ofstream guarded_entries;
+    if (record && !stage && CandidateDecision::built) {
+        guarded_entries.exceptions(std::ios::failbit | std::ios::badbit);
+        guarded_entries.open(directory / "guarded-entries.tsv");
+        guarded_entries << tools::guarded_entry_header;
+    }
     std::optional<tools::Stage0bCheckpoints> checkpoints;
     if (stage) {
         checkpoints.emplace(*stage,directory);
@@ -446,6 +453,8 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
             if (trace) trace->ai_tick(tick,game.ai);
             if (record) {
                 record->timed(planning,start);
+                if (guarded_entries.is_open())
+                    tools::write_guarded_entry(guarded_entries, steps, tick, game.ai, game.position);
                 if (tick.action) {
                     const auto& c = tick.action->command;
                     if (stage) record->actor(steps,actor_round,acting_country,actor_id,c.source,c.target,
@@ -498,6 +507,7 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
         throw;
     }
     if (record) {
+        if (guarded_entries.is_open()) guarded_entries.close();
         record->country_boundary(game.battle.round,-1,steps);
         record->finish_round(observed_round);
         record->snapshot(game,catalog.definitions,&advisor_order);

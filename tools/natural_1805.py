@@ -167,6 +167,9 @@ def run_games(root, exe, assets, expected, elapsed, emit):
         info = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
         recorded = dict(result=info, initial_sha256=digest(dest / "initial.ew4save"),
                         terminal_sha256=digest(dest / "final.ew4save"))
+        entries = dest / "guarded-entries.tsv"
+        if entries.is_file():
+            recorded["entry_sha256"] = digest(entries)
         emit("game_end", **recorded)
         if type(info.get("player_won")) is not bool:
             return "nonterminal_limit"

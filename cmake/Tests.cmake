@@ -21,6 +21,7 @@ if(BUILD_TESTING)
     add_test(NAME operator_u_ismcts_timing COMMAND theater-belief-ismcts-test --surge-timing)
     set_tests_properties(operator_gu_oep_timing operator_u_admitted_ismcts_timing operator_u_ismcts_timing PROPERTIES RUN_SERIAL TRUE)
     add_executable(operator-surge-test tests/operator_surge_test.cpp)
+    target_include_directories(operator-surge-test PRIVATE tools)
     target_link_libraries(operator-surge-test PRIVATE ew4_runtime ew4_persistence)
     add_test(NAME surge_post_settlement_matched_pair COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/operator_matched_resume.py" $<TARGET_FILE:operator-surge-test>

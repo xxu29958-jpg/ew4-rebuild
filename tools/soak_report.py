@@ -30,7 +30,49 @@ def schedule(index):
     return f"g{index:04d}-{seat}-{seed}", seat, seed
 
 
-def review_window(folder, last):
+def guarded_entries(folder, expected):
+    """Only the queued computer path records these. Old command logs are ambiguous."""
+    if expected is None:
+        return None
+    path = folder / "guarded-entries.tsv"
+    if digest(path) != expected:
+        raise ValueError("guarded entry checksum mismatch")
+    columns = "step round seat phase sector city source landing role vanguard reserve unit".split()
+    pending = None
+    previous = 0
+    receipts = {}
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t")
+        if reader.fieldnames != columns:
+            raise ValueError("guarded entry header mismatch")
+        for row in reader:
+            if None in row or None in row.values():
+                raise ValueError("incomplete guarded entry")
+            values = {k: int(v) for k, v in row.items() if k not in ("role", "phase")}
+            step, unit, reserve = values["step"], values["unit"], values["reserve"]
+            key = {k: v for k, v in values.items() if k not in ("step", "unit")}
+            role = "capture" if values["landing"] == values["city"] else "screen"
+            if (step <= previous or reserve <= 0 or values["vanguard"] in (0, reserve)
+                    or row["role"] != role):
+                raise ValueError("invalid guarded entry identity")
+            previous = step
+            if row["phase"] == "submitted":
+                if pending or unit != reserve:
+                    raise ValueError("invalid guarded submission")
+                pending = (step, key)
+                continue
+            if (not pending or pending[1] != key or row["phase"] not in ("applied", "rejected")
+                    or (row["phase"] == "rejected" and unit)):
+                raise ValueError("unmatched guarded settlement")
+            receipts[step] = dict(**key, submitted=pending[0], settled=step, phase=row["phase"],
+                                  role=role, unit=unit, arrived=row["phase"] == "applied" and unit == reserve)
+            pending = None
+    if pending:
+        raise ValueError("missing guarded settlement")
+    return receipts
+
+
+def review_window(folder, last, entry_sha256=None):
     # rounds.tsv includes an extra settlement at the end. Use first snapshots
     # for round counts and leave the last snapshot to the settlement evaluator.
     openings = {}
@@ -53,13 +95,23 @@ def review_window(folder, last):
         elif waiting.pop(name, None) is not None and active and int(row["units"]):
             info["rebuilt_after_gap"] += 1
     attacks = Counter()
+    entries = guarded_entries(folder, entry_sha256)
+    verified = []
     for row in rows(folder / "commands.tsv"):
+        if entries and (entry := entries.pop(int(row["step"]), None)):
+            if row["kind"] != "1" or any(int(row[k]) != entry[dest] for k, dest in
+                    (("round", "round"), ("seat", "seat"), ("source", "source"), ("target", "landing"))):
+                raise ValueError("guarded settlement disagrees with command")
+            verified.append(entry)
         if int(row["round"]) > last - 50 and row["kind"] in {"3", "10", "attack", "steady_attack"}:
             attacks[row["seat"]] += 1
+    if entries:
+        raise ValueError("missing guarded command")
     frames = [dict(round=r, country=c, **{k: int(row[k]) for k in
               ("cities", "units", "strength", "gold", "industry", "food")})
               for (r, c), row in openings.items() if r in (40, 120, last)]
-    return dict(economy=stats, openings=frames, last_50_attack_commands_by_seat=attacks)
+    return dict(economy=stats, openings=frames, last_50_attack_commands_by_seat=attacks,
+                guarded_entries=verified if entry_sha256 is not None else None)
 
 
 def verify_opening(folder, seat):
@@ -111,7 +163,7 @@ def evaluate(folder, seat, seed, event):
             "directive_rounds", "reserve_assignment_rounds", "support_grant_rounds",
             "planning_p95_us_max", "settle_p95_us_median", "round_elapsed_ms_p95")
     return dict(name=folder.name, **summary, **{k: metrics[k] for k in keys},
-                **review_window(folder, summary["last_played_round"]))
+                **review_window(folder, summary["last_played_round"], event.get("entry_sha256")))
 
 
 def audit(root):
@@ -194,6 +246,14 @@ def report(root, output):
                   f"R{game['final_snapshot_round']}，{game['victory_condition']}，存活 {game['surviving_countries']} 国，"
                   f"证据 {game['winner_witness']}。末段 {game['city_transfers']} 次城权变化，"
                   f"{game['cities_with_changed_final_owner']} 座首尾归属改变。单轮耗时 P95 为 {game['round_elapsed_ms_p95']} ms。"]
+        entries = game["guarded_entries"]
+        if entries is None:
+            lines.append("- 本局无可核对的二梯队接应记录，不能从普通移动推定。")
+        else:
+            arrivals = sum(e["arrived"] for e in entries)
+            rejected = sum(e["phase"] == "rejected" for e in entries)
+            lines.append(f"- 电脑接应命令 {len(entries)} 条，原部队到位 {arrivals} 次，结算拒绝 {rejected} 次，"
+                         f"已执行但未见原部队到位 {len(entries)-arrivals-rejected} 次。")
         for country, stats in sorted(game["economy"].items(), key=lambda e: -e[1]["without_units"])[:3]:
             if stats["without_units"]:
                 lines.append(f"- {country} 有城无兵的最长连续轮初为 R{stats['from_round']}–R{stats['to_round']}，"
