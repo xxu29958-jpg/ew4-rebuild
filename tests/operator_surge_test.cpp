@@ -298,6 +298,48 @@ void store_checkpoint(const std::string& label,const runtime::GameState& g,const
     out.exceptions(std::ios::failbit|std::ios::badbit);
     out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
 }
+void optional_preparation() {
+    CandidateDecision enabled(0, true);
+    JointSearchConfig cfg{};
+    cfg.max_node_budget = 96;
+    for (const int behavior : {3, 0, 4}) for (const int march : {4, 0}) {
+        Fixture f;
+        auto& board = f.g.position;
+        auto& support = *board.tiles[3].unit;
+        support.behavior = behavior;
+        support.movement = f.defs.armies[2].movement = march;
+        auto& trial = f.defs.ai_ablation.operator_trial;
+        trial.coord_handoff_stationary_reserve_guard = true;
+        trial.coord_handoff_reserve_eligibility = true;
+        const auto run = [&] { return evaluate_theater_joint_tree(board, f.defs, f.g.battle, 0, cfg); };
+        support.attack_blocked = true;
+        const auto spent = run();
+        expect(spent.surge_admitted, "two-role control missing");
+        support.attack_blocked = false;
+        expect(attack_range_allows(board, f.defs, 3, 3, 17), "support cannot fire in place");
+        const auto before = f.g;
+        const auto live = run();
+        expect(live.surge_admitted, "optional role suppressed legal entry");
+        const auto& plan = live.candidates.at(live.ordinary_shortlist_count);
+        expect(plan.feasible && plan.surge && plan.surge->reserve == f.intent.reserve &&
+               plan.surge->vanguard == f.intent.vanguard, "required roles changed");
+        const bool mobile = behavior == 0 && march > 0;
+        expect(plan.surge->prep == (mobile ? f.intent.prep : 0) &&
+               plan.directives.front().assigned_reserves.size() == (mobile ? 3U : 2U),
+               "wrong preparation binding");
+        expect(live.ordinary_shortlist_count == spent.ordinary_shortlist_count &&
+               live.nodes_evaluated <= cfg.max_node_budget && f.g == before, "search changed input or limits");
+        if (mobile) continue;
+        auto stale = plan;
+        stale.surge->prep = f.intent.prep;
+        stale.directives.front().assigned_reserves.push_back(f.intent.prep);
+        const auto external = evaluate_theater_joint_candidates(board,f.defs,f.g.battle,0,{stale},1,cfg);
+        expect(!external.surge_admitted && !external.chosen() &&
+               external.candidates.at(0).infeasibility_reason ==
+                   (march ? "stationary_garrison_off_tile_reserve" : "reserve_cannot_execute_directive"),
+               "external invalid role was silently rewritten or allowed");
+    }
+}
 void no_shortlist_displacement() {
     Fixture f;
     // Cap max_candidates to the exact ordinary shortlist size (1 here, and also verify with 2) so any pre-shortlist
@@ -797,6 +839,16 @@ void surge_expand_toggle_and_purity() {
 
     expect(!tr_u.surge_admitted, "without surge_expand, tertiary sector 2 target must stay gated");
     expect(tr_exp.surge_admitted, "surge_expand toggle must uncover natural non-lead AI-sector city 17");
+    {
+        auto pinned = board;
+        pinned.tiles[3].unit->behavior = 3;
+        auto strict = defs_expand;
+        strict.ai_ablation.operator_trial.coord_handoff_stationary_reserve_guard = true;
+        const auto result = evaluate_theater_joint_tree(pinned, strict, f.g.battle, 0, cfg);
+        expect(result.surge_admitted &&
+               !result.candidates.at(result.ordinary_shortlist_count).surge.value().prep,
+               "optional stationary role blocked expanded proposal");
+    }
     expect(tr_exp.nodes_evaluated <= cfg.max_node_budget, "surge_expand exceeded matched node budget");
     expect(tr_off.ordinary_shortlist_count == tr_exp.ordinary_shortlist_count,
            "surge_expand must not change ordinary shortlist count");
@@ -1182,6 +1234,7 @@ int main(int argc,char**argv) try {
     else if(t=="operator_queries_are_pure" || t=="hidden_swap") purity(t=="hidden_swap");
     else if(t=="u_direct_capture_without_artillery") direct_capture();
     else if(t=="u_no_shortlist_displacement") no_shortlist_displacement();
+    else if(t=="u_optional_preparation") optional_preparation();
     else if(t=="u_min_root_visits_matched_budget") min_root_visits_matched_budget();
     else if(t=="u_bound_cluster_order") bound_cluster_order();
     else if(t=="u_bound_cluster_links") bound_cluster_links();

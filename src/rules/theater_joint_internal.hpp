@@ -107,6 +107,10 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
                                                bool split_player_sector = false,
                                                int only_sector = -1);
 
+// Assignment policy only. Route and shared resource checks still belong to the full proposal.
+const char* reserve_assignment_error(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
+                                     int source, int target);
+
 void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                     const std::vector<std::uint8_t>& visible,
                                     const std::map<std::uint64_t, ReserveUnit>& by_id,

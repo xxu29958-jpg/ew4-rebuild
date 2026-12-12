@@ -253,6 +253,17 @@ void collect_coalition_objectives(const CombatSnapshot& board, const CombatDefin
 }
 
 
+const char* reserve_assignment_error(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
+                                     int source, int target) {
+    const auto& unit = board.tiles[source].unit;
+    const auto& policy = defs.ai_ablation.operator_trial;
+    if (policy.coord_reserve_eligibility(country) && (!unit || !unit_can_execute_directive(board, defs, *unit, target)))
+        return "reserve_cannot_execute_directive";
+    if (policy.coord_stationary_reserve_guard(country) && (!unit || !unit_can_take_reserve_assignment(*unit, source, target)))
+        return "stationary_garrison_off_tile_reserve";
+    return nullptr;
+}
+
 void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                     const std::vector<std::uint8_t>& visible,
                                     const std::map<std::uint64_t, ReserveUnit>& by_id,
@@ -293,19 +304,12 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
                 cand.infeasibility_reason = "player_unit_usurpation";
                 return;
             }
+            if (const auto* reason = reserve_assignment_error(board, defs, country, found->second.tile, dir.target)) {
+                cand.feasible = false;
+                cand.infeasibility_reason = reason;
+                return;
+            }
             const auto& res_unit = board.tiles[found->second.tile].unit;
-            if (defs.ai_ablation.operator_trial.coord_reserve_eligibility(country) &&
-                (!res_unit || !unit_can_execute_directive(board, defs, *res_unit, dir.target))) {
-                cand.feasible = false;
-                cand.infeasibility_reason = "reserve_cannot_execute_directive";
-                return;
-            }
-            if (defs.ai_ablation.operator_trial.coord_stationary_reserve_guard(country) &&
-                (!res_unit || !unit_can_take_reserve_assignment(*res_unit, found->second.tile, dir.target))) {
-                cand.feasible = false;
-                cand.infeasibility_reason = "stationary_garrison_off_tile_reserve";
-                return;
-            }
             if (dir.target >= 0 &&
                 !reach_cache.can_reach(found->second.tile, dir.target, res_unit->definition_index)) {
                 cand.feasible = false;
@@ -369,24 +373,13 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, 
                                                    const CombatDefinitions* defs, int country, ReserveBackfill* deferred) {
     std::vector<std::uint64_t> picked;
     if (target_tile < 0 || limit == 0) return picked;
-    const bool enforce_exec_elig =
-        defs != nullptr && country >= 0 && defs->ai_ablation.operator_trial.coord_reserve_eligibility(country);
-    const bool enforce_stationary_guard =
-        defs != nullptr && country >= 0 && defs->ai_ablation.operator_trial.coord_stationary_reserve_guard(country);
     // Pre-order candidates by primary keys (local, score_weight, distance, identity) and cap pathfinding probes
     // on large maps. This is a bounded sample, not an exact ranking of the entire pool.
     std::vector<const ReserveUnit*> candidates;
     candidates.reserve(pool.size());
     for (const auto& r : pool) {
         if (already_committed.contains(r.identity)) continue;
-        if (enforce_exec_elig) {
-            const auto& ru = board.tiles[r.tile].unit;
-            if (!ru || !unit_can_execute_directive(board, *defs, *ru, target_tile)) continue;
-        }
-        if (enforce_stationary_guard) {
-            const auto& ru = board.tiles[r.tile].unit;
-            if (!ru || !unit_can_take_reserve_assignment(*ru, r.tile, target_tile)) continue;
-        }
+        if (defs && country >= 0 && reserve_assignment_error(board, *defs, country, r.tile, target_tile)) continue;
         candidates.push_back(&r);
     }
     std::sort(candidates.begin(), candidates.end(), [&](const ReserveUnit* a, const ReserveUnit* b) {

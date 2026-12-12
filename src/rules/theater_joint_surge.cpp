@@ -23,6 +23,13 @@ bool is_vis_hostile_occupied_land_city(const SurgeBoard& view, int t) {
            cell.unit.has_value() && tile_hostile_to(board, view.country, cell);
 }
 
+// In-place fire alone cannot qualify a formation for an off-tile reserve order.
+// Skip an ineligible optional role before it can suppress a legal pair.
+bool can_prepare(const SurgeBoard& view, int source, int target) {
+    return attack_range_allows(view.board, view.defs, source, source, target) &&
+           !reserve_assignment_error(view.board, view.defs, view.country, source, target);
+}
+
 // Fresh roles have not departed. Renewal of an ordinary directive still
 // keeps its own departure history, even if U also reaches the shortlist.
 void assign_surge(TheaterDirective& d, const SurgeIntent& i) {
@@ -73,7 +80,7 @@ std::optional<JointCandidate> propose_joint_surge(const SurgeBoard& view, const 
                               v.identity, e.identity};
                 for (const auto& p : pool) {
                     if (p.identity != e.identity && p.category == ArmyCategory::artillery && available(p) &&
-                        attack_range_allows(board, view.defs, p.tile, p.tile, t)) { i.prep = p.identity; break; }
+                        can_prepare(view, p.tile, t)) { i.prep = p.identity; break; }
                 }
                 auto try_opening = [&](int b, int landing) -> std::optional<JointCandidate> {
                     if (++attempts > 24) return {};
@@ -197,7 +204,7 @@ std::optional<JointCandidate> propose_joint_surge(const SurgeBoard& view, const 
                 for (const auto& p : pool) {
                     if (p.identity != e.identity && p.identity != v.identity &&
                         p.category == ArmyCategory::artillery && available_exp(p) &&
-                        attack_range_allows(board, view.defs, p.tile, p.tile, t)) {
+                        can_prepare(view, p.tile, t)) {
                         i.prep = p.identity;
                         break;
                     }
