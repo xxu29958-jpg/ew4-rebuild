@@ -1118,7 +1118,16 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeBat
 #ifdef EW4_1805_CANDIDATE
             OperatorReceipt<true> receipt;
 #endif
-            runtime::advance_computer_batch(next,catalog.definitions,value==1 ? AiPolicy::enhanced : AiPolicy::classic,12);
+            // Fast-forward only. Amortize the full display snapshot across short batches.
+            // Time controls when to publish, never the search budget or a scheduled action.
+            const auto policy = value == 1 ? AiPolicy::enhanced : AiPolicy::classic;
+            constexpr int ticks = 12;
+            const auto refresh = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
+            for (int batch = 0; batch < 4; ++batch) {
+                if (runtime::advance_computer_batch(next, catalog.definitions, policy, ticks) != ticks ||
+                    std::chrono::steady_clock::now() >= refresh)
+                    break;
+            }
             if (next.battle.player_won || next.turn.prompt != TurnPrompt::none ||
                 !computer_turn(next.position, next.turn.current_country))
                 commit_battle_state(std::move(next));
