@@ -4,6 +4,7 @@
 #include "rules/ai_execution.hpp"
 #include "rules/attack_targets.hpp"
 #include "rules/battle_outcome.hpp"
+#include "rules/battle_turn.hpp"
 #include "rules/commander_synergy.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/movement.hpp"
@@ -38,6 +39,7 @@ CombatDefinitions make_defs() {
     d.construction_income[0] = {{20, 4, 0}, {30, 8, 0}, {45, 12, 0}, {60, 16, 0}};
     d.construction_income[3] = {{15, 5, 0}, {25, 10, 0}};
     d.capital_tax[0] = 40;
+    d.construction_supply[0] = {10, 15, 20, 25, 30, 35};
     d.cards[0] = {CardKind::recruit, 0, 0, 40, 10, 0};
     d.army_sets["fra"][{0, 0}] = {0};
     d.army_sets["fra"][{6, 0}] = {1};
@@ -217,6 +219,26 @@ void test_diplomatic_contact_identity() {
                "A different identity is credible for four rounds only");
     }
     expect(saw_aid, "Stale threat must affect an actual decision for at least one seed");
+    if constexpr (CandidateDecision::built) {
+        // Enter from a different sovereign. A delegated human and an AI end
+        // their turns through the same authoritative transition.
+        const auto enter = [&](bool human, bool stale) {
+            auto s = g;
+            s.turn.current_country = 1;
+            s.position.countries.at(1).ai_controlled = !human;
+            s.position.delegated_turn = human;
+            s.battle.round = 2;
+            s.strategy_random.seed(17);
+            if (stale) s.position.countries.at(2).observed_contacts[id] = TheaterContact{0, 31, 100, 1};
+            const CandidateDecision previous(1, !human);
+            advance_battle_turn(s.position, defs, s.battle, s.turn, s.battle_random, &s.strategy_random);
+            expect(s.turn.current_country == 2 && !CandidateDecision::active(2) &&
+                   CandidateDecision::active(1) == !human, "Incoming national review leaked its context");
+            return std::pair{s.strategy_random.state(), s.position.diplomatic_events};
+        };
+        for (bool human : {false, true})
+            expect(enter(human, false) == enter(human, true), "A relocated visible contact was counted twice at turn start");
+    }
 }
 
 void test_strategic_review_counts_own_forces() {
@@ -262,6 +284,25 @@ void test_strategic_review_counts_own_forces() {
                "Stationing cannot change the force-count prior for a sovereign army");
     }
     expect(distinct, "Require seeds distinguishing five formations from six");
+    if constexpr (CandidateDecision::built) {
+        const auto enter = [&](runtime::GameState s, int seed) {
+            s.turn.current_country = 2;
+            s.strategy_random.seed(seed);
+            begin_battle_turn(s.position, defs, s.battle, s.turn, s.battle_random, &s.strategy_random);
+            const auto& side = s.position.countries.at(2);
+            expect(side.doctrine_committed_round == 16, "Expected an opening review");
+            return side.opening_doctrine;
+        };
+        bool distinguishes = false;
+        for (int seed = 1; seed <= 64; ++seed) {
+            const auto five = enter(base, seed);
+            const auto six = enter(sixth, seed);
+            distinguishes |= five != six;
+            expect(enter(guest, seed) == five && enter(abroad, seed) == six,
+                   "Opening review confused a guest with a national formation");
+        }
+        expect(distinguishes, "Opening review must distinguish the fixture sizes");
+    }
 }
 
 void test_atomic_diplomatic_change_and_cache() {

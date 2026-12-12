@@ -236,7 +236,8 @@ std::map<int, CountryPowerSummary> summarize_world_powers(const CombatSnapshot& 
         if (country_is_defeated_unchecked(board, id)) continue;
         const bool full_intel =
             !board.city_industry || id == observer_country || countries_allied(board, observer_country, id);
-        const bool dedup = !full_intel && defs.ai_ablation.operator_trial.contact_once(observer_country);
+        const bool dedup = !full_intel && (CandidateDecision::active(observer_country) ||
+                                          defs.ai_ablation.operator_trial.contact_once(observer_country));
         std::set<std::uint64_t> seen;
         for (int tile : territory_and_posts(board, id)) {
             const auto& cell = board.tiles[tile];
@@ -618,7 +619,7 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
         const bool epoch_elapsed = battle.round - mutable_nation.doctrine_committed_round >= 15;
         if ((stale_bias || epoch_elapsed) && !sector_weights.empty()) {
             // Self intelligence already includes our units abroad and excludes guests.
-            const int units = defs.ai_ablation.operator_trial.own_forces(country)
+            const int units = (CandidateDecision::active(country) || defs.ai_ablation.operator_trial.own_forces(country))
                 ? static_cast<int>(self_stats.unit_tiles.size()) : -1;
             auto doc_opts = doctrine_priors(board, mutable_nation, country, units);
             for (auto& opt : doc_opts) {

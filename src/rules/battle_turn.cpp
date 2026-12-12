@@ -76,7 +76,11 @@ BattleTurnAdvance start(CombatSnapshot& position, const CombatDefinitions& defin
         result.country_start = begin_country_turn(position, definitions, country, battle.round);
     }
     if (uses_theater_diplomacy(position)) {
-        evaluate_theater_diplomacy(position, definitions, battle, cursor.current_country, strategy_random, nullptr);
+        // National review belongs to the incoming AI, independently of the
+        // outgoing seat's tactical policy (including a delegated human turn).
+        const CandidateDecision review(country, position.countries.at(country).ai_controlled &&
+            (battle.game_mode == 1 || battle.game_mode == 2) && !battle.command_centers.empty());
+        evaluate_theater_diplomacy(position, definitions, battle, country, strategy_random, nullptr);
         evaluate_national_honors(position, cursor.current_country, battle.round);
     }
     if (!position.countries.at(cursor.current_country).ai_controlled) {
