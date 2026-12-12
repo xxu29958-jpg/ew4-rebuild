@@ -10,7 +10,7 @@ import shutil
 import subprocess as sp
 import time
 
-from soak_report import DAY, SCENARIO, digest, report, schedule, verify_activation, verify_opening, verify_saves
+from soak_report import DAY, SCENARIO, digest, entry_log, report, schedule, verify_activation, verify_opening, verify_saves
 
 ASSETS = {SCENARIO, "combat-catalog.txt", "content-id.txt", "theater/world1805.bin",
           "theater/command-centers.txt", "theater/command-roster.txt",
@@ -128,6 +128,10 @@ def monitor(proc, folder, elapsed, emit, seat):
                     opening_version = verify_opening(folder, seat)
                 except ValueError:
                     return "opening_save_verification_failed"
+                try:
+                    entry_log(folder)
+                except (OSError, ValueError):
+                    return "observer_evidence_failed"
                 next_sample = 0
             if now >= next_sample:
                 emit("sample", round=last, opening_version=opening_version, **sample(proc))
@@ -166,9 +170,12 @@ def run_games(root, exe, assets, expected, elapsed, emit):
         info = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
         recorded = dict(result=info, initial_sha256=digest(dest / "initial.ew4save"),
                         terminal_sha256=digest(dest / "final.ew4save"))
-        entries = dest / "guarded-entries.tsv"
-        if entries.is_file():
-            recorded["entry_sha256"] = digest(entries)
+        # A quick game may have finished before the first sample.
+        try:
+            recorded["entry_sha256"] = digest(entry_log(dest))
+        except (OSError, ValueError):
+            emit("game_end", **recorded)
+            return "observer_evidence_failed"
         emit("game_end", **recorded)
         if type(info.get("player_won")) is not bool:
             return "nonterminal_limit"

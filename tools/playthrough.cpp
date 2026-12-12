@@ -388,22 +388,24 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
         ? tools::restore_duel_sidecar(stage->resume,game,advisor,advisor_order,ignored,stage->experiment) : 0;
     require(!stage || !stage->stop || stage->stop > starting_step,"Stop must follow the resumed step");
     std::optional<tools::DuelRecord> record;
+    std::ofstream guarded_entries;
     if (!directory.empty()) {
         record.emplace(directory, scenario, human->first, campaign_seed, advisor_seed,
                        human_policy == AiPolicy::local ? "local" : human_policy == AiPolicy::enhanced ? "enhanced" : "classic",
                        opposition == AiPolicy::local ? "local" : opposition == AiPolicy::enhanced ? "enhanced" : "classic",
                        content::world_scenario(scenario) && game.battle.victory_mode != 0,
                        game.position.ruleset == BattleRuleset::steady, limit, game.content_id, tuning, changes, stage != nullptr);
+        if (!stage && CandidateDecision::built) {
+            // The supervisor checks this header when it sees the first round.
+            // An empty set of orders is valid, a missing stream is not.
+            guarded_entries.exceptions(std::ios::failbit | std::ios::badbit);
+            guarded_entries.open(directory / "guarded-entries.tsv");
+            guarded_entries << tools::guarded_entry_header << std::flush;
+        }
         record->checkpoint(game,catalog.definitions,"initial.ew4save");
         record->snapshot(game,catalog.definitions);
     }
     std::optional<tools::Stage0bTrace> trace;
-    std::ofstream guarded_entries;
-    if (record && !stage && CandidateDecision::built) {
-        guarded_entries.exceptions(std::ios::failbit | std::ios::badbit);
-        guarded_entries.open(directory / "guarded-entries.tsv");
-        guarded_entries << tools::guarded_entry_header;
-    }
     std::optional<tools::Stage0bCheckpoints> checkpoints;
     if (stage) {
         checkpoints.emplace(*stage,directory);

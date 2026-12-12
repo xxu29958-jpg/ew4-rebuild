@@ -11,6 +11,7 @@ from endgame_core.combat_and_endgame import _decode_ew4save_summary
 
 DAY = 86400
 SCENARIO = "world1805-theater.btl"
+ENTRY_COLUMNS = "step round seat phase sector city source landing role vanguard reserve unit".split()
 
 
 def digest(path):
@@ -47,21 +48,27 @@ def schedule(index):
     return f"g{index:04d}-{seat}-{seed}", seat, seed
 
 
+def entry_log(folder):
+    """Only a candidate observe process publishes this before its first round."""
+    path = folder / "guarded-entries.tsv"
+    with path.open(encoding="utf-8-sig") as stream:
+        if stream.readline(256) != "\t".join(ENTRY_COLUMNS) + "\n":
+            raise ValueError("guarded entry header mismatch")
+    return path
+
+
 def guarded_entries(folder, expected):
     """Only the queued computer path records these. Old command logs are ambiguous."""
     if expected is None:
         return None
-    path = folder / "guarded-entries.tsv"
+    path = entry_log(folder)
     if digest(path) != expected:
         raise ValueError("guarded entry checksum mismatch")
-    columns = "step round seat phase sector city source landing role vanguard reserve unit".split()
     pending = None
     previous = 0
     receipts = {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream, delimiter="\t")
-        if reader.fieldnames != columns:
-            raise ValueError("guarded entry header mismatch")
         for row in reader:
             if None in row or None in row.values():
                 raise ValueError("incomplete guarded entry")
@@ -235,6 +242,10 @@ def audit(root):
             peak = max(peak, event["peak"])
         elif kind == "game_end" and current:
             name, seat, seed = current
+            # Retain any independently verifiable outcome in an older archive.
+            # Only the final qualification requires the candidate log.
+            if begin.get("release") == "final" and not event.get("entry_sha256"):
+                errors.append(f"{name} missing candidate observer evidence")
             try:
                 games.append(evaluate(root / name, seat, seed, event))
             except (ValueError, KeyError, OSError, StopIteration) as exc:

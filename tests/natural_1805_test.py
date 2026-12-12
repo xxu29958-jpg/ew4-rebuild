@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import natural_1805 as runner
 import soak_report as audit
 
+ENTRY_HEADER = "step\tround\tseat\tphase\tsector\tcity\tsource\tlanding\trole\tvanguard\treserve\tunit\n"
+
 
 class NaturalTest(unittest.TestCase):
     def setUp(self):
@@ -91,6 +93,7 @@ class NaturalTest(unittest.TestCase):
 
     def test_opening_before_long_game(self):
         # A snapshot row is written only after the C++ checkpoint has closed.
+        (self.root / "guarded-entries.tsv").write_text(ENTRY_HEADER, encoding="utf-8")
         valid = dict(ver=29, human_seat=2, player_won=None)
         for save in (None, dict(valid, human_seat=0), dict(valid, player_won=False), valid):
             proc, emit = Mock(returncode=0), Mock()
@@ -109,6 +112,53 @@ class NaturalTest(unittest.TestCase):
                 self.assertEqual(reason, "opening_save_verification_failed")
                 proc.terminate.assert_called_once()
                 self.assertEqual(emit.call_count, 1)  # No attempt to decode a partial opening.
+
+    def test_observer_must_publish_entry_log_before_opening(self):
+        for contents in (None, "", "seat\tunit\n", ENTRY_HEADER.rstrip()):
+            if contents is not None:
+                (self.root / "guarded-entries.tsv").write_text(contents, encoding="utf-8")
+            proc = Mock(returncode=0)
+            proc.poll.side_effect = [None, None, 0, 0]
+            with patch.object(runner, "room", return_value=True), \
+                    patch.object(runner, "last_round", return_value=1), \
+                    patch.object(runner, "sample", return_value={"peak": 40}), \
+                    patch.object(runner, "verify_opening", return_value=29):
+                self.assertEqual(runner.monitor(proc, self.root, lambda: (10, 10), Mock(), 2),
+                                 "observer_evidence_failed", contents)
+            proc.terminate.assert_called_once()
+
+    def test_game_finishing_before_first_poll(self):
+        name, _, _ = audit.schedule(0)
+        for header in (None, "", "broken\n", ENTRY_HEADER):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                folder = root / name
+                folder.mkdir()
+                for file in ("initial.ew4save", "final.ew4save"):
+                    (folder / file).write_bytes(b"fixture")
+                if header is not None:
+                    (folder / "guarded-entries.tsv").write_text(header, encoding="utf-8")
+                def finish(*args, stdout, **kwargs):
+                    stdout.write(b'{"player_won":false,"round":12}\n')
+                    return Mock(returncode=0)
+                events = []
+                with patch.object(runner, "room", return_value=True), \
+                        patch.object(runner.sp, "CREATE_NO_WINDOW", 0, create=True), \
+                        patch.object(runner.sp, "BELOW_NORMAL_PRIORITY_CLASS", 0, create=True), \
+                        patch.object(runner.sp, "Popen", side_effect=finish), \
+                        patch.object(runner, "monitor", return_value="game_end"), \
+                        patch.object(runner, "verify_saves") as check:
+                    result = runner.run_games(root, self.exe, root, self.sha,
+                                              Mock(side_effect=[(0, 0), (audit.DAY, audit.DAY)]),
+                                              lambda kind, **fields: events.append((kind, fields)))
+                self.assertEqual([k for k, _ in events], ["game_start", "game_end"])
+                if header == ENTRY_HEADER:
+                    self.assertEqual(result, "deadline")
+                    self.assertEqual(events[-1][1]["entry_sha256"], audit.digest(folder / "guarded-entries.tsv"))
+                    check.assert_called_once()
+                else:
+                    self.assertEqual(result, "observer_evidence_failed")
+                    self.assertNotIn("entry_sha256", events[-1][1])
 
     def test_clock_and_partial_game(self):
         path = self.root / "timeline.jsonl"
@@ -138,6 +188,10 @@ class NaturalTest(unittest.TestCase):
         add("deadline_current_game_incomplete", audit.DAY)
         self.assertFalse(verify())
         add("finished", audit.DAY, reason="deadline")
+        # A closed observer can still produce a valid terminal save. Without
+        # the candidate-only stream this cannot qualify the final run.
+        self.assertFalse(verify())
+        events[2]["entry_sha256"] = self.sha
         self.assertTrue(verify())
         receipt.unlink()
         self.assertFalse(verify())
@@ -188,7 +242,7 @@ class NaturalTest(unittest.TestCase):
         commands.write_text(header + move, encoding="utf-8")
         self.assertIsNone(audit.review_window(self.root, 1)["guarded_entries"])
         path = self.root / "guarded-entries.tsv"
-        columns = "step\tround\tseat\tphase\tsector\tcity\tsource\tlanding\trole\tvanguard\treserve\tunit\n"
+        columns = ENTRY_HEADER
         submit = "1\t1\t0\tsubmitted\t0\t17\t15\t17\tcapture\t2\t1\t1\n"
         apply = "2\t1\t0\tapplied\t0\t17\t15\t17\tcapture\t2\t1\t1\n"
 
