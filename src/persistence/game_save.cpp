@@ -445,12 +445,23 @@ std::uint32_t checksum(std::span<const std::byte> bytes) {
     }
     return ~crc;
 }
+
+// The v28+ wire layout reconstructs the guard from the active assignment.
+// Refuse an ambiguous hand-built queue before writing. Older reads retain
+// their original schema, including versions predating this assignment.
+void check_pending_move(const runtime::GameState& state) {
+    const auto& cmd = state.ai.submitted;
+    if (cmd && !cmd->entry_guard)
+        require_save_state(!restored_entry_guard(state.position, state.battle.round, *cmd),
+                           "Ordinary movement still has a conflicting second-echelon assignment");
+}
 } // namespace
 
 std::vector<std::byte> encode_game_save(const runtime::GameState &state, std::uint64_t generation,
                                         const CombatDefinitions &definitions,
                                         const std::optional<BattleViewport> &viewport) {
     validate_game_state(state, definitions);
+    check_pending_move(state);
     validate_viewport(viewport);
     require_save_state(generation > 0, "Save generation must be positive");
     Writer w;
@@ -522,6 +533,7 @@ std::vector<std::byte> encode_career_save(const runtime::CareerState &state, std
                                           const CombatDefinitions &definitions,
                                           const std::optional<BattleViewport> &viewport) {
     validate_career_state(state, definitions);
+    if (state.battle) check_pending_move(*state.battle);
     validate_viewport(viewport);
     require_save_state(!viewport || state.battle.has_value(), "Viewport requires a saved career battle");
     require_save_state(generation > 0, "Career generation must be positive");

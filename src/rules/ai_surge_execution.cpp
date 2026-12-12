@@ -112,7 +112,16 @@ void finish_surge_attack(CombatSnapshot& board, const CombatDefinitions& defs, i
     auto mask = compute_theater_visibility(board, defs, country);
     SurgeBoard view{board, defs, country, round, mask};
     auto i = selected_surge(view);
-    if (!i || (actor != i->vanguard && actor != i->prep)) return;
+    if (!i) return;
+    if (!actor || (actor != i->vanguard && actor != i->prep)) {
+        // A secondary hit can fall outside this country's current sight.
+        if (target >= 0 && static_cast<std::size_t>(target) < mask.size() && mask[target] &&
+            !board.tiles[target].unit) {
+            note_operator(country, "u_cancel_independent_clear");
+            retire_surge(board, *i);
+        }
+        return;
+    }
 
     // A preparatory artillery shot that weakens (without killing) the defender must NOT silently retire
     // the sequence before the vanguard acts. Revalidate live fog-legal feasibility for (vanguard, reserve).

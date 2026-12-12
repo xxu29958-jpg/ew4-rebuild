@@ -679,6 +679,180 @@ void free_choice() {
     operator_counter = nullptr;
 }
 
+void pending_move_resume() {
+    // Same mover and destination as a guarded entry. With a friendly formation
+    // back on the approach, only an ordinary march can cross it.
+    for (auto policy : {AiPolicy::enhanced, AiPolicy::classic}) {
+        for (bool occupied : {false, true}) {
+            Fixture f(false, false);
+            f.defs.ai_ablation.operator_trial = {};
+            f.cleared();
+            auto& g = f.g;
+            auto& board = g.position;
+            auto& v = *board.tiles[9].unit;
+            v.movement = 0;
+            v.attack_blocked = true;
+            if (occupied) {
+                board.tiles[16].unit = v;
+                board.tiles[16].unit->identity = allocate_unit_identity(board);
+            }
+            const auto initial = g;
+            const bool guarded = CandidateDecision::built && policy == AiPolicy::enhanced && !occupied;
+            const auto queued = runtime::advance_computer_play(g, f.defs, policy);
+            expect(queued.plan && g.ai.submitted && g.ai.submitted->kind == AiCommandKind::move &&
+                       g.ai.submitted->source == 15 && g.ai.submitted->target == 17 &&
+                       g.ai.submitted->entry_guard.has_value() == guarded, "expected ordinary or guarded march");
+            expect(board.tiles == initial.position.tiles &&
+                       board.countries.at(0).theater_directives == initial.position.countries.at(0).theater_directives,
+                   "submission consumed the mover or erased the directive");
+            auto resumed = cold(g, f.defs);
+            runtime::CareerState career{};
+            career.content_id = g.content_id;
+            career.profile_content_id = "pending-move";
+            career.battle_slot = "world1805-theater.btl";
+            career.battle = g;
+            const auto bytes = persistence::encode_career_save(career, 1, f.defs);
+            auto restored = persistence::decode_career_save(bytes, career.content_id, career.profile_content_id, f.defs);
+            expect(restored.state == career, "career restored a different move");
+            if (!guarded) {
+                // Recreate the pre-fix, non-roundtrippable queue by hand. Both writers
+                // must reject it. Neither may repair the caller's live board.
+                auto ambiguous = career;
+                ambiguous.battle->position.countries.at(0).front = initial.position.countries.at(0).front;
+                const auto before = ambiguous;
+                for (bool embedded : {false, true}) {
+                    bool refused = false;
+                    try {
+                        if (embedded) (void)persistence::encode_career_save(ambiguous, 1, f.defs);
+                        else (void)persistence::encode_game_save(*ambiguous.battle, 1, f.defs);
+                    } catch (const persistence::SaveError& error) {
+                        refused = error.kind == persistence::SaveErrorKind::invalid_state;
+                    }
+                    expect(refused && before == ambiguous, "ambiguous movement written or mutated");
+                }
+            } else {
+                // The same obstruction appearing *after* guarded submission must
+                // still invalidate the entry, even across a save at this point.
+                auto stale = g;
+                stale.position.tiles[16].unit = initial.position.tiles[9].unit;
+                stale.position.tiles[16].unit->identity = allocate_unit_identity(stale.position);
+                auto loaded = cold(stale, f.defs);
+                const auto result = runtime::advance_computer_play(loaded, f.defs, policy);
+                expect(result.action && result.action->command.entry_guard &&
+                           std::get<MovementResult>(result.action->action).status == MovementStatus::unreachable &&
+                           loaded.position.tiles == stale.position.tiles &&
+                           loaded.battle_random.state() == stale.battle_random.state() &&
+                           loaded.platform_random.state() == stale.platform_random.state() &&
+                           loaded.strategy_random.state() == stale.strategy_random.state(),
+                       "stale guard downgraded to an independent move");
+            }
+            const auto action = runtime::advance_computer_play(g, f.defs, policy);
+            for (auto* state : {&resumed, &*restored.state.battle}) {
+                const auto applied = runtime::advance_computer_play(*state, f.defs, policy);
+                expect(applied.action && applied.action->command.entry_guard.has_value() == guarded &&
+                           *state == g, "cold settlement changed the command, board or random streams");
+            }
+            expect(action.action && std::get<MovementResult>(action.action->action).path == std::vector<int>{15,16,17} &&
+                       board.tiles[17].unit && board.tiles[17].unit->identity == f.intent.reserve,
+                   "reserve failed to cross the approach");
+            auto instant = initial;
+            auto r = advance_ai_tick(instant.position, f.defs, instant.battle, instant.turn, instant.headquarters,
+                                     instant.ai, instant.bounds, instant.battle_random, instant.platform_random,
+                                     true, policy, &instant.strategy_random);
+            expect(r.action && r.action->command.entry_guard.has_value() == guarded &&
+                       instant.position.countries.at(0).front == board.countries.at(0).front &&
+                       instant.position.tiles == board.tiles, "instant and queued marches diverged");
+        }
+    }
+}
+
+void independent_clear() {
+    // An unseen secondary target may not disclose its occupant through the
+    // country's assignment, including when that assignment will be saved.
+    for (bool empty : {false, true}) {
+        Fixture f;
+        f.bind();
+        auto& b = f.g.position;
+        auto& own = b.countries.at(0);
+        own.front.target = own.front.reserve_city = own.theater_directives.at(0).target = 34;
+        if (empty) b.tiles[34].unit.reset();
+        expect(!compute_theater_visibility(b, f.defs, 0)[34], "secondary target must be hidden");
+        const auto previous = own;
+        finish_surge_attack(b, f.defs, 1, 0, 0, 34);
+        expect(own == previous, "unseen collateral disclosed through assignment");
+    }
+    {
+        // Even a bound role firing elsewhere cannot earn the breach via a
+        // secondary damage step on the designated target.
+        Fixture f(true, true);
+        auto& b = f.g.position;
+        f.defs.armies[2].type = 13;
+        b.tiles[5] = b.tiles[3];
+        b.tiles[3].unit.reset();
+        b.countries.at(0).territory_order.push_back(5);
+        b.tiles[18] = b.tiles[17];
+        b.tiles[18].construction.reset();
+        b.tiles[18].unit->identity = allocate_unit_identity(b);
+        b.countries.at(1).territory_order.push_back(18);
+        b.tiles[17].unit->strength = 1;
+        f.bind();
+        f.g.ai.submitted = AiCommand{AiCommandKind::attack, 0, -1, 5, 18, 0, false};
+        const auto command = settle(f.g, f.defs);
+        const auto& action = std::get<AttackResult>(command.action);
+        expect(action.status == AttackStatus::applied && action.side_tile == 17 &&
+                   !b.tiles[17].unit && !selected_surge(f.view()), "secondary damage credited a breach");
+    }
+    {
+        // Reorder an ordinary shot ahead of the two bound roles. The vanguard
+        // can still move, but no longer has a target when it tries to attack.
+        Fixture f(false, true);
+        f.intent.prep = 0;
+        f.bind();
+        f.g.position.tiles[17].unit->strength = 1;
+        const auto belief = build_theater_belief_state(f.g.position, f.defs, f.g.battle, 0, f.vis);
+        const auto ctx = cluster(f, belief);
+        const auto& s = ctx.surge;
+        OepGenome genome{};
+        expect(make_surge_seed(ctx, genome) && s.prep < 0 && ctx.initial_state.friendly_count == 3,
+               "expected two bound roles and an independent unit");
+        const int extra = genome.order[2];
+        expect(ctx.friendly_world_tiles[extra] == 3, "expected independent formation at 3");
+        int shot = -1;
+        for (int n = 1; n < ctx.action_counts[extra]; ++n) {
+            const auto& a = ctx.actions[extra][n];
+            if (a.kind == OepActionKind::attack_only && a.target_idx == s.target) shot = n;
+        }
+        expect(shot > 0, "missing ordinary shot");
+        genome.action_idx[extra] = static_cast<std::int8_t>(shot);
+        std::rotate(genome.order.begin(), genome.order.begin() + 2, genome.order.begin() + 3);
+        LocalClusterState after{};
+        (void)simulate_ply1_genome(ctx, genome, after);
+        expect(!after.tiles[s.target].occupant_side && after.friendlies[s.vanguard].tile_idx == s.vanguard_end &&
+                   after.friendlies[s.reserve].tile_idx == s.path[0],
+               "rollout counted an independent clear as a vanguard breach");
+    }
+    for (bool lethal : {false, true}) {
+        Fixture f(true, true);
+        f.intent.prep = 0; // The attacker belongs to neither role in this commitment.
+        f.bind();
+        auto& g = f.g;
+        g.position.tiles[17].unit->strength = lethal ? 1 : 100;
+        g.ai.submitted = AiCommand{AiCommandKind::attack, 0, -1, 3, 17, 0, false};
+        const auto applied = settle(g, f.defs);
+        expect(std::get<AttackResult>(applied.action).status == AttackStatus::applied &&
+                   g.position.tiles[17].unit.has_value() != lethal, "independent strike control");
+        expect(selected_surge(f.view()).has_value() != lethal,
+               "an independent clearing shot left a false vanguard breach");
+        if (lethal) {
+            auto resumed = cold(g, f.defs);
+            expect(!plan_surge_continuation(f.view(), g.bounds, nullptr), "unearned cavalry follow-through");
+            const auto reach = query_movement(resumed.position, f.defs, 16, {0, true, -1, f.vis});
+            expect(std::ranges::find(reach.destinations, 17) != reach.destinations.end(),
+                   "independent capture lost after retiring the surge");
+        }
+    }
+}
+
 void candidate_runtime() {
     free_choice();
     Fixture f;
@@ -745,6 +919,8 @@ int main(int argc,char**argv) try {
     else if (argc!=2) return 2;
     std::string_view t=argv[1];
     if(t=="candidate_operator_runtime") candidate_runtime();
+    else if(t=="surge_pending_move_resume") pending_move_resume();
+    else if(t=="surge_independent_clear") independent_clear();
     else if(t=="surge_guarded_path_rechecks_all_edges") projection();
     else if(t=="u_move_budget_edges") movement();
     else if(t=="u_shot_is_not_entry") shot();

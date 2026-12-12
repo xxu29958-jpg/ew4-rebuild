@@ -43,6 +43,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
     // A cancelled operation stays cancelled even if an independent action
     // subsequently empties the target. Only the conditional entry depends on it.
     bool retired = false;
+    bool opened_by_vanguard = false;
     const auto& s = ctx.surge;
     auto settle_strike = [&](int actor, int target) {
         if (s.entry_action < 0 || target != s.target || (actor != s.prep && actor != s.vanguard)) return;
@@ -55,6 +56,8 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
             (prep && (v.tile_idx != s.approach || v.attack_blocked)) ||
             (!prep && v.tile_idx != s.approach && !surge_path_open(ctx, out_state)))
             retired = true;
+        else if (!prep)
+            opened_by_vanguard = true;
     };
 
     for (int step = 0; step < n; ++step) {
@@ -76,7 +79,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
             return !out_state.tiles[static_cast<std::size_t>(act.via_tile_idx)].hostile_occupant();
         };
 
-        if (act.surge_entry && (retired || !surge_path_open(ctx, out_state))) {
+        if (act.surge_entry && (retired || !opened_by_vanguard || !surge_path_open(ctx, out_state))) {
             ++m.illegal_wait_degrades;
             continue;
         }

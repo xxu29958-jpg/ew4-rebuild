@@ -59,6 +59,18 @@ bool continue_order(const CombatSnapshot& position, const CombatDefinitions& def
     return false;
 }
 
+// A normal march can share the exact mover and destination of a conditional
+// entry. Release that superseded binding when the command is committed, before
+// either execution or persistence can mistake it for a guarded move.
+void record_submission(CombatSnapshot& position, int round, const AiCommand& command) {
+    if (command.entry_guard) return;
+    if (command.kind == AiCommandKind::move) {
+        if (auto conflict = restored_entry_guard(position, round, command))
+            retire_surge(position, conflict->intent);
+    }
+    position.countries.at(command.country).last_command_instant = command.instant;
+}
+
 AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
                         HeadquartersState &headquarters, const AiCommand &command, BattleRandom &random,
                         PlatformRandom &platform) {
@@ -127,8 +139,12 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
                                      {command.country, command.source, command.target, command.instant,
                                       command.kind == AiCommandKind::steady_attack}, battle,
                                      headquarters, random, platform);
-        if (actor && result.status == AttackStatus::applied)
+        if (actor && result.status == AttackStatus::applied) {
             finish_surge_attack(position, definitions, battle.round, command.country, actor, command.target);
+            // Collateral damage cannot serve as a designated vanguard attack.
+            if (result.side_tile && result.side_damage > 0)
+                finish_surge_attack(position, definitions, battle.round, command.country, 0, *result.side_tile);
+        }
         if (decision_observer) decision_observer->after_action(position, result.status == AttackStatus::applied, &result);
         if (result.status == AttackStatus::headquarters_commander_required) {
             throw std::invalid_argument("AI attack requires unsupported headquarters commander progression");
@@ -183,7 +199,7 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
             const auto exchange = resolve_damage_exchange(position, definitions, command.source, command.target);
             if (preferred_ai_attack(exchange)) command.kind = AiCommandKind::steady_attack;
         }
-        if (!command.entry_guard) position.countries.at(command.country).last_command_instant = command.instant;
+        record_submission(position, battle.round, command);
         if (instant) {
             result.action = execute(position, definitions, battle, headquarters, command, random, platform);
             result.status = AiTickStatus::executed;
@@ -362,7 +378,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
                                    uses_enhanced_ai(policy, battle.game_mode), next_execution.followup)) {
                     const auto cmd = finalize_command(
                         {follow.kind, cursor.current_country, follow.card, follow.source, follow.target, 0, false});
-                    position.countries.at(cmd.country).last_command_instant = false;
+                    record_submission(position, battle.round, cmd);
                     next_execution.submitted = cmd;
                     next_execution.followup.reset();
                     execution = next_execution;
@@ -456,7 +472,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
                 // All validation complete; apply minimal non-throwing mutations.
                 if (plan.new_front) position.countries.at(cursor.current_country).front = *plan.new_front;
                 if (prepared_cmd) {
-                    if (!prepared_cmd->entry_guard) position.countries.at(prepared_cmd->country).last_command_instant = false;
+                    record_submission(position, battle.round, *prepared_cmd);
                     next_execution.submitted = *prepared_cmd;
                     result.status = AiTickStatus::submitted;
                 }
