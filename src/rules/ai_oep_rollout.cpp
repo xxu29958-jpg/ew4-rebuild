@@ -612,7 +612,7 @@ int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalCl
     }
 
     // Napoleonic Turn-2 order: Siege/Artillery/Navy -> Sappers/Infantry -> Cavalry -> Embarked Transports.
-    std::sort(order.begin(), order.begin() + active_f, [&](std::int8_t a, std::int8_t b) {
+    const auto earlier = [&](std::int8_t a, std::int8_t b) {
         const auto& ua = s3.friendlies[static_cast<std::size_t>(a)];
         const auto& ub = s3.friendlies[static_cast<std::size_t>(b)];
         auto prio = [](const SimUnit& u) {
@@ -626,7 +626,12 @@ int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalCl
         const int pb = prio(ub);
         if (pa != pb) return pa > pb;
         return ua.strength > ub.strength;
-    });
+    };
+    // This queue contains at most eight slots. Preserve scan order on ties.
+    for (int i = 1; i < active_f; ++i) {
+        for (int j = i; j > 0 && earlier(order[j], order[j - 1]); --j)
+            std::swap(order[j], order[j - 1]);
+    }
 
     std::array<std::int8_t, kMaxClusterTiles> reach_buf{};
     int ply3_breaches = 0;

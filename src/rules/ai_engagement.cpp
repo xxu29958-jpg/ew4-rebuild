@@ -90,8 +90,9 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
         for (int tile : movement.destinations)
             if (!position.tiles[tile].unit) landings.push_back(tile);
     }
-    const auto coastal = directed ? coastal_assignment(position, definitions, country, source, *order, landings, vis, belief)
-                                 : std::nullopt;
+    std::optional<CoastalAssignment> coastal;
+    if (directed) coastal = coastal_assignment(position, definitions, country, source, *order, landings, vis, belief);
+    const int coastal_destination = coastal.value_or(CoastalAssignment{-1, -1}).destination;
     if (coastal && coastal->embark_transport && definitions.cards.contains(46) &&
         can_play_card(position, definitions, country, 46, source)) {
         return AiPlan{46, source, source, source, AiPlanKind::card};
@@ -281,9 +282,9 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     const int origin_supply = recovery(source);
     std::optional<AiPlan> best;
     int best_score = 0;
-    if ((coastal && coastal->destination == source && can_wait) || guard_value > 0 || (can_wait && (origin_supply > 0 || income_here > 0))) {
+    if ((coastal && coastal_destination == source && can_wait) || guard_value > 0 || (can_wait && (origin_supply > 0 || income_here > 0))) {
         best = wait;
-        best_score = 2 * origin_supply + (coastal && coastal->destination == source ? 20 : 0);
+        best_score = 2 * origin_supply + (coastal && coastal_destination == source ? 20 : 0);
     }
     const auto consider = [&](int score, const AiPlan& plan) {
         if (score > best_score) {
@@ -333,8 +334,8 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                 }
             }
             if (coastal) {
-                if (landing == coastal->destination) position_gain += 52;
-                if (coastal->destination == source) position_gain -= 20;
+                if (landing == coastal_destination) position_gain += 52;
+                if (coastal_destination == source) position_gain -= 20;
             } else if (directed && directed_active) {
                 const int before = position.grid.distance(source,order->target);
                 const int after = position.grid.distance(landing,order->target);

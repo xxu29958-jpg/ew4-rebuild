@@ -92,7 +92,7 @@ void run_belief_propagation_and_recon(
         return lut;
     };
 
-    auto sector_var = std::move(national_variance);
+    auto sector_var = national_variance;
     std::unordered_map<int, double> tile_absent_prod; // prod_c (1 - p_{c,tile})
     std::unordered_map<int, std::int64_t> tile_best_sig; // full 64-bit dominance score (prob_permille * disc_str)
 

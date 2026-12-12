@@ -529,12 +529,14 @@ std::optional<AiPlan> plan_oep_tactical_action(
             }
             deepen(fg);
         }
-        std::sort(finalists.begin(), finalists.begin() + fin_count, [](const OepGenome& a, const OepGenome& b) {
+        // Only the winner is consumed. Avoid sorting the rest of the fixed buffer.
+        const auto better = [](const OepGenome& a, const OepGenome& b) {
             if (a.rank_key != b.rank_key) return a.rank_key > b.rank_key;
             if (a.ply1_score != b.ply1_score) return a.ply1_score > b.ply1_score;
             return a.signature < b.signature;
-        });
-        pop[0] = finalists[0];
+        };
+        if (fin_count > 0)
+            pop[0] = *std::min_element(finalists.begin(), finalists.begin() + fin_count, better);
     }
 
     const OepGenome& best = selected_fixture_seed ? *selected_fixture_seed : pop[0];
