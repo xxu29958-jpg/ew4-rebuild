@@ -209,32 +209,29 @@ void sim_update_neighbor_morale(const ClusterContext& ctx, LocalClusterState& st
     }
 }
 
-void sim_adjacent_auras(const LocalClusterState& st, int idx, std::int8_t side,
-                        int& out_atk, int& out_def) noexcept {
-    const auto& tile = st.tiles[static_cast<std::size_t>(idx)];
-    const bool is_friendly = (side == 1 || side == 3);
-    out_atk = is_friendly ? tile.ext_friendly_aura_atk : tile.ext_hostile_aura_atk;
-    out_def = is_friendly ? tile.ext_friendly_aura_def : tile.ext_hostile_aura_def;
-    for (int nb : tile.nbr) {
-        if (nb < 0) continue;
-        const auto& nt = st.tiles[static_cast<std::size_t>(nb)];
-        if (nt.occupant_side == 0) continue;
-        const bool nb_friendly = (nt.occupant_side == 1 || nt.occupant_side == 3);
-        if (nb_friendly != is_friendly) continue;
-        if (nt.occupant_side == 1) {
-            const auto& u = st.friendlies[static_cast<std::size_t>(nt.occupant_slot)];
-            out_atk += u.aura_attack;
-            out_def += u.aura_defense;
-        } else if (nt.occupant_side == 2) {
-            const auto& u = st.enemies[static_cast<std::size_t>(nt.occupant_slot)];
-            out_atk += u.aura_attack;
-            out_def += u.aura_defense;
-        } else if (nt.occupant_side == 3) {
-            const auto& a = st.static_allies[static_cast<std::size_t>(nt.occupant_slot)];
-            out_atk += a.aura_attack;
-            out_def += a.aura_defense;
-        }
+static int adjacent_support(const ClusterContext& ctx, const LocalClusterState& st,
+                            int idx, const SimUnit& unit, int side, bool attack) noexcept {
+    if (!ctx.support.any || unit.tile_idx < 0) return 0;
+    const int actor = side == 2 ? st.tiles[unit.tile_idx].occupant_slot + 1 : 0;
+    const unsigned bit = 1u << actor;
+    int total = 0;
+    auto add = [&](const LocalEquipmentSupport::Bonus& bonus) {
+        if (bonus.recipients & bit) total += attack ? bonus.attack : bonus.defense;
+    };
+    for (int nb : st.tiles[idx].nbr) {
+        // During candidate scoring idx can be a future landing. During
+        // settlement the actor already occupies it.
+        if (nb < 0 || (ctx.theater_rollout && nb == unit.tile_idx)) continue;
+        const auto& t = st.tiles[nb];
+        if (!t.occupant_side) continue;
+        int origin = nb;
+        if (t.occupant_side == 1) origin = st.friendlies[t.occupant_slot].start_tile_idx;
+        if (t.occupant_side == 2) origin = st.enemies[t.occupant_slot].start_tile_idx;
+        if (origin >= 0) add(ctx.support.by_origin[origin]);
     }
+    for (const auto& entry : ctx.support.boundary)
+        if (entry.destination == idx) add(entry.bonus);
+    return total;
 }
 
 float sim_tile_defense_reduction(const ClusterContext& ctx, const LocalClusterState& st,
@@ -323,10 +320,8 @@ int sim_expected_one_way_damage(const ClusterContext& ctx, const LocalClusterSta
     if (dst.morale == -1) dst_morale_def = -dst_rolls;
     else if (dst.morale < -1) dst_morale_def = -2 * dst_rolls;
 
-    int src_adj_atk = 0, src_adj_def = 0;
-    int dst_adj_atk = 0, dst_adj_def = 0;
-    sim_adjacent_auras(st, src_idx, src_side, src_adj_atk, src_adj_def);
-    sim_adjacent_auras(st, dst_idx, dst_side, dst_adj_atk, dst_adj_def);
+    const int src_adj_atk = adjacent_support(ctx, st, src_idx, src, src_side, true);
+    const int dst_adj_def = adjacent_support(ctx, st, dst_idx, dst, dst_side, false);
 
     const int atk_flat = src_morale_atk
         + static_cast<int>(src.cmd_cat_ability) * std::min(src_rolls, 5)

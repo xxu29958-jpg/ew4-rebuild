@@ -924,6 +924,86 @@ void test_omitted_visible_foe(const CombatDefinitions& defs) {
     }
 }
 
+void test_projected_support(const CombatDefinitions& base) {
+    using namespace oep_detail;
+    using enum DiplomaticStatus;
+    auto defs = base;
+    defs.commanders[42] = {{-1, -1, -1, -1}};
+    defs.items[50] = {14, 6, -1};
+    defs.items[51] = {15, 7, -1};
+    auto tb = make_board(8, 5, true);
+    auto& b = tb.pos;
+    constexpr int start = 18, landing = 19, target = 20, support = 21;
+    b.tiles[start].unit = make_unit(b, defs, 0, 100);
+    b.tiles[target].unit = make_unit(b, defs, 0, 100);
+    const CommanderSnapshot officer{42, {}, 0, {50, 51}};
+    const TileRelocation move{start, landing, 0, true};
+    auto live = [&] {
+        const auto exchange = resolve_damage_exchange(b, defs, landing, target, &move);
+        BattleRandom random(11);
+        const auto paid = calculate_damage(exchange, random);
+        return std::pair{paid.damage_to_defender, paid.damage_to_attacker};
+    };
+    auto predicted = [&](bool enabled, bool hidden = false) {
+        const CandidateDecision active(0, enabled);
+        auto vis = compute_theater_visibility(b, defs, 0);
+        if (hidden) vis[support] = 0;
+        const auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
+        const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, nullptr, vis, scan);
+        ClusterContext ctx{};
+        check(build_cluster_context(b, defs, 0, tb.bounds, nullptr, vis, scan, tiers, start, true, {}, ctx),
+              "Build a move and adjacent exchange");
+        const auto& st = ctx.initial_state;
+        const auto from = ctx.tile_map.find(landing), to = ctx.tile_map.find(target);
+        check(from >= 0 && to >= 0 && st.tiles[to].occupant_side == 2, "See target from landing");
+        check((ctx.tile_map.find(support) < 0) == (tb.bounds.right == 5), "Check local and outer support");
+        const auto& us = st.friendlies[0];
+        const auto& them = st.enemies[st.tiles[to].occupant_slot];
+        const auto forecast = std::pair{
+            sim_expected_one_way_damage(ctx, st, from, to, us, them, 1, 2, false),
+            sim_expected_one_way_damage(ctx, st, to, from, them, us, 2, 1, true)};
+        if (enabled) {
+            auto moved = st;
+            check(sim_execute_move(ctx, moved, 1, 0, from), "Execute projected move");
+            const auto result = sim_execute_attack(ctx, moved, 1, 0, to);
+            check(result.executed && forecast == std::pair{result.dealt, result.taken},
+                  "A moving unit cannot grant itself attack or defense from its old tile");
+        }
+        return forecast;
+    };
+    const auto alone = live();
+    check(predicted(true) == alone, "Flat terrain fixed rolls");
+    b.countries[2].relationship_group = 3;
+    change_territory_owner(b, support, 2);
+    b.tiles[support].unit = make_unit(b, defs, 0, 100);
+    b.tiles[support].unit->commander = officer;
+    for (int right : {8, 5}) {
+        tb.bounds.right = right;
+        b.diplomacy[{0, 2}].status = war;
+        for (auto relation : {allied, war, neutral, military_access, truce}) {
+            b.diplomacy[{1, 2}].status = relation;
+            const auto expected = live();
+            check((expected != alone) == (relation == allied), "Only an ally can support a defender");
+            check(predicted(true) == expected, "Common enemies do not share equipment automatically");
+        }
+        b.diplomacy[{1, 2}].status = allied;
+        check(predicted(true, true) == alone, "An unseen ally cannot affect the forecast");
+        b.diplomacy[{0, 2}].status = neutral;
+        check(predicted(true) == live(), "A visible neutral may be allied to the defender");
+    }
+    tb.bounds.right = 8;
+    // A guest in the host country's space retains its own affiliations.
+    change_territory_owner(b, support, 1);
+    set_guest_country(b, support, 2);
+    b.diplomacy[{1, 2}].status = military_access;
+    check(live() == alone && predicted(true) == alone, "Access alone grants no bonus to the host");
+    set_guest_country(b, support, std::nullopt);
+    b.tiles[support].unit.reset();
+    b.tiles[start].unit->commander = officer;
+    check(live() == alone && predicted(false) != alone, "Expose historical self support");
+    check(predicted(true) == alone, "No self support");
+}
+
 void test_moving_flank_support(const CombatDefinitions& defs) {
     using namespace oep_detail;
     auto tb = make_board(8, 5, true);
@@ -2069,6 +2149,7 @@ int main() {
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });
     if (CandidateDecision::built) run("test_blitz_entry", [&] { test_blitz_entry(defs); });
+    if (CandidateDecision::built) run("test_projected_support", [&] { test_projected_support(defs); });
     if (CandidateDecision::built) run("test_moving_flank_support", [&] { test_moving_flank_support(defs); });
     run("test_opponent_turn_order", [&] { test_opponent_turn_order(defs); });
     run("test_peer_order_endpoint", [&] { test_peer_order_endpoint(defs); });

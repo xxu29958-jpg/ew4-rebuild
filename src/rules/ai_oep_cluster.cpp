@@ -594,9 +594,7 @@ bool build_cluster_context(const CombatSnapshot& position,
                 const int slot = st.static_ally_count++;
                 st.static_allies[static_cast<std::size_t>(slot)] = {
                     static_cast<std::int8_t>(i),
-                    definitions.armies.at(u.definition_index).category,
-                    static_cast<std::int16_t>(equipment_bonus_safe(definitions, u, 14, std::nullopt)),
-                    static_cast<std::int16_t>(equipment_bonus_safe(definitions, u, 15, std::nullopt))
+                    definitions.armies.at(u.definition_index).category
                 };
                 t.occupant_side = 3;
                 t.occupant_slot = static_cast<std::int8_t>(slot);
@@ -611,15 +609,45 @@ bool build_cluster_context(const CombatSnapshot& position,
                    countries_hostile(position, country, fc)) {
             t.occupant_side = SimTile::static_foe;
         }
-        // The actor and support limits bound replies and combat bonuses only.
+        // The actor limits bound replies.
         // Every visible formation still occupies its tile.
         if (explicit_passage && !t.occupant_side) t.occupant_side = SimTile::bystander;
     }
     if (explicit_passage) prepare_passage(position, ctx);
 
+    // Resolve diplomatic eligibility once for each visible source of support.
+    // Two armies hostile to the observer may also be hostile to one another.
+    auto& support = ctx.support;
+    support.any = false;
+    support.by_origin.fill({});
+    support.boundary.clear();
+    auto equipment = [&](const CombatTileSnapshot& cell, int side) {
+        LocalEquipmentSupport::Bonus bonus{};
+        if (!cell.unit || !cell.unit->commander || !cell.force_country()) return bonus;
+        bonus.attack = equipment_bonus_safe(definitions, *cell.unit, 14, std::nullopt);
+        bonus.defense = equipment_bonus_safe(definitions, *cell.unit, 15, std::nullopt);
+        if (!bonus.attack && !bonus.defense) return bonus;
+        if (ctx.theater_rollout) {
+            const int source = *cell.force_country();
+            if (countries_allied(position, country, source)) bonus.recipients = 1;
+            for (int slot = 0; slot < st.enemy_count; ++slot) {
+                const auto& t = st.tiles[st.enemies[slot].tile_idx];
+                if (countries_allied(position, *position.tiles[t.world_tile].force_country(), source))
+                    bonus.recipients |= static_cast<std::uint16_t>(1u << (slot + 1));
+            }
+        } else if (side == 1 || side == 3) {
+            bonus.recipients = 1;
+        } else if (side == 2) {
+            bonus.recipients = 0xfffe;
+        }
+        support.any |= bonus.recipients != 0;
+        return bonus;
+    };
+
     // Wire local neighbor indices and strictly fog-safe external boundary masks.
     for (int i = 0; i < st.tile_count; ++i) {
         auto& t = st.tiles[static_cast<std::size_t>(i)];
+        if (t.occupant_side) support.by_origin[i] = equipment(position.tiles[t.world_tile], t.occupant_side);
         const auto world_nbrs = position.grid.neighbors(t.world_tile);
         for (int d = 0; d < 6; ++d) {
             const int nw = world_nbrs[static_cast<std::size_t>(d)];
@@ -634,19 +662,16 @@ bool build_cluster_context(const CombatSnapshot& position,
                 const bool vis_nb = is_tile_directly_visible(position, vis, nw);
                 if (vis_nb && ncell.unit && ncell.force_country()) {
                     const int fc = *ncell.force_country();
+                    int side = 0;
                     if (fc == country || countries_allied(position, country, fc)) {
                         t.ext_friendly_unit_mask |= static_cast<std::uint8_t>(1u << d);
-                        t.ext_friendly_aura_atk += static_cast<std::int16_t>(
-                            equipment_bonus_safe(definitions, *ncell.unit, 14, std::nullopt));
-                        t.ext_friendly_aura_def += static_cast<std::int16_t>(
-                            equipment_bonus_safe(definitions, *ncell.unit, 15, std::nullopt));
+                        side = 1;
                     } else if (countries_hostile(position, country, fc)) {
                         t.ext_hostile_unit_mask |= static_cast<std::uint8_t>(1u << d);
-                        t.ext_hostile_aura_atk += static_cast<std::int16_t>(
-                            equipment_bonus_safe(definitions, *ncell.unit, 14, std::nullopt));
-                        t.ext_hostile_aura_def += static_cast<std::int16_t>(
-                            equipment_bonus_safe(definitions, *ncell.unit, 15, std::nullopt));
+                        side = 2;
                     }
+                    const auto bonus = equipment(ncell, side);
+                    if (bonus.recipients) support.boundary.push_back({i, bonus});
                 }
                 if ((vis_nb || ncell.terrain_id != 1 || ncell.construction) && ncell.country &&
                     (vis_nb || *ncell.country == country ||

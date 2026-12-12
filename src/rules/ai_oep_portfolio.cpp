@@ -78,8 +78,6 @@ SimUnit make_sim_unit(const CombatSnapshot& board, const CombatDefinitions& defs
     }
     su.equip_attack = static_cast<std::int16_t>(equipment_bonus_safe(defs, u, 11, army.category));
     su.equip_defense = static_cast<std::int16_t>(equipment_bonus_safe(defs, u, 10, army.category));
-    su.aura_attack = static_cast<std::int16_t>(equipment_bonus_safe(defs, u, 14, std::nullopt));
-    su.aura_defense = static_cast<std::int16_t>(equipment_bonus_safe(defs, u, 15, std::nullopt));
     su.equipment = u.equipment;
     su.alive = u.strength > 0;
     su.attack_blocked = u.attack_blocked;

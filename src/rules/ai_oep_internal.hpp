@@ -142,7 +142,7 @@ struct SimTile {
     // Only sides 1, 2 and 3 have an indexed actor or ally. A visible enemy
     // outside the actor budget occupies space, without a slot or a turn.
     static constexpr std::int8_t static_foe = 4;
-    static constexpr std::int8_t bystander = 5; // visible occupancy without an actor or combat bonus
+    static constexpr std::int8_t bystander = 5; // visible, may support an ally, takes no simulated turn
     std::int8_t occupant_side = 0;   // 0 empty, 1 friendly cluster, 2 enemy cluster, 3 static ally, 4 static foe
     bool hostile_occupant() const noexcept { return occupant_side == 2 || occupant_side == static_foe; }
     std::int8_t occupant_slot = -1;
@@ -173,10 +173,6 @@ struct SimTile {
     std::uint8_t ext_hostile_unit_mask = 0;
     std::uint8_t ext_friendly_trench_mask = 0;
     std::uint8_t ext_hostile_trench_mask = 0;
-    std::int16_t ext_friendly_aura_atk = 0;
-    std::int16_t ext_friendly_aura_def = 0;
-    std::int16_t ext_hostile_aura_atk = 0;
-    std::int16_t ext_hostile_aura_def = 0;
     std::array<std::int8_t, 6> nbr{-1, -1, -1, -1, -1, -1};
 };
 
@@ -205,8 +201,6 @@ struct SimUnit {
     std::int16_t cmd_cat_ability = 0;
     std::int16_t equip_attack = 0;
     std::int16_t equip_defense = 0;
-    std::int16_t aura_attack = 0;
-    std::int16_t aura_defense = 0;
     OrdnanceId equipment = OrdnanceId::none;
     bool alive = true;
     bool attack_blocked = false;
@@ -232,11 +226,9 @@ struct SimUnit {
     std::int8_t behavior = 0;
 };
 
-struct StaticAllyAura {
+struct StaticAlly {
     std::int8_t tile_idx = -1;
     ArmyCategory category = ArmyCategory::infantry;
-    std::int16_t aura_attack = 0;
-    std::int16_t aura_defense = 0;
 };
 
 struct LocalClusterState {
@@ -249,7 +241,7 @@ struct LocalClusterState {
     std::array<SimUnit, kMaxClusterFriendly> friendlies{};
     std::array<SimUnit, kMaxClusterSpentFriendly> spent_friendlies{};
     std::array<SimUnit, kMaxClusterEnemy> enemies{};
-    std::array<StaticAllyAura, kMaxClusterStaticAllies> static_allies{};
+    std::array<StaticAlly, kMaxClusterStaticAllies> static_allies{};
 };
 
 struct WorldToLocalMap {
@@ -325,7 +317,24 @@ struct LocalPassage {
     }
 };
 
+// Equipment follows the unit through the simulation. Recipient bit zero is
+// our force, bits 1..12 correspond to the visible enemy slots.
+struct LocalEquipmentSupport {
+    struct Bonus {
+        int attack = 0, defense = 0;
+        std::uint16_t recipients = 0;
+    };
+    struct Boundary {
+        int destination;
+        Bonus bonus;
+    };
+    std::array<Bonus, kMaxClusterTiles> by_origin{};
+    std::vector<Boundary> boundary;
+    bool any = false;
+};
+
 struct ClusterContext {
+    LocalEquipmentSupport support{};
     LocalPassage passage{};
     RootPotential root_potential{};
     struct SurgeSeed {
@@ -549,8 +558,6 @@ bool sim_has_opposed_enemies(const LocalClusterState& st, int idx, std::int8_t s
 bool sim_is_surrounded(const LocalClusterState& st, int idx, std::int8_t side) noexcept;
 void sim_update_unit_morale_at(const ClusterContext& ctx, LocalClusterState& st, int idx) noexcept;
 void sim_update_neighbor_morale(const ClusterContext& ctx, LocalClusterState& st, int center_idx) noexcept;
-void sim_adjacent_auras(const LocalClusterState& st, int idx, std::int8_t side,
-                        int& out_atk, int& out_def) noexcept;
 float sim_tile_defense_reduction(const ClusterContext& ctx, const LocalClusterState& st, int target_idx,
                                  ArmyCategory source_cat, bool ignore_construction,
                                  const SimUnit& defender) noexcept;
