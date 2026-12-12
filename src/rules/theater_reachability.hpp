@@ -86,6 +86,19 @@ class ReachabilityCache {
                                             target_hostile, cached->second, route);
     }
 
+    // Certify only the cheap distance rejection in route_impl. A failed search
+    // inside this bound still consumes its probe, even when ETA is also 99.
+    bool beyond_march_radius(int source, int target) const {
+        if (source < 0 || target < 0 || source >= board_.grid.tile_count() || target >= board_.grid.tile_count() ||
+            !visible_[source]) return false;
+        const auto &origin = board_.tiles[source];
+        if (!origin.unit || !origin.force_country()) return false;
+        const auto &army = defs_.armies.at(origin.unit->definition_index);
+        return army.category != ArmyCategory::fort && army.movement > 0 &&
+               outside_march_radius(source, target, army.category, origin.unit->transported, army.movement,
+                                    max_turns_, army.maximum_range);
+    }
+
     int arrival_turns(int source, int target, std::size_t) { return route(source, target, false).turns; }
 
     bool can_reach(int source_tile, int target_tile, std::size_t definition_index) {

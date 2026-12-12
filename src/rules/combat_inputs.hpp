@@ -154,6 +154,8 @@ struct OperatorTrial {
     // 8 skip an empty counter-push, 16 debit assigned reserves from their
     // original subfront, 32 bound friendly counter-reinforcements by that line.
     int reinforcement_mode = 0;
+    bool reclaim_radius_probes = false;
+    bool reserve_probes(int country) const noexcept { return country == seat && reclaim_radius_probes; }
     int reinforcement(int country) const noexcept { return country == seat ? reinforcement_mode : 0; }
     bool legal_slots(int country) const noexcept { return country == seat && recover_rejected_slots; }
     bool aid_capacity(int country) const noexcept { return country == seat && filter_full_recipient; }

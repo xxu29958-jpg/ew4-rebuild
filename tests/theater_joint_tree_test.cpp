@@ -124,6 +124,94 @@ void place_city(runtime::GameState& s, int country, int tile, int level, int cap
     if (std::find(order.begin(), order.end(), tile) == order.end()) order.push_back(tile);
 }
 
+void test_reserve_probe_budget(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto state = make_multi_theater_state();
+    auto& board = state.position;
+    std::vector<std::uint8_t> visible(board.tiles.size(), 1);
+    std::vector<ReserveUnit> pool;
+    auto add = [&](int tile, int score) {
+        const auto id = place_unit(state, 0, tile, 0, 100, 1);
+        pool.push_back({tile, id, 1, ArmyCategory::infantry, 100, 8, false, score});
+        return id;
+    };
+    auto pick = [&](int seat, std::size_t limit, std::set<std::uint64_t> used = {}) {
+        auto trial = defs;
+        trial.ai_ablation.operator_trial.seat = seat;
+        trial.ai_ablation.operator_trial.reclaim_radius_probes = seat >= 0;
+        ReachabilityCache cache(board, trial, visible, 4);
+        theater_joint_detail::ReserveBackfill fill;
+        auto picked = theater_joint_detail::pick_reachable_reserves(board, pool, cache, 0, 1, limit, used, &trial, 0, &fill);
+        fill.claim(1, 0, picked, used, pool.size());
+        return picked;
+    };
+
+    // All first twenty units are beyond even the optimistic distance bound.
+    for (int row = 0; row < 4; ++row)
+        for (int x = 19; x <= 23; ++x) add(24 * row + x, 200);
+    const auto near = add(1, 100);
+    const auto second = add(24, 80);
+    expect(pick(-1, 1).empty() && pick(1, 1).empty(), "probe correction must stay seat-local and opt-in");
+    expect(pick(0, 1) == std::vector<std::uint64_t>{near}, "distance rejections crowded out a reachable reserve");
+    expect(pick(0, 1, {near}) == std::vector<std::uint64_t>{second}, "probe reused an existing commitment");
+    {
+        auto trial = defs;
+        trial.ai_ablation.operator_trial.seat = 0;
+        trial.ai_ablation.operator_trial.reclaim_radius_probes = true;
+        ReachabilityCache cache(board, trial, visible, 4);
+        std::set<std::uint64_t> used;
+        theater_joint_detail::ReserveBackfill fill;
+        using theater_joint_detail::pick_reachable_reserves;
+        expect(pick_reachable_reserves(board, pool, cache, 0, 1, 1, used, &trial, 0).empty(),
+               "varying an observed objective must keep the original target search");
+        auto first = pick_reachable_reserves(board, pool, cache, 0, 1, 2, used, &trial, 0, &fill);
+        expect(first.empty() && used.empty() && fill.extras.size() == 2, "early fill displaced later sectors");
+        fill.claim(1, 2, first, used, pool.size());
+        expect(used.empty(), "a different issued target cannot claim a spare");
+        used.insert(near);
+        first.push_back(near);
+        fill.claim(1, 0, first, used, 1);
+        expect(first.size() == 1, "backfill consumed an operational reserve");
+        first.clear(); // near is the sister theater's only original responder.
+        fill.claim(1, 0, first, used, pool.size());
+        expect(first == std::vector<std::uint64_t>{second}, "backfill stole a sister theater's original assignment");
+    }
+    board.tiles[1].unit->behavior = 3;
+    expect(pick(0, 1) == std::vector<std::uint64_t>{second}, "extra probes must not dispatch stationary guards");
+    board.tiles[1].unit->behavior = 0;
+    place_unit(state, 0, 18, 0, 100, 1);
+    ReachabilityCache dry(board, defs, visible, 4);
+    expect(!dry.beyond_march_radius(18, 0) && dry.beyond_march_radius(19, 0),
+           "radius applies only to a visible mobile source beyond its bound");
+    board.tiles[19].unit->transported = true;
+    ReachabilityCache sea(board, defs, visible, 4);
+    expect(!sea.beyond_march_radius(19, 0), "embarked units must retain the sea movement bound");
+    board.tiles[19].unit->transported = false;
+    board.tiles[18].movement_cost = 0;
+    expect(pick(0, 1).empty(), "zero terrain cost does not certify distance rejection");
+
+    // Twenty failed in-range routes spend the entire budget. An isolated
+    // first choice is not evidence that pathfinding was free.
+    state = make_multi_theater_state();
+    pool.clear();
+    for (int row = 0; row < 4; ++row) {
+        board.tiles[row * 24 + 2].active = false;
+        for (int x = 3; x <= 7; ++x) add(24 * row + x, 200);
+    }
+    add(1, 100);
+    expect(pick(0, 1).empty(), "a blocked path must still cost a probe");
+    // One refunded test cannot pay for another failed path and a success.
+    pool[19].score_weight = 150;
+    add(23, 300);
+    expect(pick(0, 1).empty(), "one radius miss funded two in-range probes");
+
+    state = make_multi_theater_state();
+    pool.clear();
+    for (int x = 1; x <= 9; ++x) add(x, 100);
+    const auto original = pick(-1, 9);
+    expect(original.size() == 9 && pick(0, 9) == original, "six is a stopping hint, not a hard reserve cap");
+}
+
 void test_multi_reserve_cross_theater_allocation(const CombatDefinitions& defs) {
     auto s = make_multi_theater_state(true);
     // Sector 1 threatened city at tile 35 (11,1); Sector 2 threatened city at tile 44 (20,1)
@@ -3906,6 +3994,7 @@ void test_repair_funding_request(const CombatDefinitions& defs) {
 int main() {
     try {
         const auto defs = make_defs();
+        test_reserve_probe_budget(defs);
         test_multi_reserve_cross_theater_allocation(defs);
         test_single_reserve_contention_scenario(defs);
         test_player_sovereignty_and_reactive_replan(defs);

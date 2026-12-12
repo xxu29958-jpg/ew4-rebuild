@@ -65,3 +65,5 @@ A17 长档受令预备实动 1365→1238。己方守令、无当下可见威胁�
 followup 的 step 是移动前切片步号，拒绝发生在其后第 3 步。platforms 标出独立修复的验证平台。replacement 表示重算后立即提交新命令，零也允许。pairs 表中 a 是原版，b 是实验，completed 是该臂实际完成的整轮数（结束轮号减一），实际共同整轮见 shared。dispatch 中 pairs 为焦点席参与的对向军令，linked 要求双方均有按令执行的移动或攻击，contact 要求目标附近实击对方，mutual 要求双方都实击，exact_retort 为回打前一攻击者。context 包含 A17、A19，军令与交手列覆盖全场非顾问国，focus_linked_contact 是焦点席参与且符合 linked 和 contact 的交集。单位轮与孤立列只计焦点席。ownership 是相邻两轮同一战区、任务和目标的筛查，foreign_hold 可包括盟友，不能直接判错。
 
 [A27 己方调援的战线归属、兵力守恒和双方三轮响应](reserves/README.md) 独立于上述长局试验，默认关闭。
+
+[A28 预备队可达性探测和同方案挤位](probes.md) 保留为关闭试验。

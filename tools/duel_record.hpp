@@ -140,7 +140,8 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
             op.surge_expand_targets = (enabled != 0);
             rows << "ai_ablation.seat_v35_surge_expand\t" << seat << "\t0\t0\t" << enabled << '\n';
             has_rows = true;
-        } else if (key == "seat-v35-aid-expiry" || key == "seat-v35-stationary-reserve" ||
+        } else if (key == "seat-v35-reserve-probes" || key == "seat-v35-aid-expiry" ||
+                   key == "seat-v35-stationary-reserve" ||
                    key == "seat-v35-local-orders" || key == "seat-v35-followup-check" || key == "seat-v35-static-foes" ||
                    key == "seat-v35-contact-once" || key == "seat-v35-own-forces" ||
                    key == "seat-v35-counter-skills" || key == "seat-v35-oep-reuse" ||
@@ -158,6 +159,7 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
             op.seat = seat;
             if (key == "seat-v35-aid-expiry") op.reconsider_expired_aid = enabled != 0;
             else if (key == "seat-v35-stationary-reserve") op.coord_handoff_stationary_reserve_guard = enabled != 0;
+            else if (key == "seat-v35-reserve-probes") op.reclaim_radius_probes = enabled != 0;
             else if (key == "seat-v35-legal-slots") op.recover_rejected_slots = enabled != 0;
             else if (key == "seat-v35-aid-cap") op.filter_full_recipient = enabled != 0;
             else if (key == "seat-v35-fresh-objective") op.reset_changed_objective = enabled != 0;

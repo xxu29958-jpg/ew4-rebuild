@@ -346,10 +346,25 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
     }
 }
 
+void ReserveBackfill::claim(int sector, int target, std::vector<std::uint64_t>& units,
+                            std::set<std::uint64_t>& committed, std::size_t total_limit) const {
+    for (const auto& extra : extras) {
+        if (committed.size() >= total_limit) break;
+        if (extra.sector == sector && extra.target == target && committed.insert(extra.id).second)
+            units.push_back(extra.id);
+    }
+}
+
+void ReserveBackfill::claim(JointCandidate& plan, std::set<std::uint64_t>& committed, std::size_t total_limit) const {
+    if (extras.empty()) return;
+    for (auto& d : plan.directives)
+        claim(d.sector, d.target, d.assigned_reserves, committed, total_limit);
+}
+
 std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, const std::vector<ReserveUnit>& pool,
                                                    ReachabilityCache& reach_cache, int target_tile, int sector,
                                                    std::size_t limit, std::set<std::uint64_t>& already_committed,
-                                                   const CombatDefinitions* defs, int country) {
+                                                   const CombatDefinitions* defs, int country, ReserveBackfill* deferred) {
     std::vector<std::uint64_t> picked;
     if (target_tile < 0 || limit == 0) return picked;
     const bool enforce_exec_elig =
@@ -357,7 +372,7 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, 
     const bool enforce_stationary_guard =
         defs != nullptr && country >= 0 && defs->ai_ablation.operator_trial.coord_stationary_reserve_guard(country);
     // Pre-order candidates by primary keys (local, score_weight, distance, identity) and cap pathfinding probes
-    // so large 1000-unit maps never expand 60+ unreachable distant reserves while preserving exact top-K selection.
+    // on large maps. This is a bounded sample, not an exact ranking of the entire pool.
     std::vector<const ReserveUnit*> candidates;
     candidates.reserve(pool.size());
     for (const auto& r : pool) {
@@ -401,7 +416,28 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, 
             ranked.emplace_back(r, eta);
         }
     }
-    std::sort(ranked.begin(), ranked.end(), [&](const auto& pa, const auto& pb) {
+    const auto original_size = ranked.size();
+    // Keep the original prefix and tie handling, including pools returning more
+    // than six units. Only backfill an underfilled, exhausted search. Never
+    // refund in-range failures, including those served from cache.
+    if (probed == max_probes * 2 && probed < candidates.size() && ranked.size() < effective_limit &&
+        deferred && defs && country >= 0 && defs->ai_ablation.operator_trial.reserve_probes(country) &&
+        !defs->ai_ablation.legacy_eval(country)) {
+        std::size_t remaining = 0;
+        for (std::size_t i = 0; i < probed; ++i)
+            remaining += reach_cache.beyond_march_radius(candidates[i]->tile, target_tile);
+        for (std::size_t i = probed; i < candidates.size() && remaining && ranked.size() < effective_limit; ++i) {
+            const auto* r = candidates[i];
+            if (reach_cache.beyond_march_radius(r->tile, target_tile)) continue;
+            --remaining;
+            const auto& unit = *board.tiles[r->tile].unit;
+            if (!unit_can_execute_directive(board, *defs, unit, target_tile) ||
+                !unit_can_take_reserve_assignment(unit, r->tile, target_tile)) continue;
+            const int eta = reach_cache.arrival_turns(r->tile, target_tile, unit.definition_index);
+            if (eta < 99) ranked.emplace_back(r, eta);
+        }
+    }
+    const auto better = [&](const auto& pa, const auto& pb) {
         const ReserveUnit* a = pa.first;
         const ReserveUnit* b = pb.first;
         const int a_local = a->home_sector == sector ? 1 : 0;
@@ -410,9 +446,18 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, 
         const int db = board.grid.distance(b->tile, target_tile);
         return std::tie(b_local, b->score_weight, pa.second, da, a->identity) <
                std::tie(a_local, a->score_weight, pb.second, db, b->identity);
-    });
-    for (const auto& [r, eta] : ranked) {
-        (void)eta;
+    };
+    // The first unit can become the front order's reserve. Do not reorder
+    // earlier selections while filling a vacant slot.
+    const auto split = ranked.begin() + static_cast<std::ptrdiff_t>(original_size);
+    std::sort(ranked.begin(), split, better);
+    if (split != ranked.end()) std::sort(split, ranked.end(), better);
+    for (auto it = ranked.begin(); it != ranked.end(); ++it) {
+        const auto* r = it->first;
+        if (deferred && it >= split) {
+            deferred->extras.push_back({sector, target_tile, r->identity});
+            continue;
+        }
         picked.push_back(r->identity);
         already_committed.insert(r->identity);
         if (picked.size() >= limit) break;

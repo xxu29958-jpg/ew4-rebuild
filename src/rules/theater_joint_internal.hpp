@@ -113,13 +113,28 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
                                     ReachabilityCache& reach_cache, const JointSearchConfig& config,
                                     JointCandidate& cand);
 
+// Each proposal completes its original allocations before spending any
+// recovered probes. Only a matching issued objective can claim an addition.
+struct ReserveBackfill {
+    struct Extra {
+        int sector;
+        int target;
+        std::uint64_t id;
+    };
+    std::vector<Extra> extras;
+
+    void claim(int sector, int target, std::vector<std::uint64_t>& units, std::set<std::uint64_t>& committed,
+               std::size_t total_limit) const;
+    void claim(JointCandidate& plan, std::set<std::uint64_t>& committed, std::size_t total_limit) const;
+};
+
 std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board,
                                                    const std::vector<ReserveUnit>& pool,
                                                    ReachabilityCache& reach_cache, int target_tile, int sector,
                                                    std::size_t limit,
                                                    std::set<std::uint64_t>& already_committed,
                                                    const CombatDefinitions* defs = nullptr,
-                                                   int country = -1);
+                                                   int country = -1, ReserveBackfill* deferred = nullptr);
 
 std::optional<JointCandidate> propose_joint_surge(const SurgeBoard&, const std::vector<JointCandidate>&,
                                                  const std::vector<ReserveUnit>&);

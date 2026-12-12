@@ -120,9 +120,13 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         return d;
     };
 
-    auto pick_res = [&](int target_tile, int sector_id, std::size_t limit, std::set<std::uint64_t>& committed) {
-        return pick_reachable_reserves(board, reserve_pool, reach_cache, target_tile, sector_id, limit, committed,
-                                       &defs, country);
+    auto pick_res = [&](int target_tile, int sector_id, std::size_t limit, std::set<std::uint64_t>& committed,
+                        ReserveBackfill* deferred = nullptr) {
+        ReserveBackfill single;
+        auto units = pick_reachable_reserves(board, reserve_pool, reach_cache, target_tile, sector_id, limit,
+                                             committed, &defs, country, deferred ? deferred : &single);
+        if (!deferred) single.claim(sector_id, target_tile, units, committed, reserve_pool.size());
+        return units;
     };
 
     auto fallback_hold = [](const SectorData& sec) -> std::pair<FrontMission, int> {
@@ -191,6 +195,8 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         candidates.push_back(std::move(plan));
         return true;
     };
+    ReserveBackfill concentration;
+    std::size_t original_primary_size = 0;
     // COA 0: Concentrate primary urgent theater (multiple reserves if available) while holding secondary.
     {
         JointCandidate c;
@@ -199,7 +205,9 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         std::set<std::uint64_t> committed;
         ResourceAmounts avail = nation.resources;
         const std::size_t primary_cap = std::max<std::size_t>(2, reserve_pool.size());
-        auto res0 = pick_res(primary.summary.target_tile, primary.summary.sector, primary_cap, committed);
+        auto res0 = pick_res(primary.summary.target_tile, primary.summary.sector, primary_cap, committed, &concentration);
+        original_primary_size = res0.size();
+        concentration.claim(primary.summary.sector, primary.summary.target_tile, res0, committed, reserve_pool.size());
         const int money_wish = std::max(0, std::min(120, avail.money / 2));
         const int ind_wish = std::max(0, std::min(40, avail.industry / 2));
         c.directives.push_back(make_directive(
@@ -221,17 +229,20 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         c.id = static_cast<int>(candidates.size());
         c.label = "multi_theater_split_reserves";
         std::set<std::uint64_t> committed;
+        ReserveBackfill fill;
         ResourceAmounts avail = nation.resources;
         std::vector<std::uint64_t> res0;
         std::vector<std::uint64_t> res1;
         if (reserve_pool.size() >= 2) {
             const std::size_t share0 = (reserve_pool.size() + 1) / 2;
-            res0 = pick_res(primary.summary.target_tile, primary.summary.sector, share0, committed);
+            res0 = pick_res(primary.summary.target_tile, primary.summary.sector, share0, committed, &fill);
             res1 = pick_res(secondary->summary.target_tile, secondary->summary.sector,
-                            reserve_pool.size() - res0.size(), committed);
+                            reserve_pool.size() - res0.size(), committed, &fill);
         } else if (reserve_pool.size() == 1) {
-            res1 = pick_res(secondary->summary.target_tile, secondary->summary.sector, 1, committed);
+            res1 = pick_res(secondary->summary.target_tile, secondary->summary.sector, 1, committed, &fill);
         }
+        fill.claim(primary.summary.sector, primary.summary.target_tile, res0, committed, reserve_pool.size());
+        fill.claim(secondary->summary.sector, secondary->summary.target_tile, res1, committed, reserve_pool.size());
         const bool secondary_got_sole_reserve = res0.empty() && !res1.empty();
         const bool bias_leads_secondary =
             !defs.ai_ablation.legacy_eval(country) && secondary->summary.sector == nation.strategic_bias_sector &&
@@ -292,6 +303,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         c.id = static_cast<int>(candidates.size());
         c.label = "consolidate_supply_and_rear";
         std::set<std::uint64_t> committed;
+        ReserveBackfill fill;
         ResourceAmounts avail = nation.resources;
         for (std::size_t i = 0; i < ai_sectors.size(); ++i) {
             const auto& sec = ai_sectors[i];
@@ -308,12 +320,13 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             (void)hold_miss;
             auto res = (sec.best_defend_city >= 0 || sec.has_interrupted_link || offshore_naval ||
                         (miss == FrontMission::defend && sec.summary.enemy_threat > 0 && tgt >= 0))
-                           ? pick_res(tgt, sec.summary.sector, 1, committed)
+                           ? pick_res(tgt, sec.summary.sector, 1, committed, &fill)
                            : std::vector<std::uint64_t>{};
             c.directives.push_back(make_directive(
                 sec, miss, tgt, std::max(10, 85 - 20 * static_cast<int>(i)),
                 capped_floor(board, country, sec.summary.sector, avail, 30, 10), std::move(res)));
         }
+        fill.claim(c, committed, reserve_pool.size());
         add_candidate(std::move(c));
     }
 
@@ -323,19 +336,24 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         c.id = static_cast<int>(candidates.size());
         c.label = "balanced_keep_operational_reserve";
         std::set<std::uint64_t> committed;
+        ReserveBackfill fill;
         ResourceAmounts avail = nation.resources;
         const std::size_t total_commit = reserve_pool.size() - 1;
         const std::size_t pri_limit = secondary && total_commit >= 2 ? (total_commit + 1) / 2 : total_commit;
-        auto res0 = pick_res(primary.summary.target_tile, primary.summary.sector, pri_limit, committed);
+        auto res0 = pick_res(primary.summary.target_tile, primary.summary.sector, pri_limit, committed, &fill);
         c.directives.push_back(make_directive(
             primary, primary.summary.suggested_mission, primary.summary.target_tile, 85,
             capped_floor(board, country, primary.summary.sector, avail, 80, 25), std::move(res0)));
         if (secondary) {
             const std::size_t sec_limit = total_commit > committed.size() ? total_commit - committed.size() : 0;
             auto res1 = sec_limit > 0 ? pick_res(secondary->summary.target_tile, secondary->summary.sector,
-                                                 sec_limit, committed)
+                                                 sec_limit, committed, &fill)
                                       : std::vector<std::uint64_t>{};
             const auto [miss, tgt] = fallback_hold(*secondary);
+            fill.claim(primary.summary.sector, primary.summary.target_tile, c.directives[0].assigned_reserves,
+                       committed, total_commit);
+            const int reserve_target = secondary->best_attack_target >= 0 ? secondary->best_attack_target : tgt;
+            fill.claim(secondary->summary.sector, reserve_target, res1, committed, total_commit);
             const bool can_push = secondary->best_attack_target >= 0 && !res1.empty();
             const auto sec_miss = can_push ? FrontMission::advance
                                            : (miss == FrontMission::advance && tgt < 0 ? FrontMission::defend : miss);
@@ -360,6 +378,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         c.id = static_cast<int>(candidates.size());
         c.label = "maintain_prior_commitments";
         std::set<std::uint64_t> committed;
+        ReserveBackfill fill;
         std::vector<bool> stale_refresh(ai_sectors.size(), false);
         const bool stale_ownership_guard =
             defs.ai_ablation.operator_trial.coord_stale_objective_ownership_guard(country);
@@ -401,7 +420,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                         sec.has_interrupted_link || sec.summary.enemy_threat > 0;
                     const std::size_t desired = std::max<std::size_t>(1, prev->second.assigned_reserves.size());
                     auto refreshed_res =
-                        needs_reserves ? pick_res(tgt, sec.summary.sector, desired, committed)
+                        needs_reserves ? pick_res(tgt, sec.summary.sector, desired, committed, &fill)
                                        : std::vector<std::uint64_t>{};
                     c.directives.push_back(
                         make_directive(sec, sec.summary.suggested_mission, tgt, prev->second.priority,
@@ -415,6 +434,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                 c.directives.push_back(make_directive(sec, sec.summary.suggested_mission, tgt, 35, ResourceAmounts{}, {}));
             }
         }
+        fill.claim(c, committed, reserve_pool.size());
         add_candidate(std::move(c));
     }
 
@@ -428,6 +448,10 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             (void)score;
             if (tile == sector.summary.target_tile) continue;
             auto variation = candidates.front();
+            // An observed objective must first get its original choice of unit.
+            // Reapply the template's extras only after that unit is committed.
+            if (!concentration.extras.empty())
+                variation.directives.front().assigned_reserves.resize(original_primary_size);
             auto selected = std::find_if(variation.directives.begin(), variation.directives.end(),
                 [&](const auto& d) { return d.sector == sector.summary.sector; });
             if (selected == variation.directives.end()) break;
@@ -435,7 +459,10 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             for (const auto& other : variation.directives)
                 if (other.sector != selected->sector)
                     used.insert(other.assigned_reserves.begin(), other.assigned_reserves.end());
-            auto actors = pick_res(tile, selected->sector, 1, used);
+            // This loop stops at the first admitted target. Do not let extra
+            // probes replace an existing objective with an earlier empty one.
+            auto actors = pick_reachable_reserves(board, reserve_pool, reach_cache, tile, selected->sector, 1, used,
+                                                  &defs, country);
             if (actors.empty()) continue;
             // A new objective cannot inherit the template's progress clock.
             if (defs.ai_ablation.operator_trial.fresh_objective(country) &&
@@ -446,6 +473,15 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             selected->mission = FrontMission::advance;
             selected->target = tile;
             selected->assigned_reserves = std::move(actors);
+            if (!concentration.extras.empty()) {
+                concentration.claim(variation, used, reserve_pool.size());
+                for (std::size_t i = 2; i < ai_sectors.size(); ++i) {
+                    auto& other = variation.directives[i];
+                    if (other.sector == selected->sector) continue;
+                    const auto [miss, tgt] = local_initiative_or_hold(ai_sectors[i], used);
+                    other = make_directive(ai_sectors[i], miss, tgt, other.priority, other.budget_floor, {});
+                }
+            }
             variation.id = static_cast<int>(candidates.size());
             variation.label = "observed_objective_" + std::to_string(tile);
             if (add_candidate(std::move(variation)) || ordinary_full()) break;
@@ -461,6 +497,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         c.id = static_cast<int>(candidates.size());
         c.label = "converging_pincer_assault";
         std::set<std::uint64_t> committed;
+        ReserveBackfill fill;
         ResourceAmounts avail = nation.resources;
         const bool bias_leads_secondary =
             !defs.ai_ablation.legacy_eval(country) && secondary->summary.sector == nation.strategic_bias_sector &&
@@ -474,14 +511,20 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         std::vector<std::uint64_t> res0;
         std::vector<std::uint64_t> res1;
         if (lead_secondary) {
-            res1 = pick_res(secondary->best_attack_target, secondary->summary.sector, share_lead, committed);
+            res1 = pick_res(secondary->best_attack_target, secondary->summary.sector, share_lead, committed, &fill);
             res0 = pick_res(primary.best_attack_target, primary.summary.sector,
-                            reserve_pool.size() > committed.size() ? reserve_pool.size() - committed.size() : 0, committed);
+                            reserve_pool.size() > committed.size() ? reserve_pool.size() - committed.size() : 0, committed, &fill);
         } else {
-            res0 = pick_res(primary.best_attack_target, primary.summary.sector, share_lead, committed);
+            res0 = pick_res(primary.best_attack_target, primary.summary.sector, share_lead, committed, &fill);
             res1 = pick_res(secondary->best_attack_target, secondary->summary.sector,
-                            reserve_pool.size() > committed.size() ? reserve_pool.size() - committed.size() : 0, committed);
+                            reserve_pool.size() > committed.size() ? reserve_pool.size() - committed.size() : 0, committed, &fill);
         }
+        auto claim_side = [&](const SectorData& sector, auto& units) {
+            fill.claim(sector.summary.sector, sector.best_attack_target, units, committed, reserve_pool.size());
+        };
+        if (lead_secondary) claim_side(*secondary, res1);
+        claim_side(primary, res0);
+        if (!lead_secondary) claim_side(*secondary, res1);
         c.directives.push_back(make_directive(
             primary, FrontMission::advance, primary.best_attack_target, lead_secondary ? 89 : 92,
             capped_floor(board, country, primary.summary.sector, avail, lead_secondary ? 80 : 85,
@@ -608,16 +651,18 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         for (auto [m0, t0] : primary_options) for (auto [m1, t1] : secondary_options) {
             for (int assignment = 0; assignment < 3 && !widening_full(); ++assignment) {
                 std::set<std::uint64_t> assigned;
+                ReserveBackfill fill;
                 auto funds = nation.resources;
                 auto c = candidates.front();
                 c.id = static_cast<int>(candidates.size());
                 c.label = "joint_missions_" + std::to_string(c.id);
                 c.directives[0] = make_directive(primary, m0, t0, 95, capped_floor(board, country, primary.summary.sector, funds, 85, 30),
                     pick_res(t0, primary.summary.sector,
-                             assignment == 0 ? reserve_pool.size() : assignment == 1 ? 1 : 0, assigned));
+                             assignment == 0 ? reserve_pool.size() : assignment == 1 ? 1 : 0, assigned, &fill));
                 c.directives[1] = make_directive(*secondary, m1, t1, 82, capped_floor(board, country, secondary->summary.sector, funds, 55, 20),
                     pick_res(t1, secondary->summary.sector,
-                             assignment == 0 ? 0 : reserve_pool.size(), assigned));
+                             assignment == 0 ? 0 : reserve_pool.size(), assigned, &fill));
+                fill.claim(c, assigned, reserve_pool.size());
                 for (size_t i = 2; i < c.directives.size(); ++i) {
                     const auto& sector = ai_sectors[i];
                     const auto [mission, target] = local_initiative_or_hold(sector, assigned);
