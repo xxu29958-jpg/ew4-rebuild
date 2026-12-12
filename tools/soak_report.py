@@ -73,10 +73,22 @@ def guarded_entries(folder, expected):
 
 
 def review_window(folder, last, entry_sha256=None):
-    # rounds.tsv includes an extra settlement at the end. Use first snapshots
-    # for round counts and leave the last snapshot to the settlement evaluator.
+    # The terminal settlement can repeat the last round number. Count one
+    # opening, but reconcile both transitions before collapsing rows.
     openings = {}
+    previous = {}
+    balances = dict(checked=0, mismatches=0, examples=[])
     for row in rows(folder / "rounds.tsv"):
+        seat, units = int(row["seat"]), int(row["units"])
+        if seat in previous:
+            created, removed = int(row["units_created"]), int(row["units_removed"])
+            balances["checked"] += 1
+            if previous[seat] + created - removed != units:
+                balances["mismatches"] += 1
+                if len(balances["examples"]) < 8:
+                    balances["examples"].append(dict(round=int(row["round"]), seat=seat,
+                        previous=previous[seat], created=created, removed=removed, current=units))
+        previous[seat] = units
         openings.setdefault((int(row["round"]), row["country"]), row)
     stats = defaultdict(Counter)
     waiting = {}
@@ -110,7 +122,7 @@ def review_window(folder, last, entry_sha256=None):
     frames = [dict(round=r, country=c, **{k: int(row[k]) for k in
               ("cities", "units", "strength", "gold", "industry", "food")})
               for (r, c), row in openings.items() if r in (40, 120, last)]
-    return dict(economy=stats, openings=frames, last_50_attack_commands_by_seat=attacks,
+    return dict(economy=stats, openings=frames, last_50_attack_commands_by_seat=attacks, unit_balance=balances,
                 guarded_entries=verified if entry_sha256 is not None else None)
 
 
@@ -246,6 +258,12 @@ def report(root, output):
                   f"R{game['final_snapshot_round']}，{game['victory_condition']}，存活 {game['surviving_countries']} 国，"
                   f"证据 {game['winner_witness']}。末段 {game['city_transfers']} 次城权变化，"
                   f"{game['cities_with_changed_final_owner']} 座首尾归属改变。单轮耗时 P95 为 {game['round_elapsed_ms_p95']} ms。"]
+        balance = game["unit_balance"]
+        lines.append(f"- 核对各国部队数 {balance['checked']} 次，征募与移除记录有 {balance['mismatches']} 处差额。")
+        if balance["mismatches"]:
+            case = balance["examples"][0]
+            lines.append(f"- 暂缓用本局移除数判断损耗。首处差额在 R{case['round']} 席位 {case['seat']}，"
+                         f"上次 {case['previous']}，新建 {case['created']}，移除 {case['removed']}，现有 {case['current']}。")
         entries = game["guarded_entries"]
         if entries is None:
             lines.append("- 本局无可核对的二梯队接应记录，不能从普通移动推定。")

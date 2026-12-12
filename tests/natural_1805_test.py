@@ -114,6 +114,24 @@ class NaturalTest(unittest.TestCase):
         events.pop(42)
         self.assertFalse(verify())
 
+    def test_unit_balance_includes_the_terminal_snapshot(self):
+        (self.root / "commands.tsv").write_text("step\tround\tseat\tkind\n", encoding="utf-8")
+        path = self.root / "rounds.tsv"
+        table = ("round\tseat\tcountry\tdefeated\tcities\tstrength\tfood\tgold\tindustry\tunits\tunits_created\tunits_removed\n"
+                 "16\t0\tfra\t0\t1\t120\t5\t6\t7\t37\t0\t0\n"
+                 "16\t2\taus\t0\t2\t100\t8\t9\t1\t12\t0\t0\n"
+                 "17\t0\tfra\t0\t1\t120\t5\t6\t7\t39\t3\t1\n"
+                 "17\t2\taus\t0\t2\t100\t8\t9\t1\t11\t0\t1\n"
+                 "17\t0\tfra\t0\t1\t120\t5\t6\t7\t40\t3\t2\n")
+        path.write_text(table, encoding="utf-8")
+        review = audit.review_window(self.root, 17)
+        self.assertEqual(review["unit_balance"], dict(checked=3, mismatches=0, examples=[]))
+        self.assertEqual([r["units"] for r in review["openings"] if r["country"] == "fra"], [39])
+        path.write_text(table.replace("40\t3\t2", "40\t3\t1"), encoding="utf-8")
+        bad = audit.review_window(self.root, 17)["unit_balance"]
+        self.assertEqual(bad["mismatches"], 1)
+        self.assertEqual(bad["examples"], [dict(round=17, seat=0, previous=39, created=3, removed=1, current=40)])
+
     def test_guarded_entries(self):
         # Same source and destination as the ordinary move in surge_pending_move_resume.
         (self.root / "rounds.tsv").write_text("round\tcountry\n", encoding="utf-8")
