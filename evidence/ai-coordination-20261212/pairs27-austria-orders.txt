@@ -1,0 +1,50 @@
+R121 active=0 bytes=2055168 country=aus front=12/5073 issued=120 reviewed=120 approach=3 stalled=0 hostile=1
+tile=5073 visible=1 owner=0 force=5 unit=260 hp=90 hostile=0 relation=2 ownership=0
+tile=5509 visible=1 owner=0 force=0 unit=2 hp=205 hostile=1 relation=0 ownership=0
+tile=8322 visible=1 owner=7 force=7 unit=1221 hp=110 hostile=1 relation=0 ownership=0
+contact u2 last_tile=5509 owner=0 observed=120 hp=205
+near=5509 tile=5510 seen=1 owner=2 unit=988 force=6
+near=5509 tile=5726 seen=1 owner=15 unit=51 force=6
+near=5509 tile=5725 seen=1 owner=2 unit=775 force=6
+near=5509 tile=5508 seen=1 owner=6 unit=874 force=6
+near=5509 tile=5293 seen=1 owner=4 unit=674 force=6
+near=5509 tile=5294 seen=1 owner=6 unit=900 force=6
+near=5078 tile=5079 seen=1 owner=6 unit=1726 force=2
+near=5078 tile=5295 seen=1 owner=6 unit=2315 force=6
+near=5078 tile=5294 seen=1 owner=6 unit=900 force=6
+near=5078 tile=5077 seen=1 owner=6 unit=2235 force=6
+near=5078 tile=4862 seen=1 owner=6 unit=229 force=15
+near=5078 tile=4863 seen=1 owner=6 unit=1551 force=2
+only_vacated=5510 stops=
+only_vacated=5726 stops=
+only_vacated=5725 stops=
+only_vacated=5508 stops=
+only_vacated=5293 stops=5293,
+only_vacated=5294 stops=5294,
+reserve_reach_turns=4 eta=99 path= nodes=15 5078 5079 5295 5294 5077 4862 4863 5080 5296 5511 5293 5076 4861 4645 4646
+sector=0 mission=0 target=5073 committed=120 reviewed=120 floor=40/15 current=5564/6185
+sector=5 mission=0 target=5509 committed=120 reviewed=120 floor=40/15 current=1311/1239
+reserve=1238 start=-1 now=5078 status=committed
+sector=6 mission=0 target=5073 committed=120 reviewed=120 floor=40/15 current=612/437
+sector=8 mission=0 target=5073 committed=120 reviewed=120 floor=40/15 current=496/303
+sector=12 mission=0 target=5073 committed=120 reviewed=120 floor=120/40 current=1717/1713
+prepared=1 worlds=1
+nodes=0 key=4143214673358576834 chosen=-1 fallback=no_feasible_joint_candidate
+0 current feasible=0 reason=unreachable_reserve visits=0 s0->5073(0) s5->5509(0)/u1238 s6->5073(0) s8->5073(0) s12->5073(0)
+nodes=1 key=4143214673358576834 chosen=0 fallback=
+0 without_assignment feasible=1 reason= visits=0 s0->5073(0) s5->5509(0) s6->5073(0) s8->5073(0) s12->5073(0)
+nodes=92 key=4143214673358576834 chosen=5 fallback=
+0 concentrate_primary_defend_secondary feasible=1 reason= visits=1 s12->5073(0) s5->7683(1) s0->5073(0) s6->5073(0) s8->5073(0)
+1 multi_theater_split_reserves feasible=1 reason= visits=2 s12->5073(0) s5->6797(0) s0->5073(0) s6->5073(0) s8->5073(0)
+2 flank_diversion_hold_primary feasible=1 reason= visits=2 s12->8103(1) s5->6797(0) s0->5073(0) s6->5073(0) s8->5073(0)
+3 consolidate_supply_and_rear feasible=1 reason= visits=1 s12->8103(1) s5->7683(1) s0->6811(1)/u2313 s6->6589(1) s8->5739(1)
+4 balanced_keep_operational_reserve feasible=1 reason= visits=1 s12->5073(0) s5->7683(1) s0->5073(0) s6->5073(0) s8->5073(0)
+5 maintain_prior_commitments feasible=1 reason= visits=4 s12->5073(0) s5->5509(0) s0->5073(0) s6->5073(0) s8->5073(0)
+6 converging_pincer_assault feasible=1 reason= visits=2 s12->5073(0) s5->6797(0) s0->5073(0) s6->5073(0) s8->5073(0)
+7 doctrine_axis_focus feasible=1 reason= visits=1 s0->5073(0) s12->8103(1) s5->7683(1) s6->5073(0) s8->5073(0)
+8 joint_missions_8 feasible=1 reason= visits=4 s12->5073(0) s5->6797(0) s0->5073(0) s6->5073(0) s8->5073(0)
+9 joint_missions_9 feasible=1 reason= visits=1 s12->5073(0) s5->7683(1) s0->5073(0) s6->5073(0) s8->5073(0)
+10 joint_missions_10 feasible=1 reason= visits=2 s12->8103(1) s5->6797(0) s0->5073(0) s6->5073(0) s8->5073(0)
+11 joint_missions_11 feasible=1 reason= visits=1 s12->8103(1) s5->7683(1) s0->5073(0) s6->5073(0) s8->5073(0)
+apply: chosen=5 nodes=92 same_trace=1 s5_target=5509 reviewed=121 u1238_bound=0 u1238_sector=0 u1238_target=5073 equal_budget=1 equal_rng=1 same_tiles=1
+external_commit_equal=1 stale_override_unchanged=1
