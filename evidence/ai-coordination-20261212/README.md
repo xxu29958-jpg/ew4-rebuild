@@ -1,6 +1,8 @@
 # 1805 AI 分阶段验证 · 2026-12-12
 
-最新研究见[预备队交接和实际出动](reserve19.md)。第 77 轮奥军换人后仍等待，另一处俄军换了调度，法军下一轮也改变了攻击分工。见[当时的机动条件](reserve19-units.tsv)和[实际行动](reserve19-events.tsv)。
+最新试玩见[1f3e897 双端验证与接应取消](client-1f3e897.md)，已含预备队交接修复。Windows 与 Android ARM64 翻译、x86_64 续玩至第四轮，[129 条事件](client-1f3e897-order.tsv)顺序一致。另有[先锋攻击、取消接应、预备队转移再攻与英军后续行动](client-1f3e897-mhr.txt)。[V29 评估与长测条件](natural.md)单列。
+
+上轮研究见[预备队交接和实际出动](reserve19.md)。第 77 轮奥军换人后仍等待，另一处俄军换了调度，法军下一轮也改变了攻击分工。见[当时的机动条件](reserve19-units.tsv)和[实际行动](reserve19-events.tsv)。
 
 上轮研究见[接应资格、轮内阵亡与第 120 轮](world18.md)。含[英越同档对照](world18-counterplay.tsv)、[双方交战](world18-pairs.tsv)和[逐席补给与兵力](world18-seats.tsv)。新修复尚未打入下方双端预览，最终 24 小时测试仍待冻结。
 

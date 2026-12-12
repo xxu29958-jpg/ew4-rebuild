@@ -1,0 +1,60 @@
+event 247 u_considered 1 reserve=0 target=-1
+event 247 u_forecast 1 reserve=0 target=-1
+after 247 R3 mhr status=3 kind=4 20456 -> 20456 guard=0 reserve=86 target=21319
+binding 247 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+before 248 20456 -> 20456
+after 248 R3 mhr status=5 kind=4 20456:mhr/u269/60 -> 20456:mhr/u269/60 guard=0 reserve=86 target=21319
+binding 248 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+after 249 R3 mhr status=3 kind=1 18299:mhr/u87/115 -> 18947 guard=0 reserve=86 target=21319
+binding 249 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+before 250 18299:mhr/u87/115 -> 18947
+after 250 R3 mhr status=5 kind=1 18299 -> 18947:mhr/u87/115 guard=0 reserve=86 target=21319
+binding 250 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+after 251 R3 mhr status=3 kind=4 18299 -> 18299 guard=0 reserve=86 target=21319
+binding 251 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+before 252 18299 -> 18299
+after 252 R3 mhr status=5 kind=4 18299:mhr/u270/60 -> 18299:mhr/u270/60 guard=0 reserve=86 target=21319
+binding 252 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+after 253 R3 mhr status=6 reserve=86 target=21319
+binding 253 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+after 254 R3 mhr status=3 kind=1 19590:mhr/u84/115 -> 20237 guard=0 reserve=86 target=21319
+binding 254 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+before 255 19590:mhr/u84/115 -> 20237
+after 255 R3 mhr status=5 kind=1 19590 -> 20237:mhr/u84/115 guard=0 reserve=86 target=21319
+binding 255 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+after 256 R3 mhr status=3 kind=1 19592:mhr/u225/60 -> 20023 guard=0 reserve=86 target=21319
+binding 256 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+before 257 19592:mhr/u225/60 -> 20023
+after 257 R3 mhr status=5 kind=1 19592 -> 20023:mhr/u225/60 guard=0 reserve=86 target=21319
+binding 257 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+event 258 u_seed 1 reserve=86 target=21319
+after 258 R3 mhr status=3 kind=1 20455:mhr/u88/120 -> 20672 guard=0 reserve=86 target=21319
+binding 258 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+before 259 20455:mhr/u88/120 -> 20672
+after 259 R3 mhr status=5 kind=1 20455 -> 20672:mhr/u88/120 guard=0 reserve=86 target=21319
+binding 259 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+event 260 u_seed 1 reserve=86 target=21319
+after 260 R3 mhr status=3 kind=3 21535:mhr/u180/60 -> 21319:gbr/u92/50 guard=0 reserve=86 target=21319
+binding 260 sector=1 vanguard=180 defender=92 reserve=86 prep=0 approach=21535 target=21319
+before 261 21535:mhr/u180/60 -> 21319:gbr/u92/50
+event 261 u_after_attack_closed 1 reserve=86 target=21319
+event 261 u_cancel_defender_survived 1 reserve=86 target=21319
+after 261 R3 mhr status=5 kind=3 21535:mhr/u180/45 -> 21319:gbr/u92/37 guard=0 reserve=0 target=-1
+after 262 R3 mhr status=3 kind=1 21102:mhr/u86/66 -> 21320 guard=0 reserve=0 target=-1
+before 263 21102:mhr/u86/66 -> 21320
+after 263 R3 mhr status=5 kind=1 21102 -> 21320:mhr/u86/66 guard=0 reserve=0 target=-1
+after 264 R3 mhr status=3 kind=3 21320:mhr/u86/66 -> 21319:gbr/u92/37 guard=0 reserve=0 target=-1
+before 265 21320:mhr/u86/66 -> 21319:gbr/u92/37
+after 265 R3 mhr status=5 kind=3 21320:mhr/u86/64 -> 21319:gbr/u92/4 guard=0 reserve=0 target=-1
+after 266 R3 mhr status=6 reserve=0 target=-1
+after 267 R3 mhr status=3 kind=1 20027:mhr/u85/120 -> 20458 guard=0 reserve=0 target=-1
+before 268 20027:mhr/u85/120 -> 20458
+after 268 R3 mhr status=5 kind=1 20027 -> 20458:mhr/u85/120 guard=0 reserve=0 target=-1
+after 269 R3 mhr status=6 reserve=0 target=-1
+after 270 R3 mhr status=6 reserve=0 target=-1
+after 271 R3 mhr status=6 reserve=0 target=-1
+after 272 R3 mhr status=6 reserve=0 target=-1
+after 273 R3 mhr status=7 reserve=0 target=-1
+after 722 R4 gbr status=3 kind=1 21319:gbr/u92/4 -> 21102 guard=0 reserve=0 target=-1
+after 723 R4 gbr status=5 kind=1 21319 -> 21102:gbr/u92/4 guard=0 reserve=0 target=-1
+handoff=4 seat=2 steps=731 all=1 random=111
