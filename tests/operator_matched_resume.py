@@ -1,10 +1,21 @@
-"""Exercise each v28 cutpoint in an independent OS process and retain its raw bytes."""
+"""Exercise each current cutpoint in an independent OS process and retain its raw bytes."""
 from hashlib import sha256
 from pathlib import Path
 from tempfile import mkdtemp
 import json
 import subprocess
 import sys
+import zlib
+
+
+def frozen_digest(path):
+    # These fixtures never land a formation with an extended sea cost.
+    # Check the current envelope and the original v28 payload separately.
+    data = path.read_bytes()
+    assert int.from_bytes(data[8:12], "little") == 29
+    assert zlib.crc32(data[:-4]) == int.from_bytes(data[-4:], "little")
+    prior = data[:8] + (28).to_bytes(4, "little") + data[12:-4]
+    return sha256(prior + zlib.crc32(prior).to_bytes(4, "little")).hexdigest()
 
 
 def main():
@@ -18,9 +29,9 @@ def main():
         "cavalry": "fe4e8799912fde6fd6c4a38fdb815aa158d344b6622a69f69c553060a48b2b5f",
     }
     for role in ("infantry", "cavalry"):
-        assert sha256((root / f"root-{role}.ew4save").read_bytes()).hexdigest() == pinned["root-" + role]
+        assert frozen_digest(root / f"root-{role}.ew4save") == pinned["root-" + role]
         for mode in ("instant", "queued"):
-            assert sha256((root / f"{role}-{mode}-pending.ew4save").read_bytes()).hexdigest() == pinned[role]
+            assert frozen_digest(root / f"{role}-{mode}-pending.ew4save") == pinned[role]
     receipts = {}
     for attack in sorted(root.glob("*-attack.ew4save")):
         label = attack.name.removesuffix("-attack.ew4save")
