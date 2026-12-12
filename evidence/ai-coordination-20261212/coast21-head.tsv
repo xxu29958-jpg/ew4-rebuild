@@ -1,0 +1,9 @@
+round	point	lead	old_ship	new_ship	old_transport	new_transport	sector	sector_target	ship_consumer	departure_preserved	state_equal_except_ship	random_equal
+6	commit	20996	164	164	200	200	9	20996	20996	1	1	1
+6	end	20996	164	164	200	200	9	20996	20996	1	1	1
+11	commit	16650	164	0	503	503	2	21005	21005	1	1	1
+11	end	16650	164	0	503	503	2	21005	21005	1	1	1
+46	commit	17305	1143	0	590	590	2	21005	21005	1	1	1
+46	end	17305	1143	0	590	590	2	21005	21005	1	1	1
+51	commit	16658	1464	0	0	0	2	21005	21005	1	1	1
+51	end	16658	1464	0	0	0	2	21005	21005	1	1	1
