@@ -832,9 +832,12 @@ JointDecisionTrace PreparedDecision::supplied(std::vector<JointCandidate> candid
         if (c.surge) {
             trace.surge_considered = true;
             if (c.feasible) trace.surge_admitted = true;
+        } else if (idx < canonical_count) {
+            // Match generate(): U keeps its canonical slot but must not
+            // increase the ordinary width used to choose the scheduler.
+            ++trace.ordinary_shortlist_count;
         }
     }
-    trace.ordinary_shortlist_count = static_cast<int>(std::min(canonical_count, candidates.size()));
     trace.candidates = std::move(candidates);
     const auto prefix = std::min(canonical_count, trace.candidates.size());
     return resolve(std::move(trace), prefix);

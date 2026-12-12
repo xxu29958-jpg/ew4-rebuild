@@ -243,7 +243,9 @@ void no_shortlist_displacement() {
         cfg.max_candidates = max_cands;
         cfg.max_node_budget = 96;
         auto defs_off = f.defs;
+        CandidateDecision enabled(0, true);
         defs_off.ai_ablation.operator_trial = {0, 0U};
+        defs_off.ai_ablation.operator_trial.override_operators = true;
         auto defs_on = f.defs;
         defs_on.ai_ablation.operator_trial = {0, 1U};
 
@@ -264,6 +266,23 @@ void no_shortlist_displacement() {
                "surge must be appended after ordinary shortlist");
         expect(off.nodes_evaluated <= cfg.max_node_budget && on.nodes_evaluated <= cfg.max_node_budget,
                "matched total node budget exceeded");
+        // The canonical prefix includes the optional operation. Its width for
+        // scheduler selection counts only ordinary proposals, in either order.
+        const auto prefix = static_cast<std::size_t>(on.ordinary_shortlist_count) + 1;
+        const auto repeat = evaluate_theater_joint_candidates(f.g.position, defs_on, f.g.battle, 0,
+                                                                 on.candidates, prefix, cfg);
+        expect(repeat.ordinary_shortlist_count == on.ordinary_shortlist_count &&
+                   repeat.candidates == on.candidates && repeat.chosen_candidate_id == on.chosen_candidate_id &&
+                   repeat.nodes_evaluated == on.nodes_evaluated,
+               "external U prefix changed ordinary width or search result");
+        auto roots = on.candidates;
+        std::swap(roots.front(), roots[prefix - 1]);
+        const auto batch = evaluate_theater_joint_batch(f.g.position, defs_on, f.g.battle, 0, false,
+                                                        {{roots, prefix}, {roots, 1}}, cfg);
+        expect(batch.preparations == 1 && batch.supplied.size() == 2 &&
+                   batch.supplied[0].ordinary_shortlist_count == on.ordinary_shortlist_count &&
+                   batch.supplied[1].ordinary_shortlist_count == 0,
+               "permuted U or roots outside the canonical prefix counted as ordinary");
         int visits_off = 0, visits_on = 0;
         for (const auto& c : off.candidates) visits_off += c.root_visits;
         for (const auto& c : on.candidates) visits_on += c.root_visits;
