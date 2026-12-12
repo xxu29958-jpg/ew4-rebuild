@@ -123,6 +123,10 @@ inline bool is_target_known_non_hostile(const CombatSnapshot &board, int country
 }
 class ReachabilityCache;
 
+bool renewable_reserve(const CombatSnapshot& board, const CombatDefinitions& defs,
+                       const std::map<std::uint64_t, ReserveUnit>& by_id, ReachabilityCache& routes,
+                       std::uint64_t id, int target);
+
 void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions &defs, int round, int country,
                             const std::vector<std::uint8_t> &visible, const TheaterBeliefState &belief,
                             const std::vector<SectorData> &sectors, const std::vector<ReserveUnit> &reserves,

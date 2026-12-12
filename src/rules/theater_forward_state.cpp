@@ -752,6 +752,8 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                     dir_switch += hyst_base;
                 }
                 for (const auto old_id : old.assigned_reserves) {
+                    if (CandidateDecision::active(country) &&
+                        !renewable_reserve(board, defs, by_id, reach_cache, old_id, old.target)) continue;
                     if (std::find(dir.assigned_reserves.begin(), dir.assigned_reserves.end(), old_id) ==
                         dir.assigned_reserves.end()) {
                         dir_switch += hyst_base / 2;

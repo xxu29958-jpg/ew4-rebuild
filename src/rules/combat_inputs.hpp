@@ -133,7 +133,8 @@ struct OperatorTrial {
     int oep_reuse(int country) const noexcept { return country == seat ? oep_reuse_mode : 0; }
     bool coord_handoff_stale_objective_ownership_guard = false;
     bool coord_stale_objective_ownership_guard(int country) const noexcept {
-        return coord_handoff_stale_objective_ownership_guard && (seat < 0 || country == seat);
+        return CandidateDecision::active(country) ||
+               (coord_handoff_stale_objective_ownership_guard && (seat < 0 || country == seat));
     }
     bool repair_funding = false;
     bool request_repair_funds(int country) const noexcept { return country == seat && repair_funding; }
@@ -157,12 +158,14 @@ struct OperatorTrial {
     int reinforcement_mode = 0;
     bool reclaim_radius_probes = false;
     bool reserve_probes(int country) const noexcept { return country == seat && reclaim_radius_probes; }
-    int reinforcement(int country) const noexcept { return country == seat ? reinforcement_mode : 0; }
+    int reinforcement(int country) const noexcept {
+        return (country == seat ? reinforcement_mode : 0) | (CandidateDecision::active(country) ? 48 : 0);
+    }
     bool legal_slots(int country) const noexcept { return country == seat && recover_rejected_slots; }
     bool aid_capacity(int country) const noexcept { return country == seat && filter_full_recipient; }
     bool plan_without_unit_ids(int country) const noexcept { return CandidateDecision::active(country) || (country == seat && omit_plan_unit_ids); }
     bool coord_stationary_reserve_guard(int country) const noexcept {
-        return country == seat && coord_handoff_stationary_reserve_guard;
+        return CandidateDecision::active(country) || (country == seat && coord_handoff_stationary_reserve_guard);
     }
     bool reconsider_aid(int country) const noexcept { return country == seat && reconsider_expired_aid; }
     int screen_mode(int country) const noexcept { return country == seat ? staged_screen_mode : 0; }
@@ -196,10 +199,10 @@ struct OperatorTrial {
         return coord_psec_defend_hold_mode(country) > 0;
     }
     bool reserve_scope_only(int country) const noexcept {
-        return coord_reserve_eligibility(country) && coord_eligibility_reserves_only;
+        return CandidateDecision::active(country) || (coord_reserve_eligibility(country) && coord_eligibility_reserves_only);
     }
     bool coord_reserve_eligibility(int country) const noexcept {
-        return country == seat && coord_handoff_reserve_eligibility;
+        return CandidateDecision::active(country) || (country == seat && coord_handoff_reserve_eligibility);
     }
     bool coord_ally_reachability(int country) const noexcept {
         return country == seat && coord_handoff_ally_reachability;

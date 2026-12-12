@@ -668,7 +668,9 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                     if (plan->kind == AiPlanKind::move_card) {
                         const auto& unit = position.tiles.at(plan->source).unit;
                         const bool reserve =
-                            unit && unit_reserved_in_directives(nation, unit->identity);
+                            unit && (CandidateDecision::active(country)
+                                         ? has_tactical_reserve_assignment(position, definitions, country, plan->source)
+                                         : unit_reserved_in_directives(nation, unit->identity));
                         const bool sailing =
                             unit && unit->identity &&
                             (unit->identity == order.expedition_ship || unit->identity == order.expedition_transport);
@@ -1034,10 +1036,11 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
             if (plan->kind == AiPlanKind::move_card) {
                 const bool city_holder = directing && order.mission == FrontMission::defend && plan->source == order.target;
                 const auto& unit=position.tiles.at(plan->source).unit;
-                const bool reserve=directing && unit &&
-                    ((order.reserve_unit!=0 && unit->identity==order.reserve_unit &&
-                      position.tiles.at(order.reserve_city).country==country) ||
-                     (position.city_industry && unit_reserved_in_directives(nation, unit->identity)));
+                const bool assigned = unit && position.city_industry && unit_reserved_in_directives(nation, unit->identity);
+                const bool reserve = CandidateDecision::active(country) && assigned
+                    ? has_tactical_reserve_assignment(position, definitions, country, plan->source)
+                    : directing && unit && (assigned || (order.reserve_unit != 0 && unit->identity == order.reserve_unit &&
+                                                          position.tiles.at(order.reserve_city).country == country));
                 const bool sailing=directing && unit && unit->identity &&
                     (unit->identity==order.expedition_ship || unit->identity==order.expedition_transport);
                 if (!city_holder && !reserve && !sailing && !reserve_ai_garrison(position, definitions, plan->source,directing,vis)) return plan;

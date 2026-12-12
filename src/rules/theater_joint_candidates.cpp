@@ -594,6 +594,19 @@ bool unit_can_take_reserve_assignment(const CombatUnitSnapshot& unit, int unit_t
 } // namespace ew4::rules
 
 namespace ew4::rules::theater_search {
+bool renewable_reserve(const CombatSnapshot& board, const CombatDefinitions& defs,
+                       const std::map<std::uint64_t, ReserveUnit>& by_id, ReachabilityCache& routes,
+                       std::uint64_t id, int target) {
+    // The current pool already excludes formations outside AI authority.
+    const auto found = by_id.find(id);
+    if (found == by_id.end()) return false;
+    const int tile = found->second.tile;
+    const auto& unit = board.tiles[tile].unit;
+    return unit && unit->identity == id && unit_can_execute_directive(board, defs, *unit, target) &&
+           unit_can_take_reserve_assignment(*unit, tile, target) &&
+           routes.can_reach(tile, target, unit->definition_index);
+}
+
 std::vector<JointCandidate> deduplicate_root_candidates(std::vector<JointCandidate> proposals) {
     std::vector<JointCandidate> kept;
     kept.reserve(proposals.size());

@@ -25,6 +25,16 @@ namespace ew4::rules {
 using namespace theater_search;
 using namespace theater_joint_detail;
 
+static void release_invalid_reserves(TheaterDirective& dir, const CombatSnapshot& board,
+                                     const CombatDefinitions& defs, const std::map<std::uint64_t, ReserveUnit>& by_id,
+                                     ReachabilityCache& routes) {
+    std::erase_if(dir.assigned_reserves, [&](std::uint64_t id) {
+        if (renewable_reserve(board, defs, by_id, routes, id, dir.target)) return false;
+        dir.reserve_departures.erase(id);
+        return true;
+    });
+}
+
 const JointCandidate* JointDecisionTrace::chosen() const {
     for (const auto& c : candidates) {
         if (c.id == chosen_candidate_id) return &c;
@@ -346,13 +356,13 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             capped_floor(board, country, primary.summary.sector, avail, 80, 25), std::move(res0)));
         if (secondary) {
             const std::size_t sec_limit = total_commit > committed.size() ? total_commit - committed.size() : 0;
-            auto res1 = sec_limit > 0 ? pick_res(secondary->summary.target_tile, secondary->summary.sector,
-                                                 sec_limit, committed, &fill)
-                                      : std::vector<std::uint64_t>{};
             const auto [miss, tgt] = fallback_hold(*secondary);
+            const int reserve_target = secondary->best_attack_target >= 0 ? secondary->best_attack_target : tgt;
+            const int search_target = CandidateDecision::active(country) ? reserve_target : secondary->summary.target_tile;
+            auto res1 = sec_limit > 0 ? pick_res(search_target, secondary->summary.sector, sec_limit, committed, &fill)
+                                      : std::vector<std::uint64_t>{};
             fill.claim(primary.summary.sector, primary.summary.target_tile, c.directives[0].assigned_reserves,
                        committed, total_commit);
-            const int reserve_target = secondary->best_attack_target >= 0 ? secondary->best_attack_target : tgt;
             fill.claim(secondary->summary.sector, reserve_target, res1, committed, total_commit);
             const bool can_push = secondary->best_attack_target >= 0 && !res1.empty();
             const auto sec_miss = can_push ? FrontMission::advance
@@ -380,8 +390,16 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         std::set<std::uint64_t> committed;
         ReserveBackfill fill;
         std::vector<bool> stale_refresh(ai_sectors.size(), false);
+        std::vector<TheaterDirective> renewals(ai_sectors.size());
         const bool stale_ownership_guard =
             defs.ai_ablation.operator_trial.coord_stale_objective_ownership_guard(country);
+        // A sector without a prior order is a new task. Do not substitute a
+        // defensive city for the proposed advance or interrupted supply link.
+        const auto proposed_target = [stale_ownership_guard](const SectorData& sec) {
+            if (stale_ownership_guard && sec.summary.suggested_mission != FrontMission::defend)
+                return sec.summary.target_tile;
+            return sec.best_defend_city >= 0 ? sec.best_defend_city : sec.summary.target_tile;
+        };
         for (std::size_t i = 0; i < ai_sectors.size(); ++i) {
             const auto& sec = ai_sectors[i];
             if (const auto prev = nation.theater_directives.find(sec.summary.sector);
@@ -398,7 +416,11 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                         StaleObjectiveOwnershipStatus::valid;
                 stale_refresh[i] = stale_completed_advance || stale_ownership;
                 if (!stale_refresh[i]) {
-                    committed.insert(prev->second.assigned_reserves.begin(), prev->second.assigned_reserves.end());
+                    auto& pending = renewals[i];
+                    pending = prev->second;
+                    if (CandidateDecision::active(country))
+                        release_invalid_reserves(pending, board, defs, by_id, reach_cache);
+                    committed.insert(pending.assigned_reserves.begin(), pending.assigned_reserves.end());
                 }
             }
         }
@@ -407,14 +429,11 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
             if (const auto prev = nation.theater_directives.find(sec.summary.sector);
                 prev != nation.theater_directives.end()) {
                 if (!stale_refresh[i]) {
-                    auto copy = prev->second;
+                    auto copy = std::move(renewals[i]);
                     copy.reviewed_round = battle.round;
                     c.directives.push_back(std::move(copy));
                 } else {
-                    const int tgt =
-                        (stale_ownership_guard && sec.summary.suggested_mission != FrontMission::defend)
-                            ? sec.summary.target_tile
-                            : (sec.best_defend_city >= 0 ? sec.best_defend_city : sec.summary.target_tile);
+                    const int tgt = proposed_target(sec);
                     const bool needs_reserves =
                         sec.summary.suggested_mission == FrontMission::advance || sec.best_defend_city >= 0 ||
                         sec.has_interrupted_link || sec.summary.enemy_threat > 0;
@@ -427,10 +446,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                                        prev->second.budget_floor, std::move(refreshed_res)));
                 }
             } else {
-                const int tgt =
-                    (stale_ownership_guard && sec.summary.suggested_mission != FrontMission::defend)
-                        ? sec.summary.target_tile
-                        : (sec.best_defend_city >= 0 ? sec.best_defend_city : sec.summary.target_tile);
+                const int tgt = proposed_target(sec);
                 c.directives.push_back(make_directive(sec, sec.summary.suggested_mission, tgt, 35, ResourceAmounts{}, {}));
             }
         }
@@ -851,10 +867,19 @@ void commit_theater_joint_candidate(CombatSnapshot& board, const CombatDefinitio
         }
     } else {
         // Fallback preserves still-valid defending directives before handing off to enhanced local front planner.
+        if (CandidateDecision::active(country) && !nation.theater_directives.empty()) {
+            const auto roster = index_reserves(collect_reserve_pool(board, defs, country, visible, nation.theater_directives));
+            ReachabilityCache routes(board, defs, visible, JointSearchConfig{}.reserve_reach_turns);
+            for (auto& entry : nation.theater_directives)
+                release_invalid_reserves(entry.second, board, defs, roster, routes);
+        }
         for (auto it = nation.theater_directives.begin(); it != nation.theater_directives.end();) {
             const bool valid_defense = it->second.mission == FrontMission::defend && it->second.target >= 0 &&
                                        it->second.target < board.grid.tile_count() &&
-                                       board.tiles[it->second.target].country == country;
+                                       board.tiles[it->second.target].country == country &&
+                                       (!CandidateDecision::active(country) ||
+                                        validate_directive_objective_ownership(board, country, visible, it->second.mission,
+                                                                               it->second.target) == StaleObjectiveOwnershipStatus::valid);
             if (valid_defense) {
                 it->second.reviewed_round = battle.round;
                 ++it;
@@ -864,10 +889,17 @@ void commit_theater_joint_candidate(CombatSnapshot& board, const CombatDefinitio
         }
         if (!board.delegated_turn) {
             const FrontOrder prior_front = nation.front;
-            const auto best = std::max_element(trace.summaries.begin(), trace.summaries.end(),
-                [](const auto& a, const auto& b) { return a.urgency < b.urgency; });
+            const TheaterSummary* best = nullptr;
+            for (const auto& summary : trace.summaries) {
+                if (CandidateDecision::active(country) &&
+                    (summary.player_owned || summary.target_tile < 0 || summary.target_tile >= board.grid.tile_count() ||
+                     !board.tiles[summary.target_tile].active ||
+                     validate_directive_objective_ownership(board, country, visible, summary.suggested_mission,
+                                                           summary.target_tile) != StaleObjectiveOwnershipStatus::valid)) continue;
+                if (!best || summary.urgency > best->urgency) best = &summary;
+            }
             FrontOrder local{};
-            if (best != trace.summaries.end() && best->target_tile >= 0) {
+            if (best && best->target_tile >= 0) {
                 local.target = best->target_tile;
                 local.sector = best->sector;
                 local.mission = best->suggested_mission;
@@ -962,7 +994,13 @@ std::optional<FrontOrder> directive_front_order(const CombatSnapshot& board, con
     } else {
         const auto cat = defs.armies.at(unit.definition_index).category;
         if (cat == ArmyCategory::navy && board.tiles[governing->target].terrain_id != 1) {
-            return std::nullopt;
+            // A sector objective can guide a coastal support group without
+            // assigning occupation or reporting a reserve arrival on land.
+            if (assigned_as_reserve || !CandidateDecision::active(country)) return std::nullopt;
+            const auto adjacent = board.grid.neighbors(governing->target);
+            if (!std::any_of(adjacent.begin(), adjacent.end(), [&](int tile) {
+                    return tile >= 0 && board.tiles[tile].active && board.tiles[tile].terrain_id == 1;
+                })) return std::nullopt;
         }
     }
     if (consumed) *consumed = governing;

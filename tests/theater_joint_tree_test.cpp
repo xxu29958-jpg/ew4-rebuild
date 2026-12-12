@@ -1,6 +1,7 @@
 #include "persistence/game_save.hpp"
 #include "persistence/save_validation.hpp"
 #include "rules/ai_engagement.hpp"
+#include "rules/ai_garrison.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/ai_oep_tactics.hpp"
 #include "rules/ai_plan.hpp"
@@ -2127,6 +2128,77 @@ void test_reserve_eligibility_dispatch_consistency(const CombatDefinitions& base
     elig_defs.ai_ablation.operator_trial.seat = 0;
     elig_defs.ai_ablation.operator_trial.coord_handoff_reserve_eligibility = true;
 
+    {
+        auto s = make_multi_theater_state();
+        auto& board = s.position;
+        auto& dirs = board.countries.at(0).theater_directives;
+        place_city(s, 0, 35, 3);
+        const auto id = place_unit(s, 0, 34, 2, 180, 1);
+        board.tiles[34].terrain_id = 1;
+        const auto& ship = *board.tiles[34].unit;
+        auto& dir = dirs[1];
+        dir = TheaterDirective{1, FrontMission::defend, 35, 60, {}};
+        const CandidateDecision scope(0, true);
+        const auto local = directive_front_order(board, base_defs, 0, ship);
+        expect(static_cast<bool>(local) == CandidateDecision::built, "Coastal support must respect build selection");
+        if (local) expect(local->target == dir.target && !local->reserve_unit && local->reserve_city < 0,
+                          "Sector support cannot claim land occupation");
+        dir.assigned_reserves.push_back(id);
+        expect(!directive_front_order(board, base_defs, 0, ship), "Do not dispatch a ship as a land reserve");
+        if (CandidateDecision::built)
+            expect(!has_tactical_reserve_assignment(board, base_defs, 0, 34), "Invalid land reserve leaked into OEP");
+        dir.assigned_reserves.clear();
+        dir.target = 26;
+        expect(!directive_front_order(board, base_defs, 0, ship), "No coastal assignment for inland cities");
+    }
+
+    if (CandidateDecision::built) {
+        auto s = make_multi_theater_state();
+        auto& board = s.position;
+        auto& nation = board.countries.at(0);
+        place_city(s, 0, 35, 3);
+        board.tiles[34].terrain_id = 1;
+        const auto ship = place_unit(s, 0, 34, 2, 180, 1);
+        const auto mobile = place_unit(s, 0, 36, 0, 160, 1);
+        const auto pinned = place_unit(s, 0, 37, 0, 160, 1);
+        board.tiles[37].unit->behavior = 3;
+        const CandidateDecision scope(0, true);
+        auto& order = nation.theater_directives[1];
+        order = TheaterDirective{1, FrontMission::defend, 35, 55, {20, 10, 0}, 1, 1, {ship, mobile, pinned}};
+        order.reserve_departures = {{ship, 34}, {mobile, 36}, {pinned, 37}};
+        JointCandidate keep;
+        keep.directives.push_back(order);
+        keep.directives.front().assigned_reserves = {mobile};
+        keep.directives.front().reserve_departures = {{mobile, 36}};
+        auto drop = keep;
+        drop.directives.front().assigned_reserves.clear();
+        drop.directives.front().reserve_departures.clear();
+        const auto kept = evaluate_theater_joint_candidates(board, base_defs, s.battle, 0, {keep}, 1);
+        const auto dropped = evaluate_theater_joint_candidates(board, base_defs, s.battle, 0, {drop}, 1);
+        expect(kept.chosen() && dropped.chosen() && kept.chosen()->switch_penalty == 0 &&
+                   dropped.chosen()->switch_penalty > 0, "Only voluntary release should pay a switching cost");
+        JointDecisionTrace local;
+        local.fell_back_to_local = true;
+        TheaterSummary absent, live;
+        absent.urgency = 100;
+        live.urgency = 5;
+        live.sector = 1;
+        live.suggested_mission = order.mission;
+        live.target_tile = order.target;
+        local.summaries = {absent, live};
+        commit_theater_joint_candidate(board, base_defs, s.battle, 0, local, nullptr);
+        const auto& renewed = nation.theater_directives.at(1);
+        expect(renewed.assigned_reserves == keep.directives.front().assigned_reserves &&
+                   renewed.reserve_departures == keep.directives.front().reserve_departures &&
+                   renewed.committed_round == 1 && renewed.budget_floor == keep.directives.front().budget_floor &&
+                   nation.front.target == live.target_tile, "Fallback discarded a valid task or renewed an impossible reserve");
+        const auto support = directive_front_order(board, base_defs, 0, *board.tiles[34].unit);
+        expect(support && !support->reserve_unit, "Released ship must remain available for ordinary support");
+        local.summaries = {absent};
+        commit_theater_joint_candidate(board, base_defs, s.battle, 0, local, nullptr);
+        expect(nation.front.target < 0, "No legal local target must remain an option");
+    }
+
     // 1. Authoritative predicate truth table: firing range alone never grants occupation eligibility.
     {
         auto s = make_multi_theater_state(true);
@@ -2345,7 +2417,8 @@ void test_reserve_eligibility_dispatch_consistency(const CombatDefinitions& base
             const auto prior = front;
             const auto legacy = observe(elig_defs);
             const auto filtered = observe(scoped);
-            expect(legacy.second == prior && filtered.second && filtered.second->target == defended &&
+            expect((CandidateDecision::built ? legacy == filtered : legacy.second == prior) &&
+                       filtered.second && filtered.second->target == defended &&
                        !filtered.second->reserve_unit && filtered.second->reserve_city == -1 &&
                        front == prior && unit_reserved_in_directives(owner, ship_id),
                    "An ineligible primary reserve cannot regain tactical status via the national front");
@@ -3501,6 +3574,78 @@ void test_stale_objective_ownership_guard(const CombatDefinitions& base_defs) {
     CombatDefinitions defs_on = base_defs;
     defs_on.ai_ablation.operator_trial.seat = 0;
     defs_on.ai_ablation.operator_trial.coord_handoff_stale_objective_ownership_guard = true;
+
+    // A sector gets its first directive while another retains a valid city hold.
+    // No winner or target tile is prescribed.
+    {
+        int observed = 0;
+        for (int count : {1, 3, 5}) for (int strength : {40, 160}) {
+            auto s = make_multi_theater_state();
+            auto& board = s.position;
+            board.dynamic_battlefield = true;
+            board.player_sector = -1;
+            s.battle.entry_mode = ConquestEntryMode::global_conquest;
+            s.battle.round = 6;
+            place_city(s, 0, 26, 3);
+            place_unit(s, 0, 26, 0, 160, 0);
+            place_city(s, 0, 35, 3, 0, 1);
+            place_city(s, 1, 37, 3);
+            place_unit(s, 1, 36, 0, strength, 1);
+            const int units[] = {34, 11, 59, 10, 58};
+            for (int i = 0; i < count; ++i) place_unit(s, 0, units[i], 0, 160, 1);
+            auto& nation = board.countries.at(0);
+            nation.theater_directives.emplace(0, TheaterDirective{0, FrontMission::defend, 26, 55, {50, 15, 0}});
+            const CandidateDecision scope(0, true);
+            const auto& defs = CandidateDecision::built ? base_defs : defs_on;
+            const auto vis = compute_theater_visibility(board, defs, 0);
+            const auto trace = apply_theater_joint_plan(board, defs, s.battle, 0);
+            expect(trace.nodes_evaluated <= JointSearchConfig{}.max_node_budget, "New sector exceeded node budget");
+            for (const auto& c : trace.candidates) {
+                if (c.label != "maintain_prior_commitments") continue;
+                for (const auto& d : c.directives) {
+                    if (d.sector != 1) continue;
+                    ++observed;
+                    expect(validate_directive_objective_ownership(board, 0, vis, d.mission, d.target) ==
+                               StaleObjectiveOwnershipStatus::valid, "New sector received a mismatched city objective");
+                    if (d.mission != FrontMission::defend) {
+                        const auto summary = std::find_if(trace.summaries.begin(), trace.summaries.end(),
+                            [&](const auto& item) { return item.sector == d.sector; });
+                        expect(summary != trace.summaries.end() && summary->target_tile == d.target,
+                               "New sector lost the proposed mission's target");
+                    }
+                }
+            }
+            for (const auto& [sector, d] : nation.theater_directives) {
+                expect(sector == d.sector && validate_directive_objective_ownership(
+                           board, 0, vis, d.mission, d.target) == StaleObjectiveOwnershipStatus::valid,
+                       "Issued directive disagrees with known ownership");
+                for (auto id : d.assigned_reserves) {
+                    for (int tile : formation_tiles(board, 0)) {
+                        const auto& unit = *board.tiles[tile].unit;
+                        if (unit.identity != id) continue;
+                        const auto received = directive_front_order(board, defs, 0, unit);
+                        expect(received && received->target == d.target && received->mission == d.mission,
+                               "Bound reserve and issued mission diverged");
+                    }
+                }
+            }
+        }
+        expect(observed > 0, "New sector fixture did not exercise the continuity proposal");
+    }
+
+    {
+        auto s = make_multi_theater_state(false);
+        auto& board = s.position;
+        board.delegated_turn = true;
+        place_city(s, 0, 35, 3);
+        place_unit(s, 0, 35, 0, 40, 1);
+        place_unit(s, 0, 34, 0, 180, 0);
+        expect(!commands_unit(board, 0, 34) && assign_city_guard(board, defs_on, 0, 35, true).relief < 0,
+               "An undelegated neighbor cannot replace a wounded holder");
+        place_unit(s, 0, 36, 0, 160, 1);
+        const auto guard = assign_city_guard(board, defs_on, 0, 35, true);
+        expect(guard.relief >= 0 && commands_unit(board, 0, guard.relief), "Eligible relief must remain available");
+    }
 
     // 1. Direct shared-predicate contract: city classification, fog-filtered ownership, unknown, ally, neutral, non-city.
     {

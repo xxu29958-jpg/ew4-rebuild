@@ -99,7 +99,11 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     }
     const bool holding = order && order->mission == FrontMission::defend &&
         position.grid.distance(source,order->target) <= 12;
-    const auto guard = holding ? assign_city_guard(position, definitions, country, order->target, false, 0, vis) : CityGuard{};
+    // A wounded holder may vacate now only for a replacement we can
+    // actually move. Long-term assignments may still await a later turn.
+    const bool rotate_now = holding && wounded && source == order->target && CandidateDecision::active(country);
+    const auto guard = holding ? assign_city_guard(position, definitions, country, order->target, rotate_now, 0, vis)
+                               : CityGuard{};
     const bool covers_city = source == guard.holder;
     const bool relieves_city = reserve || source == guard.relief;
     int relief_waypoint=-1;
