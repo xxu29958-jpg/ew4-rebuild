@@ -8,6 +8,7 @@
 #include "rules/ai_plan.hpp"
 #include "rules/ai_production_plan.hpp"
 #include "rules/card_action.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/field_supply.hpp"
@@ -743,6 +744,29 @@ void test_v33_global_longgame_logistics_and_player_front(const CombatDefinitions
     const auto prov = front_provisions(fam.position, fam_defs, 1);
     check(prov.has_value() && prov->kind == AiPlanKind::card && prov->card == 44 && prov->intermediate == 9,
           "Marketless nation at carrying-capacity ceiling with >=240 gold must proactively upgrade farm (card 44)");
+
+    if constexpr (CandidateDecision::built) {
+        auto farms = fam.position;
+        CandidateDecision active(1, true);
+        farms.tiles[15].construction = farms.tiles[9].construction;
+        auto& damaged = *farms.tiles[9].construction;
+        auto& intact = *farms.tiles[15].construction;
+        damaged.durability = 30;
+        damaged.prosperity = 50;
+        intact.durability = intact.prosperity = 100;
+        const auto gain = [&](int tile) {
+            auto copy = farms;
+            check(execute_card_purchase(copy, fam_defs, 1, 44, tile).purchased, "farm control purchase");
+            return country_income(copy, fam_defs, 1).food - country_income(farms, fam_defs, 1).food;
+        };
+        check(gain(9) == 3 && gain(15) == 6, "same-price farm settlement differs with condition");
+        const auto choice = front_provisions(farms, fam_defs, 1);
+        check(choice && choice->card == 44 && choice->intermediate == 15,
+              "upgrade quote ignored the actual food gain");
+        std::swap(damaged, intact);
+        const auto swapped = front_provisions(farms, fam_defs, 1);
+        check(swapped && swapped->intermediate == 9, "farm gain follows condition, not tile order");
+    }
 
     // 5. Island home-theater advisor projects across sea channel toward coastal enemy city + cylindrical seam threat
     auto isl = make_board();

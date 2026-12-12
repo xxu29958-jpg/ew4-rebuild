@@ -15,6 +15,10 @@ bool can_play_card(const CombatSnapshot& position, const CombatDefinitions& defi
                    int country, int card, int target);
 bool recruit_has_transport(const CombatCountrySnapshot& country, ArmyCategory category);
 
+// Local card 44 effect for projections and settlement. Legality and payment
+// remain with the normal card transaction.
+ConstructionSnapshot upgraded_construction(ConstructionSnapshot building, bool dynamic_battlefield);
+
 struct CardPurchaseResult {
     bool purchased = false;
     ResourceAmounts cost{}; // Quoted price; original setters separately clamp stored balances.

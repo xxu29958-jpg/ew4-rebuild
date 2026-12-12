@@ -57,9 +57,10 @@ std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatD
             }
         }
         if (t.construction->type!=4 || !defs.cards.contains(44) || !can_play_card(board,defs,country,44,id)) continue;
-        auto improved=t;
-        ++improved.construction->level;
-        const int gain=tile_income(improved,defs).food-tile_income(t,defs).food;
+        const bool dynamic = CandidateDecision::active(country) && board.dynamic_battlefield;
+        auto improved = t;
+        improved.construction = upgraded_construction(*t.construction, dynamic);
+        const int gain = tile_income(improved, defs, dynamic).food - tile_income(t, defs, dynamic).food;
         if (gain>extra) { extra=gain; farm=AiPlan{44,id,id,id,AiPlanKind::card}; }
     }
     if (marketless_ceiling && nation.resources.food + income >= upkeep) {

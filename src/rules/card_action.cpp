@@ -8,6 +8,16 @@
 #include <stdexcept>
 
 namespace ew4::rules {
+ConstructionSnapshot upgraded_construction(ConstructionSnapshot building, bool dynamic_battlefield) {
+    ++building.level;
+    building.used = true;
+    if (dynamic_battlefield) {
+        building.prosperity = std::min(100, building.prosperity + 6);
+        building.population += 15;
+    }
+    return building;
+}
+
 int card_sector(const CombatSnapshot& board, int card, int tile) {
     const auto& unit = board.tiles.at(tile).unit;
     return unit && card != 44 ? unit->command_sector : site_sector(board,tile);
@@ -151,12 +161,7 @@ CardPurchaseResult execute_card_purchase(CombatSnapshot& position, const CombatD
         tile.unit->movement = 0;
         tile.unit->attack_blocked = true;
     } else if (card_id == 44) {
-        ++tile.construction->level;
-        tile.construction->used = true;
-        if (changed.dynamic_battlefield) {
-            tile.construction->prosperity = std::min(100, tile.construction->prosperity + 6);
-            tile.construction->population += 15;
-        }
+        tile.construction = upgraded_construction(*tile.construction, changed.dynamic_battlefield);
     } else if (card_id == 45) {
         promote_veteran(*tile.unit);
         tile.unit->movement = 0;
