@@ -87,7 +87,9 @@ void validate_game_state(const runtime::GameState &s, const CombatDefinitions &d
         if (!tile.unit) continue;
         const auto& unit = *tile.unit;
         require_save_state(unit.turns_isolated >= 0 && unit.turns_isolated <= 4 && unit.supply_cost >= -1 &&
-            unit.supply_cost <= (tile.terrain_id == 1 ? 16 : 8) && unit.industrial_replacements >= 0 &&
+            unit.supply_cost <= theater_sea_supply_limit &&
+            unit.extended_sea_supply == (unit.supply_cost > theater_land_supply_limit) &&
+            (!unit.extended_sea_supply || unit.turns_isolated == 0) && unit.industrial_replacements >= 0 &&
             (!p.city_industry || unit.equipment == OrdnanceId::none), "Invalid unit industry or supply status");
         if (!p.city_industry) require_save_state(unit.turns_isolated == 0 && unit.supply_cost == -1 &&
             unit.industrial_replacements == 0, "Unexpected theater supply in a legacy battle");

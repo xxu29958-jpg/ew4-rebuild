@@ -150,7 +150,7 @@ inline runtime::GameState cold(const runtime::GameState& g, const CombatDefiniti
                   << " submitted=" << bool(g.ai.submitted) << " guard=" << (g.ai.submitted && g.ai.submitted->entry_guard.has_value())
                   << " restored=" << (s.ai.submitted && s.ai.submitted->entry_guard.has_value()) << '\n';
     }
-    expect(saved.format_version == 28 && saved.state == g, "v28 cold state mismatch");
+    expect(saved.format_version == persistence::current_game_format && saved.state == g, "cold state mismatch");
     return std::move(saved.state);
 }
 inline ClusterContext cluster(const Fixture& f, const TheaterBeliefState& belief) {

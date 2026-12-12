@@ -807,11 +807,11 @@ void test_v26_v31_save_roundtrip_and_doctrine_overrides(const CombatDefinitions&
 
     const auto bytes = encode_game_save(s, 9, defs);
     const auto decoded = decode_game_save(bytes, s.content_id, defs);
-    expect(decoded.format_version == current_game_format && decoded.format_version == 28,
-           "Expected current_game_format == 28");
+    expect(decoded.format_version == current_game_format && decoded.format_version == 29,
+           "Expected current_game_format == 29");
     expect(decoded.state == s && decoded.state.position.countries.at(0).observed_contacts.at(8888).min_range == 1 &&
                decoded.state.position.countries.at(0).observed_contacts.at(8888).max_range == 1,
-           "v28 save roundtrip must preserve all additive DBN/merit/honor/unit/contact-range fields identically");
+           "v29 save roundtrip must preserve all additive DBN/merit/honor/unit/contact-range fields identically");
 
     runtime::CareerState career{};
     career.content_id = s.content_id;
@@ -820,9 +820,9 @@ void test_v26_v31_save_roundtrip_and_doctrine_overrides(const CombatDefinitions&
     career.battle_slot = "world1805-theater.btl";
     const auto cbytes = encode_career_save(career, 2, defs);
     const auto cdec = decode_career_save(cbytes, career.content_id, career.profile_content_id, defs);
-    expect(cdec.format_version == current_career_format && cdec.format_version == 33,
-           "Expected current_career_format == 33");
-    expect(cdec.state == career, "v33 career roundtrip must preserve v28 battle state identically");
+    expect(cdec.format_version == current_career_format && cdec.format_version == 34,
+           "Expected current_career_format == 34");
+    expect(cdec.state == career, "v34 career roundtrip must preserve v29 battle state identically");
 
     // Verify DoctrineWeightProfile resolution & SeatStyleOverride
     CombatDefinitions styled = defs;

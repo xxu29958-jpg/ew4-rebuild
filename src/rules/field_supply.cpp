@@ -177,8 +177,8 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
     auto& nation = board.countries.at(country);
     // Bounded multi-source search. Distance and remaining workshop capacity belong to
     // this settlement only. No goods are created on capture or carried by the unit.
-    constexpr int land_limit = 8;
-    constexpr int sea_limit = 16;
+    constexpr int land_limit = theater_land_supply_limit;
+    constexpr int sea_limit = theater_sea_supply_limit;
     std::vector<int> costs(board.tiles.size(), sea_limit + 1);
     std::vector<int> sources(board.tiles.size(), -1);
     std::vector<bool> screened(board.tiles.size());
@@ -270,6 +270,7 @@ void settle_theater_support(CombatSnapshot& board, const CombatDefinitions& defs
         unit.industrial_replacements = 0;
         const int limit = tile.terrain_id == 1 ? sea_limit : land_limit;
         unit.supply_cost = costs[id] <= limit ? costs[id] : -1;
+        unit.extended_sea_supply = tile.terrain_id == 1 && unit.supply_cost > land_limit;
         if (unit.supply_cost < 0) {
             unit.turns_isolated = std::min(unit.turns_isolated + 1, 4);
             continue;
