@@ -1,6 +1,7 @@
 #include "persistence/game_save.hpp"
 #include "persistence/save_validation.hpp"
 #include "presentation/battle_motion.hpp"
+#include "presentation/battle_budget.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/battle_outcome.hpp"
 #include "rules/battle_turn.hpp"
@@ -326,6 +327,40 @@ void test_physical_presentation_motion_invariants() {
            "Artillery arc must loft higher than fort and broadside trajectories");
 }
 
+void test_player_budget_during_other_turns() {
+    const auto defs = make_defs();
+    for (bool global : {false, true}) {
+        auto s = make_hegemony_state(global);
+        auto& board = s.position;
+        auto& home = board.countries.at(0);
+        home.sector_budgets[0] = {7, 9, 0};
+        home.sector_budgets[1] = {90, 81, 0};
+        home.last_food_paid = 23;
+        board.countries.at(1).last_food_paid = 70;
+        const auto saved = s;
+        for (int actor : {0, 1, 2}) {
+            auto view = battle_budget(board, actor, 0);
+            expect(view.sector && view.owner == 0 && view.funds == ResourceAmounts{7, 9, home.resources.food},
+                   "Theater HUD followed the acting treasury instead of the player's sector");
+            const auto [opening, paid] = view.economy(board, defs, 1);
+            expect(opening == home.resources && paid == 23, "Opening economy mixed budget and treasury");
+            const auto [income, spent] = view.economy(board, defs, 2);
+            expect(income == country_income(board, defs, 0) && spent == 23, "Outcome economy followed the last actor");
+        }
+        expect(saved == s, "Budget presentation changed game state");
+        board.delegated_turn = true;
+        board.countries.at(1).resources = {900, 800, 700};
+        expect(battle_budget(board, 0, 0).funds == ResourceAmounts{7, 9, home.resources.food},
+               "Delegation changed the player's view");
+        board.delegated_turn = false;
+        board.player_sector = 1;
+        expect(battle_budget(board, 1, 0).funds == ResourceAmounts{90, 81, home.resources.food},
+               "Sector switch retained a stale balance");
+        board.city_industry = false;
+        expect(battle_budget(board, 1, 0).funds == board.countries.at(1).resources,
+               "Classic funds changed");
+    }
+}
 } // namespace
 
 int main() {
@@ -335,7 +370,8 @@ int main() {
         test_hegemony_continue_and_save_idempotency();
         test_global_conquest_and_classic_protection();
         test_physical_presentation_motion_invariants();
-        std::cout << "theater-hegemony-presentation: 5/5 passed\n";
+        test_player_budget_during_other_turns();
+        std::cout << "theater-hegemony-presentation: 6/6 passed\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

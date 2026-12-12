@@ -34,7 +34,7 @@ final class BattleHud extends FrameLayout {
         float x=175;
         float limit=Math.min(460,(getWidth()-3*Math.max(37*scale,44*getResources().getDisplayMetrics().density))/scale-3);
         int round = state.optInt("round", 1);
-        String countryName = state.optString("country", "");
+        String countryName = state.optString("sectorCountry", state.optString("country", ""));
         boolean aiTurn = state.optBoolean("ai");
         String cmdCap = state.optString("commandCaption", "");
         StringBuilder roundSb = new StringBuilder("第 ").append(round).append(" 回合");
@@ -183,6 +183,10 @@ final class BattleHud extends FrameLayout {
         return "";
     }
 
+    static String actingCountry(JSONObject state) {
+        return state.optBoolean("delegatedTurn") ? "本国其他战区" : state.optString("country");
+    }
+
     private void refreshDescription() {
         if (!state.has("slot")) {
             setContentDescription("选择关卡开始游戏");
@@ -190,9 +194,13 @@ final class BattleHud extends FrameLayout {
         }
         boolean ai = state.optBoolean("ai");
         String badge = modeBadgeText();
-        setContentDescription("第 " + state.optInt("round") + " 回合 " + state.optString("country")
-            + " 金币 " + state.optInt("money") + " 工业 " + state.optInt("industry")
-            + " 粮食 " + state.optInt("food") + (ai ? " 敌军行动中" : " 玩家回合")
+        boolean sectorAI = ai && state.has("sectorCountry");
+        String phase = sectorAI ? " " + actingCountry(state) + (aiPaused ? " 已暂停" : " 行动中")
+                                : ai ? " 敌军行动中" : " 玩家回合";
+        setContentDescription("第 " + state.optInt("round") + " 回合 "
+            + state.optString("sectorCountry", state.optString("country"))
+            + (sectorAI ? " 战区金币 " : " 金币 ") + state.optInt("money") + " 工业 " + state.optInt("industry")
+            + " 粮食 " + state.optInt("food") + phase
             + (state.has("commandCaption") ? " " + state.optString("commandCaption") : "")
             + (badge.isEmpty() ? "" : " 模式:" + badge)
             + (WorldConquestMenu.isWorld(state.optString("session")) ? " 视野:" + zoomTier : "")
@@ -244,6 +252,7 @@ final class BattleHud extends FrameLayout {
 
     void setPaused(boolean paused) {
         aiPaused = paused;
+        if (state.has("sectorCountry") && state.optBoolean("ai")) refreshDescription();
         invalidate();
     }
 
@@ -515,7 +524,8 @@ final class BattleHud extends FrameLayout {
                 chrome.text(canvas,balance,8,128.5f,10.2f,FieldChrome.INK,false);
             }
             if (state.optBoolean("ai")) {
-                String text = state.optString("country") + (aiPaused ? " · 已暂停" : " · 敌军行动中");
+                String text = actingCountry(state) + (aiPaused ? " · 已暂停"
+                    : state.has("sectorCountry") ? " · 行动中" : " · 敌军行动中");
                 float pw = Math.max(92f, text.length() * 10.5f + 16f);
                 float px = getWidth() / scale - pw - 4f, py = getHeight() / scale - 34f;
                 chrome.panel(canvas, px, py, pw, 20f, false);

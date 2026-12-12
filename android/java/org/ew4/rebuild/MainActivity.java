@@ -247,7 +247,7 @@ public final class MainActivity extends Activity {
     // The native two-slot reader validates the full snapshot before play.
     private boolean openLocalChallenge() {
         if (!"org.ew4.rebuild.art.candidate1805".equals(getPackageName())) return false;
-        final String slot = "world1805-theater.btl-1805";
+        final String slot = WorldConquestMenu.CHALLENGE_SLOT;
         // The startup snapshot can show headquarters and update the transient
         // lastSlot to @career. Only the persisted choice identifies a prior game.
         final String recent = getPreferences(0).getString("lastSlot", "");
@@ -1024,10 +1024,10 @@ public final class MainActivity extends Activity {
         lastSlot = next.getString("slot");
         if (!starting && !next.has("tutorial"))
             getPreferences(0).edit().putString("lastSlot", lastSlot).apply();
-        String phase = next.optBoolean("delegatedTurn") ? "　本国其他战区行动中" :
-                next.getBoolean("ai") ? "　电脑回合" : "　玩家回合";
-        status.setText("第 " + next.getInt("round") + " 回合　" + next.getString("country") +
-                       (next.optBoolean("cityIndustry") && !next.getBoolean("ai") ? "　战区金币 " : "　金币 ") +
+        String phase = !next.getBoolean("ai") ? "　玩家回合" :
+                next.has("sectorCountry") ? "　" + BattleHud.actingCountry(next) + "行动中" : "　电脑回合";
+        status.setText("第 " + next.getInt("round") + " 回合　" + next.optString("sectorCountry", next.getString("country")) +
+                       (next.has("sectorCountry") ? "　战区金币 " : "　金币 ") +
                        next.getInt("money") + "　工业 " + next.getInt("industry") + "　粮食 " +
                        next.getInt("food") + phase);
         map.update(next, reentered || !previous.equals(next.optString("session", lastSlot)));
@@ -1048,7 +1048,7 @@ public final class MainActivity extends Activity {
         int[] tile = map.tiles.get(selected);
         if (next.optInt("playerSector", -1) >= 0 && map.playerCountry >= 0) {
             JSONObject opening = menuForSession(next.getString("session")).openings.getJSONObject(map.playerCountry);
-            String caption = next.optBoolean("delegatedTurn") ? "友邻战区调度中" : opening.getString("commandName");
+            String caption = opening.getString("commandName");
             next.put("commandCaption", caption);
             if (tile != null && BattlefieldArt.forceCountry(tile) == map.playerCountry
                     && next.optInt("selectedUnitSector", -1) >= 0

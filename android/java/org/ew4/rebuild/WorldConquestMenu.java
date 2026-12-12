@@ -15,6 +15,7 @@ import org.json.JSONException;
 final class WorldConquestMenu {
     static final String SCENARIO = "world1805-v3.btl";
     static final String THEATER = "world1805-theater.btl";
+    static final String CHALLENGE_SLOT = THEATER + "-1805";
     final String scenario;
     final String directory;
     JSONObject liveAtlas;
@@ -124,7 +125,8 @@ final class WorldConquestMenu {
         String[] options = new String[saved.length];
         for (int i = 0; i < saved.length; i++) {
             String name = saved[i].getName();
-            options[i] = "继续 · " + activity.getPreferences(0).getString(name, "世界征服") + " · " +
+            String fallback = name.equals(CHALLENGE_SLOT) ? "1805 战区挑战" : "世界征服";
+            options[i] = "继续 · " + activity.getPreferences(0).getString(name, fallback) + " · " +
                     android.text.format.DateFormat.format("MM-dd HH:mm", saved[i].lastModified());
         }
         GameDialog.choices(activity,art,scale,"读取世界征服",options,i -> resume.accept(saved[i].getName()));

@@ -7,6 +7,7 @@
 #include "rules/ai_coastal.hpp"
 #include "career_snapshot.hpp"
 #include "presentation/battle_motion.hpp"
+#include "presentation/battle_budget.hpp"
 #include "content/scenario_map.hpp"
 #include "display_json.hpp"
 #include "persistence/save_store.hpp"
@@ -1472,8 +1473,14 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
         const auto &s = state();
         const auto &country = s.position.countries.at(s.turn.current_country);
         std::ostringstream out;
-        const auto funds = s.position.city_industry && !country.ai_controlled
-            ? sector_funds(s.position,s.turn.current_country,s.position.player_sector) : country.resources;
+        int player_country = -1, player_group = -1;
+        for (const auto &[id, candidate] : s.position.countries)
+            if (!candidate.ai_controlled) {
+                player_country = id;
+                player_group = candidate.relationship_group;
+            }
+        const auto budget = presentation::battle_budget(s.position, s.turn.current_country, player_country);
+        const auto& funds = budget.funds;
         const auto &viewport = game ? game_viewport : career_viewport;
         out << "{\"viewport\":";
         if (viewport) {
@@ -1506,6 +1513,8 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
             << ",\"width\":" << s.position.grid.width << ",\"bounds\":[" << s.bounds.left << ',' << s.bounds.top
             << ',' << s.bounds.right << ',' << s.bounds.bottom << ']'
             << ",\"ended\":" << (s.battle.player_won ? (*s.battle.player_won ? "1" : "0") : "-1");
+        if (budget.sector)
+            out << ",\"sectorCountry\":" << json_quote(label("name_" + s.position.countries.at(budget.owner).name));
         if (selected >= 0) {
             const auto &sel_tile = s.position.tiles.at(selected);
             const auto income = tile_income(sel_tile, catalog.definitions, s.position.dynamic_battlefield);
@@ -1566,12 +1575,6 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 << ",\"selected\":" << r.selected_continent << ",\"unlocked\":"
                 << (r.unlocked_princess < 0 ? -1 : conquests.princesses[r.unlocked_princess].commander) << '}';
         }
-        int player_country = -1, player_group = -1;
-        for (const auto &[id, candidate] : s.position.countries)
-            if (!candidate.ai_controlled) {
-                player_country = id;
-                player_group = candidate.relationship_group;
-            }
         std::string prompt;
         if (selected >= 0) {
             const auto &unit = s.position.tiles.at(selected).unit;
@@ -1652,10 +1655,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 << ",\"flag\":" << json_quote(eliminated.army_country_name) << '}';
         }
         if (s.turn.prompt == TurnPrompt::round_notice || s.battle.player_won) {
-            const auto income = s.battle.round == 1 ? country.resources
-                : country_income(s.position, catalog.definitions, s.turn.current_country);
-            const int consumed = country.last_food_paid.value_or(s.battle.round == 1 ? 0
-                : country_food_consumption(s.position, catalog.definitions, s.turn.current_country));
+            const auto [income, consumed] = budget.economy(s.position, catalog.definitions, s.battle.round);
             const std::string session = game ? current_slot : career->battle_slot;
             const auto file = session.substr(0, session.find(".btl") + 4);
             const auto scenario = campaigns.scenarios.find(file);
