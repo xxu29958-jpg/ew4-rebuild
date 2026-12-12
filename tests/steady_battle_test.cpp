@@ -260,6 +260,62 @@ void sea_allied_and_sector_budgets(CombatDefinitions d) {
                 "Allied port relay must keep link alive without taking industrial replacements");
     }
 
+    // A port is a crossing, not just a possible foreign supply source.
+    // Vary the permissions on a single route and keep the landing out of local supply.
+    {
+        auto board = battle(BattleRuleset::steady).position;
+        board.city_industry = board.dynamic_battlefield = true;
+        board.player_sector = 0;
+        board.geographic_sectors.assign(board.tiles.size(), 0);
+        for (auto& tile : board.tiles) tile.unit.reset();
+        board.tiles[0].terrain_id = 1;
+        board.tiles[0].construction = ConstructionSnapshot{3, 2};
+        board.tiles[0].construction->durability = 36;
+        board.tiles[1].construction = ConstructionSnapshot{0, 1};
+        board.tiles[1].construction->durability = 13;
+        place(board, 2, 60);
+        board.tiles[2].unit->command_sector = 0;
+        board.countries.at(0).resources = {50, 80, 30};
+        board.countries.at(0).sector_budgets[0] = {50, 20, 0};
+        const auto check_port = [&](CombatSnapshot snapshot, int cost, int spent, const char* message) {
+            settle_theater_support(snapshot, d, 0);
+            const auto& unit = *snapshot.tiles[2].unit;
+            const auto& side = snapshot.countries.at(0);
+            require(unit.supply_cost == cost && unit.turns_isolated == (cost < 0 ? 1 : 0) &&
+                    unit.industrial_replacements == 3 * spent && side.resources.industry == 80 - spent &&
+                    side.sector_budgets.at(0).industry == 20 - spent, message);
+        };
+        check_port(board, 2, 1, "Own port without diplomacy");
+        board.diplomacy[{0,1}].status = DiplomaticStatus::war;
+        check_port(board, 2, 1, "Diplomacy must not remove access to own dock");
+        auto closed = board;
+        closed.tiles[0].sea_blocked_edges = 63;
+        check_port(closed, -1, 0, "Closed edge bypassed");
+        closed = board;
+        closed.tiles[0].construction->durability = 29;
+        check_port(closed, -1, 0, "Ruined port provided supply");
+        closed = board;
+        closed.tiles[0].construction.reset();
+        check_port(closed, -1, 0, "Missing pier provided supply");
+        closed = board;
+        closed.tiles[0].construction->durability = 30;
+        check_port(closed, 2, 1, "Operational threshold blocked");
+        closed.tiles[0].fire = 1;
+        check_port(closed, -1, 0, "Burning pier provided supply");
+        closed = board;
+        closed.tiles[0].industry_disrupted = true;
+        check_port(closed, -1, 0, "Disrupted pier provided supply");
+        change_territory_owner(board, 0, 1);
+        board.tiles[0].industry_disrupted = false;
+        check_port(board, -1, 0, "Hostile pier provided supply");
+        board.diplomacy.at({0,1}).status = DiplomaticStatus::neutral;
+        check_port(board, -1, 0, "Neutral pier provided supply");
+        for (const auto status : {DiplomaticStatus::allied, DiplomaticStatus::military_access}) {
+            board.diplomacy.at({0,1}).status = status;
+            check_port(board, 3, 0, "Transit lost or foreign workshop billed");
+        }
+    }
+
     // 3. Sector budget guard in ai_production_plan::upgrade().
     {
         auto state = battle(BattleRuleset::steady);

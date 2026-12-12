@@ -40,7 +40,9 @@ bool passable_country(const CombatSnapshot& board, int country, int from, int to
     if (from_sea && (a.sea_blocked_edges & (1u<<edge))) return false;
     if (sea != from_sea) {
         const auto& dock = sea ? b : a;
-        return port(dock) && dock.country && countries_share_supply_port(board, country, *dock.country);
+        // Transit includes our own docks. The foreign relay predicate excludes
+        // self to avoid counting a domestic workshop as an allied source.
+        return port(dock) && dock.country && countries_can_pass(board, country, *dock.country);
     }
     return true;
 }
