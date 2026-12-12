@@ -62,21 +62,31 @@ def review_window(folder, last):
     return dict(economy=stats, openings=frames, last_50_attack_commands_by_seat=attacks)
 
 
+def verify_opening(folder, seat):
+    """Use the same independent save reader during play and offline review."""
+    save = _decode_ew4save_summary(folder / "initial.ew4save")
+    if not save:
+        raise ValueError("initial save decoder failure")
+    if save["human_seat"] != seat or save["player_won"] is not None:
+        raise ValueError("unexpected player or completed opening")
+    return save["ver"]
+
+
 def verify_saves(folder, seat, event):
     """Cheap check before spending CPU on another game. No ledger scans."""
     result = event["result"]
     if type(result.get("player_won")) is not bool:
         raise ValueError("missing terminal outcome")
-    for key, file in (("initial", "initial"), ("terminal", "final")):
-        path = folder / (file + ".ew4save")
-        save = _decode_ew4save_summary(path)
-        if digest(path) != event[key + "_sha256"] or not save:
-            raise ValueError(f"{key} save digest or decoder failure")
-        if save["human_seat"] != seat or (key == "initial" and save["player_won"] is not None):
-            raise ValueError(f"{key} unexpected player or completed opening")
-        if key == "terminal" and (save["player_won"] is not result["player_won"]
-                                  or save["round"] != result["round"]):
-            raise ValueError("terminal save and observer disagree")
+    verify_opening(folder, seat)
+    if digest(folder / "initial.ew4save") != event["initial_sha256"]:
+        raise ValueError("initial save digest mismatch")
+    path = folder / "final.ew4save"
+    save = _decode_ew4save_summary(path)
+    if not save or digest(path) != event["terminal_sha256"]:
+        raise ValueError("terminal save digest or decoder failure")
+    if (save["human_seat"] != seat or save["player_won"] is not result["player_won"]
+            or save["round"] != result["round"]):
+        raise ValueError("terminal save and observer disagree")
 
 
 def evaluate(folder, seat, seed, event):

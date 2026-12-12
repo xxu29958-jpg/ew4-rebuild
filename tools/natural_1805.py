@@ -10,7 +10,7 @@ import shutil
 import subprocess as sp
 import time
 
-from soak_report import DAY, SCENARIO, digest, report, schedule, verify_saves
+from soak_report import DAY, SCENARIO, digest, report, schedule, verify_opening, verify_saves
 
 ASSETS = {SCENARIO, "combat-catalog.txt", "content-id.txt", "theater/world1805.bin",
           "theater/command-centers.txt", "theater/command-roster.txt",
@@ -102,8 +102,9 @@ def last_round(folder):
     return 0
 
 
-def monitor(proc, folder, elapsed, emit):
+def monitor(proc, folder, elapsed, emit, seat):
     last = 0
+    opening_version = None
     progress = time.monotonic()
     next_sample = 0
     try:
@@ -121,8 +122,16 @@ def monitor(proc, folder, elapsed, emit):
                 return "round_stall_600s"
             if wall >= DAY:
                 return "deadline_current_game_incomplete"
+            # The observer closes the initial checkpoint before its first snapshot.
+            # Checking a file just because it exists could race that first write.
+            if last and opening_version is None:
+                try:
+                    opening_version = verify_opening(folder, seat)
+                except ValueError:
+                    return "opening_save_verification_failed"
+                next_sample = 0
             if now >= next_sample:
-                emit("sample", round=last, **sample(proc))
+                emit("sample", round=last, opening_version=opening_version, **sample(proc))
                 next_sample = now + 30
             try:
                 proc.wait(timeout=max(0.01, min(4, DAY - wall)))
@@ -151,7 +160,7 @@ def run_games(root, exe, assets, expected, elapsed, emit):
         with log.open("xb") as out:
             proc = sp.Popen(cmd, cwd=root, stdout=out, stderr=sp.STDOUT,
                             creationflags=sp.CREATE_NO_WINDOW | sp.BELOW_NORMAL_PRIORITY_CLASS)
-            result = monitor(proc, dest, elapsed, emit)
+            result = monitor(proc, dest, elapsed, emit, seat)
         if result != "game_end":
             emit(result, code=proc.returncode)
             return "deadline" if result == "deadline_current_game_incomplete" else result

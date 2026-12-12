@@ -52,9 +52,30 @@ class NaturalTest(unittest.TestCase):
             proc = Mock()
             proc.poll.return_value = None
             with patch.object(runner, "room", return_value=disk):
-                self.assertEqual(runner.monitor(proc, self.root, lambda: elapsed, Mock()), reason)
+                self.assertEqual(runner.monitor(proc, self.root, lambda: elapsed, Mock(), 2), reason)
             proc.terminate.assert_called_once()
             proc.wait.assert_called_once()
+
+    def test_opening_before_long_game(self):
+        # A snapshot row is written only after the C++ checkpoint has closed.
+        valid = dict(ver=29, human_seat=2, player_won=None)
+        for save in (None, dict(valid, human_seat=0), dict(valid, player_won=False), valid):
+            proc, emit = Mock(returncode=0), Mock()
+            proc.poll.side_effect = [None, None, None, 0, 0]
+            with patch.object(runner, "room", return_value=True), \
+                    patch.object(runner, "last_round", side_effect=[0, 1, 2]), \
+                    patch.object(runner, "sample", return_value={"peak": 40}), \
+                    patch.object(audit, "_decode_ew4save_summary", return_value=save) as decode:
+                reason = runner.monitor(proc, self.root, lambda: (10, 10), emit, 2)
+            decode.assert_called_once_with(self.root / "initial.ew4save")
+            if save == valid:
+                self.assertEqual(reason, "game_end")
+                proc.terminate.assert_not_called()
+                self.assertEqual(emit.call_args.kwargs["opening_version"], 29)
+            else:
+                self.assertEqual(reason, "opening_save_verification_failed")
+                proc.terminate.assert_called_once()
+                self.assertEqual(emit.call_count, 1)  # No attempt to decode a partial opening.
 
     def test_clock_and_partial_game(self):
         path = self.root / "timeline.jsonl"
@@ -99,6 +120,23 @@ class NaturalTest(unittest.TestCase):
             audit.evaluate(self.root, 2, 9, {"result": {"player_won": False}, "initial_sha256": "0" * 64})
         with self.assertRaises(ValueError):
             audit.verify_saves(self.root, 2, {"result": {"player_won": None}})
+
+    def test_opening_cannot_replace_terminal_witness(self):
+        first = self.root / "initial.ew4save"
+        last = self.root / "final.ew4save"
+        first.write_bytes(b"opening")
+        last.write_bytes(b"end")
+        record = dict(initial_sha256=audit.digest(first), terminal_sha256=audit.digest(last),
+                      result=dict(player_won=False, round=40))
+        opening = dict(ver=29, human_seat=2, player_won=None)
+        terminal = dict(opening, **record["result"])
+        with patch.object(audit, "_decode_ew4save_summary", side_effect=[opening, terminal]):
+            audit.verify_saves(self.root, 2, record)
+        for bad in (None, opening, dict(terminal, player_won=True), dict(terminal, round=41),
+                    dict(terminal, human_seat=1)):
+            with patch.object(audit, "_decode_ew4save_summary", side_effect=[opening, bad]):
+                with self.assertRaises(ValueError):
+                    audit.verify_saves(self.root, 2, record)
 
 
 if __name__ == "__main__":
