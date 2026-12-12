@@ -237,10 +237,44 @@ public final class MainActivity extends Activity {
         aiPaused = true;
         submit(() -> nativeInitialize(getAssets(), getFilesDir().getAbsolutePath()), false, () -> {
             starting = false;
-            if (!openDevelopmentPreview(getIntent())) showMainMenu();
+            if (!openDevelopmentPreview(getIntent()) && !openLocalChallenge()) showMainMenu();
             if (!artworkNotice.isEmpty())
                 error(artworkNotice);
         });
+    }
+
+    // Only the isolated development package carries a local starting position.
+    // The native two-slot reader validates the full snapshot before play.
+    private boolean openLocalChallenge() {
+        if (!"org.ew4.rebuild.art.candidate1805".equals(getPackageName())) return false;
+        final String slot = "world1805-theater.btl-1805";
+        if (!lastSlot.isEmpty() && !lastSlot.equals(slot)) return false;
+        final java.io.File dir = new java.io.File(getFilesDir(), "independent-saves/" + slot);
+        final java.io.File first = new java.io.File(dir, "slot-a.ew4save");
+        final java.io.File second = new java.io.File(dir, "slot-b.ew4save");
+        if (!first.exists() && !second.exists()) {
+            if (!lastSlot.isEmpty()) return false;
+            try (java.io.InputStream input = getAssets().open("challenge.ew4save")) {
+                java.nio.file.Files.createDirectories(dir.toPath());
+                java.io.File temp = java.io.File.createTempFile("challenge-", ".tmp", dir);
+                try {
+                    try (java.io.FileOutputStream stream = new java.io.FileOutputStream(temp)) {
+                        byte[] buffer = new byte[32768];
+                        int n;
+                        while ((n = input.read(buffer)) > 0) stream.write(buffer, 0, n);
+                        stream.getFD().sync();
+                    }
+                    java.nio.file.Files.move(temp.toPath(), first.toPath());
+                } finally {
+                    java.nio.file.Files.deleteIfExists(temp.toPath());
+                }
+            } catch (java.io.IOException failure) {
+                android.util.Log.w("EW4Challenge", "Local challenge unavailable", failure);
+                return false;
+            }
+        }
+        resumeBattle(slot, () -> android.util.Log.i("EW4Challenge", "ready " + slot));
+        return true;
     }
 
     @Override protected void onNewIntent(android.content.Intent intent) {

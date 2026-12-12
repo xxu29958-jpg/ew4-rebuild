@@ -23,6 +23,7 @@ parser.add_argument('--keystore', type=Path, required=True)
 parser.add_argument('--art-production', type=Path)
 parser.add_argument('--art-manifest', type=Path)
 parser.add_argument('--application-id', default='org.ew4.rebuild')
+parser.add_argument('--challenge-save', type=Path, help='Optional local first-launch theater checkpoint')
 parser.add_argument('--candidate-1805', action='store_true', help='Select the integrated enhanced AI for 1805')
 parser.add_argument('--with-global-expansion', action='store_true', help='Include the non-original 1805 global map')
 parser.add_argument('--sdk', type=Path, default=Path(os.environ['LOCALAPPDATA'])/'Android/Sdk')
@@ -33,6 +34,9 @@ if bool(args.art_production) != bool(args.art_manifest):
     parser.error('--art-production and --art-manifest must be provided together')
 if args.application_id != 'org.ew4.rebuild' and not args.application_id.startswith('org.ew4.rebuild.art'):
     parser.error('Test application ID must use the isolated org.ew4.rebuild.art namespace')
+if args.challenge_save and not (args.candidate_1805 and args.with_global_expansion and
+                                args.application_id == 'org.ew4.rebuild.art.candidate1805'):
+    parser.error('Challenge saves require the isolated 1805 candidate and world content')
 repo = Path(__file__).resolve().parents[1]
 out = args.output.resolve(); out.mkdir(parents=True, exist_ok=False)
 sdk = args.sdk; bt = sdk/'build-tools/36.0.0'; android = sdk/'platforms/android-36/android.jar'
@@ -97,6 +101,15 @@ for index in (1, 2):
     tutorial_sources[source.name] = hashlib.sha256(source.read_bytes()).hexdigest()
     tutorial_compiled[name] = hashlib.sha256((assets/name).read_bytes()).hexdigest()
 (out/'tutorial-sources.json').write_text(json.dumps(tutorial_sources, indent=2))
+
+# Keep the optional local save outside the content fingerprint it references.
+challenge = None
+if args.challenge_save:
+    data = args.challenge_save.read_bytes()
+    if not data or len(data) > 64 * 1024 * 1024 or args.challenge_save.suffix != '.ew4save':
+        parser.error('Expected a local .ew4save')
+    (assets/'challenge.ew4save').write_bytes(data)
+    challenge = hashlib.sha256(data).hexdigest()
 
 profile_assets, campaign_titles, item_entries = stage_profile_assets(args.assets, assets, entries, strings)
 profile_id = profile_assets['recruitment.txt']
@@ -216,6 +229,8 @@ dex=out/'dex'; dex.mkdir()
 run([jdk/'java.exe','-cp',bt/'lib/d8.jar','com.android.tools.r8.D8','--min-api','26','--lib',android,'--output',dex,out/'classes.jar'],'d8')
 manifest_tree = ET.parse(repo/'android/AndroidManifest.xml')
 manifest_tree.getroot().set('package', args.application_id)
+if args.candidate_1805:
+    manifest_tree.getroot().find('application').set('{http://schemas.android.com/apk/res/android}label', '1805 · 战区挑战')
 for activity in manifest_tree.getroot().find('application').findall('activity'):
     key = '{http://schemas.android.com/apk/res/android}name'
     if activity.get(key).startswith('.'):
@@ -250,10 +265,12 @@ with zipfile.ZipFile(apk) as archive:
         raise ValueError('Packaged tactical conquest assets differ from selected edition')
     assert sorted(n for n in names if n.endswith('.so'))==sorted(name for _,name in libraries)
     assert all(not n.startswith('assets/') or not n.endswith(('.so','.dex','.jar')) for n in names)
+    if challenge and hashlib.sha256(archive.read('assets/challenge.ew4save')).hexdigest() != challenge:
+        raise ValueError('Packaged challenge checksum mismatch')
     assert archive.testzip() is None
 source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',*sorted((repo/'android').glob('*.cpp')),*sorted((repo/'android').glob('*.hpp')),*sorted((repo/'cmake').glob('*.cmake')),*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__),repo/'tools/presentation_assets.py']
 receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':profile_assets,'assets':copied,'presentation':presentation,
-         'candidate_1805':args.candidate_1805,
+         'candidate_1805':args.candidate_1805, 'challenge_sha256':challenge,
          'edition':'classic-with-global-expansion' if args.with_global_expansion else 'classic',
          'sources':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files},
          'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},
