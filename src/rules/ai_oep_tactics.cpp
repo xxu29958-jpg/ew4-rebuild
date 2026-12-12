@@ -191,7 +191,12 @@ std::optional<AiPlan> plan_oep_tactical_action(
     // -------------------------------------------------------------------------
     // Paper #4: Cluster-Scoped Online Evolutionary Planning (P = 12, G = 5, E = 4)
     // -------------------------------------------------------------------------
-    const int pop_size = std::clamp(config.population_size, 4, 24);
+    const int capacity = std::clamp(config.population_size, 4, 24);
+    // A single actor with no follow-up has exactly one genome per action.
+    // Cover them once when they fit, retaining the same reply and final budgets.
+    const bool complete_population = ctx.theater_rollout && n_units == 1 && ctx.blitz_counts[0] == 1 &&
+                                     ctx.surge.entry_action < 0 && ctx.action_counts[0] <= capacity;
+    const int pop_size = complete_population ? ctx.action_counts[0] : capacity;
     const int gens = std::clamp(config.generations, 1, 12);
     const int elites = std::clamp(config.elite_count, 1, pop_size / 2);
     const int parent_pool = std::max(2, pop_size / 2); // 50% tournament survival
@@ -255,7 +260,12 @@ std::optional<AiPlan> plan_oep_tactical_action(
     if (diagnostics) diagnostics->baseline_score = baseline_total_score;
 
     for (int i = 1; i < pop_size; ++i) {
-        if (i <= 5) {
+        if (complete_population) {
+            // The greedy action already occupies slot zero.
+            auto& g = pop[static_cast<std::size_t>(i)];
+            g.action_idx[0] = static_cast<std::int8_t>(i <= pop[0].action_idx[0] ? i - 1 : i);
+            g.signature = compute_genome_signature(g, n_units);
+        } else if (i <= 5) {
             pop[static_cast<std::size_t>(i)] = make_doctrinal_genome(ctx, i, rng);
         } else if (i == 6) {
             // Explicit wait-all / defensive hold genome (ensures safe waiting is always in the pool for Paper #5!).
@@ -393,7 +403,11 @@ std::optional<AiPlan> plan_oep_tactical_action(
         return rel;
     };
 
-    for (int gen = 0; gen < gens; ++gen) {
+    if (complete_population && !flex_disabled && config.ply2_mid_gen >= 0 && config.ply2_mid_gen < gens) {
+        eval_unique_elites_flex(config.ply2_mid_elite_count);
+        sort_pop(pop_size);
+    }
+    for (int gen = 0; !complete_population && gen < gens; ++gen) {
         if (!flex_disabled && gen == config.ply2_mid_gen) {
             eval_unique_elites_flex(config.ply2_mid_elite_count);
             sort_pop(pop_size);
@@ -448,6 +462,15 @@ std::optional<AiPlan> plan_oep_tactical_action(
             if (fin_count >= 8) return;
             for (int i = 0; i < fin_count; ++i) {
                 if (finalists[static_cast<std::size_t>(i)].signature == cand.signature) return;
+            }
+            if (complete_population && cand.ply1_score == std::numeric_limits<int>::min()) {
+                // Hold, preservation and siege can refer to an already scored action.
+                for (int i = 0; i < pop_size; ++i) {
+                    if (pop[i].action_idx[0] == cand.action_idx[0]) {
+                        finalists[fin_count++] = pop[i];
+                        return;
+                    }
+                }
             }
             finalists[static_cast<std::size_t>(fin_count++)] = cand;
         };

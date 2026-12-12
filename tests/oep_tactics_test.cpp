@@ -510,6 +510,53 @@ void test_rollout_movement_order(const CombatDefinitions& defs) {
     compare(true, -1, 6);  // A processed crossing cannot be reopened.
 }
 
+void test_single_unit_budget(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    const CandidateDecision active(0, true);
+    auto tb = make_board(9, 5, true);
+    auto& b = tb.pos;
+    b.tiles[21].unit = make_unit(b, defs, 0, 34);
+    b.tiles[22].unit = make_unit(b, defs, 0, 90);
+    FrontOrder order;
+    order.target = 22;
+    order.sector = 0;
+    const auto vis = compute_theater_visibility(b, defs, 0);
+    const auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
+    const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, &order, vis, scan);
+    const AiUnitRequest lead{21, {AiCategory::attack, AiCategory::tactical_move, AiCategory::wait}};
+    for (int cap : {2, 3, 12}) {
+        OepClusterConfig limits{};
+        limits.max_pivotal_actions = cap;
+        ClusterContext ctx{};
+        check(build_cluster_context(b, defs, 0, tb.bounds, &order, vis, scan, tiers, 21, false, limits, ctx) &&
+              ctx.initial_state.friendly_count == 1 && ctx.blitz_counts[0] == 1 &&
+              ctx.action_counts[0] == cap, "Expected a full single-unit portfolio with no follow-up");
+        OepClusterDiagnostics stats;
+        auto plan = plan_oep_tactical_action(b, defs, tb.battle, 0, tb.bounds, lead, &order, vis, nullptr, &stats, limits);
+        check(plan && stats.ran_oep && stats.total_ply1_evals == cap,
+              "Every single-unit action fits in the initial population and needs one first pass");
+        check(stats.total_ply2_evals <= std::min(cap, 10) && stats.total_ply3_evals <= std::min(cap, 10),
+              "Single-unit replies must stay inside the original horizon budget");
+        bool represented = false;
+        for (int i = 0; i < cap; ++i) {
+            const auto& action = ctx.actions[0][i];
+            const auto live = action_to_live_plan(ctx, b, defs, 0, vis, 0, action);
+            check(live.has_value(), "A lone primary option must be executable");
+            represented |= *live == *plan;
+        }
+        check(represented, "The plan must use the same command conversion as its portfolio");
+        if (cap == 12) {
+            // Only six first-pass slots plus the explicit defensive finalists.
+            limits.population_size = 4;
+            limits.generations = 1;
+            const auto small = plan_oep_tactical_action(b, defs, tb.battle, 0, tb.bounds, lead, &order, vis,
+                                                        nullptr, &stats, limits);
+            check(small && stats.ran_oep && stats.total_ply1_evals <= 9,
+                  "A small population must not pay for all twelve options");
+        }
+    }
+}
+
 void test_oep_evaluation_identity() {
     using namespace ew4::rules::oep_detail;
     ClusterContext ctx{};
@@ -2285,6 +2332,7 @@ int main() {
     run("test_static_blocker_detour", [&] { test_static_blocker_detour(defs); });
     if (CandidateDecision::built) run("test_shared_retreat_landing", [&] { test_shared_retreat_landing(defs); });
     if (CandidateDecision::built) run("test_rollout_movement_order", [&] { test_rollout_movement_order(defs); });
+    if (CandidateDecision::built) run("test_single_unit_budget", [&] { test_single_unit_budget(defs); });
     run("test_oep_evaluation_identity", [&] { test_oep_evaluation_identity(); });
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });
