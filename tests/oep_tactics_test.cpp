@@ -410,6 +410,44 @@ void test_static_blocker_detour(const CombatDefinitions& defs) {
     }
 }
 
+void test_shared_retreat_landing(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    const CandidateDecision active(0, true);
+    auto tb = make_board(4, 1, true);
+    auto& b = tb.pos;
+    b.tiles[1].unit = make_unit(b, defs, 0, 34);
+    b.tiles[2].unit = make_unit(b, defs, 0, 100);
+    const auto vis = compute_theater_visibility(b, defs, 0);
+    const auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
+    FrontOrder order;
+    order.target = 0;
+    order.sector = 0;
+    order.mission = FrontMission::defend;
+    for (bool directed : {false, true}) {
+        const FrontOrder* front = directed ? &order : nullptr;
+        const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, front, vis, scan);
+        OepClusterConfig limits{};
+        if (directed) limits.max_pivotal_actions = 2;
+        ClusterContext ctx{};
+        check(build_cluster_context(b, defs, 0, tb.bounds, front, vis, scan, tiers, 1, true, limits, ctx) &&
+              ctx.legal_vacant_world_landings[0] == std::vector<int>{0}, "Expected one free exit");
+        const auto exit = ctx.tile_map.find(0);
+        int slot = -1;
+        for (int i = 0; i < ctx.action_counts[0]; ++i) {
+            const auto& a = ctx.actions[0][i];
+            if (a.kind != OepActionKind::move_only || a.landing_idx != exit) continue;
+            check(slot < 0, "One move must occupy only one slot");
+            slot = i;
+        }
+        check(slot > 0 && (!directed || (ctx.action_counts[0] == 2 && ctx.actions[0][slot].is_objective_capture)),
+              "Retain the order endpoint even at capacity");
+        check(ctx.actions[0][slot].is_retreat, "Deduplication lost the retreat role on a shared landing");
+        SplitMix64 rng{};
+        const auto preservation = make_doctrinal_genome(ctx, 3, rng);
+        check(preservation.action_idx[0] == slot, "The preservation seed cannot find the available exit");
+    }
+}
+
 void test_oep_evaluation_identity() {
     using namespace ew4::rules::oep_detail;
     ClusterContext ctx{};
@@ -2183,6 +2221,7 @@ int main() {
         }
     };
     run("test_static_blocker_detour", [&] { test_static_blocker_detour(defs); });
+    if (CandidateDecision::built) run("test_shared_retreat_landing", [&] { test_shared_retreat_landing(defs); });
     run("test_oep_evaluation_identity", [&] { test_oep_evaluation_identity(); });
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });

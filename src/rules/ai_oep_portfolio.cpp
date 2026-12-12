@@ -122,13 +122,22 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
     act_cnt = 0;
 
     auto add_action = [&](const OepAction& cand) -> bool {
-        if (act_cnt >= max_actions) return false;
         for (int i = 0; i < act_cnt; ++i) {
-            const auto& ex = act_arr[static_cast<std::size_t>(i)];
+            auto& ex = act_arr[static_cast<std::size_t>(i)];
             if (ex.kind == cand.kind && ex.landing_idx == cand.landing_idx && ex.target_idx == cand.target_idx) {
+                // One landing can serve several doctrines. Keep the first prior
+                // and slot, including when the portfolio is already full.
+                if (ctx.theater_rollout && ex.kind == OepActionKind::move_only) {
+                    ex.is_retreat |= cand.is_retreat;
+                    ex.is_objective_capture |= cand.is_objective_capture;
+                    ex.is_amphibious_stage |= cand.is_amphibious_stage;
+                    ex.creates_pincer |= cand.creates_pincer;
+                    ex.is_standoff_screen |= cand.is_standoff_screen;
+                }
                 return false;
             }
         }
+        if (act_cnt >= max_actions) return false;
         act_arr[static_cast<std::size_t>(act_cnt++)] = cand;
         return true;
     };
