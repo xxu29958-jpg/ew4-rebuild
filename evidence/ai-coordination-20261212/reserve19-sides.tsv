@@ -1,0 +1,13 @@
+sample	build	seat	country	cities	units	strength	gold	industry	food	snapshot	window_round	attacks	received	vs_france	vs_britain
+AUS77	before	0	fra	11	10	752	9999	2226	127	78	77	-	-	-	-
+AUS77	before	1	gbr	35	73	6548	9754	9977	1411	78	77	-	-	-	-
+AUS77	before	2	aus	15	45	3156	8882	1080	652	78	77	0	0	0	0
+AUS77	before	0	fra	10	7	547	9965	2289	156	79	78	5	20	0	1
+AUS77	before	1	gbr	35	73	6525	9973	9977	1304	79	78	9	1	9	0
+AUS77	before	2	aus	15	45	3168	9550	1194	624	79	78	0	0	0	0
+AUS77	after	0	fra	11	10	752	9999	2226	127	78	77	-	-	-	-
+AUS77	after	1	gbr	35	73	6548	9754	9977	1411	78	77	-	-	-	-
+AUS77	after	2	aus	15	45	3156	8882	1080	652	78	77	0	0	0	0
+AUS77	after	0	fra	9	7	508	9999	2284	151	79	78	5	18	0	1
+AUS77	after	1	gbr	35	74	6618	9843	9958	1354	79	78	7	1	7	0
+AUS77	after	2	aus	15	45	3168	9745	1194	624	79	78	0	0	0	0

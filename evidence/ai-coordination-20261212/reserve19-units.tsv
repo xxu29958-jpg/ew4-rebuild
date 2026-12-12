@@ -1,0 +1,7 @@
+sample	target	site_owner	guest_seat	guest_unit	unit	tile	home_sector	strength	movement	route_turns	path	moves	attacks	reserve_eta
+RUS76	5073	0	6	53	1081	4858	8	75	10	1	4858	-	0	99
+RUS76	5073	0	6	53	1450	5074	6	75	10	1	5074	-	0	99
+RUS76	5073	0	6	53	1505	5289	6	75	10	1	5289	5287	0	1
+AUS77	5508	0	13	942	1099	5293	8	60	6	1	5293	-	0	99
+AUS77	5508	0	13	942	1172	5725	8	60	6	1	5725	5727	0	1
+AUS77	5508	0	13	942	1315	5292	8	60	6	1	5292	-	0	99
