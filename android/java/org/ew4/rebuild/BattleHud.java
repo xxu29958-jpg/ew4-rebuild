@@ -526,8 +526,9 @@ final class BattleHud extends FrameLayout {
             if (state.optBoolean("ai")) {
                 String text = actingCountry(state) + (aiPaused ? " · 已暂停"
                     : state.has("sectorCountry") ? " · 行动中" : " · 敌军行动中");
-                float pw = Math.max(92f, text.length() * 10.5f + 16f);
-                float px = getWidth() / scale - pw - 4f, py = getHeight() / scale - 34f;
+                float pw = Math.max(92f, chrome.measureText(text, 10.5f) + 16f);
+                // The disabled turn button still draws over its parent.
+                float px = next.getLeft() / scale - pw - 4f, py = getHeight() / scale - 34f;
                 chrome.panel(canvas, px, py, pw, 20f, false);
                 chrome.text(canvas, text, px + pw * 0.5f, py + 14f, 10.5f, FieldChrome.PAPER, true);
             }
