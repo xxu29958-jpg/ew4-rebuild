@@ -1,0 +1,7 @@
+build	first	last	alive	unassigned	attacks	cleared	positive_net_hp	city_flips	quick_recaptures	food_zero	isolated	disrupted	planning_p95_median_us	planning_p95_max_us
+2a3db7a	1	40	31	11	1760	347	10	175	37	0	36	0	11604.5	15478
+2a3db7a	41	80	29	0	1487	273	11	61	13	2	46	0	7642.0	10581
+2a3db7a	81	120	29	0	2409	325	12	19	4	3	43	0	6102.5	10217
+dc5edca	1	40	31	0	1885	379	14	183	48	1	50	0	7363.0	10851
+dc5edca	41	80	30	0	2073	368	7	71	24	1	51	0	6185.5	7923
+dc5edca	81	120	30	0	1112	177	5	16	1	1	46	0	6260.5	7324

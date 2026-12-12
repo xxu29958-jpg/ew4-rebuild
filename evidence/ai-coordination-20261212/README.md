@@ -1,5 +1,7 @@
 # 1805 AI 分阶段验证 · 2026-12-12
 
+最新研究见[接应资格、轮内阵亡与第 120 轮](world18.md)。含[英越同档对照](world18-counterplay.tsv)、[双方交战](world18-pairs.tsv)和[逐席补给与兵力](world18-seats.tsv)。新修复尚未打入下方双端预览，最终 24 小时测试仍待冻结。
+
 12 月 13 日更新。[dc5edca 双端试玩与三种开局](client-dc5edca.md)已含[接应挤位与协同顺序](surge.md)及[敌方轮转、骑兵进占和协同目标](reply.md)修复。可从[候选评分](reply-score.tsv)核对俄军的选择，再对照[真实命令和结算](reply-actions.tsv)。
 
 上一版见 [2310d48 双端核验与三种开局](client-2310d48.md)。D025 验收构建已在适用增强席开启 G/U。近期修复见[沿海委任移位](coastal-march.md)、[接应与普通移动](entry.md)、[登陆存档和离线评估](natural.md)。第 36 轮的[盟军驻留反事实](host36.md)单独报告。尚未冻结最终版本，未开始最终 24 小时测试。
