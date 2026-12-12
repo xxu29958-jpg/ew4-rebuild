@@ -248,12 +248,17 @@ public final class MainActivity extends Activity {
     private boolean openLocalChallenge() {
         if (!"org.ew4.rebuild.art.candidate1805".equals(getPackageName())) return false;
         final String slot = "world1805-theater.btl-1805";
-        if (!lastSlot.isEmpty() && !lastSlot.equals(slot)) return false;
+        // The startup snapshot can show headquarters and update the transient
+        // lastSlot to @career. Only the persisted choice identifies a prior game.
+        final String recent = getPreferences(0).getString("lastSlot", "");
+        if (!recent.isEmpty() && !recent.equals(slot)) return false;
         final java.io.File dir = new java.io.File(getFilesDir(), "independent-saves/" + slot);
         final java.io.File first = new java.io.File(dir, "slot-a.ew4save");
         final java.io.File second = new java.io.File(dir, "slot-b.ew4save");
         if (!first.exists() && !second.exists()) {
-            if (!lastSlot.isEmpty()) return false;
+            if (!recent.isEmpty()) return false;
+            final String[] existing = dir.list();
+            if (dir.exists() && (existing == null || existing.length != 0)) return false;
             try (java.io.InputStream input = getAssets().open("challenge.ew4save")) {
                 java.nio.file.Files.createDirectories(dir.toPath());
                 java.io.File temp = java.io.File.createTempFile("challenge-", ".tmp", dir);
