@@ -86,7 +86,7 @@ rules::AiTickResult advance_computer_play(GameState& game, const rules::CombatDe
     rules::AiTickResult tick;
     tick.status = rules::AiTickStatus::executed;
     tick.action = rules::settle_ai_command(game.position, definitions, game.battle, game.turn,
-                                           game.headquarters, game.ai, game.battle_random, game.platform_random);
+                                           game.headquarters, game.ai, game.battle_random, game.platform_random, policy);
     if (auto move = std::get_if<rules::MovementResult>(&tick.action->action))
         present_action_dialogue(game, definitions, *move);
     if (auto attack = std::get_if<rules::AttackResult>(&tick.action->action))

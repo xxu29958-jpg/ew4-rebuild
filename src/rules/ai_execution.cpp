@@ -503,7 +503,9 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
 AiCommandResult settle_ai_command(CombatSnapshot &position, const CombatDefinitions &definitions,
                                   BattleRulesContext &battle, const BattleTurnCursor &cursor,
                                   HeadquartersState &headquarters, AiExecutionState &execution,
-                                  BattleRandom &battle_random, PlatformRandom &platform_random) {
+                                  BattleRandom &battle_random, PlatformRandom &platform_random,
+                                  AiPolicy policy) {
+    const CandidateDecision decision_scope(cursor.current_country, candidate_theater_policy(position, battle, policy));
     if (!execution.submitted)
         throw std::invalid_argument("No AI command awaiting settlement");
     if (execution.submitted->country != cursor.current_country || battle.player_won ||

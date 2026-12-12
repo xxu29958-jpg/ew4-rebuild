@@ -1,5 +1,6 @@
 #include "rules/theater_joint_tree.hpp"
 #include "rules/ai_influence.hpp"
+#include "rules/decision_observer.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_coastal.hpp"
@@ -42,6 +43,29 @@ using namespace rules;
 namespace fs = std::filesystem;
 AAssetManager *assets = nullptr;
 content::CombatCatalog catalog;
+
+#ifdef EW4_1805_CANDIDATE
+// Report the first actual use on each runtime path, without positions, plans,
+// contact data or extra requests to the planner. Keep the battle thread local.
+template<bool Fast> struct OperatorReceipt {
+    OperatorEventSink prior = operator_counter;
+    OperatorReceipt() {
+        if (!prior) operator_counter = [](int country, std::string_view event, std::int64_t) {
+            if (!CandidateDecision::active(country) || country < 0 || country >= 256) return;
+            const unsigned bit = event == "u_considered" ? 1U : event == "g_field" ? 2U :
+                                 event == "u_forecast" ? 4U : event == "u_verified" ? 8U : 0U;
+            static thread_local std::array<unsigned, 256> seen{};
+            if (!bit || (seen[country] & bit)) return;
+            seen[country] |= bit;
+            __android_log_print(ANDROID_LOG_INFO, "EW4Candidate", "mode=%s seat=%d mask=%u event=%.*s",
+                                Fast ? "fast" : "normal", country,
+                                catalog.definitions.ai_ablation.operator_trial.effective(country),
+                                static_cast<int>(event.size()), event.data());
+        };
+    }
+    ~OperatorReceipt() { operator_counter = prior; }
+};
+#endif
 std::map<std::string, std::string> strings;
 std::set<std::string> scenarios;
 std::string pack_id, profile_id, current_slot;
@@ -1093,6 +1117,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeBat
             movement_undo.reset();
             presentation_event = "null";
             auto next = s;
+#ifdef EW4_1805_CANDIDATE
+            OperatorReceipt<true> receipt;
+#endif
             runtime::advance_computer_batch(next,catalog.definitions,value==1 ? AiPolicy::enhanced : AiPolicy::classic,12);
             if (next.battle.player_won || next.turn.prompt != TurnPrompt::none ||
                 !computer_turn(next.position, next.turn.current_country))
@@ -1150,6 +1177,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ew4_rebuild_MainActivity_nativeBat
             };
             presentation_event = "null";
             movement_undo.reset();
+#ifdef EW4_1805_CANDIDATE
+            OperatorReceipt<false> receipt;
+#endif
             for (int i=0; i<(regional ? 48 : 1); ++i) {
                 if (s.turn.prompt != TurnPrompt::none || s.battle.player_won) break;
                 if (runtime::pending_country_elimination(s)) {

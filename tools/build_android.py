@@ -271,6 +271,7 @@ with zipfile.ZipFile(apk) as archive:
 source_files=[repo/'CMakeLists.txt',*sources,repo/'android/AndroidManifest.xml',*sorted((repo/'android').glob('*.cpp')),*sorted((repo/'android').glob('*.hpp')),*sorted((repo/'cmake').glob('*.cmake')),*sorted((repo/'src').rglob('*.hpp')),*sorted((repo/'src').rglob('*.cpp')),Path(__file__),repo/'tools/presentation_assets.py']
 receipt={'apk_sha256':hashlib.sha256(apk.read_bytes()).hexdigest(),'content_id':pack_id,'profile_content_id':profile_id,'profile_assets':profile_assets,'assets':copied,'presentation':presentation,
          'candidate_1805':args.candidate_1805, 'challenge_sha256':challenge,
+         'enhanced_theater_operators':'11' if args.candidate_1805 else '00',
          'edition':'classic-with-global-expansion' if args.with_global_expansion else 'classic',
          'sources':{str(p.relative_to(repo)):hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files},
          'libraries':{name:hashlib.sha256(path.read_bytes()).hexdigest() for path,name in libraries},

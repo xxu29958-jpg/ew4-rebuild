@@ -256,10 +256,31 @@ void zero_lambda() {
         auto on=plan_oep_tactical_action(b,f.defs,f.g.battle,0,f.g.bounds,req,&order,f.vis,&belief,&d1);
         expect(off==on && d0==d1 && d0.ran_oep && !d1.wavefront_builds,"lambda=0 bypass");
     }
+    OperatorTrial base{};
+    base.seat = 3;
+    base.select_admitted_seed = base.zero_wavefront_weight = base.surge_expand_targets = true;
+    {
+        const CandidateDecision production(2, true);
+        expect(base.use_wavefront(2) == CandidateDecision::built && base.surge(2) == CandidateDecision::built &&
+               !base.select_fixture_seed(2) && !base.surge_expand(2), "another seat inherited trial-only settings");
+        {
+            const CandidateDecision same(3, true);
+            expect(base.effective(3) == (CandidateDecision::built ? 3U : 0U) && !base.effective(2),
+                   "an unrelated seat experiment suppressed the enhanced profile");
+        }
+        expect(base.surge(2) == CandidateDecision::built, "nested seat leaked");
+    }
+    expect(!base.effective(2), "candidate leaked outside enhanced scope");
     for (const char* mask: {"00","10","01","11"}) {
         CombatDefinitions d;
         tools::apply_balance_trial(d,std::string("seat-v35-operators=4:")+mask);
-        expect(d.ai_ablation.only_country==-1 && !d.ai_ablation.operator_trial.effective(3),"scope");
+        const auto& op = d.ai_ablation.operator_trial;
+        expect(d.ai_ablation.only_country==-1 && !op.effective(3),"scope");
+        const CandidateDecision local(4, true);
+        expect(op.effective(4) == (mask[0] == '1' ? 2U : 0U) + (mask[1] == '1' ? 1U : 0U),
+               "including 00, an explicit operator mask must win on its seat");
+        const CandidateDecision other(3, true);
+        expect(op.effective(3) == (CandidateDecision::built ? 3U : 0U), "mask leaked to another country");
     }
     for (const char* config: {"seat-v35-operators=0:1","seat-v35-operators=0:12","seat-v35-operators=0:00;seat-v35-operators=1:00",
                               "seat-v35-operators=0:01;seat-ablate-dbn=1","seat-ablate-dbn=1;seat-v35-operators=0:01"}) {

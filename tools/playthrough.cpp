@@ -76,6 +76,7 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
         return answer;
     };
     const int country = planning.turn.current_country;
+    const CandidateDecision advisory(country, candidate_theater_policy(planning.position, planning.battle, policy));
     for (int tile : ignored) {
         auto &unit = planning.position.tiles.at(tile).unit;
         if (unit) { unit->movement = 0; unit->attack_blocked = true; }
@@ -1180,6 +1181,8 @@ int main(int argc, char **argv) {
             }
             CombatDefinitions defs = catalog.definitions;
             if (!trial_spec.empty()) (void)tools::apply_balance_trial(defs, trial_spec);
+            const CandidateDecision scope(target_country,
+                candidate_theater_policy(saved.state.position, saved.state.battle, AiPolicy::enhanced));
             const auto eval = evaluate_theater_joint_tree(saved.state.position, defs, saved.state.battle,
                                                           target_country, cfg);
             const fs::path out_path(argv[5]);
@@ -2214,7 +2217,8 @@ int main(int argc, char **argv) {
             static std::array<int,4> exposure{};
             static int audited_seat = -1;
             audited_seat = country;
-            if (!trial.empty()) {
+            const bool audit_operators = CandidateDecision::built || !trial.empty();
+            if (audit_operators) {
                 out << "\teffective_mask\tg_fields\tu_considered\tu_forecasts\tu_seeds";
                 operator_counter = [](int seat, std::string_view name, std::int64_t) {
                     if (seat != audited_seat) return;
@@ -2228,7 +2232,7 @@ int main(int argc, char **argv) {
             [[maybe_unused]] const ResetCounter reset_counter;
             out << '\n';
             const auto end_row = [&] {
-                if (!trial.empty()) {
+                if (audit_operators) {
                     out << '\t' << catalog.definitions.ai_ablation.operator_trial.effective(country);
                     for (int v : exposure) out << '\t' << v;
                 }
@@ -2238,6 +2242,7 @@ int main(int argc, char **argv) {
             auto run_lockstep_audit = [&](const char* label, runtime::GameState a, runtime::GameState b,
                                           const std::set<int>& perturbed_tiles) {
                 exposure.fill(0);
+                const CandidateDecision scope(country, candidate_theater_policy(a.position, a.battle, AiPolicy::enhanced));
                 // Static parity check first (if both have identical visibility):
                 const auto vis_a0 = compute_theater_visibility(a.position, catalog.definitions, country);
                 const auto vis_b0 = compute_theater_visibility(b.position, catalog.definitions, country);

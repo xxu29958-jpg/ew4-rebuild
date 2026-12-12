@@ -78,6 +78,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
 AiCommandResult settle_ai_command(CombatSnapshot &position, const CombatDefinitions &definitions,
                                   BattleRulesContext &battle, const BattleTurnCursor &cursor,
                                   HeadquartersState &headquarters, AiExecutionState &execution,
-                                  BattleRandom &battle_random, PlatformRandom &platform_random);
+                                  BattleRandom &battle_random, PlatformRandom &platform_random,
+                                  AiPolicy policy = AiPolicy::classic);
 
 } // namespace ew4::rules

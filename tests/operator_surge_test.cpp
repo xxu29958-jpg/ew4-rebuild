@@ -1,4 +1,5 @@
 #include "operator_fixture.hpp"
+#include "runtime/battle_messages.hpp"
 #include "rules/decision_observer.hpp"
 #include "rules/theater_reachability.hpp"
 #include "rules/fortification_mechanics.hpp"
@@ -494,6 +495,29 @@ void surge_expand_toggle_and_purity() {
                "staged allocator was sensitive to candidate order with surge candidate");
     }
 }
+void candidate_runtime() {
+    Fixture f;
+    f.cleared();
+    f.defs.ai_ablation.operator_trial = {};
+    auto& g = f.g;
+    const auto queued = runtime::advance_computer_play(g, f.defs, AiPolicy::enhanced);
+    if (!CandidateDecision::built) {
+        expect(!queued.plan || !queued.plan->entry_guard, "control build enabled U");
+        return;
+    }
+    expect(queued.plan && queued.plan->entry_guard && g.ai.submitted && g.ai.submitted->entry_guard,
+           "enhanced play missed a verified entry without trial flags");
+    auto resume = cold(g, f.defs);
+    auto batch = resume;
+    const auto action = runtime::advance_computer_play(g, f.defs, AiPolicy::enhanced);
+    const auto restored = runtime::advance_computer_play(resume, f.defs, AiPolicy::enhanced);
+    expect(runtime::advance_computer_batch(batch, f.defs, AiPolicy::enhanced, 1) == 1, "batch did not settle");
+    expect(action.action && restored.action && g == resume && g == batch && g.position.tiles[17].unit &&
+               g.position.tiles[17].unit->identity == f.intent.reserve &&
+               std::get<MovementResult>(action.action->action).status == MovementStatus::applied &&
+               !f.defs.ai_ablation.operator_trial.effective(0),
+           "queued or restored U lost effective policy or leaked its scope");
+}
 void matched();
 void resume_branch(const std::filesystem::path& dir, std::string_view label) {
     auto defs=definitions();
@@ -535,7 +559,8 @@ int main(int argc,char**argv) try {
     if (argc==3) checkpoint_dir=argv[2];
     else if (argc!=2) return 2;
     std::string_view t=argv[1];
-    if(t=="surge_guarded_path_rechecks_all_edges") projection();
+    if(t=="candidate_operator_runtime") candidate_runtime();
+    else if(t=="surge_guarded_path_rechecks_all_edges") projection();
     else if(t=="u_move_budget_edges") movement();
     else if(t=="u_shot_is_not_entry") shot();
     else if(t=="u_sovereignty_and_conflicts") authority();

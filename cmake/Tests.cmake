@@ -21,11 +21,11 @@ if(BUILD_TESTING)
     add_test(NAME operator_u_ismcts_timing COMMAND theater-belief-ismcts-test --surge-timing)
     set_tests_properties(operator_gu_oep_timing operator_u_admitted_ismcts_timing operator_u_ismcts_timing PROPERTIES RUN_SERIAL TRUE)
     add_executable(operator-surge-test tests/operator_surge_test.cpp)
-    target_link_libraries(operator-surge-test PRIVATE ew4_persistence)
+    target_link_libraries(operator-surge-test PRIVATE ew4_runtime ew4_persistence)
     add_test(NAME surge_post_settlement_matched_pair COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/operator_matched_resume.py" $<TARGET_FILE:operator-surge-test>
         "${CMAKE_CURRENT_BINARY_DIR}")
-    foreach(test IN ITEMS surge_guarded_path_rechecks_all_edges
+    foreach(test IN ITEMS candidate_operator_runtime surge_guarded_path_rechecks_all_edges
                           operator_queries_are_pure hidden_swap u_shot_is_not_entry u_move_budget_edges
                           u_sovereignty_and_conflicts u_direct_capture_without_artillery
                           u_no_shortlist_displacement u_min_root_visits_matched_budget

@@ -172,7 +172,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
         return std::nullopt;
     }
 
-    if (definitions.ai_ablation.operator_trial.wavefront(country) && !definitions.ai_ablation.operator_trial.zero_wavefront_weight)
+    if (definitions.ai_ablation.operator_trial.use_wavefront(country))
         build_root_potential(ctx, position, definitions, battle.round, order, vis, belief);
     if (definitions.ai_ablation.operator_trial.surge(country))
         prepare_surge_seed(ctx, position, definitions, battle.round, order, vis, config);
@@ -315,7 +315,7 @@ std::optional<AiPlan> plan_oep_tactical_action(
             note_operator(country, "u_seed");
         }
         eval_ply1(pop[static_cast<std::size_t>(i)]);
-        if (i == 8 && ctx.surge.entry_action >= 0 && definitions.ai_ablation.operator_trial.select_admitted_seed)
+        if (i == 8 && ctx.surge.entry_action >= 0 && definitions.ai_ablation.operator_trial.select_fixture_seed(country))
             selected_fixture_seed = pop[8];
     }
 

@@ -169,11 +169,23 @@ struct OperatorTrial {
     }
     bool reconsider_aid(int country) const noexcept { return country == seat && reconsider_expired_aid; }
     int screen_mode(int country) const noexcept { return country == seat ? staged_screen_mode : 0; }
-    unsigned effective(int country) const noexcept { return country == seat ? mask : 0; }
+    // An explicit 00 is an ablation. A seat used only for an unrelated
+    // experiment must not suppress either operator in an enhanced decision.
+    bool override_operators = false;
+    unsigned effective(int country) const noexcept {
+        if (country == seat && (override_operators || mask)) return mask;
+        return CandidateDecision::active(country) ? 3U : 0U;
+    }
+    bool use_wavefront(int country) const noexcept {
+        return wavefront(country) && !(country == seat && zero_wavefront_weight);
+    }
+    bool select_fixture_seed(int country) const noexcept {
+        return country == seat && select_admitted_seed && surge(country);
+    }
     bool wavefront(int country) const noexcept { return (effective(country) & 2U) != 0; }
     bool surge(int country) const noexcept { return (effective(country) & 1U) != 0; }
     bool min_root_visits(int country) const noexcept { return country == seat && min_canonical_root_visits; }
-    bool surge_expand(int country) const noexcept { return surge(country) && surge_expand_targets; }
+    bool surge_expand(int country) const noexcept { return country == seat && surge(country) && surge_expand_targets; }
     bool staged_alloc(int country) const noexcept { return country == seat && staged_budget_alloc; }
     bool staged_sig_div(int country) const noexcept { return country == seat && staged_sig_diversity; }
     bool coord_handoff(int country) const noexcept { return country == seat && coord_handoff_contract; }

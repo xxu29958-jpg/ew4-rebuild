@@ -100,6 +100,7 @@ inline std::string apply_balance_trial(rules::CombatDefinitions& defs, std::stri
                 (defs.ai_ablation.only_country >= 0 && defs.ai_ablation.only_country != seat))
                 throw std::invalid_argument("Invalid or conflicting V3.5 operator trial");
             saw_v35_operators = true;
+            op.override_operators = true;
             op.seat = seat;
             op.mask = (bits[0] == '1' ? 2U : 0U) | (bits[1] == '1' ? 1U : 0U);
             rows << "ai_ablation.seat_v35_operators\t" << seat << "\t0\t00\t" << bits << '\n';
