@@ -1,0 +1,6 @@
+before	after	file	matching_prefix	left	right	columns	equal
+fbd4412	2a3db7a	commands.tsv	14145	37/47592/7/1/11358/11356/-1	37/47592/7/1/11358/11141/-1	target,tactical_class,context_flags	0
+fbd4412	2a3db7a	probe/settlements.tsv	11533	-/47592/-/-/-/-/-	-/47592/-/-/-/-/-	tile_captured	0
+fbd4412	2a3db7a	rng.tsv	37	38/48645/-/-/-/-/-	38/48645/-/-/-/-/-	battle,strategy	0
+fbd4412	2a3db7a	probe/opportunities.tsv	35852	37/47591/7/-/-/-/-	37/47591/7/-/-/-/-	intermediate	0
+fbd4412	2a3db7a	rounds.tsv	1184	38/-/0/-/-/5508/-	38/-/0/-/-/5508/-	industry,food,tiles,units,strength,units_removed	0

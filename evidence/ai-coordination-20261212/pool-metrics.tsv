@@ -1,0 +1,5 @@
+build	window	strength	units	cities	dealt	taken	attacks	received	cleared	lost_units_in_defense	in_reply	in_obs	out_reply	out_obs	recovered5	observable5	isolated_round_units	gold	industry	food	food_zero	hits_last10	attacks_last10	world_p95_ms	seat_ms_p95	peak_MiB
+fbd4412	40	2889	41	20	3794	4461	155	137	28	37	46	81	45	81	4	17	23	414	254	574	0	51	460	6217	404.737	64.64
+fbd4412	120	2466	28	20	8715	12318	409	552	58	110	128	316	122	198	5	38	75	9749	4322	641	20	42	211	5790	316.927	64.64
+2a3db7a	40	2818	43	23	3864	4507	155	141	28	36	46	83	50	81	4	17	26	475	294	630	0	51	448	4635	296.132	64.75
+2a3db7a	120	3173	40	20	8198	7661	341	276	65	59	105	178	102	177	9	31	30	9905	8294	664	0	0	607	4948	308.486	64.75

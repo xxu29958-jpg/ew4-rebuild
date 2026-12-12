@@ -1,0 +1,11 @@
+step	cap	ordinary	admitted	roots	supplied_width_before	supplied_width_after	nodes_generated	nodes_supplied_before	nodes_supplied_after	choice_generated	choice_supplied_before	choice_supplied_after	equal_before	equal_after	batch_equal_after	preparations	worlds
+105810	7	7	1	12	8	7	96	90	96	4	4	4	0	1	1	1	1
+105810	8	8	1	13	9	8	92	92	92	4	4	4	1	1	1	1	1
+70477	7	7	1	12	8	7	96	90	96	4	9	4	0	1	1	1	1
+70477	8	8	1	13	9	8	81	81	81	10	10	10	1	1	1	1	1
+77445	7	7	1	12	8	7	96	76	96	5	5	5	0	1	1	1	1
+77445	8	8	1	13	9	8	77	77	77	5	5	5	1	1	1	1	1
+99685	7	7	0	11	7	7	96	96	96	1	1	1	1	1	1	1	1
+99685	8	8	0	12	8	8	87	87	87	4	4	4	1	1	1	1	1
+130014	7	7	1	12	8	7	96	84	96	3	3	3	0	1	1	1	1
+130014	8	8	1	13	9	8	81	81	81	3	3	3	1	1	1	1	1

@@ -1,0 +1,4 @@
+revision	round	donor	recipient	relation_before	relation_after	gold	industry	reason
+fbd4412	36	7	6	allied	allied	34	12	coalition_relief_subsidy
+fbd4412	37	7	6	allied	allied	34	12	recurring_coalition_subsidy
+2a3db7a	36	7	6	allied	allied	34	12	coalition_relief_subsidy
