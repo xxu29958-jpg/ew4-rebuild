@@ -96,6 +96,7 @@ bool build_cluster_context(const CombatSnapshot& position,
     ctx.directive_mission = order ? order->mission : FrontMission::advance;
     ctx.dynamic_battlefield = position.dynamic_battlefield;
     ctx.city_industry = position.city_industry;
+    ctx.theater_rollout = candidate && position.city_industry;
     const auto it_mv = definitions.terrain_movement.find(0);
     ctx.inf_move_cost = (it_mv != definitions.terrain_movement.end() && it_mv->second > 0) ? it_mv->second : 2;
     ctx.doctrine = resolve_doctrine_profile(definitions, position.countries.at(country), country);

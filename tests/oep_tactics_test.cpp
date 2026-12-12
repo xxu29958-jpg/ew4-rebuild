@@ -559,6 +559,70 @@ void test_counterattack_skill_direction(const CombatDefinitions& defs) {
     }
 }
 
+void test_blitz_entry(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    // Same attack and board from both perspectives. The defeated holder
+    // opens a tile, but only the movement rules can make it reachable.
+    int mismatches = 0;
+    for (bool relations : {false, true}) for (bool sea : {false, true})
+    for (bool transport : {false, true}) for (bool blocked : {false, true}) {
+        auto tb = make_board(4, 3, true);
+        auto& b = tb.pos;
+        if (!relations) b.diplomacy.clear();
+        constexpr int source = 5, target = 6;
+        // No third tile from which the opponent could move and then hit.
+        for (int tile = 0; tile < b.grid.tile_count(); ++tile)
+            b.tiles[tile].active = tile == source || tile == target;
+        auto& site = b.tiles[target];
+        site.terrain_id = sea ? 1 : 0;
+        site.movement_cost = sea ? 1 : 2;
+        site.construction = ConstructionSnapshot{sea ? 3 : 0, 1, -1, false, 0, 0, 100, 100};
+        site.sea_blocked_edges = blocked ? 63 : 0;
+        site.unit = make_unit(b, defs, sea ? 4 : 0, 1);
+        b.tiles[source].unit = make_unit(b, defs, 2, 100);
+        b.tiles[source].unit->transported = transport;
+        auto live = tb;
+        apply_plan(live, defs, 0, AiPlan{-1, source, target, -1, AiPlanKind::attack});
+        check(!live.pos.tiles[target].unit && live.pos.tiles[source].unit->movement > 0, "Expected stationary kill");
+        const auto move = execute_movement(live.pos, defs, 0, source, target, live.battle, live.battle_rng,
+                                           live.platform_rng, true, &live.hq);
+        const bool allowed = move.status == MovementStatus::applied;
+        check(allowed == (!sea || (transport && !blocked)), "Unexpected live port access");
+        for (int observer : {0, 1}) {
+            const CandidateDecision active(observer, true);
+            const auto vis = compute_theater_visibility(b, defs, observer);
+            const auto scan = scan_board_tactically(b, defs, observer, tb.bounds, vis, nullptr);
+            const auto tiers = classify_unit_tiers_with_scan(b, defs, observer, tb.bounds, nullptr, vis, scan);
+            ClusterContext ctx{};
+            check(build_cluster_context(b, defs, observer, tb.bounds, nullptr, vis, scan, tiers,
+                                        observer ? target : source, true, {}, ctx) &&
+                  ctx.initial_state.friendly_count == 1 && ctx.initial_state.enemy_count == 1,
+                  "Expected both actors in the cluster");
+            const auto dst = ctx.tile_map.find(target);
+            bool entered = false;
+            if (observer) {
+                LocalClusterState result{};
+                simulate_ply2_opponent_turn(ctx, ctx.initial_state, result);
+                check(!result.friendlies[0].alive, "Missing enemy blitz kill");
+                entered = result.enemies[0].tile_idx == dst;
+            } else {
+                ctx.root_potential.slots = 1;
+                LeafEndpoints end{};
+                simulate_ply3_friendly_continuation(ctx, ctx.initial_state, &end);
+                check(end.horizon == 3, "Missing friendly continuation");
+                entered = end.tile[0] == dst;
+            }
+            if (entered != allowed) {
+                std::cerr << "blitz ply=" << (observer ? 2 : 3) << " relations=" << relations
+                          << " sea=" << sea << " transport=" << transport
+                          << " blocked=" << blocked << " live=" << allowed << " simulated=" << entered << "\n";
+                ++mismatches;
+            }
+        }
+    }
+    check(!mismatches, "Simulated blitz entered an unreachable site or missed a legal occupation");
+}
+
 void test_passage(const CombatDefinitions& defs) {
     using namespace oep_detail;
     using enum DiplomaticStatus;
@@ -1845,6 +1909,7 @@ int main() {
     run("test_oep_evaluation_identity", [&] { test_oep_evaluation_identity(); });
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });
+    if (CandidateDecision::built) run("test_blitz_entry", [&] { test_blitz_entry(defs); });
     run("test_omitted_visible_foe", [&] { test_omitted_visible_foe(defs); });
     run("1. test_three_unit_combined_arms_city_capture", [&] { test_three_unit_combined_arms_city_capture(defs); });
     run("2. test_pincer_envelopment_before_assault", [&] { test_pincer_envelopment_before_assault(defs); });

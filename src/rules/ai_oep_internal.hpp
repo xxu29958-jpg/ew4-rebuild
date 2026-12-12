@@ -348,6 +348,7 @@ struct ClusterContext {
     bool has_assault_corps = false;
     bool dynamic_battlefield = false;
     bool city_industry = false;
+    bool theater_rollout = false;
     int inf_move_cost = 2;
     DoctrineWeightProfile doctrine{};
     float w_off = 1.0f;

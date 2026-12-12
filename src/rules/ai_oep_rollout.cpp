@@ -365,6 +365,25 @@ bool ply3_has_continuation_opportunity(const ClusterContext& ctx, const LocalClu
     return false;
 }
 
+namespace {
+void occupy_after_blitz(const ClusterContext& ctx, LocalClusterState& state,
+                        std::int8_t side, std::int8_t slot, std::int8_t target,
+                        std::array<std::int8_t, kMaxClusterTiles>& reachable) noexcept {
+    const auto& mover = side == 1 ? state.friendlies[slot] : state.enemies[slot];
+    if (!mover.alive || mover.movement <= 0 || target < 0) return;
+    const auto& site = state.tiles[target];
+    if (site.occupant_side || site.city_value <= 0 ||
+        ctx.grid.distance(state.tiles[mover.tile_idx].world_tile, site.world_tile) != 1) return;
+    if (ctx.theater_rollout) {
+        // The pre-attack search saw a garrison. Recompute on the cleared
+        // board, including transport, blocked sea edges and access rights.
+        const int n = sim_reachable_vacant_tiles(ctx, state, mover, side, reachable);
+        if (std::find(reachable.begin(), reachable.begin() + n, target) == reachable.begin() + n) return;
+    }
+    (void)sim_execute_move(ctx, state, side, slot, target);
+}
+} // namespace
+
 int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterState& s1,
                                 LocalClusterState& s2) noexcept {
     s2 = s1;
@@ -511,14 +530,7 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
             (void)sim_execute_move(ctx, s2, 2, eslot, best_land);
         } else if (best_kind == OepActionKind::attack_only) {
             const auto res = sim_execute_attack(ctx, s2, 2, eslot, best_tgt);
-            // Enemy cavalry blitz recapture if it killed a unit inside a city!
-            if (res.blitz_triggered && eu.alive && eu.movement > 0 && best_tgt >= 0 &&
-                s2.tiles[static_cast<std::size_t>(best_tgt)].occupant_side == 0 &&
-                s2.tiles[static_cast<std::size_t>(best_tgt)].city_value > 0 &&
-                ctx.grid.distance(s2.tiles[static_cast<std::size_t>(eu.tile_idx)].world_tile,
-                                  s2.tiles[static_cast<std::size_t>(best_tgt)].world_tile) == 1) {
-                (void)sim_execute_move(ctx, s2, 2, eslot, best_tgt);
-            }
+            if (res.blitz_triggered) occupy_after_blitz(ctx, s2, 2, eslot, best_tgt, reach_buf);
         } else if (best_kind == OepActionKind::move_attack) {
             if (sim_execute_move(ctx, s2, 2, eslot, best_land)) {
                 (void)sim_execute_attack(ctx, s2, 2, eslot, best_tgt);
@@ -741,14 +753,7 @@ int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalCl
         } else if (best_kind == OepActionKind::attack_only) {
             const auto res = sim_execute_attack(ctx, s3, 1, fslot, best_tgt);
             ply3_breaches += res.durability_tiers_breached;
-            // Cavalry blitz occupation on Turn 2!
-            if (res.blitz_triggered && fu.alive && fu.movement > 0 && best_tgt >= 0 &&
-                s3.tiles[static_cast<std::size_t>(best_tgt)].occupant_side == 0 &&
-                s3.tiles[static_cast<std::size_t>(best_tgt)].city_value > 0 &&
-                ctx.grid.distance(s3.tiles[static_cast<std::size_t>(fu.tile_idx)].world_tile,
-                                  s3.tiles[static_cast<std::size_t>(best_tgt)].world_tile) == 1) {
-                (void)sim_execute_move(ctx, s3, 1, fslot, best_tgt);
-            }
+            if (res.blitz_triggered) occupy_after_blitz(ctx, s3, 1, fslot, best_tgt, reach_buf);
         } else if (best_kind == OepActionKind::move_attack) {
             if (sim_execute_move(ctx, s3, 1, fslot, best_land)) {
                 const auto res = sim_execute_attack(ctx, s3, 1, fslot, best_tgt);
