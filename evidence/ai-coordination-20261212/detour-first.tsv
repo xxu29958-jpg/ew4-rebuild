@@ -1,0 +1,11 @@
+before	after	file	matching_prefix	left	right	columns	equal
+7cdcd2c	2cfd2e4	commands.tsv	229	2/589/1/1/20330/20114/-1	2/589/1/4/5057/5057/46	kind,source,target,card,sector,tactical_class,context_flags	0
+7cdcd2c	2cfd2e4	probe/settlements.tsv	190	-/589/-/-/-/-/-	-/591/-/-/-/-/-	step,command_id	0
+7cdcd2c	2cfd2e4	rng.tsv	2	3/1138/-/-/-/-/-	3/1144/-/-/-/-/-	step,battle	0
+7cdcd2c	2cfd2e4	probe/opportunities.tsv	388	2/588/1/-/-/-/-	2/588/1/-/-/-/-	order_source,sector,mission,target_tile,issued_round,committed_round,reserve_bound,lead_reserve_bound,anchor_tile,anchor_unit_id,chosen_lead_tile,lead_unit_id,planner_owner,plan_kind,intermediate,destination,legal_action_count,wait,move_tiles,attack_tiles,anchor_legal_count,anchor_wait,anchor_moves,anchor_attacks,oep_portfolio,order_tile_owner	0
+7cdcd2c	2cfd2e4	rounds.tsv	64	3/-/0/-/-/6797/-	3/-/0/-/-/6797/-	tiles,strength	0
+2cfd2e4	fbd4412	commands.tsv	40323	-	-	-	1
+2cfd2e4	fbd4412	probe/settlements.tsv	33587	-	-	-	1
+2cfd2e4	fbd4412	rng.tsv	121	-	-	-	1
+2cfd2e4	fbd4412	probe/opportunities.tsv	5360	10/7761/3/-/-/-/-	10/7761/3/-/-/-/-	oep_portfolio	0
+2cfd2e4	fbd4412	rounds.tsv	3872	-	-	-	1
