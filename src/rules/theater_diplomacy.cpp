@@ -465,6 +465,8 @@ static ResourceAmounts receivable_aid(const ResourceAmounts& held, ResourceAmoun
 bool grant_diplomatic_aid(CombatSnapshot& board, int donor, int recipient, ResourceAmounts amount, int round,
                           int duration_rounds, std::string reason) {
     if (donor == recipient || !board.countries.contains(donor) || !board.countries.contains(recipient)) return false;
+    if (CandidateDecision::active(donor) &&
+        (country_is_defeated_unchecked(board, donor) || country_is_defeated_unchecked(board, recipient))) return false;
     if (amount.money < 0 || amount.industry < 0 || (amount.money == 0 && amount.industry == 0)) return false;
     if (uses_theater_diplomacy(board) && !countries_can_pass(board, donor, recipient)) return false;
     if (!uses_theater_diplomacy(board) && !countries_allied(board, donor, recipient)) return false;
@@ -567,8 +569,12 @@ void evaluate_theater_diplomacy(CombatSnapshot& board, const CombatDefinitions& 
         if (rel.status == DiplomaticStatus::truce && rel.expires_round > 0 && battle.round >= rel.expires_round) {
             to_neutralize.emplace_back(key, rel.expires_round);
         }
-        if (rel.aid_until_round > 0 && battle.round > rel.aid_until_round) {
-            if (rel.aid_donor == country) cleared_aid_for_donor = true;
+        // Defeat invalidates the pledge before it can block a fresh decision.
+        // A landless ally with a surviving expedition can still collect.
+        const bool cancelled = rel.aid_donor == country && rel.aid_recipient >= 0 &&
+            CandidateDecision::active(country) && country_is_defeated_unchecked(board, rel.aid_recipient);
+        if (cancelled || (rel.aid_until_round > 0 && battle.round > rel.aid_until_round)) {
+            if (!cancelled && rel.aid_donor == country) cleared_aid_for_donor = true;
             rel.aid_commitment = {};
             rel.aid_donor = -1;
             rel.aid_recipient = -1;

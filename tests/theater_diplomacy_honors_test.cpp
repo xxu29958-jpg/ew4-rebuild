@@ -532,6 +532,55 @@ void test_conserved_aid_and_multiround_schedule() {
     expect(s.position.diplomacy.at(key).aid_until_round == 4, "3-round subsidy from round 2 ends round 4");
     validate_game_state(s, defs);
 
+    if (CandidateDecision::built) {
+        auto gone = s;
+        transfer_defeated_country(gone.position, 3, 0);
+        gone.battle.round = 3;
+        expect(country_is_defeated(gone.position, 3), "A defeated ally cannot receive a second instalment");
+        auto away = gone;
+        add_unit(away, 2, 44, 0, 110, 2);
+        set_guest_country(away.position, 44, 3);
+        away.position.countries.at(3).survival_mode = 2;
+        expect(away.position.countries.at(3).territory_order.empty() && !country_is_defeated(away.position, 3),
+               "A visiting formation keeps the allied recipient alive");
+
+        const CandidateDecision donor(2, true);
+        auto no_pledge = gone;
+        auto& prior = no_pledge.position.diplomacy.at(key);
+        prior.aid_donor = prior.aid_recipient = -1;
+        prior.aid_until_round = 0;
+        prior.aid_commitment = {};
+        const auto review = [&](runtime::GameState& state) {
+            evaluate_theater_diplomacy(state.position, defs, state.battle, 2, nullptr, nullptr);
+        };
+        auto pending = gone;
+        const auto enter_donor = [&](runtime::GameState state) {
+            state.turn.current_country = 1;
+            state = decode_game_save(encode_game_save(state, 1, defs), state.content_id, defs).state;
+            advance_battle_turn(state.position, defs, state.battle, state.turn, state.battle_random, &state.strategy_random);
+            expect(state.turn.current_country == 2, "Diplomacy must run for the incoming seat");
+            return state;
+        };
+        expect(enter_donor(pending) == enter_donor(no_pledge), "Cold turn start paid a defeated ally");
+        review(gone);
+        expect(gone == no_pledge, "Defeat must cancel aid without debits, credits, trust or merit");
+        expect(!grant_diplomatic_aid(gone.position, 2, 3, {25, 8, 0}, 3, 1, "late_payment") &&
+                   gone == no_pledge, "Direct payment must also reject a defeated recipient");
+        for (auto* state : {&pending, &no_pledge})
+            evaluate_theater_diplomacy(state->position, defs, state->battle, 2, &state->strategy_random, nullptr);
+        expect(pending == no_pledge, "Invalid pledges must not consume the donor's new decision or change its RNG");
+
+        review(away);
+        const auto& received = away.position.countries.at(3).resources;
+        expect(received.money == hai.resources.money + 25 && received.industry == hai.resources.industry + 8 &&
+                   away.position.countries.at(2).resources.money == gbr.resources.money - 25 &&
+                   away.position.countries.at(2).resources.industry == gbr.resources.industry - 8,
+               "A surviving landless ally must receive the full scheduled transfer");
+        const auto paid_once = away;
+        review(away);
+        expect(away == paid_once, "Revisiting a living recipient must not double-pay or duplicate merit");
+    }
+
     // Round 3 recurring payment must preserve aid_until_round == 4 and conserve totals.
     s.battle.round = 3;
     evaluate_theater_diplomacy(s.position, defs, s.battle, 2, &s.strategy_random, nullptr);
