@@ -587,10 +587,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             const bool res_can_land =
                 res.category != ArmyCategory::navy ||
                 (board.tiles[res.tile].unit && board.tiles[res.tile].unit->transported);
-            const int eta =
-                dir.target >= 0
-                    ? reach_cache.arrival_turns(res.tile, dir.target, board.tiles[res.tile].unit->definition_index)
-                    : 1;
+            const int eta = dir.target >= 0 ? reach_cache.reserve_arrival_turns(res.tile, dir.target) : 1;
             const int atten = eta >= 99 ? 40 : std::max(55, 100 - 14 * (eta - 1));
             const int effective_add = static_cast<int>((static_cast<std::int64_t>(res.strength) * atten) / 100LL);
             if (dst->coalition.target >= 0 && dst->coalition.target == dir.target &&

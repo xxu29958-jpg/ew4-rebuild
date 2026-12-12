@@ -99,10 +99,13 @@ class ReachabilityCache {
                                     max_turns_, army.maximum_range);
     }
 
-    int arrival_turns(int source, int target, std::size_t) { return route(source, target, false).turns; }
+    // An adjacent staging hex may be usable for a local order but insufficient
+    // to commit reinforcement strength to another front.
+    int reserve_arrival_turns(int source, int target);
 
-    bool can_reach(int source_tile, int target_tile, std::size_t definition_index) {
-        return arrival_turns(source_tile, target_tile, definition_index) <= max_turns_;
+    bool can_send_reserve(int source, int target) {
+        const int eta = reserve_arrival_turns(source, target);
+        return eta < 99 && eta <= max_turns_;
     }
 
   private:
@@ -786,6 +789,7 @@ class ReachabilityCache {
     const std::vector<std::uint8_t> &visible_;
     int max_turns_;
     std::map<std::tuple<int, int, int, int>, Route> routes_;
+    std::map<int, bool> can_move_or_fire_;
     std::map<std::pair<int, int>, MultiTurnSearch> searches_;
     std::map<std::tuple<int, int, int, int, int, int, int, int, int, int>, Route> virtual_routes_;
     std::map<std::tuple<int, int, int, int, int, int>, MultiTurnSearch> virtual_searches_;

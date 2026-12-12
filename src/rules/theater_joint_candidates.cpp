@@ -3,12 +3,14 @@
 #include "rules/city_simulation.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_influence.hpp"
+#include "rules/attack_targets.hpp"
 #include "rules/commander_synergy.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
 #include "rules/theater_diplomacy.hpp"
+#include "rules/unit_turn.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -309,9 +311,7 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
                 cand.infeasibility_reason = reason;
                 return;
             }
-            const auto& res_unit = board.tiles[found->second.tile].unit;
-            if (dir.target >= 0 &&
-                !reach_cache.can_reach(found->second.tile, dir.target, res_unit->definition_index)) {
+            if (dir.target >= 0 && !reach_cache.can_send_reserve(found->second.tile, dir.target)) {
                 cand.feasible = false;
                 cand.infeasibility_reason = "unreachable_reserve";
                 return;
@@ -406,7 +406,7 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, 
         }
         if (probed >= max_probes * 2) break;
         ++probed;
-        const int eta = reach_cache.arrival_turns(r->tile, target_tile, board.tiles[r->tile].unit->definition_index);
+        const int eta = reach_cache.reserve_arrival_turns(r->tile, target_tile);
         if (eta < 99) {
             ranked.emplace_back(r, eta);
         }
@@ -428,7 +428,7 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board, 
             const auto& unit = *board.tiles[r->tile].unit;
             if (!unit_can_execute_directive(board, *defs, unit, target_tile) ||
                 !unit_can_take_reserve_assignment(unit, r->tile, target_tile)) continue;
-            const int eta = reach_cache.arrival_turns(r->tile, target_tile, unit.definition_index);
+            const int eta = reach_cache.reserve_arrival_turns(r->tile, target_tile);
             if (eta < 99) ranked.emplace_back(r, eta);
         }
     }
@@ -589,6 +589,33 @@ bool unit_can_take_reserve_assignment(const CombatUnitSnapshot& unit, int unit_t
 } // namespace ew4::rules
 
 namespace ew4::rules::theater_search {
+int ReachabilityCache::reserve_arrival_turns(int source, int target) {
+    const auto& path = route(source, target);
+    if (path.tiles.size() != 1 || source == target || !is_tile_directly_visible(board_, visible_, target))
+        return path.turns;
+    const auto& origin = board_.tiles[source];
+    const int actor = *origin.force_country();
+    if (!CandidateDecision::active(actor)) return path.turns;
+    const auto& site = board_.tiles[target];
+    if (!site.unit || !site.country || !countries_hostile(board_, actor, *site.country) ||
+        target_occupied_by_hostile(actor, target) ||
+        classify_observed_city_ownership(board_, actor, visible_, target) != ObservedCityOwnership::foreign)
+        return path.turns;
+
+    // The public site is hostile but its visible guest is not. The generic
+    // route ends at the source. Only rule out a transfer if even a fresh march
+    // and local supporting fire are both unavailable in this decision.
+    const auto [entry, fresh] = can_move_or_fire_.try_emplace(source);
+    if (fresh) {
+        const int movement = std::max(origin.unit->movement, refreshed_movement(*origin.unit, defs_));
+        const auto march = query_movement(board_, defs_, source,
+                                          {actor, true, movement, visible_, MovementVisibilityMode::fog_mask_units});
+        entry->second = march.capacity_reached || !march.destinations.empty() ||
+                        !attack_targets(board_, defs_, source, visible_).empty();
+    }
+    return entry->second ? path.turns : 99;
+}
+
 bool renewable_reserve(const CombatSnapshot& board, const CombatDefinitions& defs,
                        const std::map<std::uint64_t, ReserveUnit>& by_id, ReachabilityCache& routes,
                        std::uint64_t id, int target) {
@@ -599,7 +626,7 @@ bool renewable_reserve(const CombatSnapshot& board, const CombatDefinitions& def
     const auto& unit = board.tiles[tile].unit;
     return unit && unit->identity == id && unit_can_execute_directive(board, defs, *unit, target) &&
            unit_can_take_reserve_assignment(*unit, tile, target) &&
-           routes.can_reach(tile, target, unit->definition_index);
+           routes.can_send_reserve(tile, target);
 }
 
 std::vector<JointCandidate> deduplicate_root_candidates(std::vector<JointCandidate> proposals) {

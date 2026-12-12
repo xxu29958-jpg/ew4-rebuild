@@ -2396,6 +2396,97 @@ void test_psec_defend_hold_handoff(const CombatDefinitions& base_defs_in) {
     }
 }
 
+void test_blocked_reserve_at_guest_site(CombatDefinitions defs) {
+    using namespace theater_search;
+    auto state = make_multi_theater_state();
+    auto& board = state.position;
+    board.countries.emplace(2, CombatCountrySnapshot{1, true, 0.0f});
+    board.diplomacy[{0, 1}].status = DiplomaticStatus::war;
+    board.diplomacy[{0, 2}].status = DiplomaticStatus::military_access;
+    board.diplomacy[{1, 2}].status = DiplomaticStatus::allied;
+    const int source = 34, target = 35;
+    for (auto& t : board.tiles) t.active = false;
+    board.tiles[source].active = board.tiles[target].active = true;
+    const auto id = place_unit(state, 0, source, 0, 60, 0);
+    place_city(state, 1, target, 2);
+    place_unit(state, 1, target, 0, 80, 1);
+    auto& city = board.tiles[target];
+    city.guest_country = 2;
+    const CandidateDecision enabled(0, true);
+    auto& prior = board.countries.at(0).theater_directives;
+    prior[1] = TheaterDirective{1, FrontMission::advance, target, 70, {}, 1, 1, {id}};
+    std::vector<std::uint8_t> visible(board.tiles.size(), 1);
+    auto picked = [&] {
+        const auto pool = theater_joint_detail::collect_reserve_pool(board, defs, 0, visible, prior);
+        ReachabilityCache routes(board, defs, visible, 4);
+        std::set<std::uint64_t> used;
+        return theater_joint_detail::pick_reachable_reserves(board, pool, routes, target, 1, 1, used, &defs, 0);
+    };
+    expect(query_movement(board, defs, source, {0, true, -1, visible}).destinations.empty() &&
+           attack_targets(board, defs, source, visible).empty(), "Fixture must have no departure or shot");
+    ReachabilityCache routes(board, defs, visible, 4);
+    expect(routes.route(source, target).tiles == std::vector<int>{source}, "Keep local staging geometry");
+    expect(picked().empty() == CandidateDecision::built, "A boxed-in observer was credited as a reinforcement");
+    const auto pool = theater_joint_detail::collect_reserve_pool(board, defs, 0, visible, prior);
+    expect(pool.size() == 1 && renewable_reserve(board, defs, {{id, pool.front()}}, routes, id, target) ==
+               !CandidateDecision::built, "Renewal disagrees with the new assignment");
+    JointCandidate external;
+    external.directives = {prior.at(1)};
+    const auto rejected = evaluate_theater_joint_candidates(board, defs, state.battle, 0, {external}, 1);
+    expect((rejected.chosen() == nullptr) == CandidateDecision::built,
+           "An external proposal bypassed reserve eligibility");
+    external.directives.front().assigned_reserves.clear();
+    const auto released = evaluate_theater_joint_candidates(board, defs, state.battle, 0, {external}, 1);
+    expect(released.chosen() && (!CandidateDecision::built || released.chosen()->switch_penalty == 0),
+           "Releasing a blocked formation should leave the objective available without a switch charge");
+
+    const std::vector<std::uint64_t> eligible{id};
+    city.guest_country.reset();
+    expect(picked() == eligible, "An enemy in range permits support from the current hex");
+    city.guest_country = 2;
+    city.country = 0;
+    expect(picked() == eligible, "Adjacent home defense is valid even without departure");
+    city.country = 1;
+    visible[target] = 0;
+    const auto masked = picked();
+    city.unit.reset();
+    city.guest_country.reset();
+    expect(masked == eligible && picked() == masked, "A hidden guest changed reserve availability");
+    visible[target] = 1;
+    expect(picked() == eligible, "A vacant objective can be entered");
+    place_unit(state, 1, target, 0, 80, 1);
+    city.guest_country = 2;
+    board.tiles[33].active = true;
+    expect(picked() == eligible, "Do not suppress mobile staging beside a guest");
+    place_unit(state, 1, 33, 0, 80, 0);
+    expect(picked() == eligible, "A different enemy in range permits local fire support");
+
+    // The only vacant endpoint costs ten. The unit has already spent its
+    // current turn but can cross four friendly formations after refresh.
+    board.tiles[33].guest_country = 2;
+    for (int tile = 32; tile >= 30; --tile) {
+        board.tiles[tile].active = true;
+        place_unit(state, 2, tile, 0, 60, 0);
+    }
+    board.tiles[29].active = true;
+    defs.commanders[0] = {};
+    auto& unit = *board.tiles[source].unit;
+    unit.movement = 0;
+    unit.commander.emplace();
+    unit.commander->items = {-1, -1};
+    unit.commander->abilities[6] = 2;
+    auto refreshed = unit;
+    begin_unit_turn(refreshed, defs, board.countries.at(0), 2);
+    expect(refreshed.movement == 10 &&
+               query_movement(board, defs, source, {0, true, refreshed.movement, visible}).destinations ==
+                   std::vector<int>{29} && picked() == eligible,
+           "The fresh march ignored the commander's movement bonus");
+    unit.turns_isolated = 2;
+    expect(picked().empty() == CandidateDecision::built, "A supply penalty leaves the endpoint out of reach");
+    unit.movement = 10;
+    expect(picked() == eligible, "Do not discount movement still available now");
+}
+
 void test_reserve_eligibility_dispatch_consistency(const CombatDefinitions& base_defs_in) {
     CombatDefinitions base_defs = base_defs_in;
     // Def index 2: Ship of the Line (navy, range 1..2, move 10)
@@ -4549,6 +4640,7 @@ int main() {
         test_coord_oep_relief_comparison(defs);
         test_psec_scsa_tactical_handoff(defs);
         test_psec_defend_hold_handoff(defs);
+        test_blocked_reserve_at_guest_site(defs);
         test_reserve_eligibility_dispatch_consistency(defs);
         test_ally_reachability_anchor_and_objective_contract(defs);
         test_staged_stage1_signature_diversity_trial(defs);

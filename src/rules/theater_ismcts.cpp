@@ -144,7 +144,7 @@ struct Ply1ScreenState {
     bool screened = false;
     bool deepened = false;
 };
-void finalize_candidate_bindings(const CombatSnapshot &board, const std::map<std::uint64_t, ReserveUnit> &by_id,
+void finalize_candidate_bindings(const std::map<std::uint64_t, ReserveUnit> &by_id,
                                  ReachabilityCache &reach_cache, bool calibrated,
                                  const std::vector<std::string> &commander_notes, const ReachableActor &reaction_actor,
                                  JointCandidate &cand) {
@@ -167,9 +167,7 @@ void finalize_candidate_bindings(const CombatSnapshot &board, const std::map<std
             const auto found = by_id.find(rid);
             if (found == by_id.end()) continue;
             const auto &r = found->second;
-            const int eta = dir.target >= 0 ? reach_cache.arrival_turns(r.tile, dir.target,
-                                                                        board.tiles[r.tile].unit->definition_index)
-                                            : 1;
+            const int eta = dir.target >= 0 ? reach_cache.reserve_arrival_turns(r.tile, dir.target) : 1;
             if (!bindings.empty()) bindings += ';';
             bindings += "ply1:s" + std::to_string(dir.sector) + "<-u" + std::to_string(rid) + "(" +
                         std::to_string(r.tile) + "->" + std::to_string(dir.target) + ",eta=" + std::to_string(eta) +
@@ -329,7 +327,7 @@ void deepen_candidate_adversarial(const CombatSnapshot &board, const CombatDefin
     cand.binding_determinization = "nominal_map";
     cand.total_score = net_val - cand.switch_penalty;
     cand.counter_mitigation_sectors = std::move(mitigation_sectors);
-    finalize_candidate_bindings(board, by_id, reach_cache, !ply1.world.legacy_eval, ply1.commander_notes, binding_actor,
+    finalize_candidate_bindings(by_id, reach_cache, !ply1.world.legacy_eval, ply1.commander_notes, binding_actor,
                                 cand);
     ply1.deepened = true;
 }
@@ -658,7 +656,7 @@ class TheaterModel {
     }
     const Notes& notes(const Screen& s) const { return s.commander_notes; }
     void finish(JointCandidate& c, const Notes& log, const Binding& actor, bool calibrated) {
-        finalize_candidate_bindings(board, by_id, routes, calibrated, log, actor, c);
+        finalize_candidate_bindings(by_id, routes, calibrated, log, actor, c);
     }
     void finish_screen(JointCandidate& c, const Screen& s) {
         finish(c, s.commander_notes, {}, !initial.legacy_eval);
