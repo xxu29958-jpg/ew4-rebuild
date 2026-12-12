@@ -125,7 +125,8 @@ std::optional<std::int32_t> next_elimination_notice(const CombatSnapshot& positi
 }
 
 void reconcile_guest_eliminations(CombatSnapshot& position, BattleTurnCursor& cursor) {
-    if (!CandidateDecision::built || !position.city_industry || position.guest_tiles.empty()) return;
+    if constexpr (!CandidateDecision::built) return;
+    if (!position.city_industry || position.guest_tiles.empty()) return;
     for (auto& [id, country] : position.countries) {
         if (!country.elimination_reported || !surviving_guest_nation(position, id)) continue;
         country.elimination_reported = false;
