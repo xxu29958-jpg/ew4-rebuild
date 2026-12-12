@@ -90,6 +90,11 @@ def endgame_report(folder: Union[Path, str], window: int = 50) -> Dict[str, Any]
     }
 
 
+# Wire constraints shared with rules/field_supply.hpp and persistence/game_save.cpp.
+_LAND_SUPPLY_LIMIT = 8
+_SEA_SUPPLY_LIMIT = 16
+
+
 def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
     """Decode CRC-verified EW4CPPS save round and per-country terminal state."""
     if not save_path.is_file():
@@ -101,7 +106,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
     if len(b) < 24 or not b.startswith(b"EW4CPPS\x00"):
         return None
     ver, = struct.unpack_from("<I", b, 8)
-    if ver < 1 or ver == 17 or ver > 28:
+    if ver < 1 or ver == 17 or ver > 29:
         return None
     end = len(b) - 4
     exp_crc, = struct.unpack_from("<I", b, end)
@@ -124,9 +129,11 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
         tile_has_u = [False] * n_tiles
         unit_cnt: Dict[int, int] = {}
         unit_str: Dict[int, int] = {}
+        has_supply_state = False
         for ti in range(n_tiles):
             if b[o] > 1:
                 return None
+            terrain_id, = u_from("<i", b, o + 1)
             o += 9
             c_has = b[o]
             o += 1
@@ -156,6 +163,7 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
             o += 1
             unit_flag = False
             u_strength = 0
+            supply_cost = -1
             if u_has > 1:
                 return None
             if u_has:
@@ -182,7 +190,17 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
                                 return None
                             o += 8 + tsl
                 unit_flag = u_from("<i", b, o + 39)[0] == 1
-                o += 57 + (2 if ver >= 10 else 0) + (4 if ver >= 12 else 0) + (4 if ver >= 18 else 0) + (12 if ver >= 19 else 0) + (4 if ver >= 26 else 0)
+                o += 57 + (2 if ver >= 10 else 0) + (4 if ver >= 12 else 0) + (4 if ver >= 18 else 0)
+                if ver >= 19:
+                    isolated, supply_cost, replacements = u_from("<iii", b, o)
+                    o += 12
+                    if not (0 <= isolated <= 4 and -1 <= supply_cost <= _SEA_SUPPLY_LIMIT and replacements >= 0):
+                        return None
+                    if supply_cost > _LAND_SUPPLY_LIMIT and isolated:
+                        return None
+                    has_supply_state |= (isolated, supply_cost, replacements) != (0, -1, 0)
+                if ver >= 26:
+                    o += 4
             if t_country is not None and u_from("<i", b, o + 13)[0] == 1:
                 objectives[t_country] += 1
             o += 21
@@ -201,6 +219,12 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
                     o += 4
             if ver >= 25:
                 o += 5
+            # At sea the reader infers extended_sea_supply without consuming
+            # a byte. After landing v29 stores it at the *end of the tile*.
+            if supply_cost > _LAND_SUPPLY_LIMIT and terrain_id != 1:
+                if ver < 29 or o >= end or b[o] != 1:
+                    return None
+                o += 1
             if u_has:
                 owner = g_country if g_country is not None else t_country
                 if owner is not None:
@@ -310,6 +334,8 @@ def _decode_ew4save_summary(save_path: Path) -> Optional[Dict[str, Any]]:
                 return None
             city_ind = bool(b[o])
             o += 1
+            if has_supply_state and not city_ind:
+                return None
         ndev = nmer = nhon = None
         if ver >= 21:
             ndip, = u_from("<I", b, o)
