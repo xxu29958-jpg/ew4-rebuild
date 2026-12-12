@@ -11,6 +11,14 @@
 
 namespace ew4::rules::belief_detail {
 
+// Unit serials link observations across turns. Their numeric values and
+// allocation order convey no intelligence about a formation.
+using ContactObservation = std::array<int, 12>;
+inline ContactObservation contact_observation(const TheaterContact& c) {
+    return {c.owner, c.last_tile, c.strength, c.seen_round, c.category, c.movement, c.transported,
+            c.prev_tile, c.prev_strength, c.prev_seen_round, c.min_range, c.max_range};
+}
+
 inline constexpr std::array<std::int16_t, 101> kBinaryEntropyMilli{
     0,    81,   141,  194,  242,  286,  327,  366,  402,  436,
     469,  500,  529,  557,  584,  610,  634,  658,  680,  701,

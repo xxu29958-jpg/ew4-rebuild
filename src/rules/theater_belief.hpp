@@ -177,7 +177,7 @@ struct TheaterBeliefState {
 // Never mutates BattleRandom / PlatformRandom / StrategyRandom and never reads hidden tiles.
 std::uint64_t compute_info_set_hash(const CombatSnapshot& board, int country, int round,
                                     std::span<const std::uint8_t> visible,
-                                    const std::map<std::uint64_t, TheaterContact>& contacts);
+                                    const std::map<std::uint64_t, TheaterContact>& contacts, bool omit_ids = false);
 
 // Pure functional DBN belief propagation (strictly fog-safe; zero RNG mutation).
 TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,

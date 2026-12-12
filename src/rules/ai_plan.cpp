@@ -284,6 +284,8 @@ std::uint64_t compute_belief_cache_key(const CombatSnapshot& position,
                       (position.delegated_turn ? 4ULL : 0ULL) |
                       (position.dynamic_battlefield ? 8ULL : 0ULL) |
                       (std::uint64_t{definitions.ai_ablation.operator_trial.effective(country)} << 4));
+    if (definitions.ai_ablation.operator_trial.plan_without_unit_ids(country))
+        mix_cache_hash(h, UINT64_C(0xdf1697f7c1002a81));
     mix_cache_hash(h, u32(position.player_sector));
 
     // Relevant rule definition fields read by build_theater_belief_state (army categories/movement/range & terrain costs).
@@ -846,6 +848,8 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                     mix_cache_hash(skey, static_cast<std::uint64_t>(psec_order.issued_round));
                     mix_cache_hash(skey, psec_order.reserve_unit);
                     mix_cache_hash(skey, belief_ptr->info_set_hash);
+                    if (definitions.ai_ablation.operator_trial.plan_without_unit_ids(country))
+                        mix_cache_hash(skey, UINT64_C(0xdf1697f7c1002a81));
                     mix_cache_hash(skey, (definitions.ai_ablation.scsa_subfronts_disabled(country) ? 1ULL : 0ULL) |
                                              (definitions.ai_ablation.legacy_eval(country) ? 2ULL : 0ULL));
                     for (int vt : tls_cache.visible_tiles) {

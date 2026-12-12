@@ -1233,6 +1233,48 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
         expect(sample(b).first != reference.first, "Visible strength still contributes to the local planning seed");
     }
 
+    // Serial order cannot bias a bounded contact shortlist or determinization.
+    {
+        auto a = make_grid_state(80, 6, {26, 74}, true);
+        place_city(a, 0, 26, 0, 3, 0, 0);
+        place_city(a, 1, 74, 0, 3, 1, 0);
+        place_unit(a, 0, 27, 0, 120, 0);
+        a.battle.round = 5;
+        auto b = a;
+        b.position.next_unit_identity += 70;
+        const auto x = place_unit(a, 1, 28, 0, 110, 0);
+        const auto y = place_unit(b, 1, 28, 0, 110, 0);
+        for (int i = 0; i < 49; ++i) {
+            const TheaterContact c{1, 320 + i, 70, 4, 0, 4, false, 240 + i, 68, 3};
+            a.position.countries.at(0).observed_contacts.emplace(100 + i, c);
+            b.position.countries.at(0).observed_contacts.emplace(400 - i, c);
+        }
+        a.position.next_unit_identity = b.position.next_unit_identity = 500;
+        auto trial = defs;
+        trial.ai_ablation.operator_trial.seat = 0;
+        trial.ai_ablation.operator_trial.omit_plan_unit_ids = true;
+        const auto vis = compute_theater_visibility(a.position, trial, 0);
+        const auto sample = [&](const auto& g) {
+            return build_theater_belief_state(g.position, trial, g.battle, 0, vis);
+        };
+        const auto u = sample(a), v = sample(b);
+        expect(x != y && u.updated_contacts.contains(x) && v.updated_contacts.contains(y) &&
+                   !v.updated_contacts.contains(x), "Keep the actual visible contact identity");
+        expect(u.vanished_contacts.size() == 48 && v.vanished_contacts.size() == 48,
+               "Both hidden rosters must hit the retention cap");
+        expect(u.info_set_hash == v.info_set_hash && u.tile_beliefs == v.tile_beliefs &&
+                   u.sector_beliefs == v.sector_beliefs, "Allocator order changed the bounded belief");
+        for (std::size_t i = 0; i < u.vanished_contacts.size(); ++i)
+            expect(u.vanished_contacts[i].last_tile == v.vanished_contacts[i].last_tile,
+                   "Equal priority contact order must be observational");
+        b.position.tiles[28].unit->strength -= 1;
+        expect(sample(b).info_set_hash != u.info_set_hash, "Changed visible opposition must be observable");
+        auto tracks = u.updated_contacts;
+        tracks.at(x).prev_seen_round += 1;
+        expect(compute_info_set_hash(a.position, 0, a.battle.round, vis, tracks, true) != u.info_set_hash,
+               "Track history survives removal of serials from the seed");
+    }
+
     // 3. P2-6: INT32_MAX prev_strength (2,147,483,647) with same-round resight must not overflow signed 32-bit
     // arithmetic in either the 4x/3x comparison or growth_delta/growth_denom summation.
     {
@@ -1291,6 +1333,20 @@ void test_wave6_hardening_invariants(const CombatDefinitions& defs) {
         const auto cold_plan = plan_ai_action(mutated.position, defs, mutated.battle, 0, bounds, r4, AiPolicy::enhanced);
         expect(warm_plan == cold_plan,
                "Large-map warm cache plan must match cold plan identically after prev_tile/seen_round/objective mutation");
+        auto mode = defs;
+        mode.ai_ablation.operator_trial.seat = 0;
+        for (bool isolated : {false, true, false}) {
+            mode.ai_ablation.operator_trial.omit_plan_unit_ids = isolated;
+            PlatformRandom rng(1805);
+            const auto prior = rng.state();
+            (void)plan_ai_action(mutated.position, mode, mutated.battle, 0, bounds, rng, AiPolicy::enhanced);
+            const auto* live = last_ai_plan_cached_belief();
+            mode.ai_ablation.operator_trial.omit_plan_unit_ids = isolated || CandidateDecision::built;
+            const auto sight = compute_theater_visibility(mutated.position, mode, 0);
+            const auto fresh = build_theater_belief_state(mutated.position, mode, mutated.battle, 0, sight);
+            expect(live && live->info_set_hash == fresh.info_set_hash && rng.state() == prior,
+                   "Warm belief mode disagrees with fresh computation or consumed platform random");
+        }
         // Verify belief state distinguishes both advancing vs retreating prev_tile and R299 vs R43 contact expiry.
         const auto vis = compute_theater_visibility(base.position, defs, 0);
         const auto b_adv = build_theater_belief_state(base.position, defs, base.battle, 0, vis);

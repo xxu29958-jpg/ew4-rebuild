@@ -265,8 +265,10 @@ std::vector<SectorData> build_sector_summaries(const CombatSnapshot& board, cons
     for (auto& sec : sectors) {
         if (!sec.visible_enemies.empty()) {
             std::sort(sec.visible_enemies.begin(), sec.visible_enemies.end(),
-                      [](const SectorActor& a, const SectorActor& b) {
-                          return std::tie(b.strength, a.id) < std::tie(a.strength, b.id);
+                      [omit_ids = defs.ai_ablation.operator_trial.plan_without_unit_ids(country)]
+                      (const SectorActor& a, const SectorActor& b) {
+                          if (a.strength != b.strength) return a.strength > b.strength;
+                          return omit_ids ? a.tile < b.tile : a.id < b.id;
                       });
             std::vector<SectorActor> compact;
             compact.reserve(6);

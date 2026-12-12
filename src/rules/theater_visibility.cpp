@@ -64,7 +64,7 @@ int epistemic_unobserved_site_threat(const CombatTileSnapshot& tile) {
 
 std::uint64_t compute_info_set_hash(const CombatSnapshot& board, int country, int round,
                                     std::span<const std::uint8_t> visible,
-                                    const std::map<std::uint64_t, TheaterContact>& contacts) {
+                                    const std::map<std::uint64_t, TheaterContact>& contacts, bool omit_ids) {
     std::uint64_t h = UINT64_C(0x243f6a8885a308d3);
     splitmix64_mix(h, static_cast<std::uint64_t>(country + 1));
     splitmix64_mix(h, static_cast<std::uint64_t>(round + 1));
@@ -103,6 +103,15 @@ std::uint64_t compute_info_set_hash(const CombatSnapshot& board, int country, in
                               (static_cast<std::uint64_t>(tile) << 20) ^
                               static_cast<std::uint64_t>(cell.unit->strength) ^
                               (static_cast<std::uint64_t>(fc) << 48));
+    }
+    if (omit_ids) {
+        std::vector<ContactObservation> observations;
+        observations.reserve(contacts.size());
+        for (const auto& entry : contacts) observations.push_back(contact_observation(entry.second));
+        std::sort(observations.begin(), observations.end());
+        for (const auto& observation : observations)
+            for (int value : observation) splitmix64_mix(h, static_cast<std::uint32_t>(value));
+        return h;
     }
     for (const auto& [cid, c] : contacts) {
         splitmix64_mix(h, cid);

@@ -160,7 +160,7 @@ struct OperatorTrial {
     int reinforcement(int country) const noexcept { return country == seat ? reinforcement_mode : 0; }
     bool legal_slots(int country) const noexcept { return country == seat && recover_rejected_slots; }
     bool aid_capacity(int country) const noexcept { return country == seat && filter_full_recipient; }
-    bool plan_without_unit_ids(int country) const noexcept { return country == seat && omit_plan_unit_ids; }
+    bool plan_without_unit_ids(int country) const noexcept { return CandidateDecision::active(country) || (country == seat && omit_plan_unit_ids); }
     bool coord_stationary_reserve_guard(int country) const noexcept {
         return country == seat && coord_handoff_stationary_reserve_guard;
     }

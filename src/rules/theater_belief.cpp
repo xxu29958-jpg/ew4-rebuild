@@ -327,8 +327,11 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         const int age = std::clamp(battle.round - c.seen_round, 1, kMemoryRounds);
         vanished.push_back({cid, c, age, c.strength / (1 + age)});
     }
-    std::sort(vanished.begin(), vanished.end(), [](const VanishedCandidate& a, const VanishedCandidate& b) {
-        return std::tie(b.priority, a.id) < std::tie(a.priority, b.id);
+    const bool omit_ids = defs.ai_ablation.operator_trial.plan_without_unit_ids(country);
+    std::sort(vanished.begin(), vanished.end(), [omit_ids](const VanishedCandidate& a, const VanishedCandidate& b) {
+        if (a.priority != b.priority) return a.priority > b.priority;
+        if (omit_ids) return contact_observation(a.contact) < contact_observation(b.contact);
+        return a.id < b.id;
     });
     if (vanished.size() > 48) {
         for (std::size_t i = 48; i < vanished.size(); ++i) {
@@ -502,7 +505,7 @@ TheaterBeliefState build_theater_belief_state(const CombatSnapshot& board,
         vanished, national_variance, out);
 
     // Deterministic info-set hash strictly over public + observed + updated_contacts.
-    out.info_set_hash = compute_info_set_hash(board, country, battle.round, visible, out.updated_contacts);
+    out.info_set_hash = compute_info_set_hash(board, country, battle.round, visible, out.updated_contacts, omit_ids);
     return out;
 }
 
