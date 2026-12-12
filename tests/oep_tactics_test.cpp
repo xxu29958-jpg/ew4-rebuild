@@ -909,18 +909,31 @@ void test_omitted_visible_foe(const CombatDefinitions& defs) {
             b.tiles[k].unit = make_unit(b, defs, 0, 100);
             b.tiles[k].unit->movement = 0;
             b.tiles[k].unit->attack_blocked = true;
+            b.tiles[k].unit->commander = CommanderSnapshot{42, {}, 0, {50, -1}};
         }
         vis = compute_theater_visibility(b, defs, 0);
-        auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
-        auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, nullptr, vis, scan);
-        ClusterContext ctx{};
-        check(build_cluster_context(b, defs, 0, tb.bounds, nullptr, vis, scan, tiers, 12, false, {}, ctx),
-              "Dense friendly cluster");
-        const auto& st = ctx.initial_state;
-        check(st.static_ally_count == kMaxClusterStaticAllies && st.tile_count > st.static_ally_count + 2,
-              "Exercise overflow beyond the support slots");
-        for (int k = 0; k < st.tile_count; ++k)
-            check(st.tiles[k].occupant_side != 0, "A visible friendly cannot disappear at the support cap");
+        auto cfg = defs;
+        cfg.commanders[42] = {{-1, -1, -1, -1}};
+        cfg.items[50] = {14, 6, -1};
+        for (bool relations : {true, false}) {
+            if (!relations) b.diplomacy.clear();
+            const auto scan = scan_board_tactically(b, cfg, 0, tb.bounds, vis, nullptr);
+            const auto tiers = classify_unit_tiers_with_scan(b, cfg, 0, tb.bounds, nullptr, vis, scan);
+            ClusterContext ctx{};
+            check(build_cluster_context(b, cfg, 0, tb.bounds, nullptr, vis, scan, tiers, 12, false, {}, ctx),
+                  "Dense friendly cluster");
+            const auto& st = ctx.initial_state;
+            check(st.static_ally_count == kMaxClusterStaticAllies && st.tile_count > st.static_ally_count + 2,
+                  "Exercise overflow beyond the support slots");
+            for (int k = 0; k < st.tile_count; ++k)
+                check(st.tiles[k].occupant_side != 0, "A visible friendly cannot disappear at the support cap");
+            for (int k = 0; k < st.tile_count; ++k) {
+                const auto& tile = st.tiles[k];
+                if (tile.world_tile == 12 || tile.world_tile == 21) continue;
+                check(ctx.support.by_origin[k].attack == 6 && (ctx.support.by_origin[k].recipients & 1u) &&
+                      (ctx.passage.rights[tile.force].transit & 1u), "Keep support and transit past the actor cap");
+            }
+        }
     }
 }
 

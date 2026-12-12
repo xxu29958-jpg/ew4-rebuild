@@ -30,7 +30,7 @@ namespace {
 void prepare_passage(const CombatSnapshot& board, ClusterContext& ctx) {
     auto& st = ctx.initial_state;
     auto& access = ctx.passage;
-    access.enabled = true;
+    access.theater_diplomacy = uses_theater_diplomacy(board);
     std::array<int, 2 * kMaxClusterTiles + 2> countries{};
     int count = 0;
     auto local_key = [&](int country) {
@@ -45,7 +45,12 @@ void prepare_passage(const CombatSnapshot& board, ClusterContext& ctx) {
         const auto& cell = board.tiles[tile.world_tile];
         // Open-sea flags can identify unseen fleets. Only land and ports have a host.
         if ((cell.terrain_id != 1 || cell.construction) && cell.country) tile.host = local_key(*cell.country);
-        if (tile.occupant_side) tile.force = local_key(*cell.force_country());
+        // As in movement_entry_cost, a group-only game uses the tile owner
+        // for transit. Only theater diplomacy distinguishes a visiting force.
+        if (tile.occupant_side) {
+            const auto occupant = access.theater_diplomacy ? cell.force_country() : cell.country;
+            if (occupant) tile.force = local_key(*occupant);
+        }
     }
     for (int actor = 0; actor <= st.enemy_count; ++actor) {
         const int mover = actor ? countries[st.tiles[st.enemies[actor - 1].tile_idx].force] : ctx.country;
@@ -87,7 +92,6 @@ bool build_cluster_context(const CombatSnapshot& position,
                            ClusterContext& ctx) {
     ctx.passage = {};
     const bool candidate = CandidateDecision::active(country);
-    const bool explicit_passage = candidate && uses_theater_diplomacy(position);
     ctx.board = &position;
     ctx.defs = &definitions;
     ctx.grid = position.grid;
@@ -611,9 +615,9 @@ bool build_cluster_context(const CombatSnapshot& position,
         }
         // The actor limits bound replies.
         // Every visible formation still occupies its tile.
-        if (explicit_passage && !t.occupant_side) t.occupant_side = SimTile::bystander;
+        if (ctx.theater_rollout && !t.occupant_side) t.occupant_side = SimTile::bystander;
     }
-    if (explicit_passage) prepare_passage(position, ctx);
+    if (ctx.theater_rollout) prepare_passage(position, ctx);
 
     // Resolve diplomatic eligibility once for each visible source of support.
     // Two armies hostile to the observer may also be hostile to one another.

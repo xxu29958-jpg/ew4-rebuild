@@ -439,7 +439,7 @@ bool sim_execute_move(const ClusterContext& ctx, LocalClusterState& st,
     if (dst_tile.occupant_side != 0) return false;
     const auto& access = ctx.passage;
     const unsigned bit = side == 1 ? 1u : 1u << (slot + 1);
-    if (access.enabled && !access.may_enter(dst_tile, bit)) return false;
+    if (!access.may_enter(dst_tile, bit)) return false;
 
     const int old_idx = u.tile_idx;
     auto& old_tile = st.tiles[static_cast<std::size_t>(old_idx)];
@@ -455,7 +455,7 @@ bool sim_execute_move(const ClusterContext& ctx, LocalClusterState& st,
     dst_tile.force = old_tile.force;
     old_tile.force = 0;
     if (dst_tile.terrain_id != 1 || dst_tile.construction_type >= 0) {
-        const bool claim = access.enabled
+        const bool claim = access.theater_diplomacy
             ? (!dst_tile.host || (access.rights[dst_tile.host].hostile & bit))
             : (dst_tile.owner_side != 3 || side == 2);
         if (claim) {
@@ -643,7 +643,7 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
             if (nxt < 0) continue;
             const auto& nt = st.tiles[static_cast<std::size_t>(nxt)];
 
-            if (access.enabled) {
+            if (ctx.theater_rollout) {
                 if (!access.may_enter(nt, bit)) continue;
                 if (nt.occupant_side && !(access.rights[nt.force].transit & bit)) continue;
             } else if (nt.occupant_side != 0) {
@@ -662,7 +662,7 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
                 if (u.category == ArmyCategory::navy) continue;
                 int fort_delay = 0;
                 if (ctx.dynamic_battlefield && nt.installation >= 0 && nt.installation_durability >= 30) {
-                    const bool hostile_fort = access.enabled ? (access.rights[nt.host].hostile & bit) != 0
+                    const bool hostile_fort = access.theater_diplomacy ? (access.rights[nt.host].hostile & bit) != 0
                         : (mover_side == 1 ? nt.owner_side == 2 : nt.owner_side == 1 || nt.owner_side == 3);
                     if (hostile_fort) {
                         if (nt.installation_durability >= 70) {

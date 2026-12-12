@@ -309,11 +309,11 @@ struct LocalPassage {
     struct Rights {
         std::uint16_t transit = 0, hostile = 0;
     };
-    bool enabled = false;
+    bool theater_diplomacy = false;
     std::array<Rights, 2 * kMaxClusterTiles + 2> rights{};
     bool may_enter(const SimTile& tile, unsigned bit) const noexcept {
         const auto& r = rights[tile.host];
-        return !tile.host || ((r.transit | r.hostile) & bit);
+        return !theater_diplomacy || !tile.host || ((r.transit | r.hostile) & bit);
     }
 };
 
