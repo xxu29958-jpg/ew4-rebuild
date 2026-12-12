@@ -554,6 +554,95 @@ void test_counterattack_skill_direction(const CombatDefinitions& defs) {
     }
 }
 
+void test_passage(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    using enum DiplomaticStatus;
+    const CandidateDecision active(0, true);
+    auto tb = make_board(9, 5, true);
+    auto& b = tb.pos;
+    b.countries[2].relationship_group = 3;
+    b.tiles[12].unit = make_unit(b, defs, 0, 100);
+    b.tiles[23].unit = make_unit(b, defs, 0, 100);
+    auto& city = b.tiles[22];
+    city.construction = ConstructionSnapshot{0, 1, -1, false, 0, 0, 100, 100};
+    const auto cluster = [&](bool hidden = false) {
+        auto vis = compute_theater_visibility(b, defs, 0);
+        if (hidden) vis[22] = 0;
+        auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
+        auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, nullptr, vis, scan);
+        ClusterContext ctx{};
+        check(build_cluster_context(b, defs, 0, tb.bounds, nullptr, vis, scan, tiers, 12, false, {}, ctx) &&
+              ctx.initial_state.enemy_count == 1 && ctx.tile_map.find(22) >= 0, "Expected shared landing");
+        return ctx;
+    };
+    for (auto relation : {military_access, allied, war, neutral, truce}) {
+        change_territory_owner(b, 22, 2);
+        b.diplomacy[{0, 2}].status = relation;
+        for (auto other : {war, military_access, neutral}) {
+            b.diplomacy[{1, 2}].status = other;
+            const auto ctx = cluster();
+            const auto dst = ctx.tile_map.find(22);
+            for (int c : {0, 1}) {
+                auto actual = tb;
+                const auto move = execute_movement(actual.pos, defs, c, c ? 23 : 12, 22, actual.battle,
+                                                   actual.battle_rng, actual.platform_rng);
+                const bool allowed = move.status == MovementStatus::applied;
+                const auto side = static_cast<std::int8_t>(c + 1);
+                auto st = ctx.initial_state;
+                const auto& unit = c ? st.enemies[0] : st.friendlies[0];
+                const auto start = unit.tile_idx;
+                std::array<std::int8_t, kMaxClusterTiles> out{};
+                const int n = sim_reachable_vacant_tiles(ctx, st, unit, side, out);
+                check((std::find(out.begin(), out.begin() + n, dst) != out.begin() + n) == allowed &&
+                      sim_execute_move(ctx, st, side, 0, dst) == allowed, "Diplomatic entry disagrees with settlement");
+                const auto& landing = st.tiles[dst];
+                const auto owner = actual.pos.tiles[22].country;
+                const int expected = owner == 0 ? 1 : owner == 1 || relation == war ? 2 : relation == allied ? 3 : 0;
+                check(landing.owner_side == expected && landing.occupant_side == (allowed ? side : 0) &&
+                      unit.tile_idx == (allowed ? dst : start), "Passage must not transfer the host city");
+            }
+        }
+    }
+    b.diplomacy[{0, 2}].status = military_access;
+    city.construction->durability = 10;
+    city.fire = 2;
+    const auto hidden = cluster(true);
+    const auto& masked = hidden.initial_state.tiles[hidden.tile_map.find(22)];
+    check(masked.supply_value == 10 && masked.construction_durability == 100 && !masked.fire,
+          "Military access cannot reveal hidden supply, wear or fire");
+    const auto observed = cluster();
+    const auto& seen = observed.initial_state.tiles[observed.tile_map.find(22)];
+    check(!seen.supply_value && seen.construction_durability == 10 && seen.fire == 2, "Visible damage matters");
+    city.unit = make_unit(b, defs, 0, 100);
+    const auto occupied = cluster();
+    auto st = occupied.initial_state;
+    check(!sim_execute_move(occupied, st, 1, 0, occupied.tile_map.find(22)), "Cannot land on a visible host unit");
+    city.unit.reset();
+    // A visible enemy starts as a guest. It has its own transit treaty
+    // with the landing host. Its starting host is at war with that host.
+    b.countries[3].relationship_group = 4;
+    b.diplomacy[{1, 3}].status = military_access;
+    b.diplomacy[{2, 3}].status = war;
+    b.diplomacy[{1, 2}].status = military_access;
+    change_territory_owner(b, 23, 3);
+    set_guest_country(b, 23, 1);
+    const auto guest = cluster();
+    st = guest.initial_state;
+    const auto landing = guest.tile_map.find(22);
+    check(sim_execute_move(guest, st, 2, 0, landing) && st.tiles[landing].owner_side == 0 &&
+          st.tiles[landing].force != st.tiles[landing].host, "Enemy guest must use its own transit rights");
+    change_territory_owner(b, 22, std::nullopt);
+    const auto free = cluster();
+    st = free.initial_state;
+    const auto dst = free.tile_map.find(22);
+    check(sim_execute_move(free, st, 1, 0, dst) && st.tiles[dst].owner_side == 1,
+          "Unowned ground remains claimable");
+    const auto home = free.tile_map.find(12);
+    check(sim_execute_move(free, st, 1, 0, home) && sim_execute_move(free, st, 2, 0, dst) &&
+          st.tiles[dst].owner_side == 2 && st.tiles[dst].host == st.tiles[dst].force,
+          "A later move must use the new owner");
+}
+
 void test_omitted_visible_foe(const CombatDefinitions& defs) {
     using namespace oep_detail;
     auto tb = make_board(9, 5, true);
@@ -1712,6 +1801,7 @@ int main() {
     run("test_static_blocker_detour", [&] { test_static_blocker_detour(defs); });
     run("test_oep_evaluation_identity", [&] { test_oep_evaluation_identity(); });
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
+    if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });
     run("test_omitted_visible_foe", [&] { test_omitted_visible_foe(defs); });
     run("1. test_three_unit_combined_arms_city_capture", [&] { test_three_unit_combined_arms_city_capture(defs); });
     run("2. test_pincer_envelopment_before_assault", [&] { test_pincer_envelopment_before_assault(defs); });

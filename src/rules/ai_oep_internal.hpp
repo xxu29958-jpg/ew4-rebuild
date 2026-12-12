@@ -142,10 +142,12 @@ struct SimTile {
     // Only sides 1, 2 and 3 have an indexed actor or ally. A visible enemy
     // outside the actor budget occupies space, without a slot or a turn.
     static constexpr std::int8_t static_foe = 4;
+    static constexpr std::int8_t bystander = 5; // visible noncombatant, blocks landing
     std::int8_t occupant_side = 0;   // 0 empty, 1 friendly cluster, 2 enemy cluster, 3 static ally, 4 static foe
     bool hostile_occupant() const noexcept { return occupant_side == 2 || occupant_side == static_foe; }
     std::int8_t occupant_slot = -1;
     std::int8_t owner_side = 0;      // 0 none/neutral, 1 friendly, 2 hostile, 3 allied non-self
+    std::uint8_t host = 0, force = 0; // Local country keys, zero means unowned.
     std::int8_t terrain_id = 0;
     std::int8_t vegetation = 0;
     std::int8_t terrain_type = 0;
@@ -308,7 +310,23 @@ LeafEndpoints leaf_endpoints(const RootPotential&, const LocalClusterState&, int
 std::int64_t potential_numerator(const RootPotential&, const LeafEndpoints&) noexcept;
 std::int64_t wavefront_key(const RootPotential&, int base, std::int64_t numerator) noexcept;
 
+// One row per known country, one bit per mover (own country and visible enemy slots).
+// Simulated captures change the host key, never this decision's diplomatic relations.
+struct LocalPassage {
+    static_assert(kMaxClusterEnemy < 16 && 2 * kMaxClusterTiles + 1 < 256);
+    struct Rights {
+        std::uint16_t transit = 0, hostile = 0;
+    };
+    bool enabled = false;
+    std::array<Rights, 2 * kMaxClusterTiles + 2> rights{};
+    bool may_enter(const SimTile& tile, unsigned bit) const noexcept {
+        const auto& r = rights[tile.host];
+        return !tile.host || ((r.transit | r.hostile) & bit);
+    }
+};
+
 struct ClusterContext {
+    LocalPassage passage{};
     RootPotential root_potential{};
     struct SurgeSeed {
         int reserve = -1, vanguard = -1, prep = -1;

@@ -429,6 +429,9 @@ bool sim_execute_move(const ClusterContext& ctx, LocalClusterState& st,
     if (dst_idx == u.tile_idx) return true;
     auto& dst_tile = st.tiles[static_cast<std::size_t>(dst_idx)];
     if (dst_tile.occupant_side != 0) return false;
+    const auto& access = ctx.passage;
+    const unsigned bit = side == 1 ? 1u : 1u << (slot + 1);
+    if (access.enabled && !access.may_enter(dst_tile, bit)) return false;
 
     const int old_idx = u.tile_idx;
     auto& old_tile = st.tiles[static_cast<std::size_t>(old_idx)];
@@ -441,8 +444,14 @@ bool sim_execute_move(const ClusterContext& ctx, LocalClusterState& st,
 
     dst_tile.occupant_side = side;
     dst_tile.occupant_slot = slot;
-    if (dst_tile.owner_side != side && (dst_tile.owner_side != 3 || side == 2)) {
-        if (dst_tile.terrain_id != 1 || dst_tile.construction_type >= 0) {
+    dst_tile.force = old_tile.force;
+    old_tile.force = 0;
+    if (dst_tile.terrain_id != 1 || dst_tile.construction_type >= 0) {
+        const bool claim = access.enabled
+            ? (!dst_tile.host || (access.rights[dst_tile.host].hostile & bit))
+            : (dst_tile.owner_side != 3 || side == 2);
+        if (claim) {
+            dst_tile.host = dst_tile.force;
             dst_tile.owner_side = side;
         }
     }
@@ -593,6 +602,8 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
     int count = 0;
     if (!u.alive || u.tile_idx < 0 || u.movement <= 0 || u.morale == -3) return 0;
     const std::int8_t start_idx = u.tile_idx;
+    const auto& access = ctx.passage;
+    const unsigned bit = mover_side == 1 ? 1u : 1u << (st.tiles[start_idx].occupant_slot + 1);
     const bool start_sea = st.tiles[static_cast<std::size_t>(start_idx)].terrain_id == 1;
     const int budget = (u.transported && start_sea) ? 2 : static_cast<int>(u.movement);
     if (budget <= 0) return 0;
@@ -624,8 +635,10 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
             if (nxt < 0) continue;
             const auto& nt = st.tiles[static_cast<std::size_t>(nxt)];
 
-            // Exact unit blocking rule (movement.cpp:39-42): cannot pass through opposing units.
-            if (nt.occupant_side != 0) {
+            if (access.enabled) {
+                if (!access.may_enter(nt, bit)) continue;
+                if (nt.occupant_side && !(access.rights[nt.force].transit & bit)) continue;
+            } else if (nt.occupant_side != 0) {
                 const bool can_pass = (mover_side == 1)
                     ? (nt.occupant_side == 1 || nt.occupant_side == 3)
                     : nt.hostile_occupant();
@@ -641,9 +654,8 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
                 if (u.category == ArmyCategory::navy) continue;
                 int fort_delay = 0;
                 if (ctx.dynamic_battlefield && nt.installation >= 0 && nt.installation_durability >= 30) {
-                    const bool hostile_fort = (mover_side == 1)
-                        ? (nt.owner_side == 2)
-                        : (nt.owner_side == 1 || nt.owner_side == 3);
+                    const bool hostile_fort = access.enabled ? (access.rights[nt.host].hostile & bit) != 0
+                        : (mover_side == 1 ? nt.owner_side == 2 : nt.owner_side == 1 || nt.owner_side == 3);
                     if (hostile_fort) {
                         if (nt.installation_durability >= 70) {
                             fort_delay = sim_is_trench_or_bunker(nt.installation) ? 3 : 2;

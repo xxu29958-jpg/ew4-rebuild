@@ -1,5 +1,6 @@
 #include "rules/ai_oep_internal.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/attack_action.hpp"
@@ -24,6 +25,39 @@
 #include <vector>
 
 namespace ew4::rules::oep_detail {
+
+namespace {
+void prepare_passage(const CombatSnapshot& board, ClusterContext& ctx) {
+    auto& st = ctx.initial_state;
+    auto& access = ctx.passage;
+    access.enabled = true;
+    std::array<int, 2 * kMaxClusterTiles + 2> countries{};
+    int count = 0;
+    auto local_key = [&](int country) {
+        for (int k = 1; k <= count; ++k)
+            if (countries[k] == country) return static_cast<std::uint8_t>(k);
+        countries[++count] = country;
+        return static_cast<std::uint8_t>(count);
+    };
+    local_key(ctx.country);
+    for (int i = 0; i < st.tile_count; ++i) {
+        auto& tile = st.tiles[i];
+        const auto& cell = board.tiles[tile.world_tile];
+        // Open-sea flags can identify unseen fleets. Only land and ports have a host.
+        if ((cell.terrain_id != 1 || cell.construction) && cell.country) tile.host = local_key(*cell.country);
+        if (tile.occupant_side) tile.force = local_key(*cell.force_country());
+    }
+    for (int actor = 0; actor <= st.enemy_count; ++actor) {
+        const int mover = actor ? countries[st.tiles[st.enemies[actor - 1].tile_idx].force] : ctx.country;
+        const auto bit = static_cast<std::uint16_t>(1u << actor);
+        for (int k = 1; k <= count; ++k) {
+            auto& rights = access.rights[k];
+            if (countries_can_pass(board, mover, countries[k])) rights.transit |= bit;
+            if (countries_hostile(board, mover, countries[k])) rights.hostile |= bit;
+        }
+    }
+}
+} // namespace
 
 void apply_commander_style(ClusterContext& ctx, const CommanderSnapshot& commander) {
     const auto traits = resolve_commander_traits(*ctx.defs, commander);
@@ -51,6 +85,9 @@ bool build_cluster_context(const CombatSnapshot& position,
                            bool asymmetric_disabled,
                            const OepClusterConfig& config,
                            ClusterContext& ctx) {
+    ctx.passage = {};
+    const bool candidate = CandidateDecision::active(country);
+    const bool explicit_passage = candidate && uses_theater_diplomacy(position);
     ctx.board = &position;
     ctx.defs = &definitions;
     ctx.grid = position.grid;
@@ -362,9 +399,12 @@ bool build_cluster_context(const CombatSnapshot& position,
         t.objective = static_cast<std::int8_t>(std::clamp(cell.objective, 0, 2));
         t.city_value = static_cast<std::int16_t>(std::clamp(site_strategic_value(cell), 0, 1000));
         t.is_coastal = (t.city_value > 0) && (cell.terrain_id == 1 || has_adjacent_sea(position, world_tile));
-        t.supply_value = cell.construction
-            ? static_cast<std::int16_t>(std::clamp(construction_supply(cell, definitions), 0, 300))
-            : std::int16_t{0};
+        if (cell.construction) {
+            CombatTileSnapshot observed{};
+            observed.construction = cell.construction;
+            if (candidate) observed.construction->durability = t.construction_durability;
+            t.supply_value = static_cast<std::int16_t>(std::clamp(construction_supply(observed, definitions), 0, 300));
+        }
         t.choke_val = (ctx.dynamic_battlefield && cell.terrain_id != 1)
             ? static_cast<std::int16_t>(chokepoint_value(position, definitions, world_tile))
             : std::int16_t{0};
@@ -544,8 +584,11 @@ bool build_cluster_context(const CombatSnapshot& position,
         } else if (definitions.ai_ablation.operator_trial.static_foes(country) &&
                    countries_hostile(position, country, fc)) {
             t.occupant_side = SimTile::static_foe;
+        } else if (explicit_passage && !countries_hostile(position, country, fc)) {
+            t.occupant_side = SimTile::bystander;
         }
     }
+    if (explicit_passage) prepare_passage(position, ctx);
 
     // Wire local neighbor indices and strictly fog-safe external boundary masks.
     for (int i = 0; i < st.tile_count; ++i) {
