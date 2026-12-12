@@ -1,5 +1,6 @@
 #include "persistence/game_save.hpp"
 #include "rules/ai_surge_execution.hpp"
+#include "rules/field_supply.hpp"
 #include "persistence/save_limits.hpp"
 #include "persistence/save_validation.hpp"
 
@@ -311,6 +312,16 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         if (a.version >= 19) a(s.industry_disrupted);
         if (a.version >= 24) a(s.guest_country);
         if (a.version >= 25) a(s.installation_durability, s.battlefield_scars);
+        // A v19-v28 writer could only store costs above the land limit at sea.
+        // Preserve that constraint on legacy input. In v29 a landing carries
+        // explicit settlement evidence. All previously legal tile bytes match.
+        if (s.unit && s.unit->supply_cost > theater_land_supply_limit) {
+            if (s.terrain_id == 1) {
+                if constexpr (std::is_same_v<Archive, Reader>) s.unit->extended_sea_supply = true;
+            } else if (a.version >= 29) {
+                a(s.unit->extended_sea_supply);
+            }
+        }
     }
     else if constexpr (std::is_same_v<V, CombatSnapshot>) {
         a(s.grid.width, s.grid.height, s.tiles, s.countries, s.next_unit_identity);
@@ -373,7 +384,7 @@ template <class Archive, class T> void fields(Archive &a, T &s) {
         else if constexpr (!std::is_const_v<T>) s.item_shops.reset();
         if constexpr (!std::is_const_v<T>) {
             if (a.version < 10) s.position.ruleset = offline_battle_rules(s.battle.game_mode);
-            if (a.version == 28 && s.ai.submitted)
+            if (a.version >= 28 && s.ai.submitted)
                 s.ai.submitted->entry_guard = restored_entry_guard(s.position, s.battle.round, *s.ai.submitted);
             s.battle_random.restore_state(random);
             s.platform_random.restore(platform);
@@ -495,7 +506,7 @@ SavedGame decode_game_save(std::span<const std::byte> bytes, std::string_view ex
     if (!saved.generation)
         corrupt("Invalid save generation");
     try {
-        if (version == 28 && state.ai.submitted)
+        if (version >= 28 && state.ai.submitted)
             state.ai.submitted->entry_guard = restored_entry_guard(state.position, state.battle.round, *state.ai.submitted);
         state.battle_random.restore_state(battle_random);
         state.platform_random.restore(platform);
@@ -539,7 +550,9 @@ SavedCareer decode_career_save(std::span<const std::byte> bytes, std::string_vie
     // Career versions contain their corresponding battle schema. Older data
     // keeps explicit missing values for initial roster, shop stock and HQ use.
     std::uint32_t battle_schema = 2;
-    if (version >= 33)
+    if (version >= 34)
+        battle_schema = 29;
+    else if (version >= 33)
         battle_schema = 28;
     else if (version >= 32)
         battle_schema = 27;

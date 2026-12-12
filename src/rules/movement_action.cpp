@@ -202,6 +202,8 @@ MovementResult execute_movement(CombatSnapshot& position, const CombatDefinition
         credit_commander_capture(moving,definitions,*arrival.construction,battle.game_mode);
     }
     moving.movement = 0;
+    // Keep the last supply settlement, including its sea range. Landing
+    // does not confer another turn of replacements or isolation.
     arrival.unit = std::move(moving);
     if (!captured) set_guest_country(next, destination, active_country);
     if (captured) {

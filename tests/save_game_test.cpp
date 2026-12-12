@@ -1,6 +1,9 @@
 #include "content/combat_position.hpp"
 #include "file_bytes.hpp"
 #include "persistence/save_store.hpp"
+#include "rules/field_supply.hpp"
+#include "rules/movement_action.hpp"
+#include "rules/territory.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -195,7 +198,126 @@ void repair_crc(std::vector<std::byte> &bytes) {
         crc = table[(crc ^ std::to_integer<unsigned>(bytes[i])) & 255] ^ (crc >> 8);
     put32(bytes, bytes.size() - 4, ~crc);
 }
+CombatDefinitions landing_definitions() {
+    CombatDefinitions d;
+    d.armies = {{0, ArmyCategory::infantry, 0, 10, 10, 0, 1, 1, 100, 3}};
+    d.terrain_type_by_id[0] = 0;
+    d.terrain_type_by_id[1] = 0;
+    d.terrain_movement[0] = 1;
+    d.terrain_penalties[0] = {0, 0, 0};
+    d.installation_penalties[0] = {0, 0, 0};
+    d.construction_avoid[0] = {0, 0};
+    d.construction_supply[0] = {15, 24};
+    d.construction_supply[3] = {15, 24};
+    d.construction_income[3] = {{6, 1, 0}, {10, 2, 0}};
+    return d;
+}
+
+// Mirrors tests/steady_battle_test.cpp sea-lane support fixture, with an
+// embarked infantry unit so a legal sea-to-land movement can be executed.
+runtime::GameState landing_state(int source, const CombatDefinitions& d) {
+    runtime::GameState s;
+    s.content_id = "review-natural-sea-supply-landing";
+    auto& p = s.position;
+    p.ruleset = BattleRuleset::steady;
+    p.city_industry = true;
+    p.grid = {13, 2};
+    p.tiles.resize(26);
+    p.player_sector = 0;
+    p.geographic_sectors.assign(26, 0);
+    p.countries.emplace(0, CombatCountrySnapshot{1, false, 0});
+    p.countries.emplace(1, CombatCountrySnapshot{2, true, 0});
+    for (auto& [id, country] : p.countries) {
+        (void)id;
+        country.survival_mode = 1;
+        country.card_cooldowns.fill(-1);
+    }
+    for (int id = 0; id < 26; ++id) {
+        auto& tile = p.tiles[id];
+        tile.active = true;
+        tile.terrain_id = id < 13 ? 1 : 0;
+        tile.movement_cost = 1;
+    }
+    change_territory_owner(p, 0, 0);
+    p.tiles[0].construction = ConstructionSnapshot{3, 2};
+    change_territory_owner(p, source, 0);
+    auto& u = p.tiles[source].unit.emplace(CombatUnitSnapshot{0, 100, 100, 0, 0, 0, {}});
+    u.identity = allocate_unit_identity(p);
+    u.command_sector = 0;
+    u.transported = true;
+    u.movement = 3;
+    p.countries.at(0).resources = {50, 20, 30};
+    p.countries.at(0).sector_budgets[0] = {50, 20, 0};
+    s.turn.current_country = 0;
+    s.battle = {2, 1, 30, 1};
+    s.battle.command_centers = {0};
+    s.bounds = {0, 0, 13, 2};
+    settle_theater_support(p, d, 0);
+    require(p.tiles[source].unit->supply_cost == source, "Natural sea cost differs from distance");
+    return s;
+}
+
+void supply_landing() {
+    const auto d = landing_definitions();
+    for (bool instant : {false, true}) for (int cost : {8, 10}) for (bool landing : {false, true}) {
+        auto s = landing_state(cost, d);
+        auto old = encode_game_save(s, 1, d);
+        put32(old, 8, 28);
+        repair_crc(old);
+        auto migrated = decode_game_save(old, s.content_id, d);
+        require(migrated.state == s && migrated.format_version == 28, "Legacy sea settlement did not migrate");
+        const int target = landing ? cost + 13 : cost - 1;
+        auto move = [&](auto& path) {
+            const auto r = execute_movement(path.position, d, 0, cost, target, path.battle,
+                                            path.battle_random, path.platform_random, instant, &path.headquarters);
+            require(r.status == MovementStatus::applied, "Supply test movement rejected");
+            const auto& u = *path.position.tiles[target].unit;
+            require(u.supply_cost == cost && u.extended_sea_supply == (cost > theater_land_supply_limit),
+                    "Movement changed the prior settlement");
+        };
+        move(s);
+        move(migrated.state);
+        const auto bytes = encode_game_save(migrated.state, 2, d);
+        auto cold = decode_game_save(bytes, s.content_id, d).state;
+        require(cold == s && encode_game_save(cold, 2, d) == bytes, "Cold landing lost a settled fact");
+        runtime::CareerState career{};
+        career.content_id = s.content_id;
+        career.profile_content_id = "profile/v1";
+        career.battle = s;
+        career.battle_slot = "world1805-theater.btl";
+        auto nested = decode_career_save(encode_career_save(career, 2, d), s.content_id, career.profile_content_id, d);
+        require(nested.state == career, "Career lost sea settlement on landing");
+        for (int bad : {-2, 17}) {
+            auto invalid = cold;
+            invalid.position.tiles[target].unit->supply_cost = bad;
+            rejects([&] { encode_game_save(invalid, 2, d); }, SaveErrorKind::invalid_state);
+        }
+        auto forged = cold;
+        forged.position.tiles[target].unit->extended_sea_supply = cost <= theater_land_supply_limit;
+        rejects([&] { encode_game_save(forged, 2, d); }, SaveErrorKind::invalid_state);
+        if (cost > theater_land_supply_limit) {
+            auto isolated = cold;
+            isolated.position.tiles[target].unit->turns_isolated = 1;
+            rejects([&] { encode_game_save(isolated, 2, d); }, SaveErrorKind::invalid_state);
+        }
+        for (auto* game : {&s, &cold, &*nested.state.battle}) {
+            ++game->battle.round;
+            settle_theater_support(game->position, d, 0);
+        }
+        require(cold == s && *nested.state.battle == s &&
+                cold.battle_random.state() == s.battle_random.state() &&
+                cold.platform_random.state() == s.platform_random.state() &&
+                cold.strategy_random.state() == s.strategy_random.state(),
+                "Resuming supply changed full state or random streams");
+        const auto& settled = *cold.position.tiles[target].unit;
+        require(settled.extended_sea_supply == (!landing && cost - 1 > theater_land_supply_limit) &&
+                (landing ? settled.supply_cost <= theater_land_supply_limit : settled.supply_cost == cost - 1),
+                "Next settlement failed to retire or refresh the sea range");
+    }
+}
+
 void codec() {
+    supply_landing();
     const auto d = definitions();
     auto source = populated_state();
     const auto bytes = encode_game_save(source, 7, d);

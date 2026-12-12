@@ -249,12 +249,14 @@ struct CombatUnitSnapshot {
     OrdnanceId equipment = OrdnanceId::none;
     int command_sector = -1;
     int turns_isolated = 0;
-    int supply_cost = -1;
+    int supply_cost = -1; // Last support settlement, not a quote at the current position.
     int industrial_replacements = 0;
     // V3.4 schema v26 additive unit service records (0 for pre-v26 saves).
     std::uint16_t battles_fought = 0;
     std::uint16_t cities_captured = 0;
-    // Retired version-10 action flags are consumed by the save codec.
+    // Successful settlement used the sea-only part of the range. Travels
+    // with the formation until the next settlement, including across a landing.
+    bool extended_sea_supply = false;
 };
 
 enum class FrontMission { advance, defend, regroup, restore_supply };
