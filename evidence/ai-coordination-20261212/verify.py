@@ -40,9 +40,37 @@ def difference(a, b, direction):
     return 100 * (int(b[numerator]) / int(b[denominator]) - int(a[numerator]) / int(a[denominator]))
 
 
+
+def check_context(rows, dispatch, context, side):
+    world = []
+    for pair in rows:
+        row = pair[side]
+        key = tuple(row[k] for k in ("study", "cap", "case", "arm"))
+        focal, all_ai = dispatch[key], context[key]
+        world.append(all_ai)
+        for k in ("shared", "side", "isolated_round_units"):
+            need(row[k] == all_ai[k], (key, k))
+        for k in ("pairs", "linked", "contact", "mutual", "exact_retort"):
+            need(0 <= int(focal[k]) <= int(all_ai[k]), (key, k))
+        for record in (focal, all_ai):
+            need(int(record["mutual"]) <= int(record["contact"]) <= int(record["pairs"]), key)
+            need(int(record["mutual"]) <= int(record["linked"]) <= int(record["pairs"]), key)
+        overlap = int(all_ai["focus_linked_contact"])
+        need(int(focal["mutual"]) <= overlap <= min(int(focal["linked"]), int(focal["contact"])), key)
+        need(0 < int(all_ai["unit_rounds"]), key)
+        need(0 <= int(all_ai["isolated_round_units"]) <= int(all_ai["unit_rounds"]), key)
+    iso, units = total(world, "isolated_round_units"), total(world, "unit_rounds")
+    print("  all AI", world[0]["arm"], *(f"{k}={total(world, k)}" for k in
+                                      ("pairs", "linked", "contact", "mutual", "exact_retort")))
+    print(f"  focal overlap={total(world, 'focus_linked_contact')} isolation={iso}/{units} ({100*iso/units:.2f}%)")
+    return [100 * int(r["isolated_round_units"]) / int(r["unit_rounds"]) for r in world]
+
+
 def check_pairs():
     data = index_by(read("pairs.tsv"), "study", "cap", "case", "side")
     dispatch = index_by(read("dispatch.tsv"), "study", "cap", "case", "arm")
+    context = index_by(read("context.tsv"), "study", "cap", "case", "arm")
+    need(context.keys() == dispatch.keys(), "dispatch/context mismatch")
     settings = index_by(read("settings.tsv"), "study", "arm")
     owners = index_by(read("ownership.tsv"), "cap", "name", "arm")
     need(len(owners) == 24 and len(dispatch) == 48 and len(settings) == 6, "incomplete tables")
@@ -84,11 +112,13 @@ def check_pairs():
                 print(" ", rows[0]["arm"], *(f"{k}={total(events,k)}" for k in
                                             ("foreign_hold", "seen_lost", "gain")))
         if study != "A13":
+            old, new = (check_context(pairs, dispatch, context, i) for i in (0, 1))
+            print(f"  isolated share mean change={statistics.mean(y-x for x,y in zip(old,new)):+.3f} pp")
             for rows in (a, b):
                 points = [dispatch[study, cap, t["case"], t["arm"]] for t in rows]
                 need(all(p["shared"] == r["shared"] for p, r in zip(points, rows)), study)
                 print(" ", rows[0]["arm"], *(f"{k}={total(points,k)}" for k in
-                                         ("cross_res", "pairs", "linked", "contact", "mutual", "exact_retort")))
+                                         ("cross_res", "zone_in", "pairs", "linked", "contact", "mutual", "exact_retort")))
 
 
 def main():
