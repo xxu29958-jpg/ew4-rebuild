@@ -2817,7 +2817,7 @@ int main(int argc, char** argv) {
             }
         };
         run("test_remembered_contact_mutation_and_vanish_zero_leak", test_remembered_contact_mutation_and_vanish_zero_leak);
-        if constexpr (CandidateDecision::built) run("test_guest_market_information", test_guest_market_information);
+        if (CandidateDecision::built) run("test_guest_market_information", test_guest_market_information);
         run("test_pathfinding_corridor_blocker_zero_leak", test_pathfinding_corridor_blocker_zero_leak);
         run("test_zero_sight_tiles_production_garrison_influence_zero_leak", test_zero_sight_tiles_production_garrison_influence_zero_leak);
         run("test_dbn_negative_observation_bayes_shift", test_dbn_negative_observation_bayes_shift);

@@ -1483,10 +1483,10 @@ int main() {
         run("test_commander_synergy_attribution", test_commander_synergy_attribution);
         run("test_commander_changes_applied_orders", test_commander_changes_applied_orders);
         run("test_endgame_alliance_incentives", test_endgame_alliance_incentives);
-        if constexpr (CandidateDecision::built) run("guest_survival", test_guest_survives_loss_of_last_tile);
+        if (CandidateDecision::built) run("guest_survival", test_guest_survives_loss_of_last_tile);
         run("test_stationing_and_unification", test_stationing_and_unification);
         run("test_host_recovery_after_guest_departure", test_host_recovery_after_guest_departure);
-        if constexpr (CandidateDecision::built) run("delegated_coastal_march", test_delegated_coastal_march);
+        if (CandidateDecision::built) run("delegated_coastal_march", test_delegated_coastal_march);
         run("test_reserves_report_actual_departures", test_reserves_report_actual_departures);
         run("test_merit_idempotent_honors_and_v21_save", test_merit_idempotent_honors_and_v21_save);
         run("test_autonomous_ai_diplomacy_and_sovereignty", test_autonomous_ai_diplomacy_and_sovereignty);

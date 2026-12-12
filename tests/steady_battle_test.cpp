@@ -489,6 +489,11 @@ void step_aside_recruitment(CombatDefinitions d) {
     trial.seat = 0;
     for (int seed = 1; seed <= 32; ++seed) require(!probe(p, seed), "Default must retain the production baseline");
     trial.step_aside_recruitment = true;
+    if constexpr (!CandidateDecision::built) {
+        for (int seed = 1; seed <= 32; ++seed)
+            require(!probe(p, seed), "A trial flag enabled a candidate in the baseline build");
+        return;
+    }
     bool offered = false;
     for (int seed = 1; seed <= 32; ++seed) {
         require(!probe(unknown, seed), "An unknown behavior must not release the garrison");
@@ -610,6 +615,6 @@ int main() {
         sea_allied_and_sector_budgets(d);
         isolated_movement_one_strategy(d);
         fort_only_recovery_and_cityless_fort_guard(d);
-        if constexpr (CandidateDecision::built) step_aside_recruitment(d);
+        step_aside_recruitment(d);
     } catch(const std::exception& ex) { std::cerr<<ex.what()<<'\n'; return 1; }
 }
