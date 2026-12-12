@@ -720,9 +720,18 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
         std::max(config.min_canonical_root_visits, trial.min_root_visits(country) ? 1 : 0),
         screen_close_gap, trial.screen_mode(country), single_ply, search, use_staged,
         config.staged_signature_diversity || trial.staged_sig_div(country)};
-    if (CandidateDecision::active(country))
-        ew4::search::schedule_crowded_pool(limits, trace.ordinary_shortlist_count);
     TheaterModel model(board, defs, round, country, visible, belief, sectors, reserves, by_id, routes, config, initial);
+    if (CandidateDecision::active(country)) {
+        // Preserve diagnostic IDs and the canonical boundary. Only ordinary
+        // roots eligible for visits can put pressure on the node budget.
+        int ordinary_width = 0;
+        const auto prefix = std::min(canonical_count, trace.candidates.size());
+        for (std::size_t i = 0; i < prefix; ++i) {
+            const auto& root = trace.candidates[i];
+            if (!root.surge && model.legal(root)) ++ordinary_width;
+        }
+        ew4::search::schedule_crowded_pool(limits, ordinary_width);
+    }
     ew4::search::run(model, limits, canonical_count, trace);
 }
 

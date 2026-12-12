@@ -3117,6 +3117,36 @@ void test_staged_stage1_signature_diversity_trial(const CombatDefinitions& defs)
     auto extended = tied;
     extended.push_back(distinct.front());
     extended.back().directives.front().priority = 90;
+    // At 96 nodes the automatic scheduler switches at eight legal ordinary
+    // roots. Diagnostic rows keep their IDs but never compete for visits.
+    {
+        const CandidateDecision scope(0, true);
+        auto seven = tied;
+        seven.resize(7);
+        auto invalid = seven;
+        invalid.emplace_back();
+        auto eight = seven;
+        eight.push_back(tied[7]);
+        const auto results = evaluate_theater_joint_batch(s.position, defs, s.battle, 0, false,
+            {{seven, 7}, {invalid, 8}, {eight, 8}, {eight, 7}}, def_cfg);
+        const auto& clean = results.supplied.at(0);
+        const auto& rejected = results.supplied.at(1);
+        const auto& full = results.supplied.at(2);
+        const auto& widened = results.supplied.at(3);
+        expect(clean.chosen() && clean.adjudication_mode == "ismcts_ucb" &&
+               std::all_of(full.candidates.begin(), full.candidates.end(), [](const auto& c) { return c.feasible; }) &&
+               full.adjudication_mode.starts_with("staged_") == CandidateDecision::built &&
+               widened.adjudication_mode == clean.adjudication_mode,
+               "Only eight legal ordinary roots should switch the automatic 96-node scheduler");
+        const auto& diagnostic = rejected.candidates.at(7);
+        expect(rejected.ordinary_shortlist_count == 8 && diagnostic.id == 7 && !diagnostic.feasible &&
+               diagnostic.infeasibility_reason == "empty_directives" && diagnostic.nodes_evaluated == 0 &&
+               rejected.adjudication_mode == clean.adjudication_mode &&
+               rejected.nodes_evaluated == clean.nodes_evaluated &&
+               rejected.chosen_candidate_id == clean.chosen_candidate_id &&
+               std::equal(clean.candidates.begin(), clean.candidates.end(), rejected.candidates.begin()),
+               "A rejected eighth row changed the search of seven legal roots");
+    }
     for (int mode : {1, 2}) {
         op.staged_screen_mode = mode;
         for (int budget : {1, 3, 24, 48, 63, 64, 95, 96, 97, 128, 192}) {
