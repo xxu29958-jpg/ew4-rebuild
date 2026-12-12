@@ -2048,6 +2048,32 @@ void test_psec_scsa_tactical_handoff(const CombatDefinitions& base_defs_in) {
         expect(p1.has_value() && obs1.last_order.has_value() && obs1.last_order->target == west_foe,
                "Opt-in SCSA tactical handoff must hand west subfront unit its west SCSA target");
 
+        // The large-board path keeps visibility across calls. Reassign only the western
+        // contact to another theater, without changing sight, armies or the primary order.
+        {
+            auto large = s;
+            large.position.grid.height = 172;
+            large.position.tiles.resize(large.position.grid.tile_count());
+            large.position.geographic_sectors.resize(large.position.tiles.size(), 0);
+            const auto decide = [&](const auto& game) {
+                AdvisorOrderObserver observer{};
+                decision_observer = &observer;
+                PlatformRandom rng{42u};
+                const auto plan = plan_ai_action(game.position, scsa_defs, game.battle, 0, game.bounds,
+                                                 rng, AiPolicy::enhanced);
+                decision_observer = nullptr;
+                expect(plan && observer.last_order, "Missing large-board advisor decision");
+                return std::make_pair(*observer.last_order, *plan);
+            };
+            expect(decide(large).first.target == west_foe, "Large board must exercise the dual handoff");
+            large.position.geographic_sectors[west_foe] = 1;
+            const auto warm = decide(large);
+            decide(s); // Evict the large board by changing the visibility dimensions.
+            const auto cold = decide(large);
+            expect(cold.first.target == east_city, "Western threat no longer belongs to this theater");
+            expect(warm == cold, "A cached subfront survived a change in geographic sector assignment");
+        }
+
         // Verify east unit still keeps primary local-advisor order (defend@east_city) once west unit has moved.
         auto s_east = s;
         s_east.position.tiles[west_unit].unit->movement = 0;
