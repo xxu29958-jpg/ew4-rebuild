@@ -1,0 +1,7 @@
+build	first	last	alive	attacks	cleared	city_flips	quick_recaptures	food_zero	isolated	disrupted	planning_p95_median_us	planning_p95_max_us
+dc5edca	1	40	31	1885	379	183	48	1	50	0	7363.0	10851
+dc5edca	41	80	30	2073	368	71	24	1	51	0	6185.5	7923
+dc5edca	81	120	30	1112	177	16	1	1	46	0	6260.5	7324
+36ab5a7	1	40	30	2169	415	177	36	1	23	0	6902.0	10419
+36ab5a7	41	80	28	2827	456	100	23	2	37	0	4471.0	6666
+36ab5a7	81	120	27	2104	321	46	16	3	50	0	4231.5	6558
