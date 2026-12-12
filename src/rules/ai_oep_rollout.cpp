@@ -35,11 +35,37 @@ std::uint64_t compute_genome_signature(const OepGenome& g, int n_units) noexcept
 }
 
 
+// Only commanded units collected by the cluster builder can join the local
+// simulation. Retain their turn flags and never displace a selected actor.
+static auto include_spent_defenders(LocalClusterState& state) noexcept {
+    std::array<std::int8_t, kMaxClusterSpentFriendly> sources{};
+    const int first = state.friendly_count;
+    for (int sf = 0; sf < state.spent_friendly_count && state.friendly_count < kMaxClusterFriendly; ++sf) {
+        const auto& unit = state.spent_friendlies[sf];
+        if (!unit.alive || unit.tile_idx < 0 || unit.tile_idx >= state.tile_count) continue;
+        auto& tile = state.tiles[unit.tile_idx];
+        if (tile.occupant_side != 3) continue;
+        const int slot = state.friendly_count++;
+        sources[slot - first] = static_cast<std::int8_t>(sf);
+        tile.occupant_side = 1;
+        tile.occupant_slot = static_cast<std::int8_t>(slot);
+        state.friendlies[slot] = unit;
+    }
+    // Nothing left to refresh from an earlier snapshot after taking damage.
+    state.spent_friendly_count = 0;
+    return sources;
+}
+
 Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& g,
                                     LocalClusterState& out_state) noexcept {
     out_state = ctx.initial_state;
     Ply1SimMetrics m{};
     const int n = out_state.friendly_count;
+    // The genome still controls just the original n actors. Other defenders
+    // can suffer splash now and be targeted during the opposing turn.
+    std::array<std::int8_t, kMaxClusterSpentFriendly> defenders{};
+    if (ctx.theater_rollout && out_state.spent_friendly_count)
+        defenders = include_spent_defenders(out_state);
     // A cancelled operation stays cancelled even if an independent action
     // subsequently empties the target. Only the conditional entry depends on it.
     bool retired = false;
@@ -153,7 +179,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
         }
     }
     for (int f = 0; f < s1.friendly_count; ++f) {
-        const auto& f0 = s0.friendlies[static_cast<std::size_t>(f)];
+        const auto& f0 = f < n ? s0.friendlies[f] : s0.spent_friendlies[defenders[f - n]];
         const auto& f1 = s1.friendlies[static_cast<std::size_t>(f)];
         const int lost = std::max(0, static_cast<int>(f0.strength) - static_cast<int>(f1.strength));
         double loss_mult = 1.20 * ctx.w_def;
@@ -206,7 +232,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
     score -= static_cast<double>(m.friendly_splash_pen);
 
     // 3. Positional quality (envelopment, trenches, chokepoints, screens, supply, directive, epistemic danger).
-    for (int f = 0; f < s1.friendly_count; ++f) {
+    for (int f = 0; f < n; ++f) {
         const auto& f0 = s0.friendlies[static_cast<std::size_t>(f)];
         const auto& f1 = s1.friendlies[static_cast<std::size_t>(f)];
         if (!f1.alive || f1.tile_idx < 0) continue;
@@ -601,17 +627,8 @@ int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalCl
                                         LeafEndpoints* leaf) noexcept {
     LocalClusterState s3 = s2;
 
-    // Promote nearby already-spent friendly units so they refresh & contribute on Turn 2 (e.g. siege artillery 2nd salvo!).
-    for (int sf = 0; sf < s3.spent_friendly_count && s3.friendly_count < kMaxClusterFriendly; ++sf) {
-        const auto& su = s3.spent_friendlies[static_cast<std::size_t>(sf)];
-        if (!su.alive || su.tile_idx < 0 || su.tile_idx >= s3.tile_count) continue;
-        auto& tile = s3.tiles[static_cast<std::size_t>(su.tile_idx)];
-        if (tile.occupant_side != 3) continue;
-        const int new_slot = s3.friendly_count++;
-        tile.occupant_side = 1;
-        tile.occupant_slot = static_cast<std::int8_t>(new_slot);
-        s3.friendlies[static_cast<std::size_t>(new_slot)] = su;
-    }
+    // The historical path first models spent units on the next friendly turn.
+    if (s3.spent_friendly_count) include_spent_defenders(s3);
 
     std::array<std::int16_t, kMaxClusterFriendly> pre_turn2_hp{};
     std::array<bool, kMaxClusterFriendly> pre_turn2_alive{};

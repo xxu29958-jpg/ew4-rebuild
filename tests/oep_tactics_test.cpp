@@ -1189,6 +1189,89 @@ void test_projected_support(const CombatDefinitions& base) {
     check(predicted(true) == alone, "No self support");
 }
 
+void test_spent_defender_survives_only_if_not_killed(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    auto tb = make_board(8, 5, true);
+    auto& b = tb.pos;
+    constexpr int lead = 18, screen = 19, opponent = 20;
+    b.tiles[lead].unit = make_unit(b, defs, 0, 100);
+    b.tiles[screen].unit = make_unit(b, defs, 0, 100);
+    b.tiles[screen].unit->movement = 0;
+    b.tiles[screen].unit->attack_blocked = true;
+    b.tiles[opponent].unit = make_unit(b, defs, 0, 100);
+    const auto vis = compute_theater_visibility(b, defs, 0);
+    const auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
+    const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, nullptr, vis, scan);
+    ClusterContext ctx{}, control{};
+    auto build = [&](ClusterContext& local, bool enabled) {
+        const CandidateDecision active(0, enabled);
+        check(build_cluster_context(b, defs, 0, tb.bounds, nullptr, vis, scan, tiers, lead, true, {}, local),
+              "Build a local defense with an exhausted screen");
+        auto& root = local.initial_state;
+        check(root.friendly_count == 1 && root.spent_friendly_count == 1 && root.enemy_count == 1 &&
+              local.actions[0][0].kind == OepActionKind::wait, "Only the lead can act");
+        root.enemies[0].max_movement = 0;
+    };
+    LocalClusterState first{}, reply{};
+    OepGenome hold{};
+    auto expose_screen = [&](const ClusterContext& local) {
+        simulate_ply1_genome(local, hold, first);
+        // Isolate the screen as the only possible defender. No city can trigger the reply.
+        first.tiles[first.friendlies[0].tile_idx].occupant_side = 0;
+        first.friendlies[0].tile_idx = -1;
+        first.friendlies[0].alive = false;
+    };
+    build(control, false);
+    expose_screen(control);
+    check(!ply2_has_active_threat(control, first) && first.spent_friendly_count == 1,
+          "The disabled path still defers this unit to the next turn");
+    build(ctx, true);
+    expose_screen(ctx);
+    check(ply2_has_active_threat(ctx, first), "Spent units cannot disappear during the opposing turn");
+    check(first.friendly_count == 2 && first.spent_friendly_count == 0 &&
+          first.friendlies[1].attack_blocked && !first.friendlies[1].movement &&
+          first.enemies[0].strength == 100 && ctx.initial_state.friendly_count == 1,
+          "Keep the screen passive and the root unchanged");
+    simulate_ply2_opponent_turn(ctx, first, reply);
+    check(reply.friendlies[1].alive && reply.friendlies[1].strength < 100 &&
+          reply.enemies[0].strength < 100 && ply3_has_continuation_opportunity(ctx, reply),
+          "The spent unit can take damage and counter before its next turn");
+    ctx.initial_state.spent_friendlies[0].strength = 1;
+    expose_screen(ctx);
+    check(simulate_ply2_opponent_turn(ctx, first, reply) < 0 && !reply.friendlies[1].alive &&
+          !ply3_has_continuation_opportunity(ctx, reply) && simulate_ply3_friendly_continuation(ctx, reply) == 0,
+          "A killed screen must stay dead during the continuation");
+    auto& root = ctx.initial_state;
+    const auto tile = root.spent_friendlies[0].tile_idx;
+    // A passive defender may also be hit before the opposing turn. Put the
+    // enemy between the lead and screen for an area-effect attack.
+    const auto enemy = root.enemies[0].tile_idx;
+    const auto original = root;
+    std::swap(root.tiles[tile].occupant_side, root.tiles[enemy].occupant_side);
+    root.spent_friendlies[0].tile_idx = root.spent_friendlies[0].start_tile_idx = enemy;
+    root.enemies[0].tile_idx = root.enemies[0].start_tile_idx = tile;
+    root.friendlies[0].army_type = 13;
+    ctx.action_counts[0] = 2;
+    ctx.actions[0][1] = {OepActionKind::attack_only, root.friendlies[0].tile_idx, tile};
+    OepGenome area{};
+    area.action_idx[0] = 1;
+    const auto hit = simulate_ply1_genome(ctx, area, first);
+    check(hit.friendly_splash_pen > 0 && !first.friendlies[1].alive &&
+          first.tiles[enemy].occupant_side == 0 && first.spent_friendly_count == 0,
+          "Carry passive casualties into the reply without a second copy");
+    root = original;
+    root.tiles[tile].occupant_side = SimTile::bystander;
+    simulate_ply1_genome(ctx, hold, first);
+    check(first.friendly_count == 1 && first.tiles[tile].occupant_side == SimTile::bystander,
+          "Keep untracked occupancy intact");
+    root.tiles[tile].occupant_side = 3;
+    for (int i = 1; i < kMaxClusterFriendly; ++i) root.friendlies[i].alive = false;
+    root.friendly_count = kMaxClusterFriendly;
+    simulate_ply1_genome(ctx, hold, first);
+    check(first.friendly_count == kMaxClusterFriendly && first.tiles[tile].occupant_side == 3,
+          "Do not displace a selected slot when the cluster is full");
+}
+
 void test_moving_flank_support(const CombatDefinitions& defs) {
     using namespace oep_detail;
     auto tb = make_board(8, 5, true);
@@ -2339,6 +2422,9 @@ int main() {
     if (CandidateDecision::built) run("test_blitz_entry", [&] { test_blitz_entry(defs); });
     if (CandidateDecision::built) run("test_completed_horizon_retention", [&] { test_completed_horizon_retention(defs); });
     if (CandidateDecision::built) run("test_projected_support", [&] { test_projected_support(defs); });
+    if (CandidateDecision::built) run("test_spent_defender_survives_only_if_not_killed", [&] {
+        test_spent_defender_survives_only_if_not_killed(defs);
+    });
     if (CandidateDecision::built) run("test_moving_flank_support", [&] { test_moving_flank_support(defs); });
     run("test_opponent_turn_order", [&] { test_opponent_turn_order(defs); });
     run("test_peer_order_endpoint", [&] { test_peer_order_endpoint(defs); });
