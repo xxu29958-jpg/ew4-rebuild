@@ -7,7 +7,7 @@
 #include "rules/ai_coastal.hpp"
 #include "career_snapshot.hpp"
 #include "presentation/battle_motion.hpp"
-#include "presentation/battle_budget.hpp"
+#include "runtime/battle_budget.hpp"
 #include "content/scenario_map.hpp"
 #include "display_json.hpp"
 #include "persistence/save_store.hpp"
@@ -1488,7 +1488,7 @@ static jstring display_snapshot(JNIEnv *env, std::optional<std::uint64_t> previo
                 player_country = id;
                 player_group = candidate.relationship_group;
             }
-        const auto budget = presentation::battle_budget(s.position, s.turn.current_country, player_country);
+        const auto budget = runtime::battle_budget(s.position, s.turn.current_country, player_country);
         const auto& funds = budget.funds;
         const auto &viewport = game ? game_viewport : career_viewport;
         out << "{\"viewport\":";

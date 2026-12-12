@@ -1,7 +1,7 @@
 #include "persistence/game_save.hpp"
 #include "persistence/save_validation.hpp"
 #include "presentation/battle_motion.hpp"
-#include "presentation/battle_budget.hpp"
+#include "runtime/battle_budget.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/battle_outcome.hpp"
 #include "rules/battle_turn.hpp"
@@ -328,6 +328,7 @@ void test_physical_presentation_motion_invariants() {
 }
 
 void test_player_budget_during_other_turns() {
+    using runtime::battle_budget;
     const auto defs = make_defs();
     for (bool global : {false, true}) {
         auto s = make_hegemony_state(global);

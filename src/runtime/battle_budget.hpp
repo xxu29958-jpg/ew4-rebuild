@@ -3,7 +3,7 @@
 #include "rules/country_turn.hpp"
 #include <utility>
 
-namespace ew4::presentation {
+namespace ew4::runtime {
 struct BattleBudget {
     int owner;
     bool sector;
@@ -30,4 +30,4 @@ inline BattleBudget battle_budget(const rules::CombatSnapshot& board, int actor,
         return {actor, false, rules::sector_funds(board, actor, board.player_sector)};
     return {actor, false, current.resources};
 }
-} // namespace ew4::presentation
+} // namespace ew4::runtime
