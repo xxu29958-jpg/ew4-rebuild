@@ -1,0 +1,6 @@
+case	round	seat	name	ai	morale_pressure	tile	type	fire	durability	guest	money	industry	food	legal	vacated	vacated_national	recovery_target	used	hostile	allied	guest_type	guest_behavior	guest_hp	guest_mobility_now	vacated_unused	vacated_recovery	population	prosperity	commanded	hostile_land	hostile_sea	guest_unit	guest_sector	guest_target	guest_order_round	vacated_delegated	vacated_delegated_population_restored
+g0000-2-3939080997	1000	2	aus	0	0	5739	0	0	100	4	380	170	9999	0	0	0	-1	0	0	1	83	0	90	0	0	-1	50	0	0	4	0	209	8	2074	28	0	17
+g0000-2-3939080997	1000	20	jap	1	0	14460	0	0	71	11	380	170	9999	0	0	0	-1	0	0	0	345	0	75	0	0	-1	50	0	1	4	0	831	15	4930	988	0	17
+g0000-2-3939080997	1000	20	jap	1	0	14676	0	0	78	11	380	170	9999	0	0	0	-1	0	0	0	328	0	60	184	0	-1	50	0	1	2	2	867	15	4930	988	0	17
+g0000-2-3939080997	1000	22	sia	1	0	20909	0	0	100	30	380	170	9999	0	0	0	-1	0	0	0	329	0	90	0	0	-1	50	0	1	5	0	285	16	20043	9	0	17
+g0000-2-3939080997	1000	22	sia	1	0	22207	0	0	88	28	380	170	9999	0	16	16	-1	0	0	0	332	0	120	0	16	22207	98	2	1	0	0	154	16	20267	6	16	17
