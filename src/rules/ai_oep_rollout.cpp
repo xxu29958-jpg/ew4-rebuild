@@ -402,9 +402,10 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
         }
     }
 
-    // Order enemies: standoff artillery/navy first -> high-power melee/cavalry finishers -> city recapturers.
+    // Respect the public country rotation before ordering units within each turn.
     std::sort(enemy_order.begin(), enemy_order.begin() + active_enemies,
               [&](std::int8_t a, std::int8_t b) {
+                  if (ctx.enemy_turn[a] != ctx.enemy_turn[b]) return ctx.enemy_turn[a] < ctx.enemy_turn[b];
                   const auto& ua = s2.enemies[static_cast<std::size_t>(a)];
                   const auto& ub = s2.enemies[static_cast<std::size_t>(b)];
                   auto prio = [](const SimUnit& u) {

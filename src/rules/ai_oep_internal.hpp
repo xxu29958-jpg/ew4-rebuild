@@ -360,6 +360,7 @@ struct ClusterContext {
     WorldToLocalMap tile_map{};
     LocalClusterState initial_state{};
 
+    std::array<int, kMaxClusterEnemy> enemy_turn{};
     std::array<int, kMaxClusterFriendly> friendly_world_tiles{};
     std::array<int, kMaxClusterFriendly> friendly_territory_rank{};
     std::array<UnitAbstractionTier, kMaxClusterFriendly> friendly_tiers{};

@@ -559,6 +559,49 @@ void test_counterattack_skill_direction(const CombatDefinitions& defs) {
     }
 }
 
+void test_opponent_turn_order(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    constexpr int observer = 1, city = 17, anchor = 20, cavalry = 16, infantry = 9;
+    const auto occupant = [&](int mounted_seat, int foot_seat, bool visible_foot, bool enabled) {
+        const CandidateDecision active(observer, enabled);
+        auto tb = make_board(7, 5, true);
+        auto& b = tb.pos;
+        for (int seat : {2, 3}) {
+            b.countries[seat].relationship_group = seat + 1;
+            b.diplomacy[{observer, seat}].status = DiplomaticStatus::war;
+            b.diplomacy[{0, seat}].status = DiplomaticStatus::military_access;
+        }
+        b.tiles[city].construction = ConstructionSnapshot{0, 4, -1, false, 0, 0, 100, 100};
+        b.tiles[anchor].unit = make_unit(b, defs, 0, 100);
+        // Both attackers are hosted on seat 0 territory. Only their actual
+        // commanding countries determine when they can enter the city.
+        b.tiles[cavalry].unit = make_unit(b, defs, 2, 100);
+        b.tiles[infantry].unit = make_unit(b, defs, 0, 80);
+        if (mounted_seat) set_guest_country(b, cavalry, mounted_seat);
+        if (foot_seat) set_guest_country(b, infantry, foot_seat);
+        std::vector<std::uint8_t> vis(b.tiles.size(), 1);
+        if (!visible_foot) vis[infantry] = 0;
+        const auto scan = scan_board_tactically(b, defs, observer, tb.bounds, vis, nullptr);
+        const auto tiers = classify_unit_tiers_with_scan(b, defs, observer, tb.bounds, nullptr, vis, scan);
+        ClusterContext ctx{};
+        check(build_cluster_context(b, defs, observer, tb.bounds, nullptr, vis, scan, tiers, anchor, true, {}, ctx) &&
+              ctx.initial_state.enemy_count == (visible_foot ? 2 : 1), "Unexpected visible opponents");
+        LocalClusterState reply{};
+        simulate_ply2_opponent_turn(ctx, ctx.initial_state, reply);
+        const auto& dest = reply.tiles[ctx.tile_map.find(city)];
+        check(dest.occupant_side == 2 && dest.occupant_slot >= 0, "No occupation in opponent rollout");
+        return ctx.initial_state.tiles[ctx.initial_state.enemies[dest.occupant_slot].tile_idx].world_tile;
+    };
+    check(occupant(0, 2, true, false) == cavalry, "Disabled control changed");
+    check(occupant(2, 2, true, true) == cavalry, "Lost tactical ordering within one country");
+    check(occupant(0, 2, false, true) == cavalry, "Unseen guest preempted a visible unit");
+    if (CandidateDecision::built) {
+        check(occupant(0, 2, true, true) == infantry, "Seat 0 acted before seat 2 after seat 1");
+        check(occupant(3, 2, true, true) == infantry, "Seat 3 acted before seat 2");
+        check(occupant(2, 3, true, true) == cavalry, "Reversing enemy commands did not reverse the reply");
+    }
+}
+
 void test_blitz_entry(const CombatDefinitions& defs) {
     using namespace oep_detail;
     // Same attack and board from both perspectives. The defeated holder
@@ -1910,6 +1953,7 @@ int main() {
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });
     if (CandidateDecision::built) run("test_blitz_entry", [&] { test_blitz_entry(defs); });
+    run("test_opponent_turn_order", [&] { test_opponent_turn_order(defs); });
     run("test_omitted_visible_foe", [&] { test_omitted_visible_foe(defs); });
     run("1. test_three_unit_combined_arms_city_capture", [&] { test_three_unit_combined_arms_city_capture(defs); });
     run("2. test_pincer_envelopment_before_assault", [&] { test_pincer_envelopment_before_assault(defs); });

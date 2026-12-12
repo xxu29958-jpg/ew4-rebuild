@@ -553,8 +553,14 @@ bool build_cluster_context(const CombatSnapshot& position,
         const auto& cell = position.tiles[static_cast<std::size_t>(ew)];
         if (!cell.unit || !cell.force_country()) continue;
         const int slot = st.enemy_count++;
+        // The battle cursor advances through contiguous country ordinals.
+        // Skipped seats do not change the order of the remaining actors.
+        const int mover = *cell.force_country();
+        const int offset = mover - country;
+        ctx.enemy_turn[slot] = ctx.theater_rollout
+            ? (offset > 0 ? offset : offset + static_cast<int>(position.countries.size())) : 0;
         st.enemies[static_cast<std::size_t>(slot)] =
-            make_sim_unit(position, definitions, ew, li, *cell.unit, *cell.force_country(), false, false);
+            make_sim_unit(position, definitions, ew, li, *cell.unit, mover, false, false);
         st.tiles[static_cast<std::size_t>(li)].occupant_side = 2;
         st.tiles[static_cast<std::size_t>(li)].occupant_slot = static_cast<std::int8_t>(slot);
     }
