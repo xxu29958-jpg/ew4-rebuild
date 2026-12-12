@@ -22,6 +22,6 @@ AiStrategyContext ai_strategy_context(const CombatDefinitions& definitions,
 std::optional<AiPlan> plan_ai_unit(const CombatSnapshot& position,
     const CombatDefinitions& definitions, int country, AiSearchBounds bounds, PlatformRandom& random,
     bool world_conquest = false, std::span<const std::uint8_t> visible = {},
-    const TheaterBeliefState* belief = nullptr);
+    const TheaterBeliefState* belief = nullptr, int directive_target = -1);
 
 } // namespace ew4::rules

@@ -685,6 +685,60 @@ void test_reconnaissance_fog_of_war_and_uncertainty(const CombatDefinitions& def
            "Reobserving an empty tile must invalidate its old sighting");
 }
 
+void test_naval_order_filter(const CombatDefinitions& defs) {
+    if (!CandidateDecision::built) return;
+    const CandidateDecision enabled(0, true);
+    auto state = make_multi_theater_state();
+    auto& board = state.position;
+    for (int t = 33; t <= 39; ++t) board.tiles[t].terrain_id = 1;
+    for (int port : {33, 39}) {
+        place_city(state, 1, port, 1);
+        board.tiles[port].construction->type = 3;
+    }
+    place_unit(state, 0, 36, 2, 200, 1);
+    board.tiles[36].unit->movement = 1;
+    std::vector<std::uint8_t> visible(board.tiles.size(), 1);
+    auto options = [&](int target) {
+        PlatformRandom rng(43);
+        const auto before = rng.state();
+        const auto routes = query_ai_strategic_candidates(
+            board, defs, 0, 36, state.bounds, {-1, 0, 0, true, target}, rng, visible);
+        expect(rng.state() == before, "naval order consumed randomness");
+        return routes;
+    };
+    // Whichever equal route wins the original tie, defend the opposite side.
+    const auto direct = options(-1);
+    expect(direct.size() == 1 && (direct.front().first == 35 || direct.front().first == 37),
+           "two nearby ports require a single legal first step");
+    const int other = direct.front().first == 35 ? 37 : 35;
+    const auto within_order = options(other);
+    expect(within_order.size() == 1 && within_order.front().first == other &&
+               within_order.front().score == direct.front().score, "guarded route suppressed a compatible tie");
+    expect(options(direct.front().first) == direct, "compatible winner changed");
+    expect(options(36).empty(), "both routes leave the order");
+    board.tiles[31].terrain_id = 1;
+    visible[31] = 0;
+    place_unit(state, 1, 31, 2, 200, 1);
+    expect(options(other) == within_order, "unseen ship altered fleet deployment");
+    {
+        const CandidateDecision disabled(0, false);
+        expect(options(other) == direct, "changed the historical fleet selector");
+    }
+    CombatSnapshot line;
+    line.grid = {25, 1, false};
+    line.tiles.resize(25);
+    line.city_industry = true;
+    expect(march_leaves_directive(line, 0, 22, 23, 0, true) &&
+               !march_leaves_directive(line, 0, 23, 24, 0, true),
+           "changed the 22-tile order boundary");
+    expect(!march_leaves_directive(board, 0, 36, 33, 39, true),
+           "capturing a hostile port must remain possible");
+    board.tiles[33].construction.reset();
+    expect(march_leaves_directive(board, 0, 36, 33, 39, true) &&
+               !march_leaves_directive(board, 0, 36, 33, 39, false),
+           "open water must use the current handoff policy");
+}
+
 void test_v33_tertiary_initiative_and_coastal_expedition_binding(const CombatDefinitions& base_defs) {
     auto defs = base_defs;
     // Index 2: warship (ArmyCategory::navy)
@@ -693,6 +747,7 @@ void test_v33_tertiary_initiative_and_coastal_expedition_binding(const CombatDef
     defs.terrain_penalties[1] = {0, 0, 0};
     defs.terrain_movement[1] = 2;
 
+    test_naval_order_filter(defs);
     // A nearby regiment with transport can approach a coastal objective on
     // foot. The same hex distance across a strait still needs a crossing.
     if (CandidateDecision::built) {

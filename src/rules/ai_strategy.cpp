@@ -1,5 +1,6 @@
 #include "rules/ai_strategy.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_joint_tree.hpp"
 
@@ -10,6 +11,16 @@
 #include <stdexcept>
 
 namespace ew4::rules {
+bool march_leaves_directive(const CombatSnapshot& board, int country, int source, int destination,
+                            int target, bool coord_handoff) {
+    if (!board.city_industry || target < 0 || source == destination) return false;
+    const auto& dst = board.tiles.at(destination);
+    const bool capture = dst.country && countries_hostile(board, country, *dst.country) &&
+                         (!coord_handoff || dst.construction.has_value() || dst.objective == 1);
+    const int before = board.grid.distance(source, target);
+    return !capture && before <= 22 && board.grid.distance(destination, target) > before;
+}
+
 namespace {
 std::vector<int> nearby_tiles(const CombatSnapshot& position, int source,
                              AiSearchBounds bounds, int radius, bool sea_only,
@@ -82,7 +93,7 @@ bool can_stage_march(const CombatSnapshot& board, std::optional<int> owner, int 
 std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const CombatDefinitions& defs,
                                           int country, int source, AiSearchBounds bounds,
                                           std::span<const std::uint8_t> visible,
-                                          const TheaterBeliefState* belief) {
+                                          const TheaterBeliefState* belief, int directive_target) {
     const auto& origin = board.tiles[source];
     const auto& unit = *origin.unit;
     const auto& ship = defs.armies.at(unit.definition_index);
@@ -256,6 +267,7 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
     }
     int best_step = -1;
     int best_station_utility = std::numeric_limits<int>::min();
+    const bool respect_order = CandidateDecision::active(country) && directive_target >= 0;
     for (int destination : voyage.destinations) {
         if (station_val[destination] <= 0 || board.tiles[destination].fire > 0) continue;
         const int utility = station_val[destination] - 2 * std::min(80, grid.distance(source, destination));
@@ -264,6 +276,11 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
         for (auto step = path.rbegin(); step != path.rend(); ++step) {
             if (board.tiles[*step].fire > 0 || (unit.behavior == 2 && grid.distance(source,*step) != 1)) continue;
             if (std::find(turn.destinations.begin(),turn.destinations.end(),*step) != turn.destinations.end()) {
+                // Keep one endpoint per voyage. A blocked endpoint must not
+                // set the score threshold for other stations.
+                if (respect_order && march_leaves_directive(board, country, source, *step, directive_target,
+                                                           defs.ai_ablation.operator_trial.coord_handoff(country)))
+                    break;
                 best_station_utility = utility;
                 best_step = *step;
                 break;
@@ -293,7 +310,8 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
         local_vis = compute_theater_visibility(position, definitions, active_country);
         vis = local_vis;
     }
-    if (context.world_conquest && navy) return naval_deployment(position, definitions, active_country, source, bounds, vis, belief);
+    if (context.world_conquest && navy)
+        return naval_deployment(position, definitions, active_country, source, bounds, vis, belief, context.directive_target);
     const int strength = ai_effective_strength(origin,definitions);
     const int threat = ai_nearby_threat(position,definitions,source,bounds,vis);
     // The original shares this query buffer across threat, sea and transport

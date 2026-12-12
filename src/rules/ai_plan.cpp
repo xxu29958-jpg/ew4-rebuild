@@ -586,14 +586,8 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         return CandidateDecision::active(country) && is_transport_march(p);
     };
     const auto blocks_directive_desertion = [&](const AiPlan& p, const FrontOrder* ord) -> bool {
-        if (!position.city_industry || !ord || ord->target < 0 ||
-            (p.kind != AiPlanKind::move_or_wait && !transport_march(p)) || p.source == p.intermediate) return false;
-        const auto& dst_tile = position.tiles.at(p.intermediate);
-        const bool hostile_cap = dst_tile.country && countries_hostile(position, country, *dst_tile.country) &&
-            (!coord_handoff || dst_tile.construction.has_value() || dst_tile.objective == 1);
-        const int d_before = position.grid.distance(p.source, ord->target);
-        const int d_after = position.grid.distance(p.intermediate, ord->target);
-        return !hostile_cap && d_before <= 22 && d_after > d_before;
+        return ord && (p.kind == AiPlanKind::move_or_wait || transport_march(p)) &&
+               march_leaves_directive(position, country, p.source, p.intermediate, ord->target, coord_handoff);
     };
 
     if (position.player_sector >= 0 && !nation.ai_controlled) {
@@ -681,7 +675,8 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                     return plan;
                 }
                 if (obs) obs->planner_owner = "strategic_unit";
-                auto plan = plan_ai_unit(position, definitions, country, bounds, plan_random, true, vis, get_belief());
+                auto plan = plan_ai_unit(position, definitions, country, bounds, plan_random, true, vis, get_belief(),
+                                         del_order ? del_order->target : -1);
                 if (!plan || (plan->kind == AiPlanKind::move_card && !transport_march(*plan)))
                     return AiPlan{-1, unit->source, unit->source, -1, AiPlanKind::move_or_wait};
                 if (blocks_directive_desertion(*plan, del_order)) {
@@ -849,7 +844,8 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
             return plan;
         }
         if (obs) obs->planner_owner = "strategic_unit";
-        auto plan = plan_ai_unit(position, definitions, country, bounds, plan_random, true, vis, get_belief());
+        auto plan = plan_ai_unit(position, definitions, country, bounds, plan_random, true, vis, get_belief(),
+                                 coord_handoff && advisor_order ? advisor_order->target : -1);
         // Local advice recommends one action. A purchase still belongs to the player.
         if (plan && transport_march(*plan))
             plan = AiPlan{-1, plan->source, plan->intermediate, -1, AiPlanKind::move_or_wait};
@@ -991,6 +987,7 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         local->reserve_unit = 0;
         return &*local;
     };
+    int strategic_target = -1;
     if (enhanced) {
         const auto unit = first_ai_unit(position, country);
         if (!unit) {
@@ -1003,6 +1000,7 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
                                                            *position.tiles.at(unit->source).unit, obs ? &consumed : nullptr)
                                    : std::nullopt;
         const auto* active_order = tactical_order(unit->source, dir_order);
+        if (active_order) strategic_target = active_order->target;
         if (obs) obs->receive(consumed ? "joint_tree" : (active_order ? "national_front" : "none"),
                               active_order, unit->source, consumed != nullptr);
         if (active_order && active_order->expedition_transport != 0 && definitions.cards.contains(46)) {
@@ -1030,7 +1028,8 @@ static std::optional<AiPlan> choose_ai_action(const CombatSnapshot& position, co
         }
     }
     if (obs) obs->planner_owner = "strategic_unit";
-    auto strategic = plan_ai_unit(position, definitions, country, bounds, plan_random, world_command, vis, get_belief());
+    auto strategic = plan_ai_unit(position, definitions, country, bounds, plan_random, world_command, vis, get_belief(),
+                                  strategic_target);
     if (enhanced && strategic && strategic->kind == AiPlanKind::move_card &&
         strategic->source == strategic->intermediate &&
         !can_play_card(position, definitions, country, strategic->card, strategic->destination))
