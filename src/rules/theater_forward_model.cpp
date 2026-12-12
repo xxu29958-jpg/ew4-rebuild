@@ -468,6 +468,11 @@ CounteractionOutcome simulate_best_friendly_counteraction(
     // Counter 1: Commit available uncommitted operational reserves from another safe AI sector
     // (never double-counting units already fighting in `sec_id`; always debits donor `own_strength`).
     {
+        const bool balance = bayes && (defs.ai_ablation.operator_trial.reinforcement(country) & 32);
+        const auto arrival = [](int amount, int eta) {
+            const int factor = std::max(45, 78 - 12 * (eta - 1));
+            return static_cast<int>(static_cast<std::int64_t>(amount) * factor / 100);
+        };
         int available_pool = 0;
         int donor_sector = -1;
         std::uint64_t donor_unit_id = 0;
@@ -481,6 +486,17 @@ CounteractionOutcome simulate_best_friendly_counteraction(
             const std::int64_t excess = static_cast<std::int64_t>(cand_sec.own_strength) - cand_sec.enemy_strength;
             if (cand_sec.enemy_strength > 0 && excess < cand_sec.uncommitted_reserve_strength / 2) continue;
 
+            // Price the march only after the source can pay. A depleted best
+            // unit must not mask another reachable donor or provide free cover.
+            const auto available = [&](std::uint64_t id, int tile, int strength, int eta) {
+                if (!balance) return strength;
+                const int index = reserve_source_front(board, reaction.world, cand_sec, id, tile);
+                if (index < 0) return 0;
+                const auto& line = cand_sec.sim_subfronts[static_cast<std::size_t>(index)];
+                const int debit = std::min({strength, cand_sec.own_strength, cand_sec.uncommitted_reserve_strength,
+                                            line.state.own_strength, line.initial_own_strength});
+                return debit > 0 && arrival(debit, eta) > 0 ? debit : 0;
+            };
             std::uint64_t picked_id = 0;
             int picked_tile = -1;
             int picked_strength = 0;
@@ -492,7 +508,8 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                     picked_id = cand_sec.best_uncommitted_unit_id != 0 ? cand_sec.best_uncommitted_unit_id
                                                                        : cand_sec.lead_own_unit_id;
                     picked_tile = cand_sec.best_uncommitted_tile;
-                    picked_strength = board.tiles[cand_sec.best_uncommitted_tile].unit->strength;
+                    picked_strength = available(picked_id, picked_tile, board.tiles[picked_tile].unit->strength, eta);
+                    if (balance && !picked_strength) picked_tile = -1;
                     picked_cat = defs.armies.at(board.tiles[cand_sec.best_uncommitted_tile].unit->definition_index).category;
                     picked_eta = eta;
                 }
@@ -502,11 +519,14 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                     if (res.tile < 0 || res.tile == cand_sec.best_uncommitted_tile || !board.tiles[res.tile].unit) continue;
                     if (board.grid.distance(res.tile, default_to) > res.movement * config.reserve_reach_turns + 1) continue;
                     const int eta = reach_cache.route(res.tile, default_to).turns;
-                    if (eta < 99 && (picked_tile < 0 || res.strength > picked_strength ||
-                                     (res.strength == picked_strength && eta < picked_eta))) {
+                    if (eta >= 99) continue;
+                    const int strength = available(res.id, res.tile, res.strength, eta);
+                    if (balance && !strength) continue;
+                    if (picked_tile < 0 || strength > picked_strength ||
+                        (strength == picked_strength && eta < picked_eta)) {
                         picked_id = res.id;
                         picked_tile = res.tile;
-                        picked_strength = res.strength;
+                        picked_strength = strength;
                         picked_cat = res.category;
                         picked_eta = eta;
                     }
@@ -533,7 +553,8 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                 src->own_strength = std::max(0, src->own_strength - available_pool);
                 src->uncommitted_reserve_strength = std::max(0, src->uncommitted_reserve_strength - available_pool);
                 if (bayes) {
-                    const int dsf = resolve_subfront_for_tile(board, w, *src, donor_from_tile);
+                    const int dsf = balance ? reserve_source_front(board, w, *src, donor_unit_id, donor_from_tile)
+                                            : resolve_subfront_for_tile(board, w, *src, donor_from_tile);
                     auto& src_ssf = src->sim_subfronts[static_cast<std::size_t>(dsf)];
                     src_ssf.state.own_strength = std::max(0, src_ssf.state.own_strength - available_pool);
                     src_ssf.initial_own_strength = std::max(0, src_ssf.initial_own_strength - available_pool);
@@ -544,8 +565,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
             const int dst_tile = sec->key_city_tile >= 0 ? sec->key_city_tile : sec->target_tile;
             const int eta = donor_eta < 99 ? donor_eta : reach_cache.route(donor_from_tile, dst_tile).turns;
             if (auto* tgt = w.find(sec_id)) {
-                const int eta_factor = std::max(45, 78 - 12 * (eta - 1));
-                const int add_str = static_cast<int>((static_cast<std::int64_t>(available_pool) * eta_factor) / 100LL);
+                const int add_str = arrival(available_pool, eta);
                 if (bayes) {
                     auto& pri = tgt->sim_subfronts[static_cast<std::size_t>(sec_pri_idx)];
                     pri.state.own_strength = sat_add_int(pri.state.own_strength, add_str);

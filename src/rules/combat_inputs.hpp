@@ -151,7 +151,8 @@ struct OperatorTrial {
     bool fresh_objective(int country) const noexcept { return country == seat && reset_changed_objective; }
     bool field_payer(int country) const noexcept { return country == seat && fieldworks_check_payer; }
     // Reaction C bits: 1 arriving donor, 2 primary objective, 4 balance transfers,
-    // 8 skip a structurally empty counter-push before charging a node.
+    // 8 skip an empty counter-push, 16 debit assigned reserves from their
+    // original subfront, 32 bound friendly counter-reinforcements by that line.
     int reinforcement_mode = 0;
     int reinforcement(int country) const noexcept { return country == seat ? reinforcement_mode : 0; }
     bool legal_slots(int country) const noexcept { return country == seat && recover_rejected_slots; }

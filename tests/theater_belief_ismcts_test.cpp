@@ -905,6 +905,118 @@ void test_reinforcement_source_and_subfront(const CombatDefinitions& defs) {
     expect(simulate(2) == std::pair{std::uint64_t{0}, 0}, "Primary objective must match the requested destination");
 }
 
+void test_friendly_reserve_accounting(const CombatDefinitions& defs) {
+    using namespace theater_search;
+    auto game = make_grid_state(24, 6, {24, 44});
+    auto& board = game.position;
+    place_city(game, 0, 24, 0, 3, 0, 0);
+    place_city(game, 0, 44, 0, 3, 0, 0);
+    const auto left = place_unit(game, 0, 28, 0, 300, 0);
+    const auto mover = place_unit(game, 0, 35, 0, 100, 0);
+    const auto right = place_unit(game, 0, 44, 0, 40, 0);
+    const auto visible = compute_theater_visibility(board, defs, 0);
+    const auto parts = partition_sector_scsa_subfronts(
+        board, defs, game.battle, 0, visible, compute_dry_land_components(board), {0},
+        {{28, 0, left, 300, 300}, {35, 0, mover, 100, 160}, {44, 0, right, 40, 160}},
+        {{24, 0, 20}, {44, 0, 100}}, {}, {{45, 100, 100}}, {});
+    std::vector<SectorData> sectors(2);
+    auto& source = sectors[0];
+    source.summary.sector = 0;
+    source.summary.subfront_count = parts.subfront_count;
+    source.summary.subfronts = parts.subfronts;
+    source.subfront_own_unit_ids = parts.own_unit_ids;
+    source.summary.own_strength = source.land_own_strength = 440;
+    sectors[1].summary.sector = 1;
+    const ReserveUnit unit{35, mover, 0, ArmyCategory::infantry, 100, 8};
+    expect(parts.subfront_count == 2 && parts.subfronts[0].own_strength == 400 &&
+               parts.subfronts[1].own_strength == 40 &&
+               board.grid.distance(35, parts.subfronts[1].anchor_tile) <
+                   board.grid.distance(35, parts.subfronts[0].anchor_tile),
+           "The final anchor differs from the original cluster for the 100-strength reserve");
+    const auto send = [&](int mode, int seat = 0, int destination = 1) {
+        auto trial = defs;
+        trial.ai_ablation.operator_trial.seat = seat;
+        trial.ai_ablation.operator_trial.reinforcement_mode = mode;
+        auto initial = build_initial_world(board, trial, 0, sectors);
+        ReachabilityCache routes(board, trial, visible, 4);
+        JointCandidate plan;
+        auto& order = plan.directives.emplace_back();
+        order.sector = destination;
+        order.target = 36;
+        order.mission = FrontMission::defend;
+        order.assigned_reserves.push_back(mover);
+        std::vector<std::string> notes;
+        auto result = simulate_friendly_action_on_world(board, trial, 1, 0, visible, initial,
+                                                        {unit}, {{mover, unit}}, routes, {}, plan, notes);
+        const auto& lines = result.first.sectors[0].sim_subfronts;
+        return std::array{lines[0].initial_own_strength, lines[1].initial_own_strength,
+                          result.first.sectors[1].sim_subfronts[0].initial_own_strength};
+    };
+    const auto counter = [&](int mode, int remaining, int seat = 0, int power = 100, bool backup = false) {
+        auto trial = defs;
+        trial.ai_ablation.operator_trial.seat = seat;
+        trial.ai_ablation.operator_trial.reinforcement_mode = mode;
+        SimulatedReaction reaction;
+        reaction.response.target_sector = 1;
+        reaction.world = build_initial_world(board, trial, 0, sectors);
+        auto& donor = reaction.world.sectors[0];
+        auto& front = donor.sim_subfronts[0];
+        front.state.own_strength = remaining;
+        front.initial_own_strength = 100;
+        donor.own_strength = remaining + 40;
+        donor.uncommitted_reserve_strength = power;
+        donor.best_uncommitted_tile = 35;
+        donor.best_uncommitted_unit_id = mover;
+        if (backup)
+            donor.uncommitted_reserves.push_back(SectorActor{right, 44, 40, 8});
+        reaction.world.sectors[1].target_tile = 36;
+        ReachabilityCache routes(board, trial, visible, 4);
+        std::vector<CounteractionOutcome> options;
+        int spent = 0;
+        simulate_best_friendly_counteraction(board, trial, 0, routes, reaction, board.countries.at(0), {}, spent,
+                                             &options);
+        for (const auto& option : options) {
+            if (option.kind != "counter_reinforce") continue;
+            const auto& from = option.world.sectors[0];
+            const auto& dest = option.world.sectors[1].sim_subfronts[0];
+            return std::array{donor.own_strength - from.own_strength, dest.state.own_strength,
+                              front.initial_own_strength - from.sim_subfronts[0].initial_own_strength +
+                                  donor.sim_subfronts[1].initial_own_strength -
+                                  from.sim_subfronts[1].initial_own_strength,
+                              dest.initial_own_strength};
+        }
+        return std::array<int, 4>{};
+    };
+    const auto old = send(0);
+    expect(old == send(16, 1) && old == send(32), "Only the selected seat and ply may change");
+    expect(send(16) == std::array{300, 40, 100}, "Debit the line that actually contributed this reserve");
+    source.summary.primary_subfront = 1;
+    expect(send(16, 0, 0) == std::array{300, 140, 0}, "Intra-sector transfers use the same source ledger");
+    source.summary.primary_subfront = 0;
+    expect(counter(32, 100) == std::array{100, 78, 100, 78}, "Keep the original one-turn arrival discount");
+    expect(counter(32, 20) == std::array{20, 15, 20, 15}, "Only the surviving strength of that line can depart");
+    expect(counter(32, 20, 1) == counter(0, 20) && counter(16, 20) == counter(0, 20),
+           "Countermarch accounting is independent of the opening allocation");
+    // Even when the anchor is correct, losses can deplete the original formation.
+    source.summary.subfronts[0].anchor_tile = 35;
+    expect(counter(32, 20) == std::array{20, 15, 20, 15} && counter(32, 20, 0, 10) == std::array{10, 7, 10, 7},
+           "Neither a different front nor the uncommitted pool can be overdrawn");
+    expect(counter(32, 0) == std::array<int, 4>{} && counter(32, 1) == std::array<int, 4>{},
+           "A zero arrival cannot improve flank cover");
+    const auto fallback = counter(32, 0, 0, 40, true);
+    expect(fallback[0] == 40 && fallback[1] > 0 && fallback[2] == 40 && fallback[3] == fallback[1],
+           "An exhausted first donor must leave the reachable reserve eligible");
+    source.subfront_own_unit_ids[0] = {{left, 300}};
+    expect(counter(32, 20) == std::array<int, 4>{} && send(16) == std::array{400, 40, 0},
+           "Forces outside the represented fronts cannot be charged against an arbitrary line");
+    source.subfront_own_unit_ids = {};
+    source.summary.own_units = 1;
+    source.summary.subfronts[0].own_strength = 0;
+    source.summary.subfronts[1].own_strength = 0;
+    expect(send(16) == std::array{0, 0, 0},
+           "An empty partition cannot supply a transfer from outside its two represented landmasses");
+}
+
 void test_reinforcement_debit_and_counter_budget(const CombatDefinitions& defs) {
     using namespace theater_search;
     auto game = make_grid_state(24, 6, {26, 44});
@@ -2628,8 +2740,9 @@ int main(int argc, char** argv) {
         run("test_v26_v31_save_roundtrip_and_doctrine_overrides", test_v26_v31_save_roundtrip_and_doctrine_overrides);
         run("test_reinforcement_source_and_subfront", test_reinforcement_source_and_subfront);
         run("test_reinforcement_debit_and_counter_budget", test_reinforcement_debit_and_counter_budget);
+        run("test_friendly_reserve_accounting", test_friendly_reserve_accounting);
         run("test_wave6_hardening_invariants", test_wave6_hardening_invariants);
-        std::cout << "All 13 theater belief, SO-ISMCTS, active recon, symmetry, v26 & wave6 tests passed.\n";
+        std::cout << "All theater belief, SO-ISMCTS, active recon, symmetry, v26 & wave6 tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

@@ -30,6 +30,8 @@ struct AbstractSectorState {
     int coalition_reserve_strength = 0;
     const SectorCommanderInfluence *commander =
         nullptr; // Borrowed from the immutable sector input throughout this search.
+    // Same lifetime as commander. SCSA assigns units before choosing its final anchors.
+    const decltype(SectorData::subfront_own_unit_ids)* own_fronts = nullptr;
     int lead_enemy_strength = 0;
     int sector = -1;
     int own_strength = 0;

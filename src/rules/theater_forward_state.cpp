@@ -425,6 +425,11 @@ AbstractTheaterWorld build_initial_world(const CombatSnapshot& board, const Comb
         AbstractSectorState st;
         st.sector = s.summary.sector;
         st.commander = &s.commander;
+        // Both lists can legitimately be empty when the two represented
+        // landmasses contain sites but all formations are elsewhere.
+        if (world.use_bayesian_eval && (defs.ai_ablation.operator_trial.reinforcement(country) & 48)) {
+            st.own_fronts = &s.subfront_own_unit_ids;
+        }
         st.coalition = s.coalition;
         st.own_strength = s.summary.own_strength;
         st.land_own_strength = s.land_own_strength;
@@ -530,9 +535,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
     }
     std::set<std::uint64_t> committed;
 
-    auto nearest_subfront_idx = [&](const AbstractSectorState& sec_st, int tile) -> int {
-        return resolve_subfront_for_tile(board, world, sec_st, tile);
-    };
+    const bool track_source = world.use_bayesian_eval && (defs.ai_ablation.operator_trial.reinforcement(country) & 16);
 
     // 1. Apply explicit cross-theater and intratheater reserve movements with ETA attenuation and home debit.
     //    Under SCSA, directives and incoming reserves route strictly to `primary_subfront` (no teleportation!).
@@ -573,6 +576,14 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
             const auto found = by_id.find(rid);
             if (found == by_id.end()) continue;
             const auto& res = found->second;
+            auto* home = world.find(res.home_sector);
+            int source_front = -1;
+            if (home) {
+                source_front = track_source ? reserve_source_front(board, world, *home, rid, res.tile)
+                                            : resolve_subfront_for_tile(board, world, *home, res.tile);
+            }
+            // Keep the directive, but do not project an unrepresented force as a transfer.
+            if (track_source && source_front < 0) continue;
             const bool res_can_land =
                 res.category != ArmyCategory::navy ||
                 (board.tiles[res.tile].unit && board.tiles[res.tile].unit->transported);
@@ -598,20 +609,18 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                 if (res_can_land) dst->land_own_strength = sat_add_int(dst->land_own_strength, effective_add);
                 pri_ssf.state.own_strength = sat_add_int(pri_ssf.state.own_strength, effective_add);
                 adjust_arms_for_reserve(pri_ssf.state.own_arms, res.category, effective_add);
-                if (auto* home = world.find(res.home_sector)) {
+                if (home) {
                     home->own_strength = std::max(0, home->own_strength - res.strength);
                     if (res_can_land) home->land_own_strength = std::max(0, home->land_own_strength - res.strength);
                     home->home_thinned_amount = sat_add_int(home->home_thinned_amount, res.strength);
-                    const int hsf = nearest_subfront_idx(*home, res.tile);
-                    auto& home_ssf = home->sim_subfronts[static_cast<std::size_t>(hsf)];
+                    auto& home_ssf = home->sim_subfronts[static_cast<std::size_t>(source_front)];
                     home_ssf.state.own_strength = std::max(0, home_ssf.state.own_strength - res.strength);
                     adjust_arms_for_reserve(home_ssf.state.own_arms, res.category, -res.strength);
                 }
             } else {
-                const int src_sf = nearest_subfront_idx(*dst, res.tile);
-                if (dst->subfront_count == 2 && src_sf != pri_idx) {
+                if (dst->subfront_count == 2 && source_front != pri_idx) {
                     // Moving organic unit from distant secondary sub-front to primary sub-front requires ETA march & debits secondary!
-                    auto& sec_ssf = dst->sim_subfronts[static_cast<std::size_t>(src_sf)];
+                    auto& sec_ssf = dst->sim_subfronts[static_cast<std::size_t>(source_front)];
                     sec_ssf.state.own_strength = std::max(0, sec_ssf.state.own_strength - res.strength);
                     adjust_arms_for_reserve(sec_ssf.state.own_arms, res.category, -res.strength);
                     pri_ssf.state.own_strength = sat_add_int(pri_ssf.state.own_strength, effective_add);

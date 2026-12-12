@@ -1,0 +1,13 @@
+arm	variant	rd	actions	not_applied	moves	attacks	waiting
+-1	split	12	338	0	19	3	24
+-1	split	13	417	0	21	6	23
+-1	split	14	79	0	21	5	27
+-1	turn27	12	338	0	19	3	24
+-1	turn27	13	417	0	21	6	23
+-1	turn27	14	79	0	21	5	27
+2	split	12	343	0	22	4	24
+2	split	13	420	0	22	3	28
+2	split	14	87	0	18	3	27
+2	turn27	12	344	0	19	3	24
+2	turn27	13	406	0	24	5	24
+2	turn27	14	85	0	21	9	22
