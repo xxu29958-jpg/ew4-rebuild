@@ -1,0 +1,11 @@
+arm	round49_record	cities	units	strength	gold	industry	food	kills	city_gains	city_losses
+natural	first	22	44	3719	3842	311	733	130	0	0
+natural	last	23	45	3832	3432	219	983	134	1	0
+waitFirst	first	22	45	3741	3824	296	725	130	0	0
+waitFirst	last	25	46	3872	3564	179	975	133	3	0
+attackFirst	first	23	45	3891	3699	310	772	131	1	0
+attackFirst	last	23	46	3816	3424	244	1022	135	0	0
+waitSecond	first	22	44	3656	3800	311	733	129	0	0
+waitSecond	last	23	43	3607	3400	249	983	132	1	0
+kept	first	23	44	3712	3694	292	733	133	1	0
+kept	last	23	45	3826	3164	187	983	137	0	0
