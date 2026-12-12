@@ -569,7 +569,7 @@ JointDecisionTrace PreparedDecision::generate() {
                                                   &defs, country);
             if (actors.empty()) continue;
             // A new objective cannot inherit the template's progress clock.
-            if (defs.ai_ablation.operator_trial.fresh_objective(country) &&
+            if ((CandidateDecision::active(country) || defs.ai_ablation.operator_trial.fresh_objective(country)) &&
                 (selected->mission != FrontMission::advance || selected->target != tile)) {
                 selected->committed_round = battle.round;
                 selected->reviewed_round = battle.round;

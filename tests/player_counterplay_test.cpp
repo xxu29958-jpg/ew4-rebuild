@@ -449,6 +449,16 @@ void test_dedup_preserves_distinct_priority_and_budget_floors(const CombatDefini
         updated = true;
     }
     expect(updated && new_offer.directives == expected, "Only the changed objective must start at the current review");
+    if constexpr (CandidateDecision::built) {
+        const CandidateDecision decision(0, true);
+        const auto current = evaluate_theater_joint_tree(changed.position, defs, changed.battle, 0);
+        expect(find_plan(current, "observed_objective_54").directives == expected,
+               "An enabled decision cannot inherit the commitment age of another target");
+        const auto same = evaluate_theater_joint_tree(aged_game.position, defs, aged_game.battle, 0);
+        expect(find_plan(same, "maintain_prior_commitments").directives == keep_prior->directives &&
+               find_plan(same, "observed_objective_54").directives == fresh_obj->directives,
+               "Retain incumbent and fresh offers on the same objective");
+    }
     experiment.seat = 1;
     const auto peer = evaluate_theater_joint_tree(changed.position, trial, changed.battle, 0);
     expect(find_plan(peer, "observed_objective_54").directives == old_offer.directives, "Other seats keep legacy dates");
