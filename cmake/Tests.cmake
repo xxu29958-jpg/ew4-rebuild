@@ -26,7 +26,7 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/operator_matched_resume.py" $<TARGET_FILE:operator-surge-test>
         "${CMAKE_CURRENT_BINARY_DIR}")
     foreach(test IN ITEMS candidate_operator_runtime surge_guarded_path_rechecks_all_edges
-                          surge_pending_move_resume surge_independent_clear
+                          surge_pending_move_resume surge_independent_clear surge_transport_on_land
                           operator_queries_are_pure hidden_swap u_shot_is_not_entry u_move_budget_edges
                           u_sovereignty_and_conflicts u_direct_capture_without_artillery
                           u_no_shortlist_displacement u_min_root_visits_matched_budget

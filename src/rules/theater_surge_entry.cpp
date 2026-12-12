@@ -30,7 +30,8 @@ bool may_march(const SurgeBoard& s, int tile) {
     const auto& cell = s.board.tiles[tile];
     const auto& u = *cell.unit;
     const auto& army = s.defs.armies.at(u.definition_index);
-    return cell.terrain_id != 1 && !u.transported && u.movement > 0 && u.behavior >= 0 && u.behavior <= 2 &&
+    // Transport capability persists on land. The movement query prices any domain change.
+    return cell.terrain_id != 1 && u.movement > 0 && u.behavior >= 0 && u.behavior <= 2 &&
            army.movement > 0 && army.category != ArmyCategory::fort && army.category != ArmyCategory::navy &&
            !reserve_ai_garrison(s.board, s.defs, tile, true, s.visible);
 }
@@ -66,7 +67,8 @@ SurgePath entry(const SurgeBoard& s, const SurgeIntent& i, int landing, std::opt
     if (!next_v) {
         const auto binding = selected_surge(s);
         if (!binding || *binding != i) return {EntryFailure::mandate};
-        if (s.board.tiles[i.approach].unit || s.board.grid.distance(v, i.target) > 1)
+        if (s.board.tiles[i.approach].unit || s.board.tiles[v].terrain_id == 1 ||
+            s.board.grid.distance(v, i.target) > 1)
             return {EntryFailure::prerequisite};
         if (screen ? (v != i.target || target.country != i.country) : (!hostile || target.unit))
             return {EntryFailure::prerequisite};

@@ -59,7 +59,69 @@ void movement() {
     board.tiles[17].installation.reset();
     e.movement=4; e.morale=-3; expect(!check(),"panic"); e.morale=0;
     board.tiles[16].terrain_id=1; board.tiles[16].sea_blocked_edges=63;
-    expect(!check(),"sea barrier"); e.transported=true; expect(!check(),"non-land actor");
+    expect(!check(),"sea barrier"); e.transported=true; expect(!check(),"blocked sea edge with transport");
+}
+void transport_on_land() {
+    for (int slot : {15, 16}) {
+        Fixture f(false, false);
+        auto& b = f.g.position;
+        b.tiles[slot].unit->transported = true;
+        const auto forecast = [&] {
+            return can_complete_second_echelon_entry(ForecastEntry{f.view(), 9}, f.intent, 17);
+        };
+        const auto proof = forecast();
+        expect(proof && proof.remaining == 0 && proof.path == std::vector<int>{15, 16, 17},
+               "transport capability on land removed an executable opening");
+        b.tiles[slot].terrain_id = 1;
+        expect(!forecast(), "a role at sea proposed a land opening");
+    }
+    Fixture f(false, false);
+    f.cleared();
+    auto& b = f.g.position;
+    auto& e = b.tiles[15];
+    e.unit->transported = true;
+    const auto verify = [&] {
+        return can_complete_second_echelon_entry(SettledEntry{f.view()}, f.intent, 17);
+    };
+    const auto reach = query_movement(b, f.defs, 15, {0, true, -1, f.vis});
+    const auto proof = verify();
+    expect(proof && proof.remaining == 0 && proof.path == reach.path_to(17),
+           "settled reserve lost its legal land march");
+    e.terrain_id = 1;
+    expect(verify().failure == EntryFailure::immobile, "reserve at sea");
+    e.terrain_id = 0;
+    b.tiles[16].terrain_id = 1;
+    expect(!verify(), "domain change borrowed a second movement budget");
+    b.tiles[16].terrain_id = 0;
+    b.tiles[9].unit->transported = true;
+    b.tiles[9].terrain_id = 1;
+    expect(!verify(), "an opening from sea credited the land vanguard");
+    b.tiles[9].terrain_id = 0;
+    auto game = cold(f.g, f.defs);
+    auto r = tick(game, f.defs, false);
+    expect(r.plan && r.plan->entry_guard && game.ai.submitted, "unprotected reserve after reload");
+    auto resumed = cold(game, f.defs);
+    const auto cmd = settle(resumed, f.defs);
+    const auto& moved = std::get<MovementResult>(cmd.action);
+    expect(moved.status == MovementStatus::applied && moved.path == proof.path &&
+               resumed.position.tiles[17].unit && resumed.position.tiles[17].unit->identity == f.intent.reserve,
+           "entry path or identity changed at settlement");
+
+    Fixture cav(true, false);
+    cav.bind();
+    auto& board = cav.g.position;
+    board.tiles[16].unit->transported = true;
+    board.tiles[17].unit->strength = 1;
+    cav.g.ai.submitted = AiCommand{AiCommandKind::attack, 0, -1, 16, 17, 0, false};
+    const auto hit = settle(cav.g, cav.defs);
+    expect(std::get<AttackResult>(hit.action).status == AttackStatus::applied && !board.tiles[17].unit,
+           "expected an opening for the stationary cavalry");
+    const auto follow = [&] { return plan_surge_continuation(cav.view(), cav.g.bounds, nullptr); };
+    const auto plan = follow();
+    expect(plan && plan->source == 16 && plan->intermediate == 17 && !plan->entry_guard,
+           "transport capability stopped a stationary cavalry follow-through");
+    board.tiles[16].terrain_id = 1;
+    expect(!follow(), "cavalry at sea attempted a land follow-through");
 }
 void shot() {
     Fixture f; f.bind();
@@ -921,6 +983,7 @@ int main(int argc,char**argv) try {
     if(t=="candidate_operator_runtime") candidate_runtime();
     else if(t=="surge_pending_move_resume") pending_move_resume();
     else if(t=="surge_independent_clear") independent_clear();
+    else if(t=="surge_transport_on_land") transport_on_land();
     else if(t=="surge_guarded_path_rechecks_all_edges") projection();
     else if(t=="u_move_budget_edges") movement();
     else if(t=="u_shot_is_not_entry") shot();

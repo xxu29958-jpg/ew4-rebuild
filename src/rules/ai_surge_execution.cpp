@@ -36,7 +36,7 @@ std::optional<AiPlan> plan_surge_continuation(const SurgeBoard& view, AiSearchBo
             !in_bounds(view.board.grid, bounds, v) || !commands_unit(view.board, i.country, v) ||
             view.defs.armies.at(cell.unit->definition_index).category != ArmyCategory::cavalry ||
             cell.unit->movement <= 0 || cell.unit->morale == -3 || cell.unit->attack_blocked ||
-            cell.unit->behavior < 0 || cell.unit->behavior > 2 || cell.unit->transported ||
+            cell.unit->behavior < 0 || cell.unit->behavior > 2 || cell.terrain_id == 1 ||
             (!view.board.countries.at(i.country).ai_controlled && view.board.player_sector >= 0 &&
              (view.board.player_sector == cell.unit->command_sector || !view.board.delegated_turn)))
             return {};
