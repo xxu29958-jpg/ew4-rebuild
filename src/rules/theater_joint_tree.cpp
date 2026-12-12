@@ -361,6 +361,8 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         c.label = "maintain_prior_commitments";
         std::set<std::uint64_t> committed;
         std::vector<bool> stale_refresh(ai_sectors.size(), false);
+        const bool stale_ownership_guard =
+            defs.ai_ablation.operator_trial.coord_stale_objective_ownership_guard(country);
         for (std::size_t i = 0; i < ai_sectors.size(); ++i) {
             const auto& sec = ai_sectors[i];
             if (const auto prev = nation.theater_directives.find(sec.summary.sector);
@@ -370,8 +372,13 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                     (prev->second.target < 0 || prev->second.target >= board.grid.tile_count() ||
                      (is_target_known_non_hostile(board, country, visible, prev->second.target) &&
                       battle.round - prev->second.committed_round >= 2));
-                stale_refresh[i] = stale_completed_advance;
-                if (!stale_completed_advance) {
+                const bool stale_ownership =
+                    stale_ownership_guard &&
+                    validate_directive_objective_ownership(board, country, visible, prev->second.mission,
+                                                           prev->second.target) !=
+                        StaleObjectiveOwnershipStatus::valid;
+                stale_refresh[i] = stale_completed_advance || stale_ownership;
+                if (!stale_refresh[i]) {
                     committed.insert(prev->second.assigned_reserves.begin(), prev->second.assigned_reserves.end());
                 }
             }
@@ -385,7 +392,10 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                     copy.reviewed_round = battle.round;
                     c.directives.push_back(std::move(copy));
                 } else {
-                    const int tgt = sec.best_defend_city >= 0 ? sec.best_defend_city : sec.summary.target_tile;
+                    const int tgt =
+                        (stale_ownership_guard && sec.summary.suggested_mission != FrontMission::defend)
+                            ? sec.summary.target_tile
+                            : (sec.best_defend_city >= 0 ? sec.best_defend_city : sec.summary.target_tile);
                     const bool needs_reserves =
                         sec.summary.suggested_mission == FrontMission::advance || sec.best_defend_city >= 0 ||
                         sec.has_interrupted_link || sec.summary.enemy_threat > 0;
@@ -398,7 +408,10 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
                                        prev->second.budget_floor, std::move(refreshed_res)));
                 }
             } else {
-                const int tgt = sec.best_defend_city >= 0 ? sec.best_defend_city : sec.summary.target_tile;
+                const int tgt =
+                    (stale_ownership_guard && sec.summary.suggested_mission != FrontMission::defend)
+                        ? sec.summary.target_tile
+                        : (sec.best_defend_city >= 0 ? sec.best_defend_city : sec.summary.target_tile);
                 c.directives.push_back(make_directive(sec, sec.summary.suggested_mission, tgt, 35, ResourceAmounts{}, {}));
             }
         }
@@ -962,6 +975,44 @@ bool has_tactical_reserve_assignment(const CombatSnapshot& board, const CombatDe
     if (directive) return matches(*directive);
     const auto& directives = board.countries.at(country).theater_directives;
     return std::any_of(directives.begin(), directives.end(), [&](const auto& item) { return matches(item.second); });
+}
+
+ObservedCityOwnership classify_observed_city_ownership(const CombatSnapshot& board, int country,
+                                                       std::span<const std::uint8_t> visible, int target) {
+    if (target < 0 || target >= board.grid.tile_count()) return ObservedCityOwnership::non_city;
+    const auto& cell = board.tiles[static_cast<std::size_t>(target)];
+    if (!cell.construction || cell.construction->type == 4 || cell.construction->type == 255) {
+        return ObservedCityOwnership::non_city;
+    }
+    const bool directly_vis = is_tile_directly_visible(board, visible, target);
+    // A static city is public even if its occupant is hidden.
+    if (!cell.country) return ObservedCityOwnership::unknown;
+    const int owner = *cell.country;
+    if (!board.countries.contains(owner)) return ObservedCityOwnership::unknown;
+    if (directly_vis && cell.unit && cell.force_country() &&
+        countries_hostile(board, country, *cell.force_country())) {
+        return ObservedCityOwnership::foreign;
+    }
+    if (owner == country || countries_allied(board, country, owner)) {
+        return ObservedCityOwnership::friendly;
+    }
+    return ObservedCityOwnership::foreign;
+}
+
+StaleObjectiveOwnershipStatus validate_directive_objective_ownership(const CombatSnapshot& board, int country,
+                                                                     std::span<const std::uint8_t> visible,
+                                                                     FrontMission mission, int target) {
+    const auto ownership = classify_observed_city_ownership(board, country, visible, target);
+    if (ownership == ObservedCityOwnership::non_city || ownership == ObservedCityOwnership::unknown) {
+        return StaleObjectiveOwnershipStatus::valid;
+    }
+    if (mission == FrontMission::defend && ownership == ObservedCityOwnership::foreign) {
+        return StaleObjectiveOwnershipStatus::stale_foreign_defend_city;
+    }
+    if (mission == FrontMission::advance && ownership == ObservedCityOwnership::friendly) {
+        return StaleObjectiveOwnershipStatus::completed_friendly_advance_city;
+    }
+    return StaleObjectiveOwnershipStatus::valid;
 }
 
 bool unit_reserved_in_directives(const CombatCountrySnapshot& nation, std::uint64_t identity) {

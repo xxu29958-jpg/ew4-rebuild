@@ -710,6 +710,10 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                 (old.target < 0 || old.target >= board.grid.tile_count() ||
                  (is_target_known_non_hostile(board, country, visible, old.target) &&
                   battle_round - old.committed_round >= 2));
+            const bool old_ownership_stale =
+                defs.ai_ablation.operator_trial.coord_stale_objective_ownership_guard(country) &&
+                validate_directive_objective_ownership(board, country, visible, old.mission, old.target) !=
+                    StaleObjectiveOwnershipStatus::valid;
             const bool emergency_home_defense =
                 calibrated && st->city_threatened && old.mission == FrontMission::advance &&
                 dir.mission == FrontMission::defend &&
@@ -731,7 +735,7 @@ std::pair<AbstractTheaterWorld, int> simulate_friendly_action_on_world(
                 elapsed >= stall_threshold) {
                 stall_pen += 12 * std::min(10, elapsed - stall_threshold + 1);
                 stalled_same_target = elapsed >= stall_threshold + 1;
-            } else if (!stalled_prior && !old_advance_completed && !emergency_home_defense) {
+            } else if (!stalled_prior && !old_advance_completed && !old_ownership_stale && !emergency_home_defense) {
                 const int hyst_base =
                     (world.use_bayesian_eval && !world.legacy_eval) ? std::max(4, config.switch_hysteresis_base / 2)
                                                                     : config.switch_hysteresis_base;

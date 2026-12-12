@@ -3404,6 +3404,379 @@ void test_stationary_garrison_off_tile_reserve_guard(const CombatDefinitions& ba
     }
 }
 
+void test_stale_objective_ownership_guard(const CombatDefinitions& base_defs) {
+    const CombatDefinitions defs_off = base_defs;
+    CombatDefinitions defs_on = base_defs;
+    defs_on.ai_ablation.operator_trial.seat = 0;
+    defs_on.ai_ablation.operator_trial.coord_handoff_stale_objective_ownership_guard = true;
+
+    // 1. Direct shared-predicate contract: city classification, fog-filtered ownership, unknown, ally, neutral, non-city.
+    {
+        auto s = make_multi_theater_state(true);
+        // Add ally country 2 (group 1) and neutral country 3 (group 4).
+        CombatCountrySnapshot ally{1, true, 0.0f};
+        ally.army_country_name = "others";
+        s.position.countries.emplace(2, std::move(ally));
+        CombatCountrySnapshot neutral{4, true, 0.0f};
+        neutral.army_country_name = "others";
+        s.position.countries.emplace(3, std::move(neutral));
+
+        const int own_city = 2 + 1 * 24;
+        const int ally_city = 4 + 1 * 24;
+        const int hostile_city = 10 + 1 * 24;
+        const int neutral_city = 12 + 1 * 24;
+        const int farm_tile = 6 + 1 * 24;
+        const int open_land = 7 + 1 * 24;
+        const int dark_sea_ship = 22 + 3 * 24;
+        const int dark_unowned_city = 22 + 1 * 24;
+
+        place_city(s, 0, own_city, 3, 0, 1);
+        place_city(s, 2, ally_city, 2, -1, 0);
+        place_city(s, 1, hostile_city, 3, -1, 0);
+        place_city(s, 3, neutral_city, 2, -1, 0);
+
+        // Farm (`type == 4`) owned by enemy 1 -> non-city!
+        s.position.tiles.at(farm_tile).construction = ConstructionSnapshot{4, 1, -1, false, 0};
+        s.position.tiles.at(farm_tile).country = 1;
+        // Open land owned by enemy 1 -> non-city!
+        s.position.tiles.at(open_land).country = 1;
+        // Unobserved open-sea tile with hidden enemy ship marker -> non-city & never reads hidden sea country!
+        s.position.tiles.at(dark_sea_ship).terrain_id = 1;
+        s.position.tiles.at(dark_sea_ship).country = 1;
+        {
+            CombatUnitSnapshot u{0, 150, 150, 0, 0, 0, std::nullopt};
+            u.movement = 6;
+            u.identity = 9001;
+            u.command_sector = 2;
+            s.position.tiles.at(dark_sea_ship).unit = u;
+        }
+        // Unobserved unowned city (`!country`) with hidden enemy unit + guest_country in dark fog -> unknown!
+        s.position.tiles.at(dark_unowned_city).construction = ConstructionSnapshot{0, 2, -1, false, 0};
+        s.position.tiles.at(dark_unowned_city).country.reset();
+        s.position.tiles.at(dark_unowned_city).guest_country = 1;
+        {
+            CombatUnitSnapshot u{0, 160, 160, 0, 0, 0, std::nullopt};
+            u.movement = 6;
+            u.identity = 9002;
+            u.command_sector = 2;
+            s.position.tiles.at(dark_unowned_city).unit = u;
+        }
+
+        const auto vis = compute_theater_visibility(s.position, defs_on, 0);
+        expect(vis.at(dark_sea_ship) == 0 && vis.at(dark_unowned_city) == 0,
+               "Dark-fog sea and unowned city must be outside visibility");
+
+        expect(classify_observed_city_ownership(s.position, 0, vis, -1) == ObservedCityOwnership::non_city &&
+                   classify_observed_city_ownership(s.position, 0, vis, open_land) == ObservedCityOwnership::non_city &&
+                   classify_observed_city_ownership(s.position, 0, vis, farm_tile) == ObservedCityOwnership::non_city &&
+                   classify_observed_city_ownership(s.position, 0, vis, dark_sea_ship) == ObservedCityOwnership::non_city,
+               "Out-of-range, open land, farm (type 4), and open sea must classify as non_city");
+        expect(classify_observed_city_ownership(s.position, 0, vis, dark_unowned_city) == ObservedCityOwnership::unknown,
+               "Unowned dark-fog city with hidden guest_country must remain strictly unknown");
+        expect(classify_observed_city_ownership(s.position, 0, vis, own_city) == ObservedCityOwnership::friendly &&
+                   classify_observed_city_ownership(s.position, 0, vis, ally_city) == ObservedCityOwnership::friendly,
+               "Own and allied cities must classify as confirmed friendly");
+        expect(classify_observed_city_ownership(s.position, 0, vis, hostile_city) == ObservedCityOwnership::foreign &&
+                   classify_observed_city_ownership(s.position, 0, vis, neutral_city) == ObservedCityOwnership::foreign,
+               "Hostile and non-allied neutral cities must classify as confirmed foreign");
+
+        expect(validate_directive_objective_ownership(s.position, 0, vis, FrontMission::defend, hostile_city) ==
+                   StaleObjectiveOwnershipStatus::stale_foreign_defend_city &&
+                   validate_directive_objective_ownership(s.position, 0, vis, FrontMission::defend, neutral_city) ==
+                       StaleObjectiveOwnershipStatus::stale_foreign_defend_city,
+               "Confirmed foreign city must invalidate stale defend-city");
+        expect(validate_directive_objective_ownership(s.position, 0, vis, FrontMission::advance, own_city) ==
+                   StaleObjectiveOwnershipStatus::completed_friendly_advance_city &&
+                   validate_directive_objective_ownership(s.position, 0, vis, FrontMission::advance, ally_city) ==
+                       StaleObjectiveOwnershipStatus::completed_friendly_advance_city,
+               "Confirmed friendly (own or allied) city must mark advance-city complete");
+        expect(validate_directive_objective_ownership(s.position, 0, vis, FrontMission::defend, own_city) ==
+                   StaleObjectiveOwnershipStatus::valid &&
+                   validate_directive_objective_ownership(s.position, 0, vis, FrontMission::defend, ally_city) ==
+                       StaleObjectiveOwnershipStatus::valid &&
+                   validate_directive_objective_ownership(s.position, 0, vis, FrontMission::advance, hostile_city) ==
+                       StaleObjectiveOwnershipStatus::valid &&
+                   validate_directive_objective_ownership(s.position, 0, vis, FrontMission::defend, farm_tile) ==
+                       StaleObjectiveOwnershipStatus::valid &&
+                   validate_directive_objective_ownership(s.position, 0, vis, FrontMission::advance, open_land) ==
+                       StaleObjectiveOwnershipStatus::valid &&
+                   validate_directive_objective_ownership(s.position, 0, vis, FrontMission::defend, dark_unowned_city) ==
+                       StaleObjectiveOwnershipStatus::valid &&
+                   validate_directive_objective_ownership(s.position, 0, vis, FrontMission::advance, dark_unowned_city) ==
+                       StaleObjectiveOwnershipStatus::valid &&
+                   validate_directive_objective_ownership(s.position, 0, vis, FrontMission::regroup, hostile_city) ==
+                       StaleObjectiveOwnershipStatus::valid &&
+                   validate_directive_objective_ownership(s.position, 0, vis, FrontMission::restore_supply, own_city) ==
+                       StaleObjectiveOwnershipStatus::valid,
+               "Legitimate hold, coalition defend, counterattack, non-city, unknown-fog, regroup, and restore_supply must stay valid");
+    }
+
+    {
+        auto s = make_multi_theater_state(true);
+        s.position.countries.emplace(2, CombatCountrySnapshot{1, true, 0.0f});
+        const int site = 3 + 24;
+        place_city(s, 2, site, 2, -1, 0);
+        std::vector<std::uint8_t> seen(s.position.tiles.size(), 0);
+        auto& target = s.position.tiles.at(site);
+        const auto classify = [&] { return classify_observed_city_ownership(s.position, 0, seen, site); };
+        expect(classify() == ObservedCityOwnership::friendly, "Unoccupied allied city did not use public ownership");
+        target.unit = CombatUnitSnapshot{0, 100, 100, 0, 0, 0, std::nullopt};
+        target.guest_country = 1;
+        expect(classify() == ObservedCityOwnership::friendly, "Hidden garrison overrode public ownership");
+        seen[site] = 1;
+        expect(classify() == ObservedCityOwnership::foreign &&
+                   validate_directive_objective_ownership(s.position, 0, seen, FrontMission::advance, site) ==
+                       StaleObjectiveOwnershipStatus::valid,
+               "Visible hostile occupant incorrectly excluded a counterattack");
+        target.construction->type = 255;
+        expect(classify() == ObservedCityOwnership::non_city, "Empty construction marker treated as city");
+    }
+
+    // 2. Stale foreign defend-city in COA 5, feasibility, and switch-hysteresis lift (Austria R14/R16 pattern).
+    {
+        auto s = make_multi_theater_state(true);
+        s.battle.round = 16;
+        // Sector 0: live own city hold (must stay preserved in COA 5!).
+        const int sec0_own = 2 + 1 * 24;
+        place_city(s, 0, sec0_own, 3, 0, 1);
+        place_unit(s, 0, sec0_own, 0, 180, 0);
+        // Sector 1: lost city 11+24 now owned by enemy 1 (visible), while own city 9+24 & field reserve remain in Sector 1.
+        const int sec1_own = 9 + 1 * 24;
+        const int sec1_lost = 11 + 1 * 24;
+        place_city(s, 0, sec1_own, 2, -1, 0);
+        place_city(s, 1, sec1_lost, 3, -1, 1);
+        const auto res1 = place_unit(s, 0, 10 + 1 * 24, 1, 200, 1);
+        place_unit(s, 1, sec1_lost, 0, 150, 1);
+
+        auto& dirs = s.position.countries.at(0).theater_directives;
+        dirs[0] = TheaterDirective{0, FrontMission::defend, sec0_own, 60, {20, 5, 0}, 15, 15, {}};
+        dirs[1] = TheaterDirective{1, FrontMission::defend, sec1_lost, 95, {40, 10, 0}, 15, 15, {res1}};
+
+        JointSearchConfig cfg;
+        cfg.max_node_budget = 96;
+        const auto tr_off = evaluate_theater_joint_tree(s.position, defs_off, s.battle, 0, cfg);
+        const auto tr_on = evaluate_theater_joint_tree(s.position, defs_on, s.battle, 0, cfg);
+        expect(tr_off.nodes_evaluated <= cfg.max_node_budget && tr_on.nodes_evaluated <= cfg.max_node_budget,
+               "Ownership validation exceeded the configured search budget");
+
+        const auto has_stale_defend = [&](const JointCandidate& c) {
+            for (const auto& d : c.directives) {
+                if (d.sector == 1 && d.mission == FrontMission::defend && d.target == sec1_lost) return true;
+            }
+            return false;
+        };
+        const auto find_coa5 = [](const JointDecisionTrace& tr) -> const JointCandidate* {
+            for (const auto& c : tr.candidates) {
+                if (c.label == "maintain_prior_commitments") return &c;
+            }
+            return nullptr;
+        };
+        const auto* c5_off = find_coa5(tr_off);
+        const auto* c5_on = find_coa5(tr_on);
+        expect(c5_off != nullptr && c5_off->feasible && has_stale_defend(*c5_off),
+               "Default OFF must preserve legacy COA 5 behavior on stale defend-city");
+        expect(c5_on != nullptr && c5_on->feasible && !has_stale_defend(*c5_on),
+               "Guard ON must refresh stale foreign defend-city in COA 5");
+        bool sec0_preserved = false;
+        for (const auto& d : c5_on->directives) {
+            if (d.sector == 0 && d.mission == FrontMission::defend && d.target == sec0_own) sec0_preserved = true;
+        }
+        expect(sec0_preserved, "Guard ON must preserve non-stale prior hold in unaffected Sector 0");
+        for (const auto& c : tr_on.candidates) {
+            expect(!c.feasible || !has_stale_defend(c),
+                   "No feasible candidate under guard ON may retain stale foreign defend-city");
+        }
+
+        // If all joint plans fail, the former owner must not inherit a foreign hold.
+        const auto rejected = evaluate_theater_joint_candidates(s.position, defs_on, s.battle, 0, {*c5_off}, 1);
+        expect(!rejected.chosen() && rejected.fell_back_to_local, "Invalid pool never reached local fallback");
+        auto fallback = s.position;
+        commit_theater_joint_candidate(fallback, defs_on, s.battle, 0, rejected, nullptr);
+        const auto& after = fallback.countries.at(0);
+        expect(!after.theater_directives.contains(1) && after.theater_directives.contains(0) &&
+                   !(after.front.mission == FrontMission::defend && after.front.target == sec1_lost),
+               "Fallback kept a lost city hold or discarded an unaffected home defense");
+
+        // Explicitly pass the legacy stale candidate to verify shared feasibility rejection reason AND hysteresis lift.
+        std::vector<JointCandidate> explicit_pool{*c5_off, tr_on.candidates.front()};
+        const auto eval_on = evaluate_theater_joint_candidates(s.position, defs_on, s.battle, 0, explicit_pool, 2);
+        expect(!eval_on.candidates.at(0).feasible &&
+                   eval_on.candidates.at(0).infeasibility_reason == "stale_foreign_defend_target",
+               "Explicit stale foreign defend candidate must be rejected with stale_foreign_defend_target");
+        // Verify switch penalty on Sector 1 is lifted (compare a candidate that keeps Sector 0 unchanged and refreshes Sector 1).
+        JointCandidate only_s1_refresh = *c5_off;
+        for (auto& d : only_s1_refresh.directives) {
+            if (d.sector == 1) {
+                d.mission = FrontMission::advance;
+                d.target = sec1_lost;
+            }
+        }
+        const auto hyst_off = evaluate_theater_joint_candidates(s.position, defs_off, s.battle, 0, {only_s1_refresh}, 1);
+        const auto hyst_on = evaluate_theater_joint_candidates(s.position, defs_on, s.battle, 0, {only_s1_refresh}, 1);
+        expect(hyst_off.candidates.at(0).switch_penalty > 0 && hyst_on.candidates.at(0).switch_penalty == 0,
+               "Guard ON must lift switch hysteresis when abandoning stale foreign defend-city");
+    }
+
+    // 3. Completed friendly advance-city (elapsed == 1 < 2, British R19 pattern): goes through existing reselection
+    //    without forcing defend OR forcing attack, and rejects explicit completed advance on both own & allied cities.
+    {
+        // (3a) Another hostile city exists in Sector 1 -> existing reselection suggests advance@new_foe (NOT forced defend).
+        auto s_atk = make_multi_theater_state(true);
+        s_atk.battle.round = 19;
+        place_city(s_atk, 0, 2 + 1 * 24, 3, 0, 1);
+        place_unit(s_atk, 0, 2 + 1 * 24, 0, 180, 0);
+        const int captured_city = 10 + 1 * 24;
+        const int next_foe_city = 13 + 1 * 24;
+        place_city(s_atk, 0, captured_city, 3, -1, 0); // Now owned by country 0!
+        const auto cav1 = place_unit(s_atk, 0, captured_city, 1, 220, 1);
+        place_city(s_atk, 1, next_foe_city, 2, -1, 0); // Unthreatened next hostile city in Sector 1
+        s_atk.position.countries.at(0).theater_directives[0] =
+            TheaterDirective{0, FrontMission::defend, 2 + 1 * 24, 40, {}, 18, 18, {}};
+        s_atk.position.countries.at(0).theater_directives[1] =
+            TheaterDirective{1, FrontMission::advance, captured_city, 80, {}, 18, 18, {cav1}}; // elapsed == 1!
+
+        const auto tr_off = evaluate_theater_joint_tree(s_atk.position, defs_off, s_atk.battle, 0);
+        const auto tr_on = evaluate_theater_joint_tree(s_atk.position, defs_on, s_atk.battle, 0);
+        const JointCandidate* c5_off = nullptr;
+        const JointCandidate* c5_on = nullptr;
+        for (const auto& c : tr_off.candidates) if (c.label == "maintain_prior_commitments") c5_off = &c;
+        for (const auto& c : tr_on.candidates) if (c.label == "maintain_prior_commitments") c5_on = &c;
+        expect(c5_off != nullptr && c5_off->feasible, "Expected feasible COA 5 under OFF");
+        bool off_kept_stale_adv = false;
+        for (const auto& d : c5_off->directives) {
+            if (d.sector == 1 && d.mission == FrontMission::advance && d.target == captured_city) off_kept_stale_adv = true;
+        }
+        expect(off_kept_stale_adv, "OFF must preserve legacy 2-round delay on completed advance-city (elapsed==1)");
+        expect(c5_on != nullptr && c5_on->feasible, "Expected feasible refreshed COA 5 under ON");
+        bool on_refreshed_to_next_foe = false;
+        for (const auto& d : c5_on->directives) {
+            expect(!(d.sector == 1 && d.mission == FrontMission::advance && d.target == captured_city),
+                   "ON must refresh completed friendly advance-city immediately at elapsed==1");
+            if (d.sector == 1 && d.mission == FrontMission::advance && d.target == next_foe_city) {
+                on_refreshed_to_next_foe = true;
+            }
+        }
+        expect(on_refreshed_to_next_foe,
+               "Completed advance-city refresh must follow existing reselection (advance to next foe, not forced defend)");
+
+        const auto rej_on = evaluate_theater_joint_candidates(s_atk.position, defs_on, s_atk.battle, 0, {*c5_off}, 1);
+        expect(!rej_on.candidates.at(0).feasible &&
+                   rej_on.candidates.at(0).infeasibility_reason == "completed_friendly_advance_target",
+               "Explicit completed friendly advance candidate must be rejected with completed_friendly_advance_target");
+
+        // Also verify allied city completion triggers identical rejection (move cav1 adjacent so reserve exists).
+        auto s_ally = s_atk;
+        CombatCountrySnapshot ally{1, true, 0.0f};
+        ally.army_country_name = "others";
+        s_ally.position.countries.emplace(2, std::move(ally));
+        const auto saved_cav = s_ally.position.tiles.at(captured_city).unit;
+        s_ally.position.tiles.at(captured_city).unit.reset();
+        s_ally.position.tiles.at(captured_city).country = 2;
+        s_ally.position.countries.at(2).territory_order.push_back(captured_city);
+        s_ally.position.tiles.at(captured_city - 1).country = 0;
+        s_ally.position.tiles.at(captured_city - 1).unit = saved_cav;
+        s_ally.position.countries.at(0).territory_order.push_back(captured_city - 1);
+        const auto rej_ally = evaluate_theater_joint_candidates(s_ally.position, defs_on, s_ally.battle, 0, {*c5_off}, 1);
+        expect(!rej_ally.candidates.at(0).feasible &&
+                   rej_ally.candidates.at(0).infeasibility_reason == "completed_friendly_advance_target",
+               "Advance-city onto an allied city must also be marked completed_friendly_advance_target");
+
+        // (3b) Peaceful Sector 1 (no hostile targets left) -> existing reselection suggests defend@captured_city (NOT forced attack).
+        auto s_peace = make_multi_theater_state(true);
+        s_peace.battle.round = 19;
+        place_city(s_peace, 0, 2 + 1 * 24, 3, 0, 1);
+        place_unit(s_peace, 0, 2 + 1 * 24, 0, 180, 0);
+        place_city(s_peace, 0, captured_city, 3, -1, 0);
+        const auto cav_p = place_unit(s_peace, 0, captured_city, 1, 200, 1);
+        s_peace.position.countries.at(0).theater_directives[0] =
+            TheaterDirective{0, FrontMission::defend, 2 + 1 * 24, 40, {}, 18, 18, {}};
+        s_peace.position.countries.at(0).theater_directives[1] =
+            TheaterDirective{1, FrontMission::advance, captured_city, 80, {}, 18, 18, {cav_p}};
+        const auto tr_peace = evaluate_theater_joint_tree(s_peace.position, defs_on, s_peace.battle, 0);
+        const JointCandidate* c5_p = nullptr;
+        for (const auto& c : tr_peace.candidates) if (c.label == "maintain_prior_commitments") c5_p = &c;
+        expect(c5_p != nullptr && c5_p->feasible, "Peaceful completed advance-city must yield feasible COA 5");
+        bool refreshed_defend = false;
+        for (const auto& d : c5_p->directives) {
+            if (d.sector == 1 && d.mission == FrontMission::defend && d.target == captured_city) refreshed_defend = true;
+        }
+        expect(refreshed_defend,
+               "Peaceful completed advance-city must follow existing reselection to defend without forcing attack");
+    }
+
+    // 4. Preservation controls (counterattack, non-city farm/field, unknown unowned city) + Seat isolation + Dark-fog purity.
+    {
+        auto s = make_multi_theater_state(true);
+        s.battle.round = 14;
+        place_city(s, 0, 2 + 1 * 24, 3, 0, 1);
+        place_unit(s, 0, 3 + 1 * 24, 0, 200, 0);
+        const int hostile_city = 10 + 1 * 24;
+        place_city(s, 1, hostile_city, 3, -1, 0); // Legitimate counterattack target in Sector 1
+        place_unit(s, 0, 9 + 1 * 24, 1, 200, 1);
+        const int farm_tile = 4 + 1 * 24;
+        s.position.tiles.at(farm_tile).construction = ConstructionSnapshot{4, 1, -1, false, 0};
+        s.position.tiles.at(farm_tile).country = 1; // Enemy farm (non-city!)
+
+        // Prior directives: Sector 0 defend@enemy_farm (non-city -> preserved), Sector 1 advance@hostile_city (counterattack -> preserved).
+        s.position.countries.at(0).theater_directives[0] =
+            TheaterDirective{0, FrontMission::defend, farm_tile, 50, {}, 13, 13, {}};
+        s.position.countries.at(0).theater_directives[1] =
+            TheaterDirective{1, FrontMission::advance, hostile_city, 90, {}, 13, 13, {}};
+
+        const auto tr_off = evaluate_theater_joint_tree(s.position, defs_off, s.battle, 0);
+        const auto tr_on = evaluate_theater_joint_tree(s.position, defs_on, s.battle, 0);
+        expect(tr_off.candidates == tr_on.candidates && tr_off.chosen_candidate_id == tr_on.chosen_candidate_id,
+               "Guard ON must be bit-exact identical to OFF on preserved non-city defend and hostile-city counterattack");
+
+        // Seat isolation: seat 1 with stale defend on country 0's city must be UNAFFECTED when trial.seat == 0.
+        s.position.countries.at(1).theater_directives[0] =
+            TheaterDirective{0, FrontMission::defend, 2 + 1 * 24, 80, {}, 13, 13, {}};
+        const auto s1_off = evaluate_theater_joint_tree(s.position, defs_off, s.battle, 1);
+        const auto s1_on = evaluate_theater_joint_tree(s.position, defs_on, s.battle, 1);
+        expect(s1_off.candidates == s1_on.candidates && s1_off.chosen_candidate_id == s1_on.chosen_candidate_id,
+               "Seat-scoped stale-ownership guard (seat=0) must not alter seat 1");
+
+        // Dark-fog purity: mutate hidden dark-fog unit, guest_country, installation, unseen durability, and open-sea country.
+        const int dark_city = 21 + 1 * 24;
+        const int dark_sea = 22 + 3 * 24;
+        s.position.tiles.at(dark_city).construction = ConstructionSnapshot{0, 2, -1, false, 0};
+        s.position.tiles.at(dark_city).country.reset(); // Unowned dark-fog city!
+        s.position.tiles.at(dark_sea).terrain_id = 1;
+        s.position.tiles.at(dark_sea).country.reset();
+        const auto vis = compute_theater_visibility(s.position, defs_on, 0);
+        expect(vis.at(dark_city) == 0 && vis.at(dark_sea) == 0, "Dark-fog probe tiles must be unseen");
+
+        s.position.countries.at(0).theater_directives[2] =
+            TheaterDirective{2, FrontMission::defend, dark_city, 40, {}, 13, 13, {}};
+        auto s_fog = s;
+        s_fog.position.tiles.at(dark_city).construction->durability = 10;
+        s_fog.position.tiles.at(dark_city).installation = 0;
+        s_fog.position.tiles.at(dark_city).installation_durability = 90;
+        s_fog.position.tiles.at(dark_city).guest_country = 1;
+        {
+            CombatUnitSnapshot u{0, 250, 250, 0, 0, 0, std::nullopt};
+            u.movement = 6;
+            u.identity = 9101;
+            u.command_sector = 2;
+            s_fog.position.tiles.at(dark_city).unit = u;
+        }
+        s_fog.position.tiles.at(dark_sea).country = 1;
+        {
+            CombatUnitSnapshot u{0, 200, 200, 0, 0, 0, std::nullopt};
+            u.movement = 6;
+            u.identity = 9102;
+            u.command_sector = 2;
+            s_fog.position.tiles.at(dark_sea).unit = u;
+        }
+
+        const auto fog_a = evaluate_theater_joint_tree(s.position, defs_on, s.battle, 0);
+        const auto fog_b = evaluate_theater_joint_tree(s_fog.position, defs_on, s_fog.battle, 0);
+        expect(fog_a.summaries == fog_b.summaries && fog_a.candidates == fog_b.candidates &&
+                   fog_a.chosen_candidate_id == fog_b.chosen_candidate_id,
+               "Guard ON must remain 100% invariant to dark-fog hidden units, guest_country, installations, durability, and open-sea country");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -3435,7 +3808,8 @@ int main() {
         test_staged_stage1_signature_diversity_trial(defs);
         test_projected_city_telemetry_contract(defs);
         test_stationary_garrison_off_tile_reserve_guard(defs);
-        std::cout << "All 26 theater joint coordination tree tests passed.\n";
+        test_stale_objective_ownership_guard(defs);
+        std::cout << "All 27 theater joint coordination tree tests passed.\n";
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "FAIL: " << e.what() << '\n';

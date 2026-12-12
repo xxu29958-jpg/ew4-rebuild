@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -179,6 +180,31 @@ bool unit_can_execute_directive(const CombatSnapshot& board, const CombatDefinit
 // notably classic order 3) may hold an on-tile objective (unit_tile == target_tile), but cannot
 // take an off-tile mobile reserve assignment that the tactical layer cannot move to execute.
 bool unit_can_take_reserve_assignment(const CombatUnitSnapshot& unit, int unit_tile, int target_tile);
+
+// City sovereignty is public. Only a directly seen garrison may override it.
+enum class ObservedCityOwnership : std::uint8_t {
+    non_city = 0,
+    unknown = 1,
+    friendly = 2,
+    foreign = 3
+};
+
+enum class StaleObjectiveOwnershipStatus : std::uint8_t {
+    valid = 0,
+    stale_foreign_defend_city = 1,
+    completed_friendly_advance_city = 2
+};
+
+ObservedCityOwnership classify_observed_city_ownership(const CombatSnapshot& board, int country,
+                                                       std::span<const std::uint8_t> visible, int target);
+
+// Single shared validation rule for consumed prior commitments and candidate feasibility:
+// confirmed foreign ownership invalidates a stale defend-city assignment; confirmed friendly
+// ownership marks an advance-city objective complete for existing reselection/refresh; unknown
+// ownership, legitimate prior holds, counterattacks, and non-city missions remain `valid`.
+StaleObjectiveOwnershipStatus validate_directive_objective_ownership(const CombatSnapshot& board, int country,
+                                                                     std::span<const std::uint8_t> visible,
+                                                                     FrontMission mission, int target);
 
 // Resolves the active FrontOrder view governing `unit` under `nation.theater_directives`,
 // honoring cross-theater reserve assignments before sector ownership.

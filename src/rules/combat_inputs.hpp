@@ -130,6 +130,10 @@ struct OperatorTrial {
     bool static_foes(int country) const noexcept { return country == seat && retain_static_foes; }
     int oep_reuse_mode = 0;
     int oep_reuse(int country) const noexcept { return country == seat ? oep_reuse_mode : 0; }
+    bool coord_handoff_stale_objective_ownership_guard = false;
+    bool coord_stale_objective_ownership_guard(int country) const noexcept {
+        return coord_handoff_stale_objective_ownership_guard && (seat < 0 || country == seat);
+    }
     bool correct_counter_skills = false;
     bool counter_skills(int country) const noexcept { return country == seat && correct_counter_skills; }
     bool check_followup_attack = false;

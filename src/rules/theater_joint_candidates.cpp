@@ -316,6 +316,19 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
             cand.infeasibility_reason = "missing_advance_target";
             return;
         }
+        if (defs.ai_ablation.operator_trial.coord_stale_objective_ownership_guard(country)) {
+            const auto stale = validate_directive_objective_ownership(board, country, visible, dir.mission, dir.target);
+            if (stale == StaleObjectiveOwnershipStatus::stale_foreign_defend_city) {
+                cand.feasible = false;
+                cand.infeasibility_reason = "stale_foreign_defend_target";
+                return;
+            }
+            if (stale == StaleObjectiveOwnershipStatus::completed_friendly_advance_city) {
+                cand.feasible = false;
+                cand.infeasibility_reason = "completed_friendly_advance_target";
+                return;
+            }
+        }
         if (!defs.ai_ablation.legacy_eval(country) && dir.mission == FrontMission::advance &&
             (dir.target >= board.grid.tile_count() ||
              (is_target_known_non_hostile(board, country, visible, dir.target) &&
