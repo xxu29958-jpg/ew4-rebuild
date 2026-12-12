@@ -1,0 +1,13 @@
+order	mode	seat	mask	event
+1	fast	5	3	g_field
+2	fast	12	3	u_forecast
+3	fast	12	3	u_cancel_defender_survived
+4	fast	13	3	g_field
+5	fast	27	3	g_field
+6	fast	28	3	g_field
+7	fast	2	3	g_field
+8	fast	7	3	u_forecast
+9	fast	9	3	g_field
+10	fast	12	3	u_cancel_prep_cleared
+11	fast	13	3	u_forecast
+12	fast	25	3	u_forecast

@@ -1,0 +1,3 @@
+view	round	fast_batches	logged_ms	median_gap_ms	p95_gap_ms	pss_start_kb	pss_end_kb	frames	janky	gfxinfo_p95_ms
+36ab5a7	121	141	27317	182	271	355488	411584	170	170	350
+f07076c	121	93	19487	192	318	403952	397417	145	144	350
