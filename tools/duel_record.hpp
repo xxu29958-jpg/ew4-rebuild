@@ -2,6 +2,7 @@
 
 #include "persistence/game_save.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/attack_action.hpp"
 #include "rules/battle_outcome.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/unit_turn.hpp"
@@ -912,8 +913,25 @@ public:
         first_step_=step;
         country_start_=now;
     }
-    void observe_recruitment(int country, std::uint64_t before, std::uint64_t after) {
-        if (before != after) ++created_[country]; // One committed card creates one unit, including a fortress.
+    void observe_recruitment(const rules::CombatSnapshot& board, const rules::CombatDefinitions& defs,
+                             int target, std::uint64_t before) {
+        if (board.next_unit_identity == before) return;
+        // A committed recruit (including a fortress) can disappear before the next snapshot.
+        const auto& tile = board.tiles.at(target);
+        const auto owner = tile.force_country();
+        if (!tile.unit || tile.unit->identity != before || !owner)
+            throw std::logic_error("Missing committed recruit at the purchase target");
+        ++created_[*owner];
+        prev_unit_ids_[*owner].insert(before);
+        remember_unit(tile, defs);
+    }
+    void observe_attack(const rules::AttackResult& attack) {
+        if (attack.status != rules::AttackStatus::applied) return;
+        for (const auto& hit : attack.damage_steps) {
+            auto it = unit_lineage_.find(hit.unit_identity);
+            if (it != unit_lineage_.end())
+                it->second.observe(hit.battles_fought, hit.cities_captured);
+        }
     }
     void timed(bool planning, Clock::time_point start) {
         (planning ? planning_ : settlements_).push_back(
@@ -977,11 +995,7 @@ public:
             fs.tiles.push_back(tile);
             if (t.unit->identity != 0) {
                 fs.unit_ids.insert(t.unit->identity);
-                auto& lin = unit_lineage_[t.unit->identity];
-                lin.country = *owner;
-                lin.army_type = defs.armies.at(t.unit->definition_index).type;
-                lin.battles_fought = std::max(lin.battles_fought, static_cast<int>(t.unit->battles_fought));
-                lin.cities_captured = std::max(lin.cities_captured, static_cast<int>(t.unit->cities_captured));
+                remember_unit(t, defs);
             } else {
                 ++fs.unidentifiable;
             }
@@ -1136,18 +1150,7 @@ public:
                   const rules::CombatDefinitions* defs = nullptr) {
         if (game) {
             const auto& p = game->position;
-            if (defs) {
-                for (const auto& t : p.tiles) {
-                    if (!t.unit || t.unit->identity == 0) continue;
-                    const auto owner = t.force_country();
-                    if (!owner) continue;
-                    auto& lin = unit_lineage_[t.unit->identity];
-                    lin.country = *owner;
-                    lin.army_type = defs->armies.at(t.unit->definition_index).type;
-                    lin.battles_fought = std::max(lin.battles_fought, static_cast<int>(t.unit->battles_fought));
-                    lin.cities_captured = std::max(lin.cities_captured, static_cast<int>(t.unit->cities_captured));
-                }
-            }
+            if (defs) for (const auto& t : p.tiles) remember_unit(t, *defs);
             {
                 std::ofstream merit_out;
                 open(merit_out, "merit-ledger.tsv");
@@ -1219,7 +1222,18 @@ private:
         int army_type = -1;
         int battles_fought = 0;
         int cities_captured = 0;
+        void observe(int battles, int captures) {
+            battles_fought = std::max(battles_fought, battles);
+            cities_captured = std::max(cities_captured, captures);
+        }
     };
+    void remember_unit(const rules::CombatTileSnapshot& tile, const rules::CombatDefinitions& defs) {
+        if (!tile.unit || !tile.unit->identity || !tile.force_country()) return;
+        auto& lin = unit_lineage_[tile.unit->identity];
+        lin.country = *tile.force_country();
+        lin.army_type = defs.armies.at(tile.unit->definition_index).type;
+        lin.observe(tile.unit->battles_fought, tile.unit->cities_captured);
+    }
     void open(std::ofstream& stream, const char* filename) {
         stream.exceptions(std::ios::failbit | std::ios::badbit);
         stream.open(directory_/filename);

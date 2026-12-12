@@ -97,12 +97,20 @@ AttackResult settle(CombatSnapshot& position,const CombatDefinitions& definition
     const int dealt = result.main_damage.damage_to_defender;
     const int counter = result.main_damage.damage_to_attacker;
     const auto damage_tile = [&](int id,int damage,int country,int general) {
+        const auto& unit = position.tiles.at(static_cast<std::size_t>(id)).unit;
+        AttackDamageStep step{id, damage, {}};
+        if (unit) {
+            step.unit_identity = unit->identity;
+            step.battles_fought = unit->battles_fought;
+            step.cities_captured = unit->cities_captured;
+        }
         auto removal = apply_tile_damage(position,definitions,{id,damage,country,general,command.active_country,command.instant},
                                          battle,random,platform,&headquarters);
         if (removal.status == TileDamageStatus::headquarters_lifecycle_required) return false;
         if (removal.status != TileDamageStatus::applied) throw std::invalid_argument("Attack settlement target disappeared");
         const bool died = removal.died;
-        result.damage_steps.push_back({id,damage,std::move(removal)});
+        step.result = std::move(removal);
+        result.damage_steps.push_back(std::move(step));
         if (died && !position.tiles.at(static_cast<std::size_t>(id)).unit) {
             (void)update_neighbor_morale(position,definitions,id);
         }

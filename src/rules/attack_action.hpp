@@ -17,6 +17,10 @@ struct AttackDamageStep {
     std::int32_t tile;
     std::int32_t damage;
     TileDamageResult result;
+    // Committed participant history, including a unit removed during this hit.
+    std::uint64_t unit_identity = 0;
+    std::uint16_t battles_fought = 0;
+    std::uint16_t cities_captured = 0;
 };
 struct AttackUpgrade {
     std::int32_t tile;

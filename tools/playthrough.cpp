@@ -160,7 +160,8 @@ Advice advise(const runtime::GameState &state, const CombatDefinitions &defs,
     }
     throw std::runtime_error("Advice did not converge");
 }
-void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice &advice) {
+void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice &advice,
+           tools::DuelRecord* record = nullptr) {
     if (game.position.player_sector >= 0)
         require(!computer_turn(game.position, game.turn.current_country) && !game.ai.submitted &&
                 !game.battle.player_won && game.turn.prompt == TurnPrompt::none,
@@ -179,6 +180,7 @@ void apply(runtime::GameState &game, const CombatDefinitions &defs, const Advice
             game.headquarters, game.battle_random, game.platform_random);
         if (decision_observer) decision_observer->after_action(game.position,result.status == AttackStatus::applied,&result);
         require(result.status == AttackStatus::applied, "Forecast attack rejected");
+        if (record) record->observe_attack(result);
         runtime::present_action_dialogue(game, defs, result);
     } else if (advice.kind == "reform") {
         require(!game.battle.command_centers.empty() && develop_country(game.position,game.turn.current_country,
@@ -457,6 +459,10 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
                     tools::write_guarded_entry(guarded_entries, steps, tick, game.ai, game.position);
                 if (tick.action) {
                     const auto& c = tick.action->command;
+                    if (const auto* attack = std::get_if<AttackResult>(&tick.action->action))
+                        record->observe_attack(*attack);
+                    if (c.kind == AiCommandKind::card)
+                        record->observe_recruitment(game.position,catalog.definitions,c.target,next_identity);
                     if (stage) record->actor(steps,actor_round,acting_country,actor_id,c.source,c.target,
                                              std::to_string(static_cast<int>(c.kind)));
                     if (c.kind == AiCommandKind::move || c.kind == AiCommandKind::attack || c.kind == AiCommandKind::steady_attack)
@@ -483,12 +489,13 @@ void play_duel(runtime::GameState game, const content::CombatCatalog& catalog, c
                 record->command(steps,game.battle.round,game.turn.current_country,action.kind,
                                 action.source,action.target,action.card,action.offer,tele);
             }
-            apply(game, catalog.definitions, action);
+            apply(game, catalog.definitions, action, record ? &*record : nullptr);
+            if (record && action.kind == "card")
+                record->observe_recruitment(game.position,catalog.definitions,action.target,next_identity);
             if (trace) trace->finish_choice(true,"advisor_accepted");
             if (record && (action.kind == "move" || action.kind == "attack")) record->observe_cities(game,steps);
             if (action.kind == "end") ignored.clear();
         }
-        if (record) record->observe_recruitment(acting_country,next_identity,game.position.next_unit_identity);
     }
     } catch (const std::exception& error) {
         if (trace) trace->finish_choice(false,"failed");
