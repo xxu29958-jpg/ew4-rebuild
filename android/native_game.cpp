@@ -1,6 +1,7 @@
 #include "rules/theater_joint_tree.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/decision_observer.hpp"
+#include "runtime/operator_receipt.hpp"
 #include "rules/field_supply.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_coastal.hpp"
@@ -51,12 +52,8 @@ template<bool Fast> struct OperatorReceipt {
     OperatorEventSink prior = operator_counter;
     OperatorReceipt() {
         if (!prior) operator_counter = [](int country, std::string_view event, std::int64_t) {
-            if (!CandidateDecision::active(country) || country < 0 || country >= 256) return;
-            const unsigned bit = event == "u_considered" ? 1U : event == "g_field" ? 2U :
-                                 event == "u_forecast" ? 4U : event == "u_verified" ? 8U : 0U;
-            static thread_local std::array<unsigned, 256> seen{};
-            if (!bit || (seen[country] & bit)) return;
-            seen[country] |= bit;
+            static thread_local runtime::OperatorReceiptEvents events;
+            if (!events.first(country, event)) return;
             __android_log_print(ANDROID_LOG_INFO, "EW4Candidate", "mode=%s seat=%d mask=%u event=%.*s",
                                 Fast ? "fast" : "normal", country,
                                 catalog.definitions.ai_ablation.operator_trial.effective(country),

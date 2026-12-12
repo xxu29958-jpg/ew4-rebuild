@@ -8,6 +8,7 @@
 #define EW4_DESK_ENGINE L"local"
 #endif
 #include "rules/decision_observer.hpp"
+#include "runtime/operator_receipt.hpp"
 #include <windows.h>
 #include <windowsx.h>
 #include <memory>
@@ -26,12 +27,8 @@ std::unique_ptr<Session> view;
 // contact or score leaves the planner. The observer never initiates a turn.
 std::ofstream receipt;
 void record_activation(int seat, std::string_view event, std::int64_t) {
-    if (!CandidateDecision::active(seat) || seat < 0 || seat >= 256) return;
-    const unsigned bit = event == "u_considered" ? 1U : event == "g_field" ? 2U : 0U;
-    static std::array<std::array<unsigned, 256>, 2> seen{};
-    auto& flags = seen[view->fast ? 1 : 0][seat];
-    if (!bit || (flags & bit)) return;
-    flags |= bit;
+    static std::array<runtime::OperatorReceiptEvents, 2> events;
+    if (!events[view->fast ? 1 : 0].first(seat, event)) return;
     receipt << "mode=" << (view->fast ? "fast" : "normal") << " seat=" << seat
             << " mask=" << view->defs.ai_ablation.operator_trial.effective(seat)
             << " event=" << event << '\n';

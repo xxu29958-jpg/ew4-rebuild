@@ -3,6 +3,7 @@
 #include <sstream>
 #include "rules/theater_joint_internal.hpp"
 #include "runtime/battle_messages.hpp"
+#include "runtime/operator_receipt.hpp"
 #include "rules/decision_observer.hpp"
 #include "rules/theater_reachability.hpp"
 #include "rules/fortification_mechanics.hpp"
@@ -946,15 +947,18 @@ void surge_expand_toggle_and_purity() {
 // fixture selection, or requested action. Keep choices free across revisions.
 void free_choice() {
     if (!CandidateDecision::built) return;
-    static int fields, seeds, selected, verified;
+    static int fields, seeds, selected, verified, arrived, queued, survived;
     operator_counter = [](int, std::string_view name, std::int64_t) {
         fields += name == "g_field";
         seeds += name == "u_seed";
         selected += name == "u_seed_selected";
         verified += name == "u_verified";
+        queued += name == "u_entry_queued";
+        arrived += name == "u_entry_arrived";
+        survived += name == "u_cancel_defender_survived";
     };
     for (int hp : {15, 100}) {
-        fields = seeds = selected = verified = 0;
+        fields = seeds = selected = verified = arrived = queued = survived = 0;
         Fixture f(false, false);
         f.defs.ai_ablation.operator_trial = {};
         auto& b = f.g.position;
@@ -969,10 +973,13 @@ void free_choice() {
         extra.unit->identity = allocate_unit_identity(b);
         auto game = cold(f.g, f.defs);
         JointDecisionTrace trace;
-        int applied = 0;
+        int submitted = 0, applied = 0;
         std::cout << "initial defender=" << hp << " actions";
         for (int t = 0; t < 20 && game.turn.current_country == 0 && !game.battle.player_won; ++t) {
             auto r = runtime::advance_computer_play(game, f.defs, AiPolicy::enhanced, t ? nullptr : &trace);
+            if (r.status == AiTickStatus::submitted && game.ai.submitted && game.ai.submitted->entry_guard)
+                ++submitted;
+            expect(queued == submitted, "Receipt counted a plan as an issued order");
             if (!t) {
                 expect(trace.surge_considered && trace.nodes_evaluated <= 96, "normal review or budget missing");
                 if (const auto* win = trace.chosen(); win && win->surge)
@@ -993,13 +1000,14 @@ void free_choice() {
                     }
                 }
             }
+            expect(arrived == applied, "Client arrival counter disagrees with the actual formation");
             if (r.status == AiTickStatus::country_advanced || r.status == AiTickStatus::inactive ||
                 r.status == AiTickStatus::awaiting_prompt) break;
         }
         std::cout << " nodes=" << trace.nodes_evaluated << " chosen="
                   << (trace.chosen() ? trace.chosen()->label : "fallback") << " fields=" << fields
                   << " seeds=" << seeds << " selected=" << selected << " verified=" << verified
-                  << " applied=" << applied << '\n';
+                  << " queued=" << queued << " applied=" << applied << " survived=" << survived << '\n';
     }
     operator_counter = nullptr;
 }
@@ -1195,22 +1203,58 @@ void independent_clear() {
 
 void candidate_runtime() {
     free_choice();
+    {
+        runtime::OperatorReceiptEvents normal, fast;
+        const CandidateDecision decision(0, true);
+        for (auto name : {"u_considered", "g_field", "u_forecast", "u_verified", "u_seed_selected",
+                          "u_entry_without_sequence", "u_entry_rejected", "u_entry_mismatch",
+                          "u_cancel_defender_survived", "u_cancel_independent_clear", "u_cancel_prep_cleared",
+                          "u_cancel_prep_invalidated", "u_cancel_vanguard_lost", "u_cancel_entry_closed"}) {
+            expect(!normal.first(1, name) && normal.first(0, name) == CandidateDecision::built &&
+                   !normal.first(0, name) && fast.first(0, name) == CandidateDecision::built,
+                   "Client receipt mixed seats, modes or repeated events");
+        }
+        expect(!normal.first(0, "local_plan_seed"), "Client receipt exposed detailed planning");
+    }
+    static std::vector<std::string_view> events;
+    static runtime::OperatorReceiptEvents receipt;
+    auto reset = [] { events.clear(); receipt = {}; };
+    reset();
+    operator_counter = [](int seat, std::string_view name, std::int64_t) {
+        if (receipt.first(seat, name)) events.push_back(name);
+    };
     Fixture f;
     f.cleared();
     f.defs.ai_ablation.operator_trial = {};
     auto& g = f.g;
     const auto queued = runtime::advance_computer_play(g, f.defs, AiPolicy::enhanced);
     if (!CandidateDecision::built) {
-        expect(!queued.plan || !queued.plan->entry_guard, "control build enabled U");
+        operator_counter = nullptr;
+        expect(events.empty() && (!queued.plan || !queued.plan->entry_guard), "control build enabled U");
         return;
     }
     expect(queued.plan && queued.plan->entry_guard && g.ai.submitted && g.ai.submitted->entry_guard,
            "enhanced play missed a verified entry without trial flags");
     auto resume = cold(g, f.defs);
     auto batch = resume;
+    auto blocked = resume;
+    expect(events == std::vector<std::string_view>{"u_verified", "u_entry_queued"},
+           "A verified plan needs a distinct command, without an arrival yet");
+    reset();
     const auto action = runtime::advance_computer_play(g, f.defs, AiPolicy::enhanced);
+    expect(events == std::vector<std::string_view>{"u_entry_arrived"}, "Missing live arrival");
+    reset();
     const auto restored = runtime::advance_computer_play(resume, f.defs, AiPolicy::enhanced);
+    expect(events == std::vector<std::string_view>{"u_entry_arrived"}, "Restored order counted as new");
+    reset();
     expect(runtime::advance_computer_batch(batch, f.defs, AiPolicy::enhanced, 1) == 1, "batch did not settle");
+    expect(events == std::vector<std::string_view>{"u_entry_arrived"}, "Missing batch arrival");
+    reset();
+    blocked.position.tiles[16].unit = *blocked.position.tiles[34].unit;
+    blocked.position.tiles[16].unit->identity = allocate_unit_identity(blocked.position);
+    runtime::advance_computer_play(blocked, f.defs, AiPolicy::enhanced);
+    operator_counter = nullptr;
+    expect(events == std::vector<std::string_view>{"u_entry_rejected"}, "Rejected entry reported as arrival");
     expect(action.action && restored.action && g == resume && g == batch && g.position.tiles[17].unit &&
                g.position.tiles[17].unit->identity == f.intent.reserve &&
                std::get<MovementResult>(action.action->action).status == MovementStatus::applied &&

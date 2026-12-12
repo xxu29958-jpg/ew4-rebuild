@@ -79,6 +79,27 @@ void record_submission(CombatSnapshot& position, int round, const AiCommand& com
     position.countries.at(command.country).last_command_instant = command.instant;
 }
 
+// Report the real queue and the committed board. A check during planning
+// cannot witness either, and resuming a pending move is not a new submission.
+void note_entry_submission(const AiTickResult& tick, const AiExecutionState& queue) {
+    if (tick.status == AiTickStatus::submitted && queue.submitted && queue.submitted->entry_guard)
+        note_operator(queue.submitted->country, "u_entry_queued");
+}
+
+void note_entry_settlement(const CombatSnapshot& position, const AiCommandResult& result) {
+    const auto& cmd = result.command;
+    if (!cmd.entry_guard) return;
+    const auto* move = std::get_if<MovementResult>(&result.action);
+    if (!move || move->status != MovementStatus::applied) {
+        note_operator(cmd.country, "u_entry_rejected");
+        return;
+    }
+    const auto& tile = position.tiles[cmd.target];
+    const bool arrived = tile.unit && tile.force_country() == cmd.country &&
+                         tile.unit->identity == cmd.entry_guard->intent.reserve;
+    note_operator(cmd.country, arrived ? "u_entry_arrived" : "u_entry_mismatch");
+}
+
 AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
                         HeadquartersState &headquarters, const AiCommand &command, BattleRandom &random,
                         PlatformRandom &platform) {
@@ -501,6 +522,7 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
                 }
                 execution = next_execution;
                 platform_random = next_platform;
+                note_entry_submission(result, execution);
                 return result;
             }
         }
@@ -523,6 +545,8 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
     battle_random = next_random;
     platform_random = next_platform;
     if (strategy_random) *strategy_random = next_strategy;
+    note_entry_submission(result, execution);
+    if (result.action) note_entry_settlement(position, *result.action);
     return result;
 }
 
@@ -548,6 +572,7 @@ AiCommandResult settle_ai_command(CombatSnapshot &position, const CombatDefiniti
     if (board_action && position.countries.at(command.country).last_command_instant == command.instant) {
         auto result = execute(position, definitions, battle, headquarters, command, battle_random, platform_random);
         execution.submitted.reset();
+        note_entry_settlement(position, result);
         return result;
     }
     auto next = position;
@@ -563,6 +588,7 @@ AiCommandResult settle_ai_command(CombatSnapshot &position, const CombatDefiniti
     battle_random = next_random;
     platform_random = next_platform;
     execution.submitted.reset();
+    note_entry_settlement(position, result);
     return result;
 }
 } // namespace ew4::rules
