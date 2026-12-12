@@ -21,6 +21,21 @@ constexpr auto ink = RGB(232,236,223), gold = RGB(244,204,121), ash = RGB(146,17
 constexpr auto friendly = RGB(126,226,199), hostile = RGB(255,159,135);
 constexpr int panel = 296;
 std::unique_ptr<Session> view;
+
+// Optional receipt for the actual window process. No order, map, target,
+// contact or score leaves the planner. The observer never initiates a turn.
+std::ofstream receipt;
+void record_activation(int seat, std::string_view event, std::int64_t) {
+    if (!CandidateDecision::active(seat) || seat < 0 || seat >= 256) return;
+    const unsigned bit = event == "u_considered" ? 1U : event == "g_field" ? 2U : 0U;
+    static std::array<std::array<unsigned, 256>, 2> seen{};
+    auto& flags = seen[view->fast ? 1 : 0][seat];
+    if (!bit || (flags & bit)) return;
+    flags |= bit;
+    receipt << "mode=" << (view->fast ? "fast" : "normal") << " seat=" << seat
+            << " mask=" << view->defs.ai_ablation.operator_trial.effective(seat)
+            << " event=" << event << '\n';
+}
 int file_id = 1, side, height, scale = 92;
 bool halted = false;
 HFONT small, regular, title;
@@ -298,6 +313,11 @@ int APIENTRY wWinMain(HINSTANCE app,HINSTANCE,LPWSTR,int how) try {
     if(!count || count>=32768) throw std::runtime_error("Missing executable path");
     view=std::make_unique<Session>(fs::path(path).parent_path());
     open_slot(1);
+    wchar_t audit[2]{};
+    if (GetEnvironmentVariableW(L"EW4_DESK_RECEIPT", audit, 2) == 1 && audit[0] == L'1' && !operator_counter) {
+        receipt.open(view->root / "progress" / "activation.log", std::ios::app);
+        if (receipt) operator_counter = record_activation;
+    }
     small=font(14,400);
     regular=font(17,500);
     title=font(23,700);

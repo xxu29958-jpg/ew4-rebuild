@@ -4,17 +4,20 @@
 
 ## 构建
 
-交付引擎版本为 `2cfd2e4`。使用 x64 MSVC 开发环境，先执行项目磁盘预检，指定空的外部构建目录为 `$build`，可写的独立交付目录为 `$stage`，项目根目录为 `$repo`。本地受控资源与存档不随源码分发。
+构建时把检出的短提交号嵌入窗口标题。使用 x64 MSVC 开发环境，先执行项目磁盘预检，指定空的外部构建目录为 `$build`，可写的独立交付目录为 `$stage`，项目根目录为 `$repo`。本地受控资源与存档不随源码分发。
 
 ```powershell
 cmake -S $repo -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release -DEW4_1805_CANDIDATE=ON
 cmake --build $build --target ew4_presentation ew4_runtime ew4_persistence ew4_content ew4_reference ew4_rules
-cl.exe '/DEW4_DESK_ENGINE=L"2cfd2e4"' /nologo /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG /std:c++20 /MD /W4 /WX /utf-8 /DEW4_1805_CANDIDATE=1 "/I$repo/src" "/I$repo/tools" "/Fo$stage/desk.obj" "/Fe$stage/TheaterDesk.exe" "$repo/tools/theater-desk/desk.cpp" "$build/ew4_presentation.lib" user32.lib gdi32.lib "$build/ew4_runtime.lib" "$build/ew4_persistence.lib" "$build/ew4_content.lib" "$build/ew4_reference.lib" "$build/ew4_rules.lib" /link /SUBSYSTEM:WINDOWS
+$revision = git -C $repo rev-parse --short HEAD
+cl.exe ('/DEW4_DESK_ENGINE=L"' + $revision + '"') /nologo /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG /std:c++20 /MD /W4 /WX /utf-8 /DEW4_1805_CANDIDATE=1 "/I$repo/src" "/I$repo/tools" "/Fo$stage/desk.obj" "/Fe$stage/TheaterDesk.exe" "$repo/tools/theater-desk/desk.cpp" "$build/ew4_presentation.lib" user32.lib gdi32.lib "$build/ew4_runtime.lib" "$build/ew4_persistence.lib" "$build/ew4_content.lib" "$build/ew4_reference.lib" "$build/ew4_rules.lib" /link /SUBSYSTEM:WINDOWS
 ```
 
 在程序旁放置已验证的 `challenge.ew4save`，以及匹配的 `assets/content-id.txt` 和 `assets/combat-catalog.txt`。需要 x64 VC++ 运行库。请从可写目录直接启动 `TheaterDesk.exe`。三个档各自从起点开始，自动存档在程序旁的 `progress/slot-N`。启动默认读取一号档，切换到其他档可继续各自的尝试。保留旧进度时请解压到新目录。
 
 ## 验证
+
+可在启动窗口前为当前进程设置 `$env:EW4_DESK_RECEIPT='1'`。窗口关闭后，`progress/activation.log` 追加每种速度、每个席位在本次运行中首次触发的 U 评审和 G 场事件，以及当时的有效掩码。该变量只控制日志，不影响算法启用。记录不含地图、命令或分值，也不能证明 U 已经入选或执行。
 
 在起点用奥军 6797 攻击 6798，或转向 7230。下一回合再决定是否继续反击。右键查看可见地块，方向键平移，Tab 切换部队。无人操作的战区依照同一规则自主推进。可用普通与快进按钮切换推进方式。战况应允许变化。
 
