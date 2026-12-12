@@ -1,0 +1,7 @@
+study	arm	options	exe_sha256	code_base_or_patch
+A13	hold0	standard	99a67a044ef132150ab83f16fcb6636bcde197064bde40180f2e89935f42d024	96fd34f7dd1e0d4fd86176891316cfe7e0c1ff48
+A13	hold13	seat-v35-plan-seed=SEAT:1;seat-v35-followup-check=SEAT:1;seat-v35-fresh-objective=SEAT:1;seat-v35-field-payer=SEAT:1;seat-v35-contact-once=SEAT:1;seat-v35-own-forces=SEAT:1;seat-v35-aid-cap=SEAT:1;seat-v35-static-foes=SEAT:1;seat-v35-local-orders=SEAT:1;seat-v35-reinforcement=SEAT:15;seat-v35-legal-slots=SEAT:1;seat-v35-stationary-reserve=SEAT:1;seat-v35-reserve-elig=SEAT:2	a1dcad7c391312d90459d292efbac2d2fef6db8b6b59ef4ced9b769027291580	ac3c43eeca5d9ad1c85b646017feca614af5434a5facf93aeb02c8843f96b8d4
+A17	test17base	standard	99a67a044ef132150ab83f16fcb6636bcde197064bde40180f2e89935f42d024	96fd34f7dd1e0d4fd86176891316cfe7e0c1ff48
+A17	test17both	seat-v35-oep-reuse=SEAT:4	23e8a5b3f753bae78f41db4b0e90673b5485f3562256c0b12669c23b891c13d1	c68e914ecb612f5560796f9a2ac86363a706662b0816ca7ef49688881dec4d5b
+A19	test17base	standard	99a67a044ef132150ab83f16fcb6636bcde197064bde40180f2e89935f42d024	96fd34f7dd1e0d4fd86176891316cfe7e0c1ff48
+A19	t23owner	seat-v35-objective-owner=SEAT:1	5350c9c73a7321976d04df974d21b59145aeeffca3e0c78948de84917c5fd7e2	573c1d4925e257dbe3e859a8f091d9d6cef9e501ca0627516ef8b24ee17adb3f

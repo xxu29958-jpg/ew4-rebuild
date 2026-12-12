@@ -1,0 +1,15 @@
+case	step	seat	uid	retry	replacement	ticks	different_ticks	end_equal	end_rng	platforms
+FRA_1732615838	166980	28	1022	3	1	101	0	1	1	Windows+AndroidEmulator
+AUS_1732615838	95488	14	1462	3	1	21	0	1	1	Windows+AndroidEmulator
+GBR_1732615838	19069	29	622	3	1	20	0	1	1	Windows+AndroidEmulator
+FRA	8151	1	253	3	1	39	0	1	1	Windows+AndroidEmulator
+GBR	87706	17	113	6	0	30	0	1	1	Windows+AndroidEmulator
+GBR	127157	18	627	3	1	52	0	1	1	Windows+AndroidEmulator
+AUS-v2	97177	30	198	6	0	5	0	1	1	Windows+AndroidEmulator
+five21-79601	79598	16	1366	3	1	50	0	1	1	Windows+AndroidEmulator
+five21-113546	113543	11	1103	3	1	132	0	1	1	Windows+AndroidEmulator
+five21-15791	15788	23	374	6	0	7	0	1	1	Windows+AndroidEmulator
+five21-55935	55932	2	995	3	1	37	0	1	1	Windows+AndroidEmulator
+five21-30442	30439	14	102	6	0	8	0	1	1	Windows+AndroidEmulator
+FRA_426326485	146906	1	1537	3	1	106	0	1	1	Windows
+FRA_426326485	188067	3	1991	3	1	83	0	1	1	Windows
