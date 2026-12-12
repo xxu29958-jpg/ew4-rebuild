@@ -1,5 +1,6 @@
 #include "rules/decision_observer.hpp"
 #include "rules/ai_garrison.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/battle_outcome.hpp"
 #include "rules/country_turn.hpp"
@@ -61,13 +62,15 @@ bool city_entry_threatened(const CombatSnapshot& position, const CombatDefinitio
     return enemy_can_enter(position, definitions, tile, visible);
 }
 
-int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile,
+int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int observer, int tile,
                          bool world_front, std::span<const std::uint8_t> visible) {
     const auto& site = position.tiles.at(tile);
     std::vector<std::uint8_t> local_vis;
     std::span<const std::uint8_t> vis = visible;
-    if (position.city_industry && vis.empty() && site.country && position.countries.contains(*site.country)) {
-        local_vis = compute_theater_visibility(position, definitions, *site.country);
+    const bool own_view = CandidateDecision::active(observer);
+    const int perspective = own_view ? observer : site.country.value_or(-1);
+    if (position.city_industry && vis.empty() && position.countries.contains(perspective)) {
+        local_vis = compute_theater_visibility(position, definitions, perspective);
         vis = local_vis;
     }
     const int value = objective_value(site);
@@ -108,7 +111,9 @@ int threatened_objective(const CombatSnapshot& position, const CombatDefinitions
             return 52 + 10 * site.construction->level + (site.construction->type == 3 ? 12 : 0);
         }
     }
-    if (!world_front || !site.country || !market_available(position,*site.country,tile,2) ||
+    // Access grants the guest a posting, not the host's treasury, upkeep or market network.
+    if (!world_front || !site.country || (own_view && site.country != observer) ||
+        !market_available(position,*site.country,tile,2) ||
         !enemy_can_enter(position, definitions, tile, vis)) return 0;
     const int country = *site.country;
     const auto& nation = position.countries.at(country);
@@ -186,7 +191,7 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
     const bool threatened =
         (assigned_reserve || (coord_pre_oep_relief && non_farm_land))
             ? enemy_can_enter(position,definitions,city,vis)
-            : threatened_objective(position,definitions,city,true,vis) > 0;
+            : threatened_objective(position,definitions,country,city,true,vis) > 0;
     if (!threatened) return {};
     const auto guard = assign_city_guard(position,definitions,country,city,true,assigned_reserve,vis);
     if (guard.relief < 0) return {};
@@ -220,10 +225,13 @@ std::optional<AiPlan> relieve_besieged_city(const CombatSnapshot& position, cons
 
 bool reserve_ai_garrison(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile,
                          bool world_front, std::span<const std::uint8_t> visible) {
-    const auto& unit = position.tiles.at(tile).unit;
-    if (!unit) return false;
-    if (unit->behavior == 3 || threatened_objective(position, definitions, tile, world_front, visible) > 0) return true;
     const auto& origin = position.tiles.at(tile);
+    const auto& unit = origin.unit;
+    if (!unit) return false;
+    const int observer = origin.force_country().value_or(-1);
+    if (unit->behavior == 3 || threatened_objective(position, definitions, observer, tile, world_front, visible) > 0)
+        return true;
+    if (origin.guest_country) return false; // Visiting commanders cannot boost host income.
     return origin.country && unit->commander && commander_income_multiplier(*unit, definitions) > 1 &&
            garrison_income(origin, *unit, position.countries.at(*origin.country), definitions) > 0;
 }

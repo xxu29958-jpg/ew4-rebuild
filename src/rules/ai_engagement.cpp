@@ -207,7 +207,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     }
     const int initial_pressure = hostile_fire_lanes(position.grid, source, danger_enemies);
     const int guard_value = std::max(covers_city ? 100 : 0,
-                                     threatened_objective(position, definitions, source, order != nullptr, vis));
+                                     threatened_objective(position, definitions, country, source, order != nullptr, vis));
     const auto& src_army = definitions.armies.at(unit.definition_index);
     const bool eligible_cav_scout =
         src_army.category == ArmyCategory::cavalry && !covers_city && !relieves_city && !reserve && !garrison && !wounded;
@@ -308,7 +308,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             const bool enemy_tile = !tile.country || tile_hostile_to(position, country, tile);
             const int enemy_obj_val = enemy_tile ? objective_value(tile) : 0;
             const int own_threat_val = (!enemy_tile && tile.country == country)
-                ? threatened_objective(position, definitions, landing, order != nullptr, vis)
+                ? threatened_objective(position, definitions, country, landing, order != nullptr, vis)
                 : 0;
             if (enemy_tile)
                 position_gain = enemy_obj_val;

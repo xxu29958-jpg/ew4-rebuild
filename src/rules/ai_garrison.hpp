@@ -8,7 +8,7 @@ int garrison_income(const CombatTileSnapshot& tile, const CombatUnitSnapshot& un
 int objective_value(const CombatTileSnapshot& tile);
 bool city_entry_threatened(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile,
                            std::span<const std::uint8_t> visible = {});
-int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int tile,
+int threatened_objective(const CombatSnapshot& position, const CombatDefinitions& definitions, int observer, int tile,
                          bool world_front, std::span<const std::uint8_t> visible = {});
 // Named by tile so that a casualty or a move immediately changes the available relief.
 struct CityGuard {

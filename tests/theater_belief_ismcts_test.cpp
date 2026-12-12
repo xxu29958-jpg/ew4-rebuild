@@ -6,6 +6,7 @@
 #include "rules/ai_engagement.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/ai_garrison.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/ai_influence.hpp"
 #include "rules/ai_oep_tactics.hpp"
 #include "rules/ai_plan.hpp"
@@ -270,6 +271,38 @@ void test_pathfinding_corridor_blocker_zero_leak(const CombatDefinitions& defs) 
            "Authoritative unrestricted movement must still respect real blocking units");
 }
 
+void test_guest_market_information(const CombatDefinitions& defs) {
+    auto base = make_grid_state(24, 4, {26, 35, 44}, true);
+    auto& board = base.position;
+    board.countries.emplace(2, CombatCountrySnapshot{3, true, 0.0f});
+    board.diplomacy[{0, 1}].status = DiplomaticStatus::military_access;
+    board.diplomacy[{1, 2}].status = DiplomaticStatus::war;
+    board.diplomacy[{0, 2}].status = DiplomaticStatus::war;
+    place_city(base, 1, 27, 0, 1, -1, 0, 1);
+    place_unit(base, 0, 27, 0, 160, 0);
+    place_unit(base, 2, 28, 0, 160, 0);
+    place_unit(base, 1, 44, 0, 140, 2);
+    board.countries.at(1).resources.food = 20;
+    auto alt = base;
+    alt.position.tiles[44].unit->definition_index = 1;
+    const auto vis = compute_theater_visibility(board, defs, 0);
+    expect(vis == compute_theater_visibility(alt.position, defs, 0) && !vis[44] && vis[28] &&
+               city_entry_threatened(board, defs, 27, vis), "guest sees the attacker but not the host's rear army");
+    {
+        CandidateDecision host(1, true);
+        expect(threatened_objective(board, defs, 1, 27, true) == 0 &&
+                   threatened_objective(alt.position, defs, 1, 27, true) > 0,
+               "the host still knows whether its only market is critical");
+    }
+    CandidateDecision visiting(0, true);
+    expect(reserve_ai_garrison(board, defs, 27, true, vis) ==
+               reserve_ai_garrison(alt.position, defs, 27, true, vis),
+           "guest garrison inferred the host's hidden upkeep");
+    expect(!reserve_ai_garrison(alt.position, defs, 27, true), "implicit guest vision leaked host food pressure");
+    board.tiles[27].objective = 1;
+    expect(reserve_ai_garrison(board, defs, 27, true, vis), "visible threatened objective lost its guard");
+}
+
 // Test 3: Zero-sight tiles (farms, empty owned tiles, unbuilt objectives, fieldworks, hotspots, production, garrison)
 void test_zero_sight_tiles_production_garrison_influence_zero_leak(const CombatDefinitions& defs) {
     auto base = make_grid_state(24, 4, {2 + 1 * 24, 11 + 1 * 24, 20 + 1 * 24}, true);
@@ -309,8 +342,8 @@ void test_zero_sight_tiles_production_garrison_influence_zero_leak(const CombatD
     expect(reserve_ai_garrison(base.position, defs, 27, true, vis) ==
                reserve_ai_garrison(alt.position, defs, 27, true, vis),
            "reserve_ai_garrison leaked unseen enemy");
-    expect(threatened_objective(base.position, defs, 18 + 1 * 24, true, vis) ==
-               threatened_objective(alt.position, defs, 18 + 1 * 24, true, vis),
+    expect(threatened_objective(base.position, defs, 0, 18 + 1 * 24, true, vis) ==
+               threatened_objective(alt.position, defs, 0, 18 + 1 * 24, true, vis),
            "threatened_objective leaked unseen enemy");
     expect(plan_ai_repair(base.position, defs, 0, base.bounds, vis) ==
                plan_ai_repair(alt.position, defs, 0, alt.bounds, vis),
@@ -2784,6 +2817,7 @@ int main(int argc, char** argv) {
             }
         };
         run("test_remembered_contact_mutation_and_vanish_zero_leak", test_remembered_contact_mutation_and_vanish_zero_leak);
+        if constexpr (CandidateDecision::built) run("test_guest_market_information", test_guest_market_information);
         run("test_pathfinding_corridor_blocker_zero_leak", test_pathfinding_corridor_blocker_zero_leak);
         run("test_zero_sight_tiles_production_garrison_influence_zero_leak", test_zero_sight_tiles_production_garrison_influence_zero_leak);
         run("test_dbn_negative_observation_bayes_shift", test_dbn_negative_observation_bayes_shift);
