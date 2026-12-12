@@ -40,6 +40,22 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
     out_state = ctx.initial_state;
     Ply1SimMetrics m{};
     const int n = out_state.friendly_count;
+    // A cancelled operation stays cancelled even if an independent action
+    // subsequently empties the target. Only the conditional entry depends on it.
+    bool retired = false;
+    const auto& s = ctx.surge;
+    auto settle_strike = [&](int actor, int target) {
+        if (s.entry_action < 0 || target != s.target || (actor != s.prep && actor != s.vanguard)) return;
+        const bool prep = actor == s.prep;
+        const auto strike = prep ? SurgeStrike::preparation : SurgeStrike::vanguard;
+        const auto& v = out_state.friendlies[s.vanguard];
+        const auto& u = out_state.friendlies[actor];
+        if (!surge_defender_matches(strike, out_state.tiles[target].occupant_side != 0) ||
+            !u.alive || u.morale == -3 || !v.alive ||
+            (prep && (v.tile_idx != s.approach || v.attack_blocked)) ||
+            (!prep && v.tile_idx != s.approach && !surge_path_open(ctx, out_state)))
+            retired = true;
+    };
 
     for (int step = 0; step < n; ++step) {
         const std::int8_t u_slot = g.order[static_cast<std::size_t>(step)];
@@ -60,7 +76,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
             return !out_state.tiles[static_cast<std::size_t>(act.via_tile_idx)].hostile_occupant();
         };
 
-        if (act.surge_entry && !surge_path_open(ctx, out_state)) {
+        if (act.surge_entry && (retired || !surge_path_open(ctx, out_state))) {
             ++m.illegal_wait_degrades;
             continue;
         }
@@ -87,6 +103,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
             ++m.illegal_wait_degrades;
             continue;
         }
+        settle_strike(u_slot, act.target_idx);
         m.durability_tiers_breached += res.durability_tiers_breached;
         m.friendly_splash_pen += res.friendly_splash_damage * 3;
 
@@ -104,6 +121,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
                 } else if (bopt.kind == OepActionKind::attack_only && !u.attack_blocked) {
                     const auto bres = sim_execute_attack(ctx, out_state, 1, u_slot, bopt.dest_idx);
                     if (bres.executed) {
+                        settle_strike(u_slot, bopt.dest_idx);
                         m.durability_tiers_breached += bres.durability_tiers_breached;
                         m.friendly_splash_pen += bres.friendly_splash_damage * 3;
                     }

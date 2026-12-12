@@ -381,6 +381,49 @@ void oep_slot_protection_and_parity() {
                "protected active vanguard move_attack must be restored within cap");
     }
 
+    // A move into the vacated city is conditional on the live operation.
+    // Preparatory fire can clear it too soon, before the vanguard attacks.
+    for (const int hp : {1, 25}) {
+        Fixture prep;
+        prep.g.position.tiles[17].unit->strength = hp;
+        prep.bind();
+        const auto belief = build_theater_belief_state(prep.g.position, prep.defs, prep.g.battle, 0, prep.vis);
+        const auto ctx = cluster(prep, belief);
+        OepGenome genome{};
+        expect(make_surge_seed(ctx, genome) && ctx.surge.prep >= 0, "three-role rollout seed");
+        const auto& s = ctx.surge;
+        LocalClusterState after{};
+        auto first_only = genome;
+        first_only.action_idx[s.vanguard] = first_only.action_idx[s.reserve] = 0;
+        (void)simulate_ply1_genome(ctx, first_only, after);
+        const bool cleared = after.tiles[s.target].occupant_side == 0;
+        expect(cleared == (hp == 1) && after.friendlies[s.prep].attack_blocked, "prep-only control");
+        (void)simulate_ply1_genome(ctx, genome, after);
+        if (cleared) {
+            // Replay the same bound strike through command settlement, without
+            // requiring the search to choose this seed in an ordinary game.
+            prep.defs.ai_ablation.operator_trial.select_admitted_seed = true;
+            const auto first = tick(prep.g, prep.defs, true);
+            expect(first.plan && first.plan->source == 3 && first.plan->intermediate == 17 &&
+                       !prep.g.position.tiles[17].unit && !selected_surge(prep.view()) &&
+                       prep.g.position.tiles[15].unit->identity == prep.intent.reserve,
+                   "live clearing shot retires the entry and leaves reserve available");
+            expect(after.friendlies[s.reserve].tile_idx == s.path[0] &&
+                       after.tiles[s.target].owner_side == 2 && after.friendlies[s.prep].attack_blocked,
+                   "rollout credited a cancelled entry after prep cleared the target");
+        } else {
+            expect(after.friendlies[s.reserve].tile_idx == s.target && after.tiles[s.target].owner_side == 1,
+                   "vanguard clear after non-lethal prep still opens entry");
+            auto before_entry = genome;
+            before_entry.action_idx[s.reserve] = 0;
+            LocalClusterState stopped{};
+            (void)simulate_ply1_genome(ctx, before_entry, stopped);
+            expect(surge_path_open(ctx, stopped), "open entry before reserve moves");
+            stopped.friendlies[s.reserve].morale = -3;
+            expect(!surge_path_open(ctx, stopped), "routed reserve cannot enter");
+        }
+    }
+
     // 2. Preparatory artillery shot leaving defender alive MUST keep surge active until vanguard acts,
     //    and state invalidation after prep MUST explicitly cancel with u_cancel_prep_invalidated.
     {

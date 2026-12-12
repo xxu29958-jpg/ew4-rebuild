@@ -117,7 +117,7 @@ void finish_surge_attack(CombatSnapshot& board, const CombatDefinitions& defs, i
     // A preparatory artillery shot that weakens (without killing) the defender must NOT silently retire
     // the sequence before the vanguard acts. Revalidate live fog-legal feasibility for (vanguard, reserve).
     if (actor == i->prep) {
-        if (!board.tiles[target].unit) {
+        if (!surge_defender_matches(SurgeStrike::preparation, board.tiles[target].unit.has_value())) {
             note_operator(country, "u_cancel_prep_cleared");
             retire_surge(board, *i);
             return;
@@ -161,7 +161,7 @@ void finish_surge_attack(CombatSnapshot& board, const CombatDefinitions& defs, i
     if (surge_role_tile(view, i->vanguard) < 0) {
         note_operator(country, "u_cancel_vanguard_lost");
         retire_surge(board, *i);
-    } else if (board.tiles[target].unit) {
+    } else if (!surge_defender_matches(SurgeStrike::vanguard, board.tiles[target].unit.has_value())) {
         note_operator(country, "u_cancel_defender_survived");
         retire_surge(board, *i);
     } else {

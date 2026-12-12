@@ -307,10 +307,17 @@ bool make_surge_seed(const ClusterContext& ctx, OepGenome& genome) noexcept {
 
 bool surge_path_open(const ClusterContext& ctx, const LocalClusterState& st) noexcept {
     const auto& s = ctx.surge;
-    if (s.path_size < 2 || !st.friendlies[s.reserve].alive || !st.friendlies[s.vanguard].alive ||
-        st.friendlies[s.vanguard].tile_idx != s.vanguard_end || st.friendlies[s.reserve].tile_idx != s.path[0] ||
-        st.tiles[s.approach].occupant_side || st.tiles[s.path[s.path_size-1]].occupant_side ||
-        st.tiles[s.target].occupant_side == 2) return false;
+    auto fit = [&](int role) { return st.friendlies[role].alive && st.friendlies[role].morale != -3; };
+    if (s.path_size < 2 || !fit(s.reserve) || !fit(s.vanguard) || (s.prep >= 0 && !fit(s.prep)) ||
+        st.friendlies[s.reserve].movement <= 0 || st.friendlies[s.reserve].tile_idx != s.path[0] ||
+        st.friendlies[s.vanguard].tile_idx != s.vanguard_end || st.tiles[s.approach].occupant_side ||
+        st.tiles[s.path[s.path_size-1]].occupant_side) return false;
+    const auto& target = st.tiles[s.target];
+    if (s.path[s.path_size-1] == s.target) {
+        if (target.owner_side != 2) return false;
+    } else if (target.owner_side != 1 || target.occupant_side != 1 || target.occupant_slot != s.vanguard) {
+        return false;
+    }
     int remaining = s.budget;
     for (int k = 1; k < s.path_size; ++k) {
         if (st.tiles[s.path[k]].occupant_side == 2 ||
