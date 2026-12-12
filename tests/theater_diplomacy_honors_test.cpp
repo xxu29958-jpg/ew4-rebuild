@@ -3,6 +3,8 @@
 #include "persistence/save_validation.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_execution.hpp"
+#include "rules/ai_front.hpp"
+#include "rules/ai_garrison.hpp"
 #include "rules/attack_targets.hpp"
 #include "rules/battle_outcome.hpp"
 #include "rules/battle_turn.hpp"
@@ -884,6 +886,84 @@ void test_guest_survives_loss_of_last_tile() {
     }
 }
 
+void test_host_recovery_after_guest_departure() {
+    auto defs = make_defs();
+    defs.construction_recruits[0] = {{{0, 0}}, {{0, 0}}, {{0, 0}}, {{0, 0}}};
+    defs.construction_maximum_level[0] = 4;
+    for (int card = 37; card <= 46; ++card)
+        defs.cards[card] = {CardKind::special, -1, 0, 9999, 9999, 0};
+    defs.cards[17] = {CardKind::recruit, 6, 0, 9999, 9999, 0};
+    auto s = make_diplomacy_state();
+    auto& p = s.position;
+    auto& host = p.countries.at(1);
+    host.relationship_group = 1;
+    host.army_technology[0] = 0;
+    host.army_technology[6] = -1;
+    host.card_cooldowns.fill(-1);
+    host.reforms.fill(maximum_reform_level);
+    host.sector_budgets[0] = {300, 100, 0};
+    host.survival_mode = 0;
+    add_city(s, 0, 26, 3, 0, 1);
+    add_city(s, 1, 28, 2, 1, 1);
+    add_city(s, 2, 34, 2, 2, 1);
+    change_territory_owner(p, 27, 1);
+    change_territory_owner(p, 29, 0);
+    const auto visitor = add_unit(s, 0, 26, 0, 160, 0);
+    s.strategy_random.seed(1805);
+    initialize_theater_diplomacy(p, defs, s.battle, s.strategy_random);
+    initialize_theater_hegemony(p, s.battle, true, 2);
+    const auto move = [&](auto& game, int seat, int from, int to) {
+        return execute_movement(game.position, defs, seat, from, to, game.battle,
+                                game.battle_random, game.platform_random, false).status == MovementStatus::applied;
+    };
+    expect(move(s, 0, 26, 28), "Could not station the visiting regiment");
+    begin_country_turn(p, defs, 0, 2);
+    s.battle.round = 2;
+    const auto parked = decode_game_save(encode_game_save(s, 1, defs), s.content_id, defs).state;
+    expect(!commands_unit(p, 1, 28) && !can_play_card(p, defs, 1, 0, 28) &&
+           !recover_field_army(p, defs, s.battle, 1, s.bounds), "Host commandeered or displaced a guest");
+    // One legal counterfactual. Never prescribe when the guest must depart.
+    auto vacant = parked;
+    expect(move(vacant, 0, 28, 29), "The sending country lost control of its visitor");
+    for (bool delegated : {false, true}) {
+        auto game = vacant;
+        auto& board = game.position;
+        board.countries.at(0).ai_controlled = delegated;
+        board.countries.at(1).ai_controlled = !delegated;
+        board.delegated_turn = delegated;
+        board.player_sector = delegated ? 1 : 0;
+        board.countries.at(1).front.reviewed_round = game.battle.round;
+        game.turn.current_country = 1;
+        const auto before = board.countries.at(1).resources;
+        const auto quote = card_cost(defs, 0, &board.tiles[28]);
+        const auto tick = advance_ai_tick(board, defs, game.battle, game.turn, game.headquarters, game.ai,
+            game.bounds, game.battle_random, game.platform_random, false, AiPolicy::enhanced);
+        expect(tick.status == AiTickStatus::submitted && game.ai.submitted &&
+               game.ai.submitted->kind == AiCommandKind::card && game.ai.submitted->target == 28 &&
+               game.ai.submitted->card == 0 && board.countries.at(1).resources == before,
+               "The only legal recovery purchase must queue without paying early");
+        const auto result = settle_ai_command(board, defs, game.battle, game.turn, game.headquarters, game.ai,
+            game.battle_random, game.platform_random, AiPolicy::enhanced);
+        const auto& nation = board.countries.at(1);
+        expect(std::get<CardPurchaseResult>(result.action).recruited && commands_unit(board, 1, 28) &&
+               board.tiles[29].unit && board.tiles[29].unit->identity == visitor &&
+               nation.resources == balance_after_card(before, 0, quote) &&
+               nation.sector_budgets.at(0).money == 300 - quote.money &&
+               nation.sector_budgets.at(0).industry == 100 - quote.industry,
+               "Guest departure must free the host site and charge its budget exactly once");
+    }
+    auto exposed = parked;
+    change_territory_owner(exposed.position, 52, 2);
+    add_unit(exposed, 2, 52, 0, 160, 0);
+    const auto sight = compute_theater_visibility(exposed.position, defs, 0);
+    const CandidateDecision scope(0, true);
+    expect(city_entry_threatened(exposed.position, defs, 28, sight) &&
+           reserve_ai_garrison(exposed.position, defs, 28, true, sight),
+           "The guest must recognize an adjacent capture threat");
+    expect(move(exposed, 0, 28, 29) && move(exposed, 2, 52, 28) && exposed.position.tiles[28].country == 2 &&
+           !can_play_card(exposed.position, defs, 1, 0, 28), "An earlier enemy entry closes the recruitment window");
+}
+
 void test_stationing_and_unification() {
     const auto defs = make_defs();
     auto s = make_diplomacy_state();
@@ -1303,6 +1383,7 @@ int main() {
         run("test_endgame_alliance_incentives", test_endgame_alliance_incentives);
         if constexpr (CandidateDecision::built) run("guest_survival", test_guest_survives_loss_of_last_tile);
         run("test_stationing_and_unification", test_stationing_and_unification);
+        run("test_host_recovery_after_guest_departure", test_host_recovery_after_guest_departure);
         run("test_reserves_report_actual_departures", test_reserves_report_actual_departures);
         run("test_merit_idempotent_honors_and_v21_save", test_merit_idempotent_honors_and_v21_save);
         run("test_autonomous_ai_diplomacy_and_sovereignty", test_autonomous_ai_diplomacy_and_sovereignty);
