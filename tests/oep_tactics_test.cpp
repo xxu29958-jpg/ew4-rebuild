@@ -559,6 +559,78 @@ void test_counterattack_skill_direction(const CombatDefinitions& defs) {
     }
 }
 
+void test_peer_order_endpoint(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    constexpr int w = 23;
+    const int anchor = idx(w, 2, 8), peer = idx(w, 10, 8), goal = idx(w, 13, 8);
+    auto tb = make_board(w, 17, true);
+    auto& b = tb.pos;
+    for (int tile : {anchor, idx(w, 6, 8), peer, idx(w, 3, 5), idx(w, 6, 5),
+                     idx(w, 3, 11), idx(w, 6, 11), idx(w, 9, 11)})
+        b.tiles[tile].unit = make_unit(b, defs, tile == peer ? 2 : 0, 100);
+    for (int y : {3, 7, 12}) for (int x : {1, 4, 7, 9}) {
+        const int tile = idx(w, x, y);
+        change_territory_owner(b, tile, 1);
+        b.tiles[tile].unit = make_unit(b, defs, 0, 80);
+    }
+    b.tiles[goal].construction = ConstructionSnapshot{0, 2, -1, false, 0, 0, 100, 100};
+    FrontOrder order{};
+    order.target = goal;
+    order.sector = 0;
+    enum class View { clear, unseen_target, unseen_path };
+    const auto inspect = [&](bool enabled, View view, bool direct) {
+        const CandidateDecision active(0, enabled);
+        std::vector<std::uint8_t> vis(b.tiles.size(), 1);
+        if (view == View::unseen_target) vis[goal] = 0;
+        if (view == View::unseen_path)
+            for (int y = 0; y < b.grid.height; ++y) vis[idx(w, 11, y)] = 0;
+        const auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
+        const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, &order, vis, scan);
+        ClusterContext ctx{};
+        check(build_cluster_context(b, defs, 0, tb.bounds, &order, vis, scan, tiers, anchor, true, {}, ctx) &&
+              ctx.initial_state.tile_count == kMaxClusterTiles, "Expected a crowded cluster");
+        const auto it = std::find(ctx.friendly_world_tiles.begin(), ctx.friendly_world_tiles.end(), peer);
+        check(it != ctx.friendly_world_tiles.end(), "Distant peer missing");
+        const int slot = static_cast<int>(it - ctx.friendly_world_tiles.begin());
+        const auto& legal = ctx.legal_vacant_world_landings[slot];
+        check((std::find(legal.begin(), legal.end(), goal) != legal.end()) == direct, "Unexpected peer reach");
+        const auto target = ctx.tile_map.find(goal);
+        bool admitted = false;
+        for (int i = 1; i < ctx.action_counts[slot]; ++i) {
+            const auto& a = ctx.actions[slot][i];
+            if (a.kind == OepActionKind::move_only && a.landing_idx == target && !a.requires_vacant_landing)
+                admitted = true;
+        }
+        if (enabled && direct && CandidateDecision::built && order.mission != FrontMission::regroup) {
+            check(target >= 0 && ctx.objective_idx == target && admitted, "Peer lost its reachable order endpoint");
+            OepClusterConfig solo;
+            solo.max_cluster_units = 1;
+            ClusterContext single{};
+            check(build_cluster_context(b, defs, 0, tb.bounds, &order, vis, scan, tiers, anchor, true, solo, single) &&
+                  single.initial_state.friendly_count == 1 && single.objective_idx < 0,
+                  "A unit outside the cluster supplied the order endpoint");
+        } else {
+            check(ctx.objective_idx < 0 && !admitted, "Unexpected remote endpoint");
+        }
+    };
+    inspect(false, View::clear, true);
+    inspect(true, View::unseen_target, false);
+    inspect(true, View::unseen_path, false);
+    inspect(true, View::clear, true);
+    order.mission = FrontMission::regroup;
+    inspect(true, View::clear, true);
+    order.mission = FrontMission::advance;
+    b.tiles[peer].unit->movement = 2;
+    inspect(true, View::clear, false);
+    b.tiles[peer].unit->movement = 6;
+    order.mission = FrontMission::defend;
+    change_territory_owner(b, goal, 0);
+    b.tiles[goal].unit = make_unit(b, defs, 0, 90);
+    b.tiles[goal].unit->movement = 0;
+    b.tiles[goal].unit->attack_blocked = true;
+    inspect(true, View::clear, false);
+}
+
 void test_opponent_turn_order(const CombatDefinitions& defs) {
     using namespace oep_detail;
     constexpr int observer = 1, city = 17, anchor = 20, cavalry = 16, infantry = 9;
@@ -1954,6 +2026,7 @@ int main() {
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });
     if (CandidateDecision::built) run("test_blitz_entry", [&] { test_blitz_entry(defs); });
     run("test_opponent_turn_order", [&] { test_opponent_turn_order(defs); });
+    run("test_peer_order_endpoint", [&] { test_peer_order_endpoint(defs); });
     run("test_omitted_visible_foe", [&] { test_omitted_visible_foe(defs); });
     run("1. test_three_unit_combined_arms_city_capture", [&] { test_three_unit_combined_arms_city_capture(defs); });
     run("2. test_pincer_envelopment_before_assault", [&] { test_pincer_envelopment_before_assault(defs); });

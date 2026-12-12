@@ -436,6 +436,25 @@ bool build_cluster_context(const CombatSnapshot& position,
         (void)prio;
         (void)add_sim_tile(scan.visible_enemies[static_cast<std::size_t>(ei)].tile);
     }
+    // The eventual lead can be far from the anchor. Reuse each selected
+    // unit's actual visible destinations for the order and its portfolio.
+    std::array<MovementSearch, kMaxClusterFriendly> reach_cache{};
+    for (std::size_t si = 0; si < selected_cls.size(); ++si) {
+        const auto& cls = tiers[static_cast<std::size_t>(selected_cls[si])];
+        if (cls.can_move)
+            reach_cache[si] = query_movement(position, definitions, cls.tile,
+                {country, true, -1, vis, MovementVisibilityMode::restrict_to_visible});
+    }
+    const auto reachable_order = [&] {
+        if (!ctx.theater_rollout || ctx.directive_mission == FrontMission::regroup ||
+            !is_tile_directly_visible(position, vis, ctx.directive_target)) return false;
+        for (std::size_t si = 0; si < selected_cls.size(); ++si) {
+            const auto& destinations = reach_cache[si].destinations;
+            if (std::find(destinations.begin(), destinations.end(), ctx.directive_target) != destinations.end())
+                return true;
+        }
+        return false;
+    };
     // Priority (b): nearby hostile cities/ports/objectives & threatened own cities (plus active surge tiles).
     if (active_surge) {
         ctx.objective_idx = add_sim_tile(active_surge->target);
@@ -443,7 +462,8 @@ bool build_cluster_context(const CombatSnapshot& position,
         for (int nb : position.grid.neighbors(active_surge->target)) {
             if (nb >= 0 && is_tile_directly_visible(position, vis, nb)) (void)add_sim_tile(nb);
         }
-    } else if (ctx.mission_weight > 0 && position.grid.distance(anchor_tile, ctx.directive_target) <= 6) {
+    } else if (ctx.mission_weight > 0 &&
+               (position.grid.distance(anchor_tile, ctx.directive_target) <= 6 || reachable_order())) {
         ctx.objective_idx = add_sim_tile(ctx.directive_target);
     }
     for (const auto& hs : scan.hostile_sites) {
@@ -492,15 +512,8 @@ bool build_cluster_context(const CombatSnapshot& position,
         }
     }
     // Priority (e): Friendly unit movement destinations (cached & reused directly in build_unit_portfolio!).
-    std::array<MovementSearch, kMaxClusterFriendly> reach_cache{};
-    std::array<bool, kMaxClusterFriendly> has_reach_cache{};
-    for (int si = 0; si < static_cast<int>(selected_cls.size()) && si < kMaxClusterFriendly; ++si) {
-        const auto& cls = tiers[static_cast<std::size_t>(selected_cls[static_cast<std::size_t>(si)])];
-        if (!cls.can_move) continue;
-        reach_cache[static_cast<std::size_t>(si)] = query_movement(position, definitions, cls.tile,
-            {country, true, -1, vis, MovementVisibilityMode::restrict_to_visible});
-        has_reach_cache[static_cast<std::size_t>(si)] = true;
-        for (int dst : reach_cache[static_cast<std::size_t>(si)].destinations) {
+    for (std::size_t si = 0; si < selected_cls.size(); ++si) {
+        for (int dst : reach_cache[si].destinations) {
             (void)add_sim_tile(dst);
             if (st.tile_count >= kMaxClusterTiles - 6) break;
         }
@@ -681,7 +694,7 @@ bool build_cluster_context(const CombatSnapshot& position,
         const int cap = (ctx.friendly_tiers[static_cast<std::size_t>(f)] == UnitAbstractionTier::pivotal)
             ? std::clamp(config.max_pivotal_actions, 1, kMaxUnitActions)
             : std::clamp(config.max_active_actions, 1, kMaxUnitActions);
-        const MovementSearch* cached = has_reach_cache[static_cast<std::size_t>(f)]
+        const MovementSearch* cached = ctx.friendly_can_move[static_cast<std::size_t>(f)]
             ? &reach_cache[static_cast<std::size_t>(f)]
             : nullptr;
         build_unit_portfolio(ctx, f, position, definitions, country, vis, cap, cached);
