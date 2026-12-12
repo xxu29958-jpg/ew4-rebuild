@@ -200,7 +200,50 @@ void prior_departure() {
     expect(control.chosen() && control.nodes_evaluated > 0, "unmoved renewal should still be allowed");
 }
 
+void coastal_surge_roles() {
+    if (!CandidateDecision::built) return;
+    const CandidateDecision enabled(0, true);
+    for (bool spare : {false, true}) {
+        Fixture f(false, false);
+        auto& b = f.g.position;
+        auto& n = b.countries.at(0);
+        auto& sea = b.tiles[18];
+        sea.active = true;
+        sea.terrain_id = 1;
+        sea.movement_cost = 1;
+        sea.country = 0;
+        n.territory_order.push_back(18);
+        sea.unit = b.tiles[15].unit;
+        sea.unit->identity = allocate_unit_identity(b);
+        sea.unit->definition_index = 3;
+        n.transport_technology = 1;
+        n.front.target = 17;
+        n.front.sector = 0;
+        n.front.mission = FrontMission::advance;
+        n.front.expedition_ship = sea.unit->identity;
+        if (spare) {
+            b.tiles[3].unit = b.tiles[15].unit;
+            b.tiles[3].unit->identity = allocate_unit_identity(b);
+        }
+        const auto trace = evaluate_theater_joint_tree(b, f.defs, f.g.battle, 0);
+        const auto u = std::ranges::find_if(trace.candidates, [&](const auto& c) {
+            return c.feasible && c.surge == f.intent;
+        });
+        expect(u != trace.candidates.end(), "missing coastal surge proposal");
+        commit_theater_joint_candidate(b, f.defs, f.g.battle, 0, {}, &*u);
+        expect(n.front.reserve_unit == f.intent.reserve && n.front.expedition_ship == sea.unit->identity,
+               "lost surge binding or independent escort");
+        const auto transport = spare ? b.tiles[3].unit->identity : 0;
+        const auto order = directive_front_order(b, f.defs, 0, *b.tiles[16].unit);
+        expect(n.front.expedition_transport == transport && order && order->expedition_transport == transport,
+               "expedition reassigned a committed surge role");
+        const auto restored = cold(f.g, f.defs);
+        expect(restored.position.countries.at(0).front == n.front, "coastal roles changed after reload");
+    }
+}
+
 void authority() {
+    coastal_surge_roles();
     prior_departure();
     departure_ledger();
     Fixture f; f.bind();

@@ -18,7 +18,8 @@ bool targets_hostile_fleet(const CombatSnapshot& board, const CombatDefinitions&
 void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                 const FrontOrder& previous, FrontOrder& next,
                                 std::span<const std::uint8_t> visible = {},
-                                const TheaterBeliefState* belief = nullptr);
+                                const TheaterBeliefState* belief = nullptr,
+                                std::span<const std::uint64_t> surge_roles = {});
 
 // Choose a shared island objective and one legal move for this unit.
 // Ports and cities are read from the live board, including changes of control.

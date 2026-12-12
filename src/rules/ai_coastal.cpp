@@ -1,5 +1,6 @@
 #include "rules/ai_coastal.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/card_action.hpp"
 #include "rules/country_turn.hpp"
@@ -77,7 +78,8 @@ bool targets_hostile_fleet(const CombatSnapshot& board, const CombatDefinitions&
 void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinitions& defs, int country,
                                 const FrontOrder& previous, FrontOrder& next,
                                 std::span<const std::uint8_t> visible,
-                                const TheaterBeliefState* belief) {
+                                const TheaterBeliefState* belief,
+                                std::span<const std::uint64_t> surge_roles) {
     if (next.target < 0 || next.mission != FrontMission::advance) return;
     std::vector<std::uint8_t> local_vis;
     std::span<const std::uint8_t> vis = visible;
@@ -151,6 +153,19 @@ void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinit
         }
         return false;
     };
+    // A sector reserve consumes its own directive first. Credit the same
+    // formation to the convoy only for a compatible advance. The land
+    // opening and its supporting roles already have specific tasks there.
+    const auto committed_elsewhere = [&](std::uint64_t id) {
+        if (!CandidateDecision::active(country)) return false;
+        if (std::ranges::find(surge_roles, id) != surge_roles.end()) return true;
+        for (const auto& [sector, directive] : nation.theater_directives) {
+            if (directive.mission == next.mission && directive.target == next.target) continue;
+            const auto& reserves = directive.assigned_reserves;
+            if (std::ranges::find(reserves, id) != reserves.end()) return true;
+        }
+        return false;
+    };
     int ship_cost = std::numeric_limits<int>::max(), transport_cost = ship_cost;
     for (int id : formation_tiles(board, country)) {
         const auto& site = board.tiles[id];
@@ -175,7 +190,7 @@ void assign_overseas_expedition(const CombatSnapshot& board, const CombatDefinit
         if (!ship && !unit.transported) cost += 6;
         if (continuing && unit.identity == (ship ? previous.expedition_ship : previous.expedition_transport)) cost -= 24;
         int& best = ship ? ship_cost : transport_cost;
-        if (cost >= best) continue;
+        if (cost >= best || committed_elsewhere(unit.identity)) continue;
         best = cost;
         if (ship) next.expedition_ship = unit.identity;
         else next.expedition_transport = unit.identity;

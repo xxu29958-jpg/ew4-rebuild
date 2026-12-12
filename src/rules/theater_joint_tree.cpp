@@ -942,7 +942,9 @@ static void commit_decision(CombatSnapshot& board, const CombatDefinitions& defs
             order.target = lead->target;
             order.sector = lead->target < 0 ? -1 : lead->sector;
             order.reviewed_round = battle.round;
+            std::span<const std::uint64_t> surge_roles;
             if (chosen->surge && chosen->surge->sector == lead->sector) {
+                surge_roles = lead->assigned_reserves;
                 order.reserve_city = lead->target;
                 order.reserve_unit = chosen->surge->reserve;
             } else if (!lead->assigned_reserves.empty() && lead->target >= 0 &&
@@ -983,7 +985,7 @@ static void commit_decision(CombatSnapshot& board, const CombatDefinitions& defs
                                         : prior_front.stalled + (battle.round != prior_front.reviewed_round ? 1 : 0);
                 }
                 if (!board.delegated_turn && order.mission == FrontMission::advance) {
-                    assign_overseas_expedition(board, defs, country, prior_front, order, visible);
+                    assign_overseas_expedition(board, defs, country, prior_front, order, visible, nullptr, surge_roles);
                 }
             } else {
                 order.approach = 0;

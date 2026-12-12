@@ -1,6 +1,7 @@
 #include "persistence/game_save.hpp"
 #include "persistence/save_validation.hpp"
 #include "rules/ai_engagement.hpp"
+#include "rules/ai_coastal.hpp"
 #include "rules/ai_garrison.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/ai_oep_tactics.hpp"
@@ -725,6 +726,44 @@ void test_v33_tertiary_initiative_and_coastal_expedition_binding(const CombatDef
         for (const auto& crossing : {bind(true, false), bind(false, true)})
             expect(crossing.expedition_ship == escort && crossing.expedition_transport == infantry,
                    "Lost an overseas or continuing expedition");
+        const auto prior = bind(false, true);
+        auto& nation = coast.position.countries.at(0);
+        auto& other = nation.theater_directives[0];
+        other.sector = 0;
+        other.mission = FrontMission::defend;
+        other.target = 33;
+        other.assigned_reserves = {escort, infantry};
+        other.reserve_departures[escort] = 36;
+        auto assign = [&] {
+            FrontOrder next;
+            next.mission = FrontMission::advance;
+            next.target = 38;
+            assign_overseas_expedition(coast.position, defs, 0, prior, next);
+            return next;
+        };
+        // Preserve an already issued defensive move even when the escort was preferred last round.
+        const auto defended = assign();
+        expect(!defended.expedition_ship && !defended.expedition_transport &&
+                   other.reserve_departures.at(escort) == 36, "expedition used another sector's reserves");
+        {
+            const CandidateDecision disabled(0, false);
+            const auto historical = assign();
+            expect(historical.expedition_ship == escort && historical.expedition_transport == infantry,
+                   "changed the disabled expedition control");
+        }
+        other.mission = FrontMission::advance;
+        other.target = 38;
+        const auto shared = assign();
+        expect(shared.expedition_ship == escort && shared.expedition_transport == infantry,
+               "one coastal objective may coordinate ship and embarked troops");
+        other.target = 33;
+        coast.position.tiles[13].terrain_id = 1;
+        const auto spare_ship = place_unit(coast, 0, 13, 2, 200, 1);
+        const auto spare_transport = place_unit(coast, 0, 34, 0, 160, 1);
+        coast.position.tiles[34].unit->transported = true;
+        const auto reassigned = assign();
+        expect(reassigned.expedition_ship == spare_ship && reassigned.expedition_transport == spare_transport,
+               "expedition failed to consider uncommitted alternatives");
     }
 
     // 1. Multi-theater (3 active AI sectors: 0, 1, 2) local offensive initiative on separated tertiary sector
