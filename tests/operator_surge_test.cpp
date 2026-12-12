@@ -393,6 +393,78 @@ void min_root_visits_matched_budget() {
     expect(tr_tight.surge_admitted && tr_tight.candidates[tr_tight.ordinary_shortlist_count].root_visits >= 1,
            "tight budget starved surge candidate");
 }
+void bound_cluster_order() {
+    // Same actors, same order and visibility. A commitment must not reshuffle
+    // actors already selected by normal coupling, even if its seed can enter.
+    for (int movement : {2, 4}) {
+        Fixture f;
+        f.bind();
+        auto& g = f.g;
+        g.position.tiles[15].unit->movement = movement;
+        const auto& order = g.position.countries.at(0).front;
+        const auto belief = build_theater_belief_state(g.position, f.defs, g.battle, 0, f.vis);
+        const auto initial = g;
+        auto run = [&](unsigned mask, OepClusterDiagnostics& diagnostics) {
+            f.defs.ai_ablation.operator_trial = {0, mask};
+            return plan_oep_tactical_action(g.position, f.defs, g.battle, 0, g.bounds, {16, {AiCategory::attack}},
+                                            &order, f.vis, &belief, &diagnostics);
+        };
+        OepClusterDiagnostics ordinary, enabled;
+        const auto base = run(2U, ordinary);
+        const auto active = run(3U, enabled);
+        expect(g == initial && ordinary.ran_oep && enabled.ran_oep && ordinary.cluster_friendly_count == 3 &&
+               enabled.cluster_friendly_count == 3 && ordinary.seed_hash == enabled.seed_hash,
+               "binding reshuffled the same local actors or changed authoritative state");
+        if (movement == 2) {
+            expect(!enabled.surge_seeds && ordinary == enabled && base == active,
+                   "unreachable reserve changed ordinary search");
+        } else {
+            expect(enabled.surge_seeds == 1, "preserving ordinary order suppressed an available seed");
+        }
+    }
+}
+
+void bound_cluster_links() {
+    Fixture f;
+    f.bind();
+    auto& b = f.g.position;
+    b.grid = {7, 7, false};
+    b.tiles.resize(49);
+    b.geographic_sectors.resize(49, 0);
+    f.g.bounds = {0, 0, 7, 7};
+    // Tile 42 is coupled only through the routine roles. Tile 9 competes
+    // for the last slot when the cluster is capped at the triad size.
+    b.tiles[42] = b.tiles[15];
+    b.tiles[42].unit->identity = allocate_unit_identity(b);
+    b.countries.at(0).territory_order.push_back(42);
+    b.tiles[9].unit = b.tiles[16].unit;
+    b.tiles[9].unit->identity = allocate_unit_identity(b);
+    f.vis = compute_theater_visibility(b, f.defs, 0);
+    const auto& order = b.countries.at(0).front;
+    const auto belief = build_theater_belief_state(b, f.defs, f.g.battle, 0, f.vis);
+    const auto scan = scan_board_tactically(b, f.defs, 0, f.g.bounds, f.vis, &belief);
+    auto tiers = classify_unit_tiers_with_scan(b, f.defs, 0, f.g.bounds, &order, f.vis, scan);
+    for (auto& unit : tiers) {
+        unit.tier = (unit.tile == 15 || unit.tile == 16) ? UnitAbstractionTier::routine : UnitAbstractionTier::active;
+    }
+    auto cluster = [&](unsigned mask, int capacity) {
+        f.defs.ai_ablation.operator_trial = {0, mask};
+        OepClusterConfig config;
+        config.max_cluster_units = capacity;
+        ClusterContext ctx;
+        expect(build_cluster_context(b, f.defs, 0, f.g.bounds, &order, f.vis, scan, tiers, 3, false, config, ctx),
+               "missing cluster around prep");
+        const auto first = ctx.friendly_world_tiles.begin();
+        std::vector<int> tiles(first, first + ctx.initial_state.friendly_count);
+        expect(!tiles.empty() && tiles.front() == 3, "lost cluster anchor");
+        std::sort(tiles.begin(), tiles.end());
+        return tiles;
+    };
+    expect(cluster(2U, 8) == std::vector<int>{3, 9}, "distant peer already linked");
+    expect(cluster(3U, 3) == std::vector<int>{3, 15, 16}, "full cluster lost a bound role");
+    expect(cluster(3U, 8) == std::vector<int>{3, 9, 15, 16, 42}, "lost peer linked through a bound role");
+}
+
 void failed_seed_preserves_portfolio() {
     // Three higher-priority shots crowd out the preparatory strike at 17.
     // Vary physical reach and ordinary slot pressure independently.
@@ -1111,6 +1183,8 @@ int main(int argc,char**argv) try {
     else if(t=="u_direct_capture_without_artillery") direct_capture();
     else if(t=="u_no_shortlist_displacement") no_shortlist_displacement();
     else if(t=="u_min_root_visits_matched_budget") min_root_visits_matched_budget();
+    else if(t=="u_bound_cluster_order") bound_cluster_order();
+    else if(t=="u_bound_cluster_links") bound_cluster_links();
     else if(t=="u_failed_seed_preserves_portfolio") failed_seed_preserves_portfolio();
     else if(t=="u_protected_slot_is_not_spare") protected_slot_is_not_spare();
     else if(t=="u_oep_slot_protection_and_parity") oep_slot_protection_and_parity();

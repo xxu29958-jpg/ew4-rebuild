@@ -169,9 +169,8 @@ bool build_cluster_context(const CombatSnapshot& position,
     std::vector<int> selected_cls{anchor_cls_idx};
     const int max_f = std::clamp(config.max_cluster_units, 1, kMaxClusterFriendly);
 
-    // If an active fog-legal surge binds this sector/target and the cluster anchor participates in it
-    // (or sits within 4 hexes of the target), include the bound surge roles in the cluster before generic fill
-    // so joint-tree evaluation and OEP cluster construction share the same participating actors.
+    // Resolve the assignment now, but let ordinary coupling establish actor
+    // order first. The local search seed and action indices depend on it.
     std::optional<SurgeIntent> sector_surge;
     std::optional<SurgeIntent> active_surge;
     auto is_surge_role_id = [](const SurgeIntent& s, std::uint64_t id) {
@@ -209,7 +208,6 @@ bool build_cluster_context(const CombatSnapshot& position,
             const bool anchor_in_surge = anchor_u && is_surge_role_id(*binding, anchor_u->identity);
             if (anchor_in_surge || position.grid.distance(anchor_tile, binding->target) <= 4) {
                 active_surge = binding;
-                pull_surge_roles(*binding);
             }
         }
     }
@@ -234,69 +232,77 @@ bool build_cluster_context(const CombatSnapshot& position,
         return ca.tile < cb.tile;
     });
 
-    int pivotal_in_cluster = 0;
-    for (int si : selected_cls) {
-        if (tiers[static_cast<std::size_t>(si)].tier == UnitAbstractionTier::pivotal) ++pivotal_in_cluster;
-    }
-    bool progress = true;
-    while (progress && static_cast<int>(selected_cls.size()) < max_f) {
-        progress = false;
-        for (int ci : candidate_indices) {
-            if (static_cast<int>(selected_cls.size()) >= max_f) break;
-            if (std::find(selected_cls.begin(), selected_cls.end(), ci) != selected_cls.end()) continue;
-            const auto& cand = tiers[static_cast<std::size_t>(ci)];
-            if (!asymmetric_disabled && cand.tier == UnitAbstractionTier::pivotal &&
-                pivotal_in_cluster >= config.max_pivotal_per_cluster) {
-                continue;
-            }
-            bool coupled = false;
-            for (int si : selected_cls) {
-                const auto& existing = tiers[static_cast<std::size_t>(si)];
-                const int d = position.grid.distance(cand.tile, existing.tile);
-                if (d <= 4) {
-                    coupled = true;
-                    break;
+    auto expand_coupled = [&]() {
+        int pivotal_in_cluster = 0;
+        for (int si : selected_cls) {
+            if (tiers[static_cast<std::size_t>(si)].tier == UnitAbstractionTier::pivotal) ++pivotal_in_cluster;
+        }
+        bool progress = true;
+        while (progress && static_cast<int>(selected_cls.size()) < max_f) {
+            progress = false;
+            for (int ci : candidate_indices) {
+                if (static_cast<int>(selected_cls.size()) >= max_f) break;
+                if (std::find(selected_cls.begin(), selected_cls.end(), ci) != selected_cls.end()) continue;
+                const auto& cand = tiers[static_cast<std::size_t>(ci)];
+                if (!asymmetric_disabled && cand.tier == UnitAbstractionTier::pivotal &&
+                    pivotal_in_cluster >= config.max_pivotal_per_cluster) {
+                    continue;
                 }
-                if (cand.amphibious_coupled && existing.amphibious_coupled && d <= 6) {
-                    coupled = true;
-                    break;
-                }
-                // Shared visible enemy within firing/assault reach of both units.
-                if (d <= 6) {
-                    for (const auto& foe : scan.visible_enemies) {
-                        if (position.grid.distance(cand.tile, foe.tile) <= 4 &&
-                            position.grid.distance(existing.tile, foe.tile) <= 4) {
-                            coupled = true;
-                            break;
-                        }
+                bool coupled = false;
+                for (int si : selected_cls) {
+                    const auto& existing = tiers[static_cast<std::size_t>(si)];
+                    const int d = position.grid.distance(cand.tile, existing.tile);
+                    if (d <= 4) {
+                        coupled = true;
+                        break;
                     }
-                    if (coupled) break;
+                    if (cand.amphibious_coupled && existing.amphibious_coupled && d <= 6) {
+                        coupled = true;
+                        break;
+                    }
+                    // Shared visible enemy within firing/assault reach of both units.
+                    if (d <= 6) {
+                        for (const auto& foe : scan.visible_enemies) {
+                            if (position.grid.distance(cand.tile, foe.tile) <= 4 &&
+                                position.grid.distance(existing.tile, foe.tile) <= 4) {
+                                coupled = true;
+                                break;
+                            }
+                        }
+                        if (coupled) break;
+                    }
                 }
-            }
-            if (coupled) {
-                if (position.city_industry) {
-                    const auto& peer = *position.tiles[static_cast<std::size_t>(cand.tile)].unit;
-                    const auto peer_order = directive_front_order(position, definitions, country, peer);
-                    if (peer_order && (!order || peer_order->mission != order->mission ||
-                        peer_order->target != order->target || peer_order->sector != order->sector)) continue;
+                if (coupled) {
+                    if (position.city_industry) {
+                        const auto& peer = *position.tiles[static_cast<std::size_t>(cand.tile)].unit;
+                        const auto peer_order = directive_front_order(position, definitions, country, peer);
+                        if (peer_order && (!order || peer_order->mission != order->mission ||
+                            peer_order->target != order->target || peer_order->sector != order->sector)) continue;
+                    }
+                    selected_cls.push_back(ci);
+                    if (cand.tier == UnitAbstractionTier::pivotal) ++pivotal_in_cluster;
+                    progress = true;
                 }
-                selected_cls.push_back(ci);
-                if (cand.tier == UnitAbstractionTier::pivotal) ++pivotal_in_cluster;
-                progress = true;
             }
         }
-    }
-    // If cluster expansion pulled in any bound surge role from a peripheral anchor, activate the surge
-    // and pull its remaining triad roles so OEP never moves a surge role blind without the surge seed.
+    };
+    expand_coupled();
+    // A peripheral anchor may have reached a bound role during expansion.
     if (sector_surge && !active_surge) {
         for (int si : selected_cls) {
             const auto& su = position.tiles[static_cast<std::size_t>(tiers[static_cast<std::size_t>(si)].tile)].unit;
             if (su && is_surge_role_id(*sector_surge, su->identity)) {
                 active_surge = sector_surge;
-                pull_surge_roles(*sector_surge);
                 break;
             }
         }
+    }
+    if (active_surge) {
+        const auto count = selected_cls.size();
+        pull_surge_roles(*active_surge);
+        // A routine role can be the only link to a distant peer. Only new
+        // members with space left can open any further coupling.
+        if (selected_cls.size() > count && static_cast<int>(selected_cls.size()) < max_f) expand_coupled();
     }
 
     // 2. Select known directly-visible hostile enemies near the cluster (<= 12).
