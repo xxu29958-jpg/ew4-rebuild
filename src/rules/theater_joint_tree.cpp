@@ -63,8 +63,11 @@ struct PreparedDecision {
     JointEvaluationBatch* counters;
 
     PreparedDecision(const CombatSnapshot& position, const CombatDefinitions& catalog, const BattleRulesContext& turn,
-                     int seat, const JointSearchConfig& options, JointEvaluationBatch* stats = nullptr)
-        : board(position), defs(catalog), battle(turn), country(seat), config(options),
+                     int seat, JointSearchConfig options, JointEvaluationBatch* stats = nullptr)
+        : board(position), defs(catalog), battle(turn), country(seat), config([&] {
+              options.max_adversary_responses = std::max(0, options.max_adversary_responses);
+              return options;
+          }()),
           visible(compute_theater_visibility(board, defs, country)),
           belief(build_theater_belief_state(board, defs, battle, country, visible)),
           reserve_pool(collect_reserve_pool(board, defs, country, visible, board.countries.at(country).theater_directives)),
@@ -101,6 +104,62 @@ struct PreparedDecision {
         }
         return trace;
     }
+    // External proposals contain intent only. The caller cannot grant itself
+    // an earlier departure, a second allocation, or a successful forecast.
+    const char* invalid_proposal(const JointCandidate& c) const {
+        if (c.directives.empty()) return "empty_directives";
+        std::set<int> sectors;
+        const auto& previous = board.countries.at(country).theater_directives;
+        for (const auto& d : c.directives) {
+            if (d.sector < 0 || static_cast<std::size_t>(d.sector) >= battle.command_centers.size())
+                return "unknown_sector";
+            if (!sectors.insert(d.sector).second) return "duplicate_sector";
+            if (d.target < -1 || d.target >= board.grid.tile_count() ||
+                (d.target >= 0 && !board.tiles[d.target].active)) return "invalid_target";
+            if (d.mission != FrontMission::advance && d.mission != FrontMission::defend &&
+                d.mission != FrontMission::regroup && d.mission != FrontMission::restore_supply)
+                return "invalid_mission";
+            if (d.committed_round < 0 || d.reviewed_round < d.committed_round || d.reviewed_round > battle.round)
+                return "invalid_directive_round";
+            if (d.lead_commander_id != -1 && !defs.commanders.contains(d.lead_commander_id))
+                return "unknown_commander";
+            const auto& floor = d.budget_floor;
+            if (floor.money > 1000000 || floor.industry > 1000000 || floor.food > 1000000)
+                return "invalid_budget_floor";
+            for (const auto& [id, tile] : d.reserve_departures) {
+                const auto old = previous.find(d.sector);
+                if (tile < 0 || tile >= board.grid.tile_count() ||
+                    std::ranges::find(d.assigned_reserves, id) == d.assigned_reserves.end() ||
+                    old == previous.end() || old->second.mission != d.mission || old->second.target != d.target ||
+                    !old->second.reserve_departures.contains(id) || old->second.reserve_departures.at(id) != tile)
+                    return "invalid_reserve_departure";
+            }
+        }
+        if (!c.surge) return nullptr;
+        const auto& i = *c.surge;
+        const auto& lead = *std::ranges::max_element(c.directives, {}, &TheaterDirective::priority);
+        const auto& roles = lead.assigned_reserves;
+        if (lead.mission != FrontMission::advance || lead.sector != i.sector || lead.target != i.target ||
+            i.target < 0 || roles.size() != (i.prep ? 3U : 2U) || roles[0] != i.vanguard || roles[1] != i.reserve ||
+            (i.prep && roles[2] != i.prep)) return "unbound_surge";
+        const SurgeBoard view{board, defs, country, battle.round, visible};
+        if (can_complete_second_echelon_entry(ForecastEntry{view, i.target}, i, i.approach)) return nullptr;
+        for (int b : board.grid.neighbors(i.target)) {
+            if (b >= 0 && visible[b] && !board.tiles[b].unit &&
+                can_complete_second_echelon_entry(ForecastEntry{view, b}, i, i.target)) return nullptr;
+        }
+        return "unverified_surge";
+    }
+
+    void validate_proposal(JointCandidate& c) {
+        if (const auto* reason = invalid_proposal(c)) {
+            c.feasible = false;
+            c.infeasibility_reason = reason;
+            return;
+        }
+        validate_candidate_feasibility(board, defs, country, visible, by_id, reach_cache, config, c);
+    }
+
     JointDecisionTrace generate();
     JointDecisionTrace supplied(std::vector<JointCandidate> candidates, std::size_t canonical_count);
 };
@@ -662,8 +721,12 @@ JointDecisionTrace PreparedDecision::generate() {
     if (defs.ai_ablation.operator_trial.surge(country)) {
         trace.surge_considered = true;
         if (config.max_candidates > 0) {
-            if (auto surge = propose_joint_surge({board, defs, country, battle.round, visible}, candidates, reserve_pool))
-                trace.surge_admitted = add_candidate(std::move(*surge));
+            if (auto surge = propose_joint_surge({board, defs, country, battle.round, visible}, candidates, reserve_pool)) {
+                add_candidate(std::move(*surge));
+                trace.surge_admitted = std::ranges::any_of(candidates, [](const auto& c) {
+                    return c.surge && c.feasible;
+                });
+            }
         } else {
             note_operator(country, "u_no_slot");
         }
@@ -762,8 +825,11 @@ JointDecisionTrace PreparedDecision::supplied(std::vector<JointCandidate> candid
         c.expected_belief_score = 0;
         c.worst_belief_score = 0;
         c.binding_determinization.clear();
-        validate_candidate_feasibility(board, defs, country, visible, by_id, reach_cache, config, c);
-        if (c.surge) trace.surge_admitted = true;
+        validate_proposal(c);
+        if (c.surge) {
+            trace.surge_considered = true;
+            if (c.feasible) trace.surge_admitted = true;
+        }
     }
     trace.ordinary_shortlist_count = static_cast<int>(std::min(canonical_count, candidates.size()));
     trace.candidates = std::move(candidates);
@@ -981,7 +1047,23 @@ static void commit_decision(CombatSnapshot& board, const CombatDefinitions& defs
 void commit_theater_joint_candidate(CombatSnapshot& board, const CombatDefinitions& defs,
                                      const BattleRulesContext& battle, int country, const JointDecisionTrace& trace,
                                     const JointCandidate* chosen_override) {
-    commit_decision(board, defs, battle, country, trace, chosen_override, nullptr);
+    if (!board.city_industry || battle.command_centers.empty() || !board.countries.contains(country)) return;
+    const bool unbound = trace.country == -1 && trace.round == 0 && trace.candidates.empty() && chosen_override;
+    if (!unbound && (trace.country != country || trace.round != battle.round)) return;
+    PreparedDecision live(board, defs, battle, country, {});
+    if (trace.info_set_hash && trace.info_set_hash != live.belief.info_set_hash) return;
+    const auto* choice = chosen_override ? chosen_override : trace.chosen();
+    auto current = live.report();
+    if (choice) {
+        if (!choice->feasible || (!chosen_override && trace.fell_back_to_local)) return;
+        auto checked = *choice;
+        live.validate_proposal(checked);
+        if (!checked.feasible) return;
+        commit_decision(board, defs, battle, country, current, &checked, &live);
+    } else if (trace.fell_back_to_local) {
+        current.fell_back_to_local = true;
+        commit_decision(board, defs, battle, country, current, nullptr, &live);
+    }
 }
 
 JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatDefinitions& defs,

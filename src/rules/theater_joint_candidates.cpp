@@ -261,20 +261,21 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
     const auto& nation = board.countries.at(country);
     const bool protect_human = !nation.ai_controlled && board.player_sector >= 0;
     std::set<std::uint64_t> used_reserves;
-    ResourceAmounts floor_sum{};
+    std::int64_t money = 0, industry = 0, food = 0;
     for (const auto& dir : cand.directives) {
         if (protect_human && dir.sector == board.player_sector && !dir.assigned_reserves.empty()) {
             cand.feasible = false;
             cand.infeasibility_reason = "player_sector_reserve_violation";
             return;
         }
-        if (dir.budget_floor.money < 0 || dir.budget_floor.industry < 0) {
+        if (dir.budget_floor.money < 0 || dir.budget_floor.industry < 0 || dir.budget_floor.food < 0) {
             cand.feasible = false;
             cand.infeasibility_reason = "negative_budget_floor";
             return;
         }
-        floor_sum.money += dir.budget_floor.money;
-        floor_sum.industry += dir.budget_floor.industry;
+        money += dir.budget_floor.money;
+        industry += dir.budget_floor.industry;
+        food += dir.budget_floor.food;
         for (const auto id : dir.assigned_reserves) {
             if (!used_reserves.insert(id).second) {
                 cand.feasible = false;
@@ -340,7 +341,8 @@ void validate_candidate_feasibility(const CombatSnapshot& board, const CombatDef
         }
         (void)config;
     }
-    if (floor_sum.money > nation.resources.money || floor_sum.industry > nation.resources.industry) {
+    if (money > nation.resources.money || industry > nation.resources.industry ||
+        food > std::max(0, nation.resources.food)) {
         cand.feasible = false;
         cand.infeasibility_reason = "budget_floor_exceeds_national_holdings";
     }

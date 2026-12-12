@@ -1434,6 +1434,54 @@ void test_staged_budget_allocator_invariants(const CombatDefinitions& defs) {
                    std::all_of(invalid.candidates.begin(), invalid.candidates.end(),
                        [](const auto& c) { return !c.feasible && c.doctrine_tag.empty() && c.root_visits == 0; }),
                "A supplied root bypassed validation or kept a previous decision");
+        const auto good = *fresh.chosen();
+        std::vector<JointCandidate> malformed(10, good);
+        malformed[0].directives.clear();
+        auto repeat = good.directives.front();
+        repeat.assigned_reserves.clear();
+        repeat.budget_floor = {};
+        repeat.target = -1;
+        repeat.mission = FrontMission::defend;
+        malformed[1].directives.push_back(repeat);
+        const auto repeated = evaluate_theater_joint_candidates(s.position, defs, s.battle, 0, {malformed[1]}, 1, options);
+        expect(!repeated.chosen(), "Two directives for a single sector won the search");
+        malformed[2].directives.front().sector = static_cast<int>(s.battle.command_centers.size());
+        auto& bad_target = malformed[3].directives.front();
+        bad_target.mission = FrontMission::defend;
+        bad_target.target = s.position.grid.tile_count();
+        malformed[4].directives.front().budget_floor.food = -1;
+        malformed[5].directives.front().budget_floor.food = s.position.countries.at(0).resources.food + 1;
+        malformed[6].directives.front().budget_floor.money = 2147483647;
+        malformed[7].directives.front().reserve_departures = {{12345, 0}};
+        malformed[8].directives.front().reviewed_round = s.battle.round + 1;
+        malformed[9].surge = SurgeIntent{};
+        const auto rejected = evaluate_theater_joint_candidates(s.position, defs, s.battle, 0, malformed,
+                                                                 malformed.size(), options);
+        for (const auto& c : rejected.candidates)
+            expect(!c.feasible && !c.infeasibility_reason.empty() && c.nodes_evaluated == 0,
+                   "Malformed external candidate participated in search");
+        expect(!rejected.chosen() && !rejected.surge_admitted && rejected.nodes_evaluated == 0,
+               "An invalid pool acquired a winner or an admission");
+        for (const auto& c : malformed) {
+            auto pending = s;
+            commit_theater_joint_candidate(pending.position, defs, pending.battle, 0, fresh, &c);
+            expect(pending == s, "Direct override bypassed current validation");
+        }
+        auto no_replies = options;
+        no_replies.max_adversary_responses = 0;
+        auto below_zero = no_replies;
+        below_zero.max_adversary_responses = -1;
+        expect(evaluate_theater_joint_tree(s.position, defs, s.battle, 0, below_zero) ==
+                   evaluate_theater_joint_tree(s.position, defs, s.battle, 0, no_replies),
+               "Negative reply cap wrapped around");
+        auto foreign = fresh;
+        foreign.country = 1;
+        auto pending = s;
+        commit_theater_joint_candidate(pending.position, defs, pending.battle, 0, foreign);
+        auto old = fresh;
+        --old.round;
+        commit_theater_joint_candidate(pending.position, defs, pending.battle, 0, old);
+        expect(pending == s, "Wrong seat or round contaminated a live view");
         auto changed = s;
         ++changed.battle.round;
         options.reserve_reach_turns = 1;
@@ -2217,6 +2265,8 @@ void test_reserve_eligibility_dispatch_consistency(const CombatDefinitions& base
         expect(kept.chosen() && dropped.chosen() && kept.chosen()->switch_penalty == 0 &&
                    dropped.chosen()->switch_penalty > 0, "Only voluntary release should pay a switching cost");
         JointDecisionTrace local;
+        local.country = 0;
+        local.round = s.battle.round;
         local.fell_back_to_local = true;
         TheaterSummary absent, live;
         absent.urgency = 100;
@@ -2233,9 +2283,13 @@ void test_reserve_eligibility_dispatch_consistency(const CombatDefinitions& base
                    nation.front.target == live.target_tile, "Fallback discarded a valid task or renewed an impossible reserve");
         const auto support = directive_front_order(board, base_defs, 0, *board.tiles[34].unit);
         expect(support && !support->reserve_unit, "Released ship must remain available for ordinary support");
-        local.summaries = {absent};
-        commit_theater_joint_candidate(board, base_defs, s.battle, 0, local, nullptr);
-        expect(nation.front.target < 0, "No legal local target must remain an option");
+        // Commit must derive contacts and fallback from the current board even
+        // if the caller still has a summary pointing to the old city.
+        auto vacant = make_multi_theater_state();
+        auto& empty_nation = vacant.position.countries.at(0);
+        empty_nation.front = nation.front;
+        commit_theater_joint_candidate(vacant.position, base_defs, vacant.battle, 0, local, nullptr);
+        expect(empty_nation.front.target < 0, "No legal local target must remain an option");
     }
 
     // 1. Authoritative predicate truth table: firing range alone never grants occupation eligibility.

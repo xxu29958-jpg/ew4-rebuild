@@ -88,7 +88,7 @@ PsecScsaPlan build_psec_scsa_plan(const CombatSnapshot& position, const CombatDe
     const int psec = position.player_sector;
     if (psec < 0 || battle.command_centers.empty()) return out;
 
-    theater_search::ReachabilityCache routes(position, definitions, visible, country);
+    theater_search::ReachabilityCache routes(position, definitions, visible, JointSearchConfig{}.reserve_reach_turns);
     const std::vector<theater_search::ReserveUnit> empty_res{};
     const auto secs = theater_joint_detail::build_sector_summaries(
         position, definitions, battle, country, empty_res, visible, belief, routes, land_comp,
