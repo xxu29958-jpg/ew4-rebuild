@@ -1,0 +1,273 @@
+[
+  {
+    "name": "AUS_1640995016",
+    "group": "old",
+    "focus": 2,
+    "advisor": 0,
+    "rounds": 120,
+    "result": {
+      "player_won": null,
+      "round": 121,
+      "steps": 200954
+    },
+    "observer": "99a67a044ef132150ab83f16fcb6636bcde197064bde40180f2e89935f42d024",
+    "files": {
+      "initial.ew4save": "e1733f5d02cff126386c4991116dc8e267823476c665dd41efb22f597d1f9851",
+      "final.ew4save": "874eea7f7768ffab76b167534412b7de9f6c40a616ea2a58ce54338b96569df6",
+      "commands.tsv": "f8ac45221e0eacdc42e77bc81f85614ce7c64bfaedcf3f1d78d9c380957698ea",
+      "rounds.tsv": "3a921759a2e3fec4b6f97c3581dfc1554b1616435067e6253077a1ad971a2e73",
+      "rng.tsv": "751479c6511e4f2c52f69aba7d8c66b8a278c435df702591289c7e748b178308",
+      "country-turns.tsv": "5232420a1f1f84be6b3c2a4b164865654b8948a6a8a2019cadf7b296c1e65c38",
+      "probe/actions.tsv": "2d616c1aa1a048d1902472602eae545d3cbfa013082300975a48331caa8d6f67",
+      "probe/settlements.tsv": "552dd996fef569a6a281efd58e2f6ba79c4505e371589572aaead9b4fc3073f8",
+      "probe/operators.tsv": "0b67025cd9fbaabfee543be180d7162217187547584622a2ab4849bc4e674bcc"
+    },
+    "events": {},
+    "pairs": {
+      "actions": 43100,
+      "attacks": 5740,
+      "contact_fill": 7,
+      "different_land": 1097
+    }
+  },
+  {
+    "name": "AUS_1640995016",
+    "group": "new",
+    "focus": 2,
+    "advisor": 0,
+    "rounds": 120,
+    "result": {
+      "player_won": null,
+      "round": 121,
+      "steps": 186746
+    },
+    "observer": "6981284e07c12559c3b0dae172b50fe638d129e67d2b4b5fd1cdf247bd261d8e",
+    "files": {
+      "initial.ew4save": "04f6e5ee94477d0e5fd957e7090ef6ab9cbbc28cf992f5952cf639b77278c54e",
+      "final.ew4save": "bc6e192b8ba0668c65457864bc772c8bb5da0b578ead6f079d3ca0161b04b371",
+      "commands.tsv": "a556dd87933c9f576f811af05cfb8ab31fbe6a090fbdd749bc4b3b9eaa8c9a59",
+      "rounds.tsv": "4b1ab0881586f6b69fdeeca0b20cc04373fe927fbc54f9de497d9e4ce7597996",
+      "rng.tsv": "09a745f9bc17a0d280bde7b3fb623ea108a3fc0b7e64e76649a607363355a8f1",
+      "country-turns.tsv": "de1ab1c84cb22617a411ca3c25a925d2f48069a460767d91a45ec29c95517010",
+      "probe/actions.tsv": "b0304adeee077b4b721615de92800dc7285fdf03e6735db4a3b50085672b5ca1",
+      "probe/settlements.tsv": "219d4bfcb0f44d3af942d2e057bfe7aef09f67c4d29333ccb5bcba7dcc02e7fb",
+      "probe/operators.tsv": "04125ed9e8c3e4fc8b7c0580dbc655fb502ff2f1ed5a113ac4a2550099b5bd52"
+    },
+    "events": {
+      "g_field": 6513,
+      "g_numerator": 6513,
+      "u_considered": 3574,
+      "u_forecast": 7
+    },
+    "pairs": {
+      "actions": 34314,
+      "attacks": 3643,
+      "contact_fill": 21,
+      "different_land": 792
+    }
+  },
+  {
+    "name": "AUS_617397059",
+    "group": "old",
+    "focus": 2,
+    "advisor": 0,
+    "rounds": 120,
+    "result": {
+      "player_won": null,
+      "round": 121,
+      "steps": 194603
+    },
+    "observer": "99a67a044ef132150ab83f16fcb6636bcde197064bde40180f2e89935f42d024",
+    "files": {
+      "initial.ew4save": "ec5677776eda18aef7a6d5f53f3ecf3d557f0a07400725bc77fda956dd311499",
+      "final.ew4save": "43e7f6c0cd068c52fab2c5383f238f4843342b97d3d5dcff95f0cf4688ed18dd",
+      "commands.tsv": "1694476dc5472cf3521863a034c60e80899708182887d6a792ac0a4291d0b043",
+      "rounds.tsv": "4f9142bab1a21bd92472082da4166411bba1c0ba2619c4ce40d038e0a6a0cf87",
+      "rng.tsv": "cb905bb98f895a09956bdb10d135af4098456ab0147d58dde579728571a88264",
+      "country-turns.tsv": "c6cdbf229b8ff3ca6e0c749fb7a09af8b53309ac04c958d4bc4b4d64f435df46",
+      "probe/actions.tsv": "ccdef5a023ba77db6c8dc2762025ad405f3d884d7e07d65e9418191beb4debb4",
+      "probe/settlements.tsv": "09fce1fd8fb96a4f64fc40de83d9e4d5b23a3db7743a5c0f58b4d56e922f79dd",
+      "probe/operators.tsv": "22632b68c9760ec6965968e32f6b4855931f1c8cc39b687593a5bca8002031ee"
+    },
+    "events": {},
+    "pairs": {
+      "actions": 39525,
+      "attacks": 5466,
+      "contact_fill": 20,
+      "different_land": 967
+    }
+  },
+  {
+    "name": "AUS_617397059",
+    "group": "new",
+    "focus": 2,
+    "advisor": 0,
+    "rounds": 120,
+    "result": {
+      "player_won": null,
+      "round": 121,
+      "steps": 185932
+    },
+    "observer": "6981284e07c12559c3b0dae172b50fe638d129e67d2b4b5fd1cdf247bd261d8e",
+    "files": {
+      "initial.ew4save": "b5b951ac576456697570d16afd64227d19fc86d1765d75e57fa32053c1766fec",
+      "final.ew4save": "29ed97f8feb91a040b069cbb3ed6ea1ccad08bffe075220d65fcd36a5975890d",
+      "commands.tsv": "9e1535b3dcf04f38f323aee69d66deb32bc279b675bc25c5a61108cfe77249cb",
+      "rounds.tsv": "c8e31e992f0fd856034c9501738cbb48c3a7c6bb0b2b17b29760b3bdddf09158",
+      "rng.tsv": "94756bf359d6bd7ecce191ada4cb46bfa7808192a69c995734349ca3cbed1363",
+      "country-turns.tsv": "4bd98532f305c78fa944335bc91cc5d868f749f1695401c6c9f658861e29af20",
+      "probe/actions.tsv": "cf618e7bfa776fc842a49d22e564b5672d7a0e7b421a44ade1dc434ccd234838",
+      "probe/settlements.tsv": "4c0261716a22e74ab974cce808a0a07dcb616302b251aa879f1ac790e2ede126",
+      "probe/operators.tsv": "da6be092ba035d4db71844b3831c02f9684cf85701ecb843cf0c89cdcc74089b"
+    },
+    "events": {
+      "g_field": 7839,
+      "g_numerator": 7839,
+      "u_considered": 3470,
+      "u_forecast": 10
+    },
+    "pairs": {
+      "actions": 35591,
+      "attacks": 5426,
+      "contact_fill": 10,
+      "different_land": 1160
+    }
+  },
+  {
+    "name": "FRA_1438121461",
+    "group": "old",
+    "focus": 0,
+    "advisor": 1,
+    "rounds": 120,
+    "result": {
+      "player_won": null,
+      "round": 121,
+      "steps": 213287
+    },
+    "observer": "99a67a044ef132150ab83f16fcb6636bcde197064bde40180f2e89935f42d024",
+    "files": {
+      "initial.ew4save": "54d5d23be323036e9895dc311166c503175ee2f5e5c5a11180cb55ad585b1d2b",
+      "final.ew4save": "d8ea4a08316f644f32e9998ff02fe7abbfa9c27d24cfff86855fd296e101102d",
+      "commands.tsv": "c93d40c26938654c0183b879b70cea24f9762987a5082a2ab83a5b1034e4f2d3",
+      "rounds.tsv": "dab1545be9ad5455b95e4c9b1be8ffe297421ee6b1f2b736be50847cdafd7878",
+      "rng.tsv": "211049827f0b9d2bfa227004ee67e7b85e715838e32a8b31858350e089d032f6",
+      "country-turns.tsv": "f7233a24957d196c425f569a4cdb73f080c53ef65f9a49e0adf4ad0ab7cef29f",
+      "probe/actions.tsv": "27796a919f0c012471c30f6e6617855be9cdd929a090c07ec855bb7acb42455b",
+      "probe/settlements.tsv": "e5e1536061ef8e36c3387d6f49ec6b1ef75c38036587da821983a1d137f05026",
+      "probe/operators.tsv": "18d6eba951a03f2455ea6f4476bf9a5697b133477427df25ba020c96a71fc0c5"
+    },
+    "events": {},
+    "pairs": {
+      "actions": 48970,
+      "attacks": 6768,
+      "contact_fill": 19,
+      "different_land": 602
+    }
+  },
+  {
+    "name": "FRA_1438121461",
+    "group": "new",
+    "focus": 0,
+    "advisor": 1,
+    "rounds": 120,
+    "result": {
+      "player_won": null,
+      "round": 121,
+      "steps": 222947
+    },
+    "observer": "6981284e07c12559c3b0dae172b50fe638d129e67d2b4b5fd1cdf247bd261d8e",
+    "files": {
+      "initial.ew4save": "c659663cf4110731d337db14fa16550509fd23d9c545a9a89edc1ac01fa5c779",
+      "final.ew4save": "a7603a70c2d8155ee4956d923ab9a757e9191397d30105f5ad4fc9472604c77f",
+      "commands.tsv": "50a5a3fb34f036595bcd9f6eec0d7b66db7a3db173b78bf6443fb4f1bfa92e2d",
+      "rounds.tsv": "2c0697961672c30ad49abe51f95f80a055c5e3521bf454edf3486fd8186aa428",
+      "rng.tsv": "60e8f347f0b0b42d0fe4125e33d3711ca8c1e70ccfa66a189c7f377879cfd65c",
+      "country-turns.tsv": "3892d9430399de60efc56af27e7fce56aedcd5e883f4dd07daed3b51358526bd",
+      "probe/actions.tsv": "e55cb5afb3fea72ccdfa054a45cef982fe75f6bf7573098cf75d3003954d82d0",
+      "probe/settlements.tsv": "a17a8cee34206e73deff53e133af5a15d45aa9cbd455debf7c39476a6e10aa64",
+      "probe/operators.tsv": "7187622e312f8294712f361ddb24670cc5af329d83bccbbea7cad4255a4d7d11"
+    },
+    "events": {
+      "u_considered": 3678,
+      "g_field": 4965,
+      "g_numerator": 4965,
+      "u_forecast": 14
+    },
+    "pairs": {
+      "actions": 54608,
+      "attacks": 8969,
+      "contact_fill": 8,
+      "different_land": 1572
+    }
+  },
+  {
+    "name": "GBR_638475244",
+    "group": "old",
+    "focus": 1,
+    "advisor": 2,
+    "rounds": 32,
+    "result": {
+      "player_won": null,
+      "round": 121,
+      "steps": 186585
+    },
+    "observer": "99a67a044ef132150ab83f16fcb6636bcde197064bde40180f2e89935f42d024",
+    "files": {
+      "initial.ew4save": "e0a1867650016698be6053ad94bccf696c05f49b06c4a3801e9ef8476155f415",
+      "final.ew4save": "961622f7c17486bf9dfdcc1471e5edb4c51476a47e0f8538033aa849a71d50d1",
+      "commands.tsv": "ae1f8762779f443ead8e3b945e99a225f18bea121b78bdf95aef3f5bc6b00179",
+      "rounds.tsv": "e4ec9f8adbdf5531854057fd03347a74f9ce567dfed3403765866c0fde67e03f",
+      "rng.tsv": "3e60e39f6fb6c9aa47db6387b048461209f6875027cf33582e66e5e427340f45",
+      "country-turns.tsv": "87cfc80f08d72f315d2ad2492d4bc443fc54152d0ac8cffd061f0c1975859a0a",
+      "probe/actions.tsv": "d3d6b9eb46f0ac397977b9db66dd6447df9c1cfd806dafe6c700565638edc1e6",
+      "probe/settlements.tsv": "db9049647cc39938e3677b27d9fb34337ddaaf415866767956924aabdfdeac60",
+      "probe/operators.tsv": "392837f05cea7e9fc1c0694a4ac7195b95c5c005c3ecb1bbdf08adc66e27230d"
+    },
+    "events": {},
+    "pairs": {
+      "actions": 32258,
+      "attacks": 2974,
+      "contact_fill": 16,
+      "different_land": 936
+    }
+  },
+  {
+    "name": "GBR_638475244",
+    "group": "new",
+    "focus": 1,
+    "advisor": 2,
+    "rounds": 32,
+    "result": {
+      "player_won": false,
+      "round": 33,
+      "steps": 48098
+    },
+    "observer": "6981284e07c12559c3b0dae172b50fe638d129e67d2b4b5fd1cdf247bd261d8e",
+    "files": {
+      "initial.ew4save": "75011ec5d3ad31dcdd15ff50496cd0167c03cac62a23af627e6244eb9aaaa995",
+      "final.ew4save": "f343a7fc8099361b07c36563612c9ac56ad9155ee2136e0fc26e0bc43f056e20",
+      "commands.tsv": "522056f10d1e0b8af1f349cb644ff2cccf2908530fa51480a61293470ca3b02e",
+      "rounds.tsv": "19f04c1581a6a9281fc995b3a260cad1e7645ab07add07a6aa69119430b86328",
+      "rng.tsv": "6eb092a5aed459575ebea29c075606b17a7e77cb0ad03d1f62450cdbb7244c65",
+      "country-turns.tsv": "54c73648c84a605e840f6fcae685e099bca1381e1642ce1739a6e563a13c947a",
+      "probe/actions.tsv": "e865a0121f2df67b070be1b41d2eddb28ec55aae54263caf737070f101bccaf5",
+      "probe/settlements.tsv": "aabd2c58856fa2e2ddfb340ee1700151f605a7ce12377593db8d5771f70fa54b",
+      "probe/operators.tsv": "9cb42f30413fa365236badd396ed0e757ebed6dbbc886134a88e3892af90a23c"
+    },
+    "events": {
+      "u_considered": 1001,
+      "g_field": 2413,
+      "g_numerator": 2413,
+      "u_forecast": 5,
+      "u_seed": 3,
+      "u_after_attack_closed": 1,
+      "u_cancel_defender_survived": 1
+    },
+    "pairs": {
+      "actions": 12166,
+      "attacks": 1319,
+      "contact_fill": 18,
+      "different_land": 210
+    }
+  }
+]
