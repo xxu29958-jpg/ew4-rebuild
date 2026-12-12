@@ -75,6 +75,20 @@ std::pair<int, int> select_child(std::vector<IsNode> &arena, int parent, int cou
     return {choice, selected_node};
 }
 
+// The first deep pass already uses this per-root estimate to decide
+// whether a fourth ply fits. Allow one initial screen per ordinary root.
+// Size this decision before optional probes, so a probe cannot change the
+// allocator that evaluates its competitors.
+inline constexpr int deep_visit_estimate = 12;
+inline void schedule_crowded_pool(Limits& config, int ordinary_width) {
+    if (!config.use_tree || config.single_ply || config.staged || config.min_canonical_root_visits > 0 ||
+        ordinary_width < 2 || config.max_node_budget < 64) return;
+    if (ordinary_width > std::min(2048, config.max_node_budget) / (1 + deep_visit_estimate)) {
+        config.staged = true;
+        if (!config.screen_mode) config.screen_mode = 1;
+    }
+}
+
 // Model supplies legal roots, ordered samples, transitions, and evaluations.
 // A transition receives the absolute cap and updates the shared node cursor.
 // Only this scheduler selects children and the final root. No commit hook.
@@ -181,7 +195,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
             } else {
                 transitions.max_node_budget = budget;
             }
-            const bool allow_ply4 = !in_min_visit_pass || (rem_budget >= remaining_canon_visits * 12);
+            const bool allow_ply4 = !in_min_visit_pass || (rem_budget >= remaining_canon_visits * deep_visit_estimate);
 
             auto det = model.draw(observed, iterations);
             const int width = std::min(static_cast<int>(legal.size()),

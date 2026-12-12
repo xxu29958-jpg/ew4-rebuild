@@ -495,7 +495,70 @@ void surge_expand_toggle_and_purity() {
                "staged allocator was sensitive to candidate order with surge candidate");
     }
 }
+// Probe the whole production chain with no override, committed directive,
+// fixture selection, or requested action. Keep choices free across revisions.
+void free_choice() {
+    if (!CandidateDecision::built) return;
+    static int fields, seeds, selected, verified;
+    operator_counter = [](int, std::string_view name, std::int64_t) {
+        fields += name == "g_field";
+        seeds += name == "u_seed";
+        selected += name == "u_seed_selected";
+        verified += name == "u_verified";
+    };
+    for (int hp : {15, 100}) {
+        fields = seeds = selected = verified = 0;
+        Fixture f(false, false);
+        f.defs.ai_ablation.operator_trial = {};
+        auto& b = f.g.position;
+        b.tiles[17].unit->strength = hp;
+        auto& extra = b.tiles.at(22);
+        extra.active = true;
+        extra.terrain_id = 0;
+        extra.movement_cost = 2;
+        extra.country = 0;
+        b.countries.at(0).territory_order.push_back(22);
+        extra.unit = b.tiles.at(15).unit;
+        extra.unit->identity = allocate_unit_identity(b);
+        auto game = cold(f.g, f.defs);
+        JointDecisionTrace trace;
+        int applied = 0;
+        std::cout << "initial defender=" << hp << " actions";
+        for (int t = 0; t < 20 && game.turn.current_country == 0 && !game.battle.player_won; ++t) {
+            auto r = runtime::advance_computer_play(game, f.defs, AiPolicy::enhanced, t ? nullptr : &trace);
+            if (!t) {
+                expect(trace.surge_considered && trace.nodes_evaluated <= 96, "normal review or budget missing");
+                if (const auto* win = trace.chosen(); win && win->surge)
+                    expect(trace.surge_admitted && win->feasible && win->root_visits &&
+                           game.position.countries.at(0).front.reserve_unit == win->surge->reserve,
+                           "unvisited or uncommitted U");
+            }
+            if (r.action) {
+                const auto& cmd = r.action->command;
+                std::cout << " " << static_cast<int>(cmd.kind) << "/" << cmd.source << "->" << cmd.target;
+                if (cmd.entry_guard) {
+                    expect(verified && trace.chosen() && trace.chosen()->surge, "unverified reserve command");
+                    const auto& m = std::get<MovementResult>(r.action->action);
+                    if (m.status == MovementStatus::applied) {
+                        const auto& unit = game.position.tiles.at(cmd.target).unit;
+                        expect(unit && unit->identity == cmd.entry_guard->intent.reserve, "another unit took entry");
+                        ++applied;
+                    }
+                }
+            }
+            if (r.status == AiTickStatus::country_advanced || r.status == AiTickStatus::inactive ||
+                r.status == AiTickStatus::awaiting_prompt) break;
+        }
+        std::cout << " nodes=" << trace.nodes_evaluated << " chosen="
+                  << (trace.chosen() ? trace.chosen()->label : "fallback") << " fields=" << fields
+                  << " seeds=" << seeds << " selected=" << selected << " verified=" << verified
+                  << " applied=" << applied << '\n';
+    }
+    operator_counter = nullptr;
+}
+
 void candidate_runtime() {
+    free_choice();
     Fixture f;
     f.cleared();
     f.defs.ai_ablation.operator_trial = {};

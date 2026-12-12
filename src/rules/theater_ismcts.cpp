@@ -715,11 +715,13 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
     const bool use_staged =
         search && (config.staged_budget_allocator || defs.ai_ablation.operator_trial.staged_alloc(country));
     const auto& trial = defs.ai_ablation.operator_trial;
-    const ew4::search::Limits limits{
+    ew4::search::Limits limits{
         config.max_node_budget, config.max_adversary_responses, config.max_candidates,
         std::max(config.min_canonical_root_visits, trial.min_root_visits(country) ? 1 : 0),
         screen_close_gap, trial.screen_mode(country), single_ply, search, use_staged,
         config.staged_signature_diversity || trial.staged_sig_div(country)};
+    if (CandidateDecision::active(country))
+        ew4::search::schedule_crowded_pool(limits, trace.ordinary_shortlist_count);
     TheaterModel model(board, defs, round, country, visible, belief, sectors, reserves, by_id, routes, config, initial);
     ew4::search::run(model, limits, canonical_count, trace);
 }

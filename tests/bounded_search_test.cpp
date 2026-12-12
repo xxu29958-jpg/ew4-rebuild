@@ -83,6 +83,12 @@ struct Jobs {
 } // namespace
 
 int main() {
+    for (int budget : {24, 96, 128}) {
+        ew4::search::Limits limits{budget, 4, 8, 0, 0, 0, false, true, false, false};
+        ew4::search::schedule_crowded_pool(limits, 8);
+        if (limits.staged != (budget == 96) || limits.max_node_budget != budget) return 5;
+        if (limits.staged && limits.screen_mode != 1) return 6;
+    }
     for (bool staged : {false, true}) for (int budget : {0, 1, 2, 7, 96}) for (int credit : {0, 2, 4}) {
         Report report;
         report.candidates = {{9, 999}, {2, 3}, {4, 40}};
