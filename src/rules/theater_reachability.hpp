@@ -3,6 +3,7 @@
 #include "rules/ai_allegiance.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
+#include "rules/movement_step.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <limits>
@@ -506,21 +507,15 @@ class ReachabilityCache {
                     const auto &tile = board_.tiles[nbi];
                     if (!tile.active) continue;
                     const int entry = (direction + 3) % 6;
-                    int cost = fast_entry_cost_for(s, nb, entry);
-                    if (cost < 0) continue;
-                    if (s.unit.transported && (node_sea != (tile.terrain_id == 1))) cost = budget;
-                    if (edge_set(tile.river_edges, entry)) {
-                        const auto bridges = static_cast<std::uint8_t>(tile.bridge_edges[0] | tile.bridge_edges[1] |
-                                                                       tile.bridge_edges[2]);
-                        if (!edge_set(bridges, entry)) cost = budget;
-                    }
-                    if (cost > node.remaining && (node.remaining <= 0 || current != 0)) continue;
-                    const std::int64_t rem64 = static_cast<std::int64_t>(node.remaining) - cost;
-                    if (rem64 < std::numeric_limits<int>::min() || rem64 > std::numeric_limits<int>::max()) continue;
-                    const LocalNode cand{nb, static_cast<int>(current), static_cast<int>(rem64)};
+                    const movement_detail::MovementStep step{budget, node.remaining, current == 0};
+                    const auto rem = step.enter(fast_entry_cost_for(s, nb, entry), entry, tile.river_edges,
+                        tile.bridge_edges[0] | tile.bridge_edges[1] | tile.bridge_edges[2],
+                        s.unit.transported && node_sea != (tile.terrain_id == 1));
+                    if (!rem || *rem < std::numeric_limits<int>::min() || *rem > std::numeric_limits<int>::max()) continue;
+                    const LocalNode cand{nb, static_cast<int>(current), static_cast<int>(*rem)};
                     if (existing >= 0) {
-                        if (static_cast<std::size_t>(existing) > current &&
-                            local_nodes[static_cast<std::size_t>(existing)].remaining < cand.remaining) {
+                        if (movement_detail::improves_route(static_cast<std::size_t>(existing) > current,
+                                local_nodes[static_cast<std::size_t>(existing)].remaining, cand.remaining)) {
                             local_nodes[static_cast<std::size_t>(existing)] = cand;
                         }
                     } else if (local_nodes.size() < kCapacity) {

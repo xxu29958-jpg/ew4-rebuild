@@ -18,6 +18,7 @@
 #include "rules/territory.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/theater_reachability.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -446,6 +447,54 @@ void test_shared_retreat_landing(const CombatDefinitions& defs) {
         const auto preservation = make_doctrinal_genome(ctx, 3, rng);
         check(preservation.action_idx[0] == slot, "The preservation seed cannot find the available exit");
     }
+}
+
+void test_rollout_movement_order(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    const CandidateDecision active(0, true);
+    auto cfg = defs;
+    cfg.armies[0].movement = 6;
+    const auto compare = [&](bool early, int bridge, int budget) {
+        // 0 discovers 1 then 3. Only one of the two river crossings can
+        // improve through the other neighbor before its node is processed.
+        auto tb = make_board(3, 3, true);
+        auto& b = tb.pos;
+        const int across = early ? 1 : 3;
+        const int beyond = early ? 2 : 6;
+        for (int i = 0; i < 9; ++i)
+            b.tiles[i].active = i == 0 || i == 1 || i == 3 || i == beyond;
+        b.tiles[0].unit = make_unit(b, cfg, 0, 100);
+        b.tiles[0].unit->movement = budget;
+        b.tiles[0].river_edges = early ? 1 : 2;
+        auto& bank = b.tiles[across];
+        bank.river_edges = early ? 8 : 16;
+        if (bridge >= 0) bank.bridge_edges[bridge] = bank.river_edges;
+        const auto vis = compute_theater_visibility(b, cfg, 0);
+        const auto live = query_movement(b, cfg, 0, {0, true, -1, vis});
+        check(!live.path_to(across).empty() && live.path_to(beyond).empty() ==
+              (budget < 6 || (early && bridge < 0)), "Unexpected reference route over the river");
+        if (budget == cfg.armies[0].movement) {
+            theater_search::ReachabilityCache routes(b, cfg, vis, 2);
+            check(routes.route(0, beyond).turns == (live.path_to(beyond).empty() ? 2 : 1),
+                  "Theater arrival time disagrees with the first legal march");
+        }
+        const auto scan = scan_board_tactically(b, cfg, 0, tb.bounds, vis, nullptr);
+        const auto tiers = classify_unit_tiers_with_scan(b, cfg, 0, tb.bounds, nullptr, vis, scan);
+        ClusterContext ctx{};
+        check(build_cluster_context(b, cfg, 0, tb.bounds, nullptr, vis, scan, tiers, 0, true, {}, ctx) &&
+              ctx.tile_map.find(beyond) >= 0, "Both banks and the far approach must be in the cluster");
+        const auto& st = ctx.initial_state;
+        std::array<std::int8_t, kMaxClusterTiles> out{};
+        const int count = sim_reachable_vacant_tiles(ctx, st, st.friendlies[0], 1, out);
+        check(static_cast<int>(live.destinations.size()) == count &&
+              std::all_of(out.begin(), out.begin() + count, [&](int i) {
+                  return !live.path_to(st.tiles[i].world_tile).empty();
+              }), "Rollout and command disagree about reachability across the river");
+    };
+    compare(false, -1, 6); // Tentative node can still improve.
+    for (int bank = 0; bank < 3; ++bank) compare(true, bank, 6);
+    compare(true, 0, 1);   // An expensive first step is still a legal destination.
+    compare(true, -1, 6);  // A processed crossing cannot be reopened.
 }
 
 void test_oep_evaluation_identity() {
@@ -2222,6 +2271,7 @@ int main() {
     };
     run("test_static_blocker_detour", [&] { test_static_blocker_detour(defs); });
     if (CandidateDecision::built) run("test_shared_retreat_landing", [&] { test_shared_retreat_landing(defs); });
+    if (CandidateDecision::built) run("test_rollout_movement_order", [&] { test_rollout_movement_order(defs); });
     run("test_oep_evaluation_identity", [&] { test_oep_evaluation_identity(); });
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });

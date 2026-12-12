@@ -9,6 +9,7 @@
 #include "rules/damage_formula.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
+#include "rules/movement_step.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/unit_turn.hpp"
 
@@ -677,16 +678,16 @@ int sim_reachable_vacant_tiles(const ClusterContext& ctx, const LocalClusterStat
                     : static_cast<int>(nt.move_cost);
                 cost = base + fort_delay;
             }
-            if (cost < 0) continue;
-            if (u.transported && cur_sea != (nt.terrain_id == 1)) cost = budget;
-            if ((nt.river_edges & static_cast<std::uint8_t>(1u << entry)) != 0 &&
-                (nt.bridge_edges & static_cast<std::uint8_t>(1u << entry)) == 0) {
-                cost = budget;
-            }
-            if (cost > cur_rem && (cur_rem <= 0 || cur != start_idx)) continue;
-
-            const int rem = std::max(0, cur_rem - cost);
-            if (rem > best_rem[static_cast<std::size_t>(nxt)]) {
+            const movement_detail::MovementStep step{budget, cur_rem, cur == start_idx};
+            const auto remaining = step.enter(cost, entry, nt.river_edges, nt.bridge_edges,
+                                              u.transported && cur_sea != (nt.terrain_id == 1));
+            if (!remaining) continue;
+            // A negative first-step balance still reaches the tile and cannot expand.
+            // Local entry costs are positive, so zero has the same continuation.
+            const int rem = static_cast<int>(std::max<std::int64_t>(0, *remaining));
+            const auto previous = best_rem[static_cast<std::size_t>(nxt)];
+            const bool pending = in_queue[static_cast<std::size_t>(nxt)] != 0;
+            if (previous < 0 || movement_detail::improves_route(pending || !ctx.theater_rollout, previous, rem)) {
                 best_rem[static_cast<std::size_t>(nxt)] = static_cast<std::int16_t>(rem);
                 if (!in_queue[static_cast<std::size_t>(nxt)]) {
                     queue[static_cast<std::size_t>(q_tail)] = nxt;

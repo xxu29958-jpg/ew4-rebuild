@@ -1,4 +1,5 @@
 #include "rules/movement.hpp"
+#include "rules/movement_step.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/fortification_mechanics.hpp"
 
@@ -173,23 +174,17 @@ MovementSearch query_movement(const CombatSnapshot& position, const CombatDefini
             const auto& tile = position.tiles[static_cast<std::size_t>(target)];
             if (!tile.active) continue;
             const int entry = (direction + 3) % 6;
-            int cost = fast_entry_cost(target, entry);
-            if (cost < 0) continue;
-            if (unit.transported) {
-                if (node_sea != sea(tile)) cost = budget;
-            }
-            if (edge_set(tile.river_edges, entry)) {
-                const auto bridges = static_cast<std::uint8_t>(tile.bridge_edges[0] | tile.bridge_edges[1] | tile.bridge_edges[2]);
-                if (!edge_set(bridges, entry)) cost = budget;
-            }
-            if (cost > node.remaining && (node.remaining <= 0 || current != 0)) continue;
-            const auto remaining = std::int64_t{node.remaining} - cost;
-            if (remaining < std::numeric_limits<int>::min() || remaining > std::numeric_limits<int>::max()) {
+            const movement_detail::MovementStep step{budget, node.remaining, current == 0};
+            const auto remaining = step.enter(fast_entry_cost(target, entry), entry, tile.river_edges,
+                tile.bridge_edges[0] | tile.bridge_edges[1] | tile.bridge_edges[2], unit.transported && node_sea != sea(tile));
+            if (!remaining) continue;
+            if (*remaining < std::numeric_limits<int>::min() || *remaining > std::numeric_limits<int>::max()) {
                 throw std::invalid_argument("Movement budget overflow");
             }
-            const MovementNode candidate{target, node.tile, static_cast<int>(current), static_cast<int>(remaining)};
+            const MovementNode candidate{target, node.tile, static_cast<int>(current), static_cast<int>(*remaining)};
             if (existing >= 0) {
-                if (static_cast<std::size_t>(existing) > current && result.nodes[static_cast<std::size_t>(existing)].remaining < remaining) {
+                if (movement_detail::improves_route(static_cast<std::size_t>(existing) > current,
+                        result.nodes[static_cast<std::size_t>(existing)].remaining, candidate.remaining)) {
                     result.nodes[static_cast<std::size_t>(existing)] = candidate;
                 }
             } else if (result.nodes.size() < capacity) {
