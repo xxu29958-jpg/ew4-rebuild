@@ -393,6 +393,108 @@ void min_root_visits_matched_budget() {
     expect(tr_tight.surge_admitted && tr_tight.candidates[tr_tight.ordinary_shortlist_count].root_visits >= 1,
            "tight budget starved surge candidate");
 }
+void failed_seed_preserves_portfolio() {
+    // Three higher-priority shots crowd out the preparatory strike at 17.
+    // Vary physical reach and ordinary slot pressure independently.
+    for (bool crowded : {false, true}) for (int movement : {2, 4}) {
+        Fixture f;
+        f.bind();
+        auto& b = f.g.position;
+        b.tiles[15].unit->movement = movement;
+        for (int t : {1, 5, 8, 11, 18}) {
+            if (!crowded && t > 8) continue;
+            auto& cell = b.tiles[t];
+            expect(!cell.active && b.grid.distance(3, t) == 2, "unexpected shot geometry");
+            cell.active = true;
+            cell.terrain_id = 0;
+            cell.movement_cost = 2;
+            cell.country = 1;
+            cell.unit = b.tiles[17].unit;
+            cell.unit->identity = allocate_unit_identity(b);
+            cell.unit->strength = 1;
+            cell.unit->objective = 1;
+            b.countries.at(1).territory_order.push_back(t);
+        }
+        f.vis = compute_theater_visibility(b, f.defs, 0);
+        auto belief = build_theater_belief_state(b, f.defs, f.g.battle, 0, f.vis);
+        auto ctx = cluster(f, belief, false);
+        const auto proof = can_complete_second_echelon_entry(ForecastEntry{f.view(), 9}, f.intent, 17);
+        expect(static_cast<bool>(proof) == (movement == 4), "physical opening control");
+        const auto count = ctx.action_counts;
+        const auto& order = b.countries.at(0).front;
+        const auto p = std::ranges::find(ctx.friendly_world_tiles, 3) - ctx.friendly_world_tiles.begin();
+        expect(p < ctx.initial_state.friendly_count, "missing preparatory role");
+        const auto& actions = ctx.actions[p];
+        const auto targets_city = [&](const OepAction& a) {
+            return a.kind == OepActionKind::attack_only && a.target_idx == ctx.tile_map.find(17);
+        };
+        expect(!std::ranges::any_of(actions, targets_city) && (count[p] == kMaxUnitActions) == crowded &&
+               std::ranges::none_of(actions, &OepAction::is_filler), "test needs pruned attack and meaningful actions");
+        prepare_surge_seed(ctx, b, f.defs, 1, &order, f.vis, {});
+        if (movement == 2 || crowded) {
+            expect(ctx.surge.entry_action < 0 && ctx.action_counts == count &&
+                   !std::ranges::any_of(actions, targets_city), "failed entry changed the ordinary attack list");
+        } else {
+            expect(ctx.surge.entry_action > 0 && ctx.surge.prep == p && ctx.surge.prep_action > 0 &&
+                   targets_city(actions[ctx.surge.prep_action]), "valid entry lost its preparatory strike");
+        }
+    }
+}
+
+void protected_slot_is_not_spare() {
+    Fixture f(true, false);
+    f.bind();
+    auto& b = f.g.position;
+    b.tiles[14] = b.tiles[17];
+    b.tiles[14].unit.reset();
+    b.countries.at(1).territory_order.push_back(14);
+    f.vis = compute_theater_visibility(b, f.defs, 0);
+    auto belief = build_theater_belief_state(b, f.defs, f.g.battle, 0, f.vis);
+    auto ctx = cluster(f, belief, false);
+    const auto e = std::ranges::find(ctx.friendly_world_tiles, 15) - ctx.friendly_world_tiles.begin();
+    const auto v = std::ranges::find(ctx.friendly_world_tiles, 16) - ctx.friendly_world_tiles.begin();
+    expect(e < ctx.initial_state.friendly_count && v < ctx.initial_state.friendly_count, "missing bound actors");
+    const auto city = ctx.tile_map.find(14);
+    auto& actions = ctx.actions[e];
+    const auto direct = std::ranges::find_if(actions, [&](const OepAction& a) {
+        return a.kind == OepActionKind::move_only && a.landing_idx == city && a.is_objective_capture &&
+               !a.requires_vacant_landing;
+    });
+    expect(city >= 0 && direct != actions.end(), "missing independent direct capture");
+    actions[1] = *direct;
+    ctx.action_counts[e] = 2;
+    ctx.friendly_tiers[e] = UnitAbstractionTier::active;
+    // Keep the stationary strike but not a separate move-and-attack option.
+    // A valid opening now needs an additional cavalry follow-up.
+    auto& cavalry = ctx.actions[v];
+    const auto shot = std::ranges::find_if(cavalry, [&](const OepAction& a) {
+        return a.kind == OepActionKind::attack_only && a.target_idx == ctx.tile_map.find(17);
+    });
+    expect(shot != cavalry.end(), "missing cavalry strike");
+    cavalry[1] = *shot;
+    ctx.action_counts[v] = 2;
+    ctx.friendly_tiers[v] = UnitAbstractionTier::active;
+    ctx.blitz_counts[v] = 1;
+    OepClusterConfig cfg{};
+    cfg.max_active_actions = 2;
+    const auto count = ctx.action_counts;
+    prepare_surge_seed(ctx, b, f.defs, 1, &b.countries.at(0).front, f.vis, cfg);
+    expect(ctx.surge.entry_action < 0 && ctx.action_counts == count && ctx.blitz_counts[v] == 1 &&
+           actions[1].landing_idx == city && !actions[1].surge_entry, "only direct capture displaced by U");
+    // The relief pass can tag a formerly expendable filler. Its slot is now in use.
+    actions[1].landing_idx = ctx.tile_map.find(9);
+    actions[1].is_objective_capture = false;
+    actions[1].is_filler = true;
+    actions[1].is_city_relief = true;
+    prepare_surge_seed(ctx, b, f.defs, 1, &b.countries.at(0).front, f.vis, cfg);
+    expect(ctx.surge.entry_action < 0 && ctx.blitz_counts[v] == 1 && actions[1].is_city_relief,
+           "relief tag lost or cavalry table edited before admission");
+    actions[1].is_city_relief = false;
+    prepare_surge_seed(ctx, b, f.defs, 1, &b.countries.at(0).front, f.vis, cfg);
+    expect(ctx.surge.entry_action == 1 && actions[1].surge_entry && ctx.blitz_counts[v] == 2 &&
+           ctx.surge.blitz == 1 && ctx.action_counts[e] == 2, "unassigned filler failed to admit cavalry entry");
+}
+
 void oep_slot_protection_and_parity() {
     struct EventCapture final : DecisionObserver {
         std::map<std::string, int> counts;
@@ -1009,6 +1111,8 @@ int main(int argc,char**argv) try {
     else if(t=="u_direct_capture_without_artillery") direct_capture();
     else if(t=="u_no_shortlist_displacement") no_shortlist_displacement();
     else if(t=="u_min_root_visits_matched_budget") min_root_visits_matched_budget();
+    else if(t=="u_failed_seed_preserves_portfolio") failed_seed_preserves_portfolio();
+    else if(t=="u_protected_slot_is_not_spare") protected_slot_is_not_spare();
     else if(t=="u_oep_slot_protection_and_parity") oep_slot_protection_and_parity();
     else if(t=="u_surge_expand_toggle_and_purity") surge_expand_toggle_and_purity();
     else if(t=="surge_post_settlement_matched_pair") matched();

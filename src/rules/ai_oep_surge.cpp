@@ -21,62 +21,48 @@ int unit_action_cap(const ClusterContext& ctx, const OepClusterConfig& cfg, int 
                       1, kMaxUnitActions);
 }
 
-// Protect an accepted surge step from filler moves consuming its slot while strictly respecting the
-// unit's action-budget cap (never exceeds `cap`, never overwrites action[0] == wait).
-int ensure_protected_action(ClusterContext& ctx, int u_slot, int cap, const OepAction& cand) {
-    auto& arr = ctx.actions[static_cast<std::size_t>(u_slot)];
-    int& cnt = ctx.action_counts[static_cast<std::size_t>(u_slot)];
+// Plan edits without changing the table used by ordinary genomes. A matching
+// action keeps its original flags and prior. Only unassigned fillers are spare.
+struct ActionSlot {
+    int index = -1;
+    bool insert = false;
+
+    void commit(ClusterContext& ctx, int actor, const OepAction& action) const {
+        if (!insert) return;
+        ctx.actions[actor][index] = action;
+        if (ctx.action_counts[actor] == index) ++ctx.action_counts[actor];
+    }
+};
+
+ActionSlot available_action(const ClusterContext& ctx, int u_slot, int cap, const OepAction& cand) {
+    const auto& arr = ctx.actions[static_cast<std::size_t>(u_slot)];
+    const int cnt = ctx.action_counts[static_cast<std::size_t>(u_slot)];
     for (int k = 1; k < cnt; ++k) {
         const auto& ex = arr[static_cast<std::size_t>(k)];
         if (ex.kind == cand.kind && ex.landing_idx == cand.landing_idx && ex.target_idx == cand.target_idx &&
             ex.surge_entry == cand.surge_entry) {
-            return k;
+            return {k, false};
         }
     }
-    if (cnt < cap) {
-        const int idx = cnt++;
-        arr[static_cast<std::size_t>(idx)] = cand;
-        return idx;
-    }
+    if (cnt < cap) return {cnt, true};
     for (int k = cnt - 1; k >= 1; --k) {
-        if (arr[static_cast<std::size_t>(k)].is_filler) {
-            arr[static_cast<std::size_t>(k)] = cand;
-            return k;
-        }
-    }
-    int victim = -1;
-    for (int k = 1; k < cnt; ++k) {
         const auto& ex = arr[static_cast<std::size_t>(k)];
-        if (ex.is_objective_capture || ex.surge_entry) continue;
-        if (victim < 0 || ex.prior_score < arr[static_cast<std::size_t>(victim)].prior_score) victim = k;
+        if (ex.is_filler && !ex.is_city_relief && !ex.is_objective_capture && !ex.surge_entry)
+            return {k, true};
     }
-    if (victim < 0 && cnt > 1) victim = cnt - 1;
-    if (victim >= 1) {
-        arr[static_cast<std::size_t>(victim)] = cand;
-        return victim;
-    }
-    return -1;
+    return {};
 }
 
-int ensure_blitz_capture(ClusterContext& ctx, int v_slot, std::int8_t target_local) {
-    auto& arr = ctx.blitz_options[static_cast<std::size_t>(v_slot)];
-    int& cnt = ctx.blitz_counts[static_cast<std::size_t>(v_slot)];
+int available_blitz(const ClusterContext& ctx, int v_slot, std::int8_t target_local) {
+    const auto& arr = ctx.blitz_options[static_cast<std::size_t>(v_slot)];
+    const int cnt = ctx.blitz_counts[static_cast<std::size_t>(v_slot)];
     for (int k = 1; k < cnt; ++k) {
         if (arr[static_cast<std::size_t>(k)].kind == OepActionKind::move_only &&
             arr[static_cast<std::size_t>(k)].dest_idx == target_local) {
             return k;
         }
     }
-    if (cnt < kMaxBlitzOptions) {
-        const int idx = cnt++;
-        arr[static_cast<std::size_t>(idx)] = {OepActionKind::move_only, target_local, -1};
-        return idx;
-    }
-    if (cnt > 1) {
-        arr[static_cast<std::size_t>(cnt - 1)] = {OepActionKind::move_only, target_local, -1};
-        return cnt - 1;
-    }
-    return 0;
+    return cnt < kMaxBlitzOptions ? cnt : 0;
 }
 } // namespace
 
@@ -138,36 +124,35 @@ void prepare_surge_seed(ClusterContext& ctx, const CombatSnapshot& board, const 
     const int e_cap = unit_action_cap(ctx, cfg, e);
     const int v_cap = unit_action_cap(ctx, cfg, v);
     if (e_cap <= 1 || v_cap <= 1) {
-        note_operator(ctx.country, "u_seed_skip_no_opening");
+        note_operator(ctx.country, "u_seed_skip_no_slot");
         return;
     }
 
-    int prep_action = -1;
+    ActionSlot prep_slot;
+    OepAction prep_shot{};
     if (p >= 0) {
-        for (int n = 1; n < ctx.action_counts[static_cast<std::size_t>(p)]; ++n) {
-            const auto& act = ctx.actions[static_cast<std::size_t>(p)][static_cast<std::size_t>(n)];
-            if (act.kind == OepActionKind::attack_only && act.target_idx == t) {
-                prep_action = n;
-                break;
-            }
-        }
-        if (prep_action < 0 && ctx.friendly_can_attack[static_cast<std::size_t>(p)] &&
-            attack_range_allows(board, defs, p_world, p_world, i.target)) {
-            const int p_cap = unit_action_cap(ctx, cfg, p);
-            OepAction pa{};
-            pa.kind = OepActionKind::attack_only;
-            pa.landing_idx = st.friendlies[static_cast<std::size_t>(p)].tile_idx;
-            pa.target_idx = static_cast<std::int8_t>(t);
-            pa.target_enemy_slot = enemy_slot;
-            prep_action = ensure_protected_action(ctx, p, p_cap, pa);
-        }
-        if (prep_action < 0) {
+        if (!ctx.friendly_can_attack[p]) {
             note_operator(ctx.country, "u_seed_skip_no_opening");
+            return;
+        }
+        prep_shot.kind = OepActionKind::attack_only;
+        prep_shot.landing_idx = st.friendlies[p].tile_idx;
+        prep_shot.target_idx = static_cast<std::int8_t>(t);
+        prep_shot.target_enemy_slot = enemy_slot;
+        prep_slot = available_action(ctx, p, unit_action_cap(ctx, cfg, p), prep_shot);
+        if (prep_slot.index < 1) {
+            note_operator(ctx.country, "u_seed_skip_no_slot");
             return;
         }
     }
 
-    auto commit_seed_if_valid = [&](int attack_act_idx, int b_local, int landing_local, int blitz_idx) -> bool {
+    bool no_slot = false;
+    auto commit_seed_if_valid = [&](ActionSlot attack, const OepAction& shot, int b_local, int landing_local,
+                                    int blitz_idx) -> bool {
+        if (attack.index < 1 || (b_local == t && !blitz_idx)) {
+            no_slot = true;
+            return false;
+        }
         auto proof = can_complete_second_echelon_entry(
             ForecastEntry{view, st.tiles[static_cast<std::size_t>(b_local)].world_tile}, forecast_intent,
             st.tiles[static_cast<std::size_t>(landing_local)].world_tile);
@@ -176,8 +161,8 @@ void prepare_surge_seed(ClusterContext& ctx, const CombatSnapshot& board, const 
         seed.prep = p;
         seed.vanguard = v;
         seed.reserve = e;
-        seed.prep_action = prep_action;
-        seed.attack_action = attack_act_idx;
+        seed.prep_action = prep_slot.index;
+        seed.attack_action = attack.index;
         seed.blitz = blitz_idx;
         seed.target = t;
         seed.approach = a;
@@ -209,9 +194,21 @@ void prepare_surge_seed(ClusterContext& ctx, const CombatSnapshot& board, const 
         move.surge_entry = true;
         move.requires_vacant_landing = true;
         move.is_objective_capture = (landing_local == t);
-        const int entry_slot = ensure_protected_action(ctx, e, e_cap, move);
-        if (entry_slot < 1) return false;
-        seed.entry_action = entry_slot;
+        const auto entry_slot = available_action(ctx, e, e_cap, move);
+        if (entry_slot.index < 1) {
+            no_slot = true;
+            return false;
+        }
+        // The path proof requires distinct actors. Apply their edits together
+        // only after all prerequisites and the last slot have been checked.
+        if (p >= 0) prep_slot.commit(ctx, p, prep_shot);
+        attack.commit(ctx, v, shot);
+        if (blitz_idx > 0 && blitz_idx == ctx.blitz_counts[v]) {
+            ctx.blitz_options[v][blitz_idx] = {OepActionKind::move_only, static_cast<std::int8_t>(t), -1};
+            ++ctx.blitz_counts[v];
+        }
+        entry_slot.commit(ctx, e, move);
+        seed.entry_action = entry_slot.index;
         ctx.surge = seed;
         return true;
     };
@@ -232,7 +229,7 @@ void prepare_surge_seed(ClusterContext& ctx, const CombatSnapshot& board, const 
         } else if (act.kind != OepActionKind::move_attack || b < 0) {
             continue;
         }
-        if (commit_seed_if_valid(n, b, landing, blitz)) return;
+        if (commit_seed_if_valid({n, false}, act, b, landing, blitz)) return;
     }
 
     // Pass 2: fog-legal parity fallback when vanguard's move_attack or cavalry blitz was pruned out of its
@@ -240,17 +237,14 @@ void prepare_surge_seed(ClusterContext& ctx, const CombatSnapshot& board, const 
     if (ctx.friendly_can_attack[static_cast<std::size_t>(v)]) {
         if (st.friendlies[static_cast<std::size_t>(v)].category == ArmyCategory::cavalry &&
             attack_range_allows(board, defs, v_world, v_world, i.target)) {
-            auto proof = can_complete_second_echelon_entry(ForecastEntry{view, i.target}, forecast_intent, i.approach);
-            if (proof && proof.path.size() <= kMaxClusterTiles) {
-                OepAction atk{};
-                atk.kind = OepActionKind::attack_only;
-                atk.landing_idx = st.friendlies[static_cast<std::size_t>(v)].tile_idx;
-                atk.target_idx = static_cast<std::int8_t>(t);
-                atk.target_enemy_slot = enemy_slot;
-                const int v_slot = ensure_protected_action(ctx, v, v_cap, atk);
-                const int blitz = ensure_blitz_capture(ctx, v, static_cast<std::int8_t>(t));
-                if (v_slot >= 1 && blitz > 0 && commit_seed_if_valid(v_slot, t, a, blitz)) return;
-            }
+            OepAction atk{};
+            atk.kind = OepActionKind::attack_only;
+            atk.landing_idx = st.friendlies[static_cast<std::size_t>(v)].tile_idx;
+            atk.target_idx = static_cast<std::int8_t>(t);
+            atk.target_enemy_slot = enemy_slot;
+            const auto v_slot = available_action(ctx, v, v_cap, atk);
+            const int blitz = available_blitz(ctx, v, static_cast<std::int8_t>(t));
+            if (commit_seed_if_valid(v_slot, atk, t, a, blitz)) return;
         }
         if (ctx.friendly_can_move[static_cast<std::size_t>(v)]) {
             const auto& vacant = ctx.legal_vacant_world_landings[static_cast<std::size_t>(v)];
@@ -265,25 +259,18 @@ void prepare_surge_seed(ClusterContext& ctx, const CombatSnapshot& board, const 
                 if (!attack_range_allows(board, defs, v_world, b_world, i.target)) continue;
                 const int b_local = ctx.tile_map.find(b_world);
                 if (b_local < 0) continue;
-                auto proof = can_complete_second_echelon_entry(ForecastEntry{view, b_world}, forecast_intent, i.target);
-                if (!proof || proof.path.size() > kMaxClusterTiles) continue;
-                bool all_in_map = true;
-                for (int world : proof.path) {
-                    if (ctx.tile_map.find(world) < 0) { all_in_map = false; break; }
-                }
-                if (!all_in_map) continue;
                 OepAction ma{};
                 ma.kind = OepActionKind::move_attack;
                 ma.landing_idx = static_cast<std::int8_t>(b_local);
                 ma.target_idx = static_cast<std::int8_t>(t);
                 ma.target_enemy_slot = enemy_slot;
-                const int v_slot = ensure_protected_action(ctx, v, v_cap, ma);
-                if (v_slot >= 1 && commit_seed_if_valid(v_slot, b_local, t, 0)) return;
+                const auto v_slot = available_action(ctx, v, v_cap, ma);
+                if (commit_seed_if_valid(v_slot, ma, b_local, t, 0)) return;
             }
         }
     }
 
-    note_operator(ctx.country, "u_seed_skip_no_opening");
+    note_operator(ctx.country, no_slot ? "u_seed_skip_no_slot" : "u_seed_skip_no_opening");
 }
 
 bool make_surge_seed(const ClusterContext& ctx, OepGenome& genome) noexcept {

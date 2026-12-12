@@ -153,7 +153,7 @@ inline runtime::GameState cold(const runtime::GameState& g, const CombatDefiniti
     expect(saved.format_version == persistence::current_game_format && saved.state == g, "cold state mismatch");
     return std::move(saved.state);
 }
-inline ClusterContext cluster(const Fixture& f, const TheaterBeliefState& belief) {
+inline ClusterContext cluster(const Fixture& f, const TheaterBeliefState& belief, bool prepare_entry = true) {
     ClusterContext ctx;
     const auto& board = f.g.position;
     const auto& order = board.countries.at(0).front;
@@ -161,7 +161,7 @@ inline ClusterContext cluster(const Fixture& f, const TheaterBeliefState& belief
     auto tiers = classify_unit_tiers_with_scan(board,f.defs,0,f.g.bounds,&order,f.vis,scan);
     expect(build_cluster_context(board,f.defs,0,f.g.bounds,&order,f.vis,scan,tiers,16,false,{},ctx),"cluster");
     build_root_potential(ctx,board,f.defs,1,&order,f.vis,&belief);
-    prepare_surge_seed(ctx,board,f.defs,1,&order,f.vis,{});
+    if (prepare_entry) prepare_surge_seed(ctx,board,f.defs,1,&order,f.vis,{});
     return ctx;
 }
 } // namespace operator_test
