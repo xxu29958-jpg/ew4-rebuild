@@ -10,7 +10,7 @@ import shutil
 import subprocess as sp
 import time
 
-from soak_report import DAY, SCENARIO, digest, report, schedule, verify_opening, verify_saves
+from soak_report import DAY, SCENARIO, digest, report, schedule, verify_activation, verify_opening, verify_saves
 
 ASSETS = {SCENARIO, "combat-catalog.txt", "content-id.txt", "theater/world1805.bin",
           "theater/command-centers.txt", "theater/command-roster.txt",
@@ -23,25 +23,24 @@ def frozen(path):
             or data.get("operators") != "11" or set(data.get("assets", {})) != ASSETS):
         raise ValueError("requires a frozen final build, G/U 11 and the complete asset manifest")
     files = {}
-    for role in ("observer", "windows", "android", "activation"):
+    for role in ("observer", "windows", "android"):
         entry = data[role]
         files[role] = (path.parent / entry["path"]).resolve(strict=True)
         if digest(files[role]) != entry["sha256"]:
             raise ValueError("frozen file mismatch " + role)
-    receipt = json.loads(files["activation"].read_text(encoding="utf-8-sig"))
-    if (receipt.get("native_head") != data["build"] or receipt.get("candidate_1805") is not True
-            or receipt.get("enhanced_theater_operators") != "11"
-            or receipt.get("apk_sha256") != data["android"]["sha256"]
-            or receipt.get("exe_sha256") != data["windows"]["sha256"]
-            or receipt.get("observer_sha256") != data["observer"]["sha256"]):
-        raise ValueError("activation receipt does not match the three programs")
+    receipt = (path.parent / data["activation"]["path"]).read_bytes()
+    verify_activation(receipt, data["build"], data["observer"]["sha256"], client_hashes(data))
     assets = (path.parent / data["asset_root"]).resolve(strict=True)
     for name, expected in data["assets"].items():
         if digest(assets / name) != expected:
             raise ValueError("asset mismatch " + name)
     if files["observer"].name != "ew4-playthrough.exe":
         raise ValueError("unexpected observer")
-    return data, files["observer"], assets
+    return data, files["observer"], assets, receipt
+
+
+def client_hashes(data):
+    return {k: data[k]["sha256"] for k in ("windows", "android", "activation")}
 
 
 def room(root, reserve=0):
@@ -182,13 +181,14 @@ def run_games(root, exe, assets, expected, elapsed, emit):
 
 
 def run_final(manifest, output):
-    data, source, assets = frozen(manifest)
+    data, source, assets, receipt = frozen(manifest)
     root = preflight(output)
     output = output.resolve()
     # Windows closes the exclusive file on process exit, including exceptions.
     lock = root / "natural-1805.lock"
     with open(lock, "xb", opener=lambda p, f: os.open(p, f | os.O_TEMPORARY)):
         output.mkdir()
+        (output / "activation.json").write_bytes(receipt)
         exe = output / source.name
         shutil.copyfile(source, exe)
         expected = data["observer"]["sha256"]
@@ -206,7 +206,7 @@ def run_final(manifest, output):
 
         emit("begin", release="final", build=data["build"], sha256=expected, script=digest(Path(__file__)),
              operators=data["operators"], assets=data["assets"], manifest_sha256=digest(manifest),
-             client_hashes={k: data[k]["sha256"] for k in ("windows", "android", "activation")})
+             client_hashes=client_hashes(data))
         reason = "supervisor_error"
         try:
             reason = run_games(output, exe, assets, expected, elapsed, emit)

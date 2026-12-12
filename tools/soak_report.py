@@ -18,6 +18,23 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def verify_activation(raw, build, observer, clients):
+    """The release on the actual client receipt must agree with the manifest."""
+    if hashlib.sha256(raw).hexdigest() != clients["activation"]:
+        raise ValueError("activation receipt checksum mismatch")
+    receipt = json.loads(raw.decode("utf-8-sig"))
+    if not isinstance(receipt, dict) or receipt.get("release") != "final":
+        raise ValueError("activation receipt must confirm the final release")
+    if len({observer, clients["windows"], clients["android"]}) != 3:
+        raise ValueError("observer, Windows client and APK must be distinct")
+    if (receipt.get("native_head") != build or receipt.get("candidate_1805") is not True
+            or receipt.get("enhanced_theater_operators") != "11"
+            or receipt.get("apk_sha256") != clients["android"]
+            or receipt.get("exe_sha256") != clients["windows"]
+            or receipt.get("observer_sha256") != observer):
+        raise ValueError("activation receipt does not match the three programs")
+
+
 def rows(path):
     with path.open(encoding="utf-8-sig", newline="") as stream:
         yield from csv.DictReader(stream, delimiter="\t")
@@ -239,6 +256,15 @@ def audit(root):
               and bool(re.fullmatch("[a-f0-9]{40}", begin.get("build", "")))
               and all(re.fullmatch("[a-f0-9]{64}", value) for value in
                       [begin.get("manifest_sha256", "")] + [clients.get(k, "") for k in ("windows", "android", "activation")]))
+    if frozen:
+        try:
+            verify_activation((root / "activation.json").read_bytes(), begin["build"], begin.get("sha256"), clients)
+        except OSError:
+            errors.append("activation receipt unavailable")
+            frozen = False
+        except ValueError as exc:
+            errors.append(str(exc))
+            frozen = False
     return dict(build=begin.get("build"), frozen=frozen, wall_s=wall, awake_s=awake,
                 stop=stop, errors=sorted(set(errors)), duration_ok=duration_ok,
                 final_run_verified=bool(duration_ok and frozen and games),

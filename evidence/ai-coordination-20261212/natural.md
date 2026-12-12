@@ -45,6 +45,8 @@ python -B tests/natural_1805_test.py
 ctest --test-dir $build -R '^(independent-save-codec|endgame-save-compatibility|natural-run-offline)$' --output-on-failure
 ```
 
-在本机先按项目要求跑 E 盘预检。最终版清单为本地 JSON，`release` 为 `final`，`build` 为 40 位提交号，`operators` 为字符串 `11`。四项 `observer`、`windows`、`android`、`activation` 各有 `path` 和 `sha256`。相对路径以清单位置为准。`asset_root` 指向资产根，`assets` 为八个输入的相对路径与 SHA-256 映射。启用回执沿用双端的 `native_head`、`candidate_1805`、`enhanced_theater_operators`、`exe_sha256`、`apk_sha256`，加入同版 `observer_sha256`。回执应来自已验收的实际构建。哈希核对无法替代运行中启用情况的取证。
+在本机先按项目要求跑 E 盘预检。最终版清单为本地 JSON，`release` 为 `final`，`build` 为 40 位提交号，`operators` 为字符串 `11`。四项 `observer`、`windows`、`android`、`activation` 各有 `path` 和 `sha256`。相对路径以清单位置为准。`asset_root` 指向资产根，`assets` 为八个输入的相对路径与 SHA-256 映射。启用回执来自实际冻结的构建，其中 `release` 也须为 `final`，沿用双端的 `native_head`、`candidate_1805`、`enhanced_theater_operators`、`exe_sha256`、`apk_sha256`，加入同版 `observer_sha256`。三种程序必须各自对应不同的文件内容。哈希核对无法替代运行中启用情况的取证。
+
+2026-12-13 用 dc5edca 实际预览版、同版观察器和两端程序做反例。只在临时目录构造外层标记为 final 的清单，保留原始 preview 回执与所有文件哈希。旧版清单检查放行，修后在启动前拒绝。未启动游戏。测试也覆盖缺少发布标记、程序重复、提交号或开关不符。运行目录保留已核验的回执原文 `activation.json`。离线重评从该文件核对摘要、版本和启用状态。缺失或改动时，已有终局仍可独立核对，整段运行不能作为最终版通过。八项监督测试和 C++ 跨语言测试通过。旧版 688 轮记录离线重评仍确认一局终局，磁盘保护中断仍记未通过。
 
 `check` 与 `run-final` 同样接收清单路径和 E 盘项目 scratch 下的新一级子目录。前者只检查，后者才启动。单个低优先级进程，启动时要求 E 盘超过 35 GiB，运行时 E 盘保留 32 GiB，系统盘保留 20 GiB。每 4 秒读轮表尾部，每 30 秒记录一次采样。每局核对存档，最终一次性评估。时钟中断、停滞、磁盘不足、哈希或存档冲突均不能通过。到时尚未结束的末局不计胜负。掉电后可用 `report` 提取已结束局，未写结束记录的时长不能拼接。无模型、网络请求和自动重启。连续时间核验与玩法签收分开。

@@ -1,4 +1,6 @@
 """Exercise the supervisor with synthetic clocks and local files only."""
+from contextlib import redirect_stdout
+import io
 import json
 from pathlib import Path
 import sys
@@ -19,6 +21,13 @@ class NaturalTest(unittest.TestCase):
         self.exe = self.root / "ew4-playthrough.exe"
         self.exe.write_bytes(b"non-executable fixture")
         self.sha = audit.digest(self.exe)
+        self.windows = self.root / "TheaterDesk.exe"
+        self.windows.write_bytes(b"Windows client fixture")
+        self.android = self.root / "1805.apk"
+        self.android.write_bytes(b"Android client fixture")
+        self.proof = dict(native_head="1" * 40, release="final", candidate_1805=True,
+                          enhanced_theater_operators="11", apk_sha256=audit.digest(self.android),
+                          exe_sha256=audit.digest(self.windows), observer_sha256=self.sha)
 
     def test_gate(self):
         manifest = self.root / "build.json"
@@ -27,20 +36,44 @@ class NaturalTest(unittest.TestCase):
             runner.run_final(manifest, self.root)
         build = "1" * 40
         receipt = self.root / "proof"
-        receipt.write_text(json.dumps(dict(native_head=build, candidate_1805=True,
-                           enhanced_theater_operators="11", apk_sha256=self.sha,
-                           exe_sha256=self.sha, observer_sha256=self.sha)), encoding="utf-8")
-        files = {k: dict(path=self.exe.name, sha256=self.sha) for k in ("observer", "windows", "android")}
-        files["activation"] = dict(path=receipt.name, sha256=audit.digest(receipt))
+        files = {role: dict(path=f.name, sha256=audit.digest(f)) for role, f in
+                 (("observer", self.exe), ("windows", self.windows), ("android", self.android))}
         assets = {}
         for name in runner.ASSETS:
             path = self.root / name
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(b"test")
             assets[name] = audit.digest(path)
-        manifest.write_text(json.dumps(dict(release="final", build=build, operators="11", asset_root=".",
-                                           assets=assets, **files)), encoding="utf-8")
+
+        def bind(proof):
+            receipt.write_text(json.dumps(proof), encoding="utf-8-sig")
+            files["activation"] = dict(path=receipt.name, sha256=audit.digest(receipt))
+            manifest.write_text(json.dumps(dict(release="final", build=build, operators="11", asset_root=".",
+                                               assets=assets, **files)), encoding="utf-8")
+
+        for bad in (dict(self.proof, release="preview"), {k: v for k, v in self.proof.items() if k != "release"},
+                    dict(self.proof, observer_sha256="a" * 64), dict(self.proof, native_head="0" * 40),
+                    dict(self.proof, enhanced_theater_operators="00")):
+            bind(bad)
+            with patch.object(runner, "preflight", side_effect=AssertionError("unexpected launch")), \
+                    self.assertRaises(ValueError):
+                runner.run_final(manifest, self.root)
+        desktop = files["windows"]
+        files["windows"] = files["observer"]
+        bind(dict(self.proof, exe_sha256=self.sha))
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            runner.frozen(manifest)
+        files["windows"] = desktop
+        bind(self.proof)
         self.assertEqual(runner.frozen(manifest)[1], self.exe.resolve())
+        output = self.root / "recording"
+        with patch.object(runner, "preflight", return_value=self.root), \
+                patch.object(runner.os, "O_TEMPORARY", 0, create=True), \
+                patch.object(runner, "awake_time", return_value=0), \
+                patch.object(runner, "run_games", return_value="fixture"), redirect_stdout(io.StringIO()):
+            self.assertFalse(runner.run_final(manifest, output))
+        self.assertEqual((output / "activation.json").read_bytes(), receipt.read_bytes())
+        self.assertTrue(audit.audit(output)["frozen"])
         (self.root / audit.SCENARIO).write_bytes(b"changed")
         with self.assertRaises(ValueError):
             runner.frozen(manifest)
@@ -89,8 +122,12 @@ class NaturalTest(unittest.TestCase):
             with patch.object(audit, "evaluate", return_value={"terminal": True}):
                 return audit.audit(self.root)["final_run_verified"]
 
+        receipt = self.root / "activation.json"
+        receipt.write_text(json.dumps(self.proof), encoding="utf-8")
+        clients = dict(windows=self.proof["exe_sha256"], android=self.proof["apk_sha256"],
+                       activation=audit.digest(receipt))
         add("begin", 0, sha256=self.sha, build="1" * 40, release="final", operators="11",
-            manifest_sha256=self.sha, client_hashes=dict(windows=self.sha, android=self.sha, activation=self.sha))
+            manifest_sha256=self.sha, client_hashes=clients)
         for i in range(2):
             name, seat, seed = audit.schedule(i)
             add("game_start", i * 30, name=name, seat=seat, seed=seed)
@@ -101,6 +138,16 @@ class NaturalTest(unittest.TestCase):
         add("deadline_current_game_incomplete", audit.DAY)
         self.assertFalse(verify())
         add("finished", audit.DAY, reason="deadline")
+        self.assertTrue(verify())
+        receipt.unlink()
+        self.assertFalse(verify())
+        receipt.write_text(json.dumps(dict(self.proof, release="preview")), encoding="utf-8")
+        self.assertFalse(verify())
+        clients["activation"] = audit.digest(receipt)
+        self.assertFalse(verify())
+        receipt.write_text(json.dumps(self.proof), encoding="utf-8")
+        self.assertFalse(verify())
+        clients["activation"] = audit.digest(receipt)
         self.assertTrue(verify())
         events[-1]["reason"] = "interrupted"
         self.assertFalse(verify())
