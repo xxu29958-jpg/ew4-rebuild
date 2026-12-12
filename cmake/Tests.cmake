@@ -135,6 +135,8 @@ if(BUILD_TESTING)
     target_include_directories(save-game-test PRIVATE tools)
     target_link_libraries(save-game-test PRIVATE ew4_persistence ew4_content)
     add_test(NAME independent-save-codec COMMAND save-game-test)
+    add_test(NAME endgame-save-compatibility COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/endgame_save_compatibility.py" $<TARGET_FILE:save-game-test>)
     add_test(NAME independent-save-store COMMAND save-game-test --store "${CMAKE_CURRENT_BINARY_DIR}/save-store-qualification")
     add_executable(ai-execution-test tests/ai_execution_test.cpp)
     add_executable(ai-engagement-test tests/ai_engagement_test.cpp)
