@@ -136,6 +136,8 @@ std::vector<std::uint64_t> pick_reachable_reserves(const CombatSnapshot& board,
                                                    const CombatDefinitions* defs = nullptr,
                                                    int country = -1, ReserveBackfill* deferred = nullptr);
 
+// Checks a fresh assignment. The execution path may already have moved the vanguard.
+bool surge_role_available(const CombatCountrySnapshot&, int sector, int target, std::uint64_t id);
 std::optional<JointCandidate> propose_joint_surge(const SurgeBoard&, const std::vector<JointCandidate>&,
                                                  const std::vector<ReserveUnit>&);
 

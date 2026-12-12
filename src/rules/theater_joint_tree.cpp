@@ -142,6 +142,9 @@ struct PreparedDecision {
         if (lead.mission != FrontMission::advance || lead.sector != i.sector || lead.target != i.target ||
             i.target < 0 || roles.size() != (i.prep ? 3U : 2U) || roles[0] != i.vanguard || roles[1] != i.reserve ||
             (i.prep && roles[2] != i.prep)) return "unbound_surge";
+        for (const auto id : roles)
+            if (!surge_role_available(board.countries.at(country), i.sector, i.target, id))
+                return "unavailable_surge_role";
         const SurgeBoard view{board, defs, country, battle.round, visible};
         if (can_complete_second_echelon_entry(ForecastEntry{view, i.target}, i, i.approach)) return nullptr;
         for (int b : board.grid.neighbors(i.target)) {

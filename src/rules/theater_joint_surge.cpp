@@ -23,17 +23,28 @@ bool is_vis_hostile_occupied_land_city(const SurgeBoard& view, int t) {
            cell.unit.has_value() && tile_hostile_to(board, view.country, cell);
 }
 
-bool prior_directive_conflict(const CombatCountrySnapshot& nation, int sector, int target, std::uint64_t id) {
+// Fresh roles have not departed. Renewal of an ordinary directive still
+// keeps its own departure history, even if U also reaches the shortlist.
+void assign_surge(TheaterDirective& d, const SurgeIntent& i) {
+    d.assigned_reserves = {i.vanguard, i.reserve};
+    if (i.prep) d.assigned_reserves.push_back(i.prep);
+    d.reserve_departures.clear();
+    d.committed_round = i.round;
+}
+
+} // namespace
+
+bool surge_role_available(const CombatCountrySnapshot& nation, int sector, int target, std::uint64_t id) {
+    if (!id || id == nation.front.expedition_ship || id == nation.front.expedition_transport) return false;
     for (const auto& [sec, d] : nation.theater_directives) {
         if (std::ranges::find(d.assigned_reserves, id) != d.assigned_reserves.end() &&
             (sec != sector || d.target != target || d.mission != FrontMission::advance ||
              d.reserve_departures.contains(id))) {
-            return true;
+            return false;
         }
     }
-    return false;
+    return true;
 }
-} // namespace
 
 std::optional<JointCandidate> propose_joint_surge(const SurgeBoard& view, const std::vector<JointCandidate>& ordinary,
                                                  const std::vector<ReserveUnit>& pool) {
@@ -49,8 +60,7 @@ std::optional<JointCandidate> propose_joint_surge(const SurgeBoard& view, const 
         if (lead->mission != FrontMission::advance || !is_vis_hostile_occupied_land_city(view, t)) continue;
         auto available = [&](const ReserveUnit& x) {
             if (bound_elsewhere(base, lead->sector, x.identity)) return false;
-            if (prior_directive_conflict(nation, lead->sector, t, x.identity)) return false;
-            return x.identity != nation.front.expedition_ship && x.identity != nation.front.expedition_transport;
+            return surge_role_available(nation, lead->sector, t, x.identity);
         };
         for (const auto& v : pool) {
             if (v.category != ArmyCategory::infantry && v.category != ArmyCategory::cavalry) continue;
@@ -79,9 +89,7 @@ std::optional<JointCandidate> propose_joint_surge(const SurgeBoard& view, const 
                     auto& d = c.directives[static_cast<std::size_t>(lead - base.directives.begin())];
                     // One ordered assignment per real formation. Both deployment and opportunity cost
                     // flow through the normal forward model. No conditional kill or city credit.
-                    d.assigned_reserves = {i.vanguard, i.reserve};
-                    if (i.prep) d.assigned_reserves.push_back(i.prep);
-                    d.committed_round = view.round;
+                    assign_surge(d, i);
                     c.surge = i;
                     c.label = "second_echelon_surge";
                     note_operator(view.country, "u_forecast");
@@ -167,8 +175,7 @@ std::optional<JointCandidate> propose_joint_surge(const SurgeBoard& view, const 
         if (!chosen_base) continue;
 
         auto available_exp = [&](const ReserveUnit& x) {
-            if (prior_directive_conflict(nation, sec, t, x.identity)) return false;
-            return x.identity != nation.front.expedition_ship && x.identity != nation.front.expedition_transport;
+            return surge_role_available(nation, sec, t, x.identity);
         };
 
         for (const auto& v : pool) {
@@ -207,28 +214,24 @@ std::optional<JointCandidate> propose_joint_surge(const SurgeBoard& view, const 
                     if (!proof) return {};
                     JointCandidate c = *chosen_base;
                     // Remove surge roles from any other sector's tentative reserve list on the copy `c`.
-                    auto erase_role = [&](std::vector<std::uint64_t>& vec, std::uint64_t rid) {
-                        if (!rid) return;
-                        vec.erase(std::remove(vec.begin(), vec.end(), rid), vec.end());
-                    };
                     int max_other_prio = 0;
                     TheaterDirective* target_dir = nullptr;
                     for (auto& d : c.directives) {
                         if (d.sector == sec) {
                             target_dir = &d;
                         } else {
-                            erase_role(d.assigned_reserves, i.vanguard);
-                            erase_role(d.assigned_reserves, i.reserve);
-                            erase_role(d.assigned_reserves, i.prep);
+                            for (auto id : {i.vanguard, i.reserve, i.prep}) {
+                                if (!id) continue;
+                                std::erase(d.assigned_reserves, id);
+                                d.reserve_departures.erase(id);
+                            }
                             max_other_prio = std::max(max_other_prio, d.priority);
                         }
                     }
                     if (!target_dir) return {};
                     target_dir->mission = FrontMission::advance;
                     target_dir->target = t;
-                    target_dir->committed_round = view.round;
-                    target_dir->assigned_reserves = {i.vanguard, i.reserve};
-                    if (i.prep) target_dir->assigned_reserves.push_back(i.prep);
+                    assign_surge(*target_dir, i);
                     if (target_dir->priority <= max_other_prio) {
                         target_dir->priority = max_other_prio + 1;
                     }

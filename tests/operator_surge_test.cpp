@@ -1,4 +1,5 @@
 #include "operator_fixture.hpp"
+#include "rules/theater_joint_internal.hpp"
 #include "runtime/battle_messages.hpp"
 #include "rules/decision_observer.hpp"
 #include "rules/theater_reachability.hpp"
@@ -77,7 +78,66 @@ void shot() {
     settled.g.position.tiles[15].unit->behavior=3;
     expect(!can_complete_second_echelon_entry(SettledEntry{settled.view()},settled.intent,17),"stationary");
 }
+void departure_ledger() {
+    Fixture f(false, true);
+    f.bind();
+    auto& nation = f.g.position.countries.at(0);
+    auto& prior = nation.theater_directives.at(0);
+    prior.assigned_reserves = {f.intent.prep};
+    prior.reserve_departures[f.intent.prep] = 3;
+    nation.front.reserve_unit = f.intent.prep;
+    JointCandidate base;
+    base.directives = {prior};
+    const std::vector<theater_search::ReserveUnit> pool{
+        {16, f.intent.vanguard, 0, ArmyCategory::infantry, 100, 4},
+        {15, f.intent.reserve, 0, ArmyCategory::infantry, 100, 4},
+        {3, f.intent.prep, 0, ArmyCategory::artillery, 100, 4}};
+    const auto u = theater_joint_detail::propose_joint_surge(f.view(), {base}, pool);
+    expect(u && u->surge && !u->surge->prep && base.directives.front() == prior,
+           "replacement must leave the old assignment and its departure intact");
+    const auto recheck = evaluate_theater_joint_candidates(f.g.position, f.defs, f.g.battle, 0, {*u}, 0);
+    expect(u->directives.front().reserve_departures.empty() && recheck.chosen(),
+           "fresh roles cannot inherit a dropped formation's departure");
+    commit_theater_joint_candidate(f.g.position, f.defs, f.g.battle, 0, recheck, &*u);
+    expect(selected_surge(f.view()) == u->surge, "accepted replacement must still bind after commit");
+    cold(f.g, f.defs);
+}
+
+void prior_departure() {
+    Fixture f(false, false);
+    auto& b = f.g.position;
+    const auto trace = evaluate_theater_joint_tree(b, f.defs, f.g.battle, 0);
+    const auto u = std::ranges::find_if(trace.candidates, [&](const auto& c) {
+        return c.feasible && c.surge == f.intent;
+    });
+    expect(u != trace.candidates.end(), "two-role control");
+    f.bind();
+    auto& nation = b.countries.at(0);
+    auto& departed = nation.theater_directives.at(0).reserve_departures;
+    auto reject = [&] {
+        const auto before = f.g;
+        const auto one = evaluate_theater_joint_candidates(b, f.defs, f.g.battle, 0, {*u}, 0);
+        const auto batch = evaluate_theater_joint_batch(b, f.defs, f.g.battle, 0, false, {{{*u}, 0}});
+        expect(!one.chosen() && !one.nodes_evaluated && !batch.supplied.at(0).chosen() &&
+               !batch.supplied[0].nodes_evaluated, "unavailable reserve consumed a search slot");
+        commit_theater_joint_candidate(b, f.defs, f.g.battle, 0, {}, &*u);
+        expect(f.g == before, "external proposal overrode a live commitment");
+    };
+    for (auto id : {f.intent.reserve, f.intent.vanguard}) {
+        departed[id] = 9;
+        reject();
+        departed.clear();
+    }
+    nation.front.expedition_transport = f.intent.reserve;
+    reject();
+    nation.front.expedition_transport = 0;
+    const auto control = evaluate_theater_joint_candidates(b, f.defs, f.g.battle, 0, {*u}, 0);
+    expect(control.chosen() && control.nodes_evaluated > 0, "unmoved renewal should still be allowed");
+}
+
 void authority() {
+    prior_departure();
+    departure_ledger();
     Fixture f; f.bind();
     auto& b=f.g.position;
     auto forecast=[&] { return can_complete_second_echelon_entry(ForecastEntry{f.view(),9},f.intent,17); };
