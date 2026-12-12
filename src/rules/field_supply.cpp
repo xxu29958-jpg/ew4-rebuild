@@ -42,7 +42,10 @@ bool passable_country(const CombatSnapshot& board, int country, int from, int to
         const auto& dock = sea ? b : a;
         // Transit includes our own docks. The foreign relay predicate excludes
         // self to avoid counting a domestic workshop as an allied source.
-        return port(dock) && dock.country && countries_can_pass(board, country, *dock.country);
+        if constexpr (CandidateDecision::built)
+            return port(dock) && dock.country && countries_can_pass(board, country, *dock.country);
+        // Keep the archived ruleset reproducible until this correction is promoted.
+        return port(dock) && dock.country && countries_share_supply_port(board, country, *dock.country);
     }
     return true;
 }

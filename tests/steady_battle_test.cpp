@@ -262,7 +262,7 @@ void sea_allied_and_sector_budgets(CombatDefinitions d) {
 
     // A port is a crossing, not just a possible foreign supply source.
     // Vary the permissions on a single route and keep the landing out of local supply.
-    {
+    if constexpr (CandidateDecision::built) {
         auto board = battle(BattleRuleset::steady).position;
         board.city_industry = board.dynamic_battlefield = true;
         board.player_sector = 0;
