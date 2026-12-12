@@ -1,0 +1,569 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <set>
+#include <utility>
+#include <vector>
+
+namespace ew4::search {
+struct Limits {
+    int max_node_budget;
+    int max_adversary_responses;
+    int max_candidates;
+    int min_canonical_root_visits;
+    int close_gap;
+    int screen_mode;
+    bool single_ply;
+    bool use_tree;
+    bool staged;
+    bool diverse;
+};
+
+// A draw is shared across the pool. Pay for incomplete draws, but compare
+// only panels finished under the same conditions. All domain state is opaque.
+template<class Model, class Report>
+void halving(Model& model, const Limits& config, const std::vector<int>& feasible_legal, Report& trace) {
+    using State = typename Model::State;
+    using Binding = typename Model::Binding;
+    using Response = typename Model::Response;
+    using Counter = typename Model::Counter;
+    auto& candidates = trace.candidates;
+    const auto observed = model.observed();
+    const int limit = std::min(2048, config.max_node_budget);
+    const int N = static_cast<int>(feasible_legal.size());
+    const bool use_sig_div = config.diverse;
+    const int mode = use_sig_div ? 0 : config.screen_mode;
+    // Reserve space for canonical roots, normal widening and one extra probe.
+    // Unused slots are not evaluated or billed. Oversized pools use their actual width.
+    int width = N;
+    if (mode) {
+        const int widening = limit >= 64 ? static_cast<int>(std::sqrt(limit) / 2) : 0;
+        const int capacity = std::clamp(config.max_candidates, 1, limit) + widening + 1;
+        width = std::max(N, std::min((limit - trace.nodes_evaluated) / 4, capacity));
+    }
+    const int budget = limit - (width - N);
+
+    // Canonical order-invariant keys so candidate ordering never alters screening, halving, belief draws, or adjudication.
+    std::vector<typename Model::Key> canon_keys(candidates.size());
+    for (int i : feasible_legal) canon_keys[i] = model.key(candidates[i]);
+    std::vector<int> ordered = feasible_legal;
+    std::sort(ordered.begin(), ordered.end(), [&](int a, int b) {
+        return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];
+    });
+
+    // Common Random Numbers (CRN) determinization pool shared identically across all contenders on each draw_idx.
+    std::vector<State> dets;
+    auto get_det = [&](int draw_idx) -> const State & {
+        while (static_cast<int>(dets.size()) <= draw_idx) {
+            dets.push_back(model.draw(observed, static_cast<int>(dets.size())));
+        }
+        return dets[static_cast<std::size_t>(draw_idx)];
+    };
+
+    struct DrawCacheEntry {
+        bool has_ply1 = false;
+        bool has_ply3 = false;
+        State after{};
+        int base = 0;
+        bool has_rx = false;
+        Response worst_rx{};
+        Counter best_counter{};
+        int ply3_val = 0;
+        int ply3_replies = 0;
+    };
+
+    struct CandTrack {
+        typename Model::Notes notes{};
+        Binding best_actor{};
+        int worst_binding_val = std::numeric_limits<int>::max();
+        int total_visits = 0;
+        int total_replies = 0;
+        int s1_base = 0;
+        int s1_val = 0;
+        int s1_replies = 0;
+        bool s1_ply1_ok = false;
+        bool s1_ply2_ok = false;
+        std::vector<int> s2_vals{};
+        int s2_replies = 0;
+        std::vector<int> s3_vals{};
+        int s3_replies = 0;
+        std::map<int, DrawCacheEntry> cache{};
+    };
+    std::vector<CandTrack> track(candidates.size());
+
+    auto pick_worst_rx = [&](const std::vector<Response> &rxs) -> const Response * {
+        if (rxs.empty()) return nullptr;
+        const Response *best = &rxs[0];
+        for (std::size_t k = 1; k < rxs.size(); ++k) {
+            if (model.value(rxs[k]) < model.value(*best) ||
+                (model.value(rxs[k]) == model.value(*best) && model.key(rxs[k]) < model.key(*best))) {
+                best = &rxs[k];
+            }
+        }
+        return best;
+    };
+
+    // -------------------------------------------------------------------------
+    // Stage 1: Cheap comparable Ply-1 screening of ALL N feasible roots on common det_0
+    // (1 node per root; cached and reused in Stage 2 so zero work is discarded and
+    // sufficient budget remains for multi-draw Ply-4 finalist adjudication).
+    // -------------------------------------------------------------------------
+    const int s1_before = trace.nodes_evaluated;
+    const int screen_ply = 1;
+    const int screen_rc = 0;
+    const auto &det0 = get_det(0);
+    bool all_s1_ply2_complete = false;
+    for (int i : ordered) {
+        auto &c = candidates[static_cast<std::size_t>(i)];
+        auto &tk = track[static_cast<std::size_t>(i)];
+        model.begin(c);
+        if (trace.nodes_evaluated >= budget) {
+            continue;
+        }
+        int cursor = trace.nodes_evaluated + 1; // +1 for Ply-1 on det_0
+        auto [after, base] = model.play(det0, c, tk.notes);
+        tk.s1_ply1_ok = true;
+        tk.s1_base = base;
+        tk.s1_val = base;
+        c.base_score = base;
+        model.screened(c);
+        auto &ce = tk.cache[0];
+        ce.has_ply1 = true;
+        ce.after = std::move(after);
+        ce.base = base;
+
+        const int spent = std::max(1, cursor - trace.nodes_evaluated);
+        trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
+        c.nodes_evaluated += spent;
+        ++tk.total_visits;
+    }
+    trace.screen_nodes_spent = trace.nodes_evaluated - s1_before;
+
+    const int effective_s1_ply = all_s1_ply2_complete ? 2 : screen_ply;
+    const int effective_s1_rc = all_s1_ply2_complete ? screen_rc : 0;
+    trace.max_search_depth = std::max(trace.max_search_depth, effective_s1_ply);
+
+    // Filter to roots that completed Stage 1 (all N unless budget < N) and rank strictly on comparable Stage-1 panel.
+    std::vector<int> s1_pool;
+    s1_pool.reserve(ordered.size());
+    std::vector<int> s1_scores(candidates.size(), std::numeric_limits<int>::min() / 2);
+    for (int i : ordered) {
+        const auto &tk = track[static_cast<std::size_t>(i)];
+        if (!tk.s1_ply1_ok) continue;
+        s1_pool.push_back(i);
+        const int val = all_s1_ply2_complete ? tk.s1_val : tk.s1_base;
+        const auto sc = model.score(candidates[static_cast<std::size_t>(i)], {val});
+        s1_scores[static_cast<std::size_t>(i)] = sc.total_score;
+    }
+    std::sort(s1_pool.begin(), s1_pool.end(), [&](int a, int b) {
+        const int sa = s1_scores[static_cast<std::size_t>(a)];
+        const int sb = s1_scores[static_cast<std::size_t>(b)];
+        if (sa != sb) return sa > sb;
+        const int ba = track[static_cast<std::size_t>(a)].s1_base;
+        const int bb = track[static_cast<std::size_t>(b)].s1_base;
+        if (ba != bb) return ba > bb;
+        return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];
+    });
+
+    // Sequential Halving #1: eliminate clearly inferior roots, keeping close contenders symmetrically.
+    const int ranked_width = mode ? width : static_cast<int>(s1_pool.size());
+    int k1 = (width <= limit / 20)
+                 ? static_cast<int>(s1_pool.size())
+                 : std::min(static_cast<int>(s1_pool.size()), std::clamp((ranked_width + 1) / 2, 3, 5));
+    const int mandatory = k1;
+    if (k1 < static_cast<int>(s1_pool.size()) && k1 < 6 &&
+        (static_cast<std::int64_t>(s1_scores[static_cast<std::size_t>(s1_pool[static_cast<std::size_t>(k1 - 1)])]) -
+         s1_scores[static_cast<std::size_t>(s1_pool[static_cast<std::size_t>(k1)])]) <= config.close_gap &&
+        (budget - trace.nodes_evaluated) >= (k1 + 1) * 11) {
+        ++k1;
+    }
+    const int rem_after_s1 = budget - trace.nodes_evaluated;
+    if (rem_after_s1 < k1 * 6) {
+        k1 = std::min(k1, rem_after_s1 / 6);
+    }
+    std::vector<int> s2_pool;
+    if (k1 >= 2) {
+        if (use_sig_div && k1 < static_cast<int>(s1_pool.size())) {
+            s2_pool.reserve(static_cast<std::size_t>(k1));
+            std::set<typename Model::Signature> seen_sigs;
+            std::vector<int> deferred;
+            deferred.reserve(s1_pool.size());
+            for (int idx : s1_pool) {
+                const auto sig = model.signature(candidates[idx]);
+                if (seen_sigs.insert(sig).second) {
+                    s2_pool.push_back(idx);
+                    if (static_cast<int>(s2_pool.size()) == k1) break;
+                } else {
+                    deferred.push_back(idx);
+                }
+            }
+            for (int idx : deferred) {
+                if (static_cast<int>(s2_pool.size()) == k1) break;
+                s2_pool.push_back(idx);
+            }
+        } else {
+            s2_pool.assign(s1_pool.begin(), s1_pool.begin() + k1);
+            if (mode == 2 && k1 > mandatory)
+                s2_pool.back() = model.close_slot(candidates, s1_pool, s1_scores, static_cast<std::size_t>(mandatory));
+        }
+        std::sort(s2_pool.begin(), s2_pool.end(), [&](int a, int b) {
+            return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Stage 2: Deepen S2 contenders on shared Ply-3 (reply_cap = 4) over det_0 [, det_1].
+    // -------------------------------------------------------------------------
+    const int s2_before = trace.nodes_evaluated;
+    const int full_rc = config.max_adversary_responses;
+    int stage2_draws = 0;
+
+    auto run_ply3_draw_for_pool = [&](const std::vector<int> &pool, int draw_idx) -> bool {
+        const auto &det = get_det(draw_idx);
+        std::vector<int> trial_vals(pool.size(), 0);
+        std::vector<int> trial_replies(pool.size(), 0);
+        bool all_ok = true;
+        for (std::size_t idx = 0; idx < pool.size(); ++idx) {
+            const int i = pool[idx];
+            auto &c = candidates[static_cast<std::size_t>(i)];
+            auto &tk = track[static_cast<std::size_t>(i)];
+            auto &ce = tk.cache[draw_idx];
+            int cursor = trace.nodes_evaluated;
+            bool trunc = false;
+
+            if (!ce.has_ply1) {
+                if (cursor >= budget) {
+                    trunc = true;
+                } else {
+                    ++cursor;
+                    typename Model::Notes dummy_notes;
+                    auto [after, base] = model.play(det, c, dummy_notes);
+                    ce.has_ply1 = true;
+                    ce.after = std::move(after);
+                    ce.base = base;
+                }
+            }
+            int val = ce.base;
+            int rep_cnt = 0;
+            if (!trunc) {
+                auto rxs = cursor < budget ? model.responses(ce.after, ce.base, budget, cursor, &trunc)
+                                           : (trunc = true, std::vector<Response>{});
+                rep_cnt = static_cast<int>(rxs.size());
+                tk.total_replies += rep_cnt;
+                if (!trunc) {
+                    if (const auto *wrx = pick_worst_rx(rxs)) {
+                        auto best_c = model.best(*wrx, budget, cursor, &trunc);
+                        if (!trunc) {
+                            val = std::min(ce.base, model.value(best_c));
+                            ce.has_ply3 = true;
+                            ce.has_rx = true;
+                            ce.worst_rx = *wrx;
+                            ce.best_counter = std::move(best_c);
+                            ce.ply3_val = val;
+                            ce.ply3_replies = rep_cnt;
+                        }
+                    } else {
+                        ce.has_ply3 = true;
+                        ce.has_rx = false;
+                        ce.ply3_val = ce.base;
+                        ce.ply3_replies = 0;
+                        val = ce.base;
+                    }
+                }
+            }
+            const int spent = cursor - trace.nodes_evaluated;
+            if (spent > 0) {
+                trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
+                c.nodes_evaluated += spent;
+            }
+            if (trunc) {
+                all_ok = false;
+                break;
+            }
+            ++tk.total_visits;
+            trial_vals[idx] = val;
+            trial_replies[idx] = rep_cnt;
+        }
+        if (all_ok) {
+            for (std::size_t idx = 0; idx < pool.size(); ++idx) {
+                const int i = pool[idx];
+                auto &c = candidates[static_cast<std::size_t>(i)];
+                auto &tk = track[static_cast<std::size_t>(i)];
+                tk.s2_vals.push_back(trial_vals[idx]);
+                tk.s2_replies += trial_replies[idx];
+                const auto &ce = tk.cache[draw_idx];
+                if (ce.has_rx && trial_vals[idx] < tk.worst_binding_val) {
+                    tk.worst_binding_val = trial_vals[idx];
+                    model.bind(c, ce.base, ce.worst_rx, ce.best_counter, draw_idx, tk.best_actor);
+                } else if (!ce.has_rx) {
+                    model.uncontested(c);
+                }
+            }
+            trace.max_search_depth = std::max(trace.max_search_depth, 3);
+        }
+        return all_ok;
+    };
+
+    if (!s2_pool.empty()) {
+        if (run_ply3_draw_for_pool(s2_pool, 0)) {
+            stage2_draws = 1;
+            // Only spend a second Stage-2 Ply-3 draw when ample budget remains to ALSO
+            // complete >= 2 full Ply-4 draws in Stage 3 (e.g., high-budget references).
+            if ((budget - trace.nodes_evaluated) >= static_cast<int>(s2_pool.size()) * 10 + 40) {
+                if (run_ply3_draw_for_pool(s2_pool, 1)) {
+                    stage2_draws = 2;
+                }
+            }
+        }
+    }
+    trace.contender_nodes_spent = trace.nodes_evaluated - s2_before;
+
+    // -------------------------------------------------------------------------
+    // Stage 3: Select finalists F and adjudicate on shared Ply-4 (reply_cap = 4) panel.
+    // -------------------------------------------------------------------------
+    const int s3_before = trace.nodes_evaluated;
+    std::vector<int> finalists;
+    std::vector<int> s2_scores(candidates.size(), std::numeric_limits<int>::min() / 2);
+    int stage3_draws = 0;
+    const bool allow_ply4_stage = (config.max_node_budget >= 64);
+
+    if (stage2_draws >= 1) {
+        for (int i : s2_pool) {
+            const auto sc =
+                model.score(candidates[static_cast<std::size_t>(i)], track[static_cast<std::size_t>(i)].s2_vals);
+            s2_scores[static_cast<std::size_t>(i)] = sc.total_score;
+        }
+        std::sort(s2_pool.begin(), s2_pool.end(), [&](int a, int b) {
+            const int sa = s2_scores[static_cast<std::size_t>(a)];
+            const int sb = s2_scores[static_cast<std::size_t>(b)];
+            if (sa != sb) return sa > sb;
+            const int ba = track[static_cast<std::size_t>(a)].s1_base;
+            const int bb = track[static_cast<std::size_t>(b)].s1_base;
+            if (ba != bb) return ba > bb;
+            return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];
+        });
+        int k2 = std::min<int>(2, static_cast<int>(s2_pool.size()));
+        // Widen to 3 finalists ONLY if #3 is close (<= 20 pts) AND remaining budget can still
+        // afford >= 2 complete shared Ply-4 draws (det_0 upgrade + fresh det_1) for all 3 finalists,
+        // avoiding a collapse to single-draw variance (risk_support = 1).
+        if (s2_pool.size() >= 3 &&
+            (s2_scores[static_cast<std::size_t>(s2_pool[1])] - s2_scores[static_cast<std::size_t>(s2_pool[2])]) <= 20 &&
+            (budget - trace.nodes_evaluated) >= 3 * std::max(18, stage2_draws * 5 + 13)) {
+            k2 = 3;
+        }
+        finalists.assign(s2_pool.begin(), s2_pool.begin() + k2);
+        std::sort(finalists.begin(), finalists.end(), [&](int a, int b) {
+            return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];
+        });
+
+        auto run_ply4_draw_for_finalists = [&](int draw_idx) -> bool {
+            const auto &det = get_det(draw_idx);
+            std::vector<int> trial_vals(finalists.size(), 0);
+            std::vector<int> trial_replies(finalists.size(), 0);
+            bool all_ok = true;
+            for (std::size_t idx = 0; idx < finalists.size(); ++idx) {
+                const int i = finalists[idx];
+                auto &c = candidates[static_cast<std::size_t>(i)];
+                auto &tk = track[static_cast<std::size_t>(i)];
+                auto &ce = tk.cache[draw_idx];
+                int cursor = trace.nodes_evaluated;
+                bool trunc = false;
+
+                if (!ce.has_ply3) {
+                    if (!ce.has_ply1) {
+                        if (cursor >= budget) {
+                            trunc = true;
+                        } else {
+                            ++cursor;
+                            typename Model::Notes dummy_notes;
+                            auto [after, base] = model.play(det, c, dummy_notes);
+                            ce.has_ply1 = true;
+                            ce.after = std::move(after);
+                            ce.base = base;
+                        }
+                    }
+                    if (!trunc) {
+                        auto rxs = cursor < budget ? model.responses(ce.after, ce.base, budget, cursor, &trunc)
+                                                   : (trunc = true, std::vector<Response>{});
+                        const int rc2 = static_cast<int>(rxs.size());
+                        tk.total_replies += rc2;
+                        if (!trunc) {
+                            if (const auto *wrx = pick_worst_rx(rxs)) {
+                                auto best_c = model.best(*wrx, budget, cursor, &trunc);
+                                if (!trunc) {
+                                    ce.has_ply3 = true;
+                                    ce.has_rx = true;
+                                    ce.worst_rx = *wrx;
+                                    ce.best_counter = std::move(best_c);
+                                    ce.ply3_val = std::min(ce.base, model.value(ce.best_counter));
+                                    ce.ply3_replies = rc2;
+                                }
+                            } else {
+                                ce.has_ply3 = true;
+                                ce.has_rx = false;
+                                ce.ply3_val = ce.base;
+                                ce.ply3_replies = 0;
+                            }
+                        }
+                    }
+                }
+
+                int val = ce.ply3_val;
+                int rep_tot = ce.ply3_replies;
+                if (!trunc && ce.has_rx) {
+                    auto next = cursor < budget ? model.follow(ce.best_counter, budget, cursor, &trunc)
+                                                : (trunc = true, std::vector<Response>{});
+                    rep_tot += static_cast<int>(next.size());
+                    tk.total_replies += static_cast<int>(next.size());
+                    if (!trunc) {
+                        if (const auto *wf = pick_worst_rx(next)) {
+                            val += std::min(0, model.value(*wf) - model.value(ce.best_counter)) / 2;
+                        }
+                    }
+                }
+
+                const int spent = cursor - trace.nodes_evaluated;
+                if (spent > 0) {
+                    trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
+                    c.nodes_evaluated += spent;
+                }
+                if (trunc) {
+                    all_ok = false;
+                    break;
+                }
+                ++tk.total_visits;
+                trial_vals[idx] = val;
+                trial_replies[idx] = rep_tot;
+            }
+            if (all_ok) {
+                for (std::size_t idx = 0; idx < finalists.size(); ++idx) {
+                    const int i = finalists[idx];
+                    auto &c = candidates[static_cast<std::size_t>(i)];
+                    auto &tk = track[static_cast<std::size_t>(i)];
+                    tk.s3_vals.push_back(trial_vals[idx]);
+                    tk.s3_replies += trial_replies[idx];
+                    const auto &ce = tk.cache[draw_idx];
+                    if (ce.has_rx && trial_vals[idx] < tk.worst_binding_val) {
+                        tk.worst_binding_val = trial_vals[idx];
+                        model.bind(c, ce.base, ce.worst_rx, ce.best_counter, draw_idx, tk.best_actor);
+                    }
+                }
+                trace.max_search_depth = std::max(trace.max_search_depth, 4);
+            }
+            return all_ok;
+        };
+
+        if (allow_ply4_stage) {
+            bool upgraded_all_s2 = true;
+            for (int d = 0; d < stage2_draws; ++d) {
+                if (!run_ply4_draw_for_finalists(d)) {
+                    upgraded_all_s2 = false;
+                    break;
+                }
+                ++stage3_draws;
+            }
+            int next_draw = stage2_draws;
+            while (upgraded_all_s2 && next_draw < 64 &&
+                   (budget - trace.nodes_evaluated) >= static_cast<int>(finalists.size()) * 9) {
+                if (!run_ply4_draw_for_finalists(next_draw)) break;
+                ++stage3_draws;
+                ++next_draw;
+            }
+        }
+    }
+    trace.final_nodes_spent = trace.nodes_evaluated - s3_before;
+
+    // -------------------------------------------------------------------------
+    // Final Adjudication: Strictly common-condition shared panel across finalists
+    // (or explicit comparable fallback if budget could not complete deeper panel).
+    // -------------------------------------------------------------------------
+    const bool use_stage3_panel = (stage3_draws >= 1 && stage3_draws >= stage2_draws);
+    const bool use_stage2_panel = (!use_stage3_panel && stage2_draws >= 1);
+
+    std::vector<int> adj_pool;
+    if (use_stage3_panel) {
+        trace.adjudication_mode = "staged_shared_panel_ply4";
+        trace.adjudication_panel_draws = stage3_draws;
+        trace.adjudication_panel_horizon = 4;
+        trace.adjudication_panel_reply_cap = full_rc;
+        adj_pool = finalists;
+    } else if (use_stage2_panel) {
+        trace.adjudication_mode = "staged_shared_panel_ply3_fallback";
+        trace.adjudication_panel_draws = stage2_draws;
+        trace.adjudication_panel_horizon = 3;
+        trace.adjudication_panel_reply_cap = full_rc;
+        adj_pool = (mode || finalists.empty()) ? s2_pool : finalists;
+    } else {
+        trace.adjudication_mode = "staged_comparable_screen_fallback";
+        trace.adjudication_panel_draws = 1;
+        trace.adjudication_panel_horizon = effective_s1_ply;
+        trace.adjudication_panel_reply_cap = effective_s1_rc;
+        adj_pool = s1_pool;
+    }
+    trace.adjudication_finalists = static_cast<int>(adj_pool.size());
+    trace.determinizations_used = std::max(1, static_cast<int>(dets.size()));
+    trace.expanded_nodes = trace.nodes_evaluated;
+
+    // Populate every candidate's final telemetry strictly from its own highest completed comparable stage.
+    std::set<int> s2_set(s2_pool.begin(), s2_pool.end());
+    std::set<int> f_set(finalists.begin(), finalists.end());
+    for (int i : s1_pool) {
+        auto &c = candidates[static_cast<std::size_t>(i)];
+        const auto &tk = track[static_cast<std::size_t>(i)];
+        c.root_visits = tk.total_visits;
+        if (use_stage3_panel && f_set.contains(i) && static_cast<int>(tk.s3_vals.size()) == stage3_draws) {
+            const auto sc = model.score(c, tk.s3_vals);
+            c.expected_belief_score = sc.expected_val;
+            c.worst_belief_score = sc.worst_val;
+            c.total_score = sc.total_score;
+            c.belief_draws = stage3_draws;
+            c.opponent_reply_coverage = tk.s3_replies;
+            c.panel_reply_cap = full_rc;
+            c.effective_visits = stage3_draws;
+            c.search_horizon = 4;
+            c.risk_support = stage3_draws;
+            c.allocator_stage_reached = 3;
+        } else if (stage2_draws >= 1 && s2_set.contains(i) && static_cast<int>(tk.s2_vals.size()) == stage2_draws) {
+            const auto sc = model.score(c, tk.s2_vals);
+            c.expected_belief_score = sc.expected_val;
+            c.worst_belief_score = sc.worst_val;
+            c.total_score = sc.total_score;
+            c.belief_draws = stage2_draws;
+            c.opponent_reply_coverage = tk.s2_replies;
+            c.panel_reply_cap = full_rc;
+            c.effective_visits = stage2_draws;
+            c.search_horizon = 3;
+            c.risk_support = stage2_draws;
+            c.allocator_stage_reached = 2;
+        } else {
+            const int val = all_s1_ply2_complete ? tk.s1_val : tk.s1_base;
+            const auto sc = model.score(c, {val});
+            c.expected_belief_score = sc.expected_val;
+            c.worst_belief_score = sc.worst_val;
+            c.total_score = sc.total_score;
+            c.belief_draws = 1;
+            c.opponent_reply_coverage = all_s1_ply2_complete ? tk.s1_replies : 0;
+            c.panel_reply_cap = effective_s1_rc;
+            c.effective_visits = 1;
+            c.search_horizon = effective_s1_ply;
+            c.risk_support = 1;
+            c.allocator_stage_reached = 1;
+        }
+        model.finish(c, tk.notes, tk.best_actor, true);
+    }
+
+    // Select winner STRICTLY from the shared adjudication panel `adj_pool` (zero apples-to-oranges comparisons).
+    trace.chosen_candidate_id = *std::max_element(adj_pool.begin(), adj_pool.end(), [&](int a, int b) {
+        const auto &ca = candidates[static_cast<std::size_t>(a)];
+        const auto &cb = candidates[static_cast<std::size_t>(b)];
+        if (ca.total_score != cb.total_score) return ca.total_score < cb.total_score;
+        if (ca.base_score != cb.base_score) return ca.base_score < cb.base_score;
+        return canon_keys[static_cast<std::size_t>(a)] > canon_keys[static_cast<std::size_t>(b)];
+    });
+}
+
+} // namespace ew4::search

@@ -42,48 +42,77 @@ const JointCandidate* JointDecisionTrace::chosen() const {
     return nullptr;
 }
 
-JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, const CombatDefinitions& defs,
-                                               const BattleRulesContext& battle, int country,
-                                               const JointSearchConfig& config) {
-    JointDecisionTrace trace;
-    trace.country = country;
-    trace.round = battle.round;
-    if (battle.command_centers.empty() || !board.countries.contains(country)) {
-        trace.fell_back_to_local = true;
-        trace.fallback_reason = "no_command_centers";
-        return trace;
+namespace {
+// Single-use lifetime is the invalidation boundary. Visibility, route memoization,
+// contacts and summaries are valid only for this immutable seat and ruleset.
+// Paths borrow visible, so a prepared decision is deliberately nonmovable.
+struct PreparedDecision {
+    const CombatSnapshot& board;
+    const CombatDefinitions& defs;
+    const BattleRulesContext& battle;
+    const int country;
+    const JointSearchConfig config;
+    const std::vector<std::uint8_t> visible;
+    const TheaterBeliefState belief;
+    const std::vector<ReserveUnit> reserve_pool;
+    const std::map<std::uint64_t, ReserveUnit> by_id;
+    ReachabilityCache reach_cache;
+    const std::shared_ptr<const std::vector<int>> land_comp;
+    const std::vector<SectorData> sector_data;
+    std::optional<AbstractTheaterWorld> initial;
+    JointEvaluationBatch* counters;
+
+    PreparedDecision(const CombatSnapshot& position, const CombatDefinitions& catalog, const BattleRulesContext& turn,
+                     int seat, const JointSearchConfig& options, JointEvaluationBatch* stats = nullptr)
+        : board(position), defs(catalog), battle(turn), country(seat), config(options),
+          visible(compute_theater_visibility(board, defs, country)),
+          belief(build_theater_belief_state(board, defs, battle, country, visible)),
+          reserve_pool(collect_reserve_pool(board, defs, country, visible, board.countries.at(country).theater_directives)),
+          by_id(index_reserves(reserve_pool)), reach_cache(board, defs, visible, config.reserve_reach_turns),
+          land_comp(std::make_shared<const std::vector<int>>(compute_dry_land_components(board))),
+          sector_data(build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief,
+                                             reach_cache, *land_comp)), counters(stats) {
+        if (counters) ++counters->preparations;
     }
-    if (defs.ai_ablation.joint_tree_disabled(country)) {
-        const auto visible = compute_theater_visibility(board, defs, country);
-        const auto belief = build_theater_belief_state(board, defs, battle, country, visible);
+    PreparedDecision(const PreparedDecision&) = delete;
+    PreparedDecision& operator=(const PreparedDecision&) = delete;
+
+    JointDecisionTrace report() const {
+        JointDecisionTrace trace;
+        trace.country = country;
+        trace.round = battle.round;
         trace.contacts = belief.updated_contacts;
         trace.sector_posture_priors = belief.updated_sector_posture_priors;
         trace.info_set_hash = belief.info_set_hash;
-        const auto reserve_pool =
-            collect_reserve_pool(board, defs, country, visible, board.countries.at(country).theater_directives);
-        ReachabilityCache routes(board, defs, visible, config.reserve_reach_turns);
-        const auto land_comp = compute_dry_land_components(board);
-        auto sector_data =
-            build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief, routes, land_comp);
         for (const auto& s : sector_data) trace.summaries.push_back(s.summary);
+        return trace;
+    }
+
+    JointDecisionTrace resolve(JointDecisionTrace trace, std::size_t canonical_count) {
+        if (!initial) {
+            initial.emplace(build_initial_world(board, defs, country, sector_data, land_comp));
+            if (counters) ++counters->initial_world_builds;
+        }
+        search_theater_actions(board, defs, battle.round, country, visible, belief, sector_data, reserve_pool, by_id,
+                               reach_cache, config, canonical_count, trace, *initial);
+        if (!trace.chosen()) {
+            trace.fell_back_to_local = true;
+            trace.fallback_reason = "no_feasible_joint_candidate";
+        }
+        return trace;
+    }
+    JointDecisionTrace generate();
+    JointDecisionTrace supplied(std::vector<JointCandidate> candidates, std::size_t canonical_count);
+};
+
+JointDecisionTrace PreparedDecision::generate() {
+    auto trace = report();
+    if (defs.ai_ablation.joint_tree_disabled(country)) {
         trace.fell_back_to_local = true;
         trace.fallback_reason = "ablate_joint_tree";
         return trace;
     }
-
     const auto& nation = board.countries.at(country);
-    const auto visible = compute_theater_visibility(board, defs, country);
-    const auto belief = build_theater_belief_state(board, defs, battle, country, visible);
-    trace.contacts = belief.updated_contacts;
-    trace.sector_posture_priors = belief.updated_sector_posture_priors;
-    trace.info_set_hash = belief.info_set_hash;
-    const auto reserve_pool = collect_reserve_pool(board, defs, country, visible, nation.theater_directives);
-    const auto by_id = index_reserves(reserve_pool);
-    ReachabilityCache reach_cache(board, defs, visible, config.reserve_reach_turns);
-    const auto land_comp = std::make_shared<const std::vector<int>>(compute_dry_land_components(board));
-    auto sector_data =
-        build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief, reach_cache, *land_comp);
-    for (const auto& s : sector_data) trace.summaries.push_back(s.summary);
 
     // Filter actionable non-player sectors sorted by urgency descending.
     std::vector<SectorData> ai_sectors;
@@ -150,7 +179,7 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
 
     // Hierarchical Portfolio Search [P04]: unthreatened tertiary/colonial theaters (i >= 2) whose organic forces
     // were NOT stripped into primary/secondary reserves retain autonomous offensive initiative.
-    auto local_initiative_or_hold = [&fallback_hold, &by_id](
+    auto local_initiative_or_hold = [&fallback_hold, this](
                                         const SectorData& sec,
                                         const std::set<std::uint64_t>& committed_ids) -> std::pair<FrontMission, int> {
         if (sec.best_defend_city >= 0 || sec.has_interrupted_link) {
@@ -693,48 +722,11 @@ JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, cons
         }
     }
     trace.candidates = std::move(candidates);
-    search_theater_actions(board, defs, battle.round, country, visible, belief, sector_data, reserve_pool, by_id,
-                           reach_cache, config, canonical_count, trace, land_comp);
-    if (!trace.chosen()) {
-        trace.fell_back_to_local = true;
-        trace.fallback_reason = "no_feasible_joint_candidate";
-    }
-    return trace;
+    return resolve(std::move(trace), canonical_count);
 }
 
-JointDecisionTrace evaluate_theater_joint_candidates(const CombatSnapshot& board, const CombatDefinitions& defs,
-                                                     const BattleRulesContext& battle, int country,
-                                                     std::vector<JointCandidate> candidates,
-                                                     std::size_t canonical_count,
-                                                     const JointSearchConfig& config) {
-    JointDecisionTrace trace;
-    trace.country = country;
-    trace.round = battle.round;
-    if (battle.command_centers.empty() || !board.countries.contains(country) || candidates.empty()) {
-        trace.fell_back_to_local = true;
-        trace.fallback_reason = "no_candidates";
-        return trace;
-    }
-    // A caller-supplied pool can bypass the generated tree's budget guard.
-    if (config.max_node_budget <= 0) {
-        trace.fell_back_to_local = true;
-        trace.fallback_reason = "node_budget_exhausted";
-        return trace;
-    }
-    const auto& nation = board.countries.at(country);
-    const auto visible = compute_theater_visibility(board, defs, country);
-    const auto belief = build_theater_belief_state(board, defs, battle, country, visible);
-    trace.contacts = belief.updated_contacts;
-    trace.sector_posture_priors = belief.updated_sector_posture_priors;
-    trace.info_set_hash = belief.info_set_hash;
-    const auto reserve_pool = collect_reserve_pool(board, defs, country, visible, nation.theater_directives);
-    const auto by_id = index_reserves(reserve_pool);
-    ReachabilityCache reach_cache(board, defs, visible, config.reserve_reach_turns);
-    const auto land_comp = std::make_shared<const std::vector<int>>(compute_dry_land_components(board));
-    auto sector_data =
-        build_sector_summaries(board, defs, battle, country, reserve_pool, visible, belief, reach_cache, *land_comp);
-    for (const auto& s : sector_data) trace.summaries.push_back(s.summary);
-
+JointDecisionTrace PreparedDecision::supplied(std::vector<JointCandidate> candidates, std::size_t canonical_count) {
+    auto trace = report();
     for (std::size_t idx = 0; idx < candidates.size(); ++idx) {
         auto& c = candidates[idx];
         c.id = static_cast<int>(idx);
@@ -765,6 +757,7 @@ JointDecisionTrace evaluate_theater_joint_candidates(const CombatSnapshot& board
         c.execution_bindings.clear();
         c.projected_cities_held_delta = 0;
         c.projected_supply_delta = 0;
+        c.doctrine_tag.clear();
         c.commander_attribution.clear();
         c.expected_belief_score = 0;
         c.worst_belief_score = 0;
@@ -774,26 +767,76 @@ JointDecisionTrace evaluate_theater_joint_candidates(const CombatSnapshot& board
     }
     trace.ordinary_shortlist_count = static_cast<int>(std::min(canonical_count, candidates.size()));
     trace.candidates = std::move(candidates);
-    search_theater_actions(board, defs, battle.round, country, visible, belief, sector_data, reserve_pool, by_id,
-                           reach_cache, config, std::min(canonical_count, trace.candidates.size()), trace, land_comp);
-    if (!trace.chosen()) {
-        trace.fell_back_to_local = true;
-        trace.fallback_reason = "no_feasible_joint_candidate";
-    }
-    return trace;
+    const auto prefix = std::min(canonical_count, trace.candidates.size());
+    return resolve(std::move(trace), prefix);
 }
 
-void commit_theater_joint_candidate(CombatSnapshot& board, const CombatDefinitions& defs,
+JointDecisionTrace unavailable(const BattleRulesContext& battle, int country, const char* reason) {
+    JointDecisionTrace trace;
+    trace.country = country;
+    trace.round = battle.round;
+    trace.fell_back_to_local = true;
+    trace.fallback_reason = reason;
+    return trace;
+}
+} // namespace
+
+JointDecisionTrace evaluate_theater_joint_tree(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                               const BattleRulesContext& battle, int country,
+                                               const JointSearchConfig& config) {
+    if (battle.command_centers.empty() || !board.countries.contains(country))
+        return unavailable(battle, country, "no_command_centers");
+    return PreparedDecision(board, defs, battle, country, config).generate();
+}
+
+JointDecisionTrace evaluate_theater_joint_candidates(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                                     const BattleRulesContext& battle, int country,
+                                                     std::vector<JointCandidate> candidates,
+                                                     std::size_t canonical_count,
+                                                     const JointSearchConfig& config) {
+    if (battle.command_centers.empty() || !board.countries.contains(country) || candidates.empty())
+        return unavailable(battle, country, "no_candidates");
+    if (config.max_node_budget <= 0) return unavailable(battle, country, "node_budget_exhausted");
+    return PreparedDecision(board, defs, battle, country, config).supplied(std::move(candidates), canonical_count);
+}
+
+JointEvaluationBatch evaluate_theater_joint_batch(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                                  const BattleRulesContext& battle, int country,
+                                                  bool include_generated, std::vector<JointCandidatePool> pools,
+                                                  const JointSearchConfig& config) {
+    JointEvaluationBatch result;
+    const bool valid = !battle.command_centers.empty() && board.countries.contains(country);
+    std::optional<PreparedDecision> prepared;
+    auto get = [&]() -> PreparedDecision& {
+        if (!prepared) prepared.emplace(board, defs, battle, country, config, &result);
+        return *prepared;
+    };
+    if (include_generated)
+        result.generated = valid ? get().generate() : unavailable(battle, country, "no_command_centers");
+    result.supplied.reserve(pools.size());
+    for (auto& pool : pools) {
+        if (!valid || pool.roots.empty())
+            result.supplied.push_back(unavailable(battle, country, "no_candidates"));
+        else if (config.max_node_budget <= 0)
+            result.supplied.push_back(unavailable(battle, country, "node_budget_exhausted"));
+        else
+            result.supplied.push_back(get().supplied(std::move(pool.roots), pool.canonical_count));
+    }
+    return result;
+}
+
+static void commit_decision(CombatSnapshot& board, const CombatDefinitions& defs,
                                     const BattleRulesContext& battle, int country,
                                     const JointDecisionTrace& trace,
-                                    const JointCandidate* chosen_override) {
+                                    const JointCandidate* chosen_override, PreparedDecision* prepared) {
     if (!board.city_industry || battle.command_centers.empty() || !board.countries.contains(country)) {
         return;
     }
     auto& nation = board.countries.at(country);
     nation.observed_contacts = trace.contacts;
     nation.sector_posture_prior = trace.sector_posture_priors;
-    const auto visible = compute_theater_visibility(board, defs, country);
+    const auto fresh = prepared ? std::vector<std::uint8_t>{} : compute_theater_visibility(board, defs, country);
+    const auto& visible = prepared ? prepared->visible : fresh;
     const auto* chosen = chosen_override ? chosen_override : trace.chosen();
     const bool use_candidate = (chosen_override != nullptr) || (!trace.fell_back_to_local && chosen != nullptr);
     if (use_candidate && chosen != nullptr) {
@@ -868,10 +911,16 @@ void commit_theater_joint_candidate(CombatSnapshot& board, const CombatDefinitio
     } else {
         // Fallback preserves still-valid defending directives before handing off to enhanced local front planner.
         if (CandidateDecision::active(country) && !nation.theater_directives.empty()) {
-            const auto roster = index_reserves(collect_reserve_pool(board, defs, country, visible, nation.theater_directives));
-            ReachabilityCache routes(board, defs, visible, JointSearchConfig{}.reserve_reach_turns);
-            for (auto& entry : nation.theater_directives)
-                release_invalid_reserves(entry.second, board, defs, roster, routes);
+            const auto release = [&](const auto& roster, ReachabilityCache& routes) {
+                for (auto& entry : nation.theater_directives)
+                    release_invalid_reserves(entry.second, board, defs, roster, routes);
+            };
+            if (prepared && prepared->config.reserve_reach_turns == JointSearchConfig{}.reserve_reach_turns) {
+                release(prepared->by_id, prepared->reach_cache);
+            } else {
+                ReachabilityCache routes(board, defs, visible, JointSearchConfig{}.reserve_reach_turns);
+                release(index_reserves(collect_reserve_pool(board, defs, country, visible, nation.theater_directives)), routes);
+            }
         }
         for (auto it = nation.theater_directives.begin(); it != nation.theater_directives.end();) {
             const bool valid_defense = it->second.mission == FrontMission::defend && it->second.target >= 0 &&
@@ -929,11 +978,20 @@ void commit_theater_joint_candidate(CombatSnapshot& board, const CombatDefinitio
     }
 }
 
+void commit_theater_joint_candidate(CombatSnapshot& board, const CombatDefinitions& defs,
+                                     const BattleRulesContext& battle, int country, const JointDecisionTrace& trace,
+                                    const JointCandidate* chosen_override) {
+    commit_decision(board, defs, battle, country, trace, chosen_override, nullptr);
+}
+
 JointDecisionTrace apply_theater_joint_plan(CombatSnapshot& board, const CombatDefinitions& defs,
                                             const BattleRulesContext& battle, int country,
                                             const JointSearchConfig& config) {
-    auto trace = evaluate_theater_joint_tree(board, defs, battle, country, config);
-    commit_theater_joint_candidate(board, defs, battle, country, trace, nullptr);
+    if (battle.command_centers.empty() || !board.countries.contains(country))
+        return unavailable(battle, country, "no_command_centers");
+    PreparedDecision prepared(board, defs, battle, country, config);
+    auto trace = prepared.generate();
+    commit_decision(board, defs, battle, country, trace, nullptr, &prepared);
     return trace;
 }
 

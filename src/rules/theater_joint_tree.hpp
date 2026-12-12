@@ -110,6 +110,7 @@ struct JointCandidate {
 };
 
 struct JointDecisionTrace {
+    bool operator==(const JointDecisionTrace&) const = default;
     int country = -1;
     int round = 0;
     int nodes_evaluated = 0;
@@ -151,6 +152,23 @@ JointDecisionTrace evaluate_theater_joint_candidates(const CombatSnapshot& board
                                                      std::vector<JointCandidate> candidates,
                                                      std::size_t canonical_count,
                                                      const JointSearchConfig& config = {});
+
+// One synchronous, read-only decision. No mutable cache or borrowed state
+// escapes the call. Each pool receives an independent search budget.
+struct JointCandidatePool {
+    std::vector<JointCandidate> roots;
+    std::size_t canonical_count = 0;
+};
+struct JointEvaluationBatch {
+    std::optional<JointDecisionTrace> generated;
+    std::vector<JointDecisionTrace> supplied;
+    int preparations = 0;
+    int initial_world_builds = 0;
+};
+JointEvaluationBatch evaluate_theater_joint_batch(const CombatSnapshot& board, const CombatDefinitions& defs,
+                                                  const BattleRulesContext& battle, int country,
+                                                  bool include_generated, std::vector<JointCandidatePool> pools,
+                                                  const JointSearchConfig& config = {});
 
 // Extracts exact fog-safe SCSA sub-front samples & Lanchester baselines for all active contested sub-fronts of `country`.
 std::vector<SubFrontFeatureSample> extract_theater_combat_samples(

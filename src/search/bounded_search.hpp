@@ -1,0 +1,294 @@
+#pragma once
+
+#include "panel_search.hpp"
+#include <array>
+#include <cstddef>
+
+namespace ew4::search {
+struct IsNode {
+    int key = -1;
+    int first_child = -1;
+    int sibling = -1;
+    int availability = 0;
+    int visits = 0;
+    std::int64_t sum = 0;
+    int first_sample = -1;
+};
+
+struct ReturnSample {
+    int value;
+    int next;
+};
+
+inline void backpropagate(IsNode &node, int value, std::vector<ReturnSample> &samples) {
+    ++node.visits;
+    node.sum += value;
+    int *link = &node.first_sample;
+    while (*link >= 0 && samples[*link].value < value)
+        link = &samples[*link].next;
+    const int successor = *link;
+    *link = static_cast<int>(samples.size());
+    samples.push_back({value, successor});
+}
+
+inline int lower_quartile(const IsNode &node, const std::vector<ReturnSample> &samples) {
+    // Integrate the empirical quantile over [0, .25], including a fractional boundary observation.
+    std::int64_t sum = 0;
+    int index = node.first_sample;
+    for (int weight = node.visits; weight > 0; weight -= 4) {
+        sum += static_cast<std::int64_t>(std::min(4, weight)) * samples[index].value;
+        index = samples[index].next;
+    }
+    return static_cast<int>(sum / node.visits);
+}
+
+// All compatible existing children get one availability event, including when expanding a sibling.
+template <typename Key>
+std::pair<int, int> select_child(std::vector<IsNode> &arena, int parent, int count, Key key, bool maximize) {
+    int first_new = -1, choice = -1, selected_node = -1;
+    double best = -std::numeric_limits<double>::infinity();
+    for (int i = 0; i < count; ++i) {
+        const int action = key(i);
+        int child = arena[parent].first_child;
+        while (child >= 0 && arena[child].key != action)
+            child = arena[child].sibling;
+        if (child < 0) {
+            if (first_new < 0) first_new = i;
+            continue;
+        }
+        auto &node = arena[child];
+        ++node.availability;
+        const double exploitation = static_cast<double>(maximize ? node.sum : -node.sum) / node.visits;
+        const double ucb = exploitation + 45.0 * std::sqrt(std::log(node.availability) / node.visits);
+        if (ucb > best) {
+            best = ucb;
+            choice = i;
+            selected_node = child;
+        }
+    }
+    if (first_new >= 0) {
+        const int idx = static_cast<int>(arena.size());
+        arena.push_back({key(first_new), -1, arena[parent].first_child, 1});
+        arena[parent].first_child = idx;
+        return {first_new, idx};
+    }
+    return {choice, selected_node};
+}
+
+// Model supplies legal roots, ordered samples, transitions, and evaluations.
+// A transition receives the absolute cap and updates the shared node cursor.
+// Only this scheduler selects children and the final root. No commit hook.
+template<class Model, class Report>
+void run(Model& model, const Limits& config, std::size_t canonical_count, Report& trace) {
+    if (trace.nodes_evaluated >= std::min(2048, config.max_node_budget)) {
+        trace.chosen_candidate_id = -1;
+        trace.fell_back_to_local = true;
+        trace.fallback_reason = "node_budget_exhausted";
+        return;
+    }
+    auto &candidates = trace.candidates;
+    const bool single_ply = config.single_ply;
+    const bool search = config.use_tree;
+    const bool use_staged = config.staged;
+    if (use_staged) {
+        std::vector<int> feasible_legal;
+        for (std::size_t i = 0; i < candidates.size(); ++i) {
+            if (model.legal(candidates[i])) feasible_legal.push_back(static_cast<int>(i));
+        }
+        if (feasible_legal.empty()) return;
+        if (feasible_legal.size() > 1) {
+            halving(model, config, feasible_legal, trace);
+            return;
+        }
+    }
+
+    std::vector<int> legal;
+    std::vector<typename Model::Screen> screens(candidates.size());
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        auto &c = candidates[i];
+        if (!model.legal(c)) continue;
+        if (trace.nodes_evaluated >= config.max_node_budget) break;
+        screens[i] = model.screen(c);
+        legal.push_back(static_cast<int>(i));
+        ++c.nodes_evaluated;
+        ++trace.nodes_evaluated;
+    }
+    if (legal.empty()) return;
+    trace.max_search_depth = 1;
+    if (legal.size() == 1 || single_ply || !search) {
+        trace.adjudication_mode = "single_or_non_ismcts";
+        if (!single_ply && legal.size() > 1) {
+            for (std::size_t j = 0; j < legal.size(); ++j) {
+                auto branch = config;
+                branch.max_node_budget = trace.nodes_evaluated + (config.max_node_budget - trace.nodes_evaluated) /
+                                                                     static_cast<int>(legal.size() - j);
+                const int i = legal[j], before = trace.nodes_evaluated;
+                model.deepen(branch.max_node_budget, trace.nodes_evaluated, screens[i], candidates[i]);
+                candidates[i].nodes_evaluated += trace.nodes_evaluated - before;
+                candidates[i].root_visits = 1;
+                candidates[i].belief_draws = 1;
+                candidates[i].effective_visits = 1;
+                candidates[i].search_horizon = 3;
+                candidates[i].risk_support = 1;
+                candidates[i].panel_reply_cap = config.max_adversary_responses;
+                candidates[i].allocator_stage_reached = 2;
+            }
+        } else {
+            for (int i : legal) {
+                candidates[i].belief_draws = 1;
+                candidates[i].effective_visits = 1;
+                candidates[i].search_horizon = 1;
+                candidates[i].risk_support = 1;
+                candidates[i].allocator_stage_reached = 1;
+                model.finish_screen(candidates[i], screens[i]);
+            }
+        }
+    } else {
+        trace.adjudication_mode = "ismcts_ucb";
+        trace.screen_nodes_spent = trace.nodes_evaluated;
+        const auto observed = model.observed();
+        std::vector<IsNode> arena;
+        const int budget = std::min(2048, config.max_node_budget);
+        arena.reserve(static_cast<std::size_t>(budget) + 1);
+        arena.emplace_back();
+        std::vector<ReturnSample> samples;
+        samples.reserve(static_cast<std::size_t>(2 * budget));
+        std::vector<int> roots(candidates.size(), -1);
+        std::vector<int> worst_binding(candidates.size(), std::numeric_limits<int>::max());
+        std::vector<typename Model::Binding> actors(candidates.size());
+        std::vector<int> cand_replies(candidates.size(), 0);
+        std::vector<int> cand_max_ply(candidates.size(), 1);
+        const int canonical = static_cast<int>(
+            std::count_if(legal.begin(), legal.end(), [&](int i) { return static_cast<std::size_t>(i) < canonical_count; }));
+        const int min_canon_visits = config.min_canonical_root_visits;
+        auto transitions = config;
+        transitions.max_node_budget = budget;
+        int iterations = 0;
+        while (trace.nodes_evaluated < budget && iterations < 512) {
+            int remaining_canon_visits = 0;
+            if (min_canon_visits > 0) {
+                for (int i : legal) {
+                    if (static_cast<std::size_t>(i) >= canonical_count) continue;
+                    const int v = roots[i] >= 0 ? arena[roots[i]].visits : 0;
+                    if (v < min_canon_visits) remaining_canon_visits += (min_canon_visits - v);
+                }
+            }
+            const bool in_min_visit_pass = remaining_canon_visits > 0;
+            const int rem_budget = budget - trace.nodes_evaluated;
+            if (in_min_visit_pass) {
+                const int per_visit_cap = std::max(3, rem_budget / remaining_canon_visits);
+                transitions.max_node_budget = std::min(budget, trace.nodes_evaluated + per_visit_cap);
+            } else {
+                transitions.max_node_budget = budget;
+            }
+            const bool allow_ply4 = !in_min_visit_pass || (rem_budget >= remaining_canon_visits * 12);
+
+            auto det = model.draw(observed, iterations);
+            const int width = std::min(static_cast<int>(legal.size()),
+                                       std::max(1, canonical) + static_cast<int>(std::sqrt(iterations) / 2));
+            const auto [action, root] = select_child(arena, 0, width, [&](int j) { return legal[j]; }, true);
+            const int i = legal[action];
+            auto &c = candidates[i];
+            roots[i] = root;
+            std::array<int, 4> path{root};
+            int depth = 1;
+            int eval_cursor = trace.nodes_evaluated + 1; // +1 for Ply-1 forward simulation below
+            typename Model::Notes notes;
+            auto [after, base] = model.play(det, c, notes);
+            int value = base;
+            auto reactions = eval_cursor < transitions.max_node_budget
+                                 ? model.responses(after, base, transitions.max_node_budget, eval_cursor, nullptr)
+                                 : std::vector<typename Model::Response>{};
+            cand_replies[i] += static_cast<int>(reactions.size());
+            if (!reactions.empty()) {
+                const auto [r, child] = select_child(
+                    arena, root, static_cast<int>(reactions.size()),
+                    [&](int j) { return model.key(reactions[j]); }, false);
+                path[depth++] = child;
+                auto &rx = reactions[r];
+                auto options = model.counters(rx, transitions.max_node_budget, eval_cursor);
+                std::stable_sort(options.begin(), options.end(), [&](const auto& a, const auto& b) {
+                    return model.value(a) > model.value(b);
+                });
+                const auto [reply, grandchild] = options.empty()
+                                                     ? std::pair{0, -1}
+                                                     : select_child(
+                                                           arena, child, static_cast<int>(options.size()),
+                                                            [&](int j) { return model.key(options[j]); }, true);
+                if (grandchild >= 0) path[depth++] = grandchild;
+                if (grandchild >= 0) {
+                    const auto &counter = options[reply];
+                    value = std::min(base, model.value(counter));
+                    if (allow_ply4 && config.max_node_budget >= 64 && eval_cursor < transitions.max_node_budget) {
+                        auto next = model.follow(counter, transitions.max_node_budget, eval_cursor, nullptr);
+                        cand_replies[i] += static_cast<int>(next.size());
+                        if (!next.empty()) {
+                            const auto [follow, leaf] = select_child(
+                                arena, grandchild, static_cast<int>(next.size()),
+                                [&](int j) { return model.key(next[j]); }, false);
+                            path[depth++] = leaf;
+                            value += std::min(0, model.value(next[follow]) - model.value(counter)) / 2;
+                        }
+                    }
+                    if (value < worst_binding[i]) {
+                        worst_binding[i] = value;
+                        model.bind(c, base, rx, counter, iterations, actors[i]);
+                    }
+                    model.note_reply(c, rx, counter);
+                } else {
+                    value = std::min(base, model.value(rx));
+                }
+            } else {
+                model.uncontested(c);
+            }
+            for (int k = 0; k < depth; ++k) {
+                auto &node = arena[path[k]];
+                backpropagate(node, value, samples);
+            }
+            backpropagate(arena.front(), value, samples);
+            cand_max_ply[i] = std::max(cand_max_ply[i], depth);
+            const int spent = std::max(1, eval_cursor - trace.nodes_evaluated);
+            trace.max_search_depth = std::max(trace.max_search_depth, depth);
+            trace.nodes_evaluated = std::min(budget, trace.nodes_evaluated + spent);
+            c.nodes_evaluated += spent;
+            ++iterations;
+            const int min_tail = (min_canon_visits > 0 && remaining_canon_visits > 1) ? 1 : 2;
+            if (budget - trace.nodes_evaluated < min_tail) break;
+        }
+        trace.expanded_nodes = static_cast<int>(arena.size()) - 1;
+        trace.determinizations_used = std::max(1, iterations);
+        trace.final_nodes_spent = trace.nodes_evaluated - trace.screen_nodes_spent;
+        int visited_roots = 0;
+        for (int i : legal) {
+            auto &c = candidates[i];
+            if (roots[i] < 0) {
+                c.search_horizon = 1;
+                c.allocator_stage_reached = 1;
+                continue;
+            }
+            ++visited_roots;
+            const auto &root = arena[roots[i]];
+            c.root_visits = root.visits;
+            c.belief_draws = root.visits;
+            c.opponent_reply_coverage = cand_replies[i];
+            c.panel_reply_cap = config.max_adversary_responses;
+            c.effective_visits = root.visits;
+            c.search_horizon = cand_max_ply[i];
+            c.risk_support = root.visits;
+            c.allocator_stage_reached = cand_max_ply[i] >= 4 ? 3 : 2;
+            c.expected_belief_score = static_cast<int>(root.sum / root.visits);
+            c.worst_belief_score = lower_quartile(root, samples);
+            model.rank(c);
+            model.finish(c, model.notes(screens[i]), actors[i], true);
+        }
+        trace.adjudication_finalists = visited_roots;
+        trace.adjudication_panel_horizon = trace.max_search_depth;
+        trace.adjudication_panel_reply_cap = config.max_adversary_responses;
+        if (iterations) std::erase_if(legal, [&](int i) { return roots[i] < 0; });
+    }
+    trace.chosen_candidate_id = *std::max_element(legal.begin(), legal.end(), [&](int a, int b) {
+        return candidates[a].total_score < candidates[b].total_score;
+    });
+}
+
+} // namespace ew4::search

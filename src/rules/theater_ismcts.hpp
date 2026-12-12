@@ -122,6 +122,7 @@ inline bool is_target_known_non_hostile(const CombatSnapshot &board, int country
     return visible[target] || public_country;
 }
 class ReachabilityCache;
+struct AbstractTheaterWorld;
 
 bool renewable_reserve(const CombatSnapshot& board, const CombatDefinitions& defs,
                        const std::map<std::uint64_t, ReserveUnit>& by_id, ReachabilityCache& routes,
@@ -132,6 +133,6 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
                             const std::vector<SectorData> &sectors, const std::vector<ReserveUnit> &reserves,
                             const std::map<std::uint64_t, ReserveUnit> &by_id, ReachabilityCache &routes,
                             const JointSearchConfig &config, size_t canonical_count, JointDecisionTrace &trace,
-                            std::shared_ptr<const std::vector<int>> land_components = nullptr);
+                            const AbstractTheaterWorld& initial);
 
 } // namespace ew4::rules::theater_search

@@ -1,5 +1,10 @@
 if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    # Intentionally independent of the game, its include root and all rule libraries.
+    add_executable(bounded-search-test tests/bounded_search_test.cpp)
+    target_include_directories(bounded-search-test PRIVATE src/search)
+    target_compile_features(bounded-search-test PRIVATE cxx_std_20)
+    add_test(NAME bounded-search-independent COMMAND bounded-search-test)
     add_executable(operator-wavefront-test tests/operator_wavefront_test.cpp)
     target_link_libraries(operator-wavefront-test PRIVATE ew4_persistence)
     target_include_directories(operator-wavefront-test PRIVATE tools)

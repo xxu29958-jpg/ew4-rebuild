@@ -1409,6 +1409,45 @@ void test_staged_budget_allocator_invariants(const CombatDefinitions& defs) {
                rev_tr.adjudication_mode == stg_tr.adjudication_mode,
            "Staged allocator must be strictly invariant to candidate ordering");
 
+    // Reuse one immutable seat for generated and external pools. Neither
+    // candidate metadata nor visit counts may leak into another search.
+    for (bool staged : {false, true}) {
+        auto options = stg_cfg;
+        options.staged_budget_allocator = staged;
+        const auto before = s;
+        const auto prefix = static_cast<std::size_t>(stg_tr.ordinary_shortlist_count);
+        auto illegal = rev_pool;
+        for (auto& c : illegal) {
+            c.directives.front().assigned_reserves = {999990, 999990};
+            c.doctrine_tag = "stale";
+            c.total_score = 1000000;
+        }
+        const auto batch = evaluate_theater_joint_batch(s.position, defs, s.battle, 0, true,
+            {{rev_pool, prefix}, {illegal, prefix}, {rev_pool, prefix}}, options);
+        const auto fresh = evaluate_theater_joint_candidates(s.position, defs, s.battle, 0, rev_pool, prefix, options);
+        expect(batch.preparations == 1 && batch.initial_world_builds == 1 && batch.supplied.size() == 3 &&
+                   batch.generated == evaluate_theater_joint_tree(s.position, defs, s.battle, 0, options) &&
+                   batch.supplied.front() == fresh && batch.supplied.back() == fresh && before == s,
+               "Repeated pool changed preparation count, choice, state or RNG");
+        const auto& invalid = batch.supplied.at(1);
+        expect(!invalid.chosen() && invalid.nodes_evaluated == 0 &&
+                   std::all_of(invalid.candidates.begin(), invalid.candidates.end(),
+                       [](const auto& c) { return !c.feasible && c.doctrine_tag.empty() && c.root_visits == 0; }),
+               "A supplied root bypassed validation or kept a previous decision");
+        auto changed = s;
+        ++changed.battle.round;
+        options.reserve_reach_turns = 1;
+        const auto next = evaluate_theater_joint_batch(changed.position, defs, changed.battle, 1, true, {}, options);
+        expect(next.preparations == 1 && next.generated ==
+                   evaluate_theater_joint_tree(changed.position, defs, changed.battle, 1, options),
+               "A new seat, turn or route horizon must have a fresh view");
+        options.max_node_budget = 0;
+        const auto empty = evaluate_theater_joint_batch(s.position, defs, s.battle, 0, false,
+                                                        {{rev_pool, prefix}}, options);
+        expect(!empty.preparations && empty.supplied.front().fallback_reason == "node_budget_exhausted",
+               "Exhausted external search prepared a world");
+    }
+
     // 4. Tight-budget comparable fallback (b=10): must never exceed 10 nodes or fall back to local.
     JointSearchConfig tight_cfg{};
     tight_cfg.max_node_budget = 10;
