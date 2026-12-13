@@ -68,8 +68,9 @@ bool can_stage_march(const CombatSnapshot& board, std::optional<int> owner, int 
                      PlatformRandom* random, std::span<const std::uint8_t> visible = {}) {
     const auto& tile = board.tiles[to];
     const bool directly_vis = !board.city_industry || is_tile_directly_visible(board, visible, to);
-    const bool seen_unit = directly_vis && tile.unit.has_value();
-    if (tile.fire > 0 || seen_unit) return false;
+    // The next leg can extend beyond sight. Terrain and public borders
+    // remain known there, current hazards and occupants do not.
+    if (directly_vis && (tile.fire > 0 || tile.unit)) return false;
     // On an unobserved open-sea tile without a port, tile.country is only a hidden ship marker (territory.cpp:26).
     const bool public_country = tile.country.has_value() && (directly_vis || tile.terrain_id != 1 || tile.construction.has_value());
     if (!owner || !public_country || tile.country == owner) return true;
@@ -269,13 +270,15 @@ std::vector<AiCandidate> naval_deployment(const CombatSnapshot& board, const Com
     int best_station_utility = std::numeric_limits<int>::min();
     const bool respect_order = CandidateDecision::active(country) && directive_target >= 0;
     for (int destination : voyage.destinations) {
-        if (station_val[destination] <= 0 || board.tiles[destination].fire > 0) continue;
+        if (station_val[destination] <= 0 ||
+            (is_tile_directly_visible(board, vis, destination) && board.tiles[destination].fire > 0)) continue;
         const int utility = station_val[destination] - 2 * std::min(80, grid.distance(source, destination));
         if (utility <= best_station_utility) continue;
         auto path = voyage.path_to(destination);
         for (auto step = path.rbegin(); step != path.rend(); ++step) {
-            if (board.tiles[*step].fire > 0 || (unit.behavior == 2 && grid.distance(source,*step) != 1)) continue;
+            if (unit.behavior == 2 && grid.distance(source, *step) != 1) continue;
             if (std::find(turn.destinations.begin(),turn.destinations.end(),*step) != turn.destinations.end()) {
+                if (board.tiles[*step].fire > 0) continue; // This turn's destinations are directly visible.
                 // Keep one endpoint per voyage. A blocked endpoint must not
                 // set the score threshold for other stations.
                 if (respect_order && march_leaves_directive(board, country, source, *step, directive_target,

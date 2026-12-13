@@ -1,6 +1,7 @@
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_candidate.hpp"
 #include "rules/ai_engagement.hpp"
+#include "rules/ai_strategy.hpp"
 #include "rules/attack_action.hpp"
 #include "rules/movement_action.hpp"
 #include "rules/trade.hpp"
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 namespace {
 using namespace ew4::rules;
@@ -181,6 +183,81 @@ void reserve_detour_needs_a_stopping_point(const CombatDefinitions& d) {
     p.tiles[3].unit.reset();
     require(masked == plan(p, 2) && masked && masked->intermediate == 5,
             "Relief forecast inspected a hidden occupant");
+}
+
+void hidden_fire_does_not_cancel_a_march(const CombatDefinitions& d) {
+    // A three-point march via 4, 8, 13 and 17, then 22, 21 and 15.
+    // Only the last forecast landing is closer to 0 than the original camp.
+    auto p = line(0);
+    p.grid = {5, 5};
+    p.tiles.assign(25, CombatTileSnapshot{});
+    p.countries.at(1).territory_order.clear();
+    p.city_industry = true;
+    for (int tile : {4, 8, 13, 17, 22, 21, 15, 10, 5, 0}) {
+        auto& t = p.tiles[tile];
+        t.active = true;
+        t.movement_cost = 1;
+        t.country = (tile == 4 || tile == 8 || tile == 13 || tile == 17) ? 0 : 1;
+        p.countries.at(*t.country).territory_order.push_back(tile);
+    }
+    p.tiles[0].construction = ConstructionSnapshot{0, 1};
+    place(p, 4, 0, 100, 3);
+    p.tiles[4].unit->behavior = 0;
+    auto visible = compute_theater_visibility(p, d, 0);
+    require(visible[17] && !visible[15], "Unexpected sight in the onward march fixture");
+    const CandidateDecision enhanced(0, true);
+    const auto offers = [&] {
+        PlatformRandom random(47);
+        return query_ai_strategic_candidates(p, d, 0, 4, {0, 0, 5, 5}, {0, 500, 500, true}, random, visible);
+    };
+    const auto decide_march = [&] {
+        PlatformRandom random(47);
+        auto plan = plan_ai_unit(p, d, 0, {0, 0, 5, 5}, {0, 500, 500, true}, random, visible);
+        return std::pair{plan, random.state()};
+    };
+    const auto clear = offers();
+    const auto baseline = decide_march();
+    require(baseline.first && baseline.first->intermediate == 17, "Missing the strategic first step");
+    require(clear.size() == 1 && clear.front().first == 17, "Missing a genuine onward route");
+    p.tiles[15].fire = 2;
+    require(compute_theater_visibility(p, d, 0) == visible, "Fire unexpectedly changed sight");
+    const auto masked = offers();
+    require(masked == clear, "A fire beyond sight cancelled a strategic first step");
+    require(decide_march() == baseline, "Hidden fire changed the plan or planning random stream");
+    auto played = p;
+    BattleRulesContext battle{2, 1, 20, 1, {}};
+    BattleRandom war(7);
+    PlatformRandom platform(13);
+    require(execute_movement(played, d, 0, 4, baseline.first->intermediate, battle, war, platform).status ==
+                MovementStatus::applied && played.tiles[17].unit && played.tiles[15].fire == 2,
+            "The visible first step failed or changed a distant fire");
+    visible[15] = 1;
+    require(offers().empty(), "Visible fire did not block staging");
+}
+
+void port_forecast_uses_only_visible_fire(CombatDefinitions d) {
+    auto p = line(1);
+    p.city_industry = true;
+    d.armies[0].category = ArmyCategory::navy;
+    d.terrain_type_by_id[1] = 1;
+    for (auto& t : p.tiles) t.terrain_id = 1;
+    for (int t = 1; t < 8; ++t) change_territory_owner(p, t, std::nullopt);
+    place(p, 0, 0, 100, 3);
+    p.tiles[8].construction = ConstructionSnapshot{3, 1};
+    auto visible = compute_theater_visibility(p, d, 0);
+    require(visible[3] && !visible[8], "Unexpected sight in the port fixture");
+    const CandidateDecision enhanced(0, true);
+    const auto sail = [&] {
+        PlatformRandom random(91);
+        return query_ai_strategic_candidates(p, d, 0, 0, {0, 0, 9, 1}, {0, 0, 0, true}, random, visible);
+    };
+    const auto clear = sail();
+    require(clear.size() == 1 && clear.front().first == 3, "Missing voyage toward a public port");
+    // Synthetic tile flag. Ordinary combat at sea sets unit fire.
+    p.tiles[8].fire = 1;
+    require(sail() == clear, "The public port disclosed a hidden tile effect");
+    visible[8] = 1;
+    require(sail().empty(), "The port forecast ignored a visible tile effect");
 }
 
 void economic_garrison(CombatDefinitions d) {
@@ -397,6 +474,8 @@ int main() {
         const auto d = definitions();
         passage_is_not_a_capture(d);
         reserve_detour_needs_a_stopping_point(d);
+        port_forecast_uses_only_visible_fire(d);
+        hidden_fire_does_not_cancel_a_march(d);
         economic_garrison(d);
         artillery_and_garrison(d);
         last_grain_market(d);
