@@ -720,15 +720,26 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
         config.staged_signature_diversity || trial.staged_sig_div(country)};
     TheaterModel model(board, defs, round, country, visible, belief, sectors, reserves, by_id, routes, config, initial);
     if (CandidateDecision::active(country)) {
-        // Preserve diagnostic IDs and the canonical boundary. Only ordinary
-        // roots eligible for visits can put pressure on the node budget.
-        int ordinary_width = 0;
-        const auto prefix = std::min(canonical_count, trace.candidates.size());
-        for (std::size_t i = 0; i < prefix; ++i) {
+        // Widened ordinary roots need the same initial work as the canonical
+        // prefix. The optional operation cannot switch the scheduler itself.
+        int ordinary_width = 0, extra = -1, extras = 0;
+        for (std::size_t i = 0; i < trace.candidates.size(); ++i) {
             const auto& root = trace.candidates[i];
-            if (!root.surge && model.legal(root)) ++ordinary_width;
+            if (!model.legal(root)) continue;
+            if (root.surge) {
+                extra = static_cast<int>(i);
+                ++extras;
+            } else if (i < canonical_count || root.from_widening) {
+                // Unmarked external probes beyond the prefix cannot change
+                // the allocator used to compare the original portfolio.
+                ++ordinary_width;
+            }
         }
         ew4::search::schedule_crowded_pool(limits, ordinary_width);
+        // The generator appends at most one probe. External multi-probe
+        // portfolios have no unique extra role and keep the joint ranking.
+        if (extras == 1 && limits.staged && limits.screen_mode == 1 && !limits.diverse)
+            limits.probe_index = extra;
     }
     ew4::search::run(model, limits, canonical_count, trace);
 }

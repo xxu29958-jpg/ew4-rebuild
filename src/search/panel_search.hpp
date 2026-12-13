@@ -21,7 +21,30 @@ struct Limits {
     bool use_tree;
     bool staged;
     bool diverse;
+    int probe_index = -1; // Optional extra root in the fixed-width comparison.
 };
+
+// The optional root competes under the same cut as everyone else. If it
+// qualifies, retain the ordinary roots that also qualified without it.
+// Only ranks are revisited here. All extra work is billed to the same cap.
+inline int panel_cut(const std::vector<int>& ranked, const std::vector<int>& scores,
+                     int base, int gap, bool allow_close, int capacity, int probe) {
+    const int size = static_cast<int>(ranked.size());
+    const auto cut = [&](int count, auto index) {
+        int k = std::min({count, base, capacity});
+        if (allow_close && k > 0 && k < count && k < capacity &&
+            static_cast<std::int64_t>(scores[index(k - 1)]) - scores[index(k)] <= gap) ++k;
+        return k;
+    };
+    const int mixed = cut(size, [&](int i) { return ranked[i]; });
+    if (probe < 0 || mixed == size || mixed >= capacity) return mixed;
+    const auto end = ranked.begin() + mixed;
+    const auto pos = std::find(ranked.begin(), end, probe);
+    if (pos == end) return mixed;
+    const int slot = static_cast<int>(pos - ranked.begin());
+    const int ordinary = cut(size - 1, [&](int i) { return ranked[i + (i >= slot)]; });
+    return std::min(capacity, std::max(mixed, ordinary + 1));
+}
 
 // A draw is shared across the pool. Pay for incomplete draws, but compare
 // only panels finished under the same conditions. All domain state is opaque.
@@ -171,20 +194,13 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
 
     // Sequential Halving #1: eliminate clearly inferior roots, keeping close contenders symmetrically.
     const int ranked_width = mode ? width : static_cast<int>(s1_pool.size());
-    int k1 = (width <= limit / 20)
-                 ? static_cast<int>(s1_pool.size())
-                 : std::min(static_cast<int>(s1_pool.size()), std::clamp((ranked_width + 1) / 2, 3, 5));
-    const int mandatory = k1;
-    if (k1 < static_cast<int>(s1_pool.size()) && k1 < 6 &&
-        (static_cast<std::int64_t>(s1_scores[static_cast<std::size_t>(s1_pool[static_cast<std::size_t>(k1 - 1)])]) -
-         s1_scores[static_cast<std::size_t>(s1_pool[static_cast<std::size_t>(k1)])]) <= config.close_gap &&
-        (budget - trace.nodes_evaluated) >= (k1 + 1) * 11) {
-        ++k1;
-    }
+    const int mandatory = width <= limit / 20
+                              ? static_cast<int>(s1_pool.size())
+                              : std::min(static_cast<int>(s1_pool.size()), std::clamp((ranked_width + 1) / 2, 3, 5));
     const int rem_after_s1 = budget - trace.nodes_evaluated;
-    if (rem_after_s1 < k1 * 6) {
-        k1 = std::min(k1, rem_after_s1 / 6);
-    }
+    const int k1 = panel_cut(s1_pool, s1_scores, mandatory, config.close_gap,
+                             mandatory < 6 && rem_after_s1 >= (mandatory + 1) * 11,
+                             rem_after_s1 / 6, config.probe_index);
     std::vector<int> s2_pool;
     if (k1 >= 2) {
         if (use_sig_div && k1 < static_cast<int>(s1_pool.size())) {
@@ -346,15 +362,12 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             if (ba != bb) return ba > bb;
             return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];
         });
-        int k2 = std::min<int>(2, static_cast<int>(s2_pool.size()));
-        // Widen to 3 finalists ONLY if #3 is close (<= 20 pts) AND remaining budget can still
-        // afford >= 2 complete shared Ply-4 draws (det_0 upgrade + fresh det_1) for all 3 finalists,
-        // avoiding a collapse to single-draw variance (risk_support = 1).
-        if (s2_pool.size() >= 3 &&
-            (s2_scores[static_cast<std::size_t>(s2_pool[1])] - s2_scores[static_cast<std::size_t>(s2_pool[2])]) <= 20 &&
-            (budget - trace.nodes_evaluated) >= 3 * std::max(18, stage2_draws * 5 + 13)) {
-            k2 = 3;
-        }
+        // The original close third still requires two shared draws. An
+        // earned extra finalist shares the remaining draws, never extra nodes.
+        const int remaining = budget - trace.nodes_evaluated;
+        const bool allow_third = remaining >= 3 * std::max(18, stage2_draws * 5 + 13);
+        const int k2 = panel_cut(s2_pool, s2_scores, 2, 20, allow_third,
+                                 std::max(2, remaining / 9), config.probe_index);
         finalists.assign(s2_pool.begin(), s2_pool.begin() + k2);
         std::sort(finalists.begin(), finalists.end(), [&](int a, int b) {
             return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];

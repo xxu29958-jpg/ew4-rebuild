@@ -83,6 +83,39 @@ struct Jobs {
 } // namespace
 
 int main() {
+    // Eight ordinary jobs compete for five screens plus a close sixth.
+    // Strong and borderline additions must earn their place. A screened-out
+    // addition costs one node and cannot change any other evaluation.
+    auto screen_jobs = [](int extra, int position) {
+        Report r;
+        for (int cost = 1; cost <= 8; ++cost) r.candidates.push_back({cost, 200 - 10 * cost});
+        Jobs jobs{9};
+        ew4::search::Limits limits{96, 4, 8, 0, 25, 0, false, true, false, false};
+        ew4::search::schedule_crowded_pool(limits, 8);
+        if (extra) {
+            r.candidates.insert(r.candidates.begin() + position, Root{9, extra});
+            limits.probe_index = position;
+        }
+        ew4::search::run(jobs, limits, r.candidates.size(), r);
+        return r;
+    };
+    const auto ordinary = screen_jobs(0, 0);
+    if (ordinary.candidates[5].allocator_stage_reached != 2 ||
+        ordinary.candidates[2].allocator_stage_reached != 3) return 7;
+    for (int position : {0, 4, 8}) for (int extra : {1, 156, 230}) {
+        const auto with = screen_jobs(extra, position);
+        const auto& probe = with.candidates[position];
+        const int expected_stage = extra == 1 ? 1 : extra == 156 ? 2 : 3;
+        if (probe.allocator_stage_reached != expected_stage || with.nodes_evaluated > 96 ||
+            (with.chosen_candidate_id == position) != (extra == 230)) return 8;
+        for (int i = 0; i < 8; ++i) {
+            const auto& a = ordinary.candidates[i];
+            const auto& b = with.candidates[i + (i >= position)];
+            if (a.allocator_stage_reached > b.allocator_stage_reached) return 9;
+            if (extra == 1 && (a.nodes_evaluated != b.nodes_evaluated || a.total_score != b.total_score ||
+                               a.root_visits != b.root_visits)) return 10;
+        }
+    }
     for (int budget : {24, 96, 128}) {
         ew4::search::Limits limits{budget, 4, 8, 0, 0, 0, false, true, false, false};
         ew4::search::schedule_crowded_pool(limits, 8);

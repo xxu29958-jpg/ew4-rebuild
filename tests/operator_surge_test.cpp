@@ -468,6 +468,31 @@ void no_shortlist_displacement() {
                    batch.supplied[0].ordinary_shortlist_count == on.ordinary_shortlist_count &&
                    batch.supplied[1].ordinary_shortlist_count == 0,
                "permuted U or roots outside the canonical prefix counted as ordinary");
+        if (max_cands == 8 && CandidateDecision::built) {
+            // Keep the canonical prefix fixed at seven. The eighth legal
+            // ordinary alternative is widened. A rejected row or a probe
+            // cannot replace it when deciding if a full UCB pass fits.
+            std::vector<JointCandidate> pool(8, off.candidates.front());
+            for (int j = 0; j < 8; ++j) pool[j].directives.front().priority = 70 + j;
+            pool.back().from_widening = true;
+            auto rejected = pool;
+            rejected.back().directives.front().target = f.g.position.grid.tile_count();
+            auto extended = pool;
+            extended.insert(extended.begin() + 7, on.candidates[prefix - 1]);
+            auto narrow = rejected;
+            narrow.insert(narrow.begin() + 7, on.candidates[prefix - 1]);
+            const auto test = evaluate_theater_joint_batch(f.g.position, defs_on, f.g.battle, 0, false,
+                {{pool, 7}, {extended, 8}, {rejected, 7}, {narrow, 8}}, cfg);
+            expect(test.preparations == 1 && test.supplied.size() == 4, "expected a single prepared context");
+            for (int j = 0; j < 4; ++j) {
+                const auto& t = test.supplied[j];
+                expect(t.ordinary_shortlist_count == 7 && t.surge_admitted == (j % 2 == 1) &&
+                       t.candidates.back().feasible == (j < 2) && t.nodes_evaluated <= 96,
+                       "ordinary and supplemental eligibility changed");
+                expect(t.adjudication_mode.starts_with("staged_") == (j < 2),
+                       "widened ordinary roots must count toward the common budget");
+            }
+        }
         int visits_off = 0, visits_on = 0;
         for (const auto& c : off.candidates) visits_off += c.root_visits;
         for (const auto& c : on.candidates) visits_on += c.root_visits;

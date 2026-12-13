@@ -107,6 +107,8 @@ struct JointCandidate {
     int expected_belief_score = 0;
     int worst_belief_score = 0;
     std::string binding_determinization{};
+    // Provenance for scheduling only. Never part of a commitment or score.
+    bool from_widening = false;
 };
 
 struct JointDecisionTrace {

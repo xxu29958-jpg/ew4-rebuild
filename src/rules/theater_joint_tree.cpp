@@ -768,6 +768,7 @@ JointDecisionTrace PreparedDecision::generate() {
                 auto c = candidates.front();
                 c.id = static_cast<int>(candidates.size());
                 c.label = "joint_missions_" + std::to_string(c.id);
+                c.from_widening = true;
                 c.directives[0] = make_directive(primary, m0, t0, 95, capped_floor(board, country, primary.summary.sector, funds, 85, 30),
                     pick_res(t0, primary.summary.sector,
                              assignment == 0 ? reserve_pool.size() : assignment == 1 ? 1 : 0, assigned, &fill));
