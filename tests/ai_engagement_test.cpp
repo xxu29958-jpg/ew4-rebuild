@@ -1,9 +1,12 @@
+#include "rules/ai_allegiance.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/ai_engagement.hpp"
 #include "rules/attack_action.hpp"
 #include "rules/movement_action.hpp"
 #include "rules/trade.hpp"
 #include "rules/unit_turn.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 
@@ -57,6 +60,54 @@ AiPlan decide(const CombatSnapshot& p, const CombatDefinitions& d, const FrontOr
     require(p == before, "AI forecast mutated the live position");
     require(plan.has_value(), "Expected a tactical decision");
     return *plan;
+}
+
+void passage_is_not_a_capture(const CombatDefinitions& d) {
+    auto p = line(2);
+    p.city_industry = true;
+    p.diplomacy[{0, 1}].status = DiplomaticStatus::military_access;
+    place(p, 1, 0, 100, 3);
+    const auto uid = p.tiles[1].unit->identity;
+    const std::vector<std::uint8_t> visible(9, 1);
+    const auto offerings = [&](const CombatSnapshot& board, int tile) {
+        return query_ai_candidates(board, d, 0, tile, {0, 0, 9, 1}, AiCategory::tactical_move, true, visible);
+    };
+    const auto legacy = offerings(p, 1);
+    require(!legacy.empty() && legacy.front().score > 0, "Missing original non-allied land comparison");
+    const CandidateDecision enhanced(0, true);
+    const auto offered = offerings(p, 1);
+    require(CandidateDecision::built ? offered.empty() : offered == legacy,
+            "Transit alone received a territorial gain");
+    auto posting = p;
+    BattleRulesContext battle{2, 1, 20, 1, {}};
+    BattleRandom war(7);
+    PlatformRandom platform(13);
+    require(execute_movement(posting, d, 0, 1, 2, battle, war, platform).status == MovementStatus::applied &&
+            posting.tiles[2].country == 1 && posting.tiles[2].guest_country == 0 &&
+            posting.tiles[2].unit->identity == uid, "Posting changed host or guest");
+    begin_unit_turn(*posting.tiles[2].unit, d, posting.countries.at(0), 2);
+    if (CandidateDecision::built)
+        require(offerings(posting, 2).empty(), "A guest repeatedly claimed the host's land");
+
+    auto hostile = p;
+    hostile.diplomacy.at({0, 1}).status = DiplomaticStatus::war;
+    const auto advance = offerings(hostile, 1);
+    require(!advance.empty() && advance.front().score > 0 &&
+            can_claim_territory(hostile, 0, hostile.tiles[advance.front().first]),
+            "Real occupation lost its territorial gain");
+
+    // A third country can be attacked from a host hex. Only the attack has value.
+    p.countries.emplace(2, CombatCountrySnapshot{3, true, 0});
+    p.diplomacy[{0, 2}].status = DiplomaticStatus::war;
+    change_territory_owner(p, 5, 2);
+    place(p, 5, 0, 80);
+    const auto contact = offerings(p, 1);
+    const auto it = std::find_if(contact.begin(), contact.end(), [](const AiCandidate& candidate) {
+        return candidate.first == 4 && candidate.second == 5;
+    });
+    require(it != contact.end() && it->score > 0, "Lost a legal attack through a host");
+    if (CandidateDecision::built)
+        require(it->score == ai_attack_value(p, d, 1, 5), "Transit inflated the move-attack score");
 }
 
 void economic_garrison(CombatDefinitions d) {
@@ -271,6 +322,7 @@ void coordinated_fire(const CombatDefinitions& d) {
 int main() {
     try {
         const auto d = definitions();
+        passage_is_not_a_capture(d);
         economic_garrison(d);
         artillery_and_garrison(d);
         last_grain_market(d);

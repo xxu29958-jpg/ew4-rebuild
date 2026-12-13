@@ -1,5 +1,6 @@
 #include "rules/ai_tactics.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/ai_candidate.hpp"
 #include "rules/attack_targets.hpp"
 #include "rules/theater_belief.hpp"
 
@@ -52,7 +53,14 @@ float health_ratio(const CombatUnitSnapshot& unit) {
 }
 int land_score(const CombatSnapshot& position, int source, int target, int difference, bool combination) {
     if (enemy(position,source,target)) return (difference + 25) * 2;
-    if (!allied(position,source,target)) return (combination ? difference : difference / 2) + 25;
+    if (!allied(position,source,target)) {
+        // Military access permits a stop, but the host keeps the site.
+        // Leave the actual attack, recovery and strategic march candidates intact.
+        const auto mover = tile_at(position, source).force_country();
+        if (mover && CandidateDecision::active(*mover) && !can_claim_territory(position, *mover, tile_at(position, target)))
+            return 0;
+        return (combination ? difference : difference / 2) + 25;
+    }
     if (same_country(position,source,target)) return difference / (combination ? 2 : 4);
     return -10000;
 }
