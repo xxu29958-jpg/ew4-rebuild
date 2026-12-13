@@ -11,16 +11,6 @@
 #include <stdexcept>
 
 namespace ew4::rules {
-bool march_leaves_directive(const CombatSnapshot& board, int country, int source, int destination,
-                            int target, bool coord_handoff) {
-    if (!board.city_industry || target < 0 || source == destination) return false;
-    const auto& dst = board.tiles.at(destination);
-    const bool capture = dst.country && countries_hostile(board, country, *dst.country) &&
-                         (!coord_handoff || dst.construction.has_value() || dst.objective == 1);
-    const int before = board.grid.distance(source, target);
-    return !capture && before <= 22 && board.grid.distance(destination, target) > before;
-}
-
 namespace {
 std::vector<int> nearby_tiles(const CombatSnapshot& position, int source,
                              AiSearchBounds bounds, int radius, bool sea_only,
@@ -336,6 +326,7 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
     std::optional<std::vector<std::int32_t>> reachable_destinations;
     const bool ordered = position.city_industry && CandidateDecision::active(active_country) && context.directive_target >= 0;
     const bool handoff = definitions.ai_ablation.operator_trial.coord_handoff(active_country);
+    const bool sector_order = transport_follows_sector_order(position, active_country);
     const bool field_march = context.world_conquest && !navy && origin.terrain_id != 1;
     std::vector<int> first_steps;
     std::map<int,std::vector<std::int32_t>> onward_from;
@@ -582,8 +573,7 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
             return try_transport && !nearby_tiles(position, stop, bounds, 1, true).empty();
         };
         bool transport = embark(landing);
-        if (compatible >= 0 && compatible != landing &&
-            (!transport || transport_follows_sector_order(position, active_country))) {
+        if (compatible >= 0 && compatible != landing && (!transport || sector_order)) {
             landing = compatible;
             transport = embark(landing);
         }
@@ -597,6 +587,9 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
             const int quarter = candidate.score / 4;
             candidate.score = quarter + random.draw(candidate.score-quarter);
         }
+        // Consume the original score draw even for a rejected march. Later
+        // countries keep their own draw and compete with the scored wait.
+        if (ordered && compatible < 0 && (!transport || sector_order)) continue;
         // Score and second destination deliberately carry into the next enemy
         // country's evaluation, including zero or negative scores.
         result.push_back(candidate);
@@ -620,22 +613,9 @@ std::optional<AiPlan> plan_ai_unit(const CombatSnapshot& position,
     for (const auto category : request->categories) {
         auto generated = category == AiCategory::strategic_move
             ? query_ai_strategic_candidates(position,definitions,country,request->source,bounds,context,random,vis,belief)
-            : query_ai_candidates(position,definitions,country,request->source,bounds,category,context.world_conquest,vis);
+            : query_ai_candidates(position, definitions, country, request->source, bounds, category,
+                                  context.world_conquest, vis, context.directive_target);
         candidates.insert(candidates.end(),generated.begin(),generated.end());
-    }
-    if (CandidateDecision::active(country) && context.directive_target >= 0) {
-        // Apply the existing final march guard before comparing scores. Do
-        // not regenerate the slate: each strategic score has already rolled.
-        const bool sector_order = transport_follows_sector_order(position, country);
-        const bool handoff = definitions.ai_ablation.operator_trial.coord_handoff(country);
-        std::erase_if(candidates, [&](const AiCandidate& candidate) {
-            const auto plan = select_ai_candidate(position, request->source, {&candidate, 1});
-            // Only a sector march is direction-bound when buying transport.
-            if (plan.kind != AiPlanKind::move_or_wait && !(sector_order && plan.kind == AiPlanKind::move_card))
-                return false;
-            return march_leaves_directive(position, country, plan.source, plan.intermediate,
-                                          context.directive_target, handoff);
-        });
     }
     return select_ai_candidate(position,request->source,candidates);
 }

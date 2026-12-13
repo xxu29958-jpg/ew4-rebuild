@@ -385,6 +385,38 @@ void march_progress_with_an_order(const CombatDefinitions& d) {
             "The only compatible detour no longer has a safe onward landing");
 }
 
+void tactical_stops_compete_under_the_same_order(const CombatDefinitions& d) {
+    auto p = line(9);
+    p.city_industry = true;
+    p.grid = {27, 1};
+    const auto plain = p.tiles[0];
+    p.tiles.resize(27, plain);
+    for (int i = 9; i < 27; ++i) p.countries.at(0).territory_order.push_back(i);
+    place(p, 3, 0, 100, 2);
+    p.tiles[3].unit->behavior = 0;
+    p.tiles[2].construction = ConstructionSnapshot{0, 3};
+    p.tiles[5].construction = ConstructionSnapshot{0, 1};
+    const std::vector<std::uint8_t> visible(27, 1);
+    const auto choose = [&](int target) {
+        PlatformRandom random(3);
+        const auto before = random.state();
+        const auto plan = plan_ai_unit(p, d, 0, {0, 0, 27, 1}, {0, 500, 500, true, target}, random, visible);
+        require(plan && plan->kind == AiPlanKind::move_or_wait && before == random.state(),
+                "A tactical landing consumed a strategic draw");
+        return plan->intermediate;
+    };
+    require(choose(25) == 2, "Missing the original higher-value western stop");
+    const CandidateDecision enhanced(0, true);
+    require(choose(25) == (CandidateDecision::built ? 5 : 2),
+            "A rejected tactical stop hid a lower-scoring compatible destination");
+    require(choose(26) == 2 && choose(-1) == 2, "An order beyond the guard radius constrained a free choice");
+    p.tiles[5].fire = 1;
+    require(choose(25) == (CandidateDecision::built ? 3 : 2), "An unsafe alternative displaced waiting");
+    p.tiles[5].fire = 0;
+    p.tiles[4].construction = p.tiles[5].construction;
+    require(choose(25) == (CandidateDecision::built ? 4 : 2), "Equal admissible stops changed discovery order");
+}
+
 void hidden_fire_does_not_cancel_a_march(const CombatDefinitions& d) {
     // A three-point march via 4, 8, 13 and 17, then 22, 21 and 15.
     // Only the last forecast landing is closer to 0 than the original camp.
@@ -678,6 +710,7 @@ int main() {
         a_rejected_march_preserves_other_plans(d);
         order_compatible_landing(d);
         march_progress_with_an_order(d);
+        tactical_stops_compete_under_the_same_order(d);
         hidden_fire_does_not_cancel_a_march(d);
         economic_garrison(d);
         artillery_and_garrison(d);

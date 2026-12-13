@@ -2002,8 +2002,33 @@ void test_coord_handoff_contract(const CombatDefinitions& orig_defs) {
                    s.position.grid.distance(plan_off->intermediate, own_city) >
                        s.position.grid.distance(def_tile, own_city),
                "Baseline strategic_unit deserts defended city onto empty hostile grass");
-        expect(plan_on.has_value() && plan_on->source == def_tile && plan_on->intermediate == def_tile,
-               "coord_handoff ON must block strategic_unit desertion onto empty hostile grass");
+        expect(plan_on && plan_on->kind == AiPlanKind::move_or_wait && plan_on->source == def_tile &&
+                   s.position.grid.distance(plan_on->intermediate, own_city) == 1,
+               "coord_handoff must keep the defender next to the city");
+        if (CandidateDecision::built) {
+            // The map contains unclaimed stops beside the defended city.
+            // A legal stop should survive the rejection of a farther conquest.
+            const int stop = plan_on->intermediate;
+            auto played = s;
+            expect(stop != def_tile && !s.position.tiles[stop].country &&
+                       execute_movement(played.position, coord_defs, 0, def_tile, stop, played.battle,
+                                        played.battle_random, played.platform_random).status == MovementStatus::applied &&
+                       played.position.tiles[stop].country == 0 && played.position.tiles[stop].unit &&
+                       played.position.tiles[stop].unit->identity == s.position.tiles[def_tile].unit->identity &&
+                       played.position.tiles[own_city].unit == s.position.tiles[own_city].unit,
+                   "Guard-compatible occupation was lost or disturbed the garrison");
+        } else {
+            expect(plan_on->intermediate == def_tile, "Closed build changed its original guarded wait");
+        }
+
+        // Remove the territorial gain without closing any route. Only the
+        // distant hostile plains reward a march, so the guard must still wait.
+        for (int tile = 0; tile < s.position.grid.tile_count(); ++tile)
+            if (!s.position.tiles[tile].country) change_territory_owner(s.position, tile, 0);
+        PlatformRandom hold_rng{12345u};
+        const auto hold = plan_ai_action(s.position, coord_defs, s.battle, 0, s.bounds, hold_rng, AiPolicy::enhanced);
+        expect(hold && hold->kind == AiPlanKind::move_or_wait && hold->source == def_tile &&
+                   hold->intermediate == def_tile, "Only an incompatible advance remained, but the guard left");
     }
 
     // 3. Sector-wide besieged-city crisis relief parity for a second vacant non-capital city.

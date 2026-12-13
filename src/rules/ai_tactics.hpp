@@ -47,12 +47,16 @@ int ai_nearby_threat(const CombatSnapshot& position, const CombatDefinitions& de
 int ai_attack_value(const CombatSnapshot& position, const CombatDefinitions& definitions,
                     int source, int target);
 
+// Used both to compare planned routes and to guard the final march.
+bool march_leaves_directive(const CombatSnapshot&, int country, int source, int destination,
+                            int target, bool coord_handoff);
+
 // Raw candidate-generation stage. Uses the existing movement and attack
 // queries. Strategic movement requires the additional inputs in ai_strategy.hpp.
 std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position,
     const CombatDefinitions& definitions, int active_country, int source,
     AiSearchBounds bounds, AiCategory category, bool world_conquest = false,
-    std::span<const std::uint8_t> visible = {});
+    std::span<const std::uint8_t> visible = {}, int directive_target = -1);
 AiPlan select_ai_candidate(const CombatSnapshot& position, int source,
                            std::span<const AiCandidate> candidates);
 

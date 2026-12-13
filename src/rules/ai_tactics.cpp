@@ -66,6 +66,16 @@ int land_score(const CombatSnapshot& position, int source, int target, int diffe
 }
 } // namespace
 
+bool march_leaves_directive(const CombatSnapshot& board, int country, int source, int destination,
+                            int target, bool coord_handoff) {
+    if (!board.city_industry || target < 0 || source == destination) return false;
+    const auto& dst = board.tiles.at(destination);
+    const bool capture = dst.country && countries_hostile(board, country, *dst.country) &&
+                         (!coord_handoff || dst.construction.has_value() || dst.objective == 1);
+    const int before = board.grid.distance(source, target);
+    return !capture && before <= 22 && board.grid.distance(destination, target) > before;
+}
+
 std::optional<AiUnitRequest> first_ai_unit(const CombatSnapshot& position, int country) {
     for (const int id : formation_tiles(position, country)) {
         const auto& tile = tile_at(position,id);
@@ -211,7 +221,7 @@ int ai_attack_value(const CombatSnapshot& position, const CombatDefinitions& def
 
 std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, const CombatDefinitions& definitions,
     int active_country, int source, AiSearchBounds bounds, AiCategory category, bool world_conquest,
-    std::span<const std::uint8_t> visible) {
+    std::span<const std::uint8_t> visible, int directive_target) {
     check_bounds(position,bounds);
     const auto& origin = tile_at(position,source);
     if (!origin.unit) throw std::invalid_argument("AI candidates require a source unit");
@@ -250,6 +260,8 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
         movement = query_movement(position,definitions,source,
             MovementQuery{active_country,true,-1,vis,MovementVisibilityMode::restrict_to_visible});
     }
+    const bool ordered = CandidateDecision::active(active_country) && directive_target >= 0;
+    const bool handoff = definitions.ai_ablation.operator_trial.coord_handoff(active_country);
     AiCandidate best_move;
     int distance_limit = -1;
     for (const int destination : movement.destinations) {
@@ -270,7 +282,11 @@ std::vector<AiCandidate> query_ai_candidates(const CombatSnapshot& position, con
         int score = land_score(position,source,destination,difference,false) - 25 * tile.fire;
         if (unit.strength < unit.maximum_strength && tile.construction) score += 10 * tile.construction->level;
         if (!position.city_industry && human_tile(position,tile)) score += 40;
-        if (score > best_move.score) best_move = {destination,-1,score};
+        // This guard belongs to plain movement only. Leave the attack
+        // search radius and its full set of possible firing positions intact.
+        if (score > best_move.score && (!ordered ||
+            !march_leaves_directive(position, active_country, source, destination, directive_target, handoff)))
+            best_move = {destination, -1, score};
     }
     if (best_move.score > 0) result.push_back(best_move);
     const std::int64_t distance_limit64 = static_cast<std::int64_t>(distance_limit) + army.maximum_range;

@@ -17,10 +17,6 @@ struct AiStrategyContext {
     int directive_target = -1;
 };
 
-// Used both to compare planned routes and to guard the final march.
-bool march_leaves_directive(const CombatSnapshot&, int country, int source, int destination,
-                            int target, bool coord_handoff);
-
 std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& position,
     const CombatDefinitions& definitions, int active_country, int source,
     AiSearchBounds bounds, const AiStrategyContext& context, PlatformRandom& random,
