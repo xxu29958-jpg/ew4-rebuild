@@ -56,6 +56,10 @@ std::vector<int> nearby_tiles(const CombatSnapshot& position, int source,
     }
     return result;
 }
+bool transport_follows_sector_order(const CombatSnapshot& board, int country) {
+    return board.player_sector >= 0 && !board.countries.at(country).ai_controlled;
+}
+
 bool can_afford_transport(const CombatSnapshot& board, int country_id, int sector, const AiStrategyContext& context) {
     // Original affordability with target -1: no general discount or food cost.
     const auto& country = board.countries.at(country_id);
@@ -330,6 +334,8 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
     if (navy) naval_reach = query_movement(position,definitions,source,{active_country,false,1000000,vis,MovementVisibilityMode::fog_mask_units});
     std::vector<AiCandidate> result;
     std::optional<std::vector<std::int32_t>> reachable_destinations;
+    const bool ordered = position.city_industry && CandidateDecision::active(active_country) && context.directive_target >= 0;
+    const bool handoff = definitions.ai_ablation.operator_trial.coord_handoff(active_country);
     const bool field_march = context.world_conquest && !navy && origin.terrain_id != 1;
     std::vector<int> first_steps;
     std::map<int,std::vector<std::int32_t>> onward_from;
@@ -522,15 +528,27 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
                 {active_country, true, -1, vis, MovementVisibilityMode::restrict_to_visible}).destinations;
         }
         int landing = -1, nearest = position.city_industry ? target_distance : 100000;
+        // Keep the ordinary route until we know whether it is a national
+        // transport march. Rank compatible stops over the very same search.
+        int compatible = -1, compatible_distance = nearest;
+        const auto consider = [&](int stop, int distance) {
+            if (distance < nearest) {
+                nearest = distance;
+                landing = stop;
+            }
+            if (ordered && distance < compatible_distance &&
+                !march_leaves_directive(position, active_country, source, stop, context.directive_target, handoff)) {
+                compatible_distance = distance;
+                compatible = stop;
+            }
+        };
         first_steps.clear();
         for (const int id : *reachable_destinations) {
             if (!can_stage_march(position, origin.force_country(), source, id, &random, vis)) continue;
             const int distance = position.grid.distance(best_target,id);
             if (unit.behavior == 2 && position.grid.distance(source,id) != 1) continue;
             if (field_march) first_steps.push_back(id);
-            if (distance >= nearest) continue;
-            nearest = distance;
-            landing = id;
+            consider(id, distance);
         }
         if (field_march && ((!position.city_industry && landing >= 0 && nearest >= target_distance) ||
                             (position.city_industry && target_distance <= 8 && landing < 0))) {
@@ -551,26 +569,26 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
                     }
                 }
                 for (int end : route->second) {
-                    const int distance = position.grid.distance(best_target,end);
-                    if (distance < nearest) {
-                        nearest = distance;
-                        landing = step;
-                    }
+                    consider(step, position.grid.distance(best_target, end));
                 }
             }
         }
         if (landing == -1) continue;
-        candidate.first = landing;
-        if (origin.terrain_id != 1 && !unit.transported && !navy) {
-            if (context.transport_availability > 0) {
-                nearby = nearby_tiles(position,landing,bounds,1,true);
-                if (!nearby.empty()) candidate.second = landing;
-            } else if (can_afford_transport(position, active_country, unit.command_sector, context)) {
-                const int roll = random.draw(100);
-                nearby = nearby_tiles(position,landing,bounds,1,true);
-                if (!nearby.empty() && roll > 50) candidate.second = landing;
-            }
+        // Draw at most once per country, even if a different coast is used.
+        const bool try_transport = origin.terrain_id != 1 && !unit.transported && !navy &&
+            (context.transport_availability > 0 ||
+             (can_afford_transport(position, active_country, unit.command_sector, context) && random.draw(100) > 50));
+        const auto embark = [&](int stop) {
+            return try_transport && !nearby_tiles(position, stop, bounds, 1, true).empty();
+        };
+        bool transport = embark(landing);
+        if (compatible >= 0 && compatible != landing &&
+            (!transport || transport_follows_sector_order(position, active_country))) {
+            landing = compatible;
+            transport = embark(landing);
         }
+        candidate.first = landing;
+        if (transport) candidate.second = landing;
         if (unit.behavior == 3) candidate.score = 0;
         else if (unit.behavior == 0) {
             const int half = candidate.score / 2;
@@ -608,7 +626,7 @@ std::optional<AiPlan> plan_ai_unit(const CombatSnapshot& position,
     if (CandidateDecision::active(country) && context.directive_target >= 0) {
         // Apply the existing final march guard before comparing scores. Do
         // not regenerate the slate: each strategic score has already rolled.
-        const bool sector_order = position.player_sector >= 0 && !position.countries.at(country).ai_controlled;
+        const bool sector_order = transport_follows_sector_order(position, country);
         const bool handoff = definitions.ai_ablation.operator_trial.coord_handoff(country);
         std::erase_if(candidates, [&](const AiCandidate& candidate) {
             const auto plan = select_ai_candidate(position, request->source, {&candidate, 1});

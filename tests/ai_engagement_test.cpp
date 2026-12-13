@@ -256,6 +256,135 @@ void a_rejected_march_preserves_other_plans(const CombatDefinitions& d) {
             attack.first.destination == 1, "An attack was treated as a plain march");
 }
 
+void order_compatible_landing(const CombatDefinitions& d) {
+    // Toward 0, both 3 and 1 advance a hex. Only 1 keeps the current
+    // distance to the ordered position 2. Tile 3 is discovered first.
+    auto p = line(9);
+    p.grid = {3, 3};
+    p.city_industry = true;
+    change_territory_owner(p, 0, 1);
+    p.tiles[0].construction = ConstructionSnapshot{0, 1};
+    place(p, 4, 0, 100, 1);
+    p.tiles[4].unit->behavior = 0;
+    std::vector<std::uint8_t> visible(9, 1);
+    const auto march = [&](int target, int transport = 0) {
+        PlatformRandom random(47);
+        const auto before = p;
+        const auto offers = query_ai_strategic_candidates(p, d, 0, 4, {0, 0, 3, 3},
+            {transport, 500, 500, true, target}, random, visible);
+        require(offers.size() == 1 && p == before, "Expected one scored offer from one hostile power");
+        return std::pair{offers.front(), random.state()};
+    };
+    const auto original = march(2);
+    require(original.first.first == 3 && march_leaves_directive(p, 0, 4, 3, 2, false) &&
+            !march_leaves_directive(p, 0, 4, 1, 2, false), "Missing the competing routes to 0");
+    const CandidateDecision enhanced(0, true);
+    const auto ordered = march(2);
+    require(ordered.first.first == (CandidateDecision::built ? 1 : 3),
+            "The first incompatible endpoint displaced an equally close, compatible one");
+    require(ordered.first.score == original.first.score && ordered.second == original.second &&
+            march(-1) == original && march(0) == original, "Routing changed the score, draw or free choice");
+    visible[1] = 0;
+    auto fog = p;
+    fog.countries.emplace(2, CombatCountrySnapshot{3, true, 0});
+    fog.diplomacy[{0, 2}].status = DiplomaticStatus::military_access;
+    change_territory_owner(fog, 1, 2);
+    const auto hold = [&](const CombatSnapshot& board) {
+        PlatformRandom random(47);
+        return plan_ai_unit(board, d, 0, {0, 0, 3, 3}, {0, 500, 500, true, 2}, random, visible);
+    };
+    const auto concealed = hold(fog);
+    place(fog, 1, 0, 80);
+    require(hold(fog) == concealed && concealed && concealed->intermediate == (CandidateDecision::built ? 4 : 3),
+            "An unseen stop, or its occupant, changed the available march");
+    visible[1] = 1;
+    const auto occupied = hold(fog);
+    require(occupied && occupied->intermediate == (CandidateDecision::built ? 4 : 3), "Occupied landing was used");
+
+    // An alternative by the coast may attach a transport purchase. Reuse the
+    // same eligibility decision and attach the card only to the actual stop.
+    p.tiles[2].terrain_id = 1;
+    const auto coast = march(2, 1);
+    require(coast.first.first == ordered.first.first &&
+            coast.first.second == (CandidateDecision::built ? 1 : -1),
+            "Coastal transport was attached to the wrong landing");
+    // An affordable but optional card rolls once even if the endpoint changes.
+    p.countries.at(0).sector_budgets[p.tiles[4].unit->command_sector] = {500, 500, 0};
+    bool bought = false, declined = false;
+    for (unsigned seed : {1u, 3u, 5u, 7u}) {
+        const auto offer = [&](bool enabled) {
+            const CandidateDecision decision(0, enabled);
+            PlatformRandom random(seed);
+            const auto route = query_ai_strategic_candidates(p, d, 0, 4, {0, 0, 3, 3},
+                {0, 500, 500, true, 2}, random, visible);
+            require(route.size() == 1, "Optional transport changed the offer count");
+            return std::pair{route.front(), random.state()};
+        };
+        const auto baseline = offer(false);
+        const auto result = offer(true);
+        PlatformRandom control(seed);
+        const bool funded = control.draw(100) > 50;
+        bought |= funded;
+        declined |= !funded;
+        require(result.second == baseline.second && result.first.score == baseline.first.score &&
+                result.first.second == (CandidateDecision::built && funded ? 1 : -1),
+                "A second transport draw changed the card, score or planning stream");
+    }
+    require(bought && declined, "Missing an optional transport branch");
+    p.tiles[6].terrain_id = 1;
+    const auto expedition = march(2, 1);
+    require(expedition.first.first == 3 && expedition.first.second == 3,
+            "A national transport route was incorrectly constrained");
+    p.countries.at(0).ai_controlled = false;
+    p.player_sector = 0;
+    p.delegated_turn = true;
+    p.tiles[4].unit->command_sector = 1;
+    const auto sector = march(2, 1);
+    require(sector.first.first == ordered.first.first && sector.first.second == sector.first.first,
+            "A delegated transport route escaped the direction check");
+}
+
+void march_progress_with_an_order(const CombatDefinitions& d) {
+    auto p = line(9);
+    p.city_industry = true;
+    p.grid = {5, 5};
+    const auto plain = p.tiles[0];
+    p.tiles.assign(25, plain);
+    p.countries.at(0).territory_order.clear();
+    for (int i = 0; i < 25; ++i) p.countries.at(0).territory_order.push_back(i);
+    change_territory_owner(p, 0, 1);
+    p.tiles[0].construction = ConstructionSnapshot{0, 1};
+    place(p, 12, 0, 100, 2);
+    p.tiles[12].unit->behavior = 1;
+    const std::vector<std::uint8_t> visible(25, 1);
+    const auto pick = [&](int target, bool enabled) {
+        const CandidateDecision decision(0, enabled);
+        PlatformRandom random(47);
+        const auto plan = plan_ai_unit(p, d, 0, {0, 0, 5, 5}, {0, 500, 500, true, target}, random, visible);
+        require(plan.has_value(), "Missing ordered march");
+        return plan->intermediate;
+    };
+    const int original = pick(7, false);
+    const int stop = pick(7, true);
+    require(p.grid.distance(original, 0) == 1 && p.grid.distance(original, 7) > 1 &&
+            (CandidateDecision::built ? p.grid.distance(stop, 0) == 2 && p.grid.distance(stop, 7) == 1
+                                      : stop == original), "A shorter legal advance lost to a blocked long one");
+
+    // Both ways around 6 require a second step to make progress toward 1.
+    // Compare 11 and 7 against the order, not the hypothetical ends 5 and 2.
+    p.tiles[1].construction = p.tiles[0].construction;
+    p.tiles[0].construction.reset();
+    change_territory_owner(p, 0, 0);
+    change_territory_owner(p, 1, 1);
+    p.tiles[6].active = false;
+    p.tiles[12].unit->movement = 1;
+    require(pick(13, false) == 11 && pick(13, true) == (CandidateDecision::built ? 7 : 11),
+            "An incompatible staging step hid an executable second route");
+    p.tiles[2].fire = 1;
+    require(pick(13, true) == (CandidateDecision::built ? 12 : 11),
+            "The only compatible detour no longer has a safe onward landing");
+}
+
 void hidden_fire_does_not_cancel_a_march(const CombatDefinitions& d) {
     // A three-point march via 4, 8, 13 and 17, then 22, 21 and 15.
     // Only the last forecast landing is closer to 0 than the original camp.
@@ -547,6 +676,8 @@ int main() {
         reserve_detour_needs_a_stopping_point(d);
         port_forecast_uses_only_visible_fire(d);
         a_rejected_march_preserves_other_plans(d);
+        order_compatible_landing(d);
+        march_progress_with_an_order(d);
         hidden_fire_does_not_cancel_a_march(d);
         economic_garrison(d);
         artillery_and_garrison(d);
