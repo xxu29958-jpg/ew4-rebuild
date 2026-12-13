@@ -1,0 +1,39 @@
+{
+  "build": "f07076c2e17533f6a07ade9bb2e25f4a4df0e9ec",
+  "frozen": true,
+  "wall_s": 84094.356,
+  "awake_s": 84094.356,
+  "stop": "space_floor",
+  "errors": [
+    "space_floor"
+  ],
+  "duration_ok": false,
+  "final_run_verified": false,
+  "peak_sample_mib": 72.84,
+  "unfinished_game": "g0078-2-2732776139",
+  "completed": 78,
+  "started": "2026-12-12T22:32:25.335945+00:00",
+  "finished": "2026-12-13T21:53:59.692390+00:00",
+  "max_gap_s": 33.319,
+  "last_sample": {
+    "event": "sample",
+    "utc": "2026-12-13T21:53:39.107341+00:00",
+    "wall_s": 84073.771,
+    "awake_s": 84073.771,
+    "round": 78,
+    "opening_version": 29,
+    "peak": 65613824,
+    "rss": 51499008
+  },
+  "supervisor": "a45612e5274c2799b9949ee84f9666231528d3a069e91b14dcdbb8908261b935",
+  "manifest_sha256": "2e5a2d7dd177db8b86623365140974f02c52f90333358b283a81c0a582fcd8a9",
+  "operators": "11",
+  "clients": {
+    "windows": "632b22affb2968063d61b0b1067af81c08bb706e6a4f1ddc3e053e30f6c7a3b3",
+    "android": "e2d94848f9f33da3144a359f559785ec93713b3bf55cb2112e1276e4e779459b",
+    "activation": "639ce105ef5fcd62b1944e886a5cd482e2b54ca02851c14fab439480b00f345f"
+  },
+  "observer": "b4cd4aff0f1bb372423551305ce1247f0b704c38e955f74fbeda91b4aa9850be",
+  "timeline_sha256": "01bf38eab3aeba15a3287cc404dafd1873a58660aadb84aa6ca14fc87fcaa5f8",
+  "summary_sha256": "2be0241e577429804e6eeb47069f4b52b1f0a73adceb17f9f6879dc26e6d48e1"
+}

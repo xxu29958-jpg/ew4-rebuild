@@ -44,9 +44,20 @@ def client_hashes(data):
     return {k: data[k]["sha256"] for k in ("windows", "android", "activation")}
 
 
-def room(root, reserve=0):
-    return (shutil.disk_usage(root).free > (32 + reserve) * 2**30
-            and shutil.disk_usage(os.environ["SystemDrive"] + "/").free > 20 * 2**30)
+def disk_snapshot(root, *, startup=False):
+    # Keep the original run floors. At admission allow 3 GiB for logs and
+    # another 3 GiB on each volume for unrelated writes during the day.
+    scratch = shutil.disk_usage(root).free
+    system = shutil.disk_usage(os.environ["SystemDrive"] + "/").free
+    scratch_floor = (38 if startup else 32) * 2**30
+    system_floor = (23 if startup else 20) * 2**30
+    low = []
+    if scratch <= scratch_floor:
+        low.append("scratch")
+    if system <= system_floor:
+        low.append("system")
+    return dict(scratch_free_bytes=scratch, system_free_bytes=system,
+                scratch_floor_bytes=scratch_floor, system_floor_bytes=system_floor, low=low)
 
 
 def preflight(output):
@@ -55,8 +66,9 @@ def preflight(output):
         raise ValueError("run the EW4 disk preflight first")
     if output.resolve().parent != root or output.exists():
         raise ValueError("choose a fresh direct child of GAME_BUILD_SCRATCH")
-    if not room(root, reserve=3):
-        raise RuntimeError("insufficient scratch or system disk reserve")
+    disk = disk_snapshot(root, startup=True)
+    if disk["low"]:
+        raise RuntimeError(f"insufficient disk reserve: {json.dumps(disk)}")
     # Only inspect names/arguments. Never stop unrelated devices or jobs.
     check = ("$ErrorActionPreference='Stop'\n"
              "if (Get-CimInstance Win32_Process | Where-Object {"
@@ -65,7 +77,7 @@ def preflight(output):
              "}) { exit 2 }")
     sp.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", check],
            check=True, timeout=30, creationflags=sp.CREATE_NO_WINDOW)
-    return root
+    return root, disk
 
 
 def awake_time():
@@ -113,7 +125,9 @@ def monitor(proc, folder, elapsed, emit, seat):
             now = time.monotonic()
             if abs(wall - awake) > 20:
                 return "sleep_or_time_discontinuity"
-            if not room(folder.parent):
+            disk = disk_snapshot(folder.parent)
+            if disk["low"]:
+                emit("space_floor", disk=disk)
                 return "space_floor"
             current = last_round(folder)
             if current > last:
@@ -136,7 +150,7 @@ def monitor(proc, folder, elapsed, emit, seat):
                     return "observer_evidence_failed"
                 next_sample = 0
             if now >= next_sample:
-                emit("sample", round=last, opening_version=opening_version, **sample(proc))
+                emit("sample", round=last, opening_version=opening_version, disk=disk, **sample(proc))
                 next_sample = now + 30
             try:
                 proc.wait(timeout=max(0.01, min(4, DAY - wall)))
@@ -152,7 +166,9 @@ def monitor(proc, folder, elapsed, emit, seat):
 def run_games(root, exe, assets, expected, elapsed, emit):
     index = 0
     while elapsed()[0] < DAY:
-        if not room(root):
+        disk = disk_snapshot(root)
+        if disk["low"]:
+            emit("space_floor", disk=disk)
             return "space_floor"
         if digest(exe) != expected:
             return "binary_changed"
@@ -167,7 +183,8 @@ def run_games(root, exe, assets, expected, elapsed, emit):
                             creationflags=sp.CREATE_NO_WINDOW | sp.BELOW_NORMAL_PRIORITY_CLASS)
             result = monitor(proc, dest, elapsed, emit, seat)
         if result != "game_end":
-            emit(result, code=proc.returncode)
+            if result != "space_floor":  # Already emitted at the failing measurement.
+                emit(result, code=proc.returncode)
             return "deadline" if result == "deadline_current_game_incomplete" else result
         info = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
         recorded = dict(result=info, initial_sha256=digest(dest / "initial.ew4save"),
@@ -192,7 +209,7 @@ def run_games(root, exe, assets, expected, elapsed, emit):
 
 def run_final(manifest, output):
     data, source, assets, receipt = frozen(manifest)
-    root = preflight(output)
+    root, disk = preflight(output)
     output = output.resolve()
     # Windows closes the exclusive file on process exit, including exceptions.
     lock = root / "natural-1805.lock"
@@ -216,7 +233,7 @@ def run_final(manifest, output):
 
         emit("begin", release="final", build=data["build"], sha256=expected, script=digest(Path(__file__)),
              operators=data["operators"], assets=data["assets"], manifest_sha256=digest(manifest),
-             client_hashes=client_hashes(data))
+             client_hashes=client_hashes(data), disk=disk)
         reason = "supervisor_error"
         try:
             reason = run_games(output, exe, assets, expected, elapsed, emit)
@@ -246,8 +263,8 @@ def main():
         report(args.run, args.output)
     elif args.action == "check":
         frozen(args.manifest)
-        preflight(args.output)
-        print("Final files and disk checked. No game started.")
+        _, disk = preflight(args.output)
+        print("Final files and disk checked. No game started.", json.dumps(disk))
     else:
         return 0 if run_final(args.manifest, args.output) else 1
 

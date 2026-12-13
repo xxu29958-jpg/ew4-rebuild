@@ -25,6 +25,7 @@ class NaturalTest(unittest.TestCase):
         self.exe = self.root / "ew4-playthrough.exe"
         self.exe.write_bytes(b"non-executable fixture")
         self.sha = audit.digest(self.exe)
+        self.disk = dict(scratch_free_bytes=40 * 2**30, system_free_bytes=30 * 2**30, low=[])
         self.windows = self.root / "TheaterDesk.exe"
         self.windows.write_bytes(b"Windows client fixture")
         self.android = self.root / "1805.apk"
@@ -71,16 +72,53 @@ class NaturalTest(unittest.TestCase):
         bind(self.proof)
         self.assertEqual(runner.frozen(manifest)[1], self.exe.resolve())
         output = self.root / "recording"
-        with patch.object(runner, "preflight", return_value=self.root), \
+        with patch.object(runner, "preflight", return_value=(self.root, self.disk)), \
                 patch.object(runner.os, "O_TEMPORARY", 0, create=True), \
                 patch.object(runner, "awake_time", return_value=0), \
                 patch.object(runner, "run_games", return_value="fixture"), redirect_stdout(io.StringIO()):
             self.assertFalse(runner.run_final(manifest, output))
         self.assertEqual((output / "activation.json").read_bytes(), receipt.read_bytes())
         self.assertTrue(audit.audit(output)["frozen"])
+        begin = json.loads((output / "timeline.jsonl").read_text(encoding="utf-8").splitlines()[0])
+        self.assertEqual(begin["disk"], self.disk)
         (self.root / audit.SCENARIO).write_bytes(b"changed")
         with self.assertRaises(ValueError):
             runner.frozen(manifest)
+
+    def test_disk_margins_and_trigger_volume(self):
+        gb = 2**30
+        for startup, a, b in ((False, 32, 20), (True, 38, 23)):
+            for x, y, low in ((1, 1, []), (0, 1, ["scratch"]), (1, 0, ["system"]),
+                              (-1, -1, ["scratch", "system"])):
+                scratch, system = a * gb + x, b * gb + y
+                with patch.dict(runner.os.environ, {"SystemDrive": "C:"}), \
+                        patch.object(runner.shutil, "disk_usage", side_effect=[
+                            Mock(free=scratch), Mock(free=system)]) as read:
+                    measured = runner.disk_snapshot(self.root, startup=startup)
+                self.assertEqual(read.call_count, 2)
+                self.assertEqual(measured, dict(scratch_free_bytes=scratch, system_free_bytes=system,
+                                               scratch_floor_bytes=a * gb, system_floor_bytes=b * gb, low=low))
+
+    def test_disk_floor_event_between_and_during_games(self):
+        ok = self.disk
+        low = dict(ok, system_free_bytes=20 * 2**30, low=["system"])
+        for during in (False, True):
+            messages = []
+            turns = [ok, low] if during else [low]
+            proc = Mock(returncode=1)
+            proc.poll.return_value = None
+            with tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(runner, "disk_snapshot", side_effect=turns), \
+                    patch.object(runner.sp, "CREATE_NO_WINDOW", 0, create=True), \
+                    patch.object(runner.sp, "BELOW_NORMAL_PRIORITY_CLASS", 0, create=True), \
+                    patch.object(runner.sp, "Popen", return_value=proc) as start:
+                end = runner.run_games(Path(tmp), self.exe, self.root, self.sha, lambda: (1, 1),
+                                       lambda k, **data: messages.append((k, data)))
+            self.assertEqual(end, "space_floor")
+            self.assertEqual([k for k, _ in messages], ["game_start", "space_floor"] if during else ["space_floor"])
+            self.assertEqual(messages[-1][1]["disk"], low)
+            self.assertEqual(start.call_count, int(during))
+            self.assertEqual(proc.terminate.call_count, int(during))
 
     def test_stop(self):
         for elapsed, disk, reason in (((10, 10), False, "space_floor"),
@@ -88,7 +126,7 @@ class NaturalTest(unittest.TestCase):
                                       ((86400, 86400), True, "deadline_current_game_incomplete")):
             proc = Mock()
             proc.poll.return_value = None
-            with patch.object(runner, "room", return_value=disk):
+            with patch.object(runner, "disk_snapshot", return_value={"low": [] if disk else ["scratch"]}):
                 self.assertEqual(runner.monitor(proc, self.root, lambda: elapsed, Mock(), 2), reason)
             proc.terminate.assert_called_once()
             proc.wait.assert_called_once()
@@ -101,7 +139,7 @@ class NaturalTest(unittest.TestCase):
         for save in (None, dict(valid, human_seat=0), dict(valid, player_won=False), valid):
             proc, emit = Mock(returncode=0), Mock()
             proc.poll.side_effect = [None, None, None, 0, 0]
-            with patch.object(runner, "room", return_value=True), \
+            with patch.object(runner, "disk_snapshot", return_value=self.disk), \
                     patch.object(runner, "last_round", side_effect=[0, 1, 2]), \
                     patch.object(runner, "sample", return_value={"peak": 40}), \
                     patch.object(audit, "_decode_ew4save_summary", return_value=save) as decode:
@@ -111,6 +149,7 @@ class NaturalTest(unittest.TestCase):
                 self.assertEqual(reason, "game_end")
                 proc.terminate.assert_not_called()
                 self.assertEqual(emit.call_args.kwargs["opening_version"], 29)
+                self.assertEqual(emit.call_args.kwargs["disk"], self.disk)
             else:
                 self.assertEqual(reason, "opening_save_verification_failed")
                 proc.terminate.assert_called_once()
@@ -123,7 +162,7 @@ class NaturalTest(unittest.TestCase):
                 (self.root / "guarded-entries.tsv").write_text(contents, encoding="utf-8")
             proc = Mock(returncode=0)
             proc.poll.side_effect = [None, None, 0, 0]
-            with patch.object(runner, "room", return_value=True), \
+            with patch.object(runner, "disk_snapshot", return_value=self.disk), \
                     patch.object(runner, "last_round", return_value=1), \
                     patch.object(runner, "sample", return_value={"peak": 40}), \
                     patch.object(runner, "verify_opening", return_value=29):
@@ -147,7 +186,7 @@ class NaturalTest(unittest.TestCase):
                     stdout.write(b'{"player_won":false,"round":12}\n')
                     return Mock(returncode=0)
                 events = []
-                with patch.object(runner, "room", return_value=True), \
+                with patch.object(runner, "disk_snapshot", return_value=self.disk), \
                         patch.object(runner.sp, "CREATE_NO_WINDOW", 0, create=True), \
                         patch.object(runner.sp, "BELOW_NORMAL_PRIORITY_CLASS", 0, create=True), \
                         patch.object(runner.sp, "Popen", side_effect=finish), \
@@ -344,7 +383,7 @@ class NaturalTest(unittest.TestCase):
                 (self.root / "exchanges.tsv").write_text(header, encoding="utf-8")
             proc = Mock(returncode=0)
             proc.poll.side_effect = [None, None, 0]
-            with patch.object(runner, "room", return_value=True), \
+            with patch.object(runner, "disk_snapshot", return_value=self.disk), \
                     patch.object(runner, "last_round", return_value=1), \
                     patch.object(runner, "sample", return_value={}), \
                     patch.object(runner, "verify_opening", return_value=29):
