@@ -1,0 +1,7 @@
+game	site	host	guest	first_zero_units_through_1000	last_guest_move_to_site	last_guest_move_from_site	last_guest_applied_attack_from_site	host_start_999	guest_start_999	adjacent_captor	captor_start_999	captor_between_if_order_repeats	stops	moves_with_territory_change
+g0001-0-4238957571	5928	pap	ned	803	100	86	-	1429558	1428756	-	-	-	14	0
+g0001-0-4238957571	6576	pap	ned	803	92	92	-	1429558	1428756	-	-	-	13	0
+g0003-2-3317831022	17220	mhr	sik	31	25	-	-	1295568	1295996	-	-	-	13	0
+g0004-0-1950047363	5512	aus	bav	543	35	-	-	1358620	1359333	spa	1358621	0	3	0
+g0004-0-1950047363	8532	koi	pap	272	53	49	-	1359332	1359667	rus	1358755	1	4	4
+g0017-1-1175120153	4846	swe	ned	186	40	18	-	1489886	1489550	-	-	-	1	1

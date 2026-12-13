@@ -7,6 +7,7 @@
 - **试玩**　Windows 开启 TheaterDesk 的奥地利挑战，可从 6797 主动出击或留守。Android 首次进挑战，经暂停、关卡、主菜单进入 1805 全球征服。见[产物指纹、启用记录、双端冷启与性能](../evidence/ai-coordination-20261212/final29.md)。模拟器后期快进仍有长帧，普通手机与 Owner 体验待验。
 - **正确性**　[搜索核与决策上下文](../evidence/ai-coordination-20261212/search.md)和[存档独立判定](../evidence/ai-coordination-20261212/natural.md)分开核查。V29 登陆后补给来源与城市工业装备约束已分别通过 [#81](https://github.com/xxu29958-jpg/ew4-rebuild/pull/81)、[#82](https://github.com/xxu29958-jpg/ew4-rebuild/pull/82) 合入远端主线。
 - **对局**　[同一世界第 40 与 120 轮](../evidence/ai-coordination-20261212/pairs27.md)有英法相互施压、法军重建和多国停滞的记录。末档仍有 27 国存续，不能据丢城或交战次数推断调度优劣和最终胜者。
+- **重建**　长测前 25 局中 16 局淘汰，9 局超限。四份末档中[六处客军驻地的条件对照](../evidence/ai-coordination-20261212/final29.md#六处客军让位后的征募与抢占)均能在让位后由城主征募。两处面临邻军抢占，沿用末轮次序时，一处对手先动，一处城主先动。未增加强制撤军。
 - **长测**　北京时间 12 月 13 日 06:32:25 已启动唯一一次自然运行，预计 14 日 06:32:25 到期。无需另开。交付目录双击“查看长测进度.cmd”，或给[只读脚本](../evidence/ai-coordination-20261212/show-run.ps1)传入 `-Receipt` 和本机 `running.json` 路径。最终检查本轮 `report/summary.json` 中的 `final_run_verified`、停止原因、时长和未完成尾局。时长与记录通过后仍需单独评价玩法。
 
 ## 2026-11-30 Wave 64 / V3.5 G×U 阶段工程收口完成（D024）
