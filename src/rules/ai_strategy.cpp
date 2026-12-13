@@ -605,6 +605,20 @@ std::optional<AiPlan> plan_ai_unit(const CombatSnapshot& position,
             : query_ai_candidates(position,definitions,country,request->source,bounds,category,context.world_conquest,vis);
         candidates.insert(candidates.end(),generated.begin(),generated.end());
     }
+    if (CandidateDecision::active(country) && context.directive_target >= 0) {
+        // Apply the existing final march guard before comparing scores. Do
+        // not regenerate the slate: each strategic score has already rolled.
+        const bool sector_order = position.player_sector >= 0 && !position.countries.at(country).ai_controlled;
+        const bool handoff = definitions.ai_ablation.operator_trial.coord_handoff(country);
+        std::erase_if(candidates, [&](const AiCandidate& candidate) {
+            const auto plan = select_ai_candidate(position, request->source, {&candidate, 1});
+            // Only a sector march is direction-bound when buying transport.
+            if (plan.kind != AiPlanKind::move_or_wait && !(sector_order && plan.kind == AiPlanKind::move_card))
+                return false;
+            return march_leaves_directive(position, country, plan.source, plan.intermediate,
+                                          context.directive_target, handoff);
+        });
+    }
     return select_ai_candidate(position,request->source,candidates);
 }
 } // namespace ew4::rules

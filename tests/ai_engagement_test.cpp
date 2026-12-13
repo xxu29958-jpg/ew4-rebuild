@@ -185,6 +185,77 @@ void reserve_detour_needs_a_stopping_point(const CombatDefinitions& d) {
             "Relief forecast inspected a hidden occupant");
 }
 
+void a_rejected_march_preserves_other_plans(const CombatDefinitions& d) {
+    // Both enemies supply a march. The preferred route goes west while the
+    // order points east. A second front already offers a legal eastern step.
+    auto p = line(8);
+    p.city_industry = true;
+    p.countries.emplace(2, CombatCountrySnapshot{3, true, 0});
+    change_territory_owner(p, 0, 2);
+    p.tiles[0].construction = ConstructionSnapshot{0, 3};
+    p.tiles[0].objective = 1;
+    p.tiles[8].construction = ConstructionSnapshot{0, 1};
+    place(p, 4, 0, 100, 2);
+    p.tiles[4].unit->behavior = 0;
+    const auto mover = p.tiles[4].unit->identity;
+    const std::vector<std::uint8_t> visible(9, 1);
+    const auto choose = [&](const CombatSnapshot& board, int target, int transport = 0) {
+        PlatformRandom random(47);
+        const auto before = board;
+        auto action = plan_ai_unit(board, d, 0, {0, 0, 9, 1}, {transport, 500, 500, true, target}, random, visible);
+        require(action && board == before, "March forecast changed the board or lost the actor");
+        return std::pair{*action, random.state()};
+    };
+    const auto original = choose(p, 8);
+    require(original.first.intermediate == 2 && march_leaves_directive(p, 0, 4, 2, 8, false),
+            "Missing the original blocked march");
+    const CandidateDecision enhanced(0, true);
+    const auto selected = choose(p, 8);
+    require(selected.second == original.second && choose(p, -1) == original && choose(p, 0) == original,
+            "A directive rerolled scores or changed an unconstrained winner");
+    require(CandidateDecision::built ? selected.first.intermediate == 6 : selected == original,
+            "A rejected first choice crowded out the other front's march");
+    auto moved = p;
+    BattleRulesContext battle{2, 1, 20, 1, {}};
+    BattleRandom war(7);
+    PlatformRandom platform(13);
+    const int to = selected.first.intermediate;
+    require(execute_movement(moved, d, 0, 4, to, battle, war, platform).status == MovementStatus::applied &&
+            moved.tiles[to].unit->identity == mover, "Selected march was not executable");
+
+    auto hold = p;
+    hold.tiles[4].objective = 1;
+    require(choose(hold, 8).first.intermediate == 4, "A scored wait lost its place");
+    auto alone = p;
+    change_territory_owner(alone, 8, 0);
+    alone.tiles[8].construction.reset();
+    alone.tiles[4].unit->behavior = 1;
+    require(choose(alone, 8).first.intermediate == (CandidateDecision::built ? 4 : 2),
+            "An empty portfolio invented a march");
+
+    auto coast = p;
+    coast.tiles[1].terrain_id = 1;
+    const auto crossing = choose(coast, 8, 1);
+    require(crossing.first.kind == AiPlanKind::move_card && crossing.first.card == 46 &&
+            crossing.first.intermediate == 2, "National transport lost its routing exception");
+    coast.player_sector = 0;
+    coast.delegated_turn = true;
+    coast.countries.at(0).ai_controlled = false;
+    coast.tiles[4].unit->command_sector = 1;
+    const auto delegated = choose(coast, 8, 1);
+    require(CandidateDecision::built ? delegated.first.intermediate == 6 : delegated == crossing,
+            "Delegated transport evaded its sector order or blocked a valid alternative");
+    auto capture = p;
+    change_territory_owner(capture, 2, 2);
+    require(choose(capture, 8).first.intermediate == 2, "The capture exception was lost");
+    change_territory_owner(capture, 2, 0);
+    change_territory_owner(capture, 1, 2);
+    place(capture, 1, 0, 80);
+    const auto attack = choose(capture, 8);
+    require(attack.first.kind == AiPlanKind::move_attack && attack.first.intermediate == 2 &&
+            attack.first.destination == 1, "An attack was treated as a plain march");
+}
+
 void hidden_fire_does_not_cancel_a_march(const CombatDefinitions& d) {
     // A three-point march via 4, 8, 13 and 17, then 22, 21 and 15.
     // Only the last forecast landing is closer to 0 than the original camp.
@@ -475,6 +546,7 @@ int main() {
         passage_is_not_a_capture(d);
         reserve_detour_needs_a_stopping_point(d);
         port_forecast_uses_only_visible_fire(d);
+        a_rejected_march_preserves_other_plans(d);
         hidden_fire_does_not_cancel_a_march(d);
         economic_garrison(d);
         artillery_and_garrison(d);
