@@ -1,0 +1,5 @@
+variant	plan10	orders10	nodes10	plan11	orders11	nodes11
+panel	6	5	129	6	5	129
+ties	1	1	0	1	1	0
+allocation	6	5	6	6	5	6
+production	4	3	7	4	3	7
