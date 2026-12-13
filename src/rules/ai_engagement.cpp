@@ -106,15 +106,37 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
                                : CityGuard{};
     const bool covers_city = source == guard.holder;
     const bool relieves_city = reserve || source == guard.relief;
+    const int cover_range = relieves_city && guard.holder >= 0
+        ? std::max(1, definitions.armies.at(unit.definition_index).maximum_range) : 0;
+    const auto relief_gap = [&](int tile) {
+        return std::max(0, position.grid.distance(tile, order->target) - cover_range);
+    };
+    const int initial_gap = relieves_city ? relief_gap(source) : 0;
     int relief_waypoint=-1;
     if (reserve && can_move && !covers_city && unit.movement>0) {
         const auto& army=definitions.armies.at(unit.definition_index);
         const auto march = query_movement(position, definitions, source,
             {country, true, 3 * army.movement, vis, MovementVisibilityMode::fog_mask_units});
         const auto route=march.path_to(order->target);
-        for (auto step=route.rbegin();step!=route.rend();++step) {
-            if (std::find(landings.begin(),landings.end(),*step)==landings.end()) continue;
-            relief_waypoint=*step;
+        // A passable formation may not be a destination. A detour needs a
+        // closer stop on this route plus a usable next leg, not just a path
+        // through the occupants of a guarded city.
+        const bool enhanced = CandidateDecision::active(country);
+        bool closer_stop = !enhanced;
+        for (auto step = route.rbegin(); step != route.rend() && *step != source; ++step) {
+            if (!closer_stop && relief_gap(*step) < initial_gap &&
+                std::find(march.destinations.begin(), march.destinations.end(), *step) != march.destinations.end())
+                closer_stop = true;
+            if (!closer_stop || std::find(landings.begin(), landings.end(), *step) == landings.end()) continue;
+            if (enhanced && relief_gap(*step) >= initial_gap) {
+                const int budget = refreshed_movement(unit, definitions);
+                if (budget <= 0) break;
+                const auto next = query_movement(position, definitions, *step, unit,
+                    {country, true, budget, vis, MovementVisibilityMode::fog_mask_units});
+                if (std::find_first_of(route.rbegin(), step, next.destinations.begin(), next.destinations.end()) == step)
+                    break;
+            }
+            relief_waypoint = *step;
             break;
         }
     }
@@ -349,10 +371,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
             }
             if (relieves_city) {
                 // Cover a still-occupied city from outside its hex. A vacant city needs the relief inside.
-                const int range = guard.holder < 0 ? 0 : std::max(1,definitions.armies.at(unit.definition_index).maximum_range);
-                const int old_gap = std::max(0,position.grid.distance(source,order->target)-range);
-                const int new_gap = std::max(0,position.grid.distance(landing,order->target)-range);
-                position_gain += 16*(old_gap-new_gap);
+                position_gain += 16 * (initial_gap - relief_gap(landing));
                 if (landing == order->target) position_gain += 64;
                 if (landing == relief_waypoint) position_gain += 32;
             }

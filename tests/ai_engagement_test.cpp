@@ -110,6 +110,79 @@ void passage_is_not_a_capture(const CombatDefinitions& d) {
         require(it->score == ai_attack_value(p, d, 1, 5), "Transit inflated the move-attack score");
 }
 
+void reserve_detour_needs_a_stopping_point(const CombatDefinitions& d) {
+    // Only 2 -> 5 -> 8 -> 7 -> 3 -> 0 is open. The first step increases
+    // distance from two to three. Both 0 and 3 can be crossed, not occupied.
+    auto p = line(9);
+    p.grid = {3, 3};
+    p.city_industry = true;
+    for (int blocked : {1, 4, 6}) p.tiles[blocked].active = false;
+    p.tiles[0].construction = ConstructionSnapshot{0, 1};
+    place(p, 0, 0, 100);
+    place(p, 2, 0, 100, 1);
+    place(p, 3, 0, 100);
+    FrontOrder order{FrontMission::defend, 0};
+    order.reserve_city = 0;
+    order.reserve_unit = p.tiles[2].unit->identity;
+    std::vector<std::uint8_t> visible(9, 1);
+    const auto plan = [&](const CombatSnapshot& board, int source) {
+        const auto before = board;
+        auto choice = plan_ai_engagement(board, d, 0, {0, 0, 3, 3},
+            {source, {AiCategory::tactical_move, AiCategory::wait}}, &order, visible);
+        require(board == before, "Reserve forecast changed the board");
+        return choice;
+    };
+    const auto legacy = plan(p, 2);
+    require(legacy && legacy->intermediate == 5, "Missing original reserve detour");
+    const CandidateDecision enhanced(0, true);
+    const auto blocked = plan(p, 2);
+    require(CandidateDecision::built ? (!blocked || blocked->intermediate == 2) : blocked == legacy,
+            "A pass-through corridor without a closer stop earned a relief bonus");
+
+    auto open = p;
+    open.tiles[3].unit.reset();
+    const auto detour = plan(open, 2);
+    require(detour && detour->intermediate == 5, "A genuine relief detour was suppressed");
+
+    // Marching across two friendly units is possible in a three-turn
+    // corridor but impossible after refreshing just two movement points.
+    auto short_legs = d;
+    short_legs.armies[0].movement = 2;
+    auto queue = open;
+    place(queue, 7, 0, 100);
+    place(queue, 8, 0, 100);
+    const auto attempt = [&] {
+        return plan_ai_engagement(queue, short_legs, 0, {0, 0, 3, 3},
+            {2, {AiCategory::tactical_move, AiCategory::wait}}, &order, visible);
+    };
+    const auto disconnected = attempt();
+    require(CandidateDecision::built ? (!disconnected || disconnected->intermediate == 2) : disconnected == legacy,
+            "A future stop beyond an impassable single-turn gap earned a relief bonus");
+    queue.tiles[8].unit.reset();
+    const auto staged = attempt();
+    require(staged && staged->intermediate == 5, "Lost a detour with a usable intermediate stop");
+    BattleRulesContext battle{2, 1, 20, 1, {}};
+    BattleRandom war(7);
+    PlatformRandom platform(13);
+    require(execute_movement(open, d, 0, 2, 5, battle, war, platform).status == MovementStatus::applied,
+            "Reserve could not take the first step");
+    begin_unit_turn(*open.tiles[5].unit, d, open.countries.at(0), 2);
+    const auto next = plan(open, 5);
+    require(next && next->intermediate == 3 &&
+            execute_movement(open, d, 0, 5, 3, battle, war, platform).status == MovementStatus::applied &&
+            open.tiles[3].unit->identity == order.reserve_unit && open.tiles[0].unit == p.tiles[0].unit,
+            "Reserve failed to cover a held city after a valid detour");
+
+    // A hidden unit in a transit country cannot decide an observed first step.
+    change_territory_owner(p, 3, 1);
+    p.diplomacy[{0, 1}].status = DiplomaticStatus::military_access;
+    visible[3] = 0;
+    const auto masked = plan(p, 2);
+    p.tiles[3].unit.reset();
+    require(masked == plan(p, 2) && masked && masked->intermediate == 5,
+            "Relief forecast inspected a hidden occupant");
+}
+
 void economic_garrison(CombatDefinitions d) {
     auto p=line(9);
     place(p,3,0,100,2);
@@ -323,6 +396,7 @@ int main() {
     try {
         const auto d = definitions();
         passage_is_not_a_capture(d);
+        reserve_detour_needs_a_stopping_point(d);
         economic_garrison(d);
         artillery_and_garrison(d);
         last_grain_market(d);
