@@ -83,6 +83,51 @@ struct Jobs {
 } // namespace
 
 int main() {
+    // Compare distinct, completed ties across the prefix boundary. An
+    // earlier row cannot outrank a better semantic key or a one-point lead.
+    for (int edge : {0, 1}) {
+        Report r;
+        r.candidates = {{4, 517 + edge}, {1, 517}, {9, 9999}};
+        Jobs jobs{4};
+        ew4::search::Limits cfg{2, 4, 2, 0, 0, 0, false, true, false, false};
+        cfg.stable_roots = true;
+        ew4::search::run(jobs, cfg, 1, r);
+        if (r.chosen_candidate_id != 1 - edge || r.nodes_evaluated != 2 ||
+            r.candidates.back().nodes_evaluated) return 14;
+    }
+    // With no budget left after screening this isolates adjudication. With
+    // more budget, also check progressive widening and the visited set.
+    for (int budget : {6, 7, 8, 16, 95, 96}) {
+        for (int n : {6, 7, 8}) {
+            auto run = [&](bool reverse_prefix, bool reverse_tail, int edge) {
+                Report r;
+                for (int i = 1; i <= n; ++i) r.candidates.push_back({i, 50 + (i == 2 ? edge : 0)});
+                auto split = r.candidates.begin() + (n - 2);
+                if (reverse_prefix) std::reverse(r.candidates.begin(), split);
+                if (reverse_tail) std::reverse(split, r.candidates.end());
+                Jobs jobs{n};
+                ew4::search::Limits cfg{budget, 4, n, 0, 25, 0, false, true, false, false};
+                cfg.stable_roots = true;
+                ew4::search::run(jobs, cfg, n - 2, r);
+                return r;
+            };
+            for (int edge : {0, 1}) {
+                const auto a = run(false, false, edge);
+                const int winner = a.candidates.at(a.chosen_candidate_id).cost;
+                if (budget == n && winner != 1 + edge) return 11;
+                for (int change : {1, 2, 3}) {
+                    const auto b = run((change & 1) != 0, (change & 2) != 0, edge);
+                    if (b.nodes_evaluated > budget || b.nodes_evaluated != a.nodes_evaluated ||
+                        b.candidates.at(b.chosen_candidate_id).cost != winner) return 12;
+                    for (const auto& c : b.candidates) {
+                        const auto& ref = a.candidates.at(c.cost - 1);
+                        if (c.nodes_evaluated != ref.nodes_evaluated || c.root_visits != ref.root_visits ||
+                            c.total_score != ref.total_score) return 13;
+                    }
+                }
+            }
+        }
+    }
     // Eight ordinary jobs compete for five screens plus a close sixth.
     // Strong and borderline additions must earn their place. A screened-out
     // addition costs one node and cannot change any other evaluation.

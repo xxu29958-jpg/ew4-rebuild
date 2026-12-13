@@ -722,6 +722,7 @@ void search_theater_actions(const CombatSnapshot &board, const CombatDefinitions
     if (CandidateDecision::active(country)) {
         // Widened ordinary roots need the same initial work as the canonical
         // prefix. The optional operation cannot switch the scheduler itself.
+        limits.stable_roots = search;
         int ordinary_width = 0, extra = -1, extras = 0;
         for (std::size_t i = 0; i < trace.candidates.size(); ++i) {
             const auto& root = trace.candidates[i];

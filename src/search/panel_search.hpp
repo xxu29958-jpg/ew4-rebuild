@@ -22,6 +22,7 @@ struct Limits {
     bool staged;
     bool diverse;
     int probe_index = -1; // Optional extra root in the fixed-width comparison.
+    bool stable_roots = false; // Respect the prefix boundary, then order by the adapter's semantic key.
 };
 
 // The optional root competes under the same cut as everyone else. If it
@@ -362,10 +363,19 @@ void halving(Model& model, const Limits& config, const std::vector<int>& feasibl
             if (ba != bb) return ba > bb;
             return canon_keys[static_cast<std::size_t>(a)] < canon_keys[static_cast<std::size_t>(b)];
         });
-        // The original close third still requires two shared draws. An
-        // earned extra finalist shares the remaining draws, never extra nodes.
+        // Plan for two shared draws. If a draw is truncated, only the
+        // last complete common panel can decide the winner.
         const int remaining = budget - trace.nodes_evaluated;
-        const bool allow_third = remaining >= 3 * std::max(18, stage2_draws * 5 + 13);
+        // Test the ordinary close cutoff without the optional contender's
+        // deep work. Its screen stays charged. No credit goes into the
+        // search cursor. Every admitted finalist shares the actual draws.
+        const int target = 3 * (stage2_draws * 5 + 13);
+        bool allow_third = remaining >= target;
+        if (!allow_third && config.probe_index >= 0 && remaining / 9 >= 3 &&
+            std::find(s2_pool.begin(), s2_pool.end(), config.probe_index) != s2_pool.end()) {
+            const int extra = candidates[config.probe_index].nodes_evaluated - 1;
+            allow_third = target - extra <= remaining;
+        }
         const int k2 = panel_cut(s2_pool, s2_scores, 2, 20, allow_third,
                                  std::max(2, remaining / 9), config.probe_index);
         finalists.assign(s2_pool.begin(), s2_pool.begin() + k2);

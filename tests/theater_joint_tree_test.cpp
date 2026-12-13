@@ -1567,6 +1567,113 @@ void test_split_reserves_preserves_primary_target_with_nonempty_reserves(const C
            "Non-empty res0 must preserve primary suggested_mission/target_tile instead of falling back to best_defend_city");
 }
 
+void test_active_root_portfolio(const CombatDefinitions& defs) {
+    if (!CandidateDecision::built) return;
+    auto s = make_multi_theater_state(true);
+    place_city(s, 0, 34, 3);
+    place_city(s, 0, 44, 3);
+    place_unit(s, 0, 35, 1, 180, 1);
+    place_unit(s, 0, 43, 1, 175, 2);
+    place_city(s, 1, 37, 2);
+    place_city(s, 1, 47, 2);
+    auto& nation = s.position.countries.at(0);
+    nation.opening_doctrine = OpeningDoctrine::continental_push;
+    nation.strategic_bias_sector = 1;
+    const auto original = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
+    const CandidateDecision scope(0, true);
+    auto cfg = JointSearchConfig{};
+    cfg.max_candidates = 7;
+    const auto full = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, cfg);
+    cfg.max_candidates = 8;
+    const auto tr = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, cfg);
+    const auto split = std::ranges::find_if(tr.candidates, [](const auto& c) {
+        return c.feasible && c.directives.size() == 2 && c.directives[0].target == 37 &&
+               c.directives[1].target == 47 && c.directives[0].assigned_reserves.size() == 1 &&
+               c.directives[1].assigned_reserves.size() == 1;
+    });
+    expect(split != tr.candidates.end() && split->id < tr.ordinary_shortlist_count &&
+               split->directives[0].assigned_reserves != split->directives[1].assigned_reserves,
+           "An unused ordinary slot missed a reachable alternate objective with disjoint split roles");
+    expect(full.ordinary_shortlist_count == 7 && tr.ordinary_shortlist_count == 8 &&
+               original.ordinary_shortlist_count == 7 && tr.candidates.size() == full.candidates.size() + 1,
+           "Secondary objective must respect the cap and retain widening capacity");
+    for (const auto& c : full.candidates)
+        expect(std::ranges::count_if(tr.candidates, [&](const auto& r) {
+            return r.directives == c.directives && r.surge == c.surge && r.from_widening == c.from_widening;
+        }) == 1, "An existing commitment was replaced or duplicated");
+    auto repeated = *split;
+    repeated.directives[1].assigned_reserves = repeated.directives[0].assigned_reserves;
+    const auto rejected = evaluate_theater_joint_candidates(s.position, defs, s.battle, 0, {repeated}, 1);
+    expect(!rejected.chosen() && rejected.nodes_evaluated == 0 &&
+               rejected.candidates[0].infeasibility_reason == "duplicate_reserve_identity",
+           "Secondary variation reused an assigned actor");
+    auto cut = s;
+    for (const int neighbor : cut.position.grid.neighbors(47))
+        if (neighbor >= 0) cut.position.tiles[neighbor].active = false;
+    const auto isolated = evaluate_theater_joint_candidates(cut.position, defs, cut.battle, 0, {*split}, 1);
+    expect(!isolated.chosen() && isolated.nodes_evaluated == 0 &&
+               isolated.candidates.front().infeasibility_reason == "unreachable_reserve",
+           "An isolated second objective cannot receive the split commitment");
+    const auto blocked = evaluate_theater_joint_tree(cut.position, defs, cut.battle, 0);
+    expect(std::ranges::none_of(blocked.candidates, [](const auto& c) {
+        return c.feasible && c.directives.size() >= 2 && c.directives[1].target == 47 &&
+               !c.directives[1].assigned_reserves.empty();
+    }), "No generated split may bypass the same reachability check");
+}
+
+void test_active_rejected_slot(const CombatDefinitions& defs) {
+    if (!CandidateDecision::built) return;
+    const CandidateDecision scope(0, true);
+    auto s = make_multi_theater_state(true);
+    place_city(s, 0, 34, 3);
+    place_city(s, 0, 44, 3);
+    place_unit(s, 0, 35, 1, 180, 1);
+    place_unit(s, 0, 43, 1, 175, 2);
+    place_city(s, 1, 37, 2);
+    place_city(s, 1, 47, 2);
+    TheaterDirective prior;
+    prior.sector = 1;
+    prior.mission = FrontMission::defend;
+    prior.target = 34;
+    auto& nation = s.position.countries.at(0);
+    prior.budget_floor.money = nation.resources.money + 1;
+    nation.theater_directives[1] = prior;
+    JointSearchConfig cfg{};
+    cfg.max_candidates = 6;
+    const auto t = evaluate_theater_joint_tree(s.position, defs, s.battle, 0, cfg);
+    const auto stop = t.candidates.begin() + t.ordinary_shortlist_count;
+    const auto bad = std::find_if(t.candidates.begin(), stop, [](const auto& c) { return !c.feasible; });
+    expect(bad != stop && !bad->infeasibility_reason.empty() && bad->nodes_evaluated == 0,
+           "Missing unfunded prior diagnostic");
+    expect(std::count_if(t.candidates.begin(), stop, [](const auto& c) { return c.feasible; }) == 6,
+           "An unfunded prior consumed a live ordinary slot");
+}
+
+void test_shared_final_budget(const CombatDefinitions& defs) {
+    if (!CandidateDecision::built) return;
+    const CandidateDecision scope(0, true);
+    auto s = make_multi_theater_state(true);
+    place_city(s, 0, 34, 3);
+    place_city(s, 0, 44, 3);
+    place_unit(s, 0, 35, 1, 60, 1);
+    place_unit(s, 0, 43, 1, 60, 2);
+    place_city(s, 1, 37, 2);
+    place_city(s, 1, 47, 2);
+    s.strategy_random.seed(1);
+    initialize_theater_diplomacy(s.position, defs, s.battle, s.strategy_random);
+    place_unit(s, 0, 36, 0, 60, 1);
+    place_unit(s, 1, 37, 0, 15, 1);
+    place_unit(s, 1, 45, 0, 160, 2);
+    place_unit(s, 0, 39, 1, 60, 1);
+    auto& nation = s.position.countries.at(0);
+    nation.strategic_bias_sector = 1;
+    nation.opening_doctrine = static_cast<OpeningDoctrine>(1);
+    const auto t = evaluate_theater_joint_tree(s.position, defs, s.battle, 0);
+    expect(t.surge_admitted && t.nodes_evaluated <= 96 && t.adjudication_panel_horizon == 4 &&
+               t.adjudication_panel_draws >= 2 && t.adjudication_finalists >= 3,
+           "Cached continuations fit two complete draws for the close third contender");
+}
+
 void test_staged_budget_allocator_invariants(const CombatDefinitions& defs) {
     // Multi-theater fixture with multiple feasible COAs and asymmetric threat.
     auto s = make_multi_theater_state(true);
@@ -3416,6 +3523,36 @@ void test_staged_stage1_signature_diversity_trial(const CombatDefinitions& defs)
                rejected.chosen_candidate_id == clean.chosen_candidate_id &&
                std::equal(clean.candidates.begin(), clean.candidates.end(), rejected.candidates.begin()),
                "A rejected eighth row changed the search of seven legal roots");
+        if (CandidateDecision::built) {
+            auto duplicate = seven;
+            duplicate.push_back(seven[2]);
+            duplicate.back().label = "unrelated_diagnostic";
+            duplicate.back().id = 800;
+            const auto replay = evaluate_theater_joint_candidates(s.position, defs, s.battle, 0, duplicate, 8);
+            const auto& alias = replay.candidates.back();
+            expect(!alias.feasible && alias.infeasibility_reason == "duplicate_proposal" &&
+                       alias.nodes_evaluated == 0 && replay.adjudication_mode == clean.adjudication_mode &&
+                       replay.nodes_evaluated == clean.nodes_evaluated &&
+                       std::equal(clean.candidates.begin(), clean.candidates.end(), replay.candidates.begin()),
+                   "Renaming a proposal must not buy it another visit");
+            for (const auto prefix : {4U, 7U}) {
+                auto changed = seven;
+                std::reverse(changed.begin(), changed.begin() + prefix);
+                std::reverse(changed.begin() + prefix, changed.end());
+                const auto pair = evaluate_theater_joint_batch(s.position, defs, s.battle, 0, false,
+                    {{seven, prefix}, {changed, prefix}});
+                const auto& a = pair.supplied.at(0);
+                const auto& b = pair.supplied.at(1);
+                expect(a.chosen() && b.chosen() && a.chosen()->directives == b.chosen()->directives &&
+                           a.nodes_evaluated == b.nodes_evaluated, "Narrow panel followed input IDs");
+                for (const auto& x : a.candidates) {
+                    const auto y = std::ranges::find(b.candidates, x.directives, &JointCandidate::directives);
+                    expect(y != b.candidates.end() && x.total_score == y->total_score &&
+                               x.root_visits == y->root_visits && x.nodes_evaluated == y->nodes_evaluated,
+                           "Narrow root changed allocation across a permutation");
+                }
+            }
+        }
     }
     for (int mode : {1, 2}) {
         op.staged_screen_mode = mode;
@@ -4729,6 +4866,9 @@ int main() {
         test_honest_withdrawal_no_phantom_troops_and_real_rearward_depth(defs);
         test_scsa_zero_fog_leakage(defs);
         test_split_reserves_preserves_primary_target_with_nonempty_reserves(defs);
+        test_active_root_portfolio(defs);
+        test_active_rejected_slot(defs);
+        test_shared_final_budget(defs);
         test_staged_budget_allocator_invariants(defs);
         test_coord_handoff_contract(defs);
         test_coord_oep_relief_comparison(defs);

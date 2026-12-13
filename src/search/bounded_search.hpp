@@ -119,11 +119,26 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
     std::vector<int> legal;
     std::vector<typename Model::Screen> screens(candidates.size());
     for (std::size_t i = 0; i < candidates.size(); ++i) {
-        auto &c = candidates[i];
-        if (!model.legal(c)) continue;
-        if (trace.nodes_evaluated >= config.max_node_budget) break;
+        if (model.legal(candidates[i])) legal.push_back(static_cast<int>(i));
+    }
+    // Preserve the progressive widening boundary, including rejected rows
+    // inside the prefix. Only eligible roots participate in either block.
+    std::vector<typename Model::Key> keys;
+    if (config.stable_roots && legal.size() > 1) {
+        keys.resize(candidates.size());
+        for (int i : legal) keys[i] = model.key(candidates[i]);
+        const auto split = std::partition_point(legal.begin(), legal.end(), [&](int i) {
+            return static_cast<std::size_t>(i) < canonical_count;
+        });
+        const auto less = [&](int a, int b) { return keys[a] < keys[b]; };
+        std::sort(legal.begin(), split, less);
+        std::sort(split, legal.end(), less);
+    }
+    const auto available = std::min(2048, config.max_node_budget) - trace.nodes_evaluated;
+    if (static_cast<int>(legal.size()) > available) legal.resize(static_cast<std::size_t>(available));
+    for (int i : legal) {
+        auto& c = candidates[i];
         screens[i] = model.screen(c);
-        legal.push_back(static_cast<int>(i));
         ++c.nodes_evaluated;
         ++trace.nodes_evaluated;
     }
@@ -301,7 +316,11 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
         if (iterations) std::erase_if(legal, [&](int i) { return roots[i] < 0; });
     }
     trace.chosen_candidate_id = *std::max_element(legal.begin(), legal.end(), [&](int a, int b) {
-        return candidates[a].total_score < candidates[b].total_score;
+        const auto& x = candidates[a];
+        const auto& y = candidates[b];
+        if (x.total_score != y.total_score || keys.empty()) return x.total_score < y.total_score;
+        if (x.base_score != y.base_score) return x.base_score < y.base_score;
+        return keys[b] < keys[a];
     });
 }
 

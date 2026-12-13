@@ -272,7 +272,8 @@ JointDecisionTrace PreparedDecision::generate() {
                                  !defs.ai_ablation.legacy_eval(country) && !defs.ai_ablation.ply1_only(country);
     // Retain rejected rows and their IDs for diagnostics. Limit replacement work
     // even on maps where every alternative is rejected.
-    const bool reclaim = distinct_search && defs.ai_ablation.operator_trial.legal_slots(country);
+    const bool active = distinct_search && CandidateDecision::active(country);
+    const bool reclaim = active || (distinct_search && defs.ai_ablation.operator_trial.legal_slots(country));
     int legal_count = 0;
     const auto occupied = [&] { return reclaim ? legal_count : static_cast<int>(candidates.size()); };
     const auto ordinary_full = [&] {
@@ -297,6 +298,8 @@ JointDecisionTrace PreparedDecision::generate() {
         candidates.push_back(std::move(plan));
         return true;
     };
+    std::optional<std::size_t> split_root;
+    int blocked_target = -1;
     ReserveBackfill concentration;
     std::size_t original_primary_size = 0;
     // COA 0: Concentrate primary urgent theater (multiple reserves if available) while holding secondary.
@@ -372,7 +375,9 @@ JointDecisionTrace PreparedDecision::generate() {
             const auto [miss, tgt] = local_initiative_or_hold(ai_sectors[i], committed);
             c.directives.push_back(make_directive(ai_sectors[i], miss, tgt, 35, ResourceAmounts{}, {}));
         }
-        add_candidate(std::move(c));
+        const auto index = candidates.size();
+        const bool added = add_candidate(std::move(c));
+        if (active && added && candidates.size() > index) split_root = index;
     }
 
     // COA 2: Flank diversion / push attacking theater nearest strategic reward while holding primary defendable city.
@@ -571,7 +576,14 @@ JointDecisionTrace PreparedDecision::generate() {
             // probes replace an existing objective with an earlier empty one.
             auto actors = pick_reachable_reserves(board, reserve_pool, reach_cache, tile, selected->sector, 1, used,
                                                   &defs, country);
-            if (actors.empty()) continue;
+            if (actors.empty()) {
+                if (split_root && blocked_target < 0 && selected == variation.directives.begin() + 1 &&
+                    used.size() == reserve_pool.size() &&
+                    primary.summary.target_tile == sector.summary.target_tile &&
+                    candidates[*split_root].directives[1].target != tile)
+                    blocked_target = tile;
+                continue;
+            }
             // A new objective cannot inherit the template's progress clock.
             if ((CandidateDecision::active(country) || defs.ai_ablation.operator_trial.fresh_objective(country)) &&
                 (selected->mission != FrontMission::advance || selected->target != tile)) {
@@ -719,6 +731,26 @@ JointDecisionTrace PreparedDecision::generate() {
         add_candidate(std::move(c));
     }
 
+    // A concentration plan can already own every actor. In a spare slot
+    // only, try the same observed alternative from the existing split plan.
+    // Keep both allocations intact. No transfer from a different sector.
+    if (blocked_target >= 0 && split_root && !ordinary_full()) {
+        auto variation = candidates[*split_root];
+        auto& flank = variation.directives[1];
+        if (flank.mission == FrontMission::advance && !flank.assigned_reserves.empty() &&
+            std::ranges::all_of(flank.assigned_reserves, [&](auto id) {
+                const auto it = by_id.find(id);
+                return it != by_id.end() && !reserve_assignment_error(board, defs, country, it->second.tile, blocked_target) &&
+                       reach_cache.can_send_reserve(it->second.tile, blocked_target);
+            })) {
+            flank.target = blocked_target;
+            flank.committed_round = flank.reviewed_round = battle.round;
+            flank.reserve_departures.clear();
+            variation.label = "split_objective_" + std::to_string(blocked_target);
+            add_candidate(std::move(variation));
+        }
+    }
+
     // Freeze the ordinary shortlisted canonical candidates before considering experimental U proposals
     // so enabling U never removes or reorders any ordinary shortlisted candidate prior to evaluation.
     trace.ordinary_shortlist_count = static_cast<int>(candidates.size());
@@ -795,6 +827,7 @@ JointDecisionTrace PreparedDecision::generate() {
 
 JointDecisionTrace PreparedDecision::supplied(std::vector<JointCandidate> candidates, std::size_t canonical_count) {
     auto trace = report();
+    std::map<std::vector<CommitmentKey>, std::size_t> distinct;
     for (std::size_t idx = 0; idx < candidates.size(); ++idx) {
         auto& c = candidates[idx];
         c.id = static_cast<int>(idx);
@@ -831,6 +864,16 @@ JointDecisionTrace PreparedDecision::supplied(std::vector<JointCandidate> candid
         c.worst_belief_score = 0;
         c.binding_determinization.clear();
         validate_proposal(c);
+        // External duplicates keep their diagnostic rows but cannot buy
+        // extra screens or move the automatic allocator across its boundary.
+        if (c.feasible && CandidateDecision::active(country)) {
+            const auto [it, unique] = distinct.try_emplace(commitment_signature(c), idx);
+            if (!unique) {
+                if (c.from_widening) candidates[it->second].from_widening = true;
+                c.feasible = false;
+                c.infeasibility_reason = "duplicate_proposal";
+            }
+        }
         if (c.surge) {
             trace.surge_considered = true;
             if (c.feasible) trace.surge_admitted = true;
