@@ -504,7 +504,7 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
         }
         int rsc = (src_enemy_lanes - lanes) * 32 + (lanes == 0 ? 45 : 0) + std::min(min_foe_d, 5) * 10;
         if (preserving_force(ctx)) rsc += mission_progress(ctx, su, src_idx, cl.local_idx);
-        if (lt.owner_side == 1 || lt.owner_side == 3) {
+        if (ctx.passage.supplies_our_force(lt)) {
             rsc += static_cast<int>(lt.supply_value) * 2;
         }
         if (has_blocked_ally_behind && (src_choke >= 6 || src_enemy_lanes > 0)) {

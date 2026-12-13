@@ -278,9 +278,7 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
 
         // Wounded shelter & supply recovery.
         const bool wounded = static_cast<int>(f1.strength) * 100 <= static_cast<int>(f1.max_strength) * 40;
-        const bool supplied = ctx.passage.theater_diplomacy
-            ? (ctx.passage.rights[t1.host].transit & 1u) != 0
-            : t1.owner_side == 1 || t1.owner_side == 3;
+        const bool supplied = ctx.passage.supplies_our_force(t1);
         if (wounded && t1.fire == 0 && supplied) {
             const int rec = std::min(static_cast<int>(f1.max_strength - f1.strength), static_cast<int>(t1.supply_value));
             score += static_cast<double>(rec) * 1.4 * ctx.w_def;
@@ -296,7 +294,8 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
         // Directive advance progress.
         if (ctx.mission_weight > 0) {
             score += mission_progress(ctx, f0, f0.start_tile_idx, f1.tile_idx);
-            if (preserving_force(ctx) && vulnerable_corps(f0) && t1.owner_side != 2) {
+            const bool shelter = ctx.passage.theater_diplomacy ? supplied : t1.owner_side != 2;
+            if (preserving_force(ctx) && vulnerable_corps(f0) && shelter) {
                 score += std::min(15, static_cast<int>(t1.supply_value)) * ctx.w_def;
             }
         } else if (ctx.directive_target >= 0 && f1.tile_idx != f0.start_tile_idx) {

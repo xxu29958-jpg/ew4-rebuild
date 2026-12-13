@@ -414,7 +414,9 @@ bool build_cluster_context(const CombatSnapshot& position,
             CombatTileSnapshot observed{};
             observed.construction = cell.construction;
             if (candidate) observed.construction->durability = t.construction_durability;
-            t.supply_value = static_cast<std::int16_t>(std::clamp(construction_supply(observed, definitions), 0, 300));
+            // Facility condition is an observation. Passage depends on the simulated host.
+            observed.industry_disrupted = candidate && directly_vis && cell.industry_disrupted;
+            t.supply_value = static_cast<std::int16_t>(std::clamp(station_supply(position, observed, definitions), 0, 300));
         }
         t.choke_val = (ctx.dynamic_battlefield && cell.terrain_id != 1)
             ? static_cast<std::int16_t>(chokepoint_value(position, definitions, world_tile))

@@ -7,6 +7,10 @@ namespace ew4::rules {
 
 std::int32_t commander_strength_bonus(const CombatUnitSnapshot& unit);
 std::int32_t construction_supply(const CombatTileSnapshot& tile, const CombatDefinitions& definitions);
+// Facility contribution at a post, before the unit's own eligibility and missing strength.
+// A guest keeps its command affiliation when access lapses, but loses station supply.
+std::int32_t station_supply(const CombatSnapshot& position, const CombatTileSnapshot& tile,
+                            const CombatDefinitions& definitions);
 std::int32_t commander_nobility_recovery(std::int32_t rank);
 std::int32_t commander_movement_bonus(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions);
 std::int32_t refreshed_movement(const CombatUnitSnapshot& unit, const CombatDefinitions& definitions);

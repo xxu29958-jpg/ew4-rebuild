@@ -1,0 +1,11 @@
+game	site	host	guest	uid	access	hp	max_hp	isolated	morale	disrupted	raw_supply	stops	first	review	anchor	via	sector	target	mission	oep	oep_nonwait	observed_candidates	observed_nonwait	planner	status	kind	source	intermediate	submitted	command_target	plan_rng_same	still_here	remaining	recovery_request
+g0001-0-4238957571	5928	29	5	1112	1	60	60	0	0	0	10	14	5928	1	5928	joint_tree	6	4847	1	routine_bypass	0	0	0	engagement_fallback	6	65568	5928	5928	-1	-1	1	1	0	1
+g0001-0-4238957571	6576	29	5	1211	1	60	60	0	0	0	1	13	6576	1	6576	joint_tree	6	4847	1	routine_bypass	0	0	0	engagement_fallback	6	65568	6576	6576	-1	-1	1	1	0	1
+g0003-2-3317831022	4647	2	4	171	0	60	60	4	0	0	6	0	4647	1	4647	joint_tree	8	5512	0	no_non_wait	0	0	0	engagement_fallback	6	65568	4647	4647	-1	-1	1	1	0	1
+g0003-2-3317831022	5512	2	4	431	0	90	90	4	0	0	5	0	5512	1	5512	joint_tree	8	5512	0	no_non_wait	0	0	0	strategic_unit	6	65568	5512	5512	-1	-1	1	1	0	1
+g0003-2-3317831022	17220	12	27	238	1	75	75	0	0	0	10	13	17220	1	17220	joint_tree	17	16135	1	routine_bypass	0	0	0	strategic_unit	6	65568	17220	17220	-1	-1	1	1	0	1
+g0004-0-1950047363	5512	2	14	358	1	60	60	0	0	0	2	3	5512	1	5512	joint_tree	6	5935	1	routine_bypass	0	0	0	strategic_unit	6	65568	5512	5512	-1	-1	1	1	0	1
+g0004-0-1950047363	8532	13	29	948	1	125	125	0	0	0	6	4	8532	1	8532	national_front	12	5291	0	routine_bypass	0	0	0	engagement_fallback	6	65568	8532	8532	-1	-1	1	1	0	1
+g0017-1-1175120153	4846	10	5	214	1	90	90	0	0	0	6	1	4846	1	4846	joint_tree	6	4847	1	no_cluster_context	0	0	0	strategic_unit	6	65568	4846	4846	-1	-1	1	1	0	1
+g0022-0-2302638773	11132	16	7	435	0	75	75	4	0	0	10	0	11132	1	11132	joint_tree	12	11132	0	no_non_wait	0	0	0	engagement_fallback	6	65568	11132	11132	-1	-1	1	1	0	1
+g0022-0-2302638773	11349	16	7	264	0	90	90	4	0	0	10	0	11349	1	11349	joint_tree	5	11349	0	no_non_wait	0	0	0	strategic_unit	6	65568	11349	11349	-1	-1	1	1	0	1

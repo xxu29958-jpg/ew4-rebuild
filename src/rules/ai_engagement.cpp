@@ -274,8 +274,7 @@ std::optional<AiPlan> plan_ai_engagement(const CombatSnapshot& position, const C
     const auto recovery = [&](int tile) {
         if (!can_recover || position.tiles[tile].fire > 0) return 0;
         const auto& site = position.tiles[tile];
-        if (site.industry_disrupted) return 0;
-        const int station = construction_supply(site, definitions);
+        const int station = station_supply(position, site, definitions);
         if (position.city_industry && unit.turns_isolated > 0 && site.country == country && station > 0)
             return std::min(unit.maximum_strength - unit.strength, station) + 3 * unit.turns_isolated;
         return std::min(unit.maximum_strength - unit.strength, station);

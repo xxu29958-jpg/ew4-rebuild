@@ -2,6 +2,7 @@
 #include "runtime/battle_messages.hpp"
 #include "persistence/save_validation.hpp"
 #include "rules/ai_allegiance.hpp"
+#include "rules/ai_engagement.hpp"
 #include "rules/ai_execution.hpp"
 #include "rules/ai_front.hpp"
 #include "rules/ai_garrison.hpp"
@@ -16,6 +17,7 @@
 #include "rules/theater_belief.hpp"
 #include "rules/theater_diplomacy.hpp"
 #include "rules/theater_joint_tree.hpp"
+#include "rules/unit_turn.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -988,6 +990,57 @@ void test_delegated_coastal_march() {
            "A delegated march took a player formation");
 }
 
+void test_guest_station_recovery() {
+    const auto defs = make_defs();
+    auto s = make_diplomacy_state();
+    auto& b = s.position;
+    b.dynamic_battlefield = true;
+    b.countries.at(0).ai_controlled = true;
+    for (int i = 0; i < b.grid.tile_count(); ++i)
+        if (i != 28) change_territory_owner(b, i, 0);
+    add_city(s, 0, 26, 1);
+    add_city(s, 1, 28, 3);
+    const auto uid = add_unit(s, 0, 26, 0, 160, 0);
+    b.tiles[26].unit->strength = 40;
+    const auto key = make_diplomatic_key(0, 1);
+    b.diplomacy[key].status = DiplomaticStatus::military_access;
+    const CandidateDecision scope(0, true);
+    const auto move = [&](runtime::GameState& game, int from, int to) {
+        return execute_movement(game.position, defs, 0, from, to, game.battle,
+                                game.battle_random, game.platform_random).status == MovementStatus::applied;
+    };
+    expect(move(s, 26, 28) && b.tiles[28].guest_country == 0, "Could not post wounded guest");
+    begin_unit_turn(*b.tiles[28].unit, defs, b.countries.at(0), 2);
+
+    // With no enemy formations or directive, the only better shelter after losing access
+    // is the weaker home facility. Test the engagement fallback against actual end-of-turn HP.
+    const auto compare = [&](DiplomaticStatus status, bool disrupted, int expected) {
+        auto hold = s;
+        auto& p = hold.position;
+        p.diplomacy.at(key).status = status;
+        p.tiles[28].industry_disrupted = disrupted;
+        const auto request = first_ai_unit(p, 0);
+        expect(request && request->source == 28 && commands_unit(p, 0, 28) && !commands_unit(p, 1, 28),
+               "Diplomacy changed command authority");
+        const auto plan = plan_ai_engagement(p, defs, 0, s.bounds, *request);
+        auto leave = hold;
+        expect(move(leave, 28, 26), "Return to home station denied");
+        finish_tile_turn(leave.position, defs, 26, leave.battle_random, 0);
+        finish_tile_turn(p, defs, 28, hold.battle_random, 0);
+        const auto& post = p.tiles[28];
+        expect(post.unit && post.unit->identity == uid && post.country == 1 && post.guest_country == 0 &&
+               post.unit->strength == expected && leave.position.tiles[26].unit->strength == 50,
+               "Unexpected recovery or ownership change");
+        expect(plan && plan->kind == AiPlanKind::move_or_wait && plan->source == 28 &&
+               plan->intermediate == (expected > 50 ? 28 : 26), "Planner credited unusable station supply");
+    };
+    compare(DiplomaticStatus::allied, false, 60);
+    compare(DiplomaticStatus::military_access, false, 60);
+    compare(DiplomaticStatus::military_access, true, 40);
+    compare(DiplomaticStatus::neutral, false, 40);
+    compare(DiplomaticStatus::war, false, 40);
+}
+
 void test_host_recovery_after_guest_departure() {
     auto defs = make_defs();
     defs.construction_recruits[0] = {{{0, 0}}, {{0, 0}}, {{0, 0}}, {{0, 0}}};
@@ -1485,6 +1538,7 @@ int main() {
         run("test_endgame_alliance_incentives", test_endgame_alliance_incentives);
         if (CandidateDecision::built) run("guest_survival", test_guest_survives_loss_of_last_tile);
         run("test_stationing_and_unification", test_stationing_and_unification);
+        run("test_guest_station_recovery", test_guest_station_recovery);
         run("test_host_recovery_after_guest_departure", test_host_recovery_after_guest_departure);
         if (CandidateDecision::built) run("delegated_coastal_march", test_delegated_coastal_march);
         run("test_reserves_report_actual_departures", test_reserves_report_actual_departures);

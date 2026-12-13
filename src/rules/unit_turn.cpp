@@ -55,6 +55,14 @@ std::int32_t construction_supply(const CombatTileSnapshot& tile, const CombatDef
     return (raw * durability_supply_permille(*tile.construction)) / 1000;
 }
 
+std::int32_t station_supply(const CombatSnapshot& position, const CombatTileSnapshot& tile,
+                            const CombatDefinitions& definitions) {
+    if (tile.industry_disrupted) return 0;
+    if (tile.guest_country && (!tile.country || !countries_can_pass(position, *tile.guest_country, *tile.country)))
+        return 0;
+    return construction_supply(tile, definitions);
+}
+
 std::int32_t commander_strength_bonus(const CombatUnitSnapshot& unit) {
     if (!unit.commander) return 0;
     constexpr std::array<int,15> rank_strength{5,10,25,20,28,36,44,54,64,74,86,98,110,125,150};
@@ -147,7 +155,7 @@ void finish_tile_turn(CombatSnapshot& position, const CombatDefinitions& definit
     position.grid.require_tile(id);
     auto next = position.tiles.at(static_cast<std::size_t>(id));
     auto next_random = random;
-    const auto supply = next.industry_disrupted || (next.guest_country && !countries_can_pass(position, *next.guest_country, *next.country)) ? 0 : construction_supply(next,definitions);
+    const auto supply = station_supply(position, next, definitions);
     if (next.unit && (!turn_country || next.force_country() == turn_country)) {
         if (!next.country) throw std::invalid_argument("Unit turn tile lacks country");
         auto& unit = *next.unit;

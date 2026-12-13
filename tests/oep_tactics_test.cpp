@@ -935,6 +935,13 @@ void test_passage(const CombatDefinitions& defs) {
         }
     }
     b.diplomacy[{0, 2}].status = military_access;
+    city.industry_disrupted = true;
+    const auto blocked = cluster();
+    const auto unseen = cluster(true);
+    check(!blocked.initial_state.tiles[blocked.tile_map.find(22)].supply_value &&
+          unseen.initial_state.tiles[unseen.tile_map.find(22)].supply_value == 10,
+          "A disruption can block visible recovery without revealing it through fog");
+    city.industry_disrupted = false;
     city.construction->durability = 10;
     city.fire = 2;
     const auto hidden = cluster(true);
@@ -972,6 +979,50 @@ void test_passage(const CombatDefinitions& defs) {
     check(sim_execute_move(free, st, 1, 0, home) && sim_execute_move(free, st, 2, 0, dst) &&
           st.tiles[dst].owner_side == 2 && st.tiles[dst].host == st.tiles[dst].force,
           "A later move must use the new owner");
+}
+
+void test_guest_station_score(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    using enum DiplomaticStatus;
+    const CandidateDecision active(0, true);
+    auto tb = make_board(9, 5, true);
+    auto& b = tb.pos;
+    b.countries[2].relationship_group = 3;
+    b.diplomacy[{0, 1}].status = war;
+    b.diplomacy[{1, 2}].status = neutral;
+    b.tiles[23].unit = make_unit(b, defs, 0, 100);
+    change_territory_owner(b, 12, 2);
+    auto& post = b.tiles[12];
+    post.unit = make_unit(b, defs, 0, 100);
+    post.unit->strength = 25;
+    post.construction = ConstructionSnapshot{0, 1, -1, false, 0, 0, 100, 100};
+    set_guest_country(b, 12, 0);
+    FrontOrder order;
+    order.mission = FrontMission::regroup;
+    order.target = 11;
+    for (auto relation : {military_access, allied, neutral, truce, war}) {
+        b.diplomacy[{0, 2}].status = relation;
+        for (bool disrupted : {false, true}) {
+            post.industry_disrupted = disrupted;
+            const auto vis = compute_theater_visibility(b, defs, 0);
+            const auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, nullptr);
+            const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, &order, vis, scan);
+            ClusterContext ctx{};
+            check(build_cluster_context(b, defs, 0, tb.bounds, &order, vis, scan, tiers, 12, false, {}, ctx),
+                  "Expected guest in tactical context");
+            auto& st = ctx.initial_state;
+            check(st.friendly_count == 1 && vulnerable_corps(st.friendlies[0]) && preserving_force(ctx) &&
+                  ctx.actions[0][0].kind == OepActionKind::wait, "Expected wounded guest with a hold option");
+            // Measure just the marginal value of station supply. No chosen move or score is prescribed.
+            LocalClusterState out{};
+            OepGenome hold{};
+            const int value = simulate_ply1_genome(ctx, hold, out).score;
+            st.tiles[ctx.tile_map.find(12)].supply_value = 0;
+            const int empty = simulate_ply1_genome(ctx, hold, out).score;
+            const bool supplied = !disrupted && countries_can_pass(b, 0, 2);
+            check(supplied ? value > empty : value == empty, "Regroup scored unavailable guest supply");
+        }
+    }
 }
 
 void test_omitted_visible_foe(const CombatDefinitions& defs) {
@@ -2419,6 +2470,7 @@ int main() {
     run("test_oep_evaluation_identity", [&] { test_oep_evaluation_identity(); });
     run("test_counterattack_skill_direction", [&] { test_counterattack_skill_direction(defs); });
     if (CandidateDecision::built) run("test_passage", [&] { test_passage(defs); });
+    if (CandidateDecision::built) run("test_guest_station_score", [&] { test_guest_station_score(defs); });
     if (CandidateDecision::built) run("test_blitz_entry", [&] { test_blitz_entry(defs); });
     if (CandidateDecision::built) run("test_completed_horizon_retention", [&] { test_completed_horizon_retention(defs); });
     if (CandidateDecision::built) run("test_projected_support", [&] { test_projected_support(defs); });

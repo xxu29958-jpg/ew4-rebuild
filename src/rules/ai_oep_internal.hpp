@@ -315,6 +315,11 @@ struct LocalPassage {
         const auto& r = rights[tile.host];
         return !theater_diplomacy || !tile.host || ((r.transit | r.hostile) & bit);
     }
+    bool supplies_our_force(const SimTile& tile) const noexcept {
+        // A simulated capture updates the host. Entry against an enemy alone grants no supply.
+        return theater_diplomacy ? (rights[tile.host].transit & 1u) != 0
+                                 : tile.owner_side == 1 || tile.owner_side == 3;
+    }
 };
 
 // Equipment follows the unit through the simulation. Recipient bit zero is
