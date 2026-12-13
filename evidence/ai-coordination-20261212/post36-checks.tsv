@@ -1,0 +1,8 @@
+reference	peer	save_version	round	peer_generation	game_equal_before	notice_ack_in_memory	seat	game_equal_after	position	turn	battle_rng	platform_rng	strategy_rng
+win2/slot-a.ew4save	win2/slot-b.ew4save	29	2	4	1	0	2	1	1	1	1	1	1
+win2/slot-a.ew4save	arm/r2wait.ew4save	29	2	5	0	1	2	1	1	1	1	1	1
+win2/slot-a.ew4save	arm/coldBefore.ew4save	29	2	6	0	1	2	1	1	1	1	1	1
+win2/slot-a.ew4save	arm/r2ready.ew4save	29	2	7	1	0	2	1	1	1	1	1	1
+win3/slot-a.ew4save	win3/slot-b.ew4save	29	3	8	1	0	2	1	1	1	1	1	1
+win3/slot-a.ew4save	arm/r3wait.ew4save	29	3	12	0	1	2	1	1	1	1	1	1
+win3/slot-a.ew4save	arm/r3ready.ew4save	29	3	13	1	0	2	1	1	1	1	1	1
