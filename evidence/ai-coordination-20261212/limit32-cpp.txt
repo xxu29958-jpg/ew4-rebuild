@@ -1,0 +1,9 @@
+g0001-0-4238957571 owners=25 alive=25 player_alive=1 roundtrip=ok
+g0003-2-3317831022 owners=29 alive=29 player_alive=1 roundtrip=ok
+g0004-0-1950047363 owners=27 alive=27 player_alive=1 roundtrip=ok
+g0007-0-180708776 owners=22 alive=22 player_alive=1 roundtrip=ok
+g0010-0-95846991 owners=25 alive=25 player_alive=1 roundtrip=ok
+g0013-0-3041379039 owners=23 alive=23 player_alive=1 roundtrip=ok
+g0017-1-1175120153 owners=28 alive=28 player_alive=1 roundtrip=ok
+g0019-0-2417490687 owners=27 alive=27 player_alive=1 roundtrip=ok
+g0022-0-2302638773 owners=27 alive=27 player_alive=1 roundtrip=ok
