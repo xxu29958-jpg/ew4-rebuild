@@ -321,14 +321,16 @@ std::optional<AiPlan> plan_oep_tactical_action(
             rnd.signature = compute_genome_signature(rnd, n_units);
             pop[static_cast<std::size_t>(i)] = rnd;
         }
-        if (i == 8 && make_surge_seed(ctx, pop[8])) {
-            if (diagnostics) ++diagnostics->surge_seeds;
-            note_operator(country, "u_seed");
-        }
-        eval_ply1(pop[static_cast<std::size_t>(i)]);
-        if (i == 8 && ctx.surge.entry_action >= 0 && definitions.ai_ablation.operator_trial.select_fixture_seed(country))
-            selected_fixture_seed = pop[8];
     }
+    const int seed_slot = ctx.surge.entry_action < 0 ? -1 :
+        place_surge_seed(ctx, std::span(pop).first(static_cast<std::size_t>(pop_size)));
+    if (seed_slot >= 0) {
+        if (diagnostics) ++diagnostics->surge_seeds;
+        note_operator(country, "u_seed");
+    }
+    for (int i = 1; i < pop_size; ++i) eval_ply1(pop[static_cast<std::size_t>(i)]);
+    if (seed_slot >= 0 && definitions.ai_ablation.operator_trial.select_fixture_seed(country))
+        selected_fixture_seed = pop[static_cast<std::size_t>(seed_slot)];
 
     const auto better = [](const OepGenome& a, const OepGenome& b) {
         if (a.rank_key != b.rank_key) return a.rank_key > b.rank_key;

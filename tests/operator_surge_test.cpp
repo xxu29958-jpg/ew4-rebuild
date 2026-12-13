@@ -353,6 +353,30 @@ void surge_selection_receipt() {
         OepGenome g{};
         expect(make_surge_seed(ctx, g) && (s.prep >= 0) == prep && (s.blitz > 0) == cavalry &&
                retains_surge_sequence(ctx, g), "bound plan should be observed");
+        // An ordinary shot exists only in the first diversity slot. Slot 9
+        // duplicates a protected hold. Preserve both the shot and the hold.
+        auto shot = g;
+        shot.action_idx[s.reserve] = 0;
+        auto hold = shot;
+        hold.action_idx.fill(0);
+        hold.blitz_idx.fill(0);
+        std::array<OepGenome, 10> pool;
+        pool.fill(hold);
+        pool[8] = shot;
+        const auto key = [&](const auto& row) { return evaluation_key(ctx, row, false); };
+        expect(place_surge_seed(ctx, std::span(pool).first(8)) < 0 &&
+                   std::all_of(pool.begin(), pool.begin() + 8, [&](const auto& r) { return key(r) == key(hold); }),
+               "small populations must not sacrifice protected seeds");
+        expect(place_surge_seed(ctx, pool) == 9 && key(pool[8]) == key(shot) && key(pool[9]) == key(g),
+               "duplicate hold displaced a unique ordinary shot");
+        expect(place_surge_seed(ctx, pool) == 9 && key(pool[8]) == key(shot),
+               "an existing surge seed must not displace another plan");
+        expect(place_surge_seed(ctx, std::span(pool).first(9)) == 8 && key(pool[8]) == key(g),
+               "one available diversity slot should still admit a distinct seed");
+        expect(key(pool[0]) == key(hold) && key(pool[6]) == key(hold) && key(pool[7]) == key(hold),
+               "greedy, hold and siege hold have fixed slots");
+        expect(std::any_of(pool.begin() + 1, pool.begin() + 6, [&](const auto& r) { return key(r) == key(shot); }),
+               "a duplicate opening profile displaced a distinct ordinary plan");
         auto changed = g;
         std::swap(changed.order[prep ? 1 : 0], changed.order[prep ? 2 : 1]);
         expect(!retains_surge_sequence(ctx, changed), "reserve ordered before opening");

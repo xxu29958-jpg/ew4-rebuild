@@ -585,6 +585,7 @@ int unit_kill_value(const SimUnit& u) noexcept;
 void prepare_surge_seed(ClusterContext&, const CombatSnapshot&, const CombatDefinitions&, int round,
                         const FrontOrder*, std::span<const std::uint8_t>, const OepClusterConfig&);
 bool make_surge_seed(const ClusterContext&, OepGenome&) noexcept;
+int place_surge_seed(const ClusterContext&, std::span<OepGenome>) noexcept;
 bool retains_surge_sequence(const ClusterContext&, const OepGenome&) noexcept;
 bool surge_path_open(const ClusterContext&, const LocalClusterState&) noexcept;
 void build_root_potential(ClusterContext&, const CombatSnapshot&, const CombatDefinitions&, int round,
