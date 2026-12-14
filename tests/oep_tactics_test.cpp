@@ -557,6 +557,97 @@ void test_single_unit_budget(const CombatDefinitions& defs) {
     }
 }
 
+void test_oep_distinct_replies(const CombatDefinitions& defs) {
+    // Four visible actors. Two idle permutations tie up the mid-round
+    // comparison. There is a better sampled response outside the last pool.
+    auto tb = make_board(9, 5, true);
+    auto& b = tb.pos;
+    b.tiles[22].unit = make_unit(b, defs, 0, 64);
+    b.tiles[14].unit = make_unit(b, defs, 2, 88);
+    b.tiles[21].unit = make_unit(b, defs, 0, 60);
+    b.tiles[12].unit = make_unit(b, defs, 0, 80);
+    FrontOrder order;
+    order.target = 22;
+    order.sector = 0;
+    const auto visible = compute_theater_visibility(b, defs, 0);
+    const AiUnitRequest lead{21, {AiCategory::attack, AiCategory::tactical_move, AiCategory::wait}};
+    const auto before = b;
+    const CandidateDecision enabled(0, true);
+    const auto run = [&](int seat, int mode, OepClusterConfig limits = {}) {
+        auto cfg = defs;
+        cfg.ai_ablation.operator_trial.seat = seat;
+        if (mode >= 0) cfg.ai_ablation.operator_trial.oep_reuse_mode = mode;
+        OepClusterDiagnostics d{};
+        const auto plan = plan_oep_tactical_action(b, cfg, tb.battle, 0, tb.bounds, lead, &order,
+                                                   visible, nullptr, &d, limits);
+        check(plan && d.ran_oep && d.cluster_friendly_count == 2 && d.cluster_enemy_count == 2,
+              "Distinct replies need the original two-on-two decision");
+        return std::pair{*plan, d};
+    };
+    const auto original = run(0, 0);
+    const auto automatic = run(-1, -1);
+    check(automatic == run(1, 0) && automatic == run(0, -1) && automatic == run(-1, -1),
+          "A different seat or an unrelated trial changed reply accounting");
+    const auto& prior = original.second;
+    const auto& after = automatic.second;
+    check(prior.reused_horizons == 0 && prior.reused_ply1 == 0 && prior.seed_hash == after.seed_hash,
+          "Explicit zero must keep the original sample and disable score reuse");
+    if (CandidateDecision::built) {
+        const auto cached = run(0, 1);
+        const auto finalists = run(0, 3);
+        check(cached.first == original.first && cached.second.selected_rank == prior.selected_rank,
+              "Caching a reply alone must preserve the decision");
+        check(after.reused_ply1 > 0 && after.reused_horizons > 0 &&
+              after.selected_rank > finalists.second.selected_rank && after.selected_rank > prior.selected_rank,
+              "A distinct middle-round alternative lost its saved comparison");
+        check(after.ply1_replays <= prior.ply1_replays &&
+              after.total_ply1_evals + after.ply1_replays < prior.total_ply1_evals + prior.ply1_replays,
+              "Refilling a duplicate spent another comparison");
+        OepClusterConfig limits{};
+        limits.population_size = 24;
+        limits.ply2_mid_elite_count = 100;
+        const auto wide = run(-1, -1, limits).second;
+        check(wide.ply1_replays <= 32 && wide.ply1_replays <= run(0, 0, limits).second.ply1_replays,
+              "A large middle round outgrew its original horizon budget");
+    } else {
+        check(original == automatic, "The ordinary build enabled tactical reuse");
+    }
+    check(before == b, "Scoring a deferred alternative mutated the live position");
+    apply_plan(tb, defs, 0, automatic.first);
+}
+
+void test_oep_shared_refill_budget(const CombatDefinitions& defs) {
+    // Two equivalent middle-round actions survive as different finalists.
+    // Replacing the repeated finalist already used the saved comparison.
+    auto tb = make_board(9, 5, true);
+    auto& b = tb.pos;
+    b.tiles[22].unit = make_unit(b, defs, 0, 57);
+    b.tiles[14].unit = make_unit(b, defs, 2, 88);
+    b.tiles[21].unit = make_unit(b, defs, 0, 60);
+    b.tiles[12].unit = make_unit(b, defs, 0, 80);
+    b.tiles[20].unit = make_unit(b, defs, 3, 60);
+    b.tiles[30].unit = make_unit(b, defs, 2, 65);
+    FrontOrder order;
+    order.target = 22;
+    order.sector = 0;
+    const auto visible = compute_theater_visibility(b, defs, 0);
+    const AiUnitRequest lead{21, {AiCategory::attack, AiCategory::tactical_move, AiCategory::wait}};
+    const CandidateDecision enabled(0, true);
+    auto legacy = defs;
+    legacy.ai_ablation.operator_trial.seat = 0;
+    legacy.ai_ablation.operator_trial.oep_reuse_mode = 0;
+    OepClusterDiagnostics prior{}, now{};
+    const auto a = plan_oep_tactical_action(b, legacy, tb.battle, 0, tb.bounds, lead, &order,
+                                            visible, nullptr, &prior);
+    const auto c = plan_oep_tactical_action(b, defs, tb.battle, 0, tb.bounds, lead, &order,
+                                            visible, nullptr, &now);
+    check(a && a == c && now.ran_oep && now.cluster_friendly_count == 4 &&
+          now.selected_rank == prior.selected_rank && now.reused_horizons > 0,
+          "The overlapping refill fixture must keep its original winner");
+    check(prior.ply1_replays == 4 && now.ply1_replays == prior.ply1_replays,
+          "A middle and a final replacement spent the same saved comparison twice");
+}
+
 void test_oep_evaluation_identity() {
     using namespace ew4::rules::oep_detail;
     ClusterContext ctx{};
@@ -2463,6 +2554,9 @@ int main() {
             ++failed;
         }
     };
+    run("test_oep_distinct_replies", [&] { test_oep_distinct_replies(defs); });
+    if (CandidateDecision::built)
+        run("test_oep_shared_refill_budget", [&] { test_oep_shared_refill_budget(defs); });
     run("test_static_blocker_detour", [&] { test_static_blocker_detour(defs); });
     if (CandidateDecision::built) run("test_shared_retreat_landing", [&] { test_shared_retreat_landing(defs); });
     if (CandidateDecision::built) run("test_rollout_movement_order", [&] { test_rollout_movement_order(defs); });

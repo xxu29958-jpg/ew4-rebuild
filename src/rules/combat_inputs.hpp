@@ -129,8 +129,12 @@ struct OperatorTrial {
     bool filter_full_recipient = false;
     bool retain_static_foes = false;
     bool static_foes(int country) const noexcept { return country == seat && retain_static_foes; }
-    int oep_reuse_mode = 0;
-    int oep_reuse(int country) const noexcept { return country == seat ? oep_reuse_mode : 0; }
+    // An explicit zero reproduces the old search on this seat. An unrelated
+    // trial must leave the enhanced decision's ordinary comparison policy alone.
+    std::optional<int> oep_reuse_mode{};
+    std::optional<int> oep_reuse(int country) const noexcept {
+        return country == seat ? oep_reuse_mode : std::nullopt;
+    }
     bool coord_handoff_stale_objective_ownership_guard = false;
     bool coord_stale_objective_ownership_guard(int country) const noexcept {
         return CandidateDecision::active(country) ||

@@ -206,11 +206,12 @@ std::optional<AiPlan> plan_oep_tactical_action(
     LocalClusterState scratch_s1{};
     std::optional<OepGenome> selected_fixture_seed;
 
-    const int reuse = definitions.ai_ablation.operator_trial.oep_reuse(country);
-    const bool propagate = reuse == 2 || reuse == 4;
-    const bool diverse_final = reuse == 3 || reuse == 4;
+    const auto trial = definitions.ai_ablation.operator_trial.oep_reuse(country);
+    const bool reclaim = ctx.theater_rollout && !trial.has_value();
+    const bool propagate = trial == 2 || trial == 4;
+    const bool diverse_final = reclaim || trial == 3 || trial == 4;
     std::optional<OepEvaluationCache> scores;
-    if (reuse) scores.emplace();
+    if (reclaim || trial.value_or(0) > 0) scores.emplace();
     const auto reuse_deep = [&](OepGenome& g) {
         // In propagation modes, share feedback only between exact genotypes.
         if (!scores || !scores->restore(evaluation_key(ctx, g, !propagate), g)) return false;
@@ -348,6 +349,12 @@ std::optional<AiPlan> plan_oep_tactical_action(
         evaluate_flexible_horizon(ctx, g, scratch_s1, true, diagnostics);
         if (scores) scores->remember(evaluation_key(ctx, g, !propagate), g);
     };
+    // Keep the original breeding pool and its mid-generation feedback.
+    // Deferred alternatives compete only after all finalists have been scored.
+    std::optional<decltype(pop)> deferred;
+    int original_calls = 1; // greedy baseline
+    int saved_mid = 0;
+    const auto needs_reply = [](const OepGenome& g) { return !g.has_ply2 && !g.has_ply3; };
     auto eval_unique_elites_flex = [&](int k_limit) {
         if (flex_disabled || k_limit <= 0) return;
         std::array<std::uint64_t, 24> evaluated_sigs{};
@@ -360,8 +367,13 @@ std::optional<AiPlan> plan_oep_tactical_action(
             }
             if (dup) continue;
             evaluated_sigs[static_cast<std::size_t>(eval_cnt++)] = g.signature;
+            if (needs_reply(g)) ++original_calls;
             deepen(g);
             if (better(g, earlier)) earlier = g;
+        }
+        if (reclaim) {
+            saved_mid = original_calls - scores->count;
+            if (saved_mid > 0) deferred = pop;
         }
         if (propagate) {
             for (int i = 0; i < pop_size; ++i) {
@@ -543,6 +555,9 @@ std::optional<AiPlan> plan_oep_tactical_action(
             }
         }
 
+        if (deferred)
+            original_calls += static_cast<int>(std::count_if(finalists.begin(), finalists.begin() + fin_count,
+                                                             needs_reply));
         if (diverse_final) {
             // Preserve all original admissions (including relief and small-group
             // safeguards) before filling redundant ordinary slots. Equal actions
@@ -556,6 +571,17 @@ std::optional<AiPlan> plan_oep_tactical_action(
                 eval_ply1(fg);
             }
             deepen(fg);
+        }
+        if (deferred) {
+            // A duplicate carried out of the middle round may also occupy
+            // two final slots. Never spend the same saved reply twice.
+            const int limit = std::min(original_calls, scores->count + saved_mid);
+            for (int i = 0; i < pop_size && scores->count < limit; ++i) {
+                auto& extra = (*deferred)[i];
+                const int used = scores->count;
+                deepen(extra);
+                if (scores->count > used && extra.rank_key > earlier.rank_key) earlier = extra;
+            }
         }
         // Only the winner is consumed. Avoid sorting the rest of the fixed buffer.
         if (fin_count > 0)
