@@ -1,6 +1,6 @@
 # 1805 AI 分阶段验证 · 2026-12-12
 
-当前试玩见[c8312c2 战区付款与运输落点](transport48.md)和[离线复核](verify-transport48.py)。
+当前试玩见[854f034 盟军调动与敌情抽样](draw50.md)和[离线核查](verify-draw50.py)。上一版见[c8312c2 战区付款与运输落点](transport48.md)和[对应复核](verify-transport48.py)。
 
 [bea5a25 骑兵连击与普通候选](choice47.md)和[该版复核](verify-choice47.py)仍保留。[dd3380a 等待顺序与普通战术方案](diversity45.md)、[3e45c89 指令与合法落点](directive44.md)、[61bdc77 通行与预备队接续](return43.md)及[00536af 国家层 96 节点预算](budget96.md)保留各自对照。[上一版离线复核](verify-diversity45.py)仍可独立运行。
 

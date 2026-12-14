@@ -1,0 +1,7 @@
+key	arm	seat	card	src	dst	sector	country	site	owner	id	hp	threat_src	threat_dst	nearest_enemy	range	before_move	price	industry	food	legal	applied	recruit	after_id	after_hp	after_movement	after_attack_blocked	cash_delta	industry_delta	food_delta	claimed	exposed	lost
+g0026-1-4041177036_15	before	15	0	1398	1398	0	15	0	15	0	-1	0	0	2698	7	-1	60	0	0	1	1	1	182	60	0	1	-60	0	0	0	0	0
+g0026-1-4041177036_15	after	15	0	3126	3126	0	15	0	15	0	-1	0	0	2698	5	-1	60	0	0	1	1	1	182	60	0	1	-60	0	0	0	0	0
+g0031-0-3655237059_22	before	22	0	20909	20909	16	22	0	22	0	-1	105	105	20043	4	-1	60	0	0	1	1	1	191	60	0	1	-60	0	0	0	0	0
+g0031-0-3655237059_22	after	22	0	22855	22855	16	22	0	22	0	-1	136	136	23071	1	-1	60	0	0	1	1	1	191	60	0	1	-60	0	0	0	0	0
+r66_0	before	0	17	28223	28223	11	0	0	0	0	-1	0	0	26934	10	-1	100	15	0	1	1	1	1675	75	0	1	-100	-15	0	0	50	0
+r66_0	after	0	-1	27149	26935	11	-1	-1	0	1519	43	60	0	26934	1	6	0	0	0	1	1	0	1519	43	0	0	0	0	0	2	17	13

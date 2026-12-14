@@ -1,0 +1,98 @@
+{
+  "head": "854f03412ecc6457f860e7c0655ca8e475409528",
+  "config": {
+    "enhanced_GU": "11",
+    "comparison_nodes": 96,
+    "save_version": 29
+  },
+  "android": {
+    "package": "org.ew4.rebuild.art.candidate1805",
+    "abi_tested": "arm64-v8a on x86_64 emulator API 36",
+    "signed_apk_on_device": "bb5d476de16c713ca75d4db9b1d42e07982b7dcaec3a90ec91a531273d4f6f21",
+    "loaded_arm64": "ca2f87a54e7db5a11045154d53bffd468aa552d39c77827ee2fd35e920803cc9",
+    "libraries": {
+      "lib/x86_64/libew4_android.so": "70a0faeee4ed68f931418a61e491bc4afb5a8f945d42fe3fe04fc9d98e4aacdb",
+      "lib/arm64-v8a/libew4_android.so": "ca2f87a54e7db5a11045154d53bffd468aa552d39c77827ee2fd35e920803cc9"
+    },
+    "unchanged_payloads": 2008
+  },
+  "windows": {
+    "target": "MSVC x64 Release",
+    "executable": "715fc665520ddbb85a7131a28e7b2d7b6cedab7ac2b6744d210561b3d9859241"
+  },
+  "paired_modes": {
+    "normal": 44,
+    "fast": 48
+  },
+  "sha256": {
+    "1805-Windows/TheaterDesk.exe": "715fc665520ddbb85a7131a28e7b2d7b6cedab7ac2b6744d210561b3d9859241",
+    "1805-Windows/challenge.ew4save": "990a2b4295c2a9cedd39563068d44c2e6cd3abe053e5b386b252516dc7600a27",
+    "1805-Windows/assets/content-id.txt": "35aba83f934b23de15c1318948634d3c79499bf9b775bdb443f013cc8fdaa8c2",
+    "1805-Windows/assets/combat-catalog.txt": "7924f0c89492d9445d62d08bf680c44c06ce55a2f7c69e21ccfe58f6a45f0664",
+    "1805-Windows.zip": "d3c00f5d455159f4dca3bd839be1a0e290c4d417e35b0b9c8ce9396bd17cce8e",
+    "1805-Android.apk": "bb5d476de16c713ca75d4db9b1d42e07982b7dcaec3a90ec91a531273d4f6f21"
+  },
+  "android_processes": [
+    2782,
+    4695
+  ],
+  "windows_processes": [
+    31460,
+    9772
+  ],
+  "explicit_manifest_launcher_display_ms": 9289,
+  "resume_cold_ms": 4378,
+  "android_translated_process_p95_ms": [
+    97,
+    81
+  ],
+  "android_process_pss_kib": [
+    339617,
+    375730
+  ],
+  "physical_phone_verified": false,
+  "old_release": "c8312c2",
+  "requires_owner_acceptance": true,
+  "long_run_includes_this_revision": false,
+  "previous_engine": "c8312c2e01f2aea15dad55f9d373179ccedc6740",
+  "windows_return_s": [
+    3.796,
+    3.609
+  ],
+  "android_fast_waited_for_controls": true,
+  "android_start_to_challenge_ready_ms": [
+    21554,
+    10600
+  ],
+  "android_end_turn_to_player_log_ms": [
+    73435,
+    17335
+  ],
+  "android_frames_sampled": [
+    1870,
+    1153
+  ],
+  "android_janky_frames": [
+    1586,
+    926
+  ],
+  "android_process_p99_ms": [
+    300,
+    150
+  ],
+  "old_release_state_equal": [
+    false,
+    false
+  ],
+  "android_frame_medians_ms": [
+    48,
+    38
+  ],
+  "resume_needed_map_pan": true,
+  "challenge_sha256": "990a2b4295c2a9cedd39563068d44c2e6cd3abe053e5b386b252516dc7600a27",
+  "load_events": {
+    "u_considered": 64,
+    "g_field": 28
+  },
+  "signed_package_verified": true
+}
