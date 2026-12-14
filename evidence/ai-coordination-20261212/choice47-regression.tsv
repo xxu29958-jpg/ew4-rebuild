@@ -1,0 +1,4 @@
+stage	arm	result	original_line
+initial	dd3380a	fail	A move was deepened twice solely because of an unused cavalry follow-up
+move_only	intermediate	fail	[FAIL] test_oep_evaluation_identity: A blitz cannot hit the defender whose defeat enabled it
+final	bea5a25	pass	All OEP tactical tests passed.

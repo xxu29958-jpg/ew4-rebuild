@@ -1,6 +1,6 @@
 # 1805 AI 分阶段验证 · 2026-12-12
 
-当前试玩见[dd3380a 普通战术方案的比较机会](diversity45.md)。[3e45c89 指令与合法落点](directive44.md)、[61bdc77 通行与预备队接续](return43.md)及[00536af 国家层 96 节点预算](budget96.md)保留各自对照。新回执列出固定局面与双方后续行动，含[离线复核入口](verify-diversity45.py)。
+当前试玩见[bea5a25 骑兵连击与普通候选](choice47.md)和[离线复核](verify-choice47.py)。[dd3380a 等待顺序与普通战术方案](diversity45.md)、[3e45c89 指令与合法落点](directive44.md)、[61bdc77 通行与预备队接续](return43.md)及[00536af 国家层 96 节点预算](budget96.md)保留各自对照。[上一版离线复核](verify-diversity45.py)仍可独立运行。
 
 [f07076c 双端启用与快进](final29.md)是唯一已启动的长测版本。[终报](soak42.md)记录运行 84,094.356 秒后触发磁盘保护，连续 24 小时未通过。该结果不能转用于后续构建。
 

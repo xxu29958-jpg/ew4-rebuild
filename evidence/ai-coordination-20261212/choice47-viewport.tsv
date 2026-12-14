@@ -1,0 +1,8 @@
+name	previous_generation	generation	previous_x	previous_y	previous_scale	x	y	scale	raw	viewport	state	battle_rng	platform_rng	strategy_rng	reencoded
+r1relocated	3	3	6464	1620	1	6464	1620	1	1	1	1	1	1	1	1
+r2wait	5	5	6224	1715	1	6224	1715	1	1	1	1	1	1	1	1
+coldBefore	7	6	6464	1620	1	6224	1715	1	0	0	1	1	1	1	1
+r2ready	8	7	6464	1620	1	6224	1715	1	0	0	1	1	1	1	1
+r2attack	9	8	6464	1620	1	6487.7	1616.3	1	0	0	1	1	1	1	1
+r3wait	13	12	6464	1620	1	6487.7	1616.3	1	0	0	1	1	1	1	1
+r3ready	14	13	6464	1620	1	6487.7	1616.3	1	0	0	1	1	1	1	1
