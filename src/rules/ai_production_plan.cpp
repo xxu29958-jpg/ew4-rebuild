@@ -262,7 +262,7 @@ struct ProductionPlanner {
         }
         return candidates.empty() ? -1 : candidates.at(random.draw(static_cast<int>(candidates.size())));
     }
-    std::optional<int> recruit_card(int target, bool navy) {
+    std::optional<int> recruit_card(int target, bool navy, std::optional<int> food_limit) {
         const auto& tile = position.tiles.at(target);
         const bool scoped = position.city_industry || position.player_sector >= 0;
         auto recruits = definitions.construction_recruits.at(tile.construction->type).at(tile.construction->level - 1);
@@ -280,6 +280,12 @@ struct ProductionPlanner {
                                                   && sector_funds(position, country_id, site_sector(position, target)).industry >= card_cost(definitions, *card, &tile).industry)))
                                        : can_afford_card(position.countries.at(*tile.country), definitions, *card);
                 if (!ok) continue;
+                if (food_limit) {
+                    // Exclude the grade before the lottery. It must not demote a cheaper recruit.
+                    const auto& spec = definitions.cards.at(*card);
+                    const auto* profile = find_army(definitions, country().army_country_name, spec.army_type, spec.grade);
+                    if (!profile || definitions.armies.at(profile->definition_index).consumption > *food_limit) continue;
+                }
                 ++affordable;
                 if (navy || affordable == 1 || random.draw(100) > (affordable == 2 ? 20 : 50)) candidates.push_back(*card);
             }
@@ -294,19 +300,27 @@ struct ProductionPlanner {
         const int consumption = country_food_consumption(position, definitions, country_id);
         const int food_inc = country_income(position, definitions, country_id).food;
         const int balance = food_inc - consumption;
-        if (position.city_industry && consumption + 4 > food_inc) {
-            int city_markets = 0;
-            int port_markets = 0;
-            for (int tid : country().territory_order) {
-                const auto& c = position.tiles.at(tid).construction;
-                if (!position.tiles.at(tid).active || !c || c->facility != 1) continue;
-                if (c->type == 0) ++city_markets;
-                else ++port_markets;
+        const bool exact = position.city_industry && CandidateDecision::active(country_id);
+        std::optional<int> food_limit;
+        constexpr int legacy_estimate = 4;
+        if (position.city_industry && (exact || balance < legacy_estimate)) {
+            const int imports = ai_food_markets(position, country_id).import_capacity();
+            if (!imports && food_inc == 0) {
+                // Existing stock-only exception. No recurring income to price against.
+                if (country().resources.food < 3 * std::max(1, consumption)) return {};
+            } else {
+                const int room = balance + imports;
+                // Keep the early return (and the draw sequence) when nothing can fit.
+                if (room < 0) return {};
+                if (room < legacy_estimate) {
+                    if (!exact) return {};
+                    const auto fits = [room](const ArmyDefinition& army) {
+                        return army.category != ArmyCategory::fort && army.consumption <= room;
+                    };
+                    if (std::none_of(definitions.armies.begin(), definitions.armies.end(), fits)) return {};
+                }
+                if (exact) food_limit = room;
             }
-            const bool has_market = (city_markets + port_markets) > 0;
-            const int sustainable_import_cap = std::min(160, city_markets * 80 + port_markets * 48);
-            if (!has_market && (food_inc > 0 || country().resources.food < 3 * std::max(1, consumption))) return {};
-            if (has_market && consumption + 4 > food_inc + sustainable_import_cap) return {};
         }
         const int base = balance > 39 ? 2 : balance >= 0 ? 1 : balance >= -40 ? -1 : -2;
         int reserve = country().resources.food;
@@ -349,7 +363,7 @@ struct ProductionPlanner {
             if (accepted && budget - strength > best) { best = budget - strength; target = id; target_move = move; }
         }
         if (target < 0) return {};
-        const auto card = recruit_card(target, navy);
+        const auto card = recruit_card(target, navy, food_limit);
         if (!card) return {};
         if (position.tiles.at(target).unit && step_aside()) {
             if (target_move < 0 || definitions.cards.at(*card).kind != CardKind::recruit) return {};

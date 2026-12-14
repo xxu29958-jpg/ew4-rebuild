@@ -307,6 +307,116 @@ void test_influence_envelopment_and_fieldworks(const CombatDefinitions& defs) {
           "Low-treasury AI must not overspend on fieldworks");
 }
 
+void test_regular_recruit_upkeep(const CombatDefinitions& defs) {
+    auto cfg = defs;
+    cfg.armies[0].consumption = 4;
+    cfg.armies[1].consumption = 6;
+    cfg.cards[0] = {CardKind::recruit, 0, 0, 40, 10, 0};
+    cfg.cards[15] = {CardKind::recruit, 5, 0, 40, 10, 0};
+    for (int id : {37, 38, 39, 40, 44, 46}) cfg.cards[id] = {CardKind::special, -1, 0, 9999, 9999, 0};
+    cfg.construction_recruits[0][1] = {{5, 0}, {0, 0}};
+    cfg.construction_maximum_level[4] = 3;
+    cfg.construction_income[4] = {{0, 0, 6}, {0, 0, 10}, {0, 0, 20}};
+    auto game = make_board();
+    auto& b = game.position;
+    auto& nation = b.countries.at(1);
+    nation.army_technology.fill(0);
+    nation.resources = {180, 100, 200};
+    nation.sector_budgets[0] = nation.sector_budgets[1] = {90, 50, 0};
+    b.tiles[10].construction = ConstructionSnapshot{0, 2, -1, false, 0};
+    b.tiles[9].construction = ConstructionSnapshot{4, 1, -1, false, 0};
+    b.tiles[11].unit = make_unit(b, 0, 100);
+    b.tiles[11].unit->movement = 0;
+    b.tiles[11].unit->command_sector = 1;
+    initialize_dynamic_battlefield(b, cfg);
+    b.tiles[9].construction->prosperity = 100;
+    check(country_income(b, cfg, 1).food == 9 && country_food_consumption(b, cfg, 1) == 4,
+          "Five units of domestic food available");
+    const auto bought = [&](int card) {
+        auto trial = b;
+        check(execute_card_purchase(trial, cfg, 1, card, 10).purchased, "Legal equal-price recruits");
+        const auto& left = trial.countries.at(1).resources;
+        check(left.money == 140 && left.industry == 90, "Check the actual debit");
+        return country_food_consumption(trial, cfg, 1);
+    };
+    check(bought(0) == 8 && bought(15) == 10, "Same cost, different food obligations");
+    const auto regular = [&](bool enabled, unsigned seed, bool navy = false) {
+        CandidateDecision scope(1, enabled);
+        PlatformRandom rng(seed);
+        const auto plan = plan_ai_production_category(b, cfg, 1, game.bounds, ai_production_availability(b, cfg, 1),
+            navy ? AiProductionCategory::navy : AiProductionCategory::land, rng);
+        return std::pair{plan, rng.state()};
+    };
+    const auto legacy = regular(false, 1);
+    check(legacy.first && legacy.first->card == 15, "Reproduce the four-food estimate on the old path");
+    if constexpr (!CandidateDecision::built) {
+        check(regular(true, 1) == legacy, "Disabled build changed the draw or proposal");
+        return;
+    }
+    auto random = game.platform_random;
+    const auto chosen = plan_ai_action(b, cfg, game.battle, 1, game.bounds, random, AiPolicy::enhanced);
+    check(chosen && chosen->kind == AiPlanKind::card && chosen->card == 0 && chosen->intermediate == 10,
+          "Regular production let the more expensive upkeep displace a sustainable recruit");
+    check(random.state() == game.platform_random.state(), "Recruitment consumed the settlement stream");
+    cfg.construction_recruits[0][1] = {{5, 0}};
+    check(!regular(true, 1).first, "No ordinary recruit fits");
+    cfg.armies[1].consumption = 5;
+    check(regular(true, 1) == regular(false, 1) && regular(true, 1).first, "Exact fit changed the legacy draw");
+
+    // A catalog with a lighter unit must not inherit the old four-food minimum.
+    cfg.armies[0].consumption = 6;
+    cfg.armies[1].consumption = 3;
+    check(!regular(false, 1).first && regular(true, 1).first && bought(15) == 9, "Use the actual profile");
+    cfg.armies[0].consumption = 4;
+    cfg.armies[1].consumption = 5;
+
+    // A rejected high grade cannot reduce the sampling chance of the base grade.
+    auto elite = cfg.armies[0];
+    elite.grade = 1;
+    elite.consumption = 8;
+    cfg.army_sets.at("fra")[{0, 1}] = {cfg.armies.size()};
+    cfg.armies.push_back(elite);
+    cfg.cards[1] = {CardKind::recruit, 0, 1, 40, 10, 0};
+    cfg.construction_recruits[0][1] = {{0, 1}};
+    for (unsigned seed = 1; seed <= 16; ++seed) {
+        const auto [plan, state] = regular(true, seed);
+        check(plan && plan->card == 0, "Over-budget grade suppressed the affordable grade");
+    }
+
+    // With no production and no market, preserve the existing stock exception.
+    b.tiles[9].construction.reset();
+    nation.resources.food = 11;
+    check(!regular(true, 1).first, "Low stock admitted a recruit");
+    nation.resources.food = 200;
+    check(regular(true, 1) == regular(false, 1) && regular(true, 1).first, "Stock exception was removed");
+
+    // A single port can import 48. Four existing units draw 40, leaving exactly eight.
+    cfg.armies[1].consumption = 10;
+    for (int tile : {11, 15, 16, 17}) b.tiles[tile].unit = make_unit(b, 1, 100);
+    cfg.armies[4].consumption = 8;
+    auto ship = cfg.armies[4];
+    ship.type = 15;
+    ship.consumption = 10;
+    cfg.army_sets.at("fra")[{15, 0}] = {cfg.armies.size()};
+    cfg.armies.push_back(ship);
+    cfg.cards[33] = {CardKind::recruit, 14, 0, 40, 10, 0};
+    cfg.cards[34] = {CardKind::recruit, 15, 0, 40, 10, 0};
+    cfg.construction_recruits[3] = {{{15, 0}, {14, 0}}};
+    cfg.construction_income[3] = {{0, 0, 0}};
+    b.tiles[10].construction = ConstructionSnapshot{3, 1, -1, false, 1};
+    initialize_dynamic_battlefield(b, cfg);
+    nation.resources.food = 2000;
+    check(bought(33) == 48 && bought(34) == 50, "Port obligations");
+    int light = 0, skipped = 0;
+    for (unsigned seed = 1; seed <= 40; ++seed) {
+        const auto [plan, state] = regular(true, seed, true);
+        if (!plan) ++skipped;
+        else if (plan->card == 33) ++light;
+        else check(false, "Ship exceeded the single-port import budget");
+    }
+    check(light && skipped, "Keep the normal card 33 chance of declining the ship");
+}
+
 void test_sector_purchase_without_national_target(const CombatDefinitions& defs) {
     auto game = make_board();
     auto& b = game.position;
@@ -865,6 +975,8 @@ int main() {
     const char* stage = "make_defs";
     try {
         const auto defs = make_defs();
+        stage = "test_regular_recruit_upkeep";
+        test_regular_recruit_upkeep(defs);
         stage = "test_sector_purchase_without_national_target";
         test_sector_purchase_without_national_target(defs);
         stage = "test_settled_followup";

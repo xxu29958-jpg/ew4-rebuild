@@ -5,6 +5,14 @@
 
 namespace ew4::rules {
 
+// Policy estimate for planning only. Actual trades still require a market quote.
+struct AiFoodMarkets {
+    int cities = 0;
+    int ports = 0;
+    int import_capacity() const;
+};
+AiFoodMarkets ai_food_markets(const CombatSnapshot& position, int country);
+
 struct AiProductionAvailability {
     std::array<int,6> category_flags{1,1,1,1,1,1};
     std::array<int,22> recruitment;

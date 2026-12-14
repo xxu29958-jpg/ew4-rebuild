@@ -1,4 +1,5 @@
 #include "rules/ai_front.hpp"
+#include "rules/ai_production.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/ai_coastal.hpp"
 #include "rules/field_supply.hpp"
@@ -21,20 +22,12 @@ std::optional<AiPlan> front_provisions(const CombatSnapshot& board,const CombatD
     const int upkeep=country_food_consumption(board,defs,country);
     if (upkeep == 0) return {};
     const int income=country_income(board,defs,country).food;
-    int city_markets = 0;
-    int port_markets = 0;
-    for (int tid : nation.territory_order) {
-        const auto& c = board.tiles[tid].construction;
-        if (!board.tiles[tid].active || !c || c->facility != 1) continue;
-        if (c->type == 0) ++city_markets;
-        else ++port_markets;
-    }
-    const bool has_market = (city_markets + port_markets) > 0;
+    const auto markets = ai_food_markets(board, country);
     // Proactive agricultural expansion for marketless or single-port-exposed nations ([P11, p.5] Dynamic Engine):
     // once army upkeep approaches domestic carrying capacity, invest surplus treasury into farms/admin_mob
     // even before the ration buffer runs dry so empires never starve if a lone coastal port is raided.
     const bool marketless_ceiling =
-        board.city_industry && (!has_market || (city_markets == 0 && port_markets <= 1)) &&
+        board.city_industry && markets.cities == 0 && markets.ports <= 1 &&
         income <= upkeep + 10 && nation.resources.money >= 240;
     const int ration_multiple = (board.city_industry && nation.resources.money >= 600) ? 3 : 2;
     if (!marketless_ceiling && nation.resources.food>=ration_multiple*upkeep) return {};
@@ -238,16 +231,8 @@ std::optional<AiPlan> front_recruitment(const CombatSnapshot& board, const Comba
     const int next_food = nation.resources.food + food_inc;
     if (nation.morale_pressure > 0 || next_food < upkeep) return {};
 
-    int city_markets = 0;
-    int port_markets = 0;
-    for (int id : nation.territory_order) {
-        const auto& cell = board.tiles[id];
-        if (!cell.active || !cell.construction || cell.construction->facility != 1) continue;
-        if (cell.construction->type == 0) ++city_markets;
-        else ++port_markets;
-    }
-    const bool has_market = (city_markets + port_markets) > 0;
-    const int sustainable_import_cap = std::min(160, city_markets * 80 + port_markets * 48);
+    const int sustainable_import_cap = ai_food_markets(board, country).import_capacity();
+    const bool has_market = sustainable_import_cap > 0;
     std::vector<std::uint8_t> local_vis;
     std::span<const std::uint8_t> vis = visible;
     if (vis.empty()) {

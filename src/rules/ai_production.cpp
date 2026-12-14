@@ -2,6 +2,21 @@
 #include <algorithm>
 
 namespace ew4::rules {
+int AiFoodMarkets::import_capacity() const {
+    return std::min(160, cities * 80 + ports * 48);
+}
+
+AiFoodMarkets ai_food_markets(const CombatSnapshot& position, int country) {
+    AiFoodMarkets markets;
+    for (int id : position.countries.at(country).territory_order) {
+        const auto& tile = position.tiles.at(id);
+        if (!tile.active || !tile.construction || tile.construction->facility != 1) continue;
+        if (tile.construction->type == 0) ++markets.cities;
+        else ++markets.ports;
+    }
+    return markets;
+}
+
 AiProductionAvailability ai_production_availability(const CombatSnapshot& position,
     const CombatDefinitions& definitions, int country_id) {
     const auto& country=position.countries.at(country_id);
