@@ -324,6 +324,26 @@ struct Delayed : Network {
     }
 };
 
+void small_ledgers() {
+    struct Direct : Network {
+        void deepen(int cap, int& cursor, Screen&, Job&) const {
+            while (cursor < cap) ++cursor;
+        }
+    } model{{Load::boundary}};
+    for (const bool use_tree : {true, false}) for (const bool single : {true, false}) {
+        for (int n : {1, 2, 4}) for (int budget : {1, 2, 5, 96}) {
+            Limits limits{budget, 4, 8, 0, 25, 0, single, use_tree, false, false};
+            Report report;
+            for (int i = 0; i < n; ++i) report.candidates.emplace_back(i + 1, 100 - i);
+            run(model, limits, report.candidates.size(), report);
+            reconcile(report, budget);
+            require(report.screen_nodes_spent == std::min(n, budget), "initial screen costs");
+            if (single || n == 1) require(report.nodes_evaluated == std::min(n, budget), "extra work");
+            if (!single && !use_tree && n > 1) require(report.nodes_evaluated == budget, "branch costs");
+        }
+    }
+}
+
 void first_sweep() {
     Report r;
     r.candidates = {Job(0, 1, Role::optional), Job(1, 80), Job(2, 79), Job(3, 78),
@@ -408,6 +428,7 @@ int main(int argc, char**) {
         incomplete_reply();
         incomplete_panel();
         first_sweep();
+        small_ledgers();
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;

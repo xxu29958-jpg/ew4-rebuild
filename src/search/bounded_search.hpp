@@ -181,6 +181,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
     trace.max_search_depth = 1;
     if (legal.size() == 1 || single_ply || !search) {
         trace.adjudication_mode = "single_or_non_ismcts";
+        trace.screen_nodes_spent = trace.nodes_evaluated;
         if (!single_ply && legal.size() > 1) {
             for (std::size_t j = 0; j < legal.size(); ++j) {
                 auto branch = config;
@@ -189,6 +190,7 @@ void run(Model& model, const Limits& config, std::size_t canonical_count, Report
                 const int i = legal[j], before = trace.nodes_evaluated;
                 model.deepen(branch.max_node_budget, trace.nodes_evaluated, screens[i], candidates[i]);
                 candidates[i].nodes_evaluated += trace.nodes_evaluated - before;
+                trace.contender_nodes_spent += trace.nodes_evaluated - before;
                 record_event(trace, Trial{Phase::branch, i, 0, before, trace.nodes_evaluated,
                                           branch.max_node_budget, 1, candidates[i].total_score, true});
                 candidates[i].root_visits = 1;
