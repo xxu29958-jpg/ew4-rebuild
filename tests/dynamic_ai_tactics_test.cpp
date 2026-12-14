@@ -9,6 +9,7 @@
 #include "rules/ai_production_plan.hpp"
 #include "rules/card_action.hpp"
 #include "rules/ai_candidate.hpp"
+#include "rules/decision_observer.hpp"
 #include "rules/city_simulation.hpp"
 #include "rules/country_turn.hpp"
 #include "rules/field_supply.hpp"
@@ -305,6 +306,69 @@ void test_influence_envelopment_and_fieldworks(const CombatDefinitions& defs) {
     f.position.countries[1].sector_budgets[0] = {50, 30, 0};
     check(!plan_ai_fieldworks(f.position, defs, 1, f.bounds, 2).has_value(),
           "Low-treasury AI must not overspend on fieldworks");
+}
+
+void test_reviewed_turn_handoff(const CombatDefinitions& definitions) {
+    auto cfg = definitions;
+    for (int id : {37, 38, 39, 40, 44, 46}) cfg.cards[id] = {CardKind::special, -1, 0, 9999, 9999, 0};
+    auto idle = make_board();
+    idle.turn.current_country = 0;
+    auto& nation = idle.position.countries.at(0);
+    nation.ai_controlled = true;
+    nation.resources = {};
+    nation.sector_budgets.clear();
+    nation.army_technology.fill(-1);
+    nation.front.reviewed_round = idle.battle.round;
+    nation.turn_started = true;
+    nation.card_cooldowns[46] = 3;
+    idle.position.tiles[7].construction = ConstructionSnapshot{0, 1};
+    idle.position.tiles[10].construction = ConstructionSnapshot{0, 1};
+    // No mover remains for this saved transport request.
+    idle.ai.followup = AiFollowup{AiCommandKind::card, 46, 7, 7, 123};
+
+    static thread_local int seeds = 0;
+    struct Restore {
+        OperatorEventSink saved = operator_counter;
+        ~Restore() { operator_counter = saved; }
+    } restore;
+    operator_counter = [](int seat, std::string_view event, std::int64_t) {
+        if (seat == 0 && event == "local_plan_seed") ++seeds;
+    };
+    const auto advance = [&](runtime::GameState& w, bool instant) {
+        seeds = 0;
+        return advance_ai_tick(w.position, cfg, w.battle, w.turn, w.headquarters, w.ai, w.bounds,
+                               w.battle_random, w.platform_random, instant, AiPolicy::enhanced, &w.strategy_random);
+    };
+    for (bool delegated : {false, true}) {
+        auto initial = idle;
+        initial.position.countries.at(0).ai_controlled = !delegated;
+        initial.position.delegated_turn = delegated;
+        auto expected = initial;
+        expected.ai.followup.reset();
+        const auto turn = advance_battle_turn(expected.position, cfg, expected.battle, expected.turn,
+                                              expected.battle_random, &expected.strategy_random);
+        for (bool instant : {false, true}) {
+            auto w = initial;
+            const auto tick = advance(w, instant);
+            check(tick.status == AiTickStatus::country_advanced && tick.turn && tick.continue_ai &&
+                      !tick.plan && !tick.action && tick.turn->round_advanced == turn.round_advanced &&
+                      w.turn.current_country == 1 && w == expected, "Empty decision must advance exactly once");
+            if constexpr (CandidateDecision::built)
+                check(seeds == 1, "One reviewed turn handoff must not repeat tactical planning");
+        }
+    }
+    // Rejection at the turn boundary must also roll back the pending-order cleanup.
+    auto broken = idle;
+    broken.position.countries.at(1).territory_order.push_back(10);
+    const auto before = broken;
+    bool rejected = false;
+    try {
+        (void)advance(broken, false);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    check(rejected && broken == before && !CandidateDecision::active(0), "Failed handoff leaked state");
+    if constexpr (CandidateDecision::built) check(seeds == 1, "Handoff failure triggered another decision");
 }
 
 void test_regular_recruit_upkeep(const CombatDefinitions& defs) {
@@ -1090,6 +1154,8 @@ int main() {
     const char* stage = "make_defs";
     try {
         const auto defs = make_defs();
+        stage = "test_reviewed_turn_handoff";
+        test_reviewed_turn_handoff(defs);
         stage = "test_recruitment_site_eligibility";
         test_recruitment_site_eligibility(defs);
         stage = "test_regular_recruit_upkeep";

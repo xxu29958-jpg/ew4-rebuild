@@ -203,6 +203,23 @@ AiCommandResult execute(CombatSnapshot &position, const CombatDefinitions &defin
     throw std::invalid_argument("Unsupported AI command");
 }
 
+bool theater_review_due(const CombatCountrySnapshot& nation, int round) {
+    if (nation.theater_directives.empty()) return nation.front.reviewed_round != round;
+    return std::any_of(nation.theater_directives.begin(), nation.theater_directives.end(),
+                       [round](const auto& entry) { return entry.second.reviewed_round != round; });
+}
+
+AiTickResult advance_country(CombatSnapshot& position, const CombatDefinitions& definitions,
+                             BattleRulesContext& battle, BattleTurnCursor& cursor,
+                             BattleRandom& random, StrategyRandom* strategy) {
+    AiTickResult result;
+    result.turn = advance_battle_turn(position, definitions, battle, cursor, random, strategy);
+    result.status = AiTickStatus::country_advanced;
+    result.continue_ai = !position.countries.contains(cursor.current_country) ||
+                         computer_turn(position, cursor.current_country);
+    return result;
+}
+
 AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions, BattleRulesContext &battle,
                   BattleTurnCursor &cursor, HeadquartersState &headquarters, AiExecutionState &execution,
                   AiSearchBounds bounds, BattleRandom &random, PlatformRandom &platform, bool instant, AiPolicy policy,
@@ -237,16 +254,9 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
             result.status = AiTickStatus::submitted;
         }
     };
-    const auto advance = [&] {
-        result.turn = advance_battle_turn(position, definitions, battle, cursor, random, strategy_random);
-        result.status = AiTickStatus::country_advanced;
-        const auto next = position.countries.find(cursor.current_country);
-        result.continue_ai = next == position.countries.end() || computer_turn(position, cursor.current_country);
-    };
     if ((country->second.territory_order.empty() && formation_tiles(position, cursor.current_country).empty()) ||
         (country->second.relationship_group == 4 && !uses_theater_diplomacy(position))) {
-        advance();
-        return result;
+        return advance_country(position, definitions, battle, cursor, random, strategy_random);
     }
 
     if (execution.followup) {
@@ -261,15 +271,7 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
 
     if (policy == AiPolicy::enhanced) {
         if (position.city_industry && !battle.command_centers.empty()) {
-            const auto& nation = position.countries.at(cursor.current_country);
-            const bool directives_current =
-                !nation.theater_directives.empty() &&
-                std::all_of(nation.theater_directives.begin(), nation.theater_directives.end(),
-                            [&](const auto& entry) { return entry.second.reviewed_round == battle.round; });
-            const bool need_review = nation.theater_directives.empty()
-                                         ? (nation.front.reviewed_round != battle.round)
-                                         : !directives_current;
-            if (need_review) {
+            if (theater_review_due(country->second, battle.round)) {
                 auto trace = apply_theater_joint_plan(position, definitions, battle, cursor.current_country);
                 if (decision_observer) decision_observer->national_review(trace,position);
                 if (decision) *decision = std::move(trace);
@@ -282,8 +284,7 @@ AiTickResult tick(CombatSnapshot &position, const CombatDefinitions &definitions
     result.plan = plan_ai_action(position, definitions, battle, cursor.current_country, bounds, platform, policy);
     if (!result.plan) {
         if (position.delegated_turn) execution.followup.reset();
-        advance();
-        return result;
+        return advance_country(position, definitions, battle, cursor, random, strategy_random);
     }
     const auto plan = *result.plan;
     if (plan.new_front) position.countries.at(cursor.current_country).front = *plan.new_front;
@@ -380,19 +381,8 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
                                !(country_it->second.territory_order.empty() &&
                                  formation_tiles(position, cursor.current_country).empty()) &&
                                !(country_it->second.relationship_group == 4 && !uses_theater_diplomacy(position));
-        bool review_done = false;
-        if (active_ai && policy == AiPolicy::enhanced && position.city_industry && !battle.command_centers.empty()) {
-            const auto &nation = country_it->second;
-            const bool directives_current =
-                !nation.theater_directives.empty() &&
-                std::all_of(nation.theater_directives.begin(), nation.theater_directives.end(),
-                            [&](const auto &entry) { return entry.second.reviewed_round == battle.round; });
-            const bool need_review = nation.theater_directives.empty()
-                                         ? (nation.front.reviewed_round != battle.round)
-                                         : !directives_current;
-            review_done = !need_review;
-        }
-        if (review_done) {
+        if (active_ai && policy == AiPolicy::enhanced && position.city_industry && !battle.command_centers.empty() &&
+            !theater_review_due(country_it->second, battle.round)) {
             auto next_execution = execution;
             auto next_platform = platform_random;
             auto finalize_command = [&](AiCommand command) -> AiCommand {
@@ -523,6 +513,16 @@ AiTickResult advance_ai_tick(CombatSnapshot &position, const CombatDefinitions &
                 execution = next_execution;
                 platform_random = next_platform;
                 note_entry_submission(result, execution);
+                return result;
+            }
+            if (CandidateDecision::active(cursor.current_country)) {
+                // The reviewed seat already made its decision, including any
+                // stale continuation. The country transition stages its own
+                // board and RNGs. Publish the queue only after it succeeds.
+                if (position.delegated_turn) next_execution.followup.reset();
+                auto result = advance_country(position, definitions, battle, cursor, battle_random, strategy_random);
+                execution = next_execution;
+                platform_random = next_platform;
                 return result;
             }
         }
