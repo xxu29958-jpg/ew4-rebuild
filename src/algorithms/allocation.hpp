@@ -109,10 +109,11 @@ struct ArrivalValue {
     int missing_percent;
     int floor_percent;
     int decay_per_period;
+    int first_percent = 100;
 
     int operator()(int amount, int eta) const noexcept {
         const int percent = eta >= unreachable ? missing_percent
-            : std::max(floor_percent, 100 - decay_per_period * (eta - 1));
+            : std::max(floor_percent, first_percent - decay_per_period * (eta - 1));
         return static_cast<int>((static_cast<std::int64_t>(amount) * percent) / 100);
     }
 };

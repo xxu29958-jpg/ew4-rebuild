@@ -1,3 +1,4 @@
+#include "algorithms/forecast.hpp"
 #include "algorithms/graph.hpp"
 #include "rules/theater_scsa.hpp"
 #include "rules/theater_connectivity.hpp"
@@ -722,69 +723,35 @@ CombatFeatureVector build_subfront_combat_features(const AbstractSubFront& sf, F
 LanchesterBaselinePred compute_legacy_lanchester_pred(const AbstractSubFront& sf, FrontMission mission,
                                                       int prior_foe, int march_turns,
                                                       bool pure_naval_vs_land) noexcept {
-    LanchesterBaselinePred out{};
-    const std::int64_t eff_own = static_cast<std::int64_t>(sf.own_strength) + sf.allied_strength / 2;
-    const std::int64_t effective_enemy = std::max(sf.enemy_strength, prior_foe);
-    const std::int64_t foe = std::max<std::int64_t>(1, effective_enemy);
-    const bool within_cap = march_turns <= 3 && !pure_naval_vs_land;
+    using Band = algorithms::ContestBand;
+    // Ratio, timely/late outcome, reported losses, retained percentages for the
+    // subsequent hold comparison. These last two pairs deliberately differ.
+    constexpr std::array<Band, 4> bands{{
+        {5, 2, 0.90f, 0.15f, 0.15f, 0.45f, 85, 55},
+        {3, 2, 0.45f, 0.10f, 0.16f, 0.32f, 84, 68},
+        {3, 4, 0.12f, 0.12f, 0.16f, 0.22f, 84, 78},
+        {0, 1, 0.05f, 0.05f, 0.24f, 0.10f, 76, 100},
+    }};
+    constexpr Band inactive{0, 1, 0.05f, 0.05f, 0.02f, 0.0f, 100, 100};
+    constexpr Band ready{0, 1, 0.90f, 0.15f, 0.06f, 0.0f, 94, 100};
     if (mission == FrontMission::advance) {
-        std::int64_t own_after = sf.own_strength;
-        std::int64_t foe_after = sf.enemy_strength;
-        if (effective_enemy == 0 && eff_own >= 40) {
-            out.p_cap = within_cap ? 0.90f : 0.15f;
-            out.own_loss = 0.06f;
-            out.foe_loss = 0.0f;
-            own_after = (static_cast<std::int64_t>(sf.own_strength) * 94LL) / 100LL;
-        } else if (effective_enemy == 0) {
-            out.p_cap = 0.05f;
-            out.own_loss = 0.02f;
-            out.foe_loss = 0.0f;
-        } else if (eff_own * 2 >= foe * 5) {
-            out.p_cap = within_cap ? 0.90f : 0.15f;
-            out.own_loss = 0.15f;
-            out.foe_loss = 0.45f;
-            own_after = (static_cast<std::int64_t>(sf.own_strength) * 85LL) / 100LL;
-            foe_after = (static_cast<std::int64_t>(sf.enemy_strength) * 55LL) / 100LL;
-        } else if (eff_own * 2 >= foe * 3) {
-            out.p_cap = within_cap ? 0.45f : 0.10f;
-            out.own_loss = 0.16f;
-            out.foe_loss = 0.32f;
-            own_after = (static_cast<std::int64_t>(sf.own_strength) * 84LL) / 100LL;
-            foe_after = (static_cast<std::int64_t>(sf.enemy_strength) * 68LL) / 100LL;
-        } else if (eff_own * 4 >= foe * 3) {
-            out.p_cap = 0.12f;
-            out.own_loss = 0.16f;
-            out.foe_loss = 0.22f;
-            own_after = (static_cast<std::int64_t>(sf.own_strength) * 84LL) / 100LL;
-            foe_after = (static_cast<std::int64_t>(sf.enemy_strength) * 78LL) / 100LL;
-        } else {
-            out.p_cap = 0.05f;
-            out.own_loss = 0.24f;
-            out.foe_loss = 0.10f;
-            own_after = (static_cast<std::int64_t>(sf.own_strength) * 76LL) / 100LL;
-        }
-        const bool held = (own_after * 5 >= foe_after * 2) || foe_after == 0 || !sf.city_threatened;
-        out.p_hold = held ? 0.90f : 0.10f;
-    } else if (mission == FrontMission::defend) {
-        const std::int64_t base_city_def =
-            sf.own_strength > 0 ? std::min<std::int64_t>(sf.own_strength / 2, sf.key_city_value / 3) : 0;
-        const std::int64_t def_eff =
-            static_cast<std::int64_t>(sf.own_strength) + sf.own_strength / 4 + base_city_def + sf.allied_strength / 3;
-        const bool held = !sf.city_threatened || (def_eff * 5 >= static_cast<std::int64_t>(sf.enemy_strength) * 2);
-        out.p_cap = 0.05f;
-        out.p_hold = held ? 0.90f : 0.10f;
-        out.own_loss = (sf.enemy_strength > 0 || sf.city_threatened) ? 0.08f : 0.02f;
-        out.foe_loss = sf.enemy_strength > 0 ? 0.18f : 0.0f;
-    } else {
-        const bool held =
-            !sf.city_threatened ||
-            ((static_cast<std::int64_t>(sf.own_strength) + sf.allied_strength / 3) * 4 >= sf.enemy_strength);
-        out.p_cap = 0.02f;
-        out.p_hold = held ? 0.85f : 0.15f;
-        out.own_loss = 0.05f;
-        out.foe_loss = 0.05f;
+        const auto result = algorithms::project_contest(bands, inactive, ready, 40,
+            std::int64_t{sf.own_strength} + sf.allied_strength / 2, std::max(sf.enemy_strength, prior_foe),
+            sf.own_strength, sf.enemy_strength, march_turns <= 3 && !pure_naval_vs_land);
+        const auto held = algorithms::threshold_probability(sf.city_threatened && result.other_after != 0,
+            result.primary_after, result.other_after, 2, 5, 0.90f, 0.10f);
+        return {result.probability, held, result.primary_loss, result.other_loss};
     }
-    return out;
+    const auto effective = std::int64_t{sf.own_strength} + sf.allied_strength / 3;
+    if (mission == FrontMission::defend) {
+        const auto city = sf.own_strength > 0 ? std::min(sf.own_strength / 2, sf.key_city_value / 3) : 0;
+        const auto held = algorithms::threshold_probability(sf.city_threatened,
+            effective + sf.own_strength / 4 + city, sf.enemy_strength, 2, 5, 0.90f, 0.10f);
+        return {0.05f, held, sf.enemy_strength > 0 || sf.city_threatened ? 0.08f : 0.02f,
+                sf.enemy_strength > 0 ? 0.18f : 0.0f};
+    }
+    return {0.02f, algorithms::threshold_probability(sf.city_threatened, effective, sf.enemy_strength,
+                                                      1, 4, 0.85f, 0.15f), 0.05f, 0.05f};
 }
 
 } // namespace ew4::rules

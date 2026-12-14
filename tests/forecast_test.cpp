@@ -1,0 +1,93 @@
+#include "adversary.hpp"
+#include "forecast.hpp"
+
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+using namespace ew4;
+void require(bool ok) {
+    if (!ok) throw std::runtime_error("contest or continuation");
+}
+
+void completion() {
+    using namespace algorithms;
+    constexpr RetentionPolicy contract{.97f, .7f, .27f, .01f, .98f, .14f, .03f, .5f, .5f, .2f, .65f};
+    require(!retention(contract, 1, false, false, true, true, false, false, 1).retained);
+    require(retention(contract, 0, true, false, true, true, false, false, 1).retained);
+    require(!retention(contract, .96f, true, true, true, false, true, false, 1).retained);
+    require(retention(contract, .60f, true, true, true, true, false, true, 1).retained);
+    require(retention(contract, .01f, true, true, true, true, true, false, .5f).probability == .03f);
+    constexpr ProgressPolicy policy{.5f, .3f, .95f, .6f, 1, .5f, 2.f, .5f, .25f};
+    const auto fast = forecast_progress(policy, .8f, 1, 4, false, false, 1, 1);
+    const auto slow = forecast_progress(policy, .8f, 5, 4, false, false, 1, 1);
+    require(fast.achieved && fast.momentum > slow.momentum && fast.probability == slow.probability);
+    require(!forecast_progress(policy, .8f, 1, 4, true, true, 1, 1).achieved);
+    require(remaining_after_loss(100, .8f, .4f, 1.f) == 60);
+    constexpr ContestBand fast_lane{2, 1, .81f, .24f, .3f, .2f, 70, 80};
+    constexpr ContestBand fallback{0, 1, .5f, .1f, .4f, .1f, 80, 90};
+    const auto q = project_contest(std::array{fast_lane, fallback}, fallback, fast_lane,
+                                   20, 7, 4, 5, 3, false);
+    require(q.probability == .1f && q.primary_after == 4 && q.other_after == 2);
+    const auto value = binary_value(.25, 20, 8);
+    require(value == -1);
+    double score = 0;
+    constexpr RelativeValue metric{1., 3., 1., 10., 4., 10., 2., .5, .5, 2., 5.};
+    metric.accumulate(score, 6, 0, 6, 8, 30);
+    require(score == 0);
+}
+
+void adversary() {
+    using namespace search;
+    for (int start = 0; start < 96; ++start) {
+        int used = start, binding = -1, observed = 0;
+        const int opponents = (96 - start + 1) / 2;
+        const auto chosen = minimax_reply(96, used, binding,
+            [&](int cap, int& cursor) {
+                require(cap == start + opponents);
+                while (charge_node(cursor, cap)) {}
+                return std::vector<int>{3, 9, 2};
+            },
+            [&](int action, int cap, int& cursor) {
+                require(cap == cursor + (96 - cursor) / (3 - observed));
+                while (charge_node(cursor, cap)) {}
+                return action == 3 ? 2 : 1;
+            },
+            [](int x) { return x; },
+            [&](int, int) { ++observed; });
+        require(chosen == 9 && observed == 3 && binding == 1 && used == 96);
+        bool partial = false;
+        require(!charge_node(used, 96, &partial) && partial && used == 96);
+    }
+    require(counter_value(15, 10, 20, true).recovery == 5);
+    require(counter_value(15, 10, 20, false).recovery == 10);
+    for (int mask = 0; mask < 8; ++mask) {
+        int settled = 0;
+        const int first = 2;
+        const auto result = extend_horizon(31, first, (mask & 1) != 0, .5, .25,
+            [&](const int& state, int& next) -> std::optional<int> {
+                require(mask & 1);
+                if (!(mask & 2)) return {};
+                next = state + 7;
+                return -3;
+            },
+            [&](int next) -> std::optional<int> {
+                require((mask & 1) && next == ((mask & 2) ? 9 : 2));
+                if (!(mask & 4)) return {};
+                settled = 3;
+                return 2;
+            },
+            [&](int, int depth) { settled = depth; });
+        require(result.has_response == ((mask & 3) == 3) && result.has_followup == ((mask & 5) == 5));
+        require(result.score == 31 - 2 * result.has_response + result.has_followup);
+        require(settled == (result.has_followup ? 3 : result.has_response ? 2 : 1) && first == 2);
+    }
+}
+} // namespace
+
+int main() {
+    completion();
+    adversary();
+    std::cout << "96 residual budgets, 8 continuation masks and alternative costs passed\n";
+}

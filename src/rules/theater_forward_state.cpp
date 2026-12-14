@@ -1,3 +1,4 @@
+#include "algorithms/forecast.hpp"
 #include "algorithms/allocation.hpp"
 #include "rules/theater_forward_internal.hpp"
 #include "rules/theater_reachability.hpp"
@@ -47,81 +48,49 @@ void update_subfront_bayesian(SimSubFront& ssf, int subfront_count, int secondar
     const auto pred = default_calibrated_combat_model().predict_all(fv);
     ssf.predictive_sigma = pred.combined_epistemic_sigma();
 
-    // Smooth calibrated front-hold probability.
-    const std::int64_t eff_own = static_cast<std::int64_t>(ssf.state.own_strength) + ssf.state.allied_strength / 2;
-    const float threatened_outnumbered_ratio =
-        (ssf.state.city_threatened && static_cast<std::int64_t>(ssf.state.enemy_strength) > eff_own)
-            ? std::clamp(static_cast<float>((static_cast<double>(eff_own) + 30.0) /
-                                            (static_cast<double>(ssf.state.enemy_strength) + 30.0)),
-                         0.25f, 1.0f)
-            : 1.0f;
-    if (ssf.state.key_city_tile < 0) {
-        ssf.p_front_hold = 0.0f;
-        ssf.key_city_held = false;
-    } else if (!ssf.state.city_threatened && ssf.state.enemy_strength <= 0) {
-        ssf.p_front_hold = 0.99f;
-        ssf.key_city_held = true;
-    } else if (!ssf.state.city_threatened) {
-        ssf.p_front_hold = std::clamp(0.55f + 0.44f * pred.p_front_hold, 0.55f, 0.99f);
-        ssf.key_city_held = true;
-    } else {
-        float ph = std::clamp(pred.p_front_hold, 0.02f, 0.98f);
-        if (ssf.state.own_strength <= 0 && ssf.state.allied_strength <= 0) {
-            ph = std::min(ph, 0.08f);
-        } else if (ssf.mission == FrontMission::advance && threatened_outnumbered_ratio < 1.0f) {
-            // Leaving a besieged home city undermanned to pursue an outnumbered offensive exposes the garrison.
-            // The raw posterior can already be below the calibrated floor (#106).
-            ph = std::clamp(ph * (0.35f + 0.65f * threatened_outnumbered_ratio), 0.04f, std::max(0.04f, ph));
-        } else if (ssf.mission == FrontMission::defend) {
-            // Active garrison posture corrects mild observational selection bias on defend missions.
-            ph = std::clamp(ph + 0.08f * (1.0f - ph), 0.02f, 0.99f);
-        }
-        ssf.p_front_hold = ph;
-        ssf.key_city_held = (ph >= 0.50f);
-    }
+    constexpr algorithms::RetentionPolicy hold_policy{
+        0.99f, 0.55f, 0.44f, 0.02f, 0.98f, 0.08f, 0.04f, 0.35f, 0.65f, 0.08f, 0.50f};
+    constexpr algorithms::ProgressPolicy capture_policy{
+        0.15f, 0.35f, 0.98f, 0.50f, 2, 0.22f, 16.0f, 0.25f, 0.35f};
 
-    // Smooth calibrated siege capture probability.
-    if (ssf.mission == FrontMission::advance && ssf.state.target_tile >= 0 && eff_own >= 30) {
-        float pc = pred.p_siege_capture;
-        if (pure_naval_vs_land) pc *= 0.15f;
-        if (stalled_same_target) pc *= 0.35f;
-        if (threatened_outnumbered_ratio < 1.0f) pc *= threatened_outnumbered_ratio;
-        ssf.p_siege_capture = std::clamp(pc, 0.0f, 0.98f);
-        ssf.target_captured = (ssf.p_siege_capture >= 0.50f);
-        const float horiz_scale = march_turns <= 2 ? 1.0f : (1.0f / (1.0f + 0.22f * static_cast<float>(march_turns - 2)));
-        const float force_mom_scale =
-            ssf.state.enemy_strength > 0
-                ? std::clamp(static_cast<float>((static_cast<double>(eff_own) + 30.0) /
-                                                (static_cast<double>(ssf.state.enemy_strength) + 30.0)),
-                             0.20f, 1.25f)
-                : 1.0f;
-        ssf.advance_momentum_f =
-            (16.0f + 0.25f * static_cast<float>(ssf.state.attack_target_value)) *
-            ssf.p_siege_capture * horiz_scale * force_mom_scale * threatened_outnumbered_ratio *
-            (pure_naval_vs_land ? 0.35f : 1.0f);
-    } else {
-        ssf.p_siege_capture = 0.0f;
-        ssf.target_captured = false;
-        ssf.advance_momentum_f = 0.0f;
+    auto& state = ssf.state;
+    const auto available = std::int64_t{state.own_strength} + state.allied_strength / 2;
+    const bool advancing = ssf.mission == FrontMission::advance;
+    const auto ratio = [&](double lower, double upper) {
+        return algorithms::normalized_ratio(static_cast<double>(available) + 30.0,
+                                             static_cast<double>(state.enemy_strength) + 30.0, lower, upper);
+    };
+    const float pressure = state.city_threatened && state.enemy_strength > available ? ratio(0.25, 1.0) : 1.0f;
+    const auto retention = algorithms::retention(hold_policy, pred.p_front_hold, state.key_city_tile >= 0,
+        state.city_threatened, state.enemy_strength > 0, state.own_strength > 0 || state.allied_strength > 0,
+        advancing, ssf.mission == FrontMission::defend, pressure);
+    ssf.p_front_hold = retention.probability;
+    ssf.key_city_held = retention.retained;
+
+    algorithms::ProgressForecast capture{};
+    if (advancing && state.target_tile >= 0 && available >= 30) {
+        const float force_ratio = state.enemy_strength > 0 ? ratio(0.20f, 1.25f) : 1.0f;
+        capture = algorithms::forecast_progress(capture_policy, pred.p_siege_capture, march_turns,
+            state.attack_target_value, pure_naval_vs_land, stalled_same_target, pressure, force_ratio);
     }
+    ssf.p_siege_capture = capture.probability;
+    ssf.target_captured = capture.achieved;
+    ssf.advance_momentum_f = capture.momentum;
 
     if (apply_attrition) {
-        float own_loss = std::clamp(pred.friendly_attrition_mean, 0.0f, 0.85f);
-        float foe_loss = std::clamp(pred.enemy_attrition_mean, 0.0f, 0.85f);
-        if (ssf.state.enemy_strength <= 0 && ssf.target_unobserved_prior <= 0) {
-            own_loss *= 0.12f;
-            foe_loss = 0.0f;
+        float own = 1.0f, foe = 1.0f;
+        if (state.enemy_strength <= 0 && ssf.target_unobserved_prior <= 0) {
+            own = 0.12f;
+            foe = 0.0f;
         } else if (ssf.mission == FrontMission::regroup) {
-            own_loss *= 0.35f;
-            foe_loss *= 0.25f;
+            own = 0.35f;
+            foe = 0.25f;
         } else if (ssf.mission == FrontMission::restore_supply) {
-            own_loss *= 0.45f;
-            foe_loss *= 0.35f;
+            own = 0.45f;
+            foe = 0.35f;
         }
-        ssf.state.own_strength =
-            std::max(0, static_cast<int>(std::lround(static_cast<double>(ssf.state.own_strength) * (1.0 - own_loss))));
-        ssf.state.enemy_strength =
-            std::max(0, static_cast<int>(std::lround(static_cast<double>(ssf.state.enemy_strength) * (1.0 - foe_loss))));
+        state.own_strength = algorithms::remaining_after_loss(state.own_strength, pred.friendly_attrition_mean, 0.85f, own);
+        state.enemy_strength = algorithms::remaining_after_loss(state.enemy_strength, pred.enemy_attrition_mean, 0.85f, foe);
     }
 }
 
@@ -163,8 +132,7 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
                 if (sf.key_city_tile >= 0) {
                     const double hold_gain = 40.0 + static_cast<double>(sf.key_city_value);
                     const double loss_pen = 80.0 + static_cast<double>(sf.key_city_value);
-                    score_d += static_cast<double>(ssf.p_front_hold) * hold_gain -
-                               (1.0 - static_cast<double>(ssf.p_front_hold)) * loss_pen;
+                    score_d += algorithms::binary_value(ssf.p_front_hold, hold_gain, loss_pen);
                 }
 
                 // 2. V_cap: Smooth expected objective capture + momentum value.
@@ -182,24 +150,10 @@ int evaluate_abstract_world(const AbstractTheaterWorld& world, const CombatDefin
                 }
 
                 // 3. V_force: Smooth log-ratio combat balance + calibrated net casualty exchange (own + foe attrition).
-                if (sf.enemy_strength > 0) {
-                    const double eff_own = static_cast<double>(sf.own_strength) + 0.5 * static_cast<double>(sf.allied_strength);
-                    const double foe_d = static_cast<double>(sf.enemy_strength);
-                    const double log_r = std::log((eff_own + 30.0) / (foe_d + 30.0));
-                    score_d += 36.0 * std::tanh(log_r * 1.15);
-                    score_d += std::clamp((eff_own - foe_d) / 14.0, -40.0, 40.0);
-                } else {
-                    score_d += std::min(22.0, static_cast<double>(sf.own_strength) / 18.0);
-                }
-                const double own_delta =
-                    static_cast<double>(sf.own_strength) - static_cast<double>(ssf.initial_own_strength);
-                const double raw_foe_lost =
-                    std::max(0.0, static_cast<double>(ssf.initial_enemy_strength) - static_cast<double>(sf.enemy_strength));
-                // Bound attributed enemy casualties by our own engaged combat mass so a small screen never gets
-                // rewarded for advancing into an overwhelming stack purely from large-denominator enemy attrition.
-                const double credited_foe_lost =
-                    std::min(raw_foe_lost, static_cast<double>(std::max(0, ssf.initial_own_strength)) * 0.85);
-                score_d += std::clamp((own_delta + 0.5 * credited_foe_lost) / 6.0, -55.0, 55.0);
+                constexpr algorithms::RelativeValue relative{30.0, 36.0, 1.15, 14.0, 40.0, 22.0, 18.0,
+                                                              0.85, 0.5, 6.0, 55.0};
+                relative.accumulate(score_d, sf.own_strength, 0.5 * static_cast<double>(sf.allied_strength),
+                                    sf.enemy_strength, ssf.initial_own_strength, ssf.initial_enemy_strength);
 
                 // 4. V_sup: Supply continuity & isolation avoidance.
                 score_d += static_cast<double>(sf.supply_health) / 3.0;

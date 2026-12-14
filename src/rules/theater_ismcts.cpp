@@ -1,3 +1,4 @@
+#include "search/adversary.hpp"
 #include "algorithms/random.hpp"
 #include "rules/theater_forward_model.hpp"
 #include "rules/theater_reachability.hpp"
@@ -244,39 +245,29 @@ void deepen_candidate_adversarial(const CombatSnapshot &board, const CombatDefin
     const auto &post_action_world = ply1.world;
     const int post_action_eval = ply1.post_action_eval;
 
-    // Ply 2: Enumerate and simulate opponent responses on the mutated post-action world.
-    auto opponent_budget = config;
-    const int remaining = config.max_node_budget - nodes_evaluated;
-    opponent_budget.max_node_budget = nodes_evaluated + (remaining + 1) / 2;
-    auto reactions =
-        enumerate_and_simulate_opponent_reactions(board, defs, country, reach_cache, post_action_world,
-                                                  post_action_eval, nation, opponent_budget, nodes_evaluated);
-
-    // Ply 3: For each opponent reaction branch, simulate best legal friendly counteraction and take minimax outcome.
-    int worst_final_eval = std::numeric_limits<int>::max();
-    const SimulatedReaction *binding_reaction = nullptr;
     CounteractionOutcome binding_counter{"hold_line", post_action_world, post_action_eval};
     std::vector<int> mitigation_sectors;
-
-    int remaining_reactions = static_cast<int>(reactions.size());
-    for (const auto &rx : reactions) {
-        auto counter_budget = config;
-        const int available = config.max_node_budget - nodes_evaluated;
-        counter_budget.max_node_budget = nodes_evaluated + available / remaining_reactions;
-        --remaining_reactions;
-        const auto counter = simulate_best_friendly_counteraction(board, defs, country, reach_cache, rx, nation,
-                                                                  counter_budget, nodes_evaluated);
-        if (counter.post_counter_eval > rx.post_reaction_eval &&
-            std::find(mitigation_sectors.begin(), mitigation_sectors.end(), rx.response.target_sector) ==
-                mitigation_sectors.end()) {
-            mitigation_sectors.push_back(rx.response.target_sector);
-        }
-        if (binding_reaction == nullptr || counter.post_counter_eval < worst_final_eval) {
-            worst_final_eval = counter.post_counter_eval;
-            binding_reaction = &rx;
-            binding_counter = counter;
-        }
-    }
+    const auto selected = search::minimax_reply(config.max_node_budget, nodes_evaluated, binding_counter,
+        [&](int cap, int& cursor) {
+            auto options = config;
+            options.max_node_budget = cap;
+            return enumerate_and_simulate_opponent_reactions(board, defs, country, reach_cache, post_action_world,
+                                                             post_action_eval, nation, options, cursor);
+        },
+        [&](const SimulatedReaction& rx, int cap, int& cursor) {
+            auto options = config;
+            options.max_node_budget = cap;
+            return simulate_best_friendly_counteraction(board, defs, country, reach_cache, rx, nation, options, cursor);
+        },
+        [](const auto& counter) { return counter.post_counter_eval; },
+        [&](const auto& rx, const auto& counter) {
+            if (counter.post_counter_eval > rx.post_reaction_eval &&
+                std::find(mitigation_sectors.begin(), mitigation_sectors.end(), rx.response.target_sector) ==
+                    mitigation_sectors.end()) {
+                mitigation_sectors.push_back(rx.response.target_sector);
+            }
+        });
+    const auto* binding_reaction = selected ? &*selected : nullptr;
 
     cand.projected_cities_held_delta =
         compute_projected_cities_held_delta(board, country, binding_counter.world);
@@ -294,11 +285,10 @@ void deepen_candidate_adversarial(const CombatSnapshot &board, const CombatDefin
     cand.base_score = post_action_eval;
     ReachableActor binding_actor{};
     if (binding_reaction != nullptr) {
-        cand.adversary_penalty = std::max(0, post_action_eval - binding_reaction->post_reaction_eval);
-        const int raw_mitigation =
-            std::max(0, binding_counter.post_counter_eval - binding_reaction->post_reaction_eval);
-        cand.counter_mitigation_bonus =
-            ply1.world.legacy_eval ? raw_mitigation : std::min(cand.adversary_penalty, raw_mitigation);
+        const auto impact = search::counter_value(post_action_eval, binding_reaction->post_reaction_eval,
+                                                   binding_counter.post_counter_eval, !ply1.world.legacy_eval);
+        cand.adversary_penalty = impact.pressure;
+        cand.counter_mitigation_bonus = impact.recovery;
         cand.anticipated_counter = binding_reaction->response;
         binding_actor = binding_reaction->actor;
         cand.counteraction_kind = binding_counter.bound_unit_id ? binding_counter.kind : "no_available_unit";
@@ -485,9 +475,9 @@ void update_candidate_binding_snapshot(const CombatSnapshot &board, int country,
                                        ReachableActor &actor_out) {
     actor_out = rx.actor;
     c.anticipated_counter = rx.response;
-    c.adversary_penalty = std::max(0, base - rx.post_reaction_eval);
-    c.counter_mitigation_bonus =
-        std::clamp(counter.post_counter_eval - rx.post_reaction_eval, 0, c.adversary_penalty);
+    const auto impact = search::counter_value(base, rx.post_reaction_eval, counter.post_counter_eval, true);
+    c.adversary_penalty = impact.pressure;
+    c.counter_mitigation_bonus = impact.recovery;
     c.counteraction_kind = counter.bound_unit_id ? counter.kind : "no_available_unit";
     c.counter_unit_id = counter.bound_unit_id;
     c.counter_from_tile = counter.from_tile;

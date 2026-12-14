@@ -1,3 +1,5 @@
+#include "search/adversary.hpp"
+#include "algorithms/allocation.hpp"
 #include "rules/theater_forward_internal.hpp"
 #include "rules/theater_reachability.hpp"
 #include "rules/theater_diplomacy.hpp"
@@ -125,11 +127,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         if (s.enemy_strength > 0 &&
             (static_cast<std::int64_t>(s.enemy_strength) * 5 > static_cast<std::int64_t>(s.own_strength) * 2 ||
              s.home_thinned_amount > 0 || subfront_outnumbered)) {
-            if (nodes_evaluated >= config.max_node_budget) {
-                if (budget_truncated) *budget_truncated = true;
-                break;
-            }
-            ++nodes_evaluated;
+            if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             const std::string kind = s.home_thinned_amount > 0 ? "exploit_thinned_flank" : "counterattack";
             const int dst_tile = s.key_city_tile >= 0 ? s.key_city_tile : s.target_tile;
             const auto actor = pick_reachable_enemy(board, reach_cache, s, dst_tile, calibrated,
@@ -213,11 +211,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
 
         // Reaction B: Interdict extended supply line behind advancing or stressed column.
         if ((s.mission == FrontMission::advance || s.supply_health < 85) && s.enemy_strength >= 80) {
-            if (nodes_evaluated >= config.max_node_budget) {
-                if (budget_truncated) *budget_truncated = true;
-                break;
-            }
-            ++nodes_evaluated;
+            if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             const int link_tile = s.interrupted_link_tile >= 0
                                       ? s.interrupted_link_tile
                                       : (s.key_city_tile >= 0 ? s.key_city_tile : s.target_tile);
@@ -268,11 +262,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
                   (pri_ro.target_captured || pri_ro.p_siege_capture >= 0.35f)
             : s.target_captured || (bayes && pri_ro.p_siege_capture >= 0.35f);
         if (s.enemy_strength > 0 && s.mission == FrontMission::advance && threatened_objective) {
-            if (nodes_evaluated >= config.max_node_budget) {
-                if (budget_truncated) *budget_truncated = true;
-                break;
-            }
-            ++nodes_evaluated;
+            if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             AbstractTheaterWorld w = post_action;
             auto* tgt = w.find(s.sector);
             snapshot_pre_reaction(*tgt);
@@ -379,11 +369,7 @@ std::vector<SimulatedReaction> enumerate_and_simulate_opponent_reactions(
         // Reaction D: Envelop exposed salient when advancing under low reconnaissance confidence (< 80).
         if (s.mission == FrontMission::advance && s.intel_confidence < 80 &&
             (s.enemy_strength >= 60 || (calibrated && s.target_unobserved_prior >= 50))) {
-            if (nodes_evaluated >= config.max_node_budget) {
-                if (budget_truncated) *budget_truncated = true;
-                break;
-            }
-            ++nodes_evaluated;
+            if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) break;
             AbstractTheaterWorld w = post_action;
             auto* tgt = w.find(s.sector);
             snapshot_pre_reaction(*tgt);
@@ -469,10 +455,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
     // (never double-counting units already fighting in `sec_id`; always debits donor `own_strength`).
     {
         const bool balance = bayes && (defs.ai_ablation.operator_trial.reinforcement(country) & 32);
-        const auto arrival = [](int amount, int eta) {
-            const int factor = std::max(45, 78 - 12 * (eta - 1));
-            return static_cast<int>(static_cast<std::int64_t>(amount) * factor / 100);
-        };
+        constexpr algorithms::ArrivalValue arrival{99, 45, 45, 12, 78};
         int available_pool = 0;
         int donor_sector = -1;
         std::uint64_t donor_unit_id = 0;
@@ -544,10 +527,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
             }
         }
         if (available_pool > 0 && donor_sector >= 0) {
-            if (nodes_evaluated >= config.max_node_budget) {
-                if (budget_truncated) *budget_truncated = true;
-            } else {
-            ++nodes_evaluated;
+            if (search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) {
             AbstractTheaterWorld w = reaction.world;
             if (auto* src = w.find(donor_sector)) {
                 src->own_strength = std::max(0, src->own_strength - available_pool);
@@ -621,11 +601,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
                                    static_cast<std::int64_t>(pri_ro.state.own_strength) * 3 <
                                        static_cast<std::int64_t>(pri_ro.state.enemy_strength) * 2;
             if (real_rear_depth && pressured) {
-                if (nodes_evaluated >= config.max_node_budget) {
-                    if (budget_truncated) *budget_truncated = true;
-                    return;
-                }
-                ++nodes_evaluated;
+                if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) return;
                 AbstractTheaterWorld w = reaction.world;
                 if (auto* tgt = w.find(sec_id)) {
                     auto& pri = tgt->sim_subfronts[static_cast<std::size_t>(sec_pri_idx)];
@@ -670,11 +646,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         if ((!sec->key_city_held ||
              static_cast<std::int64_t>(sec->own_strength) * 3 < static_cast<std::int64_t>(sec->enemy_strength) * 2) &&
             sec->depth_fallback_value > 0) {
-            if (nodes_evaluated >= config.max_node_budget) {
-                if (budget_truncated) *budget_truncated = true;
-                return;
-            }
-            ++nodes_evaluated;
+            if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) return;
             AbstractTheaterWorld w = reaction.world;
             if (auto* tgt = w.find(sec_id)) {
                 tgt->own_strength = sat_add_int(tgt->own_strength, std::min(60, tgt->depth_fallback_value));
@@ -693,11 +665,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
     auto eval_restore_link = [&]() {
         // Counter 3: Reopen cut supply corridor using local detachments / mobile screen.
         if (sec->supply_cut) {
-            if (nodes_evaluated >= config.max_node_budget) {
-                if (budget_truncated) *budget_truncated = true;
-                return;
-            }
-            ++nodes_evaluated;
+            if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) return;
             AbstractTheaterWorld w = reaction.world;
             if (auto* tgt = w.find(sec_id)) {
                 if (static_cast<std::int64_t>(tgt->own_strength) + tgt->uncommitted_reserve_strength >=
@@ -743,11 +711,7 @@ CounteractionOutcome simulate_best_friendly_counteraction(
         // Reaching a candidate still costs a node even if its route fails.
         if (screen && std::none_of(reaction.world.sectors.begin(), reaction.world.sectors.end(), push_candidate))
             return best;
-        if (nodes_evaluated >= config.max_node_budget) {
-            if (budget_truncated) *budget_truncated = true;
-            return best;
-        }
-        ++nodes_evaluated;
+        if (!search::charge_node(nodes_evaluated, config.max_node_budget, budget_truncated)) return best;
         AbstractTheaterWorld w = reaction.world;
         bool exploited = false;
         std::uint64_t push_unit = 0;

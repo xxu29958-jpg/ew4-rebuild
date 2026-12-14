@@ -1,3 +1,4 @@
+#include "algorithms/forecast.hpp"
 #include "rules/calibrated_combat_model.hpp"
 
 #include <algorithm>
@@ -18,11 +19,8 @@ double quadratic_form_chol(const std::array<float, kCombatPackedCholLen>& l_pack
 }
 
 float CalibratedCombatPrediction::combined_epistemic_sigma() const noexcept {
-    const double s_bin = 0.5 * (static_cast<double>(siege_epistemic_prob_std) +
-                                static_cast<double>(hold_epistemic_prob_std));
-    const double s_reg = 0.5 * (static_cast<double>(friendly_attrition_epistemic_std) +
-                                static_cast<double>(enemy_attrition_epistemic_std));
-    return static_cast<float>(std::clamp(s_bin + 0.75 * s_reg, 0.0, 1.0));
+    return algorithms::combined_uncertainty(siege_epistemic_prob_std, hold_epistemic_prob_std,
+                                              friendly_attrition_epistemic_std, enemy_attrition_epistemic_std, 0.75);
 }
 
 CalibratedCombatPrediction CalibratedCombatModel::predict_all(const CombatFeatureVector& fv) const noexcept {

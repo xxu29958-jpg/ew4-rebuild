@@ -1,3 +1,4 @@
+#include "search/adversary.hpp"
 #include "rules/ai_oep_internal.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_garrison.hpp"
@@ -812,45 +813,35 @@ void evaluate_flexible_horizon(const ClusterContext& ctx, OepGenome& g,
                                const LocalClusterState& s1,
                                bool allow_flex,
                                OepClusterDiagnostics* diag) noexcept {
-    g.ply2_delta = 0;
-    g.ply3_gain = 0;
-    g.has_ply2 = g.has_ply3 = false;
-    g.total_score = g.ply1_score;
-    g.rank_key = g.total_score;
-    const auto& field = ctx.root_potential;
-    if (!allow_flex) {
-        if (field.weight_sum) rank_wavefront_leaf(field, g, leaf_endpoints(field, s1, 1));
-        return;
-    }
     LeafEndpoints leaf{};
-
-    const bool has_ply2 = ply2_has_active_threat(ctx, s1);
-    LocalClusterState s2 = s1;
-    if (has_ply2) {
-        g.ply2_delta = simulate_ply2_opponent_turn(ctx, s1, s2);
-        g.has_ply2 = true;
-        if (diag) {
-            diag->used_flexible_horizon = true;
-            ++diag->total_ply2_evals;
-        }
-    }
-    if (ply3_has_continuation_opportunity(ctx, s2)) {
-        g.ply3_gain = simulate_ply3_friendly_continuation(ctx, s2, field.weight_sum ? &leaf : nullptr);
-        g.has_ply3 = true;
-        if (diag) {
-            diag->used_flexible_horizon = true;
+    const auto& field = ctx.root_potential;
+    const auto result = search::extend_horizon(g.ply1_score, s1, allow_flex, 0.85, 0.45,
+        [&](const auto& first, auto& next) -> std::optional<int> {
+            if (!ply2_has_active_threat(ctx, first)) return {};
+            return simulate_ply2_opponent_turn(ctx, first, next);
+        },
+        [&](const auto& next) -> std::optional<int> {
+            if (!ply3_has_continuation_opportunity(ctx, next)) return {};
+            return simulate_ply3_friendly_continuation(ctx, next, field.weight_sum ? &leaf : nullptr);
+        },
+        [&](const auto& state, int horizon) {
+            if (field.weight_sum) leaf = leaf_endpoints(field, state, horizon);
+        });
+    g.ply2_delta = result.response;
+    g.ply3_gain = result.followup;
+    g.has_ply2 = result.has_response;
+    g.has_ply3 = result.has_followup;
+    g.total_score = result.score;
+    g.rank_key = result.score;
+    if (diag && (g.has_ply2 || g.has_ply3)) {
+        diag->used_flexible_horizon = true;
+        if (g.has_ply2) ++diag->total_ply2_evals;
+        if (g.has_ply3) {
             diag->used_ply3_continuation = true;
             ++diag->total_ply3_evals;
         }
     }
-    g.total_score = g.ply1_score
-        + static_cast<int>(std::lround(0.85 * static_cast<double>(g.ply2_delta)))
-        + static_cast<int>(std::lround(0.45 * static_cast<double>(g.ply3_gain)));
-    g.rank_key = g.total_score;
-    if (field.weight_sum) {
-        if (!g.has_ply3) leaf = leaf_endpoints(field, s2, has_ply2 ? 2 : 1);
-        rank_wavefront_leaf(field, g, leaf);
-    }
+    if (field.weight_sum) rank_wavefront_leaf(field, g, leaf);
 }
 
 // -----------------------------------------------------------------------------
