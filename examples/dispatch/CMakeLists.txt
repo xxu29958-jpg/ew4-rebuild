@@ -19,3 +19,26 @@ enable_testing()
 add_executable(relay_rules_test rules_test.cpp)
 target_link_libraries(relay_rules_test PRIVATE relay_rules)
 add_test(NAME relay_rules COMMAND relay_rules_test "${CMAKE_CURRENT_SOURCE_DIR}/networks.txt")
+
+set(RELAY_MODEL "${CMAKE_CURRENT_SOURCE_DIR}/dispatch_model.hpp" CACHE FILEPATH "Fitted relay header")
+option(RELAY_COLLECT_ONLY "Build just the event collector and rule tests" OFF)
+if(NOT RELAY_COLLECT_ONLY)
+    # The configured input is copied, so an alternate model cannot be shadowed
+    # by a same-named file beside the source. Normalize Git checkout endings.
+    configure_file("${RELAY_MODEL}" "${CMAKE_CURRENT_BINARY_DIR}/relay_fit.hpp" COPYONLY)
+    file(READ "${RELAY_MODEL}" model_source)
+    string(REPLACE "\r\n" "\n" model_source "${model_source}")
+    string(SHA256 model_sha "${model_source}")
+    add_library(relay_model INTERFACE)
+    target_include_directories(relay_model INTERFACE "${CMAKE_CURRENT_BINARY_DIR}")
+    target_compile_definitions(relay_model INTERFACE RELAY_MODEL_SHA256="${model_sha}")
+    target_link_libraries(relay_model INTERFACE relay_rules)
+    add_executable(relay_predict predict.cpp)
+    target_link_libraries(relay_predict PRIVATE relay_model)
+    find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME relay_fit COMMAND "${Python3_EXECUTABLE}" -B -I -S
+            "${CMAKE_CURRENT_SOURCE_DIR}/fit_check.py" "$<TARGET_FILE:relay_sample>"
+            "$<TARGET_FILE:relay_predict>" "${RELAY_MODEL}")
+    endif()
+endif()
