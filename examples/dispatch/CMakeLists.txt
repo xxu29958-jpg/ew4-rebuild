@@ -11,11 +11,12 @@ else()
 endif()
 get_filename_component(PORTABLE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 add_library(relay_rules STATIC network.cpp rules.cpp belief.cpp journal.cpp)
-target_include_directories(relay_rules PUBLIC
-    "${PORTABLE_ROOT}/src/algorithms" "${PORTABLE_ROOT}/src/search")
+include("${PORTABLE_ROOT}/cmake/StrategyLab.cmake")
+target_link_libraries(relay_rules PUBLIC strategy_lab::algorithms strategy_lab::search)
 add_executable(relay_sample sample.cpp)
 target_link_libraries(relay_sample PRIVATE relay_rules)
 enable_testing()
+strategy_lab_add_tests()
 add_executable(relay_rules_test rules_test.cpp)
 target_link_libraries(relay_rules_test PRIVATE relay_rules)
 add_test(NAME relay_rules COMMAND relay_rules_test "${CMAKE_CURRENT_SOURCE_DIR}/networks.txt")
@@ -63,6 +64,10 @@ if(NOT RELAY_COLLECT_ONLY)
     target_link_libraries(relay_predict PRIVATE relay_model)
     find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME relay_archive COMMAND "${Python3_EXECUTABLE}" -B -I -S
+            "${CMAKE_CURRENT_SOURCE_DIR}/verify_archive.py")
+        add_test(NAME relay_tamper COMMAND "${Python3_EXECUTABLE}" -B -I -S
+            "${CMAKE_CURRENT_SOURCE_DIR}/archive_check.py")
         add_test(NAME relay_replay COMMAND "${Python3_EXECUTABLE}" -B -I -S
             "${CMAKE_CURRENT_SOURCE_DIR}/replay_check.py" "$<TARGET_FILE:relay>" "${RELAY_MODEL}")
         add_test(NAME relay_fit COMMAND "${Python3_EXECUTABLE}" -B -I -S
