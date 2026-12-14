@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -76,7 +77,11 @@ struct ActionMenu {
     }
 };
 
-auto sequence(auto& g) { return search::Sequence{g.order, g.action_idx, g.blitz_idx}; }
+auto sequence(auto& g) {
+    // NDK 26 needs the array type explicitly. Preserve read-only parents.
+    using Array = std::remove_reference_t<decltype((g.order))>;
+    return search::Sequence<Array>{g.order, g.action_idx, g.blitz_idx};
+}
 
 } // namespace
 

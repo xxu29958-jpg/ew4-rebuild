@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <stdexcept>
+#include <type_traits>
 
 namespace {
 
@@ -31,7 +32,10 @@ struct Menu {
 struct Route {
     std::array<int, 3> order, destination, package;
 };
-auto sequence(auto& r) { return search::Sequence{r.order, r.destination, r.package}; }
+auto sequence(auto& r) {
+    using Array = std::remove_reference_t<decltype((r.order))>;
+    return search::Sequence<Array>{r.order, r.destination, r.package};
+}
 
 void schedule() {
     constexpr Route a{{0, 1, 2}, {1, 2, 0}, {0, 1, 0}};
