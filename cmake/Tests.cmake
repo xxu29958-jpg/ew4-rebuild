@@ -10,6 +10,8 @@ if(BUILD_TESTING)
              "${CMAKE_CURRENT_SOURCE_DIR}/tests/portable_validation.py")
     add_test(NAME portable-panel-bounds COMMAND "${Python3_EXECUTABLE}" -B -I -S
              "${CMAKE_CURRENT_SOURCE_DIR}/tests/portable_panels.py")
+    add_test(NAME candidate-arrival-witnesses COMMAND "${Python3_EXECUTABLE}" -B -I -S
+             "${CMAKE_CURRENT_SOURCE_DIR}/evidence/ai-coordination-20261212/verify-arrival99.py")
     add_test(NAME candidate-panel-suffix COMMAND "${Python3_EXECUTABLE}" -B -I -S
              "${CMAKE_CURRENT_SOURCE_DIR}/evidence/ai-coordination-20261212/verify-headroom94.py")
     add_test(NAME candidate-portfolio-audit COMMAND "${Python3_EXECUTABLE}" -B -I -S

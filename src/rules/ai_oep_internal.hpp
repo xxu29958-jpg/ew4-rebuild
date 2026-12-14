@@ -426,6 +426,28 @@ struct ClusterContext {
 // The same board-state value is differenced across all three plies. A counter-turn
 // recapture therefore removes the credit for opening the corridor or taking the city.
 
+struct ForecastExchange {
+    int dealt = 0, taken = 0;
+};
+
+// One mover, one immutable input state. All targets at the same landing
+// share the transition. A change to the input ends this object's lifetime.
+class LandingPreview {
+    const ClusterContext& ctx_;
+    const LocalClusterState& root_;
+    std::int8_t side_, slot_;
+    std::int8_t landing_ = -1;
+    std::optional<LocalClusterState> moved_;
+    const LocalClusterState* project(std::int8_t landing) noexcept;
+
+  public:
+    LandingPreview(const ClusterContext& ctx, const LocalClusterState& root, std::int8_t side, int slot) noexcept
+        : ctx_(ctx), root_(root), side_(side), slot_(static_cast<std::int8_t>(slot)) {}
+    bool can_attack_from(std::int8_t landing) noexcept { return project(landing) != nullptr; }
+    std::optional<ForecastExchange> forecast(std::int8_t landing, std::int8_t target,
+                                             bool allow_setup = false) noexcept;
+};
+
 struct SimAttackOutcome {
     bool executed = false;
     int dealt = 0;

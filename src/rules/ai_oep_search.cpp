@@ -402,6 +402,9 @@ std::optional<AiPlan> action_to_live_plan(const ClusterContext& ctx,
         const auto& tt = position.tiles[static_cast<std::size_t>(tgt_world)];
         if (!tt.unit || !tile_hostile_to(position, country, tt)) return std::nullopt;
         if (!attack_range_allows(position, definitions, src_world, land_world, tgt_world)) return std::nullopt;
+        // A later opportunity may depend on another action changing pressure.
+        if (ctx.theater_rollout && !LandingPreview(ctx, ctx.initial_state, 1, u_slot).can_attack_from(act.landing_idx))
+            return std::nullopt;
         return AiPlan{-1, src_world, land_world, tgt_world, AiPlanKind::move_attack};
     }
 

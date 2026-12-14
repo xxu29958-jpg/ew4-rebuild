@@ -1746,6 +1746,102 @@ void test_rebuild_local_view(const CombatDefinitions& defs) {
     }
 }
 
+void test_local_arrival(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    using enum DiplomaticStatus;
+    constexpr int src = 18, land = 19, target = 20, neighbor = 21;
+    constexpr int helper = 9, blocker = 10;
+    const CandidateDecision decision(0, true);
+    for (int sample = 0; sample < 5; ++sample) {
+        auto tb = make_board(8, 5, true);
+        auto& b = tb.pos;
+        b.countries[2].relationship_group = 3;
+        b.diplomacy[{0, 2}].status = sample >= 3 ? war : neutral;
+        b.diplomacy[{1, 2}].status = sample == 1 || sample == 2 ? war : neutral;
+        b.tiles[src].unit = make_unit(b, defs, 0, 100);
+        b.tiles[target].unit = make_unit(b, defs, 0, 100);
+        change_territory_owner(b, neighbor, 2);
+        b.tiles[neighbor].unit = make_unit(b, defs, 0, 100);
+        if (sample == 2) b.tiles[target].unit->base_morale = b.tiles[target].unit->morale = -2;
+        if (sample >= 3) {
+            b.tiles[src].unit->base_morale = b.tiles[src].unit->morale = -2;
+            for (int d : {1, 4}) {
+                const int t = b.grid.neighbors(land)[d];
+                change_territory_owner(b, t, 2);
+                b.tiles[t].unit = make_unit(b, defs, 0, sample == 4 && t == blocker ? 1 : 100);
+            }
+        }
+        if (sample == 4) b.tiles[helper].unit = make_unit(b, defs, 0, 100);
+        const std::vector<std::uint8_t> seen(b.tiles.size(), 1);
+        const auto scan = scan_board_tactically(b, defs, 0, tb.bounds, seen, nullptr);
+        const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, nullptr, seen, scan);
+        ClusterContext ctx{};
+        check(build_cluster_context(b, defs, 0, tb.bounds, nullptr, seen, scan, tiers, src, true, {}, ctx),
+              "Expected a local exchange");
+        const auto& root = ctx.initial_state;
+        const auto k = ctx.tile_map.find(land), t = ctx.tile_map.find(target);
+        const auto start = ctx.tile_map.find(src);
+        check(k >= 0 && t >= 0 && start >= 0 && root.friendlies[0].tile_idx == start, "Test endpoints");
+        OepAction request{};
+        request.kind = OepActionKind::move_attack;
+        request.landing_idx = k;
+        request.target_idx = t;
+        const bool extracted = action_to_live_plan(ctx, b, defs, 0, seen, 0, request).has_value();
+        int count = 0, prior = -1;
+        for (int i = 0; i < ctx.action_counts[0]; ++i) {
+            const auto& a = ctx.actions[0][i];
+            if (a.kind == request.kind && a.landing_idx == k && a.target_idx == t) {
+                ++count;
+                prior = a.prior_score;
+            }
+        }
+        LandingPreview preview(ctx, root, 1, 0);
+        const auto initial = preview.forecast(k, t);
+        check(preview.can_attack_from(start) && preview.can_attack_from(k) == initial.has_value(),
+              "A blocked landing cannot contaminate a different query");
+        check(extracted == (sample < 3) && initial.has_value() == extracted,
+              "Submit only a currently executable move and follow-up");
+        check(root.friendlies[0].tile_idx == start && !root.tiles[k].occupant_side, "Read-only preview");
+        auto moved = root;
+        if (sample == 4) {
+            const auto other = ctx.tile_map.find(helper), victim = ctx.tile_map.find(blocker);
+            check(other >= 0 && victim >= 0 && root.tiles[other].occupant_side == 1, "Peer available");
+            check(count == 1 && preview.forecast(k, t, true).has_value(),
+                  "Keep the conditional opportunity in the actual portfolio");
+            const auto setup = sim_execute_attack(ctx, moved, 1, root.tiles[other].occupant_slot, victim);
+            const auto paid = execute_attack(b, defs, {0, helper, blocker}, tb.battle, tb.hq,
+                                             tb.battle_rng, tb.platform_rng);
+            check(setup.defender_died && paid.status == AttackStatus::applied && !b.tiles[blocker].unit,
+                  "A peer can remove pressure before the mover acts");
+        }
+        const auto expected = LandingPreview(ctx, moved, 1, 0).forecast(k, t);
+        check(sim_execute_move(ctx, moved, 1, 0, k), "Project an available landing");
+        const auto local = sim_execute_attack(ctx, moved, 1, 0, t);
+        const auto step = execute_movement(b, defs, 0, src, land, tb.battle, tb.battle_rng, tb.platform_rng);
+        check(step.status == MovementStatus::applied, "Execute the same legal move");
+        const auto targets = attack_targets(b, defs, land);
+        const bool legal = std::find(targets.begin(), targets.end(), target) != targets.end();
+        check(legal == (sample != 3) && local.executed == legal && expected.has_value() == legal,
+              "Eligibility after the actual move");
+        if (!legal) {
+            check(count == 0 && b.tiles[land].unit->morale == -3, "No slot for an impossible continuation");
+            continue;
+        }
+        const auto exchange = resolve_damage_exchange(b, defs, land, target);
+        BattleRandom random(11);
+        const auto paid = calculate_damage(exchange, random);
+        check(expected->dealt == paid.damage_to_defender && expected->taken == paid.damage_to_attacker &&
+              local.dealt == expected->dealt && local.taken == expected->taken,
+              "Predict the arrival, including the right to respond");
+        if (sample < 3) {
+            const int score = static_cast<int>(paid.damage_to_defender * 1.4f) -
+                              static_cast<int>(paid.damage_to_attacker * 1.15f) +
+                              (has_opposed_enemies(b, target) ? 22 : 0);
+            check(count == 1 && prior == score, "Unchanged prior formula reads the arrived state");
+        }
+    }
+}
+
 void test_local_affiliations(const CombatDefinitions& defs) {
     using namespace oep_detail;
     using enum DiplomaticStatus;
@@ -3206,6 +3302,7 @@ int main() {
     if (CandidateDecision::built) run("test_completed_horizon_retention", [&] { test_completed_horizon_retention(defs); });
     if (CandidateDecision::built) run("test_projected_support", [&] { test_projected_support(defs); });
     run("test_rebuild_local_view", [&] { test_rebuild_local_view(defs); });
+    if (CandidateDecision::built) run("test_local_arrival", [&] { test_local_arrival(defs); });
     if (CandidateDecision::built) run("test_local_affiliations", [&] { test_local_affiliations(defs); });
     if (CandidateDecision::built) run("test_spent_defender_survives_only_if_not_killed", [&] {
         test_spent_defender_survives_only_if_not_killed(defs);

@@ -1,0 +1,11 @@
+key	version	seat	code	stop	steps	commands	rejected	active_steps	waits	moves	cards	terrain	cities	attacks	self_direct	other_direct	replies	self_received	other_received	money	industry	food
+mix-r26-200	old	2	aus	player	1155	473	0	16	9	5	0	1	0	1	12	14	0	0	0	133	451	239
+mix-r26-84	old	1	gbr	player	1228	495	0	53	35	17	0	0	0	0	0	0	4	83	49	1206	524	1102
+mix-r61-1720	old	25	egy	player	261	85	0	11	6	2	1	0	0	1	4	7	0	0	0	4734	1153	567
+base-r66-new-1963	old	31	hai	player	32	14	0	32	17	12	1	1	0	1	21	7	0	0	0	20	179	250
+r116-1359	old	25	egy	player	231	49	0	20	9	7	0	2	0	3	26	23	4	36	13	9999	6910	5
+mix-r26-200	new	2	aus	player	1151	471	0	15	9	4	1	1	0	0	0	0	1	11	16	123	426	239
+mix-r26-84	new	1	gbr	player	1232	505	0	54	35	17	1	0	0	0	0	0	3	60	28	1141	524	1102
+mix-r61-1720	new	25	egy	player	258	80	0	9	6	1	0	0	0	1	4	7	0	0	0	4799	1153	567
+base-r66-new-1963	new	31	hai	player	31	13	0	31	17	12	0	1	0	1	21	7	0	0	0	95	189	250
+r116-1359	new	25	egy	player	230	49	0	21	10	8	0	2	0	2	16	13	6	38	10	9999	6910	5

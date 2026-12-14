@@ -471,6 +471,7 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
         std::int8_t best_land = orig_idx;
         std::int8_t best_tgt = -1;
 
+        LandingPreview preview(ctx, s2, 2, eslot);
         auto eval_enemy_shot = [&](std::int8_t from_idx, std::int8_t f_idx, int land_bonus) {
             const auto& ft = s2.tiles[static_cast<std::size_t>(f_idx)];
             if (ft.occupant_side != 1 || ft.occupant_slot < 0) return;
@@ -479,12 +480,9 @@ int simulate_ply2_opponent_turn(const ClusterContext& ctx, const LocalClusterSta
             const int d = ctx.grid.distance(s2.tiles[static_cast<std::size_t>(from_idx)].world_tile, ft.world_tile);
             if (d < eu.min_range || d > eu.max_range) return;
 
-            // Temporarily evaluate expected damage from `from_idx`.
-            const int dealt = sim_expected_one_way_damage(ctx, s2, from_idx, f_idx, eu, fu, 2, 1, false);
-            int counter = 0;
-            if (sim_counterattack_eligible(ctx, s2, from_idx, f_idx, eu, fu)) {
-                counter = sim_expected_one_way_damage(ctx, s2, f_idx, from_idx, fu, eu, 1, 2, true);
-            }
+            const auto exchange = preview.forecast(from_idx, f_idx);
+            if (!exchange) return;
+            const auto [dealt, counter] = *exchange;
             const int eff_dealt = std::min(static_cast<int>(fu.strength), dealt);
             const int eff_counter = std::min(static_cast<int>(eu.strength), counter);
 
@@ -693,6 +691,7 @@ int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalCl
         std::int8_t best_land = orig_idx;
         std::int8_t best_tgt = -1;
 
+        LandingPreview preview(ctx, s3, 1, fslot);
         auto eval_friendly_shot = [&](std::int8_t from_idx, std::int8_t e_idx, int move_bonus) {
             const auto& et = s3.tiles[static_cast<std::size_t>(e_idx)];
             if (et.occupant_side != 2 || et.occupant_slot < 0) return;
@@ -701,11 +700,9 @@ int simulate_ply3_friendly_continuation(const ClusterContext& ctx, const LocalCl
             const int d = ctx.grid.distance(s3.tiles[static_cast<std::size_t>(from_idx)].world_tile, et.world_tile);
             if (d < fu.min_range || d > fu.max_range) return;
 
-            const int dealt = sim_expected_one_way_damage(ctx, s3, from_idx, e_idx, fu, eu, 1, 2, false);
-            int counter = 0;
-            if (sim_counterattack_eligible(ctx, s3, from_idx, e_idx, fu, eu)) {
-                counter = sim_expected_one_way_damage(ctx, s3, e_idx, from_idx, eu, fu, 2, 1, true);
-            }
+            const auto exchange = preview.forecast(from_idx, e_idx);
+            if (!exchange) return;
+            const auto [dealt, counter] = *exchange;
             const int eff_dealt = std::min(static_cast<int>(eu.strength), dealt);
             const int eff_counter = std::min(static_cast<int>(fu.strength), counter);
 

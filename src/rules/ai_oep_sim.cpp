@@ -492,6 +492,58 @@ bool sim_execute_move(const ClusterContext& ctx, LocalClusterState& st,
 }
 
 
+namespace {
+bool available_to_attack(const SimUnit& actor) noexcept {
+    return actor.alive && actor.tile_idx >= 0 && !actor.attack_blocked &&
+           actor.fort_cooldown <= 0 && actor.morale != -3;
+}
+
+ForecastExchange forecast_exchange(const ClusterContext& ctx, const LocalClusterState& st,
+                                    int from, int to, const SimUnit& actor, const SimUnit& target,
+                                    std::int8_t side) noexcept {
+    const auto other = static_cast<std::int8_t>(3 - side);
+    ForecastExchange result{};
+    result.dealt = sim_expected_one_way_damage(ctx, st, from, to, actor, target, side, other, false);
+    if (sim_counterattack_eligible(ctx, st, from, to, actor, target)) {
+        result.taken = sim_expected_one_way_damage(ctx, st, to, from, target, actor, other, side, true);
+    }
+    return result;
+}
+} // namespace
+
+const LocalClusterState* LandingPreview::project(std::int8_t landing) noexcept {
+    if (landing < 0 || landing >= root_.tile_count) return nullptr;
+    if (!ctx_.theater_rollout) return &root_;
+    const auto& actor = side_ == 1 ? root_.friendlies[slot_] : root_.enemies[slot_];
+    if (!available_to_attack(actor)) return nullptr;
+    if (landing == actor.tile_idx) return &root_;
+    if (landing_ != landing) {
+        landing_ = landing;
+        moved_.emplace(root_);
+        if (!sim_execute_move(ctx_, *moved_, side_, slot_, landing) ||
+            !available_to_attack(side_ == 1 ? moved_->friendlies[slot_] : moved_->enemies[slot_]))
+            moved_.reset();
+    }
+    return moved_ ? &*moved_ : nullptr;
+}
+
+std::optional<ForecastExchange> LandingPreview::forecast(std::int8_t landing, std::int8_t target,
+                                                         bool allow_setup) noexcept {
+    if (target < 0 || target >= root_.tile_count || landing < 0 || landing >= root_.tile_count) return {};
+    const auto& t = root_.tiles[target];
+    if (t.occupant_side != 3 - side_ || t.occupant_slot < 0) return {};
+    const auto* state = project(landing);
+    if (!state) {
+        if (!allow_setup) return {};
+        // A peer can clear a landing or remove pressure first. Keep the
+        // original conditional estimate, never submit it as an opener.
+        state = &root_;
+    }
+    const auto& actor = side_ == 1 ? state->friendlies[slot_] : state->enemies[slot_];
+    const auto& defender = side_ == 1 ? state->enemies[t.occupant_slot] : state->friendlies[t.occupant_slot];
+    return forecast_exchange(ctx_, *state, landing, target, actor, defender, side_);
+}
+
 SimAttackOutcome sim_execute_attack(const ClusterContext& ctx, LocalClusterState& st,
                                     std::int8_t atk_side, std::int8_t atk_slot,
                                     std::int8_t dst_idx) noexcept {
@@ -499,9 +551,7 @@ SimAttackOutcome sim_execute_attack(const ClusterContext& ctx, LocalClusterState
     SimUnit& atk = (atk_side == 1)
         ? st.friendlies[static_cast<std::size_t>(atk_slot)]
         : st.enemies[static_cast<std::size_t>(atk_slot)];
-    if (!atk.alive || atk.tile_idx < 0 || atk.attack_blocked || atk.fort_cooldown > 0 || atk.morale == -3) {
-        return out;
-    }
+    if (!available_to_attack(atk)) return out;
     if (dst_idx < 0 || dst_idx >= st.tile_count) return out;
     auto& dst_tile = st.tiles[static_cast<std::size_t>(dst_idx)];
     const std::int8_t expected_def_side = (atk_side == 1) ? std::int8_t{2} : std::int8_t{1};
@@ -517,11 +567,7 @@ SimAttackOutcome sim_execute_attack(const ClusterContext& ctx, LocalClusterState
     if (d < atk.min_range || d > atk.max_range) return out;
 
     out.executed = true;
-    const int dealt_raw = sim_expected_one_way_damage(ctx, st, src_idx, dst_idx, atk, def, atk_side, expected_def_side, false);
-    int taken_raw = 0;
-    if (sim_counterattack_eligible(ctx, st, src_idx, dst_idx, atk, def)) {
-        taken_raw = sim_expected_one_way_damage(ctx, st, dst_idx, src_idx, def, atk, expected_def_side, atk_side, true);
-    }
+    const auto [dealt_raw, taken_raw] = forecast_exchange(ctx, st, src_idx, dst_idx, atk, def, atk_side);
 
     // Rocket splash (type == 13): exact splash tile and 40% damage from attack_action.cpp:78-85, 254-262.
     int splash_local_idx = -1;

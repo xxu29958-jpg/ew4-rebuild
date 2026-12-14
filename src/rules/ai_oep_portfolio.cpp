@@ -145,18 +145,17 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
     // Action 0 is always WAIT (safe anchor / hold walls / screen).
     add_action(OepAction{OepActionKind::wait, src_idx, -1, -1, -1, false, false, false, false, false, false, 0});
 
-    // Helper: fast local heuristic prior for an attack from `land_idx` against enemy slot `es`.
-    auto score_attack_prior = [&](std::int8_t land_idx, int es, bool& out_pincer, bool& out_standoff) -> int {
+    LandingPreview preview(ctx, st, 1, u_slot);
+    auto score_attack_prior = [&](std::int8_t land_idx, int es, bool& out_pincer, bool& out_standoff,
+                                  bool allow_setup) -> std::optional<int> {
         const auto& eu = st.enemies[static_cast<std::size_t>(es)];
         const auto& et = st.tiles[static_cast<std::size_t>(eu.tile_idx)];
         const auto& lt = st.tiles[static_cast<std::size_t>(land_idx)];
         const int d = ctx.grid.distance(lt.world_tile, et.world_tile);
 
-        const int dealt = sim_expected_one_way_damage(ctx, st, land_idx, eu.tile_idx, su, eu, 1, 2, false);
-        int counter = 0;
-        if (sim_counterattack_eligible(ctx, st, land_idx, eu.tile_idx, su, eu)) {
-            counter = sim_expected_one_way_damage(ctx, st, eu.tile_idx, land_idx, eu, su, 2, 1, true);
-        }
+        const auto exchange = preview.forecast(land_idx, eu.tile_idx, allow_setup);
+        if (!exchange) return {};
+        const auto [dealt, counter] = *exchange;
         const int eff_dealt = std::min(static_cast<int>(eu.strength), dealt);
         const int eff_counter = std::min(static_cast<int>(su.strength), counter);
         int sc = static_cast<int>(eff_dealt * 1.4f) - static_cast<int>(eff_counter * 1.15f);
@@ -196,7 +195,9 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
             const int ew = st.tiles[static_cast<std::size_t>(eu.tile_idx)].world_tile;
             if (!attack_range_allows(position, definitions, src_world, src_world, ew)) continue;
             bool pincer = false, standoff = false;
-            const int sc = score_attack_prior(src_idx, es, pincer, standoff);
+            const auto score = score_attack_prior(src_idx, es, pincer, standoff, false);
+            if (!score) continue;
+            const int sc = *score;
             attack_only_cands.push_back({
                 OepActionKind::attack_only, src_idx, eu.tile_idx, static_cast<std::int8_t>(es),
                 -1, false, false, false, false, pincer, standoff, static_cast<std::int16_t>(std::clamp(sc, -30000, 30000))
@@ -325,7 +326,10 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
                 const int d = ctx.grid.distance(cl.world_tile, ew);
                 if (d < su.min_range || d > su.max_range) continue;
                 bool pincer = false, standoff = false;
-                int sc = score_attack_prior(cl.local_idx, es, pincer, standoff);
+                const auto score = score_attack_prior(cl.local_idx, es, pincer, standoff,
+                                                      cl.requires_vacant || can_follow_clear);
+                if (!score) continue;
+                int sc = *score;
                 if (lt.city_value > 0 && lt.owner_side == 2) sc += lt.city_value / 2;
                 if (ctx.dynamic_battlefield && lt.installation >= 0 && lt.installation_durability >= 30 &&
                     (lt.owner_side == 1 || lt.owner_side == 3)) {
