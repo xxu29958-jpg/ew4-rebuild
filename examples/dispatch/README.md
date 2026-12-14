@@ -98,6 +98,27 @@ python -B -I -S examples/dispatch/outlook.py build/relay_counts.exe --predictor 
 
 从第四天起，每一方送成的单比对方多就记为 1。平局双方均为 0。另一项预测为本方后五天送成数除以本方后五天接单数，未接单记为缺失。超时和被抢单都不计入送成。两个视角按同一种子一起训练、留出并抽样。固定的比较对象是训练组标签均值，`deployed_squared_error_delta` 为部署模型减去该基准的平方误差，负值较好。默认核对原有 128 局的表格摘要。另一组完整记录可用 `--events` 和独立留存的 LF 版 `--sha256`，先以 `--emit` 写入专用头文件 outlook_fit.hpp，再用它和 RELAY_OUTLOOK_FIT 宏重新编译这个核验程序。两种任务的字段与拟合身份不能混用。正式派单不读取这一模型。
 
+## 核对派单与回应
+
+`relay_priority` 只读旧日志。它依次计算六种车辆优先级，复用完全等价的后续，成对核销余下的名额。对发生改选的两条方案再做一次独立回应比较，每条最多七次转移。该比较单独计费，不能影响第一次选择。编译默认模型后可直接核对仓库自带的演示档，共 16 次决策。
+
+```text
+cmake --build build --target relay_priority
+python -B -I -S examples/dispatch/priority.py build/relay_priority.exe --output observations
+python -B -I -S examples/dispatch/priority.py --inspect observations
+```
+
+仅核对保存的表格时使用最后一行，它不启动原生程序。使用 1364ccb 配送包的全部 37 份归档时，把解压根记为 `Relay-1364ccb`。第二套程序使用包里的另一份模型。输出目录必须为新目录。非 Windows 环境去掉可执行文件后缀。
+
+```text
+cmake -S examples/dispatch -B alt -G Ninja -DCMAKE_BUILD_TYPE=Release -DRELAY_MODEL=Relay-1364ccb/refit/new.hpp
+cmake --build alt --target relay_priority
+python -B -I -S examples/dispatch/priority.py build/relay_priority.exe --kit Relay-1364ccb --refit alt/relay_priority.exe --output comparisons
+python -B -I -S examples/dispatch/priority.py --inspect comparisons --kit Relay-1364ccb
+```
+
+`ledger.tsv` 的 `history` 是已执行订单，`before/after` 是原六项和允许补位后的离线选择。三位数字按车辆顺序，−1 为不接单。改选时 `opp/own/bound` 分别为只让对手调整、只让本方调整和两方都调整的估值。分支明细在各自的 `-responses.tsv`。记录使用自己的训练头，不能据此调整原游戏策略。
+
 ## 如何接入新规则
 
 在新项目中包含 [StrategyLab.cmake](../../cmake/StrategyLab.cmake)，按需链接 `strategy_lab::algorithms` 与 `strategy_lab::search`。两者为纯头文件。沿用原代码中的 `ew4` 命名空间，便于同一实现同时服务现有项目。可只引入任一组。Python 将包内 `tools` 加到模块查找路径后从 `strategy_lab` 导入所需模块。查看 [fit.py](fit.py) 和 [adapter.py](adapter.py) 的直接接入方式。

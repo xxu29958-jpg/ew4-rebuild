@@ -32,7 +32,8 @@ MODULES = (r"src/(?:search|algorithms)/[a-z0-9_]+\.hpp",
 
 
 def accepts(name):
-    return name in INCLUDE or any(re.fullmatch(pattern, name) for pattern in MODULES)
+    return name in INCLUDE or name == "examples/dispatch/priority.relay" or any(
+        re.fullmatch(pattern, name) for pattern in MODULES)
 
 
 def check(condition, message):

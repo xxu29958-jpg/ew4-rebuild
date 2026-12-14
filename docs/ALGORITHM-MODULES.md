@@ -10,10 +10,10 @@
 | [search/panel_search.hpp](../src/search/panel_search.hpp) | 共同抽样、逐轮淘汰、费用回传 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/headroom94.md) |
 | [search/results.hpp](../src/search/results.hpp) | 候选、访问、阶段、试算记录 | [theater_joint_tree.hpp](../src/rules/theater_joint_tree.hpp) | [planner.hpp](../examples/dispatch/planner.hpp) | [对照](../evidence/ai-coordination-20261212/portfolio84.md) |
 | [search/risk.hpp](../src/search/risk.hpp) | 经验分布下尾均值与风险合成 | [theater_ismcts](../src/rules/theater_ismcts.cpp) | [planner](../examples/dispatch/planner.cpp) | [对照](../evidence/ai-coordination-20261212/transfer75.md) |
-| [search/adversary.hpp](../src/search/adversary.hpp) | 预算内对手回应、延伸与状态复用 | [ai_oep_rollout](../src/rules/ai_oep_rollout.cpp) | [planner](../examples/dispatch/planner.cpp) | [配送仅复用计费。延伸复用另验](../evidence/ai-coordination-20261212/response110.md) |
+| [search/adversary.hpp](../src/search/adversary.hpp) | 预算内对手回应、延伸与状态复用 | [ai_oep_rollout](../src/rules/ai_oep_rollout.cpp) | [planner](../examples/dispatch/planner.cpp) | [正式计费](../evidence/ai-coordination-20261212/response110.md)、[离线延伸复用与双方应对](../evidence/ai-coordination-20261212/priority121.md) |
 | [search/assignment.hpp](../src/search/assignment.hpp) | 可达分配、准入与按承诺去重 | [theater_joint_tree](../src/rules/theater_joint_tree.cpp) | [catalog](../examples/dispatch/catalog.cpp) | [对照](../evidence/ai-coordination-20261212/root115.md) |
 | [search/group_selection.hpp](../src/search/group_selection.hpp) | 先按组比较，再为有机会胜出的组求解 | [ai_production_plan](../src/rules/ai_production_plan.cpp) | [generate](../examples/dispatch/generate.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
-| [search/evolution.hpp](../src/search/evolution.hpp) | 筛选、重排、精英与父代、深入复评 | [ai_oep_tactics](../src/rules/ai_oep_tactics.cpp) | [generate](../examples/dispatch/generate.cpp) | [补位额度与入城语义只在原游戏](../evidence/ai-coordination-20261212/entry111.md) |
+| [search/evolution.hpp](../src/search/evolution.hpp) | 筛选、重排、精英与父代、深入复评 | [ai_oep_tactics](../src/rules/ai_oep_tactics.cpp) | [generate](../examples/dispatch/generate.cpp) | [补位复核](../examples/dispatch/priority_test.cpp)、[入城由原游戏定义](../evidence/ai-coordination-20261212/entry111.md) |
 | [search/permutation.hpp](../src/search/permutation.hpp) | 受限序列交叉、变异与先释放后占用 | [ai_oep_search](../src/rules/ai_oep_search.cpp) | [generate](../examples/dispatch/generate.cpp) | [对照](../evidence/ai-coordination-20261212/methods80.md) |
 
 ## 数值、空间、概率与表现
