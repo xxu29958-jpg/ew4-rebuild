@@ -1,0 +1,26 @@
+{
+  "pairs": 18,
+  "matching_decisions": 141,
+  "changed_cases": 13,
+  "builds": [
+    {
+      "rules": "relay.1",
+      "source": "3c729e8d7bb918568bc798c5d158abb8b8b0227a2a932c941031ce119ee30112",
+      "model": "8e56f050d98576572590bd701cf2d24cb50d76a24f95488fff11b65022641e0e",
+      "exe": "72bb735447210799d3e7df19f0eb9b3315502178768f9f200557d11d727c5837",
+      "network": "fd4029e805e5f300d7c119ab980b546707f1b7ad576a0b29c94caa57799e9b64",
+      "budget": 96
+    },
+    {
+      "rules": "relay.1",
+      "source": "3c729e8d7bb918568bc798c5d158abb8b8b0227a2a932c941031ce119ee30112",
+      "model": "d93bd064025f883d01da5e1eb356bc84bf8ff30d9881d7b9682bf0832609ff99",
+      "exe": "76d62a471b84a3c4879215d7dc089025fb46dd241f3a7070aa8219f3c34b0d4d",
+      "network": "fd4029e805e5f300d7c119ab980b546707f1b7ad576a0b29c94caa57799e9b64",
+      "budget": 96
+    }
+  ],
+  "max_nodes": 96,
+  "raw_sha256": "56f2e1b667e5889aaf41cda7297f879e74232f13a92a0638c3ab7df38e741c3b",
+  "wrong_model": "invalid dispatch journal"
+}

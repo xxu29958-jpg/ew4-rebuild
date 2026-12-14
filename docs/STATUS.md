@@ -1,5 +1,9 @@
 # 当前状态
 
+## 2026-12-14 · 独立工具包与再次换模
+
+[81d0042 的独立包与 18 组配对](../evidence/ai-coordination-20261212/kit91.md)在仓库外通过 17 项测试。两张新训练路网、886 笔结算、390 笔留出复核，13 组首次派单分歧，未改变原游戏权重。继续清点正式调用和双端差异。
+
 ## 2026-12-14 · 另一套规则跑通训练、决策、对赛与恢复
 
 [配送网络的独立迁移与留出对赛](../evidence/ai-coordination-20261212/relay90.md)使用独立数据和规则。909 笔留出预测通过 C++ 复核。330cb32 先锁定策略，512 局另种子对赛的三组区间均包含零。c03a169 到 dfa5dd3 接入规则和执行，fba71dc 修正 [#109](https://github.com/xxu29958-jpg/ew4-rebuild/issues/109) 阶段记账，d8ce26d 恢复 [#110](https://github.com/xxu29958-jpg/ew4-rebuild/issues/110) 评价入口，90e2daf 共用对赛矩阵，cae0d38 处理 [#111](https://github.com/xxu29958-jpg/ew4-rebuild/issues/111) 安卓编译。接续独立交付、正式入口余项与双端构建，未合入。
