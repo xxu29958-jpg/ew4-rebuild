@@ -185,7 +185,7 @@ void reserve_detour_needs_a_stopping_point(const CombatDefinitions& d) {
             "Relief forecast inspected a hidden occupant");
 }
 
-void a_rejected_march_preserves_other_plans(const CombatDefinitions& d) {
+void a_rejected_march_preserves_other_plans(CombatDefinitions d) {
     // Both enemies supply a march. The preferred route goes west while the
     // order points east. A second front already offers a legal eastern step.
     auto p = line(8);
@@ -235,13 +235,49 @@ void a_rejected_march_preserves_other_plans(const CombatDefinitions& d) {
 
     auto coast = p;
     coast.tiles[1].terrain_id = 1;
+    d.cards[46] = {CardKind::special, -1, 0, 500, 500, 0};
+    coast.tiles[4].unit->command_sector = 1;
+    auto& nation = coast.countries.at(0);
+    nation.resources = {1000, 1000, 1};
+    nation.sector_budgets[1] = {500, 500, 0};
+    nation.sector_budgets[2] = {500, 500, 0};
     const auto crossing = choose(coast, 8, 1);
     require(crossing.first.kind == AiPlanKind::move_card && crossing.first.card == 46 &&
             crossing.first.intermediate == 2, "National transport lost its routing exception");
+    // National capacity is positive for both formations, but sector 2
+    // cannot fund the transport of sector 1's unit.
+    auto shortfall = coast;
+    auto& payer = shortfall.countries.at(0);
+    payer.sector_budgets[1].money = 499;
+    const auto ordinary = choose(shortfall, 8, 1);
+    require(ordinary == (CandidateDecision::built ? selected : crossing),
+            "Unfunded transport displaced the other front's legal march");
+    const auto unordered = choose(shortfall, -1, 1);
+    require(unordered == (CandidateDecision::built ? original : crossing),
+            "Unaffordable transport suppressed an ordinary approach to the coast");
+    payer.sector_budgets[1] = {500, 499, 0};
+    require(choose(shortfall, 8, 1) == ordinary, "Transport borrowed industry from another sector");
+    payer.sector_budgets[1] = {500, 500, 0};
+    payer.card_cooldowns[46] = 1;
+    require(choose(shortfall, 8, 1) == ordinary, "Transport ignored its current cooldown");
+    {
+        const CandidateDecision other_seat(1, true);
+        require(choose(shortfall, 8, 1) == crossing, "Another seat changed the historical march");
+    }
+    // The caller's undiscounted price must not veto a funded general.
+    payer.card_cooldowns[46] = 0;
+    payer.sector_budgets[1].money = 250;
+    d.commanders[100] = {{26, -1, -1, -1}};
+    shortfall.tiles[4].unit->commander = CommanderSnapshot{100, {}, 1, {-1, -1}};
+    require(choose(shortfall, 8, 1).first.kind == AiPlanKind::move_card,
+            "Transport lost a payable commander discount");
+    payer.sector_budgets[1].money = 249;
+    require(!CandidateDecision::built || choose(shortfall, 8, 1).first.intermediate == 6,
+            "A one-coin shortfall still granted a transport exception");
+
     coast.player_sector = 0;
     coast.delegated_turn = true;
     coast.countries.at(0).ai_controlled = false;
-    coast.tiles[4].unit->command_sector = 1;
     const auto delegated = choose(coast, 8, 1);
     require(CandidateDecision::built ? delegated.first.intermediate == 6 : delegated == crossing,
             "Delegated transport evaded its sector order or blocked a valid alternative");
@@ -256,7 +292,7 @@ void a_rejected_march_preserves_other_plans(const CombatDefinitions& d) {
             attack.first.destination == 1, "An attack was treated as a plain march");
 }
 
-void order_compatible_landing(const CombatDefinitions& d) {
+void order_compatible_landing(CombatDefinitions d) {
     // Toward 0, both 3 and 1 advance a hex. Only 1 keeps the current
     // distance to the ordered position 2. Tile 3 is discovered first.
     auto p = line(9);
@@ -304,12 +340,15 @@ void order_compatible_landing(const CombatDefinitions& d) {
     // An alternative by the coast may attach a transport purchase. Reuse the
     // same eligibility decision and attach the card only to the actual stop.
     p.tiles[2].terrain_id = 1;
+    d.cards[46] = {CardKind::special, -1, 0, 500, 500, 0};
+    p.tiles[4].unit->command_sector = 1;
+    p.countries.at(0).resources = {500, 500, 1};
+    p.countries.at(0).sector_budgets[1] = {500, 500, 0};
     const auto coast = march(2, 1);
     require(coast.first.first == ordered.first.first &&
             coast.first.second == (CandidateDecision::built ? 1 : -1),
             "Coastal transport was attached to the wrong landing");
     // An affordable but optional card rolls once even if the endpoint changes.
-    p.countries.at(0).sector_budgets[p.tiles[4].unit->command_sector] = {500, 500, 0};
     bool bought = false, declined = false;
     for (unsigned seed : {1u, 3u, 5u, 7u}) {
         const auto offer = [&](bool enabled) {
@@ -335,10 +374,13 @@ void order_compatible_landing(const CombatDefinitions& d) {
     const auto expedition = march(2, 1);
     require(expedition.first.first == 3 && expedition.first.second == 3,
             "A national transport route was incorrectly constrained");
+    p.countries.at(0).sector_budgets[1].money = 499;
+    require(march(2, 1) == (CandidateDecision::built ? ordered : expedition),
+            "Invalid coastal exception obscured the compatible stop");
+    p.countries.at(0).sector_budgets[1].money = 500;
     p.countries.at(0).ai_controlled = false;
     p.player_sector = 0;
     p.delegated_turn = true;
-    p.tiles[4].unit->command_sector = 1;
     const auto sector = march(2, 1);
     require(sector.first.first == ordered.first.first && sector.first.second == sector.first.first,
             "A delegated transport route escaped the direction check");

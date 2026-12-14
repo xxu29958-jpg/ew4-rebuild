@@ -935,6 +935,24 @@ void test_delegated_coastal_march() {
     expect(plain.plan && plain.plan->source == 33 && plain.plan->intermediate == 37 &&
                !poor.ai.followup, "Unfunded coastal march needs no card");
 
+    auto underfunded = g;
+    auto& treasury = underfunded.position.countries.at(0);
+    treasury.sector_budgets[1].money = 39;
+    treasury.sector_budgets[0].money = 41;
+    const auto move_only = step(underfunded);
+    expect(move_only.plan && move_only.plan->kind == AiPlanKind::move_or_wait &&
+               move_only.plan->source == 33 && move_only.plan->intermediate == 37 &&
+               underfunded.ai.submitted && !underfunded.ai.followup,
+           "Delegated movement committed a transport card using the player's money");
+    underfunded = resume(underfunded);
+    const auto settled = step(underfunded);
+    expect(settled.action && std::get<MovementResult>(settled.action->action).status == MovementStatus::applied &&
+               !underfunded.ai.followup && underfunded.position.tiles[37].unit->identity == mover &&
+               !underfunded.position.tiles[37].unit->transported &&
+               underfunded.position.countries.at(0).resources == country.resources &&
+               underfunded.position.countries.at(0).sector_budgets.at(0).money == 41,
+           "Ordinary movement charged another sector for transport");
+
     auto queued = g;
     const auto proposed = step(queued);
     expect(proposed.plan && proposed.plan->kind == AiPlanKind::move_card && queued.ai.submitted &&

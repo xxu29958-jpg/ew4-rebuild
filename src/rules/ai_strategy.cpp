@@ -1,6 +1,7 @@
 #include "rules/ai_strategy.hpp"
 #include "rules/ai_allegiance.hpp"
 #include "rules/ai_candidate.hpp"
+#include "rules/card_action.hpp"
 #include "rules/theater_belief.hpp"
 #include "rules/theater_joint_tree.hpp"
 
@@ -324,7 +325,14 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
     if (navy) naval_reach = query_movement(position,definitions,source,{active_country,false,1000000,vis,MovementVisibilityMode::fog_mask_units});
     std::vector<AiCandidate> result;
     std::optional<std::vector<std::int32_t>> reachable_destinations;
-    const bool ordered = position.city_industry && CandidateDecision::active(active_country) && context.directive_target >= 0;
+    const bool enhanced = position.city_industry && CandidateDecision::active(active_country);
+    const bool ordered = enhanced && context.directive_target >= 0;
+    const bool transport_unit = origin.terrain_id != 1 && !unit.transported && !navy;
+    // National capacity does not fund this formation. Card 46 follows the
+    // mover, including its command sector and any commander discount.
+    // The executor checks again at the actual landing before purchasing.
+    const bool payable = !enhanced || (transport_unit && definitions.cards.contains(46) &&
+                                       can_play_card(position, definitions, active_country, 46, source));
     const bool handoff = definitions.ai_ablation.operator_trial.coord_handoff(active_country);
     const bool sector_order = transport_follows_sector_order(position, active_country);
     const bool field_march = context.world_conquest && !navy && origin.terrain_id != 1;
@@ -566,11 +574,13 @@ std::vector<AiCandidate> query_ai_strategic_candidates(const CombatSnapshot& pos
         }
         if (landing == -1) continue;
         // Draw at most once per country, even if a different coast is used.
-        const bool try_transport = origin.terrain_id != 1 && !unit.transported && !navy &&
+        // Keep the existing draw before testing payment, so an unavailable
+        // offer cannot reroll the march or the next country's options.
+        const bool try_transport = transport_unit &&
             (context.transport_availability > 0 ||
              (can_afford_transport(position, active_country, unit.command_sector, context) && random.draw(100) > 50));
         const auto embark = [&](int stop) {
-            return try_transport && !nearby_tiles(position, stop, bounds, 1, true).empty();
+            return try_transport && payable && !nearby_tiles(position, stop, bounds, 1, true).empty();
         };
         bool transport = embark(landing);
         if (compatible >= 0 && compatible != landing && (!transport || sector_order)) {
