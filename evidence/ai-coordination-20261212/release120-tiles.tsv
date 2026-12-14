@@ -1,0 +1,13 @@
+phase	tile	owner	text	xml_sha
+before	6797	14	地块 6797 乌尔姆 骑兵 兵力 121/143 移动 0 士气 0 本回合不可攻击 瑞德 人口 389 繁荣 39 耐久 85% 国家 14 目标地块	cbff81ed655a532ed2e03dff55060bc29e35c75f61fddd22c8f2ead20e52e763
+before	6798	0	地块 6798 空地 国家 0	cbff81ed655a532ed2e03dff55060bc29e35c75f61fddd22c8f2ead20e52e763
+before	7013	0	地块 7013 步兵 兵力 169/169 移动 0 士气 0 本回合不可攻击 苏尔特 工事耐久 100% 国家 0	cbff81ed655a532ed2e03dff55060bc29e35c75f61fddd22c8f2ead20e52e763
+before	7015	2	地块 7015 炮兵 兵力 59/90 移动 0 士气 0 本回合不可攻击 国家 2	cbff81ed655a532ed2e03dff55060bc29e35c75f61fddd22c8f2ead20e52e763
+before	7230	2	地块 7230 骑兵 兵力 290/290 移动 10 士气 0 莱贝里希 国家 2	cbff81ed655a532ed2e03dff55060bc29e35c75f61fddd22c8f2ead20e52e763
+before	7448	14	地块 7448 因斯布鲁克 步兵 兵力 140/140 移动 0 士气 0 本回合不可攻击 迪罗伊 人口 301 繁荣 42 耐久 100% 国家 14	cbff81ed655a532ed2e03dff55060bc29e35c75f61fddd22c8f2ead20e52e763
+after	6797	14	地块 6797 乌尔姆 骑兵 兵力 126/143 移动 0 士气 0 本回合不可攻击 瑞德 人口 405 繁荣 40 耐久 85% 国家 14 目标地块	c95f7bc6041767f3d09e30f0bcb4197c6b1d838ebbec9ad87f77b1b4ca091caa
+after	6798	0	地块 6798 空地 国家 0	c95f7bc6041767f3d09e30f0bcb4197c6b1d838ebbec9ad87f77b1b4ca091caa
+after	7013	0	地块 7013 空地 工事耐久 100% 国家 0	c95f7bc6041767f3d09e30f0bcb4197c6b1d838ebbec9ad87f77b1b4ca091caa
+after	7015	2	地块 7015 炮兵 兵力 59/90 移动 6 士气 0 国家 2	c95f7bc6041767f3d09e30f0bcb4197c6b1d838ebbec9ad87f77b1b4ca091caa
+after	7230	2	地块 7230 骑兵 兵力 250/290 移动 10 士气 0 莱贝里希 国家 2	c95f7bc6041767f3d09e30f0bcb4197c6b1d838ebbec9ad87f77b1b4ca091caa
+after	7448	14	地块 7448 因斯布鲁克 步兵 兵力 140/140 移动 0 士气 0 本回合不可攻击 迪罗伊 人口 315 繁荣 43 耐久 100% 国家 14	c95f7bc6041767f3d09e30f0bcb4197c6b1d838ebbec9ad87f77b1b4ca091caa
