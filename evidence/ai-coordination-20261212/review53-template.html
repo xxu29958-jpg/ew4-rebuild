@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>1805 ｜ 战局复盘 · cc2f141</title>
+<style>
+:root{--paper:#f3f1e9;--ink:#1c302e;--sea:#104b46;--pine:#1b5c55;--hint:#51645e;--red:#9a4029;--rust:#b54e32;--line:#d7dbd1;--white:#fffef9;--tint:#e3eee7;--sand:#eee7d6;--muted:#f6f6f0;--gold:#eed3a1;--serif:"Source Han Serif SC","Songti SC","SimSun",serif;--mono:Consolas,"SFMono-Regular",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.66 "Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit;line-height:1.42;border-radius:7px;border:1px solid #bdc9c1;background:var(--white);padding:9px 13px;min-height:40px;max-width:100%}
+button{cursor:pointer;font-weight:550}
+button:hover:not(:disabled){border-color:var(--pine);color:var(--sea);background:#ebf3ed}
+button[aria-pressed=true],button.primary{background:var(--sea);border-color:var(--sea);color:white}
+button[aria-pressed=true]:hover:not(:disabled),button.primary:hover{background:#21615a;color:white}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #cb791c;outline-offset:2px}
+a{color:var(--sea);text-underline-offset:.2em}
+h1,h2,h3,p{margin:0}
+h1{font:700 clamp(27px,3.2vw,40px)/1.3 var(--serif);letter-spacing:.025em}
+h2{font-size:20px;line-height:1.45}
+h3{font-size:16px;line-height:1.5}
+p+p{margin-top:9px}
+em{font-style:normal;color:var(--red);font-weight:bold}
+code,.mono{font-family:var(--mono);font-size:.96em;overflow-wrap:anywhere}
+small,.small{font-size:13px;color:var(--hint)}
+.hold{max-width:1224px;margin:auto;padding:0 26px}
+.mast{background:#143e39;color:#f8f8ee;border-bottom:3px solid #c2975f}
+.banner,.line,.split,.nowrap,.tagrow,.row,.foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.banner{min-height:73px;gap:20px;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:14px;letter-spacing:.12em;font-size:18px}
+.brand b{font:bold 33px/1 Georgia;color:var(--gold);letter-spacing:.015em;padding-right:15px;border-right:1px solid #ffffff45}
+.build{font:600 13px/1.45 var(--mono);color:#d9e8df}
+nav{display:flex;align-self:stretch;gap:22px}
+nav button{color:#d9e6dc;position:relative;background:transparent;border:none;padding:7px 3px;border-radius:0;min-height:45px}
+nav button[aria-current]{color:#ffe0a9}
+nav button[aria-current]:after{content:"";height:3px;background:var(--gold);position:absolute;bottom:0;left:0;right:0}
+nav button:hover:not(:disabled){color:white;background:#ffffff09}
+main{padding:25px 0 4px}
+.line{justify-content:space-between}
+.split{justify-content:space-between;gap:14px}
+.row{gap:7px}
+.intro{margin:0 0 18px}
+.sub{color:var(--hint);line-height:1.65;margin-top:9px}
+.kicker,.cap{font-weight:700;font-size:12px;color:var(--red);letter-spacing:.13em;margin-bottom:6px}
+.cap{color:var(--hint);letter-spacing:.06em}
+.badge,.chip{display:inline-flex;align-items:center;line-height:1.5;font-size:13px;border-radius:4px;color:var(--sea);background:var(--tint);padding:3px 8px;font-weight:600}
+.chip{background:#f4e7d7;color:#88422b}
+.panel,.box{background:var(--white);border:1px solid var(--line);border-radius:13px;min-width:0}
+.panel{margin-top:18px;padding:21px 23px}
+.panel>p,.blurb{color:#415852;margin-top:10px;max-width:94ch}
+.grid,.equal,.topline,.stats,.tiles{display:grid;gap:17px;grid-template-columns:minmax(0,1.49fr) minmax(0,1fr)}
+.equal{grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid>*{min-width:0}
+.topline{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.topline button{display:flex;align-items:center;gap:10px;text-align:left;padding:10px 9px;background:#ffffff76;border-color:#cbd4cb}
+.topline button[aria-pressed=true]{background:#194f48;border-color:#194f48}
+.topline b{font:italic bold 18px/1.2 Georgia;color:#8d5d36}
+.topline button[aria-pressed=true] b{color:var(--gold)}
+.topline span{display:block;font-size:14px;line-height:1.5}
+.topline small{display:block;color:inherit;font-size:12px;font-weight:400;opacity:.84}
+.atlas{overflow:hidden;display:flex;flex-direction:column}
+.maphead{padding:14px 17px;align-items:center}
+.maphead .small{font-size:12px}
+.map{background:#edf0e6;border-block:1px solid var(--line);position:relative;isolation:isolate}
+.map svg{display:block;width:100%;height:auto;max-height:385px;min-height:198px}
+.map text{font-family:var(--mono);font-weight:bold;paint-order:stroke;stroke-width:3px;stroke-linejoin:round}
+.key{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:9px 16px;color:var(--hint);font-size:13px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:17px;height:3px;background:var(--sea)}
+.sw.hit{background:var(--rust)}
+.sw.prev{background:transparent;border-top:2px dashed #657e76}
+.key label{display:flex;align-items:center;gap:5px;margin-left:auto;cursor:pointer}
+input[type=checkbox]{min-height:0;width:16px;height:16px;accent-color:var(--sea);margin:0}
+.figure{margin-top:auto;padding:15px 18px 17px;background:#f8f8f1;border-top:1px solid var(--line)}
+.figure .split{gap:8px}
+.figure strong{font-size:18px}
+.figure .line{gap:6px;margin-top:7px}
+.figure button{font-size:13px;min-height:34px;padding:6px 10px}
+.maphead .stepn{display:none}.figure h3{margin:6px 0 2px}
+.route{padding:15px 15px 12px;display:flex;flex-direction:column}
+.control{display:flex;align-items:center;gap:6px}
+.control button{padding:5px 11px;min-height:36px}
+.steps{margin:10px 0;display:grid;gap:4px}
+.steps button{width:100%;border:1px solid transparent;color:var(--ink);font-weight:400;background:transparent;display:grid;grid-template-columns:53px minmax(0,1fr) auto;align-items:center;padding:9px 8px;text-align:left;gap:8px;border-radius:6px}
+.steps button[aria-pressed=true],.steps button[aria-pressed=true]:hover:not(:disabled){background:var(--tint);border:1px solid #94b8a7;color:var(--ink);box-shadow:inset 3px 0 var(--sea)}
+.steps button:nth-child(even):not([aria-pressed=true]):not(:hover){background:var(--muted)}
+.steps .seq{font:600 14px var(--mono);color:var(--hint)}
+.steps .what{font-size:14px;font-weight:600}
+.steps small{font:13px var(--mono);display:block;line-height:1.55}
+.steps .outcome{font-size:13px;text-align:right;font-weight:600;white-space:nowrap;color:var(--pine)}
+.steps .outcome.loss{color:var(--red)}
+.note{border-left:3px solid #be8a52;background:#f8f2e6;color:#584b38;padding:11px 14px;border-radius:0 7px 7px 0;font-size:14px;line-height:1.69}
+.route .note{margin-top:auto}
+.phase{display:flex;flex-wrap:wrap;gap:6px;margin-top:15px}
+.phase button,.compact button{font-size:14px;min-height:37px;padding:7px 12px}
+.focusbox{border-left:3px solid var(--pine);padding-left:15px;margin:17px 0}
+.compare{margin:16px 0 0;padding:15px 16px;background:var(--muted);border-radius:9px}
+.compare b{color:var(--pine)}
+.compare p{margin-top:7px}
+.cardline{display:flex;gap:6px;align-items:baseline;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.cardline:last-child{border-bottom:none}
+.cardline span{color:var(--hint)}
+.stats,.tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+.stat{background:#edf1e9;padding:13px 16px;border-radius:8px}
+.stat b{display:block;font:600 29px/1.45 Georgia,var(--serif);color:var(--sea);margin:1px 0}
+.stat small,.stat span{display:block}
+.stat span{font-weight:550;font-size:14px}
+.stat.issue{background:#f8eddf}
+.stat.issue b{color:var(--red)}
+.scroll{overflow:auto;max-width:100%;margin:15px 0 9px;border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums;text-align:right}
+th,td{padding:10px 12px;border-bottom:1px solid #e3e6dd}
+tr:last-child td{border:0}
+th{font-weight:600;color:#3c534f;background:#edf0e8;position:sticky;top:0;z-index:1}
+th:first-child,td:first-child{text-align:left}
+tr:nth-child(even) td{background:#fafaf5}
+tr.chosen td{color:var(--sea);background:#dfefe5;font-weight:bold}
+tr.notice td{background:#faeddf;color:#814527}
+tr:hover td{box-shadow:inset 0 -1px #82a799}
+td button{min-height:32px;padding:4px 8px;font-size:13px}
+details{margin-top:14px;border-top:1px solid var(--line);padding-top:11px}
+summary{cursor:pointer;color:var(--sea);font-weight:600}
+details>p,details .small{margin-top:9px}
+.scale{display:flex;gap:2px;overflow:hidden;border-radius:6px;margin:10px 0 7px;background:white;height:38px}
+.scale span{display:flex;align-items:center;justify-content:center;font-size:14px;color:white;font-weight:bold;min-width:0}
+.tokens{display:flex;gap:7px 16px;flex-wrap:wrap;font-size:13px}
+.tokens span{display:flex;align-items:center;gap:5px}
+.tokens i{display:block;width:9px;height:9px;border-radius:2px}
+.band{margin:20px 0 10px}
+.tick{font:600 15px var(--mono);font-variant-numeric:tabular-nums}
+.filters{display:grid;grid-template-columns:1.1fr 1fr 1fr 1.4fr auto;align-items:end;gap:10px;margin:15px 0}
+.filters label{display:grid;gap:5px;font-size:13px;min-width:0;color:var(--hint)}
+.filters input,.filters select{width:100%;font-size:15px;min-width:0;color:var(--ink)}
+.foot{border-top:1px solid #c8d1c8;margin-top:23px;padding:16px 0 27px;justify-content:space-between;font-size:13px;color:var(--hint)}
+dialog{width:min(510px,94vw);padding:22px;border-radius:12px;border:1px solid #c5d0c6;background:var(--white);color:var(--ink);max-height:90dvh;overflow:auto}
+dialog::backdrop{background:#122c29aa}
+dialog h2{font-size:18px}
+dialog .cardline b{max-width:69%;text-align:right;overflow-wrap:anywhere}
+dialog p{font-size:14px;margin-top:9px}
+.off{display:none}
+@media(max-width:1080px){
+.topline{grid-template-columns:repeat(3,1fr)}
+.topline button{padding:8px 14px}
+.topline span{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px}
+.steps button{grid-template-columns:46px minmax(0,1fr) auto;gap:5px}
+.route{padding:12px}
+.filters{grid-template-columns:1fr 1fr 1fr}
+}
+@media(max-width:875px){
+.hold{padding:0 17px}
+.banner{gap:5px 19px;padding-top:12px}
+nav{order:3;flex:1 0 100%;justify-content:space-between;gap:5px}
+nav button{padding:8px 6px}
+.grid{grid-template-columns:minmax(0,1fr)}
+.topline span{gap:0;display:block}
+.stats,.tiles{grid-template-columns:1fr 1fr}
+.figure{padding:13px}
+.map svg{max-height:340px}.maphead .stepn{display:flex;align-items:center;gap:8px}.stepn button{min-height:36px;padding:5px 13px}
+.equal{grid-template-columns:minmax(0,1fr);gap:0}
+.panel{padding:17px 16px}
+.intro{margin-bottom:15px}
+}
+@media(max-width:550px){
+body{font-size:14px}
+.hold{padding:0 12px}
+.banner{gap:6px}
+.brand{font-size:16px;gap:10px}
+.brand b{font-size:26px;padding-right:10px}
+.build{font-size:12px}
+nav button{font-size:13px;padding:7px 2px;min-height:42px}
+main{padding-top:17px}
+.topline{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:12px}
+.topline button{padding:7px 6px;justify-content:center;gap:5px;text-align:center}
+.topline b{display:none}
+.topline span{font-size:13px}
+.topline small{font-size:11px}
+.maphead{padding:11px 12px;gap:4px 10px}
+h2{font-size:18px}
+.figure strong{font-size:16px}
+.key{font-size:12px;gap:7px;padding:8px 11px}
+.key .sw{width:12px}
+.panel{padding:14px 12px;margin-top:12px}
+.filters{grid-template-columns:1fr 1fr;gap:8px}
+.filters input,.filters select{font-size:16px}
+th,td{padding:8px 9px;font-size:13px}
+.stat{padding:11px 12px}
+.stats,.tiles{gap:7px;margin:12px 0}
+.stat b{font-size:25px}
+.stat span,.stat small{font-size:12px}
+.steps button{grid-template-columns:42px minmax(0,1fr) auto;padding:8px 6px}
+.steps .seq,.steps .what{font-size:13px}
+.steps small,.steps .outcome{font-size:12px}
+.route{padding:11px 9px}
+.kicker{letter-spacing:.07em}
+dialog{padding:17px 15px}
+dialog .cardline{font-size:13px}
+.control button{padding:6px 9px}
+}
+@media(max-width:410px){
+.build{font-size:11px}.brand{font-size:14px;gap:6px}.brand b{font-size:24px}
+nav{gap:2px}nav button{font-size:12px;padding-inline:1px}
+.key label{margin-left:0}
+.topline small{font-size:10px}
+}
+@media print{.mast{background:white;color:var(--ink)}nav,.control,.foot a,button.primary,.topline button:not([aria-pressed=true]){display:none}.grid{display:block}.box,.panel,.stat{break-inside:avoid}.scroll{overflow:visible}.hold{padding:0}.build,.brand b{color:#444}}
+</style>
+</head>
+<body>
+<header class="mast">
+ <div class="hold banner"><div class="brand"><b>1805</b>战局复盘</div>
+ <nav aria-label="复盘内容">
+  <button data-tab="field">双方调度</button><button data-tab="budget">候选比较</button><button data-tab="history">接应实录</button><button data-tab="records">行动明细</button><button data-tab="release">双端验收</button>
+ </nav>
+ <span class="build">cc2f141 · 离线版</span></div>
+</header>
+<div class="hold">
+<main id="main"></main>
+<noscript>本地可交互复盘需要浏览器启用 JavaScript。原始核验结果可在随附的说明里查看。</noscript>
+<footer class="foot"><span>研究分支 · G/U 11 · 国家层对照 96 节点 · V29</span><span>浏览不联网，点击链接才访问 GitHub　<a target="_blank" rel="noreferrer" href="https://github.com/xxu29958-jpg/ew4-rebuild/blob/a564468d1ed725a3d9d799197038254fc9f88159/evidence/ai-coordination-20261212/blocked53.md">核验回执 ↗</a></span></footer>
+</div>
+<dialog id="dialog" aria-labelledby="dialogTitle"></dialog>
+<script id="ledger" type="application/json">__REPORT_DATA__</script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const q = s => document.querySelector(s);
+const all = s => Array.from(document.querySelectorAll(s));
+const raw = JSON.parse(get('ledger').textContent);
+const D = {};
+for(const [k,v] of Object.entries(raw)) D[k]=Array.isArray(v)?v.slice(1).map(r=>Object.fromEntries(v[0].map((c,i)=>[c,r[i]]))):v;
+get('ledger').remove();
+const cn='法国 英国 奥地利 西班牙 俄国 荷兰 普鲁士 奥斯曼 美国 葡萄牙 瑞典 大清 马拉塔 意大利王国 巴伐利亚 丹麦 那不勒斯 瑞士 波斯 摩洛哥 日本 朝鲜 暹罗 萨克森 皮埃蒙特 埃及 阿尔及尔 锡克 越南 教皇国 缅甸 海地'.split(' ');
+const titles={play1:'新包 · 第 1 轮',play2:'新包 · 第 2 轮',old1:'旧包 · 第 1 轮',old2:'旧包 · 第 2 轮',36:'存档 · 第 36 轮',86:'存档 · 第 86 轮',106:'存档 · 第 106 轮'};
+const groups=['play1','play2','old1','old2','36','86','106'];
+const verbs={0:'等待',1:'移动',3:'攻击',4:'购买',10:'稳攻',13:'贸易',15:'改革',17:'维修'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,t=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[t]);
+const nf=x=>Number(x).toLocaleString('zh-CN');
+const engine=k=>k.startsWith('play')?'cc2f141':k.startsWith('old')?'854f034':'adb40f5';
+const hit=r=>['3','10'].includes(r.command);
+const id=r=>r.group+'-'+r.tick;
+const rows=new Map(D.moves.map(r=>[id(r),r]));
+const actor=r=>cn[r.seat]+(+r.unit?' '+r.unit+' 号':'');
+const tag=s=>'<span class="badge">'+s+'</span>';
+const intro=(k,h,s)=>'<div class="intro"><div class="kicker">'+k+'</div><h1>'+h+'</h1><p class="sub">'+s+'</p></div>';
+const headline=(a,b)=>'<div class="line"><h2>'+a+'</h2>'+b+'</div>';
+const info=(a,b)=>'<div class="cardline"><span>'+a+'</span><b>'+b+'</b></div>';
+const metric=(label,large,small,issue=false)=>'<div class="stat'+(issue?' issue':'')+'"><span>'+label+'</span><b>'+large+'</b><small>'+small+'</small></div>';
+const mark=(arr,cls)=>Object.assign(arr,{cls:cls||''});
+const actionBtn=r=>'<button data-modal="'+id(r)+'" aria-label="查看'+titles[r.group]+'第'+r.tick+'步">详情</button>';
+const chip=(label,attr,v,on)=>'<button '+attr+'="'+v+'" aria-pressed="'+(String(on)===String(v))+'">'+label+'</button>';
+const tgrid=(label,columns,entries)=>'<div class="scroll" role="region" aria-label="'+label+'" tabindex="0"><table><thead><tr>'+columns.map(c=>'<th scope="col">'+c+'</th>').join('')+'</tr></thead><tbody>'+entries.map(r=>'<tr class="'+(r.cls||'')+'">'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const loss=(hp,value)=>hp+' → '+Math.max(0,Number(hp)-Number(value));
+const pay=r=>[r.pay_money,r.pay_industry,r.pay_food].map(v=>v===''?'—':v).join(' / ');
+const outcome=r=> hit(r)?'命中 −'+r.other_loss:r.command==='4'?'卡 '+r.card:r.command==='0'?'等待':+r.cities?'进城':verbs[r.command];
+const where=r=>r.src===r.dst?r.src:r.src+' → '+r.dst;
+let current='field',story=0,step=0,phase=0,prev=true,budget='11',bucket='all';
+let filters={group:'play2',seat:'*',kind:'*',key:''},page=0;
+function replaceAt(key,s){
+ const host=get(key), elem=document.activeElement;
+ const focus=host.contains(elem)&&elem?.tagName==='BUTTON'?elem:null;
+ const attrs=focus?Array.from(focus.attributes).filter(a=>a.name.startsWith('data-')):[];
+ host.innerHTML=s;
+ if(attrs.length)[...host.querySelectorAll('button')].find(b=>attrs.every(a=>b.getAttribute(a.name)===a.value))?.focus({preventScroll:true});
+}
+const scenes=[
+ {group:'play2',name:'慕尼黑',short:'占城与补位',title:'进了因斯布鲁克，谁来守慕尼黑？',desc:'巴伐利亚抽走守军，随后有两次机会补位。对照第 2 轮的命令，看它为什么选择出击。',focus:'7448',labels:{7017:'慕尼黑',7448:'因斯布鲁克',6797:'乌尔姆',7015:'奥地利炮兵'},summary:'回到玩家时，慕尼黑仍属巴伐利亚，但无人驻守。因斯布鲁克由 100 号占据，兵力 140。旧包同一城市由法国占据。',steps:[
+ [257,'从慕尼黑调兵','100 号从 7017 出发，占领奥地利的 7448。此时对 101 号补防的推演尚未变成指令。'],
+ [259,'182 号换了落点','前一次推演中想去 7663，复评后实际前往 8528。101 号回城仍合法。'],
+ [261,'101 号绕向俄军','同一步比较里，回填慕尼黑得 −684，原地等得 −677，移动后进攻得 −498。先走到 6586。'],
+ [263,'兑现上一令的后续攻击','101 号从 6586 打俄军 42 号。对方从 96 降到 66，巴伐利亚这次没有损失。'],
+ [264,'乌尔姆守军等待','102 号留在 6797。明确选择等待，没有提交一条会被拒绝的命令。'],
+ [542,'法国接着压制炮兵','第一轮法国 5 号已经把奥地利 24 号从 90 打到 59。这次法国 2 号使其只剩 4。'],
+ [548,'清掉守军，地块仍属奥地利','法国 11 号打掉最后 4 点。第 3 轮画面里 7015 仍归奥地利，已经没有炮兵。']]},
+ {group:'play1',name:'西班牙',short:'前出与回击',title:'西班牙先手调整，谁抓住了空当？',desc:'从两版首次分歧处跟踪一次前出。西班牙 30 号连续遭到摩洛哥与英国攻击，下一轮仍有行动。',focus:'14336',labels:{14336:'前出位置',13906:'战区目标'},summary:'摩洛哥两次攻击造成 53 点损失，英国再造成 71 点。西班牙 30 号从 180 剩 56。不能把三国后续局势全部归于首令。',steps:[
+ [8,'先打战区目标','同一初态第 7 步，新版先让 29 号攻击摩洛哥 118 号。上个试玩包先移动的是 30 号。'],
+ [10,'30 号仍然前出','新包 30 号随后从 13905 进入 14336。这一格将受到来自不同方向的攻击。'],
+ [12,'攻击摩洛哥 120 号','30 号把摩洛哥 120 号从 115 打到 88。它仍有机会在自己的回合还手。'],
+ [281,'对手调整位置','摩洛哥 120 号从 14121 移到 14552，准备攻击刚才打过它的 30 号。'],
+ [283,'摩洛哥 120 号反打','双方各损失 21，西班牙 30 号剩 159。这是摩洛哥主动下达的攻击。'],
+ [287,'第二支部队靠拢','摩洛哥 121 号移到 14337，位于 30 号旁边。'],
+ [289,'摩洛哥再打一次','121 号自损 30，给西班牙 30 号造成 32 点损失，目标还剩 127。'],
+ [523,'英国从另一侧加入','英国 13 号再打掉 71。下一轮第 16 步西班牙 30 号以 56 兵力主动出击。']]},
+ {group:'play2',name:'埃及',short:'普通方案胜出',title:'同一个目标，U 有没有挤走普通方案？',desc:'这两轮里只有埃及出现一次 U 预演。先看实际付款和调度，再打开候选比较，核对 96 个节点分给了谁。',focus:'15902',labels:{15902:'战区目标',16118:'接近位置'},summary:'五个普通方案都进入最终比较。普通 3 号得 270，U 得 258。不能因为 142 号参与进攻，就认定 AI 选中了 U。',steps:[
+ [420,'在同一格完成购买','埃及在 15897 购买 33 号卡。金钱 154 → 54、工业 54 → 34。G/U 10 与 11 两组首笔交易一致。'],
+ [422,'144 号前往接战位置','144 号从 15898 移动到 16117。它将攻击目标 15902。'],
+ [424,'第一击','奥斯曼 61 号从 98 降到 85。埃及 144 号这次没有损失。'],
+ [425,'193 号留在原处','等待在记录中单列。它没有出现在后续两次攻击的实发命令里。'],
+ [427,'142 号接着攻击','142 号由 16118 攻击奥斯曼 61 号，自损 9，对方再损失 18。'],
+ [428,'141 号没有接续突入','141 号仍在 16332。U 原本考虑让它接应，实际普通方案没有这项承诺。']]},
+ {group:'106',name:'日本与朝鲜',short:'清场后回填',title:'四支部队清空一格，朝鲜还能回应吗？',desc:'第 106 轮旧档。日本把一支只剩 10 兵力的部队推上前线。朝鲜随后补入空格，连续打击两支日军。',focus:'14672',labels:{14672:'争夺格',14889:'日军前出位'},summary:'双方都打到了同一处。朝鲜回填并打掉日军残部，日本前出的风险真实存在。这里只说明这条轨迹。',steps:[
+ [1148,'日本先攻','日军 760 号攻击 14672 的朝鲜 1868 号，剩余守军 14。'],
+ [1150,'低兵力部队前出','日军 1865 号只剩 10，移到 14889，随后也会参与这轮进攻。'],
+ [1152,'1865 号跟进','对守军造成 1 点损失，守军剩 13。'],
+ [1163,'第三支日军出手','413 号从 14888 攻击，守军只剩 6。'],
+ [1199,'清空争夺格','653 号打掉朝鲜 1868 号。后续需要看有没有守住。'],
+ [1297,'朝鲜从后方补入','朝鲜 1855 号移到 14672，兵力 75。'],
+ [1299,'先处理日军残部','1855 号命中 14889，日军 1865 号被消灭。'],
+ [1301,'再对 413 号出击','朝鲜再次攻击，日军 413 号由 90 降到 55。']]},
+ {group:'86',name:'英俄与法国',short:'单向推进',title:'一个没有双向主动攻击的回合',desc:'第 86 轮旧档。先有英国出手，俄国三次攻击后再调兵入城。多国接连进攻无法单独证明双方协同。',focus:'5497',labels:{5497:'法国据点'},summary:'这一轮有 11 次主动交战。即时反击造成损失，但没有一对国家在各自回合都主动进攻对方。',steps:[
+ [58,'英军先打','英国 1504 号把法国 1813 号从 32 打到 11。'],
+ [343,'俄军接续','俄国 1238 号自损 7，守军只剩 2。'],
+ [347,'又打掉 1 点','俄国 1127 号损失 1，法国守军也损失 1。'],
+ [349,'清除守军','俄军 1388 号清掉最后 1 点。此步没有占领城市。'],
+ [352,'进城才改变归属','俄国 1080 号从 5715 进 5497，这次移动带来一次城市易手。'],
+ [354,'执行维修','1080 号在刚占领的 5497 执行维修。'],
+ [366,'占领后留守','随后 1080 号明确等待，城市格仍有驻军。']]},
+ {group:'36',name:'瑞典与丹麦',short:'双方接战',title:'瑞典先动，丹麦调了谁回应？',desc:'第 36 轮旧档。跟踪同一支瑞军从前出到承受两次主动打击，区分当场反击和稍后的自主应对。',focus:'2480',labels:{2480:'瑞军前出位'},summary:'1085 号进攻时损失 12，后来又被主动攻击两次，损失 12 和 9。它从 39 下降到 6。',steps:[
+ [875,'从侧面前出','瑞典 1085 号兵力 39，移至 2480。'],
+ [877,'进攻时也有损失','1085 号攻击丹麦 753 号，给对方造成 7 点损失，自己当场损失 12。'],
+ [891,'另一支瑞军也出手','瑞军 1108 号把丹麦 1113 号从 60 打到 43。'],
+ [1147,'丹麦先调 1113 号还手','丹麦 1113 号主动攻击 1085 号。瑞军由 27 下降到 15。'],
+ [1149,'753 号转移位置','丹麦第一支受袭部队移到 2048。'],
+ [1151,'再打 1085 号','丹麦 753 号造成 9 点损失，瑞军只剩 6。']]}
+];
+for (const a of scenes) a.steps=a.steps.map(([k,title,desc])=>({r:rows.get(a.group+'-'+k),title,desc}));
+function arrowLine(p,q,color,previous,space){
+ const [x,y]=p,[u,v]=q;
+ const dx=u-x,dy=v-y,dist=Math.hypot(dx,dy),c=dx/dist,s=dy/dist;
+ if(!dist)return '';
+ const off=Math.min(dist*.35,space*.28),end=previous?6:10;
+ const sx=x+off*c,sy=y+off*s,ex=u-off*c,ey=v-off*s;
+ const d='M'+sx+','+sy+'L'+(ex-(end-1)*c)+','+(ey-(end-1)*s);
+ const points=[[ex,ey],[ex-end*c+end*.58*s,ey-end*s-end*.58*c],[ex-end*c-end*.58*s,ey-end*s+end*.58*c]];
+ return '<g stroke-linecap="round"><path d="'+d+'" stroke="#f2f3ea" stroke-width="'+(previous?5:9)+'"/><path d="'+d+'" stroke="'+color+'" stroke-width="'+(previous?2.6:4.5)+'" '+(previous?'stroke-dasharray="5 5"':'')+'/><polygon points="'+points.join(' ')+'" fill="'+color+'"/></g>';
+}
+function mapSVG(){
+ const a=scenes[story],r=a.steps[step].r;
+ const center=x=>[+x%216+((Math.floor(+x/216)&1)*.5),Math.floor(+x/216)*Math.sqrt(.75)];
+ const branch=story===0&&step===1;
+ const shown=a.steps.filter(z=>story!==0||((+z.r.unit===182)===branch));
+ const fixed=branch?['7448']:Object.keys(a.labels);
+ const tiles=[...new Set([...fixed,...shown.flatMap(z=>[z.r.src,z.r.dst])])];
+ const coords=tiles.map(center), xs=coords.map(v=>v[0]),ys=coords.map(v=>v[1]);
+ const l=Math.min(...xs),rr=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys);
+ const W=640,H=356,scale=Math.min(89,(W-130)/Math.max(1,rr-l),(H-64)/Math.max(1,b-t));
+ const pixel=x=>{let [u,v]=center(x);return [(u-(l+rr)*.5)*scale+W*.5,(v-(t+b)*.5)*scale+H*.5]};
+ const coord=tiles.map(pixel);
+ const thickness=scale<43?12:scale<59?14:16;
+ const focus=new Set([r.src,r.dst]);
+ const chosen=hit(r)?'#a13f29':'#104c45',pale=hit(r)?'#f9d2bd':'#c5e2d3';
+ const clip='M0 0H640V356H0Z';
+ let hexes='',inside='',trail='',marks='',notes='',labels='';
+ const hovered=prev?a.steps.slice(0,step).filter(z=>shown.includes(z)):[];
+ const outline=Array.from({length:6},(_,i)=>{const u=(i*60+30)*Math.PI/180;return [Math.cos(u)*scale/Math.sqrt(3),Math.sin(u)*scale/Math.sqrt(3)].join(',')}).join(' ');
+ const baseRow=Math.floor((b+t)/Math.sqrt(3)),baseCol=Math.floor((l+rr)*.5);
+ for(let j=-Math.ceil(H/scale);j<=Math.ceil(H/scale);j++){
+  for(let i=-Math.ceil(W/scale*.5)-2;i<=Math.ceil(W/scale*.5)+2;i++){
+   const tile=String((baseRow+j)*216+baseCol+i),[x,y]=pixel(tile);
+   if(y< -scale||x< -scale||x>W+scale||y>H+scale)continue;
+   const active=focus.has(tile),loc=Boolean(a.labels[tile]);
+   const tone=active?pale:loc?'#efe0bc':tiles.includes(tile)?'#fdfbf2':(i*7+j*3)%5===0?'#e8eee4':'#eef1e8';
+   const el='<polygon transform="translate('+x+' '+y+')" points="'+outline+'" fill="'+tone+'" stroke="'+(active?chosen:loc?'#ba9354':'#cbd6ca')+'" stroke-width="'+(active?2:loc?1.5:.9)+'"/>';
+   if(active||loc) inside+=el;else hexes+=el;
+  }
+ }
+ hovered.forEach(z=>trail+=arrowLine(pixel(z.r.src),pixel(z.r.dst),'#788e83',true,scale));
+ const dest=arrowLine(pixel(r.src),pixel(r.dst),chosen,false,scale);
+ const already=[];
+ for (const x of [...tiles].sort((x,y)=>Number(focus.has(x))-Number(focus.has(y)))) {
+  const [u,v]=pixel(x),active=focus.has(x),loc=a.labels[x];
+  const ww=Math.min(scale*.92,x.length*(thickness*.65)+8);
+  const hh=thickness+7;
+  marks+='<g><rect x="'+(u-ww/2)+'" y="'+(v-hh/2)+'" width="'+ww+'" height="'+hh+'" rx="4" fill="'+(active?chosen:loc?'#efe0bc':'#f5f6ed')+'" opacity="'+(active?1:.93)+'"/><text text-anchor="middle" x="'+u+'" y="'+(v+thickness*.34)+'" stroke="none" fill="'+(active?'white':loc?'#795324':'#415a52')+'" font-size="'+thickness+'">'+x+'</text></g>';
+  if(!loc)continue;
+  const len=loc.length*16+15;
+  const offsets=[-29,29,-49,49,0];
+  let best=null;
+  for(const d of offsets)for(const dx of [0,-1,1]){
+   if(!dx&&!d)continue;
+   const mx=u+dx*(len*.5+ww*.5+13),my=v+d;
+   if(mx<len*.5+8||mx>W-len*.5-8||my<15||my>H-15)continue;
+   if(coord.some(([px,py])=>Math.abs(mx-px)<len*.5+ww*.5+4 && Math.abs(my-py)<hh*.5+13))continue;
+   if(already.some(([px,py,pw])=>Math.abs(mx-px)<(len+pw)*.5+5&&Math.abs(my-py)<29))continue;
+   let cost=Math.abs(mx-u)*.72+Math.abs(my-v);
+   const [ax,ay]=pixel(r.src),[bx,by]=pixel(r.dst);
+   for(let i=1;i<32;++i){
+    const lx=ax+(bx-ax)*i/32,ly=ay+(by-ay)*i/32;
+    if(Math.abs(lx-mx)<len/2+7&&Math.abs(ly-my)<20){cost+=500;break}
+   }
+   if(!best||cost<best.cost)best={mx,my,cost};
+  }
+  if(!best||best.cost>490)continue;
+  const {mx,my}=best;
+  already.push([mx,my,len]);
+  notes+='<path d="M'+u+','+v+'L'+mx+','+my+'" stroke="#aa8b58" stroke-width="1.2"/>';
+  labels+='<rect x="'+(mx-len/2)+'" y="'+(my-12)+'" width="'+len+'" height="24" rx="5" fill="#fff9e9" stroke="#c1aa75"/><text x="'+mx+'" y="'+(my+5)+'" font-size="15" fill="#65491a" stroke="none" text-anchor="middle" style="font-family:inherit">'+esc(loc)+'</text>';
+ }
+ const origins=[r.src,r.dst].map(x=>pixel(x));
+ const indicator=r.src===r.dst?'<circle cx="'+origins[0][0]+'" cy="'+origins[0][1]+'" r="'+Math.min(scale*.44,37)+'" stroke="'+chosen+'" stroke-width="2.5" fill="none" stroke-dasharray="5 4"/>':'';
+ return '<svg viewBox="0 0 640 356" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+esc(actor(r)+' '+verbs[r.command]+' '+where(r))+'"><path fill="#edf0e6" d="'+clip+'"/>'+hexes+inside+notes+trail+dest+indicator+marks+labels+'<g transform="translate(28 28)" fill="#47625b"><path d="M0 -5 L-7 17L0 12L7 17Z"/><text text-anchor="middle" y="-9" font-size="12">N</text></g></svg>';
+}
+function field(){
+ const a=scenes[story];
+ const strip=scenes.map((s,i)=>chip('<b>0'+(i+1)+'</b><span>'+s.name+'<small>'+s.short+'</small></span>','data-scene',i,story)).join('');
+ const active=story<3?'双端试玩':'历史快照';
+ return '<div class="topline" role="group" aria-label="选择战局">'+strip+'</div>'+
+ intro(active+'　/　'+titles[a.group]+'　/　'+engine(a.group),a.title,a.desc)+
+ '<section class="grid" aria-label="按步复盘"><article class="box atlas">'+
+ '<div class="line maphead"><h2>交战位置</h2><span class="small" id="mapHint"></span><div class="stepn"><button data-navstep="-1" aria-label="上一步">←</button><button data-navstep="1" aria-label="下一步">→</button></div></div><div class="map" id="map"></div>'+
+ '<div class="key"><span><i class="sw"></i>移动</span><span><i class="sw hit"></i>攻击</span><span><i class="sw prev"></i>此前行动</span><label><input type="checkbox" id="prev" '+(prev?'checked':'')+'>显示前序</label></div>'+
+ '<div class="figure" aria-live="polite" aria-atomic="true" id="figure"></div></article>'+
+ '<article class="box route"><div class="line"><h2>行动顺序</h2><div class="control"><button data-delta="-1" aria-label="上一步">←</button><span class="small" id="pos"></span><button data-delta="1" aria-label="下一步">→</button></div></div>'+
+ '<div class="steps" id="steps"></div><div class="note">'+a.summary+'</div></article></section>'+
+ '<p class="small" style="margin:10px 2px">可用左右方向键逐步查看。按相对格位绘制，箭头只连起点和终点。只列相关步骤，省略其他行动。'+(story<3?'中间步骤由交接存档的副本恢复，端点与双端存档核对。':'只有 adb40f5 推进原存档，cc2f141 只做同输入决策对照。')+'</p>'+
+ '<div id="closeup"></div>'+overview();
+}
+function redrawStep(){
+ const a=scenes[story], z=a.steps[step],r=z.r;
+ get('map').innerHTML=mapSVG();
+ get('mapHint').textContent=(story===0&&step===1?'南侧局部 · ':'')+'第 '+r.tick+' 步 · 格位示意';
+ get('pos').textContent=(step+1)+' / '+a.steps.length;
+ q('[data-delta="-1"]').disabled=!step;
+ q('[data-delta="1"]').disabled=step===a.steps.length-1;
+ q('[data-navstep="-1"]').disabled=!step;
+ q('[data-navstep="1"]').disabled=step===a.steps.length-1;
+ replaceAt('steps',a.steps.map(({r:v},i)=>chip('<span class="seq">'+v.tick+'</span><span class="what">'+actor(v)+' · '+verbs[v.command]+'<small>'+where(v)+'</small></span><span class="outcome '+(hit(v)?'loss':'')+'">'+(hit(v)?cn[v.opp_country]+' −'+v.other_loss:+v.cities?'占城':v.command==='0'?'留守':v.command==='1'?'到达':'已结算')+'</span>','data-step',i,step)).join(''));
+ const explain=hit(r)?'己方 '+loss(r.src_hp,r.self_loss)+'　'+cn[r.opp_country]+' '+r.opp_id+' 号 '+loss(r.opp_hp,r.other_loss):
+    r.command==='4'?'支出（金钱 / 工业 / 粮食）　'+pay(r):r.command==='0'?'主动等待 · 未交令':'格位 '+where(r)+'　兵力 '+r.src_hp;
+ replaceAt('figure','<div class="split"><strong>'+z.title+'</strong>'+tag(r.issued?'交令 '+r.issued+' · 结算 '+r.tick:'等待 '+r.tick)+'</div><p style="margin-top:6px">'+z.desc+'</p><div class="line"><span class="small">'+explain+'</span>'+actionBtn(r)+'</div>');
+}
+function overview(){
+ const active=scenes[story].group;
+ const order=story>=3?['36','86','106','old1','play1','old2','play2']:['old1','play1','old2','play2','36','86','106'];
+ return '<section class="panel">'+headline('双方都主动出手了吗？','<button data-jump="'+active+'">查看本轮明细 →</button>')+
+ '<p>两轮试玩合计，双方都发起过攻击的国家对从 24 对次变成 25 对次。第一轮减少 1，第二轮增加 2。同一次交战里的反击损失单独记账。</p>'+
+ tgrid('两轮试玩与历史快照',['交接窗口','结算','主动攻击','双向国家对','关联反打','进攻方损失','受击方损失','易手城市'],order.map(k=>mark([titles[k],...D.stats[k].map(nf)],active===k?'chosen':'')))+
+ '<p class="small">关联反打指同一轮稍后由另一方主动发起，且涉及此前双方交战中的至少一个原单位。一轮内可多次发生。旧包为 854f034，新包同时包含 #95 和 #96。两轮数据无法代表整场胜率。</p></section>';
+}
+function bavaria(){
+ const tick=[256,258,260][phase],opts=D.prices.filter(r=>+r.tick===tick),pick=opts.find(z=>z.stage==='selected');
+ const infoB=[
+  ['100 号进城，101 号回城，182 号去 7663','100 号调离慕尼黑，占领因斯布鲁克','把 182 号的目的地固定在 7663，单独去掉 101 号回填，得分由 −425 变为 −755。起点驻军离开受威胁的城市会被扣分。'],
+  ['182 号去 8528，101 号留在原地打俄军','182 号改往 8528','100 号已经离开。这里还可选择 182 号去 8528 并让 101 号回城，得 −671。原先 7663 路线中，回填与不回填仅差 3 分。守军位置、指挥条件和可用行动均已改变。'],
+  ['101 号移动到 6586，随后攻击 6803','第 261 步移动，第 263 步攻击俄军 42 号','回填仍在正式比较中。模拟认为回填后 101 号将被消灭，进攻后还剩 33。这两项只是推演。实发的攻击当场没有自损。']
+ ][phase];
+ const choices=[
+   [['cover',2,'拿掉 101 号补位'],['cover',3,'包含 101 号补位']],
+   [['cover',2,'去 7663，不补位'],['cover',3,'去 7663，补位'],['final',0,'去 8528，补位'],['selected',0,'去 8528，原地攻击']],
+   [['final',3,'补位慕尼黑'],['final',5,'原地等待'],['final',6,'原地攻击'],['final',1,'移动后攻击']]
+ ][phase].map(([kind,i,label])=>{
+  const s=opts.find(r=>r.stage===kind&&+r.slot===i);
+  return mark([label,kind==='cover'?'条件比较':kind==='selected'?'保留胜者':'正式末轮',s.ply1,s.ply2,s.ply3,s.total],s.sig===pick.sig?'chosen':'');
+ });
+ const at=(e,k)=>D.tiles.find(r=>r.phase==='after'&&r.tile===String(k)&&r.engine===e);
+ const showTile=t=>cn[t.owner]+(t.text.includes('兵力')?' · '+(t.text.match(/兵力 (\d+\/\d+)/)||[])[1]:' · 无驻军');
+ const crossed=(k,t)=>D.bavaria.find(r=>r.engine===k&&+r.tick===t);
+ return '<section class="panel">'+headline('推演中想补位，真正下了哪一道令？',tag('同一回合 · 三次复评'))+
+ '<div class="phase">'+['256 · 进城','258 · 调兵','260 · 出击'].map((s,i)=>chip(s,'data-phase',i,phase)).join('')+'</div>'+
+ '<div class="equal"><div class="compare"><span class="cap">当时选中的推演　'+pick.total+' 分</span><p><b>'+infoB[0]+'</b></p></div><div class="compare"><span class="cap">实际兑现</span><p><b>'+infoB[1]+'</b></p></div></div>'+
+ '<p class="blurb">'+infoB[2]+'</p>'+tgrid('战术分数',['比较走法','来源','首层','对手回应','后续收益','总分'],choices)+
+ '<p class="small">分项按原算法折算，不能直接相加。条件比较只在副本中改变这一项。第 256 步首令执行后，权威移动检查确认 101 号可补入，另两个时点也可以。此处不把推演自动变成后续承诺。</p>'+
+ '<details><summary>换成旧算法，100 号会不会留在慕尼黑？</summary>'+
+ tgrid('交叉观察',['算法','旧局面 · 第 245 步','新局面 · 第 256 步'],['854f034','adb40f5','cc2f141'].map(k=>[k,...[245,256].map(t=>{let v=crossed(k,t);return (v.stop==='7017'?'留守 7017':'进城 7448')+' · '+v.total})]))+
+ '<p>给同一份局面，三个版本都作出相同决定。早先的行动已经改变局势，不能把后面的城市归属直接归功于一次算法修正。</p></details>'+
+ '<details><summary>第 3 轮交回时的实际驻军与地块归属</summary>'+
+ tgrid('界面对照',['地块','854f034','cc2f141'],[[7017,'慕尼黑'],[7448,'因斯布鲁克'],[6797,'乌尔姆'],[7015,'炮兵原位'],[7230,'奥军骑兵']].map(([k,label])=>[k+' '+label,...['854f034','cc2f141'].map(e=>showTile(at(e,k)))]))+
+ '<p class="small">来自两版安卓界面。同一轮奥地利均丢掉因斯布鲁克。7015 的炮兵都被消灭，但地块归属不同。</p></details></section>';
+}
+function closeup(){
+ if(story===0)return bavaria();
+ if(story===1)return '<section class="panel">'+headline('首次分歧在第 7 步',tag('相同状态与种子'))+
+ '<p>两版交接从相同存档开始，前 6 步一致。战区目标均为 13906。新版首先让 29 号攻击，30 号仍然前出。第 7 步同一局面交叉验证，adb40f5 和 cc2f141 的实发结果相同，变化已出现在 #95。</p>'+
+ tgrid('西班牙首令',['算法','首先交令','首层','回应','后续','总分'],[['854f034','30 号移动',339,-548,275,-3],['adb40f5','29 号攻击',339,-548,275,-3],['cc2f141','29 号攻击',339,-548,275,-3]])+
+ '<div class="equal">'+['old1','play1'].map(g=>'<article class="compare"><b>'+titles[g]+' · 30 号遭受攻击</b>'+D.moves.filter(r=>r.group===g&&hit(r)&&r.opp_id==='30').map(r=>info(r.tick+' · '+actor(r),loss(r.opp_hp,r.other_loss)+'　'+actionBtn(r))).join('')+'</article>').join('')+'</div>'+
+ '<p class="small">父代反馈修正改变了谁先动，两边总分仍相同。两组后续站位和随机状态已经分叉，不能据此认定首令更强或更弱。</p></section>';
+ if(story===2)return '<section class="panel">'+headline('U 有资格参加，但这次没有胜出','<button data-go="budget" class="primary">对照每个候选 →</button>')+
+ '<p>两组普通方案都得到最终比较。U 的 23 个节点来自普通 2 号和 3 号。实际选中普通 3 号，双方约束相同。首笔支付和三个随机流一致。</p></section>';
+ const a=scenes[story],z=D.requests[a.group];
+ return '<section class="panel">'+headline('这轮还有多少不同方案得到比较？',tag('第 '+a.group+' 轮旧档'))+
+ '<div class="stats">'+metric('同输入决策',z[0],'两边最终选择一致')+metric('消除的重复',z[3],'涉及 '+z[1]+' 次决策')+metric('补看的不同走法',z[4],'原有比较均保留')+metric('少算的深入推演',z[2]-z[5],nf(z[2])+' → '+nf(z[5]))+'</div><p>同一存档只有旧侧推进，新版从相同输入旁算。这里记录的是逐次比较机会，不能算作新开的一盘。</p></section>';
+}
+function rootLabel(r){return r.type==='U'?'U':'普通 '+r.row}
+const colors=['#285054','#755932','#346a66','#0f5243','#5b6667','#a13e24'];
+function roots(){
+ const plain=D['egypt-roots'].filter(r=>r.arm==='10'),active=D['egypt-roots'].filter(r=>r.arm===budget),plus=D['egypt-roots'].filter(r=>r.arm==='11');
+ const winner=active.find(r=>r.winner==='1');
+ const bar=active.map((r,i)=>'<span title="'+rootLabel(r)+' · '+r.nodes+' 个节点" style="flex:'+r.nodes+';background:'+colors[i]+'">'+(+r.nodes>=8?r.nodes:'')+'</span>').join('');
+ const key=active.map((r,i)=>'<span><i style="background:'+colors[i]+'"></i>'+rootLabel(r)+'　'+r.nodes+'</span>').join('');
+ const cards=plus.map((x,i)=>{
+  let a=plain[i],r=active[i];
+  return mark([rootLabel(x),a?a.nodes:'—',x.nodes,a?(+x.nodes-a.nodes):'+23',a?a.score:'—',x.score,!r?'未加入':r.winner==='1'?'选中':'进入末轮'],(!r?'':r.winner==='1'?'chosen':r.type==='U'?'notice':''));
+ });
+ return '<section class="panel">'+headline('国家层 · 埃及第 2 轮','<div class="row compact" role="group" aria-label="选择 U 开关">'+chip('10 · 关闭 U','data-budget','10',budget)+chip('11 · 启用 U','data-budget','11',budget)+'</div>')+
+ '<div class="stats">'+metric('节点总数','96','两组预算相同')+metric('普通方案入围','5 / 5','全部合法并进入末轮')+
+ metric('U 占用',budget==='11'?'23':'0',budget==='11'?'从普通 2、3 号分配':'只比较普通方案',budget==='11')+
+ metric('获选方案',rootLabel(winner),winner.score+' 分 · 目标 15902')+'</div>'+
+ '<div class="band"><h3>当前分配</h3><div class="scale" role="img" aria-label="'+active.map(r=>rootLabel(r)+' '+r.nodes+' 个节点').join('，')+'">'+bar+'</div><div class="tokens">'+key+'</div></div>'+
+ '<p class="note">'+(budget==='11'?'U 以 142 号为先锋，141 号接应。普通 2 号少了 14 个节点，3 号少了 9 个。3 号仍以 270 对 258 胜出。':'同一决策前存档，仅关闭 U。普通 2 号与 3 号得到 37、38 个节点，最终仍选中普通 3 号。')+'</p>'+
+ tgrid('普通方案与 U',['候选','关 · 节点','开 · 节点','变化','关 · 分数','开 · 分数','当前结果'],cards)+
+ '<p class="small">按钮切换两份已记录的同输入对照。方案从 0 编号。U 不会挤掉这一例的普通方案，但会占用一部分计算量。两个普通方案的最终分数也有变化。</p>'+
+ '<details><summary>原始计划、单位指令和结算字段</summary>'+
+ active.map(r=>'<p><b>'+rootLabel(r)+'</b>　合法 '+r.legal+' · 阶段 '+r.stage+' · 访问 '+r.visits+' · 基础分 '+r.base+'<br><code>'+esc(r.plan)+'</code></p>').join('')+
+ D['egypt-decisions'].filter(r=>r.arm===budget).map(r=>'<p>下发令　<code>'+esc(r.orders)+'</code></p><p>首笔命令　<code>'+esc(r.command)+'</code>　结算 '+r.settled+'　随机核对 '+r.rng+'</p>').join('')+'</details>'+
+ '<div class="line" style="margin-top:14px"><span class="small">两组均支付 100 金钱、20 工业，随后攻击目标 15902。</span><button data-open-story="2">看埃及实发行动 →</button></div></section>';
+}
+function requestTab(){
+ const ds=D.requests,allsets=['36','86','106'];
+ const sum=allsets.map(k=>ds[k]).reduce((a,b)=>a.map((n,i)=>n+b[i]));
+ const data=bucket==='all'?sum:ds[bucket];
+ const list=[['all','三个回合'],['36','第 36 轮'],['86','第 86 轮'],['106','第 106 轮'],['cut','59 份旧档'],['board','96 个小局面']];
+ const trace=D.sample.trace1.split('|').map(s=>s.split('/')).filter(x=>['f','b','r'].includes(x[0]));
+ return '<section class="panel">'+headline('战术层 · 一次失败只算一次回应',tag('#96 · 同输入'))+
+ '<p>不同的起手都被占格挡住时，只有失败次数和后续有效走法完全一样才共用对手回应。每次失败照常扣 6 分。先让后进、主动等待和真正不同的行动都保留。</p>'+
+ '<div class="phase">'+list.map(([k,t])=>chip(t,'data-bucket',k,bucket)).join('')+'</div>'+
+ '<div class="stats">'+metric('同输入决策',nf(data[0]),data[1]+' 次涉及重复')+metric('消除的重复',nf(data[3]),'原比较付费 '+nf(data[2])+' 次')+metric('补看其他方案',nf(data[4]),'没有丢掉原有走法')+metric('实际少算',nf(data[2]-data[5]),'修正后付费 '+nf(data[5])+' 次')+'</div>'+
+ '<p class="note">这些样本中最终改选为 0。保留下来的方案全部比完，剩下的机会再给其他走法，且需要严格更高的排序值才会替换。</p>'+
+ '<div class="band"><h3>看海地第 66 轮的一个决赛</h3><p class="blurb">两次尝试都走不通，得分同为 −383。第二次沿用第一次的推演，腾出一次机会。新比较的方案得 −262，仍输给原来的 −202。</p></div>'+
+ tgrid('海地对照',['比较项','先手失败','首层分','对手回应','后续收益','总分','兑现'],trace.map((v,i)=>mark([['主动等待','第一种受阻','第二种受阻','向 19477 移动','补看的走法'][i],v[1],v[3],v[4],v[5],v[6],['未选','未选','借用回应','已执行','未选'][i]],i===3?'chosen':i===2?'notice':'')))+
+ '<p class="small">只列这一例的决赛和补看项。分项按算法折算。战术推演单独计量，国家层每次审议 96 个节点，两者不能相加。</p>'+
+ '<details><summary>全部样本与计量边界</summary>'+
+ tgrid('深入请求',['输入组','决策','涉及重复','原推演','重复','补看','修后'],list.map(([k,t])=>mark([t,...(k==='all'?sum:ds[k]).map(nf)],k===bucket?'chosen':'')))+
+ '<p>前三个存档回合的合计与分项不可重复相加。59 份有针对性的旧档和 96 个小局面也单独列出。只有 adb40f5 推进三个旧存档，cc2f141 对同一输入旁算。覆盖的样本不能用于推断全体出现率。</p></details></section>';
+}
+function budgetTab(){
+ return intro('同输入对照　/　两个不同层次','谁有机会被比较？','国家层检查 U 有没有挤掉普通方案。战术层检查相同的对手回应是否被重复计算。两处预算分别记账。')+
+ '<div id="rootArea">'+roots()+'</div><div id="requestArea">'+requestTab()+'</div>';
+}
+function showDetail(r){
+ const d=get('dialog');
+ const val=x=>x===''||x==null||x==='-1'||x==='-'?'—':esc(x);
+ const quote=(a,b)=>info(a,val(b));
+ let s='<div class="line"><h2 id="dialogTitle">'+titles[r.group]+' · 第 '+r.tick+' 步</h2><button id="dismiss" aria-label="关闭详情">关闭</button></div>'+
+ '<p class="cap">'+engine(r.group)+'　/　'+(r.command==='0'?'主动等待':'实际结算')+'</p>'+
+ info('行动方',actor(r))+
+ info('命令',verbs[r.command]+(r.command==='4'?' · 卡 '+r.card:'')+'　'+where(r))+
+ (r.issued?quote('交令步',r.issued):'')+
+ (hit(r)?info('进攻方兵力',loss(r.src_hp,r.self_loss))+info('受击方',cn[r.opp_country]+' '+r.opp_id+' 号')+info('受击方兵力',loss(r.opp_hp,r.other_loss)):+r.unit?info('行动前兵力',r.src_hp):'')+
+ (r.command==='0'?'<p class="note">这次明确选择了等待。没有向规则核提交移动或攻击。</p>':
+ info('归属变化格数 / 城市 / 港口',r.claims+' / '+r.cities+' / '+r.ports)+info('支出 · 金钱 / 工业 / 粮食',pay(r)))+
+ '<details open><summary>记录中的指令信息</summary>'+
+ quote('战区目标',r.target)+quote('决策锚点',r.anchor)+quote('生成路径',r.planner)+quote('战术结果',r.oep)+quote('战区编号',r.sector)+
+ (r.group.startsWith('old')?'<p class="small">旧包采用历史结算表，未列等待和交令步。</p>':'')+
+ '<p class="small">空栏代表此条未记录或不适用。后续攻击可沿用已经下达的命令，不能单靠这一行判断是否重新制定计划。</p></details>';
+ d.innerHTML=s;d.showModal();get('dismiss').focus();
+}
+function option(x,label,use){return '<option value="'+esc(x)+'" '+(String(use)===String(x)?'selected':'')+'>'+esc(label)+'</option>'}
+function filtered(){
+ const v=filters,k=v.key.trim(),n=Number(v.seat);
+ return D.moves.filter(r=>{
+  if(v.group!=='*'&&r.group!==v.group)return false;
+  if(v.seat!=='*'&&+r.seat!==n&&(!hit(r)||+r.opp_country!==n))return false;
+  if(v.kind==='hit'&&!hit(r))return false;
+  if(v.kind==='city'&&!+r.cities)return false;
+  if(v.kind==='eco'&&['0','1','3','10'].includes(r.command))return false;
+  if(v.kind==='move'&&r.command!=='1')return false;
+  if(v.kind==='wait'&&r.command!=='0')return false;
+  if(k&&!([r.unit,r.src,r.dst,r.tick,hit(r)?r.opp_id:''].includes(k)))return false;
+  return true;
+ });
+}
+function logTab(){
+ return intro('逐条核查　/　七个交接窗口','沿着一支部队往下看','可按交接窗口、国家、行动和编号组合筛选。国家同时匹配进攻方与受击方。点击详情查目标、损失、支付和具体落点。')+
+ '<section class="panel"><div class="filters">'+
+ '<label>交接窗口<select id="group">'+option('*','全部记录',filters.group)+groups.map(k=>option(k,titles[k],filters.group)).join('')+'</select></label>'+
+ '<label>国家<select id="seat">'+option('*','所有国家',filters.seat)+cn.map((s,i)=>option(i,s,filters.seat)).join('')+'</select></label>'+
+ '<label>行动<select id="kind">'+Object.entries({'*':'全部行动',hit:'主动攻击',city:'城市易手',move:'移动',eco:'购买与治理',wait:'明确等待'}).map(([k,s])=>option(k,s,filters.kind)).join('')+'</select></label>'+
+ '<label>精确编号<input id="key" inputmode="numeric" type="search" autocomplete="off" placeholder="单位、地块或步数" value="'+esc(filters.key)+'"></label>'+
+ '<button id="reset">全部重置</button></div>'+
+ '<div class="row compact"><span class="small">快速定位</span><button data-find="play2/14/*/101">慕尼黑 101 号</button><button data-find="play1/3/hit/30">西班牙 30 号</button><button data-find="106/*/*/14672">争夺 14672</button></div>'+
+ '<div id="logResults"></div></section>'+
+ '<p class="small" style="margin-top:12px">旧包 854f034 的历史表只收已结算行动。新包 cc2f141 和旧存档 adb40f5 另列 OEP 明确等待。交接窗口按交回玩家分段，窗口尾端的国家可能已跨到下一游戏回合。空缺字段代表未记录或不适用。导出为 UTF-8 TSV。</p>';
+}
+function redrawLog(){
+ const data=filtered(), count=data.length,L=15, pages=Math.max(1,Math.ceil(count/L));
+ page=Math.max(0,Math.min(page,pages-1));
+ const visible=data.slice(page*L,(page+1)*L);
+ let table=visible.length?tgrid('逐条记录',['交接窗口','步骤','行动方','行动','位置','对方','自损','对方损失','城市易手','查证'],visible.map(r=>[titles[r.group],r.tick,actor(r),verbs[r.command]+(r.command==='4'?' '+r.card:''),where(r),hit(r)?cn[r.opp_country]+' '+r.opp_id:'—',hit(r)?r.self_loss:'—',hit(r)?r.other_loss:'—',+r.cities||'—',actionBtn(r)])):'<p class="note">没有匹配的记录。清空编号或放宽交接窗口后再看。</p>';
+ replaceAt('logResults','<div class="line" style="margin-top:19px"><h3 aria-live="polite">'+nf(count)+' 条 · 交战 '+nf(data.filter(hit).length)+' 次 · 等待 '+nf(data.filter(r=>r.command==='0').length)+' 次</h3><button id="export" '+(count?'':'disabled')+'>导出筛选结果 ↓</button></div>'+table+
+ '<div class="line"><small>每页 15 条 · 第 '+(page+1)+' / '+pages+' 页</small><div class="control"><button data-page="-1" '+(page?'':'disabled')+'>上一页</button><button data-page="1" '+(page+1<pages?'':'disabled')+'>下一页</button></div></div>');
+}
+function download(){
+ const data=filtered();
+ if(!data.length)return;
+ const columns=Object.keys(data[0]);
+ const lines=[columns.join('\t'),...data.map(r=>columns.map(k=>r[k]).join('\t'))];
+ const a=document.createElement('a'),u=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')+'\r\n'],{type:'text/tab-separated-values;charset=utf-8'}));
+ a.href=u;a.download='1805-'+(filters.group==='*'?'all':filters.group)+'-'+data.length+'.tsv';
+ a.click();setTimeout(()=>URL.revokeObjectURL(u),2500);
+}
+let selectedCase='g0073-r5';
+const highlights={
+ 'g0073-r5':['越南守军被消灭，城主没有变','暹罗 132 号连续六轮从 22207 攻击驻守在 22638 的越南 154 号。越南 155 号于第 10 轮还击了 132 号。第 11 轮第 9999 步，154 号最后 23 点兵力耗尽。每次交战之间有兵力变化，不能直接把六次损失从初始兵力相减。'],
+ 'g0059-r4':['普鲁士突破后继续进攻，俄国拿走据点','第 6 轮 257 和 50 号先后打萨克森 135 号。此后 257 号遭萨克森、奥地利和俄国攻击，第 8 轮在 5077 被消灭。第 9 轮俄军入城。两件事相隔一轮，不能直接归结为一次调兵失误。'],
+ 'g0074-r5':['缅甸进城后立刻接续进攻','162 号接应并入城后，下一条命令就是从 21774 攻击暹罗 131 号。随后又有三次主动攻击。它四次一共给对手造成 100 点损失。'],
+ 'g0027-r11':['美军预备队与先锋打同一个对手','第 13 轮，395 号和 348 号接连攻击英军 551 号，分别令其损失 22、25。两次主动攻击没有清掉对手。'],
+ 'g0022-r21':['波斯夺城，大清在 21 轮后夺回','最初波斯 232 号先打，先锋 279 号清除最后守军，117 号在同一步到位并接管城市。目标六次交接内未易手，之后还在第 42、110、168 轮三次易手。']
+};
+function historyContent(){
+ const r=D.windows.find(z=>z.key===selectedCase), title=cn[r.seat]+' · '+r.city;
+ const combat=D.combat.filter(z=>z.key===selectedCase), ownership=D.transfers.filter(z=>z.key===selectedCase);
+ const choice=highlights[r.key]||[title+' 到位后暂未再交战','后续观察范围内，没有涉及这两支单位、城市或接应格的直接攻击记录。无法据此推断它们没有移动，也无法确定接应是否阻止了一次进攻。'];
+ const pivot=+r.arrived,arrive=r.role==='capture',seq=combat.map(f=>({step:+f.step,row:mark([f.round,f.step,cn[f.seat]+' '+f.actor,cn[f.defender]+' '+f.victim,f.source+' → '+f.target,loss(f.actor_hp,f.actor_loss),loss(f.victim_hp,f.victim_loss)],f.victim===r.reserve&&+f.victim_loss===+f.victim_hp?'notice':f.actor===r.reserve?'chosen':'')}));
+ if(!arrive)seq.push({step:+r.transfer,row:mark([r.round,r.transfer,cn[r.seat]+' '+r.front,'先锋入城',r.landing+' → '+r.city,'—','归属变化'],'chosen')});
+ const signal=D.entry.find(s=>s.game.slice(0,5)+'-r'+s.round===r.key);
+ seq.push({step:pivot,row:mark([r.round,r.arrived,cn[r.seat]+' '+r.reserve,arrive?'接应入城':'接应补位',signal.source+' → '+r.landing,'—',arrive?'归属变化':'掩护格'],'chosen')});
+ for(const z of ownership.slice(1))if(r.key==='g0059-r4')seq.push({step:+z.step,row:mark([z.round,z.step,cn[z.new_seat],'接管城市',z.tile,'—','归属变化'],'notice')});
+ const tabs=[...D.windows].sort((a,b)=>['g0074-r5','g0059-r4','g0073-r5'].indexOf(b.key)-['g0074-r5','g0059-r4','g0073-r5'].indexOf(a.key));
+ return '<div class="phase">'+tabs.map(t=>chip(cn[t.seat]+' · R'+t.round,'data-case',t.key,selectedCase)).join('')+'</div>'+
+ '<div class="focusbox"><div class="cap">'+r.key.slice(0,5)+' · 第 '+r.round+' 轮 · 目标 '+r.city+' · '+(arrive?'预备队入城':'先锋进城后补位')+'</div><h2>'+choice[0]+'</h2><p class="blurb">'+choice[1]+'</p></div>'+
+ '<div class="equal">'+
+ '<div>'+info('城主变化',cn[r.previous]+' → '+cn[r.seat])+info('先锋 / 预备队',r.front+' / '+r.reserve)+info('预备队所在格变化',signal.source+' → '+r.landing)+'</div>'+
+ '<div>'+info('首次易手之后',r.next_owner==='-'?'至该局记录结束未再易手':'第 '+r.next_transfer+' 轮转给'+cn[r.next_owner])+info('接应部队主攻 / 受击',r.reserve_out+' 次 / '+r.reserve_in+' 次')+info('消灭接应部队的攻击',r.reserve_falls==='-'?'观察内未见':'第 '+r.reserve_falls+' 步')+'</div></div>'+
+ tgrid('接应前后相关交战',['回合','步骤','行动方 · 单位','对手或事件','起点 → 目标','行动方兵力','对方兵力或事件'],seq.sort((a,b)=>a.step-b.step).map(z=>z.row))+
+ '<p class="small">只列与先锋、接应部队、目标格或接应格直接相关的攻击，另标出城主变化和预备队到位。绿色行包括入城、到位和预备队主动攻击。兵力只比较该次结算前后。</p>'+
+ '<details><summary>查看这处城市此后全部归属变化</summary>'+
+ tgrid('城市历史',['回合','步骤','前任','后任'],ownership.map(v=>[v.round,v.step,cn[v.previous_seat],cn[v.new_seat]]))+
+ '<p class="small">按这盘已结束记录内的城市表回看，未再易手不代表一直有驻军。</p></details>';
+}
+function historyPage(){
+ return intro('历史自然对局　/　f07076c　/　仅供回看','接应部队到了，后来怎样了？','从旧长测的 9 局取出全部 10 次有提交与到位凭据的接应。这里不计入当前包的运行成绩，也没有统计未选中或取消的提案。')+
+ '<div class="stats">'+metric('预备队直接入城','5 次','先锋清场后接管目标')+metric('先锋进城后补位','5 次','预备队抵达邻格')+
+ metric('六次交接内未再易手','9 / 10','按本国下一次行动前划界')+
+ metric('接应部队被消灭','2 支','一处丢城，一处仍持有',true)+'</div>'+
+ '<section class="panel">'+headline('跟踪一次接应',tag('旧局 · 无需重跑'))+'<div id="caseArea">'+historyContent()+'</div></section>'+
+ '<section class="panel"><h2>十次接应的完整对照</h2><p>到本国下一次、第三次、第五次和第六次再行动前，目标持续未换城主的分别是 10、10、9、9 处。观察以接应到位为起点，取下一次轮到同一国家之前，不用固定步数替代回合。</p>'+
+ tgrid('旧版到位后观察',['局次','国家','目标','接应方式','关联交战','预备队主攻','预备队受击','六次内持有','查看'],D.windows.map(r=>[r.key,cn[r.seat],r.city,r.role==='capture'?'入城':'掩护',r.combat6,r.reserve_out,r.reserve_in,+r.retained6?'是':'否','<button data-showcase="'+r.key+'">查看</button>']))+
+ '<p class="small">相关交战共 35 次。五处没有符合关联条件的后续交战。每一行均为旧版本已经实际发生的一次接应，无法据此估算启用 U 的平均收益或出现概率。</p></section>';
+}
+
+function release(){
+ const b=D.build;
+ return intro('验收范围　/　'+b.head.slice(0,7),'实际加载了哪一版？','Windows 和安卓转译模拟器完成两轮交接。以下列出验收前已核对的范围，真机和最终版本长测仍留空。')+
+ '<div class="stats">'+metric('两端匹配的启用记录','94','普通 45 · 快进 49')+
+ metric('V29 状态对照','7 / 7','含三路随机流')+
+ metric('普通手机','待验证','当前为转译模拟器',true)+metric('最终版 24 小时','未完成','旧测因磁盘保护停止',true)+'</div>'+
+ '<section class="panel">'+headline('两轮试玩路径',tag('奥地利挑战'))+
+ '<div class="equal"><div class="compare"><b>第 1 轮 · 普通</b><p>把乌尔姆 6797 的骑兵移到 7230，普通速度结束。第 2 轮保存退出，再重新启动并继续。Windows 默认快进，先切到普通。</p></div>'+
+ '<div class="compare"><b>第 2 轮 · 快进</b><p>必要时拖回地图。用 7015 的炮兵回击 6797，等操作恢复后快进结束。第 3 轮查看因斯布鲁克的归属、慕尼黑驻军和炮兵损失。</p></div></div>'+
+ '<p>安卓可经「暂停 → 关卡 → 进入主菜单 → 1805 全球征服」到达选国和胜利条件页。这次到达选国页就停下，没有另开全球对局。</p></section>'+
+ '<section class="panel">'+headline('设备实测',tag('G/U 11 · V29'))+
+ tgrid('耗时与内存',['操作','Windows 交回','安卓交回日志','安卓帧 P95 / P99','长帧 / 采样','进程 PSS'],['普通','快进'].map((s,i)=>[s,b.windows_return_s[i]+' 秒',(b.android_end_turn_to_player_log_ms[i]/1000).toFixed(3)+' 秒',b.android_translated_process_p95_ms[i]+' / '+b.android_process_p99_ms[i]+' ms',b.android_janky_frames[i]+' / '+b.android_frames_sampled[i],nf(b.android_process_pss_kib[i])+' KiB']))+
+ '<div class="note">安卓首次启动命令在 11.590 秒报超时，系统 12.280 秒显示，25.199 秒可操作。第二次冷启动 8.383 秒可操作。转译模拟器有长帧，交回日志与控件可用并非同一时点，不能直接推算普通手机的等待时间。</div>'+
+ '<p class="small">旧测试只覆盖 f07076c，连续 23 小时 21 分 34.356 秒，78 局结束、1 局未完。未续跑，未计入本版成绩。</p></section>'+
+ '<section class="panel">'+headline('哪些能力真的启用了？','<button data-go="budget">看埃及的计划比较 →</button>')+
+ '<p>两端都加载 G/U 掩码 3。64 条 U 考虑记录、29 条 G 引导场、1 条 U 预演。唯一一次预演在快进中的埃及席。最终选择了普通方案。</p>'+
+ '<details><summary>查看 94 条双端匹配事件</summary>'+
+ tgrid('启用记录',['序号','速度','国家','掩码','事件'],D.events.map(e=>mark([e.sequence,e.mode==='normal'?'普通':'快进',cn[e.seat],e.mask,e.event],e.event==='u_forecast'?'chosen':'')))+'</details>'+
+ '<details><summary>查看 7 对解码状态</summary>'+
+ tgrid('同阶段对照',['游戏回合','存档代次','提示确认','棋盘','回合','战斗随机','平台随机','策略随机'],D.checks.map(e=>[e.round,e.peer_generation.slice(4),e.prompt==='prompt=1'?'需要':'无需',...['position','turn','battle_rng','platform_rng','strategy_rng'].map(k=>e[k].endsWith('=1')?'一致':'需检查')]))+
+ '<p>7 对保存状态跨端一致。3 处需要先按正常流程确认回合提示，不能将全部存档称为字节相同。</p></details>'+
+ '<details><summary>构建与 SHA-256</summary><p>安卓开发版包名 <code>'+esc(b.android.package)+'</code>。与原版独立，同签名的旧候选会被更新。保留旧进度请使用独立设备或模拟器。</p>'+
+ [['代码提交',b.head],['Windows 正在运行的镜像',b.windows.process_image],['Windows 压缩包',b.sha256['1805-Windows.zip']],['已安装 APK',b.android.signed_apk_on_device],['已加载 ARM64 库',b.android.loaded_arm64]].map(([k,v])=>'<p class="small">'+k+'<br><code>'+v+'</code></p>').join('')+'</details></section>';
+}
+function render(reset=true){
+ all('nav button').forEach(b=>b.dataset.tab===current?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+ replaceAt('main',({field,budget:budgetTab,history:historyPage,records:logTab,release})[current]());
+ if(current==='field'){redrawStep();get('closeup').innerHTML=closeup()}
+ if(current==='records')redrawLog();
+ if(reset)window.scrollTo(0,0);
+}
+function go(tab){
+ if(!['field','budget','history','records','release'].includes(tab))tab='field';
+ if(location.hash==='#'+tab){current=tab;render()}else location.hash=tab;
+}
+function selectStep(n){
+ step=Math.min(Math.max(n,0),scenes[story].steps.length-1);redrawStep();
+ if(story===0&&step<4){
+  phase=Math.min(step,2);replaceAt('closeup',bavaria());
+ }
+}
+function findLog(s){
+ const [a,b,c,d]=s.split('/');
+ filters={group:a,seat:b,kind:c,key:d||''};page=0;
+ if(current==='records')render(false);else go('records');
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');
+ if(!b||b.disabled)return;
+ const d=b.dataset;
+ if(d.tab||d.go){go(d.tab||d.go);return}
+ if(d.scene!==undefined||d.openStory!==undefined){
+  story=Number(d.scene??d.openStory);step=0;phase=0;
+  if(d.openStory!==undefined)go('field');else render(false);
+  return;
+ }
+ if(d.modal){showDetail(rows.get(d.modal));return}
+ if(b.id==='dismiss'){get('dialog').close();return}
+ if(d.case||d.showcase){
+  selectedCase=d.case||d.showcase;replaceAt('caseArea',historyContent());
+  if(d.showcase)get('caseArea').scrollIntoView({block:'start'});return;
+ }
+ if(d.navstep!==undefined){selectStep(step+Number(d.navstep));return}
+ if(d.delta!==undefined){selectStep(step+Number(d.delta));return}
+ if(d.step!==undefined){selectStep(Number(d.step));return}
+ if(d.phase!==undefined){phase=Number(d.phase);step=phase;redrawStep();replaceAt('closeup',bavaria());return}
+ if(d.budget){budget=d.budget;replaceAt('rootArea',roots());return}
+ if(d.bucket){bucket=d.bucket;replaceAt('requestArea',requestTab());return}
+ if(d.jump){findLog(d.jump+'/*/*/');return}
+ if(d.find){findLog(d.find);return}
+ if(d.page){page+=Number(d.page);redrawLog();get('logResults').scrollIntoView({block:'start'});return}
+ if(b.id==='reset'){findLog('*/*/*/');return}
+ if(b.id==='export'){download();return}
+});
+document.addEventListener('change',e=>{
+ if(e.target.id==='prev'){prev=e.target.checked;redrawStep();return}
+ if(current==='records'&&['kind','group','seat'].includes(e.target.id)){filters[e.target.id]=e.target.value;page=0;redrawLog()}
+});
+document.addEventListener('input',e=>{
+ if(e.target.id==='key'){filters.key=e.target.value;page=0;redrawLog()}
+});
+document.addEventListener('keydown',e=>{
+ if(current!=='field'||get('dialog').open||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.target.closest('input,select,.scroll,details'))return;
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();selectStep(step+(e.key==='ArrowRight'?1:-1))}
+});
+function route(){
+ const key=location.hash.slice(1);
+ current=['field','budget','history','records','release'].includes(key)?key:'field';render();
+}
+window.addEventListener('hashchange',route);
+route();
+</script>
+</body>
+</html>

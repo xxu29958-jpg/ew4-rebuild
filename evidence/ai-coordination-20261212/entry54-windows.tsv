@@ -1,0 +1,11 @@
+key	round	seat	previous	city	role	front	reserve	landing	front_ko	transfer	arrived	entry_sector	unit_sector	prior_target_attacks	retained1	combat1	retained3	combat3	retained5	combat5	retained6	combat6	target_in	reserve_out	reserve_in	reserve_out_damage	reserve_in_damage	reserve_counter_loss	reserve_falls	next_transfer	next_owner
+g0004-r10	10	4	6	4007	screen	342	384	4223	8050	8052	8054	0	8	1	1	0	1	0	1	0	1	0	0	0	0	0	0	0	-	-	-
+g0013-r106	106	12	27	16136	screen	1946	1833	16351	173372	173374	173376	17	1	1	1	0	1	0	1	0	1	0	0	0	0	0	0	0	-	-	-
+g0017-r128	128	28	1	23267	screen	1908	1959	23268	231423	231425	231427	16	16	1	1	0	1	0	1	0	1	0	0	0	0	0	0	0	-	-	-
+g0022-r21	21	18	11	9445	capture	279	117	9445	24600	24602	24602	14	14	2	1	0	1	0	1	1	1	2	0	0	0	0	0	0	-	42	11
+g0027-r11	11	8	1	8249	capture	348	395	8249	9610	9612	9612	3	3	1	1	0	1	2	1	2	1	2	0	1	0	22	0	11	-	-	-
+g0059-r4	4	6	23	4644	screen	50	257	4645	2148	2151	2154	0	0	2	1	0	1	5	0	12	0	13	1	1	4	20	41	22	5923	9	4
+g0059-r27	27	11	22	22638	capture	78	316	22638	35304	35306	35306	16	4	1	1	0	1	0	1	0	1	0	0	0	0	0	0	0	-	-	-
+g0061-r128	128	21	20	14030	screen	1889	1876	14029	220482	220484	220486	15	15	3	1	0	1	0	1	0	1	0	0	0	0	0	0	0	-	-	-
+g0073-r5	5	28	22	22638	capture	155	154	22638	3400	3402	3402	16	16	2	1	1	1	5	1	9	1	11	6	0	6	0	132	0	9999	-	-
+g0074-r5	5	30	22	21774	capture	160	162	21774	3523	3525	3525	16	16	1	1	1	1	6	1	7	1	7	0	4	0	100	0	0	-	-	-

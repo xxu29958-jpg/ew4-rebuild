@@ -1,5 +1,7 @@
 # 1805 AI 分阶段验证 · 2026-12-12
 
+[接应到位之后](entry54.md)补读旧长测十次接应的双方行动。可用[生成器](review53.py)把两版试玩交接、候选比较、历史接应和双端证据汇成一页离线复盘。
+
 当前试玩见 [cc2f141 被挡住的走法与双方应变](blocked53.md)、[逐步记录与双端证据](blocked53-method.md)和[离线核验](verify-blocked53.py)。三轮同输入保留原有比较，消除 511 次重复，补看 109 个不同走法。两轮试玩还包含下列父代修正。
 
 [父代反馈与两版攻防](parents52.md) · [核对表格](verify-parents52.py)。adb40f5 处理 [#95](https://github.com/xxu29958-jpg/ew4-rebuild/issues/95)，起始落点被占的另一类重复计算见 [#96](https://github.com/xxu29958-jpg/ew4-rebuild/issues/96)。
