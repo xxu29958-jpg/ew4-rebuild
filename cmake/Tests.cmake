@@ -185,18 +185,7 @@ if(BUILD_TESTING)
              "${CMAKE_CURRENT_SOURCE_DIR}/tests/observation_identity.py")
     add_test(NAME portable-research COMMAND "${Python3_EXECUTABLE}" -I -S -B
              "${CMAKE_CURRENT_SOURCE_DIR}/tests/portable_research.py")
-    set(queue_fit "${CMAKE_CURRENT_BINARY_DIR}/queue_fit.hpp")
-    add_custom_command(OUTPUT "${queue_fit}"
-        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/portable_calibration.py"
-                --emit "${queue_fit}"
-        DEPENDS tests/portable_calibration.py tools/strategy_lab/bayesian.py
-                tools/strategy_lab/calibration.py tools/strategy_lab/cpp_export.py
-        VERBATIM)
-    add_executable(portable-calibration-test tests/portable_calibration_test.cpp "${queue_fit}")
-    target_include_directories(portable-calibration-test PRIVATE src/algorithms "${CMAKE_CURRENT_BINARY_DIR}")
-    target_compile_features(portable-calibration-test PRIVATE cxx_std_20)
-    add_test(NAME portable-calibration COMMAND "${Python3_EXECUTABLE}" -B
-             "${CMAKE_CURRENT_SOURCE_DIR}/tests/portable_calibration.py" --compare $<TARGET_FILE:portable-calibration-test>)
+    strategy_lab_add_calibration_test()
     add_executable(calibrated-combat-model-test tests/calibrated_combat_model_test.cpp)
     target_link_libraries(calibrated-combat-model-test PRIVATE ew4_rules)
     target_include_directories(calibrated-combat-model-test PRIVATE tools)

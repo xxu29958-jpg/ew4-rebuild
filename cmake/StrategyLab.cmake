@@ -22,3 +22,22 @@ function(strategy_lab_add_tests)
         add_test(NAME ${test}-independent COMMAND ${test}-test)
     endforeach()
 endfunction()
+
+# Train and export a queue model outside either game. The test passes its
+# compiled outputs back to an independent verifier, including uncertainty.
+function(strategy_lab_add_calibration_test)
+    get_filename_component(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/.." ABSOLUTE)
+    set(queue_fit "${CMAKE_CURRENT_BINARY_DIR}/queue_fit.hpp")
+    set(probe "${root}/tests/portable_calibration.py")
+    add_custom_command(OUTPUT "${queue_fit}"
+        COMMAND "${Python3_EXECUTABLE}" -I -S -B "${probe}" --emit "${queue_fit}"
+        DEPENDS "${probe}" "${root}/tools/strategy_lab/bayesian.py"
+                "${root}/tools/strategy_lab/calibration.py" "${root}/tools/strategy_lab/cpp_export.py"
+                "${root}/tools/strategy_lab/deployment.py"
+        VERBATIM)
+    add_executable(portable-calibration-test "${root}/tests/portable_calibration_test.cpp" "${queue_fit}")
+    target_link_libraries(portable-calibration-test PRIVATE strategy_lab::algorithms)
+    target_include_directories(portable-calibration-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    add_test(NAME portable-calibration COMMAND "${Python3_EXECUTABLE}" -I -S -B
+             "${probe}" --compare $<TARGET_FILE:portable-calibration-test>)
+endfunction()

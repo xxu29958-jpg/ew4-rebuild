@@ -28,12 +28,12 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 if __package__:
-    from .strategy_lab import calibration
+    from .strategy_lab import calibration, deployment
     from .strategy_lab.artifacts import fingerprint
     from . import combat_calibration_models as harvest
     from .strategy_lab.cpp_export import fmt_f32, format_cpp_array, head_assignments
 else:
-    from strategy_lab import calibration
+    from strategy_lab import calibration, deployment
     from strategy_lab.artifacts import fingerprint
     import combat_calibration_models as harvest
     from strategy_lab.cpp_export import fmt_f32, format_cpp_array, head_assignments
@@ -554,6 +554,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     report = {
+        "deployment_holdout": deployment.check_holdout(TASK, full_models, standardizer, te_rows),
         "provenance": provenance,
         "holdout_metrics": holdout_metrics,
         "lro_cv": lro_cv,

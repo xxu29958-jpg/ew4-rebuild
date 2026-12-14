@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from strategy_lab.bayesian import build_design_matrix, split_groups
 from strategy_lab.calibration import Task, holdout
 from strategy_lab.cpp_export import predictor_header
+from strategy_lab.deployment import Exported, check_holdout
 
 
 TASK = Task(("arrival", "service", "slack"), (("on_time", "met", "default_met"),),
@@ -62,7 +63,33 @@ def study():
     z = build_design_matrix(te, *norm, range(3))
     p = models["on_time"].predict_proba(z)
     mu, sd = models["busy"].predict(z)
-    return source, te, list(zip(p, mu, sd))
+    serving = Exported(TASK, models, norm)
+    expect_failure(lambda: serving.predict([1, 2]))
+    expect_failure(lambda: serving.predict([1, 2, float("nan")]))
+    expect_failure(lambda: Exported(TASK, dict(models, busy=models["on_time"]), norm))
+    expect_failure(lambda: Exported(TASK, dict(models, extra=models["busy"]), norm))
+    expect_failure(lambda: Exported(TASK, dict(models, busy=replace(models["busy"], noise_variance=-1)), norm))
+    expect_failure(lambda: Exported(TASK, dict(models, on_time=replace(models["on_time"], temperature=0)), norm))
+    expect_failure(lambda: Exported(TASK, models, (norm[0], [1, 2, 0])))
+    if Exported(TASK, {"busy": models["busy"]}, norm).absent != ["on_time"]:
+        raise RuntimeError("missing deployment not reported")
+    narrow = ([1., 2., 3.], [1e-6, 1e-7, 0.5])
+    unusual = Exported(TASK, models, narrow)
+    if unusual.project([float("nan"), 4, -21], allow_missing=True) != ([1., 0., 2., -12.], [2], [0]):
+        raise RuntimeError("invalid scale or missing-data policy")
+    report = check_holdout(TASK, models, narrow, [dict(te[0], features=[5, 7, -21])])
+    if report["unit_scales"] != ["arrival", "service"] or report["clipped"]["slack"] != 1:
+        raise RuntimeError("missing production drift")
+    samples = te + [{"features": row} for row in ([1e6, -1e6, 0], [-1e6, 1, 1e6])]
+    predictions = []
+    for r in samples:
+        out = serving.predict(r["features"])
+        a, b = out["on_time"], out["busy"]
+        predictions.append((a.mean, b.mean, b.total_std, a.logit_std, a.epistemic_std, b.epistemic_std))
+    for before, after in zip(zip(p, mu, sd), predictions[:len(te)], strict=True):
+        if any(abs(x - y) >= 2e-6 for x, y in zip(before, after[:3], strict=True)):
+            raise RuntimeError("unexpected queue holdout drift")
+    return source, samples, predictions
 
 
 def main():
@@ -78,12 +105,12 @@ def main():
     inputs = "".join(" ".join(map(str, r["features"])) + "\n" for r in test)
     out = subprocess.run([args.compare], input=inputs, text=True, capture_output=True, check=True).stdout
     got = [list(map(float, line.split())) for line in out.splitlines()]
-    if len(expected) != len(got) or any(len(row) != 3 for row in got):
+    if len(expected) != len(got) or any(len(row) != 6 for row in got):
         raise RuntimeError("missing predictions")
     errors = [abs(x - y) for a, b in zip(expected, got) for x, y in zip(a, b)]
     if not all(e < 2e-6 for e in errors):
         raise RuntimeError("C++ export changed held-out predictions")
-    print(f"queue holdout rows={len(test)} max float32 error={max(errors):.3g}")
+    print(f"queue holdout rows={len(test)-2} extremes=2 max float32 error={max(errors):.3g}")
 
 
 if __name__ == "__main__":

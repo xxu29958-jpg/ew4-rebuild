@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE.parents[1] / "tools"))
 from strategy_lab import calibration  # noqa: E402
 from strategy_lab.artifacts import fingerprint  # noqa: E402
 from strategy_lab.observations import observations  # noqa: E402
-from strategy_lab.bayesian import build_design_matrix  # noqa: E402
+from strategy_lab.deployment import Exported  # noqa: E402
 from strategy_lab.cpp_export import predictor_header  # noqa: E402
 
 SCHEMA = "relay.1.departure"
@@ -82,15 +82,18 @@ def fit(train, tune):
 
 
 def compare(exe, rows, models, norm, identity):
-    design = build_design_matrix(rows, *norm, range(len(FEATURES)))
-    p = models["deadline"].predict_proba(design)
-    mu, sd = models["delay"].predict(design)
+    serving = Exported(TASK, models, norm)
+    require(not serving.absent, "missing deployed predictor")
+    expected = []
+    for row in rows:
+        result = serving.predict(row["features"])
+        expected.append((result["deadline"].mean, result["delay"].mean, result["delay"].total_std))
     data = "".join(" ".join(map(str, r["features"])) + "\n" for r in rows)
     out = subprocess.run([exe], input=data, text=True, capture_output=True, check=True).stdout.splitlines()
     require(out and out[0] == f"{SCHEMA} {identity}", "wrong deployed model")
     predictions = [tuple(map(float, line.split())) for line in out[1:]]
     require(len(predictions) == len(rows) and all(len(r) == 3 for r in predictions), "prediction count")
-    errors = [abs(v - w) for a, b in zip(zip(p, mu, sd), predictions) for v, w in zip(a, b)]
+    errors = [abs(v - w) for a, b in zip(expected, predictions, strict=True) for v, w in zip(a, b)]
     require(all(math.isfinite(e) and e < 2e-6 for e in errors), "deployed model prediction mismatch")
     return {"rows": len(rows), "max_abs": max(errors)}
 

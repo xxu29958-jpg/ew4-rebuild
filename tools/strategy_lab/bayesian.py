@@ -267,17 +267,16 @@ class LaplaceLogisticModel:
     feature_indices: List[int]
     fitted: bool = True
 
+    def moments(self, z: Sequence[float]) -> Tuple[float, float, float]:
+        """Attenuated probability, temperature-scaled MAP logit and unscaled logit variance."""
+        mu = dot(self.weights, z)
+        var_a = packed_cholesky_quadform(self.cholesky_lower_packed, z)
+        scaled = mu * (1.0 / max(self.temperature, 1e-4))
+        denom = math.sqrt(1.0 + PI_OVER_8 * max(0.0, var_a))
+        return sigmoid(scaled / denom), scaled, var_a
+
     def predict_proba(self, Z: Sequence[Sequence[float]]) -> List[float]:
-        inv_t = 1.0 / max(self.temperature, 1e-4)
-        out: List[float] = []
-        w = self.weights
-        Lp = self.cholesky_lower_packed
-        for z in Z:
-            mu = dot(w, z)
-            var_a = packed_cholesky_quadform(Lp, z)
-            denom = math.sqrt(1.0 + PI_OVER_8 * max(0.0, var_a))
-            out.append(sigmoid((mu * inv_t) / denom))
-        return out
+        return [self.moments(z)[0] for z in Z]
 
 
 @dataclass
@@ -294,19 +293,22 @@ class EmpiricalBayesRidgeModel:
     feature_indices: List[int]
     fitted: bool = True
 
+    def moments(self, z: Sequence[float], clip_unit: bool = True) -> Tuple[float, float, float]:
+        """Mean, epistemic variance and total standard deviation."""
+        mu = dot(self.weights, z)
+        if clip_unit:
+            mu = max(0.0, min(1.0, mu))
+        variance = packed_cholesky_quadform(self.cholesky_lower_packed, z)
+        total = math.sqrt(max(1e-12, self.noise_variance + variance))
+        return mu, variance, total
+
     def predict(self, Z: Sequence[Sequence[float]], clip_unit: bool = True) -> Tuple[List[float], List[float]]:
         means: List[float] = []
         stds: List[float] = []
-        w = self.weights
-        Lp = self.cholesky_lower_packed
-        nv = self.noise_variance
         for z in Z:
-            mu = dot(w, z)
-            if clip_unit:
-                mu = max(0.0, min(1.0, mu))
-            var_p = nv + packed_cholesky_quadform(Lp, z)
+            mu, _, total = self.moments(z, clip_unit)
             means.append(mu)
-            stds.append(math.sqrt(max(1e-12, var_p)))
+            stds.append(total)
         return means, stds
 
 

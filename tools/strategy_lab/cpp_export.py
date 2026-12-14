@@ -19,7 +19,7 @@ def fmt_f32(val: float) -> str:
 
 
 def format_cpp_array(values: Sequence[float], indent: str = "        ", per_line: int = 6) -> str:
-    lines: List[str] = []
+    lines: list[str] = []
     n = len(values)
     for start in range(0, n, per_line):
         chunk = [fmt_f32(v) for v in values[start:start + per_line]]
@@ -28,19 +28,27 @@ def format_cpp_array(values: Sequence[float], indent: str = "        ", per_line
     return "\n".join(lines)
 
 
+def check_head(model, dim, *, binary):
+    kind = LaplaceLogisticModel if binary else EmpiricalBayesRidgeModel
+    if not isinstance(model, kind) or model.feature_indices != list(range(dim - 1)):
+        raise ValueError("wrong head type or deployment feature order")
+    if len(model.weights) != dim or len(model.cholesky_lower_packed) != dim * (dim + 1) // 2:
+        raise ValueError("wrong fitted dimensions")
+    if model.fitted:
+        if binary and model.temperature <= 0:
+            raise ValueError("nonpositive calibration temperature")
+        if not binary and model.noise_variance < 0:
+            raise ValueError("negative variance")
+
 
 def head_assignments(name, model, dim, *, binary):
     """Assign model.<name> in a caller-provided aggregate. Preserve defaults on missing heads."""
     if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]*", name) or dim < 1:
         raise ValueError("invalid C++ member or design dimension")
     packed = dim * (dim + 1) // 2
-    fitted = model is not None and model.fitted
     if model is not None:
-        kind = LaplaceLogisticModel if binary else EmpiricalBayesRidgeModel
-        if not isinstance(model, kind) or model.feature_indices != list(range(dim - 1)):
-            raise ValueError("wrong head type or deployment feature order")
-        if len(model.weights) != dim or len(model.cholesky_lower_packed) != packed:
-            raise ValueError("wrong fitted dimensions")
+        check_head(model, dim, binary=binary)
+    fitted = model is not None and model.fitted
     weights = model.weights if fitted else [0.0] * dim
     chol = model.cholesky_lower_packed if fitted else [0.0] * packed
     scalars = ({"temperature": 1.0, "l2_lambda": 1.0} if binary else
