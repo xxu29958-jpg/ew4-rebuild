@@ -1,5 +1,9 @@
 # 当前状态
 
+## 2026-12-15 · 启用试玩 cdc7867 与首令归因
+
+[双端实装与原档首令对照](../evidence/ai-coordination-20261212/release101.md)覆盖 Windows x64 与 Android ARM64 转译。两次交接 449 条实发均结算，66 次移动续攻，89 条 G/U 事件与 7 对存档状态一致。首个差异由第三层落点修正触发，西班牙 36 号先于 34 号出动，英国后续回击。两次交接未见 U 进入推演，不能据此断言长期强度。初态、终态、计费和交叉检查见[离线复核](../evidence/ai-coordination-20261212/verify-release101.py)。普通手机、最终长测及 Owner 签收待验。
+
 ## 2026-12-15 · Android 构建清单包含校准模型
 
 [#118](https://github.com/xxu29958-jpg/ew4-rebuild/issues/118) 对照 84ace85 的两种架构。各有 203 个仓库文件出现在编译依赖记录，旧清单各漏记了同一份 `calibrated_combat_weights.inl`。现按[统一枚举](../tools/apk_archive.py)生成指纹输入，两套依赖中遗漏均为零。[归档测试](../tests/apk_archive_test.py) 5 项通过。没有改动模型或旧产物，本项只验证清单覆盖，实际新包另验。
