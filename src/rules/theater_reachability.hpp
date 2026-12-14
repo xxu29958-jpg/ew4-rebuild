@@ -237,8 +237,8 @@ class ReachabilityCache {
         const int fort_delay = (can_see_unit && tile.installation)
                                    ? fortification_movement_penalty(board_, destination, s.actor_country, s.cat)
                                    : 0;
-        if (s.cat == ArmyCategory::infantry || s.geography) return s.inf_move_cost + fort_delay;
-        return tile.movement_cost + fort_delay;
+        const int base = s.cat == ArmyCategory::infantry || s.geography ? s.inf_move_cost : tile.movement_cost;
+        return movement_detail::terrain_plus_delay(base, fort_delay);
     }
 
     // Attempts the O(|V|) single-pass uniform-cost multi-turn wavefront.

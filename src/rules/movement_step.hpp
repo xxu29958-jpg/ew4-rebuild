@@ -1,9 +1,15 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <optional>
 
 namespace ew4::rules::movement_detail {
+
+constexpr int terrain_plus_delay(int base, int delay) noexcept {
+    return static_cast<int>(std::min<std::int64_t>(std::numeric_limits<int>::max(), std::int64_t{base} + delay));
+}
 
 // All callers supply the entry cost from their own observation and occupancy.
 // An expensive first step can end the march with negative movement remaining.

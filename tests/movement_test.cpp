@@ -1,9 +1,11 @@
 #include "rules/movement.hpp"
+#include "rules/theater_reachability.hpp"
 #include "content/combat_position.hpp"
 #include "file_bytes.hpp"
 
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -77,8 +79,38 @@ void check_terrain_entry() {
                 terrain_entry(ArmyCategory::infantry, true) == TerrainEntry::requires_transport,
             "Terrain refusal must distinguish missing transport from permanent incompatibility");
 }
+void check_forecast_delay_boundary() {
+    auto defs = definitions();
+    defs.armies[0].category = ArmyCategory::cavalry;
+    CombatSnapshot board{{2, 1}, {}, {}};
+    board.dynamic_battlefield = true;
+    board.countries[0] = {1, false, 0};
+    board.countries[1] = {2, true, 0};
+    board.tiles.resize(2);
+    for (auto& t : board.tiles) t.active = true;
+    board.tiles[0].country = 0;
+    board.tiles[0].unit = unit();
+    board.tiles[0].movement_cost = 3;
+    auto& target = board.tiles[1];
+    target.country = 1;
+    target.installation = 0;
+    target.installation_durability = 80;
+    target.movement_cost = std::numeric_limits<int>::max();
+    for (int visible : {0, 1}) {
+        const std::vector<std::uint8_t> view{1, static_cast<std::uint8_t>(visible)};
+        const MovementQuery q{0, true, 6, view, MovementVisibilityMode::fog_mask_units};
+        const auto one = query_movement(board, defs, 0, q);
+        require(one.nodes.size() == 2 && one.nodes[1].remaining == 6 - target.movement_cost,
+                "Original first step must saturate the displayed cost");
+        theater_search::ReachabilityCache planning(board, defs, view, 2);
+        const auto& route = planning.route(0, 1);
+        require(route.turns == 1 && route.tiles == one.path_to(1),
+                "Multi-turn forecast disagrees on a delayed first step");
+    }
+}
 void embedded() {
     check_terrain_entry();
+    check_forecast_delay_boundary();
     auto defs = definitions();
     CombatSnapshot position{{4,1},{},{}};
     position.countries[0] = {1,false,0};

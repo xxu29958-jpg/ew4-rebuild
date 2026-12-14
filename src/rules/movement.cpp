@@ -17,9 +17,7 @@ const CombatTileSnapshot& checked_tile(const CombatSnapshot& position, int id) {
     return position.tiles.at(static_cast<std::size_t>(id));
 }
 bool edge_set(std::uint8_t mask, int direction) { return (mask & (1U << direction)) != 0; }
-int terrain_plus_delay(int base, int delay) noexcept {
-    return static_cast<int>(std::min<std::int64_t>(std::numeric_limits<int>::max(), std::int64_t{base} + delay));
-}
+using movement_detail::terrain_plus_delay;
 std::optional<int> occupant(const CombatTileSnapshot& cell, int tile, const MovementQuery& q, bool theater) {
     for (const auto& change : q.occupancy) if (change.tile == tile) return change.force_country;
     if (!cell.unit) return {};
