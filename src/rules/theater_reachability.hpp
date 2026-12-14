@@ -3,7 +3,8 @@
 #include "rules/ai_allegiance.hpp"
 #include "rules/fortification_mechanics.hpp"
 #include "rules/movement.hpp"
-#include "rules/movement_step.hpp"
+#include "rules/movement_access.hpp"
+#include "algorithms/itinerary.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <limits>
@@ -110,45 +111,15 @@ class ReachabilityCache {
     }
 
   private:
-    struct MultiTurnNode {
-        int tile = -1;
-        int parent = -1;
-        int turn = 0;
-        int remaining = 0;
-    };
-
     struct MultiTurnSearch {
-        int source = -1;
-        int actor_country = -1;
-        CombatUnitSnapshot unit{};
-        int movement = 0;
-        int horizon = 0;
-        int expanded_turns = 0;
-        bool exact_mode = false;
-        ArmyCategory cat = ArmyCategory::infantry;
-        bool geography = false;
-        bool theater_dip = false;
-        int inf_move_cost = 0;
-        std::vector<std::uint8_t> can_stack_cache{};
-        std::vector<std::uint8_t> can_enter_cache{};
-        std::vector<MultiTurnNode> nodes{};
-        std::vector<int> endpoint_indices{}; // indices into `nodes` of best legal (vacant) endpoints
-        std::vector<int> frontier{};         // node indices of endpoints at `expanded_turns`
-        std::map<int, int> best_node_by_tile{};
-
-        std::vector<int> path_to_index(int idx) const {
-            std::vector<int> path;
-            for (int cur = idx; cur >= 0; cur = nodes[static_cast<std::size_t>(cur)].parent) {
-                path.push_back(nodes[static_cast<std::size_t>(cur)].tile);
-            }
-            std::reverse(path.begin(), path.end());
-            return path;
-        }
+        movement_detail::Access access;
+        algorithms::PeriodPaths paths;
     };
 
     int min_land_cost_ = 0;
-
-    static bool edge_set(std::uint8_t mask, int direction) noexcept { return (mask & (1U << direction)) != 0; }
+    static constexpr int uniform_radius = 36;
+    static_assert(1 + 3 * uniform_radius * (uniform_radius + 1) < movement_detail::search_capacity);
+    static_assert(1 + 3 * (uniform_radius + 1) * (uniform_radius + 2) >= movement_detail::search_capacity);
 
     const Route &route_impl(int source, int target, int mode) {
         const int horizon = max_turns_;
@@ -214,362 +185,49 @@ class ReachabilityCache {
                                             target_hostile, cached->second, route, force_range_shot);
     }
 
-    int fast_entry_cost_for(const MultiTurnSearch &s, int destination, int entry_direction) const {
-        const auto &tile = board_.tiles[static_cast<std::size_t>(destination)];
-        const bool can_see_unit = visible_[static_cast<std::size_t>(destination)] > 0;
-        if (can_see_unit && tile.unit) {
-            if (!tile.country) return -1;
-            const int fc = s.theater_dip ? *tile.force_country() : *tile.country;
-            if (fc < 0 || static_cast<std::size_t>(fc) >= s.can_stack_cache.size() ||
-                !s.can_stack_cache[static_cast<std::size_t>(fc)]) {
-                return -1;
-            }
-        }
-        if (s.theater_dip && (tile.terrain_id != 1 || tile.construction) && tile.country) {
-            const int tc = *tile.country;
-            if (tc < 0 || static_cast<std::size_t>(tc) >= s.can_enter_cache.size() ||
-                !s.can_enter_cache[static_cast<std::size_t>(tc)]) {
-                return -1;
-            }
-        }
-        if (!permits_terrain_entry(s.cat, s.unit.transported, tile.terrain_id == 1)) return -1;
-        if (tile.terrain_id == 1) return edge_set(tile.sea_blocked_edges, entry_direction) ? -1 : 1;
-        const int fort_delay = (can_see_unit && tile.installation)
-                                   ? fortification_movement_penalty(board_, destination, s.actor_country, s.cat)
-                                   : 0;
-        const int base = s.cat == ArmyCategory::infantry || s.geography ? s.inf_move_cost : tile.movement_cost;
-        return movement_detail::terrain_plus_delay(base, fort_delay);
-    }
-
-    // Attempts the O(|V|) single-pass uniform-cost multi-turn wavefront.
-    // Returns true iff NO FIFO-vs-Dijkstra hazard occurred (zero unbridged rivers, zero sea/land
-    // transitions, uniform positive edge cost <= movement, and single-turn hex ball strictly below
-    // movement.cpp's 4000-node capacity), in which case `s` is mathematically identical to exact
-    // per-turn `query_movement` expansion across all `horizon` turns (including multi-turn transit
-    // through friendly-occupied hexes!).
-    bool try_fast_uniform_wavefront(MultiTurnSearch &s) const {
-        if (s.unit.transported || s.movement <= 0 || s.horizon <= 0) return false;
-        const int min_possible_cost =
-            (s.cat == ArmyCategory::navy)
-                ? 1
-                : ((s.cat == ArmyCategory::infantry || s.geography) ? s.inf_move_cost : min_land_cost_);
-        if (min_possible_cost <= 0 || min_possible_cost > s.movement) return false;
-        const int max_stride = s.movement / min_possible_cost;
-        // Hex ball 1 + 3*r*(r+1) < 4000 iff r <= 36 (direct comparison avoids int64 overflow for extreme mobility).
-        constexpr int kMaxUnboundedHexRadius = 36;
-        if (max_stride > kMaxUnboundedHexRadius) return false;
-
-        const std::size_t n_tiles = board_.tiles.size();
-        thread_local std::vector<std::uint32_t> wf_vacant_settled;
-        thread_local std::vector<std::uint32_t> wf_turn_stamp;
-        thread_local std::vector<int> wf_turn_rem;
-        thread_local std::uint32_t cur_wf_stamp = 0;
-        thread_local std::uint32_t cur_turn_stamp = 0;
-        if (wf_vacant_settled.size() < n_tiles) {
-            wf_vacant_settled.assign(n_tiles, 0);
-            wf_turn_stamp.assign(n_tiles, 0);
-            wf_turn_rem.assign(n_tiles, std::numeric_limits<int>::min());
-            cur_wf_stamp = 0;
-            cur_turn_stamp = 0;
-        }
-        if (++cur_wf_stamp == 0) {
-            std::fill(wf_vacant_settled.begin(), wf_vacant_settled.end(), 0);
-            cur_wf_stamp = 1;
-        }
-
-        int seen_cost = -1;
-        s.nodes.clear();
-        s.endpoint_indices.clear();
-        s.best_node_by_tile.clear();
-        s.nodes.push_back({s.source, -1, 0, s.movement});
-        wf_vacant_settled[static_cast<std::size_t>(s.source)] = cur_wf_stamp;
-        s.best_node_by_tile[s.source] = 0;
-
-        std::vector<int> frontier{0};
-        std::vector<int> next_frontier;
-        std::vector<int> turn_q;
-        next_frontier.reserve(128);
-        turn_q.reserve(256);
-
-        for (int turn = 1; turn <= s.horizon && !frontier.empty(); ++turn) {
-            next_frontier.clear();
-            turn_q.clear();
-            if (++cur_turn_stamp == 0) {
-                std::fill(wf_turn_stamp.begin(), wf_turn_stamp.end(), 0);
-                cur_turn_stamp = 1;
-            }
-            // Seed turn from frontier (all have identical remaining = movement).
-            for (int f_idx : frontier) {
-                const int u = s.nodes[static_cast<std::size_t>(f_idx)].tile;
-                const auto nbrs = board_.grid.neighbors(u);
-                for (int dir = 0; dir < 6; ++dir) {
-                    const int v = nbrs[static_cast<std::size_t>(dir)];
-                    if (v < 0) continue;
-                    const std::size_t vi = static_cast<std::size_t>(v);
-                    // Only previously settled VACANT stops are locked across turns; friendly-occupied
-                    // transit tiles remain traversable with refreshed budget on subsequent turns.
-                    if (wf_vacant_settled[vi] == cur_wf_stamp) continue;
-                    const auto &vcell = board_.tiles[vi];
-                    if (!vcell.active) continue;
-                    const int entry = (dir + 3) % 6;
-                    const int cost = fast_entry_cost_for(s, v, entry);
-                    if (cost < 0) continue;
-                    if (edge_set(vcell.river_edges, entry)) {
-                        const auto bridges = static_cast<std::uint8_t>(vcell.bridge_edges[0] | vcell.bridge_edges[1] |
-                                                                       vcell.bridge_edges[2]);
-                        if (!edge_set(bridges, entry)) return false; // Unbridged river -> exact mode
-                    }
-                    if (seen_cost < 0) seen_cost = (cost > 0 ? cost : min_possible_cost);
-                    if (cost <= 0 || cost != seen_cost || cost > s.movement) return false; // Variable/expensive cost -> exact mode
-                    const int rem = s.movement - cost;
-                    const bool seen_now = (wf_turn_stamp[vi] == cur_turn_stamp);
-                    if (seen_now && wf_turn_rem[vi] >= rem) continue;
-                    if (seen_now) return false;
-                    const int nidx = static_cast<int>(s.nodes.size());
-                    s.nodes.push_back({v, f_idx, turn, rem});
-                    wf_turn_stamp[vi] = cur_turn_stamp;
-                    wf_turn_rem[vi] = rem;
-                    const bool v_vacant = !(visible_[vi] && vcell.unit);
-                    if (v_vacant) {
-                        wf_vacant_settled[vi] = cur_wf_stamp;
-                        s.best_node_by_tile.emplace(v, nidx);
-                        s.endpoint_indices.push_back(nidx);
-                        next_frontier.push_back(nidx);
-                    }
-                    if (rem >= min_possible_cost) turn_q.push_back(nidx);
-                }
-            }
-            for (std::size_t head = 0; head < turn_q.size(); ++head) {
-                const int cur_idx = turn_q[head];
-                const auto cur = s.nodes[static_cast<std::size_t>(cur_idx)];
-                const auto nbrs = board_.grid.neighbors(cur.tile);
-                for (int dir = 0; dir < 6; ++dir) {
-                    const int v = nbrs[static_cast<std::size_t>(dir)];
-                    if (v < 0) continue;
-                    const std::size_t vi = static_cast<std::size_t>(v);
-                    if (wf_vacant_settled[vi] == cur_wf_stamp) continue;
-                    const auto &vcell = board_.tiles[vi];
-                    if (!vcell.active) continue;
-                    const int entry = (dir + 3) % 6;
-                    const int cost = fast_entry_cost_for(s, v, entry);
-                    if (cost < 0) continue;
-                    if (edge_set(vcell.river_edges, entry)) {
-                        const auto bridges = static_cast<std::uint8_t>(vcell.bridge_edges[0] | vcell.bridge_edges[1] |
-                                                                       vcell.bridge_edges[2]);
-                        if (!edge_set(bridges, entry)) return false; // Unbridged river -> exact mode
-                    }
-                    if (cost <= 0 || cost != seen_cost) return false; // Variable cost -> exact mode
-                    if (cost > cur.remaining) continue;
-                    const int rem = cur.remaining - cost;
-                    const bool seen_now = (wf_turn_stamp[vi] == cur_turn_stamp);
-                    if (seen_now) {
-                        if (wf_turn_rem[vi] >= rem) continue;
-                        return false;
-                    }
-                    const int nidx = static_cast<int>(s.nodes.size());
-                    s.nodes.push_back({v, cur_idx, turn, rem});
-                    wf_turn_stamp[vi] = cur_turn_stamp;
-                    wf_turn_rem[vi] = rem;
-                    const bool v_vacant = !(visible_[vi] && vcell.unit);
-                    if (v_vacant) {
-                        wf_vacant_settled[vi] = cur_wf_stamp;
-                        s.best_node_by_tile.emplace(v, nidx);
-                        s.endpoint_indices.push_back(nidx);
-                        next_frontier.push_back(nidx);
-                    }
-                    if (rem >= min_possible_cost) turn_q.push_back(nidx);
-                }
-            }
-            frontier.swap(next_frontier);
-        }
-        s.expanded_turns = s.horizon;
-        s.frontier.clear();
-        return true;
-    }
-
+    // The map can certify a uniform-cost traversal only while a full one-turn
+    // hex ball fits the original node capacity. Any exceptional edge falls back
+    // to the exact movement query from a clean root.
     MultiTurnSearch init_multiturn_search(int source, int actor_country, const CombatUnitSnapshot &unit, int movement,
                                           int horizon) const {
         MultiTurnSearch out;
-        const std::size_t n_tiles = board_.tiles.size();
-        if (source < 0 || static_cast<std::size_t>(source) >= n_tiles || movement <= 0 || horizon <= 0) return out;
-        const auto cat = defs_.armies.at(unit.definition_index).category;
-        if (cat == ArmyCategory::fort) return out;
-        out.source = source;
-        out.actor_country = actor_country;
-        out.unit = unit;
-        out.movement = movement;
-        out.horizon = horizon;
-        out.cat = cat;
-        out.geography = commander_has_skill(defs_, unit, 1) || commander_has_item_function(defs_, unit, 0);
-        out.theater_dip = uses_theater_diplomacy(board_);
-        out.inf_move_cost = defs_.terrain_movement.at(0);
-        const int active_group = board_.countries.at(actor_country).relationship_group;
-
-        int max_cid = 0;
-        for (const auto &[cid, nat] : board_.countries) {
-            (void)nat;
-            if (cid > max_cid) max_cid = cid;
-        }
-        out.can_stack_cache.assign(static_cast<std::size_t>(max_cid + 1), 0);
-        out.can_enter_cache.assign(static_cast<std::size_t>(max_cid + 1), 0);
-        for (const auto &[cid, nat] : board_.countries) {
-            if (cid < 0) continue;
-            const std::size_t idx = static_cast<std::size_t>(cid);
-            if (out.theater_dip) {
-                const bool pass = countries_can_pass(board_, actor_country, cid);
-                out.can_stack_cache[idx] = pass ? 1 : 0;
-                out.can_enter_cache[idx] = (pass || countries_hostile(board_, actor_country, cid)) ? 1 : 0;
-            } else {
-                out.can_stack_cache[idx] = (nat.relationship_group == active_group) ? 1 : 0;
-                out.can_enter_cache[idx] = 1;
-            }
-        }
-        out.nodes.reserve(256);
-        if (try_fast_uniform_wavefront(out)) {
-            return out;
-        }
-        // Reset cleanly for lazy exact per-turn `query_movement` FIFO expansion.
-        out.exact_mode = true;
-        out.expanded_turns = 0;
-        out.nodes.clear();
-        out.endpoint_indices.clear();
-        out.best_node_by_tile.clear();
-        out.frontier.clear();
-        out.nodes.push_back({source, -1, 0, movement});
-        out.frontier.push_back(0);
-        out.best_node_by_tile[source] = 0;
+        if (source < 0 || static_cast<std::size_t>(source) >= board_.tiles.size() || movement <= 0 || horizon <= 0 ||
+            defs_.armies.at(unit.definition_index).category == ArmyCategory::fort) return out;
+        const MovementQuery q{actor_country, true, movement, visible_, MovementVisibilityMode::fog_mask_units};
+        out.access = movement_detail::Access(board_, defs_, unit, q, true);
+        out.paths.reset(source, movement, horizon);
+        const auto &access = out.access;
+        const int minimum = access.category == ArmyCategory::navy ? 1 :
+            (access.category == ArmyCategory::infantry || access.geography ? access.basic_cost : min_land_cost_);
+        if (access.transported || minimum <= 0 || minimum > movement || movement / minimum > uniform_radius) return out;
+        thread_local algorithms::PeriodPaths::Workspace work;
+        out.paths.uniform(work, board_.grid.tile_count(), minimum,
+            [&](int from, auto emit) {
+                const auto neighbors = board_.grid.neighbors(from);
+                for (int dir = 0; dir < 6; ++dir) {
+                    const int v = neighbors[static_cast<std::size_t>(dir)];
+                    if (v < 0) continue;
+                    emit(v, [&]() -> algorithms::ArcCost {
+                        const auto &cell = board_.tiles[static_cast<std::size_t>(v)];
+                        if (!cell.active) return {};
+                        const int edge = (dir + 3) % 6;
+                        const int bridges = cell.bridge_edges[0] | cell.bridge_edges[1] | cell.bridge_edges[2];
+                        const bool crossing = (cell.river_edges & ~bridges & (1 << edge)) != 0;
+                        return {access.cost(board_, v, edge), crossing};
+                    });
+                }
+            }, [&](int v) { return access.can_stop(board_, v); });
         return out;
     }
 
-    // Expands exactly one legal turn layer (`expanded_turns + 1`) by executing the exact single-turn
-    // FIFO BFS of `movement.cpp::query_movement` from every frontier stop, sharing country caches and
-    // thread-local stamp arrays across calls (0 heap allocations per inner leg).
     void expand_one_turn(MultiTurnSearch &s) const {
-        if (s.expanded_turns >= s.horizon || s.frontier.empty()) {
-            s.expanded_turns = s.horizon;
-            return;
-        }
-        const int next_turn = s.expanded_turns + 1;
-        const std::size_t n_tiles = board_.tiles.size();
-
-        struct LocalNode {
-            int tile;
-            int parent;
-            int remaining;
-        };
-        thread_local std::vector<std::uint32_t> inner_stamp;
-        thread_local std::vector<int> inner_idx;
-        thread_local std::uint32_t cur_inner_stamp = 0;
-        thread_local std::vector<LocalNode> local_nodes;
-        if (inner_stamp.size() < n_tiles) {
-            inner_stamp.assign(n_tiles, 0);
-            inner_idx.assign(n_tiles, -1);
-            cur_inner_stamp = 0;
-        }
-        constexpr std::size_t kCapacity = 4000;
-
-        std::vector<int> next_frontier;
-        next_frontier.reserve(s.frontier.size() * 3 + 16);
-
-        for (int f_idx : s.frontier) {
-            const int leg_origin = s.nodes[static_cast<std::size_t>(f_idx)].tile;
-            const bool origin_sea = board_.tiles[static_cast<std::size_t>(leg_origin)].terrain_id == 1;
-            const int budget = (s.unit.transported && origin_sea) ? 2 : s.movement;
-            if (budget <= 0) continue;
-
-            if (++cur_inner_stamp == 0) {
-                std::fill(inner_stamp.begin(), inner_stamp.end(), 0);
-                cur_inner_stamp = 1;
-            }
-            local_nodes.clear();
-            local_nodes.push_back({leg_origin, -1, budget});
-            inner_stamp[static_cast<std::size_t>(leg_origin)] = cur_inner_stamp;
-            inner_idx[static_cast<std::size_t>(leg_origin)] = 0;
-
-            for (std::size_t current = 0; current < local_nodes.size(); ++current) {
-                const auto node = local_nodes[current];
-                const auto neighbors = board_.grid.neighbors(node.tile);
-                const bool node_sea = board_.tiles[static_cast<std::size_t>(node.tile)].terrain_id == 1;
-                for (int direction = 0; direction < 6; ++direction) {
-                    const int nb = neighbors[static_cast<std::size_t>(direction)];
-                    if (nb < 0) continue;
-                    const std::size_t nbi = static_cast<std::size_t>(nb);
-                    const bool seen = (inner_stamp[nbi] == cur_inner_stamp);
-                    const int existing = seen ? inner_idx[nbi] : -1;
-                    if (existing >= 0 &&
-                        (static_cast<std::size_t>(existing) <= current ||
-                         local_nodes[static_cast<std::size_t>(existing)].remaining >= node.remaining)) {
-                        continue;
-                    }
-                    const auto &tile = board_.tiles[nbi];
-                    if (!tile.active) continue;
-                    const int entry = (direction + 3) % 6;
-                    const movement_detail::MovementStep step{budget, node.remaining, current == 0};
-                    const auto rem = step.enter(fast_entry_cost_for(s, nb, entry), entry, tile.river_edges,
-                        tile.bridge_edges[0] | tile.bridge_edges[1] | tile.bridge_edges[2],
-                        s.unit.transported && node_sea != (tile.terrain_id == 1));
-                    if (!rem || *rem < std::numeric_limits<int>::min() || *rem > std::numeric_limits<int>::max()) continue;
-                    const LocalNode cand{nb, static_cast<int>(current), static_cast<int>(*rem)};
-                    if (existing >= 0) {
-                        if (movement_detail::improves_route(static_cast<std::size_t>(existing) > current,
-                                local_nodes[static_cast<std::size_t>(existing)].remaining, cand.remaining)) {
-                            local_nodes[static_cast<std::size_t>(existing)] = cand;
-                        }
-                    } else if (local_nodes.size() < kCapacity) {
-                        inner_stamp[nbi] = cur_inner_stamp;
-                        inner_idx[nbi] = static_cast<int>(local_nodes.size());
-                        local_nodes.push_back(cand);
-                    }
-                }
-            }
-
-            // Record every legal vacant destination discovered in this exact 1-turn movement leg.
-            for (std::size_t idx = 1; idx < local_nodes.size(); ++idx) {
-                const int dst = local_nodes[idx].tile;
-                const std::size_t di = static_cast<std::size_t>(dst);
-                if (visible_[di] && board_.tiles[di].unit) continue;
-                const int rem = local_nodes[idx].remaining;
-                const auto it = s.best_node_by_tile.find(dst);
-                if (it != s.best_node_by_tile.end()) {
-                    const auto &prev = s.nodes[static_cast<std::size_t>(it->second)];
-                    if (prev.turn < next_turn || (prev.turn == next_turn && prev.remaining >= rem)) continue;
-                }
-                // Materialize the local leg path chain onto `s.nodes` rooted at `f_idx`.
-                std::vector<int> rev_local;
-                for (int c = static_cast<int>(idx); c > 0; c = local_nodes[static_cast<std::size_t>(c)].parent) {
-                    rev_local.push_back(c);
-                }
-                int parent_global = f_idx;
-                for (auto rit = rev_local.rbegin(); rit != rev_local.rend(); ++rit) {
-                    const auto &ln = local_nodes[static_cast<std::size_t>(*rit)];
-                    const int new_idx = static_cast<int>(s.nodes.size());
-                    s.nodes.push_back({ln.tile, parent_global, next_turn, ln.remaining});
-                    parent_global = new_idx;
-                }
-                if (it == s.best_node_by_tile.end()) {
-                    s.best_node_by_tile.emplace(dst, parent_global);
-                    s.endpoint_indices.push_back(parent_global);
-                    next_frontier.push_back(parent_global);
-                } else {
-                    const int old_idx = it->second;
-                    it->second = parent_global;
-                    for (int &ep : s.endpoint_indices) {
-                        if (ep == old_idx) {
-                            ep = parent_global;
-                            break;
-                        }
-                    }
-                    for (int &nf : next_frontier) {
-                        if (nf == old_idx) {
-                            nf = parent_global;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        s.expanded_turns = next_turn;
-        s.frontier.swap(next_frontier);
+        s.paths.advance([&](int origin) -> const std::vector<MovementNode>& {
+            thread_local std::vector<MovementNode> leg;
+            const int budget = s.access.allowance(board_, origin, s.access.query.budget_override);
+            movement_detail::expand(board_, origin, budget, s.access, leg);
+            return leg;
+        }, [](const MovementNode& n) { return algorithms::LegLabel{n.tile, n.parent, n.remaining}; },
+           [&](int v) { return s.access.can_stop(board_, v); });
     }
 
     std::pair<int, int> category_attack_range(ArmyCategory cat, int mov = 0) const noexcept {
@@ -668,8 +326,7 @@ class ReachabilityCache {
         if (cost <= 0 || cost > movement) return false;
         const int stride = movement / cost;
         // Match movement.cpp::query_movement 4000-node capacity: 1 + 3*r*(r+1) < 4000 iff r <= 36 (overflow-free).
-        constexpr int kMaxUnboundedHexRadius = 36;
-        if (stride > kMaxUnboundedHexRadius) return false;
+        if (stride > uniform_radius) return false;
         const int steps = board_.grid.distance(source, target) - static_cast<int>(occupied);
         if (steps < 1 || steps > horizon * stride) return false;
         const MovementQuery query{owner, true, movement, visible_, MovementVisibilityMode::fog_mask_units};
@@ -719,60 +376,25 @@ class ReachabilityCache {
             return d == 1;
         };
 
-        auto is_better = [&](int cand_idx, int best_idx) noexcept -> bool {
-            if (best_idx < 0) return true;
-            const auto &a = search.nodes[static_cast<std::size_t>(cand_idx)];
-            const auto &b = search.nodes[static_cast<std::size_t>(best_idx)];
-            if (a.turn != b.turn) return a.turn < b.turn;
-            if (a.remaining != b.remaining) return a.remaining > b.remaining;
-            return a.tile < b.tile;
+        const auto &paths = search.paths;
+        auto primary = [&] {
+            if (target_occupied) return paths.best(primary_suitable);
+            const int index = paths.index(target);
+            return index > 0 ? index : -1;
         };
-
-        auto find_best_primary = [&]() -> int {
-            int best_primary = -1;
-            if (!target_occupied) {
-                const auto it = search.best_node_by_tile.find(target);
-                if (it != search.best_node_by_tile.end() && it->second > 0) return it->second;
-                return -1;
-            }
-            for (int idx : search.endpoint_indices) {
-                const auto &node = search.nodes[static_cast<std::size_t>(idx)];
-                if (primary_suitable(node.tile) && is_better(idx, best_primary)) {
-                    best_primary = idx;
-                }
-            }
-            return best_primary;
-        };
-
-        // Lazy turn-by-turn expansion: stop as soon as the earliest legal turn reaches a primary endpoint!
-        int best_primary = find_best_primary();
-        while (best_primary < 0 && search.expanded_turns < search.horizon && !search.frontier.empty()) {
+        int best = primary();
+        while (best < 0 && paths.pending()) {
             expand_one_turn(search);
-            best_primary = find_best_primary();
+            best = primary();
         }
-        if (best_primary >= 0) {
-            const auto &chosen = search.nodes[static_cast<std::size_t>(best_primary)];
-            route = {chosen.turn, search.path_to_index(best_primary)};
-            return route;
+        if (best < 0 && target_occupied && !require_legal_shot) {
+            best = paths.best([&](int tile) {
+                return board_.grid.distance(tile, target) == 2 &&
+                       ((target_hostile && max_range >= 2) ||
+                        standoff_terrain_passable(tile, target, actor_country, cat, unit.transported, geography));
+            });
         }
-
-        if (target_occupied && !require_legal_shot) {
-            int best_secondary = -1;
-            for (int idx : search.endpoint_indices) {
-                const auto &node = search.nodes[static_cast<std::size_t>(idx)];
-                if (board_.grid.distance(node.tile, target) == 2 &&
-                    ((target_hostile && max_range >= 2) ||
-                     standoff_terrain_passable(node.tile, target, actor_country, cat, unit.transported, geography)) &&
-                    is_better(idx, best_secondary)) {
-                    best_secondary = idx;
-                }
-            }
-            if (best_secondary >= 0) {
-                const auto &chosen = search.nodes[static_cast<std::size_t>(best_secondary)];
-                route = {chosen.turn, search.path_to_index(best_secondary)};
-                return route;
-            }
-        }
+        if (best >= 0) route = {paths.label(best).period, paths.path(best)};
         return route;
     }
 
