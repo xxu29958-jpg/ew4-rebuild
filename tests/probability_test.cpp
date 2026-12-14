@@ -60,19 +60,58 @@ void exclusion() {
     const auto q = quantize_top<3>(items, 500, value, key);
     require(items.size() == 3 && items[0].first == 4 && items[2].first == 7);
     require(q.units == std::array{187, 188, 125} && !q.residual);
-    // Legacy minimum-one head leaves the correction visible to the caller.
-    items.clear();
-    for (int i = 0; i < 32; ++i) items.emplace_back(i, 1.);
-    for (int mass = 150; mass <= 1000; ++mass) {
-        const auto m = quantize_top<32>(items, mass, value, key);
-        require(m.units[0] >= 1 && std::accumulate(m.units.begin(), m.units.end(), m.residual) == mass);
-        if (mass == 150) require(m.residual == -6);
+    // Integer mass is conserved, including when the first item alone cannot
+    // absorb the overrun. Balanced legacy allocations must stay byte-identical.
+    int repaired = 0, unchanged = 0;
+    for (int n = 1; n <= 32; ++n) {
+        items.clear();
+        for (int i = 0; i < n; ++i) items.emplace_back(i, 1.);
+        for (int mass = 1; mass <= 1000; ++mass) {
+            const auto m = quantize_top<32>(items, mass, value, key);
+            require(m.units[0] >= 1 && !m.residual);
+            require(std::accumulate(m.units.begin(), m.units.end(), 0) == mass);
+            const int step = static_cast<int>(std::lround((1.0 / n) * mass));
+            const int head = mass - step * (n - 1);
+            if (head > 0) {
+                require(m.units[0] == head);
+                for (int j = 1; j < n; ++j) require(m.units[j] == step);
+                ++unchanged;
+            } else {
+                ++repaired;
+            }
+            if (mass >= 150) for (int j = 0; j < n; ++j) require(m.units[j] > 0);
+        }
     }
+    int preserved_irregular = 0;
+    for (int shape = 1; shape <= 32; ++shape) {
+        for (int i = 0; i < 32; ++i) items[i] = {i, 1. + ((shape * (i + 3) * 341) % 53)};
+        for (int mass = 150; mass <= 1000; ++mass) {
+            const auto m = quantize_top<32>(items, mass, value, key);
+            require(!m.residual && std::accumulate(m.units.begin(), m.units.end(), 0) == mass);
+            double sum = 0;
+            for (auto item : items) sum += item.second;
+            int available = mass;
+            std::array<int, 32> expected{};
+            for (std::size_t j = 1; j < 32; ++j) {
+                expected[j] = static_cast<int>(std::lround((items[j].second / sum) * mass));
+                available -= expected[j];
+                require((expected[j] > 0) == (m.units[j] > 0));
+            }
+            if (available > 0) {
+                expected[0] = available;
+                require(m.units == expected);
+                ++preserved_irregular;
+            }
+        }
+    }
+    std::cout << "irregular preserved=" << preserved_irregular << " of " << 32 * 851 << '\n';
+    require(unchanged > 0 && repaired > 0);
+    std::cout << "preserved=" << unchanged << " corrected=" << repaired << '\n';
 }
 } // namespace
 
 int main() {
     filtering();
     exclusion();
-    std::cout << "Three-state posterior, observation exclusion, bounded support and 851 mass checks passed\n";
+    std::cout << "Three-state posterior, observation exclusion, bounded support and 59232 mass checks passed\n";
 }

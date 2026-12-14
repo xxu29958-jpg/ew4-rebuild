@@ -126,7 +126,7 @@ struct NegativeEvidence {
 
 // In-place ranking, bounded storage, no per-item allocations. For positive
 // mass the leading item retains at least one unit, including near a rounding tie.
-// The returned residual exposes a possible over-allocation in that legacy rule.
+// Nonempty support and positive mass guarantee a zero residual.
 template<std::size_t K>
 struct SparseMass {
     std::array<int, K> units{};
@@ -154,6 +154,21 @@ SparseMass<K> quantize_top(std::vector<Item>& items, int mass, Weight weight, Ke
     const int correction = std::max(1 - out.units.front(), out.residual);
     out.units.front() += correction;
     out.residual -= correction;
+    // Most inputs finish here. If the leading item could not absorb the
+    // correction, keep all positive items when possible. Consume the remaining
+    // overrun in the same priority order without changing the selected support.
+    for (std::size_t i = 1; i < items.size() && out.residual < 0; ++i) {
+        const int take = std::min(std::max(0, out.units[i] - 1), -out.residual);
+        out.units[i] -= take;
+        out.residual += take;
+    }
+    // Only possible with fewer units of mass than positive entries.
+    for (auto i = items.size(); i > 1 && out.residual < 0; --i) {
+        if (out.units[i - 1] > 0) {
+            --out.units[i - 1];
+            ++out.residual;
+        }
+    }
     return out;
 }
 

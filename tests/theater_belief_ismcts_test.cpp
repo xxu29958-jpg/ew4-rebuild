@@ -422,6 +422,39 @@ void test_dbn_negative_observation_bayes_shift(const CombatDefinitions& defs) {
 }
 
 // Test 5: Sector strategic posture DBN distinguishes all 5 operational postures.
+void test_contact_mass_conservation(const CombatDefinitions& defs) {
+    // Each of these fixtures produced a 32-cell posterior of 342/1000. The
+    // first rounded cell alone could not absorb the negative residual (#105).
+    for (const auto& [second, expected] : {std::pair{51, 340}, {44, 341}}) {
+        auto s = make_grid_state(9, 13, {58});
+        s.battle.round = 6;
+        place_city(s, 0, 58, 0, 3, 0, 1);
+        place_city(s, 0, second, 0, 3);
+        TheaterContact tc{};
+        tc.owner = 1;
+        tc.last_tile = 59;
+        tc.strength = 220;
+        tc.seen_round = 2;
+        tc.category = static_cast<std::int8_t>(ArmyCategory::cavalry);
+        tc.movement = 12;
+        s.position.countries.at(0).observed_contacts[777] = tc;
+        const auto seen = compute_theater_visibility(s.position, defs, 0);
+        const auto belief = build_theater_belief_state(s.position, defs, s.battle, 0, seen);
+        expect(belief.vanished_contacts.size() == 1, "Missing remembered object");
+        const auto& contact = belief.vanished_contacts.front();
+        expect(contact.present_prob_permille == expected && contact.distribution.size() == 32,
+               "Changed presence probability or posterior support");
+        int sum = 0;
+        std::set<int> unique;
+        for (const auto& cell : contact.distribution) {
+            expect(!seen.at(cell.tile) && cell.prob_permille > 0 && unique.insert(cell.tile).second,
+                   "Visible, repeated, or nonpositive cell");
+            sum += cell.prob_permille;
+        }
+        expect(sum == expected, "Location masses do not sum to probability of presence");
+    }
+}
+
 void test_dbn_sector_posture_inference(const CombatDefinitions& defs) {
     // 1. MassingOffense: enemy massed within dist <= 3 of our key city
     {
@@ -2821,6 +2854,7 @@ int main(int argc, char** argv) {
         run("test_pathfinding_corridor_blocker_zero_leak", test_pathfinding_corridor_blocker_zero_leak);
         run("test_zero_sight_tiles_production_garrison_influence_zero_leak", test_zero_sight_tiles_production_garrison_influence_zero_leak);
         run("test_dbn_negative_observation_bayes_shift", test_dbn_negative_observation_bayes_shift);
+        run("test_contact_mass_conservation", test_contact_mass_conservation);
         run("test_dbn_sector_posture_inference", test_dbn_sector_posture_inference);
         run("test_ismcts_flank_ambush_hedging_and_rng_isolation", test_ismcts_flank_ambush_hedging_and_rng_isolation);
         run("test_active_recon_cavalry_bounded_scouting", test_active_recon_cavalry_bounded_scouting);
