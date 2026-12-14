@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <stdexcept>
 
 namespace ew4::algorithms {
 
@@ -30,12 +31,52 @@ struct SplitMix64 {
 
     constexpr void mix(std::uint64_t value) noexcept { state = mix64(combine64(state, value)); }
     constexpr std::uint64_t next() noexcept { return splitmix_next(state); }
-    constexpr double uniform() noexcept { return static_cast<double>(next() >> 11) * 0x1p-53; }
+    static constexpr double to_unit(std::uint64_t word) noexcept {
+        return static_cast<double>(word >> 11) * 0x1p-53;
+    }
+    constexpr double uniform() noexcept { return to_unit(next()); }
     constexpr int next_int(int bound) noexcept {
         if (bound <= 1) return 0;
         return static_cast<int>(next() % static_cast<std::uint64_t>(bound));
     }
     constexpr bool chance(int percent) noexcept { return next_int(100) < percent; }
+};
+
+// Each candidate replays the same numbered worlds. World 0 is modal and
+// consumes no randomness. World 1 starts one step past the seed as before.
+// Other worlds use disjoint intervals *in the same seed's sequence*. This
+// prevents reusing words by construction, not all statistical dependence.
+class ScenarioStream {
+public:
+    static constexpr std::uint64_t max_number = 65535;
+    static constexpr std::uint64_t capacity = UINT64_C(1) << 32;
+
+    constexpr ScenarioStream(std::uint64_t seed, std::uint64_t number, std::uint64_t consumed = 0) {
+        const auto limit = number ? capacity : 0;
+        if (number > max_number || consumed > limit)
+            throw std::out_of_range("invalid scenario number or offset");
+        remaining_ = limit - consumed;
+        if (number)
+            rng_.state = seed + splitmix_stride * (1 + (number - 1) * spacing + consumed);
+    }
+
+    constexpr std::uint64_t remaining() const noexcept { return remaining_; }
+    constexpr std::uint64_t next() {
+        if (!remaining_) throw std::out_of_range("scenario stream exhausted");
+        --remaining_;
+        return rng_.next();
+    }
+    constexpr double uniform() { return SplitMix64::to_unit(next()); }
+
+private:
+    // Spacing in sequence positions, odd to avoid fixed low bits at equal
+    // offsets. Positions cannot wrap. Multiplication by the odd generator
+    // stride and translation by a seed are permutations modulo 2^64.
+    static constexpr std::uint64_t spacing = UINT64_C(0x9e3779b97f4b);
+    static_assert((spacing & splitmix_stride & 1) && spacing >= capacity);
+    static_assert(max_number - 1 <= (UINT64_MAX - 1 - capacity) / spacing);
+    SplitMix64 rng_{};
+    std::uint64_t remaining_ = 0;
 };
 
 struct WeightedOption {

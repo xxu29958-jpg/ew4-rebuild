@@ -61,6 +61,38 @@ void draws() {
     require(!sample.offer(1, false, uniform) && sample.offer(2, false, uniform) && calls == 6);
 }
 
+void scenario_streams() {
+    using Stream = algorithms::ScenarioStream;
+    Stream first{0, 1}, second{0, 2};
+    require(first.next() == UINT64_C(0x6e789e6aa1b965f4));
+    require(first.next() == UINT64_C(0x06c45d188009454f));
+    require(second.next() == UINT64_C(0x71022841cec963d9));
+    require(second.next() == UINT64_C(0x6cba4f0f2ad10cfe));
+    Stream last{UINT64_MAX, Stream::max_number, Stream::capacity - 1};
+    require(last.remaining() == 1 && last.next() == UINT64_C(0xa17cdde032a089d0));
+    auto rejects = [](auto action) {
+        try { action(); } catch (const std::out_of_range&) { return true; }
+        return false;
+    };
+    require(!last.remaining() && rejects([&] { last.uniform(); }) && !last.remaining());
+    require(rejects([] { Stream{0, 0}.next(); }));
+    require(rejects([] { Stream{0, 0, 1}; }));
+    require(rejects([] { Stream{0, Stream::max_number + 1}; }));
+    require(rejects([] { Stream{0, UINT64_MAX}; }));
+    require(rejects([] { Stream{0, 1, Stream::capacity + 1}; }));
+    require(rejects([] { Stream{0, 1, Stream::capacity}.next(); }));
+
+    // A short branch in one candidate must not shift the next shared world.
+    for (std::uint64_t number = 1; number <= Stream::max_number; ++number) {
+        const auto seed = UINT64_MAX - number;
+        Stream all{seed, number};
+        const auto skip = number % 13;
+        for (std::uint64_t j = 0; j < skip; ++j) all.next();
+        Stream resumed{seed, number, skip};
+        require(all.uniform() == resumed.uniform() && all.remaining() == Stream::capacity - skip - 1);
+    }
+}
+
 void tails() {
     const search::TailPreference preference{.25, .045, .15, .40};
     require(preference.weight(99, 1) == .15 && preference.weight(-99, 1) == .40);
@@ -95,6 +127,7 @@ void tails() {
 
 int main() {
     draws();
+    scenario_streams();
     tails();
-    std::cout << "2000 floor tickets, 6144 paired tail prefixes, discrete draws and replay passed\n";
+    std::cout << "65535 scenario streams, 2000 floor tickets, 6144 paired tail prefixes, discrete draws and replay passed\n";
 }

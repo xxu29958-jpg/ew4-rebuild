@@ -323,9 +323,11 @@ AbstractTheaterWorld sample_belief_determinization_impl(const CombatSnapshot &bo
                                                         const AbstractTheaterWorld &observed, int iteration) {
     auto world = observed;
     world.sampled = true;
-    const auto seed = CandidateDecision::active(belief.country) ? belief.enemy_sample_seed : belief.info_set_hash;
-    algorithms::SplitMix64 rng{seed + algorithms::splitmix_stride * iteration};
-    auto uniform = [&]() { return rng.uniform(); };
+    const bool numbered = CandidateDecision::active(belief.country);
+    const auto index = static_cast<std::uint64_t>(iteration);
+    algorithms::ScenarioStream scenario{belief.enemy_sample_seed, numbered ? index : 0};
+    algorithms::SplitMix64 legacy{belief.info_set_hash + algorithms::splitmix_stride * index};
+    auto uniform = [&]() { return numbered ? scenario.uniform() : legacy.uniform(); };
     std::map<int, size_t> national_draw;
     std::set<int> occupied;
     for (const auto &[owner, national] : belief.hostile_strategies) {

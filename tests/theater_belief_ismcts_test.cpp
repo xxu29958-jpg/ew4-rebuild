@@ -271,6 +271,40 @@ void test_pathfinding_corridor_blocker_zero_leak(const CombatDefinitions& defs) 
            "Authoritative unrestricted movement must still respect real blocking units");
 }
 
+void test_shared_scenario_numbers(const CombatDefinitions&) {
+    const auto game = make_grid_state(24, 6, {26, 44});
+    theater_search::AbstractTheaterWorld observed;
+    observed.sectors.emplace_back().sector = 0;
+    TheaterBeliefState belief{};
+    belief.country = 0;
+    belief.info_set_hash = belief.enemy_sample_seed = 0;
+    auto& contact = belief.vanished_contacts.emplace_back();
+    contact.identity = 100;
+    contact.owner = 1;
+    contact.present_prob_permille = 436;
+    contact.discounted_strength = 80;
+    contact.distribution = {{33, 0, 1000, 0}};
+    auto strength = [&](int index) {
+        const auto world = theater_search::sample_belief_determinization(game.position, belief, observed, index);
+        return world.sectors.front().enemy_strength;
+    };
+    // First presence rolls are .431528 and .441439. The old second roll
+    // (.026434) reused the first world's reservoir draw.
+    CandidateDecision local(0, true);
+    expect(strength(0) == 0 && strength(1) == 80, "Modal and first stochastic worlds must remain stable");
+    expect(strength(2) == (CandidateDecision::built ? 0 : 80), "Second world reused the first reservoir roll");
+    {
+        CandidateDecision other(1, true);
+        expect(strength(2) == 80, "An inactive perspective must keep its historical stream");
+    }
+    if constexpr (CandidateDecision::built) {
+        belief.info_set_hash = 123;
+        expect(strength(2) == 0 && strength(1) == 80 && strength(2) == 0,
+               "Reordering candidates or changing the commit hash must not resample a shared world");
+    }
+    expect(observed.sectors.front().enemy_strength == 0, "Sampling must not mutate public observations");
+}
+
 void test_guest_market_information(const CombatDefinitions& defs) {
     auto base = make_grid_state(24, 4, {26, 35, 44}, true);
     auto& board = base.position;
@@ -2850,6 +2884,7 @@ int main(int argc, char** argv) {
             }
         };
         run("test_remembered_contact_mutation_and_vanish_zero_leak", test_remembered_contact_mutation_and_vanish_zero_leak);
+        run("test_shared_scenario_numbers", test_shared_scenario_numbers);
         if (CandidateDecision::built) run("test_guest_market_information", test_guest_market_information);
         run("test_pathfinding_corridor_blocker_zero_leak", test_pathfinding_corridor_blocker_zero_leak);
         run("test_zero_sight_tiles_production_garrison_influence_zero_leak", test_zero_sight_tiles_production_garrison_influence_zero_leak);
