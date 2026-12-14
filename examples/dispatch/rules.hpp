@@ -89,6 +89,7 @@ struct Invoice {
 World start(const Network& g, Key seed, int first);
 Belief observe(const Network& g, const Market& b, const Belief& prior, int jam, int side);
 View view(const Network& g, const World& s);
+bool consistent(const Network& g, const View& v);
 Key fingerprint(const Network& g, const World& s);
 World sample(const Network& g, const View& v, Key draw, bool modal);
 int shifts(int minutes);

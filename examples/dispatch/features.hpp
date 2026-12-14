@@ -14,14 +14,17 @@ inline constexpr std::array<std::string_view, 6> features{
     "slack", "minutes", "load", "jam_permille", "route_stops", "entropy_milli"};
 using Inputs = std::array<float, features.size()>;
 
-inline Inputs inputs(const Network& g, const View& v, int van, Job job) {
-    const auto& b = v.market;
-    const int from = b.firms[b.actor()].vans[van].at;
+inline Inputs inputs(const Network& g, const Market& b, const Belief& belief, int from, Job job) {
     const Path& p = g.path(from, job.to);
     int risk = 0;
-    for (int i = 0; i < stops; ++i) if (p.trace & (1U << i)) risk += v.belief.weight[i];
+    for (int i = 0; i < stops; ++i) if (p.trace & (1U << i)) risk += belief.weight[i];
     return {float(job.due - b.day - shifts(p.distance)), float(p.distance), float(job.load),
-            float(risk), float(std::popcount(p.trace)), float(v.belief.entropy)};
+            float(risk), float(std::popcount(p.trace)), float(belief.entropy)};
+}
+
+inline Inputs inputs(const Network& g, const View& v, int van, Job job) {
+    const auto& b = v.market;
+    return inputs(g, b, v.belief, b.firms[b.actor()].vans[van].at, job);
 }
 
 // Generate feasible combinations using only current public terms and

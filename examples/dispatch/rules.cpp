@@ -137,6 +137,12 @@ View view(const Network& g, const World& s) {
     return {s.market, belief, math::mix64(h.value)};
 }
 
+bool consistent(const Network& g, const View& v) {
+    Hash h = public_hash(g, v.market);
+    h.belief(v.belief);
+    return math::mix64(h.value) == v.key;
+}
+
 Key fingerprint(const Network& g, const World& s) {
     Hash h = public_hash(g, s.market);
     for (auto& belief : s.beliefs) h.belief(belief);
