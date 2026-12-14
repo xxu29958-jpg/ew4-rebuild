@@ -1394,6 +1394,7 @@ std::vector<SubFrontFeatureSample> extract_theater_combat_samples(
             SubFrontFeatureSample sample{};
             sample.sector = sec.summary.sector;
             sample.subfront_index = k;
+            sample.primary_subfront = pri_idx;
             sample.own_strength = sf.own_strength;
             sample.enemy_strength = sf.enemy_strength;
             sample.target_tile = sf.target_tile;

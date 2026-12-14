@@ -1,14 +1,16 @@
 """1805 observation schema and compatibility API for the portable fitting library."""
 from __future__ import annotations
 
-import csv
+from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 if __package__:
     from .strategy_lab import bayesian as _bayes
+    from .strategy_lab.observations import observations
 else:
     from strategy_lab import bayesian as _bayes
+    from strategy_lab.observations import observations
 
 FEATURE_COUNT = 26
 DESIGN_DIM = FEATURE_COUNT + 1  # bias + f00..f25 = 27
@@ -66,47 +68,84 @@ def expand_subset_model(
     return _bayes.expand_subset_model(sub_w, sub_L_packed, feature_indices, full_dim)
 
 
-def load_harvest_tsv(path: Path) -> List[Dict[str, Any]]:
-    rows: List[Dict[str, Any]] = []
-    with path.open("r", encoding="utf-8", newline="") as fh:
-        reader = csv.DictReader(fh, delimiter="\t")
-        if not reader.fieldnames:
-            raise ValueError(f"Empty or headerless TSV: {path}")
-        missing = [f for f in FEATURE_NAMES if f not in reader.fieldnames]
-        if missing:
-            raise ValueError(f"Missing feature columns in {path}: {missing[:5]}")
-        for raw in reader:
-            row: Dict[str, Any] = {
-                "scenario": raw.get("scenario", ""),
-                "seed": int(float(raw["seed"])),
-                "round": int(float(raw.get("round", 0))),
-                "horizon": int(float(raw.get("horizon", 1))),
-                "country": int(float(raw.get("country", -1))),
-                "region_group": (raw.get("region_group") or "unknown").strip(),
-                "sector": int(float(raw.get("sector", -1))),
-                "subfront_idx": int(float(raw.get("subfront_idx", 0))),
-                "is_counterfactual": int(float(raw.get("is_counterfactual", 0))),
-                "action_type": (raw.get("action_type") or "").strip(),
-                "own_str_t0": float(raw.get("own_str_t0", 0.0)),
-                "enemy_str_t0": float(raw.get("enemy_str_t0", 0.0)),
-                "target_tile": int(float(raw.get("target_tile", -1))),
-                "key_city_tile": int(float(raw.get("key_city_tile", -1))),
-                "features": [float(raw[f]) for f in FEATURE_NAMES],
-                "friendly_attrition_frac": float(raw.get("friendly_attrition_frac", -1.0)),
-                "enemy_attrition_frac": float(raw.get("enemy_attrition_frac", -1.0)),
-                "siege_capture_binary": int(float(raw.get("siege_capture_binary", -1))),
-                "front_hold_binary": int(float(raw.get("front_hold_binary", -1))),
-                "withdrawal_survival_frac": float(raw.get("withdrawal_survival_frac", -1.0)),
-                "net_city_delta": float(raw.get("net_city_delta", 0.0)),
-                "lanch_p_cap": float(raw.get("lanch_p_cap", 0.5)),
-                "lanch_p_hold": float(raw.get("lanch_p_hold", 0.5)),
-                "lanch_own_loss": float(raw.get("lanch_own_loss", 0.0)),
-                "lanch_foe_loss": float(raw.get("lanch_foe_loss", 0.0)),
-            }
-            # Derived Lanchester survival proxy for withdrawal head benchmarking
-            row["lanch_withdraw_surv"] = max(0.0, min(1.0, 1.0 - row["lanch_own_loss"]))
-            rows.append(row)
+MISSION = {"advance": (1, 0, 0), "defend": (0, 1, 0), "withdraw": (0, 0, 1),
+           "regroup": (0, 0, 1), "restore_supply": (0, 0, 1)}
+KEY = ("scenario", "seed", "round", "horizon", "country", "sector", "subfront_idx", "is_counterfactual")
+METADATA = ("scenario", "seed", "round", "horizon", "country", "region_group", "sector",
+            "subfront_idx", "is_counterfactual", "action_type", "own_str_t0", "enemy_str_t0",
+            "target_tile", "key_city_tile")
+OUTCOMES = ("friendly_attrition_frac", "enemy_attrition_frac", "siege_capture_binary",
+            "front_hold_binary", "withdrawal_survival_frac", "net_city_delta",
+            "lanch_p_cap", "lanch_p_hold", "lanch_own_loss", "lanch_foe_loss")
+ENDPOINT = ("primary_subfront", "observed_until", "terminal")
+LEGACY_FIELDS = (*METADATA, *FEATURE_NAMES, *OUTCOMES)
+HARVEST_FIELDS = (*LEGACY_FIELDS, *ENDPOINT)
+HARVEST_SCHEMA = "1805.2.primary"
+FLAGS = FEATURE_NAMES[21:24]
+INTEGERS = (*KEY[1:], "target_tile", "key_city_tile", *FLAGS, *OUTCOMES[2:4], "net_city_delta", *ENDPOINT)
+MEASUREMENTS = ("own_str_t0", "enemy_str_t0", *[f for f in FEATURE_NAMES if f not in FLAGS],
+                *OUTCOMES[:2], OUTCOMES[4], *OUTCOMES[6:])
+
+
+def _records(data: bytes):
+    rows = observations(data, HARVEST_FIELDS, LEGACY_FIELDS, key=KEY, integers=INTEGERS, measurements=MEASUREMENTS)
+    axes = {}
+    for line, r in enumerate(rows, 2):
+        cf = r["is_counterfactual"]
+        if (cf not in (0, 1) or r["subfront_idx"] not in (0, 1) or r["action_type"] not in MISSION
+                or not 0 <= r["seed"] < 2**32 or r["round"] < 1 or not 1 <= r["horizon"] <= 12):
+            raise ValueError(f"invalid observation identity at row {line}")
+        if any(r[k] not in (-1, 0, 1) for _, k, _ in BINARY_HEADS):
+            raise ValueError(f"invalid binary target at row {line}")
+        if (any(r[k] != -1 and not 0 <= r[k] <= 1 for _, k, _ in CONTINUOUS_HEADS)
+                or any(not 0 <= r[k] <= 1 for k in OUTCOMES[6:])):
+            raise ValueError(f"invalid fraction at row {line}")
+        if "primary_subfront" in r:
+            elapsed = r["observed_until"] - r["round"]
+            if (r["terminal"] not in (0, 1) or not 0 <= elapsed <= r["horizon"]
+                    or (not r["terminal"] and elapsed != r["horizon"])):
+                raise ValueError(f"invalid observation endpoint at row {line}")
+            sector = tuple(r[k] for k in KEY if k != "subfront_idx")
+            axis = r["primary_subfront"]
+            if axis not in (0, 1) or axes.setdefault(sector, axis) != axis:
+                raise ValueError(f"invalid primary at row {line}")
+        issues = []
+        if tuple(r[k] for k in FLAGS) != MISSION[r["action_type"]]:
+            issues.append("mission mismatch")
+        if cf and "primary_subfront" not in r:
+            issues.append("uncertified legacy intervention")
+        elif cf and r["primary_subfront"] != r["subfront_idx"]:
+            issues.append("wrong intervention axis")
+        yield line, r, issues
+
+
+def audit_harvest(data: bytes):
+    """Count inconsistencies without producing rows accepted by the fitter."""
+    counts = Counter()
+    for _, r, issues in _records(data):
+        origin = "intervention" if r["is_counterfactual"] else "natural"
+        counts[origin] += 1
+        counts.update(origin + "/" + issue for issue in issues)
+        if "observed_until" not in r:
+            counts["unknown endpoint"] += 1
+        elif r["observed_until"] < r["round"] + r["horizon"]:
+            counts["early terminal"] += 1
+    return dict(counts)
+
+
+def parse_harvest(data: bytes) -> List[Dict[str, Any]]:
+    rows = []
+    for line, r, issues in _records(data):
+        if issues:
+            raise ValueError(f"row {line}: {', '.join(issues)}. Use --audit-harvest for historical data.")
+        r["features"] = [float(r.pop(k)) for k in FEATURE_NAMES]
+        r["lanch_withdraw_surv"] = 1.0 - r["lanch_own_loss"]
+        rows.append(r)
     return rows
+
+
+def load_harvest_tsv(path: Path) -> List[Dict[str, Any]]:
+    return parse_harvest(path.read_bytes())
 
 
 def split_seeds_zero_leakage(

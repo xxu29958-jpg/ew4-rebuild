@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import hashlib
-import io
 import json
 import math
 from collections import Counter
@@ -15,6 +13,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "tools"))
 from strategy_lab import calibration  # noqa: E402
+from strategy_lab.artifacts import fingerprint  # noqa: E402
+from strategy_lab.observations import observations  # noqa: E402
 from strategy_lab.bayesian import build_design_matrix  # noqa: E402
 from strategy_lab.cpp_export import predictor_header  # noqa: E402
 
@@ -31,10 +31,6 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def canonical(obj):
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
-
-
 def require(ok, reason):
     if not ok:
         raise ValueError(reason)
@@ -42,22 +38,16 @@ def require(ok, reason):
 
 def prepare(data):
     """Delta is a never-trained network. Split other complete matches by seed."""
-    reader = csv.DictReader(io.StringIO(data.decode("utf8")), delimiter="\t")
-    require(tuple(reader.fieldnames or ()) == FIELDS, "wrong event schema or feature order")
-    identities, maps, seen, matches = {}, {}, set(), {}
-    for item in reader:
-        require(None not in item and None not in item.values(), "missing or extra field")
-        net = item.pop("network")
-        require(net and net.isascii() and net.isidentifier(), "invalid network name")
-        d = {k: int(v) for k, v in item.items()}
+    rows = observations(data, FIELDS, key=("seed", "side", "job"), integers=FIELDS[1:])
+    identities, maps, matches = {}, {}, {}
+    for d in rows:
+        net = d.pop("network")
+        require(net.isascii() and net.isidentifier(), "invalid network name")
         seed, key, last = (d[k] for k in ("seed", "map_key", "final"))
         require(min(seed, key, last) >= 0 and max(seed, key, last) < (1 << 64), "bad identity")
         require(maps.setdefault(net, key) == key and identities.setdefault(key, net) == net, "map mismatch")
         match = matches.setdefault(seed, (net, last, []))
         require(match[:2] == (net, last), "same seed spans different matches")
-        trip = seed, d["side"], d["job"]
-        require(trip not in seen, "duplicate dispatch")
-        seen.add(trip)
         require(d["side"] in (0, 1) and 0 <= d["van"] < 3 and 0 <= d["job"] < 40, "bad trip key")
         slack, minutes, load, risk, stops, entropy = x = [d[k] for k in FEATURES]
         require(0 <= slack <= 3 and 0 <= minutes <= 16 and 1 <= load <= d["van"] + 1
@@ -85,7 +75,7 @@ def prepare(data):
 
 def fit(train, tune):
     models, norm = calibration.fit(TASK, train, tune)
-    identity = digest(canonical([SCHEMA, FEATURES, train, tune]))
+    identity = fingerprint([SCHEMA, FEATURES, train, tune])
     source = predictor_header(TASK, norm, models[TASK.deploy], schema=SCHEMA,
                               training_sha256=identity, namespace="relay_fit")
     return source, identity, models, norm

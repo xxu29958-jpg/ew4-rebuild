@@ -1,4 +1,5 @@
 #include "rules/calibrated_combat_model.hpp"
+#include "combat_harvest.hpp"
 #include "rules/theater_joint_tree.hpp"
 #include "rules/theater_forward_internal.hpp"
 
@@ -12,6 +13,37 @@ using namespace ew4::rules;
 
 void expect(bool cond, const char* msg) {
     if (!cond) throw std::runtime_error(msg);
+}
+
+void test_counterfactual_binding() {
+    using ew4::harvest::intervention;
+    SubFrontFeatureSample sample{};
+    sample.sector = 3;
+    sample.target_tile = 42;
+    sample.key_city_tile = 44;
+    sample.depth_fallback_tile = 56;
+    sample.primary_subfront = 1;
+    sample.subfront_index = 0;
+    sample.mission = FrontMission::advance;
+    expect(!intervention(sample, sample.mission, 7), "Coincidental mission on the secondary axis");
+    sample.subfront_index = 1;
+    auto assigned = intervention(sample, sample.mission, 7);
+    expect(assigned && assigned->target == 42 && assigned->sector == 3 && assigned->priority == 90 &&
+               assigned->committed_round == 7 && assigned->reviewed_round == 7, "Wrong primary commitment");
+    bool refused = false;
+    try {
+        (void)intervention(sample, FrontMission::defend, 7);
+    } catch (const std::logic_error&) {
+        refused = true;
+    }
+    expect(refused, "Do not relabel a sample");
+    sample.subfront_index = sample.primary_subfront = 0;
+    sample.mission = FrontMission::defend;
+    expect(intervention(sample, sample.mission, 7).value().target == 44, "Defend target");
+    sample.mission = FrontMission::regroup;
+    expect(intervention(sample, sample.mission, 7).value().target == 56, "Regroup target");
+    sample.depth_fallback_tile = -1;
+    expect(intervention(sample, sample.mission, 7).value().target == 44, "Regroup fallback");
 }
 
 void test_low_hold_interval() {
@@ -253,6 +285,7 @@ int main() {
         test_mackay_probit_and_ridge_uncertainty();
         test_default_embedded_model_invariants();
         test_low_hold_interval();
+        test_counterfactual_binding();
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "calibrated_combat_model_test FAILED: " << e.what() << '\n';

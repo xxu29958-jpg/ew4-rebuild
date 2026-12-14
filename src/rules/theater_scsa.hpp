@@ -91,10 +91,11 @@ struct AbstractSubFront {
     TerrainGeometryProfile geometry{};
 };
 
-// Feature sample exported by the live SCSA pipeline for headless offline Bayesian calibration
-// (guarantees zero train-serving skew between harvest-combat-outcomes and live search).
+// Observation from the live SCSA pipeline. Only a sample on the chosen primary axis
+// receives a counterfactual mission. Keep the original indices even if one axis is absent.
 struct SubFrontFeatureSample {
     int sector = -1;
+    int primary_subfront = -1;
     int subfront_index = 0;
     int own_strength = 0;
     int enemy_strength = 0;

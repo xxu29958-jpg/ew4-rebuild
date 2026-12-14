@@ -4,6 +4,7 @@
 #include "content/scenario_map.hpp"
 #include "file_bytes.hpp"
 #include "duel_record.hpp"
+#include "combat_harvest.hpp"
 #include "guarded_entry.hpp"
 #include "joint_execution_record.hpp"
 #include "rules/ai_allegiance.hpp"
@@ -1630,7 +1631,12 @@ int main(int argc, char **argv) {
                     "harvest-combat-outcomes ASSETS SCENARIO SEAT SEED ROUNDS HORIZON OUTPUT-TSV [--explore-rate=0.15]");
             const std::string scenario = argv[3];
             const int seat = std::stoi(argv[4]);
-            const auto seed = static_cast<std::uint32_t>(std::stoull(argv[5]));
+            const std::string seed_text = argv[5];
+            std::size_t parsed = 0;
+            const auto seed_value = std::stoull(seed_text, &parsed);
+            require(parsed == seed_text.size() && seed_text.find_first_not_of("0123456789") == std::string::npos &&
+                        seed_value <= std::numeric_limits<std::uint32_t>::max(), "Invalid harvest seed");
+            const auto seed = static_cast<std::uint32_t>(seed_value);
             const int max_rounds = std::stoi(argv[6]);
             const int horizon = std::stoi(argv[7]);
             const fs::path out_path(argv[8]);
@@ -1701,7 +1707,10 @@ int main(int argc, char **argv) {
             };
 
             if (out_path.has_parent_path()) fs::create_directories(out_path.parent_path());
-            std::ofstream out(out_path);
+            auto pending_path = out_path;
+            pending_path += ".partial";
+            require(!fs::exists(pending_path), "Previous partial harvest still present");
+            std::ofstream out(pending_path);
             require(bool(out), "Cannot open harvest-combat-outcomes output");
             out << "scenario\tseed\tround\thorizon\tcountry\tregion_group\tsector\tsubfront_idx\tis_counterfactual"
                 << "\taction_type\town_str_t0\tenemy_str_t0\ttarget_tile\tkey_city_tile";
@@ -1709,10 +1718,12 @@ int main(int argc, char **argv) {
                 out << "\tf" << (f < 10 ? "0" : "") << f;
             }
             out << "\tfriendly_attrition_frac\tenemy_attrition_frac\tsiege_capture_binary\tfront_hold_binary"
-                << "\twithdrawal_survival_frac\tnet_city_delta\tlanch_p_cap\tlanch_p_hold\tlanch_own_loss\tlanch_foe_loss\n";
+                << "\twithdrawal_survival_frac\tnet_city_delta\tlanch_p_cap\tlanch_p_hold\tlanch_own_loss\tlanch_foe_loss"
+                << "\tprimary_subfront\tobserved_until\tterminal\n";
 
             int total_rows_written = 0;
-            auto resolve_and_write = [&](const CombatSnapshot& end_pos, const std::vector<PendingEpisode>& batch) {
+            auto resolve_and_write = [&](const CombatSnapshot& end_pos, const std::vector<PendingEpisode>& batch,
+                                         int observed_until, bool terminal) {
                 if (batch.empty()) return;
                 std::unordered_map<std::uint64_t, int> live_hp;
                 live_hp.reserve(1024);
@@ -1724,6 +1735,9 @@ int main(int argc, char **argv) {
                 }
                 out << std::fixed << std::setprecision(6);
                 for (const auto& ep : batch) {
+                    require(observed_until >= ep.round && observed_until <= ep.resolve_round &&
+                                (terminal || observed_until == ep.resolve_round),
+                            "Incomplete or late harvest episode");
                     const auto& sm = ep.sample;
                     std::int64_t init_own = 0;
                     std::int64_t end_own = 0;
@@ -1791,7 +1805,8 @@ int main(int argc, char **argv) {
                     }
                     out << '\t' << own_attr << '\t' << foe_attr << '\t' << siege_cap << '\t' << front_hold << '\t'
                         << wdr_surv << '\t' << net_city_delta << '\t' << sm.lanch_p_cap << '\t' << sm.lanch_p_hold << '\t'
-                        << sm.lanch_own_loss << '\t' << sm.lanch_foe_loss << '\n';
+                        << sm.lanch_own_loss << '\t' << sm.lanch_foe_loss << '\t' << sm.primary_subfront << '\t'
+                        << observed_until << '\t' << static_cast<int>(terminal) << '\n';
                     ++total_rows_written;
                 }
             };
@@ -1824,7 +1839,7 @@ int main(int argc, char **argv) {
                         else keep.push_back(std::move(ep));
                     }
                     pending = std::move(keep);
-                    if (!due.empty()) resolve_and_write(game.position, due);
+                    if (!due.empty()) resolve_and_write(game.position, due, game.battle.round, false);
                 }
 
                 // Shared counterfactual mission fork (at start of selected rounds) to de-confound advance/defend/withdraw!
@@ -1852,23 +1867,12 @@ int main(int argc, char **argv) {
                             if (samples.empty()) continue;
                             auto& cf_nat = cf_game.position.countries.at(cid);
                             for (const auto& sm : samples) {
-                                if (sm.subfront_index != 0) continue;
-                                TheaterDirective d{};
-                                d.sector = sm.sector;
-                                d.mission = cf_miss;
-                                if (cf_miss == FrontMission::regroup) {
-                                    d.target = sm.depth_fallback_tile >= 0 ? sm.depth_fallback_tile : sm.key_city_tile;
-                                } else if (cf_miss == FrontMission::defend) {
-                                    d.target = sm.key_city_tile >= 0 ? sm.key_city_tile : sm.target_tile;
-                                } else {
-                                    d.target = sm.target_tile >= 0 ? sm.target_tile : sm.key_city_tile;
-                                }
-                                d.priority = 90;
-                                d.committed_round = cf_start;
-                                d.reviewed_round = cf_start;
+                                const auto assigned = harvest::intervention(sm, cf_miss, cf_start);
+                                if (!assigned) continue;
+                                const auto& d = *assigned;
                                 cf_nat.theater_directives[sm.sector] = d;
                                 sticky_dirs[cid][sm.sector] = d;
-                                cf_nat.front.mission = cf_miss;
+                                cf_nat.front.mission = d.mission;
                                 cf_nat.front.target = d.target;
                                 cf_nat.front.sector = d.target >= 0 ? sm.sector : -1;
                                 cf_nat.front.reviewed_round = cf_start;
@@ -1879,7 +1883,7 @@ int main(int argc, char **argv) {
                                 ep.country = cid;
                                 ep.region_group = region_group_for_sector(cf_game.position, cf_game.battle, sm.sector);
                                 ep.is_counterfactual = 1;
-                                ep.action_type = (cf_miss == FrontMission::regroup) ? "withdraw" : mission_name(cf_miss);
+                                ep.action_type = (d.mission == FrontMission::regroup) ? "withdraw" : mission_name(d.mission);
                                 ep.initial_sector_cities = count_sector_cities(cf_game.position, cid, sm.sector);
                                 ep.sample = sm;
                                 cf_eps.push_back(std::move(ep));
@@ -1917,7 +1921,8 @@ int main(int argc, char **argv) {
                                     if (act.kind == "end") cf_ignored.clear();
                                 }
                             }
-                            resolve_and_write(cf_game.position, cf_eps);
+                            resolve_and_write(cf_game.position, cf_eps, cf_game.battle.round,
+                                              cf_game.battle.player_won.has_value());
                         }
                     }
                 }
@@ -1950,7 +1955,12 @@ int main(int argc, char **argv) {
                     if (act.kind == "end") adv_ignored.clear();
                 }
             }
-            if (!pending.empty()) resolve_and_write(game.position, pending);
+            if (!pending.empty()) {
+                resolve_and_write(game.position, pending, game.battle.round, game.battle.player_won.has_value());
+            }
+            out.close();
+            require(bool(out), "Incomplete harvest output");
+            fs::rename(pending_path, out_path);
             std::cout << "harvest-combat-outcomes seed=" << seed << " rounds=" << max_rounds << " horizon=" << horizon
                       << " rows=" << total_rows_written << " out=" << out_path.string() << '\n';
             return 0;
