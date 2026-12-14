@@ -1,5 +1,9 @@
 # 当前状态
 
+## 2026-12-14 · 信念、风险与回放核对
+
+35928fe 接入战略、战术与联合决策。439 份原始输入 32,469 个节点及首令结算一致。[同输入证据](../evidence/ai-coordination-20261212/transfer75.md)与[独立核验](../evidence/ai-coordination-20261212/verify-transfer75.py)分开记录 b3e6922 修复的 [#105](https://github.com/xxu29958-jpg/ew4-rebuild/issues/105)。原切片未出现概率超额，两组规则夹具已纠正。继续接入空间传播、分配与替代游戏，不变更当前试玩版。
+
 ## 2026-12-14 · 研究算法与可复现性
 
 a222b0f 提取优化、排名、配对统计与多样性搜索。b8c99e4 和 62da695 分别修正 [#103](https://github.com/xxu29958-jpg/ew4-rebuild/issues/103) 续跑及并行差异、[#104](https://github.com/xxu29958-jpg/ew4-rebuild/issues/104) 错配旧结果。[对照与限制](../evidence/ai-coordination-20261212/research74.md)覆盖独立分配、真实 V29 副本与连续路径等价。

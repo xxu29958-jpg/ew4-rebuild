@@ -2,6 +2,8 @@ if(BUILD_TESTING)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_test(NAME source-module-dependencies
              COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_LIST_DIR}/CheckSourceDependencies.cmake")
+    add_test(NAME portable-record-comparison COMMAND "${Python3_EXECUTABLE}" -B -I -S
+             "${CMAKE_CURRENT_SOURCE_DIR}/evidence/ai-coordination-20261212/verify-transfer75.py")
     add_test(NAME candidate-opportunity-archive COMMAND "${Python3_EXECUTABLE}" -B
              "${CMAKE_CURRENT_SOURCE_DIR}/evidence/ai-coordination-20261212/verify-competition70.py")
     # Intentionally independent of the game, its include root and all rule libraries.
