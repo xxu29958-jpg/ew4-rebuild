@@ -7,11 +7,11 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from adapter import Request, decode, inspect, require  # noqa: E402
+from adapter import NETWORKS, Request, decode, inspect, require  # noqa: E402
 from strategy_lab import panels, replay  # noqa: E402
 
 
-def read_match(folder):
+def read_match(folder, networks=NETWORKS):
     path = folder / "results.tsv"
     [metadata] = replay.read_tsv(path)
     # These are recorded identities, not an external authentication of the build.
@@ -22,7 +22,7 @@ def read_match(folder):
                       *(tuple(map(int, metadata[k].split(","))) for k in ("left", "right")))
     [row] = decode(path.read_bytes(), [request], metadata)
     suffixes = {}
-    inspect(folder, row, suffixes=suffixes)
+    inspect(folder, row, suffixes=suffixes, networks=networks)
     return row, suffixes
 
 
@@ -39,11 +39,11 @@ def thresholds(control):
         left -= sum(costs)
 
 
-def audit(folders):
+def audit(folders, networks=NETWORKS):
     results, seen = [], set()
     totals = Counter()
     for folder in folders:
-        row, suffixes = read_match(folder)
+        row, suffixes = read_match(folder, networks)
         metadata = {k: row[k] for k in ("source", "model", "network", "seed", "first", "left", "right", "map_key")}
         identity = tuple(metadata.values())
         require(identity not in seen, "duplicate input and build")
@@ -78,8 +78,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", nargs="+", type=Path, help="match directory or parent of match directories")
     parser.add_argument("--json", action="store_true", help="include every observed suffix and hypothetical debit")
+    parser.add_argument("--networks", type=Path, default=NETWORKS)
     args = parser.parse_args()
-    data = audit(match_paths(args.folders))
+    data = audit(match_paths(args.folders), args.networks)
     if args.json:
         print(json.dumps(data, allow_nan=False, separators=(",", ":")))
     else:

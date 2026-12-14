@@ -14,8 +14,8 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from strategy_lab import artifacts, competition, replay  # noqa: E402
 from ledger import LIMIT, PANEL_COLUMNS, require, schedule, totals  # noqa: E402
+from transit import NETWORKS, RECEIPTS, ROUTES, geography, reconcile  # noqa: E402
 
-NETWORKS = HERE / "networks.txt"
 DEFAULT = (25, 14, 9, 65, 1, 1)
 FIXED = (*DEFAULT[:4], 0, 1)
 
@@ -36,19 +36,6 @@ class Request:
         return f"{self.network} {self.seed} {self.first} {profile(self.left)} {profile(self.right)}"
 
 
-def geography(network, networks=NETWORKS):
-    for block in networks.read_text(encoding="utf8").strip().split("\n\n"):
-        first, top, bottom, *rows = block.splitlines()
-        _, name, lhs, rhs, count = first.split()
-        if name == network:
-            numbers = list(map(int, (top + " " + bottom).split()))
-            points = list(zip(numbers[::2], numbers[1::2]))
-            links = [list(map(int, row.split())) for row in rows]
-            require(len(points) == 10 and len(links) == int(count), "geography")
-            return dict(points=points, links=links, depots=[int(lhs), int(rhs)])
-    raise ValueError("unknown network")
-
-
 def normalized_sha(path):
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
@@ -57,7 +44,7 @@ def source_sha():
     files = [*HERE.glob("*.cpp"), *HERE.glob("*.hpp"),
              *(ROOT / "src/algorithms").glob("*.hpp"), *(ROOT / "src/search").glob("*.hpp")]
     rows = sorted((p.relative_to(ROOT).as_posix(), p) for p in files
-                  if not p.name.endswith(("_test.cpp", "dispatch_model.hpp", "sample.cpp", "predict.cpp")))
+                  if not p.name.endswith(("_test.cpp", "dispatch_model.hpp", "sample.cpp", "predict.cpp", "timetable.cpp")))
     key = "relay-build-v1" + "".join(f"|{name}={normalized_sha(path)}" for name, path in rows)
     return hashlib.sha256(key.encode()).hexdigest()
 
@@ -121,10 +108,12 @@ def opportunity(a, roots, summary, preceding):
                                 int(a["finalists"]), int(a["draws"]), entries)
 
 
-def inspect(folder, summary, *, suffixes=None):
-    """Independently reconcile the observer's evidence without reimplementing the rules."""
+def inspect(folder, summary, *, suffixes=None, networks=NETWORKS):
+    """Reconcile recorded decisions, public commitments and accounts without resimulation."""
     logs = {stem: replay.read_tsv(folder / (stem + ".tsv"))
-            for stem in ("actions", "roots", "charges", "jobs", "receipts", "routes")}
+            for stem in ("actions", "roots", "charges", "jobs")}
+    logs["receipts"] = replay.read_tsv(folder / "receipts.tsv", schema=RECEIPTS, allow_empty=True)
+    logs["routes"] = replay.read_tsv(folder / "routes.tsv", schema=ROUTES, allow_empty=True)
     logs["panels"] = replay.read_tsv(folder / "panels.tsv", schema=PANEL_COLUMNS, allow_empty=True)
     actions = logs["actions"]
     require(summary["start"] == 0 and len(actions) == 16, "incomplete audit")
@@ -135,7 +124,7 @@ def inspect(folder, summary, *, suffixes=None):
         require(turns == sorted(turns) and all(0 <= i < len(actions) and r["turn"] == str(i)
                                               for i, r in zip(turns, stream)), "unexpected audit turn")
     fresh = {}
-    receipts, paid = {}, set()
+    require(summary["first"] in (0, 1), "missing initiative")
     before = str(summary["initial"])
     budgets = []
     cash = [43, 43]
@@ -171,31 +160,16 @@ def inspect(folder, summary, *, suffixes=None):
         require(cash == [int(a["cash0_before"]), int(a["cash1_before"])], "starting cash")
         cash[side] -= int(a["bill"])
         require(cash[side] >= 0, "unfunded reservation")
-        terms = {int(x["id"]): x for x in subset("jobs")}
-        for van, job in enumerate(map(int, a["loads"].split(","))):
-            if job < 0:
-                continue
-            key = side, van, job
-            require(job in terms and key not in receipts, "invalid commitment")
-            receipts[key] = terms[job]
         require(len(subset("receipts")) == int(a["received"]), "arrival count")
         for event in subset("receipts"):
-            s, van, job = (int(event[k]) for k in ("side", "van", "job"))
-            original = receipts.pop((s, van, job))
-            require((original["fare"], original["destination"], original["due"]) ==
-                    (event["fare"], event["to"], event["due"]), "unmatched invoice")
-            require(int(event["start"]) <= int(event["day"]) <= summary["day"], "settlement date")
-            if int(event["revenue"]):
-                require(event["revenue"] == event["fare"] and job not in paid and event["outcome"] == "0",
-                        "duplicate or inconsistent payment")
-                paid.add(job)
+            s = int(event["side"])
+            require(s in (0, 1), "invalid receipt side")
             cash[s] += int(event["revenue"])
         if i % 2 and i < 15:
             cash = [v + 6 for v in cash]
         require(cash == [int(a["cash0_after"]), int(a["cash1_after"])], "cash transition")
-    require(not receipts and before == str(summary["final"]), "pending dispatches or end mismatch")
-    require(len(paid) == summary["left_served"] + summary["right_served"], "unverified delivery")
-    require(sum(int(a["bill"]) for a in actions) == sum(int(t["cost"]) for t in logs["receipts"]), "trip charges")
+    require(before == str(summary["final"]), "end mismatch")
+    reconcile(logs, summary, networks)
     if suffixes is not None:
         require(not suffixes, "use an empty suffix map per match")
         suffixes.update(fresh)

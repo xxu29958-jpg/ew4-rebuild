@@ -78,6 +78,16 @@ python -B -I -S examples/dispatch/witness.py my-match --exe build/relay.exe --be
 
 [整数核验](traffic.py)用发车和到达记录重建两边的视野，再按路网度数的公倍数精确计算两天的联合质量。核对每张概率表、舍入和订单中的拥堵概率。输出的 `traffic_seen` 和 `traffic_unseen` 分别记录直接命中和没有看到拥堵。能追溯前一站计入 `origin_inferred`，其中仍有多个来源的计入 `multiple_origins`。两者均不等于查到了真实位置。
 
+### 查看每笔履约与换班条件
+
+```text
+python -B -I -S examples/dispatch/timetable.py --exe build/relay_timetable.exe my-match
+```
+
+[核账程序](transit.py)先逐单检查车况、路线端点、公开订单、成本、发车与结算时点、同单竞争和各公司收支。演示页、费用核验、回放核验与时刻表共用这些检查。另用 [C++ 时刻表](timetable.cpp)按原生路程、班数及报价逐项核对，收据中的延误须在支持范围内。逐步核对真实随机状态及完整路线采样还需上面的 `--all-decisions`。
+
+[时刻表核验](timetable.py)报告双方的实际交付、超时和被对手抢先的订单。另列出条件变化的影响。若只允许在车站换班，`would_lose_route` 统计会失去路线的订单，`would_add_time` 统计仍有路线却至少多花一班的订单，其中 `would_miss` 统计最早也会超期的部分。费用、延误和后续改派不作假设。若有自定义路网，时刻表和 panel_audit.py 均可用 `--networks 文件`。省略对局目录则只校验路网。
+
 ### 从前三天的派单预测后五天的相对结果
 
 ```text

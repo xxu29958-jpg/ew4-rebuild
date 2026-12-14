@@ -9,6 +9,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from adapter import (DEFAULT, NETWORKS, PANEL_COLUMNS, Request, decode, identity,  # noqa: E402
                      inspect, require, run, source_sha)
+from ledger import fields  # noqa: E402
 from witness import regional_totals, verify  # noqa: E402
 from panel_audit import audit, read_match  # noqa: E402
 from strategy_lab import competition, replay  # noqa: E402
@@ -70,6 +71,39 @@ def check_schedule(folder):
         put("actions", "draws", "63", turn=str(first))
         put("actions", "winner", "-1", turn=str(first))
         put("actions", "mode", "ismcts_ucb", turn=str(first))
+        events = logs["receipts"]
+        first_event = events[0]
+        failure = next(r for r in events if r["outcome"] != "0")
+
+        def change_event(index, key, value):
+            altered = events.copy()
+            require(str(value) != events[index][key], "unchanged receipt")
+            altered[index] = dict(events[index], **{key: str(value)})
+            tests.append(("receipts", altered))
+
+        change_event(0, "day", first_event["start"])
+        change_event(0, "start", first_event["day"])
+        change_event(0, "from", (int(first_event["from"]) + 1) % 10)
+        change_event(events.index(failure), "outcome", 0)
+        change_event(events.index(failure), "outcome", 3 - int(failure["outcome"]))
+        change_event(0, "turn", int(first_event["turn"]) - 1)
+        change_event(0, "revenue", int(first_event["revenue"]) + 1)
+        pairs = [(i, j) for i, r in enumerate(events) for j, s in enumerate(events[:i])]
+        cross = next((i, j) for i, j in pairs if events[i]["side"] != events[j]["side"])
+        same = next((i, j) for i, j in pairs if fields(events[i], "side start") == fields(events[j], "side start"))
+        for i, j in (cross, same):
+            # The grand total still agrees. The second case even preserves
+            # the invoice for the individual commitment.
+            altered = events.copy()
+            for at, delta in ((i, 1), (j, -1)):
+                altered[at] = dict(events[at], cost=str(int(events[at]["cost"]) + delta))
+            tests.append(("receipts", altered))
+        put("routes", "index", "98")
+        put("routes", "x", "-1")
+        put("jobs", "load", "0")
+        refused(lambda: inspect(target, dict(row, map_key=row["map_key"] + 1)))
+        refused(lambda: inspect(target, dict(row, left_served=row["left_served"] + 1)))
+        refused(lambda: inspect(target, dict(row, day=row["day"] + 1)))
         panels = logs["panels"]
         tests.extend(("panels", bad) for bad in (panels[::-1], panels[1:], panels + panels[-1:], []))
         for name, altered in tests:
@@ -89,7 +123,7 @@ def check_schedule(folder):
         refused(lambda: replay.read_tsv(empty, allow_empty=True))
         refused(lambda: replay.read_tsv(empty, allow_empty=True, schema=PANEL_COLUMNS[::-1]))
         require(not replay.read_tsv(empty, allow_empty=True, schema=PANEL_COLUMNS), "unexpected records")
-        print(len(tests), "schedule mutations rejected")
+        print(len(tests), "schedule and receipt table mutations rejected")
 
 
 def check_traffic_evidence():

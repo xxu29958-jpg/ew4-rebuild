@@ -5,6 +5,7 @@ from math import isfinite, lcm
 
 from adapter import geography, require
 from strategy_lab import replay
+from transit import RECEIPTS
 
 STOPS = 10
 
@@ -75,7 +76,7 @@ def traffic_totals(section, actions, folder, networks, network):
     vans = [[i] * 3 for i in geo["depots"]]
     pickups = {}
     arrivals = defaultdict(list)
-    for record in replay.read_tsv(folder / "receipts.tsv"):
+    for record in replay.read_tsv(folder / "receipts.tsv", schema=RECEIPTS, allow_empty=True):
         arrivals[int(record["turn"])].append(record)
     jobs = defaultdict(list)
     for job in replay.read_tsv(folder / "jobs.tsv"):

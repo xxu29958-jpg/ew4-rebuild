@@ -55,7 +55,7 @@ def main():
             folder = args.logs / (req.network + str(k % 6) + "-" + str(i))
             raw = (folder / "results.tsv").read_bytes()
             [row] = decode(raw, [req], record["builds"][i])
-            logs, _ = inspect(folder, row)
+            logs, _ = inspect(folder, row, networks=HERE / "maps.txt")
             require(str(row["final"]) == case["final_" + key], "end state")
             require(row["nodes"] == int(case[("prior_nodes", "refit_nodes")[i]]), "total cost")
             pair.append((row, logs["actions"]))

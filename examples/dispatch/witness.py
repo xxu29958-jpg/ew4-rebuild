@@ -83,7 +83,7 @@ def verify(folders, programs, networks, archived=None, *, regions=False, beliefs
     source = source_sha()
     seen, total = set(), Counter()
     for path in folders:
-        row, _ = read_match(path)
+        row, _ = read_match(path, networks)
         key = tuple(row[k] for k in ("source", "model", "map_key", "seed", "first", "left", "right"))
         require(key not in seen, "duplicate match")
         seen.add(key)

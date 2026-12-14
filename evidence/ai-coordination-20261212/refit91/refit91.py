@@ -35,7 +35,7 @@ def main():
                                      input=(r.line() + "\n").encode("ascii")).stdout.replace(b"\r\n", b"\n")
                 (path / "results.tsv").write_bytes(raw)
                 [row] = decode(raw, [r], builds[i])
-                logs, _ = inspect(path, row)
+                logs, _ = inspect(path, row, networks=arg.maps)
                 previous.append((row, logs))
             (a, x), (b, y) = previous
             for name in ("initial", "map_key", "traffic", "demand", "first", "seed", "left", "right"):

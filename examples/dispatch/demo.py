@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
 import json
-import math
 from pathlib import Path
 import sys
 
@@ -21,44 +19,7 @@ OUTPUTS = [s + ".tsv" for s in FIELDS] + ["results.tsv", "turn5.relay", "final.r
 
 def details(folder, row):
     logs, _ = inspect(folder, row)
-    geom = geography(row["network"])
-    points = defaultdict(list)
-    for r in logs["routes"]:
-        key = tuple(int(r[k]) for k in ("turn", "side", "van", "job"))
-        xy = tuple(float(r[k]) for k in ("x", "y"))
-        require(int(r["index"]) == len(points[key]) and all(math.isfinite(v) for v in xy), "route samples")
-        points[key].append(xy)
-    trips = {(int(r["side"]), int(r["job"])): r for r in logs["receipts"]}
-    require(len(trips) == len(logs["receipts"]) == row["receipts"], "duplicate receipt")
-    for i, action in enumerate(logs["actions"]):
-        candidates = [r for r in logs["roots"] if int(r["turn"]) == i]
-        require([int(r["offer"]) for r in candidates] == list(range(len(candidates))), "candidate order")
-        winner = int(action["winner"])
-        require(0 <= winner < len(candidates) and candidates[winner]["won"] == "1", "winner")
-        used = 0
-        for van, job in enumerate(map(int, action["loads"].split(","))):
-            if job < 0:
-                continue
-            side = int(action["side"])
-            r = trips.pop((side, job))
-            require(int(r["van"]) == van and r["start"] == action["day"] and int(r["turn"]) >= i, "trip")
-            travel = points.pop((i, side, van, job))
-            require(travel[0] == geom["points"][int(r["from"])] and
-                    travel[-1] == geom["points"][int(r["to"])], "wrong route")
-            require((int(r["day"]) > int(r["due"])) == (r["outcome"] == "1"), "arrival class")
-            require(r["outcome"] in ("0", "1", "2") and (r["outcome"] == "0") == (int(r["revenue"]) > 0),
-                    "wrong outcome")
-            require(int(r["cost"]) >= 0, "negative cost")
-            used += int(r["cost"])
-        require(used == int(action["bill"]), "invoice differs")
-    require(not trips and not points, "unmatched delivery")
-    for k, team in enumerate(("left", "right")):
-        entries = [r for r in logs["receipts"] if int(r["side"]) == k]
-        require(sum(int(r["cost"]) for r in entries) == row[team + "_cost"], "team cost")
-        require(sum(int(r["revenue"]) for r in entries) == row[team + "_revenue"], "team income")
-        for value, key in enumerate(("served", "late", "beaten")):
-            require(sum(int(r["outcome"]) == value for r in entries) == row[team + "_" + key], "team result")
-    return geom, logs
+    return geography(row["network"]), logs
 
 
 def render(folder, request, build, profiles):
