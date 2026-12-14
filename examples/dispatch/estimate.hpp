@@ -1,7 +1,7 @@
 #pragma once
 
 #include "features.hpp"
-#include "relay_fit.hpp"
+#include <relay_fit.hpp>
 
 #include <algorithm>
 #include <cmath>

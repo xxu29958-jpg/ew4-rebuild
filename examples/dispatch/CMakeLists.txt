@@ -35,6 +35,27 @@ if(NOT RELAY_COLLECT_ONLY)
     target_link_libraries(relay_model INTERFACE relay_rules)
     add_library(relay_strategy STATIC planner.cpp catalog.cpp generate.cpp)
     target_link_libraries(relay_strategy PUBLIC relay_model)
+    add_executable(relay play.cpp)
+    target_link_libraries(relay PRIVATE relay_strategy)
+
+    # Bind exact rule, solver and planner inputs, independent of local paths.
+    file(GLOB sources CONFIGURE_DEPENDS RELATIVE "${PORTABLE_ROOT}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/*.hpp"
+        "${PORTABLE_ROOT}/src/algorithms/*.hpp" "${PORTABLE_ROOT}/src/search/*.hpp")
+    list(SORT sources)
+    set(identity "relay-build-v1")
+    foreach(item IN LISTS sources)
+        if(item MATCHES "(_test.cpp|dispatch_model.hpp|sample.cpp|predict.cpp)$")
+            continue()
+        endif()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PORTABLE_ROOT}/${item}")
+        file(READ "${PORTABLE_ROOT}/${item}" source_text)
+        string(REPLACE "\r\n" "\n" source_text "${source_text}")
+        string(SHA256 digest "${source_text}")
+        string(APPEND identity "|${item}=${digest}")
+    endforeach()
+    string(SHA256 source_sha "${identity}")
+    target_compile_definitions(relay PRIVATE RELAY_SOURCE_SHA256="${source_sha}")
     add_executable(relay_strategy_test strategy_test.cpp)
     target_link_libraries(relay_strategy_test PRIVATE relay_strategy)
     add_test(NAME relay_strategy COMMAND relay_strategy_test "${CMAKE_CURRENT_SOURCE_DIR}/networks.txt")
@@ -42,6 +63,8 @@ if(NOT RELAY_COLLECT_ONLY)
     target_link_libraries(relay_predict PRIVATE relay_model)
     find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME relay_replay COMMAND "${Python3_EXECUTABLE}" -B -I -S
+            "${CMAKE_CURRENT_SOURCE_DIR}/replay_check.py" "$<TARGET_FILE:relay>" "${RELAY_MODEL}")
         add_test(NAME relay_fit COMMAND "${Python3_EXECUTABLE}" -B -I -S
             "${CMAKE_CURRENT_SOURCE_DIR}/fit_check.py" "$<TARGET_FILE:relay_sample>"
             "$<TARGET_FILE:relay_predict>" "${RELAY_MODEL}")
