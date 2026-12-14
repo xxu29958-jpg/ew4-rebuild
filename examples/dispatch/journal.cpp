@@ -56,7 +56,9 @@ std::string save(const Network& g, const Match& match, Key configuration) {
 }
 
 Match restore(const Network& g, std::string_view data, Key configuration,
-              std::vector<View>* observations, std::vector<Survey>* surveys) {
+              std::vector<View>* observations, std::vector<Survey>* surveys,
+              std::vector<std::size_t>* receipt_ends) {
+    std::vector<std::size_t> ends;
     std::vector<Survey> readings;
     std::vector<View> history;
     require(!data.empty() && data.size() < 8192);
@@ -79,12 +81,14 @@ Match restore(const Network& g, std::string_view data, Key configuration,
             readings.push_back(survey(g, w.market, w.jam, w.market.actor()));
         }
         require(apply(g, m, c) == Status::accepted && recorded == m.log.back());
+        if (receipt_ends) ends.push_back(m.delivered.size());
     }
     // Exact canonical text rejects extra records, stale checksums, ignored
     // suffixes, alternate signs and truncation, even with a valid prefix.
     require(save(g, m, configuration) == data);
     if (observations) observations->swap(history);
     if (surveys) surveys->swap(readings);
+    if (receipt_ends) receipt_ends->swap(ends);
     return m;
 }
 

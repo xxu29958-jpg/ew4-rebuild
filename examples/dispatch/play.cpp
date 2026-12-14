@@ -11,6 +11,7 @@
 #include <memory>
 #include <set>
 #include <sstream>
+#include <span>
 #include <stdexcept>
 
 namespace dispatch {
@@ -84,10 +85,9 @@ struct Tables {
         row(trips, "turn", "side", "van", "day", "from", "to", "job", "start", "due", "fare", "cost", "outcome", "revenue");
         row(shapes, "turn", "side", "van", "job", "index", "x", "y");
     }
-    void append(const Network& g, const View& v, const Decision& d, const Match& m, std::size_t count) {
-        const auto& step = m.log.back();
+    void append(const Network& g, const View& v, const Decision& d, const Step& step, const Market& b,
+                std::span<const Receipt> delivered) {
         const auto& a = v.market;
-        const auto& b = m.world.market;
         const auto& w = d.winner();
         row(actions, d.turn, a.day, d.side, step.before, v.key, d.adjudication_mode, triplet(w.loads), w.id, w.bill,
             d.screen_nodes_spent, d.contender_nodes_spent, d.final_nodes_spent, d.nodes_evaluated,
@@ -95,7 +95,7 @@ struct Tables {
             d.cost.group_offers, w.extra, d.max_search_depth, d.adjudication_finalists,
             d.adjudication_panel_draws, w.opponent_reply_coverage,
             a.firms[0].cash, a.firms[1].cash, b.firms[0].cash, b.firms[1].cash,
-            m.delivered.size() - count, step.after, step.traffic, step.demand, step.arrivals);
+            delivered.size(), step.after, step.traffic, step.demand, step.arrivals);
         for (auto& j : a.jobs)
             row(jobs, d.turn, j.id, j.to, j.load, j.due, j.fare, v.belief.weight[j.to]);
         for (int k = 0; k < fleet; ++k) if (w.loads[k] >= 0) {
@@ -115,8 +115,7 @@ struct Tables {
             row(charges, d.turn, pos++, int(t.phase), t.candidate, t.draw, t.before, t.after, t.limit,
                 t.reused_depth, t.value, t.complete);
         for (auto p : d.panels) row(groups, d.turn, int(p.phase), p.draw, p.size, p.complete);
-        for (std::size_t i = count; i < m.delivered.size(); ++i) {
-            const auto& event = m.delivered[i];
+        for (const auto& event : delivered) {
             const auto& t = event.trip;
             const auto& j = t.job;
             row(trips, d.turn, event.side, event.van, event.day, t.at, j.to, j.id, t.start, j.due, j.fare,
@@ -152,13 +151,13 @@ void header() {
 }
 
 Match load_journal(const Network& g, const fs::path& path, Key cfg, std::vector<View>* views = nullptr,
-                   std::vector<Survey>* surveys = nullptr) {
+                   std::vector<Survey>* surveys = nullptr, std::vector<std::size_t>* receipt_ends = nullptr) {
     if (fs::file_size(path) >= 8192) throw std::runtime_error("oversized journal");
     std::ifstream file(path, std::ios::binary);
     std::ostringstream in;
     in << file.rdbuf();
     if (file.bad()) throw std::runtime_error("journal read error");
-    return restore(g, in.str(), cfg, views, surveys);
+    return restore(g, in.str(), cfg, views, surveys, receipt_ends);
 }
 
 template<class T>
@@ -183,9 +182,9 @@ void write_beliefs(const Network& g, const std::vector<View>& history, const std
     std::cout << '\n';
 }
 
-// Read-only. Replay historical commands through the rules and ask the current
-// solver for one decision at the checkpoint. No file output, resume or roll-out.
-void witness(const Request& r, const fs::path& folder, const std::string& source, bool regions, bool beliefs) {
+// Replay the original commands. The solver receives a pre-action view only.
+void witness(const Request& r, const fs::path& folder, const std::string& source,
+             bool regions, bool beliefs, bool decisions) {
     if (source.size() != 64 || source.find_first_not_of("0123456789abcdef") != std::string::npos)
         throw std::invalid_argument("invalid archived source identity");
     const auto& g = *r.g;
@@ -193,21 +192,42 @@ void witness(const Request& r, const fs::path& folder, const std::string& source
     auto m = load_journal(g, folder / "turn5.relay", cfg);
     std::vector<View> history;
     std::vector<Survey> surveys;
+    std::vector<std::size_t> receipt_ends;
     const auto full = load_journal(g, folder / "final.relay", cfg,
-                                   regions || beliefs ? &history : nullptr, beliefs ? &surveys : nullptr);
+                                   regions || beliefs || decisions ? &history : nullptr,
+                                   beliefs ? &surveys : nullptr, decisions ? &receipt_ends : nullptr);
     if (m.seed != r.seed || m.first != r.first || m.seed != full.seed || m.first != full.first ||
         m.log.size() != 5 || full.log.size() != 2 * days || !full.world.market.finished() ||
         !std::equal(m.log.begin(), m.log.end(), full.log.begin()))
         throw std::runtime_error("wrong journal prefix or incomplete final");
-    const auto& step = full.log.at(m.log.size());
-    const auto v = view(g, m.world);
-    const auto d = decide(g, v, r.policies[v.market.actor()]);
-    const auto before = m.delivered.size();
-    if (d.order() != step.command || apply(g, m, d.order()) != Status::accepted || m.log.back() != step)
-        throw std::runtime_error("different decision or settlement at checkpoint");
     Tables<std::ostringstream> tables;
     tables.columns();
-    tables.append(g, v, d, m, before);
+    if (decisions) {
+        std::size_t first = 0;
+        for (std::size_t i = 0; i < full.log.size(); ++i) {
+            const auto& v = history.at(i);
+            const auto d = decide(g, v, r.policies[v.market.actor()]);
+            const auto& step = full.log[i];
+            if (d.order() != step.command)
+                throw std::runtime_error("different decision at " + std::to_string(i));
+            const auto last = receipt_ends.at(i);
+            const auto& after = i + 1 == full.log.size() ? full.world.market : history.at(i + 1).market;
+            const auto paid = after.firms[d.side].paid - v.market.firms[d.side].paid;
+            if (last < first || last > full.delivered.size() || paid != d.winner().bill)
+                throw std::runtime_error("different settlement at " + std::to_string(i));
+            tables.append(g, v, d, step, after, std::span(full.delivered).subspan(first, last - first));
+            first = last;
+        }
+        if (first != full.delivered.size()) throw std::logic_error("missing receipts");
+    } else {
+        const auto& step = full.log.at(m.log.size());
+        const auto v = view(g, m.world);
+        const auto d = decide(g, v, r.policies[v.market.actor()]);
+        const auto before = m.delivered.size();
+        if (d.order() != step.command || apply(g, m, d.order()) != Status::accepted || m.log.back() != step)
+            throw std::runtime_error("different decision or settlement at checkpoint");
+        tables.append(g, v, d, step, m.world.market, std::span(m.delivered).subspan(before));
+    }
     row(std::cout, rules_id, RELAY_SOURCE_SHA256, model_sha256, source, g.identity, cfg, r.configuration(),
         fingerprint(g, full.world), full.log.size(), full.delivered.size(),
         full.world.traffic.state, full.world.demand.state, full.world.market.firms[0].cash,
@@ -259,7 +279,7 @@ void run(const Request& r, const fs::path& folder, const fs::path& resume) {
         extra += decision.cost.group_offers;
         selected += w.extra;
         if (audit_log) {
-            audit_log->append(g, visible, decision, m, count);
+            audit_log->append(g, visible, decision, m.log.back(), b, std::span(m.delivered).subspan(count));
             if (b.turn == 5) write(folder / "turn5.relay", save(g, m, cfg));
         }
     }
@@ -284,12 +304,16 @@ int main(int argc, char** argv) try {
     using namespace dispatch;
     if (argc < 3 || argc > 5) throw std::invalid_argument(
         "relay batch networks.txt | relay audit networks.txt new_folder [checkpoint] | "
-        "relay witness|regions|beliefs|regions+beliefs networks.txt archive source_hash");
+        "relay witness|decisions[+regions][+beliefs]|regions|beliefs|regions+beliefs networks.txt archive source_hash");
     const bool audit_mode = std::string_view(argv[1]) == "audit";
-    const std::string_view request_mode = argv[1];
+    std::string_view request_mode = argv[1];
+    constexpr std::string_view prefix = "decisions+";
+    const bool decisions = request_mode == "decisions" || request_mode.starts_with(prefix);
+    if (request_mode.starts_with(prefix)) request_mode.remove_prefix(prefix.size());
     const bool regions = request_mode == "regions" || request_mode == "regions+beliefs";
     const bool beliefs = request_mode == "beliefs" || request_mode == "regions+beliefs";
-    const bool read_only = regions || beliefs || request_mode == "witness";
+    const bool read_only = regions || beliefs || (!decisions && request_mode == "witness") ||
+                           std::string_view(argv[1]) == "decisions";
     if (read_only ? argc != 5 : audit_mode ? argc < 4 : (argc != 3 || std::string_view(argv[1]) != "batch"))
         throw std::invalid_argument("bad command");
     auto networks = read_networks(argv[2]);
@@ -297,7 +321,7 @@ int main(int argc, char** argv) try {
     if (read_only) {
         if (!std::getline(std::cin, line) || std::cin.peek() != std::char_traits<char>::eof())
             throw std::invalid_argument("expected exactly one archived request");
-        witness(read(networks, line), argv[3], argv[4], regions, beliefs);
+        witness(read(networks, line), argv[3], argv[4], regions, beliefs, decisions);
         return 0;
     }
     std::set<std::tuple<Key, Key, int, Key>> ids;

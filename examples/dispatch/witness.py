@@ -1,4 +1,4 @@
-"""Replay archived commands and compare one checkpoint decision without resuming play."""
+"""Replay archived commands and check selected or all decisions without resuming play."""
 import argparse
 from collections import Counter
 import json
@@ -44,12 +44,13 @@ def regional_totals(section, actions):
     return totals
 
 
-def witness(folder, row, exe, networks, source, archived, regions=False, beliefs=False):
+def witness(folder, row, exe, networks, source, archived, regions=False, beliefs=False, decisions=False):
     require(row["source"] == archived, "unapproved archived source")
     actions = check_journals(folder, row)
-    action = actions[5]
+    selected = actions if decisions else actions[5:6]
     request = " ".join(str(row[k]) for k in ("network", "seed", "first", "left", "right"))
-    mode = "+".join(name for name, on in (("regions", regions), ("beliefs", beliefs)) if on) or "witness"
+    modes = (("decisions", decisions), ("regions", regions), ("beliefs", beliefs))
+    mode = "+".join(name for name, on in modes if on) or "witness"
     proc = subprocess.run([exe.resolve(), mode, networks, folder, archived],
                           input=(request + "\n").encode("ascii"), capture_output=True, timeout=30)
     if proc.returncode:
@@ -63,21 +64,22 @@ def witness(folder, row, exe, networks, source, archived, regions=False, beliefs
             ("final", "steps", "receipts", "traffic", "demand", "left_cash", "right_cash")], "terminal state")
     sections = data.split(b"\n\n")
     require(len(sections) == len(TABLES) + 1 + int(regions) + int(beliefs) and not sections[-1], "partial witness")
-    result = Counter(matches=1, commands=row["steps"], nodes=int(action["nodes"]),
-                     settlements=row["receipts"], **{action["mode"]: 1})
+    result = Counter(matches=1, commands=row["steps"], nodes=sum(int(a["nodes"]) for a in selected),
+                     settlements=row["receipts"])
+    result.update(a["mode"] for a in selected)
     if beliefs:
         result.update(traffic_totals(sections.pop(-2), actions, folder, networks, row["network"]))
     if regions:
         result.update(regional_totals(sections.pop(-2), actions))
     for name, body in zip(TABLES, sections[:-1], strict=True):
         columns, *records = (folder / (name + ".tsv")).read_bytes().splitlines()
-        relevant = [r for r in records if r.split(b"\t", 1)[0] == b"5"]
-        require(body.split(b"\n") == [columns, *relevant], "changed checkpoint table " + name)
+        relevant = records if decisions else [r for r in records if r.split(b"\t", 1)[0] == b"5"]
+        require(body.split(b"\n") == [columns, *relevant], "changed decision table " + name)
         result[name] = len(relevant)
     return result
 
 
-def verify(folders, programs, networks, archived=None, *, regions=False, beliefs=False):
+def verify(folders, programs, networks, archived=None, *, regions=False, beliefs=False, decisions=False):
     source = source_sha()
     seen, total = set(), Counter()
     for path in folders:
@@ -86,7 +88,8 @@ def verify(folders, programs, networks, archived=None, *, regions=False, beliefs
         require(key not in seen, "duplicate match")
         seen.add(key)
         require(row["model"] in programs, "missing executable for recorded model")
-        total.update(witness(path, row, programs[row["model"]], networks, source, archived or source, regions, beliefs))
+        total.update(witness(path, row, programs[row["model"]], networks, source, archived or source,
+                             regions, beliefs, decisions))
     require(total["matches"], "no matches")
     return dict(source=source, archive=archived or source, network=normalized_sha(networks),
                 programs={k: artifacts.file_sha256(p) for k, p in programs.items()}, totals=dict(total))
@@ -99,6 +102,7 @@ def main():
     p.add_argument("--networks", type=Path, default=NETWORKS)
     p.add_argument("--archive-source", help="explicitly permit this historical source digest for offline checks")
     p.add_argument("--replacement", nargs=2, type=Path, metavar=("HEADER", "EXE"))
+    p.add_argument("--all-decisions", action="store_true", help="reselect every archived order and compare every table")
     p.add_argument("--regions", action="store_true", help="check joint regional capacity on every recorded turn")
     p.add_argument("--beliefs", action="store_true", help="verify surveys and the joint law of traffic locations")
     args = p.parse_args()
@@ -109,7 +113,7 @@ def main():
         require(key not in programs, "duplicate model")
         programs[key] = exe
     result = verify(match_paths(args.folders), programs, args.networks, args.archive_source,
-                    regions=args.regions, beliefs=args.beliefs)
+                    regions=args.regions, beliefs=args.beliefs, decisions=args.all_decisions)
     print(json.dumps(result, indent=2))
 
 

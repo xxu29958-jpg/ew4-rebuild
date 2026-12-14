@@ -2,27 +2,68 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cmath>
 #include <utility>
 #include <vector>
 
 namespace ew4::search {
 
-// Identity covers the complete commitment. A valid replacement keeps the
-// original slot. Only the adapter can define equivalence and feasibility.
+// The supplied key must describe every binding that matters in this immutable
+// context. A producer may validate or score, but cannot draw randomness, spend
+// search budget or change the key. External input still needs its own validation.
+template<class Candidate, class Index, class Key, class Produce>
+bool insert_on_demand(std::vector<Candidate>& pool, Index& slots, Key&& key, Produce produce) {
+    auto [it, inserted] = slots.try_emplace(std::forward<Key>(key), pool.size());
+    if (!inserted && pool[it->second].feasible) return false;
+    try {
+        auto&& plan = produce();
+        if (!inserted) {
+            if (!plan.feasible) return false;
+            auto& existing = pool[it->second];
+            plan.id = existing.id;
+            existing = std::move(plan);
+        } else {
+            plan.id = static_cast<int>(pool.size());
+            pool.push_back(std::move(plan));
+        }
+        return true;
+    } catch (...) {
+        if (inserted) slots.erase(it);
+        throw;
+    }
+}
+
 template<class Candidate, class Index, class Signature>
 bool insert_unique(std::vector<Candidate>& pool, Index& slots, Candidate&& plan, Signature signature) {
-    auto [it, inserted] = slots.try_emplace(signature(plan), pool.size());
-    if (!inserted) {
-        auto& existing = pool[it->second];
-        if (existing.feasible || !plan.feasible) return false;
-        plan.id = existing.id;
-        existing = std::move(plan);
-        return true;
-    }
-    plan.id = static_cast<int>(pool.size());
-    pool.push_back(std::move(plan));
-    return true;
+    return insert_on_demand(pool, slots, signature(plan), [&]() -> Candidate&& { return std::move(plan); });
 }
+
+// The ordinary stage bounds rejected and usable rows separately. Widening
+// starts at the actual prefix, including any optional offers already admitted.
+// Replacing a rejected row consumes a usable slot without increasing row count.
+class AdmissionLimit {
+public:
+    static AdmissionLimit ordinary(int width, bool reclaim) {
+        return {static_cast<std::size_t>(std::max(0, width)), 0, 0, reclaim, false};
+    }
+
+    static AdmissionLimit widening(int nodes, std::size_t rows, std::size_t usable, bool reclaim) {
+        const auto width = static_cast<std::size_t>(std::sqrt(std::max(0, nodes)) / 2);
+        return {width, rows, usable, reclaim, true};
+    }
+
+    bool full(std::size_t rows, std::size_t usable) const {
+        if (!reclaim_) return rows - first_ >= width_;
+        if (usable - prior_ >= width_) return true;
+        return widening_ ? rows - first_ >= 2 * width_ : rows - usable >= width_;
+    }
+
+private:
+    AdmissionLimit(std::size_t width, std::size_t first, std::size_t prior, bool reclaim, bool widen)
+        : width_(width), first_(first), prior_(prior), reclaim_(reclaim), widening_(widen) {}
+    std::size_t width_, first_, prior_;
+    bool reclaim_, widening_;
+};
 
 struct ProbeLimits {
     std::size_t width;

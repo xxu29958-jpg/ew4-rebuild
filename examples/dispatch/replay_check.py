@@ -119,11 +119,13 @@ def check_witness(folder, exe, archived=None):
     row, _ = read_match(folder)
     programs = {row["model"]: exe}
 
-    def check(path, beliefs=False):
-        return verify([path], programs, NETWORKS, archived, beliefs=beliefs)
+    def check(path, beliefs=False, decisions=False):
+        return verify([path], programs, NETWORKS, archived, beliefs=beliefs, decisions=decisions)
 
     require(check(folder)["totals"]["actions"] == 1, "one checkpoint")
-    counts = verify([folder], programs, NETWORKS, archived, regions=True, beliefs=True)["totals"]
+    counts = verify([folder], programs, NETWORKS, archived, regions=True, beliefs=True, decisions=True)["totals"]
+    require(counts["actions"] == counts["commands"] == 16 and counts["nodes"] == row["nodes"],
+            "decision coverage")
     require(counts["traffic_seen"] + counts["traffic_unseen"] == 16 and counts["job_observations"] == 80,
             "belief audit")
     require(counts["markets"] == 16 and counts["targets"] == 336, "regional checks")
@@ -178,7 +180,20 @@ def check_witness(folder, exe, archived=None):
             (dest / name).write_bytes(b"\n".join(lines) + b"\n")
             refused(lambda: check(dest))
             (dest / name).write_bytes(pristine[name])
-        check(dest)
+        # A forecast outside the checkpoint is invisible to a one-step comparison.
+        lines = pristine["roots.tsv"].splitlines()
+        col = lines[0].split(b"\t").index(b"forecast")
+        for i in (1, len(lines) - 1):
+            original = lines[i]
+            cells = original.split(b"\t")
+            cells[col] = str(int(cells[col]) + 1).encode("ascii")
+            lines[i] = b"\t".join(cells)
+            (dest / "roots.tsv").write_bytes(b"\n".join(lines) + b"\n")
+            check(dest)
+            refused(lambda: check(dest, decisions=True))
+            lines[i] = original
+        (dest / "roots.tsv").write_bytes(pristine["roots.tsv"])
+        check(dest, decisions=True)
         require(snapshot() == pristine, "witness wrote into archive")
     print("immutable checkpoint, source, executable, journals, valuation and random stream checked")
 

@@ -149,7 +149,7 @@ std::vector<Offer> generate(const Catalog& book, Cost& cost) {
     std::vector<Offer> out;
     std::map<Manifest, std::size_t> index;
     auto append = [&](Manifest loads, bool extra) {
-        return search::insert_unique(out, index, proposal(book, loads, extra), [](const Offer& o) { return o.loads; });
+        return search::insert_on_demand(out, index, loads, [&] { return proposal(book, loads, extra); });
     };
     for (int i = 0; i < fill.kept; ++i) append(picked[i].loads, false);
     append(idle, false);

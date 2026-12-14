@@ -2,6 +2,7 @@
 
 #include "rules.hpp"
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,6 +28,7 @@ Match begin(const Network& g, Key seed, int first);
 Status apply(const Network& g, Match& match, const Command& command);
 std::string save(const Network& g, const Match& match, Key configuration);
 Match restore(const Network& g, std::string_view data, Key configuration,
-              std::vector<View>* observations = nullptr, std::vector<Survey>* surveys = nullptr);
+              std::vector<View>* observations = nullptr, std::vector<Survey>* surveys = nullptr,
+              std::vector<std::size_t>* receipt_ends = nullptr);
 
 } // namespace dispatch

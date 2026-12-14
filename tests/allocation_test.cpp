@@ -104,6 +104,55 @@ struct Pickup {
     void defer(int n) { later.push_back({n}); }
 };
 
+void admission() {
+    struct Bid { int id; bool feasible; int key; int origin; };
+    std::vector<Bid> bids;
+    std::map<int, std::size_t> slots;
+    int made = 0;
+    auto offer = [&](int key, bool allowed) {
+        return search::insert_on_demand(bids, slots, key, [&] { return Bid{-1, allowed, key, ++made}; });
+    };
+    require(offer(7, false) && offer(1, true));
+    require(!offer(1, false) && !offer(1, true) && made == 2);
+    require(!offer(7, false) && made == 3);
+    require(offer(7, true) && bids[0].id == 0 && bids[0].origin == 4);
+    require(!offer(7, true) && made == 4 && bids[1].id == 1 && bids[1].origin == 2);
+    try {
+        search::insert_on_demand(bids, slots, 5, []() -> Bid { throw std::runtime_error("failed build"); });
+        require(false);
+    } catch (const std::runtime_error&) {
+        require(!slots.contains(5) && offer(5, true) && bids.back().id == 2);
+    }
+
+    using search::AdmissionLimit;
+    require(AdmissionLimit::ordinary(-2, true).full(0, 0));
+    for (bool reclaim : {false, true}) {
+        for (int cap = 0; cap < 20; ++cap) {
+            auto ordinary = AdmissionLimit::ordinary(cap, reclaim);
+            for (int rows = 0; rows <= 2 * cap; ++rows) {
+                for (int legal = 0; legal <= rows; ++legal) {
+                    const bool exhausted = reclaim ? legal >= cap || rows - legal >= cap : rows >= cap;
+                    require(ordinary.full(rows, legal) == exhausted);
+                }
+            }
+        }
+        for (int n = 0; n <= 2048; ++n) {
+            int extra = 0;
+            while (4 * (extra + 1) * (extra + 1) <= n) ++extra;
+            // Vary the prefix by one usable offer. Widening has the same remaining capacity.
+            for (int prefix : {0, 1}) {
+                auto window = AdmissionLimit::widening(n, 12 + prefix, 7 + prefix, reclaim);
+                for (int added = 0; added <= 2 * extra; ++added) {
+                    for (int usable = 0; usable <= added + 5; ++usable) {
+                        const bool exhausted = reclaim ? usable >= extra || added >= 2 * extra : added >= extra;
+                        require(window.full(12 + prefix + added, 7 + prefix + usable) == exhausted);
+                    }
+                }
+            }
+        }
+    }
+}
+
 void selection() {
     constexpr search::ProbeLimits policy{2, 2, 1, 2, 10};
     std::vector<int> pool{2, 3, 8, 5, 4, 6, 7, 0, 1};
@@ -138,4 +187,5 @@ int main() {
     requests();
     capacity();
     selection();
+    admission();
 }

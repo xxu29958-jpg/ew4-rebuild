@@ -12,7 +12,6 @@
 #include "rules/theater_diplomacy.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <limits>
 #include <map>
 #include <queue>
@@ -178,13 +177,15 @@ JointDecisionTrace PreparedDecision::generate() {
     }
     const auto& nation = board.countries.at(country);
 
-    // Filter actionable non-player sectors sorted by urgency descending.
-    std::vector<SectorData> ai_sectors;
+    // The prepared summaries own the observation lists for the entire decision.
+    // Sort references only, leaving the context and its source order intact.
+    std::vector<const SectorData*> ai_sectors;
+    ai_sectors.reserve(sector_data.size());
     for (const auto& s : sector_data) {
-        if (!s.summary.player_owned) ai_sectors.push_back(s);
+        if (!s.summary.player_owned) ai_sectors.push_back(&s);
     }
-    std::sort(ai_sectors.begin(), ai_sectors.end(), [](const SectorData& a, const SectorData& b) {
-        return std::tie(b.summary.urgency, a.summary.sector) < std::tie(a.summary.urgency, b.summary.sector);
+    std::sort(ai_sectors.begin(), ai_sectors.end(), [](const SectorData* a, const SectorData* b) {
+        return std::tie(b->summary.urgency, a->summary.sector) < std::tie(a->summary.urgency, b->summary.sector);
     });
     if (ai_sectors.empty()) {
         trace.fell_back_to_local = true;
@@ -199,8 +200,8 @@ JointDecisionTrace PreparedDecision::generate() {
         return trace;
     }
 
-    const auto& primary = ai_sectors[0];
-    const auto* secondary = ai_sectors.size() > 1 ? &ai_sectors[1] : nullptr;
+    const auto& primary = *ai_sectors[0];
+    const auto* secondary = ai_sectors.size() > 1 ? ai_sectors[1] : nullptr;
 
     auto make_directive = [&](const SectorData& s, FrontMission mission, int target, int prio,
                               ResourceAmounts budget, std::vector<std::uint64_t> reserves) {
@@ -275,28 +276,30 @@ JointDecisionTrace PreparedDecision::generate() {
     // even on maps where every alternative is rejected.
     const bool active = distinct_search && CandidateDecision::active(country);
     const bool reclaim = active || (distinct_search && defs.ai_ablation.operator_trial.legal_slots(country));
-    int legal_count = 0;
-    const auto occupied = [&] { return reclaim ? legal_count : static_cast<int>(candidates.size()); };
-    const auto ordinary_full = [&] {
-        return occupied() >= config.max_candidates ||
-               (reclaim && static_cast<int>(candidates.size()) - legal_count >= config.max_candidates);
-    };
+    std::size_t legal_count = 0;
+    const auto ordinary = search::AdmissionLimit::ordinary(config.max_candidates, reclaim);
+    const auto ordinary_full = [&] { return ordinary.full(candidates.size(), legal_count); };
     auto add_candidate = [&](JointCandidate&& plan) {
-        if (reclaim) {
-            // A variation can inherit a rejection on an objective it just replaced.
-            plan.feasible = true;
-            plan.infeasibility_reason.clear();
-        }
-        validate_candidate_feasibility(board, defs, country, visible, by_id, reach_cache, config, plan);
+        bool legal = false;
+        auto validate = [&]() -> JointCandidate&& {
+            if (reclaim) {
+                // A variation can inherit a rejection on an objective it just replaced.
+                plan.feasible = true;
+                plan.infeasibility_reason.clear();
+            }
+            validate_candidate_feasibility(board, defs, country, visible, by_id, reach_cache, config, plan);
+            legal = plan.feasible;
+            return std::move(plan);
+        };
         if (distinct_search) {
-            const bool legal = plan.feasible;
-            const bool inserted = insert_unique_root_candidate(candidates, root_plans, std::move(plan));
-            // Also counts a legal replacement for a rejected duplicate exactly once.
+            const bool inserted = search::insert_on_demand(candidates, root_plans, commitment_signature(plan), validate);
+            // A usable replacement counts exactly once, retaining the original position.
             if (inserted && legal) ++legal_count;
             return inserted && (!reclaim || legal);
         }
-        plan.id = static_cast<int>(candidates.size());
-        candidates.push_back(std::move(plan));
+        auto&& checked = validate();
+        checked.id = static_cast<int>(candidates.size());
+        candidates.push_back(std::move(checked));
         return true;
     };
     std::optional<std::size_t> split_root;
@@ -320,7 +323,7 @@ JointDecisionTrace PreparedDecision::generate() {
             primary, primary.summary.suggested_mission, primary.summary.target_tile, 100,
             capped_floor(board, country, primary.summary.sector, avail, money_wish, ind_wish), std::move(res0)));
         for (std::size_t i = 1; i < ai_sectors.size(); ++i) {
-            const auto& sec = ai_sectors[i];
+            const auto& sec = *ai_sectors[i];
             const auto [miss, tgt] = i == 1 ? fallback_hold(sec) : local_initiative_or_hold(sec, committed);
             c.directives.push_back(make_directive(sec, miss, tgt, std::max(10, 60 - 15 * static_cast<int>(i)),
                                                   capped_floor(board, country, sec.summary.sector, avail, 40, 15), {}));
@@ -373,8 +376,8 @@ JointDecisionTrace PreparedDecision::generate() {
             *secondary, secondary->summary.suggested_mission, secondary->summary.target_tile, sec_prio,
             capped_floor(board, country, secondary->summary.sector, avail, 80, 25), std::move(res1)));
         for (std::size_t i = 2; i < ai_sectors.size(); ++i) {
-            const auto [miss, tgt] = local_initiative_or_hold(ai_sectors[i], committed);
-            c.directives.push_back(make_directive(ai_sectors[i], miss, tgt, 35, ResourceAmounts{}, {}));
+            const auto [miss, tgt] = local_initiative_or_hold(*ai_sectors[i], committed);
+            c.directives.push_back(make_directive(*ai_sectors[i], miss, tgt, 35, ResourceAmounts{}, {}));
         }
         const auto index = candidates.size();
         const bool added = add_candidate(std::move(c));
@@ -399,8 +402,8 @@ JointDecisionTrace PreparedDecision::generate() {
             *secondary, secondary->best_attack_target >= 0 ? FrontMission::advance : secondary->summary.suggested_mission,
             sec_tgt, 95, capped_floor(board, country, secondary->summary.sector, avail, 100, 35), std::move(res1)));
         for (std::size_t i = 2; i < ai_sectors.size(); ++i) {
-            const auto [miss, tgt] = local_initiative_or_hold(ai_sectors[i], committed);
-            c.directives.push_back(make_directive(ai_sectors[i], miss, tgt, 30, ResourceAmounts{}, {}));
+            const auto [miss, tgt] = local_initiative_or_hold(*ai_sectors[i], committed);
+            c.directives.push_back(make_directive(*ai_sectors[i], miss, tgt, 30, ResourceAmounts{}, {}));
         }
         add_candidate(std::move(c));
     }
@@ -414,7 +417,7 @@ JointDecisionTrace PreparedDecision::generate() {
         ReserveBackfill fill;
         ResourceAmounts avail = nation.resources;
         for (std::size_t i = 0; i < ai_sectors.size(); ++i) {
-            const auto& sec = ai_sectors[i];
+            const auto& sec = *ai_sectors[i];
             const auto [hold_miss, hold_tgt] = fallback_hold(sec);
             const bool offshore_naval =
                 !sec.has_land_force && sec.has_naval_force && sec.best_defend_city < 0 && sec.summary.key_city < 0 &&
@@ -471,7 +474,7 @@ JointDecisionTrace PreparedDecision::generate() {
                 capped_floor(board, country, secondary->summary.sector, avail, 60, 20), std::move(res1)));
         }
         for (std::size_t i = secondary ? 2 : 1; i < ai_sectors.size(); ++i) {
-            const auto& sec = ai_sectors[i];
+            const auto& sec = *ai_sectors[i];
             const auto [miss, tgt] = i >= 2 ? local_initiative_or_hold(sec, committed) : fallback_hold(sec);
             c.directives.push_back(make_directive(sec, miss, tgt, std::max(20, 65 - 12 * static_cast<int>(i)),
                                                   capped_floor(board, country, sec.summary.sector, avail, 40, 15), {}));
@@ -499,7 +502,7 @@ JointDecisionTrace PreparedDecision::generate() {
             return sec.best_defend_city >= 0 ? sec.best_defend_city : sec.summary.target_tile;
         };
         for (std::size_t i = 0; i < ai_sectors.size(); ++i) {
-            const auto& sec = ai_sectors[i];
+            const auto& sec = *ai_sectors[i];
             if (const auto prev = nation.theater_directives.find(sec.summary.sector);
                 prev != nation.theater_directives.end()) {
                 const bool stale_completed_advance =
@@ -523,7 +526,7 @@ JointDecisionTrace PreparedDecision::generate() {
             }
         }
         for (std::size_t i = 0; i < ai_sectors.size(); ++i) {
-            const auto& sec = ai_sectors[i];
+            const auto& sec = *ai_sectors[i];
             if (const auto prev = nation.theater_directives.find(sec.summary.sector);
                 prev != nation.theater_directives.end()) {
                 if (!stale_refresh[i]) {
@@ -554,7 +557,8 @@ JointDecisionTrace PreparedDecision::generate() {
 
     // Vary a concrete objective while retaining other theaters' commitments.
     // The portfolio changes with observed sites and units and their reachable corridors.
-    for (const auto& sector : ai_sectors) {
+    for (const auto* selected_sector : ai_sectors) {
+        const auto& sector = *selected_sector;
         if (ordinary_full() || candidates.empty()) break;
         auto ranked = sector.scored_targets;
         std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
@@ -599,8 +603,8 @@ JointDecisionTrace PreparedDecision::generate() {
                 for (std::size_t i = 2; i < ai_sectors.size(); ++i) {
                     auto& other = variation.directives[i];
                     if (other.sector == selected->sector) continue;
-                    const auto [miss, tgt] = local_initiative_or_hold(ai_sectors[i], used);
-                    other = make_directive(ai_sectors[i], miss, tgt, other.priority, other.budget_floor, {});
+                    const auto [miss, tgt] = local_initiative_or_hold(*ai_sectors[i], used);
+                    other = make_directive(*ai_sectors[i], miss, tgt, other.priority, other.budget_floor, {});
                 }
             }
             variation.id = static_cast<int>(candidates.size());
@@ -657,8 +661,8 @@ JointDecisionTrace PreparedDecision::generate() {
                          lead_secondary ? 28 : 26),
             std::move(res1)));
         for (std::size_t i = 2; i < ai_sectors.size(); ++i) {
-            const auto [miss, tgt] = local_initiative_or_hold(ai_sectors[i], committed);
-            c.directives.push_back(make_directive(ai_sectors[i], miss, tgt, 35, ResourceAmounts{}, {}));
+            const auto [miss, tgt] = local_initiative_or_hold(*ai_sectors[i], committed);
+            c.directives.push_back(make_directive(*ai_sectors[i], miss, tgt, 35, ResourceAmounts{}, {}));
         }
         add_candidate(std::move(c));
     }
@@ -676,7 +680,7 @@ JointDecisionTrace PreparedDecision::generate() {
         if (!primary_capital_siege) {
             std::size_t doc_idx = ai_sectors.size();
             for (std::size_t i = 2; i < ai_sectors.size(); ++i) {
-                const auto& sec = ai_sectors[i];
+                const auto& sec = *ai_sectors[i];
                 if (sec.best_attack_target < 0) continue;
                 if (sec.summary.sector == nation.strategic_bias_sector ||
                     (nation.opening_doctrine == OpeningDoctrine::maritime_flank && sec.has_naval_force)) {
@@ -690,7 +694,7 @@ JointDecisionTrace PreparedDecision::generate() {
                 c.label = "doctrine_axis_focus";
                 std::set<std::uint64_t> committed;
                 ResourceAmounts avail = nation.resources;
-                const auto& doc_sec = ai_sectors[doc_idx];
+                const auto& doc_sec = *ai_sectors[doc_idx];
                 auto res_doc = pick_res(doc_sec.best_attack_target, doc_sec.summary.sector,
                                         std::max<std::size_t>(1, (reserve_pool.size() + 1) / 2), committed);
                 c.directives.push_back(make_directive(
@@ -698,7 +702,7 @@ JointDecisionTrace PreparedDecision::generate() {
                     capped_floor(board, country, doc_sec.summary.sector, avail, 95, 32), std::move(res_doc)));
                 for (std::size_t i = 0; i < ai_sectors.size(); ++i) {
                     if (i == doc_idx) continue;
-                    const auto& sec = ai_sectors[i];
+                    const auto& sec = *ai_sectors[i];
                     const auto [miss, tgt] = i == 0 ? fallback_hold(sec) : local_initiative_or_hold(sec, committed);
                     c.directives.push_back(make_directive(
                         sec, miss, tgt, std::max(15, 72 - 14 * static_cast<int>(i)),
@@ -724,7 +728,7 @@ JointDecisionTrace PreparedDecision::generate() {
             primary, FrontMission::defend, depth_tgt, 95,
             capped_floor(board, country, primary.summary.sector, avail, 75, 28), std::move(res0)));
         for (std::size_t i = 1; i < ai_sectors.size(); ++i) {
-            const auto& sec = ai_sectors[i];
+            const auto& sec = *ai_sectors[i];
             const auto [miss, tgt] = fallback_hold(sec);
             c.directives.push_back(make_directive(sec, miss, tgt, std::max(15, 65 - 15 * static_cast<int>(i)),
                                                   capped_floor(board, country, sec.summary.sector, avail, 35, 12), {}));
@@ -787,12 +791,9 @@ JointDecisionTrace PreparedDecision::generate() {
         };
         const auto primary_options = options(primary);
         const auto secondary_options = options(*secondary);
-        const auto extra = static_cast<size_t>(std::sqrt(config.max_node_budget) / 2);
-        const auto limit = static_cast<size_t>(occupied()) + extra;
-        const auto widening_full = [&] {
-            return static_cast<size_t>(occupied()) >= limit ||
-                   (reclaim && candidates.size() - canonical_count >= 2 * extra);
-        };
+        const auto widening = search::AdmissionLimit::widening(
+            config.max_node_budget, canonical_count, legal_count, reclaim);
+        const auto widening_full = [&] { return widening.full(candidates.size(), legal_count); };
         for (auto [m0, t0] : primary_options) for (auto [m1, t1] : secondary_options) {
             for (int assignment = 0; assignment < 3 && !widening_full(); ++assignment) {
                 std::set<std::uint64_t> assigned;
@@ -810,7 +811,7 @@ JointDecisionTrace PreparedDecision::generate() {
                              assignment == 0 ? 0 : reserve_pool.size(), assigned, &fill));
                 fill.claim(c, assigned, reserve_pool.size());
                 for (size_t i = 2; i < c.directives.size(); ++i) {
-                    const auto& sector = ai_sectors[i];
+                    const auto& sector = *ai_sectors[i];
                     const auto [mission, target] = local_initiative_or_hold(sector, assigned);
                     c.directives[i] = make_directive(sector, mission, target, 40,
                         capped_floor(board, country, sector.summary.sector, funds, 35, 12), {});
