@@ -424,6 +424,78 @@ void test_static_blocker_detour(const CombatDefinitions& defs) {
     }
 }
 
+void test_vacancy_pressure(const CombatDefinitions& defs) {
+    using namespace oep_detail;
+    auto inspect = [&](const TestBoard& tb, const std::vector<std::uint8_t>& vis,
+                       const TheaterBeliefState* belief = nullptr) {
+        const auto& b = tb.pos;
+        const auto scan = scan_board_tactically(b, defs, 0, tb.bounds, vis, belief);
+        check(scan.own_sites.size() == 1 && scan.own_sites[0].threatened(),
+              "Offshore fire must still register as pressure on the garrison");
+        const auto tiers = classify_unit_tiers_with_scan(b, defs, 0, tb.bounds, nullptr, vis, scan);
+        ClusterContext ctx{};
+        check(build_cluster_context(b, defs, 0, tb.bounds, nullptr, vis, scan, tiers, 2, true, {}, ctx),
+              "Expected a cluster containing the own site");
+        const int site = ctx.tile_map.find(2);
+        check(site >= 0, "Own site missing from the rollout");
+        auto& tile = ctx.initial_state.tiles[static_cast<std::size_t>(site)];
+        const auto threat = tile.initial_site_threat;
+        check(threat != SiteThreat::none, "Keep pressure for relief and local defense");
+        if (tile.terrain_id != 1) {
+            OepGenome exit{};
+            int i = 0;
+            while (i < ctx.action_counts[0] && ctx.actions[0][i].kind != OepActionKind::move_only) ++i;
+            check(i < ctx.action_counts[0], "Expected a way out of the city");
+            exit.action_idx[0] = static_cast<std::int8_t>(i);
+            LocalClusterState end{};
+            const int actual = simulate_ply1_genome(ctx, exit, end).score;
+            check(end.tiles[static_cast<std::size_t>(site)].occupant_side == 0, "The site was not vacated");
+            tile.initial_site_threat = SiteThreat::none;
+            const int open = simulate_ply1_genome(ctx, exit, end).score;
+            check(threat == SiteThreat::possible_entry ? actual < open : actual == open,
+                  "Only possible occupation can incur the vacancy cost");
+        }
+        return threat == SiteThreat::possible_entry;
+    };
+
+    auto tb = make_board(6, 2, true);
+    auto& b = tb.pos;
+    b.tiles[2].construction = ConstructionSnapshot{0, 4, -1, false, 0};
+    b.tiles[2].unit = make_unit(b, defs, 0, 100);
+    b.tiles[3].terrain_id = 1;
+    b.tiles[3].unit = make_unit(b, defs, 4, 100);
+    std::vector<std::uint8_t> vis(b.tiles.size(), 1);
+    const CandidateDecision active(0, true);
+    check(inspect(tb, vis) == !CandidateDecision::built, "A ship cannot occupy a vacated land site");
+    {
+        const CandidateDecision other(1, true);
+        check(inspect(tb, vis), "The scope for another country must not alter this decision");
+    }
+    b.tiles[4].unit = make_unit(b, defs, 0, 100);
+    check(inspect(tb, vis), "An earlier ship must not mask an approaching land unit");
+    vis[4] = 0;
+    check(inspect(tb, vis) == !CandidateDecision::built, "An unseen unit must not influence the estimate");
+    b.tiles[4].unit.reset();
+    check(inspect(tb, vis) == !CandidateDecision::built, "Hidden occupancy must be interchangeable");
+    TheaterBeliefState belief{};
+    auto& contact = belief.tile_beliefs[4];
+    contact.expected_strength = 50;
+    contact.dominant_owner = 1;
+    contact.presence_prob_permille = 449;
+    check(inspect(tb, vis, &belief) == !CandidateDecision::built, "Weak contacts retain the original threshold");
+    contact.presence_prob_permille = 450;
+    check(inspect(tb, vis, &belief), "A credible contact still matters alongside offshore fire");
+    vis[4] = 1;
+    b.tiles[3].unit = make_unit(b, defs, 0, 100);
+    b.tiles[3].unit->transported = true;
+    check(inspect(tb, vis), "Troops at sea can land");
+    b.tiles[3].unit = make_unit(b, defs, 4, 100);
+    b.tiles[2].terrain_id = 1;
+    b.tiles[2].construction = ConstructionSnapshot{3, 3, -1, false, 0};
+    b.tiles[2].unit = make_unit(b, defs, 4, 100);
+    check(inspect(tb, vis), "A port in navigable water remains vulnerable to ships");
+}
+
 void test_shared_retreat_landing(const CombatDefinitions& defs) {
     using namespace oep_detail;
     const CandidateDecision active(0, true);
@@ -2867,6 +2939,7 @@ int main() {
     if (CandidateDecision::built)
         run("test_oep_shared_refill_budget", [&] { test_oep_shared_refill_budget(defs); });
     run("test_static_blocker_detour", [&] { test_static_blocker_detour(defs); });
+    run("test_vacancy_pressure", [&] { test_vacancy_pressure(defs); });
     if (CandidateDecision::built) run("test_shared_retreat_landing", [&] { test_shared_retreat_landing(defs); });
     if (CandidateDecision::built) run("test_rollout_movement_order", [&] { test_rollout_movement_order(defs); });
     if (CandidateDecision::built) run("test_single_unit_budget", [&] { test_single_unit_budget(defs); });

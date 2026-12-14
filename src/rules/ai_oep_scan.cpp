@@ -170,7 +170,7 @@ BoardTacticalScan scan_board_tactically(const CombatSnapshot& position,
                             tile.terrain_id == 1 || has_adjacent_sea(position, tid);
                         scan.hostile_sites.push_back({tid, sval, coastal_site, vis_occ});
                     } else if (*tile.country == country) {
-                        scan.own_sites.push_back({tid, sval, false});
+                        scan.own_sites.push_back({tid, sval});
                     }
                 }
             }
@@ -212,7 +212,7 @@ BoardTacticalScan scan_board_tactically(const CombatSnapshot& position,
                         tile.terrain_id == 1 || has_adjacent_sea(position, tid);
                     scan.hostile_sites.push_back({tid, sval, coastal_site, vis_occ});
                 } else {
-                    scan.own_sites.push_back({tid, sval, false});
+                    scan.own_sites.push_back({tid, sval});
                 }
             }
         }
@@ -242,21 +242,26 @@ BoardTacticalScan scan_board_tactically(const CombatSnapshot& position,
                   });
     }
 
-    // Mark own sites threatened by visible enemies (within distance 3) or high-confidence belief (distance 2).
+    // Preserve the pressure radius. Only a terrain prohibition can rule out
+    // entry here. A second contact may be able to land under covering fire.
     for (auto& own : scan.own_sites) {
+        const bool sea = position.tiles[static_cast<std::size_t>(own.tile)].terrain_id == 1;
         for (const auto& foe : scan.visible_enemies) {
-            if (static_cast<std::int64_t>(position.grid.distance(own.tile, foe.tile)) <=
-                std::max<std::int64_t>(3, static_cast<std::int64_t>(foe.move_radius) + foe.max_range)) {
-                own.threatened = true;
+            if (static_cast<std::int64_t>(position.grid.distance(own.tile, foe.tile)) >
+                std::max<std::int64_t>(3, static_cast<std::int64_t>(foe.move_radius) + foe.max_range)) continue;
+            if (terrain_entry(foe.category, sea) != TerrainEntry::blocked) {
+                own.threat = SiteThreat::possible_entry;
                 break;
             }
+            own.threat = SiteThreat::pressure_only;
         }
-        if (!own.threatened) {
-            for (const auto& ep : scan.epistemic_threats) {
-                if (ep.prob_permille >= 450 && position.grid.distance(own.tile, ep.tile) <= 2) {
-                    own.threatened = true;
-                    break;
-                }
+        if (own.threat == SiteThreat::possible_entry) continue;
+        // A belief can combine contacts. Do not assume a single category or
+        // inspect the actual occupant of an unseen tile.
+        for (const auto& ep : scan.epistemic_threats) {
+            if (ep.prob_permille >= 450 && position.grid.distance(own.tile, ep.tile) <= 2) {
+                own.threat = SiteThreat::possible_entry;
+                break;
             }
         }
     }
@@ -351,7 +356,7 @@ std::vector<UnitTierClassification> classify_unit_tiers_with_scan(
 
         // 3. Threatened own cities / ports / objectives.
         for (const auto& os : scan.own_sites) {
-            if (!os.threatened) continue;
+            if (!os.threatened()) continue;
             const int d = position.grid.distance(tid, os.tile);
             if (d <= 2) crit = std::max(crit, 58);
             else if (d <= 4) crit = std::max(crit, 30);

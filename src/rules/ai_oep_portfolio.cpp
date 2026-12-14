@@ -390,7 +390,7 @@ void build_unit_portfolio(ClusterContext& ctx, int u_slot,
         if (lt.fire > 0) continue;
 
         if (coord_oep_relief && !cl.requires_vacant && lt.city_value >= 60 && lt.owner_side == 1 &&
-            lt.occupant_side == 0 && lt.initially_threatened_own_site &&
+            lt.occupant_side == 0 && lt.initial_site_threat != SiteThreat::none &&
             city_entry_threatened(position, definitions, cl.world_tile, vis)) {
             const int rval = static_cast<int>(lt.city_value);
             if (rval > best_relief_val) {

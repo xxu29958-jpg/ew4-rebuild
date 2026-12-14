@@ -205,8 +205,9 @@ Ply1SimMetrics simulate_ply1_genome(const ClusterContext& ctx, const OepGenome& 
                 }
                 score += cap_bonus;
             }
-            // Penalize vacating a threatened own city/objective unless a friendly unit occupies it in S_1.
-            if (t0.initially_threatened_own_site && t0.occupant_side == 1 && t1.occupant_side != 1) {
+            // Count vacancy exposure separately from combat losses under fire.
+            if (t0.initial_site_threat == SiteThreat::possible_entry &&
+                t0.occupant_side == 1 && t1.occupant_side != 1) {
                 score -= static_cast<double>(std::max(140, static_cast<int>(t0.city_value))) * ctx.w_def;
             }
         }

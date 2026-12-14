@@ -84,10 +84,15 @@ struct ScannedHostileSite {
     bool visible_occupied = false;
 };
 
+// Pressure still affects defense and relief. Possible entry is a conservative
+// risk estimate, not a guarantee of a legal route or a capture this turn.
+enum class SiteThreat : std::uint8_t { none, pressure_only, possible_entry };
+
 struct ScannedOwnSite {
     int tile = -1;
     int value = 0;
-    bool threatened = false;
+    SiteThreat threat = SiteThreat::none;
+    bool threatened() const noexcept { return threat != SiteThreat::none; }
 };
 
 struct ScannedEpistemicThreat {
@@ -160,7 +165,7 @@ struct SimTile {
     std::int8_t fire = 0;
     bool is_capital = false;
     bool is_coastal = false;
-    bool initially_threatened_own_site = false;
+    SiteThreat initial_site_threat = SiteThreat::none;
     std::int16_t supply_value = 0;
     std::int16_t city_value = 0;
     std::int16_t choke_val = 0;

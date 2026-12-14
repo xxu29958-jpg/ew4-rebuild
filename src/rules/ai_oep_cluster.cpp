@@ -126,7 +126,7 @@ bool build_cluster_context(const CombatSnapshot& position,
             if (friendly) ctx.rally_tile = order->target;
             else {
                 for (const auto& site : scan.own_sites) {
-                    if (!site.threatened && (ctx.rally_tile < 0 || ctx.grid.distance(anchor_tile, site.tile) <
+                    if (!site.threatened() && (ctx.rally_tile < 0 || ctx.grid.distance(anchor_tile, site.tile) <
                                                                  ctx.grid.distance(anchor_tile, ctx.rally_tile))) {
                         ctx.rally_tile = site.tile;
                     }
@@ -426,8 +426,8 @@ bool build_cluster_context(const CombatSnapshot& position,
         t.bridge_edges = static_cast<std::uint8_t>(cell.bridge_edges[0] | cell.bridge_edges[1] | cell.bridge_edges[2]);
         t.sea_blocked_edges = cell.sea_blocked_edges;
         for (const auto& own_s : scan.own_sites) {
-            if (own_s.tile == world_tile && own_s.threatened) {
-                t.initially_threatened_own_site = true;
+            if (own_s.tile == world_tile && own_s.threatened()) {
+                t.initial_site_threat = ctx.theater_rollout ? own_s.threat : SiteThreat::possible_entry;
                 break;
             }
         }
@@ -476,7 +476,7 @@ bool build_cluster_context(const CombatSnapshot& position,
         if (position.grid.distance(anchor_tile, hs.tile) <= 5) (void)add_sim_tile(hs.tile);
     }
     for (const auto& os : scan.own_sites) {
-        if (os.threatened && position.grid.distance(anchor_tile, os.tile) <= 4) (void)add_sim_tile(os.tile);
+        if (os.threatened() && position.grid.distance(anchor_tile, os.tile) <= 4) (void)add_sim_tile(os.tile);
     }
     // Priority (c): 6 neighbors of all friendly & enemy cluster units.
     for (int ci : selected_cls) {
